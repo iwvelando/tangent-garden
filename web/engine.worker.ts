@@ -148,6 +148,8 @@ self.onmessage = async ({
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"
+    | "threeBodySpatial"
+    | "threeBodySpatialCorpus"
     | "implicit-scan";
   loom?: import("./loom/model").LoomRequest;
   garden?: import("./garden/model").GardenRequest;
@@ -159,6 +161,8 @@ self.onmessage = async ({
   threeBody?: import("./threebody/model").ThreeBodyRequest;
   // With a twin, the history and its twin are prepared together.
   twin?: import("./threebody/model").ThreeBodyTwin;
+  // A spatial three-body history.
+  spatialThreeBody?: import("./threebody/spatial").SpatialRequest;
   pointOnly?: boolean;
   points?: import("./types").Vec[];
   source?: Pick<import("./planar-link").PlanarStudy, "config" | "bounds">;
@@ -237,6 +241,37 @@ self.onmessage = async ({
     }
     if (data.action === "threeBodyCorpus") {
       postLifted(data.id, tangentGardenThreeBody('{"corpus":true}'), 0);
+      return;
+    }
+    if (data.action === "threeBodySpatialCorpus") {
+      postLifted(data.id, tangentGardenThreeBody('{"spatialCorpus":true}'), 0);
+      return;
+    }
+    if (data.action === "threeBodySpatial") {
+      const q = data.spatialThreeBody;
+      if (!q || !Array.isArray(q.bodies))
+        throw fieldError("bodies", "Enter three bodies.");
+      // JSON would turn NaN or infinity into null, which Go reads as zero.
+      const numbers: [string, unknown][] = [
+        ...q.bodies.flatMap((b, i): [string, unknown][] => [
+          [`bodies.${i}.mass`, b.mass],
+          ...(["x", "y", "z"] as const).flatMap((a): [string, unknown][] => [
+            [`bodies.${i}.position.${a}`, b.position?.[a]],
+            [`bodies.${i}.velocity.${a}`, b.velocity?.[a]],
+          ]),
+        ]),
+        ["duration", q.duration],
+        ["samples", q.samples],
+      ];
+      for (const [path, v] of numbers)
+        if (typeof v !== "number" || !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+      const start = performance.now();
+      postLifted(
+        data.id,
+        tangentGardenThreeBody(JSON.stringify({ spatial: q })),
+        start,
+      );
       return;
     }
     if (data.action === "threeBody") {

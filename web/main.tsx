@@ -8,7 +8,12 @@ import { LaceContext, type LaceEntry } from "./lace/Context";
 import { defaultLace, presetLace, studyLoop } from "./lace/model";
 import { drawnMotif } from "./lace/motifs";
 import { ShortenContext, type ShortenEntry } from "./shorten/Context";
-import { ThreeBodyContext, type ThreeBodyEntry } from "./threebody/Context";
+import {
+  SpaceThreeBodyContext,
+  ThreeBodyContext,
+  type SpaceThreeBodyEntry,
+  type ThreeBodyEntry,
+} from "./threebody/Context";
 import { presetThreeBody } from "./threebody/model";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
@@ -3692,6 +3697,11 @@ const ShortenPreview = lazy(() =>
 const ThreeBodyPreview = lazy(() =>
   import("./threebody/Preview").then((m) => ({ default: m.ThreeBodyPreview })),
 );
+const SpacePreview = lazy(() =>
+  import("./threebody/SpacePreview").then((m) => ({
+    default: m.SpacePreview,
+  })),
+);
 const SpatialApp = lazy(() => import("./spatial/SpatialApp"));
 const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
@@ -3724,8 +3734,11 @@ function Notebook() {
   const [lace, setLace] = useState<LaceEntry | null>(null);
   const [shorten, setShorten] = useState<ShortenEntry | null>(null);
   const [threeBody, setThreeBody] = useState<ThreeBodyEntry | null>(null);
+  const [spaceThreeBody, setSpaceThreeBody] =
+    useState<SpaceThreeBodyEntry | null>(null);
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!spaceThreeBody ||
     !!threeBody ||
     !!excursion ||
     !!atlas ||
@@ -3762,6 +3775,7 @@ function Notebook() {
     lace,
     shorten,
     threeBody,
+    spaceThreeBody,
   ]);
   const initial = notebookKind();
   const [mode, setMode] = useState<NotebookKind>(initial);
@@ -3786,6 +3800,7 @@ function Notebook() {
     setLace(null);
     setShorten(null);
     setThreeBody(null);
+    setSpaceThreeBody(null);
     setExcursion(null);
     focusRequest.current = via;
     show(next);
@@ -3818,6 +3833,7 @@ function Notebook() {
       setLace(null);
       setShorten(null);
       setThreeBody(null);
+      setSpaceThreeBody(null);
       show(notebookKind());
     };
     window.addEventListener("popstate", pop);
@@ -3844,6 +3860,7 @@ function Notebook() {
       setLace(null);
       setShorten(null);
       setThreeBody(null);
+      setSpaceThreeBody(null);
       const id = ++links.current;
       let next: { notebook: NotebookKind; link: SharedStudy };
       try {
@@ -3910,6 +3927,30 @@ function Notebook() {
                     onReturn={(via) => {
                       restoreFocus.current = () => loom.restoreFocus(via);
                       setLoom(null);
+                    }}
+                  />
+                </Suspense>
+              </div>
+            )}
+            {spaceThreeBody && (
+              <div
+                className={theme.dark ? "app dark" : "app"}
+                style={{ ...theme.style, display: "contents" }}
+              >
+                <Suspense
+                  fallback={
+                    <div className="loom-loading" role="status">
+                      Opening three bodies in space…
+                    </div>
+                  }
+                >
+                  <SpacePreview
+                    key={shared["3d"]?.id ?? "local"}
+                    entry={spaceThreeBody}
+                    onReturn={(via) => {
+                      restoreFocus.current = () =>
+                        spaceThreeBody.restoreFocus(via);
+                      setSpaceThreeBody(null);
                     }}
                   />
                 </Suspense>
@@ -4420,11 +4461,15 @@ function Notebook() {
                   }
                 >
                   <HarmonicFitContext.Provider value={{ begin: setSpatialFit }}>
-                    <SpatialApp
-                      active={mode === "3d"}
-                      shared={shared["3d"]}
-                      adoption={adoptions["3d"]}
-                    />
+                    <SpaceThreeBodyContext.Provider
+                      value={{ begin: setSpaceThreeBody }}
+                    >
+                      <SpatialApp
+                        active={mode === "3d"}
+                        shared={shared["3d"]}
+                        adoption={adoptions["3d"]}
+                      />
+                    </SpaceThreeBodyContext.Provider>
                   </HarmonicFitContext.Provider>
                 </Suspense>
               </div>

@@ -1,7 +1,8 @@
 // Draws the example gallery's thumbnails from the built site: each 2D example
 // as its plot's own SVG (a complex loom example as its source and image
 // planes side by side, an Apollonian garden or hyperbolic lace as its
-// drawing), and each 3D example as a small WebP per theme, just as the
+// drawing), and each 3D example as a small WebP per theme (three bodies in
+// space, an SVG drawing, as its SVG like a 2D one), just as the
 // example first appears (or, for a loom example that names one, at another
 // map parameter of its motion). Run `make thumbnails` after adding or changing a
 // preset, look at the gallery, and commit web/examples.
@@ -230,52 +231,60 @@ try {
         await loom.waitFor({ state: "hidden" });
         console.log(`2d ${name}`);
       }
-      // The Apollonian garden's, hyperbolic lace's, curve shortening's and
-      // three bodies' authored studies open over the study too.
-      for (const [kind, title, selector] of [
-        ["garden", "The Apollonian garden", "#garden-artwork"],
-        ["lace", "Hyperbolic lace", "#lace-artwork"],
-        ["shorten", "Curves that smooth themselves", "#shorten-artwork"],
-        ["threebody", "Three bodies", "#threebody-artwork"],
-      ]) {
+    }
+    // The Apollonian garden's, hyperbolic lace's, curve shortening's and
+    // three bodies' authored studies open over the 2D study, and three
+    // bodies in space over the 3D study; each thumbnail is its SVG drawing.
+    const overlays =
+      {
+        "2d": [
+          ["garden", "The Apollonian garden", "#garden-artwork"],
+          ["lace", "Hyperbolic lace", "#lace-artwork"],
+          ["shorten", "Curves that smooth themselves", "#shorten-artwork"],
+          ["threebody", "Three bodies", "#threebody-artwork"],
+        ],
+        "3d": [
+          ["threebody", "Three bodies in space", "#threebody-space-artwork"],
+        ],
+      }[notebook] ?? [];
+    for (const [kind, title, selector] of overlays) {
+      await button.click();
+      const overlays = await gallery
+        .locator(`[data-${kind}-example]`)
+        .evaluateAll(
+          (cards, key) =>
+            cards
+              .map((c) => ({ ...c.dataset, index: +c.dataset[key] }))
+              .sort((a, b) => a.index - b.index),
+          `${kind}Example`,
+        );
+      await page.keyboard.press("Escape");
+      for (const example of overlays) {
         await button.click();
-        const overlays = await gallery
-          .locator(`[data-${kind}-example]`)
-          .evaluateAll(
-            (cards, key) =>
-              cards
-                .map((c) => ({ ...c.dataset, index: +c.dataset[key] }))
-                .sort((a, b) => a.index - b.index),
-            `${kind}Example`,
-          );
-        await page.keyboard.press("Escape");
-        for (const example of overlays) {
-          await button.click();
-          await gallery
-            .locator(`[data-${kind}-example="${example.index}"]`)
-            .click();
-          await gallery.waitFor({ state: "hidden" });
-          const dialog = page.getByRole("dialog", { name: title });
-          await dialog
-            .locator(`${selector}[aria-busy=false]`)
-            .waitFor({ timeout: 60_000 });
-          const name = example.exampleSlug;
-          if (name in recorded["2d"])
-            throw new Error(`Two examples are named ${name}.`);
-          recorded["2d"][name] = example.fingerprint;
-          const svg = await page.evaluate(planarThumbnail, {
-            name,
-            stroke,
-            roles,
-            selector,
-          });
-          writeFileSync(`${out}/2d/${name}.svg`, svg + "\n");
-          await dialog
-            .getByRole("button", { name: "Return to study", exact: true })
-            .click();
-          await dialog.waitFor({ state: "hidden" });
-          console.log(`2d ${name}`);
-        }
+        await gallery
+          .locator(`[data-${kind}-example="${example.index}"]`)
+          .click();
+        await gallery.waitFor({ state: "hidden" });
+        const dialog = page.getByRole("dialog", { name: title });
+        await dialog
+          .locator(`${selector}[aria-busy=false]`)
+          .waitFor({ timeout: 60_000 });
+        const name = example.exampleSlug;
+        if (name in recorded[notebook])
+          throw new Error(`Two examples are named ${name}.`);
+        recorded[notebook][name] = example.fingerprint;
+        const svg = await page.evaluate(planarThumbnail, {
+          name,
+          stroke,
+          roles,
+          selector,
+        });
+        writeFileSync(`${out}/${notebook}/${name}.svg`, svg + "\n");
+        await dialog
+          .getByRole("button", { name: "Return to study", exact: true })
+          .click();
+        await dialog.waitFor({ state: "hidden" });
+        console.log(`${notebook} ${name}`);
       }
     }
   }

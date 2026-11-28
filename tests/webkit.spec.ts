@@ -4371,3 +4371,67 @@ test("three bodies: entry, scalar blur, restore, phone playback and return prese
   await expect(d).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+test("three bodies in space: entry, a z value's blur, named views, restore, phone playback and return preserve focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?study=3d");
+  await expect(page.locator(".spatial-stage")).toHaveAttribute(
+    "aria-busy",
+    "false",
+    { timeout: 30_000 },
+  );
+  const trigger = page.getByRole("button", {
+    name: "Browse notebook examples",
+  });
+  await trigger.click();
+  await page.locator('[data-threebody-example="3"]').click();
+  const d = page.getByRole("dialog", { name: "Three bodies in space" });
+  await expect(d).toHaveAttribute("data-quiet", "");
+  await expect(
+    d.getByRole("button", { name: "Return to study", exact: true }),
+  ).toBeFocused();
+  const art = d.locator("#threebody-space-artwork");
+  await expect(art).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+  const drawing = (await art.boundingBox())!;
+  const pick = d.getByLabel("Configuration", { exact: true });
+  expect(drawing.y + drawing.height).toBeLessThan(
+    (await pick.boundingBox())!.y,
+  );
+  // A named view by a click turns the drawing, though Safari leaves focus
+  // where it was.
+  const view = await art.getAttribute("data-view");
+  await d.getByRole("button", { name: "Side", exact: true }).click();
+  await expect(art).not.toHaveAttribute("data-view", view!);
+  // A constant typed into a z value and left resolves through the shared
+  // parser.
+  const z = d
+    .locator('fieldset.threebody-body[data-body="1"]')
+    .getByLabel("Velocity z", { exact: true });
+  await z.fill("pi/40");
+  await z.blur();
+  await expect(art).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+  await expect(d.getByRole("alert")).toHaveCount(0);
+  await expect(d.locator(".threebody-edited")).toHaveCount(1);
+  await d
+    .getByRole("button", { name: "Restore The figure-eight, in its plane" })
+    .click();
+  await expect(art).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+  await expect(d.locator(".threebody-edited")).toHaveCount(0);
+  const play = d.getByRole("button", { name: "Play motion" });
+  await play.scrollIntoViewIfNeeded();
+  await play.click();
+  await expect(art).toBeInViewport({ ratio: 0.9 });
+  const pauseButton = d.getByRole("button", { name: "Pause motion" });
+  await expect(pauseButton).toBeInViewport();
+  await pauseButton.click();
+  await expect(d.getByRole("button", { name: "Resume motion" })).toBeVisible();
+  await d.getByRole("button", { name: "Stop motion" }).click();
+  await expect(
+    d.getByRole("slider", { name: "Animation progress" }),
+  ).toHaveValue("0");
+  await d.getByRole("button", { name: "Return to study", exact: true }).click();
+  await expect(d).toBeHidden();
+  await expect(trigger).toBeFocused();
+});

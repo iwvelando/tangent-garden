@@ -68,7 +68,7 @@ type History struct {
 func integrate(s *system, t0 float64, y0 []float64, duration float64, set Settings) *History {
 	h := &History{sys: s, t0: t0, hi: t0 + duration, End: t0, settings: set}
 	y := append([]float64{}, y0...)
-	a := make([]float64, 2*s.n)
+	a := make([]float64, s.d*s.n)
 	if !s.accel(y, a) || !finiteAll(y) {
 		h.Terminal = Terminal{Reason: "nonfinite", Check: "initial state", Time: t0}
 		return h
@@ -137,7 +137,7 @@ func integrate(s *system, t0 float64, y0 []float64, duration float64, set Settin
 			h.Accepted++
 			h.ts, h.ys, h.sizes = append(h.ts, t+d), append(h.ys, at), append(h.sizes, size)
 			p := s.pairs[pair]
-			sep := math.Hypot(at[2*p[1]]-at[2*p[0]], at[2*p[1]+1]-at[2*p[0]+1])
+			sep := s.separation(at, p[0], p[1])
 			t += d
 			h.Terminal = Terminal{Reason: "encounter", Check: check, Time: t, Pair: [2]int{p[0] + 1, p[1] + 1}, Separation: sep}
 			break
@@ -173,17 +173,15 @@ func finiteAll(v []float64) bool {
 // stepLimit is the shortest of every pair's separation over its relative
 // speed and its free-fall time.
 func (s *system) stepLimit(y []float64) float64 {
-	k := 2 * s.n
+	d, k := s.d, s.d*s.n
 	best := math.Inf(1)
 	for _, p := range s.pairs {
-		i, j := p[0], p[1]
-		dx, dy := y[2*j]-y[2*i], y[2*j+1]-y[2*i+1]
-		ux, uy := y[k+2*j]-y[k+2*i], y[k+2*j+1]-y[k+2*i+1]
-		r := math.Hypot(dx, dy)
-		if v := math.Hypot(ux, uy); v > 0 {
+		i, j := d*p[0], d*p[1]
+		r := s.separation(y, p[0], p[1])
+		if v := norm(d, y[k+j]-y[k+i], y[k+j+1]-y[k+i+1], z(d, y, k+j)-z(d, y, k+i)); v > 0 {
 			best = math.Min(best, r/v)
 		}
-		best = math.Min(best, math.Sqrt(r*r*r/(s.m[i]+s.m[j])))
+		best = math.Min(best, math.Sqrt(r*r*r/(s.m[p[0]]+s.m[p[1]])))
 	}
 	return best
 }
@@ -204,13 +202,16 @@ func (h *History) dense(t float64, y []float64, d float64) []float64 {
 // the floor, the pair, and the check that found it.
 func (h *History) encounter(t float64, y []float64, step float64, next []float64) (float64, int, string, bool) {
 	s, floor := h.sys, h.settings.Floor
-	k := 2 * s.n
-	sep := func(y []float64, p [2]int) float64 {
-		return math.Hypot(y[2*p[1]]-y[2*p[0]], y[2*p[1]+1]-y[2*p[0]+1])
-	}
+	dim, k := s.d, s.d*s.n
+	sep := func(y []float64, p [2]int) float64 { return s.separation(y, p[0], p[1]) }
 	radial := func(y []float64, p [2]int) float64 {
-		dx, dy := y[2*p[1]]-y[2*p[0]], y[2*p[1]+1]-y[2*p[0]+1]
-		return dx*(y[k+2*p[1]]-y[k+2*p[0]]) + dy*(y[k+2*p[1]+1]-y[k+2*p[0]+1])
+		i, j := dim*p[0], dim*p[1]
+		dx, dy := y[j]-y[i], y[j+1]-y[i+1]
+		r := dx*(y[k+j]-y[k+i]) + dy*(y[k+j+1]-y[k+i+1])
+		if dim == 3 {
+			r += (y[j+2] - y[i+2]) * (y[k+j+2] - y[k+i+2])
+		}
+		return r
 	}
 	// The largest offset in [lo, hi] where below(d) is false, given that it
 	// is false at lo and true at hi.

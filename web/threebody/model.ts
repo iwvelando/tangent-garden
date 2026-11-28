@@ -269,7 +269,10 @@ export const massesTotalOne = (bodies: readonly ThreeBodyBody[]) =>
 
 // The sample at or before physical time t: playback, seeking and export
 // select samples and never interpolate, so nothing reaches past the end.
-export function sampleAt(p: ThreeBodyPrepared, t: number): number {
+export function sampleAt(
+  p: Pick<ThreeBodyPrepared, "times" | "available">,
+  t: number,
+): number {
   if (p.available < 1) return -1;
   const span = p.times[p.times.length - 1] - p.times[0];
   const step = span / (p.times.length - 1);

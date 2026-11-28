@@ -47,33 +47,48 @@ func finite(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }
 // field: a coordinate on its own path, and the speed and a close start on
 // the vector they constrain.
 func (q Request) Validate() error {
-	if len(q.Bodies) != 3 {
+	bodies := make([]admitted, len(q.Bodies))
+	for i, b := range q.Bodies {
+		bodies[i] = admitted{b.Mass, [3]float64{b.Position.X, b.Position.Y}, [3]float64{b.Velocity.X, b.Velocity.Y}}
+	}
+	return validate(2, bodies, q.Duration, q.Samples)
+}
+
+// admitted is one body's mass and initial state as admission reads it, in
+// either dimension.
+type admitted struct {
+	mass     float64
+	pos, vel [3]float64
+}
+
+var axes = [3]string{"x", "y", "z"}
+
+// validate applies the admission limits in d dimensions: three bodies,
+// each mass in [0.001, 1] and the total 1, every coordinate finite and
+// within ±10, every velocity component finite and the speed at most 20, no
+// two bodies starting closer than 0.01, and the duration and samples.
+func validate(d int, bodies []admitted, duration float64, samples int) error {
+	if len(bodies) != 3 {
 		return fieldErr("bodies", "a three-body study has exactly three bodies")
 	}
 	total := 0.0
-	for i, b := range q.Bodies {
+	for i, b := range bodies {
 		path := fmt.Sprintf("bodies.%d", i)
-		if !finite(b.Mass) || b.Mass < minMass || b.Mass > 1 {
+		if !finite(b.mass) || b.mass < minMass || b.mass > 1 {
 			return fieldErr(path+".mass", "body %d: the mass must be at least 0.001 and at most 1", i+1)
 		}
-		total += b.Mass
-		for _, c := range []struct {
-			axis string
-			v    float64
-		}{{"x", b.Position.X}, {"y", b.Position.Y}} {
-			if !finite(c.v) || math.Abs(c.v) > maxCoordinate {
-				return fieldErr(path+".position."+c.axis, "body %d: the position must be finite and within ±10", i+1)
+		total += b.mass
+		for c := 0; c < d; c++ {
+			if v := b.pos[c]; !finite(v) || math.Abs(v) > maxCoordinate {
+				return fieldErr(path+".position."+axes[c], "body %d: the position must be finite and within ±10", i+1)
 			}
 		}
-		for _, c := range []struct {
-			axis string
-			v    float64
-		}{{"x", b.Velocity.X}, {"y", b.Velocity.Y}} {
-			if !finite(c.v) {
-				return fieldErr(path+".velocity."+c.axis, "body %d: the velocity must be finite", i+1)
+		for c := 0; c < d; c++ {
+			if !finite(b.vel[c]) {
+				return fieldErr(path+".velocity."+axes[c], "body %d: the velocity must be finite", i+1)
 			}
 		}
-		if speed := math.Hypot(b.Velocity.X, b.Velocity.Y); speed > maxSpeed {
+		if speed := norm(d, b.vel[0], b.vel[1], b.vel[2]); speed > maxSpeed {
 			return fieldErr(path+".velocity", "body %d: the speed must be at most 20; it is %.6g", i+1, speed)
 		}
 	}
@@ -82,15 +97,16 @@ func (q Request) Validate() error {
 	}
 	for j := 1; j < 3; j++ {
 		for i := 0; i < j; i++ {
-			if d := q.Bodies[j].Position.Sub(q.Bodies[i].Position).Norm(); d < minStart {
+			a, b := bodies[i].pos, bodies[j].pos
+			if norm(d, b[0]-a[0], b[1]-a[1], b[2]-a[2]) < minStart {
 				return fieldErr(fmt.Sprintf("bodies.%d.position", j), "bodies %d and %d must start at least 0.01 apart", i+1, j+1)
 			}
 		}
 	}
-	if !finite(q.Duration) || q.Duration <= 0 || q.Duration > maxDuration {
+	if !finite(duration) || duration <= 0 || duration > maxDuration {
 		return fieldErr("duration", "the duration must be positive and at most 100")
 	}
-	if q.Samples < 2 || q.Samples > maxSamples {
+	if samples < 2 || samples > maxSamples {
 		return fieldErr("samples", "the samples must be 2–20000")
 	}
 	return nil
@@ -203,69 +219,113 @@ func (q Request) Prepare() (*Prepared, error) {
 
 // Sample evaluates the history at its plan's times, up to its end.
 func (h *History) Sample(n int) (*Prepared, error) {
-	if n < 2 || n > maxSamples {
-		return nil, fieldErr("samples", "the samples must be 2–20000")
+	nb := h.sys.n
+	if h.sys.d != 2 {
+		return nil, errDimension
 	}
-	s, nb := h.sys, h.sys.n
+	out := &Prepared{Paths: make([]Path, nb), Terminal: h.Terminal, Accepted: h.Accepted, Rejected: h.Rejected, Attempts: h.Attempts}
+	at := func(y []float64, i int) (engine.Vec, engine.Vec) {
+		return engine.Vec{X: y[2*i], Y: y[2*i+1]}, engine.Vec{X: y[2*nb+2*i], Y: y[2*nb+2*i+1]}
+	}
+	sm, err := h.sample(n, func(y []float64) {
+		for i := 0; i < nb; i++ {
+			r, v := at(y, i)
+			out.Paths[i].Positions = append(out.Paths[i].Positions, r)
+			out.Paths[i].Velocities = append(out.Paths[i].Velocities, v)
+		}
+	}, nil)
+	if err != nil {
+		return nil, err
+	}
+	out.Times, out.Available, out.StepErrors, out.Diagnostics = sm.times, sm.available, sm.stepErrors, sm.diagnostics
+	if sm.final != nil {
+		out.Final = Final{Time: h.End}
+		for i := 0; i < nb; i++ {
+			r, v := at(sm.final, i)
+			out.Final.Positions = append(out.Final.Positions, r)
+			out.Final.Velocities = append(out.Final.Velocities, v)
+		}
+	}
+	return out, nil
+}
+
+// sampling is a history evaluated at its plan, in either dimension: the
+// times, the samples available, their step errors, the final state (nil
+// when the history has no state) and the diagnostics.
+type sampling struct {
+	times       []float64
+	available   int
+	stepErrors  []float64
+	final       []float64
+	diagnostics Diagnostics
+}
+
+// sample evaluates the history at n evenly spaced times up to its end,
+// handing each state to emit in order, and measures it. Each sample and
+// the final state are also handed to also, when given, with their time.
+func (h *History) sample(n int, emit func(y []float64), also func(t float64, y []float64)) (sampling, error) {
+	if n < 2 || n > maxSamples {
+		return sampling{}, fieldErr("samples", "the samples must be 2–20000")
+	}
+	s, nb, dim := h.sys, h.sys.n, h.sys.d
 	times := Times(h.hi-h.t0, n)
 	for k := range times {
 		times[k] += h.t0
 	}
-	out := &Prepared{Times: times, Paths: make([]Path, nb), Terminal: h.Terminal, Accepted: h.Accepted, Rejected: h.Rejected, Attempts: h.Attempts}
+	out := sampling{times: times}
 	if len(h.ys) == 0 {
 		return out, nil
 	}
+	k3 := func(v [3]float64) float64 { return norm(3, v[0], v[1], v[2]) }
 	y0 := h.ys[0]
 	e0, p0, l0, c0 := s.energy(y0), s.momentum(y0), s.angular(y0), s.center(y0)
 	lscale := 0.0
 	for i, m := range s.m {
-		lscale += m * math.Hypot(y0[2*i], y0[2*i+1]) * math.Hypot(y0[2*nb+2*i], y0[2*nb+2*i+1])
+		r, v := dim*i, dim*nb+dim*i
+		lscale += m * norm(dim, y0[r], y0[r+1], z(dim, y0, r)) * norm(dim, y0[v], y0[v+1], z(dim, y0, v))
 	}
 	if lscale == 0 {
 		lscale = 1
 	}
-	d := &out.Diagnostics
+	d := &out.diagnostics
 	d.Energy, d.Tolerance, d.Floor = e0, h.settings.Tolerance, h.settings.Floor
 	measure := func(t float64, y []float64) {
 		d.EnergyError = math.Max(d.EnergyError, math.Abs(s.energy(y)-e0)/math.Abs(e0))
 		p := s.momentum(y)
-		d.MomentumError = math.Max(d.MomentumError, math.Hypot(p[0]-p0[0], p[1]-p0[1]))
-		d.AngularError = math.Max(d.AngularError, math.Abs(s.angular(y)-l0)/lscale)
+		d.MomentumError = math.Max(d.MomentumError, norm(dim, p[0]-p0[0], p[1]-p0[1], p[2]-p0[2]))
+		l := s.angular(y)
+		d.AngularError = math.Max(d.AngularError, k3([3]float64{l[0] - l0[0], l[1] - l0[1], l[2] - l0[2]})/lscale)
 		c := s.center(y)
-		d.CenterError = math.Max(d.CenterError, math.Hypot(c[0]-c0[0]-p0[0]*(t-h.t0), c[1]-c0[1]-p0[1]*(t-h.t0)))
+		w := t - h.t0
+		d.CenterError = math.Max(d.CenterError, norm(dim, c[0]-c0[0]-p0[0]*w, c[1]-c0[1]-p0[1]*w, c[2]-c0[2]-p0[2]*w))
+		if also != nil {
+			also(t, y)
+		}
 	}
 	for k, t := range times {
 		if t > h.End {
 			break
 		}
 		y, _ := h.State(t)
-		out.Available++
-		for i := 0; i < nb; i++ {
-			out.Paths[i].Positions = append(out.Paths[i].Positions, engine.Vec{X: y[2*i], Y: y[2*i+1]})
-			out.Paths[i].Velocities = append(out.Paths[i].Velocities, engine.Vec{X: y[2*nb+2*i], Y: y[2*nb+2*i+1]})
-		}
-		out.StepErrors = append(out.StepErrors, h.sizes[h.stepAt(t)])
+		out.available++
+		emit(y)
+		out.stepErrors = append(out.stepErrors, h.sizes[h.stepAt(t)])
 		measure(times[k], y)
 	}
-	y, _ := h.State(h.End)
-	measure(h.End, y)
-	out.Final = Final{Time: h.End}
-	for i := 0; i < nb; i++ {
-		out.Final.Positions = append(out.Final.Positions, engine.Vec{X: y[2*i], Y: y[2*i+1]})
-		out.Final.Velocities = append(out.Final.Velocities, engine.Vec{X: y[2*nb+2*i], Y: y[2*nb+2*i+1]})
-	}
+	out.final, _ = h.State(h.End)
+	measure(h.End, out.final)
 	d.Closest = math.Inf(1)
 	for k, y := range h.ys {
 		if c, _ := s.closest(y); c < d.Closest {
 			d.Closest, d.ClosestTime = c, h.ts[k]
 		}
 	}
-	for _, e := range out.StepErrors {
+	for _, e := range out.stepErrors {
 		d.StepError = math.Max(d.StepError, e)
 	}
-	d.RetainedBytes = h.Retained() + out.Available*(1+4*nb)*8 + len(times)*8
+	d.RetainedBytes = h.Retained() + out.available*(1+2*dim*nb)*8 + len(times)*8
 	if d.RetainedBytes > maxRetained {
-		return nil, fmt.Errorf("the history needs %d bytes, more than the 64 MiB allowed", d.RetainedBytes)
+		return sampling{}, fmt.Errorf("the history needs %d bytes, more than the 64 MiB allowed", d.RetainedBytes)
 	}
 	return out, nil
 }

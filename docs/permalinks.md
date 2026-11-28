@@ -55,6 +55,8 @@ The schema bounds each value as Go does: diameter 10–300, the clip 0.05–0.98
 
 A 2D link may carry one study open over the notebook's: `garden`, `lace`, `shorten` or `threeBody`, each conformed by its own schema in `planar-link.ts` ([architecture](architecture.md)). A three-body link carries the configuration's name, an edited initial state and duration only once edited, the `twin` (`body`, `kind`, `axis`, `size`, `conserve`) only when comparing, and the presentation; never the integrated history or the playback position, which the recipient's worker prepares again.
 
+A 3D link may carry `threeBody`, three bodies in space open over the notebook's study, conformed in `spatial/link.ts`: the configuration's name (one of the spatial corpus's), the initial state with `z` coordinates and velocities and the duration only once edited, `speed`, `trail`, `window`, `ghost`, `triangle`, `plane`, `framing` (`whole`, `close` or `pair`), `camera` (`hold` or `orbit`), the manual `view` (`yaw`, `pitch` within ±1.5, `zoom` 0.2–100, `panX`, `panY`) and `weight`. Its bounds are the planar study's: masses 0.001–1, coordinates within ±10, velocity components within ±20, a duration above 0 and at most 100. It never carries the history or the playback position. 3D links made before it have no `threeBody` and open the notebook's study alone.
+
 Limits apply independently:
 
 | Budget | Limit |

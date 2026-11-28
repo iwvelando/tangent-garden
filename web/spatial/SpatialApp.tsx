@@ -116,7 +116,13 @@ import {
 import { spatialFits } from "./limits";
 import { spatialPresets } from "./presets";
 import { ExampleGallery } from "../ExampleGallery";
-import { spatialExamples, spatialThumbnail } from "../examples";
+import {
+  spaceThreeBodyExamples,
+  spatialExamples,
+  spatialThumbnail,
+} from "../examples";
+import { SpaceThreeBodyContext } from "../threebody/Context";
+import { presetSpace } from "../threebody/space-model";
 import {
   animationCamera,
   seedLabel,
@@ -499,6 +505,7 @@ export default function SpatialApp({
   // Fitting this curve into harmonic terms: entered from the settled
   // study as the atlas is, with the notebook held mounted beneath it.
   const fitOwner = useContext(HarmonicFitContext);
+  const threeBodyOwner = useContext(SpaceThreeBodyContext);
   const [fitWaiting, setFitWaiting] = useState<JourneyVia | null>(null);
   const [fitNotice, setFitNotice] = useState("");
   const fitEntry = useRef<HTMLDivElement>(null);
@@ -648,7 +655,21 @@ export default function SpatialApp({
     setLinkNotice(shared.error ?? "");
     if (shared.error !== undefined) return;
     try {
-      openStudy(shared.id, spatialStudy(shared.study));
+      const incoming = spatialStudy(shared.study);
+      openStudy(shared.id, incoming);
+      // A three-body link's base study lies beneath it, as it was when the
+      // link was copied.
+      if (incoming.threeBody)
+        threeBodyOwner.begin({
+          study: incoming,
+          via: "keyboard",
+          restoreFocus: () =>
+            document
+              .querySelector<HTMLButtonElement>(
+                ".spatial-controls .example-trigger",
+              )
+              ?.focus({ preventScroll: true }),
+        });
     } catch (e) {
       setLinkNotice(
         e instanceof LinkError ? e.message : "This link could not be read.",
@@ -3607,6 +3628,20 @@ export default function SpatialApp({
             onChoose={(i) => choose(String(i))}
             thumbnail={spatialThumbnail}
             dark={theme.dark}
+            // Three bodies in space open over the study instead of
+            // replacing it.
+            threeBodies={{
+              examples: spaceThreeBodyExamples,
+              open: (preset, restoreFocus, via) =>
+                threeBodyOwner.begin({
+                  study: {
+                    ...structuredClone(snapshot()),
+                    threeBody: presetSpace(preset),
+                  },
+                  via,
+                  restoreFocus,
+                }),
+            }}
           />
           {journey.notice && (
             <p className="note" role="status">

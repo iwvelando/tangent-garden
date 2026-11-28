@@ -46,6 +46,8 @@ import {
 import { offered } from "./surface";
 import { defaultSight, legacyWeight, opacityRange, type Sight } from "./sight";
 import { lineWeightSchema } from "../line-weight";
+import { spaceLimits, type SpaceStudy } from "../threebody/space-model";
+import { spaceNames } from "../threebody/space-configurations";
 import { viewZoom } from "../refinement";
 import {
   defaultPath,
@@ -128,6 +130,9 @@ export type SpatialStudy = {
   // The curated event the study opened as (see story.ts), absent from
   // every other study and from links made before stories.
   story?: StoryId;
+  // Three bodies in space, open over this study; absent from every other
+  // study and from links made before it.
+  threeBody?: SpaceStudy;
 };
 export const defaultAnimation: SpatialAnimation = {
   mode: "reveal",
@@ -752,6 +757,7 @@ export function spatialStudy(value: unknown): SpatialStudy {
         "lensAngle",
         "story",
         "family",
+        "threeBody",
       ].includes(key)
     )
       throw new LinkError(key, `${key} is not a known field.`);
@@ -938,6 +944,9 @@ export function spatialStudy(value: unknown): SpatialStudy {
       "projection",
     ),
     lensAngle: wholeAngle(raw.lensAngle),
+    ...(raw.threeBody !== undefined && {
+      threeBody: spaceThreeBodyStudy(raw.threeBody),
+    }),
     // A story is kept however the study has changed since; it applies only
     // while the study is its recipe (story.ts's storyContext).
     ...(raw.story !== undefined && {
@@ -953,4 +962,64 @@ export function spatialStudy(value: unknown): SpatialStudy {
       ),
     }),
   };
+}
+
+// Three bodies in space: the configuration, the initial state and duration
+// once edited, playback speed, presentation, frame, camera mode, the manual
+// camera and weight; never the history or the playback position. Go
+// validates the state again, including the total mass, the speed and the
+// closest start.
+function spaceThreeBodyStudy(value: unknown): SpaceStudy {
+  const L = spaceLimits;
+  const within = (r: number) => ({ range: [-r, r] as [number, number] });
+  const coordinates = (r: number) => ({
+    fields: { x: within(r), y: within(r), z: within(r) },
+  });
+  const body = {
+    fields: {
+      mass: { range: [L.minMass, 1] as [number, number] },
+      position: coordinates(L.coordinate),
+      velocity: coordinates(L.speed),
+    },
+  };
+  const out = conform<SpaceStudy>(
+    value,
+    {
+      fields: {
+        configuration: {
+          options: Object.fromEntries(
+            spaceNames.map((n) => [n, true]),
+          ) as Record<(typeof spaceNames)[number], true>,
+        },
+        bodies: { optional: { tuple: body, length: 3 } },
+        duration: { optional: { range: [0, L.duration] } },
+        speed: { range: [...L.speeds] },
+        trail: { options: { whole: true, window: true } },
+        window: { range: [...L.windows] },
+        ghost: "boolean",
+        triangle: "boolean",
+        plane: "boolean",
+        framing: { options: { whole: true, close: true, pair: true } },
+        camera: { options: { hold: true, orbit: true } },
+        view: {
+          fields: {
+            yaw: "number",
+            pitch: { range: [-L.pitch, L.pitch] },
+            zoom: { range: [...L.zoom] },
+            panX: "number",
+            panY: "number",
+          },
+        },
+        weight: lineWeightSchema,
+      },
+    },
+    undefined,
+    "threeBody",
+  );
+  if (out.duration !== undefined && !(out.duration > 0))
+    throw new LinkError(
+      "threeBody.duration",
+      `threeBody.duration must be above 0 and at most ${L.duration}.`,
+    );
+  return out;
 }

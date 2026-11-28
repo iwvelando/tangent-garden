@@ -137,7 +137,7 @@ func TestInvariants(t *testing.T) {
 	near(t, "P.x", p[0], 0.5+0.1, 1e-16)
 	near(t, "P.y", p[1], -0.3+0.1, 1e-16)
 	// L = Σ m (x vy − y vx).
-	near(t, "L", s.angular(y), 0.3*(2*-1)+0.2*(0*0.5-4*0.5), 1e-16)
+	near(t, "L", s.angular(y)[2], 0.3*(2*-1)+0.2*(0*0.5-4*0.5), 1e-16)
 	c := s.center(y)
 	near(t, "c.x", c[0], 0.3*2, 1e-16)
 	near(t, "c.y", c[1], 0.2*4, 1e-16)
