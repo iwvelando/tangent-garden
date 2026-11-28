@@ -60,6 +60,12 @@ type taylorStats struct{ steps int }
 // is as long as the last two coefficients allow for the tolerance relative
 // to 1 + max |r| (Jorba and Zou's rule).
 func taylorRun[T number[T]](from func(float64) T, m []float64, y0 []float64, times []float64, tol float64, order int) ([][]T, taylorStats) {
+	return taylorRunIn(2, from, m, y0, times, tol, order)
+}
+
+// taylorRunIn is taylorRun in d = 2 or 3 dimensions, in the driver's
+// layout: positions body by body, then velocities.
+func taylorRunIn[T number[T]](d int, from func(float64) T, m []float64, y0 []float64, times []float64, tol float64, order int) ([][]T, taylorStats) {
 	n, p := len(m), order
 	mass := make([]T, n)
 	for i := range m {
@@ -78,25 +84,31 @@ func taylorRun[T number[T]](from func(float64) T, m []float64, y0 []float64, tim
 		}
 		return out
 	}
-	X := series(2 * n)
-	dx, dy, s, u := series(len(pairs)), series(len(pairs)), series(len(pairs)), series(len(pairs))
-	acc := make([]T, 2*n)
-	pos, vel := make([]T, 2*n), make([]T, 2*n)
-	for q := 0; q < 2*n; q++ {
-		pos[q], vel[q] = from(y0[q]), from(y0[2*n+q])
+	X := series(d * n)
+	// del[c] is the series of the pair's separation along each axis.
+	del := make([][][]T, d)
+	for c := range del {
+		del[c] = series(len(pairs))
 	}
-	// The state at offset d along the current series.
-	at := func(d T) []T {
-		out := make([]T, 4*n)
-		for q := 0; q < 2*n; q++ {
+	s, u := series(len(pairs)), series(len(pairs))
+	acc := make([]T, d*n)
+	w := make([]T, d)
+	pos, vel := make([]T, d*n), make([]T, d*n)
+	for q := 0; q < d*n; q++ {
+		pos[q], vel[q] = from(y0[q]), from(y0[d*n+q])
+	}
+	// The state at offset h along the current series.
+	at := func(h T) []T {
+		out := make([]T, 2*d*n)
+		for q := 0; q < d*n; q++ {
 			x, v := X[q][p], X[q][p].Scale(float64(p))
 			for k := p - 1; k >= 0; k-- {
-				x = x.Mul(d).Add(X[q][k])
+				x = x.Mul(h).Add(X[q][k])
 				if k >= 1 {
-					v = v.Mul(d).Add(X[q][k].Scale(float64(k)))
+					v = v.Mul(h).Add(X[q][k].Scale(float64(k)))
 				}
 			}
-			out[q], out[2*n+q] = x, v
+			out[q], out[d*n+q] = x, v
 		}
 		return out
 	}
@@ -104,7 +116,7 @@ func taylorRun[T number[T]](from func(float64) T, m []float64, y0 []float64, tim
 	out := make([][]T, 0, len(times))
 	var stats taylorStats
 	for {
-		for q := 0; q < 2*n; q++ {
+		for q := 0; q < d*n; q++ {
 			X[q][0], X[q][1] = pos[q], vel[q]
 		}
 		for k := 0; k+2 <= p; k++ {
@@ -113,23 +125,28 @@ func taylorRun[T number[T]](from func(float64) T, m []float64, y0 []float64, tim
 			}
 			for c, pr := range pairs {
 				i, j := pr[0], pr[1]
-				dx[c][k] = X[2*j][k].Sub(X[2*i][k])
-				dy[c][k] = X[2*j+1][k].Sub(X[2*i+1][k])
+				for a := 0; a < d; a++ {
+					del[a][c][k] = X[d*j+a][k].Sub(X[d*i+a][k])
+				}
 				var sum T
 				for l := 0; l <= k; l++ {
-					sum = sum.Add(dx[c][l].Mul(dx[c][k-l])).Add(dy[c][l].Mul(dy[c][k-l]))
+					for a := 0; a < d; a++ {
+						sum = sum.Add(del[a][c][l].Mul(del[a][c][k-l]))
+					}
 				}
 				s[c][k] = sum
 				u[c][k] = inverseCube(s[c], u[c], k)
-				var wx, wy T
-				for l := 0; l <= k; l++ {
-					wx = wx.Add(dx[c][l].Mul(u[c][k-l]))
-					wy = wy.Add(dy[c][l].Mul(u[c][k-l]))
+				for a := 0; a < d; a++ {
+					var wa T
+					for l := 0; l <= k; l++ {
+						wa = wa.Add(del[a][c][l].Mul(u[c][k-l]))
+					}
+					w[a] = wa
 				}
-				acc[2*i] = acc[2*i].Add(mass[j].Mul(wx))
-				acc[2*i+1] = acc[2*i+1].Add(mass[j].Mul(wy))
-				acc[2*j] = acc[2*j].Sub(mass[i].Mul(wx))
-				acc[2*j+1] = acc[2*j+1].Sub(mass[i].Mul(wy))
+				for a := 0; a < d; a++ {
+					acc[d*i+a] = acc[d*i+a].Add(mass[j].Mul(w[a]))
+					acc[d*j+a] = acc[d*j+a].Sub(mass[i].Mul(w[a]))
+				}
 			}
 			for q := range acc {
 				// Divided by the exact integer: 1/((k+1)(k+2)) rounded to
@@ -160,8 +177,8 @@ func taylorRun[T number[T]](from func(float64) T, m []float64, y0 []float64, tim
 			return out, stats
 		}
 		next := at(from(h))
-		copy(pos, next[:2*n])
-		copy(vel, next[2*n:])
+		copy(pos, next[:d*n])
+		copy(vel, next[d*n:])
 		t = t.Add(from(h))
 		stats.steps++
 	}

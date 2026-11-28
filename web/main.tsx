@@ -3692,6 +3692,14 @@ const ShortenPreview = lazy(() =>
 const ThreeBodyPreview = lazy(() =>
   import("./threebody/Preview").then((m) => ({ default: m.ThreeBodyPreview })),
 );
+// #555 research: spatial three-body histories, only with ?research=555.
+const SpatialThreeBodyResearch = lazy(() =>
+  import("./threebody/SpatialResearch").then((m) => ({
+    default: m.SpatialThreeBodyResearch,
+  })),
+);
+const researchSpatialThreeBody = () =>
+  new URLSearchParams(location.search).get("research") === "555";
 const SpatialApp = lazy(() => import("./spatial/SpatialApp"));
 const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
@@ -3724,8 +3732,14 @@ function Notebook() {
   const [lace, setLace] = useState<LaceEntry | null>(null);
   const [shorten, setShorten] = useState<ShortenEntry | null>(null);
   const [threeBody, setThreeBody] = useState<ThreeBodyEntry | null>(null);
+  // #555 research: the spatial preview opens over the 2D notebook with the
+  // gate.
+  const [spatialThreeBody, setSpatialThreeBody] = useState(
+    researchSpatialThreeBody,
+  );
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    spatialThreeBody ||
     !!threeBody ||
     !!excursion ||
     !!atlas ||
@@ -3911,6 +3925,24 @@ function Notebook() {
                       restoreFocus.current = () => loom.restoreFocus(via);
                       setLoom(null);
                     }}
+                  />
+                </Suspense>
+              </div>
+            )}
+            {spatialThreeBody && (
+              <div
+                className={theme.dark ? "app dark" : "app"}
+                style={{ ...theme.style, display: "contents" }}
+              >
+                <Suspense
+                  fallback={
+                    <div className="loom-loading" role="status">
+                      Opening three bodies in space…
+                    </div>
+                  }
+                >
+                  <SpatialThreeBodyResearch
+                    onReturn={() => setSpatialThreeBody(false)}
                   />
                 </Suspense>
               </div>

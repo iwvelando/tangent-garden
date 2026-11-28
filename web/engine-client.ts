@@ -227,6 +227,30 @@ export class EngineClient {
       bytes: reply.timings?.bytes ?? NaN,
     };
   }
+  // #555 research: a spatial history, sampled once like a planar one.
+  async threeBodySpatial(
+    q: import("./threebody/spatial").SpatialRequest,
+  ): Promise<{
+    result: import("./threebody/spatial").SpatialPrepared;
+    prepare: number;
+    bytes: number;
+  }> {
+    const reply = await this.request({
+      action: "threeBodySpatial",
+      spatialThreeBody: q,
+    });
+    return {
+      result: reply.result,
+      prepare: reply.timings?.prepare ?? NaN,
+      bytes: reply.timings?.bytes ?? NaN,
+    };
+  }
+  async threeBodySpatialCorpus(): Promise<
+    import("./threebody/spatial").SpatialCase[]
+  > {
+    return (await this.request({ action: "threeBodySpatialCorpus" })).result
+      .cases;
+  }
   async threeBodyCorpus(): Promise<
     import("./threebody/model").ThreeBodyCase[]
   > {

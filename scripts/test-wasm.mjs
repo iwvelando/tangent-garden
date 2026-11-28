@@ -5522,4 +5522,79 @@ for (const offset of [1.05, 0.95]) {
   assert.match(JSON.parse(shorten(huge)).error, /too large/);
 }
 
+// #555 research: a spatial three-body history travels lifted, its paths as
+// Vec3 arrays. A planar case placed at z = 0 is the planar history bit for
+// bit in WASM, the study's arithmetic; a z refusal names its field.
+{
+  const tb = globalThis.tangentGardenThreeBody;
+  const cases = JSON.parse(tb('{"spatialCorpus":true}')).cases;
+  assert.deepEqual(
+    cases.map((c) => c.name),
+    ["inclined-triple", "twisted-eight", "spatial-pythagorean"],
+  );
+  const eight = JSON.parse(tb('{"corpus":true}')).cases[0];
+  assert.equal(eight.name, "figure-eight");
+  const request = { bodies: eight.bodies, duration: 10, samples: 500 };
+  const planarReply = lifted(tb(JSON.stringify({ request })));
+  const spatialReply = lifted(
+    tb(
+      JSON.stringify({
+        spatial: {
+          ...request,
+          bodies: eight.bodies.map((b) => ({
+            mass: b.mass,
+            position: { ...b.position, z: 0 },
+            velocity: { ...b.velocity, z: 0 },
+          })),
+        },
+      }),
+    ),
+  );
+  assert.equal(spatialReply.available, planarReply.available);
+  assert.equal(spatialReply.attempts, planarReply.attempts);
+  for (let i = 0; i < 3; i++)
+    for (let k = 0; k < planarReply.available; k++) {
+      const s = spatialReply.paths[i].positions[k];
+      const p = planarReply.paths[i].positions[k];
+      assert.ok(
+        s.x === p.x && s.y === p.y && s.z === 0,
+        `body ${i} sample ${k}`,
+      );
+    }
+  assert.equal(spatialReply.diagnostics.thickness, 0);
+  assert.equal(
+    spatialReply.diagnostics.energyError,
+    planarReply.diagnostics.energyError,
+  );
+  const triple = cases[0];
+  const reply = tb(
+    JSON.stringify({
+      spatial: { bodies: triple.bodies, duration: 100, samples: 20000 },
+    }),
+  );
+  const history = lifted(reply);
+  assert.equal(history.terminal.reason, "end");
+  assert.equal(history.paths[2].positions.length, 20000);
+  assert.ok(history.diagnostics.thickness > 0.3);
+  // The arrays leave the JSON: it stays small beside 20,000 Vec3 samples.
+  assert.ok(
+    Buffer.byteLength(reply.json) < 300000,
+    `${Buffer.byteLength(reply.json)} bytes of JSON`,
+  );
+  const refused = JSON.parse(
+    tb(
+      JSON.stringify({
+        spatial: {
+          bodies: triple.bodies.map((b, i) =>
+            i === 1 ? { ...b, position: { ...b.position, z: 11 } } : b,
+          ),
+          duration: 10,
+          samples: 10,
+        },
+      }),
+    ),
+  );
+  assert.equal(refused.field, "bodies.1.position.z");
+}
+
 process.exit(0);

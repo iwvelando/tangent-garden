@@ -13,15 +13,21 @@ import (
 // twin that history and its twin prepared together and compared, their
 // samples lifted (docs/architecture.md). Nothing is retained between
 // requests: playback seeks among the samples, so it never integrates
-// again.
+// again. #555 research: a spatial history, or the spatial corpus.
 type threeBodyRequest struct {
-	Corpus  bool              `json:"corpus"`
-	Request threebody.Request `json:"request"`
-	Twin    *threebody.Twin   `json:"twin"`
+	Corpus        bool                      `json:"corpus"`
+	Request       threebody.Request         `json:"request"`
+	Twin          *threebody.Twin           `json:"twin"`
+	Spatial       *threebody.SpatialRequest `json:"spatial"`
+	SpatialCorpus bool                      `json:"spatialCorpus"`
 }
 
 type threeBodyCorpus struct {
 	Cases []threebody.Case `json:"cases"`
+}
+
+type threeBodySpatialCorpus struct {
+	Cases []threebody.SpatialCase `json:"cases"`
 }
 
 func registerThreeBody() {
@@ -39,6 +45,20 @@ func registerThreeBody() {
 				return refusal(err)
 			}
 			return string(out)
+		}
+		if q.SpatialCorpus {
+			out, err := json.Marshal(threeBodySpatialCorpus{Cases: threebody.SpatialCorpus()})
+			if err != nil {
+				return refusal(err)
+			}
+			return string(out)
+		}
+		if q.Spatial != nil {
+			p, err := q.Spatial.Prepare()
+			if err != nil {
+				return refusal(err)
+			}
+			return liftReply(p, `{"error":"nonfinite three-body result"}`, nil, nil, map[string]map[string]any{})
 		}
 		if q.Twin != nil {
 			p, err := threebody.PairRequest{Request: q.Request, Twin: *q.Twin}.Prepare()
