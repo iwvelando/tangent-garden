@@ -11,12 +11,14 @@ import (
 // center of mass at distance 1 (for a case derived from a planar one, the
 // planar case's scale). Planar names the planar case it is derived from,
 // when it is. The classifications are separate, as for Case, and Observed
-// gives the WASM build's numbers.
+// gives the WASM build's numbers. An embedded case is its planar case at
+// z = 0, unchanged, whose history is the planar history.
 type SpatialCase struct {
 	Name        string        `json:"name"`
 	Title       string        `json:"title"`
 	Source      string        `json:"source"`
 	Planar      string        `json:"planar,omitempty"`
+	Embedded    bool          `json:"embedded,omitempty"`
 	Bodies      []SpatialBody `json:"bodies"`
 	Duration    float64       `json:"duration"`
 	Periodicity string        `json:"periodicity"`
@@ -49,10 +51,11 @@ func inclinedTriple(m3, ain, aout, inc float64) []SpatialBody {
 	}
 }
 
-// SpatialCorpus is the spatial reference configurations: each starts from
-// positions and velocities about the center of mass that span all three
-// dimensions, so its angular momentum is not zero (three bodies with none
-// move in one plane).
+// SpatialCorpus is the spatial reference configurations: each nonplanar
+// case starts from positions and velocities about the center of mass that
+// span all three dimensions, so its angular momentum is not zero (three
+// bodies with none move in one plane). The last is the planar figure-eight
+// embedded at z = 0, the planar reference.
 func SpatialCorpus() []SpatialCase {
 	var cases []SpatialCase
 
@@ -93,6 +96,19 @@ func SpatialCorpus() []SpatialCase {
 		Periodicity: "not periodic",
 		Stability:   "unstable: it disintegrates",
 		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 21.6 and within 10⁻³ until t = 35.8, and leaves every plane by 0.63 within the first 17; unlike the planar problem, its outcome is not reproducible: under perturbations of 10⁻¹³ the reference has body 1 gone by t = 100 in five of nine runs and no body gone in the others",
+	})
+
+	planar := caseNamed("figure-eight")
+	cases = append(cases, SpatialCase{
+		Name: "figure-eight-in-plane", Title: "The figure-eight, in its plane",
+		Source:      planar.Source,
+		Planar:      planar.Name,
+		Embedded:    true,
+		Bodies:      embed(planar.Bodies),
+		Duration:    planar.Duration,
+		Periodicity: planar.Periodicity,
+		Stability:   planar.Stability,
+		Observed:    "its history is the planar study's bit for bit: every z and z velocity stays exactly 0, so it never leaves its plane",
 	})
 	return cases
 }

@@ -13,7 +13,7 @@ import (
 // twin that history and its twin prepared together and compared, their
 // samples lifted (docs/architecture.md). Nothing is retained between
 // requests: playback seeks among the samples, so it never integrates
-// again. #555 research: a spatial history, or the spatial corpus.
+// again. A spatial history, or the spatial corpus, travels the same way.
 type threeBodyRequest struct {
 	Corpus        bool                      `json:"corpus"`
 	Request       threebody.Request         `json:"request"`

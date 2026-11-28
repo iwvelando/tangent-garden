@@ -11,6 +11,7 @@ import { gardenPresets } from "../garden/model";
 import { lacePresets } from "../lace/model";
 import { shortenPresets } from "../shorten/model";
 import { threeBodyPresets } from "../threebody/model";
+import { spacePresets } from "../threebody/space-model";
 import { spatialPresets } from "../spatial/presets";
 import { defaultSight, isPlain } from "../spatial/sight";
 import { composes } from "../spatial/types";
@@ -23,6 +24,11 @@ import manifest from "./thumbnails.json";
 // tests/gallery.spec.ts fails until they are drawn again.
 const recorded: Record<"2d" | "3d", Record<string, string>> = manifest;
 const svgs = import.meta.glob<string>("./2d/*.svg", {
+  query: "?raw",
+  import: "default",
+});
+// Drawings over the 3D study that are SVG, such as three bodies in space.
+const spatialSvgs = import.meta.glob<string>("./3d/*.svg", {
   query: "?raw",
   import: "default",
 });
@@ -141,6 +147,17 @@ export const threeBodyExamples: Example[] = threeBodyPresets.map((p) => ({
   fingerprint: fingerprint(p.study),
 }));
 
+// Three bodies in space open over the 3D study in the same way. Their
+// thumbnails are the drawing as it opens.
+export const spaceThreeBodyExamples: Example[] = spacePresets.map((p) => ({
+  title: p.title,
+  caption: p.note,
+  family: "Three bodies",
+  keywords:
+    "three body problem gravity newton orbit space spatial inclined kozai lidov figure eight twisted burrau pythagorean chaos encounter plane",
+  fingerprint: fingerprint(p.study),
+}));
+
 export const spatialExamples: Example[] = spatialPresets.map((p) => ({
   title: p.name,
   caption: p.detail,
@@ -222,6 +239,11 @@ export const planarThumbnail: ThumbnailSource = async (example) => {
 
 export const spatialThumbnail: ThumbnailSource = async (example) => {
   const name = slug(example.title);
+  const svg = spatialSvgs[`./3d/${name}.svg`];
+  if (svg)
+    return recorded["3d"][name] === example.fingerprint
+      ? { kind: "svg", markup: await svg() }
+      : undefined;
   const [light, dark] = [
     images[`./3d/${name}-light.webp`],
     images[`./3d/${name}-dark.webp`],

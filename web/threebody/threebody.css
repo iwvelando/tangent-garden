@@ -71,8 +71,8 @@
 .threebody-facts dd {
   margin: 0;
 }
-/* #555 research: the evidence in the settings column, each label above its
-   value, so a long label never widens the column. */
+/* Evidence in the settings column, as three bodies in space show it: each
+   label above its value, so a long label never widens the column. */
 .threebody-evidence {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -88,4 +88,31 @@
   margin: 4px 0 0;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+/* Three bodies in space: the gestures, orientation and named views under
+   the drawing, and the frame the drawing follows. */
+.threebody-camera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+}
+.threebody-camera .garden-gestures {
+  flex-basis: 100%;
+}
+.threebody-frame-note {
+  margin: 4px 0 0;
+  text-align: center;
+}
+/* A vector's three components share a narrow column: each field may be
+   narrower than its control's own width, and its label wraps. */
+.threebody .pair.trio > .field {
+  min-width: 0;
+}
+.threebody .pair.trio input {
+  min-width: 0;
+}
+.threebody .pair.trio .field-label {
+  flex-wrap: wrap;
 }

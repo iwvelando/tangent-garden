@@ -898,6 +898,86 @@ test("three-body help fits both tiers and states the engine's limits", async ({
     expect(text).toContain(limit);
 });
 
+test("spatial three-body help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  await page.goto("/?study=3d");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-threebody-example="0"]').click();
+  const d = page.getByRole("dialog", { name: "Three bodies in space" });
+  await expect(d.locator("#threebody-space-artwork")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const entries = await d.evaluate((root) =>
+    Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+      const h = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+      const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+        HTMLElement | undefined;
+      brief?.querySelector(".help-more")?.remove();
+      return {
+        topic: toggle.getAttribute("aria-label"),
+        paired: !!toggle.closest(".pair"),
+        brief: brief?.textContent ?? h.textContent ?? "",
+        more: h.querySelector(".hint-more")?.textContent ?? "",
+      };
+    }),
+  );
+  const bodies = [1, 2, 3].flatMap((i) => [
+    `About Body ${i} mass`,
+    ...["position", "velocity"].flatMap((kind) =>
+      ["x", "y", "z"].map((axis) => `About Body ${i} ${kind} ${axis}`),
+    ),
+  ]);
+  expect(entries.map((e) => e.topic)).toEqual([
+    "About Configuration",
+    "About Animation progress",
+    "About Speed",
+    "About Camera while playing",
+    "About Export resolution",
+    "About Export quality",
+    "About Trail",
+    "About Trail length",
+    "About Frame",
+    "About The whole path, faintly",
+    "About Connecting triangle",
+    "About The history's plane, faintly",
+    ...bodies,
+    "About Duration",
+    "About Line weight",
+  ]);
+  for (const e of entries) {
+    expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+      e.paired ? pairedBriefWords : 20,
+    );
+    expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+  }
+  await d
+    .locator(".threebody-units")
+    .getByRole("button", { name: "Show more" })
+    .click();
+  await expect(d.locator("#threebody-space-units-more")).toBeVisible();
+  const text = [
+    ...entries.map((e) => `${e.brief} ${e.more}`),
+    await d.locator("#threebody-space-units-more").textContent(),
+  ].join(" ");
+  for (const limit of [
+    "0.001–1",
+    "total 1",
+    "±10",
+    "at most 20",
+    "up to 100",
+    "0.0001",
+    "200,000",
+    "1e−6",
+    "0.01–100",
+    "closer than 0.01",
+    "measured in space",
+    "√(L³/GM)",
+  ])
+    expect(text).toContain(limit);
+});
+
 test("three-body twin help fits both tiers and states its limits", async ({
   page,
 }) => {

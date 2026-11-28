@@ -3978,6 +3978,101 @@ test("three-body links conform the configuration, an edited state and the presen
     );
 });
 
+test("spatial three-body links conform the configuration, an edited state, the camera and the presentation, never the history", async () => {
+  const { presetSpace, spacePresets } =
+    await import("../web/threebody/space-model");
+  const ordinary = spatialPreset(0);
+  // Absent: an older link opens exactly as before, with no three bodies.
+  assert.equal("threeBody" in spatialStudy(ordinary), false);
+  const body = (mass: number, x: number) => ({
+    mass,
+    position: { x, y: -x / 2, z: x / 4 },
+    velocity: { x: 0.1, y: -0.2, z: 0.05 },
+  });
+  const edited = {
+    bodies: [body(0.5, -1), body(0.25, 0.5), body(0.25, 1.5)],
+    duration: Math.PI,
+  };
+  const view = { yaw: -7.5, pitch: -1.2, zoom: 37, panX: 0.25, panY: -3 };
+  for (let i = 0; i < spacePresets.length; i++)
+    for (const extra of [{}, edited]) {
+      const threeBody = { ...presetSpace(i), ...extra, view };
+      const saved = spatialStudy({ ...ordinary, threeBody });
+      assert.deepEqual(saved.threeBody, threeBody);
+      const decoded = await readStudyLink(await writeStudyLink("3d", saved));
+      assert.equal(decoded.notebook, "3d");
+      assert.deepEqual(spatialStudy(decoded.study).threeBody, threeBody);
+      assert.deepEqual(
+        Object.keys(spatialStudy(decoded.study).threeBody!).sort(),
+        [
+          "camera",
+          "configuration",
+          "framing",
+          "ghost",
+          "plane",
+          "speed",
+          "trail",
+          "triangle",
+          "view",
+          "weight",
+          "window",
+          ...Object.keys(extra),
+        ].sort(),
+      );
+    }
+  const threeBody = { ...presetSpace(0), ...edited };
+  // Bounds are accepted.
+  for (const patch of [
+    { duration: 100 },
+    { speed: 0.01 },
+    { speed: 100 },
+    { window: 100 },
+    { bodies: [body(0.001, -10), body(0.499, 10), body(0.5, 0)] },
+    { view: { ...view, pitch: 1.5, zoom: 0.2 } },
+    { view: { ...view, pitch: -1.5, zoom: 100 } },
+    { framing: "pair" },
+    { camera: "orbit" },
+  ])
+    assert.deepEqual(
+      spatialStudy({ ...ordinary, threeBody: { ...threeBody, ...patch } })
+        .threeBody,
+      { ...threeBody, ...patch },
+    );
+  for (const [patch, field] of [
+    [{ configuration: "figure-eight" }, "threeBody.configuration"],
+    [{ duration: 0 }, "threeBody.duration"],
+    [{ duration: 100.5 }, "threeBody.duration"],
+    [{ speed: 0.001 }, "threeBody.speed"],
+    [{ window: 101 }, "threeBody.window"],
+    [{ trail: "comet" }, "threeBody.trail"],
+    [{ framing: "follow" }, "threeBody.framing"],
+    [{ camera: "fly" }, "threeBody.camera"],
+    [{ plane: 1 }, "threeBody.plane"],
+    [{ view: { ...view, pitch: 1.6 } }, "threeBody.view.pitch"],
+    [{ view: { ...view, zoom: 101 } }, "threeBody.view.zoom"],
+    [{ view: { ...view, zoom: 0.19 } }, "threeBody.view.zoom"],
+    [{ view: { ...view, roll: 1 } }, "threeBody.view.roll"],
+    [{ bodies: edited.bodies.slice(0, 2) }, "threeBody.bodies"],
+    [
+      {
+        bodies: [
+          ...edited.bodies.slice(0, 2),
+          { ...body(0.25, 0), velocity: { x: 0, y: 0, z: 20.5 } },
+        ],
+      },
+      "threeBody.bodies[2].velocity.z",
+    ],
+    [{ twin: { body: 0 } }, "threeBody.twin"],
+    [{ progress: 0.5 }, "threeBody.progress"],
+  ] as const)
+    assert.throws(
+      () =>
+        spatialStudy({ ...ordinary, threeBody: { ...threeBody, ...patch } }),
+      (e: Error) => e instanceof LinkError && e.field === field,
+      field,
+    );
+});
+
 test("garden links conform settings, selection and view without geometry, and older planar links stay unchanged", async () => {
   const { presetGarden, gardenPresets } = await import("../web/garden/model");
   const ordinary = planarPreset(0);

@@ -227,7 +227,8 @@ export class EngineClient {
       bytes: reply.timings?.bytes ?? NaN,
     };
   }
-  // #555 research: a spatial history, sampled once like a planar one.
+  // A spatial history (engine/threebody.SpatialPrepared), sampled once
+  // like a planar one.
   async threeBodySpatial(
     q: import("./threebody/spatial").SpatialRequest,
   ): Promise<{

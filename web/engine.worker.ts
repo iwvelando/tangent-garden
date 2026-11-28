@@ -161,7 +161,7 @@ self.onmessage = async ({
   threeBody?: import("./threebody/model").ThreeBodyRequest;
   // With a twin, the history and its twin are prepared together.
   twin?: import("./threebody/model").ThreeBodyTwin;
-  // #555 research: a spatial three-body history.
+  // A spatial three-body history.
   spatialThreeBody?: import("./threebody/spatial").SpatialRequest;
   pointOnly?: boolean;
   points?: import("./types").Vec[];

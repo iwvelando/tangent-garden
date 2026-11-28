@@ -56,6 +56,9 @@ func TestSpatialCorpusIsNonplanar(t *testing.T) {
 	// twisted eight 0.57, lifted Burrau 0.65 (arm64).
 	least := map[string]float64{"inclined-triple": 0.3, "twisted-eight": 0.45, "spatial-pythagorean": 0.4}
 	for _, c := range SpatialCorpus() {
+		if c.Embedded {
+			continue
+		}
 		q := SpatialRequest{Bodies: c.Bodies, Duration: c.Duration, Samples: 2001}
 		if err := q.Validate(); err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
@@ -318,4 +321,29 @@ func TestSpatialReverseTimeReturns(t *testing.T) {
 		t.Errorf("returned within %.3g", worst)
 	}
 	t.Logf("returned within %.3g", worst)
+}
+
+// The planar reference is the planar figure-eight at z = 0, unchanged: its
+// state, duration and classifications are the planar case's, and its
+// history is the planar history (TestPlanarEmbeddingIsThePlanarHistory).
+func TestSpatialCorpusEmbedsThePlanarFigureEight(t *testing.T) {
+	var embedded []SpatialCase
+	for _, c := range SpatialCorpus() {
+		if c.Embedded {
+			embedded = append(embedded, c)
+		}
+	}
+	if len(embedded) != 1 {
+		t.Fatalf("%d embedded planar cases, want 1", len(embedded))
+	}
+	c, planar := embedded[0], caseNamed("figure-eight")
+	if c.Planar != planar.Name || c.Duration != planar.Duration || c.Periodicity != planar.Periodicity || c.Stability != planar.Stability || c.Source != planar.Source {
+		t.Errorf("%s is not the planar figure-eight's: %+v", c.Name, c)
+	}
+	for i, b := range c.Bodies {
+		p := planar.Bodies[i]
+		if b != (SpatialBody{Mass: p.Mass, Position: engine3.Vec3{X: p.Position.X, Y: p.Position.Y}, Velocity: engine3.Vec3{X: p.Velocity.X, Y: p.Velocity.Y}}) {
+			t.Errorf("body %d %+v, planar %+v", i, b, p)
+		}
+	}
 }

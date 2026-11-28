@@ -5522,31 +5522,42 @@ for (const offset of [1.05, 0.95]) {
   assert.match(JSON.parse(shorten(huge)).error, /too large/);
 }
 
-// #555 research: a spatial three-body history travels lifted, its paths as
-// Vec3 arrays. A planar case placed at z = 0 is the planar history bit for
-// bit in WASM, the study's arithmetic; a z refusal names its field.
+// Three bodies in space: a spatial history travels lifted, its paths as
+// Vec3 arrays. The corpus's embedded figure-eight is the planar case at
+// z = 0, and its history the planar history bit for bit in WASM, the
+// study's arithmetic; a z refusal names its field.
 {
   const tb = globalThis.tangentGardenThreeBody;
   const cases = JSON.parse(tb('{"spatialCorpus":true}')).cases;
   assert.deepEqual(
     cases.map((c) => c.name),
-    ["inclined-triple", "twisted-eight", "spatial-pythagorean"],
+    [
+      "inclined-triple",
+      "twisted-eight",
+      "spatial-pythagorean",
+      "figure-eight-in-plane",
+    ],
   );
   const eight = JSON.parse(tb('{"corpus":true}')).cases[0];
   assert.equal(eight.name, "figure-eight");
+  const embedded = cases[3];
+  assert.equal(embedded.embedded, true);
+  assert.equal(embedded.planar, "figure-eight");
+  assert.equal(embedded.duration, eight.duration);
+  assert.deepEqual(
+    embedded.bodies,
+    eight.bodies.map((b) => ({
+      mass: b.mass,
+      position: { ...b.position, z: 0 },
+      velocity: { ...b.velocity, z: 0 },
+    })),
+  );
   const request = { bodies: eight.bodies, duration: 10, samples: 500 };
   const planarReply = lifted(tb(JSON.stringify({ request })));
   const spatialReply = lifted(
     tb(
       JSON.stringify({
-        spatial: {
-          ...request,
-          bodies: eight.bodies.map((b) => ({
-            mass: b.mass,
-            position: { ...b.position, z: 0 },
-            velocity: { ...b.velocity, z: 0 },
-          })),
-        },
+        spatial: { ...request, bodies: embedded.bodies },
       }),
     ),
   );
