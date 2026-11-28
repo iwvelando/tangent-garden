@@ -258,8 +258,14 @@ export function SpatialThreeBodyResearch({
   const stopClock = useRef<() => void>(() => {});
   const request = useRef(0);
 
+  const back = useRef<HTMLButtonElement>(null);
+  // Focus starts on Return, as in the planar study, without a ring: a page
+  // load is no keyboard action (iOS would ring the scripted focus).
   useLayoutEffect(() => {
     dialog.current?.showModal();
+    quiet.onPointerDown();
+    quiet.quiet();
+    back.current?.focus();
     document.documentElement.classList.add("threebody-open");
     return () => document.documentElement.classList.remove("threebody-open");
   }, []);
@@ -473,7 +479,7 @@ export function SpatialThreeBodyResearch({
       .sort((a, b) => b.q.depth - a.q.depth);
     return (
       <svg
-        className="threebody-drawing"
+        className="garden-drawing threebody-drawing"
         viewBox={`0 0 ${page.width} ${page.height}`}
         role="img"
         aria-label="Three bodies in space and their trails"
@@ -643,6 +649,7 @@ export function SpatialThreeBodyResearch({
     >
       <AppHeader theme={theme} appearance={false}>
         <button
+          ref={back}
           onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
         >
           Return to study
@@ -662,11 +669,13 @@ export function SpatialThreeBodyResearch({
         </div>
         <div className="garden-layout">
           <main>
-            {drawing ?? (
-              <p className="note" role="status">
-                {error ?? "Integrating…"}
-              </p>
-            )}
+            <div className="garden-view">
+              {drawing ?? (
+                <p className="garden-placeholder" role="status">
+                  {error ?? "Integrating the history…"}
+                </p>
+              )}
+            </div>
             <p className="note garden-gestures">
               Drag to turn; scroll to zoom. Keys on the drawing: arrows, Home.{" "}
               <button
@@ -701,14 +710,6 @@ export function SpatialThreeBodyResearch({
                   {t.reason === "encounter" &&
                     ` (bodies ${t.pair[0]} and ${t.pair[1]})`}
                 </p>
-                <dl className="threebody-facts">
-                  {facts.map(([k, v]) => (
-                    <div key={k}>
-                      <dt>{k}</dt>
-                      <dd>{v}</dd>
-                    </div>
-                  ))}
-                </dl>
               </div>
             )}
             {error && ready && (
@@ -859,6 +860,17 @@ export function SpatialThreeBodyResearch({
               />
               Triangle between the bodies
             </label>
+            <h3 className="garden-section">Evidence</h3>
+            {facts.length > 0 && (
+              <dl className="threebody-facts">
+                {facts.map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             <h3 className="garden-section">About this configuration</h3>
             {about && (
               <div className="threebody-about">

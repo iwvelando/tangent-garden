@@ -84,6 +84,10 @@ test("the inclined triple opens from the spatial corpus through the worker", asy
     "The figure-eight, in its plane",
   ]);
   await expect(clock(page)).toHaveText("t = 0 of 100");
+  // Focus starts on Return, quietly.
+  await expect(
+    dialog(page).getByRole("button", { name: "Return to study" }),
+  ).toBeFocused();
   const p = await picture(page);
   expect(p.heads).toHaveLength(3);
   expect(p.text).toBe(0);
