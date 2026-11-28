@@ -216,3 +216,75 @@ test("Return closes the preview", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Return to study" }).click();
   await expect(dialog(page)).toHaveCount(0);
 });
+
+// Two fingers zoom about the drawing and never turn it: the ghost grows
+// without changing its shape.
+test("a pinch zooms without turning", async ({ page }) => {
+  await open(page);
+  const svg = dialog(page).locator(".threebody-drawing");
+  const shape = () =>
+    svg.evaluate((s) => {
+      const b = (
+        s.querySelector('path[data-layer="ghost"]') as SVGGraphicsElement
+      ).getBBox();
+      return { w: b.width, h: b.height };
+    });
+  const before = await shape();
+  const box = (await svg.boundingBox())!;
+  const cx = box.x + box.width / 2,
+    cy = box.y + box.height / 2;
+  await svg.evaluate(
+    (s, { cx, cy }) => {
+      const fire = (type: string, id: number, x: number, y: number) =>
+        s.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: id,
+            pointerType: "touch",
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            isPrimary: id === 1,
+          }),
+        );
+      fire("pointerdown", 1, cx - 40, cy);
+      fire("pointerdown", 2, cx + 40, cy);
+      for (let k = 1; k <= 10; k++) {
+        fire("pointermove", 1, cx - 40 - 4 * k, cy - k);
+        fire("pointermove", 2, cx + 40 + 4 * k, cy + k);
+      }
+      fire("pointerup", 1, cx - 80, cy - 10);
+      fire("pointerup", 2, cx + 80, cy + 10);
+    },
+    { cx, cy },
+  );
+  const after = await shape();
+  // The fingers end twice as far apart.
+  expect(after.w / before.w).toBeCloseTo(2, 1);
+  expect(after.h / before.h).toBeCloseTo(2, 1);
+});
+
+// The evidence fits its column at a desktop width and on a phone held
+// sideways, with no sideways scrolling.
+for (const size of [
+  { width: 1440, height: 1000 },
+  { width: 832, height: 440 },
+])
+  test(`the evidence fits its column at ${size.width}×${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await open(page);
+    const over = await dialog(page).evaluate((d) => {
+      const a = d.querySelector("aside")!;
+      const dl = a.querySelector(".threebody-facts")!;
+      return {
+        dialog: d.scrollWidth - d.clientWidth,
+        facts: dl.scrollWidth - dl.clientWidth,
+        right:
+          dl.getBoundingClientRect().right - a.getBoundingClientRect().right,
+      };
+    });
+    expect(over.dialog).toBeLessThanOrEqual(0);
+    expect(over.facts).toBeLessThanOrEqual(0);
+    expect(over.right).toBeLessThanOrEqual(0.5);
+  });

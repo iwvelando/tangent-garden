@@ -51,7 +51,8 @@ const presentations: Record<string, Presentation> = {
     plane: true,
     yaw: 1.3,
     pitch: 1,
-    zoom: 1.2,
+    // Out far enough that body 3 crosses the frame around the pair.
+    zoom: 0.55,
     explanation:
       "A tight pair circles while a third body orbits it on a plane tilted by 60°. The third body's pull slowly tips the pair's orbit and stretches it: its eccentricity grows as the tilt falls, then both come back.",
   },
@@ -397,8 +398,16 @@ export function SpatialThreeBodyResearch({
   const palette = plotPalette(theme.dark, theme.scheme);
   const inks = bodyInks(palette);
 
-  // Turning: drag, or the arrow keys on the drawing; scroll zooms.
-  const drag = useRef<{ x: number; y: number } | null>(null);
+  // Turning: one pointer drags, or the arrow keys on the drawing. Zooming:
+  // scroll, or two fingers, which zoom by the change of their distance and
+  // never turn.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const spread = () => {
+    const [a, b] = [...pointers.current.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const zoomBy = (f: number) =>
+    setTurn((v) => ({ ...v, zoom: Math.max(0.2, Math.min(20, v.zoom * f)) }));
   const turnBy = (dyaw: number, dpitch: number) =>
     setTurn((v) => ({
       ...v,
@@ -487,30 +496,31 @@ export function SpatialThreeBodyResearch({
         tabIndex={0}
         style={{ background: palette.bg, touchAction: "none" }}
         onPointerDown={(e) => {
-          drag.current = { x: e.clientX, y: e.clientY };
-          e.currentTarget.setPointerCapture(e.pointerId);
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // A pointer the browser no longer tracks: nothing to capture.
+          }
         }}
         onPointerMove={(e) => {
-          if (!drag.current) return;
+          const last = pointers.current.get(e.pointerId);
+          if (!last) return;
+          if (pointers.current.size >= 2) {
+            const before = spread();
+            pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            const after = spread();
+            if (before > 0 && after > 0) zoomBy(after / before);
+            return;
+          }
           const r = e.currentTarget.getBoundingClientRect();
           const f = (2 * Math.PI) / Math.max(r.width, 1);
-          turnBy(
-            (e.clientX - drag.current.x) * f,
-            (e.clientY - drag.current.y) * f,
-          );
-          drag.current = { x: e.clientX, y: e.clientY };
+          turnBy((e.clientX - last.x) * f, (e.clientY - last.y) * f);
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
-        onWheel={(e) =>
-          setTurn((v) => ({
-            ...v,
-            zoom: Math.max(
-              0.2,
-              Math.min(20, v.zoom * Math.exp(-e.deltaY / 500)),
-            ),
-          }))
-        }
+        onPointerUp={(e) => pointers.current.delete(e.pointerId)}
+        onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
+        onWheel={(e) => zoomBy(Math.exp(-e.deltaY / 500))}
         onKeyDown={(e) => {
           const step = 0.08;
           const moves: Record<string, [number, number]> = {
@@ -677,7 +687,8 @@ export function SpatialThreeBodyResearch({
               )}
             </div>
             <p className="note garden-gestures">
-              Drag to turn; scroll to zoom. Keys on the drawing: arrows, Home.{" "}
+              Drag to turn; scroll or pinch to zoom. Keys on the drawing:
+              arrows, Home.{" "}
               <button
                 type="button"
                 className="text-button"
@@ -862,7 +873,7 @@ export function SpatialThreeBodyResearch({
             </label>
             <h3 className="garden-section">Evidence</h3>
             {facts.length > 0 && (
-              <dl className="threebody-facts">
+              <dl className="threebody-facts threebody-evidence">
                 {facts.map(([k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>

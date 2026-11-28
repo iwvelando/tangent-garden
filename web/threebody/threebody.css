@@ -71,6 +71,14 @@
 .threebody-facts dd {
   margin: 0;
 }
+/* #555 research: the evidence in the settings column, each label above its
+   value, so a long label never widens the column. */
+.threebody-evidence {
+  grid-template-columns: minmax(0, 1fr);
+}
+.threebody-evidence dd {
+  overflow-wrap: anywhere;
+}
 .threebody-units p {
   margin: 0 0 6px;
 }
