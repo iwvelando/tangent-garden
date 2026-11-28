@@ -116,3 +116,28 @@
 .threebody .pair.trio .field-label {
   flex-wrap: wrap;
 }
+/* A phone held sideways: three bodies in space give the drawing the
+   screen's height, beside the settings as they scroll. Its column runs the
+   settings' length; the drawing sticks within its stage, and the notes,
+   legend and named views under it are reached by scrolling to the end. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .garden-layout > main.threebody-space-main {
+    position: static;
+    height: auto;
+    align-self: stretch;
+    background: none;
+  }
+  .threebody-space-main > .threebody-stage {
+    flex: 1 0 auto;
+  }
+  .threebody-stage > .garden-view {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 100svh;
+    flex: none;
+    padding-block: 4px;
+    box-sizing: border-box;
+    background: var(--panel);
+  }
+}

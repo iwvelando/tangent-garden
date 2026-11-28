@@ -846,8 +846,8 @@ export function SpacePreview({
         <ScalarStatus.Provider value={scalarStatus}>
           <FieldErrorContext.Provider value={target}>
             <div className="garden-layout">
-              <main>
-                {artwork}
+              <main className="threebody-space-main">
+                <div className="threebody-stage">{artwork}</div>
                 <div className="threebody-camera">
                   <p className="note garden-gestures">
                     Drag to orbit · shift-drag to pan · scroll or pinch to zoom

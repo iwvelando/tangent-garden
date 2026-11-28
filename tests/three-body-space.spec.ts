@@ -1066,6 +1066,39 @@ for (const [name, viewport] of [
     expect(spill.over).toBeLessThanOrEqual(0.5);
   });
 
+// A phone held sideways gives the drawing the screen's height; it stays
+// beside the settings as they scroll, and the notes under it are reached by
+// scrolling down.
+test("a phone held sideways shows the drawing at the screen's height beside the settings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 932, height: 430 });
+  await page.goto("/?study=3d");
+  const d = await openStudy(page);
+  const tall = async () => {
+    const box = (await art(d).boundingBox())!;
+    return { top: box.y, bottom: box.y + box.height, height: box.height };
+  };
+  // Scrolled just past the heading, the drawing fills the height.
+  await d.evaluate((dialog) => dialog.scrollBy(0, 200));
+  const stuck = await tall();
+  expect(stuck.height).toBeGreaterThan(0.9 * 430);
+  expect(stuck.top).toBeGreaterThanOrEqual(-1);
+  expect(stuck.bottom).toBeLessThanOrEqual(431);
+  // Deep in the settings it is still there.
+  await bodyField(d, 2, "Velocity z").scrollIntoViewIfNeeded();
+  await expect(art(d)).toBeInViewport({ ratio: 0.9 });
+  // The legend, notes and named views are under it, at the end.
+  for (const under of [
+    d.locator(".threebody-legend"),
+    d.getByRole("button", { name: "Isometric", exact: true }),
+    status(d),
+  ]) {
+    await under.scrollIntoViewIfNeeded();
+    await expect(under).toBeInViewport();
+  }
+});
+
 // Two fingers zoom about the drawing and never turn it: the ghost grows
 // without changing its shape.
 test("a pinch zooms without turning", async ({ page }) => {
