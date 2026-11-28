@@ -296,97 +296,99 @@ export function PathResearch({ onReturn }: { onReturn: () => void }) {
         <div className="garden-layout">
           <main>
             <div className="garden-view paths-view" aria-busy={pending || busy}>
-              <canvas
-                ref={canvas}
-                className="paths-canvas"
-                role="img"
-                aria-label="The prepared solid"
-                tabIndex={0}
-                style={{ touchAction: "none" }}
-                onPointerDown={(e) => {
-                  pointers.current.set(e.pointerId, {
-                    x: e.clientX,
-                    y: e.clientY,
-                  });
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  if (pointers.current.size === 2) pinch.current = spread();
-                }}
-                onPointerMove={(e) => {
-                  const was = pointers.current.get(e.pointerId);
-                  if (!was) return;
-                  const now = { x: e.clientX, y: e.clientY };
-                  pointers.current.set(e.pointerId, now);
-                  if (pointers.current.size === 2) {
-                    const d = spread();
-                    if (pinch.current > 0)
-                      setTurn((t) => ({
-                        ...t,
-                        zoom: Math.max(
-                          0.3,
-                          Math.min(12, (t.zoom * d) / pinch.current),
-                        ),
-                      }));
-                    pinch.current = d;
-                    return;
+              <div className="paths-frame">
+                <canvas
+                  ref={canvas}
+                  className="paths-canvas"
+                  role="img"
+                  aria-label="The prepared solid"
+                  tabIndex={0}
+                  style={{ touchAction: "none" }}
+                  onPointerDown={(e) => {
+                    pointers.current.set(e.pointerId, {
+                      x: e.clientX,
+                      y: e.clientY,
+                    });
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    if (pointers.current.size === 2) pinch.current = spread();
+                  }}
+                  onPointerMove={(e) => {
+                    const was = pointers.current.get(e.pointerId);
+                    if (!was) return;
+                    const now = { x: e.clientX, y: e.clientY };
+                    pointers.current.set(e.pointerId, now);
+                    if (pointers.current.size === 2) {
+                      const d = spread();
+                      if (pinch.current > 0)
+                        setTurn((t) => ({
+                          ...t,
+                          zoom: Math.max(
+                            0.3,
+                            Math.min(12, (t.zoom * d) / pinch.current),
+                          ),
+                        }));
+                      pinch.current = d;
+                      return;
+                    }
+                    setTurn((t) => ({
+                      ...t,
+                      yaw: t.yaw - (now.x - was.x) * 0.01,
+                      pitch: Math.max(
+                        -1.55,
+                        Math.min(1.55, t.pitch + (now.y - was.y) * 0.01),
+                      ),
+                    }));
+                  }}
+                  onPointerUp={(e) => {
+                    pointers.current.delete(e.pointerId);
+                    pinch.current = 0;
+                  }}
+                  onPointerCancel={(e) => {
+                    pointers.current.delete(e.pointerId);
+                    pinch.current = 0;
+                  }}
+                  onWheel={(e) =>
+                    setTurn((t) => ({
+                      ...t,
+                      zoom: Math.max(
+                        0.3,
+                        Math.min(12, t.zoom * Math.exp(-e.deltaY * 0.0015)),
+                      ),
+                    }))
                   }
-                  setTurn((t) => ({
-                    ...t,
-                    yaw: t.yaw - (now.x - was.x) * 0.01,
-                    pitch: Math.max(
-                      -1.55,
-                      Math.min(1.55, t.pitch + (now.y - was.y) * 0.01),
-                    ),
-                  }));
-                }}
-                onPointerUp={(e) => {
-                  pointers.current.delete(e.pointerId);
-                  pinch.current = 0;
-                }}
-                onPointerCancel={(e) => {
-                  pointers.current.delete(e.pointerId);
-                  pinch.current = 0;
-                }}
-                onWheel={(e) =>
-                  setTurn((t) => ({
-                    ...t,
-                    zoom: Math.max(
-                      0.3,
-                      Math.min(12, t.zoom * Math.exp(-e.deltaY * 0.0015)),
-                    ),
-                  }))
-                }
-                onKeyDown={(e) => {
-                  const step = 0.1;
-                  const map: Record<string, Partial<Turn>> = {
-                    ArrowLeft: { yaw: turn.yaw + step },
-                    ArrowRight: { yaw: turn.yaw - step },
-                    ArrowUp: { pitch: Math.min(1.55, turn.pitch + step) },
-                    ArrowDown: { pitch: Math.max(-1.55, turn.pitch - step) },
-                    Home: opening,
-                  };
-                  if (map[e.key]) {
-                    e.preventDefault();
-                    setTurn((t) => ({ ...t, ...map[e.key] }));
-                  }
-                }}
-              />
-              <svg
-                className="paths-marks"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                {marks.map((m, i) => (
-                  <circle
-                    key={i}
-                    cx={m.x}
-                    cy={m.y}
-                    r={1.4}
-                    className={`paths-mark ${m.kind}`}
-                    vectorEffect="non-scaling-stroke"
-                  />
-                ))}
-              </svg>
+                  onKeyDown={(e) => {
+                    const step = 0.1;
+                    const map: Record<string, Partial<Turn>> = {
+                      ArrowLeft: { yaw: turn.yaw + step },
+                      ArrowRight: { yaw: turn.yaw - step },
+                      ArrowUp: { pitch: Math.min(1.55, turn.pitch + step) },
+                      ArrowDown: { pitch: Math.max(-1.55, turn.pitch - step) },
+                      Home: opening,
+                    };
+                    if (map[e.key]) {
+                      e.preventDefault();
+                      setTurn((t) => ({ ...t, ...map[e.key] }));
+                    }
+                  }}
+                />
+                <svg
+                  className="paths-marks"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  {marks.map((m, i) => (
+                    <circle
+                      key={i}
+                      cx={m.x}
+                      cy={m.y}
+                      r={1.4}
+                      className={`paths-mark ${m.kind}`}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                </svg>
+              </div>
               {(!result || viewError) && (
                 <p className="garden-placeholder" role="status">
                   {viewError ?? error?.message ?? "Preparing the solid…"}
@@ -425,76 +427,6 @@ export function PathResearch({ onReturn }: { onReturn: () => void }) {
                   </li>
                 )}
               </ul>
-            )}
-            {result && (
-              <section className="paths-evidence" aria-label="Checks">
-                <p
-                  className={`paths-verdict ${result.validated ? "ok" : "not"}`}
-                  role="status"
-                >
-                  {pending
-                    ? "Preparing · showing the previous solid · "
-                    : current
-                      ? ""
-                      : "Showing the last solid prepared · "}
-                  {result.validated
-                    ? "Validated: every required check passes."
-                    : `Not validated: ${failing.map((c) => c.label.toLowerCase()).join(", ")}.`}
-                </p>
-                <ul className="paths-checks">
-                  {result.checks.map((c) => (
-                    <li key={c.id} data-status={c.status}>
-                      <span className="paths-status">
-                        {statusText[c.status]}
-                      </span>
-                      <span className="paths-check">
-                        <strong>{c.label}</strong>
-                        {c.required ? "" : " (advisory)"}: {c.detail}{" "}
-                        <span className="paths-evidence-kind">
-                          · {c.evidence}
-                        </span>
-                        {c.hint && <span className="paths-hint">{c.hint}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <h3 className="garden-section">Curves</h3>
-                <ul className="paths-members">
-                  {result.members.map((m, i) => (
-                    <li key={i}>
-                      <strong>Curve {i + 1}</strong> ·{" "}
-                      {m.closed ? "closed" : "open, capped"} ·{" "}
-                      {readout(m.length, 4)} mm · {count(m.samples)} samples ·
-                      path error {readout(m.error, 2)} mm ({m.evidence}) ·{" "}
-                      {m.minRadius > 0
-                        ? `tightest bend ${readout(m.minRadius, 3)} mm`
-                        : "straight"}
-                      <span className="paths-provenance">{m.id}</span>
-                    </li>
-                  ))}
-                </ul>
-                {result.excluded.length > 0 && (
-                  <p className="note">
-                    Left out, clipped by the projection window:{" "}
-                    {result.excluded.join(", ")}.
-                  </p>
-                )}
-                <h3 className="garden-section">Work</h3>
-                <p className="note paths-stats">
-                  {count(result.stats.triangles)} triangles ·{" "}
-                  {result.policy === "union"
-                    ? `grid step ${readout(result.grid, 3)} mm · ${count(result.stats.nodes)} field nodes · ${count(result.stats.evaluations)} capsule evaluations`
-                    : `${result.sides} sides`}{" "}
-                  · {count(result.stats.candidates)} centerline pairs ·{" "}
-                  {count(result.stats.pairTests)} triangle pairs ·{" "}
-                  {count(result.stats.gapTests)} gap pairs · package{" "}
-                  {mebibytes(result.stats.packageBytes)} · worker{" "}
-                  {readout(prepared!.prepare / 1000, 3)} s (build{" "}
-                  {readout(result.stats.phases.Build / 1000, 3)} s, checks{" "}
-                  {readout(result.stats.phases.Validate / 1000, 3)} s) · Go
-                  memory {mebibytes(result.stats.memory)}
-                </p>
-              </section>
             )}
           </main>
           <aside>
@@ -706,6 +638,76 @@ export function PathResearch({ onReturn }: { onReturn: () => void }) {
                 </p>
               </div>
             </FieldErrorContext.Provider>
+            {result && (
+              <section className="paths-evidence" aria-label="Checks">
+                <p
+                  className={`paths-verdict ${result.validated ? "ok" : "not"}`}
+                  role="status"
+                >
+                  {pending
+                    ? "Preparing · showing the previous solid · "
+                    : current
+                      ? ""
+                      : "Showing the last solid prepared · "}
+                  {result.validated
+                    ? "Validated: every required check passes."
+                    : `Not validated: ${failing.map((c) => c.label.toLowerCase()).join(", ")}.`}
+                </p>
+                <ul className="paths-checks">
+                  {result.checks.map((c) => (
+                    <li key={c.id} data-status={c.status}>
+                      <span className="paths-status">
+                        {statusText[c.status]}
+                      </span>
+                      <span className="paths-check">
+                        <strong>{c.label}</strong>
+                        {c.required ? "" : " (advisory)"}: {c.detail}{" "}
+                        <span className="paths-evidence-kind">
+                          · {c.evidence}
+                        </span>
+                        {c.hint && <span className="paths-hint">{c.hint}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <h3 className="garden-section">Curves</h3>
+                <ul className="paths-members">
+                  {result.members.map((m, i) => (
+                    <li key={i}>
+                      <strong>Curve {i + 1}</strong> ·{" "}
+                      {m.closed ? "closed" : "open, capped"} ·{" "}
+                      {readout(m.length, 4)} mm · {count(m.samples)} samples ·
+                      path error {readout(m.error, 2)} mm ({m.evidence}) ·{" "}
+                      {m.minRadius > 0
+                        ? `tightest bend ${readout(m.minRadius, 3)} mm`
+                        : "straight"}
+                      <span className="paths-provenance">{m.id}</span>
+                    </li>
+                  ))}
+                </ul>
+                {result.excluded.length > 0 && (
+                  <p className="note">
+                    Left out, clipped by the projection window:{" "}
+                    {result.excluded.join(", ")}.
+                  </p>
+                )}
+                <h3 className="garden-section">Work</h3>
+                <p className="note paths-stats">
+                  {count(result.stats.triangles)} triangles ·{" "}
+                  {result.policy === "union"
+                    ? `grid step ${readout(result.grid, 3)} mm · ${count(result.stats.nodes)} field nodes · ${count(result.stats.evaluations)} capsule evaluations`
+                    : `${result.sides} sides`}{" "}
+                  · {count(result.stats.candidates)} centerline pairs ·{" "}
+                  {count(result.stats.pairTests)} triangle pairs ·{" "}
+                  {count(result.stats.gapTests)} gap pairs · package{" "}
+                  {mebibytes(result.stats.packageBytes)} · worker{" "}
+                  {readout(prepared!.prepare / 1000, 3)} s (build{" "}
+                  {readout(result.stats.phases.Build / 1000, 3)} s, checks{" "}
+                  {readout(result.stats.phases.Validate / 1000, 3)} s) · Go
+                  memory {mebibytes(result.stats.memory)}
+                </p>
+              </section>
+            )}
           </aside>
         </div>
       </div>

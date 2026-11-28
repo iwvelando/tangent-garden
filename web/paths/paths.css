@@ -2,11 +2,25 @@
 .paths-view {
   position: relative;
 }
+/* As the garden drawing: as wide as fits the column and the height left
+   below the heading, and within the sticky landscape column's box. */
+.paths-frame {
+  position: relative;
+  width: min(100%, calc((100dvh - 340px) * 4 / 3));
+  min-width: min(100%, 280px);
+  margin-inline: auto;
+}
 .paths-canvas {
   display: block;
   width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: 6px;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .paths-frame {
+    width: min(100cqw, 100cqh * 4 / 3);
+    min-width: 0;
+  }
 }
 .paths-view[aria-busy] .paths-canvas {
   opacity: 0.85;

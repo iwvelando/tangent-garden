@@ -754,7 +754,10 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 			identity.Detail = strings.Join(problems, "; ")
 			identity.Hint = "Parts meant to stay apart are joined in the solid, or a joint did not form: raise the clearance or refine the grid."
 		} else {
-			identity.Detail = fmt.Sprintf("%d pieces, each holding the curves it should", pieces)
+			identity.Detail = "the piece holds every curve"
+			if pieces > 1 {
+				identity.Detail = fmt.Sprintf("%d pieces, each holding the curves it should", pieces)
+			}
 		}
 	}
 	add(identity)
