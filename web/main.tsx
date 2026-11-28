@@ -3702,6 +3702,12 @@ const SpacePreview = lazy(() =>
     default: m.SpacePreview,
   })),
 );
+// #546 research: printable spatial paths, only with ?research=546.
+const PathResearch = lazy(() =>
+  import("./paths/PathResearch").then((m) => ({ default: m.PathResearch })),
+);
+const researchPaths = () =>
+  new URLSearchParams(location.search).get("research") === "546";
 const SpatialApp = lazy(() => import("./spatial/SpatialApp"));
 const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
@@ -3736,8 +3742,11 @@ function Notebook() {
   const [threeBody, setThreeBody] = useState<ThreeBodyEntry | null>(null);
   const [spaceThreeBody, setSpaceThreeBody] =
     useState<SpaceThreeBodyEntry | null>(null);
+  // #546 research: the preview opens over the notebook with the gate.
+  const [paths, setPaths] = useState(researchPaths);
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    paths ||
     !!spaceThreeBody ||
     !!threeBody ||
     !!excursion ||
@@ -3953,6 +3962,22 @@ function Notebook() {
                       setSpaceThreeBody(null);
                     }}
                   />
+                </Suspense>
+              </div>
+            )}
+            {paths && (
+              <div
+                className={theme.dark ? "app dark" : "app"}
+                style={{ ...theme.style, display: "contents" }}
+              >
+                <Suspense
+                  fallback={
+                    <div className="loom-loading" role="status">
+                      Opening printable paths…
+                    </div>
+                  }
+                >
+                  <PathResearch onReturn={() => setPaths(false)} />
                 </Suspense>
               </div>
             )}

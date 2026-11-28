@@ -181,6 +181,19 @@ export class EngineClient {
     const reply = await this.request({ action: "laceSolid", laceSolid: q });
     return { result: reply.result, timings: reply.timings };
   }
+  // #546 research: a printable path prepared by physical.BuildPathSolid,
+  // with its arrays and 3MF package. Each job runs on a client of its own:
+  // disposing it cancels the job.
+  async pathSolid(q: import("./paths/model").PathSolidRequest): Promise<{
+    result: import("./paths/model").PathSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request({ action: "pathSolid", pathSolid: q });
+    return { result: reply.result, timings: reply.timings };
+  }
+  async pathCorpus(): Promise<import("./paths/model").PathCase[]> {
+    return (await this.request({ action: "pathCorpus" })).result;
+  }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker
   // retains the latest film, so later times only sample it.

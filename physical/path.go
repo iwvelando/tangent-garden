@@ -202,7 +202,9 @@ func within(v, lo, hi float64) bool { return !math.IsNaN(v) && v >= lo && v <= h
 
 // PathCase is a research corpus case and whether it validates.
 type PathCase struct {
-	Name, Label, Detail string
-	Request             PathSolidRequest
-	Validated           bool
+	Name      string           `json:"name"`
+	Label     string           `json:"label"`
+	Detail    string           `json:"detail"`
+	Request   PathSolidRequest `json:"request"`
+	Validated bool             `json:"validated"`
 }

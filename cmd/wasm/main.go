@@ -23,6 +23,7 @@ func main() {
 	registerShorten()
 	registerScan()
 	registerPhysical()
+	registerPathSolid()
 	registerThreeBody()
 	hyper := js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
