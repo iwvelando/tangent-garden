@@ -2,14 +2,12 @@ import { test, expect } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-// The WebKit project retries a test once, and only when its page crashed or
-// its engine trapped (tests/crash-retry.ts). This runs small tests under
-// that rule, in a Playwright of their own, with a Chromium page that really
-// crashes.
+// Exercise WebKit's retry policy in a separate Playwright run with a
+// Chromium page that really crashes and a controlled fixture setup stall.
 
 type Attempt = { status: string; error?: { message: string } };
 
-test("only a lost page or a trapped engine earns a retry, and each is reported", async ({}, testInfo) => {
+test("only browser losses and page setup stalls earn a retry, and each is reported", async ({}, testInfo) => {
   const summary = testInfo.outputPath("summary.md");
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -31,7 +29,7 @@ test("only a lost page or a trapped engine earns a retry, and each is reported",
         "--reporter=json",
       ],
       { env, maxBuffer: 1 << 24 },
-      // It exits nonzero, since two of its tests must fail.
+      // It exits nonzero because some cases must fail.
       (_, stdout) => resolve(stdout),
     ),
   );
@@ -78,6 +76,15 @@ test("only a lost page or a trapped engine earns a retry, and each is reported",
     attempts.get("engine overflows its stack once")![1].error!.message,
   ).toContain("retried only after");
 
+  expect(attempts.get("page setup stalls once")![0].error!.message).toContain(
+    'exceeded while setting up "page"',
+  );
+  expect(of("page setup stalls once")).toEqual(["timedOut", "passed"]);
+  expect(of("test body stalls once")).toEqual(["timedOut", "failed"]);
+  expect(attempts.get("test body stalls once")![1].error!.message).toContain(
+    "retried only after",
+  );
+
   // The job summary lists every crash, including the one that passed after.
   const lines = (await readFile(summary, "utf8")).trim().split("\n");
   expect(lines.filter((l) => l.includes("crashes once"))).toHaveLength(1);
@@ -95,4 +102,8 @@ test("only a lost page or a trapped engine earns a retry, and each is reported",
   ).toHaveLength(2);
   expect(lines.some((l) => l.includes("fails"))).toBe(false);
   expect(lines.some((l) => l.includes("overflows"))).toBe(false);
+  expect(lines.filter((l) => l.includes("page setup stalls once"))).toEqual([
+    expect.stringContaining("Page setup timed out"),
+  ]);
+  expect(lines.some((l) => l.includes("test body stalls"))).toBe(false);
 });

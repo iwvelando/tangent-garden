@@ -70,3 +70,24 @@ test("engine overflows its stack once", async ({ page }, testInfo) => {
   if (testInfo.retry === 0)
     await engineAlert(page, "Maximum call stack size exceeded.");
 });
+
+const stalledPage = test.extend({
+  page: async ({ page }, use, testInfo) => {
+    if (testInfo.retry === 0) {
+      testInfo.setTimeout(1000);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    await use(page);
+  },
+});
+
+stalledPage("page setup stalls once", async ({ page }) => {
+  expect(await page.title()).toBe("");
+});
+
+test("test body stalls once", async ({ page }, testInfo) => {
+  if (testInfo.retry === 0) {
+    testInfo.setTimeout(1000);
+    await page.locator("#never").click();
+  }
+});

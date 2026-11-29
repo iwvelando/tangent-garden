@@ -1025,8 +1025,8 @@ for (const [width, height] of [
   [1024, 600],
   [390, 844],
   [844, 390],
-])
-  test(`engraving phrases are reachable and scrub steadily at ${width}x${height}`, async ({
+]) {
+  test(`planar engraving phrases are reachable and scrub steadily at ${width}x${height}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -1047,7 +1047,12 @@ for (const [width, height] of [
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width + 1);
-    // The 3D notebook's film.
+  });
+
+  test(`spatial engraving phrases are reachable and scrub steadily at ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
     await page.goto("/?study=3d");
     await settled3d(page);
     await choosePreset(page, { label: "A knot remembers" });
@@ -1066,3 +1071,4 @@ for (const [width, height] of [
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width + 1);
   });
+}

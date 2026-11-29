@@ -16,6 +16,12 @@
 body {
   margin: 0;
 }
+/* Scroll anchoring takes a focused field as its anchor, even one in a fixed
+   dialog, and then scrolls the page behind the dialog as a study finishes
+   drawing there. The page stays where the reader left it until it closes. */
+html:has(dialog:modal) {
+  overflow-anchor: none;
+}
 fieldset {
   margin: 0;
   padding: 0;
