@@ -62,7 +62,6 @@ declare const tangentGardenPathSolid: (json: string) =>
       parts: Int32Array;
       package: Uint8Array;
     };
-declare const tangentGardenPathCorpus: () => string;
 declare const tangentGardenSpatialFit: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
@@ -392,11 +391,6 @@ self.onmessage = async ({
       postLifted(data.id, raw, start);
       return;
     }
-    if (data.action === "pathCorpus") {
-      const r = JSON.parse(tangentGardenPathCorpus());
-      self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
-      return;
-    }
     if (data.action === "pathSolid") {
       const q = data.pathSolid;
       if (!q) throw new Error("Enter path settings.");
@@ -410,7 +404,9 @@ self.onmessage = async ({
       };
       check(q, "");
       const json = JSON.stringify(q);
-      if (json.length > 65536) throw new Error("Path settings are too large.");
+      // physical.MaxPathRequestBytes.
+      if (json.length > 16 << 20)
+        throw new Error("Path settings are too large.");
       const start = performance.now();
       const raw = tangentGardenPathSolid(json);
       const prepared = performance.now();

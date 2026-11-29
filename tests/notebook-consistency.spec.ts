@@ -101,7 +101,13 @@ for (const width of [1440, 390]) {
           ),
         };
         expect(headerShape.brandLines).toBe(1);
-        if (spatial) expect(headerShape).toEqual(planarHeader);
+        // The 3D header adds Make physical for its printable curve, at
+        // the same height; the 2D notebook's is inside the lace's dialog.
+        if (spatial)
+          expect(headerShape).toEqual({
+            ...(planarHeader as typeof headerShape),
+            text: `${(planarHeader as typeof headerShape).text}\nMake physical…`,
+          });
         else planarHeader = headerShape;
         const rgb = colorScheme === "dark" ? [11, 21, 23] : [243, 241, 234];
         await expect(

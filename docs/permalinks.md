@@ -57,6 +57,18 @@ A 2D link may carry one study open over the notebook's: `garden`, `lace`, `short
 
 A 3D link may carry `threeBody`, three bodies in space open over the notebook's study, conformed in `spatial/link.ts`: the configuration's name (one of the spatial corpus's), the initial state with `z` coordinates and velocities and the duration only once edited, `speed`, `trail`, `window`, `ghost`, `triangle`, `plane`, `framing` (`whole`, `close` or `pair`), `camera` (`hold` or `orbit`), the manual `view` (`yaw`, `pitch` within ±1.5, `zoom` 0.2–100, `panX`, `panY`) and `weight`. Its bounds are the planar study's: masses 0.001–1, coordinates within ±10, velocity components within ±20, a duration above 0 and at most 100. It never carries the history or the playback position. 3D links made before it have no `threeBody` and open the notebook's study alone.
 
+A 3D or 4D link may carry `physical`, the Make physical settings for its curve or weave ([spatial study](spatial-study.md#make-physical), [tesseracts](tesseracts.md#make-physical)), once the workshop has been opened. These are:
+
+- `version` (1) and `open` (true while the workshop is open, so the link reopens it over the study);
+- `policy` (`auto`, `union` or `sweep`);
+- `size` (10–300), `diameter` (0.4–20), `clearance` (0.1–20) and `tolerance` (0.002–0.5), in millimeters;
+- `grid` (0.05–2; absent for the automatic step);
+- `base` (`thickness` 0.4–20, `sink` 0–20, `margin` 0–50; absent without a base);
+- `omit`, at most 64 member IDs of at most 64 characters each, left out of the sculpture;
+- `profile`, every printer value, as the lace's.
+
+The source is never in `physical`: the recipient's workshop freezes it from the link's own study. Go checks the exclusive bounds again when the solid is prepared: a diameter at most half the size, a path error at most a quarter of the diameter, a grid at most half the diameter, and a sink no deeper than the base or the tube. Links made before it carry no `physical` field and open the study alone. The workshop then starts from its defaults: 120 mm and a 4 mm tube for a curve, 160 mm and 2.5 mm for a weave. The prepared solid, the job and the file never enter a link.
+
 Limits apply independently:
 
 | Budget | Limit |

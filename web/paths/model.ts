@@ -1,23 +1,65 @@
-// #546 research: the printable-path request and report (physical/path.go).
-// Field names follow Go's JSON; bulk arrays travel as typed arrays.
-import type { Profile } from "../lace/physical";
+// A printable path solid (physical/path.go): the request and report Go
+// exchanges with the workshop, the settings a study link carries, and the
+// sources the 3D and 4D notebooks hand it. Field names follow Go's JSON;
+// bulk arrays travel as typed arrays.
+import { conform, LinkError, type SchemaOf } from "../study-link";
+import {
+  defaultProfile,
+  defaultProfiles,
+  profileLinkSchema,
+  profileText,
+  profileValues,
+  type Profile,
+  type ProfileValues,
+} from "../lace/physical";
+import { tiered } from "../help";
+import type { SpatialConfig } from "../spatial/types";
+import type { Config as TesseractConfig } from "../tesseract/types";
 
-export type PathSource = {
-  kind: "spatial" | "weave";
-  // The spatial notebook's and the 4D notebook's own requests; the preview
-  // edits only a few of their fields.
-  spatial?: Record<string, unknown> & { p?: number; q?: number };
-  weave?: Record<string, unknown> & {
-    curves?: number;
-    weave?: { alpha: number; alphaFrom: number; alphaTo: number };
+export type Policy = "auto" | "union" | "sweep";
+
+// A source as Go reads it: the spatial notebook's base curve, the 4D
+// weave's complete circles, or polylines another source sampled (the
+// adapter for orbital histories and frameworks; no notebook sends one
+// yet). Omit leaves members out by ID.
+export type SpatialPathRequest =
+  | { format: "torus"; radius: number; tube: number; p: number; q: number }
+  | {
+      format: "parametric";
+      curve: SpatialConfig["curve"];
+    }
+  | { format: "harmonic"; harmonic: SpatialConfig["harmonic"] };
+export type WeavePathRequest = Pick<
+  TesseractConfig,
+  "curves" | "count" | "samples" | "clip" | "angles"
+> & {
+  object: "weave";
+  mode: "stereo";
+  weave: {
+    family: "tori" | "fibers";
+    alpha: number;
+    spread: number;
+    alphaFrom: number;
+    alphaTo: number;
   };
 };
+export type PathPolyline = {
+  id: string;
+  label?: string;
+  closed: boolean;
+  points: [number, number, number][];
+  error: number;
+};
+export type PathSource =
+  | { kind: "spatial"; spatial: SpatialPathRequest; omit?: string[] }
+  | { kind: "weave"; weave: WeavePathRequest; omit?: string[] }
+  | { kind: "polyline"; polylines: PathPolyline[]; omit?: string[] };
 export type PathBase = { thickness: number; sink: number; margin: number };
 export type PathSolidRequest = {
-  version: number;
+  version: 1;
   sources: PathSource[];
   joints?: [number, number][];
-  policy: "auto" | "union" | "sweep";
+  policy: Policy;
   size: number;
   diameter: number;
   clearance: number;
@@ -26,15 +68,7 @@ export type PathSolidRequest = {
   base?: PathBase;
   profile: Profile;
 };
-export type PathCase = {
-  name: string;
-  label: string;
-  detail: string;
-  request: PathSolidRequest;
-  validated: boolean;
-  // A plain shape kept for evidence, not offered as art.
-  fixture?: boolean;
-};
+
 export type CheckItem = {
   id: string;
   label: string;
@@ -48,15 +82,24 @@ export type CheckItem = {
 };
 export type MemberReport = {
   id: string;
+  label: string;
   source: number;
   closed: boolean;
   length: number;
   samples: number;
   error: number;
-  evidence: string;
+  evidence: CheckItem["evidence"];
   minRadius: number;
+  corners: number;
   base: boolean;
   component: number;
+};
+export type PathSourceReport = {
+  kind: PathSource["kind"];
+  members: string[];
+  labels: string[];
+  omitted: string[];
+  clipped: string[];
 };
 export type PathMarker = {
   kind: string;
@@ -76,14 +119,16 @@ export type PathSolid = {
   };
   members: MemberReport[];
   excluded: string[];
+  sources: PathSourceReport[];
   components: { members: number[]; base: boolean; volume: number }[];
   markers: PathMarker[];
-  policy: "auto" | "union" | "sweep";
+  policy: Policy;
   scale: number;
   radius: number;
   grid: number;
   sides: number;
   baseRadius: number;
+  offset: [number, number, number];
   settings: PathSolidRequest;
   stats: {
     samples: number;
@@ -112,3 +157,278 @@ export type PathSolid = {
   parts: Int32Array;
   package: Uint8Array;
 };
+
+// The settings version a link and a package record
+// (physical.PathSettingsVersion).
+export const pathVersion = 1;
+
+// What a 3D or 4D study link saves of the workshop (docs/permalinks.md):
+// the solid's settings, the members left out by ID, the profile's values,
+// and whether the workshop is open. The grid is absent for an automatic
+// step, the base when the sculpture stands on the bed. Lengths are
+// millimeters.
+export type PathPhysical = {
+  version: 1;
+  open?: boolean;
+  policy: Policy;
+  size: number;
+  diameter: number;
+  clearance: number;
+  tolerance: number;
+  grid?: number;
+  base?: PathBase;
+  omit?: string[];
+  profile: ProfileValues;
+};
+export type PathSourceKind = "spatial" | "weave";
+
+// A new workshop's settings: a knot or trajectory 120 mm across in a 4 mm
+// tube; a weave, whose inner rings crowd, 160 mm across in a 2.5 mm tube.
+// Both start at the profile's gap and a 0.02 mm path error, built
+// automatically, on the first printer.
+export const defaultPathPhysical = (kind: PathSourceKind): PathPhysical => ({
+  version: pathVersion,
+  policy: "auto",
+  size: kind === "weave" ? 160 : 120,
+  diameter: kind === "weave" ? 2.5 : 4,
+  clearance: defaultProfiles[0].gap,
+  tolerance: 0.02,
+  profile: profileValues(defaultProfiles[0]),
+});
+// A base a new choice starts with: 3 mm thick, reaching 4 mm past the
+// tubes, the lowest tube sunk a quarter of its diameter.
+export const defaultBase = (diameter: number): PathBase => ({
+  thickness: 3,
+  sink: Math.min(3, diameter / 4),
+  margin: 4,
+});
+
+// The formats whose base curve is evaluated rather than integrated, and so
+// can be printed (engine3.PathEvaluator).
+const printableFormats = new Set(["torus", "parametric", "harmonic"]);
+// The 3D study's base curve, frozen: only what defines it. Constructions,
+// sampling, views and the camera never reach the solid. Undefined when the
+// study's curve cannot be printed.
+export function spatialPathSource(
+  c: SpatialConfig,
+): Extract<PathSource, { kind: "spatial" }> | undefined {
+  if (!printableFormats.has(c.format)) return undefined;
+  const spatial: SpatialPathRequest =
+    c.format === "torus"
+      ? {
+          format: "torus",
+          radius: c.radius,
+          tube: c.tube,
+          p: c.p,
+          q: c.q,
+        }
+      : c.format === "parametric"
+        ? { format: "parametric", curve: structuredClone(c.curve) }
+        : { format: "harmonic", harmonic: structuredClone(c.harmonic) };
+  return { kind: "spatial", spatial };
+}
+// What a 3D study's curve is called when no example names it.
+export const spatialCurveName = (c: SpatialConfig) =>
+  c.format === "torus"
+    ? `Torus knot (${c.p}, ${c.q})`
+    : c.format === "harmonic"
+      ? "Harmonic curve"
+      : "Parametric curve";
+// The 4D weave's sources, frozen: the 4D rotation, latitudes and window
+// that choose its circles. The 3D camera never reaches the solid.
+export function weavePathSource(
+  c: TesseractConfig,
+): Extract<PathSource, { kind: "weave" }> | undefined {
+  if (c.object !== "weave" || c.mode !== "stereo" || !c.weave) return;
+  const w = c.weave;
+  return {
+    kind: "weave",
+    weave: {
+      object: "weave",
+      mode: "stereo",
+      curves: c.curves,
+      count: c.count,
+      samples: c.samples,
+      clip: c.clip,
+      angles: [...c.angles] as TesseractConfig["angles"],
+      weave: {
+        family: w.family,
+        alpha: w.alpha,
+        spread: w.spread,
+        alphaFrom: w.alphaFrom,
+        alphaTo: w.alphaTo,
+      },
+    },
+  };
+}
+
+// The request Go builds the solid from: the frozen source with the members
+// left out, and the profile's citations when its id names a default.
+export const pathSolidRequest = (
+  source: PathSource,
+  p: PathPhysical,
+): PathSolidRequest => ({
+  version: pathVersion,
+  sources: [
+    {
+      ...structuredClone(source),
+      ...(p.omit?.length ? { omit: [...p.omit] } : {}),
+    } as PathSource,
+  ],
+  policy: p.policy,
+  size: p.size,
+  diameter: p.diameter,
+  clearance: p.clearance,
+  tolerance: p.tolerance,
+  ...(p.grid !== undefined && p.policy !== "sweep" && { grid: p.grid }),
+  ...(p.base && { base: { ...p.base } }),
+  profile: {
+    ...structuredClone(p.profile),
+    sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
+  },
+});
+
+// Each field's label, units included, by its request path: an error is
+// shown under the control with that label.
+const labels: Record<string, string> = {
+  policy: "Construction",
+  size: "Size (mm)",
+  diameter: "Tube diameter (mm)",
+  clearance: "Clearance (mm)",
+  tolerance: "Path error (mm)",
+  grid: "Grid step (mm)",
+  "base.thickness": "Base thickness (mm)",
+  "base.sink": "Sink (mm)",
+  "base.margin": "Base margin (mm)",
+  "sources.0.omit": "Pieces to print",
+  "profile.wall": "Minimum wall (mm)",
+  "profile.strut": "Minimum tube (mm)",
+  "profile.gap": "Minimum gap (mm)",
+  "profile.xyDetail": "Finest wall (mm)",
+  "profile.xyGap": "Finest gap (mm)",
+  "profile.zDetail": "Finest height step (mm)",
+  "profile.envelope.0": "Bed width (mm)",
+  "profile.envelope.1": "Bed depth (mm)",
+  "profile.envelope.2": "Build height (mm)",
+};
+export const pathLabel = (field: string): string | undefined => labels[field];
+
+// The profile's fields the workshop shows: the requested minimums, then
+// the printer's finest values.
+export const pathMinimums = ["strut", "gap"] as const;
+export const pathFinest = ["xyDetail", "xyGap"] as const;
+
+// A required value left empty, or not yet a number, found before Go is
+// asked, by its field; Go checks every range.
+export function pathProblem(
+  p: PathPhysical,
+): { field: string; message: string } | undefined {
+  const values: [string, number | undefined][] = [
+    ["size", p.size],
+    ["diameter", p.diameter],
+    ["clearance", p.clearance],
+    ["tolerance", p.tolerance],
+    ...(p.base
+      ? ([
+          ["base.thickness", p.base.thickness],
+          ["base.sink", p.base.sink],
+          ["base.margin", p.base.margin],
+        ] as [string, number][])
+      : []),
+    ...[...pathMinimums, ...pathFinest].map(
+      (k) => [`profile.${k}`, p.profile[k]] as [string, number],
+    ),
+    ...p.profile.envelope.map(
+      (v, i) => [`profile.envelope.${i}`, v] as [string, number],
+    ),
+  ];
+  for (const [field, v] of values)
+    if (v === undefined || !Number.isFinite(v))
+      return { field, message: "Enter a length in millimeters." };
+  return undefined;
+}
+
+// Each control's help: the essentials first, the engine's limits stated
+// (physical/pathsolid.go, validate).
+export const pathHelp = {
+  size: tiered(
+    "The sculpture's largest extent, base left out: 10–300 mm.",
+    "The curves are scaled as one, never stretched, so their proportions stay the study's. A sculpture taller or wider than the printer's bed fails the build envelope check; it is never shrunk to fit.",
+  ),
+  diameter: tiered(
+    "The tube's width: 0.4–20 mm, at most half the size.",
+    "Every point within half the diameter of a curve is solid. A tube thinner than the profile's minimum tube fails its check.",
+  ),
+  clearance: tiered(
+    "The least gap between curves kept apart: 0.1–20 mm.",
+    "Linked rings and strands of one curve must keep it to print free; a gap below the profile's minimum gap fails its check.",
+  ),
+  tolerance: tiered(
+    "How far the tube's centerline may stray from the curve: 0.002–0.5 mm.",
+    "At most a quarter of the diameter. A circle's error is exact; a curve's is sampled.",
+  ),
+  policy: tiered(
+    "How each piece is built; automatic suits every piece.",
+    "Automatic sweeps a smooth lone tube and builds the union field where a curve bends tighter than the tube. The union field samples the solid on a grid; the swept tube follows each curve with rings and folds at tight bends.",
+  ),
+  grid: tiered(
+    "The union field's sampling step: 0.05–2 mm; empty chooses it.",
+    "At most half the diameter. An empty step follows the tube within a quarter of its radius, coarser when the triangles would pass their ceiling.",
+  ),
+  base: tiered(
+    "Stands the sculpture on an exact disk, a second part of the file.",
+    "The slicer joins the tubes sunk into the disk; tubes clear of it stay apart.",
+  ),
+  thickness: "The disk's height: 0.4–20 mm.",
+  sink: tiered(
+    "How deep the lowest tube sits in the disk.",
+    "0 mm up to the tube's diameter, and no deeper than the disk is thick.",
+  ),
+  margin: "How far the disk reaches past the tubes: 0–50 mm.",
+  printer: tiered(
+    "The bed and minimums the checks use; it never changes the sculpture's shape.",
+    "Choosing another printer keeps the requested minimums. The printers' finest values are uncalibrated estimates. A link and the file carry every value.",
+  ),
+  pieces: tiered(
+    "The rings the sculpture keeps; each stays a separate piece.",
+    "Rings the window clips are never printed: they have no complete image in space.",
+  ),
+};
+
+// The workshop's settings in a study link: Go checks every range again,
+// and the exclusive ones.
+const physicalSchema: SchemaOf<PathPhysical> = {
+  fields: {
+    version: { range: [pathVersion, pathVersion] },
+    open: { optional: "boolean" },
+    policy: { options: { auto: true, union: true, sweep: true } },
+    size: { range: [10, 300] },
+    diameter: { range: [0.4, 20] },
+    clearance: { range: [0.1, 20] },
+    tolerance: { range: [0.002, 0.5] },
+    grid: { optional: { range: [0.05, 2] } },
+    base: {
+      optional: {
+        fields: {
+          thickness: { range: [0.4, 20] },
+          sink: { range: [0, 20] },
+          margin: { range: [0, 50] },
+        },
+      },
+    },
+    omit: { optional: { list: "text", max: 64 } },
+    profile: profileLinkSchema,
+  },
+};
+export function pathPhysicalLink(value: unknown, path: string): PathPhysical {
+  const out = conform<PathPhysical>(value, physicalSchema, undefined, path);
+  profileText(out.profile, `${path}.profile`);
+  out.omit?.forEach((id, i) => {
+    if (id.length > 64)
+      throw new LinkError(
+        `${path}.omit[${i}]`,
+        `${path}.omit[${i}] must be at most 64 characters.`,
+      );
+  });
+  return out;
+}

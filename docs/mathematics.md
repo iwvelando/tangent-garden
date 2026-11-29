@@ -1051,6 +1051,81 @@ The flowers' radial graph is not used for user loops: it stops as soon as a loop
 
 Near the floor the absolute error stays about 1e-4–3e-4 of the starting radius, but relative to the shrinking loop it grows to about 0.6%, the circle law's fixed `R²` time shift.
 
+## Printable spatial paths
+
+Make physical turns a 3D study's curve or the 4D weave's complete circles into tubes of diameter `D = 2r` millimeters (`physical/path.go`, `BuildPathSolid`). The solid is the **r-neighborhood** of each member's centerline: every point within `r` of it. An open member therefore ends in hemispherical caps. Sources are frozen when the workshop opens, and no camera enters a request. The source's world frame is kept, with `z` up: only one similarity is applied, and orientation and supports are left to the slicer.
+
+### Members and placement
+
+- **A 3D study** gives its base curve, one member, through `engine3.PathEvaluator`: a torus knot, a parametric curve or a harmonic curve. Vector-field trajectories and pursuits are integrated rather than evaluated, and are refused. A torus knot, and a harmonic curve over whole periods, are known to be closed. A parametric curve is closed when its ends meet within `10⁻⁹` of its size with the same direction; ends meeting at a corner stay two ends.
+- **A stereographic weave** gives each complete circle, one member each, through `engine4.WeaveCircles`. Each is the exact image `C + ρ(cos θ U + sin θ V)` of its rotated circle on the 3-sphere, found as the circumcircle of three images a third of a turn apart. A circle the window clips, touches or removes has no complete image, so it is listed and left out.
+- **Polylines** are points another source has already sampled, open or closed (see [architecture](architecture.md#printable-paths)). The polyline is the centerline itself, and its declared error is its path error.
+
+A source may leave members out by ID. The members' world bounding box, of side `s` (its largest extent), maps to millimeters by `x ↦ (x − c)·k`, with `c` its center and `k = (size − D)/s`, so the largest extent with the tube is `size`. The lowest tube point is lifted to `z = 0`. On a base, the tubes are lifted instead so that the lowest centerline point sits `thickness − sink + r`, sinking the lowest tube `sink` into the disk.
+
+### Centerlines
+
+The centerline lies within the **path error** `ε` of the source:
+
+- **A circle** is cut into `n ≥ 16` equal chords with `ρk(1 − cos(π/n)) ≤ ε`. This sagitta is the exact error.
+- **A curve** starts from 64 equal parameter intervals. An interval is halved while one of three probes, at its quarters, lies farther than `ε/k` from its chord, at most 30 times. The largest probe distance kept is the sampled error.
+- **A polyline's** tangent at a point is its two chords' mean direction. Its curvature there is the turning angle `θ` over the mean of the two chords. Where two capsules meet at a turn `θ`, the union reaches `r/cos(θ/2)` along the inner bisector, but rings swept square to the mean tangent reach only `r`. A point with `r(1/cos(θ/2) − 1) > ε` is therefore a **corner**, treated as a bend of radius 0.
+
+Elsewhere curvature is `|r′ × r″|/|r′|³`, from the evaluator's derivatives.
+
+### Constructions
+
+- **The swept tube** carries a ring of `m` vertices exactly `r` from each sample. `m` is the least multiple of 4 that is at least 12 with `r(1 − cos(π/m)) ≤ ε`, so the polygon is inscribed in the circle within the path error. The ring turns with the **rotation-minimizing frame** by double reflection (Wang, Jüttler, Zheng and Liu, 2008). On a closed member the frame's return angle `α` is spread as `−α·s/L` along the arc length, so the tube closes with no seam. An open member ends in hemispherical caps of `m/4` latitude steps. A sweep folds where a bend is tighter than `r`.
+- **The union field** samples the exact distance to the union of the members' capsules on a sparse grid of step `h`, in blocks of 8 cells. Values are clamped to `2h` beyond the surface and pushed off zero to `+10⁻³h`. Marching tetrahedra on the six tetrahedra of each cell extract the surface, so joints and tight bends are unions by construction, with no frame.
+  - The automatic step is `clamp(min(r/4, c/2), 0.05, 0.5)` mm.
+  - It is coarsened to `√(9A/(0.7T))`, so the estimated triangles stay within 70% of the ceiling `T`. `A` is the tubes' area, `2πrL` per member plus `4πr²` for an open member's caps, and about nine triangles are made per `h²`.
+  - It is never coarser than `r/2`, and steps up by 1.25 while the field nodes or evaluations would pass their ceilings.
+- **Automatic**, the default, sweeps a member that stands alone with every bend wider than `r`. The union field builds the rest: members joined to another, bends at or tighter than `r`, and corners.
+
+**The base** is an exact disk, not part of the field. Its radius is the tubes' farthest reach from the `z` axis plus `r` and the margin. It has at least 360 chords, more while the sagitta would pass `ε/4`. It is written as a second part of the same 3MF object (`Write3MFParts`), which the slicer unions with the tubes sunk into it. The disk is checked as a closed solid of its own.
+
+### Checks
+
+A required check that fails or is unresolved means the solid is not validated. The package is still written, and marked. Let `c` be the clearance and `e_i` member `i`'s path error.
+
+| Check | Required | Rule |
+| --- | --- | --- |
+| Tube diameter | yes | `D ≥ max(strut, finest wall)` of the profile |
+| Requested clearance | yes | `c ≥` the profile's gap need |
+| Path error | yes | every member's error `≤ ε` (exact for circles, sampled otherwise) |
+| Tightest bend | swept only | least radius of curvature `> r`; corners count as 0. A swept tube fails; the union notes that the bend is filled |
+| Strands of one curve | yes | two samples of one member more than `π(r + c/2)` apart along it keep `d − 2r − 2e ≥ c` |
+| Clearance between curves | yes | unjoined members keep `d − 2r − e_i − e_j ≥ c` |
+| Joints | yes | a declared pair meets, `d < 2r`, with a neck `2√(r² − (d + e_i + e_j)²/4)` at least the tube need |
+| Base contact | yes | every member reaching the base is sunk with a contact at least the tube need wide; at least one reaches it |
+| Closed solid | yes | `Check` on the tubes: closed, oriented, no crossing or touching triangle pairs; enclosed voids are reported as hollow pockets |
+| Pieces hold their curves | yes | a ray from each centerline's first sample, inside its own tube, has odd parity in exactly the piece its joint group owns, and every piece holds a member |
+| Measured gap | yes | the nearest triangles of different pieces are at least `c` apart |
+| Build volume | yes | the whole print, base included, fits the profile's envelope |
+| Grid step, Volume, Pieces | no | `h√3 < c`, so no grid cell joins parts the clearance apart; Weyl's tube formula `πr²L` (plus `4πr³/3` per open member) within 2% where it applies; how many separate pieces print |
+
+Distances `d` between centerlines are exact segment-to-segment distances (Ericson, 5.1.9), found through a bucket grid for every pair within `2r + c + 2 max e`.
+
+- The **identity** check casts one ray per member over every triangle, counting each piece's crossings in one pass. It costs `(members + 1)·triangles` ray tests, within the triangle-pair ceiling.
+- The **gap** is measured on the mesh, so a coarse grid cannot hide a fusion the centerline checks missed.
+
+### Ceilings and determinism
+
+`DefaultPathLimits` are checked before the work they bound:
+
+| Limit | Value |
+| --- | ---: |
+| Members | 64 |
+| Centerline samples (polyline points included) | 200,000 |
+| Centerline pair candidates | 20,000,000 |
+| Field nodes | 4,000,000 |
+| Capsule evaluations | 200,000,000 |
+| Triangles | 500,000 |
+| Triangle-pair and ray tests | 20,000,000 |
+| Package | 64 MiB |
+
+A refused build counts its work against them too. A ceiling that stops a check leaves it unresolved, never passed. As for the lace, amd64 and WebAssembly agree bit for bit, and arm64 differs where it fuses multiply-adds. Equal requests give equal packages.
+
 ## Three bodies
 
 Three point masses in the plane attract one another by Newton's law with `G = 1`: `r̈ᵢ = Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ)/|rⱼ − rᵢ|³`. The masses are coupled into one system of twelve state components, positions then velocities, body by body; each unordered pair `(1,2)`, `(1,3)`, `(2,3)` contributes equal and opposite accelerations. `engine/threebody` integrates it; the definitions below are its contract. There is no softening, collision response or merger, and nothing relativistic.

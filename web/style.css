@@ -1896,3 +1896,11 @@ header {
   color: var(--text);
   background: var(--panel);
 }
+
+/* Make physical's entry, focused again after the workshop returns. */
+.paths-entry {
+  display: contents;
+}
+.paths-entry[data-quiet] :focus-visible {
+  outline: none;
+}

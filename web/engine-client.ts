@@ -191,9 +191,6 @@ export class EngineClient {
     const reply = await this.request({ action: "pathSolid", pathSolid: q });
     return { result: reply.result, timings: reply.timings };
   }
-  async pathCorpus(): Promise<import("./paths/model").PathCase[]> {
-    return (await this.request({ action: "pathCorpus" })).result;
-  }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker
   // retains the latest film, so later times only sample it.
