@@ -234,8 +234,12 @@ export function PathWorkshop({
     } catch (e) {
       if (id !== jobId.current) return;
       setStatus("");
+      const message = e instanceof Error ? e.message : String(e);
       setError({
-        message: e instanceof Error ? e.message : String(e),
+        // A ceiling stops the build before its work: say what to change.
+        message: / would pass its ceiling$/.test(message)
+          ? `Too large to prepare: ${message}. Choose Automatic, a coarser grid step, a smaller size or fewer pieces.`
+          : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
       });

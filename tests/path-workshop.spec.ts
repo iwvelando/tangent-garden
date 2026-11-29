@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { inflateRawSync } from "node:zlib";
-import { choosePreset } from "./helpers";
+import { chooseColorScheme, choosePreset } from "./helpers";
 import { wireStudy } from "./study-link-wire";
 
 // Make physical over the 3D and 4D notebooks: a closed knot, an open
@@ -205,12 +205,21 @@ test("an open helix prints with capped ends", async ({ page }) => {
   await page.goto("/?study=3d");
   await choosePreset(page, { label: "Helix · a ribbon staircase" });
   await settledNotebook(page);
+  // The pieces take their inks from the chosen color scheme.
+  await chooseColorScheme(page, "plum");
   const w = await enter(page);
   await expect(await prepared(w)).toHaveText(
     "Validated: every required check passes.",
   );
   await expect(w.locator(".paths-legend")).toContainText(
     "The tube, its open ends capped",
+  );
+  const { plotPalette } = await import("../web/palette");
+  const hex = plotPalette(false, "plum").base;
+  const rgb = `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+  await expect(w.locator(".paths-legend .paths-swatch").first()).toHaveCSS(
+    "background-color",
+    rgb,
   );
   const helix = await saved(page, w);
   expect(helix.name).toBe("helix-a-ribbon-staircase-120mm.3mf");
@@ -262,8 +271,17 @@ test("linked rings from the 4D weave stay separate pieces", async ({
   await expect(w.locator(".field-error")).toContainText("keep at least one");
   await w.getByRole("button", { name: "Keep all" }).click();
 
-  // A slow union is canceled: nothing new is prepared.
+  // The union field for thirty rings would pass the node ceiling: it is
+  // refused before its work, saying what to change.
   await field(w, "Construction").selectOption("union");
+  await w.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
+  await expect(w.getByRole("alert")).toHaveText(
+    "Too large to prepare: the field nodes would pass its ceiling. Choose Automatic, a coarser grid step, a smaller size or fewer pieces.",
+  );
+  await field(w, "Construction").selectOption("auto");
+
+  // A preparation is canceled: nothing new is prepared.
+  await field(w, "Tube diameter (mm)").fill("2.4");
   await w.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
   await expect(w.locator(".paths-view")).toHaveAttribute("aria-busy", "true");
   await w.getByRole("button", { name: "Cancel" }).click();
