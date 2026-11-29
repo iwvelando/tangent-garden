@@ -1,13 +1,13 @@
 // Runs in the preview's browser. Hash the definition the drawing actually
 // shows, including the opening options the gallery includes in its fingerprint.
-function thumbnailState({ notebook, expected }) {
+function thumbnailState({ notebook, expected, diagnostics = false }) {
   const stage = document.querySelector(
     { "2d": ".plot-wrap", "3d": ".spatial-stage", "4d": ".tesseract-stage" }[
       notebook
     ],
   );
   const busy = stage?.getAttribute("aria-busy") ?? null;
-  if (expected !== undefined && busy !== "false") return false;
+  if (!diagnostics && busy !== "false") return false;
   // A 2D example's definition, with its probe and stopped rays
   // when it has them.
   const planar = (wrap, desc) => {
@@ -48,7 +48,7 @@ function thumbnailState({ notebook, expected }) {
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   const observed = text ? h.toString(16).padStart(8, "0") : null;
-  return expected === undefined ? { busy, observed } : observed === expected;
+  return diagnostics ? { busy, observed } : observed === expected;
 }
 
 export async function waitForThumbnail(
@@ -66,7 +66,11 @@ export async function waitForThumbnail(
     );
   } catch (cause) {
     const state = await page
-      .waitForFunction(thumbnailState, { notebook }, { timeout: 2000 })
+      .waitForFunction(
+        thumbnailState,
+        { notebook, diagnostics: true },
+        { timeout: 2000 },
+      )
       .then((handle) => handle.jsonValue())
       .catch(() => null);
     throw new Error(

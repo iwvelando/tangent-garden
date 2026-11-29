@@ -43,6 +43,9 @@ test("thumbnail readiness reports the card, busy state and both fingerprints", a
   ).rejects.toThrow(
     /sample-surface.*aria-busy=false.*expected=00000000.*observed=5465b825/,
   );
+  await expect(
+    waitForThumbnail(page, "3d", { exampleSlug: example.exampleSlug }, 250),
+  ).rejects.toThrow(/sample-surface.*expected=undefined/);
   await waitForThumbnail(page, "3d", example, 1000);
 });
 
