@@ -341,6 +341,61 @@ test("rings past the member ceiling can be left out before any solid", async ({
   expect((await saved(page, w)).model.bodies).toBe(64);
 });
 
+// A solid's preparation is bounded by the engine's ceilings and stopped by
+// Cancel, not by the time limit on other calculations: a slow device can
+// take more than 30 s over a weave at the member ceiling (#613).
+test("a long preparation is not cut off by the calculation time limit", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    const held: [Worker, unknown[]][] = [];
+    const hold = new Set(["pathSolid"]);
+    (window as any).hold = (action: string) => hold.add(action);
+    (window as any).heldCount = () => held.length;
+    (window as any).release = () => {
+      hold.clear();
+      for (const [worker, args] of held.splice(0))
+        send.apply(worker, args as Parameters<typeof send>);
+    };
+    Worker.prototype.postMessage = function (...args: unknown[]) {
+      if (hold.has((args[0] as { action?: string })?.action ?? ""))
+        held.push([this, args]);
+      else send.apply(this, args as Parameters<typeof send>);
+    };
+  });
+  await page.clock.install();
+  await page.goto("/?study=3d");
+  await settledNotebook(page);
+  const w = await enter(page);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).heldCount()))
+    .toBe(1);
+  await page.clock.fastForward("02:00");
+  await expect(w.locator(".paths-view")).toHaveAttribute("aria-busy", "true");
+  await expect(w.getByRole("alert")).toHaveCount(0);
+  await expect(w.getByRole("status")).toContainText("Preparing the solid");
+  await page.evaluate(() => (window as any).release());
+  await expect(await prepared(w)).toHaveText(
+    "Validated: every required check passes.",
+  );
+  await expect(w.getByRole("alert")).toHaveCount(0);
+
+  // The notebook's own calculations keep their 30 s limit.
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await expect(w).toBeHidden();
+  await page.evaluate(() => (window as any).hold("spatial"));
+  await choosePreset(page, { label: "Viviani's curve, from every side" });
+  await expect
+    .poll(() => page.evaluate(() => (window as any).heldCount()))
+    .toBeGreaterThan(0);
+  await page.clock.fastForward("00:31");
+  await expect(
+    page.locator(".app:visible").getByRole("alert").first(),
+  ).toContainText("Calculation timed out");
+});
+
 test("the camera never reaches the solid", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/?study=3d");

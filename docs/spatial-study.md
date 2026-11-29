@@ -374,7 +374,7 @@ The examples gallery's **Three bodies** family opens three point masses pulling 
 - **Base.** **Stand on a disk base** adds an exact disk under the sculpture, a second part of the same file, with the lowest tube sunk into it. The slicer joins them.
 - **Printer.** The printer, its minimums and its bed are the plaque workshop's ([usage](usage.md#make-a-lace-physical)). They set what the checks require, never the shape.
 - **Preparing and saving.**
-  - The solid is prepared when the workshop opens. After an edit, **Prepare solid** builds it again, and **Cancel** stops a long one.
+  - The solid is prepared when the workshop opens. After an edit, **Prepare solid** builds it again. A large weave can take a minute or more on a slow device; **Cancel** stops it.
   - The drawing is the solid's own triangles, separate pieces in alternating inks. Drag to turn it, scroll or pinch to zoom, or use the arrows, + and − and Home on the drawing; turning it never changes the solid.
   - The report lists every check, the curves and the work.
   - **Save 3MF** saves exactly the solid drawn, in millimeters with `z` up, marked in its name when it is not validated. Orientation and supports are the slicer's.
