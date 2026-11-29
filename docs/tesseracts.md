@@ -204,7 +204,7 @@ Validation names the field: weave family, rotation angles, **Latitudes**, **Curv
 
 ### Make physical
 
-**Make physical…**, in the header, opens a workshop over the weave in the **Stereographic loom** that prints each complete circle as a tube ([definitions and checks](mathematics.md#printable-spatial-paths)). It is not offered in **Base sphere and fibers**. In the examples gallery, **3D printable** lists **Rings from a sphere**, which validates at the workshop's defaults.
+**Make physical…**, in the header, opens a workshop over the weave in the **Stereographic loom** that prints each complete circle as a tube ([definitions and checks](mathematics.md#printable-spatial-paths)). It is not offered in **Base sphere and fibers**. In the examples gallery, **3D printable** lists every weave in the stereographic loom.
 
 - **What prints.** The circles are frozen as the workshop opens: the latitudes, the 4D rotation and the window choose them, and the camera does not. Each circle prints as its exact image in space. A circle the window clips, or that opens into a line, has no complete image, so it is left out and counted.
 - **Pieces.** **Pieces to print** lists every complete ring; clear one to leave it out. Linked rings are never fused into one piece: every pair must keep the **Clearance**, and the saved file holds each ring as its own body, linked as in the drawing.

@@ -421,24 +421,41 @@ test("links carry the settings, open or closed; older links open without them", 
   await expect(field(fresh, "Printer")).toHaveValue("0");
 });
 
-// The gallery's 3D printable filter lists the curated pieces of each
-// notebook, and every one validates at Make physical's defaults.
-for (const [notebook, presets] of [
-  ["3d", "../web/spatial/presets"],
-  ["4d", "../web/tesseract/presets"],
-] as const)
-  test(`the ${notebook.toUpperCase()} gallery's 3D printable filter finds pieces that validate`, async ({
+// The gallery's 3D printable filter lists exactly the examples Make
+// physical is offered for: every curve given by a formula in 3D, every
+// stereographic weave in 4D. A listed example shows the entry; another
+// shows none, never a disabled one.
+const printableCases = [
+  {
+    notebook: "3d",
+    module: "../web/spatial/presets",
+    offered: (p: any) =>
+      ["torus", "parametric", "harmonic"].includes(p.config.format),
+    listed: ["Trefoil · (2, 3)", "A harmonic loom"],
+    unlisted: "A sphere collapsing to one focus",
+  },
+  {
+    notebook: "4d",
+    module: "../web/tesseract/presets",
+    offered: (p: any) =>
+      p.config.object === "weave" && p.config.mode === "stereo",
+    listed: ["Tori between two circles"],
+    unlisted: "A circle over every point",
+  },
+] as const;
+for (const c of printableCases)
+  test(`the ${c.notebook.toUpperCase()} gallery's 3D printable filter lists where Make physical is offered`, async ({
     page,
   }) => {
-    test.setTimeout(300_000);
-    const module = await import(presets);
+    test.setTimeout(180_000);
+    const module = await import(c.module);
     const list = (module.spatialPresets ?? module.tesseractPresets) as {
       name: string;
-      printable?: true;
     }[];
-    const printable = list.filter((p) => p.printable).map((p) => p.name);
+    const printable = list.filter(c.offered).map((p) => p.name);
     expect(printable.length).toBeGreaterThan(0);
-    await page.goto(`/?study=${notebook}`);
+    expect(printable.length).toBeLessThan(list.length);
+    await page.goto(`/?study=${c.notebook}`);
     await page
       .getByRole("button", { name: "Browse notebook examples" })
       .click();
@@ -451,19 +468,21 @@ for (const [notebook, presets] of [
     // The gallery groups its cards by family.
     expect(
       (
-        await cards.evaluateAll((c) =>
-          c.map((e) => (e as HTMLElement).dataset.exampleTitle!),
+        await cards.evaluateAll((e) =>
+          e.map((x) => (x as HTMLElement).dataset.exampleTitle!),
         )
       ).sort(),
     ).toEqual([...printable].sort());
     await page.keyboard.press("Escape");
-    for (const name of printable) {
+    const entry = page
+      .locator(".app:visible")
+      .getByRole("button", { name: "Make physical…" });
+    for (const name of c.listed) {
+      expect(printable).toContain(name);
       await choosePreset(page, { label: name });
-      const w = await enter(page);
-      await expect(await prepared(w), name).toHaveText(
-        "Validated: every required check passes.",
-      );
-      await w.getByRole("button", { name: "Return to study" }).click();
-      await expect(w).toHaveCount(0);
+      await expect(entry).toBeEnabled();
     }
+    expect(printable).not.toContain(c.unlisted);
+    await choosePreset(page, { label: c.unlisted });
+    await expect(entry).toHaveCount(0);
   });

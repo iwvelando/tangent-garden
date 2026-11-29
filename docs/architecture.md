@@ -883,7 +883,7 @@ Points count against the sample ceiling before any work. Refusals name `sources.
 
 **The workshop.** `PathWorkshopContext` (`web/paths/Context.ts`) opens `PathWorkshop` (`web/paths/Workshop.tsx`) as a full-window modal over the retained 3D or 4D notebook.
 
-- **Entry.** The 3D notebook's **Make physical…** appears for a curve `spatialPathSource` admits. The 4D notebook's appears for the weave in the stereographic loom (`weavePathSource`); neither shows a disabled entry. A preset marked `printable` (`web/spatial/presets.ts`, `web/tesseract/presets.ts`) is listed by the gallery's **3D printable** filter; `tests/path-workshop.spec.ts` prepares each at the workshop's defaults and requires it to validate.
+- **Entry.** The 3D notebook's **Make physical…** appears for a curve `spatialPathSource` admits. The 4D notebook's appears for the weave in the stereographic loom (`weavePathSource`); neither shows a disabled entry. The gallery's **3D printable** filter lists exactly the examples these admit (`web/examples/index.ts`).
 - **What it receives.** The entry carries the study as it was, the frozen source, the source's name, the settings and `keep`, which returns the settings to the notebook. The notebook adds `physical` to its own study and links.
 - **Preparing.** The workshop prepares once on opening. Later edits wait for **Prepare**, one job at a time; **Cancel** disposes the job.
 - **Drawing.** The solid's own triangles are drawn by `createMeshViewer` (`web/paths/viewer.ts`), separate pieces in six palette inks taken in turn, under a turntable that never enters a request. Markers are drawn as geometry over the canvas.
