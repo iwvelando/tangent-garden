@@ -208,10 +208,12 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 			out = append(out, w)
 			kept++
 		}
-		if kept == 0 && len(paths) > 0 {
-			return nil, nil, &FieldError{prefix + ".omit", "Every curve of this source is left out: keep at least one."}
-		}
 		reports = append(reports, report)
+		if kept == 0 && len(paths) > 0 {
+			// What the source offers still goes back, so that a reader can
+			// keep some.
+			return nil, reports, &FieldError{prefix + ".omit", "Every curve of this source is left out: keep at least one."}
+		}
 	}
 	return out, reports, nil
 }

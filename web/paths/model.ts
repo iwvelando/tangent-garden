@@ -391,7 +391,7 @@ export const pathHelp = {
   ),
   pieces: tiered(
     "The rings the sculpture keeps; each stays a separate piece.",
-    "Rings the window clips are never printed: they have no complete image in space.",
+    "At most 64 rings print at once. Rings the window clips are never printed: they have no complete image in space.",
   ),
 };
 

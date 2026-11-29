@@ -55,13 +55,18 @@ type pairScan struct {
 	// close are the pairs nearer than reach: places to mark.
 	close []nearPair
 	tests int
+	// cells counts the grid cells the scan filled and looked in.
+	cells int
 }
 
 // scanPairs finds, among all chords of all members, the pairs nearer than
 // reach, bucketed on a grid of that cell size. Chords of one member count
 // only where they lie at least sep apart along it (the shorter way round a
-// closed member, less their half lengths). It stops at lim.Candidates
-// tests.
+// closed member, less their half lengths). A chord longer than 2·reach is
+// scanned as equal pieces no longer than that, each keeping its chord's
+// index, so that the cells a chord touches grow with its length rather
+// than with its bounding box. It stops at lim.Candidates tests, counting
+// the pieces first.
 func scanPairs(ms []*member, reach, sep float64, lim PathLimits) (*pairScan, error) {
 	type chord struct {
 		a, b   vec3
@@ -71,31 +76,51 @@ func scanPairs(ms []*member, reach, sep float64, lim PathLimits) (*pairScan, err
 		half   float64
 	}
 	var chords []chord
+	pieces := 0
 	for mi, m := range ms {
 		for i := range m.segments() {
 			a, b := m.segment(i)
-			c := chord{a: a, b: b, m: mi, i: i}
 			l := b.sub(a).norm()
-			c.mid, c.half = m.s[i]+l/2, l/2
-			for k := range 3 {
-				c.lo[k], c.hi[k] = math.Min(a[k], b[k]), math.Max(a[k], b[k])
+			n := 1
+			if l > 2*reach {
+				n = int(math.Ceil(l / (2 * reach)))
 			}
-			chords = append(chords, c)
+			pieces += n
+			if pieces > lim.Candidates {
+				return nil, limitError{"centerline pair tests"}
+			}
+			for j := range n {
+				pa, pb := a, b
+				if n > 1 {
+					pa = a.add(b.sub(a).mul(float64(j) / float64(n)))
+					if j+1 < n {
+						pb = a.add(b.sub(a).mul(float64(j+1) / float64(n)))
+					}
+				}
+				c := chord{a: pa, b: pb, m: mi, i: i}
+				c.mid, c.half = m.s[i]+l*(float64(j)+0.5)/float64(n), l/float64(2*n)
+				for k := range 3 {
+					c.lo[k], c.hi[k] = math.Min(pa[k], pb[k]), math.Max(pa[k], pb[k])
+				}
+				chords = append(chords, c)
+			}
 		}
 	}
 	cell := reach
 	key := func(x float64) int64 { return int64(math.Floor(x / cell)) }
 	grid := map[[3]int64][]int32{}
+	cells := 0
 	for i, c := range chords {
 		for x := key(c.lo[0]); x <= key(c.hi[0]); x++ {
 			for y := key(c.lo[1]); y <= key(c.hi[1]); y++ {
 				for z := key(c.lo[2]); z <= key(c.hi[2]); z++ {
 					grid[[3]int64{x, y, z}] = append(grid[[3]int64{x, y, z}], int32(i))
+					cells++
 				}
 			}
 		}
 	}
-	out := &pairScan{reach: reach, self: make([]nearPair, len(ms)), between: map[[2]int]*nearPair{}}
+	out := &pairScan{reach: reach, self: make([]nearPair, len(ms)), between: map[[2]int]*nearPair{}, cells: cells}
 	stamp := make([]int32, len(chords))
 	for i := range stamp {
 		stamp[i] = -1
@@ -104,6 +129,7 @@ func scanPairs(ms []*member, reach, sep float64, lim PathLimits) (*pairScan, err
 		for x := key(c.lo[0] - reach); x <= key(c.hi[0]+reach); x++ {
 			for y := key(c.lo[1] - reach); y <= key(c.hi[1]+reach); y++ {
 				for z := key(c.lo[2] - reach); z <= key(c.hi[2]+reach); z++ {
+					out.cells++
 					for _, j := range grid[[3]int64{x, y, z}] {
 						if int(j) <= i || stamp[j] == int32(i) {
 							continue

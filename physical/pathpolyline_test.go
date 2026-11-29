@@ -138,8 +138,46 @@ func TestPathOmit(t *testing.T) {
 	}
 	src.Omit = ids
 	var fe *FieldError
-	if _, err := BuildPathSolid(pathRequest(PolicyAuto, 80, 3, src), DefaultPathLimits); !errors.As(err, &fe) || fe.Field != "sources.0.omit" {
+	var refused *PathRefusal
+	if _, err := BuildPathSolid(pathRequest(PolicyAuto, 80, 3, src), DefaultPathLimits); !errors.As(err, &fe) || fe.Field != "sources.0.omit" ||
+		!errors.As(err, &refused) || len(refused.Sources) != 1 || len(refused.Sources[0].Omitted) != 3 {
 		t.Fatalf("every member left out: %v", err)
+	}
+}
+
+// A refusal after the sources are read still says what each one offered,
+// so a reader can leave members out: past the member ceiling, the
+// refusal lists every ring, and leaving out enough of them builds.
+func TestPathRefusalOffersTheSources(t *testing.T) {
+	src := fibers(6, math.Pi/4, [6]float64{0, 0, 0.5, 0, 0, 0})
+	lim := DefaultPathLimits
+	lim.Members = 4
+	_, err := BuildPathSolid(pathRequest(PolicyAuto, 80, 3, src), lim)
+	var refused *PathRefusal
+	if !errors.Is(err, ErrLimit) || !errors.As(err, &refused) {
+		t.Fatalf("past the member ceiling: %v", err)
+	}
+	if len(refused.Sources) != 1 || len(refused.Sources[0].Members) != 6 || len(refused.Sources[0].Labels) != 6 {
+		t.Fatalf("offered %+v", refused.Sources)
+	}
+	if err.Error() != "the members would pass its ceiling" {
+		t.Fatalf("message %q", err)
+	}
+	src.Omit = refused.Sources[0].Members[:2]
+	if s, err := BuildPathSolid(pathRequest(PolicyAuto, 80, 3, src), lim); err != nil || len(s.Members) != 4 {
+		t.Fatalf("four kept: %v", err)
+	}
+	// A field refused after the sources are read keeps its field.
+	q := pathRequest(PolicyAuto, 80, 3, src)
+	q.Joints = [][2]int{{0, 9}}
+	var fe *FieldError
+	if _, err := BuildPathSolid(q, lim); !errors.As(err, &fe) || fe.Field != "joints.0" || !errors.As(err, &refused) {
+		t.Fatalf("a joint refused: %v", err)
+	}
+	// A source refused before it is read offers nothing.
+	q = pathRequest(PolicyAuto, 80, 3, fibers(0, math.Pi/4, [6]float64{}))
+	if _, err := BuildPathSolid(q, lim); errors.As(err, &refused) {
+		t.Fatalf("an unread source offered %+v", refused.Sources)
 	}
 }
 
@@ -201,5 +239,83 @@ func TestPathManyRingsResolve(t *testing.T) {
 	}
 	if id := check(s, "identity"); id.Status != StatusPass || s.Stats.RayTests != len(s.Members)*s.Stats.Triangles {
 		t.Fatalf("identity %+v after %d ray tests", id, s.Stats.RayTests)
+	}
+}
+
+// A chord much longer than the scan's reach is scanned in pieces, so the
+// cells the scan touches grow with its length, not with the cube of it:
+// a three-point polyline across a 300 mm sculpture in a 0.4 mm tube once
+// filled hundreds of millions of cells that no ceiling counted. The
+// pieces count against the centerline-pair ceiling before the scan.
+func TestPathLongChordsScanInPieces(t *testing.T) {
+	src := polylines(PathPolyline{ID: "triangle", Closed: true, Points: [][3]float64{{0, 0, 0}, {1, 1, 1}, {1, 0, 0.5}}})
+	paths, err := polylinePaths(0, src, new(int), DefaultPathLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const scale, r, c = 170., 0.2, 0.1
+	m, err := paths[0].sample(0, scale, vec3{}, new(int), DefaultPathLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reach := 2*r + c
+	scan, err := scanPairs([]*member{m}, reach, math.Pi*(r+c/2), DefaultPathLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each piece is at most 2·reach long, so it lies in at most 3 cells
+	// along each axis and looks in at most 5.
+	pieces := 0
+	for i := range m.segments() {
+		a, b := m.segment(i)
+		pieces += int(math.Ceil(b.sub(a).norm() / (2 * reach)))
+	}
+	if scan.cells > pieces*(27+125) {
+		t.Fatalf("%d cells for %d pieces", scan.cells, pieces)
+	}
+	// The pieces find what the chords would: the triangle's strands meet
+	// only at its corners, which are near along it.
+	if scan.self[0].found && scan.self[0].d < reach {
+		t.Fatalf("self contact %v", scan.self[0])
+	}
+	lim := DefaultPathLimits
+	lim.Candidates = pieces - 1
+	if _, err := scanPairs([]*member{m}, reach, math.Pi*(r+c/2), lim); !errors.Is(err, ErrLimit) {
+		t.Fatalf("pieces past the ceiling: %v", err)
+	}
+}
+
+// The union field joins a long capsule only to the blocks its pieces
+// reach, never to every block of its bounding box: the field nodes are
+// counted before any are evaluated, and a long diagonal chord needs few.
+// Each capsule is still evaluated whole, so a short chord's field and
+// mesh are as before.
+func TestPathUnionLongChords(t *testing.T) {
+	src := polylines(PathPolyline{ID: "triangle", Closed: true, Points: [][3]float64{{0, 0, 0}, {1, 1, 1}, {1, 0, 0.5}}})
+	q := pathRequest(PolicyUnion, 300, 0.4, src)
+	q.Clearance, q.Tolerance, q.Grid = 0.1, 0.002, 0.2
+	s, err := BuildPathSolid(q, DefaultPathLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The tube's surface is about 2πrL; a block of 8 steps holds 9³ nodes.
+	// Every block the surface passes through is kept, and a few around it.
+	length := s.Members[0].Length
+	if s.Stats.Blocks > int(16*length/(8*0.2)) || s.Mesh.Components != 1 || !s.Mesh.Closed {
+		t.Fatalf("%d blocks for %.0f mm; %+v", s.Stats.Blocks, length, s.Mesh)
+	}
+}
+
+// Where pairs of curves tie for the nearest, as a symmetric bouquet's do,
+// the clearance names the first tied pair, the same each time it is
+// prepared.
+func TestPathClearanceNamesTheFirstTiedPair(t *testing.T) {
+	q := pathRequest(PolicySweep, 120, 3, fibers(6, math.Pi/4, [6]float64{0.3, 0, 0.5, 0, 0, 0}))
+	for range 8 {
+		for _, c := range build(t, q).Checks {
+			if c.ID == "clearance" && c.Detail != "curves 1 and 6 come within 4.53 mm" {
+				t.Fatalf("named %q", c.Detail)
+			}
+		}
 	}
 }

@@ -1104,7 +1104,7 @@ A required check that fails or is unresolved means the solid is not validated. T
 | Build volume | yes | the whole print, base included, fits the profile's envelope |
 | Grid step, Volume, Pieces | no | `h√3 < c`, so no grid cell joins parts the clearance apart; Weyl's tube formula `πr²L` (plus `4πr³/3` per open member) within 2% where it applies; how many separate pieces print |
 
-Distances `d` between centerlines are exact segment-to-segment distances (Ericson, 5.1.9), found through a bucket grid for every pair within `2r + c + 2 max e`.
+Distances `d` between centerlines are exact segment-to-segment distances (Ericson, 5.1.9), found through a bucket grid for every pair within `2r + c + 2 max e`. A chord longer than twice that reach, such as a long polyline segment, is scanned as equal pieces no longer than it. The union field likewise assigns a capsule longer than two blocks to the blocks its pieces meet, evaluating it whole, so the work follows a chord's length rather than its bounding box. Where pairs tie for the nearest, the clearance names the first.
 
 - The **identity** check casts one ray per member over every triangle, counting each piece's crossings in one pass. It costs `(members + 1)·triangles` ray tests, within the triangle-pair ceiling.
 - The **gap** is measured on the mesh, so a coarse grid cannot hide a fusion the centerline checks missed.
@@ -1117,7 +1117,7 @@ Distances `d` between centerlines are exact segment-to-segment distances (Ericso
 | --- | ---: |
 | Members | 64 |
 | Centerline samples (polyline points included) | 200,000 |
-| Centerline pair candidates | 20,000,000 |
+| Centerline pair candidates (scanned pieces included) | 20,000,000 |
 | Field nodes | 4,000,000 |
 | Capsule evaluations | 200,000,000 |
 | Triangles | 500,000 |

@@ -263,8 +263,15 @@ func insideParity(m *Mesh, parts []int32, pieces int, p vec3) []bool {
 // sources, centerlines within the path error, the solid by the chosen
 // construction, and its checks. A failing required check leaves the solid
 // built and its package written, marked not validated. A field it refuses
-// is a *FieldError; a ceiling wraps ErrLimit.
-func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
+// is a *FieldError; a ceiling wraps ErrLimit. Once the sources are read, a
+// refusal is a *PathRefusal holding what they offered.
+func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error) {
+	var reports []PathSourceReport
+	defer func() {
+		if err != nil && reports != nil {
+			err = &PathRefusal{Err: err, Sources: reports}
+		}
+	}()
 	started := time.Now()
 	lap := started
 	phase := func() float64 {
@@ -283,7 +290,8 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 		return nil, err
 	}
 	used := 0
-	paths, reports, err := worldPaths(q, &used, lim)
+	paths, offered, err := worldPaths(q, &used, lim)
+	reports = offered
 	if err != nil {
 		return nil, err
 	}
@@ -500,7 +508,8 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 		if joined[k] || !p.found {
 			continue
 		}
-		if g := p.d - 2*r - errOf(*p); g < clear.Value {
+		// A tie names the first pair, whatever order the map gives.
+		if g := p.d - 2*r - errOf(*p); g < clear.Value || g == clear.Value && (k[0] < worst[0] || k[0] == worst[0] && k[1] < worst[1]) {
 			clear.Value, worst = g, k
 		}
 	}

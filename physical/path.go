@@ -104,6 +104,18 @@ type PathSourceReport struct {
 	Clipped []string `json:"clipped"`
 }
 
+// PathRefusal is a request refused after its sources were read: the
+// refusal, and what each source offered, so that a reader can leave
+// members out (past the member ceiling, say). It unwraps to the refusal,
+// a *FieldError or a ceiling.
+type PathRefusal struct {
+	Err     error
+	Sources []PathSourceReport
+}
+
+func (e *PathRefusal) Error() string { return e.Err.Error() }
+func (e *PathRefusal) Unwrap() error { return e.Err }
+
 // PathBase is a disk under the sculpture: Thickness tall, reaching Margin
 // beyond the tube's footprint, with the lowest tube sunk Sink into it.
 type PathBase struct {

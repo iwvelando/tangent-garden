@@ -17,8 +17,9 @@ import (
 // (physical.BuildPathSolid) and replies { json, vertices, triangles, parts,
 // package }: the report as JSON, and the solid's float64 vertices, int32
 // triangles, int32 piece of each triangle and 3MF bytes as views on one
-// ArrayBuffer for the worker to transfer. Nothing is retained between
-// calls.
+// ArrayBuffer for the worker to transfer. A refusal is { error, field,
+// sources }, sources being what each source offered once read. Nothing is
+// retained between calls.
 func registerPathSolid() {
 	js.Global().Set("tangentGardenPathSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
@@ -31,12 +32,19 @@ func registerPathSolid() {
 			s, err = physical.BuildPathSolid(q, physical.DefaultPathLimits)
 		}
 		if err != nil {
+			// A refusal after the sources were read also says what each
+			// offered, for the workshop to list.
+			reply := map[string]any{"error": err.Error()}
 			var fe *physical.FieldError
 			if errors.As(err, &fe) {
-				b, _ := json.Marshal(map[string]string{"error": fe.Message, "field": fe.Field})
-				return string(b)
+				reply["error"], reply["field"] = fe.Message, fe.Field
 			}
-			return refusal(err)
+			var refused *physical.PathRefusal
+			if errors.As(err, &refused) {
+				reply["sources"] = refused.Sources
+			}
+			b, _ := json.Marshal(reply)
+			return string(b)
 		}
 		var mem runtime.MemStats
 		runtime.ReadMemStats(&mem)

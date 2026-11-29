@@ -111,6 +111,10 @@ export function PathWorkshop({
     field?: string;
     key: string;
   }>();
+  // What the source offered, from the last solid or from a refusal that
+  // read it (past the member ceiling, say), so that rings can be left out
+  // before any solid is prepared.
+  const [refusedSources, setRefusedSources] = useState<PathSolid["sources"]>();
   const [turn, setTurn] = useState<Turn>(opening);
   const [viewError, setViewError] = useState<string>();
   const job = useRef<EngineClient | null>(null);
@@ -243,6 +247,7 @@ export function PathWorkshop({
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
       });
+      if (e instanceof EngineError && e.sources) setRefusedSources(e.sources);
     } finally {
       if (id === jobId.current) {
         setRunning(false);
@@ -395,9 +400,10 @@ export function PathWorkshop({
     (d) => d.id === settings.profile.id,
   );
 
-  // The source's members, from the last solid prepared: the source is
-  // frozen, so the list never changes while the workshop is open.
-  const offered = solid?.sources[0];
+  // The source's members, from the last solid prepared or a refusal that
+  // read the source: it is frozen, so the list never changes while the
+  // workshop is open.
+  const offered = (solid?.sources ?? refusedSources)?.[0];
   const omitted = new Set(settings.omit ?? []);
   const componentOf = new Map(
     solid?.members.map((m) => [m.id, m.component]) ?? [],

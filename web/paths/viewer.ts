@@ -1,6 +1,6 @@
-// #546 research preview: draws a prepared solid's own triangles, shaded by
-// face, each piece in its part's ink, under the 3D notebook's orthographic
-// turntable (viewBasis). Rendering only: every vertex and triangle comes
+// Make physical's drawing (Workshop.tsx): a prepared solid's own
+// triangles, shaded by face, each piece in its part's ink, under the 3D
+// notebook's orthographic turntable (viewBasis). Rendering only: every vertex and triangle comes
 // from Go, and the camera never reaches the request.
 import { initialView, viewBasis } from "../spatial/scene";
 

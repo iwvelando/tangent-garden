@@ -50,9 +50,8 @@ declare const tangentGardenLaceSolid: (json: string) =>
       triangles: Int32Array;
       package: Uint8Array;
     };
-// #546 research: a printable path (physical.BuildPathSolid): its report as
-// JSON beside the solid, each triangle's piece and the 3MF package on one
-// buffer; and the research corpus.
+// A printable path (physical.BuildPathSolid): its report as JSON beside
+// the solid, each triangle's piece and the 3MF package on one buffer.
 declare const tangentGardenPathSolid: (json: string) =>
   | string
   | {
@@ -158,7 +157,6 @@ self.onmessage = async ({
     | "laceFrame"
     | "laceSolid"
     | "pathSolid"
-    | "pathCorpus"
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"

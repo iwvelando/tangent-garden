@@ -849,7 +849,7 @@ Seed-family and lobe switches settle pending scalar evaluations before changing 
 - `joints` are pairs of member indices, counting the members kept in source order.
 - `base` is `{thickness, sink, margin}`; absent, the sculpture stands on the bed.
 
-**Sources.** Each `PathSource` has a `kind` and an optional `omit`, the member IDs it leaves out. An unknown ID leaves out nothing. Omitting every member is refused under `sources.N.omit`.
+**Sources.** Each `PathSource` has a `kind` and an optional `omit`, the member IDs it leaves out. An unknown ID leaves out nothing. Omitting every member is refused under `sources.N.omit`. A refusal after the sources are read, including a ceiling, is a `*PathRefusal` that unwraps to the error and holds the `sources` reports below, so a reader can leave members out before any solid exists.
 
 | Kind | Payload | Members |
 | --- | --- | --- |
@@ -879,7 +879,7 @@ Points count against the sample ceiling before any work. Refusals name `sources.
 
 **Package.** `Write3MFParts(w, parts, info, lim)` writes one part exactly as `Write3MF` does. With several parts, it writes mesh objects gathered as the components of one object, so a slicer imports a base and its tubes as parts it unions. `Read3MF` offsets each mesh's indices, and `ReadInfo.Parts` counts them. Errors and ceilings follow the validated-solid interface, with `DefaultPathLimits`. `PathCorpus()` holds the evidence cases from #546; plain shapes in it are marked `fixture` and never offered as studies.
 
-**Transport.** The transport-only `tangentGardenPathSolid` (`cmd/wasm/pathsolid.go`) replies `{json, vertices, triangles, parts, package}`: the report, then float64 vertices, int32 triangles, int32 parts and the 3MF bytes as views of one transferred buffer. It retains nothing. The worker's `pathSolid` action refuses a nonfinite number by its path and a request over 16 MiB. `EngineClient.pathSolid` returns the solid with the worker's time; each job runs on a client of its own, and disposing that client cancels the job.
+**Transport.** The transport-only `tangentGardenPathSolid` (`cmd/wasm/pathsolid.go`) replies `{json, vertices, triangles, parts, package}`: the report, then float64 vertices, int32 triangles, int32 parts and the 3MF bytes as views of one transferred buffer. A refusal is `{error, field, sources}`, which `EngineError` carries. It retains nothing. The worker's `pathSolid` action refuses a nonfinite number by its path and a request over 16 MiB. `EngineClient.pathSolid` returns the solid with the worker's time; each job runs on a client of its own, and disposing that client cancels the job.
 
 **The workshop.** `PathWorkshopContext` (`web/paths/Context.ts`) opens `PathWorkshop` (`web/paths/Workshop.tsx`) as a full-window modal over the retained 3D or 4D notebook.
 
@@ -887,7 +887,7 @@ Points count against the sample ceiling before any work. Refusals name `sources.
 - **What it receives.** The entry carries the study as it was, the frozen source, the source's name, the settings and `keep`, which returns the settings to the notebook. The notebook adds `physical` to its own study and links.
 - **Preparing.** The workshop prepares once on opening. Later edits wait for **Prepare**, one job at a time; **Cancel** disposes the job.
 - **Drawing.** The solid's own triangles are drawn by `createMeshViewer` (`web/paths/viewer.ts`), separate pieces in six palette inks taken in turn, under a turntable that never enters a request. Markers are drawn as geometry over the canvas.
-- **Refusals.** Errors are `FieldError`s under their controls (`pathLabel`); a refusal of the source names the source.
+- **Refusals.** Errors are `FieldError`s under their controls (`pathLabel`); a refusal of the source names the source. **Pieces to print** lists the members from the last solid, or from a refusal's `sources` before any solid.
 - **Models.** `web/paths/model.ts` mirrors the request and report, and holds the defaults, labels, help and link schema.
 
 ## Three-body interfaces and ownership

@@ -304,6 +304,43 @@ test("linked rings from the 4D weave stay separate pieces", async ({
   ).toHaveCount(0);
 });
 
+// A weave past the member ceiling is refused before any solid, yet its
+// rings are listed, so that leaving some out prepares it.
+test("rings past the member ceiling can be left out before any solid", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.goto("/?study=4d");
+  await choosePreset(page, { label: "Rings from a sphere" });
+  const app = page.locator(".app:visible");
+  await app
+    .getByRole("spinbutton", { name: "Latitudes", exact: true })
+    .fill("9");
+  await app
+    .getByRole("spinbutton", { name: "Fibers per latitude", exact: true })
+    .fill("10");
+  await expect(
+    app.locator('#tesseract-artwork path[data-role="fiber"]'),
+  ).toHaveCount(90);
+  const w = await enter(page);
+  await expect(w.locator(".paths-view")).toHaveAttribute("aria-busy", "false", {
+    timeout: 60_000,
+  });
+  await expect(w.getByRole("alert")).toHaveText(
+    "Too large to prepare: the members would pass its ceiling. Choose Automatic, a coarser grid step, a smaller size or fewer pieces.",
+  );
+  const rings = w.getByRole("list", { name: "Rings" }).getByRole("checkbox");
+  await expect(rings).toHaveCount(70);
+  await expect(w.locator(".paths-pieces")).toContainText(
+    "70 of 70 kept; 20 rings the window clips are left out",
+  );
+  for (let i = 0; i < 6; i++) await rings.nth(i).uncheck();
+  await expect(w.locator(".paths-pieces")).toContainText("64 of 70 kept");
+  await prepare(w);
+  await expect(w.getByRole("alert")).toHaveCount(0);
+  expect((await saved(page, w)).model.bodies).toBe(64);
+});
+
 test("the camera never reaches the solid", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/?study=3d");

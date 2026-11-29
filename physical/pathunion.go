@@ -79,22 +79,40 @@ func unionMesh(ms []*member, r, h float64, lim PathLimits) (*Mesh, unionWork, er
 	blockOf := func(x float64, k int) int {
 		return max(0, min(nb[k]-1, int(math.Floor((x-o[k])/size))))
 	}
-	// Each capsule joins every block its box, grown by r and pad, meets.
+	// Each capsule joins every block its box, grown by r and pad, meets. A
+	// capsule longer than two blocks does so piece by piece, pieces no
+	// longer than that, so that a long diagonal chord joins the blocks
+	// along it rather than every block of its box; it is still evaluated
+	// whole. Every node within reach of the capsule lies in a block its
+	// pieces meet, so the field is the same.
 	lists := map[int][]int32{}
 	bkey := func(i, j, k int) int { return (i*nb[1]+j)*nb[2] + k }
 	reach := r + pad
 	for ci, c := range caps {
-		b := c.a.add(c.ab)
-		var bl, bh [3]int
-		for k := range 3 {
-			bl[k] = blockOf(math.Min(c.a[k], b[k])-reach, k)
-			bh[k] = blockOf(math.Max(c.a[k], b[k])+reach, k)
+		l := math.Sqrt(c.l)
+		pieces := 1
+		if l > 2*size {
+			pieces = int(math.Ceil(l / (2 * size)))
 		}
-		for i := bl[0]; i <= bh[0]; i++ {
-			for j := bl[1]; j <= bh[1]; j++ {
-				for k := bl[2]; k <= bh[2]; k++ {
-					key := bkey(i, j, k)
-					lists[key] = append(lists[key], int32(ci))
+		for q := range pieces {
+			a, b := c.a, c.a.add(c.ab)
+			if pieces > 1 {
+				a, b = c.a.add(c.ab.mul(float64(q)/float64(pieces))), c.a.add(c.ab.mul(float64(q+1)/float64(pieces)))
+			}
+			var bl, bh [3]int
+			for k := range 3 {
+				bl[k] = blockOf(math.Min(a[k], b[k])-reach, k)
+				bh[k] = blockOf(math.Max(a[k], b[k])+reach, k)
+			}
+			for i := bl[0]; i <= bh[0]; i++ {
+				for j := bl[1]; j <= bh[1]; j++ {
+					for k := bl[2]; k <= bh[2]; k++ {
+						key := bkey(i, j, k)
+						// Pieces of one capsule meet some blocks twice.
+						if list := lists[key]; len(list) == 0 || list[len(list)-1] != int32(ci) {
+							lists[key] = append(list, int32(ci))
+						}
+					}
 				}
 			}
 		}
