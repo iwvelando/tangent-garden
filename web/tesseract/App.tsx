@@ -92,6 +92,12 @@ import {
 } from "./objects";
 import { axes, fieldLabel, labels } from "./fields";
 import { LinkNotice, ShareLink } from "../ShareLink";
+import { PathWorkshopContext } from "../paths/Context";
+import {
+  defaultPathPhysical,
+  weavePathSource,
+  type PathPhysical,
+} from "../paths/model";
 import { LinkError, type SharedStudy } from "../study-link";
 import {
   defaultDuration,
@@ -172,6 +178,13 @@ export default function TesseractApp({
   const remembered = useRef<Partial<Record<Config["object"], Config>>>({
     tesseract: structuredClone(tesseractPresets[0].config),
   });
+  // Make physical's settings for the weave, kept with the study once the
+  // workshop has opened (paths/model.ts).
+  const [physical, setPhysical] = useState<PathPhysical | undefined>();
+  const pathWorkshop = useContext(PathWorkshopContext);
+  const physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalWrap = useRef<HTMLSpanElement>(null),
+    physicalQuiet = useQuietFocus(physicalWrap);
   const [preset, setPreset] = useState<number | null>(0),
     [view, setView] = useState({ ...initialView }),
     [spinning, setSpinning] = useState(false),
@@ -533,6 +546,10 @@ export default function TesseractApp({
     setPace(study.pace);
     setLoopError("");
     setPhrase(study.phrase && structuredClone(study.phrase));
+    setPhysical(
+      study.physical &&
+        (({ open: _, ...settings }) => settings)(study.physical),
+    );
     setPhraseProblem(undefined);
     setSession(null);
     setProgress(0);
@@ -548,7 +565,9 @@ export default function TesseractApp({
     setLinkNotice(shared.error ?? "");
     if (shared.error !== undefined) return;
     try {
-      openStudy(tesseractStudy(shared.study));
+      const incoming = tesseractStudy(shared.study);
+      openStudy(incoming);
+      if (incoming.physical?.open) openPhysical(incoming, "keyboard");
     } catch (e) {
       setLinkNotice(
         e instanceof LinkError ? e.message : "This link could not be read.",
@@ -623,6 +642,32 @@ export default function TesseractApp({
       setSpinning(false);
     }
   }, [journey.requested, atlasRequested]);
+  // Make physical opens over the study with the weave's circles frozen
+  // as they are; returning keeps the settings with the study.
+  const openPhysical = (
+    study: TesseractStudy,
+    via: "keyboard" | "pointer",
+    name = objects.weave.name,
+  ) => {
+    const source = weavePathSource(study.config);
+    if (!source) return;
+    const { physical: settings, ...beneath } = structuredClone(study);
+    pathWorkshop.begin({
+      notebook: "4d",
+      study: beneath,
+      source,
+      name,
+      settings: settings ?? defaultPathPhysical("weave"),
+      keep: setPhysical,
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
   const snapshot = (): TesseractStudy => ({
     config,
     layers,
@@ -636,6 +681,7 @@ export default function TesseractApp({
     ...((phrase ?? (phraseMode ? phraseDraft : undefined)) && {
       phrase: structuredClone(phrase ?? phraseDraft),
     }),
+    ...(physical && { physical }),
   });
   useEffect(() => {
     if (!active) {
@@ -1179,6 +1225,32 @@ export default function TesseractApp({
             }
           }}
         />
+        {weavePathSource(config) && (
+          <span
+            ref={physicalWrap}
+            className="paths-entry"
+            onPointerDown={physicalQuiet.onPointerDown}
+            onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+          >
+            <button
+              ref={physicalEntry}
+              type="button"
+              className="export"
+              disabled={busy || !!error || !!scalarError}
+              onClick={(e) =>
+                openPhysical(
+                  snapshot(),
+                  e.detail === 0 ? "keyboard" : "pointer",
+                  preset !== null
+                    ? tesseractPresets[preset].name
+                    : objects.weave.name,
+                )
+              }
+            >
+              Make physical…
+            </button>
+          </span>
+        )}
       </AppHeader>
       <NotebookMain inert={journey.active}>
         <ScalarStatus.Provider

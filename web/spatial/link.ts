@@ -71,6 +71,7 @@ import {
 } from "./phrase";
 import { maxPhases, maxPhraseTracks, phraseDuration } from "../phrase-timeline";
 import { storyIds, type StoryId } from "./story";
+import { pathPhysicalLink, type PathPhysical } from "../paths/model";
 
 // The manual camera: orbit angles in radians, zoom, and pan, about the
 // bounds the study itself determines.
@@ -133,6 +134,10 @@ export type SpatialStudy = {
   // Three bodies in space, open over this study; absent from every other
   // study and from links made before it.
   threeBody?: SpaceStudy;
+  // Make physical's settings for the study's curve, and whether the
+  // workshop is open over it; absent until it is first opened, and from
+  // links made before it.
+  physical?: PathPhysical;
 };
 export const defaultAnimation: SpatialAnimation = {
   mode: "reveal",
@@ -758,6 +763,7 @@ export function spatialStudy(value: unknown): SpatialStudy {
         "story",
         "family",
         "threeBody",
+        "physical",
       ].includes(key)
     )
       throw new LinkError(key, `${key} is not a known field.`);
@@ -946,6 +952,9 @@ export function spatialStudy(value: unknown): SpatialStudy {
     lensAngle: wholeAngle(raw.lensAngle),
     ...(raw.threeBody !== undefined && {
       threeBody: spaceThreeBodyStudy(raw.threeBody),
+    }),
+    ...(raw.physical !== undefined && {
+      physical: pathPhysicalLink(raw.physical, "physical"),
     }),
     // A story is kept however the study has changed since; it applies only
     // while the study is its recipe (story.ts's storyContext).

@@ -358,6 +358,28 @@ The examples gallery's **Three bodies** family opens three point masses pulling 
 
 **Saving.** **Copy link** saves the configuration, any edited state, the presentation, frame, camera mode and view over your notebook's study ([study links](permalinks.md)). **Export image** saves an SVG or PNG of the shown moment through the shown camera, recording the initial state, method, shown and final states, terminal, frame, view and the projection's formula. **Export MP4 video** or **Export animated WebP** draws the frozen history at each frame's physical time through that frame's camera, held or orbiting.
 
+## Make physical
+
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve. The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+
+- **The sculpture.**
+  - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.
+  - A closed curve stays a closed ring, with no seam. An open curve, such as **Helix · a ribbon staircase**, ends in rounded caps.
+  - **Clearance** is the gap a curve's strands must keep from each other, and **Path error** is how far the tube's centerline may stray from the curve.
+  - Every field accepts a constant such as `pi/2`.
+- **Construction.**
+  - **Automatic** sweeps a smooth tube along the curve, and fills a bend tighter than the tube with the union field.
+  - **Union field** samples the solid on a grid; **Grid step** is empty for the automatic step.
+  - **Swept tube** forces the sweep, which fails a bend tighter than the tube.
+- **Base.** **Stand on a disk base** adds an exact disk under the sculpture, a second part of the same file, with the lowest tube sunk into it. The slicer joins them.
+- **Printer.** The printer, its minimums and its bed are the plaque workshop's ([usage](usage.md#make-a-lace-physical)). They set what the checks require, never the shape.
+- **Preparing and saving.**
+  - The solid is prepared when the workshop opens. After an edit, **Prepare solid** builds it again, and **Cancel** stops a long one.
+  - The drawing is the solid's own triangles, separate pieces in alternating inks. Drag to turn it, scroll or pinch to zoom, or use the arrows, + and − and Home on the drawing; turning it never changes the solid.
+  - The report lists every check, the curves and the work.
+  - **Save 3MF** saves exactly the solid drawn, in millimeters with `z` up, marked in its name when it is not validated. Orientation and supports are the slicer's.
+- **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The notebook's own link keeps the settings without opening it.
+
 ## Deliberate limits
 
 The notebook offers torus-knot, expression, and harmonic curves, vector-field trajectories, and cyclic pursuits, with tangent developables, involutes, tangent-foot projections, tangent-line orthotomics, sphere inversions, framed ribbons, ruled surfaces, and canal surfaces, or the curve alone, and analytic surface patches with their normals, offsets and focal sheets, the helicoid–catenoid family bending without stretching, geodesic threads on a sphere, ring torus, cylinder or the helicoid–catenoid family, with a tangent arrow carried along one or around a sphere's octant triangle on a sphere or torus, or lit as mirrors or interfaces with their reflected or refracted rays, caustics and receiver planes, and implicit level surfaces with their sections, with no transparency, spectral or physical rendering, lighting editor, or saved-camera links. Up to six cut planes, combined as a notch or as a slab or box, open closed sheets, and they hide the drawing without changing the study. Rendering needs WebGL; the 2D notebook remains independent. After the browser drops the WebGL context, the drawing returns with the camera and study as they then stand once it restores the context, and the page says to reload if it does not. Opaque, double-sided sheets and depth-tested linework make the folds readable. Occlusion hides rear geometry while surfaces are enabled; hiding surfaces exposes the line family. Orthographic projection, the default, avoids perspective scale distortion; **Projection** offers three perspective lenses and a chosen angle for the manual camera and shows the one in use, and the camera that rides a ray draws in perspective and says so in the caption. Both notebooks share one page layout: the same header, sidebar, drawing frame with its heading and legend, and explanation. On desktop the controls scroll independently; narrow screens place the artwork first, followed by the controls and then the explanation.

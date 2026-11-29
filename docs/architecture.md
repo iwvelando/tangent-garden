@@ -722,7 +722,7 @@ A conformed planar link may carry optional `lace: LaceStudy`: `tiling` (any of t
 
 ## Physical solids interfaces and ownership
 
-`physical/` turns frozen planar geometry into a validated solid and a core 3MF package. It has no UI dependency and never reads a camera. The mathematics are in [Printable lace plaques](mathematics.md#printable-lace-plaques). `physical/doc.go` states the contract, and `Example` in `physical/example_test.go` runs it end to end.
+`physical/` turns frozen planar geometry, and spatial paths, into a validated solid and a core 3MF package. It has no UI dependency and never reads a camera. The mathematics are in [Printable lace plaques](mathematics.md#printable-lace-plaques). `physical/doc.go` states the contract, and `Example` in `physical/example_test.go` runs it end to end.
 
 ### The validated-solid interface
 
@@ -766,7 +766,7 @@ The worker's Go heap runs under a 512 MiB soft limit (`MemoryBudget`). These cap
 
 **Determinism.** Equal inputs give equal bytes. The fingerprints in `physical/contract_test.go` pin four lace plaques (raised whole tiles, a recessed clean rim, openwork, and a face-down crop with simplifying) and `Example`'s ring and bar, for amd64, WebAssembly (`GOOS=js GOARCH=wasm`, run with Go's `go_js_wasm_exec`) and arm64. amd64 and WebAssembly agree bit for bit. arm64 fuses multiply-adds, so geometric predicates are written with explicit `float64(a*b) - float64(c*d)` conversions (`cross`, `dot`, `vec3`), and arm64 keeps its own fingerprints. A consumer's fixtures follow the same rule: pin against amd64 or WebAssembly output, never only a native arm64 run.
 
-**No importer.** `Read3MF` reads back the single object `Write3MF` writes, for tests and readback. It is not a general mesh importer, and no source accepts arbitrary meshes.
+**No importer.** `Read3MF` reads back the object `Write3MF` or `Write3MFParts` writes, for tests and readback. It is not a general mesh importer, and no source accepts arbitrary meshes.
 
 ### The lace's plaque
 
@@ -837,6 +837,58 @@ The transport-only `tangentGardenShorten` adapter (`cmd/wasm/shorten.go`) accept
 A conformed planar link may carry optional `shorten: ShortenStudy`: `family` (`flower`, `convex` or `loop`), both seeds' settings (`petals`, `depth`, `ruffles`, `ruffle`, `phase`; `lobes`, `ripple`), `contours` (1–48), `spacing`, `nest`, `framing`, the manual `view`, `weight`, and optional `motion` (`duration`, `repeat`, `pacing`). A user loop adds optional `loopTerms`, 1–16 terms with whole frequencies within ±64, as the lace's loop. A link never carries `loopPoints` (`linkShorten` drops it, and the conformer refuses it as an unknown field), so a drawn loop's link reopens the smooth loop its terms describe. Only the example leaf, whose outline is built in, keeps `loopSource: "outline"`. Links made before it have no such field and open without the study; links made before user loops name no `loop` family. A link carries one overlay: the garden opens first, then the lace, then curves that smooth themselves, and each overlay's own links leave the others out.
 
 Seed-family and lobe switches settle pending scalar evaluations before changing the controls or deriving the ripple's new bound. This keeps a late value or refusal from arriving after its field has changed or disappeared; returning to the notebook discards a waiting switch.
+
+### Printable paths
+
+`BuildPathSolid(PathSolidRequest, PathLimits) (*PathSolid, error)` turns bounded world-space paths into tubes, checks them and writes the package ([mathematics](mathematics.md#printable-spatial-paths)). `ParsePathSolidRequest` reads a request strictly: no unknown fields, at most `MaxPathRequestBytes` (16 MiB), version 1.
+
+**The request.**
+
+- `PathSolidRequest{version, sources, joints, policy, size, diameter, clearance, tolerance, grid, base, profile}`.
+- `policy` is `auto`, `union` or `sweep`.
+- `joints` are pairs of member indices, counting the members kept in source order.
+- `base` is `{thickness, sink, margin}`; absent, the sculpture stands on the bed.
+
+**Sources.** Each `PathSource` has a `kind` and an optional `omit`, the member IDs it leaves out. An unknown ID leaves out nothing. Omitting every member is refused under `sources.N.omit`. A refusal after the sources are read, including a ceiling, is a `*PathRefusal` that unwraps to the error and holds the `sources` reports below, so a reader can leave members out before any solid exists.
+
+| Kind | Payload | Members |
+| --- | --- | --- |
+| `spatial` | `spatial`, an `engine3.Request` holding only its base curve (`format` `torus`, `parametric` or `harmonic` with their fields) | one, `sources/N/base` |
+| `weave` | `weave`, an `engine4.Request` in mode `stereo` | each complete circle, by the weave's source ID (`weave/latitude/K/fiber/J`, `…/fixed-u/J`, `…/fixed-v/J`, `…/core`) |
+| `polyline` | `polylines[{id, label, closed, points[[x, y, z]], error}]` | each polyline |
+
+**The polyline adapter** is the input contract for orbital histories (#557) and projected frameworks (#550). A consumer samples its own source, and records how, in world units with `z` up. It sends:
+
+- each path's points, finite and within ±10⁶;
+- `closed` without repeating the first point (a repeat is dropped);
+- `error`, its own bound on the points' distance from what they sample. This bound becomes the member's path error, and the source's own approximation stays the consumer's to report;
+- an `id` unique within the source (at most 64 bytes) and an optional `label` (at most 120 bytes).
+
+Points count against the sample ceiling before any work. Refusals name `sources.N.polylines`, `sources.N.polylines.J.id`, `.label`, `.error`, `.points` (fewer than 2, or 3 when closed) and `.points.K` (nonfinite, out of range, or equal to its predecessor). Bodies or edges that are meant to meet declare `joints`. Anything else must keep the clearance: a nonperiodic history stays open, and nothing is closed or separated artificially.
+
+**The report.** `PathSolid` carries:
+
+- `validated` and `checks` (`CheckItem`s as the lace's);
+- `mesh`, the tubes' `Report`;
+- `members[{id, label, source, closed, length, samples, error, evidence, minRadius, corners, base, component}]`;
+- `sources[{kind, members, labels, omitted, clipped}]` and `excluded` (every clipped ID);
+- `components[{members, base, volume}]` and `markers[{kind, at, members, detail}]`;
+- `policy`, `scale` and `offset` (millimeters = world × `scale` + `offset`), `radius`, `grid`, `sides` and `baseRadius`;
+- the `settings` it was built from, and `stats`;
+- in Go only: `Solid`, `Parts` (each triangle's piece; the base is the last) and `Package`.
+
+**Package.** `Write3MFParts(w, parts, info, lim)` writes one part exactly as `Write3MF` does. With several parts, it writes mesh objects gathered as the components of one object, so a slicer imports a base and its tubes as parts it unions. `Read3MF` offsets each mesh's indices, and `ReadInfo.Parts` counts them. Errors and ceilings follow the validated-solid interface, with `DefaultPathLimits`. `PathCorpus()` holds the evidence cases from #546; plain shapes in it are marked `fixture` and never offered as studies.
+
+**Transport.** The transport-only `tangentGardenPathSolid` (`cmd/wasm/pathsolid.go`) replies `{json, vertices, triangles, parts, package}`: the report, then float64 vertices, int32 triangles, int32 parts and the 3MF bytes as views of one transferred buffer. A refusal is `{error, field, sources}`, which `EngineError` carries. It retains nothing. The worker's `pathSolid` action refuses a nonfinite number by its path and a request over 16 MiB. `EngineClient.pathSolid` returns the solid with the worker's time; each job runs on a client of its own, and disposing that client cancels the job.
+
+**The workshop.** `PathWorkshopContext` (`web/paths/Context.ts`) opens `PathWorkshop` (`web/paths/Workshop.tsx`) as a full-window modal over the retained 3D or 4D notebook.
+
+- **Entry.** The 3D notebook's **Make physical…** appears for a curve `spatialPathSource` admits. The 4D notebook's appears for the weave in the stereographic loom (`weavePathSource`); neither shows a disabled entry. The gallery's **3D printable** filter lists exactly the examples these admit (`web/examples/index.ts`).
+- **What it receives.** The entry carries the study as it was, the frozen source, the source's name, the settings and `keep`, which returns the settings to the notebook. The notebook adds `physical` to its own study and links.
+- **Preparing.** The workshop prepares once on opening. Later edits wait for **Prepare**, one job at a time; **Cancel** disposes the job.
+- **Drawing.** The solid's own triangles are drawn by `createMeshViewer` (`web/paths/viewer.ts`), separate pieces in six palette inks taken in turn, under a turntable that never enters a request. Markers are drawn as geometry over the canvas.
+- **Refusals.** Errors are `FieldError`s under their controls (`pathLabel`); a refusal of the source names the source. **Pieces to print** lists the members from the last solid, or from a refusal's `sources` before any solid.
+- **Models.** `web/paths/model.ts` mirrors the request and report, and holds the defaults, labels, help and link schema.
 
 ## Three-body interfaces and ownership
 

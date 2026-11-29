@@ -202,6 +202,17 @@ The budget is decided from the counts before evaluation: n × (circles per latit
 
 Validation names the field: weave family, rotation angles, **Latitudes**, **Curves per direction** or **Fibers per latitude**, **Arc samples**, **Projection window radius**, **Latitude spread**, **Central latitude α**, **Latitude start** and **Latitude end**. An over-budget request is rejected with the budget in the message.
 
+### Make physical
+
+**Make physical…**, in the header, opens a workshop over the weave in the **Stereographic loom** that prints each complete circle as a tube ([definitions and checks](mathematics.md#printable-spatial-paths)). It is not offered in **Base sphere and fibers**. In the examples gallery, **3D printable** lists every weave in the stereographic loom.
+
+- **What prints.** The circles are frozen as the workshop opens: the latitudes, the 4D rotation and the window choose them, and the camera does not. Each circle prints as its exact image in space. A circle the window clips, or that opens into a line, has no complete image, so it is left out and counted.
+- **Pieces.** **Pieces to print** lists every complete ring; clear one to leave it out. At most 64 rings print at once: a weave with more is refused until enough are cleared, and the list is offered with the refusal. Linked rings are never fused into one piece: every pair must keep the **Clearance**, and the saved file holds each ring as its own body, linked as in the drawing.
+- **Settings.** A weave starts at 160 mm and a 2.5 mm tube, since its inner rings crowd. **Rings from a sphere** validates at those settings, and a narrower tube or a larger size frees a crowded weave.
+- **Crossing circles.** The Clifford tori's fixed-u and fixed-v circles cross one another. Printed, they overlap and fail the clearance, as Hopf fibers never do.
+
+The other controls, the drawing, saving and links are the 3D notebook's ([spatial study](spatial-study.md#make-physical)).
+
 ### Base sphere and fibers
 
 Choose **Base sphere and fibers** under **View operation**, or open **A circle over every point**. Two panes share one result. **Base sphere S²** (left, or on top on a phone) draws a path on the base sphere, its sampled points and a moving point. **Fibers in space** (right, or below) draws the Hopf fiber over each of those points, stereographically projected through the same window as the weave. **Base path** chooses **Latitude** (the default), **Spherical flower**, **Great circle**, **Spherical Lissajous** or **Geodesic polygon**, and **Fiber sampling** draws fibers over the whole path (the default) or a [neighborhood](#neighborhoods) of the selected point. **Carry a marked point** carries a point along the moving fiber ([Phase along a moving fiber](#phase-along-a-moving-fiber)). The mode always draws Hopf fibers on one path, so the family, **Latitudes** and **Latitude spread** do not apply and are hidden; switching back to **Stereographic loom** restores them.

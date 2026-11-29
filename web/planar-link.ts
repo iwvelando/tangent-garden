@@ -13,7 +13,11 @@ import {
   type PlanarEngravingPhrase,
 } from "./planar-engraving";
 import { laceLimits, laceViewAddress, type LaceStudy } from "./lace/model";
-import { physicalVersion } from "./lace/physical";
+import {
+  physicalVersion,
+  profileLinkSchema,
+  profileText,
+} from "./lace/physical";
 import {
   deepestDepth,
   laceTilings,
@@ -1151,26 +1155,7 @@ function laceStudy(value: unknown): LaceStudy {
               simplify: { optional: "boolean" },
               faceDown: { optional: "boolean" },
               grid: { optional: { range: [0.05, 1] } },
-              profile: {
-                fields: {
-                  version: { range: [1, 1] },
-                  id: "text",
-                  name: "text",
-                  envelope: { tuple: { range: [0, 2000] }, length: 3 },
-                  nozzle: { range: [0, 5] },
-                  extrusionWidth: { range: [0, 5] },
-                  layerHeight: { range: [0, 2] },
-                  firstLayer: { range: [0, 2] },
-                  xyDetail: { range: [0, 50] },
-                  xyGap: { range: [0, 50] },
-                  zDetail: { range: [0, 20] },
-                  calibrated: "boolean",
-                  wall: { range: [0, 50] },
-                  strut: { range: [0, 50] },
-                  floor: { range: [0, 50] },
-                  gap: { range: [0, 50] },
-                },
-              },
+              profile: profileLinkSchema,
             },
           },
         },
@@ -1204,19 +1189,7 @@ function laceStudy(value: unknown): LaceStudy {
   );
   // Plaque settings from a newer version name what to do; text is
   // bounded as Go bounds it.
-  if (out.physical) {
-    const p = out.physical.profile;
-    if (p.id.length > 64)
-      throw new LinkError(
-        "lace.physical.profile.id",
-        "lace.physical.profile.id must be at most 64 characters.",
-      );
-    if (p.name.length > 120)
-      throw new LinkError(
-        "lace.physical.profile.name",
-        "lace.physical.profile.name must be at most 120 characters.",
-      );
-  }
+  if (out.physical) profileText(out.physical.profile, "lace.physical.profile");
   for (const k of ["depth", "maxTiles"] as const)
     if (!Number.isInteger(out[k]))
       throw new LinkError(`lace.${k}`, `lace.${k} must be a whole number.`);

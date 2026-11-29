@@ -232,6 +232,13 @@ import {
 } from "../Orientation";
 import type { NamedView } from "../named-views";
 import { LinkNotice, ShareLink } from "../ShareLink";
+import { PathWorkshopContext } from "../paths/Context";
+import {
+  defaultPathPhysical,
+  spatialCurveName,
+  spatialPathSource,
+  type PathPhysical,
+} from "../paths/model";
 import { LinkError, type SharedStudy } from "../study-link";
 import {
   defaultAnimation,
@@ -357,6 +364,9 @@ export default function SpatialApp({
   // The curated event the study opened as (story.ts), kept until another
   // study replaces it; it applies only while the study is its recipe.
   const [story, setStory] = useState<StoryId | undefined>(undefined);
+  // Make physical's settings for the curve, kept with the study once the
+  // workshop has opened (paths/model.ts).
+  const [physical, setPhysical] = useState<PathPhysical | undefined>();
   // The event the strip shows, for a story with several: transient, never
   // in a link, and decided by the level when a study opens (story.ts's
   // eventFor).
@@ -506,6 +516,10 @@ export default function SpatialApp({
   // study as the atlas is, with the notebook held mounted beneath it.
   const fitOwner = useContext(HarmonicFitContext);
   const threeBodyOwner = useContext(SpaceThreeBodyContext);
+  const pathWorkshop = useContext(PathWorkshopContext);
+  const physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalWrap = useRef<HTMLSpanElement>(null),
+    physicalQuiet = useQuietFocus(physicalWrap);
   const [fitWaiting, setFitWaiting] = useState<JourneyVia | null>(null);
   const [fitNotice, setFitNotice] = useState("");
   const fitEntry = useRef<HTMLDivElement>(null);
@@ -636,6 +650,13 @@ export default function SpatialApp({
     setPreset(preset);
     setCustomOpened(study.config.format === "parametric");
     setStory(study.story);
+    // An atlas adoption keeps the workshop's settings; anything else that
+    // replaces the study brings its own, or none.
+    if (!edit)
+      setPhysical(
+        study.physical &&
+          (({ open: _, ...settings }) => settings)(study.physical),
+      );
     setShownEvent(undefined);
     setConfig(study.config);
     setFamily(study.family);
@@ -659,7 +680,8 @@ export default function SpatialApp({
       openStudy(shared.id, incoming);
       // A three-body link's base study lies beneath it, as it was when the
       // link was copied.
-      if (incoming.threeBody)
+      if (incoming.physical?.open) openPhysical(incoming, "keyboard");
+      else if (incoming.threeBody)
         threeBodyOwner.begin({
           study: incoming,
           via: "keyboard",
@@ -688,6 +710,32 @@ export default function SpatialApp({
     const view = spatialPresets[adoption.preset].view;
     setHome(view ? { ...view } : null);
   }, [adoption?.id]);
+  // Make physical opens over the study with its curve frozen as it is;
+  // returning keeps the settings with the study.
+  const openPhysical = (
+    study: SpatialStudy,
+    via: "keyboard" | "pointer",
+    name = spatialCurveName(study.config),
+  ) => {
+    const source = spatialPathSource(study.config);
+    if (!source) return;
+    const { physical: settings, ...beneath } = structuredClone(study);
+    pathWorkshop.begin({
+      notebook: "3d",
+      study: beneath,
+      source,
+      name,
+      settings: settings ?? defaultPathPhysical("spatial"),
+      keep: setPhysical,
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
   const snapshot = (): SpatialStudy => ({
     config,
     layers,
@@ -701,6 +749,7 @@ export default function SpatialApp({
     projection: lensing,
     lensAngle,
     ...(story && { story }),
+    ...(physical && { physical }),
     // As an ordinary phrase, a family's phrase is recorded only while it
     // is the chosen motion.
     ...(family && {
@@ -3609,6 +3658,32 @@ export default function SpatialApp({
           ]}
           onSave={save}
         />
+        {spatialPathSource(config) && (
+          <span
+            ref={physicalWrap}
+            className="paths-entry"
+            onPointerDown={physicalQuiet.onPointerDown}
+            onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+          >
+            <button
+              ref={physicalEntry}
+              type="button"
+              className="export"
+              disabled={!ready}
+              onClick={(e) =>
+                openPhysical(
+                  snapshot(),
+                  e.detail === 0 ? "keyboard" : "pointer",
+                  preset !== ""
+                    ? spatialPresets[+preset].name
+                    : spatialCurveName(config),
+                )
+              }
+            >
+              Make physical…
+            </button>
+          </span>
+        )}
       </AppHeader>
       <NotebookMain inert={journey.active}>
         <aside

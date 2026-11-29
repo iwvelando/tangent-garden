@@ -85,7 +85,9 @@ jobs:
   # package took 15 of the 20 minutes `check` allows. Each shard runs every
   # nth test by name (scripts/go-race.mjs); together they run every test.
   # engine3's share sets a shard's length: 750-910 s of three shards' 13-16
-  # minutes, and a slow runner passed 20 (#517), so there are four.
+  # minutes, and a slow runner passed 20 (#517), so there were four. At four,
+  # shard 1 passed 20 minutes twice in a row on #610, as its new test names
+  # moved slow tests together, so there are five.
   race:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
@@ -95,8 +97,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-        total: [4]
+        shard: [1, 2, 3, 4, 5]
+        total: [5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

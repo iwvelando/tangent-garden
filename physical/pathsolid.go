@@ -1,0 +1,976 @@
+package physical
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// unionDensity is the union mesh's measured triangles per h² of surface.
+const unionDensity = 9
+
+func mm(v float64) string { return strconv.FormatFloat(v, 'g', 3, 64) }
+
+// validate refuses a request before any work, naming the field.
+func (q PathSolidRequest) validate() error {
+	if len(q.Sources) == 0 {
+		return &FieldError{"sources", "Choose at least one curve to print."}
+	}
+	if q.Policy != PolicyUnion && q.Policy != PolicySweep && q.Policy != PolicyAuto {
+		return &FieldError{"policy", "Construction must be automatic, the union field or the swept tube."}
+	}
+	if !within(q.Size, 10, 300) {
+		return &FieldError{"size", "Size must be 10–300 mm."}
+	}
+	if !within(q.Diameter, 0.4, 20) || q.Diameter > q.Size/2 {
+		return &FieldError{"diameter", "Tube diameter must be 0.4–20 mm and at most half the size."}
+	}
+	if !within(q.Clearance, 0.1, 20) {
+		return &FieldError{"clearance", "Clearance must be 0.1–20 mm."}
+	}
+	if !within(q.Tolerance, 0.002, 0.5) || q.Tolerance > q.Diameter/4 {
+		return &FieldError{"tolerance", "Path error must be 0.002–0.5 mm and at most a quarter of the diameter."}
+	}
+	if q.Grid != 0 && (!within(q.Grid, 0.05, 2) || q.Grid > q.Diameter/2) {
+		return &FieldError{"grid", "Grid step must be 0.05–2 mm and at most half the diameter, or automatic."}
+	}
+	if b := q.Base; b != nil {
+		if !within(b.Thickness, 0.4, 20) {
+			return &FieldError{"base.thickness", "Base thickness must be 0.4–20 mm."}
+		}
+		if !within(b.Sink, 0, math.Min(q.Diameter, b.Thickness)) {
+			return &FieldError{"base.sink", "Sink must be 0 mm to the tube diameter, and no deeper than the base."}
+		}
+		if !within(b.Margin, 0, 50) {
+			return &FieldError{"base.margin", "Base margin must be 0–50 mm."}
+		}
+	}
+	if q.Policy == PolicySweep && len(q.Joints) > 0 {
+		return &FieldError{"policy", "A swept tube cannot join curves: choose automatic or the union field."}
+	}
+	return q.Profile.Validate()
+}
+
+// triangleComponents labels each triangle with its piece: triangles joined
+// through shared edges.
+func triangleComponents(m *Mesh) ([]int32, int) {
+	nt := len(m.T) / 3
+	parent := make([]int32, nt)
+	for i := range parent {
+		parent[i] = int32(i)
+	}
+	find := func(x int32) int32 {
+		for parent[x] != x {
+			parent[x] = parent[parent[x]]
+			x = parent[x]
+		}
+		return x
+	}
+	type side struct {
+		k uint64
+		t int32
+	}
+	sides := make([]side, 0, 3*nt)
+	for t := range nt {
+		for k := range 3 {
+			a, b := m.T[3*t+k], m.T[3*t+(k+1)%3]
+			if a > b {
+				a, b = b, a
+			}
+			sides = append(sides, side{uint64(uint32(a))<<32 | uint64(uint32(b)), int32(t)})
+		}
+	}
+	slices.SortFunc(sides, func(x, y side) int {
+		if x.k != y.k {
+			if x.k < y.k {
+				return -1
+			}
+			return 1
+		}
+		return int(x.t - y.t)
+	})
+	for i := 1; i < len(sides); i++ {
+		if sides[i].k == sides[i-1].k {
+			if ra, rb := find(sides[i].t), find(sides[i-1].t); ra != rb {
+				if ra < rb {
+					ra, rb = rb, ra
+				}
+				parent[ra] = rb
+			}
+		}
+	}
+	label := make([]int32, nt)
+	ids := map[int32]int32{}
+	for t := range nt {
+		r := find(int32(t))
+		id, ok := ids[r]
+		if !ok {
+			id = int32(len(ids))
+			ids[r] = id
+		}
+		label[t] = id
+	}
+	return label, len(ids)
+}
+
+// closestOnTriangle is the point of triangle abc nearest p (Ericson,
+// 5.1.5).
+func closestOnTriangle(p, a, b, c vec3) vec3 {
+	ab, ac, ap := b.sub(a), c.sub(a), p.sub(a)
+	d1, d2 := ab.dot(ap), ac.dot(ap)
+	if d1 <= 0 && d2 <= 0 {
+		return a
+	}
+	bp := p.sub(b)
+	d3, d4 := ab.dot(bp), ac.dot(bp)
+	if d3 >= 0 && d4 <= d3 {
+		return b
+	}
+	vc := float64(d1*d4) - float64(d3*d2)
+	if vc <= 0 && d1 >= 0 && d3 <= 0 {
+		return a.add(ab.mul(d1 / (d1 - d3)))
+	}
+	cp := p.sub(c)
+	d5, d6 := ab.dot(cp), ac.dot(cp)
+	if d6 >= 0 && d5 <= d6 {
+		return c
+	}
+	vb := float64(d5*d2) - float64(d1*d6)
+	if vb <= 0 && d2 >= 0 && d6 <= 0 {
+		return a.add(ac.mul(d2 / (d2 - d6)))
+	}
+	va := float64(d3*d6) - float64(d5*d4)
+	if va <= 0 && d4-d3 >= 0 && d5-d6 >= 0 {
+		return b.add(c.sub(b).mul((d4 - d3) / ((d4 - d3) + (d5 - d6))))
+	}
+	denom := 1 / (va + vb + vc)
+	return a.add(ab.mul(vb * denom)).add(ac.mul(vc * denom))
+}
+
+// triangleDistance is the distance between two triangles that do not
+// cross (Check has already found any that do): the least of the six
+// vertex–triangle and nine edge–edge distances.
+func triangleDistance(t, u [3]vec3) (float64, vec3) {
+	best, at := math.Inf(1), vec3{}
+	for _, pair := range [2][2][3]vec3{{t, u}, {u, t}} {
+		for _, p := range pair[0] {
+			q := closestOnTriangle(p, pair[1][0], pair[1][1], pair[1][2])
+			if d := p.sub(q).norm(); d < best {
+				best, at = d, p.add(q).mul(0.5)
+			}
+		}
+	}
+	for i := range 3 {
+		for j := range 3 {
+			d, p, q := segmentDistance3(t[i], t[(i+1)%3], u[j], u[(j+1)%3])
+			if d < best {
+				best, at = d, p.add(q).mul(0.5)
+			}
+		}
+	}
+	return best, at
+}
+
+// pieceGap is the least distance between triangles of different pieces,
+// searched within reach on a bucket grid; found is false when no pair
+// lies within reach. It stops at limit tests (unresolved).
+func pieceGap(m *Mesh, parts []int32, reach float64, limit int) (gap float64, at vec3, found bool, tests int, unresolved bool) {
+	nt := len(m.T) / 3
+	tri := func(t int) [3]vec3 {
+		return [3]vec3{m.vertex(m.T[3*t]), m.vertex(m.T[3*t+1]), m.vertex(m.T[3*t+2])}
+	}
+	lo := make([]vec3, nt)
+	hi := make([]vec3, nt)
+	ext := make([]float64, nt)
+	for t := range nt {
+		v := tri(t)
+		for k := range 3 {
+			lo[t][k] = math.Min(v[0][k], math.Min(v[1][k], v[2][k]))
+			hi[t][k] = math.Max(v[0][k], math.Max(v[1][k], v[2][k]))
+			ext[t] = math.Max(ext[t], hi[t][k]-lo[t][k])
+		}
+	}
+	sorted := slices.Clone(ext)
+	slices.Sort(sorted)
+	cell := math.Max(reach, 2*sorted[len(sorted)/2])
+	key := func(x float64) int64 { return int64(math.Floor(x / cell)) }
+	grid := map[[3]int64][]int32{}
+	for t := range nt {
+		for x := key(lo[t][0]); x <= key(hi[t][0]); x++ {
+			for y := key(lo[t][1]); y <= key(hi[t][1]); y++ {
+				for z := key(lo[t][2]); z <= key(hi[t][2]); z++ {
+					grid[[3]int64{x, y, z}] = append(grid[[3]int64{x, y, z}], int32(t))
+				}
+			}
+		}
+	}
+	gap = math.Inf(1)
+	stamp := make([]int32, nt)
+	for i := range stamp {
+		stamp[i] = -1
+	}
+	for t := range nt {
+		for x := key(lo[t][0] - reach); x <= key(hi[t][0]+reach); x++ {
+			for y := key(lo[t][1] - reach); y <= key(hi[t][1]+reach); y++ {
+				for z := key(lo[t][2] - reach); z <= key(hi[t][2]+reach); z++ {
+					for _, u := range grid[[3]int64{x, y, z}] {
+						if int(u) <= t || parts[u] == parts[t] || stamp[u] == int32(t) {
+							continue
+						}
+						stamp[u] = int32(t)
+						apart := 0.
+						for k := range 3 {
+							apart = math.Max(apart, math.Max(lo[u][k]-hi[t][k], lo[t][k]-hi[u][k]))
+						}
+						if apart >= reach || apart >= gap {
+							continue
+						}
+						tests++
+						if tests > limit {
+							return gap, at, found, tests, true
+						}
+						if d, p := triangleDistance(tri(t), tri(int(u))); d < gap {
+							gap, at, found = d, p, d < reach
+						}
+					}
+				}
+			}
+		}
+	}
+	return gap, at, found, tests, false
+}
+
+// insideParity is, for each piece, whether a ray from p crosses that
+// piece's triangles an odd number of times: one pass over the mesh.
+func insideParity(m *Mesh, parts []int32, pieces int, p vec3) []bool {
+	dir := vec3{1, math.Sqrt2 * 1e-3, math.Sqrt(3) * 1e-3}
+	odd := make([]bool, pieces)
+	for t := range len(m.T) / 3 {
+		if rayHits(p, dir, m.vertex(m.T[3*t]), m.vertex(m.T[3*t+1]), m.vertex(m.T[3*t+2])) {
+			odd[parts[t]] = !odd[parts[t]]
+		}
+	}
+	return odd
+}
+
+// BuildPathSolid prepares a printable path solid: members from the
+// sources, centerlines within the path error, the solid by the chosen
+// construction, and its checks. A failing required check leaves the solid
+// built and its package written, marked not validated. A field it refuses
+// is a *FieldError; a ceiling wraps ErrLimit. Once the sources are read, a
+// refusal is a *PathRefusal holding what they offered.
+func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error) {
+	var reports []PathSourceReport
+	defer func() {
+		if err != nil && reports != nil {
+			err = &PathRefusal{Err: err, Sources: reports}
+		}
+	}()
+	started := time.Now()
+	lap := started
+	phase := func() float64 {
+		now := time.Now()
+		d := float64(now.Sub(lap).Microseconds()) / 1000
+		lap = now
+		return d
+	}
+	if q.Version == 0 {
+		q.Version = PathSettingsVersion
+	}
+	if q.Version != PathSettingsVersion {
+		return nil, &FieldError{"version", fmt.Sprintf("Path settings version %d is not supported; this version reads version %d.", q.Version, PathSettingsVersion)}
+	}
+	if err := q.validate(); err != nil {
+		return nil, err
+	}
+	used := 0
+	paths, offered, err := worldPaths(q, &used, lim)
+	reports = offered
+	if err != nil {
+		return nil, err
+	}
+	excluded := []string{}
+	for _, r := range reports {
+		excluded = append(excluded, r.Clipped...)
+	}
+	if len(paths) == 0 {
+		return nil, &FieldError{"sources", "Nothing to print: every curve lies outside the projection window."}
+	}
+	if len(paths) > lim.Members {
+		return nil, limitError{"members"}
+	}
+	for i, j := range q.Joints {
+		if j[0] < 0 || j[1] < 0 || j[0] >= len(paths) || j[1] >= len(paths) || j[0] == j[1] {
+			return nil, &FieldError{fmt.Sprintf("joints.%d", i), fmt.Sprintf("A joint names two different members, numbered 0 to %d.", len(paths)-1)}
+		}
+	}
+	lo := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}
+	hi := vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+	for _, w := range paths {
+		a, b, err := w.extent()
+		if err != nil {
+			return nil, &FieldError{fmt.Sprintf("sources.%d", w.source), err.Error()}
+		}
+		for k := range 3 {
+			lo[k], hi[k] = math.Min(lo[k], a[k]), math.Max(hi[k], b[k])
+		}
+	}
+	side := math.Max(hi[0]-lo[0], math.Max(hi[1]-lo[1], hi[2]-lo[2]))
+	if !(side > 0) || math.IsInf(side, 0) {
+		return nil, &FieldError{"sources", "The curves have no extent to scale."}
+	}
+	r, c := q.Diameter/2, q.Clearance
+	scale := (q.Size - q.Diameter) / side
+	center := lo.add(hi).mul(0.5)
+	out := &PathSolid{Policy: q.Policy, Scale: scale, Radius: r, Excluded: excluded, Sources: reports}
+	var ms []*member
+	for _, w := range paths {
+		m, err := w.sample(q.Tolerance/scale, scale, center, &used, lim)
+		if err != nil {
+			if errors.Is(err, ErrLimit) {
+				return nil, err
+			}
+			return nil, &FieldError{fmt.Sprintf("sources.%d", w.source), err.Error()}
+		}
+		m.cornered(r, q.Tolerance)
+		ms = append(ms, m)
+	}
+	out.members = ms
+	out.Stats.Samples = used
+	// Placement: the lowest tube point on the bed, or sunk into the base.
+	zlow := math.Inf(1)
+	for _, m := range ms {
+		for _, p := range m.p {
+			zlow = math.Min(zlow, p[2])
+		}
+	}
+	var base *disk
+	dz := r - zlow
+	if b := q.Base; b != nil {
+		dz = b.Thickness - b.Sink + r - zlow
+	}
+	for _, m := range ms {
+		m.shift(vec3{0, 0, dz})
+	}
+	out.Offset = vec3{0, 0, dz}.sub(center.mul(scale))
+	if b := q.Base; b != nil {
+		R := 0.
+		for _, m := range ms {
+			for _, p := range m.p {
+				R = math.Max(R, math.Hypot(p[0], p[1]))
+			}
+		}
+		base = &disk{R: R + r + b.Margin, top: b.Thickness}
+		out.BaseRadius = base.R
+	}
+	out.Stats.Phases.Sample = phase()
+
+	// The centerline checks.
+	need := math.Max(q.Profile.Strut, q.Profile.XYDetail)
+	emax := 0.
+	exact := true
+	for _, m := range ms {
+		emax = math.Max(emax, m.err)
+		exact = exact && m.exact
+	}
+	evidence := Sampled
+	if exact {
+		evidence = Conservative
+	}
+	scan, err := scanPairs(ms, 2*r+c+2*emax, math.Pi*(r+c/2), lim)
+	if err != nil {
+		return nil, err
+	}
+	out.Stats.Candidates = scan.tests
+	slices.SortFunc(scan.close, func(a, b nearPair) int {
+		if a.d != b.d {
+			if a.d < b.d {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
+	joined := map[[2]int]bool{}
+	for _, j := range q.Joints {
+		joined[[2]int{min(j[0], j[1]), max(j[0], j[1])}] = true
+	}
+	parent := make([]int, len(ms)+1) // the last is the base
+	for i := range parent {
+		parent[i] = i
+	}
+	var find func(int) int
+	find = func(x int) int {
+		for parent[x] != x {
+			x = parent[x]
+		}
+		return x
+	}
+	unite := func(a, b int) {
+		if ra, rb := find(a), find(b); ra != rb {
+			parent[max(ra, rb)] = min(ra, rb)
+		}
+	}
+	errOf := func(p nearPair) float64 { return ms[p.a].err + ms[p.b].err }
+	var checks []CheckItem
+	add := func(ci CheckItem) { checks = append(checks, ci) }
+
+	add(CheckItem{ID: "diameter", Label: "Tube diameter", Required: true, Status: pass(q.Diameter >= need), Evidence: Exact,
+		Value: q.Diameter, Limit: need, Detail: fmt.Sprintf("%s mm against the profile's %s mm strut", mm(q.Diameter), mm(need)),
+		Hint: hintIf(q.Diameter < need, "Raise the tube diameter or choose a finer printer profile.")})
+	gapNeed := GapNeed(q.Profile)
+	add(CheckItem{ID: "gap-need", Label: "Requested clearance", Required: true, Status: pass(c >= gapNeed), Evidence: Exact,
+		Value: c, Limit: gapNeed, Detail: fmt.Sprintf("%s mm against the profile's %s mm gap", mm(c), mm(gapNeed)),
+		Hint: hintIf(c < gapNeed, "Raise the clearance to the profile's gap.")})
+	pathEv := Sampled
+	if exact {
+		pathEv = Exact
+	}
+	add(CheckItem{ID: "path", Label: "Path error", Required: true, Status: pass(emax <= q.Tolerance*(1+1e-9)), Evidence: pathEv,
+		Value: emax, Limit: q.Tolerance, Detail: fmt.Sprintf("the centerline is within %s mm of the source", mm(emax)),
+		Hint: hintIf(emax > q.Tolerance, "The curve turns too sharply to follow; raise the path error.")})
+
+	// Bends: the sweep folds inside a radius of curvature below r; the
+	// union fills such a bend as the union of balls.
+	tight := math.Inf(1)
+	tightAt := -1
+	for i, m := range ms {
+		if mr := m.minRadius(); mr < tight {
+			tight, tightAt = mr, i
+		}
+	}
+	bend := CheckItem{ID: "bend", Label: "Tightest bend", Evidence: Sampled, Value: tight, Limit: r}
+	switch {
+	case math.IsInf(tight, 1):
+		bend.Status, bend.Value, bend.Detail = StatusPass, 0, "straight: no bends"
+	case tight == 0 && q.Policy == PolicySweep:
+		bend.Required, bend.Status = true, StatusFail
+		bend.Detail = "a corner of the path turns too sharply for a swept tube"
+		bend.Hint = "Choose automatic or the union field, which fills corners."
+	case tight == 0:
+		bend.Status = StatusWarn
+		bend.Detail = "corners of the path are filled solid, as balls round each corner"
+	case tight > r:
+		bend.Status = StatusPass
+		bend.Detail = fmt.Sprintf("least radius of curvature %s mm, above the tube's %s mm radius", mm(tight), mm(r))
+	case q.Policy == PolicySweep:
+		bend.Required, bend.Status = true, StatusFail
+		bend.Detail = fmt.Sprintf("a bend of radius %s mm folds a swept tube of radius %s mm", mm(tight), mm(r))
+		bend.Hint = "Thin the tube, or choose the union field, which fills tight bends."
+	default:
+		bend.Status = StatusWarn
+		bend.Detail = fmt.Sprintf("a bend of radius %s mm, below the tube's %s mm radius, is filled solid", mm(tight), mm(r))
+	}
+	add(bend)
+	if bend.Status != StatusPass && tightAt >= 0 {
+		m := ms[tightAt]
+		k := slices.Index(m.kappa, 1/tight)
+		if k < 0 {
+			k = 0
+		}
+		out.Markers = append(out.Markers, PathMarker{Kind: "bend", At: m.p[k], Members: []int{tightAt, tightAt}, Detail: bend.Detail})
+	}
+
+	// Self-contact: strands of one member, far apart along it.
+	self := CheckItem{ID: "self", Label: "Strands of one curve", Required: true, Evidence: evidence, Limit: c, Value: math.Inf(1)}
+	for i, p := range scan.self {
+		if p.found {
+			if g := p.d - 2*r - 2*ms[i].err; g < self.Value {
+				self.Value = g
+			}
+		}
+	}
+	if math.IsInf(self.Value, 1) {
+		self.Status, self.Value = StatusPass, scan.reach-2*r
+		self.Detail = fmt.Sprintf("no strands within %s mm of each other", mm(scan.reach-2*r))
+	} else {
+		self.Status = pass(self.Value >= c)
+		self.Detail = fmt.Sprintf("strands of one curve come within %s mm of each other", mm(math.Max(self.Value, 0)))
+		if self.Value < 0 {
+			self.Detail = "strands of one curve overlap and would fuse"
+		}
+		self.Hint = hintIf(self.Value < c, "Thin the tube or enlarge the size, so the curve's strands keep the clearance.")
+	}
+	add(self)
+	out.Markers = markers("self", scan.close, func(p nearPair) bool { return p.a == p.b && p.d-2*r-errOf(p) < c }, 4*r,
+		func(p nearPair) string { return fmt.Sprintf("strands %s mm apart", mm(math.Max(p.d-2*r, 0))) }, out.Markers)
+
+	// Clearance between members not joined, and declared joints.
+	clear := CheckItem{ID: "clearance", Label: "Clearance between curves", Required: true, Evidence: evidence, Limit: c, Value: math.Inf(1)}
+	var worst [2]int
+	for k, p := range scan.between {
+		if joined[k] || !p.found {
+			continue
+		}
+		// A tie names the first pair, whatever order the map gives.
+		if g := p.d - 2*r - errOf(*p); g < clear.Value || g == clear.Value && (k[0] < worst[0] || k[0] == worst[0] && k[1] < worst[1]) {
+			clear.Value, worst = g, k
+		}
+	}
+	if len(ms) == 1 {
+		clear.Status, clear.Value, clear.Detail = StatusPass, c, "one curve"
+	} else if math.IsInf(clear.Value, 1) {
+		clear.Status, clear.Value = StatusPass, scan.reach-2*r
+		clear.Detail = fmt.Sprintf("no unjoined curves within %s mm", mm(scan.reach-2*r))
+	} else {
+		clear.Status = pass(clear.Value >= c)
+		clear.Detail = fmt.Sprintf("curves %d and %d come within %s mm", worst[0]+1, worst[1]+1, mm(math.Max(clear.Value, 0)))
+		if clear.Value < 0 {
+			clear.Detail = fmt.Sprintf("curves %d and %d overlap", worst[0]+1, worst[1]+1)
+		}
+		clear.Hint = hintIf(clear.Value < c, "Thin the tube, enlarge the size, or declare a joint where the curves are meant to meet.")
+	}
+	add(clear)
+	out.Markers = markers("clearance", scan.close, func(p nearPair) bool {
+		return p.a != p.b && !joined[[2]int{min(p.a, p.b), max(p.a, p.b)}] && p.d-2*r-errOf(p) < c
+	}, 4*r, func(p nearPair) string {
+		return fmt.Sprintf("curves %d and %d, %s mm apart", p.a+1, p.b+1, mm(math.Max(p.d-2*r, 0)))
+	}, out.Markers)
+
+	neck := func(d float64) float64 {
+		if d >= 2*r {
+			return 0
+		}
+		return 2 * math.Sqrt(r*r-d*d/4)
+	}
+	joint := CheckItem{ID: "joints", Label: "Joints", Required: true, Status: StatusPass, Evidence: evidence, Limit: need, Value: math.Inf(1)}
+	var jointProblems []string
+	for _, j := range q.Joints {
+		k := [2]int{min(j[0], j[1]), max(j[0], j[1])}
+		p := scan.between[k]
+		if p == nil || !p.found || p.d >= 2*r {
+			jointProblems = append(jointProblems, fmt.Sprintf("curves %d and %d do not meet", k[0]+1, k[1]+1))
+			joint.Value = 0
+			continue
+		}
+		w := neck(p.d + errOf(*p))
+		joint.Value = math.Min(joint.Value, w)
+		if w < need {
+			jointProblems = append(jointProblems, fmt.Sprintf("curves %d and %d meet with a %s mm neck", k[0]+1, k[1]+1, mm(w)))
+			out.Markers = append(out.Markers, PathMarker{Kind: "joint", At: p.at, Members: []int{k[0], k[1]}, Detail: "a thin joint"})
+		}
+		unite(k[0], k[1])
+	}
+	switch {
+	case len(q.Joints) == 0:
+		joint.Value, joint.Detail = 0, "no joints declared"
+	case len(jointProblems) > 0:
+		joint.Status = StatusFail
+		joint.Detail = strings.Join(jointProblems, "; ")
+		joint.Hint = "Move the curves together, thicken the tube, or remove the joint."
+	default:
+		joint.Detail = fmt.Sprintf("%d joints, the thinnest neck %s mm", len(q.Joints), mm(joint.Value))
+	}
+	add(joint)
+
+	// Base contacts: every member whose tube reaches into the base.
+	if base != nil {
+		bc := CheckItem{ID: "base", Label: "Base contact", Required: true, Evidence: Conservative, Limit: need, Value: math.Inf(1)}
+		touching := 0
+		for _, m := range ms {
+			low := math.Inf(1)
+			for _, p := range m.p {
+				low = math.Min(low, p[2])
+			}
+			depth := base.top - (low - r)
+			if depth <= 0 {
+				continue
+			}
+			w := 2 * r
+			if depth < r {
+				w = 2 * math.Sqrt(r*r-(r-depth)*(r-depth))
+			}
+			m.base = true
+			touching++
+			bc.Value = math.Min(bc.Value, w)
+		}
+		switch {
+		case touching == 0:
+			bc.Status, bc.Value, bc.Detail = StatusFail, 0, "no curve reaches the base"
+		default:
+			bc.Status = pass(bc.Value >= need)
+			bc.Detail = fmt.Sprintf("%d of %d curves sit in the base, the narrowest contact %s mm wide", touching, len(ms), mm(bc.Value))
+			bc.Hint = hintIf(bc.Value < need, "Sink the curves deeper into the base.")
+		}
+		add(bc)
+	}
+	out.Stats.Phases.Paths = phase()
+
+	// The tubes: every curve swept, every one in the union field, or
+	// (automatic) the union only for curves joined to another or bending
+	// tighter than the tube.
+	size := map[int]int{}
+	for i := range ms {
+		size[find(i)]++
+	}
+	var swept, unioned []*member
+	for i, m := range ms {
+		switch {
+		case q.Policy == PolicyUnion:
+			unioned = append(unioned, m)
+		case q.Policy == PolicySweep:
+			swept = append(swept, m)
+		case size[find(i)] > 1 || !(m.minRadius() > r):
+			unioned = append(unioned, m)
+		default:
+			swept = append(swept, m)
+		}
+	}
+	mesh := &Mesh{}
+	if len(swept) > 0 {
+		out.Sides = sweepSides(r, q.Tolerance)
+		sw, err := sweepMesh(swept, r, out.Sides, lim)
+		if err != nil {
+			return nil, err
+		}
+		mesh.append(sw)
+	}
+	entered := q.Grid
+	q.Grid = 0
+	if len(unioned) > 0 {
+		left := lim
+		left.Triangles -= len(mesh.T) / 3
+		h := entered
+		auto := h == 0
+		if auto {
+			// Fine enough for the shape (r/4) and to keep parts a clearance
+			// apart (c/2), coarsened to keep the estimated triangles, about
+			// nine per h² of surface (measured on tori and knots), within
+			// 70% of what the ceiling leaves. It never passes r/2.
+			area := 0.
+			for _, m := range unioned {
+				area += 2 * math.Pi * r * m.length
+				if !m.closed {
+					area += 4 * math.Pi * r * r
+				}
+			}
+			h = math.Max(0.05, math.Min(0.5, math.Min(r/4, c/2)))
+			h = math.Min(r/2, math.Max(h, math.Sqrt(unionDensity*area/(0.7*float64(left.Triangles)))))
+		}
+		var un *Mesh
+		for {
+			var work unionWork
+			un, work, err = unionMesh(unioned, r, h, left)
+			out.Stats.Blocks, out.Stats.Nodes, out.Stats.Evaluations = work.blocks, work.nodes, work.evaluations
+			// An automatic step coarsens toward r/2 when the field would
+			// pass its ceilings; an entered one is refused.
+			if auto && err != nil && errors.Is(err, ErrLimit) && un == nil && work.nodes > 0 && h*1.25 <= r/2 &&
+				(work.nodes > lim.Nodes || work.evaluations > lim.Evaluations) {
+				h *= 1.25
+				continue
+			}
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		mesh.append(un)
+		out.Grid = h
+		q.Grid = h
+		grid := CheckItem{ID: "grid", Label: "Grid step", Evidence: Exact, Value: h, Limit: c / math.Sqrt(3)}
+		if h*math.Sqrt(3) < c {
+			grid.Status, grid.Detail = StatusPass, fmt.Sprintf("%s mm: parts the clearance apart cannot be joined by the grid", mm(h))
+		} else {
+			grid.Status, grid.Detail = StatusWarn, fmt.Sprintf("%s mm is coarse for the clearance; the measured gap still decides", mm(h))
+		}
+		add(grid)
+	}
+	// The base is an exact disk, a part of its own: the slicer unions it
+	// with the tubes sunk into it.
+	var plate *Mesh
+	if base != nil {
+		plate = diskMesh(base.R, base.top, q.Tolerance)
+	}
+	// The lowest vertex on the bed, exactly; a base's bottom is already.
+	if plate == nil {
+		zmin := math.Inf(1)
+		for i := 2; i < len(mesh.V); i += 3 {
+			zmin = math.Min(zmin, mesh.V[i])
+		}
+		for i := 2; i < len(mesh.V); i += 3 {
+			mesh.V[i] -= zmin
+		}
+		for _, m := range ms {
+			m.shift(vec3{0, 0, -zmin})
+		}
+		out.Offset[2] -= zmin
+	}
+	out.Stats.Phases.Build = phase()
+
+	// The mesh alone, then what each piece holds.
+	rep := Check(mesh, Limits{PairTests: lim.PairTests, Triangles: lim.Triangles})
+	out.Mesh = rep
+	out.Stats.PairTests = rep.PairTests
+	meshItem := CheckItem{ID: "mesh", Label: "Closed solid", Required: true, Evidence: Measured, Value: float64(rep.SelfIntersections + rep.Touching)}
+	switch {
+	case rep.Unresolved:
+		meshItem.Status, meshItem.Detail = StatusUnresolved, "the triangle-pair ceiling stopped the check"
+	case rep.Valid():
+		meshItem.Status, meshItem.Detail = StatusPass, fmt.Sprintf("closed and outward, %s triangles, no crossings", grouped(float64(len(mesh.T)/3)))
+	case rep.Nested > 0 && rep.SelfIntersections == 0 && rep.Touching == 0 && rep.Closed:
+		meshItem.Status = StatusFail
+		meshItem.Detail = fmt.Sprintf("strands overlap and enclose %d hollow pockets", rep.Nested)
+		meshItem.Hint = "Thin the tube or enlarge the size, so the strands keep apart."
+	default:
+		meshItem.Status = StatusFail
+		meshItem.Detail = fmt.Sprintf("%d crossing and %d touching triangle pairs, %d open edges", rep.SelfIntersections, rep.Touching, rep.Boundary)
+		meshItem.Hint = "The tube passes through itself: thin it, or choose automatic or the union field."
+	}
+	add(meshItem)
+	if plate != nil {
+		// The disk is checked as a solid of its own.
+		if pr := Check(plate, Limits{PairTests: lim.PairTests, Triangles: lim.Triangles}); !pr.Valid() {
+			for k := range checks {
+				if checks[k].ID == "base" {
+					checks[k].Status, checks[k].Detail = StatusFail, "the base is not a closed solid"
+				}
+			}
+		}
+	}
+
+	parts, pieces := triangleComponents(mesh)
+	out.Components = make([]ComponentReport, pieces)
+	for t := range len(mesh.T) / 3 {
+		a, b, cc := mesh.vertex(mesh.T[3*t]), mesh.vertex(mesh.T[3*t+1]), mesh.vertex(mesh.T[3*t+2])
+		out.Components[parts[t]].Volume += a.dot(b.cross(cc)) / 6
+	}
+	// Membership by ray parity from each centerline's first sample, inside
+	// its own tube, and from the base's center.
+	owner := func(p vec3) int {
+		out.Stats.RayTests += len(mesh.T) / 3
+		return slices.Index(insideParity(mesh, parts, pieces, p), true)
+	}
+	out.Members = make([]MemberReport, len(ms))
+	identity := CheckItem{ID: "identity", Label: "Pieces hold their curves", Required: true, Evidence: Measured, Status: StatusPass, Value: float64(pieces)}
+	if (len(ms)+1)*(len(mesh.T)/3) > lim.PairTests {
+		identity.Status, identity.Detail = StatusUnresolved, "the ray ceiling stopped the check"
+	} else {
+		var problems []string
+		group := map[int]int{} // a group's piece
+		pieceGroup := map[int]int{}
+		held := make([]bool, pieces)
+		assign := func(who int, label string, p vec3) {
+			k := owner(p)
+			if k < 0 {
+				problems = append(problems, label+" is in no piece")
+				return
+			}
+			held[k] = true
+			g := find(who)
+			if pk, ok := group[g]; ok && pk != k {
+				problems = append(problems, label+" is apart from the curves it joins")
+			} else {
+				group[g] = k
+			}
+			if pg, ok := pieceGroup[k]; ok && pg != g {
+				problems = append(problems, label+" is fused to a piece it should not touch")
+			} else {
+				pieceGroup[k] = g
+			}
+			out.Members[who].Component = k
+		}
+		for i, m := range ms {
+			assign(i, fmt.Sprintf("curve %d", i+1), m.p[0])
+		}
+		for k, h := range held {
+			if !h {
+				problems = append(problems, fmt.Sprintf("piece %d holds no curve", k+1))
+			}
+		}
+		for k, g := range pieceGroup {
+			for i := range ms {
+				if find(i) == g {
+					out.Components[k].Members = append(out.Components[k].Members, i)
+				}
+			}
+		}
+		if len(problems) > 0 {
+			identity.Status = StatusFail
+			identity.Detail = strings.Join(problems, "; ")
+			identity.Hint = "Parts meant to stay apart are joined in the solid, or a joint did not form: raise the clearance or refine the grid."
+		} else {
+			identity.Detail = "the piece holds every curve"
+			if pieces > 1 {
+				identity.Detail = fmt.Sprintf("%d pieces, each holding the curves it should", pieces)
+			}
+		}
+	}
+	add(identity)
+	for k := range out.Components {
+		if out.Components[k].Members == nil {
+			out.Components[k].Members = []int{}
+		}
+	}
+	for i, m := range ms {
+		mr := out.Members[i]
+		mr.ID, mr.Label, mr.Source, mr.Closed, mr.Length, mr.Samples, mr.Error = m.id, m.label, m.source, m.closed, m.length, len(m.p), m.err
+		mr.Evidence = Sampled
+		if m.exact {
+			mr.Evidence = Exact
+		}
+		mr.Base = m.base
+		mr.Corners = m.corners
+		// A straight member has no bend: its least radius reads 0. Corners
+		// are counted apart.
+		k := 0.
+		for _, v := range m.kappa {
+			if !math.IsInf(v, 1) {
+				k = math.Max(k, v)
+			}
+		}
+		if k > 0 {
+			mr.MinRadius = 1 / k
+		}
+		out.Members[i] = mr
+	}
+	// What prints as separate objects: the pieces, with every one that sits
+	// in the base joined to it by the slicer.
+	printed := pieces
+	if plate != nil {
+		printed = 1
+		for k := range pieces {
+			sits := false
+			for _, i := range out.Components[k].Members {
+				sits = sits || ms[i].base
+			}
+			if !sits {
+				printed++
+			}
+		}
+	}
+	pieceItem := CheckItem{ID: "pieces", Label: "Pieces", Evidence: Measured, Value: float64(printed), Status: StatusPass, Detail: "one piece"}
+	switch {
+	case plate != nil && printed == 1:
+		pieceItem.Detail = "one piece: the base and the tubes the slicer joins to it"
+	case printed > 1:
+		pieceItem.Status, pieceItem.Detail = StatusWarn, fmt.Sprintf("%d separate pieces, printed together but not joined", printed)
+	}
+	add(pieceItem)
+
+	// The measured gap between pieces.
+	if pieces > 1 {
+		g, at, found, tests, unresolved := pieceGap(mesh, parts, 2*c, lim.PairTests)
+		out.Stats.GapTests = tests
+		gi := CheckItem{ID: "gap", Label: "Measured gap", Required: true, Evidence: Measured, Limit: c, Value: g}
+		switch {
+		case unresolved:
+			gi.Status, gi.Detail = StatusUnresolved, "the triangle-pair ceiling stopped the measurement"
+		case !found:
+			gi.Status, gi.Value, gi.Detail = StatusPass, 2*c, fmt.Sprintf("no pieces within %s mm of each other", mm(2*c))
+		default:
+			gi.Status = pass(g >= c)
+			gi.Detail = fmt.Sprintf("the nearest pieces are %s mm apart", mm(g))
+			gi.Hint = hintIf(g < c, "Thin the tube or enlarge the size.")
+			if g < c {
+				out.Markers = append(out.Markers, PathMarker{Kind: "gap", At: at, Members: []int{}, Detail: gi.Detail})
+			}
+		}
+		add(gi)
+	}
+	// Weyl's tube formula, where it applies: πr²L per member, plus a ball
+	// for an open member's two caps.
+	if len(q.Joints) == 0 && self.Status == StatusPass && clear.Status == StatusPass && tight > r {
+		want := 0.
+		for _, m := range ms {
+			want += math.Pi * r * r * m.length
+			if !m.closed {
+				want += 4 * math.Pi * r * r * r / 3
+			}
+		}
+		rel := rep.Volume/want - 1
+		add(CheckItem{ID: "volume", Label: "Volume", Evidence: Measured, Value: rep.Volume, Limit: want, Status: map[bool]Status{true: StatusPass, false: StatusWarn}[math.Abs(rel) <= 0.02],
+			Detail: fmt.Sprintf("%s mm³, %s%% from the tube formula's %s mm³", grouped(math.Round(rep.Volume)), mm(100*rel), grouped(math.Round(want)))})
+	}
+	// The whole print: tubes and base, drawn and saved together.
+	out.Solid = &Mesh{}
+	out.Solid.append(mesh)
+	out.Parts = parts
+	if plate != nil {
+		out.Solid.append(plate)
+		for range len(plate.T) / 3 {
+			out.Parts = append(out.Parts, int32(pieces))
+		}
+		out.Components = append(out.Components, ComponentReport{Members: []int{}, Base: true, Volume: math.Pi * base.R * base.R * base.top})
+	}
+	out.Stats.Triangles, out.Stats.Vertices = len(out.Solid.T)/3, len(out.Solid.V)/3
+	whole := Check(&Mesh{V: out.Solid.V}, Limits{})
+	extent := vec3(whole.Max).sub(whole.Min)
+	env := q.Profile.Envelope
+	fits := extent[0] <= env[0] && extent[1] <= env[1] && extent[2] <= env[2]
+	add(CheckItem{ID: "envelope", Label: "Build volume", Required: true, Status: pass(fits), Evidence: Measured, Value: math.Max(extent[0], math.Max(extent[1], extent[2])),
+		Limit: math.Min(env[0], math.Min(env[1], env[2])), Detail: fmt.Sprintf("%s × %s × %s mm", mm(extent[0]), mm(extent[1]), mm(extent[2])),
+		Hint: hintIf(!fits, "Reduce the size, or turn the piece in the slicer.")})
+	out.Stats.Phases.Validate = phase()
+
+	out.Checks = checks
+	out.Validated = true
+	for _, ci := range checks {
+		if ci.Required && ci.Status != StatusPass {
+			out.Validated = false
+		}
+	}
+	if out.Markers == nil {
+		out.Markers = []PathMarker{}
+	}
+	out.Settings = q
+	settings, err := json.Marshal(q)
+	if err != nil {
+		return nil, err
+	}
+	var pkg bytes.Buffer
+	parts3mf := []*Mesh{mesh}
+	if plate != nil {
+		parts3mf = append(parts3mf, plate)
+	}
+	if err := Write3MFParts(&pkg, parts3mf, PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
+		return nil, err
+	}
+	out.Package = pkg.Bytes()
+	out.Stats.PackageBytes = len(out.Package)
+	out.Stats.Phases.Package = phase()
+	out.Stats.Milliseconds = float64(time.Since(started).Microseconds()) / 1000
+	return out, nil
+}
+
+func hintIf(ok bool, hint string) string {
+	if ok {
+		return hint
+	}
+	return ""
+}
+
+// append adds another mesh's vertices and triangles.
+func (m *Mesh) append(o *Mesh) {
+	base := int32(len(m.V) / 3)
+	m.V = append(m.V, o.V...)
+	for _, t := range o.T {
+		m.T = append(m.T, base+t)
+	}
+}
+
+// diskMesh is the base: a cylinder of radius R from z = 0 to top about the
+// z axis, its rim cut into at least 360 equal chords, each with a sagitta
+// within a quarter of eps, so that it reads as a circle, not a polygon.
+func diskMesh(R, top, eps float64) *Mesh {
+	n := 360
+	if eps/4 < R {
+		n = max(n, int(math.Ceil(math.Pi/math.Acos(1-eps/4/R))))
+	}
+	m := &Mesh{V: []float64{0, 0, 0, 0, 0, top}}
+	for k := range n {
+		s, c := math.Sincos(2 * math.Pi * float64(k) / float64(n))
+		m.V = append(m.V, R*c, R*s, 0, R*c, R*s, top)
+	}
+	b := func(k int) int32 { return int32(2 + 2*(k%n)) }
+	t := func(k int) int32 { return b(k) + 1 }
+	for k := range n {
+		m.T = append(m.T, 1, t(k), t(k+1), 0, b(k+1), b(k), b(k), b(k+1), t(k+1), b(k), t(k+1), t(k))
+	}
+	return m
+}

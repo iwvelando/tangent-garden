@@ -4435,3 +4435,50 @@ test("three bodies in space: entry, a z value's blur, named views, restore, phon
   await expect(d).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+test("Make physical opens, prepares and returns by clicks in WebKit", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?study=3d");
+  await expect(page.locator(".app:visible .spatial-stage")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const entry = page
+    .locator(".app:visible")
+    .getByRole("button", { name: "Make physical…" });
+  await entry.click();
+  const d = page.getByRole("dialog", { name: "A printable sculpture" });
+  await expect(d).toHaveAttribute("data-quiet", "");
+  await expect(
+    d.getByRole("button", { name: "Return to study", exact: true }),
+  ).toBeFocused();
+  const view = d.locator(".paths-view");
+  await expect(view).toHaveAttribute("aria-busy", "false", { timeout: 60_000 });
+  await expect(d.locator(".paths-verdict")).toContainText("Validated");
+  // On a phone the drawing leads the controls.
+  const drawing = (await d.locator(".paths-canvas").boundingBox())!;
+  const size = (await d
+    .getByLabel("Size (mm)", { exact: true })
+    .boundingBox())!;
+  expect(drawing.y + drawing.height).toBeLessThan(size.y);
+  // A constant typed and left resolves through the shared parser, and
+  // Prepare by a click alone builds it.
+  const diameter = d.getByLabel("Tube diameter (mm)", { exact: true });
+  await diameter.fill("7/2");
+  await diameter.blur();
+  await expect(d.locator(".paths-canvas")).toHaveAttribute(
+    "data-stale",
+    "true",
+  );
+  await d.getByRole("button", { name: "Prepare solid" }).click();
+  await expect(d.locator(".paths-canvas")).not.toHaveAttribute("data-stale", {
+    timeout: 60_000,
+  });
+  await expect(d.getByRole("alert")).toHaveCount(0);
+  await d.getByRole("button", { name: "Return to study", exact: true }).click();
+  await expect(d).toBeHidden();
+  await expect(entry).toBeFocused();
+});

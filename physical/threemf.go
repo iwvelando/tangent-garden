@@ -23,6 +23,8 @@ type PackageInfo struct {
 // ReadInfo is what Read3MF finds beside the mesh.
 type ReadInfo struct {
 	Unit, Transform, Title, Settings string
+	// Parts counts the mesh objects, read as one mesh.
+	Parts int
 }
 
 const (
@@ -40,6 +42,15 @@ const (
 // zip entries carry a fixed date, so equal input gives equal bytes. A
 // package larger than lim.Package is refused.
 func Write3MF(w io.Writer, m *Mesh, info PackageInfo, lim Limits) error {
+	return Write3MFParts(w, []*Mesh{m}, info, lim)
+}
+
+// Write3MFParts writes one object made of parts. A single part is written
+// exactly as Write3MF always has. Several are each a mesh object, gathered
+// as the components of one object that the build item places: slicers
+// import them as parts of one object and union them when slicing, as a
+// base and the tubes sunk into it are meant to be (#546).
+func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) error {
 	var model bytes.Buffer
 	model.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	model.WriteString(`<model unit="millimeter" xml:lang="en-US" xmlns="` + coreNamespace + `" xmlns:tg="` + tgNamespace + `">`)
@@ -55,35 +66,54 @@ func Write3MF(w io.Writer, m *Mesh, info PackageInfo, lim Limits) error {
 	if len(info.Settings) > 0 {
 		meta("tg:settings", string(info.Settings))
 	}
-	model.WriteString(`<resources><object id="1" type="model"`)
-	if info.Title != "" {
-		model.WriteString(` name="` + escape(info.Title) + `"`)
-	}
-	model.WriteString(`><mesh><vertices>`)
+	model.WriteString(`<resources>`)
 	num := func(v float64) {
 		b := strconv.AppendFloat(model.AvailableBuffer(), v, 'f', -1, 64)
 		model.Write(b)
 	}
-	for i := 0; i < len(m.V); i += 3 {
-		model.WriteString(`<vertex x="`)
-		num(m.V[i])
-		model.WriteString(`" y="`)
-		num(m.V[i+1])
-		model.WriteString(`" z="`)
-		num(m.V[i+2])
-		model.WriteString(`"/>`)
-		if model.Len() > lim.Package {
-			return limitError{"package size"}
+	for k, m := range parts {
+		model.WriteString(`<object id="` + strconv.Itoa(k+1) + `" type="model"`)
+		if len(parts) > 1 {
+			model.WriteString(` name="Part ` + strconv.Itoa(k+1) + `"`)
+		} else if info.Title != "" {
+			model.WriteString(` name="` + escape(info.Title) + `"`)
 		}
-	}
-	model.WriteString(`</vertices><triangles>`)
-	for i := 0; i < len(m.T); i += 3 {
-		model.WriteString(`<triangle v1="` + strconv.Itoa(int(m.T[i])) + `" v2="` + strconv.Itoa(int(m.T[i+1])) + `" v3="` + strconv.Itoa(int(m.T[i+2])) + `"/>`)
-		if model.Len() > lim.Package {
-			return limitError{"package size"}
+		model.WriteString(`><mesh><vertices>`)
+		for i := 0; i < len(m.V); i += 3 {
+			model.WriteString(`<vertex x="`)
+			num(m.V[i])
+			model.WriteString(`" y="`)
+			num(m.V[i+1])
+			model.WriteString(`" z="`)
+			num(m.V[i+2])
+			model.WriteString(`"/>`)
+			if model.Len() > lim.Package {
+				return limitError{"package size"}
+			}
 		}
+		model.WriteString(`</vertices><triangles>`)
+		for i := 0; i < len(m.T); i += 3 {
+			model.WriteString(`<triangle v1="` + strconv.Itoa(int(m.T[i])) + `" v2="` + strconv.Itoa(int(m.T[i+1])) + `" v3="` + strconv.Itoa(int(m.T[i+2])) + `"/>`)
+			if model.Len() > lim.Package {
+				return limitError{"package size"}
+			}
+		}
+		model.WriteString(`</triangles></mesh></object>`)
 	}
-	model.WriteString(`</triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 `)
+	item := 1
+	if len(parts) > 1 {
+		item = len(parts) + 1
+		model.WriteString(`<object id="` + strconv.Itoa(item) + `" type="model"`)
+		if info.Title != "" {
+			model.WriteString(` name="` + escape(info.Title) + `"`)
+		}
+		model.WriteString(`><components>`)
+		for k := range parts {
+			model.WriteString(`<component objectid="` + strconv.Itoa(k+1) + `"/>`)
+		}
+		model.WriteString(`</components></object>`)
+	}
+	model.WriteString(`</resources><build><item objectid="` + strconv.Itoa(item) + `" transform="1 0 0 0 1 0 0 0 1 `)
 	num(info.Translate[0])
 	model.WriteString(" ")
 	num(info.Translate[1])
@@ -134,7 +164,7 @@ func escape(s string) string {
 	return escaper.Replace(s)
 }
 
-// Read3MF reads back a package Write3MF wrote: its one mesh object, unit,
+// Read3MF reads back a package Write3MF wrote: its mesh objects as one mesh, unit,
 // build transform, title and settings. It is the Go side of the
 // round-trip; the independent reader is scripts/read-3mf.py.
 func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
@@ -161,6 +191,7 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 	}
 	var info ReadInfo
 	m := &Mesh{}
+	var offset int32 // the first vertex of the mesh being read
 	d := xml.NewDecoder(bytes.NewReader(body))
 	var metaName string
 	var text strings.Builder
@@ -185,6 +216,9 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 			switch e.Name.Local {
 			case "model":
 				info.Unit = attr(e, "unit")
+			case "mesh":
+				offset = int32(len(m.V) / 3)
+				info.Parts++
 			case "metadata":
 				metaName = attr(e, "name")
 				text.Reset()
@@ -202,7 +236,7 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 					if err != nil {
 						return nil, ReadInfo{}, err
 					}
-					m.T = append(m.T, int32(v))
+					m.T = append(m.T, offset+int32(v))
 				}
 			case "item":
 				info.Transform = attr(e, "transform")

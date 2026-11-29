@@ -1,0 +1,161 @@
+// Make physical's drawing (Workshop.tsx): a prepared solid's own
+// triangles, shaded by face, each piece in its part's ink, under the 3D
+// notebook's orthographic turntable (viewBasis). Rendering only: every vertex and triangle comes
+// from Go, and the camera never reaches the request.
+import { initialView, viewBasis } from "../spatial/scene";
+
+const vertexSource = `
+attribute vec3 position;
+attribute vec3 normal;
+attribute vec3 color;
+uniform vec3 right, up, back, center;
+uniform float scale, aspect, depth;
+varying vec3 shade;
+void main() {
+  vec3 p = position - center;
+  vec3 n = normalize(normal);
+  float x = dot(p, right) * scale, y = dot(p, up) * scale, z = dot(p, back) * scale;
+  // Light from above the viewer's left shoulder, fixed to the view.
+  vec3 light = normalize(-0.35 * right + 0.6 * up + 0.72 * back);
+  float lambert = max(dot(n, light), 0.0);
+  float rim = pow(1.0 - abs(dot(n, back)), 2.0);
+  // A raised ambient keeps a large flat face (a base) readable in a dark
+  // ink; a soft highlight shows where a face turns to the light.
+  shade = color * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
+  gl_Position = vec4(x / max(aspect, 1.0), y * min(aspect, 1.0), -z * depth, 1.0);
+}`;
+const fragmentSource = `
+precision mediump float;
+varying vec3 shade;
+void main() { gl_FragColor = vec4(shade, 1.0); }`;
+
+export type Turn = { yaw: number; pitch: number; zoom: number };
+
+export function createMeshViewer(canvas: HTMLCanvasElement) {
+  const gl = canvas.getContext("webgl", {
+    antialias: true,
+    preserveDrawingBuffer: true,
+  });
+  if (!gl) throw new Error("The solid's preview needs WebGL.");
+  const compile = (type: number, source: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, source);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+      throw new Error("The preview's shader could not compile.");
+    return s;
+  };
+  const program = gl.createProgram()!;
+  const vs = compile(gl.VERTEX_SHADER, vertexSource),
+    fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    throw new Error("The preview could not start.");
+  const at = (n: string) => gl.getAttribLocation(program, n);
+  const u = (n: string) => gl.getUniformLocation(program, n);
+  const buffer = gl.createBuffer();
+  let count = 0;
+  let center: [number, number, number] = [0, 0, 0];
+  let radius = 1;
+
+  // Each triangle's three corners carry its own face normal and its
+  // piece's ink: flat shading shows the facets the file holds.
+  const upload = (
+    vertices: Float64Array,
+    triangles: Int32Array,
+    parts: Int32Array,
+    inks: [number, number, number][],
+  ) => {
+    const n = triangles.length / 3;
+    const data = new Float32Array(n * 27);
+    let lo = [Infinity, Infinity, Infinity],
+      hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < vertices.length; i += 3)
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], vertices[i + k]);
+        hi[k] = Math.max(hi[k], vertices[i + k]);
+      }
+    center = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2) as typeof center;
+    radius = Math.max(
+      1e-9,
+      Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2,
+    );
+    for (let t = 0; t < n; t++) {
+      const a = 3 * triangles[3 * t],
+        b = 3 * triangles[3 * t + 1],
+        c = 3 * triangles[3 * t + 2];
+      const e = [0, 1, 2].map((k) => vertices[b + k] - vertices[a + k]),
+        f = [0, 1, 2].map((k) => vertices[c + k] - vertices[a + k]);
+      const nx = e[1] * f[2] - e[2] * f[1],
+        ny = e[2] * f[0] - e[0] * f[2],
+        nz = e[0] * f[1] - e[1] * f[0];
+      const ink = inks[parts[t] % inks.length];
+      for (const [j, v] of [a, b, c].entries()) {
+        const o = t * 27 + j * 9;
+        data[o] = vertices[v];
+        data[o + 1] = vertices[v + 1];
+        data[o + 2] = vertices[v + 2];
+        data[o + 3] = nx;
+        data[o + 4] = ny;
+        data[o + 5] = nz;
+        data[o + 6] = ink[0];
+        data[o + 7] = ink[1];
+        data[o + 8] = ink[2];
+      }
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    count = n * 3;
+  };
+
+  const draw = (turn: Turn, background: [number, number, number]) => {
+    const width = canvas.clientWidth,
+      height = canvas.clientHeight;
+    const ratio = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(width * ratio))
+      canvas.width = Math.round(width * ratio);
+    if (canvas.height !== Math.round(height * ratio))
+      canvas.height = Math.round(height * ratio);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(background[0], background[1], background[2], 1);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!count) return;
+    const basis = viewBasis({
+      ...initialView,
+      center: { x: 0, y: 0, z: 0 },
+      radius: 1,
+      yaw: turn.yaw,
+      pitch: turn.pitch,
+      zoom: 1,
+    });
+    gl.useProgram(program);
+    gl.uniform3fv(u("right"), basis.right);
+    gl.uniform3fv(u("up"), basis.up);
+    gl.uniform3fv(u("back"), basis.back);
+    gl.uniform3fv(u("center"), center);
+    gl.uniform1f(u("scale"), (0.92 * turn.zoom) / radius);
+    gl.uniform1f(u("aspect"), width / Math.max(1, height));
+    gl.uniform1f(u("depth"), 0.9 / (0.92 * Math.max(turn.zoom, 1)));
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    const stride = 36;
+    for (const [i, name] of ["position", "normal", "color"].entries()) {
+      gl.enableVertexAttribArray(at(name));
+      gl.vertexAttribPointer(at(name), 3, gl.FLOAT, false, stride, 12 * i);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+  };
+
+  return {
+    upload,
+    draw,
+    dispose: () => {
+      gl.deleteBuffer(buffer);
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+    },
+  };
+}

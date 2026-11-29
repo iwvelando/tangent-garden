@@ -1179,3 +1179,79 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
   ])
     expect(text).toContain(limit);
 });
+
+test("the path workshop's help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/?study=4d");
+  await choosePreset(page, { label: "Rings from a sphere" });
+  await page
+    .locator(".app:visible")
+    .getByRole("button", { name: "Make physical…" })
+    .click();
+  const w = page.getByRole("dialog", { name: "A printable sculpture" });
+  await expect(w.locator(".paths-view")).toHaveAttribute("aria-busy", "false", {
+    timeout: 60_000,
+  });
+  await expect(w.locator(".paths-verdict")).toBeVisible();
+  const read = () =>
+    w.locator(".paths-controls").evaluate((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    );
+  const seen: Awaited<ReturnType<typeof read>> = [];
+  const fits = async () => {
+    const entries = await read();
+    for (const e of entries) {
+      expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+        e.paired ? pairedBriefWords : 20,
+      );
+      expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+    }
+    seen.push(...entries);
+    return entries;
+  };
+  expect((await fits()).map((e) => e.topic)).toEqual([
+    "About Size (mm)",
+    "About Tube diameter (mm)",
+    "About Clearance (mm)",
+    "About Path error (mm)",
+    "About Pieces to print",
+    "About Construction",
+    "About Grid step (mm)",
+    "About the disk base",
+    "About Printer",
+  ]);
+  // The base's own helps show only with a base.
+  await w.getByRole("checkbox", { name: "Stand on a disk base" }).check();
+  await fits();
+  const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
+  // physical/pathsolid.go (validate) and the automatic grid step.
+  for (const limit of [
+    "10–300 mm",
+    "0.4–20 mm, at most half the size",
+    "0.1–20 mm",
+    "0.002–0.5 mm",
+    "At most a quarter of the diameter",
+    "0.05–2 mm; empty chooses it",
+    "At most half the diameter",
+    "0.4–20 mm",
+    "up to the tube's diameter",
+    "0–50 mm",
+    "never shrunk",
+  ])
+    expect(text).toContain(limit);
+});

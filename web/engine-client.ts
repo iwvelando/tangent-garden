@@ -63,7 +63,8 @@ export class EngineClient {
       if (!task) return;
       clearTimeout(task.timer);
       this.pending.delete(data.id);
-      if (data.error) task.reject(new EngineError(data.error, data.field));
+      if (data.error)
+        task.reject(new EngineError(data.error, data.field, data.sources));
       else {
         // A planar, spatial or 4D result's large arrays arrive beside it.
         restore(data.result, data.lifted);
@@ -179,6 +180,16 @@ export class EngineClient {
     timings?: { prepare: number; bytes: number };
   }> {
     const reply = await this.request({ action: "laceSolid", laceSolid: q });
+    return { result: reply.result, timings: reply.timings };
+  }
+  // A printable path prepared by physical.BuildPathSolid, with its arrays
+  // and 3MF package. Each job runs on a client of its own: disposing it
+  // cancels the job.
+  async pathSolid(q: import("./paths/model").PathSolidRequest): Promise<{
+    result: import("./paths/model").PathSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request({ action: "pathSolid", pathSolid: q });
     return { result: reply.result, timings: reply.timings };
   }
   // A curve-shortening film's summary and its loops at some physical times
@@ -448,6 +459,9 @@ export class EngineError extends Error {
   constructor(
     message: string,
     readonly field?: string,
+    // What a printable path's sources offered, when Go read them before
+    // refusing (physical.PathRefusal).
+    readonly sources?: import("./paths/model").PathSourceReport[],
   ) {
     super(message);
   }

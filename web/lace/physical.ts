@@ -2,6 +2,7 @@
 // request and report Go exchanges with the workshop, the default printer
 // profiles, and the physical settings a study link carries.
 import type { LaceRequest } from "./model";
+import { LinkError, type SchemaOf } from "../study-link";
 
 // Mirrors physical.Profile: machine, process, calibrated limits and the
 // object's requested minima, kept apart, with their sources.
@@ -315,6 +316,41 @@ export const defaultProfiles: readonly Profile[] = [
     sources: prusaSources,
   },
 ];
+
+// A profile as a study link carries it, for every workshop (Go checks each
+// range again); profileText bounds its id and name as Go does.
+export const profileLinkSchema: SchemaOf<ProfileValues> = {
+  fields: {
+    version: { range: [1, 1] },
+    id: "text",
+    name: "text",
+    envelope: { tuple: { range: [0, 2000] }, length: 3 },
+    nozzle: { range: [0, 5] },
+    extrusionWidth: { range: [0, 5] },
+    layerHeight: { range: [0, 2] },
+    firstLayer: { range: [0, 2] },
+    xyDetail: { range: [0, 50] },
+    xyGap: { range: [0, 50] },
+    zDetail: { range: [0, 20] },
+    calibrated: "boolean",
+    wall: { range: [0, 50] },
+    strut: { range: [0, 50] },
+    floor: { range: [0, 50] },
+    gap: { range: [0, 50] },
+  },
+};
+export function profileText(p: ProfileValues, path: string) {
+  if (p.id.length > 64)
+    throw new LinkError(
+      `${path}.id`,
+      `${path}.id must be at most 64 characters.`,
+    );
+  if (p.name.length > 120)
+    throw new LinkError(
+      `${path}.name`,
+      `${path}.name must be at most 120 characters.`,
+    );
+}
 
 // The requested minima belong to the object: choosing another printer
 // keeps them and takes the rest of its profile.

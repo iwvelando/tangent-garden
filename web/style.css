@@ -1896,3 +1896,28 @@ header {
   color: var(--text);
   background: var(--panel);
 }
+
+/* Make physical's entry, focused again after the workshop returns. */
+.paths-entry {
+  display: contents;
+}
+.paths-entry[data-quiet] :focus-visible {
+  outline: none;
+}
+/* Between the phone layout and a wide screen, a header that also holds
+   Make physical wraps its actions onto a second row rather than past the
+   window's edge. */
+@media (min-width: 701px) and (max-width: 900px) {
+  header:has(.paths-entry) {
+    height: auto;
+    min-height: 80px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    gap: 12px;
+  }
+  header:has(.paths-entry) .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 8px;
+  }
+}

@@ -50,6 +50,17 @@ declare const tangentGardenLaceSolid: (json: string) =>
       triangles: Int32Array;
       package: Uint8Array;
     };
+// A printable path (physical.BuildPathSolid): its report as JSON beside
+// the solid, each triangle's piece and the 3MF package on one buffer.
+declare const tangentGardenPathSolid: (json: string) =>
+  | string
+  | {
+      json: string;
+      vertices: Float64Array;
+      triangles: Int32Array;
+      parts: Int32Array;
+      package: Uint8Array;
+    };
 declare const tangentGardenSpatialFit: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
@@ -145,6 +156,7 @@ self.onmessage = async ({
     | "lace"
     | "laceFrame"
     | "laceSolid"
+    | "pathSolid"
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"
@@ -157,6 +169,7 @@ self.onmessage = async ({
   lace?: import("./lace/model").LaceRequest;
   laceFrame?: import("./lace/model").LaceFrameRequest;
   laceSolid?: import("./lace/physical").LaceSolidRequest;
+  pathSolid?: import("./paths/model").PathSolidRequest;
   shorten?: import("./shorten/model").ShortenRequest;
   threeBody?: import("./threebody/model").ThreeBodyRequest;
   // With a twin, the history and its twin are prepared together.
@@ -374,6 +387,48 @@ self.onmessage = async ({
       const start = performance.now();
       const raw = tangentGardenLace(JSON.stringify(laceSettings(q)));
       postLifted(data.id, raw, start);
+      return;
+    }
+    if (data.action === "pathSolid") {
+      const q = data.pathSolid;
+      if (!q) throw new Error("Enter path settings.");
+      const check = (v: unknown, path: string) => {
+        if (typeof v === "number" && !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+        if (Array.isArray(v)) v.forEach((x, i) => check(x, `${path}.${i}`));
+        else if (typeof v === "object" && v !== null)
+          for (const [k, x] of Object.entries(v))
+            check(x, path ? `${path}.${k}` : k);
+      };
+      check(q, "");
+      const json = JSON.stringify(q);
+      // physical.MaxPathRequestBytes.
+      if (json.length > 16 << 20)
+        throw new Error("Path settings are too large.");
+      const start = performance.now();
+      const raw = tangentGardenPathSolid(json);
+      const prepared = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(raw.json);
+      result.vertices = raw.vertices;
+      result.triangles = raw.triangles;
+      result.parts = raw.parts;
+      result.package = raw.package;
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: prepared - start,
+            bytes: raw.vertices.buffer.byteLength + raw.json.length,
+          },
+        },
+        [raw.vertices.buffer],
+      );
       return;
     }
     if (data.action === "laceSolid") {

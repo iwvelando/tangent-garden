@@ -1,0 +1,1007 @@
+// Make physical for spatial linework (docs/spatial-study.md and
+// docs/tesseracts.md, Make physical): a workshop over the 3D or 4D
+// notebook that holds the study's curves frozen as it opened, edits the
+// study's physical settings (a link saves them), prepares a solid in its
+// own worker, one job at a time, draws the solid's own triangles under a
+// turntable that never reaches the request, reports every check, and
+// saves the 3MF package. Returning leaves the study as it was, keeping
+// the settings.
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { AppHeader } from "../AppHeader";
+import { EngineClient, EngineError } from "../engine-client";
+import { saveFile } from "../export-image";
+import { CheckSetting, Field, FieldErrorContext, StudyError } from "../Field";
+import {
+  defaultProfile,
+  defaultProfiles,
+  profileEdited,
+  withPrinter,
+} from "../lace/physical";
+import { count, mebibytes, plural, readout } from "../number-format";
+import { axisInks, plotPalette } from "../palette";
+import { useQuietFocus } from "../quiet-focus";
+import {
+  ScalarInput,
+  ScalarStatus,
+  type ScalarDraft,
+  type ScalarState,
+} from "../ScalarInput";
+import { ShareLink } from "../ShareLink";
+import { initialView, viewBasis } from "../spatial/scene";
+import { useTheme } from "../useTheme";
+import type { PathWorkshopEntry } from "./Context";
+import {
+  defaultBase,
+  pathFinest,
+  pathHelp,
+  pathLabel,
+  pathMinimums,
+  pathProblem,
+  pathSolidRequest,
+  type CheckItem,
+  type PathPhysical,
+  type PathSolid,
+  type Policy,
+} from "./model";
+import { createMeshViewer, type Turn } from "./viewer";
+import "../garden/garden.css";
+import "./paths.css";
+
+const opening: Turn = { yaw: 0.5, pitch: 0.75, zoom: 1 };
+const statusText: Record<CheckItem["status"], string> = {
+  pass: "Passes",
+  fail: "Fails",
+  warn: "Note",
+  unresolved: "Unresolved",
+};
+const rgb = (hex: string): [number, number, number] => [
+  parseInt(hex.slice(1, 3), 16) / 255,
+  parseInt(hex.slice(3, 5), 16) / 255,
+  parseInt(hex.slice(5, 7), 16) / 255,
+];
+// A printer's name without its process.
+const printerName = (name: string) => name.split(", ")[0];
+// The checks of the solid itself, whatever the printer.
+const solidChecks = new Set(["mesh", "identity", "pieces", "volume"]);
+// A file name's words from the source's name.
+const slug = (s: string) =>
+  s
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "curve";
+
+type Prepared = {
+  key: string;
+  solid: PathSolid;
+  wall: number;
+  worker?: number;
+};
+
+export function PathWorkshop({
+  entry,
+  onReturn,
+}: {
+  entry: PathWorkshopEntry;
+  onReturn: (settings: PathPhysical, via: "keyboard" | "pointer") => void;
+}) {
+  const theme = useTheme();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const quiet = useQuietFocus(dialog);
+  const back = useRef<HTMLButtonElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const viewer = useRef<ReturnType<typeof createMeshViewer> | null>(null);
+  const [settings, setSettings] = useState<PathPhysical>(() => {
+    const { open: _, ...s } = structuredClone(entry.settings);
+    return s;
+  });
+  const [prepared, setPrepared] = useState<Prepared>();
+  const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState<{
+    message: string;
+    field?: string;
+    key: string;
+  }>();
+  // What the source offered, from the last solid or from a refusal that
+  // read it (past the member ceiling, say), so that rings can be left out
+  // before any solid is prepared.
+  const [refusedSources, setRefusedSources] = useState<PathSolid["sources"]>();
+  const [turn, setTurn] = useState<Turn>(opening);
+  const [viewError, setViewError] = useState<string>();
+  const job = useRef<EngineClient | null>(null);
+  const jobId = useRef(0);
+  const retained = useRef(new Map<string, ScalarDraft>());
+  const [scalars, setScalars] = useState<Record<string, ScalarState>>({});
+  const scalarClient = useRef<EngineClient | null>(null),
+    generation = useRef(0),
+    jobs = useRef(new Set<Promise<void>>());
+  const scalarStatus = useMemo(
+    () => ({
+      client: scalarClient,
+      generation,
+      track: (j: Promise<void>) => {
+        jobs.current.add(j);
+        void j.finally(() => jobs.current.delete(j));
+      },
+      report: (id: string, state: ScalarState | null) =>
+        setScalars((s) => {
+          const next = { ...s };
+          if (state) next[id] = state;
+          else delete next[id];
+          return next;
+        }),
+    }),
+    [],
+  );
+
+  useLayoutEffect(() => {
+    if (entry.via === "pointer") quiet.onPointerDown();
+    dialog.current!.showModal();
+    quiet.quiet();
+    back.current!.focus();
+    document.documentElement.classList.add("garden-open");
+    return () => document.documentElement.classList.remove("garden-open");
+  }, []);
+  useEffect(() => {
+    scalarClient.current = new EngineClient();
+    return () => {
+      // Returning ends any job; its result is never applied.
+      jobId.current++;
+      job.current?.dispose();
+      scalarClient.current?.dispose();
+      generation.current++;
+    };
+  }, []);
+
+  const request = useMemo(
+    () => pathSolidRequest(entry.source, settings),
+    [entry.source, settings],
+  );
+  const key = JSON.stringify(request);
+  const current = prepared?.key === key;
+  const problem = pathProblem(settings);
+  const scalarError = Object.values(scalars).find((s) => s.error);
+  const scalarPending = Object.values(scalars).some((s) => s.pending);
+  const engineError = error?.key === key ? error : undefined;
+  const blocked = !!problem || !!scalarError || scalarPending;
+
+  // One error under its control: an entry Go cannot read, a required
+  // value left empty, then Go's refusal of this request. A refusal of the
+  // source itself names the source.
+  const shown = scalarError
+    ? { label: scalarError.name, message: scalarError.error ?? "" }
+    : problem
+      ? { label: pathLabel(problem.field), message: problem.message }
+      : engineError
+        ? {
+            label: pathLabel(engineError.field ?? ""),
+            message:
+              engineError.field?.startsWith("sources.") &&
+              !pathLabel(engineError.field)
+                ? `${entry.name}: ${engineError.message}`
+                : engineError.message,
+          }
+        : undefined;
+  const [claimed, setClaimed] = useState(false);
+  const claim = useCallback((_: string, on: boolean) => setClaimed(on), []);
+  const target = useMemo(
+    () =>
+      shown && {
+        label: shown.label,
+        message: shown.message,
+        claim,
+        touch: () => {},
+      },
+    [shown?.label, shown?.message, claim],
+  );
+
+  async function prepare() {
+    if (blocked) return;
+    job.current?.dispose();
+    const client = new EngineClient();
+    job.current = client;
+    const id = ++jobId.current;
+    const q = request,
+      k = key;
+    setRunning(true);
+    setError(undefined);
+    setStatus("Preparing the solid…");
+    const start = performance.now();
+    try {
+      const { result, timings } = await client.pathSolid(q);
+      if (id !== jobId.current) return;
+      setPrepared({
+        key: k,
+        solid: result,
+        wall: performance.now() - start,
+        worker: timings?.prepare,
+      });
+      // On a phone the drawing sits above the controls: bring the new
+      // solid into view.
+      requestAnimationFrame(() =>
+        viewRef.current?.scrollIntoView({ block: "nearest" }),
+      );
+      setStatus(
+        result.validated
+          ? "Prepared and validated: every required check passes."
+          : "Prepared, not validated: a required check fails or is unresolved.",
+      );
+    } catch (e) {
+      if (id !== jobId.current) return;
+      setStatus("");
+      const message = e instanceof Error ? e.message : String(e);
+      setError({
+        // A ceiling stops the build before its work: say what to change.
+        message: / would pass its ceiling$/.test(message)
+          ? `Too large to prepare: ${message}. Choose Automatic, a coarser grid step, a smaller size or fewer pieces.`
+          : message,
+        field: e instanceof EngineError ? e.field : undefined,
+        key: k,
+      });
+      if (e instanceof EngineError && e.sources) setRefusedSources(e.sources);
+    } finally {
+      if (id === jobId.current) {
+        setRunning(false);
+        client.dispose();
+        if (job.current === client) job.current = null;
+      }
+    }
+  }
+  function cancel() {
+    jobId.current++;
+    job.current?.dispose();
+    job.current = null;
+    setRunning(false);
+    setStatus("Canceled; nothing was prepared.");
+  }
+  // The solid is prepared once on opening, so the sculpture is there to
+  // see; later edits wait for Prepare.
+  useEffect(() => {
+    if (!blocked) void prepare();
+  }, []);
+  const solid = prepared?.solid;
+  function save() {
+    if (!solid || !current) return;
+    const name = `${slug(entry.name)}-${readout(settings.size)}mm${solid.validated ? "" : "-not-validated"}.3mf`;
+    saveFile(
+      new Blob([solid.package as BlobPart], { type: "model/3mf" }),
+      name,
+    );
+  }
+  const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
+
+  // Pieces in six inks taken in turn, so neighbors in the list differ;
+  // the base in the pale line ink.
+  const palette = plotPalette(theme.dark, theme.scheme);
+  const axes = axisInks(theme.dark, theme.scheme);
+  const inks = [
+    palette.base,
+    palette.derived,
+    palette.third,
+    axes[3],
+    axes[1],
+    palette.probe,
+  ];
+  const inkOf = (component: number) =>
+    solid?.components[component]?.base
+      ? palette.line
+      : inks[component % inks.length];
+  useEffect(() => {
+    if (!canvas.current) return;
+    try {
+      viewer.current = createMeshViewer(canvas.current);
+    } catch (e) {
+      setViewError((e as Error).message);
+    }
+    return () => viewer.current?.dispose();
+  }, []);
+  useEffect(() => {
+    if (solid && viewer.current)
+      viewer.current.upload(
+        solid.vertices,
+        solid.triangles,
+        solid.parts,
+        solid.components.map((_, i) => rgb(inkOf(i))),
+      );
+  }, [solid, theme.dark, theme.scheme]);
+  useEffect(() => {
+    viewer.current?.draw(turn, rgb(palette.bg));
+  });
+  useEffect(() => {
+    const redraw = () => viewer.current?.draw(turn, rgb(palette.bg));
+    window.addEventListener("resize", redraw);
+    return () => window.removeEventListener("resize", redraw);
+  });
+
+  // Markers sit over the drawing, projected as the viewer projects.
+  const marks = useMemo(() => {
+    if (!solid || !canvas.current) return [];
+    const v = solid.vertices;
+    const lo = [Infinity, Infinity, Infinity],
+      hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < v.length; i += 3)
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], v[i + k]);
+        hi[k] = Math.max(hi[k], v[i + k]);
+      }
+    const c = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
+    const radius = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
+    const b = viewBasis({
+      ...initialView,
+      center: { x: 0, y: 0, z: 0 },
+      radius: 1,
+      ...turn,
+    });
+    const w = canvas.current.clientWidth,
+      h = canvas.current.clientHeight,
+      aspect = w / Math.max(1, h);
+    const s = (0.92 * turn.zoom) / radius;
+    return solid.markers.map((m) => {
+      const p = [0, 1, 2].map((k) => m.at[k] - c[k]);
+      const dot = (a: number[]) => a[0] * p[0] + a[1] * p[1] + a[2] * p[2];
+      const x = (dot(b.right) * s) / Math.max(aspect, 1),
+        y = dot(b.up) * s * Math.min(aspect, 1);
+      return { ...m, x: ((x + 1) / 2) * 100, y: ((1 - y) / 2) * 100 };
+    });
+  }, [solid, turn]);
+
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef(0);
+  const spread = () => {
+    const [a, b] = [...pointers.current.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const zoomBy = (f: number) =>
+    setTurn((t) => ({ ...t, zoom: Math.max(0.3, Math.min(12, t.zoom * f)) }));
+
+  const update = (change: (p: PathPhysical) => PathPhysical) =>
+    setSettings(change);
+  // A length in millimeters as a constant expression. Empty is NaN, which
+  // an optional field takes as automatic.
+  const length = (
+    field: string,
+    value: number | undefined,
+    apply: (s: PathPhysical, v: number) => PathPhysical,
+    help?: Parameters<typeof Field>[0]["help"],
+  ) => {
+    const name = pathLabel(field)!;
+    return (
+      <Field key={field} label={name} help={help}>
+        <ScalarInput
+          name={name}
+          value={value ?? NaN}
+          retained={retained.current}
+          onChange={(v) => update((s) => apply(s, v))}
+        />
+      </Field>
+    );
+  };
+  const profileField = (k: (typeof pathMinimums | typeof pathFinest)[number]) =>
+    length(`profile.${k}`, settings.profile[k], (s, v) => ({
+      ...s,
+      profile: { ...s.profile, [k]: v },
+    }));
+  const bedField = (i: 0 | 1 | 2) =>
+    length(`profile.envelope.${i}`, settings.profile.envelope[i], (s, v) => {
+      const envelope = [...s.profile.envelope] as [number, number, number];
+      envelope[i] = v;
+      return { ...s, profile: { ...s.profile, envelope } };
+    });
+  const printer = defaultProfiles.findIndex(
+    (d) => d.id === settings.profile.id,
+  );
+
+  // The source's members, from the last solid prepared or a refusal that
+  // read the source: it is frozen, so the list never changes while the
+  // workshop is open.
+  const offered = (solid?.sources ?? refusedSources)?.[0];
+  const omitted = new Set(settings.omit ?? []);
+  const componentOf = new Map(
+    solid?.members.map((m) => [m.id, m.component]) ?? [],
+  );
+  const setOmitted = (ids: Set<string>) =>
+    update(({ omit: _, ...s }) =>
+      ids.size ? { ...s, omit: [...ids].sort() } : s,
+    );
+
+  const failing =
+    solid?.checks.filter((c) => c.required && c.status !== "pass") ?? [];
+  const verdict = solid
+    ? solid.validated
+      ? "Validated: every required check passes."
+      : `Not validated: ${failing.map((c) => c.label.toLowerCase()).join(", ")}.`
+    : "";
+  const pieces = solid?.components.filter((c) => !c.base).length ?? 0;
+  const w = solid ? solid.mesh.max[0] - solid.mesh.min[0] : 0,
+    d = solid ? solid.mesh.max[1] - solid.mesh.min[1] : 0,
+    h = solid ? solid.mesh.max[2] - solid.mesh.min[2] : 0;
+
+  return (
+    <dialog
+      ref={dialog}
+      className="garden paths"
+      aria-labelledby="paths-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        leave("keyboard");
+      }}
+      onPointerDown={quiet.onPointerDown}
+      onKeyDownCapture={quiet.onKeyDownCapture}
+    >
+      <AppHeader theme={theme} appearance={false}>
+        <button
+          ref={back}
+          onClick={(e) => leave(e.detail === 0 ? "keyboard" : "pointer")}
+        >
+          Return to study
+        </button>
+        <ShareLink
+          notebook={entry.notebook}
+          study={() => ({
+            ...entry.study,
+            physical: { ...settings, open: true },
+          })}
+          disabled={blocked}
+        />
+      </AppHeader>
+      <div className="garden-content">
+        <div className="garden-heading">
+          <p className="eyebrow">Make physical · {entry.name}</p>
+          <h2 id="paths-title">A printable sculpture</h2>
+          <p>
+            Each curve becomes a tube: every point within half the diameter of
+            it. The drawing is the solid the 3MF file holds, its separate pieces
+            in alternating inks.
+          </p>
+        </div>
+        <ScalarStatus.Provider value={scalarStatus}>
+          <FieldErrorContext.Provider value={target ?? null}>
+            <div className="garden-layout">
+              <main>
+                <div
+                  ref={viewRef}
+                  className="garden-view paths-view"
+                  aria-busy={running}
+                >
+                  <div className="paths-frame">
+                    <canvas
+                      ref={canvas}
+                      className="paths-canvas"
+                      role="img"
+                      data-stale={(!!solid && !current) || undefined}
+                      data-triangles={solid?.stats.triangles}
+                      aria-label={
+                        !solid
+                          ? "The solid, not yet prepared"
+                          : current
+                            ? "The prepared solid"
+                            : "The solid last prepared, before the settings changed"
+                      }
+                      tabIndex={0}
+                      style={{ touchAction: "none" }}
+                      onPointerDown={(e) => {
+                        pointers.current.set(e.pointerId, {
+                          x: e.clientX,
+                          y: e.clientY,
+                        });
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        if (pointers.current.size === 2)
+                          pinch.current = spread();
+                      }}
+                      onPointerMove={(e) => {
+                        const was = pointers.current.get(e.pointerId);
+                        if (!was) return;
+                        const now = { x: e.clientX, y: e.clientY };
+                        pointers.current.set(e.pointerId, now);
+                        if (pointers.current.size === 2) {
+                          const s = spread();
+                          if (pinch.current > 0) zoomBy(s / pinch.current);
+                          pinch.current = s;
+                          return;
+                        }
+                        setTurn((t) => ({
+                          ...t,
+                          yaw: t.yaw - (now.x - was.x) * 0.01,
+                          pitch: Math.max(
+                            -1.55,
+                            Math.min(1.55, t.pitch + (now.y - was.y) * 0.01),
+                          ),
+                        }));
+                      }}
+                      onPointerUp={(e) => {
+                        pointers.current.delete(e.pointerId);
+                        pinch.current = 0;
+                      }}
+                      onPointerCancel={(e) => {
+                        pointers.current.delete(e.pointerId);
+                        pinch.current = 0;
+                      }}
+                      onWheel={(e) => zoomBy(Math.exp(-e.deltaY * 0.0015))}
+                      onKeyDown={(e) => {
+                        const step = 0.1;
+                        const map: Record<string, Partial<Turn>> = {
+                          ArrowLeft: { yaw: turn.yaw + step },
+                          ArrowRight: { yaw: turn.yaw - step },
+                          ArrowUp: { pitch: Math.min(1.55, turn.pitch + step) },
+                          ArrowDown: {
+                            pitch: Math.max(-1.55, turn.pitch - step),
+                          },
+                          Home: opening,
+                        };
+                        if (map[e.key]) {
+                          e.preventDefault();
+                          setTurn((t) => ({ ...t, ...map[e.key] }));
+                        } else if (e.key === "+" || e.key === "=") {
+                          e.preventDefault();
+                          zoomBy(1.2);
+                        } else if (e.key === "-") {
+                          e.preventDefault();
+                          zoomBy(1 / 1.2);
+                        }
+                      }}
+                    />
+                    <svg
+                      className="paths-marks"
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      {marks.map((m, i) => (
+                        <circle
+                          key={i}
+                          cx={m.x}
+                          cy={m.y}
+                          r={1.4}
+                          className={`paths-mark ${m.kind}`}
+                          style={{
+                            stroke:
+                              m.kind === "bend"
+                                ? palette.probe
+                                : palette.incident,
+                          }}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
+                    </svg>
+                    {(!solid || viewError) && (
+                      <p className="garden-placeholder">
+                        {viewError ??
+                          (running
+                            ? "Preparing the solid…"
+                            : "Choose the settings, then prepare the solid.")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <p className="note garden-gestures">
+                  Drag to turn; scroll or pinch to zoom. Keys on the drawing:
+                  arrows, + / −, Home.{" "}
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setTurn(opening)}
+                  >
+                    Reset view
+                  </button>
+                </p>
+                {solid && (
+                  <ul className="paths-legend" aria-label="Pieces">
+                    {solid.members.length === 1 ? (
+                      <li>
+                        <span
+                          className="paths-swatch"
+                          style={{
+                            background: inkOf(solid.members[0].component),
+                          }}
+                        />
+                        {solid.members[0].closed
+                          ? "The tube, closed"
+                          : "The tube, its open ends capped"}
+                      </li>
+                    ) : (
+                      <li>
+                        <span
+                          className="paths-swatch"
+                          style={{ background: inks[0] }}
+                        />
+                        {plural(pieces, "piece")}
+                        {pieces > 1 ? ", in alternating inks" : ""}
+                      </li>
+                    )}
+                    {solid.components.some((c) => c.base) && (
+                      <li>
+                        <span
+                          className="paths-swatch"
+                          style={{ background: palette.line }}
+                        />
+                        Base · the slicer joins the tubes sunk into it
+                      </li>
+                    )}
+                    {solid.markers.length > 0 && (
+                      <li>
+                        <span
+                          className="paths-swatch paths-mark-swatch"
+                          style={{ borderColor: palette.incident }}
+                        />
+                        Where a check fails or notes something
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </main>
+              <aside>
+                <section
+                  className="paths-controls"
+                  aria-labelledby="paths-settings-title"
+                >
+                  <h3 id="paths-settings-title" className="garden-section">
+                    The sculpture
+                  </h3>
+                  <div className="pair">
+                    {length(
+                      "size",
+                      settings.size,
+                      (s, v) => ({ ...s, size: v }),
+                      pathHelp.size,
+                    )}
+                    {length(
+                      "diameter",
+                      settings.diameter,
+                      (s, v) => ({ ...s, diameter: v }),
+                      pathHelp.diameter,
+                    )}
+                  </div>
+                  <div className="pair">
+                    {length(
+                      "clearance",
+                      settings.clearance,
+                      (s, v) => ({ ...s, clearance: v }),
+                      pathHelp.clearance,
+                    )}
+                    {length(
+                      "tolerance",
+                      settings.tolerance,
+                      (s, v) => ({ ...s, tolerance: v }),
+                      pathHelp.tolerance,
+                    )}
+                  </div>
+                  {offered && offered.members.length > 1 && (
+                    <Field label="Pieces to print" help={pathHelp.pieces}>
+                      <div
+                        className="paths-pieces"
+                        role="group"
+                        aria-label="Pieces to print"
+                      >
+                        <ul aria-label="Rings">
+                          {offered.members.map((id, i) => {
+                            const kept = !omitted.has(id);
+                            const component = componentOf.get(id);
+                            return (
+                              <li key={id}>
+                                <label className="check">
+                                  <input
+                                    type="checkbox"
+                                    checked={kept}
+                                    onChange={(e) => {
+                                      const next = new Set(omitted);
+                                      if (e.currentTarget.checked)
+                                        next.delete(id);
+                                      else next.add(id);
+                                      setOmitted(next);
+                                    }}
+                                  />
+                                  <span
+                                    className="paths-swatch"
+                                    style={{
+                                      background:
+                                        component !== undefined
+                                          ? inkOf(component)
+                                          : "transparent",
+                                    }}
+                                  />
+                                  {offered.labels[i]}
+                                </label>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                        <p className="note">
+                          {count(offered.members.length - omitted.size)} of{" "}
+                          {count(offered.members.length)} kept
+                          {offered.clipped.length
+                            ? `; ${plural(offered.clipped.length, "ring")} the window clips ${offered.clipped.length === 1 ? "is" : "are"} left out`
+                            : ""}
+                          .{" "}
+                          <button
+                            type="button"
+                            className="text-button"
+                            disabled={!omitted.size}
+                            onClick={() => setOmitted(new Set())}
+                          >
+                            Keep all
+                          </button>
+                        </p>
+                      </div>
+                    </Field>
+                  )}
+                  <Field label="Construction" help={pathHelp.policy}>
+                    <select
+                      value={settings.policy}
+                      onChange={(e) => {
+                        const policy = e.currentTarget.value as Policy;
+                        update((s) => ({ ...s, policy }));
+                      }}
+                    >
+                      <option value="auto">Automatic</option>
+                      <option value="union">Union field</option>
+                      <option value="sweep">Swept tube</option>
+                    </select>
+                  </Field>
+                  {settings.policy !== "sweep" &&
+                    length(
+                      "grid",
+                      settings.grid,
+                      (s, v) => {
+                        if (Number.isNaN(v)) {
+                          const { grid: _, ...rest } = s;
+                          return rest;
+                        }
+                        return { ...s, grid: v };
+                      },
+                      pathHelp.grid,
+                    )}
+                  <CheckSetting
+                    label="Stand on a disk base"
+                    topic="the disk base"
+                    checked={!!settings.base}
+                    onChange={(on) =>
+                      update(({ base: _, ...s }) =>
+                        on ? { ...s, base: defaultBase(s.diameter) } : s,
+                      )
+                    }
+                    help={pathHelp.base}
+                  />
+                  {settings.base && (
+                    <>
+                      <div className="pair">
+                        {length(
+                          "base.thickness",
+                          settings.base.thickness,
+                          (s, v) => ({
+                            ...s,
+                            base: { ...s.base!, thickness: v },
+                          }),
+                          pathHelp.thickness,
+                        )}
+                        {length(
+                          "base.sink",
+                          settings.base.sink,
+                          (s, v) => ({ ...s, base: { ...s.base!, sink: v } }),
+                          pathHelp.sink,
+                        )}
+                      </div>
+                      {length(
+                        "base.margin",
+                        settings.base.margin,
+                        (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
+                        pathHelp.margin,
+                      )}
+                    </>
+                  )}
+                  <Field label="Printer" help={pathHelp.printer}>
+                    <select
+                      value={printer < 0 ? "link" : String(printer)}
+                      onChange={(e) => {
+                        const p =
+                          defaultProfiles[Number(e.currentTarget.value)];
+                        if (p)
+                          update((s) => ({
+                            ...s,
+                            profile: withPrinter(s.profile, p),
+                          }));
+                      }}
+                    >
+                      {defaultProfiles.map((p, i) => (
+                        <option key={p.id} value={i}>
+                          {printerName(p.name)}
+                        </option>
+                      ))}
+                      {printer < 0 && (
+                        <option value="link">
+                          {printerName(settings.profile.name) ||
+                            "From the link"}
+                        </option>
+                      )}
+                    </select>
+                  </Field>
+                  <p className="note">
+                    Bed {readout(settings.profile.envelope[0])} ×{" "}
+                    {readout(settings.profile.envelope[1])} ×{" "}
+                    {readout(settings.profile.envelope[2])} mm
+                    {profileEdited(settings.profile)
+                      ? defaultProfile(settings.profile.id)
+                        ? "; values edited."
+                        : "; values from the link."
+                      : "."}
+                  </p>
+                  <details className="paths-profile">
+                    <summary>Minimums the checks use</summary>
+                    <div className="pair">{pathMinimums.map(profileField)}</div>
+                    <div className="pair">{pathFinest.map(profileField)}</div>
+                    <p className="note">
+                      The tube needs the larger of the minimum tube and the
+                      finest wall; the clearance, the larger of the minimum gap
+                      and the finest gap.
+                    </p>
+                  </details>
+                  <details className="paths-profile">
+                    <summary>Printer bed</summary>
+                    <div className="pair">
+                      {bedField(0)}
+                      {bedField(1)}
+                    </div>
+                    {bedField(2)}
+                  </details>
+                  <div className="animation-buttons">
+                    <button
+                      type="button"
+                      disabled={running || blocked}
+                      onClick={() => void prepare()}
+                    >
+                      {current ? "Prepare again" : "Prepare solid"}
+                    </button>
+                    <button type="button" disabled={!running} onClick={cancel}>
+                      Cancel
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="paths-save"
+                    disabled={!current || running}
+                    onClick={save}
+                  >
+                    {solid && current && !solid.validated
+                      ? "Save 3MF (not validated) ↓"
+                      : "Save 3MF ↓"}
+                  </button>
+                  <p className="note" role="status">
+                    {status}
+                    {prepared && !current && !running
+                      ? " Settings changed: prepare again before saving."
+                      : ""}
+                  </p>
+                  {shown && !claimed && <StudyError message={shown.message} />}
+                  <p className="note">
+                    The file is the solid drawn, with its settings; orientation
+                    and supports are the slicer's.
+                  </p>
+                </section>
+                {solid && (
+                  <section
+                    className="paths-evidence"
+                    aria-label="Solid report"
+                    data-stale={!current || undefined}
+                  >
+                    <p
+                      className={`paths-verdict ${solid.validated ? "ok" : "not"}`}
+                    >
+                      {verdict}
+                      {current ? "" : " Settings changed since: prepare again."}
+                    </p>
+                    <p className="note">
+                      {readout(w, 4)} × {readout(d, 4)} × {readout(h, 4)} mm,{" "}
+                      {plural(solid.mesh.components, "body", "bodies")}
+                      {solid.baseRadius > 0
+                        ? ` with a base ${readout(2 * solid.baseRadius, 4)} mm across`
+                        : ""}
+                      ; {plural(solid.members.length, "curve")} at{" "}
+                      {readout(solid.scale, 4)} mm per unit of the study.
+                      {solid.excluded.length > 0 &&
+                        ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
+                    </p>
+                    {(
+                      [
+                        [
+                          "The solid",
+                          solid.checks.filter(
+                            (c) => c.required && solidChecks.has(c.id),
+                          ),
+                        ],
+                        [
+                          "Against the printer",
+                          solid.checks.filter(
+                            (c) => c.required && !solidChecks.has(c.id),
+                          ),
+                        ],
+                        ["Notes", solid.checks.filter((c) => !c.required)],
+                      ] as const
+                    ).map(
+                      ([title, checks]) =>
+                        checks.length > 0 && (
+                          <div key={title}>
+                            <h4 className="paths-group">{title}</h4>
+                            <ul className="paths-checks" aria-label={title}>
+                              {checks.map((c) => (
+                                <li key={c.id} data-status={c.status}>
+                                  <span className="paths-status">
+                                    {statusText[c.status]}
+                                  </span>
+                                  <span className="paths-check">
+                                    <strong>{c.label}</strong>: {c.detail}{" "}
+                                    <span className="paths-evidence-kind">
+                                      · {c.evidence}
+                                    </span>
+                                    {c.hint && c.status !== "pass" && (
+                                      <span className="paths-hint">
+                                        {c.hint}
+                                      </span>
+                                    )}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ),
+                    )}
+                    <details className="paths-work">
+                      <summary>Curves</summary>
+                      <ul className="paths-members">
+                        {solid.members.map((m) => (
+                          <li key={m.id}>
+                            <strong>{m.label}</strong> ·{" "}
+                            {m.closed ? "closed" : "open, capped"} ·{" "}
+                            {readout(m.length, 4)} mm · {count(m.samples)}{" "}
+                            samples · path error {readout(m.error, 2)} mm (
+                            {m.evidence}) ·{" "}
+                            {m.minRadius > 0
+                              ? `tightest bend ${readout(m.minRadius, 3)} mm`
+                              : "straight"}
+                            {m.corners > 0 &&
+                              ` · ${plural(m.corners, "corner")}`}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                    <details className="paths-work">
+                      <summary>Construction and work</summary>
+                      <p className="note paths-stats">
+                        {count(solid.stats.triangles)} triangles
+                        {solid.sides > 0
+                          ? `; swept tubes with ${solid.sides} sides`
+                          : ""}
+                        {solid.grid > 0
+                          ? `; the union field on a ${readout(solid.grid, 3)} mm grid, ${count(solid.stats.nodes)} field nodes and ${count(solid.stats.evaluations)} capsule evaluations`
+                          : ""}
+                        ; {count(solid.stats.candidates)} centerline pairs,{" "}
+                        {count(solid.stats.pairTests)} triangle pairs and{" "}
+                        {count(solid.stats.rayTests)} ray tests. Prepared in{" "}
+                        {readout(prepared!.wall / 1000, 3)} s
+                        {prepared!.worker !== undefined
+                          ? ` (${readout(prepared!.worker / 1000, 3)} s in the worker)`
+                          : ""}
+                        ; the file is {mebibytes(solid.stats.packageBytes)}
+                        {solid.stats.memory
+                          ? `, and the worker's memory reached ${mebibytes(solid.stats.memory)}`
+                          : ""}
+                        .
+                      </p>
+                    </details>
+                  </section>
+                )}
+              </aside>
+            </div>
+          </FieldErrorContext.Provider>
+        </ScalarStatus.Provider>
+      </div>
+    </dialog>
+  );
+}

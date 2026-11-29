@@ -1,4 +1,5 @@
 // The 4D notebook's study in a portable link (see ../study-link.ts).
+import { pathPhysicalLink, type PathPhysical } from "../paths/model";
 import {
   animationTiming,
   conform,
@@ -50,6 +51,10 @@ export type TesseractStudy = {
   // The phrase Play a phrase plays (./phrase.ts); links and examples made
   // before phrases have none.
   phrase?: TesseractPhrase;
+  // Make physical's settings for the weave, and whether the workshop is
+  // open over it; absent until it is first opened, and from links made
+  // before it.
+  physical?: PathPhysical;
 } & Timing;
 
 const vec3 = { tuple: "number", length: 3 } satisfies SchemaOf<Vec3>;
@@ -400,6 +405,7 @@ export function tesseractStudy(value: unknown): TesseractStudy {
         "repeat",
         "pace",
         "phrase",
+        "physical",
       ].includes(key)
     )
       throw new LinkError(key, `${key} is not a known field.`);
@@ -461,5 +467,8 @@ export function tesseractStudy(value: unknown): TesseractStudy {
     ),
     ...timing,
     ...(phrase && { phrase }),
+    ...(raw.physical !== undefined && {
+      physical: pathPhysicalLink(raw.physical, "physical"),
+    }),
   };
 }

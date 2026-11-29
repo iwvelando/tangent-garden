@@ -14,6 +14,7 @@ import {
   type SpaceThreeBodyEntry,
   type ThreeBodyEntry,
 } from "./threebody/Context";
+import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
 import { presetThreeBody } from "./threebody/model";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
@@ -3702,6 +3703,9 @@ const SpacePreview = lazy(() =>
     default: m.SpacePreview,
   })),
 );
+const PathWorkshop = lazy(() =>
+  import("./paths/Workshop").then((m) => ({ default: m.PathWorkshop })),
+);
 const SpatialApp = lazy(() => import("./spatial/SpatialApp"));
 const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
@@ -3736,8 +3740,12 @@ function Notebook() {
   const [threeBody, setThreeBody] = useState<ThreeBodyEntry | null>(null);
   const [spaceThreeBody, setSpaceThreeBody] =
     useState<SpaceThreeBodyEntry | null>(null);
+  const [pathWorkshop, setPathWorkshop] = useState<PathWorkshopEntry | null>(
+    null,
+  );
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!pathWorkshop ||
     !!spaceThreeBody ||
     !!threeBody ||
     !!excursion ||
@@ -3776,6 +3784,7 @@ function Notebook() {
     shorten,
     threeBody,
     spaceThreeBody,
+    pathWorkshop,
   ]);
   const initial = notebookKind();
   const [mode, setMode] = useState<NotebookKind>(initial);
@@ -3801,6 +3810,7 @@ function Notebook() {
     setShorten(null);
     setThreeBody(null);
     setSpaceThreeBody(null);
+    setPathWorkshop(null);
     setExcursion(null);
     focusRequest.current = via;
     show(next);
@@ -3834,6 +3844,7 @@ function Notebook() {
       setShorten(null);
       setThreeBody(null);
       setSpaceThreeBody(null);
+      setPathWorkshop(null);
       show(notebookKind());
     };
     window.addEventListener("popstate", pop);
@@ -3861,6 +3872,7 @@ function Notebook() {
       setShorten(null);
       setThreeBody(null);
       setSpaceThreeBody(null);
+      setPathWorkshop(null);
       const id = ++links.current;
       let next: { notebook: NotebookKind; link: SharedStudy };
       try {
@@ -3951,6 +3963,31 @@ function Notebook() {
                       restoreFocus.current = () =>
                         spaceThreeBody.restoreFocus(via);
                       setSpaceThreeBody(null);
+                    }}
+                  />
+                </Suspense>
+              </div>
+            )}
+            {pathWorkshop && (
+              <div
+                className={theme.dark ? "app dark" : "app"}
+                style={{ ...theme.style, display: "contents" }}
+              >
+                <Suspense
+                  fallback={
+                    <div className="loom-loading" role="status">
+                      Opening Make physical…
+                    </div>
+                  }
+                >
+                  <PathWorkshop
+                    key={shared[pathWorkshop.notebook]?.id ?? "local"}
+                    entry={pathWorkshop}
+                    onReturn={(settings, via) => {
+                      pathWorkshop.keep(settings);
+                      restoreFocus.current = () =>
+                        pathWorkshop.restoreFocus(via);
+                      setPathWorkshop(null);
                     }}
                   />
                 </Suspense>
@@ -4464,11 +4501,15 @@ function Notebook() {
                     <SpaceThreeBodyContext.Provider
                       value={{ begin: setSpaceThreeBody }}
                     >
-                      <SpatialApp
-                        active={mode === "3d"}
-                        shared={shared["3d"]}
-                        adoption={adoptions["3d"]}
-                      />
+                      <PathWorkshopContext.Provider
+                        value={{ begin: setPathWorkshop }}
+                      >
+                        <SpatialApp
+                          active={mode === "3d"}
+                          shared={shared["3d"]}
+                          adoption={adoptions["3d"]}
+                        />
+                      </PathWorkshopContext.Provider>
                     </SpaceThreeBodyContext.Provider>
                   </HarmonicFitContext.Provider>
                 </Suspense>
@@ -4481,12 +4522,16 @@ function Notebook() {
                     <div className="loading">Opening the fourth dimension…</div>
                   }
                 >
-                  <TesseractApp
-                    active={mode === "4d"}
-                    shared={shared["4d"]}
-                    adoption={adoptions["4d"]}
-                    drawnLoop={drawnLoop}
-                  />
+                  <PathWorkshopContext.Provider
+                    value={{ begin: setPathWorkshop }}
+                  >
+                    <TesseractApp
+                      active={mode === "4d"}
+                      shared={shared["4d"]}
+                      adoption={adoptions["4d"]}
+                      drawnLoop={drawnLoop}
+                    />
+                  </PathWorkshopContext.Provider>
                 </Suspense>
               </div>
             )}
