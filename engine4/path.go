@@ -22,7 +22,7 @@ func (a Vec3) norm() float64 { return math.Sqrt(a.dot(a)) }
 
 // WeaveCircles returns the complete source circles of a stereographic weave
 // (mode "stereo"), each as its exact image in space, for consumers outside
-// the engine such as printable linked fibers (#546). The request is
+// the engine such as printable linked fibers (physical/path.go). The request is
 // validated as the weave validates it. A source the window clips, touches
 // or removes has no complete image in the window; its ID is returned in
 // clipped instead, in source order. A collapsed latitude's circle is

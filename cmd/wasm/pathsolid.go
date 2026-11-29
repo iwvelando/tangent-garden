@@ -13,20 +13,13 @@ import (
 	"tangentgarden/physical"
 )
 
-// #546 research: printable spatial paths. tangentGardenPathSolid prepares
-// one (physical.BuildPathSolid) and replies { json, vertices, triangles,
-// parts, package }: the report as JSON, and the solid's float64 vertices,
-// int32 triangles, int32 piece of each triangle and 3MF bytes as views on
-// one ArrayBuffer for the worker to transfer. tangentGardenPathCorpus
-// returns the research corpus as JSON. Nothing is retained between calls.
+// tangentGardenPathSolid prepares a printable path solid
+// (physical.BuildPathSolid) and replies { json, vertices, triangles, parts,
+// package }: the report as JSON, and the solid's float64 vertices, int32
+// triangles, int32 piece of each triangle and 3MF bytes as views on one
+// ArrayBuffer for the worker to transfer. Nothing is retained between
+// calls.
 func registerPathSolid() {
-	js.Global().Set("tangentGardenPathCorpus", js.FuncOf(func(this js.Value, args []js.Value) any {
-		b, err := json.Marshal(physical.PathCorpus())
-		if err != nil {
-			return refusal(err)
-		}
-		return string(b)
-	}))
 	js.Global().Set("tangentGardenPathSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
 			return `{"error":"enter path settings"}`

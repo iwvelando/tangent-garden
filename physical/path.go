@@ -11,8 +11,8 @@ import (
 	"tangentgarden/engine4"
 )
 
-// Printable spatial paths (#546 research): knots, open trajectories and
-// linked fibers as tubes. The solid is the r-neighborhood of each member's
+// Printable spatial paths: knots, open trajectories and linked fibers as
+// tubes. The solid is the r-neighborhood of each member's
 // centerline (r = Diameter/2), so an open member ends in hemispherical caps,
 // optionally joined to a disk base. Two constructions approximate it:
 //
@@ -45,8 +45,9 @@ const (
 type PathSolidRequest struct {
 	Version int          `json:"version"`
 	Sources []PathSource `json:"sources"`
-	// Joints are pairs of member indices, in source order, that are meant
-	// to meet; every other pair must keep the clearance.
+	// Joints are pairs of member indices, counting the members kept in
+	// source order, that are meant to meet; every other pair must keep the
+	// clearance.
 	Joints [][2]int `json:"joints,omitempty"`
 	Policy string   `json:"policy"`
 	// Size is the solid's largest extent, base excluded; Diameter the
@@ -63,13 +64,44 @@ type PathSolidRequest struct {
 	Profile Profile   `json:"profile"`
 }
 
-// PathSource is one study whose curves become members: a spatial study's
-// base curve (one member) or a stereographic weave's complete circles (one
-// member each, in source order).
+// PathSource is one source whose curves become members, in source order:
+// a spatial study's base curve (kind "spatial", one member), a
+// stereographic weave's complete circles (kind "weave", one member each),
+// or world-space polylines another source sampled (kind "polyline", one
+// member each). Omit leaves out the members with these IDs; an ID the
+// source does not have leaves out nothing.
 type PathSource struct {
-	Kind    string           `json:"kind"`
-	Spatial *engine3.Request `json:"spatial,omitempty"`
-	Weave   *engine4.Request `json:"weave,omitempty"`
+	Kind      string           `json:"kind"`
+	Spatial   *engine3.Request `json:"spatial,omitempty"`
+	Weave     *engine4.Request `json:"weave,omitempty"`
+	Polylines []PathPolyline   `json:"polylines,omitempty"`
+	Omit      []string         `json:"omit,omitempty"`
+}
+
+// PathPolyline is a bounded world-space path a source has already sampled,
+// such as an orbital history: its points in the source's world units, z
+// up, open or closed (a closed path does not repeat its first point; its
+// last segment returns to it). The polyline is the centerline itself;
+// Error is the source's own bound on its distance from what it samples,
+// in world units, and is the member's path error. ID names the member,
+// unique within its source, and Label is how a reader names it.
+type PathPolyline struct {
+	ID     string       `json:"id"`
+	Label  string       `json:"label,omitempty"`
+	Closed bool         `json:"closed"`
+	Points [][3]float64 `json:"points"`
+	Error  float64      `json:"error"`
+}
+
+// PathSourceReport is what a source offered: every member ID it has, in
+// source order, those Omit left out, and those it could not print whole
+// (a weave's circles the window clips).
+type PathSourceReport struct {
+	Kind    string   `json:"kind"`
+	Members []string `json:"members"`
+	Labels  []string `json:"labels"`
+	Omitted []string `json:"omitted"`
+	Clipped []string `json:"clipped"`
 }
 
 // PathBase is a disk under the sculpture: Thickness tall, reaching Margin
@@ -87,7 +119,7 @@ type PathLimits struct {
 	Members, Samples, Candidates, Nodes, Evaluations, Triangles, PairTests, Package int
 }
 
-// DefaultPathLimits are the research ceilings (#546).
+// DefaultPathLimits are the ceilings the workshop builds under.
 var DefaultPathLimits = PathLimits{
 	Members:     64,
 	Samples:     200_000,
@@ -104,6 +136,7 @@ var DefaultPathLimits = PathLimits{
 // sampled bend, and the mesh component that holds it.
 type MemberReport struct {
 	ID        string   `json:"id"`
+	Label     string   `json:"label"`
 	Source    int      `json:"source"`
 	Closed    bool     `json:"closed"`
 	Length    float64  `json:"length"`
@@ -111,8 +144,11 @@ type MemberReport struct {
 	Error     float64  `json:"error"`
 	Evidence  Evidence `json:"evidence"`
 	MinRadius float64  `json:"minRadius"`
-	Base      bool     `json:"base"`
-	Component int      `json:"component"`
+	// Corners counts a polyline's corners too sharp for a swept tube to
+	// follow; they are left out of MinRadius.
+	Corners   int  `json:"corners"`
+	Base      bool `json:"base"`
+	Component int  `json:"component"`
 }
 
 // ComponentReport is one piece of the mesh and what it holds.
@@ -155,19 +191,20 @@ type Phases struct {
 
 // PathSolid is a prepared path solid.
 type PathSolid struct {
-	Validated  bool              `json:"validated"`
-	Checks     []CheckItem       `json:"checks"`
-	Mesh       Report            `json:"mesh"`
-	Members    []MemberReport    `json:"members"`
-	Excluded   []string          `json:"excluded"`
-	Components []ComponentReport `json:"components"`
-	Markers    []PathMarker      `json:"markers"`
-	Policy     string            `json:"policy"`
-	Scale      float64           `json:"scale"`
-	Radius     float64           `json:"radius"`
-	Grid       float64           `json:"grid"`
-	Sides      int               `json:"sides"`
-	BaseRadius float64           `json:"baseRadius"`
+	Validated  bool               `json:"validated"`
+	Checks     []CheckItem        `json:"checks"`
+	Mesh       Report             `json:"mesh"`
+	Members    []MemberReport     `json:"members"`
+	Excluded   []string           `json:"excluded"`
+	Sources    []PathSourceReport `json:"sources"`
+	Components []ComponentReport  `json:"components"`
+	Markers    []PathMarker       `json:"markers"`
+	Policy     string             `json:"policy"`
+	Scale      float64            `json:"scale"`
+	Radius     float64            `json:"radius"`
+	Grid       float64            `json:"grid"`
+	Sides      int                `json:"sides"`
+	BaseRadius float64            `json:"baseRadius"`
 	// Offset places the source: millimeters = world × Scale + Offset.
 	Offset   [3]float64       `json:"offset"`
 	Settings PathSolidRequest `json:"settings"`
@@ -183,8 +220,8 @@ type PathSolid struct {
 // fields, at most MaxRequestBytes, and versions it supports.
 func ParsePathSolidRequest(data []byte) (PathSolidRequest, error) {
 	var q PathSolidRequest
-	if len(data) > MaxRequestBytes {
-		return q, fmt.Errorf("the path settings are too large: at most %s bytes", grouped(MaxRequestBytes))
+	if len(data) > MaxPathRequestBytes {
+		return q, fmt.Errorf("the path settings are too large: at most %s bytes", grouped(MaxPathRequestBytes))
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
@@ -201,9 +238,13 @@ func ParsePathSolidRequest(data []byte) (PathSolidRequest, error) {
 	return q, nil
 }
 
+// MaxPathRequestBytes bounds a path request's JSON: room for polylines
+// of DefaultPathLimits.Samples points.
+const MaxPathRequestBytes = 16 << 20
+
 func within(v, lo, hi float64) bool { return !math.IsNaN(v) && v >= lo && v <= hi }
 
-// PathCase is a research corpus case and whether it validates.
+// PathCase is a corpus case and whether it validates.
 type PathCase struct {
 	Name      string           `json:"name"`
 	Label     string           `json:"label"`

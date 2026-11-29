@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"tangentgarden/engine3"
 	"tangentgarden/engine4"
@@ -13,12 +14,17 @@ import (
 // its first sample; its last segment returns to it.
 type member struct {
 	id     string
+	label  string
 	source int
 	closed bool
 	// exact: the path error is computed, not sampled (a circle).
-	exact    bool
-	p, tan   []vec3
-	kappa    []float64 // curvature at each sample, 1/mm
+	exact  bool
+	p, tan []vec3
+	kappa  []float64 // curvature at each sample, 1/mm
+	// A polyline's turning angle at each point, and how many of its
+	// corners turn too sharply to sweep (see cornered).
+	turn     []float64
+	corners  int
 	s        []float64 // arc length at each sample
 	length   float64
 	err      float64
@@ -26,12 +32,15 @@ type member struct {
 	base     bool
 }
 
-// worldPath is a member before sampling: an exact circle or an evaluator.
+// worldPath is a member before sampling: an exact circle, an evaluator or
+// a polyline.
 type worldPath struct {
 	id     string
+	label  string
 	source int
 	closed bool
 	circle *engine4.ProjectedCircle
+	poly   *PathPolyline
 	at     func(t float64) (r, v, a engine3.Vec3, ok bool)
 	lo, hi float64
 }
@@ -44,13 +53,94 @@ func (a vec3) mul(s float64) vec3 {
 }
 func (a vec3) unit() vec3 { return a.mul(1 / a.norm()) }
 
-// worldPaths turns the request's sources into members in world units, in
-// source order, and the IDs of weave sources the window leaves incomplete.
-func worldPaths(q PathSolidRequest) ([]worldPath, []string, error) {
+// weaveLabel names a weave circle by its ID, counting from 1:
+// "weave/latitude/0/fiber/2" is latitude 1's fiber 3.
+func weaveLabel(id string) string {
+	var lat, j int
+	var kind string
+	if _, err := fmt.Sscanf(strings.ReplaceAll(id, "/", " "), "weave latitude %d %s %d", &lat, &kind, &j); err == nil {
+		switch kind {
+		case "fiber":
+			return fmt.Sprintf("Latitude %d, fiber %d", lat+1, j+1)
+		case "fixed-u":
+			return fmt.Sprintf("Latitude %d, meridian %d", lat+1, j+1)
+		case "fixed-v":
+			return fmt.Sprintf("Latitude %d, parallel %d", lat+1, j+1)
+		}
+	}
+	if _, err := fmt.Sscanf(strings.ReplaceAll(id, "/", " "), "weave latitude %d core", &lat); err == nil {
+		return fmt.Sprintf("Latitude %d, its one circle", lat+1)
+	}
+	return id
+}
+
+// The bounds a polyline's fields keep.
+const (
+	maxPolylineID    = 64
+	maxPolylineLabel = 120
+	maxPolylineCoord = 1e6
+)
+
+// polylinePaths checks a polyline source and returns its members. Points
+// count against the sample ceiling before any work; a closed polyline that
+// repeats its first point keeps one copy.
+func polylinePaths(i int, src PathSource, used *int, lim PathLimits) ([]worldPath, error) {
+	prefix := fmt.Sprintf("sources.%d.polylines", i)
+	if len(src.Polylines) == 0 {
+		return nil, &FieldError{prefix, "A polyline source needs at least one path."}
+	}
+	seen := map[string]bool{}
 	var out []worldPath
-	var excluded []string
+	for j, p := range src.Polylines {
+		at := fmt.Sprintf("%s.%d", prefix, j)
+		if p.ID == "" || len(p.ID) > maxPolylineID || seen[p.ID] {
+			return nil, &FieldError{at + ".id", fmt.Sprintf("Each path needs its own ID of at most %d bytes.", maxPolylineID)}
+		}
+		seen[p.ID] = true
+		if len(p.Label) > maxPolylineLabel {
+			return nil, &FieldError{at + ".label", fmt.Sprintf("A path's label is at most %d bytes.", maxPolylineLabel)}
+		}
+		if !within(p.Error, 0, maxPolylineCoord) {
+			return nil, &FieldError{at + ".error", "A path's declared error must be finite and not negative."}
+		}
+		pts := p.Points
+		if p.Closed && len(pts) > 1 && pts[0] == pts[len(pts)-1] {
+			pts = pts[:len(pts)-1]
+		}
+		if len(pts) < 2 || (p.Closed && len(pts) < 3) {
+			return nil, &FieldError{at + ".points", "An open path needs at least 2 points, a closed one 3."}
+		}
+		*used += len(pts)
+		if *used > lim.Samples {
+			return nil, limitError{"centerline samples"}
+		}
+		for k, v := range pts {
+			for _, x := range v {
+				if !within(x, -maxPolylineCoord, maxPolylineCoord) {
+					return nil, &FieldError{fmt.Sprintf("%s.points.%d", at, k), "Every coordinate must be finite and within ±1,000,000."}
+				}
+			}
+			if k > 0 && v == pts[k-1] || p.Closed && k == len(pts)-1 && v == pts[0] {
+				return nil, &FieldError{fmt.Sprintf("%s.points.%d", at, k), "Consecutive points must differ."}
+			}
+		}
+		q := p
+		q.Points = pts
+		out = append(out, worldPath{id: p.ID, label: p.Label, source: i, closed: p.Closed, poly: &q})
+	}
+	return out, nil
+}
+
+// worldPaths turns the request's sources into members in world units, in
+// source order, without those each source omits, and reports what each
+// source offered. used counts polyline points against the sample ceiling.
+func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []PathSourceReport, error) {
+	var out []worldPath
+	var reports []PathSourceReport
 	for i, src := range q.Sources {
 		prefix := fmt.Sprintf("sources.%d", i)
+		var paths []worldPath
+		clipped := []string{}
 		switch {
 		case src.Kind == "spatial" && src.Spatial != nil:
 			at, lo, hi, closed, err := engine3.PathEvaluator(*src.Spatial)
@@ -79,9 +169,9 @@ func worldPaths(q PathSolidRequest) ([]worldPath, []string, error) {
 					}
 				}
 			}
-			out = append(out, worldPath{id: fmt.Sprintf("sources/%d/base", i), source: i, closed: closed, at: at, lo: lo, hi: hi})
+			paths = []worldPath{{id: fmt.Sprintf("sources/%d/base", i), label: "The curve", source: i, closed: closed, at: at, lo: lo, hi: hi}}
 		case src.Kind == "weave" && src.Weave != nil:
-			circles, clipped, err := engine4.WeaveCircles(*src.Weave)
+			circles, cut, err := engine4.WeaveCircles(*src.Weave)
 			if err != nil {
 				var fe *engine4.FieldError
 				if errors.As(err, &fe) {
@@ -91,14 +181,39 @@ func worldPaths(q PathSolidRequest) ([]worldPath, []string, error) {
 			}
 			for _, c := range circles {
 				c := c
-				out = append(out, worldPath{id: c.ID, source: i, closed: true, circle: &c})
+				paths = append(paths, worldPath{id: c.ID, label: weaveLabel(c.ID), source: i, closed: true, circle: &c})
 			}
-			excluded = append(excluded, clipped...)
+			clipped = append(clipped, cut...)
+		case src.Kind == "polyline":
+			var err error
+			if paths, err = polylinePaths(i, src, used, lim); err != nil {
+				return nil, nil, err
+			}
 		default:
-			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve or a stereographic weave."}
+			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a stereographic weave or polylines."}
 		}
+		report := PathSourceReport{Kind: src.Kind, Members: []string{}, Labels: []string{}, Omitted: []string{}, Clipped: clipped}
+		omit := map[string]bool{}
+		for _, id := range src.Omit {
+			omit[id] = true
+		}
+		kept := 0
+		for _, w := range paths {
+			report.Members = append(report.Members, w.id)
+			report.Labels = append(report.Labels, w.label)
+			if omit[w.id] {
+				report.Omitted = append(report.Omitted, w.id)
+				continue
+			}
+			out = append(out, w)
+			kept++
+		}
+		if kept == 0 && len(paths) > 0 {
+			return nil, nil, &FieldError{prefix + ".omit", "Every curve of this source is left out: keep at least one."}
+		}
+		reports = append(reports, report)
 	}
-	return out, excluded, nil
+	return out, reports, nil
 }
 
 // extent is a path's world bounding box: exact for a circle, from 1,025
@@ -110,6 +225,14 @@ func (w worldPath) extent() (lo, hi vec3, err error) {
 		for k := range 3 {
 			h := c.Radius * math.Sqrt(math.Max(0, 1-c.Normal[k]*c.Normal[k]))
 			lo[k], hi[k] = c.Center[k]-h, c.Center[k]+h
+		}
+		return lo, hi, nil
+	}
+	if p := w.poly; p != nil {
+		for _, v := range p.Points {
+			for k := range 3 {
+				lo[k], hi[k] = math.Min(lo[k], v[k]), math.Max(hi[k], v[k])
+			}
 		}
 		return lo, hi, nil
 	}
@@ -155,7 +278,7 @@ func pointSegment(p, a, b vec3) float64 {
 // its chord, to 30 halvings. The largest probe distance kept is the
 // sampled error. used counts samples against the ceiling.
 func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLimits) (*member, error) {
-	m := &member{id: w.id, source: w.source, closed: w.closed}
+	m := &member{id: w.id, label: w.label, source: w.source, closed: w.closed}
 	put := func(p, d1, d2 vec3) error {
 		*used++
 		if *used > lim.Samples {
@@ -172,7 +295,47 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 		}
 		return nil
 	}
-	if c := w.circle; c != nil {
+	if pl := w.poly; pl != nil {
+		// The polyline is the centerline; its points were counted against
+		// the ceiling when it was checked. Tangents are the chords' mean
+		// direction, and the curvature at a corner its turning angle over
+		// the mean of its two chords.
+		m.exact = true
+		m.err = pl.Error * scale
+		n := len(pl.Points)
+		for _, v := range pl.Points {
+			m.p = append(m.p, vec3(v).sub(center).mul(scale))
+		}
+		m.tan, m.kappa, m.turn = make([]vec3, n), make([]float64, n), make([]float64, n)
+		for i := range n {
+			prev, next := i-1, i+1
+			if m.closed {
+				prev, next = (i+n-1)%n, (i+1)%n
+			}
+			var a, b vec3
+			if prev >= 0 {
+				a = m.p[i].sub(m.p[prev])
+			}
+			if next < n {
+				b = m.p[next].sub(m.p[i])
+			}
+			switch {
+			case prev < 0:
+				m.tan[i] = b.unit()
+			case next >= n:
+				m.tan[i] = a.unit()
+			default:
+				ua, ub := a.unit(), b.unit()
+				if d := ua.add(ub); d.norm() > 0 {
+					m.tan[i] = d.unit()
+				} else {
+					m.tan[i] = ub
+				}
+				m.turn[i] = math.Atan2(ua.cross(ub).norm(), ua.dot(ub))
+				m.kappa[i] = 2 * m.turn[i] / (a.norm() + b.norm())
+			}
+		}
+	} else if c := w.circle; c != nil {
 		R := c.Radius
 		n := 16
 		if eps < R {
@@ -278,6 +441,20 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 		m.length += m.p[0].sub(m.p[n-1]).norm()
 	}
 	return m, nil
+}
+
+// cornered marks a polyline's corners: where it turns by θ, the union of
+// its two capsules reaches r/cos(θ/2) along the inner bisector, but rings
+// swept perpendicular to the mean tangent reach only r. A corner whose
+// shortfall r(1/cos(θ/2) − 1) passes the path error eps is a bend no swept
+// tube can follow: its curvature becomes infinite.
+func (m *member) cornered(r, eps float64) {
+	for i, t := range m.turn {
+		if t > 0 && r*(1/math.Cos(t/2)-1) > eps {
+			m.kappa[i] = math.Inf(1)
+			m.corners++
+		}
+	}
 }
 
 // segments returns the member's chords: n − 1 when open, n when closed.

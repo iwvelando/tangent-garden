@@ -7,8 +7,8 @@ import (
 	"tangentgarden/engine4"
 )
 
-// PathCorpus is the #546 research corpus: each case a complete request
-// and whether it validates under the X1-Carbon profile.
+// PathCorpus is the path solids' evidence corpus (#546): each case a
+// complete request and whether it validates under the X1-Carbon profile.
 func PathCorpus() []PathCase {
 	profile := DefaultProfiles()[0]
 	curve := func(x, y, z string, lo, hi float64) PathSource {

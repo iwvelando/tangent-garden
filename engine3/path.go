@@ -1,7 +1,7 @@
 package engine3
 
 // PathEvaluator returns a spatial study's base curve for consumers outside
-// the engine, such as printable tubes (#546): position, first and second
+// the engine, such as printable tubes (physical/path.go): position, first and second
 // derivatives at t, whether that sample is valid, the domain, and whether
 // the engine knows the curve to be closed (a torus knot, or a harmonic
 // curve over whole periods). A parametric curve is never reported closed;

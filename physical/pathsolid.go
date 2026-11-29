@@ -246,19 +246,17 @@ func pieceGap(m *Mesh, parts []int32, reach float64, limit int) (gap float64, at
 	return gap, at, found, tests, false
 }
 
-// insideCount is the parity of a ray from p against the given piece.
-func insideCount(m *Mesh, parts []int32, piece int32, p vec3) bool {
+// insideParity is, for each piece, whether a ray from p crosses that
+// piece's triangles an odd number of times: one pass over the mesh.
+func insideParity(m *Mesh, parts []int32, pieces int, p vec3) []bool {
 	dir := vec3{1, math.Sqrt2 * 1e-3, math.Sqrt(3) * 1e-3}
-	hits := 0
+	odd := make([]bool, pieces)
 	for t := range len(m.T) / 3 {
-		if parts[t] != piece {
-			continue
-		}
 		if rayHits(p, dir, m.vertex(m.T[3*t]), m.vertex(m.T[3*t+1]), m.vertex(m.T[3*t+2])) {
-			hits++
+			odd[parts[t]] = !odd[parts[t]]
 		}
 	}
-	return hits%2 == 1
+	return odd
 }
 
 // BuildPathSolid prepares a printable path solid: members from the
@@ -284,9 +282,14 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	if err := q.validate(); err != nil {
 		return nil, err
 	}
-	paths, excluded, err := worldPaths(q)
+	used := 0
+	paths, reports, err := worldPaths(q, &used, lim)
 	if err != nil {
 		return nil, err
+	}
+	excluded := []string{}
+	for _, r := range reports {
+		excluded = append(excluded, r.Clipped...)
 	}
 	if len(paths) == 0 {
 		return nil, &FieldError{"sources", "Nothing to print: every curve lies outside the projection window."}
@@ -317,11 +320,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	r, c := q.Diameter/2, q.Clearance
 	scale := (q.Size - q.Diameter) / side
 	center := lo.add(hi).mul(0.5)
-	out := &PathSolid{Policy: q.Policy, Scale: scale, Radius: r, Excluded: excluded}
-	if out.Excluded == nil {
-		out.Excluded = []string{}
-	}
-	used := 0
+	out := &PathSolid{Policy: q.Policy, Scale: scale, Radius: r, Excluded: excluded, Sources: reports}
 	var ms []*member
 	for _, w := range paths {
 		m, err := w.sample(q.Tolerance/scale, scale, center, &used, lim)
@@ -331,6 +330,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 			}
 			return nil, &FieldError{fmt.Sprintf("sources.%d", w.source), err.Error()}
 		}
+		m.cornered(r, q.Tolerance)
 		ms = append(ms, m)
 	}
 	out.members = ms
@@ -441,6 +441,13 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	switch {
 	case math.IsInf(tight, 1):
 		bend.Status, bend.Value, bend.Detail = StatusPass, 0, "straight: no bends"
+	case tight == 0 && q.Policy == PolicySweep:
+		bend.Required, bend.Status = true, StatusFail
+		bend.Detail = "a corner of the path turns too sharply for a swept tube"
+		bend.Hint = "Choose automatic or the union field, which fills corners."
+	case tight == 0:
+		bend.Status = StatusWarn
+		bend.Detail = "corners of the path are filled solid, as balls round each corner"
 	case tight > r:
 		bend.Status = StatusPass
 		bend.Detail = fmt.Sprintf("least radius of curvature %s mm, above the tube's %s mm radius", mm(tight), mm(r))
@@ -727,17 +734,12 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	// Membership by ray parity from each centerline's first sample, inside
 	// its own tube, and from the base's center.
 	owner := func(p vec3) int {
-		for k := range pieces {
-			out.Stats.RayTests += len(mesh.T) / 3
-			if insideCount(mesh, parts, int32(k), p) {
-				return k
-			}
-		}
-		return -1
+		out.Stats.RayTests += len(mesh.T) / 3
+		return slices.Index(insideParity(mesh, parts, pieces, p), true)
 	}
 	out.Members = make([]MemberReport, len(ms))
 	identity := CheckItem{ID: "identity", Label: "Pieces hold their curves", Required: true, Evidence: Measured, Status: StatusPass, Value: float64(pieces)}
-	if (len(ms)+1)*pieces*(len(mesh.T)/3) > lim.PairTests {
+	if (len(ms)+1)*(len(mesh.T)/3) > lim.PairTests {
 		identity.Status, identity.Detail = StatusUnresolved, "the ray ceiling stopped the check"
 	} else {
 		var problems []string
@@ -798,15 +800,23 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	}
 	for i, m := range ms {
 		mr := out.Members[i]
-		mr.ID, mr.Source, mr.Closed, mr.Length, mr.Samples, mr.Error = m.id, m.source, m.closed, m.length, len(m.p), m.err
+		mr.ID, mr.Label, mr.Source, mr.Closed, mr.Length, mr.Samples, mr.Error = m.id, m.label, m.source, m.closed, m.length, len(m.p), m.err
 		mr.Evidence = Sampled
 		if m.exact {
 			mr.Evidence = Exact
 		}
 		mr.Base = m.base
-		// A straight member has no bend: its least radius reads 0.
-		if bent := m.minRadius(); !math.IsInf(bent, 1) {
-			mr.MinRadius = bent
+		mr.Corners = m.corners
+		// A straight member has no bend: its least radius reads 0. Corners
+		// are counted apart.
+		k := 0.
+		for _, v := range m.kappa {
+			if !math.IsInf(v, 1) {
+				k = math.Max(k, v)
+			}
+		}
+		if k > 0 {
+			mr.MinRadius = 1 / k
 		}
 		out.Members[i] = mr
 	}
