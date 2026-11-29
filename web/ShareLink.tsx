@@ -18,11 +18,13 @@ export function ShareLink({
   notebook,
   study,
   disabled,
+  validate,
 }: {
   notebook: Notebook;
   // Read when clicked, so the link reflects the study at that moment.
   study: () => unknown;
   disabled: boolean;
+  validate?: (study: unknown) => void;
 }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -46,10 +48,12 @@ export function ShareLink({
     setNotice(null);
     let href: string;
     try {
+      const current = study();
+      validate?.(current);
       href = studyHref(
         location.href,
         notebook,
-        await writeStudyLink(notebook, study()),
+        await writeStudyLink(notebook, current),
       );
     } catch (e) {
       setNotice({

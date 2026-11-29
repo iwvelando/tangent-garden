@@ -27,6 +27,7 @@ import {
 import { count, mebibytes, plural, readout } from "../number-format";
 import { axisInks, plotPalette } from "../palette";
 import { useQuietFocus } from "../quiet-focus";
+import { useGardenViewport } from "../garden/useGardenViewport";
 import {
   ScalarInput,
   ScalarStatus,
@@ -143,13 +144,12 @@ export function PathWorkshop({
     [],
   );
 
+  useGardenViewport(dialog);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
     quiet.quiet();
     back.current!.focus();
-    document.documentElement.classList.add("garden-open");
-    return () => document.documentElement.classList.remove("garden-open");
   }, []);
   useEffect(() => {
     scalarClient.current = new EngineClient();

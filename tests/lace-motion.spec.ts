@@ -519,12 +519,21 @@ test("links save the isometry and motion, and older links open centered and stil
   await d.getByLabel("Rotation", { exact: true }).fill("pi/7");
   await d.getByLabel("Farthest offset", { exact: true }).fill("0.6");
   await d.getByLabel("Orbits", { exact: true }).fill("-1");
-  await d.getByLabel("Duration", { exact: true }).fill("6");
+  const duration = d.getByLabel("Duration", { exact: true });
+  const copy = d.getByRole("button", { name: "Copy link", exact: true });
+  await duration.fill("5000");
+  await ready(d);
+  await copy.click();
+  await expect(
+    d.getByRole("alert").filter({ hasText: "lace.motion.duration" }),
+  ).toContainText("must be from 0.1 to 3600");
+  expect(await page.evaluate(() => (window as any).copied)).toBeUndefined();
+  await duration.fill("6");
   await d.getByLabel("Repeat", { exact: true }).selectOption("back-and-forth");
   await ready(d);
   // A paused frame is not saved: links hold settings, never playback.
   await seek(d, "0.4");
-  await d.getByRole("button", { name: "Copy link", exact: true }).click();
+  await copy.click();
   await expect(d.getByText("Link copied", { exact: true })).toBeVisible();
   const link: string = await page.evaluate(() => (window as any).copied);
   const saved = wireStudy(new URL(link).hash.slice(3));

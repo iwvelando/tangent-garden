@@ -31,7 +31,7 @@ import {
 } from "../Field";
 import { useCameraMove } from "../camera-move";
 import { LatestSession } from "../latest-session";
-import type { PlotCamera } from "../planar-link";
+import { planarStudy, type PlotCamera } from "../planar-link";
 import {
   ScalarInput,
   ScalarStatus,
@@ -41,6 +41,7 @@ import {
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import { useQuietFocus } from "../quiet-focus";
+import { useGardenViewport } from "../garden/useGardenViewport";
 import { LegendEntries } from "../Legend";
 import { LineWeightField } from "../LineWeightField";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
@@ -298,13 +299,12 @@ export function LacePreview({
       generation.current++;
     };
   }, []);
+  useGardenViewport(dialog);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
     quiet.quiet();
     back.current!.focus();
-    document.documentElement.classList.add("garden-open");
-    return () => document.documentElement.classList.remove("garden-open");
   }, []);
   // Generation follows the settings. Typed edits wait briefly, as the
   // ordinary editor does; the session keeps only the newest unsent intent.
@@ -962,6 +962,7 @@ export function LacePreview({
         </button>
         <ShareLink
           notebook="2d"
+          validate={planarStudy}
           // One mode per link: a garden there would open instead, and
           // curves that smooth themselves would linger unopened.
           study={() => {

@@ -4,7 +4,7 @@ Copy link automatically chooses the shorter eligible full-study or compact encod
 
 ## Wire format and versions
 
-`ShareLink` reads the notebook when Copy link is clicked. `writeStudyLink` synchronously JSON-materializes that study before compression starts, so later edits cannot change either candidate. Each candidate uses UTF-8 JSON, native `CompressionStream("deflate-raw")`, then unpadded base64url in `#s=<token>`:
+`ShareLink` reads the notebook when Copy link is clicked. The garden, hyperbolic lace, and curve-shortening overlays check the outgoing study against the reader’s schema and name the field if a value cannot be shared. `writeStudyLink` synchronously JSON-materializes that study before compression starts, so later edits cannot change either candidate. Each candidate uses UTF-8 JSON, native `CompressionStream("deflate-raw")`, then unpadded base64url in `#s=<token>`:
 
 - **v1:** `{ "v": 1, "notebook": "2d" | "3d" | "4d", "study": <full study> }`.
 - **v2:** `{ "v": 2, "notebook": "2d" | "3d" | "4d", "delta": <object patch> }`.

@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { deflateRawSync } from "node:zlib";
 import { probe, frameDifference } from "./video";
-import { choosePreset } from "./helpers";
+import { choosePreset, playAndPause } from "./helpers";
 import {
   defaultSight,
   inkWeight,
@@ -16,6 +16,7 @@ import {
   type Sight,
 } from "../web/spatial/sight";
 import { defaultLayers } from "../web/spatial/renderer";
+import type { View } from "../web/spatial/scene";
 import { spatialPresets } from "../web/spatial/presets";
 import { lineColor, palette } from "../web/spatial/palette";
 import { defaultCut, type Cut } from "../web/spatial/cut";
@@ -178,6 +179,85 @@ async function liveRow(page: Page) {
     };
   });
 }
+
+for (const deviceScaleFactor of [1, 2]) {
+  test.describe(`at device scale ${deviceScaleFactor}`, () => {
+    test.use({ deviceScaleFactor, viewport: { width: 1800, height: 1100 } });
+    for (const { value: weight } of lineWeights) {
+      test(`the tanglecube's ${weight} box edges move continuously in an orbit`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme: "light" });
+        const preset = spatialPresets.find((p) => p.name === "The tanglecube")!;
+        await openLink(page, {
+          config: preset.config,
+          layers: {
+            ...Object.fromEntries(
+              Object.keys(defaultLayers).map((k) => [k, false]),
+            ),
+            box: true,
+          },
+          view: { yaw: 0.3, pitch: 0, zoom: 1, panX: 0, panY: 0 },
+          animation: {
+            mode: "orbit",
+            camera: "current",
+            duration: 5,
+            tracks: [],
+          },
+          sight: { ...defaultSight, weight },
+        });
+        const panel = page.locator("#spatial-animation-section");
+        if ((await panel.getAttribute("open")) === null)
+          await panel.locator(":scope > summary").click();
+        await playAndPause(page);
+        const slider = page.getByRole("slider", { name: "Animation progress" });
+        const errors: number[] = [],
+          widths: number[] = [];
+        for (let i = 0; i < 16; i++) {
+          const time = (0.03 + 0.001 * i).toFixed(3);
+          await slider.fill(time);
+          await expect(stage(page)).toHaveAttribute(
+            "data-progress",
+            String(+time),
+          );
+          const view: View = JSON.parse(
+            (await stage(page).getAttribute("data-camera"))!,
+          );
+          const { row, width, height } = await liveRow(page);
+          // At the middle row, only the four vertical edges cross. Follow the
+          // leftmost one, well separated from the other three at these angles.
+          const distances = row
+            .filter((_, k) => k % 4 === 0)
+            .map((r) => Math.max(0, row[0] - r));
+          const start = distances.findIndex((v) => v > 0);
+          expect(start).toBeGreaterThan(0);
+          const band = distances.slice(start, start + 8);
+          const ink = band.reduce((sum, v) => sum + v, 0);
+          const center =
+            start + band.reduce((sum, v, k) => sum + v * k, 0) / ink;
+          const box = preset.config.implicit!.box;
+          const x =
+            (box.xMin - view.center.x) * Math.cos(view.yaw) +
+            (box.zMin - view.center.z) * Math.sin(view.yaw);
+          const scale =
+            (Math.min(width, height) * view.zoom) / (2 * view.radius * 1.16);
+          const projected = (width - 1) / 2 + x * scale;
+          errors.push(Math.abs(center - projected));
+          widths.push(ink);
+        }
+        // Compare against the projected path, allowing for finite color
+        // precision and a pixel filter's small centroid error. The one-pixel
+        // hairline is drawn from its calculated coverage, so it follows the
+        // path more closely than rasterized lines, which step by up to 0.14.
+        expect(Math.max(...errors)).toBeLessThan(
+          weight === "hairline" ? 0.08 : 0.15,
+        );
+        expect(Math.max(...widths) / Math.min(...widths)).toBeLessThan(1.12);
+      });
+    }
+  });
+}
+
 async function pngRow(page: Page, bytes: Buffer, y?: number) {
   const other = await page.context().newPage();
   try {

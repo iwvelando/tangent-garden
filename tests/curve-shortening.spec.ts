@@ -333,8 +333,16 @@ test("links save the study over the study it came from, older links open without
   await d.getByLabel("Nest", { exact: true }).selectOption("ghost");
   await d.getByLabel("Line weight", { exact: true }).selectOption("fine");
   await ready(d);
-  await expect(d.getByRole("button", { name: "Copy link" })).toBeEnabled();
-  await d.getByRole("button", { name: "Copy link", exact: true }).click();
+  const copy = d.getByRole("button", { name: "Copy link", exact: true });
+  const duration = d.getByLabel("Duration", { exact: true });
+  await duration.fill("5000");
+  await copy.click();
+  await expect(
+    d.getByRole("alert").filter({ hasText: "shorten.motion.duration" }),
+  ).toContainText("must be from 0.1 to 3600");
+  expect(await page.evaluate(() => (window as any).copied)).toBeUndefined();
+  await duration.fill("6");
+  await copy.click();
   await expect(d.getByText("Link copied", { exact: true })).toBeVisible();
   const link: string = await page.evaluate(() => (window as any).copied);
   const saved = wireStudy(new URL(link).hash.slice(3));
@@ -347,6 +355,7 @@ test("links save the study over the study it came from, older links open without
     contours: 16,
     nest: "ghost",
     weight: "fine",
+    motion: { duration: 6 },
   });
   const drawn = await loops(d).evaluateAll((ps) =>
     ps.map((p) => p.getAttribute("d")),

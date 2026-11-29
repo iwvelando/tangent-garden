@@ -887,6 +887,30 @@ func TestDiskMixBoundaryGridNodesAreNotNodalGeometry(t *testing.T) {
 	}
 }
 
+func TestDiskModeCoarseGridKeepsExteriorOutOfDiagnostics(t *testing.T) {
+	for _, grid := range []struct {
+		radius float64
+		cells  int
+	}{{0.3, 4}, {0.02, 128}, {0.01, 128}} {
+		v := diskStudy(5, 3, grid.radius, grid.cells)
+		v.Window = Window{-1.04, 1.04, -1.04, 1.04}
+		r, _, err := v.contours(0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Nonfinite != 0 || len(r.Discontinuities) != 0 {
+			t.Errorf("radius %g at %d cells: %d undefined points, %d discontinuities", grid.radius, grid.cells, r.Nonfinite, len(r.Discontinuities))
+		}
+		for _, contour := range r.Curve.Contours {
+			for _, p := range contour.Points {
+				if p.Norm() > grid.radius*(1+1e-12) {
+					t.Errorf("radius %g at %d cells: vertex %v lies outside the disk", grid.radius, grid.cells, p)
+				}
+			}
+		}
+	}
+}
+
 func TestDiskMixCoarseGridKeepsExteriorOutOfDiagnostics(t *testing.T) {
 	v := diskMixture(t, `{"radius":0.001,"motion":"sweep","position":0.5,"first":1,"second":1}`)
 	v.Cells = 4

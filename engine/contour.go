@@ -348,11 +348,8 @@ func sampleIn(f func(x, y float64) float64, w Window, cells int, dom *diskDomain
 	s := gridSheet(w, cells)
 	s.f = f
 	if dom != nil {
-		dom.band = 2 * math.Hypot(s.hx, s.hy)
-		if dom.mixed != nil {
-			// A reflection through the circle cannot cross the center.
-			dom.band = math.Min(dom.band, dom.R)
-		}
+		// A reflection through the circle cannot cross the center.
+		dom.band = math.Min(2*math.Hypot(s.hx, s.hy), dom.R)
 		s.domain = dom
 	}
 	s.sampleGrid()
