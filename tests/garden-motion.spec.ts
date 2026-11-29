@@ -163,6 +163,36 @@ async function openGarden(page: Page, title = rose) {
 const ready = (d: Locator) =>
   expect(d.locator("#garden-artwork")).toHaveAttribute("aria-busy", "false");
 const art = (d: Locator) => d.locator("#garden-artwork");
+
+test("Copy link refuses an invalid reveal duration and reopens after correction", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  const d = await openGarden(page);
+  const duration = d.getByLabel("Reveal duration", { exact: true });
+  const copy = d.getByRole("button", { name: "Copy link", exact: true });
+  await duration.fill("5000");
+  await copy.click();
+  await expect(
+    d.getByRole("alert").filter({ hasText: "garden.reveal.duration" }),
+  ).toContainText("must be from 0.1 to 3600");
+  expect(await page.evaluate(() => (window as any).copied)).toBeUndefined();
+  await duration.fill("6");
+  await copy.click();
+  await expect(d.getByText("Link copied", { exact: true })).toBeVisible();
+  await page.goto(await page.evaluate(() => (window as any).copied));
+  await ready(d);
+  await expect(duration).toHaveValue("6");
+});
 // The breadth-first indices of the circles drawn.
 const drawn = (root: Locator) =>
   root.evaluate((svg) =>

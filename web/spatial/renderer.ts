@@ -1034,14 +1034,17 @@ export function createRenderer(
     gl!.enable(gl!.DEPTH_TEST);
     gl!.depthFunc(gl!.LEQUAL);
     const k = camera(view, { width, height });
-    const stroked = !!strokes && sight.weight !== "hairline";
+    const weighted = !!strokes && sight.weight !== "hairline";
+    const box = scene.boxLines;
+    const smoothBox = !!strokes && layers.box && box.data.length > 0;
+    const stroked = weighted || smoothBox;
     // Dashes on the page: periods a pixel, or 0 for dashes in space.
     const perPixel =
       dashesAny(sight) && sight.dashes === "page"
         ? dashesPerPixel({ width, height })
         : 0;
     // Strokes taper with depth only through a lens.
-    const tapering = stroked && sight.depth === "taper" && k.lens[0] > 0;
+    const tapering = weighted && sight.depth === "taper" && k.lens[0] > 0;
     // Lines behind sheets fade behind each layer when asked, on a page
     // the count's target can hold (an export larger is refused below).
     const most = pageLimits(gl!),
@@ -1176,7 +1179,7 @@ export function createRenderer(
     };
     // Each stroke's width in device pixels.
     const widthOf = (v: Uploaded) =>
-      strokeWidth(v.batch, sight.weight, { width, height })!;
+      strokeWidth(v.batch, sight.weight, { width, height }) ?? 1;
     // A line batch as strokes: drawn with round ends and its coverage as
     // sample coverage (or blended), or, thinner than two pixels or behind
     // sheets, with butt ends, blended (behind, at the faint or dashed
@@ -1248,7 +1251,11 @@ export function createRenderer(
         ext.vertexAttribDivisorANGLE(loc, 1);
       }
       const opaque = !how.behind;
-      if (opaque && sampled && !thin) gl!.enable(gl!.SAMPLE_ALPHA_TO_COVERAGE);
+      // On the long box edges, quantized sample coverage changes along the
+      // whole edge at once as the camera moves. Blend their pixel coverage
+      // directly at every weight, including the one-pixel hairline.
+      if (opaque && sampled && !thin && v.batch !== box)
+        gl!.enable(gl!.SAMPLE_ALPHA_TO_COVERAGE);
       else if (opaque) {
         gl!.enable(gl!.BLEND);
         gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA);
@@ -1328,7 +1335,7 @@ export function createRenderer(
     // Sheets are pushed back so strokes lying on them stay whole.
     const offset = sheetOffset(
       passes.filter((v) => !v.sheet).map((v) => v.batch),
-      stroked ? sight.weight : "hairline",
+      weighted ? sight.weight : "hairline",
       { width, height },
       tapering ? taperBound(k, view, sight.depth) : 1,
     );
@@ -1338,7 +1345,10 @@ export function createRenderer(
       render(v);
       gl!.disable(gl!.POLYGON_OFFSET_FILL);
     };
-    const line = stroked ? stroke : render;
+    const line: typeof stroke = (v, how) =>
+      weighted || (smoothBox && v.batch === box)
+        ? stroke(v, how)
+        : render(v, how);
     // Strokes are drawn after every sheet: those two pixels wide or more
     // first, writing depth where they cover, then thinner ones, which write
     // none, so a thin stroke is hidden by sheets and wide strokes in front
@@ -1349,7 +1359,7 @@ export function createRenderer(
             ...lines.map((v) => () => stroke(v, { split: 1 })),
             ...lines.map((v) => () => stroke(v, { split: 2 })),
           ]
-        : stroked
+        : weighted
           ? [
               ...lines.filter((v) => widthOf(v) >= 2),
               ...lines.filter((v) => widthOf(v) < 2),
@@ -1358,7 +1368,7 @@ export function createRenderer(
     // The plain drawing, in the passes' own order, or with strokes, sheets
     // first.
     if (isPlain(sight)) {
-      if (!stroked) {
+      if (!weighted) {
         for (const v of passes) (v.sheet ? sheet : line)(v);
         return;
       }

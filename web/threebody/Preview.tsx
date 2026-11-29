@@ -34,6 +34,7 @@ import { ScalarInput, ScalarStatus, type ScalarState } from "../ScalarInput";
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import { useQuietFocus } from "../quiet-focus";
+import { useGardenViewport } from "../garden/useGardenViewport";
 import { LineWeightField } from "../LineWeightField";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
 import { useDisclosure } from "../useDisclosure";
@@ -317,13 +318,12 @@ export function ThreeBodyPreview({
       generation.current++;
     };
   }, [attempt]);
+  useGardenViewport(dialog);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
     quiet.quiet();
     back.current!.focus();
-    document.documentElement.classList.add("garden-open");
-    return () => document.documentElement.classList.remove("garden-open");
   }, []);
   // The history follows the initial state and duration. Typed edits wait
   // briefly, as the ordinary editor does; the session keeps only the newest

@@ -98,6 +98,7 @@ import {
   open,
   openAnimation,
   openShapeAnimation,
+  scriptedKeyboard,
 } from "./helpers";
 import {
   decodeVideo,
@@ -3291,6 +3292,72 @@ test("Apollonian garden entry, scalar blur, phone controls and return preserve f
   await expect(d).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+for (const viewport of [
+  { width: 440, height: 860 },
+  { width: 956, height: 376 },
+]) {
+  test(`full-screen lace follows a panned keyboard viewport at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const keyboard = await scriptedKeyboard(page);
+    await page.goto("/");
+    const browse = page.getByRole("button", {
+      name: "Browse notebook examples",
+    });
+    await browse.click();
+    await page
+      .getByRole("button", {
+        name: "Seven-pointed stars receding to the rim",
+        exact: true,
+      })
+      .click();
+    const d = page.getByRole("dialog", { name: "Hyperbolic lace" });
+    await expect(d.locator("#lace-artwork")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    const offset = d.getByLabel("Offset", { exact: true });
+    await offset.evaluate((field) => field.scrollIntoView({ block: "end" }));
+    await offset.focus();
+    await keyboard(100, viewport.height / 2);
+    await expect
+      .poll(() =>
+        d.evaluate((dialog) => {
+          const b = dialog.getBoundingClientRect();
+          return [b.top, b.height];
+        }),
+      )
+      .toEqual([100, viewport.height / 2]);
+    await expect
+      .poll(() =>
+        offset.evaluate((field) => {
+          const b = field.closest(".field")!.getBoundingClientRect();
+          const frame = field.closest("dialog")!.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            b.left + b.width / 2,
+            b.bottom - 1,
+          );
+          return (
+            b.top >= frame.top &&
+            b.bottom <= frame.bottom &&
+            !!hit?.closest("dialog")
+          );
+        }),
+      )
+      .toBe(true);
+    await offset.fill("1/5");
+    await offset.blur();
+    await keyboard(0, viewport.height);
+    await expect(d).toHaveCSS("height", `${viewport.height}px`);
+    await d
+      .getByRole("button", { name: "Return to study", exact: true })
+      .click();
+    await expect(d).toBeHidden();
+    await expect(browse).toBeFocused();
+  });
+}
 
 test("hyperbolic lace entry, scalar blur, phone controls and return preserve focus", async ({
   page,
