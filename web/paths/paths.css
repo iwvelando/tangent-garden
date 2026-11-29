@@ -152,3 +152,12 @@
 .paths-profile summary {
   cursor: pointer;
 }
+/* Until the first solid arrives, its note stands in the drawing's frame. */
+.paths-frame .garden-placeholder {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  border: none;
+  padding: 1rem;
+  text-align: center;
+}

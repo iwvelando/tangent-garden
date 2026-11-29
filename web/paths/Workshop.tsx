@@ -566,15 +566,15 @@ export function PathWorkshop({
                         />
                       ))}
                     </svg>
+                    {(!solid || viewError) && (
+                      <p className="garden-placeholder">
+                        {viewError ??
+                          (running
+                            ? "Preparing the solid…"
+                            : "Choose the settings, then prepare the solid.")}
+                      </p>
+                    )}
                   </div>
-                  {(!solid || viewError) && (
-                    <p className="garden-placeholder">
-                      {viewError ??
-                        (running
-                          ? "Preparing the solid…"
-                          : "Choose the settings, then prepare the solid.")}
-                    </p>
-                  )}
                 </div>
                 <p className="note garden-gestures">
                   Drag to turn; scroll or pinch to zoom. Keys on the drawing:

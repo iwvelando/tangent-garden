@@ -486,3 +486,24 @@ for (const c of printableCases)
     await choosePreset(page, { label: c.unlisted });
     await expect(entry).toHaveCount(0);
   });
+
+// Before any solid, the note stands in the drawing's frame, not beside
+// it; canceling the first preparation leaves it there.
+test("the note before the first solid stands in the drawing", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/?study=4d");
+  await choosePreset(page, { label: "Rings from a sphere" });
+  const w = await enter(page);
+  await w.getByRole("button", { name: "Cancel" }).click();
+  await expect(w.getByRole("status")).toContainText("Canceled");
+  const note = w.locator(".paths-view .garden-placeholder");
+  await expect(note).toHaveText("Choose the settings, then prepare the solid.");
+  const box = (await note.boundingBox())!,
+    canvas = (await w.locator(".paths-canvas").boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(canvas.y - 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(canvas.y + canvas.height + 1);
+  await prepare(w);
+  await expect(note).toHaveCount(0);
+});
