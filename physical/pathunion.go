@@ -33,15 +33,9 @@ func (c capsule) distance(p vec3) float64 {
 	return ap.sub(c.ab.mul(t)).norm()
 }
 
-// disk is the base: a cylinder of radius R about the z axis, 0 ≤ z ≤ top.
+// disk is the base: a cylinder of radius R about the z axis, 0 ≤ z ≤ top,
+// built exactly by diskMesh.
 type disk struct{ R, top float64 }
-
-func (d disk) distance(p vec3) float64 {
-	x := math.Hypot(p[0], p[1]) - d.R
-	z := math.Max(p[2]-d.top, -p[2])
-	in := math.Min(math.Max(x, z), 0)
-	return in + math.Hypot(math.Max(x, 0), math.Max(z, 0))
-}
 
 // unionWork counts what the union evaluated.
 type unionWork struct {
@@ -50,7 +44,7 @@ type unionWork struct {
 
 // unionMesh builds the union of the members' capsules (and base) as a
 // closed mesh by marching tetrahedra, with parts left empty.
-func unionMesh(ms []*member, r, h float64, base *disk, lim PathLimits) (*Mesh, unionWork, error) {
+func unionMesh(ms []*member, r, h float64, lim PathLimits) (*Mesh, unionWork, error) {
 	var work unionWork
 	var caps []capsule
 	lo := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}
@@ -68,10 +62,6 @@ func unionMesh(ms []*member, r, h float64, base *disk, lim PathLimits) (*Mesh, u
 			grow(a, r)
 			grow(b, r)
 		}
-	}
-	if base != nil {
-		grow(vec3{-base.R, -base.R, 0}, 0)
-		grow(vec3{base.R, base.R, base.top}, 0)
 	}
 	pad := 2 * h
 	o := lo.sub(vec3{2 * h, 2 * h, 2 * h})
@@ -109,36 +99,17 @@ func unionMesh(ms []*member, r, h float64, base *disk, lim PathLimits) (*Mesh, u
 			}
 		}
 	}
-	baseBlocks := map[int]bool{}
-	if base != nil {
-		for i := blockOf(-base.R-pad, 0); i <= blockOf(base.R+pad, 0); i++ {
-			for j := blockOf(-base.R-pad, 1); j <= blockOf(base.R+pad, 1); j++ {
-				for k := blockOf(-pad, 2); k <= blockOf(base.top+pad, 2); k++ {
-					baseBlocks[bkey(i, j, k)] = true
-				}
-			}
-		}
-	}
 	// The work is known before any of it is done.
 	const per = (unionBlock + 1) * (unionBlock + 1) * (unionBlock + 1)
 	var keys []int
 	for key := range lists {
 		keys = append(keys, key)
 	}
-	for key := range baseBlocks {
-		if _, ok := lists[key]; !ok {
-			keys = append(keys, key)
-		}
-	}
 	slices.Sort(keys)
 	work.blocks = len(keys)
 	work.nodes = per * len(keys)
 	for _, key := range keys {
-		e := len(lists[key])
-		if baseBlocks[key] {
-			e++
-		}
-		work.evaluations += per * e
+		work.evaluations += per * len(lists[key])
 	}
 	if work.nodes > lim.Nodes {
 		return nil, work, limitError{"field nodes"}
@@ -161,7 +132,6 @@ func unionMesh(ms []*member, r, h float64, base *disk, lim PathLimits) (*Mesh, u
 	for _, key := range keys {
 		bi, bj, bk := key/(nb[1]*nb[2]), key/nb[2]%nb[1], key%nb[2]
 		list := lists[key]
-		withBase := baseBlocks[key]
 		i0, j0, k0 := bi*unionBlock, bj*unionBlock, bk*unionBlock
 		for a := 0; a <= unionBlock; a++ {
 			for b := 0; b <= unionBlock; b++ {
@@ -170,11 +140,6 @@ func unionMesh(ms []*member, r, h float64, base *disk, lim PathLimits) (*Mesh, u
 					f := pad
 					for _, ci := range list {
 						if d := caps[ci].distance(p) - r; d < f {
-							f = d
-						}
-					}
-					if withBase {
-						if d := base.distance(p); d < f {
 							f = d
 						}
 					}

@@ -36,6 +36,9 @@ const PathSettingsVersion = 1
 const (
 	PolicyUnion = "union"
 	PolicySweep = "sweep"
+	// PolicyAuto sweeps each lone tube and builds the union for curves that
+	// are joined or bend tighter than the tube.
+	PolicyAuto = "auto"
 )
 
 // PathSolidRequest is everything a printable path depends on.
@@ -207,4 +210,6 @@ type PathCase struct {
 	Detail    string           `json:"detail"`
 	Request   PathSolidRequest `json:"request"`
 	Validated bool             `json:"validated"`
+	// Fixture marks a plain shape kept for evidence, not offered as art.
+	Fixture bool `json:"fixture,omitempty"`
 }

@@ -22,8 +22,8 @@ func (q PathSolidRequest) validate() error {
 	if len(q.Sources) == 0 {
 		return &FieldError{"sources", "Choose at least one curve to print."}
 	}
-	if q.Policy != PolicyUnion && q.Policy != PolicySweep {
-		return &FieldError{"policy", "Construction must be the union field or the swept tube."}
+	if q.Policy != PolicyUnion && q.Policy != PolicySweep && q.Policy != PolicyAuto {
+		return &FieldError{"policy", "Construction must be automatic, the union field or the swept tube."}
 	}
 	if !within(q.Size, 10, 300) {
 		return &FieldError{"size", "Size must be 10–300 mm."}
@@ -44,15 +44,15 @@ func (q PathSolidRequest) validate() error {
 		if !within(b.Thickness, 0.4, 20) {
 			return &FieldError{"base.thickness", "Base thickness must be 0.4–20 mm."}
 		}
-		if !within(b.Sink, 0, q.Diameter) {
-			return &FieldError{"base.sink", "Sink must be 0 mm to the tube diameter."}
+		if !within(b.Sink, 0, math.Min(q.Diameter, b.Thickness)) {
+			return &FieldError{"base.sink", "Sink must be 0 mm to the tube diameter, and no deeper than the base."}
 		}
 		if !within(b.Margin, 0, 50) {
 			return &FieldError{"base.margin", "Base margin must be 0–50 mm."}
 		}
 	}
-	if q.Policy == PolicySweep && (len(q.Joints) > 0 || q.Base != nil) {
-		return &FieldError{"policy", "A swept tube cannot join members or a base: choose the union field."}
+	if q.Policy == PolicySweep && len(q.Joints) > 0 {
+		return &FieldError{"policy", "A swept tube cannot join curves: choose automatic or the union field."}
 	}
 	return q.Profile.Validate()
 }
@@ -557,7 +557,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	if base != nil {
 		bc := CheckItem{ID: "base", Label: "Base contact", Required: true, Evidence: Conservative, Limit: need, Value: math.Inf(1)}
 		touching := 0
-		for i, m := range ms {
+		for _, m := range ms {
 			low := math.Inf(1)
 			for _, p := range m.p {
 				low = math.Min(low, p[2])
@@ -573,7 +573,6 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 			m.base = true
 			touching++
 			bc.Value = math.Min(bc.Value, w)
-			unite(i, len(ms))
 		}
 		switch {
 		case touching == 0:
@@ -587,37 +586,65 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	}
 	out.Stats.Phases.Paths = phase()
 
-	// The solid.
-	var mesh *Mesh
-	switch q.Policy {
-	case PolicyUnion:
-		h := q.Grid
+	// The tubes: every curve swept, every one in the union field, or
+	// (automatic) the union only for curves joined to another or bending
+	// tighter than the tube.
+	size := map[int]int{}
+	for i := range ms {
+		size[find(i)]++
+	}
+	var swept, unioned []*member
+	for i, m := range ms {
+		switch {
+		case q.Policy == PolicyUnion:
+			unioned = append(unioned, m)
+		case q.Policy == PolicySweep:
+			swept = append(swept, m)
+		case size[find(i)] > 1 || !(m.minRadius() > r):
+			unioned = append(unioned, m)
+		default:
+			swept = append(swept, m)
+		}
+	}
+	mesh := &Mesh{}
+	if len(swept) > 0 {
+		out.Sides = sweepSides(r, q.Tolerance)
+		sw, err := sweepMesh(swept, r, out.Sides, lim)
+		if err != nil {
+			return nil, err
+		}
+		mesh.append(sw)
+	}
+	entered := q.Grid
+	q.Grid = 0
+	if len(unioned) > 0 {
+		left := lim
+		left.Triangles -= len(mesh.T) / 3
+		h := entered
 		auto := h == 0
 		if auto {
 			// Fine enough for the shape (r/4) and to keep parts a clearance
 			// apart (c/2), coarsened to keep the estimated triangles, about
 			// nine per h² of surface (measured on tori and knots), within
-			// 70% of the ceiling. It never passes r/2.
+			// 70% of what the ceiling leaves. It never passes r/2.
 			area := 0.
-			for _, m := range ms {
+			for _, m := range unioned {
 				area += 2 * math.Pi * r * m.length
 				if !m.closed {
 					area += 4 * math.Pi * r * r
 				}
 			}
-			if base != nil {
-				area += 2*math.Pi*base.R*base.R + 2*math.Pi*base.R*base.top
-			}
 			h = math.Max(0.05, math.Min(0.5, math.Min(r/4, c/2)))
-			h = math.Min(r/2, math.Max(h, math.Sqrt(unionDensity*area/(0.7*float64(lim.Triangles)))))
+			h = math.Min(r/2, math.Max(h, math.Sqrt(unionDensity*area/(0.7*float64(left.Triangles)))))
 		}
+		var un *Mesh
 		for {
 			var work unionWork
-			mesh, work, err = unionMesh(ms, r, h, base, lim)
+			un, work, err = unionMesh(unioned, r, h, left)
 			out.Stats.Blocks, out.Stats.Nodes, out.Stats.Evaluations = work.blocks, work.nodes, work.evaluations
 			// An automatic step coarsens toward r/2 when the field would
 			// pass its ceilings; an entered one is refused.
-			if auto && err != nil && errors.Is(err, ErrLimit) && mesh == nil && work.nodes > 0 && h*1.25 <= r/2 &&
+			if auto && err != nil && errors.Is(err, ErrLimit) && un == nil && work.nodes > 0 && h*1.25 <= r/2 &&
 				(work.nodes > lim.Nodes || work.evaluations > lim.Evaluations) {
 				h *= 1.25
 				continue
@@ -627,6 +654,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 		if err != nil {
 			return nil, err
 		}
+		mesh.append(un)
 		out.Grid = h
 		q.Grid = h
 		grid := CheckItem{ID: "grid", Label: "Grid step", Evidence: Exact, Value: h, Limit: c / math.Sqrt(3)}
@@ -636,27 +664,27 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 			grid.Status, grid.Detail = StatusWarn, fmt.Sprintf("%s mm is coarse for the clearance; the measured gap still decides", mm(h))
 		}
 		add(grid)
-	case PolicySweep:
-		out.Sides = sweepSides(r, q.Tolerance)
-		mesh, err = sweepMesh(ms, r, out.Sides, lim)
-		if err != nil {
-			return nil, err
+	}
+	// The base is an exact disk, a part of its own: the slicer unions it
+	// with the tubes sunk into it.
+	var plate *Mesh
+	if base != nil {
+		plate = diskMesh(base.R, base.top, q.Tolerance)
+	}
+	// The lowest vertex on the bed, exactly; a base's bottom is already.
+	if plate == nil {
+		zmin := math.Inf(1)
+		for i := 2; i < len(mesh.V); i += 3 {
+			zmin = math.Min(zmin, mesh.V[i])
 		}
+		for i := 2; i < len(mesh.V); i += 3 {
+			mesh.V[i] -= zmin
+		}
+		for _, m := range ms {
+			m.shift(vec3{0, 0, -zmin})
+		}
+		out.Offset[2] -= zmin
 	}
-	// The lowest vertex on the bed, exactly.
-	zmin := math.Inf(1)
-	for i := 2; i < len(mesh.V); i += 3 {
-		zmin = math.Min(zmin, mesh.V[i])
-	}
-	for i := 2; i < len(mesh.V); i += 3 {
-		mesh.V[i] -= zmin
-	}
-	for _, m := range ms {
-		m.shift(vec3{0, 0, -zmin})
-	}
-	out.Offset[2] -= zmin
-	out.Solid = mesh
-	out.Stats.Triangles, out.Stats.Vertices = len(mesh.T)/3, len(mesh.V)/3
 	out.Stats.Phases.Build = phase()
 
 	// The mesh alone, then what each piece holds.
@@ -676,12 +704,21 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	default:
 		meshItem.Status = StatusFail
 		meshItem.Detail = fmt.Sprintf("%d crossing and %d touching triangle pairs, %d open edges", rep.SelfIntersections, rep.Touching, rep.Boundary)
-		meshItem.Hint = "The tube passes through itself: thin it, or choose the union field."
+		meshItem.Hint = "The tube passes through itself: thin it, or choose automatic or the union field."
 	}
 	add(meshItem)
+	if plate != nil {
+		// The disk is checked as a solid of its own.
+		if pr := Check(plate, Limits{PairTests: lim.PairTests, Triangles: lim.Triangles}); !pr.Valid() {
+			for k := range checks {
+				if checks[k].ID == "base" {
+					checks[k].Status, checks[k].Detail = StatusFail, "the base is not a closed solid"
+				}
+			}
+		}
+	}
 
 	parts, pieces := triangleComponents(mesh)
-	out.Parts = parts
 	out.Components = make([]ComponentReport, pieces)
 	for t := range len(mesh.T) / 3 {
 		a, b, cc := mesh.vertex(mesh.T[3*t]), mesh.vertex(mesh.T[3*t+1]), mesh.vertex(mesh.T[3*t+2])
@@ -725,17 +762,10 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 			} else {
 				pieceGroup[k] = g
 			}
-			if who < len(ms) {
-				out.Members[who].Component = k
-			} else {
-				out.Components[k].Base = true
-			}
+			out.Members[who].Component = k
 		}
 		for i, m := range ms {
 			assign(i, fmt.Sprintf("curve %d", i+1), m.p[0])
-		}
-		if base != nil {
-			assign(len(ms), "the base", vec3{0, 0, base.top / 2})
 		}
 		for k, h := range held {
 			if !h {
@@ -780,9 +810,27 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 		}
 		out.Members[i] = mr
 	}
-	pieceItem := CheckItem{ID: "pieces", Label: "Pieces", Evidence: Measured, Value: float64(pieces), Status: StatusPass, Detail: "one piece"}
-	if pieces > 1 {
-		pieceItem.Status, pieceItem.Detail = StatusWarn, fmt.Sprintf("%d separate pieces, printed together but not joined", pieces)
+	// What prints as separate objects: the pieces, with every one that sits
+	// in the base joined to it by the slicer.
+	printed := pieces
+	if plate != nil {
+		printed = 1
+		for k := range pieces {
+			sits := false
+			for _, i := range out.Components[k].Members {
+				sits = sits || ms[i].base
+			}
+			if !sits {
+				printed++
+			}
+		}
+	}
+	pieceItem := CheckItem{ID: "pieces", Label: "Pieces", Evidence: Measured, Value: float64(printed), Status: StatusPass, Detail: "one piece"}
+	switch {
+	case plate != nil && printed == 1:
+		pieceItem.Detail = "one piece: the base and the tubes the slicer joins to it"
+	case printed > 1:
+		pieceItem.Status, pieceItem.Detail = StatusWarn, fmt.Sprintf("%d separate pieces, printed together but not joined", printed)
 	}
 	add(pieceItem)
 
@@ -808,7 +856,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 	}
 	// Weyl's tube formula, where it applies: πr²L per member, plus a ball
 	// for an open member's two caps.
-	if base == nil && len(q.Joints) == 0 && self.Status == StatusPass && clear.Status == StatusPass && tight > r {
+	if len(q.Joints) == 0 && self.Status == StatusPass && clear.Status == StatusPass && tight > r {
 		want := 0.
 		for _, m := range ms {
 			want += math.Pi * r * r * m.length
@@ -820,11 +868,24 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 		add(CheckItem{ID: "volume", Label: "Volume", Evidence: Measured, Value: rep.Volume, Limit: want, Status: map[bool]Status{true: StatusPass, false: StatusWarn}[math.Abs(rel) <= 0.02],
 			Detail: fmt.Sprintf("%s mm³, %s%% from the tube formula's %s mm³", grouped(math.Round(rep.Volume)), mm(100*rel), grouped(math.Round(want)))})
 	}
-	size := vec3(rep.Max).sub(rep.Min)
+	// The whole print: tubes and base, drawn and saved together.
+	out.Solid = &Mesh{}
+	out.Solid.append(mesh)
+	out.Parts = parts
+	if plate != nil {
+		out.Solid.append(plate)
+		for range len(plate.T) / 3 {
+			out.Parts = append(out.Parts, int32(pieces))
+		}
+		out.Components = append(out.Components, ComponentReport{Members: []int{}, Base: true, Volume: math.Pi * base.R * base.R * base.top})
+	}
+	out.Stats.Triangles, out.Stats.Vertices = len(out.Solid.T)/3, len(out.Solid.V)/3
+	whole := Check(&Mesh{V: out.Solid.V}, Limits{})
+	extent := vec3(whole.Max).sub(whole.Min)
 	env := q.Profile.Envelope
-	fits := size[0] <= env[0] && size[1] <= env[1] && size[2] <= env[2]
-	add(CheckItem{ID: "envelope", Label: "Build volume", Required: true, Status: pass(fits), Evidence: Measured, Value: math.Max(size[0], math.Max(size[1], size[2])),
-		Limit: math.Min(env[0], math.Min(env[1], env[2])), Detail: fmt.Sprintf("%s × %s × %s mm", mm(size[0]), mm(size[1]), mm(size[2])),
+	fits := extent[0] <= env[0] && extent[1] <= env[1] && extent[2] <= env[2]
+	add(CheckItem{ID: "envelope", Label: "Build volume", Required: true, Status: pass(fits), Evidence: Measured, Value: math.Max(extent[0], math.Max(extent[1], extent[2])),
+		Limit: math.Min(env[0], math.Min(env[1], env[2])), Detail: fmt.Sprintf("%s × %s × %s mm", mm(extent[0]), mm(extent[1]), mm(extent[2])),
 		Hint: hintIf(!fits, "Reduce the size, or turn the piece in the slicer.")})
 	out.Stats.Phases.Validate = phase()
 
@@ -844,7 +905,11 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (*PathSolid, error) {
 		return nil, err
 	}
 	var pkg bytes.Buffer
-	if err := Write3MF(&pkg, mesh, PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
+	parts3mf := []*Mesh{mesh}
+	if plate != nil {
+		parts3mf = append(parts3mf, plate)
+	}
+	if err := Write3MFParts(&pkg, parts3mf, PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
 		return nil, err
 	}
 	out.Package = pkg.Bytes()
@@ -859,4 +924,34 @@ func hintIf(ok bool, hint string) string {
 		return hint
 	}
 	return ""
+}
+
+// append adds another mesh's vertices and triangles.
+func (m *Mesh) append(o *Mesh) {
+	base := int32(len(m.V) / 3)
+	m.V = append(m.V, o.V...)
+	for _, t := range o.T {
+		m.T = append(m.T, base+t)
+	}
+}
+
+// diskMesh is the base: a cylinder of radius R from z = 0 to top about the
+// z axis, its rim cut into at least 360 equal chords, each with a sagitta
+// within a quarter of eps, so that it reads as a circle, not a polygon.
+func diskMesh(R, top, eps float64) *Mesh {
+	n := 360
+	if eps/4 < R {
+		n = max(n, int(math.Ceil(math.Pi/math.Acos(1-eps/4/R))))
+	}
+	m := &Mesh{V: []float64{0, 0, 0, 0, 0, top}}
+	for k := range n {
+		s, c := math.Sincos(2 * math.Pi * float64(k) / float64(n))
+		m.V = append(m.V, R*c, R*s, 0, R*c, R*s, top)
+	}
+	b := func(k int) int32 { return int32(2 + 2*(k%n)) }
+	t := func(k int) int32 { return b(k) + 1 }
+	for k := range n {
+		m.T = append(m.T, 1, t(k), t(k+1), 0, b(k+1), b(k), b(k), b(k+1), t(k+1), b(k), t(k+1), t(k))
+	}
+	return m
 }

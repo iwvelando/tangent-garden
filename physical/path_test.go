@@ -392,22 +392,97 @@ func TestPathTightBend(t *testing.T) {
 	}
 }
 
-// A knot on a base: one piece, the base under every part that reaches it,
-// with a neck at least the strut.
+// A knot on a base: the disk is an exact circle (each chord within the
+// path error), a part of its own with the tubes sunk into it, which the
+// slicer unions. Every construction can stand on it, and the package keeps
+// the two parts.
 func TestPathBase(t *testing.T) {
-	q := pathRequest(PolicyUnion, 100, 5, trefoilSource())
-	q.Base = &PathBase{Thickness: 3, Sink: 1.25, Margin: 4}
-	s := build(t, q)
-	if !s.Validated || len(s.Components) != 1 || !s.Components[0].Base || !s.Members[0].Base {
-		t.Fatalf("base: validated %v, components %+v, failing %v", s.Validated, s.Components, failing(s))
+	for _, policy := range []string{PolicyUnion, PolicySweep, PolicyAuto} {
+		q := pathRequest(policy, 100, 5, trefoilSource())
+		q.Base = &PathBase{Thickness: 3, Sink: 1.25, Margin: 4}
+		s := build(t, q)
+		if !s.Validated || !s.Members[0].Base || check(s, "base").Status != StatusPass {
+			t.Fatalf("%s: validated %v, failing %v", policy, s.Validated, failing(s))
+		}
+		plate := -1
+		for k, c := range s.Components {
+			if c.Base {
+				plate = k
+			}
+		}
+		if plate < 0 || len(s.Components) != 2 || len(s.Components[plate].Members) != 0 {
+			t.Fatalf("%s: components %+v", policy, s.Components)
+		}
+		// Every base vertex off the axis lies on the circle, and the chords
+		// keep within the path error of it.
+		R, sides := s.BaseRadius, 0
+		lo := 1e300
+		for k := 0; k < len(s.Parts); k++ {
+			if int(s.Parts[k]) != plate {
+				continue
+			}
+			for j := range 3 {
+				v := 3 * s.Solid.T[3*k+j]
+				x, y, z := s.Solid.V[v], s.Solid.V[v+1], s.Solid.V[v+2]
+				lo = math.Min(lo, z)
+				if r := math.Hypot(x, y); r > 1e-9 && math.Abs(r-R) > 1e-9*R {
+					t.Fatalf("%s: a base vertex %v from the circle", policy, r-R)
+				}
+			}
+			sides++
+		}
+		n := sides / 4 // fans top and bottom, two wall triangles per side
+		if lo != 0 || n < 360 || R*(1-math.Cos(math.Pi/float64(n))) > q.Tolerance/4 {
+			t.Fatalf("%s: base bottom %v, %d sides", policy, lo, n)
+		}
+		m, info, err := Read3MF(s.Package)
+		if err != nil || info.Parts != 2 || len(m.T) != len(s.Solid.T) {
+			t.Fatalf("%s: readback %v, %d parts", policy, err, info.Parts)
+		}
 	}
-	if s.Mesh.Min[2] != 0 || math.Abs(s.Mesh.Max[0]-s.Mesh.Min[0]-2*s.BaseRadius) > 0.1 {
-		t.Fatalf("base bounds %v %v, radius %v", s.Mesh.Min, s.Mesh.Max, s.BaseRadius)
+}
+
+// Automatic construction sweeps a lone tube and builds the union only for
+// curves that are joined or bend tighter than the tube.
+func TestPathAutomatic(t *testing.T) {
+	knot := build(t, pathRequest(PolicyAuto, 100, 5, trefoilSource()))
+	swept := build(t, pathRequest(PolicySweep, 100, 5, trefoilSource()))
+	if !knot.Validated || knot.Stats.Triangles != swept.Stats.Triangles || knot.Sides == 0 || knot.Grid != 0 {
+		t.Fatalf("a lone knot: %d triangles, sides %d, grid %v", knot.Stats.Triangles, knot.Sides, knot.Grid)
 	}
-	q.Policy = PolicySweep
-	var fe *FieldError
-	if _, err := BuildPathSolid(q, DefaultPathLimits); !errors.As(err, &fe) || fe.Field != "policy" {
-		t.Fatalf("sweep with a base: %v", err)
+	meet := crossing(2, true)
+	meet.Policy = PolicyAuto
+	if s := build(t, meet); !s.Validated || s.Grid == 0 || len(s.Components) != 1 {
+		t.Fatalf("a joint: grid %v, failing %v", s.Grid, failing(s))
+	}
+	cusp := build(t, pathRequest(PolicyAuto, 60, 4, parametric("t*t", "t*t*t", "0.3*t", -1, 1)))
+	if !cusp.Validated || cusp.Grid == 0 || check(cusp, "bend").Status != StatusWarn {
+		t.Fatalf("a tight bend: grid %v, %+v", cusp.Grid, check(cusp, "bend"))
+	}
+	// Rings that stay apart are swept, each its own piece.
+	rings := build(t, pathRequest(PolicyAuto, 80, 3, fibers(2, math.Pi/4, [6]float64{0, 0, 0.5, 0, 0, 0})))
+	if !rings.Validated || rings.Grid != 0 || len(rings.Components) != 2 {
+		t.Fatalf("linked rings: grid %v, failing %v", rings.Grid, failing(rings))
+	}
+}
+
+// The preview offers mathematical art; plain shapes are fixtures only.
+func TestPathCorpusSplitsArtFromFixtures(t *testing.T) {
+	art := map[string]bool{}
+	for _, c := range PathCorpus() {
+		if !c.Fixture {
+			art[c.Name] = true
+		}
+	}
+	for _, name := range []string{"trefoil", "cinquefoil", "hopf-pair", "hopf-bouquet", "hopf-fibration"} {
+		if !art[name] {
+			t.Fatalf("%s is not offered", name)
+		}
+	}
+	for _, name := range []string{"segment", "circle", "meeting", "narrow-miss", "unlinked-rings", "trefoil-base", "near-cusp", "thick-trefoil"} {
+		if art[name] {
+			t.Fatalf("%s is a fixture, not art", name)
+		}
 	}
 }
 

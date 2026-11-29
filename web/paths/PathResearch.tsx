@@ -414,10 +414,10 @@ export function PathResearch({ onReturn }: { onReturn: () => void }) {
                       className="paths-swatch"
                       style={{ background: inks[i % inks.length] }}
                     />
-                    Piece {i + 1}
+                    {!c.base && `Piece ${i + 1}`}
                     {c.members.length > 0 &&
                       ` · curve${c.members.length > 1 ? "s" : ""} ${c.members.map((m) => m + 1).join(", ")}`}
-                    {c.base && " · base"}
+                    {c.base && "Base · the slicer joins the tubes sunk into it"}
                   </li>
                 ))}
                 {result.markers.length > 0 && (
@@ -444,11 +444,22 @@ export function PathResearch({ onReturn }: { onReturn: () => void }) {
                   value={name}
                   onChange={(e) => choose(e.currentTarget.value)}
                 >
-                  {cases.map((c) => (
-                    <option key={c.name} value={c.name}>
-                      {c.label}
-                    </option>
-                  ))}
+                  {cases
+                    .filter((c) => !c.fixture)
+                    .map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.label}
+                      </option>
+                    ))}
+                  <optgroup label="Test fixtures (not for the garden)">
+                    {cases
+                      .filter((c) => c.fixture)
+                      .map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.label}
+                        </option>
+                      ))}
+                  </optgroup>
                 </select>
               </Field>
               {chosen && <p className="note">{chosen.detail}</p>}
@@ -515,6 +526,9 @@ export function PathResearch({ onReturn }: { onReturn: () => void }) {
                     edit((q) => (q.policy = policy));
                   }}
                 >
+                  <option value="auto">
+                    Automatic: swept tubes, the union where curves join
+                  </option>
                   <option value="union">
                     Union field (marching tetrahedra)
                   </option>
@@ -555,37 +569,34 @@ export function PathResearch({ onReturn }: { onReturn: () => void }) {
                   { min: 0.002, max: 0.5 },
                 )}
               </div>
-              {request?.policy === "union" && (
-                <>
-                  {number(
-                    "Grid step (mm, 0 automatic)",
-                    request?.grid ?? 0,
-                    (q, v) => (q.grid = v > 0 ? v : undefined),
-                    "grid",
-                    { min: 0, max: 2 },
-                  )}
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={!!request?.base}
-                      onChange={(e) => {
-                        const on = e.currentTarget.checked;
-                        edit(
-                          (q) =>
-                            (q.base = on
-                              ? {
-                                  thickness: 3,
-                                  sink: q.diameter / 4,
-                                  margin: 4,
-                                }
-                              : undefined),
-                        );
-                      }}
-                    />
-                    Stand on a disk base
-                  </label>
-                </>
-              )}
+              {request?.policy !== "sweep" &&
+                number(
+                  "Grid step (mm, 0 automatic)",
+                  request?.grid ?? 0,
+                  (q, v) => (q.grid = v > 0 ? v : undefined),
+                  "grid",
+                  { min: 0, max: 2 },
+                )}
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!request?.base}
+                  onChange={(e) => {
+                    const on = e.currentTarget.checked;
+                    edit(
+                      (q) =>
+                        (q.base = on
+                          ? {
+                              thickness: 3,
+                              sink: q.diameter / 4,
+                              margin: 4,
+                            }
+                          : undefined),
+                    );
+                  }}
+                />
+                Stand on a disk base
+              </label>
               {request?.base && (
                 <div className="pair">
                   {number(
@@ -694,9 +705,13 @@ export function PathResearch({ onReturn }: { onReturn: () => void }) {
                 <h3 className="garden-section">Work</h3>
                 <p className="note paths-stats">
                   {count(result.stats.triangles)} triangles ·{" "}
-                  {result.policy === "union"
-                    ? `grid step ${readout(result.grid, 3)} mm · ${count(result.stats.nodes)} field nodes · ${count(result.stats.evaluations)} capsule evaluations`
-                    : `${result.sides} sides`}{" "}
+                  {[
+                    result.sides > 0 && `swept with ${result.sides} sides`,
+                    result.grid > 0 &&
+                      `union grid step ${readout(result.grid, 3)} mm · ${count(result.stats.nodes)} field nodes · ${count(result.stats.evaluations)} capsule evaluations`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}{" "}
                   · {count(result.stats.candidates)} centerline pairs ·{" "}
                   {count(result.stats.pairTests)} triangle pairs ·{" "}
                   {count(result.stats.gapTests)} gap pairs · package{" "}

@@ -38,10 +38,16 @@ function readModel(file: Buffer) {
   const xml = unzip(file).get("3D/3dmodel.model")!.toString("utf8");
   expect(xml).not.toMatch(/&#/);
   const settings = xml.match(/<metadata name="tg:settings">([^<]*)</)![1];
-  const v = [...xml.matchAll(/<vertex /g)].length;
-  const t = [
-    ...xml.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g),
-  ].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+  // Each mesh numbers its own vertices from 0.
+  let v = 0;
+  const t: number[][] = [];
+  for (const mesh of xml.split("<mesh>").slice(1)) {
+    for (const m of mesh.matchAll(
+      /<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g,
+    ))
+      t.push([v + Number(m[1]), v + Number(m[2]), v + Number(m[3])]);
+    v += [...mesh.matchAll(/<vertex /g)].length;
+  }
   const parent = Array.from({ length: v }, (_, i) => i);
   const find = (x: number): number =>
     parent[x] === x ? x : (parent[x] = find(parent[x]));
@@ -55,6 +61,7 @@ function readModel(file: Buffer) {
       settings.replace(/&quot;/g, '"').replace(/&amp;/g, "&"),
     ),
     bodies: new Set(parent.map((_, i) => find(i))).size,
+    parts: [...xml.matchAll(/<mesh>/g)].length,
     triangles: t.length,
   };
 }
@@ -101,14 +108,25 @@ test("a knot, linked fibers, a refusal and return", async ({ page }) => {
   );
   await expect(d.locator(".paths-legend li")).toHaveCount(1);
   const knot = await saved(page, d);
-  expect(knot.name).toBe("trefoil-union.3mf");
+  expect(knot.name).toBe("trefoil-auto.3mf");
   expect(knot.model.unit).toBe("millimeter");
   expect(knot.model.bodies).toBe(1);
   expect(knot.model.settings).toMatchObject({
-    policy: "union",
+    policy: "auto",
     size: 100,
     diameter: 5,
   });
+
+  // On a base: the exact disk is a second part of the one object.
+  await d.getByLabel("Stand on a disk base").check();
+  await settled(d);
+  await expect(d.locator(".paths-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  const based = await saved(page, d);
+  expect(based.model.parts).toBe(2);
+  expect(based.model.bodies).toBe(2);
+  expect(based.model.settings.base).toMatchObject({ thickness: 3 });
 
   // Two linked fibers, swept: two pieces, never fused into one file.
   await d.getByLabel("Case").selectOption({ label: "Two linked fibers" });

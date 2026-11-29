@@ -17,7 +17,7 @@ export type PathSolidRequest = {
   version: number;
   sources: PathSource[];
   joints?: [number, number][];
-  policy: "union" | "sweep";
+  policy: "auto" | "union" | "sweep";
   size: number;
   diameter: number;
   clearance: number;
@@ -32,6 +32,8 @@ export type PathCase = {
   detail: string;
   request: PathSolidRequest;
   validated: boolean;
+  // A plain shape kept for evidence, not offered as art.
+  fixture?: boolean;
 };
 export type CheckItem = {
   id: string;
@@ -76,7 +78,7 @@ export type PathSolid = {
   excluded: string[];
   components: { members: number[]; base: boolean; volume: number }[];
   markers: PathMarker[];
-  policy: "union" | "sweep";
+  policy: "auto" | "union" | "sweep";
   scale: number;
   radius: number;
   grid: number;
