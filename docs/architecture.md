@@ -806,7 +806,7 @@ The model is in millimeters with one mesh object, and its coordinates are writte
 
 ### Transport
 
-`tangentGardenLaceSolid` (`cmd/wasm/physical.go`) sets the soft memory limit, parses and builds, and replies `{ json, vertices, triangles, package }`. The report is JSON. The solid's float64 vertices, int32 triangles and the package bytes are views on one `ArrayBuffer`, which the worker's `laceSolid` action transfers. `stats.memory` is the Go runtime's `Sys` after the build: WebAssembly memory only grows, so it is the peak. Nothing is retained between calls. Each preparation runs on an `EngineClient` of its own, so disposing it cancels the job and frees that worker's memory.
+`tangentGardenLaceSolid` (`cmd/wasm/physical.go`) sets the soft memory limit, parses and builds, and replies `{ json, vertices, triangles, package }`. The report is JSON. The solid's float64 vertices, int32 triangles and the package bytes are views on one `ArrayBuffer`, which the worker's `laceSolid` action transfers. `stats.memory` is the Go runtime's `Sys` after the build: WebAssembly memory only grows, so it is the peak. Nothing is retained between calls. Each preparation runs on an `EngineClient` of its own, so disposing it cancels the job and frees that worker's memory. It has no time limit: `Limits` bound its work, and **Cancel** ends it. The client's 30 s calculation limit applies to every other request (#613).
 
 ### The workshop's state and ownership
 
@@ -885,7 +885,7 @@ Points count against the sample ceiling before any work. Refusals name `sources.
 
 - **Entry.** The 3D notebook's **Make physical…** appears for a curve `spatialPathSource` admits. The 4D notebook's appears for the weave in the stereographic loom (`weavePathSource`); neither shows a disabled entry. The gallery's **3D printable** filter lists exactly the examples these admit (`web/examples/index.ts`).
 - **What it receives.** The entry carries the study as it was, the frozen source, the source's name, the settings and `keep`, which returns the settings to the notebook. The notebook adds `physical` to its own study and links.
-- **Preparing.** The workshop prepares once on opening. Later edits wait for **Prepare**, one job at a time; **Cancel** disposes the job.
+- **Preparing.** The workshop prepares once on opening. Later edits wait for **Prepare**, one job at a time; **Cancel** disposes the job. As for a plaque, `DefaultPathLimits` bounds the job rather than the client's 30 s calculation limit.
 - **Drawing.** The solid's own triangles are drawn by `createMeshViewer` (`web/paths/viewer.ts`), separate pieces in six palette inks taken in turn, under a turntable that never enters a request. Markers are drawn as geometry over the canvas.
 - **Refusals.** Errors are `FieldError`s under their controls (`pathLabel`); a refusal of the source names the source. **Pieces to print** lists the members from the last solid, or from a refusal's `sources` before any solid.
 - **Models.** `web/paths/model.ts` mirrors the request and report, and holds the defaults, labels, help and link schema.

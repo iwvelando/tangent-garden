@@ -54,7 +54,7 @@ export class EngineClient {
     {
       resolve: (value: any) => void;
       reject: (reason: Error) => void;
-      timer: ReturnType<typeof setTimeout>;
+      timer?: ReturnType<typeof setTimeout>;
     }
   >();
   constructor() {
@@ -78,19 +78,27 @@ export class EngineClient {
         ),
       );
   }
-  private request(message: object): Promise<any> {
+  // A calculation that has not answered within `limit` ms is reported as
+  // timed out. A printable solid passes null: its work is bounded by the
+  // engine's ceilings (physical.DefaultLimits, DefaultPathLimits), its job
+  // has a client of its own, and Cancel disposes it, so a slow device is
+  // left to finish an admitted solid (#613).
+  private request(message: object, limit: number | null = 30000): Promise<any> {
     if (this.closed)
       return Promise.reject(new Error("Numerical engine is closed."));
     return new Promise((resolve, reject) => {
       const id = ++this.next;
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(
-          new Error(
-            "Calculation timed out. Reduce the resolution or simplify the expression.",
-          ),
-        );
-      }, 30000);
+      const timer =
+        limit === null
+          ? undefined
+          : setTimeout(() => {
+              this.pending.delete(id);
+              reject(
+                new Error(
+                  "Calculation timed out. Reduce the resolution or simplify the expression.",
+                ),
+              );
+            }, limit);
       this.pending.set(id, { resolve, reject, timer });
       this.worker.postMessage({
         id,
@@ -174,22 +182,28 @@ export class EngineClient {
   // A plaque prepared from a lace study (physical.BuildLaceSolid), with
   // the solid's arrays and 3MF package, and the worker's preparation time
   // and bytes moved. Each job runs on a client of its own: disposing it
-  // cancels the job.
+  // cancels the job, and no time limit cuts it short.
   async laceSolid(q: import("./lace/physical").LaceSolidRequest): Promise<{
     result: import("./lace/physical").LaceSolid;
     timings?: { prepare: number; bytes: number };
   }> {
-    const reply = await this.request({ action: "laceSolid", laceSolid: q });
+    const reply = await this.request(
+      { action: "laceSolid", laceSolid: q },
+      null,
+    );
     return { result: reply.result, timings: reply.timings };
   }
   // A printable path prepared by physical.BuildPathSolid, with its arrays
   // and 3MF package. Each job runs on a client of its own: disposing it
-  // cancels the job.
+  // cancels the job, and no time limit cuts it short.
   async pathSolid(q: import("./paths/model").PathSolidRequest): Promise<{
     result: import("./paths/model").PathSolid;
     timings?: { prepare: number; bytes: number };
   }> {
-    const reply = await this.request({ action: "pathSolid", pathSolid: q });
+    const reply = await this.request(
+      { action: "pathSolid", pathSolid: q },
+      null,
+    );
     return { result: reply.result, timings: reply.timings };
   }
   // A curve-shortening film's summary and its loops at some physical times
