@@ -22,6 +22,29 @@ import { presets } from "../web/presets";
 import { decodePng } from "./png";
 import { decodeVideo, frameDifference, probe as videoProbe } from "./video";
 import { deflateRawSync } from "node:zlib";
+import { waitForThumbnail } from "../scripts/thumbnail-readiness.mjs";
+
+test("thumbnail readiness reports the card, busy state and both fingerprints", async ({
+  page,
+}) => {
+  await page.setContent(
+    '<div class="spatial-stage" aria-busy="true" data-config="{}"></div>',
+  );
+  const example = { exampleSlug: "sample-surface", fingerprint: "5465b825" };
+  // Even a matching fingerprint cannot make unfinished geometry ready.
+  await expect(waitForThumbnail(page, "3d", example, 250)).rejects.toThrow(
+    /sample-surface.*aria-busy=true.*expected=5465b825.*observed=5465b825/,
+  );
+  await page.locator(".spatial-stage").evaluate((stage) => {
+    stage.setAttribute("aria-busy", "false");
+  });
+  await expect(
+    waitForThumbnail(page, "3d", { ...example, fingerprint: "00000000" }, 250),
+  ).rejects.toThrow(
+    /sample-surface.*aria-busy=false.*expected=00000000.*observed=5465b825/,
+  );
+  await waitForThumbnail(page, "3d", example, 1000);
+});
 
 for (const dimension of ["2d", "3d", "4d"] as const)
   test(`all journeys are available from the ${dimension} gallery`, async ({

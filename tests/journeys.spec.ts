@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import {
   choosePreset,
   examplesButton,
@@ -45,16 +45,20 @@ test("paired pane captions preserve descriptor order, labels and layout position
 
 const journey = (page: Page) =>
   page.getByRole("dialog", { name: "Light finding a cusp", exact: true });
+// The geodesic fan can take more than the usual wait while another worker
+// draws 3D playback in software. Keep the same readiness signal.
+const expectGeodesic = expect.configure({ timeout: 45_000 });
+const journeyDrawingReady = (dialog: Locator, title: string) =>
+  (title === journeyTitles[5] ? expectGeodesic : expect)(
+    dialog.locator(".journey-art"),
+  ).toHaveAttribute("aria-busy", "false");
 async function startJourney(page: Page, title = "Light finding a cusp") {
   await examplesButton(page).click();
   await gallery(page).getByRole("button", { name: title, exact: true }).click();
 }
 async function journeyReady(page: Page) {
   await expect(journey(page)).toBeVisible();
-  await expect(journey(page).locator(".journey-art")).toHaveAttribute(
-    "aria-busy",
-    "false",
-  );
+  await journeyDrawingReady(journey(page), "Light finding a cusp");
 }
 
 async function excursion(page: Page, title: string, step = 0) {
@@ -70,10 +74,7 @@ async function excursion(page: Page, title: string, step = 0) {
   await expect(dialog.locator(".journey-step")).toHaveText(
     new RegExp(`^Step ${step + 1} of \\d+$`),
   );
-  await expect(dialog.locator(".journey-art")).toHaveAttribute(
-    "aria-busy",
-    "false",
-  );
+  await journeyDrawingReady(dialog, title);
   return dialog;
 }
 
@@ -156,13 +157,11 @@ for (const [title, names, controls] of [
   test(`journey ${title} presents every authored step, one experiment and opt-in motion`, async ({
     page,
   }, info) => {
+    if (title === journeyTitles[5]) test.setTimeout(120_000);
     await page.goto("/");
     const dialog = await excursion(page, title);
     for (const [i, name] of names.entries()) {
-      await expect(dialog.locator(".journey-art")).toHaveAttribute(
-        "aria-busy",
-        "false",
-      );
+      await journeyDrawingReady(dialog, title);
       await expect(
         dialog.getByRole("heading", { name, exact: true }),
       ).toBeVisible();
@@ -236,6 +235,7 @@ for (const title of [journeyTitles[4], journeyTitles[5]])
       test(`expanded ${title} walkthrough in ${colorScheme} at ${viewport.width}x${viewport.height}`, async ({
         page,
       }, info) => {
+        if (title === journeyTitles[5]) test.setTimeout(120_000);
         await page.setViewportSize(viewport);
         await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
         await page.goto("/");
@@ -245,10 +245,7 @@ for (const title of [journeyTitles[4], journeyTitles[5]])
           .fill("2*pi");
         const dialog = await excursion(page, title);
         for (let step = 0; step < 3; step++) {
-          await expect(dialog.locator(".journey-art")).toHaveAttribute(
-            "aria-busy",
-            "false",
-          );
+          await journeyDrawingReady(dialog, title);
           await expect(
             dialog.getByRole("button", { name: "Pause", exact: true }),
           ).toHaveCount(0);
@@ -575,7 +572,7 @@ for (const item of [
 test("expanded geodesic journey matches the ordinary maximum-length study and retains its work cap", async ({
   page,
 }, info) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await page.addInitScript(() => {
     const OriginalWorker = Worker;
     (window as any).geodesicObservations = [];
@@ -636,15 +633,12 @@ test("expanded geodesic journey matches the ordinary maximum-length study and re
   await page.goto("/?study=3d");
   await choosePreset(page, { label: "A torus woven from one point" });
   await page.getByLabel("Thread length L", { exact: true }).fill("100000");
-  await expect.poll(async () => (await maximum()).length).toBe(1);
+  await expectGeodesic.poll(async () => (await maximum()).length).toBe(1);
   await settled(page);
   const dialog = await excursion(page, journeyTitles[5]);
   await dialog.getByLabel("Thread length L", { exact: true }).fill("100000");
-  await expect.poll(async () => (await maximum()).length).toBe(2);
-  await expect(dialog.locator(".journey-art")).toHaveAttribute(
-    "aria-busy",
-    "false",
-  );
+  await expectGeodesic.poll(async () => (await maximum()).length).toBe(2);
+  await journeyDrawingReady(dialog, journeyTitles[5]);
   const [ordinary, preview] = await maximum();
   expect(preview.hash).toBe(ordinary.hash);
   expect(preview.threads).toBe(32);
@@ -682,6 +676,7 @@ for (const title of [
     page,
     context,
   }) => {
+    if (title === journeyTitles[5]) test.setTimeout(120_000);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/");
     await choosePreset(page, { label: "Sunlight gathering in an oval mirror" });
@@ -755,10 +750,7 @@ for (const title of [
       await dialog
         .getByRole("button", { name: "Next step", exact: true })
         .click();
-    await expect(dialog.locator(".journey-art")).toHaveAttribute(
-      "aria-busy",
-      "false",
-    );
+    await journeyDrawingReady(dialog, title);
     await page.keyboard.press("Escape");
     await settled(page);
     await expect(
@@ -894,6 +886,7 @@ for (const title of [
     test(`${title} entry from ${source} waits for delayed scalar resolution and keeps invalid drafts editable`, async ({
       page,
     }) => {
+      if (title === journeyTitles[5]) test.setTimeout(90_000);
       await page.addInitScript(() => {
         const send = Worker.prototype.postMessage;
         (window as any).releaseScalar = () => {};
@@ -912,10 +905,7 @@ for (const title of [
       const dialog = page.getByRole("dialog", { name: title, exact: true });
       await expect(dialog).toBeHidden();
       await page.evaluate(() => (window as any).releaseScalar());
-      await expect(dialog.locator(".journey-art")).toHaveAttribute(
-        "aria-busy",
-        "false",
-      );
+      await journeyDrawingReady(dialog, title);
       await dialog
         .getByRole("button", { name: "Return to my study", exact: true })
         .click();
@@ -2155,7 +2145,14 @@ test("journey on a phone keeps swipes off the study behind it and restores its s
   await page.evaluate(() => scrollTo(0, 600));
   const before = await page.evaluate(() => scrollY);
   expect(before).toBe(600);
-  await startJourney(page);
+  await examplesButton(page).click();
+  await expect(gallery(page).locator('input[type="search"]')).toBeFocused();
+  // Let the notebook's deferred focus reveal run while the gallery is open.
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+  await gallery(page)
+    .getByRole("button", { name: "Light finding a cusp", exact: true })
+    .click();
   await journeyReady(page);
   // Scroll the journey to its end, then keep going: the page behind stays.
   const box = (await journey(page).boundingBox())!;

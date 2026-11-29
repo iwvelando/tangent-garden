@@ -20,7 +20,7 @@ import type {
   Vec3,
 } from "../web/spatial/types";
 import { test, expect, type Page } from "@playwright/test";
-import { chooseColorScheme, choosePreset } from "./helpers";
+import { chooseColorScheme, choosePreset, playAndPause } from "./helpers";
 import { readFile } from "node:fs/promises";
 import { probe, decodeVideo } from "./video";
 import { curveMesh } from "./curve-mesh";
@@ -409,6 +409,8 @@ test("a surface's ridges are located on request, drawn and named", async ({
 test("the ridges preset plays its sweep with its ridges located", async ({
   page,
 }) => {
+  // The opening, both seeks and the layer redraws share the test budget.
+  test.setTimeout(90_000);
   await ready(page);
   await choosePreset(page, { label: "The ridges of an ellipsoid" });
   await settled(page);
@@ -418,11 +420,8 @@ test("the ridges preset plays its sweep with its ridges located", async ({
   );
   const opening = await pixels(page);
   await openAnimation(page);
-  await page
-    .getByRole("button", { name: "Play animation", exact: true })
-    .click();
+  await playAndPause(page);
   await expect(stage(page)).toHaveAttribute("data-mode", "parameters");
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
   const slider = page.getByRole("slider", { name: "Animation progress" });
   const frames: string[] = [];
   // Out to b = 0.85 as the sweep turns back half way, then home.

@@ -259,7 +259,11 @@ export function walk<S>(n: Notebook<S>, first = 0, last = n.count - 1) {
       page,
       context,
     }) => {
-      test.setTimeout(240_000);
+      // Each comparison settles an opening on two pages and restores an
+      // edited study. Allow for spatial draws in a loaded browser shard.
+      test.setTimeout(
+        n.name === "3d" ? 60_000 + 20_000 * (to - from + 1) : 240_000,
+      );
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       // The edited study, made from an example's own link.
       await page.goto(n.url);

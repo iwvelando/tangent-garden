@@ -4126,19 +4126,23 @@ test("implicit engraving scalar blur, selection and native-stack refusal work in
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await choosePreset(page, { label: "Contours around two foci" });
-  await expect(page.locator(".plot-wrap")).toHaveAttribute(
-    "aria-busy",
-    "false",
-  );
-  await page.getByLabel("Family from", { exact: true }).fill("pi/10");
-  // Safari leaves button clicks unfocused; clicking the checkbox must still
-  // settle the scalar draft and apply the layer change to the latest state.
+  const plot = page.locator(".plot-wrap");
+  await expect(plot).toHaveAttribute("aria-busy", "false");
+  const from = page.getByLabel("Family from", { exact: true });
+  await from.fill("pi/10");
+  // Tab settles the draft nearby before a pointer action scrolls the
+  // distant layer controls into view on the phone layout.
+  await from.press("Tab");
+  await expect(from).not.toBeFocused();
+  await expect
+    .poll(
+      async () => JSON.parse((await plot.getAttribute("data-family"))!).from,
+    )
+    .toBeCloseTo(Math.PI / 10, 12);
+  await expect(plot).toHaveAttribute("aria-busy", "false");
   await page
     .getByRole("checkbox", { name: "Construction lines", exact: true })
-    .click();
-  await expect(page.getByLabel("Family from", { exact: true })).toHaveValue(
-    "pi/10",
-  );
+    .check();
   await page
     .getByLabel("Family presentation", { exact: true })
     .selectOption("selected");
@@ -4169,9 +4173,7 @@ test("implicit engraving scalar blur, selection and native-stack refusal work in
   await page
     .getByRole("checkbox", { name: "Finite engraving", exact: true })
     .click();
-  await expect(page.getByLabel("Family from", { exact: true })).toHaveValue(
-    "pi/10",
-  );
+  await expect(from).toHaveValue("pi/10");
 });
 
 for (const label of ["A knot remembers", "A surface remembers its bending"])

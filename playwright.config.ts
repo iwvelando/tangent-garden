@@ -49,7 +49,7 @@ export default defineConfig({
             name: "webkit",
             use: { browserName: "webkit" as const },
             testMatch: /(?:webkit|mobile-inputs)\.spec\.ts$/,
-            // Spent only on a test that lost its page to the browser
+            // Spent only on page or engine loss, or a page setup timeout
             // (tests/crash-retry.ts).
             retries: 1,
           },

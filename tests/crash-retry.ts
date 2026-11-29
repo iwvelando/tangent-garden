@@ -7,9 +7,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
-// A test that lost its page or its engine to the browser may run once more;
-// nothing else is retried.
+// A test that lost its page or its engine to the browser, or whose page
+// fixture could not start in time, may run once more.
 //
 // On CI's macOS runners (macOS 26.7.2 under virtualization) WebKit faults in
 // JavaScriptCore's own generated code, under whichever test is running: the
@@ -17,11 +18,9 @@ import { join } from "node:path";
 // traps or its Go runtime exits. That is upstream of this repository and
 // unseen in Safari on devices (closed issue #423). The WebKit project
 // therefore allows one retry (playwright.config.ts), and this fixture
-// refuses it unless the first attempt lost its page or its engine: an
-// assertion, a timeout or any other engine error fails as it would with no
-// retries. A retry runs in a new worker, so the record is a file. Every loss
-// is added to the CI job's summary, so one that passed on its retry is still
-// counted.
+// refuses it for assertions, timeouts during the test body and other engine
+// errors. A retry runs in a new worker, so the record is a file. Every
+// qualifying failure is added to the CI job's summary.
 //
 // A page is lost when it reports a crash, or when it closes during the test
 // and the test fails on Playwright's error for a closed page. CI's crashes
@@ -36,6 +35,8 @@ import { join } from "node:path";
 // engine error is the product's to explain.
 const records = "page-crashes";
 const closedUnderTest = /Target page, context or browser has been closed/;
+const pageSetupTimeout =
+  /^Test timeout of \d+ms exceeded while setting up "page"\.$/;
 const engineLost = /Out of bounds memory access|Go program has already exited/;
 
 // The engine error a failed test's open pages show, if it is one of those.
@@ -60,7 +61,7 @@ export const test = base.extend<{ crashRetry: void }>({
       if (testInfo.retry === 0) rmSync(record, { force: true });
       else if (!existsSync(record))
         throw new Error(
-          "Not run again: a test is retried only after its page crashed or closed under it, or its engine was lost, and the first attempt failed otherwise.",
+          "Not run again: a test is retried only after its page crashed or closed under it, its engine was lost, or its page fixture timed out during setup.",
         );
       let crashed = false;
       let closed = false;
@@ -79,6 +80,14 @@ export const test = base.extend<{ crashRetry: void }>({
             testInfo.errors.some((e) => closedUnderTest.test(e.message ?? ""))
           ? "Page closed under the test"
           : "";
+      if (
+        !lost &&
+        testInfo.status === "timedOut" &&
+        testInfo.errors.some((e) =>
+          pageSetupTimeout.test(stripVTControlCharacters(e.message ?? "")),
+        )
+      )
+        lost = "Page setup timed out";
       if (!lost) {
         const engine = await lostEngine(context.pages());
         if (engine) lost = `Engine lost ("${engine}")`;

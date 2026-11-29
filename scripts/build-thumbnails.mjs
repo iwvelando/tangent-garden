@@ -14,10 +14,14 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { preview } from "vite";
+import { waitForThumbnail } from "./thumbnail-readiness.mjs";
 
 const port = 4175;
 const out = "web/examples";
 const stroke = 2.5;
+// Release WebGL resources and workers before a long run of spatial cards
+// can accumulate them in one page. Each batch opens from the same notebook.
+const spatialBatchSize = 15;
 const recorded = { "2d": {}, "3d": {}, "4d": {} };
 // Each palette color, in either theme, by its role.
 const roles = Object.fromEntries(
@@ -32,23 +36,26 @@ const server = await preview({
   preview: { host: "127.0.0.1", port, strictPort: true },
 });
 const browser = await chromium.launch();
-try {
+async function openNotebook(notebook) {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
     colorScheme: "light",
     reducedMotion: "reduce",
   });
+  await page.goto(
+    `http://127.0.0.1:${port}/${notebook === "2d" ? "" : `?study=${notebook}`}`,
+  );
+  return {
+    page,
+    button: page.getByRole("button", { name: "Browse notebook examples" }),
+    gallery: page.getByRole("dialog", { name: "Notebook examples" }),
+  };
+}
+try {
   for (const notebook of ["2d", "3d", "4d"]) {
     rmSync(`${out}/${notebook}`, { recursive: true, force: true });
     mkdirSync(`${out}/${notebook}`, { recursive: true });
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.goto(
-      `http://127.0.0.1:${port}/${notebook === "2d" ? "" : `?study=${notebook}`}`,
-    );
-    const button = page.getByRole("button", {
-      name: "Browse notebook examples",
-    });
-    const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+    let { page, button, gallery } = await openNotebook(notebook);
     await button.click();
     const examples = await gallery
       .locator("[data-example]")
@@ -58,67 +65,22 @@ try {
           .sort((a, b) => a.example - b.example),
       );
     await page.keyboard.press("Escape");
-    for (const example of examples) {
-      await button.click();
-      await gallery.locator(`[data-example="${example.example}"]`).click();
-      await gallery.waitFor({ state: "hidden" });
-      // The drawing is ready once it shows this example's definition: a 3D
-      // study's with its cut, sight and layers, when it has them.
-      await page.waitForFunction(
-        ([notebook, want]) => {
-          // A 2D example's definition, with its probe and stopped rays
-          // when it has them.
-          const planar = (wrap, desc) => {
-            if (!wrap || !desc) return undefined;
-            if (wrap.dataset.family) {
-              const { family, ...config } = JSON.parse(desc);
-              desc = JSON.stringify(config);
-            }
-            return wrap.dataset.probe ||
-              wrap.dataset.stop ||
-              wrap.dataset.family ||
-              wrap.dataset.openingLayers
-              ? `{"config":${desc}${wrap.dataset.probe ? `,"probe":${wrap.dataset.probe}` : ""}${wrap.dataset.stop ? `,"stop":${wrap.dataset.stop}` : ""}${wrap.dataset.family ? `,"family":${wrap.dataset.family}` : ""}${wrap.dataset.openingLayers ? `,"layers":${wrap.dataset.openingLayers}` : ""}}`
-              : desc;
-          };
-          const spatial = document.querySelector(
-            ".spatial-stage[aria-busy=false]",
-          )?.dataset;
-          const four = document.querySelector(
-            ".tesseract-stage[aria-busy=false]",
-          )?.dataset;
-          const text =
-            notebook === "4d"
-              ? four?.config &&
-                (four.opening
-                  ? `{"config":${four.config},${four.opening.slice(1)}`
-                  : four.config)
-              : notebook === "3d"
-                ? spatial?.config &&
-                  (spatial.cut ||
-                  spatial.sight ||
-                  spatial.projection ||
-                  spatial.opening ||
-                  spatial.probe ||
-                  spatial.layers ||
-                  spatial.family
-                    ? `{"config":${spatial.config}${spatial.cut ? `,"cut":${spatial.cut}` : ""}${spatial.sight ? `,"sight":${spatial.sight}` : ""}${spatial.projection ? `,"projection":"${spatial.projection}"` : ""}${spatial.lensAngle ? `,"lensAngle":${spatial.lensAngle}` : ""}${spatial.opening ? `,"view":${spatial.opening}` : ""}${spatial.probe ? `,"probe":${spatial.probe}` : ""}${spatial.layers ? `,"layers":${spatial.layers}` : ""}${spatial.family ? `,"family":${spatial.family}` : ""}}`
-                    : spatial.config)
-                : planar(
-                    document.querySelector(".plot-wrap[aria-busy=false]"),
-                    document.querySelector("#artwork > desc")?.textContent,
-                  );
-          if (!text) return false;
-          let h = 0x811c9dc5;
-          for (const c of text) {
-            h ^= c.codePointAt(0);
-            h = Math.imul(h, 0x01000193) >>> 0;
-          }
-          return h.toString(16).padStart(8, "0") === want;
-        },
-        [notebook, example.fingerprint],
-        { timeout: 60_000 },
-      );
+    for (const [index, example] of examples.entries()) {
+      if (notebook === "3d" && index > 0 && index % spatialBatchSize === 0) {
+        await page.close();
+        ({ page, button, gallery } = await openNotebook(notebook));
+      }
+      try {
+        await button.click();
+        await gallery.locator(`[data-example="${example.example}"]`).click();
+        await gallery.waitFor({ state: "hidden" });
+      } catch (cause) {
+        throw new Error(
+          `Could not select thumbnail ${notebook}/${example.exampleSlug}.`,
+          { cause },
+        );
+      }
+      await waitForThumbnail(page, notebook, example);
       const name = example.exampleSlug;
       if (name in recorded[notebook])
         throw new Error(`Two examples are named ${name}.`);
@@ -287,6 +249,7 @@ try {
         console.log(`${notebook} ${name}`);
       }
     }
+    await page.close();
   }
 } finally {
   await browser.close();

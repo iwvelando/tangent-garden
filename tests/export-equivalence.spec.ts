@@ -134,6 +134,8 @@ for (const { label, weight } of spatialCases)
     test(`3D ${label}, ${weight}, ${scheme}: the 1 × PNG is the live canvas, pixel for pixel`, async ({
       page,
     }) => {
+      // The opening, four camera redraws and the PNG all share this budget.
+      test.setTimeout(90_000);
       await page.emulateMedia({ colorScheme: scheme });
       await spatial(page, label);
       const weightControl = page

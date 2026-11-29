@@ -152,6 +152,7 @@ export function NotebookMain({
         !bar?.getClientRects().length ||
         !(field instanceof HTMLElement) ||
         !field.matches(editable) ||
+        field.closest("dialog:modal") ||
         !bar.parentElement?.contains(field)
       )
         return;
