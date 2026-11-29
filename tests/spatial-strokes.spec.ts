@@ -246,8 +246,12 @@ for (const deviceScaleFactor of [1, 2]) {
           widths.push(ink);
         }
         // Compare against the projected path, allowing for finite color
-        // precision and a pixel filter's small centroid error.
-        expect(Math.max(...errors)).toBeLessThan(0.15);
+        // precision and a pixel filter's small centroid error. The one-pixel
+        // hairline is drawn from its calculated coverage, so it follows the
+        // path more closely than rasterized lines, which step by up to 0.14.
+        expect(Math.max(...errors)).toBeLessThan(
+          weight === "hairline" ? 0.08 : 0.15,
+        );
         expect(Math.max(...widths) / Math.min(...widths)).toBeLessThan(1.12);
       });
     }
