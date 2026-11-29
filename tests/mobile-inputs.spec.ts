@@ -1,6 +1,11 @@
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./crash-retry";
 import { choosePreset, examplesButton } from "./helpers";
+
+const studyStage = (page: Page) =>
+  page.locator(
+    ".app:visible .plot-wrap[aria-busy], .app:visible .spatial-stage",
+  );
 
 // Native iOS keyboard zoom isn't reproduced by desktop browser engines.
 // Guard its small-text trigger, including the equation/projection overrides.
@@ -33,12 +38,30 @@ test.describe("touch input typography", () => {
   test("focusing gallery search leaves the phone study at its scroll position", async ({
     page,
   }) => {
+    // Hold the worker's requests so the study is still drawing while search
+    // has focus, as on a slow phone. Its layout then changes behind the open
+    // gallery, which scroll anchoring followed in both engines (#523).
+    await page.addInitScript(() => {
+      const send = Worker.prototype.postMessage;
+      const held: [Worker, unknown[]][] = [];
+      let holding = true;
+      (window as any).releaseWorker = () => {
+        holding = false;
+        for (const [worker, args] of held.splice(0))
+          send.apply(worker, args as Parameters<typeof send>);
+      };
+      Worker.prototype.postMessage = function (...args: unknown[]) {
+        if (holding) held.push([this, args]);
+        else send.apply(this, args as Parameters<typeof send>);
+      };
+    });
     await page.setViewportSize({ width: 390, height: 844 });
     for (const path of ["/", "/?study=3d"]) {
       await page.goto(path);
       await examplesButton(page).click();
       const search = page.getByRole("searchbox", { name: "Search examples" });
       await expect(search).toBeVisible();
+      await expect(studyStage(page)).toHaveAttribute("aria-busy", "true");
       const before = await page.evaluate(() => {
         scrollTo(0, 600);
         return scrollY;
@@ -47,7 +70,14 @@ test.describe("touch input typography", () => {
       await search.focus();
       // The notebook's focus reveal is scheduled 150 ms after focus.
       await page.waitForTimeout(300);
-      expect(await page.evaluate(() => scrollY)).toBe(before);
+      expect(await page.evaluate(() => scrollY), path).toBe(before);
+      await page.evaluate(() => (window as any).releaseWorker());
+      await expect(studyStage(page)).toHaveAttribute("aria-busy", "false");
+      await page.evaluate(
+        () =>
+          new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+      );
+      expect(await page.evaluate(() => scrollY), path).toBe(before);
     }
   });
 
