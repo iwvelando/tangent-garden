@@ -328,6 +328,51 @@ test("edits invalidate a prepared plaque, and canceled or superseded jobs never 
   await expect(d.getByRole("alert")).toHaveCount(0);
 });
 
+// A plaque's preparation is bounded by the engine's ceilings and stopped
+// by Cancel, not by the 30 s limit on other calculations (#613).
+test("a long plaque preparation is not cut off by the calculation time limit", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    const held: [Worker, unknown[]][] = [];
+    let holding = true;
+    (window as any).heldCount = () => held.length;
+    (window as any).release = () => {
+      holding = false;
+      for (const [worker, args] of held.splice(0))
+        send.apply(worker, args as Parameters<typeof send>);
+    };
+    Worker.prototype.postMessage = function (...args: unknown[]) {
+      if (holding && (args[0] as { action?: string })?.action === "laceSolid")
+        held.push([this, args]);
+      else send.apply(this, args as Parameters<typeof send>);
+    };
+  });
+  await page.clock.install();
+  await page.goto("/");
+  const d = await openLace(page);
+  const w = await enter(d);
+  await field(w, "Lines").selectOption("motif");
+  await field(w, "Diameter (mm)").fill("80");
+  await w.getByRole("button", { name: "Prepare solid" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).heldCount()))
+    .toBe(1);
+  await page.clock.fastForward("02:00");
+  await expect(d.locator(".lace-workshop-view")).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  await expect(w.getByRole("alert")).toHaveCount(0);
+  await expect(w.getByRole("status")).toContainText("Preparing the solid");
+  await page.evaluate(() => (window as any).release());
+  await expect(w.getByRole("status")).toContainText("Prepared", {
+    timeout: 60_000,
+  });
+  await expect(w.getByRole("alert")).toHaveCount(0);
+});
+
 test("refusals show under their own controls, and a plaque that fails is saved only as not validated", async ({
   page,
 }) => {
