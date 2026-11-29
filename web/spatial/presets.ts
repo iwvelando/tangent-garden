@@ -325,25 +325,33 @@ export const spatialPresets: {
   // (ScanPanel.tsx): the value scanned and its ends. One without suggests
   // a range about the study's own value. Never in a link.
   scan?: { axis: "level" | "a"; from: number; to: number };
+  // Listed by the gallery's 3D printable filter: a distinct curve that
+  // reads as sculpture and validates at Make physical's defaults (the
+  // filter's test prepares each). Other curves can still be made physical.
+  printable?: true;
 }[] = [
   {
     name: "Trefoil · (2, 3)",
     detail: "Three folds, one continuous thread",
+    printable: true,
     config: base,
   },
   {
     name: "Cinquefoil · (2, 5)",
     detail: "A five-fold tangle of tangent silk",
+    printable: true,
     config: { ...base, q: 5, tube: 0.7, length: 1.8 },
   },
   {
     name: "Woven orbit · (3, 4)",
     detail: "Three turns around, four through",
+    printable: true,
     config: { ...base, p: 3, q: 4, tube: 1.1, length: 2.1 },
   },
   {
     name: "Helix · a ribbon staircase",
     detail: "A rising curve and its unfolding tangents",
+    printable: true,
     config: {
       ...base,
       format: "parametric",
@@ -505,6 +513,7 @@ export const spatialPresets: {
   {
     name: "Tilted ellipses · 1 : 3 : −5",
     detail: "Three generating ellipses in three different planes",
+    printable: true,
     config: {
       ...base,
       format: "harmonic",
@@ -2736,6 +2745,7 @@ export const spatialPresets: {
     name: "A Lissajous knot, seen from three sides",
     detail:
       "A tube on a 3 : 2 : 7 Lissajous knot; from the front, the side and the top, three Lissajous figures",
+    printable: true,
     config: {
       ...base,
       format: "parametric",
@@ -3936,6 +3946,7 @@ export const spatialPresets: {
     name: "A spring of tubing closed into a ring",
     detail:
       "A tube around a coil that winds forty times round a ring, every turn drawn round",
+    printable: true,
     config: {
       ...base,
       format: "parametric",
@@ -4984,6 +4995,7 @@ export const spatialPresets: {
       },
       path: { style: "steady", keys: [] },
     },
+    printable: true,
     config: {
       ...base,
       format: "parametric",

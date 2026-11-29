@@ -27,6 +27,8 @@ export const tesseractPresets: {
   // study is this example's.
   view?: View;
   diagramView?: View;
+  // Listed by the gallery's 3D printable filter, as the 3D notebook's.
+  printable?: true;
 }[] = [
   {
     name: "A cube beyond a cube",
@@ -143,6 +145,7 @@ export const tesseractPresets: {
     name: "Rings from a sphere",
     detail:
       "These curves lie on a sphere in four dimensions. Stereographic projection turns them into a weave of circles and open arcs. Open ends mark the drawing's finite window, not broken connections.",
+    printable: true,
     config: objects.weave.defaults(base),
     motion: "double",
   },

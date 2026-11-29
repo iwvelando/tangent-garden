@@ -294,14 +294,14 @@ test("linked rings from the 4D weave stay separate pieces", async ({
     "true",
   );
 
-  // The paired views hold the entry until the loom is stereographic.
+  // The paired views offer no entry: only the stereographic loom prints.
   await w.getByRole("button", { name: "Return to study" }).click();
   await choosePreset(page, { label: "A circle over every point" });
   await expect(
     page
       .locator(".app:visible")
       .getByRole("button", { name: "Make physical…" }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
 });
 
 test("the camera never reaches the solid", async ({ page }) => {
@@ -420,3 +420,50 @@ test("links carry the settings, open or closed; older links open without them", 
   await expect(field(fresh, "Size (mm)")).toHaveValue("120");
   await expect(field(fresh, "Printer")).toHaveValue("0");
 });
+
+// The gallery's 3D printable filter lists the curated pieces of each
+// notebook, and every one validates at Make physical's defaults.
+for (const [notebook, presets] of [
+  ["3d", "../web/spatial/presets"],
+  ["4d", "../web/tesseract/presets"],
+] as const)
+  test(`the ${notebook.toUpperCase()} gallery's 3D printable filter finds pieces that validate`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const module = await import(presets);
+    const list = (module.spatialPresets ?? module.tesseractPresets) as {
+      name: string;
+      printable?: true;
+    }[];
+    const printable = list.filter((p) => p.printable).map((p) => p.name);
+    expect(printable.length).toBeGreaterThan(0);
+    await page.goto(`/?study=${notebook}`);
+    await page
+      .getByRole("button", { name: "Browse notebook examples" })
+      .click();
+    const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+    const filter = gallery.getByRole("button", { name: /^3D printable/ });
+    await expect(filter).toHaveText(`3D printable ${printable.length}`);
+    await filter.click();
+    const cards = gallery.locator("[data-example-title]");
+    await expect(cards).toHaveCount(printable.length);
+    // The gallery groups its cards by family.
+    expect(
+      (
+        await cards.evaluateAll((c) =>
+          c.map((e) => (e as HTMLElement).dataset.exampleTitle!),
+        )
+      ).sort(),
+    ).toEqual([...printable].sort());
+    await page.keyboard.press("Escape");
+    for (const name of printable) {
+      await choosePreset(page, { label: name });
+      const w = await enter(page);
+      await expect(await prepared(w), name).toHaveText(
+        "Validated: every required check passes.",
+      );
+      await w.getByRole("button", { name: "Return to study" }).click();
+      await expect(w).toHaveCount(0);
+    }
+  });

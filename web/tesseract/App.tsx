@@ -1225,7 +1225,7 @@ export default function TesseractApp({
             }
           }}
         />
-        {config.object === "weave" && (
+        {weavePathSource(config) && (
           <span
             ref={physicalWrap}
             className="paths-entry"
@@ -1236,14 +1236,7 @@ export default function TesseractApp({
               ref={physicalEntry}
               type="button"
               className="export"
-              disabled={
-                config.mode !== "stereo" || busy || !!error || !!scalarError
-              }
-              title={
-                config.mode !== "stereo"
-                  ? "Choose the stereographic loom to make the weave physical"
-                  : undefined
-              }
+              disabled={busy || !!error || !!scalarError}
               onClick={(e) =>
                 openPhysical(
                   snapshot(),
