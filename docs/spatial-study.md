@@ -375,7 +375,7 @@ The examples gallery's **Three bodies** family opens three point masses pulling 
 - **Printer.** The printer, its minimums and its bed are the plaque workshop's ([usage](usage.md#make-a-lace-physical)). They set what the checks require, never the shape.
 - **Preparing and saving.**
   - The solid is prepared when the workshop opens. After an edit, **Prepare solid** builds it again, and **Cancel** stops a long one.
-  - The drawing is the solid's own triangles, each separate piece in its own ink. Drag to turn it, scroll or pinch to zoom, or use the arrows, + and − and Home on the drawing; turning it never changes the solid.
+  - The drawing is the solid's own triangles, separate pieces in alternating inks. Drag to turn it, scroll or pinch to zoom, or use the arrows, + and − and Home on the drawing; turning it never changes the solid.
   - The report lists every check, the curves and the work.
   - **Save 3MF** saves exactly the solid drawn, in millimeters with `z` up, marked in its name when it is not validated. Orientation and supports are the slicer's.
 - **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The notebook's own link keeps the settings without opening it.

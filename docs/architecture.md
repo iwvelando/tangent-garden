@@ -886,7 +886,7 @@ Points count against the sample ceiling before any work. Refusals name `sources.
 - **Entry.** The 3D notebook's **Make physical…** appears for a curve `spatialPathSource` admits. The 4D notebook's appears for the weave, and is disabled outside the stereographic loom (`weavePathSource`).
 - **What it receives.** The entry carries the study as it was, the frozen source, the source's name, the settings and `keep`, which returns the settings to the notebook. The notebook adds `physical` to its own study and links.
 - **Preparing.** The workshop prepares once on opening. Later edits wait for **Prepare**, one job at a time; **Cancel** disposes the job.
-- **Drawing.** The solid's own triangles are drawn by `createMeshViewer` (`web/paths/viewer.ts`), each piece in its own ink from the palette, under a turntable that never enters a request. Markers are drawn as geometry over the canvas.
+- **Drawing.** The solid's own triangles are drawn by `createMeshViewer` (`web/paths/viewer.ts`), separate pieces in six palette inks taken in turn, under a turntable that never enters a request. Markers are drawn as geometry over the canvas.
 - **Refusals.** Errors are `FieldError`s under their controls (`pathLabel`); a refusal of the source names the source.
 - **Models.** `web/paths/model.ts` mirrors the request and report, and holds the defaults, labels, help and link schema.
 

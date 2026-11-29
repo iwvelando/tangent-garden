@@ -274,7 +274,8 @@ export function PathWorkshop({
   }
   const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
 
-  // Each piece in its own ink, cycling; the base in the pale line ink.
+  // Pieces in six inks taken in turn, so neighbors in the list differ;
+  // the base in the pale line ink.
   const palette = plotPalette(theme.dark, theme.scheme);
   const axes = axisInks(theme.dark, theme.scheme);
   const inks = [
@@ -452,8 +453,8 @@ export function PathWorkshop({
           <h2 id="paths-title">A printable sculpture</h2>
           <p>
             Each curve becomes a tube: every point within half the diameter of
-            it. The drawing is the solid the 3MF file holds, each separate piece
-            in its own ink.
+            it. The drawing is the solid the 3MF file holds, its separate pieces
+            in alternating inks.
           </p>
         </div>
         <ScalarStatus.Provider value={scalarStatus}>
@@ -607,7 +608,7 @@ export function PathWorkshop({
                           style={{ background: inks[0] }}
                         />
                         {plural(pieces, "piece")}
-                        {pieces > 1 ? ", each in its own ink" : ""}
+                        {pieces > 1 ? ", in alternating inks" : ""}
                       </li>
                     )}
                     {solid.components.some((c) => c.base) && (
