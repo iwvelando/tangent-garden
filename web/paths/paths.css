@@ -2,8 +2,11 @@
    workspace of the garden family (garden.css): the stage holds the solid's
    drawing at 4:3, its legend and Reset view; the panel the settings and
    report. */
-.paths-view {
+/* Over .garden-view's proportions, whichever stylesheet loads first. */
+.garden-view.paths-view {
   --view-aspect: 4 / 3;
+}
+.paths-view {
   position: relative;
 }
 .paths-frame {

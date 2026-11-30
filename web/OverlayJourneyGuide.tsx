@@ -1,11 +1,17 @@
 import type { PreparedOverlay, OverlayFailure } from "./overlay-preparation";
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { useJourneyViewport } from "./useJourneyViewport";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { useWorkspaceViewport } from "./Workspace";
+import { JourneyLayout } from "./JourneyLayout";
 import type { JourneyVia } from "./JourneyContext";
 import type { PlanarStudy } from "./planar-link";
 import {
   overlayJourneyTitle,
-  overlayJourneyPaneLabels,
   type OverlayJourneyStep,
 } from "./overlay-journeys";
 
@@ -27,8 +33,9 @@ export type OverlayGuide = {
   open: (study: PlanarStudy, via: JourneyVia) => void;
 };
 
-// Native workspaces supply their real field, drawing and player. All authored
-// copy shares sizing cells, as in ordinary journeys, so navigation stays put.
+// Native workspaces supply their real field, drawing and player to the
+// journey's layout (JourneyLayout), inside their own dialog, which this
+// fits to the viewport in their place.
 export function OverlayJourneyLayout({
   guide,
   study,
@@ -56,56 +63,61 @@ export function OverlayJourneyLayout({
   prepared?: PreparedOverlay;
   failure?: OverlayFailure;
 }) {
-  const root = useRef<HTMLDivElement>(null);
-  useJourneyViewport(root);
+  const anchor = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useWorkspaceViewport(anchor);
   useLayoutEffect(() => {
     guide.capture(study, prepared, failure);
   });
-  const paneLabels = guide.steps
-    .map(overlayJourneyPaneLabels)
-    .find(Boolean) ?? ["", ""];
-  const paired = !!overlayJourneyPaneLabels(guide.steps[guide.index]);
+  const via = (e: { detail: number }): JourneyVia =>
+    e.detail ? "pointer" : "keyboard";
   return (
-    <div ref={root} className="journey-body">
-      <div className="journey-heading">
-        <div>
-          <div className="example-kicker">A path through the garden</div>
-          <h2>{guide.title}</h2>
-        </div>
-        <button
-          ref={backRef}
-          onClick={(e) => onReturn(e.detail ? "pointer" : "keyboard")}
-        >
+    <JourneyLayout
+      title={guide.title}
+      titleId={titleId}
+      back={
+        <button ref={backRef} onClick={(e) => onReturn(via(e))}>
           Return to my study
         </button>
-      </div>
-      <div className="journey-content">
-        <p className="example-kicker journey-step" role="status">
-          Step {guide.index + 1} of {guide.steps.length}
-        </p>
-        <div className="journey-intro">
-          {guide.steps.map((step, i) => (
-            <div
-              key={i}
-              className="journey-copy"
-              data-current={i === guide.index}
-              aria-hidden={i !== guide.index || undefined}
-            >
-              <h3>{overlayJourneyTitle(step)}</h3>
-              <p>{step.note}</p>
-            </div>
-          ))}
+      }
+      previous={
+        <button
+          disabled={guide.requested === 0}
+          onClick={(e) => guide.go(guide.requested - 1, via(e))}
+        >
+          Previous step
+        </button>
+      }
+      next={
+        <button
+          disabled={guide.requested === guide.steps.length - 1}
+          onClick={(e) => guide.go(guide.requested + 1, via(e))}
+        >
+          Next step
+        </button>
+      }
+      index={guide.index}
+      count={guide.steps.length}
+      copies={guide.steps.map((step, i) => ({
+        key: i,
+        title: overlayJourneyTitle(step),
+        note: step.note,
+      }))}
+      suggestions={guide.steps.map((step, i) => ({
+        key: i,
+        text: step.suggestion,
+      }))}
+      controls={
+        <div
+          className="journey-control"
+          data-current="true"
+          inert={guide.pending || undefined}
+        >
+          {control}
         </div>
-        <div className="journey-drawing">
-          <div
-            className="overlay-pane-captions"
-            aria-hidden={!paired || undefined}
-            style={{ visibility: paired ? "visible" : "hidden" }}
-          >
-            {paneLabels.map((label) => (
-              <span key={label}>{label}</span>
-            ))}
-          </div>
+      }
+      stage={
+        <div ref={anchor} className="journey-drawing">
           <div
             className="journey-art"
             data-overlay={guide.steps[guide.index].overlay}
@@ -123,65 +135,19 @@ export function OverlayJourneyLayout({
           </p>
           <div inert={guide.pending || undefined}>{player}</div>
         </div>
-        <div
-          className="journey-navigation"
-          role="group"
-          aria-label="Journey steps"
-        >
-          <button
-            disabled={guide.requested === 0}
-            onClick={(e) =>
-              guide.go(guide.requested - 1, e.detail ? "pointer" : "keyboard")
-            }
-          >
-            Previous step
-          </button>
-          <button
-            disabled={guide.requested === guide.steps.length - 1}
-            onClick={(e) =>
-              guide.go(guide.requested + 1, e.detail ? "pointer" : "keyboard")
-            }
-          >
-            Next step
-          </button>
-        </div>
-        <div
+      }
+      open={
+        <button
+          className="export"
           inert={guide.pending || undefined}
-          className="journey-adopt"
-          role="group"
-          aria-label="Explore this study"
+          disabled={
+            disabled || (!!guide.pending && !!guide.slow) || !!guide.failure
+          }
+          onClick={(e) => guide.open(study, via(e))}
         >
-          <div className="journey-experiments">
-            {guide.steps.map((step, i) => (
-              <p
-                key={i}
-                className="note"
-                data-current={i === guide.index}
-                aria-hidden={i !== guide.index || undefined}
-              >
-                {step.suggestion} Open study keeps your change; then edit
-                anything, copy a link or export.
-              </p>
-            ))}
-          </div>
-          <div className="journey-controls">
-            <div className="journey-control" data-current="true">
-              {control}
-            </div>
-          </div>
-          <button
-            className="export"
-            disabled={
-              disabled || (!!guide.pending && !!guide.slow) || !!guide.failure
-            }
-            onClick={(e) =>
-              guide.open(study, e.detail ? "pointer" : "keyboard")
-            }
-          >
-            Open study
-          </button>
-        </div>
-      </div>
-    </div>
+          Open study
+        </button>
+      }
+    />
   );
 }

@@ -511,4 +511,10 @@ html.workspace-open {
   .workspace-pair {
     --pair-gap: 10px;
   }
+  /* Typing, Safari's bar and the keyboard leave a strip a field barely fits
+     (useDialogViewport): the bar and footer step aside until it closes. */
+  .workspace[data-keyboard] > .workspace-header,
+  .workspace[data-keyboard] .workspace-footer {
+    display: none;
+  }
 }

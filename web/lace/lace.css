@@ -37,7 +37,8 @@
    which stays mounted, hidden, so returning restores it exactly. Its stage
    is the square drawing with its legend beneath; its panel the controls,
    then the report. */
-.lace-workshop-view {
+/* Over .garden-view's proportions, whichever stylesheet loads first. */
+.garden-view.lace-workshop-view {
   --view-aspect: 1;
 }
 .lace-workshop-view .garden-placeholder {

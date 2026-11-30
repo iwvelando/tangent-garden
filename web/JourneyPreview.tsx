@@ -1,5 +1,6 @@
 import { readout as formatNumber } from "./number-format";
-import { useJourneyViewport } from "./useJourneyViewport";
+import { useWorkspaceViewport } from "./Workspace";
+import { JourneyLayout } from "./JourneyLayout";
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { AnimationPanel } from "./AnimationPanel";
 import { getIn } from "./config-path";
@@ -29,9 +30,9 @@ import { ScalarInput, ScalarStatus, type ScalarState } from "./ScalarInput";
 import { useQuietFocus } from "./quiet-focus";
 import { useTheme } from "./useTheme";
 import { useMediaQuery } from "./useMediaQuery";
+import { stackedWorkspace } from "./useDialogViewport";
 import type { AnimationView, Viewport } from "./animation";
 import type { Frame } from "./types";
-import "./journey.css";
 
 // A wait shorter than this changes nothing visible, so a quick step never
 // flashes disabled buttons or a busy message.
@@ -241,7 +242,7 @@ export function JourneyPreview({
       end.current!.focus();
     }
   };
-  useJourneyViewport(dialog);
+  useWorkspaceViewport(dialog);
   useEffect(() => {
     if (via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
@@ -293,7 +294,7 @@ export function JourneyPreview({
   return (
     <dialog
       ref={dialog}
-      className="journey"
+      className="workspace journey"
       aria-labelledby={title}
       onPointerDown={() => {
         interaction.current = "pointer";
@@ -308,168 +309,145 @@ export function JourneyPreview({
         finish();
       }}
       onClose={() => finish()}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) finish();
-      }}
     >
-      <div className="journey-body">
-        <div className="journey-heading">
-          <div>
-            <div className="example-kicker">A path through the garden</div>
-            <h2 id={title}>{journey.title}</h2>
-          </div>
+      <JourneyLayout
+        title={journey.title}
+        titleId={title}
+        back={
           <button ref={back} onClick={() => finish()}>
             Return to my study
           </button>
-        </div>
-        <div className="journey-content">
-          <p className="example-kicker journey-step" role="status">
-            Step {shown + 1} of {steps.length}
-          </p>
-          <div className="journey-intro">
+        }
+        previous={
+          <button
+            ref={previous}
+            disabled={index === 0}
+            onClick={(e) => go(index - 1, e.currentTarget)}
+          >
+            Previous step
+          </button>
+        }
+        next={
+          <button
+            ref={next}
+            disabled={index === steps.length - 1}
+            onClick={(e) => go(index + 1, e.currentTarget)}
+          >
+            Next step
+          </button>
+        }
+        index={shown}
+        count={steps.length}
+        copies={steps.map((step) => ({
+          key: step.preset,
+          title: journeyTitle(step),
+          note: step.note,
+        }))}
+        suggestions={steps.map((step) => ({
+          key: step.preset,
+          text: step.suggestion,
+        }))}
+        controls={
+          <>
             {steps.map((step, i) => (
               <div
                 key={step.preset}
-                className="journey-copy"
+                className="journey-control"
                 data-current={i === shown}
                 aria-hidden={i !== shown || undefined}
               >
-                <h3>{journeyTitle(step)}</h3>
-                <p>{step.note}</p>
+                <ScalarStatus.Provider value={statuses[i]}>
+                  <StepControl
+                    step={step}
+                    entered={entered[i] ?? edits[i]}
+                    error={
+                      Object.values(scalars[i] ?? {}).find((s) => s.error)
+                        ?.error ??
+                      (step.control.kind === "scalar" &&
+                      outcomes.current.get(calculation(i, step, edits[i]))
+                        ?.field === step.control.path.join(".")
+                        ? outcomes.current.get(calculation(i, step, edits[i]))
+                            ?.error
+                        : "") ??
+                      ""
+                    }
+                    frame={outcomes.current.get(calculation(i, step))?.frame}
+                    onEdit={(value) => edit(i, value)}
+                  />
+                </ScalarStatus.Provider>
               </div>
             ))}
-          </div>
-          {steps[shown].notebook === "2d" ? (
-            <JourneyDrawing
-              step={shown}
-              requested={index}
-              study={study as PlanarStudy}
-              frame={frame}
-              pending={pending}
-              slow={slow}
-              updating={presented?.step === index}
-              revision={revision}
-              invalid={!!invalid}
-              error={error}
-              client={client}
-              dark={theme.dark}
-              scheme={theme.scheme}
-            />
-          ) : steps[shown].notebook === "3d" && SpatialJourneyDrawing ? (
-            <SpatialJourneyDrawing
-              key={`3d:${shown}`}
-              study={study as SpatialStudy}
-              frame={presented?.outcome.spatial ?? null}
-              pending={pending}
-              slow={slow}
-              requested={index}
-              revision={revision}
-              invalid={!!invalid}
-              error={error}
-              onError={(message) =>
-                setRenderError({ key: presented?.key ?? key, message })
-              }
-              client={client}
-              dark={theme.dark}
-              scheme={theme.scheme}
-            />
-          ) : ShapeJourneyDrawing ? (
-            <ShapeJourneyDrawing
-              key={`4d:${shown}`}
-              study={study as TesseractStudy}
-              frame={presented?.outcome.shape ?? null}
-              pending={pending}
-              slow={slow}
-              requested={index}
-              revision={revision}
-              invalid={!!invalid}
-              error={error}
-              client={client}
-              dark={theme.dark}
-              scheme={theme.scheme}
-              onSelect={selecting ? selectItem : undefined}
-              onStep={selecting ? stepItem : undefined}
-            />
-          ) : (
-            <PendingDrawing
-              shape={steps[shown].notebook === "4d"}
-              pending={pending}
-              slow={slow}
-              requested={index}
-              error={error}
-            />
-          )}
-          <div
-            className="journey-navigation"
-            role="group"
-            aria-label="Journey steps"
-          >
-            <button
-              ref={previous}
-              disabled={index === 0}
-              onClick={(e) => go(index - 1, e.currentTarget)}
-            >
-              Previous step
-            </button>
-            <button
-              ref={next}
-              disabled={index === steps.length - 1}
-              onClick={(e) => go(index + 1, e.currentTarget)}
-            >
-              Next step
-            </button>
-          </div>
-          <div
-            className="journey-adopt"
-            role="group"
-            aria-label="Explore this study"
-          >
-            <div className="journey-experiments">
-              {steps.map((step, i) => (
-                <p
-                  key={step.preset}
-                  className="note"
-                  data-current={i === shown}
-                  aria-hidden={i !== shown || undefined}
-                >
-                  {step.suggestion} Open study keeps your change; then edit
-                  anything, copy a link or export.
-                </p>
-              ))}
-            </div>
-            <div className="journey-controls">
-              {steps.map((step, i) => (
-                <div
-                  key={step.preset}
-                  className="journey-control"
-                  data-current={i === shown}
-                  aria-hidden={i !== shown || undefined}
-                >
-                  <ScalarStatus.Provider value={statuses[i]}>
-                    <StepControl
-                      step={step}
-                      entered={entered[i] ?? edits[i]}
-                      error={
-                        Object.values(scalars[i] ?? {}).find((s) => s.error)
-                          ?.error ??
-                        (step.control.kind === "scalar" &&
-                        outcomes.current.get(calculation(i, step, edits[i]))
-                          ?.field === step.control.path.join(".")
-                          ? outcomes.current.get(calculation(i, step, edits[i]))
-                              ?.error
-                          : "") ??
-                        ""
-                      }
-                      frame={outcomes.current.get(calculation(i, step))?.frame}
-                      onEdit={(value) => edit(i, value)}
-                    />
-                  </ScalarStatus.Provider>
-                </div>
-              ))}
-            </div>
+          </>
+        }
+        stage={
+          <>
+            {steps[shown].notebook === "2d" ? (
+              <JourneyDrawing
+                step={shown}
+                requested={index}
+                study={study as PlanarStudy}
+                frame={frame}
+                pending={pending}
+                slow={slow}
+                updating={presented?.step === index}
+                revision={revision}
+                invalid={!!invalid}
+                error={error}
+                client={client}
+                dark={theme.dark}
+                scheme={theme.scheme}
+              />
+            ) : steps[shown].notebook === "3d" && SpatialJourneyDrawing ? (
+              <SpatialJourneyDrawing
+                key={`3d:${shown}`}
+                study={study as SpatialStudy}
+                frame={presented?.outcome.spatial ?? null}
+                pending={pending}
+                slow={slow}
+                requested={index}
+                revision={revision}
+                invalid={!!invalid}
+                error={error}
+                onError={(message) =>
+                  setRenderError({ key: presented?.key ?? key, message })
+                }
+                client={client}
+                dark={theme.dark}
+                scheme={theme.scheme}
+              />
+            ) : ShapeJourneyDrawing ? (
+              <ShapeJourneyDrawing
+                key={`4d:${shown}`}
+                study={study as TesseractStudy}
+                frame={presented?.outcome.shape ?? null}
+                pending={pending}
+                slow={slow}
+                requested={index}
+                revision={revision}
+                invalid={!!invalid}
+                error={error}
+                client={client}
+                dark={theme.dark}
+                scheme={theme.scheme}
+                onSelect={selecting ? selectItem : undefined}
+                onStep={selecting ? stepItem : undefined}
+              />
+            ) : (
+              <PendingDrawing
+                shape={steps[shown].notebook === "4d"}
+                pending={pending}
+                slow={slow}
+                requested={index}
+                error={error}
+              />
+            )}
+          </>
+        }
+        open={
+          <>
             {/* Inert, not disabled, during the grace period: it looks unchanged
-                but cannot open a study about to be replaced. The control
-                stays editable while its drawing updates. */}
+            but cannot open a study about to be replaced. The control
+            stays editable while its drawing updates. */}
             <button
               className="export"
               inert={pending || undefined}
@@ -493,9 +471,9 @@ export function JourneyPreview({
             >
               Open study
             </button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
     </dialog>
   );
 }
@@ -606,7 +584,7 @@ function PendingDrawing({
   requested: number;
   error?: string;
 }) {
-  const narrow = useMediaQuery("(max-width: 700px)");
+  const narrow = useMediaQuery(stackedWorkspace);
   const blank = "\u00a0";
   return (
     <div className="journey-drawing">

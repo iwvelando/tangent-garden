@@ -2259,37 +2259,56 @@ test("complex loom follows a phone turning sideways and back", async ({
 
 // A phone's keyboard, sideways: the dialog fits what stays visible, and the
 // field is brought into view by the panel's own scroll, not the page's.
-test("complex loom keeps a field in view above a sideways phone's keyboard", async ({
-  page,
-}) => {
-  const keyboard = await scriptedKeyboard(page);
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.goto("/");
-  await settled(page);
-  await openLoomExample(page);
-  const d = page.getByRole("dialog", { name: "The complex loom" });
-  await expect(d.locator(".loom-panes")).toHaveAttribute("aria-busy", "false");
-  await d.locator(".loom-source-settings > summary").click();
-  const radius = d.getByLabel("Circle radius", { exact: true });
-  await radius.focus();
-  const before = await page.evaluate(() => scrollY);
-  await keyboard(0, 180);
-  await expect
-    .poll(async () => (await d.boundingBox())!.height)
-    .toBeCloseTo(180, 0);
-  await expect
-    .poll(async () => {
-      const box = (await radius.boundingBox())!;
-      return box.y >= 0 && box.y + box.height <= 180;
-    })
-    .toBe(true);
-  expect(await page.evaluate(() => scrollY)).toBe(before);
-  expect(await d.evaluate((e) => e.scrollTop)).toBe(0);
-  await keyboard(0, 390);
-  await expect
-    .poll(async () => (await d.boundingBox())!.height)
-    .toBeCloseTo(390, 0);
-});
+// Typing, the bar steps aside: on an iPhone, Safari's bar and the keyboard
+// leave a strip of about 76 pixels, which the bar alone would nearly fill.
+for (const strip of [180, 76])
+  test(`complex loom keeps a field in view above a sideways phone's keyboard, ${strip}px left`, async ({
+    page,
+  }) => {
+    const keyboard = await scriptedKeyboard(page);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto("/");
+    await settled(page);
+    await openLoomExample(page);
+    const d = page.getByRole("dialog", { name: "The complex loom" });
+    await expect(d.locator(".loom-panes")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    await d.locator(".loom-source-settings > summary").click();
+    const radius = d.getByLabel("Circle radius", { exact: true });
+    await radius.focus();
+    const before = await page.evaluate(() => scrollY);
+    await keyboard(0, strip);
+    await expect
+      .poll(async () => (await d.boundingBox())!.height)
+      .toBeCloseTo(strip, 0);
+    await expect
+      .poll(() =>
+        radius.evaluate((el, strip) => {
+          const r = el.getBoundingClientRect();
+          return (
+            r.top >= 0 &&
+            r.bottom <= strip &&
+            document.elementFromPoint(
+              r.left + r.width / 2,
+              r.top + r.height / 2,
+            ) === el
+          );
+        }, strip),
+      )
+      .toBe(true);
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+    expect(await d.evaluate((e) => e.scrollTop)).toBe(0);
+    await radius.blur();
+    await keyboard(0, 390);
+    await expect
+      .poll(async () => (await d.boundingBox())!.height)
+      .toBeCloseTo(390, 0);
+    await expect(
+      d.getByRole("button", { name: "Return to study", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+  });
 
 // Pressing a control focuses it; only a field that raises the keyboard is
 // revealed. A pane or slider partly out of view stays where it is under the

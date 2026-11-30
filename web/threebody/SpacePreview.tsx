@@ -24,7 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { WorkspaceHeader } from "../Workspace";
+import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { ExportImageMenu } from "../ExportImageMenu";
 import type { Still } from "../export-image";
 import { EngineClient, EngineError } from "../engine-client";
@@ -34,7 +34,6 @@ import { ScalarInput, ScalarStatus, type ScalarState } from "../ScalarInput";
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import { useQuietFocus } from "../quiet-focus";
-import { useGardenViewport } from "../garden/useGardenViewport";
 import { LineWeightField } from "../LineWeightField";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
 import { useDisclosure } from "../useDisclosure";
@@ -283,7 +282,7 @@ export function SpacePreview({
       generation.current++;
     };
   }, [attempt]);
-  useGardenViewport(dialog);
+  useWorkspaceViewport(dialog);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();

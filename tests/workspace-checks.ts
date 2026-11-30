@@ -109,7 +109,8 @@ export async function checkSplitWorkspace(
 // A single drawing's player in the split stage as it plays (docs/
 // architecture.md, Standalone workspace shell): Play becomes Pause without
 // moving the scrubber, which rests until paused and seeks again then; the
-// drawing and the way back stay where they were, wholly in view.
+// drawing and the way back stay where they were, wholly in view. A
+// notebook's preview player seeks only once played (`seeksIdle: false`).
 export async function checkStagePlayer(
   page: Page,
   parts: {
@@ -118,12 +119,14 @@ export async function checkStagePlayer(
     play: Locator;
     pause: Locator;
     slider: Locator;
+    seeksIdle?: boolean;
   },
 ) {
   const size = page.viewportSize()!;
   const drawing = (await parts.drawing.boundingBox())!;
   const scrubber = (await parts.slider.boundingBox())!;
-  await expect(parts.slider).toBeEnabled();
+  if (parts.seeksIdle === false) await expect(parts.slider).toBeDisabled();
+  else await expect(parts.slider).toBeEnabled();
   await parts.play.click();
   await expect(parts.pause).toBeVisible();
   await expect(parts.slider).toBeDisabled();
@@ -167,4 +170,62 @@ export async function checkFigureBeneath(
   // Directly: the room left over falls below the player.
   expect(notes.y - (drawing.y + drawing.height)).toBeLessThan(24);
   expect(player.y - (notes.y + notes.height)).toBeLessThan(32);
+}
+
+// A guided journey in the shell (docs/architecture.md, Guided journeys),
+// split: the step's copy leads the panel beside its drawing, and the way
+// back, the step navigation, the step's control, the player and Open study
+// are all in view on first opening, with nothing but the panel scrolling.
+export async function checkSplitJourney(page: Page, dialog: Locator) {
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await checkSplitWorkspace(page, dialog, {
+    back: button("Return to my study"),
+    drawings: dialog.locator(".journey-art"),
+    least: 120,
+    inView: [
+      button("Previous step"),
+      button("Next step"),
+      button("Open study"),
+      dialog.locator('.journey-control[data-current="true"]'),
+      dialog.locator(".journey-drawing .playback"),
+    ],
+    first: dialog.locator('.journey-copy[data-current="true"]'),
+  });
+}
+
+// Upright on a phone (stacked): the journey scrolls as one, its step's copy,
+// then the drawing, then the control. The way back and the step navigation
+// lead in the bar, above anything that changes; Open study sticks to the
+// bottom, in view at any scroll.
+export async function checkStackedJourney(page: Page, dialog: Locator) {
+  const size = page.viewportSize()!;
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const frame = (await dialog.boundingBox())!;
+  expect(Math.abs(frame.width - size.width)).toBeLessThan(1);
+  expect(Math.abs(frame.height - size.height)).toBeLessThan(1);
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const copy = await box(dialog.locator('.journey-copy[data-current="true"]'));
+  const art = await box(dialog.locator(".journey-art"));
+  const control = await box(
+    dialog.locator('.journey-control[data-current="true"]'),
+  );
+  const next = await box(button("Next step"));
+  expect(next.y + next.height).toBeLessThanOrEqual(copy.y);
+  expect(copy.y + copy.height).toBeLessThanOrEqual(art.y);
+  expect(art.y + art.height).toBeLessThanOrEqual(control.y);
+  // The drawing starts on the first screen, across its width.
+  expect(art.y).toBeLessThan(size.height * 0.6);
+  expect(art.width).toBeGreaterThan(size.width - 40);
+  for (const name of ["Return to my study", "Previous step", "Next step"])
+    await expect(button(name)).toBeInViewport({ ratio: 1 });
+  for (const top of [0, 1e6]) {
+    await dialog.evaluate((d, top) => (d.scrollTop = top), top);
+    await expect(button("Open study")).toBeInViewport({ ratio: 1 });
+  }
+  await dialog.evaluate((d) => (d.scrollTop = 0));
+  expect(
+    await dialog.evaluate((d) => d.scrollWidth - d.clientWidth),
+  ).toBeLessThanOrEqual(1);
 }

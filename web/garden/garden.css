@@ -4,10 +4,6 @@
    panel holds a study's introduction and settings, the stage its drawing
    with its gesture note, legend, readouts and player beneath. These rules
    are the family's own. */
-/* Shown in an overlay journey, the page behind stays put. */
-html.garden-open {
-  overflow: hidden;
-}
 .garden h3 {
   font:
     normal 20px Georgia,

@@ -3,6 +3,9 @@ import { useLayoutEffect, type RefObject } from "react";
 // What a phone looks like to the standalone workspaces (web/workspace.css):
 // narrow, or short because it is held sideways.
 export const workspacePhone = "(max-width: 700px), (max-height: 500px)";
+// Where a standalone workspace stacks rather than splits (web/workspace.css).
+export const stackedWorkspace =
+  "(max-width: 700px) and (orientation: portrait), (max-width: 599px)";
 
 // The element whose scroll shows a field: the nearest scrolling ancestor
 // inside the dialog (a workspace's panel), else the dialog itself.
@@ -78,7 +81,17 @@ export function useDialogViewport(
     const fit = () => {
       const shrunk =
         viewport.height < window.innerHeight - 0.5 || viewport.offsetTop > 0.5;
-      if (phone.matches && Math.abs(viewport.scale - 1) < 0.01 && shrunk) {
+      const fitted =
+        phone.matches && Math.abs(viewport.scale - 1) < 0.01 && shrunk;
+      // Typing into a field while the dialog fits what the keyboard leaves:
+      // held sideways that is a strip a field barely fits, so the workspace's
+      // bar and footer step aside meanwhile (web/workspace.css).
+      const field = document.activeElement;
+      box.toggleAttribute(
+        "data-keyboard",
+        fitted && typedInto(field) && box.contains(field),
+      );
+      if (fitted) {
         const top = Math.max(0, viewport.offsetTop);
         box.style.top = `${top}px`;
         box.style.height = box.style.maxHeight = `${viewport.height}px`;
@@ -101,12 +114,18 @@ export function useDialogViewport(
       focusedAt = performance.now();
       fit();
     };
+    // Leaving a field brings the bar and footer back before the keyboard
+    // has gone.
+    const blur = () => {
+      if (box.hasAttribute("data-keyboard")) fit();
+    };
     fit();
     window.addEventListener("resize", fit);
     viewport.addEventListener("resize", fit);
     viewport.addEventListener("scroll", fit);
     phone.addEventListener("change", fit);
     box.addEventListener("focusin", focus);
+    box.addEventListener("focusout", blur);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("resize", fit);
@@ -114,6 +133,8 @@ export function useDialogViewport(
       viewport.removeEventListener("scroll", fit);
       phone.removeEventListener("change", fit);
       box.removeEventListener("focusin", focus);
+      box.removeEventListener("focusout", blur);
+      box.removeAttribute("data-keyboard");
     };
   }, [anchor, phoneLayout, enabled]);
 }

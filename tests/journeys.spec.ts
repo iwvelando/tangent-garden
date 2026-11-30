@@ -25,6 +25,12 @@ import { decodePng } from "./png";
 import { decodeVideo, probe as videoProbe } from "./video";
 import { deflateRawSync } from "node:zlib";
 import * as composition from "../web/tesseract/Composition";
+import {
+  checkSplitJourney,
+  checkStackedJourney,
+  checkStagePlayer,
+  splitSizes,
+} from "./workspace-checks";
 
 test("paired pane captions preserve descriptor order, labels and layout positions", () => {
   for (const [object, labels] of [
@@ -77,6 +83,48 @@ async function excursion(page: Page, title: string, step = 0) {
   await journeyDrawingReady(dialog, title);
   return dialog;
 }
+
+// The workspace shell (docs/architecture.md, Reversible journey previews):
+// a planar, a spatial and a 4D journey, every step at each split size and
+// upright on a phone, then the stage player as it plays.
+for (const title of [journeyTitles[0], journeyTitles[1], journeyTitles[4]])
+  for (const size of [...splitSizes, { width: 390, height: 844 }])
+    test(`${title} fits the workspace shell at ${size.width} × ${size.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      const d = await excursion(page, title);
+      const split = size.width > 700 || size.width > size.height;
+      for (let i = 0; i < 3; i++) {
+        if (i) {
+          await d
+            .getByRole("button", { name: "Next step", exact: true })
+            .click();
+          await expect(d.locator(".journey-step")).toHaveText(
+            `Step ${i + 1} of 3`,
+          );
+          await journeyDrawingReady(d, title);
+        }
+        if (split) await checkSplitJourney(page, d);
+        else await checkStackedJourney(page, d);
+      }
+      if (split)
+        await checkStagePlayer(page, {
+          seeksIdle: false,
+          back: d.getByRole("button", {
+            name: "Return to my study",
+            exact: true,
+          }),
+          drawing: d.locator(".journey-art"),
+          play: d.getByRole("button", { name: "Play animation", exact: true }),
+          pause: d.getByRole("button", { name: "Pause", exact: true }),
+          slider: d.getByRole("slider", {
+            name: "Animation progress",
+            exact: true,
+          }),
+        });
+    });
 
 for (const width of [1280, 390])
   test(`notebook and journey render identical paired captions at width ${width}`, async ({
@@ -1562,7 +1610,7 @@ for (const width of [1280, 390]) {
   });
 }
 
-test("journey groups the experiment with Open study and uses an explicit return instead of notebook escape buttons", async ({
+test("journey groups the experiment with its suggestion, adopts from the footer and uses an explicit return instead of notebook escape buttons", async ({
   page,
 }) => {
   await page.goto("/");
@@ -1574,14 +1622,25 @@ test("journey groups the experiment with Open study and uses an explicit return 
   const adopt = journey(page).getByRole("group", {
     name: "Explore this study",
   });
-  await expect(
-    adopt.getByRole("button", { name: "Open study", exact: true }),
-  ).toBeVisible();
   await expect(adopt.getByText(/Try moving Source x/)).toBeVisible();
-  await expect(adopt.locator("p:visible")).toHaveText(/copy.*link.*export/);
+  await expect(
+    adopt.getByRole("textbox", { name: "Source x", exact: true }),
+  ).toBeVisible();
+  await expect(adopt.locator("p:visible").last()).toHaveText(
+    /Open study.*copy.*link.*export/,
+  );
+  await expect(
+    journey(page)
+      .locator(".workspace-footer")
+      .getByRole("button", { name: "Open study", exact: true }),
+  ).toBeVisible();
+  // The step navigation leads, in the bar.
   const bounds = await adopt.boundingBox();
   const nav = await journey(page).locator(".journey-navigation").boundingBox();
   expect(bounds!.y).toBeGreaterThanOrEqual(nav!.y + nav!.height);
+  await expect(
+    journey(page).locator(".workspace-header .journey-navigation"),
+  ).toBeVisible();
 });
 
 test("journey keeps the completed drawing and matching explanation while a slow step computes", async ({
@@ -2065,10 +2124,11 @@ for (const width of [1280, 390])
       name: "Open study",
       exact: true,
     });
+    // Open study is outside what scrolls: in the panel's footer when split,
+    // stuck to the bottom of the screen upright on a phone.
     const at = async () => {
       const box = (await open.boundingBox())!;
-      const scroll = await journey(page).evaluate((d) => d.scrollTop);
-      return [box.x, box.y + scroll, box.width, box.height];
+      return [box.x, box.y, box.width, box.height];
     };
     const before = await at();
     const sourceX = experiment(page).getByRole("textbox", {
@@ -2084,6 +2144,57 @@ for (const width of [1280, 390])
         await expect(experiment(page).locator(".field-error")).toHaveCount(0);
       expect(await at()).toEqual(before);
     }
+  });
+
+// Held sideways on an iPhone, Safari's bar and the keyboard leave a strip
+// about 76 pixels tall: the step's field must be in it, uncovered by the
+// workspace's bar or Open study,
+// and both return once the keyboard closes (docs/architecture.md, Standalone
+// workspace shell).
+for (const [title, step, label] of [
+  [journeyTitles[8], 2, "Slice offset h"],
+  [journeyTitles[6], 1, "Minimum radius"],
+] as const)
+  test(`held sideways, ${label} stays usable above the keyboard`, async ({
+    page,
+  }) => {
+    const keyboard = await scriptedKeyboard(page);
+    await page.setViewportSize({ width: 932, height: 430 });
+    await page.goto("/");
+    const d = await excursion(page, title, step);
+    const field = d.getByRole("textbox", { name: label, exact: true });
+    await field.focus();
+    await keyboard(0, 76);
+    await expect
+      .poll(async () => {
+        const box = (await d.boundingBox())!;
+        return [box.y, box.height];
+      })
+      .toEqual([0, 76]);
+    // Wholly in the strip, and what a tap there reaches.
+    await expect
+      .poll(() =>
+        field.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return (
+            r.top >= 0 &&
+            r.bottom <= 76 &&
+            document.elementFromPoint(
+              r.left + r.width / 2,
+              r.top + r.height / 2,
+            ) === el
+          );
+        }),
+      )
+      .toBe(true);
+    await field.fill("1/4");
+    await expect(field).toHaveValue("1/4");
+    await field.blur();
+    await keyboard(0, 430);
+    for (const name of ["Return to my study", "Next step", "Open study"])
+      await expect(d.getByRole("button", { name, exact: true })).toBeInViewport(
+        { ratio: 1 },
+      );
   });
 
 test("journey fits a visual viewport the iOS keyboard shortened, with its field in view", async ({
