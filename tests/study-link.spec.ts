@@ -5815,3 +5815,85 @@ test("a lace's plaque settings conform, older lace links open without them, and 
     /newer than this version of Tangent Garden reads \(1\)/,
   );
 });
+
+test("three-body links carry Make physical's print, open or closed, and older links open without it", async () => {
+  const { presetThreeBody } = await import("../web/threebody/model");
+  const { presetSpace } = await import("../web/threebody/space-model");
+  const { threeBodyConfigurations } =
+    await import("../web/threebody/configurations");
+  const { spaceConfigurations } =
+    await import("../web/threebody/space-configurations");
+  const { defaultHistoryPhysical } = await import("../web/threebody/print");
+  const braid = {
+    ...defaultHistoryPhysical(
+      threeBodyConfigurations["figure-eight"].print,
+      2,
+      100,
+    ),
+    open: true,
+  };
+  const orbit = defaultHistoryPhysical(
+    spaceConfigurations["twisted-eight"].print,
+    3,
+    100,
+  );
+  assert.deepEqual(braid.history, { start: 0, end: 10.96, lift: 0.4 });
+  assert.deepEqual(orbit.history, { start: 60, end: 71 });
+  assert.deepEqual(orbit.omit, ["body/2", "body/3"]);
+  // Held within a history that stops sooner; a start past it opens at 0.
+  assert.deepEqual(
+    defaultHistoryPhysical(spaceConfigurations["twisted-eight"].print, 3, 50)
+      .history,
+    { start: 0, end: 50 },
+  );
+  const planar = { ...presetThreeBody(0), physical: braid };
+  const saved = planarStudy({ ...planarPreset(0), threeBody: planar });
+  assert.deepEqual(saved.threeBody, planar);
+  const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+  assert.deepEqual(planarStudy(decoded.study).threeBody, planar);
+  const space = { ...presetSpace(1), physical: orbit };
+  const kept = spatialStudy({ ...spatialPreset(0), threeBody: space });
+  assert.deepEqual(kept.threeBody, space);
+  const read = await readStudyLink(await writeStudyLink("3d", kept));
+  assert.deepEqual(spatialStudy(read.study).threeBody, space);
+  // Absent: an older link's three bodies open without a print.
+  assert.equal(
+    "physical" in
+      planarStudy({ ...planarPreset(0), threeBody: presetThreeBody(0) })
+        .threeBody!,
+    false,
+  );
+  for (const [patch, field] of [
+    [
+      { history: { start: -1, end: 5, lift: 1 } },
+      "threeBody.physical.history.start",
+    ],
+    [
+      { history: { start: 0, end: 100.5, lift: 1 } },
+      "threeBody.physical.history.end",
+    ],
+    [
+      { history: { start: 0, end: 5, lift: 101 } },
+      "threeBody.physical.history.lift",
+    ],
+    [
+      { history: { start: 0, end: 5, step: 1 } },
+      "threeBody.physical.history.step",
+    ],
+    [{ history: undefined }, "threeBody.physical.history"],
+    [{ size: 5 }, "threeBody.physical.size"],
+    [{ omit: "body/2" }, "threeBody.physical.omit"],
+  ] as const)
+    assert.throws(
+      () =>
+        planarStudy({
+          ...planarPreset(0),
+          threeBody: {
+            ...presetThreeBody(0),
+            physical: { ...braid, ...patch },
+          },
+        }),
+      (e: Error) => e instanceof LinkError && e.field === field,
+      field,
+    );
+});

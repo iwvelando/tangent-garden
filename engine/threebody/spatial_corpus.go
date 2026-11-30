@@ -24,6 +24,7 @@ type SpatialCase struct {
 	Periodicity string        `json:"periodicity"`
 	Stability   string        `json:"stability"`
 	Observed    string        `json:"observed"`
+	Agreement   []Agreement   `json:"agreement,omitempty"`
 }
 
 func vec3(a [3]float64) engine3.Vec3 { return engine3.Vec3{X: a[0], Y: a[1], Z: a[2]} }
@@ -67,6 +68,7 @@ func SpatialCorpus() []SpatialCase {
 		Periodicity: "not known to be periodic",
 		Stability:   "regular by the empirical Mardling–Aarseth criterion with its inclination factor (outer to inner separation 3.33 against 3.09), not proven",
 		Observed:    "over 100 time units the history stays within 3·10⁻⁸ of an independent high-precision reference; the inner binary's eccentricity rises from 0 to 0.70 while the mutual inclination falls from 60° to 48°, then both return, the exchange Kozai–Lidov theory describes for strongly hierarchical triples (this one is not, so the theory is qualitative here)",
+		Agreement:   []Agreement{{3e-8, 100}},
 	})
 
 	eight := embed(caseNamed("figure-eight").Bodies)
@@ -80,6 +82,7 @@ func SpatialCorpus() []SpatialCase {
 		Periodicity: "not known to be periodic",
 		Stability:   "unknown: the figure-eight's planar stability says nothing about perturbations out of its plane",
 		Observed:    "over 100 time units the history stays within 5·10⁻⁹ of an independent high-precision reference; the dance keeps its eight while its plane tips, the bodies reaching 1.03 from the starting plane",
+		Agreement:   []Agreement{{5e-9, 100}},
 	})
 
 	burrau := embed(caseNamed("pythagorean").Bodies)
@@ -96,6 +99,7 @@ func SpatialCorpus() []SpatialCase {
 		Periodicity: "not periodic",
 		Stability:   "unstable: it disintegrates",
 		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 21.6 and within 10⁻³ until t = 35.8, and leaves every plane by 0.63 within the first 17; unlike the planar problem, its outcome is not reproducible: under perturbations of 10⁻¹³ the reference has body 1 gone by t = 100 in five of nine runs and no body gone in the others",
+		Agreement:   []Agreement{{1e-6, 21.6}, {1e-3, 35.8}},
 	})
 
 	planar := caseNamed("figure-eight")
@@ -109,6 +113,7 @@ func SpatialCorpus() []SpatialCase {
 		Periodicity: planar.Periodicity,
 		Stability:   planar.Stability,
 		Observed:    "its history is the planar study's bit for bit: every z and z velocity stays exactly 0, so it never leaves its plane",
+		Agreement:   planar.Agreement,
 	})
 	return cases
 }

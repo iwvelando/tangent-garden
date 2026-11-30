@@ -1255,3 +1255,63 @@ test("the path workshop's help fits both tiers and states the engine's limits", 
   ])
     expect(text).toContain(limit);
 });
+
+test("a history print's help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+  await gallery
+    .locator(
+      '[data-threebody-example][data-example-title="Three bodies share a figure-eight"]',
+    )
+    .click();
+  await gallery.waitFor({ state: "hidden" });
+  const d = page.getByRole("dialog", { name: "Three bodies" });
+  const entry = d.getByRole("button", { name: "Make physical…" });
+  await expect(entry).toBeEnabled({ timeout: 60_000 });
+  await entry.click();
+  const w = page.getByRole("dialog", { name: "A space-time braid" });
+  await expect(w.locator(".paths-verdict")).toBeVisible({ timeout: 60_000 });
+  const entries = await w.locator(".paths-controls").evaluateAll((roots) =>
+    roots.flatMap((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    ),
+  );
+  for (const e of entries) {
+    expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+      e.paired ? pairedBriefWords : 20,
+    );
+    expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+  }
+  expect(entries.map((e) => e.topic).slice(0, 3)).toEqual([
+    "About Start (time)",
+    "About End (time)",
+    "About Time axis (length per time)",
+  ]);
+  expect(entries.map((e) => e.topic)).toContain("About Bodies to print");
+  const text = entries.map((e) => `${e.brief} ${e.more}`).join(" ");
+  // engine/threebody's checkPlan.
+  for (const limit of [
+    "0 or later, before the end",
+    "at most where the history stops",
+    "above 0, at most 100",
+    "nothing is extrapolated or closed",
+  ])
+    expect(text).toContain(limit);
+});

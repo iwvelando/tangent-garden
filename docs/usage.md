@@ -532,3 +532,14 @@ In 2D, the examples gallery's **Three bodies** family opens three point masses p
 
 **Motion.** **Play motion** advances physical time at **Speed** time units per second (0.01–100), once from the start to the history's last moment; it never loops. Pause, resume, seek and **Stop motion**, which returns to the start, all use the same clock, and the line under the slider gives the playback time and the physical time `t`. Drag to pan, scroll or pinch to zoom, or focus the drawing and use the arrows, + and − and Home; **Reset view** returns to the frame. **Copy link** saves the configuration, any edited state, the twin when comparing, the presentation and the view over your notebook's study, never the history or the playback position; it waits while **Speed** or **Trail length** is refused, as the exports do for a refused **Trail length**. **Export image** saves an SVG or PNG of the shown moment with the initial state, the method, the shown and final states and the terminal recorded, and when comparing the twin's as well, with the comparison. **Export MP4 video** or **Export animated WebP** draws the frozen history, and its twin, at each frame's physical time; the movie lasts the span divided by the speed (with a twin, to the later end), at most an hour.
 
+**Make physical.** **Make physical…** beside the exports raises the history into a *space-time braid*: each body's path over an interval, lifted so that height is time, `z = λt`, becomes its own tube in a printable 3MF. The braid is a construction, not a motion in space ([definitions](mathematics.md#orbital-sculptures-and-space-time-braids)). The workshop opens over the study, as the 3D notebook's does ([Make physical](spatial-study.md#make-physical)), and draws the braid standing as it prints.
+
+- **The history.**
+  - **Start** and **End** choose the interval in physical time, up to where the history stops; nothing is extrapolated, and a history that ends at an encounter prints only to that moment.
+  - **Time axis** is how many lengths the braid rises per time unit: above 0 and at most 100. A steep axis crowds the strands until they touch, which the checks report.
+  - When comparing, only the history is printed, never its twin.
+- **The sculpture.** The braid stands on a disk base, so all three strands start in it. **Bodies to print** leaves bodies out.
+- **Each configuration opens on its own interval.** The figure-eight's one period braids its three strands as the bodies trade places. Lagrange's triangles over one turn are triple helices. The binary winds a double helix past its companion. The broken triangle's helix comes apart at the top.
+- **The report** gives in millimeters the scale, both of the plane and of the time axis, the history's agreement with the reference, the path's errors and the tube's construction.
+- **Links.** **Copy link** in the workshop saves the print, and the study's link keeps it.
+

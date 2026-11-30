@@ -4551,3 +4551,53 @@ test("Make physical opens, prepares and returns by clicks in WebKit", async ({
   await expect(d).toBeHidden();
   await expect(entry).toBeFocused();
 });
+
+test("Make physical over a three-body study returns focus to that study in WebKit", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-threebody-example="0"]').click();
+  const study = page.getByRole("dialog", { name: "Three bodies" });
+  const entry = study.getByRole("button", { name: "Make physical…" });
+  await expect(entry).toBeEnabled({ timeout: 60_000 });
+  // By click: Safari focuses no clicked button, so the script does, quietly.
+  await entry.click();
+  const w = page.getByRole("dialog", { name: "A space-time braid" });
+  await expect(w).toHaveAttribute("data-quiet", "");
+  await expect(
+    w.getByRole("button", { name: "Return to study", exact: true }),
+  ).toBeFocused();
+  await expect(w.locator(".paths-verdict")).toContainText("Validated", {
+    timeout: 60_000,
+  });
+  // A time axis typed as a constant resolves through the shared parser.
+  const lift = w.getByLabel("Time axis (length per time)", { exact: true });
+  await lift.fill("1/4");
+  await lift.blur();
+  await expect(w.locator(".paths-canvas")).toHaveAttribute(
+    "data-stale",
+    "true",
+  );
+  await w.getByRole("button", { name: "Prepare solid" }).click();
+  await expect(w.locator(".paths-canvas")).not.toHaveAttribute("data-stale", {
+    timeout: 60_000,
+  });
+  await w.getByRole("button", { name: "Return to study", exact: true }).click();
+  await expect(w).toBeHidden();
+  await expect(study).toBeVisible();
+  await expect(entry).toBeFocused();
+  await expect(study).toHaveAttribute("data-quiet", "");
+  // By keyboard: Escape leaves the workshop for the study, not the
+  // notebook.
+  await entry.press("Enter");
+  await expect(
+    w.getByRole("button", { name: "Return to study", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(w).toBeHidden();
+  await expect(entry).toBeFocused();
+  await expect(study).toBeVisible();
+});

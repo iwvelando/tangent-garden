@@ -353,3 +353,47 @@ func TestReverseTimeReturns(t *testing.T) {
 		}
 	}
 }
+
+// Each case's agreement with the reference restates its Observed numbers:
+// tighter bounds first, each holding until a later time, within the
+// admission's 100 time units. A case with no reference comparison has none.
+func TestAgreementRestatesTheObservation(t *testing.T) {
+	want := map[string][]Agreement{
+		"figure-eight":          {{5e-9, 100}},
+		"lagrange-equal":        {{1e-6, 73.0}},
+		"lagrange-routh":        {{4e-9, 100}},
+		"hierarchical":          {{1.1e-7, 100}},
+		"pythagorean":           {{1e-6, 23.1}, {1e-3, 30.6}},
+		"broken-triangle":       {{1e-6, 77.2}},
+		"head-on":               nil,
+		"inclined-triple":       {{3e-8, 100}},
+		"twisted-eight":         {{5e-9, 100}},
+		"spatial-pythagorean":   {{1e-6, 21.6}, {1e-3, 35.8}},
+		"figure-eight-in-plane": {{5e-9, 100}},
+	}
+	got := map[string][]Agreement{}
+	for _, c := range Corpus() {
+		got[c.Name] = c.Agreement
+	}
+	for _, c := range SpatialCorpus() {
+		got[c.Name] = c.Agreement
+	}
+	for name, w := range want {
+		g, ok := got[name]
+		if !ok || len(g) != len(w) {
+			t.Errorf("%s: agreement %v, want %v", name, g, w)
+			continue
+		}
+		for k := range w {
+			if g[k] != w[k] {
+				t.Errorf("%s: agreement %v, want %v", name, g, w)
+			}
+			if k > 0 && !(g[k].Within > g[k-1].Within && g[k].Until > g[k-1].Until) {
+				t.Errorf("%s: agreement out of order", name)
+			}
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d cases, %d expected", len(got), len(want))
+	}
+}

@@ -1,14 +1,22 @@
 import { createContext } from "react";
+import type { HistoryEntry } from "../threebody/print";
 import type { PathPhysical, PathSource } from "./model";
 
-// Make physical opens over the 3D or 4D notebook's study: the study as it
-// was, for the workshop's link; the source frozen from it; and the
-// settings, which keep returns to the notebook. Nothing else of the study
+// Make physical opens over the 3D or 4D notebook's study, or over a
+// three-body study: the study as it was, for the workshop's link; the
+// source frozen from it, or the history whose bodies it prints; and the
+// settings, which keep returns to the study. Nothing else of the study
 // changes.
 export type PathWorkshopEntry = {
-  notebook: "3d" | "4d";
+  notebook: "2d" | "3d" | "4d";
   study: object;
-  source: PathSource;
+  // The study the workshop's link saves, from the settings; absent, the
+  // study with the settings as its `physical`.
+  link?: (settings: PathPhysical) => object;
+  source?: PathSource;
+  // A three-body history: its bodies over the settings' interval, sampled
+  // again whenever the settings change the tolerance.
+  history?: HistoryEntry;
   // What the source is called, for the heading and the file name.
   name: string;
   settings: PathPhysical;

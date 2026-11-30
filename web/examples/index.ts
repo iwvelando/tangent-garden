@@ -138,24 +138,27 @@ export const shortenExamples: Example[] = shortenPresets.map((p) => ({
 }));
 
 // Three bodies likewise open over the study. Their thumbnails are the
-// drawing as it opens.
+// drawing as it opens. Make physical raises every history into a braid.
 export const threeBodyExamples: Example[] = threeBodyPresets.map((p) => ({
   title: p.title,
   caption: p.note,
   family: "Three bodies",
   keywords:
-    "three body problem gravity newton orbit choreography figure eight lagrange triangle burrau pythagorean chaos encounter ejection binary",
+    "three body problem gravity newton orbit choreography figure eight lagrange triangle burrau pythagorean chaos encounter ejection binary printable 3d print sculpture 3mf braid space-time",
+  printable: true,
   fingerprint: fingerprint(p.study),
 }));
 
 // Three bodies in space open over the 3D study in the same way. Their
-// thumbnails are the drawing as it opens.
+// thumbnails are the drawing as it opens. Make physical prints every
+// history's paths.
 export const spaceThreeBodyExamples: Example[] = spacePresets.map((p) => ({
   title: p.title,
   caption: p.note,
   family: "Three bodies",
   keywords:
-    "three body problem gravity newton orbit space spatial inclined kozai lidov figure eight twisted burrau pythagorean chaos encounter plane",
+    "three body problem gravity newton orbit space spatial inclined kozai lidov figure eight twisted burrau pythagorean chaos encounter plane printable 3d print sculpture 3mf",
+  printable: true,
   fingerprint: fingerprint(p.study),
 }));
 

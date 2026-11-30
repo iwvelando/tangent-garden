@@ -849,7 +849,7 @@ Seed-family and lobe switches settle pending scalar evaluations before changing 
 - `joints` are pairs of member indices, counting the members kept in source order.
 - `base` is `{thickness, sink, margin}`; absent, the sculpture stands on the bed.
 
-**Sources.** Each `PathSource` has a `kind` and an optional `omit`, the member IDs it leaves out. An unknown ID leaves out nothing. Omitting every member is refused under `sources.N.omit`. A refusal after the sources are read, including a ceiling, is a `*PathRefusal` that unwraps to the error and holds the `sources` reports below, so a reader can leave members out before any solid exists.
+**Sources.** Each `PathSource` has a `kind`, an optional `omit`, the member IDs it leaves out, and an optional `provenance`: the consumer's own record of what the source holds and how it was sampled, a JSON object of at most `MaxProvenanceBytes` (64 KiB), carried unread into the report's settings and the package and refused otherwise under `sources.N.provenance`. An unknown ID leaves out nothing. Omitting every member is refused under `sources.N.omit`. A refusal after the sources are read, including a ceiling, is a `*PathRefusal` that unwraps to the error and holds the `sources` reports below, so a reader can leave members out before any solid exists.
 
 | Kind | Payload | Members |
 | --- | --- | --- |
@@ -857,7 +857,7 @@ Seed-family and lobe switches settle pending scalar evaluations before changing 
 | `weave` | `weave`, an `engine4.Request` in mode `stereo` | each complete circle, by the weave's source ID (`weave/latitude/K/fiber/J`, `…/fixed-u/J`, `…/fixed-v/J`, `…/core`) |
 | `polyline` | `polylines[{id, label, closed, points[[x, y, z]], error}]` | each polyline |
 
-**The polyline adapter** is the input contract for orbital histories (#557) and projected frameworks (#550). A consumer samples its own source, and records how, in world units with `z` up. It sends:
+**The polyline adapter** is the input contract for orbital histories (three bodies, below) and projected frameworks (#550). A consumer samples its own source, and records how, in world units with `z` up. It sends:
 
 - each path's points, finite and within ±10⁶;
 - `closed` without repeating the first point (a repeat is dropped);
@@ -883,7 +883,7 @@ Points count against the sample ceiling before any work. Refusals name `sources.
 
 **The workshop.** `PathWorkshopContext` (`web/paths/Context.ts`) opens `PathWorkshop` (`web/paths/Workshop.tsx`) as a full-window modal over the retained 3D or 4D notebook.
 
-- **Entry.** The 3D notebook's **Make physical…** appears for a curve `spatialPathSource` admits. The 4D notebook's appears for the weave in the stereographic loom (`weavePathSource`); neither shows a disabled entry. The gallery's **3D printable** filter lists exactly the examples these admit (`web/examples/index.ts`).
+- **Entry.** The 3D notebook's **Make physical…** appears for a curve `spatialPathSource` admits. The 4D notebook's appears for the weave in the stereographic loom (`weavePathSource`); neither shows a disabled entry. The three-body studies offer it for every history ([printing histories](#printing-histories)). The gallery's **3D printable** filter lists exactly the examples these admit, the three-body examples included (`web/examples/index.ts`).
 - **What it receives.** The entry carries the study as it was, the frozen source, the source's name, the settings and `keep`, which returns the settings to the notebook. The notebook adds `physical` to its own study and links.
 - **Preparing.** The workshop prepares once on opening. Later edits wait for **Prepare**, one job at a time; **Cancel** disposes the job. As for a plaque, `DefaultPathLimits` bounds the job rather than the client's 30 s calculation limit.
 - **Drawing.** The solid's own triangles are drawn by `createMeshViewer` (`web/paths/viewer.ts`), separate pieces in six palette inks taken in turn, under a turntable that never enters a request. Markers are drawn as geometry over the canvas.
@@ -936,4 +936,29 @@ The driver's `system` carries its dimension, 2 or 3; the planar layout and arith
 
 A conformed 3D link may carry optional `threeBody: SpaceStudy` ([study links](permalinks.md)); older 3D links have none and open unchanged.
 
-**For later consumers.** Printing (#557) reads `Prepared` or `SpatialPrepared`, or a `Pair`'s two, and the export record rather than trail vertices. Body identity is the index into `paths`, `final` and the request's `bodies`; times are the physical `times` and `final.time`; quality is `stepErrors` and `diagnostics`; and the terminal says how and where a history ended. A spatial study's mathematical source and interval are recoverable from its link: the configuration, the edited state and the duration, from t = 0 to the terminal state. Two histories with the same sample plan share their sample times exactly; sensitive cases compare across platforms by agreement horizons, never bit for bit.
+**Consumers.** A consumer reads `Prepared` or `SpatialPrepared`, or a `Pair`'s two, and the export record rather than trail vertices. Body identity is the index into `paths`, `final` and the request's `bodies`; times are the physical `times` and `final.time`; quality is `stepErrors` and `diagnostics`; and the terminal says how and where a history ended. A spatial study's mathematical source and interval are recoverable from its link: the configuration, the edited state and the duration, from t = 0 to the terminal state. Two histories with the same sample plan share their sample times exactly; sensitive cases compare across platforms by agreement horizons, never bit for bit. Each corpus case's `agreement` restates its `observed` reference agreement as numbers (`{within, until}`, tightest first, the WASM build's), for a reader that reports it.
+
+### Printing histories
+
+Make physical prints a planar history as a space-time braid and a spatial one as its paths ([mathematics](mathematics.md#orbital-sculptures-and-space-time-braids)), through the path solid's polyline adapter, with no exporter of its own.
+
+- **Go.** `History.Paths(samples, PathPlan)`, and `Request.Paths` and `SpatialRequest.Paths`, which integrate first.
+  - `PathPlan{start, end, lift, tolerance, bodies}` names the interval, the time axis (0 in space), the tolerance as a fraction of the kept bodies' extent, and the bodies kept, numbered from 0.
+  - `HistoryPaths` reports the plan, `final` and `terminal`, the `samples` within the interval, the dense states `added` and the `evaluations` made, `stepError`, `extent` and `tolerance`.
+  - Each body's `BodyPath{body, kept, points, times, between, error}`.
+  - Refusals are `FieldError`s on `plan.start`, `plan.end`, `plan.lift`, `plan.tolerance` and `plan.bodies`.
+- **Transport.** `tangentGardenThreeBody` takes `{request | spatial, paths}` and replies with `HistoryPaths` through `liftReply`, so the points travel as lifted floats. The worker's `threeBodyPaths` action checks every number by its path. `EngineClient.threeBodyPaths` runs on the workshop's job client, with no time limit.
+- **The model.** `web/threebody/print.ts` holds:
+  - the plan (`historyPlan`, `q = ε/(size − D)`, bodies kept from `omit`);
+  - the polyline source (`historySource`: `body/i`, `Body i`, open, each body's declared error);
+  - the record carried as `provenance` (`historyRecord`, `kind: "three-body-print"`): model and units, configuration and whether its state was edited, initial state and duration, method, sample plan, interval, construction (`spatial`, or `space-time` with its `lift`), terminal, step error, reference agreement and each body's sampling;
+  - the defaults (`defaultHistoryPhysical`), the labels, help and link schema.
+
+  Each configuration's opening print is in its descriptor (`print`; `coincident` for traces that coincide).
+- **The workshop.** `PathWorkshopEntry` takes `history` (a `HistoryEntry`: dimension, request, terminal, configuration, `edited`, `agreement`, `coincident`, `twin`) in place of a frozen `source`, and `link`, which builds the study the workshop's link saves.
+  - **Preparing.** A job samples the paths, then builds the solid; Cancel disposes both. A plan's fields join the solid's settings in what a prepared solid answers to.
+  - **The history section.** Start, End and, for a braid, Time axis, with the history's end, reference agreement and notes.
+  - **The report** adds the history group: scale, reference agreement, path errors and tube.
+  - **The drawing.** A braid is drawn upright, its `z` vertical (`turnBasis`); a spatial orbit keeps the notebook's turntable.
+  - **Bodies to print** lists the three bodies from the start.
+- **Entry and ownership.** **Make physical…** in the planar and spatial studies' headers opens the workshop over the study, which stays open beneath it. The study owns `threeBody.physical`. Choosing a configuration or **Restore** drops it; an initial-state edit keeps it. `main.tsx` returns focus to the study's entry when the workshop closes over it.

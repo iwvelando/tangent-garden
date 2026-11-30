@@ -1,6 +1,7 @@
 package physical
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -139,6 +140,12 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 	var reports []PathSourceReport
 	for i, src := range q.Sources {
 		prefix := fmt.Sprintf("sources.%d", i)
+		if src.Provenance != nil {
+			var record map[string]json.RawMessage
+			if len(src.Provenance) > MaxProvenanceBytes || json.Unmarshal(src.Provenance, &record) != nil || record == nil {
+				return nil, nil, &FieldError{prefix + ".provenance", fmt.Sprintf("A source's provenance is a record of at most %s bytes.", grouped(MaxProvenanceBytes))}
+			}
+		}
 		var paths []worldPath
 		clipped := []string{}
 		switch {

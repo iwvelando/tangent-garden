@@ -1,6 +1,8 @@
 // Make physical's drawing (Workshop.tsx): a prepared solid's own
 // triangles, shaded by face, each piece in its part's ink, under the 3D
-// notebook's orthographic turntable (viewBasis). Rendering only: every vertex and triangle comes
+// notebook's orthographic turntable (viewBasis). Upright, the solid's z,
+// the printer's up, is the turntable's vertical in place of y, so a braid
+// stands as it prints. Rendering only: every vertex and triangle comes
 // from Go, and the camera never reaches the request.
 import { initialView, viewBasis } from "../spatial/scene";
 
@@ -30,6 +32,23 @@ varying vec3 shade;
 void main() { gl_FragColor = vec4(shade, 1.0); }`;
 
 export type Turn = { yaw: number; pitch: number; zoom: number };
+
+// The turntable's directions in the solid's coordinates. Upright turns
+// the solid by (x, y, z) ↦ (x, z, −y) before the notebook's turntable,
+// a rotation, so z is drawn vertical.
+export function turnBasis(turn: Turn, upright = false) {
+  const b = viewBasis({
+    ...initialView,
+    center: { x: 0, y: 0, z: 0 },
+    radius: 1,
+    yaw: turn.yaw,
+    pitch: turn.pitch,
+    zoom: 1,
+  });
+  if (!upright) return b;
+  const turned = (v: number[]): [number, number, number] => [v[0], -v[2], v[1]];
+  return { right: turned(b.right), up: turned(b.up), back: turned(b.back) };
+}
 
 export function createMeshViewer(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext("webgl", {
@@ -110,7 +129,11 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     count = n * 3;
   };
 
-  const draw = (turn: Turn, background: [number, number, number]) => {
+  const draw = (
+    turn: Turn,
+    background: [number, number, number],
+    upright = false,
+  ) => {
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
     const ratio = window.devicePixelRatio || 1;
@@ -123,14 +146,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (!count) return;
-    const basis = viewBasis({
-      ...initialView,
-      center: { x: 0, y: 0, z: 0 },
-      radius: 1,
-      yaw: turn.yaw,
-      pitch: turn.pitch,
-      zoom: 1,
-    });
+    const basis = turnBasis(turn, upright);
     gl.useProgram(program);
     gl.uniform3fv(u("right"), basis.right);
     gl.uniform3fv(u("up"), basis.up);

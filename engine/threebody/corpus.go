@@ -32,6 +32,17 @@ type Case struct {
 	// in every browser; native builds step sensitive cases differently
 	// (docs/mathematics.md#three-bodies), so its numbers are WASM's.
 	Observed string `json:"observed"`
+	// Observed's agreement with the reference as numbers, tightest first;
+	// none when the history was not compared with it.
+	Agreement []Agreement `json:"agreement,omitempty"`
+}
+
+// Agreement is how closely the study's history (the WASM build's, as
+// Observed states it) stays to the independent reference: within Within
+// lengths of it until time Until.
+type Agreement struct {
+	Within float64 `json:"within"`
+	Until  float64 `json:"until"`
 }
 
 // normalize maps published masses, positions and velocities (G = 1) to the
@@ -113,6 +124,7 @@ func Corpus() []Case {
 		Periodicity: "periodic: a choreography, each body on the same curve a third of a period apart",
 		Stability:   "linearly stable (Roberts 2007) and, numerically, KAM stable (Simó)",
 		Observed:    "over 100 time units the history stays within 5·10⁻⁹ of an independent high-precision reference, and the labeled positions and velocities return within 6·10⁻¹⁰ after one period",
+		Agreement:   []Agreement{{5e-9, 100}},
 	})
 
 	equal := []float64{1.0 / 3, 1.0 / 3, 1.0 / 3}
@@ -124,6 +136,7 @@ func Corpus() []Case {
 		Periodicity: "periodic: a rigid rotation",
 		Stability:   "linearly unstable: Routh's value 27(m₁m₂+m₁m₃+m₂m₃)/M² is 9, above 1",
 		Observed:    "rounding alone breaks the rotation: the history stays within 10⁻⁶ of an independent high-precision reference only until t = 73.0",
+		Agreement:   []Agreement{{1e-6, 73.0}},
 	})
 
 	routh := []float64{0.97, 0.025, 0.005}
@@ -135,6 +148,7 @@ func Corpus() []Case {
 		Periodicity: "periodic: a rigid rotation",
 		Stability:   "linearly stable: Routh's value 27(m₁m₂+m₁m₃+m₂m₃)/M² is 0.79, below 1",
 		Observed:    "over 100 time units the history stays within 4·10⁻⁹ of an independent high-precision reference",
+		Agreement:   []Agreement{{4e-9, 100}},
 	})
 
 	// An inner circular binary (0.4, 0.4; separation 0.2) and a third body
@@ -152,6 +166,7 @@ func Corpus() []Case {
 		Periodicity: "not known to be periodic",
 		Stability:   "regular by the empirical Mardling–Aarseth criterion (outer to inner separation 6.25 against about 3.1), not proven",
 		Observed:    "over 100 time units the history stays within 1.1·10⁻⁷ of an independent high-precision reference",
+		Agreement:   []Agreement{{1.1e-7, 100}},
 	})
 
 	// Burrau's problem: masses 3, 4, 5 at rest at the corners of a 3-4-5
@@ -165,6 +180,7 @@ func Corpus() []Case {
 		Periodicity: "not periodic: it ends with the lightest body ejected and the others bound",
 		Stability:   "unstable: it disintegrates",
 		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 23.1 and within 10⁻³ until t = 30.6; later positions are not reproducible, but the outcome is: under perturbations of 10⁻¹³ body 1 is still ejected",
+		Agreement:   []Agreement{{1e-6, 23.1}, {1e-3, 30.6}},
 	})
 
 	// Lagrange's equal-mass triangle with body 1 moved outward by 10⁻⁶.
@@ -177,6 +193,7 @@ func Corpus() []Case {
 		Periodicity: "not periodic",
 		Stability:   "a perturbation of a linearly unstable equilibrium",
 		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 77.2",
+		Agreement:   []Agreement{{1e-6, 77.2}},
 	})
 	// Two bodies falling together from rest, the third above them: a
 	// terminal to inspect, not an orbit. The history stops where bodies 1

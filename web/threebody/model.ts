@@ -13,6 +13,7 @@ import {
   type ThreeBodyTwin,
 } from "./configurations";
 export type { ThreeBodyTwin } from "./configurations";
+import type { Agreement, HistoryPhysical } from "./print";
 
 export type ThreeBodyBody = { mass: number; position: Vec; velocity: Vec };
 export type ThreeBodyBodies = [ThreeBodyBody, ThreeBodyBody, ThreeBodyBody];
@@ -37,6 +38,8 @@ export type ThreeBodyCase = {
   periodicity: string;
   stability: string;
   observed: string;
+  // The observed agreement with the reference, tightest first.
+  agreement?: Agreement[];
 };
 export type ThreeBodyTerminal = {
   reason:
@@ -116,6 +119,9 @@ export type ThreeBodyStudy = {
   weight: LineWeight;
   // The twin compared with the history, when comparing.
   twin?: ThreeBodyTwin;
+  // Make physical's braid settings for this history, and whether the
+  // workshop is open (web/threebody/print.ts).
+  physical?: HistoryPhysical;
 };
 
 // The engine's admission limits and stopping policy (engine/threebody).

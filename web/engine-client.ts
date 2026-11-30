@@ -271,6 +271,22 @@ export class EngineClient {
       bytes: reply.timings?.bytes ?? NaN,
     };
   }
+  // A history's bodies as polylines over a plan's interval
+  // (engine/threebody.HistoryPaths), for Make physical. It runs on the
+  // workshop's job client, with no time limit; disposing that client
+  // cancels it.
+  async threeBodyPaths(
+    q: import("./threebody/print").HistoryPathsRequest,
+  ): Promise<{
+    result: import("./threebody/print").HistoryPaths;
+    prepare: number;
+  }> {
+    const reply = await this.request(
+      { action: "threeBodyPaths", threeBodyPaths: q },
+      null,
+    );
+    return { result: reply.result, prepare: reply.timings?.prepare ?? NaN };
+  }
   async threeBodySpatialCorpus(): Promise<
     import("./threebody/spatial").SpatialCase[]
   > {

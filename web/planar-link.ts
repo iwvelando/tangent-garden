@@ -1,3 +1,4 @@
+import { historyPhysicalLink, type HistoryPhysical } from "./threebody/print";
 import { rectangleAspectRange } from "./rectangle-mode";
 import {
   maps,
@@ -1322,7 +1323,29 @@ function shortenStudy(value: unknown): ShortenStudy {
 // speed, presentation, view and weight, and the twin when comparing; never
 // the history. Go validates the
 // state again, including the total mass and the closest start.
+
+// A three-body study's own fields, with Make physical's settings conformed
+// apart: the workshop's settings have a schema of their own.
+function withHistoryPhysical<T extends object>(
+  value: unknown,
+  conformRest: (rest: unknown) => T,
+): T & { physical?: HistoryPhysical } {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return conformRest(value);
+  const { physical, ...rest } = value as Record<string, unknown>;
+  return {
+    ...conformRest(rest),
+    ...(physical !== undefined && {
+      physical: historyPhysicalLink(physical, "threeBody.physical"),
+    }),
+  };
+}
 function threeBodyStudy(value: unknown): ThreeBodyStudy {
+  return withHistoryPhysical(value, (rest) => threeBodyStudyFields(rest));
+}
+function threeBodyStudyFields(
+  value: unknown,
+): Omit<ThreeBodyStudy, "physical"> {
   const L = threeBodyLimits;
   const within = (r: number) => ({ range: [-r, r] as [number, number] });
   const body = {
@@ -1334,7 +1357,7 @@ function threeBodyStudy(value: unknown): ThreeBodyStudy {
       velocity: { fields: { x: within(L.speed), y: within(L.speed) } },
     },
   };
-  const out = conform<ThreeBodyStudy>(
+  const out = conform<Omit<ThreeBodyStudy, "physical">>(
     value,
     {
       fields: {

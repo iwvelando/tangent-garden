@@ -14,6 +14,7 @@ import {
   type SpaceView,
 } from "./space-configurations";
 import { threeBodyLimits, threeBodySamples, type Trail } from "./model";
+import type { HistoryPhysical } from "./print";
 import type {
   SpatialBodies,
   SpatialBody,
@@ -47,6 +48,9 @@ export type SpaceStudy = {
   camera: SpaceCameraMode;
   view: SpaceView;
   weight: LineWeight;
+  // Make physical's settings for this history, and whether the workshop
+  // is open (web/threebody/print.ts).
+  physical?: HistoryPhysical;
 };
 
 export const spaceLimits = {

@@ -1197,6 +1197,69 @@ The inclined triple trades inclination for eccentricity and back within 100: the
 
 **Drawing.** The study draws a history's samples through the 3D notebook's orthographic turntable ([the manual camera](#the-manual-camera-in-perspective) without a lens): a position `r` at a moment is drawn at page `(500 + (right·d + panX)·u, 380 − (up·d + panY)·u)` with `d = r − o − c`, `right = (cos ψ, 0, sin ψ)`, `up = (sin φ sin ψ, cos φ, −sin φ cos ψ)` for yaw ψ and pitch φ, and `u = zoom·760/(2.32 ρ)` page units per length. The frame's center `c` and radius `ρ`, half the diagonal of the box it fits, are fixed per history: the whole history fits every sample and the terminal state; the close dance the samples at which every body is within 2 of the center of mass (all of them, if none is); and the pair frame bodies 1 and 2 measured from their own center of mass. The origin `o` is that center of mass, `(m₁r₁ + m₂r₂)/(m₁ + m₂)` at the same moment, in the pair frame, and 0 otherwise. Orbiting, the camera's yaw at progress `p` is `ψ + 2πp`; nothing else about the camera, and nothing about the history, depends on the motion. The plane's disc has the history's plane normal and passes through the shown moment's center of mass, with radius `ρ`; in the pair frame it is normal to `(r₁ − r₂) × (v₁ − v₂)` at the start, through `o`. A trail keeps each sample at least half a page unit from the last kept one and always the shown one, so it lies within about half a page unit of the polyline through every sample.
 
+## Orbital sculptures and space-time braids
+
+Make physical prints a three-body history's bodies over an interval of its physical time, `[t₀, t₁]` with `0 ≤ t₀ < t₁ ≤ t_end`, where `t_end` is the terminal's time (`engine/threebody`, `History.Paths`). An interval past `t_end` is refused. Body `i` is the member `body/i`, counting from 1, and each body stays its own piece. Nothing is closed, joined, separated, perturbed or extrapolated. The paths print through [printable spatial paths](#printable-spatial-paths) as a polyline source.
+
+**Two interpretations.**
+
+- **A spatial history** prints each body's path `rᵢ(t)` as it moves.
+- **A planar history** prints its *space-time braid* `(xᵢ(t), yᵢ(t), λt)`, with `0 < λ ≤ 100` lengths per time unit.
+  - Height is time: the braid is a construction, not a motion in space.
+  - `λ = 0` would print the plane figure, whose strands cross, and a negative `λ` its mirror image, so both are refused.
+  - A steep axis shrinks the plane figure in the sculpture until strands touch, and the clearance checks report it.
+
+**Centerlines.** A body's polyline is chosen among its own dense states, the integration's dense output that the samples are taken from:
+
+- the state at `t₀`;
+- every sample time strictly inside the interval, so a point at a sample time is the study's sample bit for bit;
+- the state at `t₁`, which is the final state when `t₁ = t_end`.
+
+Refinement and simplification follow:
+
+1. **Refining.** A chord between consecutive states is halved where a probe at one of its quarters lies farther than `τ/4` from it. The halving adds the dense state at the chord's middle, at most 24 times in one interval.
+2. **Simplifying.** From each point kept, the next point kept is the farthest state whose chord lies within `τ(1 − 2q)` of every state and probe it skips. The reach doubles while it fits, then is bisected back; a single interval is always taken.
+3. **The declared error** is the largest such distance over the kept chords. It is sampled, at the states and probes.
+
+The tolerance is `τ = q·s`, where `q` is the requested fraction and `s` is the largest extent of the kept bodies' points.
+
+- **In millimeters.** The solid maps `s` to `size − D`, so the error stays within `q(size − D)`. The workshop asks for `q = ε/(size − D)`, the path error over that length.
+- **The margin.** Skipping a state moves each face of the box inward by at most the distance allowed, so the factor `1 − 2q` keeps every distance within `τ` of the kept points' own extent.
+- **Bodies left out** are sampled to the same tolerance, but only kept bodies set `s`.
+- **The extremes are not forced.** Simplification does not insist on keeping each axis's extreme states. Forcing them leaves very short chords beside turns, where swept rings fold into one another.
+- **A bound on the work.** A print may make at most 1,000,000 dense evaluations; one that needs more is refused under the path error.
+
+**Errors, separately.** Each is reported in millimeters, `k` being the solid's millimeters per length.
+
+- **The history.** The print does not measure the integration's distance from the true orbit. For an unedited configuration, its agreement with the independent reference (`agreement`, the [tables'](#three-bodies-in-space) WASM values) holds within `within·k` until its horizon. Past the last horizon a sensitive history is labeled as one possible history, not refused. An edited initial state was not compared with the reference. The largest step-error estimate over the interval is reported too.
+- **The path.** Two distances: between samples, the refined chords' largest probe distance; after simplification, the declared error.
+- **The tube.** The construction's own: swept rings inscribed within the path error, or the union field's grid step, with the volume note of [the path checks](#printable-spatial-paths).
+
+**Separation and joints.**
+
+- **No joints.** Every pair of bodies must keep the clearance, and each body's strands keep it from each other.
+- **A disk base** is a deliberate addition. A braid's strands all start at its lowest level, so all of them reach the base.
+- **Coincident traces fail, with markers.** A choreography's bodies trace one curve. The in-plane figure-eight's curve crosses itself, so its print fails both the strand and the clearance checks. The twisted eight's bodies nearly coincide and fail together the same way.
+- **The documented treatment** is to keep one body, which prints that body's path once, or to raise the planar dance into its braid, where the figure-eight's bodies stand a third of a period apart in height. The strands are never moved apart.
+
+**Evidence.** `engine/threebody` tests:
+
+- **States.** Every point is the history's state at its time, a sample's bit for bit, in both dimensions, and the end at an encounter is the final state.
+- **An independent check.** Each body of Lagrange's equal triangle stays within its declared error of the analytic helix `(R cos(ωt + φ), R sin(ωt + φ), λt)` at two tolerances.
+- **Close approaches.** Burrau's are followed by added states, and an independent sampling at 40,001 times stays within twice the declared error.
+- **Refusals** name their field.
+- **The kept extent and the bound on evaluations** hold.
+
+`physical` tests:
+
+- the figure-eight braid validates on a base;
+- a 16 mm tube makes its strands collide, failing and marked, while the 4 mm braid validates;
+- a steep axis crowds the strands;
+- the in-plane choreography fails as described;
+- the inclined triple's first seven time units validate as three pieces.
+
+The WASM bridge test builds a validated braid in the study's arithmetic.
+
 ## Finite engravings
 
 A finite engraving draws `n` ordinary studies that differ in one scalar `p`: a point source's polar `θ` or radius `r`, its Cartesian `x` or `y`, a pedal-family pole's `x` or `y`, the shape parameter `a` where the study's expressions use it, a roulette's tracing distance/phase/rolling radius/fixed radius (fixed radius off the line, phase with a nonzero arm), or a Lissajous amplitude/phase (phase with nonzero x amplitude). It is a finite overlay, not an envelope or a limit as `n` grows: each member is the complete construction at its own value, computed by the same evaluator, samples, refinement and gaps as the study alone, and nothing is interpolated between members. Each member keeps its own singularities, gaps and unavailable regions; paths of different members are never joined.

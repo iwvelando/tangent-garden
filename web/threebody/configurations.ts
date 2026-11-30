@@ -1,9 +1,11 @@
 // The three-body configurations: one descriptor per reference case of the
 // Go corpus (engine/threebody/corpus.go), which owns the masses, initial
 // states, sources, periods and the separate periodicity, stability and
-// observed-evidence statements. Here each case has its short explanation
-// and the playback and presentation it opens with. Components read these
-// and never branch on a configuration's name.
+// observed-evidence statements. Here each case has its short explanation,
+// the playback and presentation it opens with, and the braid Make physical
+// opens with (web/threebody/print.ts). Components read these and never
+// branch on a configuration's name.
+import type { PrintDefaults } from "./print";
 export const threeBodyNames = [
   "figure-eight",
   "lagrange-equal",
@@ -45,12 +47,23 @@ export const threeBodyConfigurations: Record<
     defaults: Defaults;
     twin: ThreeBodyTwin;
     twinEvidence?: string;
+    print: PrintDefaults;
   }
 > = {
   // Three periods; short trails chase one another around the faint eight.
   "figure-eight": {
     explanation:
       "Three equal masses follow one curve, each a third of a period behind the next. It is a choreography: after a third of a period the bodies have only traded places.",
+    // One period: each strand returns above its start, and the three cross
+    // as the choreography trades places.
+    print: {
+      start: 0,
+      end: 10.96,
+      lift: 0.4,
+      size: 120,
+      diameter: 4,
+      base: true,
+    },
     defaults: {
       speed: 2,
       trail: "window",
@@ -66,6 +79,15 @@ export const threeBodyConfigurations: Record<
   "lagrange-equal": {
     explanation:
       "Three equal masses at the corners of an equilateral triangle turn rigidly about their center. The rotation is an exact solution, but an unstable one: the smallest error grows until the triangle breaks.",
+    // One rigid turn: a triple helix.
+    print: {
+      start: 0,
+      end: 14.32,
+      lift: 0.3,
+      size: 120,
+      diameter: 4,
+      base: true,
+    },
     defaults: {
       speed: 2,
       trail: "whole",
@@ -79,6 +101,14 @@ export const threeBodyConfigurations: Record<
   "lagrange-routh": {
     explanation:
       "The same rigid rotation with one heavy body. When one mass dominates, Routh's condition holds and the rotation is linearly stable.",
+    print: {
+      start: 0,
+      end: 12.9,
+      lift: 0.3,
+      size: 120,
+      diameter: 4,
+      base: true,
+    },
     defaults: {
       speed: 3,
       trail: "whole",
@@ -92,6 +122,8 @@ export const threeBodyConfigurations: Record<
   hierarchical: {
     explanation:
       "A tight binary of two equal masses orbits its center while a lighter third body circles the pair far outside it. Widely separated orbits like these stay regular, though no proof says so.",
+    // The binary's double helix wound about the companion's slow one.
+    print: { start: 0, end: 5, lift: 0.5, size: 120, diameter: 3, base: true },
     defaults: {
       speed: 1,
       trail: "whole",
@@ -106,6 +138,16 @@ export const threeBodyConfigurations: Record<
   pythagorean: {
     explanation:
       "Masses in the ratio 3 : 4 : 5 start at rest at the corners of a 3-4-5 right triangle, each opposite the side of its own length. They fall together, pass close again and again, and the lightest is finally thrown out while the other two leave as a bound pair.",
+    // Up to the history's 10⁻⁶ horizon. The close passes bend tighter than
+    // a printable tube, and the checks say so.
+    print: {
+      start: 0,
+      end: 23.1,
+      lift: 0.6,
+      size: 150,
+      diameter: 3,
+      base: true,
+    },
     defaults: {
       speed: 2,
       trail: "whole",
@@ -121,6 +163,8 @@ export const threeBodyConfigurations: Record<
   "broken-triangle": {
     explanation:
       "Lagrange's equal-mass triangle with one body moved outward by a millionth of the distance. The rotation holds for a while; then the small error grows until the triangle comes apart.",
+    // The turning triangle, then its coming apart.
+    print: { start: 0, end: 60, lift: 0.2, size: 150, diameter: 3, base: true },
     defaults: {
       speed: 3,
       trail: "whole",
@@ -134,6 +178,8 @@ export const threeBodyConfigurations: Record<
   "head-on": {
     explanation:
       "Two bodies fall straight toward each other from rest while a light third body watches. Point masses collide, and the history stops honestly just before.",
+    // To the encounter, where the strands meet: the checks report it.
+    print: { start: 0, end: 2, lift: 3, size: 120, diameter: 4, base: true },
     defaults: {
       speed: 0.1,
       trail: "whole",

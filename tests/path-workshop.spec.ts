@@ -1,8 +1,8 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { inflateRawSync } from "node:zlib";
 import { chooseColorScheme, choosePreset } from "./helpers";
 import { wireStudy } from "./study-link-wire";
+import { readModel } from "./threemf";
 
 // Make physical over the 3D and 4D notebooks: a closed knot, an open
 // helix and linked rings through the real worker; entry and exact
@@ -10,74 +10,6 @@ import { wireStudy } from "./study-link-wire";
 // cancellation, leaving rings out; the saved 3MF read back
 // independently; links old and new; and the source's independence from
 // the camera. The solids' mathematics are physical/path*_test.go's.
-
-function unzip(data: Buffer) {
-  let end = data.length - 22;
-  while (end >= 0 && data.readUInt32LE(end) !== 0x06054b50) end--;
-  const entries = data.readUInt16LE(end + 10);
-  let at = data.readUInt32LE(end + 16);
-  const out = new Map<string, Buffer>();
-  for (let i = 0; i < entries; i++) {
-    const method = data.readUInt16LE(at + 10);
-    const size = data.readUInt32LE(at + 20);
-    const nameLength = data.readUInt16LE(at + 28);
-    const extra = data.readUInt16LE(at + 30);
-    const comment = data.readUInt16LE(at + 32);
-    const local = data.readUInt32LE(at + 42);
-    const name = data.toString("utf8", at + 46, at + 46 + nameLength);
-    const start =
-      local +
-      30 +
-      data.readUInt16LE(local + 26) +
-      data.readUInt16LE(local + 28);
-    const raw = data.subarray(start, start + size);
-    out.set(name, method === 8 ? inflateRawSync(raw) : Buffer.from(raw));
-    at += 46 + nameLength + extra + comment;
-  }
-  return out;
-}
-// The model's unit, settings, extent and bodies (vertices joined by
-// triangles); each mesh numbers its own vertices from 0.
-function readModel(file: Buffer) {
-  const xml = unzip(file).get("3D/3dmodel.model")!.toString("utf8");
-  expect(xml).not.toMatch(/&#/);
-  const settings = xml.match(/<metadata name="tg:settings">([^<]*)</)![1];
-  let v = 0;
-  const t: number[][] = [];
-  const lo = [Infinity, Infinity, Infinity],
-    hi = [-Infinity, -Infinity, -Infinity];
-  for (const mesh of xml.split("<mesh>").slice(1)) {
-    for (const m of mesh.matchAll(
-      /<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g,
-    ))
-      t.push([v + Number(m[1]), v + Number(m[2]), v + Number(m[3])]);
-    for (const m of mesh.matchAll(
-      /<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g,
-    ))
-      [1, 2, 3].forEach((k) => {
-        lo[k - 1] = Math.min(lo[k - 1], Number(m[k]));
-        hi[k - 1] = Math.max(hi[k - 1], Number(m[k]));
-      });
-    v += [...mesh.matchAll(/<vertex /g)].length;
-  }
-  const parent = Array.from({ length: v }, (_, i) => i);
-  const find = (x: number): number =>
-    parent[x] === x ? x : (parent[x] = find(parent[x]));
-  for (const [a, b, c] of t) {
-    parent[find(a)] = find(b);
-    parent[find(b)] = find(c);
-  }
-  return {
-    unit: xml.match(/<model unit="([^"]+)"/)![1],
-    settings: JSON.parse(
-      settings.replace(/&quot;/g, '"').replace(/&amp;/g, "&"),
-    ),
-    bodies: new Set(parent.map((_, i) => find(i))).size,
-    parts: [...xml.matchAll(/<mesh>/g)].length,
-    size: [0, 1, 2].map((k) => hi[k] - lo[k]),
-    low: lo[2],
-  };
-}
 
 const workshop = (page: Page) =>
   page.getByRole("dialog", { name: "A printable sculpture" });
@@ -514,9 +446,10 @@ test("links carry the settings, open or closed; older links open without them", 
 });
 
 // The gallery's 3D printable filter lists exactly the examples Make
-// physical is offered for: every curve given by a formula in 3D, every
-// stereographic weave in 4D. A listed example shows the entry; another
-// shows none, never a disabled one.
+// physical is offered for: every curve given by a formula and every
+// spatial three-body history in 3D, every stereographic weave in 4D. A
+// listed example shows the entry; another shows none, never a disabled
+// one.
 const printableCases = [
   {
     notebook: "3d",
@@ -544,9 +477,14 @@ for (const c of printableCases)
     const list = (module.spatialPresets ?? module.tesseractPresets) as {
       name: string;
     }[];
-    const printable = list.filter(c.offered).map((p) => p.name);
-    expect(printable.length).toBeGreaterThan(0);
-    expect(printable.length).toBeLessThan(list.length);
+    const studies = list.filter(c.offered).map((p) => p.name);
+    expect(studies.length).toBeGreaterThan(0);
+    expect(studies.length).toBeLessThan(list.length);
+    const { spacePresets } = await import("../web/threebody/space-model");
+    const printable = [
+      ...studies,
+      ...(c.notebook === "3d" ? spacePresets.map((p) => p.title) : []),
+    ];
     await page.goto(`/?study=${c.notebook}`);
     await page
       .getByRole("button", { name: "Browse notebook examples" })
@@ -570,7 +508,7 @@ for (const c of printableCases)
       .locator(".app:visible")
       .getByRole("button", { name: "Make physical…" });
     for (const name of c.listed) {
-      expect(printable).toContain(name);
+      expect(studies).toContain(name);
       await choosePreset(page, { label: name });
       await expect(entry).toBeEnabled();
     }

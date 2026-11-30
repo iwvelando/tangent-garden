@@ -669,7 +669,7 @@ for (const [name, viewport] of [
     expect(box.height).toBeLessThanOrEqual(viewport.height);
   });
 
-test("the gallery's 3D printable filter finds the laces, and Make physical sits beside Export image with its legend under the drawing", async ({
+test("the gallery's 3D printable filter finds the laces and the braids, and Make physical sits beside Export image with its legend under the drawing", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -680,15 +680,27 @@ test("the gallery's 3D printable filter finds the laces, and Make physical sits 
   const all = await cards.count();
   const filter = gallery.getByRole("button", { name: /^3D printable/ });
   const { lacePresets } = await import("../web/lace/model");
-  await expect(filter).toHaveText(`3D printable ${lacePresets.length}`);
+  // Every three-body history prints as a space-time braid.
+  const { threeBodyPresets } = await import("../web/threebody/model");
+  const printable = lacePresets.length + threeBodyPresets.length;
+  await expect(filter).toHaveText(`3D printable ${printable}`);
   await filter.click();
   await expect(filter).toHaveAttribute("aria-pressed", "true");
-  await expect(cards).toHaveCount(lacePresets.length);
+  await expect(cards).toHaveCount(printable);
   expect(
     await cards.evaluateAll((c) =>
-      c.every((e) => e.hasAttribute("data-lace-example")),
+      c.every(
+        (e) =>
+          e.hasAttribute("data-lace-example") ||
+          e.hasAttribute("data-threebody-example"),
+      ),
     ),
   ).toBe(true);
+  expect(
+    await cards.evaluateAll(
+      (c) => c.filter((e) => e.hasAttribute("data-threebody-example")).length,
+    ),
+  ).toBe(threeBodyPresets.length);
   // It combines with search, and turns off again.
   await gallery
     .getByRole("searchbox", { name: "Search examples" })

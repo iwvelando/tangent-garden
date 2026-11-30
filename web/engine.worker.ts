@@ -162,6 +162,7 @@ self.onmessage = async ({
     | "threeBodyCorpus"
     | "threeBodySpatial"
     | "threeBodySpatialCorpus"
+    | "threeBodyPaths"
     | "implicit-scan";
   loom?: import("./loom/model").LoomRequest;
   garden?: import("./garden/model").GardenRequest;
@@ -176,6 +177,8 @@ self.onmessage = async ({
   twin?: import("./threebody/model").ThreeBodyTwin;
   // A spatial three-body history.
   spatialThreeBody?: import("./threebody/spatial").SpatialRequest;
+  // A planar or spatial history's bodies as polylines over a plan.
+  threeBodyPaths?: import("./threebody/print").HistoryPathsRequest;
   pointOnly?: boolean;
   points?: import("./types").Vec[];
   source?: Pick<import("./planar-link").PlanarStudy, "config" | "bounds">;
@@ -258,6 +261,52 @@ self.onmessage = async ({
     }
     if (data.action === "threeBodySpatialCorpus") {
       postLifted(data.id, tangentGardenThreeBody('{"spatialCorpus":true}'), 0);
+      return;
+    }
+    if (data.action === "threeBodyPaths") {
+      const q = data.threeBodyPaths;
+      const h = q?.spatial ?? q?.request;
+      if (!q || !h || !Array.isArray(h.bodies))
+        throw fieldError("bodies", "Enter three bodies.");
+      const axes = q.spatial
+        ? (["x", "y", "z"] as const)
+        : (["x", "y"] as const);
+      // JSON would turn NaN or infinity into null, which Go reads as zero.
+      const numbers: [string, unknown][] = [
+        ...h.bodies.flatMap((b, i): [string, unknown][] => [
+          [`bodies.${i}.mass`, b.mass],
+          ...axes.flatMap((a): [string, unknown][] => [
+            [
+              `bodies.${i}.position.${a}`,
+              (b.position as Record<string, number>)?.[a],
+            ],
+            [
+              `bodies.${i}.velocity.${a}`,
+              (b.velocity as Record<string, number>)?.[a],
+            ],
+          ]),
+        ]),
+        ["duration", h.duration],
+        ["samples", h.samples],
+        ["plan.start", q.plan?.start],
+        ["plan.end", q.plan?.end],
+        ["plan.lift", q.plan?.lift],
+        ["plan.tolerance", q.plan?.tolerance],
+      ];
+      for (const [path, v] of numbers)
+        if (typeof v !== "number" || !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+      const start = performance.now();
+      postLifted(
+        data.id,
+        tangentGardenThreeBody(
+          JSON.stringify({
+            ...(q.spatial ? { spatial: q.spatial } : { request: q.request }),
+            paths: q.plan,
+          }),
+        ),
+        start,
+      );
       return;
     }
     if (data.action === "threeBodySpatial") {
