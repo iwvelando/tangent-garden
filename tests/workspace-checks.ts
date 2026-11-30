@@ -135,3 +135,36 @@ export async function checkStagePlayer(
   await expect(parts.slider).toBeEnabled();
   expect(await parts.slider.boundingBox()).toEqual(scrubber);
 }
+
+// Split screens taller than wide (a tablet held upright, a tall window):
+// the stage is narrower than 13:10, so a single drawing's notes sit
+// beneath it.
+export const tallSplitSizes = [
+  { width: 768, height: 1024 },
+  { width: 820, height: 1180 },
+];
+
+// A single drawing in a split stage too narrow for its notes beside it
+// (docs/architecture.md, Standalone workspace shell): the drawing takes the
+// stage's width at its proportions, and its notes, then the player, follow
+// it directly rather than at the stage's foot, all wholly in view.
+export async function checkFigureBeneath(
+  page: Page,
+  dialog: Locator,
+  parts: { drawing: Locator; notes: Locator; player: Locator },
+) {
+  const size = page.viewportSize()!;
+  const stage = (await dialog
+    .locator(".workspace-body:not([hidden]) > .workspace-stage")
+    .boundingBox())!;
+  const drawing = (await parts.drawing.boundingBox())!,
+    notes = (await parts.notes.boundingBox())!,
+    player = (await parts.player.boundingBox())!;
+  for (const box of [drawing, notes, player]) inside(box, size);
+  // Beneath, and as wide as the stage allows (its padding and the view's).
+  expect(notes.y).toBeGreaterThanOrEqual(drawing.y + drawing.height - 1);
+  expect(drawing.width).toBeGreaterThan(stage.width - 40);
+  // Directly: the room left over falls below the player.
+  expect(notes.y - (drawing.y + drawing.height)).toBeLessThan(24);
+  expect(player.y - (notes.y + notes.height)).toBeLessThan(32);
+}

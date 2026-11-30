@@ -4,9 +4,11 @@ import { deflateRawSync } from "node:zlib";
 import { wireStudy } from "./study-link-wire";
 import { decodePng } from "./png";
 import {
+  checkFigureBeneath,
   checkSplitWorkspace,
   checkStagePlayer,
   splitSizes,
+  tallSplitSizes,
 } from "./workspace-checks";
 
 // The Apollonian garden: its entry from the gallery over the retained
@@ -1316,5 +1318,21 @@ for (const size of [
       play: d.getByRole("button", { name: "Play reveal" }),
       pause: d.getByRole("button", { name: "Pause reveal" }),
       slider: d.getByLabel("Animation progress", { exact: true }),
+    });
+  });
+
+// Split but taller than wide, the drawing takes the stage's width and its
+// legend and player follow it, rather than waiting at the stage's foot.
+for (const size of tallSplitSizes)
+  test(`the garden at ${size.width} × ${size.height}: the legend and player follow the drawing`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openGarden(page);
+    await checkFigureBeneath(page, d, {
+      drawing: d.locator("#garden-artwork"),
+      notes: d.locator(".workspace-notes"),
+      player: d.locator(".workspace-stage .playback"),
     });
   });

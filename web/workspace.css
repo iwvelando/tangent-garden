@@ -376,9 +376,12 @@ html.workspace-open {
   }
   /* A single drawing takes what the stage's player leaves, at its
      proportions, never letterboxed: its notes beneath it, or beside it
-     once the stage is wide enough (13:10) that the drawing is then taller. */
+     once the stage is wide enough (13:10) that the drawing is then taller.
+     Beneath, the view is no taller than the stage's width draws it, so on
+     a tall stage the notes and player follow the drawing and the room
+     left over falls below them, as below a pair. */
   .workspace-stage > .workspace-figure {
-    flex: 1 1 0;
+    flex: 0 1 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -391,7 +394,10 @@ html.workspace-open {
     margin-top: 12px;
   }
   .workspace-figure > .workspace-view {
-    flex: 1 1 0;
+    flex: 0 1 auto;
+    /* The stage's width (the view's own queries resolve against the
+       stage), at the drawing's proportions. */
+    height: calc(100cqw / (var(--view-aspect)));
     min-height: var(--view-least, 120px);
     container-type: size;
   }
@@ -403,7 +409,12 @@ html.workspace-open {
   }
   @container workspace-stage (min-aspect-ratio: 13 / 10) {
     .workspace-stage > .workspace-figure {
+      flex: 1 1 0;
       flex-direction: row;
+    }
+    .workspace-figure > .workspace-view {
+      flex: 1 1 0;
+      height: auto;
     }
     /* The drawing meets its notes, the pair at the stage's end. */
     .workspace-figure > .workspace-view > * {

@@ -4,9 +4,11 @@ import { decodedFrame, decodeVideo, probe } from "./video";
 import { wireStudy } from "./study-link-wire";
 import { chooseColorScheme } from "./helpers";
 import {
+  checkFigureBeneath,
   checkSplitWorkspace,
   checkStagePlayer,
   splitSizes,
+  tallSplitSizes,
 } from "./workspace-checks";
 
 // Three bodies (T2, #553): the study's model rules worked by hand, then its
@@ -1446,5 +1448,22 @@ for (const size of [
       play: d.getByRole("button", { name: "Play motion" }),
       pause: d.getByRole("button", { name: "Pause motion" }),
       slider: d.getByLabel("Animation progress", { exact: true }),
+    });
+  });
+
+// Split but taller than wide, the drawing takes the stage's width and its
+// legend, readouts and player follow it, rather than waiting at the
+// stage's foot.
+for (const size of tallSplitSizes)
+  test(`three bodies at ${size.width} × ${size.height}: the notes and player follow the drawing`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openStudy(page);
+    await checkFigureBeneath(page, d, {
+      drawing: art(d),
+      notes: d.locator(".workspace-notes"),
+      player: d.locator(".workspace-stage .playback"),
     });
   });
