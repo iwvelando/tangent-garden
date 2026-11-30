@@ -139,7 +139,7 @@ test("the lace offers each tiling, and refuses an unknown one's link", async ({
   await expect(d.locator(".eyebrow")).toHaveText(
     "Poincaré disk · regular tiling {7,3}",
   );
-  await expect(d.locator(".garden-heading p").last()).toContainText(
+  await expect(d.locator(".garden-intro")).toContainText(
     "Heptagons meeting three at a corner",
   );
 });

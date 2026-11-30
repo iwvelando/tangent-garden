@@ -1142,6 +1142,9 @@ for (const [notebook, example, dialog, artwork, label] of [
       { width: 1440, height: 1000 },
     ]) {
       await page.setViewportSize(size);
+      // Upright, the picker follows the drawing and the introduction: bring
+      // it to the top, leaving room for its help to open below.
+      await picker.evaluate((e) => e.scrollIntoView({ block: "start" }));
       const closed = await boxes();
       const input = (await picker
         .getByLabel(label, { exact: true })

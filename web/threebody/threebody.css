@@ -1,5 +1,5 @@
-/* Three bodies use the Apollonian garden's full-window layout (garden.css);
-   these rules are its own. */
+/* Three bodies, planar and in space, are garden-family workspaces
+   (garden.css); these rules are their own. */
 .threebody .threebody-first {
   margin-top: 0;
 }
@@ -48,6 +48,8 @@
 }
 .threebody-about p {
   margin: 6px 0;
+  /* A source's long reference wraps in a narrow settings column. */
+  overflow-wrap: anywhere;
 }
 .threebody-history {
   max-width: 760px;
@@ -59,7 +61,7 @@
 }
 .threebody-facts {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 12px;
   margin: 8px 0;
   font-size: 13px;
@@ -68,8 +70,10 @@
 .threebody-facts dt {
   color: var(--muted);
 }
+/* A narrow settings column wraps a long value rather than widening. */
 .threebody-facts dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 /* Evidence in the settings column, as three bodies in space show it: each
    label above its value, so a long label never widens the column. */
@@ -89,17 +93,16 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-/* Three bodies in space: the gestures, orientation and named views under
-   the drawing, and the frame the drawing follows. */
-.threebody-camera {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 16px;
+/* Three bodies in space: the orientation, legend and Reset view under the
+   drawing, and the frame the drawing follows. */
+.workspace-view-row .threebody-legend {
+  margin: 0 4px;
 }
-.threebody-camera .garden-gestures {
-  flex-basis: 100%;
+/* Beside the drawing, the camera's tools come first, then the legend. */
+@container workspace-stage (min-aspect-ratio: 13 / 10) {
+  .threebody-camera > .threebody-legend {
+    order: 1;
+  }
 }
 .threebody-frame-note {
   margin: 4px 0 0;
@@ -115,29 +118,4 @@
 }
 .threebody .pair.trio .field-label {
   flex-wrap: wrap;
-}
-/* A phone held sideways: three bodies in space give the drawing the
-   screen's height, beside the settings as they scroll. Its column runs the
-   settings' length; the drawing sticks within its stage, and the notes,
-   legend and named views under it are reached by scrolling to the end. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .garden-layout > main.threebody-space-main {
-    position: static;
-    height: auto;
-    align-self: stretch;
-    background: none;
-  }
-  .threebody-space-main > .threebody-stage {
-    flex: 1 0 auto;
-  }
-  .threebody-stage > .garden-view {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    height: 100svh;
-    flex: none;
-    padding-block: 4px;
-    box-sizing: border-box;
-    background: var(--panel);
-  }
 }

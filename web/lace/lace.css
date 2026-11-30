@@ -1,5 +1,5 @@
-/* Hyperbolic lace uses the Apollonian garden's full-window layout
-   (garden.css); these rules are its own. */
+/* Hyperbolic lace is a garden-family workspace (garden.css); these rules
+   are its own. */
 .legend .line-dot {
   background: var(--line-ink);
 }
@@ -33,43 +33,26 @@
   visibility: hidden;
 }
 
-/* The plaque workshop (Workshop.tsx) replaces the lace's layout, which
-   stays mounted, hidden, so returning restores it exactly. */
-.garden-layout[hidden] {
-  display: none;
-}
-/* The drawing with its legend beneath, then the report: beside them on a
-   wide screen, below them otherwise. */
+/* The plaque workshop (Workshop.tsx) replaces the lace's workspace body,
+   which stays mounted, hidden, so returning restores it exactly. Its stage
+   is the square drawing with its legend beneath; its panel the controls,
+   then the report. */
 .lace-workshop-view {
-  width: min(100%, calc(100dvh - 340px));
+  --view-aspect: 1;
+}
+.lace-workshop-view .garden-placeholder {
+  aspect-ratio: 1;
 }
 .lace-workshop-report {
-  margin-top: 12px;
+  margin-top: 20px;
 }
 /* Five entries do not fit a phone's line: they wrap. */
 .lace-workshop .garden-legend {
   flex-wrap: wrap;
+  justify-content: center;
   row-gap: 6px;
+  margin-top: 8px;
 }
-@media (min-width: 1001px) {
-  .garden-layout > main.lace-workshop-main {
-    display: flex;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    gap: 12px 20px;
-  }
-  .lace-workshop-main > .lace-workshop-figure {
-    flex: 0 0 auto;
-    width: min(100%, calc(100dvh - 340px));
-  }
-  .lace-workshop-report {
-    flex: 1 1 18rem;
-    min-width: 18rem;
-    margin-top: 0;
-  }
-}
-/* Square, as wide as fits both its share of the column and the height
-   left below the header and heading, as the lace's own page is. */
 .lace-workshop-canvas {
   display: block;
   width: 100%;
@@ -141,14 +124,7 @@
   margin: 0 0 0.4rem;
 }
 .lace-workshop-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.lace-workshop-heading h3 {
-  margin: 0;
+  margin: 0 0 6px;
 }
 .lace-workshop-canvas[data-stale] {
   opacity: 0.45;
@@ -157,17 +133,4 @@
   cursor: pointer;
   font-size: 0.85rem;
   margin-top: 0.75rem;
-}
-@media (orientation: landscape) and (max-height: 500px) {
-  /* The garden's drawing column is one screen tall there; the workshop's
-     scrolls instead, its drawing at most a screen high. */
-  .garden-layout.lace-workshop > main {
-    position: static;
-    height: auto;
-    display: block;
-  }
-  .lace-workshop .lace-workshop-view {
-    width: min(100%, calc(100svh - 24px));
-    container-type: normal;
-  }
 }

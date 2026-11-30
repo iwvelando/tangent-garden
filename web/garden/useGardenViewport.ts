@@ -1,10 +1,22 @@
 import type { RefObject } from "react";
-import { useDialogScrollLock, useDialogViewport } from "../useDialogViewport";
+import {
+  useDialogScrollLock,
+  useDialogViewport,
+  workspacePhone,
+} from "../useDialogViewport";
 
-export function useGardenViewport(dialog: RefObject<HTMLDialogElement | null>) {
+// The garden family's dialogs. Standalone, each is a workspace
+// (useWorkspaceViewport). Shown in an overlay journey, the dialog keeps the
+// fit it had before the workspace shell, until the journeys adopt it too.
+export function useGardenViewport(
+  dialog: RefObject<HTMLDialogElement | null>,
+  journey = false,
+) {
   useDialogViewport(
     dialog,
-    "(max-width: 700px), (orientation: landscape) and (max-height: 500px)",
+    journey
+      ? "(max-width: 700px), (orientation: landscape) and (max-height: 500px)"
+      : workspacePhone,
   );
-  useDialogScrollLock("garden-open");
+  useDialogScrollLock(journey ? "garden-open" : "workspace-open");
 }

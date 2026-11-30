@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { inflateRawSync } from "node:zlib";
 import { wireStudy } from "./study-link-wire";
+import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 
 // Make physical: the lace's plaque workshop. Entry and exact return,
 // preparing, the report, invalidation, cancellation, field errors, the
@@ -149,10 +150,11 @@ test("the workshop prepares a plaque, saves the 3MF it draws, and returns to the
   // The image export belongs to the lace; the workshop saves its file.
   await expect(d.getByRole("button", { name: /Export image/ })).toBeVisible();
   const w = await enter(d);
-  await expect(d.locator(".garden-layout:not(.lace-workshop)")).toBeHidden();
+  await expect(d.locator(".workspace-body:not(.lace-workshop)")).toBeHidden();
+  await expect(d.locator(".lace-workshop")).toBeVisible();
   await expect(d.getByRole("button", { name: /Export image/ })).toHaveCount(0);
   await expect(
-    w.getByRole("button", { name: "Back to the lace" }),
+    page.getByRole("button", { name: "Back to the lace" }),
   ).toBeFocused();
   // Lines start as the study draws them: the motif and the tile sides.
   await expect(field(w, "Lines")).toHaveValue("both");
@@ -221,7 +223,7 @@ test("the workshop prepares a plaque, saves the 3MF it draws, and returns to the
   expect(model.settings.lace.window).toBeUndefined();
   expect(model.settings.grid).toBe(0.2);
 
-  await w.getByRole("button", { name: "Back to the lace" }).click();
+  await page.getByRole("button", { name: "Back to the lace" }).click();
   await expect(workshop(d)).toHaveCount(0);
   await expect(d.getByRole("button", { name: "Make physical…" })).toBeFocused();
   await expect(art).toHaveAttribute("data-zoom", view.zoom!);
@@ -323,7 +325,7 @@ test("edits invalidate a prepared plaque, and canceled or superseded jobs never 
   await expect(save).toBeDisabled();
   await expect(verdict).toContainText("Settings changed since");
   // The lace behind it was never touched.
-  await w.getByRole("button", { name: "Back to the lace" }).click();
+  await page.getByRole("button", { name: "Back to the lace" }).click();
   await ready(d);
   await expect(d.getByRole("alert")).toHaveCount(0);
 });
@@ -444,7 +446,7 @@ test("refusals show under their own controls, and a plaque that fails is saved o
   await expect(errorOf("Floor (mm)")).toHaveText(
     "Enter a length in millimeters.",
   );
-  await w.getByRole("button", { name: "Back to the lace" }).click();
+  await page.getByRole("button", { name: "Back to the lace" }).click();
   await ready(d);
   const held = d.locator(".study-error");
   await expect(held).toHaveText(
@@ -457,7 +459,7 @@ test("refusals show under their own controls, and a plaque that fails is saved o
     "Enter a length in millimeters.",
   );
   await field(reopened, "Floor (mm)").fill("1.6");
-  await reopened.getByRole("button", { name: "Back to the lace" }).click();
+  await page.getByRole("button", { name: "Back to the lace" }).click();
   await ready(d);
   await expect(held).toHaveCount(0);
   await expect(share).toBeEnabled();
@@ -527,7 +529,7 @@ test("a link saves the plaque's settings and reopens the workshop; older and dam
   await field(w, "Floor (mm)").fill("1.6");
   await expect(share).toBeEnabled();
   // Closed, the settings stay in the study without opening it.
-  await w.getByRole("button", { name: "Back to the lace" }).click();
+  await page.getByRole("button", { name: "Back to the lace" }).click();
   await page.evaluate(() => delete (window as any).copied);
   await share.click();
   await expect
@@ -551,7 +553,7 @@ test("a link saves the plaque's settings and reopens the workshop; older and dam
   await expect(field(rw, "Printer")).toHaveValue("1");
   const report = await prepare(reopened);
   await expect(report).toContainText("turned face down for printing");
-  await rw.getByRole("button", { name: "Back to the lace" }).click();
+  await page.getByRole("button", { name: "Back to the lace" }).click();
   await ready(reopened);
 
   // A link from a newer version is refused, leaving the study as it was.
@@ -647,7 +649,7 @@ for (const [name, viewport] of [
       [
         document.documentElement,
         ...document.querySelectorAll(
-          "dialog[open], dialog[open] .garden-content, .lace-workshop, .lace-workshop > *, .lace-workshop-report",
+          "dialog[open], .lace-workshop, .lace-workshop > *, .lace-workshop-report",
         ),
       ]
         .filter((e) => e.scrollWidth > e.clientWidth + 1)
@@ -657,7 +659,7 @@ for (const [name, viewport] of [
     for (const target of [
       d.locator(".lace-workshop-canvas"),
       report.locator(".lace-workshop-verdict"),
-      w.getByRole("button", { name: "Back to the lace" }),
+      page.getByRole("button", { name: "Back to the lace" }),
       w.getByRole("button", { name: /^Prepare/ }),
       w.getByRole("button", { name: /^Save 3MF/ }),
     ]) {
@@ -726,7 +728,8 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   await field(w, "Lines").selectOption("motif");
   await field(w, "Diameter (mm)").fill("60");
   await prepare(d);
-  // The legend sits right under the drawing, the report beside both.
+  // The legend sits right beside the drawing (under it on a narrower
+  // stage), the report with the settings, left of both.
   const canvas = (await d.locator(".lace-workshop-canvas").boundingBox())!;
   const legend = (await d
     .locator(".lace-workshop-figure .garden-legend")
@@ -734,12 +737,10 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   const report = (await d
     .getByRole("region", { name: "Solid report" })
     .boundingBox())!;
-  expect(legend.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
-  expect(legend.y).toBeLessThan(canvas.y + canvas.height + 40);
-  expect(legend.x + legend.width).toBeLessThanOrEqual(
-    canvas.x + canvas.width + 1,
-  );
-  expect(report.x).toBeGreaterThanOrEqual(canvas.x + canvas.width);
+  expect(legend.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - 1);
+  expect(legend.x).toBeLessThan(canvas.x + canvas.width + 40);
+  expect(legend.y).toBeLessThan(canvas.y + canvas.height);
+  expect(report.x + report.width).toBeLessThanOrEqual(canvas.x);
 });
 
 test("the snowflake ornament opens Make physical ready to print, and validates as one openwork body", async ({
@@ -764,3 +765,33 @@ test("the snowflake ornament opens Make physical ready to print, and validates a
   // The central flake, its seven neighbors and seven beyond.
   await expect(report).toContainText("15 of 617 tiles kept");
 });
+
+// The standalone workspace shell (docs/architecture.md, Standalone workspace
+// shell): on first opening at a short or sideways screen, the way back to
+// the lace and the plaque's drawing are in view beside its settings, which
+// alone scroll.
+for (const size of splitSizes)
+  test(`the lace's workshop opens split at ${size.width} × ${size.height}: settings beside the drawing, nothing to scroll first`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openLace(page);
+    const w = await enter(d);
+    // A plaque the checks accept, so the drawing and report show.
+    await field(w, "Lines").selectOption("motif");
+    await field(w, "Diameter (mm)").fill("80");
+    await prepare(d);
+    // As it opened: the edits scrolled the settings.
+    const panel = d.locator(".lace-workshop > .workspace-panel");
+    await panel.evaluate((e) => (e.scrollTop = 0));
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Back to the lace", exact: true }),
+      drawings: d.locator(".lace-workshop-canvas"),
+      aspect: 1,
+      least: 130,
+      inView: [],
+      first: panel.locator(":is(input, select)").first(),
+    });
+  });

@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppHeader } from "../AppHeader";
+import { WorkspaceHeader } from "../Workspace";
 import { ExportImageMenu } from "../ExportImageMenu";
 import type { Still } from "../export-image";
 import { EngineClient, EngineError } from "../engine-client";
@@ -299,7 +299,7 @@ export function LacePreview({
       generation.current++;
     };
   }, []);
-  useGardenViewport(dialog);
+  useGardenViewport(dialog, !!journey);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
@@ -368,8 +368,15 @@ export function LacePreview({
     leftWorkshop.current = true;
     setWorkshop(undefined);
   };
+  // The header's return follows: into the workshop, it goes back to the
+  // lace; out of it, focus returns to the entry.
   useLayoutEffect(() => {
-    if (workshop || !leftWorkshop.current) return;
+    if (workshop) {
+      quiet.quiet();
+      back.current?.focus();
+      return;
+    }
+    if (!leftWorkshop.current) return;
     leftWorkshop.current = false;
     quiet.quiet();
     workshopEntry.current?.focus();
@@ -810,7 +817,11 @@ export function LacePreview({
     />
   );
   const artwork = (
-    <div ref={view} className="garden-view" data-motion-time={film?.frameTime}>
+    <div
+      ref={view}
+      className="garden-view workspace-view"
+      data-motion-time={film?.frameTime}
+    >
       {props ? (
         <LaceDrawing
           {...props}
@@ -837,6 +848,7 @@ export function LacePreview({
         <button
           disabled={(!canPlay && !playing) || exporting}
           onClick={() => (playing ? pause() : void start())}
+          data-reserve={"Play motion\nPause motion\nResume motion"}
         >
           {playing
             ? "Pause motion"
@@ -847,6 +859,7 @@ export function LacePreview({
         <button
           disabled={!film && !playing && !exporting && !finished}
           onClick={() => (exporting ? cancelExport() : endFilm())}
+          data-reserve={"Stop motion\nCancel export"}
         >
           {exporting ? "Cancel export" : "Stop motion"}
         </button>
@@ -859,7 +872,7 @@ export function LacePreview({
         >
           <ProgressSlider
             progress={time}
-            disabled={!source || exporting || !!motionError}
+            disabled={!source || exporting || !!motionError || playing}
             onSeek={seek}
           />
         </Field>
@@ -943,7 +956,7 @@ export function LacePreview({
   return (
     <dialog
       ref={dialog}
-      className="garden lace"
+      className="workspace garden lace"
       aria-labelledby="lace-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -953,13 +966,31 @@ export function LacePreview({
       onPointerDown={quiet.onPointerDown}
       onKeyDownCapture={quiet.onKeyDownCapture}
     >
-      <AppHeader theme={theme} appearance={false}>
-        <button
-          ref={back}
-          onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
-        >
-          Return to study
-        </button>
+      <WorkspaceHeader
+        back={
+          // The workshop returns to the lace; the lace to the study.
+          workshop ? (
+            <button ref={back} onClick={closeWorkshop}>
+              Back to the lace
+            </button>
+          ) : (
+            <button
+              ref={back}
+              onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
+            >
+              Return to study
+            </button>
+          )
+        }
+        eyebrow={
+          <>
+            {workshop ? "Make physical · " : "Poincaré disk · "}regular tiling{" "}
+            {`{${tiling.p},${tiling.q}}`}
+          </>
+        }
+        title="Hyperbolic lace"
+        titleId="lace-title"
+      >
         <ShareLink
           notebook="2d"
           validate={planarStudy}
@@ -1000,534 +1031,520 @@ export function LacePreview({
             </button>
           </>
         )}
-      </AppHeader>
-      <div className="garden-content">
-        <div className="garden-heading">
-          <p className="eyebrow">
-            Poincaré disk · regular tiling {`{${tiling.p},${tiling.q}}`}
-          </p>
-          <h2 id="lace-title">Hyperbolic lace</h2>
-          <p>
-            {tiling.polygons} meeting {tiling.around} at a corner cannot tile a
-            flat plane, but they tile the hyperbolic plane, drawn here in a disk
-            whose rim is infinitely far away. Every tile is the center tile
-            reflected across sides, as is its motif.
-          </p>
-        </div>
-        <ScalarStatus.Provider value={scalarStatus}>
-          {workshop && study.physical && (
-            <PhysicalWorkshop
-              source={workshop}
-              settings={study.physical}
-              update={(change) =>
-                setStudy((s) => ({
-                  ...s,
-                  physical: change(
-                    s.physical ?? defaultPhysical(studyLines(s)),
-                  ),
-                }))
-              }
-              retained={workshopText.current}
-              scalarError={scalarError}
-              scalarPending={scalarPending}
-              focus={(el) => {
-                quiet.quiet();
-                el?.focus();
-              }}
-              onClose={closeWorkshop}
-            />
-          )}
-          <FieldErrorContext.Provider value={target}>
-            <div className="garden-layout" hidden={!!workshop}>
-              <main>
-                {artwork}
-                <p className="note garden-gestures">
-                  Click or tap a tile to select it. Drag to pan; scroll or pinch
-                  to zoom, which enlarges the drawing without moving the disk
-                  {study.detail
-                    ? film
-                      ? " and only enlarges the motion's tiles until it stops"
-                      : isometry.offset > 0
-                        ? "; a lace moved off center keeps its patch"
-                        : " and, past 1.4×, grows deeper tiles for the view"
-                    : ""}
-                  . Keys: arrows, + / −, Home.{" "}
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
-                  >
-                    Reset view
-                  </button>
-                </p>
-                <div className="legend garden-legend">
-                  <LegendEntries
-                    entries={[
-                      {
-                        key: "motif",
-                        shown: study.motif,
-                        content: (
-                          <>
-                            <span className="base-dot" />
-                            Motif
-                          </>
-                        ),
-                      },
-                      {
-                        key: "edges",
-                        shown: study.edges,
-                        content: (
-                          <>
-                            <span className="line-dot" />
-                            Tile sides
-                          </>
-                        ),
-                      },
-                      {
-                        key: "rim",
-                        shown: true,
-                        content: (
-                          <>
-                            <span className="base-dot garden-thick" />
-                            Rim
-                          </>
-                        ),
-                      },
-                      {
-                        key: "selected",
-                        shown: selected >= 0,
-                        content: (
-                          <>
-                            <span className="derived-dot" />
-                            Selected tile
-                          </>
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-              </main>
-              <aside>
-                <section
-                  className="garden-selection"
-                  aria-label="Selected tile"
-                >
-                  {result && (
-                    <>
-                      <div className="garden-picker">
-                        <Field label="Tile" help={laceHelp.tile}>
-                          <input
-                            type="number"
-                            min={1}
-                            max={result.center.length}
-                            value={
-                              tileDraft ?? (selected >= 0 ? selected + 1 : "")
-                            }
-                            placeholder="None"
-                            onChange={(e) => {
-                              // An emptied or out-of-range entry stays as
-                              // typed until it names a tile or is left.
-                              setTileDraft(e.currentTarget.value);
-                              const n = e.currentTarget.valueAsNumber;
-                              if (
-                                Number.isInteger(n) &&
-                                n >= 1 &&
-                                n <= result.center.length
-                              )
-                                select(n - 1, true);
-                            }}
-                            onBlur={() => setTileDraft(undefined)}
-                          />
-                        </Field>
-                        <div
-                          className="garden-step"
-                          role="group"
-                          aria-label="Step through tiles"
-                        >
-                          <button
-                            type="button"
-                            disabled={selected === 0}
-                            onClick={() =>
-                              select(selected < 0 ? 0 : selected - 1)
-                            }
-                            aria-label="Previous tile"
-                          >
-                            ‹ Previous
-                          </button>
-                          <button
-                            type="button"
-                            disabled={selected === result.center.length - 1}
-                            onClick={() => select(selected + 1)}
-                            aria-label="Next tile"
-                          >
-                            Next ›
-                          </button>
-                          <button
-                            type="button"
-                            disabled={selected < 0 && !study.selected}
-                            onClick={() => {
-                              setTileDraft(undefined);
-                              setStudy((s) => ({
-                                ...s,
-                                selected: undefined,
-                              }));
-                            }}
-                          >
-                            Clear selection
-                          </button>
-                        </div>
-                      </div>
-                      <div className="garden-follow">
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={!!study.follow}
-                            onChange={(e) => setFollow(e.target.checked)}
-                          />
-                          Follow selection
-                        </label>
-                        <HelpToggle
-                          topic="following the selection"
-                          help={followHelp}
+      </WorkspaceHeader>
+      <ScalarStatus.Provider value={scalarStatus}>
+        {workshop && study.physical && (
+          <PhysicalWorkshop
+            source={workshop}
+            settings={study.physical}
+            update={(change) =>
+              setStudy((s) => ({
+                ...s,
+                physical: change(s.physical ?? defaultPhysical(studyLines(s))),
+              }))
+            }
+            retained={workshopText.current}
+            scalarError={scalarError}
+            scalarPending={scalarPending}
+          />
+        )}
+        <FieldErrorContext.Provider value={target}>
+          <div className="workspace-body" hidden={!!workshop}>
+            <aside className="workspace-panel">
+              <p className="garden-intro">
+                {tiling.polygons} meeting {tiling.around} at a corner cannot
+                tile a flat plane, but they tile the hyperbolic plane, drawn
+                here in a disk whose rim is infinitely far away. Every tile is
+                the center tile reflected across sides, as is its motif.
+              </p>
+              <p className="note garden-gestures">
+                Click or tap a tile to select it. Drag to pan; scroll or pinch
+                to zoom, which enlarges the drawing without moving the disk
+                {study.detail
+                  ? film
+                    ? " and only enlarges the motion's tiles until it stops"
+                    : isometry.offset > 0
+                      ? "; a lace moved off center keeps its patch"
+                      : " and, past 1.4×, grows deeper tiles for the view"
+                  : ""}
+                . Keys: arrows, + / −, Home.
+              </p>
+              <section className="garden-selection" aria-label="Selected tile">
+                {result && (
+                  <>
+                    <div className="garden-picker">
+                      <Field label="Tile" help={laceHelp.tile}>
+                        <input
+                          type="number"
+                          min={1}
+                          max={result.center.length}
+                          value={
+                            tileDraft ?? (selected >= 0 ? selected + 1 : "")
+                          }
+                          placeholder="None"
+                          onChange={(e) => {
+                            // An emptied or out-of-range entry stays as
+                            // typed until it names a tile or is left.
+                            setTileDraft(e.currentTarget.value);
+                            const n = e.currentTarget.valueAsNumber;
+                            if (
+                              Number.isInteger(n) &&
+                              n >= 1 &&
+                              n <= result.center.length
+                            )
+                              select(n - 1, true);
+                          }}
+                          onBlur={() => setTileDraft(undefined)}
                         />
+                      </Field>
+                      <div
+                        className="garden-step"
+                        role="group"
+                        aria-label="Step through tiles"
+                      >
+                        <button
+                          type="button"
+                          disabled={selected === 0}
+                          onClick={() =>
+                            select(selected < 0 ? 0 : selected - 1)
+                          }
+                          aria-label="Previous tile"
+                        >
+                          ‹ Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selected === result.center.length - 1}
+                          onClick={() => select(selected + 1)}
+                          aria-label="Next tile"
+                        >
+                          Next ›
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selected < 0 && !study.selected}
+                          onClick={() => {
+                            setTileDraft(undefined);
+                            setStudy((s) => ({
+                              ...s,
+                              selected: undefined,
+                            }));
+                          }}
+                        >
+                          Clear selection
+                        </button>
                       </div>
-                      <HelpText help={followHelp}>{laceHelp.follow}</HelpText>
-                      {about ? (
-                        <div className="garden-about">
-                          <h3>{nameOf(selected)}</h3>
-                          {/* The moving wording's height is held at rest
-                              (lace.css), so Play moves nothing below. */}
-                          <p
-                            className="garden-facts lace-facts"
-                            data-reserve={about.reserve}
-                          >
-                            <span>{about.facts}</span>
-                          </p>
-                          <p className="garden-facts">
-                            Sides crossed from the center:{" "}
-                            {addressText(addressOf(result, selected))}
-                          </p>
-                          <p>{about.text}</p>
-                          <div
-                            className="garden-generators lace-neighbors"
-                            role="group"
-                            aria-label="Neighboring tiles"
-                          >
-                            {around.map((t, k) => (
-                              <button
-                                key={k}
-                                type="button"
-                                disabled={t < 0}
-                                onClick={() => select(t)}
-                                aria-label={
-                                  t < 0
-                                    ? `Across ${sideName(k)}: beyond the patch`
-                                    : `Across ${sideName(k)}: ${nameOf(t)}`
-                                }
-                              >
-                                {k + 1}: {t < 0 ? "—" : t + 1}
-                              </button>
-                            ))}
-                          </div>
-                          <p className="hint">
-                            The tile across each side, as side: tile; a dash
-                            lies beyond the patch.
-                          </p>
-                        </div>
-                      ) : (
-                        <p className="note">
-                          {study.selected
-                            ? viewed
-                              ? "The selected tile lies beyond the cutoffs and outside this view."
-                              : "The selected tile lies beyond the current cutoffs."
-                            : "No tile selected."}
-                        </p>
-                      )}
-                    </>
-                  )}
-                </section>
-                <Field label="Presentation" help={laceHelp.presentation}>
-                  <select
-                    value={study.presentation}
-                    onChange={(e) => {
-                      const presentation = e.currentTarget
-                        .value as LacePresentation;
-                      setStudy((s) => ({ ...s, presentation }));
-                    }}
-                  >
-                    <option value="complete">Every tile</option>
-                    <option value="selected">Selected tile and its path</option>
-                  </select>
-                </Field>
-                {study.presentation === "selected" && selected < 0 && (
-                  <p className="note">
-                    Select a tile to see the tiles crossed to reach it; until
-                    then only the center tile is drawn.
-                  </p>
-                )}
-                <div className="lace-layers">
-                  {layer("motif", "Motif")}
-                  {layer("edges", "Tile sides")}
-                </div>
-                <h3 className="garden-section">Motion</h3>
-                {playbackControls}
-                <fieldset disabled={exporting} className="garden-reveal">
-                  <Field label="Farthest offset" help={laceHelp.motionOffset}>
-                    <ScalarInput
-                      name="Farthest offset"
-                      value={motion.offset}
-                      onChange={(v) => setPath({ offset: v })}
-                    />
-                  </Field>
-                  <div className="pair">
-                    {whole2("orbits", "Orbits")}
-                    {whole2("turns", "Turns")}
-                  </div>
-                  <div className="pair">
-                    <Field label="Duration" help={laceHelp.duration}>
-                      <input
-                        type="number"
-                        min={0.1}
-                        max={3600}
-                        step="any"
-                        value={
-                          Number.isNaN(motion.duration) ? "" : motion.duration
-                        }
-                        onChange={(e) =>
-                          setTiming({
-                            duration: e.currentTarget.valueAsNumber,
-                          })
-                        }
+                    </div>
+                    <div className="garden-follow">
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={!!study.follow}
+                          onChange={(e) => setFollow(e.target.checked)}
+                        />
+                        Follow selection
+                      </label>
+                      <HelpToggle
+                        topic="following the selection"
+                        help={followHelp}
                       />
-                    </Field>
-                    <Field label="Repeat" help={laceHelp.repeat}>
-                      <select
-                        value={motion.repeat}
-                        onChange={(e) => {
-                          if (errorField === "repeat")
-                            setError({ message: "" });
-                          setTiming({
-                            repeat: e.currentTarget.value as Repeat,
-                          });
-                        }}
-                      >
-                        {repeatChoices.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                  <MotionExportSettings
-                    state={exportState}
-                    id="lace-export-settings"
-                    cyclic={cycles(motion.repeat)}
-                    disclosure={exportSection}
-                  />
-                </fieldset>
-                <button
-                  className="animation-export"
-                  disabled={
-                    !canPlay ||
-                    exportState.formats?.[exportState.chosen] !== "yes" ||
-                    Math.ceil(motion.duration * exportState.fps) > 7200
-                  }
-                  onClick={() => void movie()}
-                >
-                  Export {exportState.text.name} ↗
-                </button>
-                {exporting && (
-                  <p role="status" aria-live="off">
-                    Exporting {exportState.text.short}…{" "}
-                    {progressPercent(exportProgress)}
-                  </p>
-                )}
-                <h3 className="garden-section">Disk isometry</h3>
-                <div className="pair">
-                  <Field label="Offset" help={laceHelp.offset}>
-                    <ScalarInput
-                      name="Offset"
-                      value={isometry.offset}
-                      onChange={(v) => setIsometry({ offset: v })}
-                    />
-                  </Field>
-                  <Field label="Direction" help={laceHelp.direction}>
-                    <ScalarInput
-                      name="Direction"
-                      value={isometry.direction}
-                      onChange={(v) => setIsometry({ direction: v })}
-                    />
-                  </Field>
-                </div>
-                <Field label="Rotation" help={laceHelp.rotation}>
-                  <ScalarInput
-                    name="Rotation"
-                    value={isometry.rotation}
-                    onChange={(v) => setIsometry({ rotation: v })}
-                  />
-                </Field>
-                <p className="note">
-                  The isometry and the motion move the lace inside a fixed rim,
-                  every tile keeping its hyperbolic size; zoom and pan move the
-                  camera, rim and all.{" "}
-                  <button
-                    type="button"
-                    className="text-button"
-                    disabled={isIdentity(study.isometry)}
-                    onClick={() => setIsometry(centered)}
-                  >
-                    Center the lace
-                  </button>
-                </p>
-                <h3 className="garden-section">Motif</h3>
-                <Field label="Shape" help={laceHelp.motifKind}>
-                  <select
-                    value={motif.id}
-                    onChange={(e) => {
-                      const next = motifOf(e.currentTarget.value);
-                      // The tiles and the selection stay; the motif is a
-                      // generation setting, so a motion ends.
-                      edit(({ motifKind: _, ...s }) =>
-                        next.id === "star" ? s : { ...s, motifKind: next.id },
-                      );
-                    }}
-                  >
-                    {laceMotifs.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                {experiment}
-                {motif.drawn && (
-                  <p className="note" data-testid="lace-loop-note">
-                    {study.loopTerms
-                      ? `Your loop, ${formatCount(study.loopTerms.length)} terms.`
-                      : `The example leaf, ${formatCount(studyLoop(study).length)} terms, until you draw a loop.`}{" "}
-                    {onDrawLoop && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={(e) =>
-                          onDrawLoop(
-                            structuredClone(study),
-                            e.detail === 0 ? "keyboard" : "pointer",
-                          )
-                        }
-                      >
-                        Draw a new loop…
-                      </button>
+                    </div>
+                    <HelpText help={followHelp}>{laceHelp.follow}</HelpText>
+                    {about ? (
+                      <div className="garden-about">
+                        <h3>{nameOf(selected)}</h3>
+                        {/* The moving wording's height is held at rest
+                              (lace.css), so Play moves nothing below. */}
+                        <p
+                          className="garden-facts lace-facts"
+                          data-reserve={about.reserve}
+                        >
+                          <span>{about.facts}</span>
+                        </p>
+                        <p className="garden-facts">
+                          Sides crossed from the center:{" "}
+                          {addressText(addressOf(result, selected))}
+                        </p>
+                        <p>{about.text}</p>
+                        <div
+                          className="garden-generators lace-neighbors"
+                          role="group"
+                          aria-label="Neighboring tiles"
+                        >
+                          {around.map((t, k) => (
+                            <button
+                              key={k}
+                              type="button"
+                              disabled={t < 0}
+                              onClick={() => select(t)}
+                              aria-label={
+                                t < 0
+                                  ? `Across ${sideName(k)}: beyond the patch`
+                                  : `Across ${sideName(k)}: ${nameOf(t)}`
+                              }
+                            >
+                              {k + 1}: {t < 0 ? "—" : t + 1}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="hint">
+                          The tile across each side, as side: tile; a dash lies
+                          beyond the patch.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="note">
+                        {study.selected
+                          ? viewed
+                            ? "The selected tile lies beyond the cutoffs and outside this view."
+                            : "The selected tile lies beyond the current cutoffs."
+                          : "No tile selected."}
+                      </p>
                     )}
-                  </p>
+                  </>
                 )}
-                <h3 className="garden-section">Cutoffs</h3>
-                <Field label="Tiling" help={laceHelp.tiling}>
-                  <select
-                    value={study.tiling}
-                    onChange={(e) => {
-                      const next = tilingOf(
-                        e.currentTarget.value as LaceTilingId,
-                      );
-                      setTileDraft(undefined);
-                      // Another tiling: an address names a tile of this
-                      // one only, and its rings fill the tile limit at
-                      // another depth.
-                      edit(({ selected: _, ...s }) => ({
-                        ...s,
-                        tiling: next.id,
-                        depth: next.depth,
-                      }));
-                    }}
-                  >
-                    {laceTilings.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
+              </section>
+              <Field label="Presentation" help={laceHelp.presentation}>
+                <select
+                  value={study.presentation}
+                  onChange={(e) => {
+                    const presentation = e.currentTarget
+                      .value as LacePresentation;
+                    setStudy((s) => ({ ...s, presentation }));
+                  }}
+                >
+                  <option value="complete">Every tile</option>
+                  <option value="selected">Selected tile and its path</option>
+                </select>
+              </Field>
+              {study.presentation === "selected" && selected < 0 && (
+                <p className="note">
+                  Select a tile to see the tiles crossed to reach it; until then
+                  only the center tile is drawn.
+                </p>
+              )}
+              <div className="lace-layers">
+                {layer("motif", "Motif")}
+                {layer("edges", "Tile sides")}
+              </div>
+              <h3 className="garden-section">Motion</h3>
+              <fieldset disabled={exporting} className="garden-reveal">
+                <Field label="Farthest offset" help={laceHelp.motionOffset}>
+                  <ScalarInput
+                    name="Farthest offset"
+                    value={motion.offset}
+                    onChange={(v) => setPath({ offset: v })}
+                  />
                 </Field>
                 <div className="pair">
-                  {whole("depth", "Depth", 0, tiling.maxDepth)}
-                  {whole("maxTiles", "Tile limit", 1, laceLimits.tiles)}
+                  {whole2("orbits", "Orbits")}
+                  {whole2("turns", "Turns")}
                 </div>
-                <div className="garden-follow">
-                  <label className="check">
+                <div className="pair">
+                  <Field label="Duration" help={laceHelp.duration}>
                     <input
-                      type="checkbox"
-                      checked={!!study.detail}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        // Off, no patch reaches a selection deeper than
-                        // the tiling's cutoffs, and a link refuses it.
-                        edit(({ detail: _, ...s }) =>
-                          on
-                            ? { ...s, detail: true }
-                            : (s.selected?.length ?? 0) >
-                                tilingOf(s.tiling).maxDepth
-                              ? { ...s, selected: undefined }
-                              : s,
-                        );
-                      }}
+                      type="number"
+                      min={0.1}
+                      max={3600}
+                      step="any"
+                      value={
+                        Number.isNaN(motion.duration) ? "" : motion.duration
+                      }
+                      onChange={(e) =>
+                        setTiming({
+                          duration: e.currentTarget.valueAsNumber,
+                        })
+                      }
                     />
-                    Deeper tiles when zoomed in
-                  </label>
-                  <HelpToggle topic="zoom detail" help={detailHelp} />
+                  </Field>
+                  <Field label="Repeat" help={laceHelp.repeat}>
+                    <select
+                      value={motion.repeat}
+                      onChange={(e) => {
+                        if (errorField === "repeat") setError({ message: "" });
+                        setTiming({
+                          repeat: e.currentTarget.value as Repeat,
+                        });
+                      }}
+                    >
+                      {repeatChoices.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
                 </div>
-                <HelpText help={detailHelp}>{ofTiling.detail}</HelpText>
-                <p
-                  className="note garden-summary lace-summary"
-                  data-current={current || undefined}
+                <MotionExportSettings
+                  state={exportState}
+                  id="lace-export-settings"
+                  cyclic={cycles(motion.repeat)}
+                  disclosure={exportSection}
+                />
+              </fieldset>
+              <button
+                className="animation-export"
+                disabled={
+                  !canPlay ||
+                  exportState.formats?.[exportState.chosen] !== "yes" ||
+                  Math.ceil(motion.duration * exportState.fps) > 7200
+                }
+                onClick={() => void movie()}
+              >
+                Export {exportState.text.name} ↗
+              </button>
+              {exporting && (
+                <p role="status" aria-live="off">
+                  Exporting {exportState.text.short}…{" "}
+                  {progressPercent(exportProgress)}
+                </p>
+              )}
+              <h3 className="garden-section">Disk isometry</h3>
+              <div className="pair">
+                <Field label="Offset" help={laceHelp.offset}>
+                  <ScalarInput
+                    name="Offset"
+                    value={isometry.offset}
+                    onChange={(v) => setIsometry({ offset: v })}
+                  />
+                </Field>
+                <Field label="Direction" help={laceHelp.direction}>
+                  <ScalarInput
+                    name="Direction"
+                    value={isometry.direction}
+                    onChange={(v) => setIsometry({ direction: v })}
+                  />
+                </Field>
+              </div>
+              <Field label="Rotation" help={laceHelp.rotation}>
+                <ScalarInput
+                  name="Rotation"
+                  value={isometry.rotation}
+                  onChange={(v) => setIsometry({ rotation: v })}
+                />
+              </Field>
+              <p className="note">
+                The isometry and the motion move the lace inside a fixed rim,
+                every tile keeping its hyperbolic size; zoom and pan move the
+                camera, rim and all.{" "}
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={isIdentity(study.isometry)}
+                  onClick={() => setIsometry(centered)}
                 >
-                  {summary ? (
-                    <>
-                      {summary.text}
-                      {summary.stopped && (
-                        <>
-                          {" "}
-                          <strong className="garden-stopped">
-                            {summary.stopped}
-                          </strong>
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    "Generating…"
+                  Center the lace
+                </button>
+              </p>
+              <h3 className="garden-section">Motif</h3>
+              <Field label="Shape" help={laceHelp.motifKind}>
+                <select
+                  value={motif.id}
+                  onChange={(e) => {
+                    const next = motifOf(e.currentTarget.value);
+                    // The tiles and the selection stay; the motif is a
+                    // generation setting, so a motion ends.
+                    edit(({ motifKind: _, ...s }) =>
+                      next.id === "star" ? s : { ...s, motifKind: next.id },
+                    );
+                  }}
+                >
+                  {laceMotifs.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {experiment}
+              {motif.drawn && (
+                <p className="note" data-testid="lace-loop-note">
+                  {study.loopTerms
+                    ? `Your loop, ${formatCount(study.loopTerms.length)} terms.`
+                    : `The example leaf, ${formatCount(studyLoop(study).length)} terms, until you draw a loop.`}{" "}
+                  {onDrawLoop && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={(e) =>
+                        onDrawLoop(
+                          structuredClone(study),
+                          e.detail === 0 ? "keyboard" : "pointer",
+                        )
+                      }
+                    >
+                      Draw a new loop…
+                    </button>
                   )}
                 </p>
-                <LineWeightField
-                  value={study.weight}
-                  onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
-                />
-
-                {!claimed && message && (
-                  <div className="study-error" role="alert">
-                    <p>
-                      {title ? `${title}: ` : ""}
-                      {message}
-                    </p>
-                    {!title && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          // The constant parser's worker may have failed too.
-                          scalarClient.current?.dispose();
-                          scalarClient.current = new EngineClient();
-                          setError({ message: "" });
-                          setAttempt((n) => n + 1);
-                        }}
-                      >
-                        Try again
-                      </button>
+              )}
+              <h3 className="garden-section">Cutoffs</h3>
+              <Field label="Tiling" help={laceHelp.tiling}>
+                <select
+                  value={study.tiling}
+                  onChange={(e) => {
+                    const next = tilingOf(
+                      e.currentTarget.value as LaceTilingId,
+                    );
+                    setTileDraft(undefined);
+                    // Another tiling: an address names a tile of this
+                    // one only, and its rings fill the tile limit at
+                    // another depth.
+                    edit(({ selected: _, ...s }) => ({
+                      ...s,
+                      tiling: next.id,
+                      depth: next.depth,
+                    }));
+                  }}
+                >
+                  {laceTilings.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div className="pair">
+                {whole("depth", "Depth", 0, tiling.maxDepth)}
+                {whole("maxTiles", "Tile limit", 1, laceLimits.tiles)}
+              </div>
+              <div className="garden-follow">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!study.detail}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      // Off, no patch reaches a selection deeper than
+                      // the tiling's cutoffs, and a link refuses it.
+                      edit(({ detail: _, ...s }) =>
+                        on
+                          ? { ...s, detail: true }
+                          : (s.selected?.length ?? 0) >
+                              tilingOf(s.tiling).maxDepth
+                            ? { ...s, selected: undefined }
+                            : s,
+                      );
+                    }}
+                  />
+                  Deeper tiles when zoomed in
+                </label>
+                <HelpToggle topic="zoom detail" help={detailHelp} />
+              </div>
+              <HelpText help={detailHelp}>{ofTiling.detail}</HelpText>
+              <p
+                className="note garden-summary lace-summary"
+                data-current={current || undefined}
+              >
+                {summary ? (
+                  <>
+                    {summary.text}
+                    {summary.stopped && (
+                      <>
+                        {" "}
+                        <strong className="garden-stopped">
+                          {summary.stopped}
+                        </strong>
+                      </>
                     )}
-                  </div>
+                  </>
+                ) : (
+                  "Generating…"
                 )}
-              </aside>
-            </div>
-          </FieldErrorContext.Provider>
-        </ScalarStatus.Provider>
-      </div>
+              </p>
+              <LineWeightField
+                value={study.weight}
+                onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
+              />
+
+              {!claimed && message && (
+                <div className="study-error" role="alert">
+                  <p>
+                    {title ? `${title}: ` : ""}
+                    {message}
+                  </p>
+                  {!title && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // The constant parser's worker may have failed too.
+                        scalarClient.current?.dispose();
+                        scalarClient.current = new EngineClient();
+                        setError({ message: "" });
+                        setAttempt((n) => n + 1);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  )}
+                </div>
+              )}
+            </aside>
+            <section className="workspace-stage" aria-label="The lace">
+              <div className="workspace-figure">
+                {artwork}
+                <div className="workspace-notes">
+                  <div className="workspace-view-row">
+                    <div className="legend garden-legend">
+                      <LegendEntries
+                        entries={[
+                          {
+                            key: "motif",
+                            shown: study.motif,
+                            content: (
+                              <>
+                                <span className="base-dot" />
+                                Motif
+                              </>
+                            ),
+                          },
+                          {
+                            key: "edges",
+                            shown: study.edges,
+                            content: (
+                              <>
+                                <span className="line-dot" />
+                                Tile sides
+                              </>
+                            ),
+                          },
+                          {
+                            key: "rim",
+                            shown: true,
+                            content: (
+                              <>
+                                <span className="base-dot garden-thick" />
+                                Rim
+                              </>
+                            ),
+                          },
+                          {
+                            key: "selected",
+                            shown: selected >= 0,
+                            content: (
+                              <>
+                                <span className="derived-dot" />
+                                Selected tile
+                              </>
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
+                    >
+                      Reset view
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {playbackControls}
+            </section>
+          </div>
+        </FieldErrorContext.Provider>
+      </ScalarStatus.Provider>
     </dialog>
   );
 }

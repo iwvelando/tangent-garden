@@ -4601,3 +4601,66 @@ test("Make physical over a three-body study returns focus to that study in WebKi
   await expect(entry).toBeFocused();
   await expect(study).toBeVisible();
 });
+
+// Safari encodes no WebP, so the export settings offer MP4 alone. Changing a
+// setting checks the formats again; until then the form kept showing what
+// was last found, rather than offering both formats for a moment. An
+// Export format menu flashing in above the sliders moved each one from
+// under the finger mid-drag, so in a workspace on iOS a drag moved the
+// resolution one step (the page's own scroll anchoring hid it in the
+// notebooks).
+test("the export sliders stay put while their formats are checked again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-garden-example="0"]').click();
+  const d = page.getByRole("dialog", { name: "The Apollonian garden" });
+  await expect(d.locator("#garden-artwork")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const settings = d.locator("#garden-export-settings");
+  await settings.locator("summary").click();
+  const resolution = settings.getByLabel("Export resolution", { exact: true });
+  await expect(resolution).toBeVisible();
+  // The formats as first checked: MP4 alone, so no menu.
+  await expect(
+    settings.getByLabel("Export format", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    d.getByRole("button", { name: /^Export MP4 video/ }),
+  ).toBeEnabled();
+  // Watch every change to the form while the resolution steps down.
+  await settings.evaluate((s) => {
+    const w = window as unknown as { seen: number[]; menus: number };
+    const slider = s.querySelector('[aria-label="Export resolution"]')!;
+    w.seen = [];
+    w.menus = 0;
+    new MutationObserver(() => {
+      w.seen.push(slider.getBoundingClientRect().top);
+      if (
+        Array.from(s.querySelectorAll("label")).some(
+          (l) => l.textContent === "Export format",
+        )
+      )
+        w.menus++;
+    }).observe(s, { subtree: true, childList: true, characterData: true });
+  });
+  const top = (await resolution.boundingBox())!.y;
+  await resolution.focus();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      d.getByRole("button", { name: /^Export MP4 video/ }),
+    ).toBeEnabled();
+  }
+  const { seen, menus } = await page.evaluate(() => {
+    const w = window as unknown as { seen: number[]; menus: number };
+    return { seen: w.seen, menus: w.menus };
+  });
+  expect(menus).toBe(0);
+  expect(seen.length).toBeGreaterThan(0);
+  for (const y of seen) expect(Math.abs(y - top)).toBeLessThan(0.5);
+});

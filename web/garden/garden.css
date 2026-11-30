@@ -1,46 +1,12 @@
+/* The garden family (the Apollonian garden, hyperbolic lace, curves that
+   smooth themselves, three bodies and the Make physical workshops) are
+   standalone workspaces (web/workspace.css, docs/architecture.md): the
+   panel holds a study's introduction and settings, the stage its drawing
+   with its gesture note, legend, readouts and player beneath. These rules
+   are the family's own. */
+/* Shown in an overlay journey, the page behind stays put. */
 html.garden-open {
   overflow: hidden;
-}
-.garden {
-  inset: 0;
-  width: 100%;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--text);
-  background: var(--panel);
-  overscroll-behavior: contain;
-  overflow: hidden;
-}
-.garden::backdrop {
-  background: var(--panel);
-}
-.garden[data-quiet] :focus-visible {
-  outline: none;
-}
-.garden-content {
-  height: calc(100dvh - 80px);
-  display: flex;
-  flex-direction: column;
-  padding: 24px 24px 0;
-  min-height: 0;
-}
-.garden .garden-heading {
-  display: block;
-  height: auto;
-  padding: 0 8px;
-  border: 0;
-  flex: none;
-}
-.garden h2 {
-  font:
-    normal 30px Georgia,
-    serif;
-  margin: 8px 0;
 }
 .garden h3 {
   font:
@@ -48,42 +14,25 @@ html.garden-open {
     serif;
   margin: 0 0 6px;
 }
-.garden-layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  grid-template-rows: minmax(0, 1fr);
-  gap: 20px;
-  margin-top: 20px;
+.garden-intro {
+  margin: 0 0 14px;
 }
-.garden-layout > aside,
-.garden-layout > main {
-  min-width: 0;
-  min-height: 0;
-  padding: 8px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  border: 0;
-}
-.garden-layout > main {
-  height: auto;
-  display: block;
-  margin: 0;
-  max-width: none;
+/* Held sideways, the settings start with the gestures: the introduction
+   would push them below the screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .garden-intro {
+    display: none;
+  }
 }
 .garden-view {
+  --view-aspect: 1000 / 760;
   padding: 4px;
 }
-/* The page keeps its proportions: as wide as fits both the column and the
-   height left below the header and heading. */
 .garden-drawing {
   display: block;
-  width: min(100%, calc((100dvh - 340px) * 1000 / 760));
+  width: 100%;
   height: auto;
   aspect-ratio: 1000/760;
-  margin-inline: auto;
   border: 1px solid var(--border);
   border-radius: 8px;
   touch-action: none;
@@ -92,22 +41,22 @@ html.garden-open {
 .garden-placeholder {
   display: grid;
   place-items: center;
+  padding: 12px;
+  text-align: center;
   aspect-ratio: 1000/760;
   margin: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
 }
 .garden-legend {
-  justify-content: center;
-  margin: 10px 4px 0;
+  margin: 0 4px;
   font-size: 13px;
 }
 .legend .garden-thick {
   height: 4px;
 }
 .garden-gestures {
-  margin: 8px 4px 0;
-  text-align: center;
+  margin: 0 0 14px;
 }
 .garden-selection {
   margin: 0 0 20px;
@@ -117,7 +66,7 @@ html.garden-open {
 /* A number field with its step buttons (the garden's circles, the lace's
    tiles). The field's rows join the picker's grid, as in a .pair, so the
    buttons take the row after its control and its error and help open below
-   them, across the sidebar: nothing that appears moves a button. The
+   them, across the panel: nothing that appears moves a button. The
    picker owns the clearance around it (docs/contributing.md, Side-by-side
    fields). */
 .garden-picker {
@@ -190,93 +139,11 @@ html.garden-open {
   font-weight: 600;
   color: var(--text);
 }
-@media (max-width: 1000px) {
-  .garden-layout {
-    grid-template-columns: minmax(0, 1fr) 240px;
-    gap: 12px;
-  }
-}
-/* Phones scroll one page: the drawing and its explanation, then settings. */
-@media (max-width: 700px) {
-  .garden {
-    overflow-y: auto;
-  }
-  .garden-content {
-    display: block;
-    height: auto;
-    padding: 20px 12px;
-  }
-  .garden h2 {
-    font-size: 26px;
-  }
-  .garden-layout {
-    display: flex;
-    flex-direction: column;
-  }
-  .garden-layout > aside,
-  .garden-layout > main {
-    overflow: visible;
-    padding: 0;
-  }
-  .garden-drawing {
-    width: 100%;
-  }
-}
-/* A phone held sideways: the drawing holds the height of the view beside a
-   column of explanation and settings, which scrolls with the page. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .garden {
-    overflow-y: auto;
-  }
-  .garden-content {
-    display: block;
-    height: auto;
-    padding: 12px 16px 24px;
-  }
-  .garden .garden-heading p:not(.eyebrow) {
-    display: none;
-  }
-  .garden h2 {
-    font-size: 22px;
-    margin: 4px 0;
-  }
-  .garden-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(200px, 32vw, 280px);
-    grid-auto-rows: auto;
-    align-items: start;
-    margin-top: 8px;
-    column-gap: 12px;
-    row-gap: 0;
-  }
-  .garden-layout > aside,
-  .garden-layout > main {
-    overflow: visible;
-    padding: 0;
-  }
-  /* Once it sticks, the drawing column is one screen tall, and the drawing
-     takes the height its gesture note, legend and readout leave, so they
-     stay in view beside the settings. (A taller column kept them below the
-     screen until the settings ended.) */
-  .garden-layout > main {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--panel);
-    height: 100svh;
-    display: flex;
-    flex-direction: column;
-  }
-  .garden-view {
-    flex: 1 1 0;
-    min-height: 0;
-    padding: 0;
-    container-type: size;
-  }
-  .garden-drawing,
-  .garden-placeholder {
-    width: min(100cqw, 100cqh * 1000 / 760);
-    margin-inline: auto;
+/* Split, the stage's player keeps two lines for its time and live values,
+   so a value that grows as it plays never moves the scrubber or drawing. */
+@media (min-width: 701px), (orientation: landscape) and (min-width: 600px) {
+  .garden .workspace-stage .playback .timeline > .note {
+    min-height: 2lh;
   }
 }
 .garden-reveal-status {
@@ -288,27 +155,21 @@ html.garden-open {
   padding: 0;
   border: 0;
 }
-@media (max-width: 700px) {
-  /* The reveal's playback docks to the bottom of the screen while active,
-     as every notebook's does; the page keeps room to scroll past it. */
+/* Upright on a phone, a playing player docks to the foot of the visible
+   viewport, as every notebook's does; the dialog keeps room to scroll past
+   it. Split, it plays where it is (web/workspace.css). */
+@media (max-width: 700px) and (orientation: portrait), (max-width: 599px) {
+  .garden .workspace-stage {
+    margin-bottom: 24px;
+  }
+  .garden .playback {
+    margin-top: 12px;
+  }
   .garden .playback.active {
     z-index: 20;
+    bottom: var(--dock-bottom, 0px);
   }
-  .garden-layout:has(.playback.active) > aside {
+  .garden .workspace-body:has(.playback.active) {
     padding-bottom: 220px;
-  }
-}
-/* Sideways, the drawing stays beside the controls, so playback stays with
-   them rather than docking over the drawing. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .garden .playback.active {
-    position: static;
-    border: 0;
-    box-shadow: none;
-    background: none;
-    padding: 0;
-  }
-  .garden-layout:has(.playback.active) > aside {
-    padding-bottom: 0;
   }
 }

@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppHeader } from "../AppHeader";
+import { WorkspaceHeader } from "../Workspace";
 import { ExportImageMenu } from "../ExportImageMenu";
 import type { Still } from "../export-image";
 import { EngineClient, EngineError } from "../engine-client";
@@ -313,7 +313,7 @@ export function GardenPreview({
       generation.current++;
     };
   }, []);
-  useGardenViewport(dialog);
+  useGardenViewport(dialog, !!journey);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
@@ -805,7 +805,7 @@ export function GardenPreview({
   );
   const artwork = (
     <div
-      className="garden-view"
+      className="garden-view workspace-view"
       ref={view}
       data-reveal-time={film?.time}
       data-playing={playing || undefined}
@@ -836,6 +836,9 @@ export function GardenPreview({
         <button
           disabled={(!canReveal && !playing) || exporting}
           onClick={() => (playing ? pause() : start())}
+          data-reserve={["Play", "Pause", "Resume"]
+            .map((v) => `${v} ${motionName.toLowerCase()}`)
+            .join("\n")}
         >
           {playing
             ? `Pause ${motionName.toLowerCase()}`
@@ -846,6 +849,7 @@ export function GardenPreview({
         <button
           disabled={!film && !playing && !exporting && !finished}
           onClick={() => (exporting ? cancelExport() : endFilm())}
+          data-reserve={`Stop ${motionName.toLowerCase()}\nCancel export`}
         >
           {exporting ? "Cancel export" : `Stop ${motionName.toLowerCase()}`}
         </button>
@@ -858,7 +862,7 @@ export function GardenPreview({
         >
           <ProgressSlider
             progress={film?.time ?? (finished ? 1 : 0)}
-            disabled={!source || exporting}
+            disabled={!source || exporting || playing}
             onSeek={seek}
           />
         </Field>
@@ -930,7 +934,7 @@ export function GardenPreview({
   return (
     <dialog
       ref={dialog}
-      className="garden"
+      className="workspace garden"
       aria-labelledby="garden-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -939,13 +943,26 @@ export function GardenPreview({
       onPointerDown={quiet.onPointerDown}
       onKeyDownCapture={quiet.onKeyDownCapture}
     >
-      <AppHeader theme={theme} appearance={false}>
-        <button
-          ref={back}
-          onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
-        >
-          Return to study
-        </button>
+      <WorkspaceHeader
+        back={
+          <button
+            ref={back}
+            onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
+          >
+            Return to study
+          </button>
+        }
+        eyebrow={
+          <>
+            Apollonian packing ·{" "}
+            {values
+              ? `curvatures ${values.curvatures}`
+              : seed.label.split(" · ")[0].toLowerCase()}
+          </>
+        }
+        title="The Apollonian garden"
+        titleId="garden-title"
+      >
         <ShareLink
           notebook="2d"
           validate={planarStudy}
@@ -979,552 +996,546 @@ export function GardenPreview({
           base={gardenPage}
           onSave={still}
         />
-      </AppHeader>
-      <div className="garden-content">
-        <div className="garden-heading">
-          <p className="eyebrow">
-            Apollonian packing ·{" "}
-            {values
-              ? `curvatures ${values.curvatures}`
-              : seed.label.split(" · ")[0].toLowerCase()}
-          </p>
-          <h2 id="garden-title">The Apollonian garden</h2>
-          <p>
-            Three tangent circles leave a curved gap that one more circle fits
-            exactly. Here every gap is filled, down to a finite cutoff.
-          </p>
-        </div>
-        <ScalarStatus.Provider value={scalarStatus}>
-          <FieldErrorContext.Provider value={target}>
-            <div className="garden-layout">
-              <main>
-                {artwork}
-                <p className="note garden-gestures">
-                  Click or tap near a circle to select it. Drag to pan; scroll
-                  or pinch to zoom
-                  {study.detail
-                    ? film
-                      ? `, which only enlarges the ${motionName.toLowerCase()}'s circles until it stops`
-                      : ", which grows finer circles for the view"
-                    : study.inversion
-                      ? ", which enlarges these circles; panning fills in more of the inverted view"
-                      : ", which enlarges these circles without adding any"}
-                  . Keys: arrows, + / −, Home.{" "}
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
-                  >
-                    Reset view
-                  </button>
-                </p>
-                <div className="legend garden-legend">
-                  <LegendEntries
-                    entries={[
-                      {
-                        key: "base",
-                        shown: true,
-                        content: (
-                          <>
-                            <span className="base-dot" />
-                            Circles
-                          </>
-                        ),
-                      },
-                      {
-                        key: "generators",
-                        shown: selected > 0 && !!result?.generation[selected],
-                        content: (
-                          <>
-                            <span className="base-dot garden-thick" />
-                            Generators
-                          </>
-                        ),
-                      },
-                      {
-                        key: "selected",
-                        shown: selected >= 0,
-                        content: (
-                          <>
-                            <span className="derived-dot" />
-                            Selected
-                          </>
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-              </main>
-              <aside>
-                <section
-                  className="garden-selection"
-                  aria-label="Selected circle"
-                >
-                  {result && (
-                    <>
-                      <div className="garden-picker">
-                        <Field label="Circle" help={gardenHelp.circle}>
-                          <input
-                            type="number"
-                            min={1}
-                            max={result.curvature.length}
-                            value={
-                              circleDraft ?? (selected >= 0 ? selected + 1 : "")
-                            }
-                            placeholder="None"
-                            onChange={(e) => {
-                              // An emptied or out-of-range entry stays as
-                              // typed until it names a circle or is left.
-                              setCircleDraft(e.currentTarget.value);
-                              const n = e.currentTarget.valueAsNumber;
-                              if (
-                                Number.isInteger(n) &&
-                                n >= 1 &&
-                                n <= result.curvature.length
-                              )
-                                select(n - 1, true);
-                            }}
-                            onBlur={() => setCircleDraft(undefined)}
-                          />
-                        </Field>
-                        <div
-                          className="garden-step"
-                          role="group"
-                          aria-label="Step through circles"
-                        >
-                          <button
-                            type="button"
-                            disabled={selected === 0}
-                            onClick={() =>
-                              select(selected < 0 ? 0 : selected - 1)
-                            }
-                            aria-label="Previous circle"
-                          >
-                            ‹ Previous
-                          </button>
-                          <button
-                            type="button"
-                            disabled={selected === result.curvature.length - 1}
-                            onClick={() => select(selected + 1)}
-                            aria-label="Next circle"
-                          >
-                            Next ›
-                          </button>
-                          <button
-                            type="button"
-                            disabled={selected < 0 && !study.selected}
-                            onClick={() => {
-                              setCircleDraft(undefined);
-                              setStudy((s) => ({
-                                ...s,
-                                selected: undefined,
-                              }));
-                            }}
-                          >
-                            Clear selection
-                          </button>
-                        </div>
-                      </div>
-                      <div className="garden-follow">
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={!!study.follow}
-                            onChange={(e) => setFollow(e.target.checked)}
-                          />
-                          Follow selection
-                        </label>
-                        <HelpToggle
-                          topic="following the selection"
-                          help={followHelp}
-                        />
-                      </div>
-                      <HelpText help={followHelp}>{gardenHelp.follow}</HelpText>
-                      {about ? (
-                        <div className="garden-about">
-                          <h3>{circleName(selected)}</h3>
-                          <p className="garden-facts">{about.facts}</p>
-                          {viewFacts(result, selected) && (
-                            <p className="garden-facts">
-                              {viewFacts(result, selected)}
-                            </p>
-                          )}
-                          <p>{about.text}</p>
-                          {result.generation[selected] > 0 && (
-                            <div
-                              className="garden-generators"
-                              role="group"
-                              aria-label="Generating circles"
-                            >
-                              {result.parents[selected].map((p) => (
-                                <button
-                                  key={p}
-                                  type="button"
-                                  onClick={() => select(p)}
-                                >
-                                  {describeCircle(result, p)}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="note">
-                          {study.selected
-                            ? "The selected circle lies beyond the current cutoffs."
-                            : "No circle selected."}
-                        </p>
-                      )}
-                    </>
-                  )}
-                </section>
-                <Field label="Presentation" help={gardenHelp.presentation}>
-                  <select
-                    value={study.presentation}
-                    onChange={(e) => {
-                      const presentation = e.currentTarget
-                        .value as GardenPresentation;
-                      setStudy((s) => ({ ...s, presentation }));
-                    }}
-                  >
-                    <option value="complete">Complete packing</option>
-                    <option value="selected">
-                      Selected circle and its generators
-                    </option>
-                  </select>
-                </Field>
-                {study.presentation === "selected" && selected < 0 && (
-                  <p className="note">
-                    Select a circle to see the three that generated it; until
-                    then only the enclosing circle is drawn.
-                  </p>
-                )}
-                <h3 className="garden-section">View</h3>
-                <div className="garden-follow">
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={!!study.inversion}
-                      disabled={exporting}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        edit(({ inversion: _, motion: __, ...s }) =>
-                          on
-                            ? {
-                                ...s,
-                                inversion: {
-                                  ...(lastInversion.current ??
-                                    defaultInversion),
-                                },
-                                ...(lastMotion.current && { motion: "glide" }),
-                              }
-                            : s,
-                        );
-                      }}
-                    />
-                    Invert in a circle
-                  </label>
-                  <HelpToggle topic="the inversion" help={inversionHelp} />
-                </div>
-                <HelpText help={inversionHelp}>{gardenHelp.invert}</HelpText>
-                {study.inversion && (
-                  <fieldset disabled={exporting} className="garden-inversion">
-                    <div className="pair">
-                      <Field label="Pole x" help={gardenHelp.poleX}>
-                        <ScalarInput
-                          name="Pole x"
-                          value={study.inversion.x}
-                          onChange={(x) => setInversion({ x })}
-                        />
-                      </Field>
-                      <Field label="Pole y" help={gardenHelp.poleY}>
-                        <ScalarInput
-                          name="Pole y"
-                          value={study.inversion.y}
-                          onChange={(y) => setInversion({ y })}
-                        />
-                      </Field>
-                    </div>
-                    <Field
-                      label="Inversion radius"
-                      help={gardenHelp.inversionRadius}
-                    >
-                      <ScalarInput
-                        name="Inversion radius"
-                        value={study.inversion.radius}
-                        onChange={(radius) => setInversion({ radius })}
-                      />
-                    </Field>
-                    <button
-                      type="button"
-                      disabled={!invertIn}
-                      onClick={() => invertIn && setInversion(invertIn)}
-                    >
-                      Invert in the selected circle
-                    </button>
-                    <p className="note garden-invert-note">
-                      {gardenHelp.invertIn}
-                    </p>
-                  </fieldset>
-                )}
-                <h3 className="garden-section">Motion</h3>
-                <Field label="Motion" help={gardenHelp.motion}>
-                  <select
-                    value={glide ? "glide" : "reveal"}
-                    disabled={exporting}
-                    onChange={(e) => {
-                      const next = e.currentTarget.value === "glide";
-                      lastMotion.current = next;
-                      edit(({ motion: _, ...s }) =>
-                        next
-                          ? {
-                              ...s,
-                              motion: "glide",
-                              glide: s.glide ?? defaultGlide(s.inversion!),
-                            }
-                          : s,
-                      );
-                    }}
-                  >
-                    <option value="reveal">Reveal the circles</option>
-                    <option value="glide" disabled={!study.inversion}>
-                      Glide the pole
-                    </option>
-                  </select>
-                </Field>
-                {glide && (
-                  <fieldset disabled={exporting} className="garden-glide">
-                    <div className="pair">
-                      <Field label="Far pole x" help={gardenHelp.farX}>
-                        <ScalarInput
-                          name="Far pole x"
-                          value={farPole!.x}
-                          onChange={(x) => setGlide({ x })}
-                        />
-                      </Field>
-                      <Field label="Far pole y" help={gardenHelp.farY}>
-                        <ScalarInput
-                          name="Far pole y"
-                          value={farPole!.y}
-                          onChange={(y) => setGlide({ y })}
-                        />
-                      </Field>
-                    </div>
-                  </fieldset>
-                )}
-                {playbackControls}
-                <fieldset disabled={exporting} className="garden-reveal">
-                  <div className="pair">
-                    <Field
-                      label={`${motionName} duration`}
-                      help={
-                        glide ? gardenHelp.glideDuration : gardenHelp.duration
-                      }
-                    >
-                      <input
-                        type="number"
-                        min={0.1}
-                        max={3600}
-                        step="any"
-                        value={
-                          Number.isNaN(reveal.duration) ? "" : reveal.duration
-                        }
-                        onChange={(e) =>
-                          setReveal({
-                            duration: e.currentTarget.valueAsNumber,
-                          })
-                        }
-                      />
-                    </Field>
-                    <Field
-                      label="Repeat"
-                      help={glide ? gardenHelp.glideRepeat : gardenHelp.repeat}
-                    >
-                      <select
-                        value={reveal.repeat}
-                        onChange={(e) =>
-                          setReveal({
-                            repeat: e.currentTarget.value as Repeat,
-                          })
-                        }
-                      >
-                        {repeatChoices.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                  <MotionExportSettings
-                    state={exportState}
-                    id="garden-export-settings"
-                    cyclic={cycles(reveal.repeat)}
-                    disclosure={exportSection}
-                  />
-                </fieldset>
-                <button
-                  className="animation-export"
-                  disabled={
-                    !canReveal ||
-                    exportState.formats?.[exportState.chosen] !== "yes" ||
-                    Math.ceil(reveal.duration * exportState.fps) > 7200
-                  }
-                  onClick={() => void movie()}
-                >
-                  Export {exportState.text.name} ↗
-                </button>
-                {exporting && (
-                  <p role="status" aria-live="off">
-                    Exporting {exportState.text.short}…{" "}
-                    {progressPercent(exportProgress)}
-                  </p>
-                )}
-                <h3 className="garden-section">Seed and cutoffs</h3>
-                <Field label="Seed" help={gardenHelp.seed}>
-                  <select
-                    value={study.seed}
-                    onChange={(e) => {
-                      const next = seedOf(e.currentTarget.value);
-                      setCircleDraft(undefined);
-                      // Another packing: the selection's identity names
-                      // a circle of this one only. A seed with a
-                      // parameter takes the one last entered here, or its
-                      // initial value.
-                      edit(({ selected: _, split: __, ...s }) => ({
-                        ...s,
-                        seed: next.id,
-                        maxCircles: Math.max(s.maxCircles, next.seeds),
-                        ...(next.family && {
-                          split: lastSplit.current ?? next.family.initial,
-                        }),
-                      }));
-                    }}
-                  >
-                    {gardenSeeds.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                {seed.note && (
-                  <p className="note garden-seed-note">{seed.note}</p>
-                )}
-                {seed.family && (
+      </WorkspaceHeader>
+      <ScalarStatus.Provider value={scalarStatus}>
+        <FieldErrorContext.Provider value={target}>
+          <div className="workspace-body">
+            <aside className="workspace-panel">
+              <p className="garden-intro">
+                Three tangent circles leave a curved gap that one more circle
+                fits exactly. Here every gap is filled, down to a finite cutoff.
+              </p>
+              <p className="note garden-gestures">
+                Click or tap near a circle to select it. Drag to pan; scroll or
+                pinch to zoom
+                {study.detail
+                  ? film
+                    ? `, which only enlarges the ${motionName.toLowerCase()}'s circles until it stops`
+                    : ", which grows finer circles for the view"
+                  : study.inversion
+                    ? ", which enlarges these circles; panning fills in more of the inverted view"
+                    : ", which enlarges these circles without adding any"}
+                . Keys: arrows, + / −, Home.
+              </p>
+              <section
+                className="garden-selection"
+                aria-label="Selected circle"
+              >
+                {result && (
                   <>
-                    <Field label={seed.family.label} help={seed.family.help}>
-                      <ScalarInput
-                        name={seed.family.label}
-                        value={study.split ?? seed.family.initial}
-                        onChange={(v) =>
-                          // Another member is another packing; the same
-                          // fraction keeps the selection.
-                          seedOf(seedNow.current).family &&
-                          edit(({ selected, ...s }) => {
-                            const was = splitOf(s),
-                              now = splitOf({ ...s, split: v });
-                            const same =
-                              !!was &&
-                              !!now &&
-                              was[0] === now[0] &&
-                              was[1] === now[1];
-                            return {
+                    <div className="garden-picker">
+                      <Field label="Circle" help={gardenHelp.circle}>
+                        <input
+                          type="number"
+                          min={1}
+                          max={result.curvature.length}
+                          value={
+                            circleDraft ?? (selected >= 0 ? selected + 1 : "")
+                          }
+                          placeholder="None"
+                          onChange={(e) => {
+                            // An emptied or out-of-range entry stays as
+                            // typed until it names a circle or is left.
+                            setCircleDraft(e.currentTarget.value);
+                            const n = e.currentTarget.valueAsNumber;
+                            if (
+                              Number.isInteger(n) &&
+                              n >= 1 &&
+                              n <= result.curvature.length
+                            )
+                              select(n - 1, true);
+                          }}
+                          onBlur={() => setCircleDraft(undefined)}
+                        />
+                      </Field>
+                      <div
+                        className="garden-step"
+                        role="group"
+                        aria-label="Step through circles"
+                      >
+                        <button
+                          type="button"
+                          disabled={selected === 0}
+                          onClick={() =>
+                            select(selected < 0 ? 0 : selected - 1)
+                          }
+                          aria-label="Previous circle"
+                        >
+                          ‹ Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selected === result.curvature.length - 1}
+                          onClick={() => select(selected + 1)}
+                          aria-label="Next circle"
+                        >
+                          Next ›
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selected < 0 && !study.selected}
+                          onClick={() => {
+                            setCircleDraft(undefined);
+                            setStudy((s) => ({
                               ...s,
-                              ...(same && selected && { selected }),
-                              split: v,
-                            };
-                          })
-                        }
+                              selected: undefined,
+                            }));
+                          }}
+                        >
+                          Clear selection
+                        </button>
+                      </div>
+                    </div>
+                    <div className="garden-follow">
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={!!study.follow}
+                          onChange={(e) => setFollow(e.target.checked)}
+                        />
+                        Follow selection
+                      </label>
+                      <HelpToggle
+                        topic="following the selection"
+                        help={followHelp}
                       />
-                    </Field>
-                    {split && values && !splitFailed && (
-                      <p className="note garden-seed-note">
-                        Exactly {fractionText(split)} · curvatures{" "}
-                        {values.curvatures}
+                    </div>
+                    <HelpText help={followHelp}>{gardenHelp.follow}</HelpText>
+                    {about ? (
+                      <div className="garden-about">
+                        <h3>{circleName(selected)}</h3>
+                        <p className="garden-facts">{about.facts}</p>
+                        {viewFacts(result, selected) && (
+                          <p className="garden-facts">
+                            {viewFacts(result, selected)}
+                          </p>
+                        )}
+                        <p>{about.text}</p>
+                        {result.generation[selected] > 0 && (
+                          <div
+                            className="garden-generators"
+                            role="group"
+                            aria-label="Generating circles"
+                          >
+                            {result.parents[selected].map((p) => (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => select(p)}
+                              >
+                                {describeCircle(result, p)}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="note">
+                        {study.selected
+                          ? "The selected circle lies beyond the current cutoffs."
+                          : "No circle selected."}
                       </p>
                     )}
                   </>
                 )}
-                {experiment}
-                <div className="pair">
-                  {whole("depth", "Depth", 0, gardenLimits.depth)}
-                  {whole(
-                    "maxCircles",
-                    "Circle limit",
-                    seed.seeds,
-                    gardenLimits.circles,
-                  )}
-                </div>
-                <div className="garden-follow">
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={!!study.detail}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        edit(({ detail: _, ...s }) =>
-                          on ? { ...s, detail: true } : s,
-                        );
-                      }}
-                    />
-                    Finer circles when zoomed in
-                  </label>
-                  <HelpToggle topic="zoom detail" help={detailHelp} />
-                </div>
-                <HelpText help={detailHelp}>{gardenHelp.detail}</HelpText>
-                <p
-                  className="note garden-summary"
-                  data-current={current || undefined}
-                  data-frozen={film ? true : undefined}
+              </section>
+              <Field label="Presentation" help={gardenHelp.presentation}>
+                <select
+                  value={study.presentation}
+                  onChange={(e) => {
+                    const presentation = e.currentTarget
+                      .value as GardenPresentation;
+                    setStudy((s) => ({ ...s, presentation }));
+                  }}
                 >
-                  {summary ? (
-                    <>
-                      {summary.text}
-                      {summary.stopped && (
-                        <>
-                          {" "}
-                          <strong className="garden-stopped">
-                            {summary.stopped}
-                          </strong>
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    "Generating…"
-                  )}
+                  <option value="complete">Complete packing</option>
+                  <option value="selected">
+                    Selected circle and its generators
+                  </option>
+                </select>
+              </Field>
+              {study.presentation === "selected" && selected < 0 && (
+                <p className="note">
+                  Select a circle to see the three that generated it; until then
+                  only the enclosing circle is drawn.
                 </p>
-                <LineWeightField
-                  value={study.weight}
-                  onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
-                />
-                {!claimed && message && (
-                  <div className="study-error" role="alert">
-                    <p>
-                      {title ? `${title}: ` : ""}
-                      {message}
-                    </p>
-                    {!title && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          // The constant parser's worker may have failed too.
-                          scalarClient.current?.dispose();
-                          scalarClient.current = new EngineClient();
-                          setError({ message: "" });
-                          setAttempt((n) => n + 1);
-                        }}
-                      >
-                        Try again
-                      </button>
-                    )}
+              )}
+              <h3 className="garden-section">View</h3>
+              <div className="garden-follow">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!study.inversion}
+                    disabled={exporting}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      edit(({ inversion: _, motion: __, ...s }) =>
+                        on
+                          ? {
+                              ...s,
+                              inversion: {
+                                ...(lastInversion.current ?? defaultInversion),
+                              },
+                              ...(lastMotion.current && { motion: "glide" }),
+                            }
+                          : s,
+                      );
+                    }}
+                  />
+                  Invert in a circle
+                </label>
+                <HelpToggle topic="the inversion" help={inversionHelp} />
+              </div>
+              <HelpText help={inversionHelp}>{gardenHelp.invert}</HelpText>
+              {study.inversion && (
+                <fieldset disabled={exporting} className="garden-inversion">
+                  <div className="pair">
+                    <Field label="Pole x" help={gardenHelp.poleX}>
+                      <ScalarInput
+                        name="Pole x"
+                        value={study.inversion.x}
+                        onChange={(x) => setInversion({ x })}
+                      />
+                    </Field>
+                    <Field label="Pole y" help={gardenHelp.poleY}>
+                      <ScalarInput
+                        name="Pole y"
+                        value={study.inversion.y}
+                        onChange={(y) => setInversion({ y })}
+                      />
+                    </Field>
                   </div>
+                  <Field
+                    label="Inversion radius"
+                    help={gardenHelp.inversionRadius}
+                  >
+                    <ScalarInput
+                      name="Inversion radius"
+                      value={study.inversion.radius}
+                      onChange={(radius) => setInversion({ radius })}
+                    />
+                  </Field>
+                  <button
+                    type="button"
+                    disabled={!invertIn}
+                    onClick={() => invertIn && setInversion(invertIn)}
+                  >
+                    Invert in the selected circle
+                  </button>
+                  <p className="note garden-invert-note">
+                    {gardenHelp.invertIn}
+                  </p>
+                </fieldset>
+              )}
+              <h3 className="garden-section">Motion</h3>
+              <Field label="Motion" help={gardenHelp.motion}>
+                <select
+                  value={glide ? "glide" : "reveal"}
+                  disabled={exporting}
+                  onChange={(e) => {
+                    const next = e.currentTarget.value === "glide";
+                    lastMotion.current = next;
+                    edit(({ motion: _, ...s }) =>
+                      next
+                        ? {
+                            ...s,
+                            motion: "glide",
+                            glide: s.glide ?? defaultGlide(s.inversion!),
+                          }
+                        : s,
+                    );
+                  }}
+                >
+                  <option value="reveal">Reveal the circles</option>
+                  <option value="glide" disabled={!study.inversion}>
+                    Glide the pole
+                  </option>
+                </select>
+              </Field>
+              {glide && (
+                <fieldset disabled={exporting} className="garden-glide">
+                  <div className="pair">
+                    <Field label="Far pole x" help={gardenHelp.farX}>
+                      <ScalarInput
+                        name="Far pole x"
+                        value={farPole!.x}
+                        onChange={(x) => setGlide({ x })}
+                      />
+                    </Field>
+                    <Field label="Far pole y" help={gardenHelp.farY}>
+                      <ScalarInput
+                        name="Far pole y"
+                        value={farPole!.y}
+                        onChange={(y) => setGlide({ y })}
+                      />
+                    </Field>
+                  </div>
+                </fieldset>
+              )}
+              <fieldset disabled={exporting} className="garden-reveal">
+                <div className="pair">
+                  <Field
+                    label={`${motionName} duration`}
+                    help={
+                      glide ? gardenHelp.glideDuration : gardenHelp.duration
+                    }
+                  >
+                    <input
+                      type="number"
+                      min={0.1}
+                      max={3600}
+                      step="any"
+                      value={
+                        Number.isNaN(reveal.duration) ? "" : reveal.duration
+                      }
+                      onChange={(e) =>
+                        setReveal({
+                          duration: e.currentTarget.valueAsNumber,
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Repeat"
+                    help={glide ? gardenHelp.glideRepeat : gardenHelp.repeat}
+                  >
+                    <select
+                      value={reveal.repeat}
+                      onChange={(e) =>
+                        setReveal({
+                          repeat: e.currentTarget.value as Repeat,
+                        })
+                      }
+                    >
+                      {repeatChoices.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                <MotionExportSettings
+                  state={exportState}
+                  id="garden-export-settings"
+                  cyclic={cycles(reveal.repeat)}
+                  disclosure={exportSection}
+                />
+              </fieldset>
+              <button
+                className="animation-export"
+                disabled={
+                  !canReveal ||
+                  exportState.formats?.[exportState.chosen] !== "yes" ||
+                  Math.ceil(reveal.duration * exportState.fps) > 7200
+                }
+                onClick={() => void movie()}
+              >
+                Export {exportState.text.name} ↗
+              </button>
+              {exporting && (
+                <p role="status" aria-live="off">
+                  Exporting {exportState.text.short}…{" "}
+                  {progressPercent(exportProgress)}
+                </p>
+              )}
+              <h3 className="garden-section">Seed and cutoffs</h3>
+              <Field label="Seed" help={gardenHelp.seed}>
+                <select
+                  value={study.seed}
+                  onChange={(e) => {
+                    const next = seedOf(e.currentTarget.value);
+                    setCircleDraft(undefined);
+                    // Another packing: the selection's identity names
+                    // a circle of this one only. A seed with a
+                    // parameter takes the one last entered here, or its
+                    // initial value.
+                    edit(({ selected: _, split: __, ...s }) => ({
+                      ...s,
+                      seed: next.id,
+                      maxCircles: Math.max(s.maxCircles, next.seeds),
+                      ...(next.family && {
+                        split: lastSplit.current ?? next.family.initial,
+                      }),
+                    }));
+                  }}
+                >
+                  {gardenSeeds.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {seed.note && (
+                <p className="note garden-seed-note">{seed.note}</p>
+              )}
+              {seed.family && (
+                <>
+                  <Field label={seed.family.label} help={seed.family.help}>
+                    <ScalarInput
+                      name={seed.family.label}
+                      value={study.split ?? seed.family.initial}
+                      onChange={(v) =>
+                        // Another member is another packing; the same
+                        // fraction keeps the selection.
+                        seedOf(seedNow.current).family &&
+                        edit(({ selected, ...s }) => {
+                          const was = splitOf(s),
+                            now = splitOf({ ...s, split: v });
+                          const same =
+                            !!was &&
+                            !!now &&
+                            was[0] === now[0] &&
+                            was[1] === now[1];
+                          return {
+                            ...s,
+                            ...(same && selected && { selected }),
+                            split: v,
+                          };
+                        })
+                      }
+                    />
+                  </Field>
+                  {split && values && !splitFailed && (
+                    <p className="note garden-seed-note">
+                      Exactly {fractionText(split)} · curvatures{" "}
+                      {values.curvatures}
+                    </p>
+                  )}
+                </>
+              )}
+              {experiment}
+              <div className="pair">
+                {whole("depth", "Depth", 0, gardenLimits.depth)}
+                {whole(
+                  "maxCircles",
+                  "Circle limit",
+                  seed.seeds,
+                  gardenLimits.circles,
                 )}
-              </aside>
-            </div>
-          </FieldErrorContext.Provider>
-        </ScalarStatus.Provider>
-      </div>
+              </div>
+              <div className="garden-follow">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!study.detail}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      edit(({ detail: _, ...s }) =>
+                        on ? { ...s, detail: true } : s,
+                      );
+                    }}
+                  />
+                  Finer circles when zoomed in
+                </label>
+                <HelpToggle topic="zoom detail" help={detailHelp} />
+              </div>
+              <HelpText help={detailHelp}>{gardenHelp.detail}</HelpText>
+              <p
+                className="note garden-summary"
+                data-current={current || undefined}
+                data-frozen={film ? true : undefined}
+              >
+                {summary ? (
+                  <>
+                    {summary.text}
+                    {summary.stopped && (
+                      <>
+                        {" "}
+                        <strong className="garden-stopped">
+                          {summary.stopped}
+                        </strong>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  "Generating…"
+                )}
+              </p>
+              <LineWeightField
+                value={study.weight}
+                onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
+              />
+              {!claimed && message && (
+                <div className="study-error" role="alert">
+                  <p>
+                    {title ? `${title}: ` : ""}
+                    {message}
+                  </p>
+                  {!title && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // The constant parser's worker may have failed too.
+                        scalarClient.current?.dispose();
+                        scalarClient.current = new EngineClient();
+                        setError({ message: "" });
+                        setAttempt((n) => n + 1);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  )}
+                </div>
+              )}
+            </aside>
+            <section className="workspace-stage" aria-label="The packing">
+              <div className="workspace-figure">
+                {artwork}
+                <div className="workspace-notes">
+                  <div className="workspace-view-row">
+                    <div className="legend garden-legend">
+                      <LegendEntries
+                        entries={[
+                          {
+                            key: "base",
+                            shown: true,
+                            content: (
+                              <>
+                                <span className="base-dot" />
+                                Circles
+                              </>
+                            ),
+                          },
+                          {
+                            key: "generators",
+                            shown:
+                              selected > 0 && !!result?.generation[selected],
+                            content: (
+                              <>
+                                <span className="base-dot garden-thick" />
+                                Generators
+                              </>
+                            ),
+                          },
+                          {
+                            key: "selected",
+                            shown: selected >= 0,
+                            content: (
+                              <>
+                                <span className="derived-dot" />
+                                Selected
+                              </>
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
+                    >
+                      Reset view
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {playbackControls}
+            </section>
+          </div>
+        </FieldErrorContext.Provider>
+      </ScalarStatus.Provider>
     </dialog>
   );
 }

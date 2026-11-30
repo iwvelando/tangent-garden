@@ -63,8 +63,10 @@ export async function checkSplitWorkspace(
   // The settings lead on the left, as a notebook's controls do.
   const left = Math.min(...boxes.map((b) => b.x));
   expect(first.x + first.width).toBeLessThanOrEqual(left);
+  // The body shown: the lace's workshop hides the lace's own.
+  const body = ".workspace-body:not([hidden])";
   const state = () =>
-    dialog.evaluate((d) => {
+    dialog.evaluate((d, body) => {
       const over = (e: Element) => ({
         down: e.scrollHeight - e.clientHeight,
         across: e.scrollWidth - e.clientWidth,
@@ -72,11 +74,11 @@ export async function checkSplitWorkspace(
       });
       return {
         dialog: over(d),
-        stage: over(d.querySelector(".workspace-stage")!),
-        panel: over(d.querySelector(".workspace-panel")!),
+        stage: over(d.querySelector(`${body} > .workspace-stage`)!),
+        panel: over(d.querySelector(`${body} > .workspace-panel`)!),
         page: { x: scrollX, y: scrollY },
       };
-    });
+    }, body);
   const before = await state();
   for (const part of [before.dialog, before.stage]) {
     expect(part.down).toBeLessThanOrEqual(1);
@@ -85,7 +87,9 @@ export async function checkSplitWorkspace(
   for (const part of [before.dialog, before.stage, before.panel])
     expect(part.across).toBeLessThanOrEqual(1);
   // Wheel over the panel.
-  const panel = (await dialog.locator(".workspace-panel").boundingBox())!;
+  const panel = (await dialog
+    .locator(`${body} > .workspace-panel`)
+    .boundingBox())!;
   await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
   await page.mouse.wheel(0, 600);
   await expect
@@ -97,5 +101,37 @@ export async function checkSplitWorkspace(
   expect(after.stage.top).toBe(0);
   for (const [i, drawing] of drawings.entries())
     expect(await drawing.boundingBox()).toEqual(boxes[i]);
-  await dialog.locator(".workspace-panel").evaluate((e) => (e.scrollTop = 0));
+  await dialog
+    .locator(`${body} > .workspace-panel`)
+    .evaluate((e) => (e.scrollTop = 0));
+}
+
+// A single drawing's player in the split stage as it plays (docs/
+// architecture.md, Standalone workspace shell): Play becomes Pause without
+// moving the scrubber, which rests until paused and seeks again then; the
+// drawing and the way back stay where they were, wholly in view.
+export async function checkStagePlayer(
+  page: Page,
+  parts: {
+    back: Locator;
+    drawing: Locator;
+    play: Locator;
+    pause: Locator;
+    slider: Locator;
+  },
+) {
+  const size = page.viewportSize()!;
+  const drawing = (await parts.drawing.boundingBox())!;
+  const scrubber = (await parts.slider.boundingBox())!;
+  await expect(parts.slider).toBeEnabled();
+  await parts.play.click();
+  await expect(parts.pause).toBeVisible();
+  await expect(parts.slider).toBeDisabled();
+  expect(await parts.slider.boundingBox()).toEqual(scrubber);
+  expect(await parts.drawing.boundingBox()).toEqual(drawing);
+  inside((await parts.back.boundingBox())!, size);
+  inside(drawing, size);
+  await parts.pause.click();
+  await expect(parts.slider).toBeEnabled();
+  expect(await parts.slider.boundingBox()).toEqual(scrubber);
 }

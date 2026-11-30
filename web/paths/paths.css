@@ -1,14 +1,13 @@
-/* Make physical for spatial linework (Workshop.tsx). */
+/* Make physical for spatial linework (Workshop.tsx), a standalone
+   workspace of the garden family (garden.css): the stage holds the solid's
+   drawing at 4:3, its legend and Reset view; the panel the settings and
+   report. */
 .paths-view {
+  --view-aspect: 4 / 3;
   position: relative;
 }
-/* As the garden drawing: as wide as fits the column and the height left
-   below the heading, and within the sticky landscape column's box. */
 .paths-frame {
   position: relative;
-  width: min(100%, calc((100dvh - 340px) * 4 / 3));
-  min-width: min(100%, 280px);
-  margin-inline: auto;
 }
 .paths-canvas {
   display: block;
@@ -16,11 +15,14 @@
   aspect-ratio: 4 / 3;
   border-radius: 6px;
 }
-@media (orientation: landscape) and (max-height: 500px) {
-  .paths-frame {
-    width: min(100cqw, 100cqh * 4 / 3);
-    min-width: 0;
-  }
+/* Before a solid, or when it cannot be drawn, the note covers the canvas. */
+.paths-frame > .garden-placeholder {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  padding: 12px;
+  text-align: center;
+  background: var(--panel);
 }
 .paths-view[aria-busy] .paths-canvas {
   opacity: 0.85;

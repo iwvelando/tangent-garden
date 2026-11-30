@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppHeader } from "../AppHeader";
+import { WorkspaceHeader } from "../Workspace";
 import { ExportImageMenu } from "../ExportImageMenu";
 import type { Still } from "../export-image";
 import {
@@ -273,7 +273,7 @@ export function ShortenPreview({
       generation.current++;
     };
   }, []);
-  useGardenViewport(dialog);
+  useGardenViewport(dialog, !!journey);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
@@ -775,7 +775,7 @@ export function ShortenPreview({
     </Field>
   );
   const artwork = (
-    <div ref={view} className="garden-view">
+    <div ref={view} className="garden-view workspace-view">
       {props ? (
         <ShortenDrawing
           {...props}
@@ -802,6 +802,7 @@ export function ShortenPreview({
         <button
           disabled={(!canPlay && !playing) || exporting}
           onClick={() => (playing ? pause() : start())}
+          data-reserve={"Play motion\nPause motion\nResume motion"}
         >
           {playing
             ? "Pause motion"
@@ -812,6 +813,7 @@ export function ShortenPreview({
         <button
           disabled={!film && !playing && !exporting && !finished}
           onClick={() => (exporting ? cancelExport() : endFilm())}
+          data-reserve={"Stop motion\nCancel export"}
         >
           {exporting ? "Cancel export" : "Stop motion"}
         </button>
@@ -824,7 +826,7 @@ export function ShortenPreview({
         >
           <ProgressSlider
             progress={time}
-            disabled={!ready || exporting}
+            disabled={!ready || exporting || playing}
             onSeek={seek}
           />
         </Field>
@@ -891,7 +893,7 @@ export function ShortenPreview({
   return (
     <dialog
       ref={dialog}
-      className="garden shorten"
+      className="workspace garden shorten"
       aria-labelledby="shorten-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -900,13 +902,19 @@ export function ShortenPreview({
       onPointerDown={quiet.onPointerDown}
       onKeyDownCapture={quiet.onKeyDownCapture}
     >
-      <AppHeader theme={theme} appearance={false}>
-        <button
-          ref={back}
-          onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
-        >
-          Return to study
-        </button>
+      <WorkspaceHeader
+        back={
+          <button
+            ref={back}
+            onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
+          >
+            Return to study
+          </button>
+        }
+        eyebrow={<>Curve-shortening flow · dX/dt = κN</>}
+        title="Curves that smooth themselves"
+        titleId="shorten-title"
+      >
         <ShareLink
           notebook="2d"
           validate={planarStudy}
@@ -929,323 +937,320 @@ export function ShortenPreview({
           base={shortenPage}
           onSave={still}
         />
-      </AppHeader>
-      <div className="garden-content">
-        <div className="garden-heading">
-          <p className="eyebrow">Curve-shortening flow · dX/dt = κN</p>
-          <h2 id="shorten-title">Curves that smooth themselves</h2>
-          <p>
-            {study.family === "loop"
-              ? "Every point of your loop moves inward at its curvature. Corners and teeth melt first, dents fill, and the loop rounds itself off as it shrinks toward a point."
-              : "Every point of the loop moves inward at its curvature. Petal tips retract, notches fill, and the loop rounds itself off as it shrinks toward a point."}
-          </p>
-        </div>
-        <ScalarStatus.Provider value={scalarStatus}>
-          <FieldErrorContext.Provider value={target}>
-            <div className="garden-layout">
-              <main>
-                {artwork}
-                <p className="note garden-gestures">
-                  Drag to pan; scroll or pinch to zoom. Keys: arrows, + / −,
-                  Home.{" "}
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
-                  >
-                    Reset view
-                  </button>
-                </p>
-                <div className="legend garden-legend">
-                  <LegendEntries
-                    entries={[
-                      {
-                        key: "nest",
-                        shown: true,
-                        content: (
-                          <>
-                            <span className="base-dot" />
-                            Loops
-                          </>
-                        ),
-                      },
-                      {
-                        key: "current",
-                        shown: !!frame,
-                        content: (
-                          <>
-                            <span className="derived-dot" />
-                            Shown loop
-                          </>
-                        ),
-                      },
-                      {
-                        key: "framing",
-                        shown: true,
-                        content:
-                          study.framing === "normalized"
-                            ? "Normalized to the starting area"
-                            : "Physical scale",
-                      },
-                    ]}
-                  />
-                </div>
-                {readoutPairs && (
-                  <dl
-                    className="note shorten-readout"
-                    aria-live="off"
-                    aria-hidden={frame ? undefined : true}
-                    data-shown={frame ? "" : undefined}
-                  >
-                    {readoutPairs.map(([label, value]) => (
-                      <div key={label}>
-                        <dt>{label}</dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-              </main>
-              <aside>
-                <h3 className="garden-section shorten-first">Seed</h3>
-                {select(
-                  "Seed",
-                  study.family,
-                  [
-                    ["flower", "Flower"],
-                    ["convex", "Convex loop"],
-                    ["loop", "Your loop"],
-                  ],
-                  (family) => void switchSeed((s) => ({ ...s, family })),
-                  shortenHelp.family,
-                )}
-                {study.family === "loop" ? (
-                  <>
-                    <Field label="Your loop" help={shortenHelp.loopSource}>
-                      <select
-                        value={loopSource(study)}
-                        onChange={(e) => {
-                          const loopSource = e.currentTarget
-                            .value as LoopSource;
-                          edit((s) => ({ ...s, loopSource }));
-                        }}
-                      >
-                        <option value="terms">
-                          Fitted, {formatCount(studyLoopTerms(study).length)}{" "}
-                          terms
-                        </option>
-                        <option value="outline" disabled={!outline}>
-                          {outline
-                            ? `As drawn, ${formatCount(outline.length)} points`
-                            : "As drawn (not kept)"}
-                        </option>
-                      </select>
-                    </Field>
-                    <p className="note" data-testid="shorten-loop-note">
-                      {study.loopTerms
-                        ? "Your loop from Draw a loop."
-                        : "The example leaf, until you draw a loop."}{" "}
-                      {onDrawLoop && (
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={(e) =>
-                            onDrawLoop(
-                              structuredClone(study),
-                              e.detail === 0 ? "keyboard" : "pointer",
-                            )
-                          }
-                        >
-                          Draw a new loop…
-                        </button>
-                      )}
-                    </p>
-                  </>
-                ) : study.family === "flower" ? (
-                  <>
-                    <div className="pair">
-                      {count("petals", 0, shortenLimits.petals)}
-                      {experiment}
-                    </div>
-                    <div className="pair">
-                      {count("ruffles", 0, shortenLimits.ruffles[1])}
-                      {scalar("ruffle")}
-                    </div>
-                    {scalar("phase")}
-                  </>
-                ) : (
-                  <div className="pair">
-                    {select(
-                      "Lobes",
-                      study.lobes,
-                      [
-                        [3, "Three"],
-                        [6, "Six"],
-                      ],
-                      // A ripple beyond the new bound is brought to it,
-                      // keeping its sign, so the switch leaves a valid study.
-                      (lobes) =>
-                        void switchSeed((s) => ({
-                          ...s,
-                          lobes,
-                          ripple:
-                            Math.sign(s.ripple) *
-                            Math.min(Math.abs(s.ripple), rippleLimit(lobes)),
-                        })),
-                      shortenHelp.lobes,
-                    )}
-                    {scalar("ripple")}
-                  </div>
-                )}
-                <h3 className="garden-section">Nest</h3>
-                <div className="pair">
-                  {count("contours", 1, shortenLimits.contours)}
-                  {select<Spacing>(
-                    "Spacing",
-                    study.spacing,
-                    [
-                      ["early", "Dense early"],
-                      ["radius", "Equal radius"],
-                      ["time", "Equal time"],
-                    ],
-                    (spacing) => edit((s) => ({ ...s, spacing })),
-                    shortenHelp.spacing,
-                  )}
-                </div>
-                <div className="pair">
-                  {select<Nest>(
-                    "Nest",
-                    study.nest,
-                    [
-                      ["whole", "Whole"],
-                      ["ghost", "Later loops faint"],
-                      ["grows", "Grows with the motion"],
-                    ],
-                    (nest) => present({ nest }),
-                    shortenHelp.nest,
-                  )}
-                  {select<Framing>(
-                    "View",
-                    study.framing,
-                    [
-                      ["physical", "Physical"],
-                      ["normalized", "Normalized"],
-                    ],
-                    (framing) => present({ framing }),
-                    shortenHelp.framing,
-                  )}
-                </div>
-                <p
-                  className="note garden-summary shorten-summary"
-                  data-end={reply && current ? reply.end : undefined}
-                >
-                  {reply && current
-                    ? `${reply.contours.length} loops from the seed to ${percent(reply.end / reply.extinction)} of the extinction time T = ${fmt(reply.extinction)}; the flow ${stopText[reply.stop] ?? reply.stop}. ${reply.admission ? loopAccuracy(reply.admission) : shortenHelp.limits}`
-                    : "Solving…"}
-                </p>
-                <h3 className="garden-section">Motion</h3>
-                {playbackControls}
-                <fieldset disabled={exporting} className="garden-reveal">
-                  <div className="pair">
-                    <Field label="Duration" help={shortenHelp.duration}>
-                      <input
-                        type="number"
-                        min={0.1}
-                        max={3600}
-                        step="any"
-                        value={
-                          Number.isNaN(motion.duration) ? "" : motion.duration
-                        }
-                        onChange={(e) =>
-                          setTiming({
-                            duration: e.currentTarget.valueAsNumber,
-                          })
-                        }
-                      />
-                    </Field>
-                    <Field label="Repeat" help={shortenHelp.repeat}>
-                      <select
-                        value={motion.repeat}
-                        onChange={(e) =>
-                          setTiming({
-                            repeat: e.currentTarget.value as Repeat,
-                          })
-                        }
-                      >
-                        {repeatChoices.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                  {select<Spacing>(
-                    "Pacing",
-                    motion.pacing,
-                    [
-                      ["early", "Dense early"],
-                      ["radius", "Equal radius"],
-                      ["time", "Physical time"],
-                    ],
-                    (pacing) => setTiming({ pacing }),
-                    shortenHelp.pacing,
-                  )}
-                  <MotionExportSettings
-                    state={exportState}
-                    id="shorten-export-settings"
-                    cyclic={cycles(motion.repeat)}
-                    disclosure={exportSection}
-                  />
-                </fieldset>
-                <button
-                  className="animation-export"
-                  disabled={
-                    !canPlay ||
-                    exportState.formats?.[exportState.chosen] !== "yes" ||
-                    Math.ceil(motion.duration * exportState.fps) > 7200
-                  }
-                  onClick={() => void movie()}
-                >
-                  Export {exportState.text.name} ↗
-                </button>
-                {exporting && (
-                  <p role="status" aria-live="off">
-                    Exporting {exportState.text.short}…{" "}
-                    {progressPercent(exportProgress)}
-                  </p>
-                )}
-                <h3 className="garden-section">Appearance</h3>
-                <LineWeightField
-                  value={study.weight}
-                  onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
-                />
-                {!claimed && message && (
-                  <div className="study-error" role="alert">
-                    <p>
-                      {title ? `${title}: ` : ""}
-                      {message}
-                    </p>
-                    {!title && (
+      </WorkspaceHeader>
+      <ScalarStatus.Provider value={scalarStatus}>
+        <FieldErrorContext.Provider value={target}>
+          <div className="workspace-body">
+            <aside className="workspace-panel">
+              <p className="garden-intro">
+                {study.family === "loop"
+                  ? "Every point of your loop moves inward at its curvature. Corners and teeth melt first, dents fill, and the loop rounds itself off as it shrinks toward a point."
+                  : "Every point of the loop moves inward at its curvature. Petal tips retract, notches fill, and the loop rounds itself off as it shrinks toward a point."}
+              </p>
+              <p className="note garden-gestures">
+                Drag to pan; scroll or pinch to zoom. Keys: arrows, + / −, Home.
+              </p>
+              <h3 className="garden-section shorten-first">Seed</h3>
+              {select(
+                "Seed",
+                study.family,
+                [
+                  ["flower", "Flower"],
+                  ["convex", "Convex loop"],
+                  ["loop", "Your loop"],
+                ],
+                (family) => void switchSeed((s) => ({ ...s, family })),
+                shortenHelp.family,
+              )}
+              {study.family === "loop" ? (
+                <>
+                  <Field label="Your loop" help={shortenHelp.loopSource}>
+                    <select
+                      value={loopSource(study)}
+                      onChange={(e) => {
+                        const loopSource = e.currentTarget.value as LoopSource;
+                        edit((s) => ({ ...s, loopSource }));
+                      }}
+                    >
+                      <option value="terms">
+                        Fitted, {formatCount(studyLoopTerms(study).length)}{" "}
+                        terms
+                      </option>
+                      <option value="outline" disabled={!outline}>
+                        {outline
+                          ? `As drawn, ${formatCount(outline.length)} points`
+                          : "As drawn (not kept)"}
+                      </option>
+                    </select>
+                  </Field>
+                  <p className="note" data-testid="shorten-loop-note">
+                    {study.loopTerms
+                      ? "Your loop from Draw a loop."
+                      : "The example leaf, until you draw a loop."}{" "}
+                    {onDrawLoop && (
                       <button
                         type="button"
-                        onClick={() => {
-                          scalarClient.current?.dispose();
-                          scalarClient.current = new EngineClient();
-                          setError({ message: "" });
-                          setAttempt((n) => n + 1);
-                        }}
+                        className="text-button"
+                        onClick={(e) =>
+                          onDrawLoop(
+                            structuredClone(study),
+                            e.detail === 0 ? "keyboard" : "pointer",
+                          )
+                        }
                       >
-                        Try again
+                        Draw a new loop…
                       </button>
                     )}
+                  </p>
+                </>
+              ) : study.family === "flower" ? (
+                <>
+                  <div className="pair">
+                    {count("petals", 0, shortenLimits.petals)}
+                    {experiment}
                   </div>
+                  <div className="pair">
+                    {count("ruffles", 0, shortenLimits.ruffles[1])}
+                    {scalar("ruffle")}
+                  </div>
+                  {scalar("phase")}
+                </>
+              ) : (
+                <div className="pair">
+                  {select(
+                    "Lobes",
+                    study.lobes,
+                    [
+                      [3, "Three"],
+                      [6, "Six"],
+                    ],
+                    // A ripple beyond the new bound is brought to it,
+                    // keeping its sign, so the switch leaves a valid study.
+                    (lobes) =>
+                      void switchSeed((s) => ({
+                        ...s,
+                        lobes,
+                        ripple:
+                          Math.sign(s.ripple) *
+                          Math.min(Math.abs(s.ripple), rippleLimit(lobes)),
+                      })),
+                    shortenHelp.lobes,
+                  )}
+                  {scalar("ripple")}
+                </div>
+              )}
+              <h3 className="garden-section">Nest</h3>
+              <div className="pair">
+                {count("contours", 1, shortenLimits.contours)}
+                {select<Spacing>(
+                  "Spacing",
+                  study.spacing,
+                  [
+                    ["early", "Dense early"],
+                    ["radius", "Equal radius"],
+                    ["time", "Equal time"],
+                  ],
+                  (spacing) => edit((s) => ({ ...s, spacing })),
+                  shortenHelp.spacing,
                 )}
-              </aside>
-            </div>
-          </FieldErrorContext.Provider>
-        </ScalarStatus.Provider>
-      </div>
+              </div>
+              <div className="pair">
+                {select<Nest>(
+                  "Nest",
+                  study.nest,
+                  [
+                    ["whole", "Whole"],
+                    ["ghost", "Later loops faint"],
+                    ["grows", "Grows with the motion"],
+                  ],
+                  (nest) => present({ nest }),
+                  shortenHelp.nest,
+                )}
+                {select<Framing>(
+                  "View",
+                  study.framing,
+                  [
+                    ["physical", "Physical"],
+                    ["normalized", "Normalized"],
+                  ],
+                  (framing) => present({ framing }),
+                  shortenHelp.framing,
+                )}
+              </div>
+              <p
+                className="note garden-summary shorten-summary"
+                data-end={reply && current ? reply.end : undefined}
+              >
+                {reply && current
+                  ? `${reply.contours.length} loops from the seed to ${percent(reply.end / reply.extinction)} of the extinction time T = ${fmt(reply.extinction)}; the flow ${stopText[reply.stop] ?? reply.stop}. ${reply.admission ? loopAccuracy(reply.admission) : shortenHelp.limits}`
+                  : "Solving…"}
+              </p>
+              <h3 className="garden-section">Motion</h3>
+              <fieldset disabled={exporting} className="garden-reveal">
+                <div className="pair">
+                  <Field label="Duration" help={shortenHelp.duration}>
+                    <input
+                      type="number"
+                      min={0.1}
+                      max={3600}
+                      step="any"
+                      value={
+                        Number.isNaN(motion.duration) ? "" : motion.duration
+                      }
+                      onChange={(e) =>
+                        setTiming({
+                          duration: e.currentTarget.valueAsNumber,
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Repeat" help={shortenHelp.repeat}>
+                    <select
+                      value={motion.repeat}
+                      onChange={(e) =>
+                        setTiming({
+                          repeat: e.currentTarget.value as Repeat,
+                        })
+                      }
+                    >
+                      {repeatChoices.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                {select<Spacing>(
+                  "Pacing",
+                  motion.pacing,
+                  [
+                    ["early", "Dense early"],
+                    ["radius", "Equal radius"],
+                    ["time", "Physical time"],
+                  ],
+                  (pacing) => setTiming({ pacing }),
+                  shortenHelp.pacing,
+                )}
+                <MotionExportSettings
+                  state={exportState}
+                  id="shorten-export-settings"
+                  cyclic={cycles(motion.repeat)}
+                  disclosure={exportSection}
+                />
+              </fieldset>
+              <button
+                className="animation-export"
+                disabled={
+                  !canPlay ||
+                  exportState.formats?.[exportState.chosen] !== "yes" ||
+                  Math.ceil(motion.duration * exportState.fps) > 7200
+                }
+                onClick={() => void movie()}
+              >
+                Export {exportState.text.name} ↗
+              </button>
+              {exporting && (
+                <p role="status" aria-live="off">
+                  Exporting {exportState.text.short}…{" "}
+                  {progressPercent(exportProgress)}
+                </p>
+              )}
+              <h3 className="garden-section">Appearance</h3>
+              <LineWeightField
+                value={study.weight}
+                onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
+              />
+              {!claimed && message && (
+                <div className="study-error" role="alert">
+                  <p>
+                    {title ? `${title}: ` : ""}
+                    {message}
+                  </p>
+                  {!title && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        scalarClient.current?.dispose();
+                        scalarClient.current = new EngineClient();
+                        setError({ message: "" });
+                        setAttempt((n) => n + 1);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  )}
+                </div>
+              )}
+            </aside>
+            <section className="workspace-stage" aria-label="The flow">
+              <div className="workspace-figure">
+                {artwork}
+                <div className="workspace-notes">
+                  <div className="workspace-view-row">
+                    <div className="legend garden-legend">
+                      <LegendEntries
+                        entries={[
+                          {
+                            key: "nest",
+                            shown: true,
+                            content: (
+                              <>
+                                <span className="base-dot" />
+                                Loops
+                              </>
+                            ),
+                          },
+                          {
+                            key: "current",
+                            shown: !!frame,
+                            content: (
+                              <>
+                                <span className="derived-dot" />
+                                Shown loop
+                              </>
+                            ),
+                          },
+                          {
+                            key: "framing",
+                            shown: true,
+                            content:
+                              study.framing === "normalized"
+                                ? "Normalized to the starting area"
+                                : "Physical scale",
+                          },
+                        ]}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
+                    >
+                      Reset view
+                    </button>
+                  </div>
+                  {readoutPairs && (
+                    <dl
+                      className="note shorten-readout"
+                      aria-live="off"
+                      aria-hidden={frame ? undefined : true}
+                      data-shown={frame ? "" : undefined}
+                    >
+                      {readoutPairs.map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </div>
+              </div>
+              {playbackControls}
+            </section>
+          </div>
+        </FieldErrorContext.Provider>
+      </ScalarStatus.Provider>
     </dialog>
   );
 }

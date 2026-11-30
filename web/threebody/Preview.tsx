@@ -24,7 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppHeader } from "../AppHeader";
+import { WorkspaceHeader } from "../Workspace";
 import { PathWorkshopContext } from "../paths/Context";
 import { defaultHistoryPhysical } from "./print";
 import { ExportImageMenu } from "../ExportImageMenu";
@@ -904,7 +904,7 @@ export function ThreeBodyPreview({
         ? "the history"
         : undefined);
   const artwork = (
-    <div ref={view} className="garden-view">
+    <div ref={view} className="garden-view workspace-view">
       {props ? (
         <ThreeBodyDrawing {...props} busy={!ready} onCamera={manual} />
       ) : (
@@ -926,6 +926,7 @@ export function ThreeBodyPreview({
         <button
           disabled={(!canPlay && !playing) || exporting}
           onClick={() => (playing ? pause() : start())}
+          data-reserve={"Play motion\nPause motion\nResume motion"}
         >
           {playing
             ? "Pause motion"
@@ -936,6 +937,7 @@ export function ThreeBodyPreview({
         <button
           disabled={!film && !playing && !exporting && !finished}
           onClick={() => (exporting ? cancelExport() : endFilm())}
+          data-reserve={"Stop motion\nCancel export"}
         >
           {exporting ? "Cancel export" : "Stop motion"}
         </button>
@@ -948,7 +950,7 @@ export function ThreeBodyPreview({
         >
           <ProgressSlider
             progress={progress}
-            disabled={!ready || exporting}
+            disabled={!ready || exporting || playing}
             onSeek={seek}
           />
         </Field>
@@ -976,7 +978,7 @@ export function ThreeBodyPreview({
   return (
     <dialog
       ref={dialog}
-      className="garden threebody"
+      className="workspace garden threebody"
       aria-labelledby="threebody-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -985,13 +987,19 @@ export function ThreeBodyPreview({
       onPointerDown={quiet.onPointerDown}
       onKeyDownCapture={quiet.onKeyDownCapture}
     >
-      <AppHeader theme={theme} appearance={false}>
-        <button
-          ref={back}
-          onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
-        >
-          Return to study
-        </button>
+      <WorkspaceHeader
+        back={
+          <button
+            ref={back}
+            onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
+          >
+            Return to study
+          </button>
+        }
+        eyebrow={<>Newtonian gravity · G = 1, total mass 1</>}
+        title="Three bodies"
+        titleId="threebody-title"
+      >
         <ShareLink
           notebook="2d"
           // One mode per link: another overlay there would open instead.
@@ -1026,421 +1034,415 @@ export function ThreeBodyPreview({
             Make physical…
           </button>
         </span>
-      </AppHeader>
-      <div className="garden-content">
-        <div className="garden-heading">
-          <p className="eyebrow">Newtonian gravity · G = 1, total mass 1</p>
-          <h2 id="threebody-title">Three bodies</h2>
-          <p>
-            Three point masses pull on one another. Their history is integrated
-            once; playback, the slider and every export choose among its samples
-            by physical time.
-          </p>
-        </div>
-        <ScalarStatus.Provider value={scalarStatus}>
-          <FieldErrorContext.Provider value={target}>
-            <div className="garden-layout">
-              <main>
-                {artwork}
-                <p className="note garden-gestures">
-                  Drag to pan; scroll or pinch to zoom. Keys: arrows, + / −,
-                  Home.{" "}
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
-                  >
-                    Reset view
-                  </button>
-                </p>
-                <ul className="threebody-legend">
-                  {masses.map((m, i) => (
-                    <li key={i} data-body={i + 1}>
-                      <span
-                        className="threebody-swatch"
-                        style={{ background: inks[i] }}
-                      />
-                      {bodyName(i)} · mass {readout(m, 4)}
-                    </li>
-                  ))}
-                </ul>
-                {twin && comparison && (
-                  <>
-                    <p className="note threebody-key">
-                      Solid, filled: the history. Dashed, hollow: its twin.
-                    </p>
-                    {/* The separation spans many orders of magnitude, so it
-                        keeps significant digits rather than fixed decimals. */}
-                    <p
-                      className="note threebody-separation"
-                      aria-live="off"
-                      data-separation={apart}
-                    >
-                      {apart !== undefined
-                        ? `Farthest any body is from its twin: ${readout(apart, 2)}`
-                        : `Compared until t = ${readout(comparison.end, 6)}, where ${stopped ?? "both"} stopped`}
-                    </p>
-                  </>
-                )}
-                {history && t && d && (
-                  <div className="threebody-history">
-                    <p role="status" className="threebody-status">
-                      The integration {terminalText[t.reason]} at t ={" "}
-                      {readout(t.time, 6)}
-                      {t.reason === "encounter"
-                        ? `: bodies ${t.pair[0]} and ${t.pair[1]} came within ${readout(t.separation, 3)}`
-                        : ""}
-                      {t.reason !== "end"
-                        ? `, before the ${readout(shown!.request.duration, 6)} asked for`
-                        : ""}
-                      .
-                      {twin &&
-                        ` The twin ${terminalText[twin.history.terminal.reason]} at t = ${readout(twin.history.terminal.time, 6)}${
-                          twin.history.terminal.reason === "encounter"
-                            ? `: bodies ${twin.history.terminal.pair[0]} and ${twin.history.terminal.pair[1]} came within ${readout(twin.history.terminal.separation, 3)}`
-                            : ""
-                        }.`}
-                    </p>
-                  </div>
-                )}
-              </main>
-              <aside>
-                <h3 className="garden-section threebody-first">
-                  Configuration
-                </h3>
-                {corpus && chosen && bodies ? (
-                  <>
-                    {select<ThreeBodyName>(
-                      "Configuration",
-                      study.configuration,
-                      threeBodyNames.map((n) => [
-                        n,
-                        corpus.find((c) => c.name === n)?.title ?? n,
-                      ]),
-                      (name) => {
-                        lastTwin.current = undefined;
-                        replace((s) => switchConfiguration(s, name));
-                      },
-                      threeBodyHelp.configuration,
-                    )}
-                    {changed && (
-                      <p className="note threebody-edited">
-                        Edited from {chosen.title}.{" "}
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() =>
-                            replace(({ bodies: _, duration: __, ...s }) => s)
-                          }
-                        >
-                          Restore {chosen.title}
-                        </button>
-                      </p>
-                    )}
-                    <p className="threebody-explanation">
-                      {description.explanation}
-                    </p>
-                  </>
-                ) : (
-                  <p className="note">Reading the configurations…</p>
-                )}
-                <h3 className="garden-section">Comparison</h3>
-                <CheckSetting
-                  label="Compare with a twin"
-                  topic="Compare with a twin"
-                  checked={!!study.twin}
-                  disabled={!corpus || exporting}
-                  onChange={compare}
-                  help={threeBodyHelp.twin}
-                />
-                {study.twin && bodies && (
-                  <fieldset disabled={exporting} className="threebody-twin">
-                    <div className="pair">
-                      {select<string>(
-                        "Body",
-                        String(study.twin.body),
-                        [0, 1, 2].map((i) => [String(i), bodyName(i)]),
-                        (v) =>
-                          editTwin((w) => ({
-                            ...w,
-                            body: Number(v) as 0 | 1 | 2,
-                          })),
-                        threeBodyHelp.twinBody,
-                      )}
-                      {select<string>(
-                        "Component",
-                        `${study.twin.kind}-${study.twin.axis}`,
-                        [
-                          ["position-x", "Position x"],
-                          ["position-y", "Position y"],
-                          ["velocity-x", "Velocity x"],
-                          ["velocity-y", "Velocity y"],
-                        ],
-                        (v) => {
-                          const [kind, axis] = v.split("-") as [
-                            ThreeBodyTwin["kind"],
-                            ThreeBodyTwin["axis"],
-                          ];
-                          editTwin((w) => ({ ...w, kind, axis }));
-                        },
-                        threeBodyHelp.twinComponent,
-                      )}
-                    </div>
-                    {scalar(
-                      topics.twin,
-                      "Size",
-                      study.twin.size,
-                      (size) => editTwin((w) => ({ ...w, size })),
-                      threeBodyHelp.twinSize,
-                    )}
-                    <CheckSetting
-                      label="Keep the center of mass and momentum"
-                      topic="Keep the center of mass and momentum"
-                      checked={study.twin.conserve}
-                      onChange={(conserve) =>
-                        editTwin((w) => ({ ...w, conserve }))
-                      }
-                      help={threeBodyHelp.conserve}
-                    />
-                    <p className="note threebody-twin-statement">
-                      {twinStatement(study.twin, bodies)}
-                    </p>
-                  </fieldset>
-                )}
-                {evidence && (
-                  <p className="note threebody-twin-evidence">
-                    <strong>Numerical evidence.</strong> {evidence}
-                  </p>
-                )}
-                {twin && comparison && current && (
-                  <dl className="threebody-facts threebody-comparison">
-                    <dt>Compared</dt>
-                    <dd>
-                      {comparison.common > 0
-                        ? `t = 0 to ${readout(comparison.end, 6)}, ${formatCount(comparison.common)} shared samples`
-                        : "no shared samples"}
-                      {stopped ? `; ${stopped} stopped first` : ""}
-                    </dd>
-                    <dt>Largest separation</dt>
-                    <dd>
-                      {readout(comparison.largest, 3)} at t ={" "}
-                      {readout(comparison.largestTime, 4)}
-                    </dd>
-                    {comparison.crossings.map((x) => (
-                      <Fragment key={x.threshold}>
-                        <dt>Past {readout(x.threshold)}</dt>
-                        <dd>
-                          {x.reached
-                            ? `t = ${readout(x.time, 4)}`
-                            : "not within the comparison"}
-                        </dd>
-                      </Fragment>
-                    ))}
-                  </dl>
-                )}
-                <h3 className="garden-section">Motion</h3>
-                {playbackControls}
-                <fieldset disabled={exporting} className="garden-reveal">
-                  <Field label="Speed" help={threeBodyHelp.speed}>
-                    <input
-                      type="number"
-                      min={speeds[0]}
-                      max={speeds[1]}
-                      step="any"
-                      value={Number.isNaN(study.speed) ? "" : study.speed}
-                      onChange={(e) => {
-                        pause();
-                        present({ speed: e.currentTarget.valueAsNumber });
-                      }}
-                    />
-                  </Field>
-                  <MotionExportSettings
-                    state={exportState}
-                    id="threebody-export-settings"
-                    cyclic={false}
-                    disclosure={exportSection}
-                  />
-                </fieldset>
-                <button
-                  className="animation-export"
-                  disabled={
-                    !canPlay ||
-                    !!windowError ||
-                    exportState.formats?.[exportState.chosen] !== "yes" ||
-                    Math.ceil((end / study.speed) * exportState.fps) > 7200
-                  }
-                  onClick={() => void movie()}
-                >
-                  Export {exportState.text.name} ↗
-                </button>
-                {exporting && (
-                  <p role="status" aria-live="off">
-                    Exporting {exportState.text.short}…{" "}
-                    {progressPercent(exportProgress)}
-                  </p>
-                )}
-                <h3 className="garden-section">Trails and frame</h3>
-                <div className="pair">
-                  {select<Trail>(
-                    "Trail",
-                    study.trail,
-                    [
-                      ["whole", "Whole so far"],
-                      ["window", "Moving window"],
-                    ],
-                    (trail) =>
-                      present({
-                        trail,
-                        ...(!windowValid && { window: drawnWindow }),
-                      }),
-                    threeBodyHelp.trail,
+      </WorkspaceHeader>
+      <ScalarStatus.Provider value={scalarStatus}>
+        <FieldErrorContext.Provider value={target}>
+          <div className="workspace-body">
+            <aside className="workspace-panel">
+              <p className="garden-intro">
+                Three point masses pull on one another. Their history is
+                integrated once; playback, the slider and every export choose
+                among its samples by physical time.
+              </p>
+              <p className="note garden-gestures">
+                Drag to pan; scroll or pinch to zoom. Keys: arrows, + / −, Home.
+              </p>
+              <h3 className="garden-section threebody-first">Configuration</h3>
+              {corpus && chosen && bodies ? (
+                <>
+                  {select<ThreeBodyName>(
+                    "Configuration",
+                    study.configuration,
+                    threeBodyNames.map((n) => [
+                      n,
+                      corpus.find((c) => c.name === n)?.title ?? n,
+                    ]),
+                    (name) => {
+                      lastTwin.current = undefined;
+                      replace((s) => switchConfiguration(s, name));
+                    },
+                    threeBodyHelp.configuration,
                   )}
-                  <Field label="Trail length" help={threeBodyHelp.window}>
-                    <input
-                      type="number"
-                      min={windows[0]}
-                      max={windows[1]}
-                      step="any"
-                      disabled={study.trail !== "window"}
-                      value={Number.isNaN(study.window) ? "" : study.window}
-                      onChange={(e) =>
-                        present({ window: e.currentTarget.valueAsNumber })
-                      }
-                    />
-                  </Field>
-                </div>
-                {select<ThreeBodyFraming>(
-                  "Frame",
-                  study.framing,
-                  [
-                    ["whole", "The whole history"],
-                    ["close", "The close dance"],
-                  ],
-                  (framing) =>
-                    present({ framing, view: { x: 0, y: 0, zoom: 1 } }),
-                  threeBodyHelp.framing,
-                )}
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={study.ghost}
-                    onChange={(e) =>
-                      present({ ghost: e.currentTarget.checked })
-                    }
-                  />
-                  The whole path, faintly
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={study.triangle}
-                    onChange={(e) =>
-                      present({ triangle: e.currentTarget.checked })
-                    }
-                  />
-                  Connecting triangle
-                </label>
-                {corpus && chosen && bodies && (
-                  <>
-                    <h3 className="garden-section">Initial state</h3>
-                    <div className="note threebody-units">
-                      <p>
-                        {threeBodyHelp.units.brief}{" "}
-                        <button
-                          type="button"
-                          className="text-button"
-                          aria-expanded={unitsMore}
-                          aria-controls="threebody-units-more"
-                          onClick={() => setUnitsMore((m) => !m)}
-                        >
-                          {unitsMore ? "Show less" : "Show more"}
-                        </button>
-                      </p>
-                      <p id="threebody-units-more" hidden={!unitsMore}>
-                        {threeBodyHelp.units.more}
-                      </p>
-                    </div>
-                    {bodies.map(bodyEditor)}
-                    {scalar(
-                      "Duration",
-                      "Duration",
-                      studyDuration(study, chosen),
-                      (duration) => edit((s) => ({ ...s, duration })),
-                      threeBodyHelp.duration,
-                    )}
-                  </>
-                )}
-                {history && d && (
-                  <>
-                    <h3 className="garden-section">
-                      {twin ? "The history" : "This history"}
-                    </h3>
-                    {facts(history)}
-                    {twin && (
-                      <>
-                        <h3 className="garden-section">The twin</h3>
-                        {facts(twin.history)}
-                      </>
-                    )}
-                  </>
-                )}
-                <h3 className="garden-section">About this configuration</h3>
-                {corpus && chosen && bodies && (
-                  <>
-                    <div className="threebody-about">
-                      {changed && (
-                        <p className="note">
-                          These statements are about {chosen.title} as
-                          published, not about your edited state.
-                        </p>
-                      )}
-                      <p>
-                        <strong>Periodicity.</strong> {chosen.periodicity}.
-                      </p>
-                      <p>
-                        <strong>Stability.</strong> {chosen.stability}.
-                      </p>
-                      <p>
-                        <strong>Numerical evidence.</strong> {chosen.observed}.
-                      </p>
-                      {chosen.period > 0 && (
-                        <p>Period {readout(chosen.period, 9)} time units.</p>
-                      )}
-                      <p className="note">
-                        {chosen.source}. {rescaling(chosen)}
-                      </p>
-                    </div>
-                  </>
-                )}
-                <h3 className="garden-section">Appearance</h3>
-                <LineWeightField
-                  value={study.weight}
-                  onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
-                />
-                {!claimed && message && (
-                  <div className="study-error" role="alert">
-                    <p>
-                      {title ? `${title}: ` : ""}
-                      {message}
-                    </p>
-                    {!title && (
+                  {changed && (
+                    <p className="note threebody-edited">
+                      Edited from {chosen.title}.{" "}
                       <button
                         type="button"
-                        onClick={() => {
-                          setError({ message: "" });
-                          setAttempt((n) => n + 1);
-                        }}
+                        className="text-button"
+                        onClick={() =>
+                          replace(({ bodies: _, duration: __, ...s }) => s)
+                        }
                       >
-                        Try again
+                        Restore {chosen.title}
                       </button>
+                    </p>
+                  )}
+                  <p className="threebody-explanation">
+                    {description.explanation}
+                  </p>
+                </>
+              ) : (
+                <p className="note">Reading the configurations…</p>
+              )}
+              <h3 className="garden-section">Comparison</h3>
+              <CheckSetting
+                label="Compare with a twin"
+                topic="Compare with a twin"
+                checked={!!study.twin}
+                disabled={!corpus || exporting}
+                onChange={compare}
+                help={threeBodyHelp.twin}
+              />
+              {study.twin && bodies && (
+                <fieldset disabled={exporting} className="threebody-twin">
+                  <div className="pair">
+                    {select<string>(
+                      "Body",
+                      String(study.twin.body),
+                      [0, 1, 2].map((i) => [String(i), bodyName(i)]),
+                      (v) =>
+                        editTwin((w) => ({
+                          ...w,
+                          body: Number(v) as 0 | 1 | 2,
+                        })),
+                      threeBodyHelp.twinBody,
+                    )}
+                    {select<string>(
+                      "Component",
+                      `${study.twin.kind}-${study.twin.axis}`,
+                      [
+                        ["position-x", "Position x"],
+                        ["position-y", "Position y"],
+                        ["velocity-x", "Velocity x"],
+                        ["velocity-y", "Velocity y"],
+                      ],
+                      (v) => {
+                        const [kind, axis] = v.split("-") as [
+                          ThreeBodyTwin["kind"],
+                          ThreeBodyTwin["axis"],
+                        ];
+                        editTwin((w) => ({ ...w, kind, axis }));
+                      },
+                      threeBodyHelp.twinComponent,
                     )}
                   </div>
+                  {scalar(
+                    topics.twin,
+                    "Size",
+                    study.twin.size,
+                    (size) => editTwin((w) => ({ ...w, size })),
+                    threeBodyHelp.twinSize,
+                  )}
+                  <CheckSetting
+                    label="Keep the center of mass and momentum"
+                    topic="Keep the center of mass and momentum"
+                    checked={study.twin.conserve}
+                    onChange={(conserve) =>
+                      editTwin((w) => ({ ...w, conserve }))
+                    }
+                    help={threeBodyHelp.conserve}
+                  />
+                  <p className="note threebody-twin-statement">
+                    {twinStatement(study.twin, bodies)}
+                  </p>
+                </fieldset>
+              )}
+              {evidence && (
+                <p className="note threebody-twin-evidence">
+                  <strong>Numerical evidence.</strong> {evidence}
+                </p>
+              )}
+              {twin && comparison && current && (
+                <dl className="threebody-facts threebody-comparison">
+                  <dt>Compared</dt>
+                  <dd>
+                    {comparison.common > 0
+                      ? `t = 0 to ${readout(comparison.end, 6)}, ${formatCount(comparison.common)} shared samples`
+                      : "no shared samples"}
+                    {stopped ? `; ${stopped} stopped first` : ""}
+                  </dd>
+                  <dt>Largest separation</dt>
+                  <dd>
+                    {readout(comparison.largest, 3)} at t ={" "}
+                    {readout(comparison.largestTime, 4)}
+                  </dd>
+                  {comparison.crossings.map((x) => (
+                    <Fragment key={x.threshold}>
+                      <dt>Past {readout(x.threshold)}</dt>
+                      <dd>
+                        {x.reached
+                          ? `t = ${readout(x.time, 4)}`
+                          : "not within the comparison"}
+                      </dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              )}
+              <h3 className="garden-section">Motion</h3>
+              <fieldset disabled={exporting} className="garden-reveal">
+                <Field label="Speed" help={threeBodyHelp.speed}>
+                  <input
+                    type="number"
+                    min={speeds[0]}
+                    max={speeds[1]}
+                    step="any"
+                    value={Number.isNaN(study.speed) ? "" : study.speed}
+                    onChange={(e) => {
+                      pause();
+                      present({ speed: e.currentTarget.valueAsNumber });
+                    }}
+                  />
+                </Field>
+                <MotionExportSettings
+                  state={exportState}
+                  id="threebody-export-settings"
+                  cyclic={false}
+                  disclosure={exportSection}
+                />
+              </fieldset>
+              <button
+                className="animation-export"
+                disabled={
+                  !canPlay ||
+                  !!windowError ||
+                  exportState.formats?.[exportState.chosen] !== "yes" ||
+                  Math.ceil((end / study.speed) * exportState.fps) > 7200
+                }
+                onClick={() => void movie()}
+              >
+                Export {exportState.text.name} ↗
+              </button>
+              {exporting && (
+                <p role="status" aria-live="off">
+                  Exporting {exportState.text.short}…{" "}
+                  {progressPercent(exportProgress)}
+                </p>
+              )}
+              <h3 className="garden-section">Trails and frame</h3>
+              <div className="pair">
+                {select<Trail>(
+                  "Trail",
+                  study.trail,
+                  [
+                    ["whole", "Whole so far"],
+                    ["window", "Moving window"],
+                  ],
+                  (trail) =>
+                    present({
+                      trail,
+                      ...(!windowValid && { window: drawnWindow }),
+                    }),
+                  threeBodyHelp.trail,
                 )}
-              </aside>
-            </div>
-          </FieldErrorContext.Provider>
-        </ScalarStatus.Provider>
-      </div>
+                <Field label="Trail length" help={threeBodyHelp.window}>
+                  <input
+                    type="number"
+                    min={windows[0]}
+                    max={windows[1]}
+                    step="any"
+                    disabled={study.trail !== "window"}
+                    value={Number.isNaN(study.window) ? "" : study.window}
+                    onChange={(e) =>
+                      present({ window: e.currentTarget.valueAsNumber })
+                    }
+                  />
+                </Field>
+              </div>
+              {select<ThreeBodyFraming>(
+                "Frame",
+                study.framing,
+                [
+                  ["whole", "The whole history"],
+                  ["close", "The close dance"],
+                ],
+                (framing) =>
+                  present({ framing, view: { x: 0, y: 0, zoom: 1 } }),
+                threeBodyHelp.framing,
+              )}
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={study.ghost}
+                  onChange={(e) => present({ ghost: e.currentTarget.checked })}
+                />
+                The whole path, faintly
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={study.triangle}
+                  onChange={(e) =>
+                    present({ triangle: e.currentTarget.checked })
+                  }
+                />
+                Connecting triangle
+              </label>
+              {corpus && chosen && bodies && (
+                <>
+                  <h3 className="garden-section">Initial state</h3>
+                  <div className="note threebody-units">
+                    <p>
+                      {threeBodyHelp.units.brief}{" "}
+                      <button
+                        type="button"
+                        className="text-button"
+                        aria-expanded={unitsMore}
+                        aria-controls="threebody-units-more"
+                        onClick={() => setUnitsMore((m) => !m)}
+                      >
+                        {unitsMore ? "Show less" : "Show more"}
+                      </button>
+                    </p>
+                    <p id="threebody-units-more" hidden={!unitsMore}>
+                      {threeBodyHelp.units.more}
+                    </p>
+                  </div>
+                  {bodies.map(bodyEditor)}
+                  {scalar(
+                    "Duration",
+                    "Duration",
+                    studyDuration(study, chosen),
+                    (duration) => edit((s) => ({ ...s, duration })),
+                    threeBodyHelp.duration,
+                  )}
+                </>
+              )}
+              {history && d && (
+                <>
+                  <h3 className="garden-section">
+                    {twin ? "The history" : "This history"}
+                  </h3>
+                  {facts(history)}
+                  {twin && (
+                    <>
+                      <h3 className="garden-section">The twin</h3>
+                      {facts(twin.history)}
+                    </>
+                  )}
+                </>
+              )}
+              <h3 className="garden-section">About this configuration</h3>
+              {corpus && chosen && bodies && (
+                <>
+                  <div className="threebody-about">
+                    {changed && (
+                      <p className="note">
+                        These statements are about {chosen.title} as published,
+                        not about your edited state.
+                      </p>
+                    )}
+                    <p>
+                      <strong>Periodicity.</strong> {chosen.periodicity}.
+                    </p>
+                    <p>
+                      <strong>Stability.</strong> {chosen.stability}.
+                    </p>
+                    <p>
+                      <strong>Numerical evidence.</strong> {chosen.observed}.
+                    </p>
+                    {chosen.period > 0 && (
+                      <p>Period {readout(chosen.period, 9)} time units.</p>
+                    )}
+                    <p className="note">
+                      {chosen.source}. {rescaling(chosen)}
+                    </p>
+                  </div>
+                </>
+              )}
+              <h3 className="garden-section">Appearance</h3>
+              <LineWeightField
+                value={study.weight}
+                onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
+              />
+              {!claimed && message && (
+                <div className="study-error" role="alert">
+                  <p>
+                    {title ? `${title}: ` : ""}
+                    {message}
+                  </p>
+                  {!title && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError({ message: "" });
+                        setAttempt((n) => n + 1);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  )}
+                </div>
+              )}
+            </aside>
+            <section className="workspace-stage" aria-label="The bodies">
+              <div className="workspace-figure">
+                {artwork}
+                <div className="workspace-notes">
+                  <div className="workspace-view-row">
+                    <ul className="threebody-legend">
+                      {masses.map((m, i) => (
+                        <li key={i} data-body={i + 1}>
+                          <span
+                            className="threebody-swatch"
+                            style={{ background: inks[i] }}
+                          />
+                          {bodyName(i)} · mass {readout(m, 4)}
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      type="button"
+                      onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
+                    >
+                      Reset view
+                    </button>
+                  </div>
+                  {twin && comparison && (
+                    <>
+                      <p className="note threebody-key">
+                        Solid, filled: the history. Dashed, hollow: its twin.
+                      </p>
+                      {/* The separation spans many orders of magnitude, so it
+                            keeps significant digits rather than fixed decimals. */}
+                      <p
+                        className="note threebody-separation"
+                        aria-live="off"
+                        data-separation={apart}
+                      >
+                        {apart !== undefined
+                          ? `Farthest any body is from its twin: ${readout(apart, 2)}`
+                          : `Compared until t = ${readout(comparison.end, 6)}, where ${stopped ?? "both"} stopped`}
+                      </p>
+                    </>
+                  )}
+                  {history && t && d && (
+                    <div className="threebody-history">
+                      <p role="status" className="threebody-status">
+                        The integration {terminalText[t.reason]} at t ={" "}
+                        {readout(t.time, 6)}
+                        {t.reason === "encounter"
+                          ? `: bodies ${t.pair[0]} and ${t.pair[1]} came within ${readout(t.separation, 3)}`
+                          : ""}
+                        {t.reason !== "end"
+                          ? `, before the ${readout(shown!.request.duration, 6)} asked for`
+                          : ""}
+                        .
+                        {twin &&
+                          ` The twin ${terminalText[twin.history.terminal.reason]} at t = ${readout(twin.history.terminal.time, 6)}${
+                            twin.history.terminal.reason === "encounter"
+                              ? `: bodies ${twin.history.terminal.pair[0]} and ${twin.history.terminal.pair[1]} came within ${readout(twin.history.terminal.separation, 3)}`
+                              : ""
+                          }.`}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+              {playbackControls}
+            </section>
+          </div>
+        </FieldErrorContext.Provider>
+      </ScalarStatus.Provider>
     </dialog>
   );
 }

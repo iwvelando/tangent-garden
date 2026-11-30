@@ -95,6 +95,15 @@ html.workspace-open {
     serif;
 }
 
+/* A section's rule parts it from what precedes it: none opens a panel. */
+.workspace-panel > section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.workspace-body[hidden] {
+  display: none !important;
+}
 .workspace-stage,
 .workspace-panel {
   min-width: 0;
@@ -195,6 +204,40 @@ html.workspace-open {
   display: flex;
   gap: 8px;
   margin-left: auto;
+}
+
+/* A single drawing at its own proportions (--view-aspect, its width over
+   its height) with its notes (.workspace-notes: the view row, legend and
+   readouts), together a .workspace-figure: the garden family's, the
+   workshops'. Stacked, the drawing takes the width, no taller than a small
+   phone held sideways, its notes beneath. Split, see below. */
+.workspace-view {
+  --view-aspect: 1;
+}
+.workspace-figure > .workspace-view > * {
+  width: 100%;
+  margin-inline: auto;
+}
+@media (orientation: landscape) and (max-width: 599px) {
+  .workspace-figure > .workspace-view > * {
+    width: min(100%, calc((100svh - 60px) * var(--view-aspect)));
+  }
+}
+/* What sits on one line beneath a single drawing: its legend, then the
+   way back to its home view at the row's end, as Fit ends a pane's heading. */
+.workspace-view-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 8px;
+}
+.workspace-view-row > button {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  padding: 5px 8px;
 }
 
 /* Paired drawings of one proportion: side by side or one above the other,
@@ -330,6 +373,76 @@ html.workspace-open {
     justify-content: center;
     align-content: flex-start;
     gap: var(--pair-gap);
+  }
+  /* A single drawing takes what the stage's player leaves, at its
+     proportions, never letterboxed: its notes beneath it, or beside it
+     once the stage is wide enough (13:10) that the drawing is then taller. */
+  .workspace-stage > .workspace-figure {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px 16px;
+  }
+  .workspace-stage:has(> .workspace-figure) > :not(.workspace-figure) {
+    flex: none;
+  }
+  .workspace-stage:has(> .workspace-figure) > .playback {
+    margin-top: 12px;
+  }
+  .workspace-figure > .workspace-view {
+    flex: 1 1 0;
+    min-height: var(--view-least, 120px);
+    container-type: size;
+  }
+  .workspace-figure > .workspace-view > * {
+    width: min(100cqw, 100cqh * var(--view-aspect));
+  }
+  .workspace-figure > .workspace-notes {
+    flex: none;
+  }
+  @container workspace-stage (min-aspect-ratio: 13 / 10) {
+    .workspace-stage > .workspace-figure {
+      flex-direction: row;
+    }
+    /* The drawing meets its notes, the pair at the stage's end. */
+    .workspace-figure > .workspace-view > * {
+      margin-inline: auto 0;
+    }
+    .workspace-figure > .workspace-notes {
+      align-self: flex-start;
+      width: clamp(150px, 26cqw, 260px);
+      max-height: 100%;
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+    .workspace-figure > .workspace-notes,
+    .workspace-figure > .workspace-notes * {
+      text-align: start;
+    }
+    .workspace-notes .workspace-view-row {
+      flex-direction: column;
+      align-items: flex-start;
+      margin-top: 0;
+    }
+    .workspace-notes .workspace-view-row > button {
+      margin-left: 0;
+    }
+    .workspace-notes .legend,
+    .workspace-notes .workspace-view-row > ul {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      margin-inline: 0;
+    }
+    /* Entries stack, flush with one another. */
+    .workspace-notes .legend {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .workspace-notes .legend .legend-entry + .legend-entry {
+      margin-left: 0;
+    }
   }
   /* The larger of the two arrangements, less a pixel so rounding never
      wraps a pair that fits side by side. */

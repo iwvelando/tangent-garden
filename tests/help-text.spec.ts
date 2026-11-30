@@ -494,7 +494,6 @@ for (const [title, minimum, split, glide] of [
         : []),
       "About Motion",
       ...(glide ? ["About Far pole x", "About Far pole y"] : []),
-      "About Animation progress",
       glide ? "About Glide duration" : "About Reveal duration",
       "About Repeat",
       "About Export resolution",
@@ -506,6 +505,8 @@ for (const [title, minimum, split, glide] of [
       "About Circle limit",
       "About zoom detail",
       "About Line weight",
+      // The player follows the settings: it is in the stage.
+      "About Animation progress",
     ]);
     for (const e of entries) {
       expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
@@ -568,7 +569,6 @@ test("hyperbolic lace help fits both tiers and states the engine's limits", asyn
     "About Presentation",
     "About Motif",
     "About Tile sides",
-    "About Animation progress",
     "About Farthest offset",
     "About Orbits",
     "About Turns",
@@ -586,6 +586,8 @@ test("hyperbolic lace help fits both tiers and states the engine's limits", asyn
     "About Tile limit",
     "About zoom detail",
     "About Line weight",
+    // The player follows the settings: it is in the stage.
+    "About Animation progress",
   ]);
   for (const e of entries) {
     expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
@@ -775,13 +777,14 @@ test("curves that smooth themselves help fits both tiers and states the engine's
     "About Spacing",
     "About Nest",
     "About View",
-    "About Animation progress",
     "About Duration",
     "About Repeat",
     "About Pacing",
     "About Export resolution",
     "About Export quality",
     "About Line weight",
+    // The player follows the settings: it is in the stage.
+    "About Animation progress",
   ]);
   // The convex seed's own help, shown under another setting.
   await d.getByLabel("Seed", { exact: true }).selectOption("convex");
@@ -854,7 +857,6 @@ test("three-body help fits both tiers and states the engine's limits", async ({
   expect(entries.map((e) => e.topic)).toEqual([
     "About Configuration",
     "About Compare with a twin",
-    "About Animation progress",
     "About Speed",
     "About Export resolution",
     "About Export quality",
@@ -864,6 +866,8 @@ test("three-body help fits both tiers and states the engine's limits", async ({
     ...bodies,
     "About Duration",
     "About Line weight",
+    // The player follows the settings: it is in the stage.
+    "About Animation progress",
   ]);
   for (const e of entries) {
     expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
@@ -931,7 +935,6 @@ test("spatial three-body help fits both tiers and states the engine's limits", a
   ]);
   expect(entries.map((e) => e.topic)).toEqual([
     "About Configuration",
-    "About Animation progress",
     "About Speed",
     "About Camera while playing",
     "About Export resolution",
@@ -945,6 +948,8 @@ test("spatial three-body help fits both tiers and states the engine's limits", a
     ...bodies,
     "About Duration",
     "About Line weight",
+    // The player follows the settings: it is in the stage.
+    "About Animation progress",
   ]);
   for (const e of entries) {
     expect(words(e.brief), e.topic!).toBeLessThanOrEqual(

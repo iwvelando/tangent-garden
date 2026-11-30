@@ -3,6 +3,11 @@ import { readFile } from "node:fs/promises";
 import { decodedFrame, decodeVideo, probe } from "./video";
 import { wireStudy } from "./study-link-wire";
 import { chooseColorScheme } from "./helpers";
+import {
+  checkSplitWorkspace,
+  checkStagePlayer,
+  splitSizes,
+} from "./workspace-checks";
 
 // Three bodies (T2, #553): the study's model rules worked by hand, then its
 // production path in the browser through the real worker: entry from the
@@ -1400,3 +1405,46 @@ test("the paired movie holds both histories on one clock, with their endpoints a
     expect(near(ink(last, { x: met.x, y: met.y - 6 }), background)).toBe(false);
   }
 });
+
+// The standalone workspace shell (docs/architecture.md, Standalone workspace
+// shell): on first opening at a short or sideways screen, the way back, the
+// drawing and its player are in view beside the settings, which alone scroll.
+for (const size of splitSizes)
+  test(`three bodies opens split at ${size.width} × ${size.height}: settings beside the drawing, nothing to scroll first`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openStudy(page);
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: d.locator("#threebody-artwork"),
+      aspect: 1000 / 760,
+      least: 110,
+      inView: [d.getByRole("button", { name: "Play motion" })],
+      first: d.locator(".workspace-panel :is(input, select)").first(),
+    });
+  });
+
+// The stage's player beside the settings: playing leaves the drawing, the
+// scrubber and the way back where they were, and the scrubber rests until
+// paused, as in the notebooks.
+for (const size of [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+])
+  test(`three bodies: the player plays in place at ${size.width} × ${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openStudy(page);
+    await checkStagePlayer(page, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawing: d.locator("#threebody-artwork"),
+      play: d.getByRole("button", { name: "Play motion" }),
+      pause: d.getByRole("button", { name: "Pause motion" }),
+      slider: d.getByLabel("Animation progress", { exact: true }),
+    });
+  });
