@@ -1,48 +1,15 @@
-.fourier-fit {
-  --fit-dialog-padding: 24px;
-  --fit-player-reserve: 220px;
-  width: min(1200px, calc(100% - 48px));
-  max-height: calc(100% - 48px);
-  margin: 24px auto;
-  padding: var(--fit-dialog-padding);
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  overscroll-behavior: contain;
-  scroll-padding-bottom: 84px;
-}
-.fourier-fit::backdrop {
-  background: rgb(8 18 20 / 0.45);
-  backdrop-filter: blur(3px);
-}
-.fit-heading,
-.fit-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: start;
-  gap: 20px;
-}
-.fit-heading h2 {
-  margin: 6px 0 16px;
-  font:
-    normal 28px Georgia,
-    serif;
-}
-.fourier-fit h3 {
-  font:
-    normal 22px Georgia,
-    serif;
-}
-.fit-layout {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-}
-.fit-layout section {
+/* Draw a loop is a standalone workspace (web/workspace.css): its stage holds
+   the outline and the fitted preview, each with its view row and the
+   preview's player; its panel holds what draws, corrects and fits them; its
+   footer, what to do with the fitted loop. These rules are its own. */
+.fit-pane {
   min-width: 0;
   border: 0;
+  margin: 0;
   padding: 0;
+}
+.fit-intro {
+  margin-top: 0;
 }
 .fit-capture,
 .fit-art {
@@ -92,13 +59,6 @@
   min-width: 0;
   margin: 0;
 }
-/* Keep the full column width; the SVG's viewBox letterboxes the geometry
-   without changing its equal scale. Reserve room for playback and adoption. */
-@media (orientation: landscape) and (max-height: 600px) {
-  .fit-art {
-    max-height: max(100px, calc(100svh - var(--fit-player-reserve)));
-  }
-}
 .fit-art > svg {
   position: absolute;
   inset: 0;
@@ -118,7 +78,8 @@
   opacity: 0.7;
 }
 .fit-draft,
-.fit-result {
+.fit-result,
+.fit-controls {
   container-type: inline-size;
 }
 .fit-actions {
@@ -152,11 +113,17 @@
   margin: 0;
 }
 /* Stack the two input choices whenever their actual column is narrow,
-   including the two-column dialog on a phone held sideways. */
+   including the settings beside the drawings; narrower still, Reset and
+   Close outline too, so that no label wraps. */
 @container (max-width: 420px) {
   .fit-source-action,
   .fit-example-action {
     grid-column: 1 / -1;
+  }
+}
+@container (max-width: 220px) {
+  .fit-actions {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .fit-reference-choice {
@@ -225,15 +192,14 @@
   flex-basis: 380px;
 }
 .fit-footer {
-  position: sticky;
-  bottom: calc(-1 * var(--fit-dialog-padding));
+  display: flex;
+  justify-content: space-between;
   z-index: 2;
   align-items: center;
   gap: 12px;
   padding-block: 12px;
   border-top: 1px solid var(--border);
   background: var(--panel);
-  margin-bottom: calc(-1 * var(--fit-dialog-padding));
 }
 .fit-adopt-copy {
   display: grid;
@@ -257,17 +223,11 @@
   background: var(--base-ink);
   filter: brightness(0.95);
 }
-.fit-footer button,
-.fit-heading button {
+.fit-footer button {
   flex-shrink: 0;
 }
-.fourier-fit[data-quiet] :focus-visible,
 .fit-entry[data-quiet] :focus-visible {
   outline: none;
-}
-html.fourier-fit-open,
-html.fourier-fit-open body {
-  overflow: hidden;
 }
 .fit-entry {
   margin: 10px 0;
@@ -280,27 +240,58 @@ html.fourier-fit-open body {
 .fit-entry > .hint {
   margin: 8px 0 0;
 }
-@media (max-width: 700px) {
+/* Upright on a phone: one scroll in the order of the work, the outline and
+   what draws it, then the preview and what fits it; the footer sticks to the
+   foot of the screen, and scrolling to a control keeps clear of it. */
+@media (max-width: 700px) and (orientation: portrait), (max-width: 599px) {
   .fourier-fit {
-    --fit-dialog-padding: 16px;
-    --fit-player-reserve: 160px;
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    max-height: 100%;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
+    scroll-padding-bottom: 84px;
   }
-  .fit-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+  .fourier-fit .workspace-body {
+    padding-bottom: 0;
   }
-  .fit-heading h2 {
-    font-size: 23px;
+  .fit-stage,
+  .fit-panes,
+  .fit-panel {
+    display: contents;
   }
-  .fit-heading button {
-    flex: 0 0 100px;
+  .fit-intro {
+    order: 0;
+  }
+  .fit-draft {
+    order: 1;
+  }
+  .fit-draft-controls {
+    order: 2;
+  }
+  .fit-result {
+    order: 3;
+    margin-top: 16px;
+  }
+  .fit-result-controls {
+    order: 4;
+  }
+  .fit-panel > .fit-feedback,
+  .fit-panel > .fit-notes {
+    order: 5;
+  }
+  .fourier-fit .workspace-footer {
+    order: 6;
+    position: sticky;
+    bottom: 0;
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+  .fit-pane .workspace-pane-heading {
+    margin-top: 12px;
+  }
+}
+/* A small phone held sideways scrolls as one too: the preview keeps the
+   column's width and fits the height left for its player, its viewBox
+   letterboxing the geometry at equal scale. */
+@media (orientation: landscape) and (max-width: 599px) and (max-height: 600px) {
+  .fit-art {
+    max-height: max(100px, calc(100svh - 160px));
   }
 }
 /* On a portrait phone the two actions share a row below the copy, and
@@ -314,6 +305,69 @@ html.fourier-fit-open body {
   }
   .fit-footer-actions button {
     flex: 1 1 0;
+  }
+}
+/* Split: both drawings side by side or stacked, each with its heading, the
+   preview's player and a view row of fixed height, so they fit the stage
+   whole; the footer closes the panel's column. */
+@media (min-width: 701px), (orientation: landscape) and (min-width: 600px) {
+  /* Each pane is its heading and drawing, the preview's player beneath; the
+     outline keeps the same room, so both drawings are one size. A pane too
+     narrow for its title and buttons on one line gives the buttons a line
+     of their own, beneath the whole title; the room allows for it always. */
+  .fit-panes {
+    --fit-row: 50px;
+    --fit-actions: 34px;
+    --pair-aspect: 1000 / 760;
+    --pair-chrome: calc(36px + var(--fit-actions) + var(--fit-row));
+    --pair-gap: 20px;
+  }
+  @container (max-width: 460px) {
+    .workspace .fit-pane .workspace-pane-heading {
+      flex-wrap: wrap;
+      row-gap: 4px;
+      height: auto;
+    }
+    .workspace .fit-pane .workspace-pane-heading h3 {
+      flex: 1 0 100%;
+    }
+  }
+  .fit-pane .fit-playback {
+    height: var(--fit-row);
+    padding-top: 10px;
+  }
+  .fit-controls + .fit-controls {
+    margin-top: 16px;
+  }
+  .fourier-fit .workspace-footer {
+    padding: 12px 8px 14px var(--workspace-pad);
+    flex-wrap: wrap;
+  }
+  .fourier-fit .fit-footer-two .fit-adopt-copy,
+  .fourier-fit .fit-footer-actions {
+    flex: 1 1 100%;
+  }
+  /* Two by two at most, each label wrapping rather than the row. */
+  .fourier-fit .fit-footer-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(7em, 40%), 1fr));
+  }
+  .fourier-fit .fit-footer-actions:has(.fit-shorten, .fit-roots) button {
+    white-space: normal;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .fit-panes {
+    --fit-row: 44px;
+    --fit-actions: 30px;
+    --pair-chrome: calc(30px + var(--fit-actions) + var(--fit-row));
+    --pair-gap: 12px;
+  }
+  .fit-pane .fit-playback {
+    padding-top: 8px;
+  }
+  .fourier-fit .workspace-footer {
+    padding-block: 8px;
   }
 }
 
@@ -369,82 +423,9 @@ html.fourier-fit-open body {
 .fit-footer button[aria-busy="true"]:hover {
   filter: brightness(0.95);
 }
-/* One row directly under each drawing, whatever the state of its outline, so
-   nothing beside it moves as one is drawn, closed or fitted. */
-.fit-canvas-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding-top: 12px;
-}
-.fit-reach {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.fit-reach label {
-  font-size: 12px;
+/* Match outline also moves the preview's view: it stays just before Fit. */
+.workspace-pane-heading .fit-match {
   white-space: nowrap;
-}
-.fit-reach select {
-  width: auto;
-}
-.fit-pane-zoom {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-.fit-pane-zoom button {
-  width: 40px;
-  padding-inline: 0;
-}
-.fit-zoom-readout {
-  min-width: 3.5em;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--muted);
-}
-.fit-match {
-  white-space: nowrap;
-}
-/* Too narrow for one line, the outline's row becomes two whole ones: the view
-   directly beneath the drawing, as under the preview, then the reach. */
-@container (max-width: 520px) {
-  .fit-draft .fit-pane-zoom {
-    order: -1;
-    flex: 1 0 100%;
-    margin-left: 0;
-  }
-  .fit-draft .fit-pane-zoom button {
-    flex: 1;
-  }
-  .fit-reach {
-    flex: 1 0 100%;
-  }
-  .fit-reach select {
-    flex: 1;
-    min-width: 0;
-  }
-}
-/* The preview's row holds both ends, however narrow; wider buttons fill it. */
-@container (max-width: 520px) {
-  .fit-result .fit-pane-zoom {
-    flex: 1;
-    margin-left: 0;
-  }
-  .fit-result .fit-pane-zoom button {
-    flex: 1;
-  }
-  .fit-result .fit-zoom-readout {
-    min-width: 2.6em;
-  }
-  .fit-match {
-    flex: 1 0 auto;
-  }
 }
 /* Focus only marks the keyboard's way. */
 .fit-art:focus:not(:focus-visible) {
@@ -462,14 +443,15 @@ html.fourier-fit-open body {
 .fit-draft > .hint {
   margin: 8px 0 0;
 }
+/* The info button follows the words it explains, as beside a label. */
 .fit-outline-view-note {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   margin-top: 8px;
 }
 .fit-outline-view-note .note {
-  flex: 1;
+  flex: 0 1 auto;
   margin: 0;
 }
 /* Unavailable but still focusable: dimmed exactly as a disabled button. */

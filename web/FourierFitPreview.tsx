@@ -44,6 +44,7 @@ import { reveal, ridesHead } from "./animation";
 import { Field, HelpToggle, HelpText, useHelp } from "./Field";
 import type { PlanarStudy } from "./planar-link";
 import type { ConstructionTrack, Frame, Term, Vec } from "./types";
+import { WorkspaceHeader, useWorkspaceViewport } from "./Workspace";
 import "./fourier-fit.css";
 
 // A press that makes its own button unavailable must not drop the keyboard's
@@ -81,48 +82,35 @@ const dragSlop = { touch: 8, other: 4 };
 // How near the outline a press edits rather than pans, in CSS pixels.
 const touchReach = 18,
   pointerReach = 10;
-// One pane's zoom: the readout and buttons are the same on both.
-function PaneZoom({
+// A pane's heading: its step, and Fit, which returns its view to what it
+// shows, in the place the loom's panes keep theirs.
+function PaneHeading({
   noun,
-  view,
   available,
   onFit,
+  action,
+  children,
 }: {
   noun: string;
-  view: ReturnType<typeof usePaneCamera>;
   available: boolean;
   onFit: () => void;
+  // Another change of this pane's view, just before Fit.
+  action?: React.ReactNode;
+  children: React.ReactNode;
 }) {
-  const title = noun.charAt(0).toUpperCase() + noun.slice(1);
   return (
-    <div className="fit-pane-zoom" role="group" aria-label={`${title} view`}>
-      <span className="fit-zoom-readout" data-testid={`${noun}-zoom`}>
-        {formatNumber(view.camera.zoom)}×
-      </span>
-      <SteadyButton
-        aria-label={`Zoom in on ${noun}`}
-        title="Zoom in"
-        unavailable={!available || !view.canZoomIn}
-        onClick={() => view.zoomBy(1.6)}
-      >
-        +
-      </SteadyButton>
-      <SteadyButton
-        aria-label={`Zoom out of ${noun}`}
-        title="Zoom out"
-        unavailable={!available || !view.canZoomOut}
-        onClick={() => view.zoomBy(1 / 1.6)}
-      >
-        −
-      </SteadyButton>
-      <SteadyButton
-        aria-label={`Fit ${noun}`}
-        title={`Fit ${noun}`}
-        unavailable={!available}
-        onClick={onFit}
-      >
-        Fit
-      </SteadyButton>
+    <div className="workspace-pane-heading">
+      <h3>{children}</h3>
+      <div className="workspace-pane-actions">
+        {action}
+        <SteadyButton
+          title={`Return the ${noun} to its fitted view`}
+          unavailable={!available}
+          onClick={onFit}
+        >
+          Fit {noun}
+        </SteadyButton>
+      </div>
     </div>
   );
 }
@@ -150,7 +138,6 @@ export function FourierFitPreview({
   const theme = useTheme(),
     title = useId();
   const sourceHelp = useHelp(),
-    correctionHelp = useHelp(),
     outlineViewHelp = useHelp();
   const dialog = useRef<HTMLDialogElement>(null),
     back = useRef<HTMLButtonElement>(null),
@@ -197,10 +184,7 @@ export function FourierFitPreview({
     back.current!.focus();
     return () => engine.current?.cancel();
   }, []);
-  useLayoutEffect(() => {
-    document.documentElement.classList.add("fourier-fit-open");
-    return () => document.documentElement.classList.remove("fourier-fit-open");
-  }, []);
+  useWorkspaceViewport(dialog);
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
@@ -335,7 +319,7 @@ export function FourierFitPreview({
     () =>
       matchMedia("(pointer: coarse)").matches
         ? "Pinch to zoom · two fingers to pan"
-        : "Pinch or Ctrl+scroll to zoom · drag to pan",
+        : "Scroll or pinch to zoom · drag to pan",
     [],
   );
   const frame = state.frame;
@@ -568,6 +552,7 @@ export function FourierFitPreview({
       data-selected-point={pointIndex}
       data-source={imported ? "curve" : "drawing"}
       data-movable={!reference && navigable ? "" : undefined}
+      data-zoom={reference ? undefined : input.camera.zoom}
       style={
         {
           "--outline-unit": `${(0.015 * (1000 / 6)) / (reference ? previewView.scale : inputScale)}px`,
@@ -728,7 +713,7 @@ export function FourierFitPreview({
   return (
     <dialog
       ref={dialog}
-      className="fourier-fit"
+      className="workspace fourier-fit"
       aria-labelledby={title}
       onCancel={(e) => {
         e.preventDefault();
@@ -743,43 +728,38 @@ export function FourierFitPreview({
         quiet.onKeyDownCapture();
       }}
     >
-      <div className="fit-heading">
-        <div>
-          <div className="eyebrow">DRAW A LOOP · FOURIER</div>
-          <h2 id={title}>
-            {imported
-              ? "Your curve, made of circles"
-              : "Your leaf, made of circles"}
-          </h2>
-        </div>
-        <button ref={back} type="button" onClick={() => finish()}>
-          Cancel drawing
-        </button>
-      </div>
-      <p className="note">
-        {fromLace
-          ? "Draw a new outline or start with the example leaf, then close it. Or use the lace's current loop; the lace stays as it was until you weave."
-          : fromShorten
-            ? "Draw a new outline or start with the example leaf, then close it. Or use the current loop's fit; the smoothing study stays as it was until you smooth a new loop."
-            : fromRoot
-              ? "Draw a new outline or start with the example leaf, then close it. Or use the root journey's current loop; the journey stays as it was until you follow the new loop's roots. The ring marks z = 0, the branch point: a loop around it makes the roots trade places."
-              : "Draw your own outline or start with the example leaf, then close it. Or use your current base curve; your original study stays here until adoption."}
-      </p>
-      <div className="fit-layout">
-        <section className="fit-draft" aria-label="Outline input">
-          <h3>
-            {state.editing?.changed
-              ? "1. Edited outline"
-              : imported
-                ? "1. Original curve"
-                : "1. Draw or try an example"}
-          </h3>
-          {outline()}
-          <div className="fit-canvas-tools">
-            <div className="fit-reach">
-              <label htmlFor={`${title}-reach`}>Correction reach</label>
+      <WorkspaceHeader
+        back={
+          <button ref={back} type="button" onClick={() => finish()}>
+            Cancel drawing
+          </button>
+        }
+        eyebrow="DRAW A LOOP · FOURIER"
+        title={
+          imported
+            ? "Your curve, made of circles"
+            : "Your leaf, made of circles"
+        }
+        titleId={title}
+      />
+      <div className="workspace-body fit-layout">
+        <div className="workspace-panel fit-panel">
+          <p className="note fit-intro">
+            {fromLace
+              ? "Draw a new outline or start with the example leaf, then close it. Or use the lace's current loop; the lace stays as it was until you weave."
+              : fromShorten
+                ? "Draw a new outline or start with the example leaf, then close it. Or use the current loop's fit; the smoothing study stays as it was until you smooth a new loop."
+                : fromRoot
+                  ? "Draw a new outline or start with the example leaf, then close it. Or use the root journey's current loop; the journey stays as it was until you follow the new loop's roots. The ring marks z = 0, the branch point: a loop around it makes the roots trade places."
+                  : "Draw your own outline or start with the example leaf, then close it. Or use your current base curve; your original study stays here until adoption."}
+          </p>
+          <div className="fit-controls fit-draft-controls">
+            <Field
+              label="Correction reach"
+              className="fit-reach"
+              help={fitCorrectionHelp}
+            >
               <select
-                id={`${title}-reach`}
                 value={reach}
                 disabled={!editable}
                 onChange={(e) => setReach(+e.target.value)}
@@ -788,457 +768,481 @@ export function FourierFitPreview({
                 <option value="0.1">Medium · 10%</option>
                 <option value="0.2">Broad · 20%</option>
               </select>
-              <HelpToggle topic="outline correction" help={correctionHelp} />
-            </div>
-            <PaneZoom
-              noun="outline"
-              view={input}
-              available={navigable}
-              onFit={fitInput}
-            />
-          </div>
-          <HelpText help={correctionHelp}>{fitCorrectionHelp}</HelpText>
-          <div className="fit-actions">
-            <div className="fit-source-action">
-              <div className="fit-source-action-row">
-                <button
-                  type="button"
-                  disabled={drawing || !sourceAvailable}
-                  onClick={() => {
-                    reset();
-                    setImported(true);
-                    engine.current?.useCurve(request.study);
-                  }}
-                >
-                  {fromLace || fromShorten || fromRoot
-                    ? "Use current loop"
-                    : "Use current curve"}
-                </button>
-                <HelpToggle topic="current curve" help={sourceHelp} />
+            </Field>
+            <div className="fit-actions">
+              <div className="fit-source-action">
+                <div className="fit-source-action-row">
+                  <button
+                    type="button"
+                    disabled={drawing || !sourceAvailable}
+                    onClick={() => {
+                      reset();
+                      setImported(true);
+                      engine.current?.useCurve(request.study);
+                    }}
+                  >
+                    {fromLace || fromShorten || fromRoot
+                      ? "Use current loop"
+                      : "Use current curve"}
+                  </button>
+                  <HelpToggle topic="current curve" help={sourceHelp} />
+                </div>
+                <HelpText help={sourceHelp}>{fitSourceHelp}</HelpText>
+                {state.errorFrom === "source" && (
+                  <FitError message={state.error!} />
+                )}
               </div>
-              <HelpText help={sourceHelp}>{fitSourceHelp}</HelpText>
-              {state.errorFrom === "source" && (
+              <button
+                type="button"
+                className="fit-example-action"
+                disabled={drawing}
+                onClick={() => reset(sampleLeaf.map((p) => ({ ...p })))}
+              >
+                Use example leaf
+              </button>
+              <SteadyButton
+                unavailable={drawing || (!points.length && !imported)}
+                onClick={() => reset()}
+              >
+                Reset outline
+              </SteadyButton>
+              <SteadyButton
+                unavailable={
+                  drawing || (imported ? !openSource : closed || !points.length)
+                }
+                onClick={() => {
+                  setNotice("");
+                  setPlaying(false);
+                  setProgress(1);
+                  if (imported) engine.current?.closeSource();
+                  else {
+                    setClosed(true);
+                    engine.current?.close(stroke.current);
+                  }
+                }}
+              >
+                Close outline
+              </SteadyButton>
+              {openSource && (
+                <p className="note" data-testid="open-source-note">
+                  This curve is open. Close outline joins its ends with a
+                  straight segment, then fits it.
+                </p>
+              )}
+              {state.errorFrom === "close" && (
                 <FitError message={state.error!} />
               )}
             </div>
-            <button
-              type="button"
-              className="fit-example-action"
-              disabled={drawing}
-              onClick={() => reset(sampleLeaf.map((p) => ({ ...p })))}
-            >
-              Use example leaf
-            </button>
-            <SteadyButton
-              unavailable={drawing || (!points.length && !imported)}
-              onClick={() => reset()}
-            >
-              Reset outline
-            </SteadyButton>
-            <SteadyButton
-              unavailable={
-                drawing || (imported ? !openSource : closed || !points.length)
-              }
-              onClick={() => {
-                setNotice("");
-                setPlaying(false);
-                setProgress(1);
-                if (imported) engine.current?.closeSource();
-                else {
-                  setClosed(true);
-                  engine.current?.close(stroke.current);
-                }
-              }}
-            >
-              Close outline
-            </SteadyButton>
-            {openSource && (
-              <p className="note" data-testid="open-source-note">
-                This curve is open. Close outline joins its ends with a straight
-                segment, then fits it.
-              </p>
-            )}
-            {state.errorFrom === "close" && <FitError message={state.error!} />}
-          </div>
-          <div className="fit-correction">
-            {state.editing && (
-              <div
-                className="fit-history"
-                role="group"
-                aria-label="Outline history"
-              >
-                <SteadyButton
-                  unavailable={!state.editing.canUndo}
-                  onClick={() => {
-                    setPlaying(false);
-                    setProgress(1);
-                    engine.current?.undo();
-                  }}
+            <div className="fit-correction">
+              {state.editing && (
+                <div
+                  className="fit-history"
+                  role="group"
+                  aria-label="Outline history"
                 >
-                  Undo correction
-                </SteadyButton>
-                <SteadyButton
-                  unavailable={!state.editing.canRedo}
-                  onClick={() => {
-                    setPlaying(false);
-                    setProgress(1);
-                    engine.current?.redo();
-                  }}
-                >
-                  Redo correction
-                </SteadyButton>
-                <SteadyButton
-                  unavailable={!state.editing.changed}
-                  onClick={() => {
-                    setPlaying(false);
-                    setProgress(1);
-                    engine.current?.restoreOriginal();
-                  }}
-                >
-                  Restore original outline
-                </SteadyButton>
-              </div>
-            )}
-            {state.errorFrom === "correction" && (
-              <FitError message={state.error!} />
-            )}
-            {editable && (
-              <p className="note" id={`${title}-correction-note`}>
-                Drag near the outline to correct; drag open space to pan. Arrow
-                keys nudge; [ and ] choose another point; Shift is finer.
-              </p>
-            )}
-            {navigable && (
-              <div className="fit-outline-view-note">
-                <p className="note">{viewHint}</p>
-                <HelpToggle topic="outline view" help={outlineViewHelp} />
-              </div>
-            )}
-            <HelpText help={outlineViewHelp}>{fitOutlineViewHelp}</HelpText>
-          </div>
-          <p className="note">
-            {formatCount(visiblePoints.length)} / 4,096 points ·{" "}
-            {imported
-              ? state.outline?.joined
-                ? "Closed by a straight segment · original model units"
-                : isClosed
-                  ? "Closed source · original model units"
-                  : openSource
-                    ? "Open curve · original model units"
-                    : state.pending
-                      ? "Checking source closure and sampling"
-                      : "Source not admitted"
-              : closed
-                ? "Closed by a straight segment"
-                : "Open outline"}
-          </p>
-          {state.outline && (
-            <p className="note" data-testid="source-sampling">
-              Original sampled chord tolerance{" "}
-              {formatNumber(state.outline.tolerance)} model units ·{" "}
-              {formatCount(state.outline.evaluations)} evaluations. Arc-length
-              fitting reparameterizes the source; sampling is an approximation,
-              separate from the fit residuals.
-              {state.editing?.changed &&
-                " Corrections edit the polygon; this tolerance applies only to the original."}
-            </p>
-          )}
-        </section>
-        <section
-          className="fit-result"
-          aria-label="Fitted preview"
-          aria-busy={state.pending}
-        >
-          <h3>2. Find the shape in circles</h3>
-          <div className="fit-player">
-            <div
-              ref={art}
-              className="fit-art"
-              role="group"
-              aria-label="Fitted preview view"
-              tabIndex={frame ? 0 : undefined}
-              data-movable={frame ? "" : undefined}
-              style={{ touchAction: atHome(preview.camera) ? "pan-y" : "none" }}
-              onKeyDown={(e) => {
-                if (!frame || e.metaKey || e.ctrlKey || e.altKey) return;
-                const pan: Record<string, [number, number]> = {
-                  ArrowLeft: [40, 0],
-                  ArrowRight: [-40, 0],
-                  ArrowUp: [0, 40],
-                  ArrowDown: [0, -40],
-                };
-                if (e.key === "Home") preview.home();
-                else if (e.key === "+" || e.key === "=") preview.zoomBy(1.6);
-                else if (e.key === "-") preview.zoomBy(1 / 1.6);
-                else if (pan[e.key])
-                  preview.setCamera((c) => ({
-                    ...c,
-                    x: c.x + pan[e.key][0],
-                    y: c.y + pan[e.key][1],
-                  }));
-                else return;
-                e.preventDefault();
-              }}
-              onPointerDown={(e) => {
-                if (!frame || e.button !== 0) return;
-                preview.gesture.current.down(e);
-                e.currentTarget.setPointerCapture(e.pointerId);
-                quiet.quiet();
-              }}
-              onPointerMove={(e) => {
-                const svg = art.current?.querySelector("svg");
-                const motion = preview.gesture.current.move(e);
-                if (motion && svg) {
-                  e.preventDefault();
-                  preview.follow(motion, svg);
-                }
-              }}
-              onPointerUp={(e) => preview.gesture.current.up(e)}
-              onPointerCancel={(e) => preview.gesture.current.up(e)}
-              onLostPointerCapture={(e) => preview.gesture.current.up(e)}
-            >
-              {shown && (
-                <Plot
-                  id="fit-artwork"
-                  result={shown.result}
-                  config={shown.config}
-                  layers={layers!}
-                  dark={theme.dark}
-                  scheme={theme.scheme}
-                  length={0.8}
-                  reset={0}
-                  framing={previewView}
-                />
+                  <SteadyButton
+                    unavailable={!state.editing.canUndo}
+                    onClick={() => {
+                      setPlaying(false);
+                      setProgress(1);
+                      engine.current?.undo();
+                    }}
+                  >
+                    Undo correction
+                  </SteadyButton>
+                  <SteadyButton
+                    unavailable={!state.editing.canRedo}
+                    onClick={() => {
+                      setPlaying(false);
+                      setProgress(1);
+                      engine.current?.redo();
+                    }}
+                  >
+                    Redo correction
+                  </SteadyButton>
+                  <SteadyButton
+                    unavailable={!state.editing.changed}
+                    onClick={() => {
+                      setPlaying(false);
+                      setProgress(1);
+                      engine.current?.restoreOriginal();
+                    }}
+                  >
+                    Restore original outline
+                  </SteadyButton>
+                </div>
               )}
-              {reference && isClosed && outline(true)}
-              {request.root && shown && (
-                <svg
-                  className="fit-reference"
-                  viewBox={viewBoxOf(previewView)}
-                  aria-hidden="true"
-                  style={
-                    {
-                      "--outline-unit": `${(0.015 * (1000 / 6)) / previewView.scale}px`,
-                    } as CSSProperties
-                  }
-                >
-                  <circle
-                    className="fit-branch-point"
-                    cx={request.root.zero.x}
-                    cy={-request.root.zero.y}
-                    r={6 / previewView.scale}
-                  />
-                </svg>
+              {state.errorFrom === "correction" && (
+                <FitError message={state.error!} />
               )}
+              {editable && (
+                <p className="note" id={`${title}-correction-note`}>
+                  Drag near the outline to correct; drag open space to pan.
+                  Arrow keys nudge; [ and ] choose another point; Shift is
+                  finer.
+                </p>
+              )}
+              {navigable && (
+                <div className="fit-outline-view-note">
+                  <p className="note">{viewHint}</p>
+                  <HelpToggle topic="outline view" help={outlineViewHelp} />
+                </div>
+              )}
+              <HelpText help={outlineViewHelp}>{fitOutlineViewHelp}</HelpText>
             </div>
-            <div
-              className="fit-playback"
-              role="group"
-              aria-label="Preview playback"
-            >
-              <button
-                type="button"
-                disabled={!frame}
-                onClick={() => {
-                  if (playing) setPlaying(false);
-                  else {
-                    const p = progress === 1 ? 0 : progress;
-                    setProgress(p);
-                    clock.current = { time: performance.now(), progress: p };
-                    setPlaying(true);
-                  }
-                }}
-              >
-                {playing ? "Pause circles" : "Play circles"}
-              </button>
-              <input
-                aria-label="Preview position"
-                type="range"
-                min="0"
-                max="1"
-                step="0.001"
-                value={progress}
-                disabled={!frame}
+            <p className="note">
+              {formatCount(visiblePoints.length)} / 4,096 points ·{" "}
+              {imported
+                ? state.outline?.joined
+                  ? "Closed by a straight segment · original model units"
+                  : isClosed
+                    ? "Closed source · original model units"
+                    : openSource
+                      ? "Open curve · original model units"
+                      : state.pending
+                        ? "Checking source closure and sampling"
+                        : "Source not admitted"
+                : closed
+                  ? "Closed by a straight segment"
+                  : "Open outline"}
+            </p>
+            {state.outline && (
+              <p className="note" data-testid="source-sampling">
+                Original sampled chord tolerance{" "}
+                {formatNumber(state.outline.tolerance)} model units ·{" "}
+                {formatCount(state.outline.evaluations)} evaluations. Arc-length
+                fitting reparameterizes the source; sampling is an
+                approximation, separate from the fit residuals.
+                {state.editing?.changed &&
+                  " Corrections edit the polygon; this tolerance applies only to the original."}
+              </p>
+            )}
+          </div>
+          <div className="fit-controls fit-result-controls">
+            <Field label="Total terms" help={fitTermsHelp}>
+              <select
+                value={state.count}
                 onChange={(e) => {
                   setPlaying(false);
-                  setProgress(+e.target.value);
+                  setProgress(1);
+                  engine.current?.select(+e.target.value);
                 }}
-              />
-            </div>
-          </div>
-          <div className="fit-canvas-tools fit-preview-tools">
-            <SteadyButton
-              className="fit-match"
-              title="Show the same part of the plane as the outline"
-              unavailable={!frame || !navigable}
-              onClick={() =>
-                preview.setCamera(
-                  cameraMatching(previewFrame.current, inputView),
-                )
-              }
-            >
-              Match outline
-            </SteadyButton>
-            <PaneZoom
-              noun="preview"
-              view={preview}
-              available={!!frame}
-              onFit={preview.home}
-            />
-          </div>
-          <Field label="Total terms" help={fitTermsHelp}>
-            <select
-              value={state.count}
-              onChange={(e) => {
-                setPlaying(false);
-                setProgress(1);
-                engine.current?.select(+e.target.value);
-              }}
-            >
-              {Array.from({ length: 15 }, (_, i) => i + 2).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {state.errorFrom === "terms" && <FitError message={state.error!} />}
-          <label className="fit-reference-choice">
-            <input
-              type="checkbox"
-              checked={reference}
-              onChange={(e) => setReference(e.target.checked)}
-            />{" "}
-            Show target outline in preview
-          </label>
-          {state.fit && (
-            <p className="note" data-testid="fit-residuals">
-              Sample RMS {formatNumber(state.fit.rms)} · maximum{" "}
-              {formatNumber(state.fit.maxResidual)} model units, at 1,024
-              arc-length samples
-              {state.fitEdited ? " of the edited outline" : ""}.
+              >
+                {Array.from({ length: 15 }, (_, i) => i + 2).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {state.errorFrom === "terms" && <FitError message={state.error!} />}
+            <label className="fit-reference-choice">
+              <input
+                type="checkbox"
+                checked={reference}
+                onChange={(e) => setReference(e.target.checked)}
+              />{" "}
+              Show target outline in preview
+            </label>
+            {state.fit && (
+              <p className="note" data-testid="fit-residuals">
+                Sample RMS {formatNumber(state.fit.rms)} · maximum{" "}
+                {formatNumber(state.fit.maxResidual)} model units, at 1,024
+                arc-length samples
+                {state.fitEdited ? " of the edited outline" : ""}.
+              </p>
+            )}
+            <p className="note">
+              Finite sums smooth corners and can overshoot. Sample errors do not
+              bound the gaps between samples or your intended smooth curve.
             </p>
-          )}
-          <p className="note">
-            Finite sums smooth corners and can overshoot. Sample errors do not
-            bound the gaps between samples or your intended smooth curve.
+          </div>
+          <p className="fit-feedback" role="status">
+            {notice ||
+              (openSource
+                ? "Close the outline to fit this open curve."
+                : state.fit
+                  ? "Preview and sample residuals show the last completed fit."
+                  : state.pending
+                    ? "Fitting the closed outline…"
+                    : "Draw your own shape or use the example leaf.")}
           </p>
-        </section>
-      </div>
-      <p className="fit-feedback" role="status">
-        {notice ||
-          (openSource
-            ? "Close the outline to fit this open curve."
-            : state.fit
-              ? "Preview and sample residuals show the last completed fit."
-              : state.pending
-                ? "Fitting the closed outline…"
-                : "Draw your own shape or use the example leaf.")}
-      </p>
-      <div className="fit-notes">
-        {onAdopt && (
-          <p className="note">
-            Adoption replaces your study with editable Fourier terms. A short
-            offset is ready to show under Layers; reveal animation starts only
-            when played.
-          </p>
-        )}
-        <p className="note">
-          Links and exports preserve the fitted study, never the raw outline.
-          The reference and correction history are discarded when you leave.
-        </p>
-        {onShorten && (
-          <p className="note">
-            Smooth into a circle opens curves that smooth themselves with this
-            loop shrinking by its curvature, keeping your study.
-          </p>
-        )}
-        {onWeave && (
-          <p className="note">
-            Weave into lace opens hyperbolic lace with this loop mirrored into
-            every tile, keeping your study.
-          </p>
-        )}
-        {onRoots && (
-          <p className="note">
-            {fromRoot
-              ? "Follow its roots makes this loop the root journey’s source path; the journey keeps its other settings."
-              : "Follow its roots opens the root journey in the 4D notebook with this loop as the source path z, keeping your study."}
-          </p>
-        )}
-      </div>
-      <footer
-        className="fit-footer fit-footer-two"
-        aria-label="Use the fitted loop"
-      >
-        <p className="fit-adopt-copy">
-          <strong>Use the fitted loop</strong>
-          <span id={`${title}-adopt-note`}>
-            {!onAdopt
-              ? "Replaces the root journey’s source path."
-              : onWeave || onShorten || onRoots
-                ? "Adopting replaces your study."
-                : "Replaces your current study."}
-          </span>
-        </p>
-        <div className="fit-footer-actions">
-          {onShorten && (
-            <button
-              type="button"
-              className="fit-shorten"
-              aria-describedby={`${title}-adopt-note`}
-              aria-busy={state.pending && !!state.frame}
-              disabled={
-                !state.frame || state.pending || !!state.error || drawing
-              }
-              onClick={() => finish("shorten")}
-            >
-              Smooth into a circle
-            </button>
-          )}
-          {onWeave && (
-            <button
-              type="button"
-              className="fit-weave"
-              aria-describedby={`${title}-adopt-note`}
-              aria-busy={state.pending && !!state.frame}
-              disabled={
-                !state.frame || state.pending || !!state.error || drawing
-              }
-              onClick={() => finish("weave")}
-            >
-              Weave into lace
-            </button>
-          )}
-          {onRoots && (
-            <button
-              type="button"
-              className={onAdopt ? "fit-roots" : undefined}
-              aria-describedby={`${title}-adopt-note`}
-              aria-busy={state.pending && !!state.frame}
-              disabled={
-                !state.frame || state.pending || !!state.error || drawing
-              }
-              onClick={() => finish("roots")}
-            >
-              Follow its roots
-            </button>
-          )}
-          {onAdopt && (
-            <button
-              type="button"
-              aria-describedby={`${title}-adopt-note`}
-              aria-busy={state.pending && !!state.frame}
-              disabled={
-                !state.frame || state.pending || !!state.error || drawing
-              }
-              onClick={() => finish("adopt")}
-            >
-              Adopt fitted study
-            </button>
-          )}
+          <div className="fit-notes">
+            {onAdopt && (
+              <p className="note">
+                Adoption replaces your study with editable Fourier terms. A
+                short offset is ready to show under Layers; reveal animation
+                starts only when played.
+              </p>
+            )}
+            <p className="note">
+              Links and exports preserve the fitted study, never the raw
+              outline. The reference and correction history are discarded when
+              you leave.
+            </p>
+            {onShorten && (
+              <p className="note">
+                Smooth into a circle opens curves that smooth themselves with
+                this loop shrinking by its curvature, keeping your study.
+              </p>
+            )}
+            {onWeave && (
+              <p className="note">
+                Weave into lace opens hyperbolic lace with this loop mirrored
+                into every tile, keeping your study.
+              </p>
+            )}
+            {onRoots && (
+              <p className="note">
+                {fromRoot
+                  ? "Follow its roots makes this loop the root journey’s source path; the journey keeps its other settings."
+                  : "Follow its roots opens the root journey in the 4D notebook with this loop as the source path z, keeping your study."}
+              </p>
+            )}
+          </div>
         </div>
-      </footer>
+        <section className="workspace-stage fit-stage">
+          <div className="workspace-pair fit-panes">
+            <section className="fit-pane fit-draft" aria-label="Outline input">
+              <PaneHeading
+                noun="outline"
+                available={navigable}
+                onFit={fitInput}
+              >
+                {state.editing?.changed
+                  ? "1. Edited outline"
+                  : imported
+                    ? "1. Original curve"
+                    : "1. Draw or try an example"}
+              </PaneHeading>
+              {outline()}
+            </section>
+            <section
+              className="fit-pane fit-result"
+              aria-label="Fitted preview"
+              aria-busy={state.pending}
+            >
+              <PaneHeading
+                noun="preview"
+                available={!!frame}
+                onFit={preview.home}
+                action={
+                  <SteadyButton
+                    className="fit-match"
+                    title="Show the same part of the plane as the outline"
+                    unavailable={!frame || !navigable}
+                    onClick={() =>
+                      preview.setCamera(
+                        cameraMatching(previewFrame.current, inputView),
+                      )
+                    }
+                  >
+                    Match outline
+                  </SteadyButton>
+                }
+              >
+                2. Find the shape in circles
+              </PaneHeading>
+              <div className="fit-player">
+                <div
+                  ref={art}
+                  className="fit-art"
+                  role="group"
+                  aria-label="Fitted preview view"
+                  tabIndex={frame ? 0 : undefined}
+                  data-movable={frame ? "" : undefined}
+                  data-zoom={preview.camera.zoom}
+                  style={{
+                    touchAction: atHome(preview.camera) ? "pan-y" : "none",
+                  }}
+                  onKeyDown={(e) => {
+                    if (!frame || e.metaKey || e.ctrlKey || e.altKey) return;
+                    const pan: Record<string, [number, number]> = {
+                      ArrowLeft: [40, 0],
+                      ArrowRight: [-40, 0],
+                      ArrowUp: [0, 40],
+                      ArrowDown: [0, -40],
+                    };
+                    if (e.key === "Home") preview.home();
+                    else if (e.key === "+" || e.key === "=")
+                      preview.zoomBy(1.6);
+                    else if (e.key === "-") preview.zoomBy(1 / 1.6);
+                    else if (pan[e.key])
+                      preview.setCamera((c) => ({
+                        ...c,
+                        x: c.x + pan[e.key][0],
+                        y: c.y + pan[e.key][1],
+                      }));
+                    else return;
+                    e.preventDefault();
+                  }}
+                  onPointerDown={(e) => {
+                    if (!frame || e.button !== 0) return;
+                    preview.gesture.current.down(e);
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    quiet.quiet();
+                  }}
+                  onPointerMove={(e) => {
+                    const svg = art.current?.querySelector("svg");
+                    const motion = preview.gesture.current.move(e);
+                    if (motion && svg) {
+                      e.preventDefault();
+                      preview.follow(motion, svg);
+                    }
+                  }}
+                  onPointerUp={(e) => preview.gesture.current.up(e)}
+                  onPointerCancel={(e) => preview.gesture.current.up(e)}
+                  onLostPointerCapture={(e) => preview.gesture.current.up(e)}
+                >
+                  {shown && (
+                    <Plot
+                      id="fit-artwork"
+                      result={shown.result}
+                      config={shown.config}
+                      layers={layers!}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                      length={0.8}
+                      reset={0}
+                      framing={previewView}
+                    />
+                  )}
+                  {reference && isClosed && outline(true)}
+                  {request.root && shown && (
+                    <svg
+                      className="fit-reference"
+                      viewBox={viewBoxOf(previewView)}
+                      aria-hidden="true"
+                      style={
+                        {
+                          "--outline-unit": `${(0.015 * (1000 / 6)) / previewView.scale}px`,
+                        } as CSSProperties
+                      }
+                    >
+                      <circle
+                        className="fit-branch-point"
+                        cx={request.root.zero.x}
+                        cy={-request.root.zero.y}
+                        r={6 / previewView.scale}
+                      />
+                    </svg>
+                  )}
+                </div>
+                <div
+                  className="fit-playback"
+                  role="group"
+                  aria-label="Preview playback"
+                >
+                  <button
+                    type="button"
+                    disabled={!frame}
+                    onClick={() => {
+                      if (playing) setPlaying(false);
+                      else {
+                        const p = progress === 1 ? 0 : progress;
+                        setProgress(p);
+                        clock.current = {
+                          time: performance.now(),
+                          progress: p,
+                        };
+                        setPlaying(true);
+                      }
+                    }}
+                  >
+                    {playing ? "Pause circles" : "Play circles"}
+                  </button>
+                  <input
+                    aria-label="Preview position"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.001"
+                    value={progress}
+                    // As in the notebooks, the scrubber rests while it plays.
+                    disabled={!frame || playing}
+                    onChange={(e) => {
+                      setPlaying(false);
+                      setProgress(+e.target.value);
+                    }}
+                  />
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+        <footer
+          className="workspace-footer fit-footer fit-footer-two"
+          aria-label="Use the fitted loop"
+        >
+          <p className="fit-adopt-copy">
+            <strong>Use the fitted loop</strong>
+            <span id={`${title}-adopt-note`}>
+              {!onAdopt
+                ? "Replaces the root journey’s source path."
+                : onWeave || onShorten || onRoots
+                  ? "Adopting replaces your study."
+                  : "Replaces your current study."}
+            </span>
+          </p>
+          <div className="fit-footer-actions">
+            {onShorten && (
+              <button
+                type="button"
+                className="fit-shorten"
+                aria-describedby={`${title}-adopt-note`}
+                aria-busy={state.pending && !!state.frame}
+                disabled={
+                  !state.frame || state.pending || !!state.error || drawing
+                }
+                onClick={() => finish("shorten")}
+              >
+                Smooth into a circle
+              </button>
+            )}
+            {onWeave && (
+              <button
+                type="button"
+                className="fit-weave"
+                aria-describedby={`${title}-adopt-note`}
+                aria-busy={state.pending && !!state.frame}
+                disabled={
+                  !state.frame || state.pending || !!state.error || drawing
+                }
+                onClick={() => finish("weave")}
+              >
+                Weave into lace
+              </button>
+            )}
+            {onRoots && (
+              <button
+                type="button"
+                className={onAdopt ? "fit-roots" : undefined}
+                aria-describedby={`${title}-adopt-note`}
+                aria-busy={state.pending && !!state.frame}
+                disabled={
+                  !state.frame || state.pending || !!state.error || drawing
+                }
+                onClick={() => finish("roots")}
+              >
+                Follow its roots
+              </button>
+            )}
+            {onAdopt && (
+              <button
+                type="button"
+                aria-describedby={`${title}-adopt-note`}
+                aria-busy={state.pending && !!state.frame}
+                disabled={
+                  !state.frame || state.pending || !!state.error || drawing
+                }
+                onClick={() => finish("adopt")}
+              >
+                Adopt fitted study
+              </button>
+            )}
+          </div>
+        </footer>
+      </div>
     </dialog>
   );
 }

@@ -5,7 +5,8 @@ import { execFileSync } from "node:child_process";
 import { wireStudy } from "./study-link-wire";
 import { decodePng } from "./png";
 import { decodeVideo, probe as videoProbe } from "./video";
-import { choosePreset } from "./helpers";
+import { choosePreset, scriptedKeyboard } from "./helpers";
+import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 import { checkLoomPortraitPlayer, checkLoomLiveScrub } from "./loom-playback";
 
 for (const title of ["A square grid, curved", "Circles through infinity"])
@@ -544,11 +545,14 @@ test("rational performances recompute motion, pause safely and decode a moving-p
   const playButton = (await controls
     .getByRole("button", { name: "Play map motion", exact: true })
     .boundingBox())!;
+  // The scrubber follows Play: beside it, or below it.
+  const progress = (await controls
+    .getByLabel("Motion progress", { exact: true })
+    .boundingBox())!;
   expect(
-    (await controls
-      .getByLabel("Motion progress", { exact: true })
-      .boundingBox())!.y,
-  ).toBeGreaterThanOrEqual(playButton.y + playButton.height);
+    progress.x >= playButton.x + playButton.width ||
+      progress.y >= playButton.y + playButton.height,
+  ).toBe(true);
   const image = d.locator('[data-pane="image"] [data-member="0"]');
   const start = await image.getAttribute("d");
   await d.getByLabel("Motion progress", { exact: true }).fill("0.5");
@@ -678,9 +682,10 @@ test("complex loom pairs source and square, seeks through zero and restores the 
   await expect(dialog.locator('[data-pane="image"] [data-member]')).toHaveCount(
     12,
   );
-  const mainWidth = (await dialog.locator("main").boundingBox())!.width;
+  const stageWidth = (await dialog.locator(".workspace-stage").boundingBox())!
+    .width;
   const artWidth = (await dialog.locator(".loom-panes").boundingBox())!.width;
-  expect(artWidth).toBeGreaterThan(mainWidth * 0.95);
+  expect(artWidth).toBeGreaterThan(stageWidth * 0.95);
 
   const parameter = async (value: number) =>
     dialog.getByLabel("Source parameter", { exact: true }).evaluate((e, v) => {
@@ -1425,13 +1430,13 @@ test("complex loom controls leave room for keyboard focus rings and viewport cli
   await openLoomExample(page);
   const d = page.getByRole("dialog", { name: "The complex loom" });
   await expect(d.locator(".loom-panes")).toHaveAttribute("aria-busy", "false");
-  const aside = (await d.locator("aside").boundingBox())!;
+  const panel = (await d.locator(".workspace-panel").boundingBox())!;
   for (const label of ["Source family", "Circle radius"]) {
     const e = d.getByLabel(label, { exact: true });
     await e.press("Tab");
     const r = (await e.boundingBox())!;
-    expect(r.x - aside.x).toBeGreaterThanOrEqual(6);
-    expect(aside.x + aside.width - r.x - r.width).toBeGreaterThanOrEqual(6);
+    expect(r.x - panel.x).toBeGreaterThanOrEqual(6);
+    expect(panel.x + panel.width - r.x - r.width).toBeGreaterThanOrEqual(6);
   }
   const at = await d
     .locator('[data-pane="source"] [data-member="3"]')
@@ -1613,8 +1618,9 @@ test("complex loom slider endpoints preserve the exact source interval", async (
   }
 });
 
-// A short desktop window keeps contained columns; phones held sideways have
-// their own single-scroll layout, tested below.
+// A desktop window, short or ordinary: the stage holds the panes and the
+// player whole, and the panel reaches every control, the movie included,
+// without moving the header.
 for (const size of [
   { width: 1440, height: 900 },
   { width: 1280, height: 560 },
@@ -1631,25 +1637,29 @@ for (const size of [
     await d.screenshot({
       path: test.info().outputPath(`loom-feedback-${size.width}-dark.png`),
     });
-    const main = (await d.locator("main").boundingBox())!;
-    expect(main.y + main.height).toBeLessThanOrEqual(size.height + 1);
+    const stage = (await d.locator(".workspace-stage").boundingBox())!;
+    expect(stage.y + stage.height).toBeLessThanOrEqual(size.height + 1);
     await loomMovieAction(d).scrollIntoViewIfNeeded();
     const exportBox = (await loomMovieAction(d).boundingBox())!;
     expect(exportBox.y + exportBox.height).toBeLessThanOrEqual(size.height);
     expect(exportBox.y).toBeGreaterThanOrEqual(0);
+    await d.locator(".workspace-panel").evaluate((e) => (e.scrollTop = 0));
     await d.getByRole("button", { name: /^Animation/ }).click();
     await expect
       .poll(async () => (await d.locator("header").boundingBox())!.y)
       .toBe(0);
+    await expect(
+      d.locator("#loom-animation-section > summary"),
+    ).toBeInViewport();
+    // The scrubber sits beside Play and Stop, inside its labeled field.
     const slider = d.getByLabel("Source parameter", { exact: true });
-    await slider.scrollIntoViewIfNeeded();
     const scrub = (await slider.boundingBox())!;
     const play = (await d
       .getByRole("button", { name: "Play traversal", exact: true })
       .boundingBox())!;
     const parameter = (await d.locator(".loom-parameter").boundingBox())!;
-    expect(parameter.y - play.y - play.height).toBeGreaterThanOrEqual(0);
-    expect(parameter.y - play.y - play.height).toBeLessThanOrEqual(30);
+    expect(parameter.x - play.x - play.width).toBeGreaterThanOrEqual(8);
+    expect(Math.abs(parameter.y - play.y)).toBeLessThanOrEqual(8);
     expect(scrub.y).toBeGreaterThanOrEqual(parameter.y);
     expect(scrub.y + scrub.height).toBeLessThanOrEqual(
       parameter.y + parameter.height + 1,
@@ -1920,16 +1930,17 @@ for (const dark of [false, true])
     await openLoomExample(page);
     const d = page.getByRole("dialog", { name: "The complex loom" });
     const family = d.getByLabel("Source family", { exact: true });
-    const scrollBefore = await d.locator("main").evaluate((e) => e.scrollTop);
+    const stage = d.locator(".workspace-stage");
+    const scrollBefore = await stage.evaluate((e) => e.scrollTop);
+    const artBefore = await d.locator(".loom-panes").boundingBox();
     await family.selectOption("curve");
     const alert = d.getByRole("alert").filter({ hasText: /unsupported/ });
     await expect(alert).toHaveCSS("color", expected.color);
     await expect(alert).toHaveCSS("font-size", expected.fontSize);
     await expect(alert).toHaveCSS("line-height", expected.lineHeight);
     await expect(d.getByRole("alert")).toHaveCount(1);
-    expect(await d.locator("main").evaluate((e) => e.scrollTop)).toBe(
-      scrollBefore,
-    );
+    expect(await stage.evaluate((e) => e.scrollTop)).toBe(scrollBefore);
+    expect(await d.locator(".loom-panes").boundingBox()).toEqual(artBefore);
     await expect(family).toHaveAttribute("aria-invalid", "true");
     const associated = await family.getAttribute("aria-describedby");
     expect(associated?.split(" ")).toContain(await alert.getAttribute("id"));
@@ -2139,13 +2150,12 @@ test("returning from an opened loom link shows the link's base study", async ({
   await fresh.close();
 });
 
-// A phone held sideways scrolls one page: both panes side by side at their
-// own proportions, held in view beside the controls column while it scrolls.
-for (const size of [
-  { width: 844, height: 390 },
-  { width: 667, height: 375 },
-])
-  test(`complex loom keeps both panes legible beside its controls in phone landscape ${size.width}x${size.height}`, async ({
+// The workspace shell, split (docs/architecture.md, Workspace shell): on
+// opening, both panes side by side at their own proportions and the player
+// are in view with the configuration beside them, which alone scrolls. Phones
+// held sideways, a short desktop window and an ordinary one.
+for (const size of splitSizes)
+  test(`complex loom opens with its panes, player and configuration together at ${size.width}x${size.height}`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -2157,63 +2167,164 @@ for (const size of [
       "aria-busy",
       "false",
     );
-    await expect(d.locator(".loom-source-settings")).toHaveJSProperty(
-      "open",
-      false,
-    );
-    // One scroll container: the dialog, not its columns.
-    for (const column of ["aside", "main"])
-      expect(
-        await d
-          .locator(`.loom-layout > ${column}`)
-          .evaluate((e) => getComputedStyle(e).overflowY),
-      ).toBe("visible");
-    const panes = d.locator(".loom-panes svg");
-    const boxes = async () =>
-      Promise.all([0, 1].map(async (i) => (await panes.nth(i).boundingBox())!));
-    let [source, image] = await boxes();
-    expect(Math.abs(source.y - image.y)).toBeLessThan(1);
-    expect(image.x).toBeGreaterThan(source.x + source.width);
-    for (const box of [source, image]) {
-      // Not letterboxed: the box keeps the drawing's own proportions.
-      expect(Math.abs(box.width / box.height - 1000 / 760)).toBeLessThan(0.02);
-      expect(box.height).toBeGreaterThanOrEqual(130);
-    }
-    // Scrubbing and playing keep both panes wholly in view.
     const play = d.getByRole("button", { name: "Play traversal" });
     const slider = d.getByLabel("Source parameter", { exact: true });
-    await play.scrollIntoViewIfNeeded();
-    for (const control of [play, slider]) {
-      const c = (await control.boundingBox())!;
-      expect(c.y).toBeGreaterThanOrEqual(0);
-      expect(c.y + c.height).toBeLessThanOrEqual(size.height);
-      expect(c.x).toBeGreaterThanOrEqual(image.x + image.width);
-    }
-    [source, image] = await boxes();
-    for (const box of [source, image]) {
-      expect(box.y).toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-    }
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: d.locator(".loom-panes svg"),
+      aspect: 1000 / 760,
+      least: 130,
+      inView: [play, slider],
+      first: d.getByLabel("Complex map", { exact: true }),
+    });
+    const panes = d.locator(".loom-panes svg");
+    const [source, image] = await Promise.all(
+      [0, 1].map(async (i) => (await panes.nth(i).boundingBox())!),
+    );
+    expect(Math.abs(source.y - image.y)).toBeLessThan(1);
+    expect(image.x).toBeGreaterThan(source.x + source.width);
+    // The player stays beneath the panes while it plays, never docking,
+    // and its scrubber stays put whatever its buttons say.
+    const scrubber = await slider.boundingBox();
     await play.click();
+    const pause = d.getByRole("button", { name: "Pause traversal" });
+    await expect(pause).toBeVisible();
+    expect(await slider.boundingBox()).toEqual(scrubber);
+    // As in the notebooks, the scrubber rests while it plays.
+    await expect(slider).toBeDisabled();
+    expect(
+      await d
+        .locator("#loom-playback")
+        .evaluate((e) => getComputedStyle(e).position),
+    ).not.toBe("fixed");
+    for (const [i, box] of [source, image].entries())
+      expect(await panes.nth(i).boundingBox()).toEqual(box);
+    await pause.click();
     await expect(
-      d.getByRole("button", { name: "Pause traversal" }),
+      d.getByRole("button", { name: "Resume traversal" }),
     ).toBeVisible();
-    const docked = await d
-      .locator("#loom-playback")
-      .evaluate((e) => getComputedStyle(e).position);
-    expect(docked).not.toBe("fixed");
-    await d.getByRole("button", { name: "Pause traversal" }).click();
-    // Export is reachable below, and the header above.
+    expect(await slider.boundingBox()).toEqual(scrubber);
+    await expect(slider).toBeEnabled();
+    // Export is reached by the panel's own scroll; the header never moves.
     await loomMovieAction(d).scrollIntoViewIfNeeded();
     const exportBox = (await loomMovieAction(d).boundingBox())!;
     expect(exportBox.y).toBeGreaterThanOrEqual(0);
     expect(exportBox.y + exportBox.height).toBeLessThanOrEqual(size.height);
-    await d
-      .getByRole("button", { name: "Return to study" })
-      .scrollIntoViewIfNeeded();
-    expect((await d.locator("header").boundingBox())!.y).toBeGreaterThanOrEqual(
-      0,
+    expect((await d.locator("header").boundingBox())!.y).toBe(0);
+    for (const [i, box] of [source, image].entries())
+      expect(await panes.nth(i).boundingBox()).toEqual(box);
+  });
+
+// Turning a phone keeps one route: upright the dialog scrolls as one with the
+// family picker before the panes; sideways it splits, and back again.
+test("complex loom follows a phone turning sideways and back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await settled(page);
+  await openLoomExample(page);
+  const d = page.getByRole("dialog", { name: "The complex loom" });
+  await expect(d.locator(".loom-panes")).toHaveAttribute("aria-busy", "false");
+  const family = d.getByLabel("Source family", { exact: true });
+  const upright = async () => {
+    const f = (await family.boundingBox())!,
+      art = (await d.locator(".loom-panes").boundingBox())!;
+    expect(f.y + f.height).toBeLessThan(art.y);
+    expect(await d.evaluate((e) => getComputedStyle(e).overflowY)).toBe("auto");
+  };
+  await upright();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await checkSplitWorkspace(page, d, {
+    back: d.getByRole("button", { name: "Return to study", exact: true }),
+    drawings: d.locator(".loom-panes svg"),
+    aspect: 1000 / 760,
+    least: 130,
+    inView: [d.getByRole("button", { name: "Play traversal" })],
+    first: d.getByLabel("Complex map", { exact: true }),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await upright();
+});
+
+// A phone's keyboard, sideways: the dialog fits what stays visible, and the
+// field is brought into view by the panel's own scroll, not the page's.
+test("complex loom keeps a field in view above a sideways phone's keyboard", async ({
+  page,
+}) => {
+  const keyboard = await scriptedKeyboard(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  await settled(page);
+  await openLoomExample(page);
+  const d = page.getByRole("dialog", { name: "The complex loom" });
+  await expect(d.locator(".loom-panes")).toHaveAttribute("aria-busy", "false");
+  await d.locator(".loom-source-settings > summary").click();
+  const radius = d.getByLabel("Circle radius", { exact: true });
+  await radius.focus();
+  const before = await page.evaluate(() => scrollY);
+  await keyboard(0, 180);
+  await expect
+    .poll(async () => (await d.boundingBox())!.height)
+    .toBeCloseTo(180, 0);
+  await expect
+    .poll(async () => {
+      const box = (await radius.boundingBox())!;
+      return box.y >= 0 && box.y + box.height <= 180;
+    })
+    .toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+  expect(await d.evaluate((e) => e.scrollTop)).toBe(0);
+  await keyboard(0, 390);
+  await expect
+    .poll(async () => (await d.boundingBox())!.height)
+    .toBeCloseTo(390, 0);
+});
+
+// Pressing a control focuses it; only a field that raises the keyboard is
+// revealed. A pane or slider partly out of view stays where it is under the
+// finger, or a phone's pan, pinch or slider drag would lose its place.
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+])
+  test(`complex loom panes and sliders stay under the finger at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await settled(page);
+    await openLoomExample(page);
+    const d = page.getByRole("dialog", { name: "The complex loom" });
+    await expect(d.locator(".loom-panes")).toHaveAttribute(
+      "aria-busy",
+      "false",
     );
+    const upright = size.height > size.width;
+    const scroller = upright ? d : d.locator(".workspace-panel");
+    // Scroll until the control's top half alone is in view, then press it.
+    const press = async (control: Locator) => {
+      await scroller.evaluate(
+        (s, c) => {
+          const view = s.getBoundingClientRect(),
+            box = (c as Element).getBoundingClientRect();
+          s.scrollTop +=
+            box.top + box.height / 2 - Math.min(view.bottom, innerHeight);
+        },
+        await control.elementHandle(),
+      );
+      const box = (await control.boundingBox())!;
+      const before = await scroller.evaluate((s) => s.scrollTop);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 4);
+      await page.mouse.down();
+      await expect(control).toBeFocused();
+      await page.waitForTimeout(400);
+      expect(await scroller.evaluate((s) => s.scrollTop)).toBe(before);
+      await page.mouse.up();
+    };
+    if (upright) await press(d.locator('[data-pane="image"]'));
+    await d.locator("#loom-export-settings > summary").click();
+    await press(d.getByLabel("Export resolution", { exact: true }));
   });
 
 // The power map's correspondence, read from the drawing's own markers.

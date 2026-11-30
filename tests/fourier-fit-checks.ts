@@ -1,4 +1,5 @@
 import { choosePreset } from "./helpers";
+import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { fittedStudy } from "../web/fourier-fit";
 import { writeStudyLink } from "../web/study-link";
@@ -60,8 +61,15 @@ export async function checkFitPlaybackLayout(page: Page) {
         exact: true,
       })
       .boundingBox())!;
-    expect(Math.abs(art.x - terms.x)).toBeLessThan(1);
-    expect(Math.abs(art.width - terms.width)).toBeLessThan(1);
+    // In one scroll, upright or on a small phone held sideways, Total terms
+    // shares the drawing's column; split, it is in the settings left of it.
+    const split = await dialog.evaluate(
+      (e) => getComputedStyle(e).overflowY === "hidden",
+    );
+    if (!split) {
+      expect(Math.abs(art.x - terms.x)).toBeLessThan(1);
+      expect(Math.abs(art.width - terms.width)).toBeLessThan(1);
+    } else expect(terms.x + terms.width).toBeLessThanOrEqual(art.x);
     expect(Math.abs(art.x - heading.x)).toBeLessThan(1);
     expect(Math.abs(button.x - art.x)).toBeLessThan(1);
     expect(Math.abs(range.x + range.width - art.x - art.width)).toBeLessThan(1);
@@ -80,19 +88,29 @@ export async function checkFitPlaybackLayout(page: Page) {
     expect(button.y - art.y - art.height).toBeLessThanOrEqual(16);
     expect(range.x).toBeGreaterThanOrEqual(button.x + button.width + 8);
     expect(range.width).toBeGreaterThan(100);
-    const visible = await dialog.evaluate((e) => {
-      const box = e.getBoundingClientRect();
-      return {
-        top: Math.max(0, box.top + e.clientTop),
-        bottom: Math.min(
-          innerHeight,
-          box.top + e.clientTop + e.clientHeight,
-          e.querySelector("footer")!.getBoundingClientRect().top - 8,
-        ),
-      };
-    });
-    expect(art.y).toBeGreaterThanOrEqual(visible.top - 1);
-    expect(button.y + button.height).toBeLessThanOrEqual(visible.bottom + 1);
+    // Clear of the footer where it lies across the drawing's column.
+    const visible = await dialog.evaluate(
+      (e, [left, right]) => {
+        const box = e.getBoundingClientRect(),
+          footer = e.querySelector("footer")!.getBoundingClientRect();
+        return {
+          top: Math.max(0, box.top + e.clientTop),
+          bottom: Math.min(
+            innerHeight,
+            box.top + e.clientTop + e.clientHeight,
+            footer.left < right && footer.right > left
+              ? footer.top - 8
+              : Infinity,
+          ),
+        };
+      },
+      [art.x, art.x + art.width],
+    );
+    const at = `${size.width}x${size.height}`;
+    expect(art.y, at).toBeGreaterThanOrEqual(visible.top - 1);
+    expect(button.y + button.height, at).toBeLessThanOrEqual(
+      visible.bottom + 1,
+    );
     const scroll = await dialog.evaluate((e) => e.scrollTop);
     await play.click();
     const pause = dialog.getByRole("button", {
@@ -100,6 +118,8 @@ export async function checkFitPlaybackLayout(page: Page) {
       exact: true,
     });
     await expect(pause).toBeVisible();
+    // As in the notebooks, the scrubber rests while it plays.
+    await expect(slider).toBeDisabled();
     // WebKit rounds the fractional scroll alignment by one pixel when the
     // button is clicked. The drawing must remain fully visible after it.
     expect(
@@ -110,6 +130,7 @@ export async function checkFitPlaybackLayout(page: Page) {
     ).toBeGreaterThanOrEqual(visible.top - 1);
     expect((await pause.boundingBox())!.width).toBe(button.width);
     await pause.click();
+    await expect(slider).toBeEnabled();
     await slider.fill("0.5");
     await expect(slider).toHaveValue("0.5");
     await expect(dialog.getByTestId("epicycles")).toBeVisible();
@@ -379,14 +400,18 @@ export async function checkCurrentCurveReturn(page: Page) {
 // Info belongs to its action, including when a narrow input column stacks
 // choices. Opening help must leave the neighboring desktop action in place.
 export async function checkFitActionHelpLayout(page: Page) {
-  // Playwright scrolls the dialog to reveal the info button on a phone.
-  // Compare content positions so that scroll is not mistaken for reflow.
+  // Playwright scrolls the dialog, or the settings panel, to reveal the info
+  // button. Compare content positions so that scroll is not mistaken for
+  // reflow.
   const box = (locator: Locator) =>
     locator.evaluate((e) => {
       const r = e.getBoundingClientRect();
       return {
         x: r.x,
-        y: r.y + e.closest("dialog")!.scrollTop,
+        y:
+          r.y +
+          e.closest("dialog")!.scrollTop +
+          (e.closest(".workspace-panel")?.scrollTop ?? 0),
         width: r.width,
         height: r.height,
       };
@@ -435,9 +460,12 @@ export async function checkFitActionHelpLayout(page: Page) {
       .toBeLessThan(1);
     expect(icon.x - button.x - button.width).toBeGreaterThanOrEqual(8);
     const neighbor = await box(example);
-    // At 844px the dialog has two narrow columns; at 568px it has one
-    // wider column, which can keep the two input choices side by side.
-    const narrow = size.width === 390 || size.width === 844;
+    // In a narrow settings column (the panel beside the drawings, or a
+    // phone's width) the two input choices stack; a wider one, as on a
+    // small phone held sideways, can keep them side by side.
+    const narrow = await dialog
+      .locator(".fit-draft-controls")
+      .evaluate((e) => e.clientWidth <= 420);
     if (narrow) {
       expect(neighbor.y).toBeGreaterThanOrEqual(button.y + button.height + 8);
       expect(Math.abs(neighbor.x - button.x)).toBeLessThan(1);
@@ -696,11 +724,8 @@ export async function checkOutlineZoom(page: Page) {
   const original = await svg.locator("polygon").first().getAttribute("points");
   const preview = await d.locator("#fit-artwork").innerHTML();
   const view = await svg.getAttribute("viewBox");
-  const zoomIn = d.getByRole("button", {
-    name: "Zoom in on outline",
-    exact: true,
-  });
-  await zoomIn.click();
+  const zoomIn = () => zoomKey(svg, "+");
+  await zoomIn();
   expect(await svg.getAttribute("viewBox")).not.toBe(view);
   expect(await svg.locator("polygon").first().getAttribute("points")).toBe(
     original,
@@ -786,16 +811,15 @@ export async function checkOutlineZoom(page: Page) {
   expect(await svg.locator("polygon").first().getAttribute("points")).toBe(
     original,
   );
-  for (let i = 0; i < 20 && (await zoomIn.isEnabled()); i++)
-    await zoomIn.click();
-  await expect(zoomIn).toBeDisabled();
+  // The range holds: 32× at most, and nothing below the fitted view.
+  await zoomKey(svg, "+", 20);
+  expect(await zoomOf(svg)).toBe(32);
   await d.getByRole("button", { name: "Fit outline", exact: true }).click();
   expect(await svg.getAttribute("viewBox")).toBe(view);
-  await expect(
-    d.getByRole("button", { name: "Zoom out of outline", exact: true }),
-  ).toBeDisabled();
+  await zoomKey(svg, "-");
+  expect(await svg.getAttribute("viewBox")).toBe(view);
   // Nothing else takes a zoomed view away.
-  await zoomIn.click();
+  await zoomIn();
   const zoomed = await svg.getAttribute("viewBox");
   expect(zoomed).not.toBe(view);
   await d.getByLabel("Total terms", { exact: true }).selectOption("6");
@@ -847,10 +871,7 @@ export async function checkOutlineOpenSpacePan(page: Page) {
   // At the ellipse's rightmost point, 14 CSS pixels is inside the touch
   // allowance and outside the mouse/pen allowance at either magnification.
   for (const zoomed of [false, true]) {
-    if (zoomed)
-      await d
-        .getByRole("button", { name: "Zoom in on outline", exact: true })
-        .click();
+    if (zoomed) await zoomKey(svg, "+");
     for (const type of ["mouse", "pen", "touch"]) {
       await svg.scrollIntoViewIfNeeded();
       const before = await svg.getAttribute("viewBox");
@@ -899,10 +920,7 @@ export async function checkOutlineOpenSpacePan(page: Page) {
         ).toBe(original);
       }
       await d.getByRole("button", { name: "Fit outline", exact: true }).click();
-      if (zoomed)
-        await d
-          .getByRole("button", { name: "Zoom in on outline", exact: true })
-          .click();
+      if (zoomed) await zoomKey(svg, "+");
     }
     await d.getByRole("button", { name: "Fit outline", exact: true }).click();
   }
@@ -947,16 +965,29 @@ export async function checkOutlineOpenSpacePan(page: Page) {
 }
 
 // Content position, so a scroll that reveals a button is not mistaken for reflow.
+// Positions in the content, so that the dialog's scroll, or its settings
+// panel's beside the drawings, is not mistaken for reflow.
 const contentBox = (locator: Locator) =>
   locator.evaluate((e) => {
     const r = e.getBoundingClientRect();
     return {
       x: r.x,
-      y: r.y + e.closest("dialog")!.scrollTop,
+      y:
+        r.y +
+        e.closest("dialog")!.scrollTop +
+        (e.closest(".workspace-panel")?.scrollTop ?? 0),
       width: r.width,
       height: r.height,
     };
   });
+// The keyboard's + and − on a focused drawing: the way to zoom besides a
+// pinch or a scroll, as on the loom's panes.
+const zoomKey = async (pane: Locator, key: "+" | "-", times = 1) => {
+  await pane.focus();
+  for (let i = 0; i < times; i++) await pane.press(key);
+};
+const zoomOf = async (pane: Locator) =>
+  Number(await pane.getAttribute("data-zoom"));
 const fitSettled = (d: Locator) =>
   expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
 async function pageReady(page: Page) {
@@ -1325,7 +1356,7 @@ export async function checkFitErrorsBesideActions(page: Page) {
       "error ink, not note ink",
     ).not.toBe(
       await d
-        .locator(".fit-draft .note")
+        .locator(".fit-draft-controls .note")
         .first()
         .evaluate((e) => getComputedStyle(e).color),
     );
@@ -1444,8 +1475,8 @@ export async function checkOutlineTrackpad(page: Page) {
   const held = await modelAt(0.3, 0.7);
   // Within the single precision an SVG transform carries.
   expect(Math.hypot(held.x - anchor.x, held.y - anchor.y)).toBeLessThan(1e-5);
-  // e^0.2 = 1.22140…, to six figures.
-  await expect(d.getByTestId("outline-zoom")).toContainText("1.2214×");
+  // e^0.2 = 1.22140…
+  expect(Number(await svg.getAttribute("data-zoom"))).toBeCloseTo(1.2214, 4);
   // A wheel notch held with Ctrl sends a far larger delta, yet stays a step.
   const before = await span();
   await wheel({ dy: -100, ctrl: true });
@@ -1457,23 +1488,23 @@ export async function checkOutlineTrackpad(page: Page) {
   await wheel({ dy: 100, ctrl: true });
   expect(await svg.getAttribute("viewBox")).toBe(view);
 
-  // At the fit a scroll belongs to the dialog; zoomed, it moves the content
-  // the way the fingers push it.
-  expect(await wheel({ dx: 30, dy: -40 })).toBe(false);
-  expect(await svg.getAttribute("viewBox")).toBe(view);
-  await wheel({ dy: -20, ctrl: true });
-  const start = await vertex(),
-    zoomedSpan = await span();
-  expect(await wheel({ dx: 30, dy: -40 })).toBe(true);
-  let moved = await vertex();
-  expect(moved.x - start.x).toBeCloseTo(-30, 3);
-  expect(moved.y - start.y).toBeCloseTo(40, 3);
+  // A scroll zooms about the pointer, as the loom's panes do, from the fit
+  // or zoomed: a mouse wheel's notch or a trackpad's two-finger swipe. Going
+  // sideways does nothing, and nothing goes below the fit.
+  const under = await modelAt(0.7, 0.4);
+  expect(await wheel({ u: 0.7, v: 0.4, dx: 30, dy: -40 })).toBe(true);
+  expect(full / (await span())).toBeCloseTo(Math.exp(0.04), 6);
+  const kept = await modelAt(0.7, 0.4);
+  expect(Math.hypot(kept.x - under.x, kept.y - under.y)).toBeLessThan(1e-5);
+  const zoomedSpan = await span();
+  expect(await wheel({ dx: 30 })).toBe(true);
   expect(await span()).toBeCloseTo(zoomedSpan, 9);
   // A wheel that counts in lines is scaled to pixels.
   await wheel({ dy: 2, mode: 1 });
-  const lines = await vertex();
-  expect(lines.y - moved.y).toBeCloseTo(-32, 3);
+  expect(zoomedSpan / (await span())).toBeCloseTo(Math.exp(-0.032), 6);
   await fitButton(d, "Fit outline").click();
+  expect(await wheel({ dy: 40 })).toBe(true);
+  expect(await svg.getAttribute("viewBox")).toBe(view);
 
   // Safari reports a trackpad pinch as gesture events with a running scale.
   const gesture = async (type: string, scale: number) => {
@@ -1550,21 +1581,15 @@ export async function checkOutlineTrackpad(page: Page) {
   expect(await d.locator("#fit-artwork").innerHTML()).toBe(preview);
   await expect(fitButton(d, "Undo correction")).toBeDisabled();
 
-  // Real input: the wheel pans the outline and leaves the dialog where it was.
+  // Real input: the wheel zooms the outline and leaves the workspace where
+  // it was.
   const area = (await svg.boundingBox())!;
   await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
   const scroll = await d.evaluate((e) => e.scrollTop);
-  await wheel({ dy: -20, ctrl: true });
-  const real = await vertex();
-  await page.mouse.wheel(0, 40);
-  await expect.poll(async () => (await vertex()).y).not.toBe(real.y);
+  await page.mouse.wheel(0, -40);
+  await expect.poll(span).toBeLessThan(full);
   expect(await d.evaluate((e) => e.scrollTop)).toBe(scroll);
   await fitButton(d, "Fit outline").click();
-
-  // A fitted drawing keeps the dialog's ordinary scrolling.
-  const quiet = await svg.getAttribute("viewBox");
-  expect(await wheel({ dy: 40 })).toBe(false);
-  expect(await svg.getAttribute("viewBox")).toBe(quiet);
 
   // With no outline yet, the pane has no view to move.
   await fitButton(d, "Reset outline").click();
@@ -1584,7 +1609,6 @@ export async function checkFittingKeepsControls(page: Page) {
     svg = d.getByTestId("stroke-reference");
   const steady = [
     svg,
-    fitButton(d, "Zoom in on outline"),
     fitButton(d, "Fit outline"),
     fitButton(d, "Use current curve"),
     fitButton(d, "Use example leaf"),
@@ -1621,64 +1645,48 @@ export async function checkFittingKeepsControls(page: Page) {
             `${size.width}px: control ${i} ${key} stays put`,
           )
           .toBeLessThan(0.5);
-    // Each drawing's view controls sit in the row directly beneath it.
-    const canvas = before[0];
-    for (const [pane, row] of [
-      [canvas, before[1]],
+    // Each drawing's Fit ends the heading directly above it, as on the
+    // loom's panes: on the title's first line however the title wraps, or,
+    // in a pane too narrow beside the drawings, on the line beneath it.
+    const title = (name: string) =>
+      contentBox(
+        fitButton(d, name).locator(
+          "xpath=ancestor::*[contains(concat(' ', @class, ' '), ' workspace-pane-heading ')]/h3",
+        ),
+      );
+    for (const [pane, fit, words] of [
+      [before[0], before[1], await title("Fit outline")],
       [
         await contentBox(d.locator(".fit-art")),
-        await contentBox(fitButton(d, "Zoom in on preview")),
+        await contentBox(fitButton(d, "Fit preview")),
+        await title("Fit preview"),
       ],
     ] as const) {
-      expect.soft(row.width).toBeGreaterThanOrEqual(40);
-      expect.soft(row.y).toBeGreaterThan(pane.y + pane.height);
+      const at = `${size.width}x${size.height}`;
+      expect.soft(fit.y + fit.height, at).toBeLessThanOrEqual(pane.y);
+      expect
+        .soft(pane.y - Math.max(fit.y + fit.height, words.y + words.height), at)
+        .toBeLessThanOrEqual(16);
+      const firstLine = Math.abs(fit.y - words.y) <= 8,
+        beneath =
+          fit.y >= words.y + words.height - 1 &&
+          fit.y - words.y - words.height <= 8;
+      expect.soft(firstLine || beneath, at).toBe(true);
+      expect
+        .soft(Math.abs(pane.x + pane.width - fit.x - fit.width), at)
+        .toBeLessThan(2);
     }
-    expect(before[1].y - canvas.y - canvas.height).toBeLessThanOrEqual(24);
-    // A row beneath a drawing either holds everything or is stacked on purpose:
-    // nothing is left stranded at one end of a line of its own.
-    for (const [name, control, pane] of [
-      ["reach", d.getByLabel("Correction reach", { exact: true }), canvas],
-      ["outline zoom", fitButton(d, "Fit outline"), canvas],
-      [
-        "preview zoom",
-        fitButton(d, "Fit preview"),
-        await contentBox(d.locator(".fit-art")),
-      ],
-    ] as const) {
-      const row = control.locator(
-        "xpath=ancestor::*[contains(concat(' ', @class, ' '), ' fit-canvas-tools ')]/*",
-      );
-      const parts = await row.evaluateAll((all) =>
-        all.map((e) => e.getBoundingClientRect().toJSON()),
-      );
-      // Centered parts of different heights share a line if they overlap.
-      const lines: (typeof parts)[] = [];
-      for (const part of parts) {
-        const line = lines.find((l) =>
-          l.some((p) => part.top < p.bottom && p.top < part.bottom),
-        );
-        if (line) line.push(part);
-        else lines.push([part]);
-      }
-      for (const onLine of lines) {
-        expect
-          .soft(
-            Math.min(...onLine.map((p) => p.left)) - pane.x,
-            `${size.width}px: ${name} row reaches its pane's left edge`,
-          )
-          .toBeLessThan(2);
-        expect
-          .soft(
-            pane.x + pane.width - Math.max(...onLine.map((p) => p.right)),
-            `${size.width}px: ${name} row reaches its pane's right edge`,
-          )
-          .toBeLessThan(2);
-      }
-    }
+    // Match outline, which also moves the preview's view, comes just before
+    // Fit preview.
+    const match = await contentBox(fitButton(d, "Match outline")),
+      fitPreview = await contentBox(fitButton(d, "Fit preview"));
+    expect.soft(Math.abs(match.y - fitPreview.y)).toBeLessThan(2);
+    expect.soft(fitPreview.x - match.x - match.width).toBeGreaterThanOrEqual(4);
+    expect.soft(fitPreview.x - match.x - match.width).toBeLessThanOrEqual(12);
     expect(await d.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     // Every button here is one height, none wrapped onto a second line.
     const heights = await d
-      .locator(".fit-draft button:not(.help-toggle):visible")
+      .locator(".fit-draft-controls button:not(.help-toggle):visible")
       .evaluateAll((all) =>
         all.map((b) => [b.textContent, b.getBoundingClientRect().height]),
       );
@@ -1741,13 +1749,6 @@ export async function checkDisablingKeepsFocus(page: Page) {
   await expect(restore).toBeDisabled();
   await fitSettled(d);
   await focused(restore);
-
-  await fitButton(d, "Zoom in on outline").click();
-  const out = fitButton(d, "Zoom out of outline");
-  await out.focus();
-  await page.keyboard.press("Enter");
-  await expect(out).toBeDisabled();
-  await focused(out);
 
   const reset = fitButton(d, "Reset outline");
   await reset.focus();
@@ -1996,12 +1997,12 @@ export async function checkPaneViewsAreIndependentAndKept(page: Page) {
   const inputView = await svg.getAttribute("viewBox");
   const camera = await previewCamera(d);
 
-  await d.getByRole("button", { name: "Zoom in on preview" }).click();
+  await zoomKey(d.locator(".fit-art"), "+");
   const zoomed = await previewCamera(d);
   expect(zoomed.scale).toBeCloseTo(camera.scale * 1.6, 6);
   expect(await svg.getAttribute("viewBox")).toBe(inputView);
 
-  await d.getByRole("button", { name: "Zoom in on outline" }).click();
+  await zoomKey(svg, "+");
   const closeUp = await svg.getAttribute("viewBox");
   expect(closeUp).not.toBe(inputView);
   expect((await previewCamera(d)).scale).toBe(zoomed.scale);
@@ -2043,8 +2044,8 @@ export async function checkPaneViewsAreIndependentAndKept(page: Page) {
   expect(await svg.getAttribute("viewBox")).toBe(inputView);
 
   // Replacing the source starts both views afresh.
-  await d.getByRole("button", { name: "Zoom in on preview" }).click();
-  await d.getByRole("button", { name: "Zoom in on outline" }).click();
+  await zoomKey(d.locator(".fit-art"), "+");
+  await zoomKey(svg, "+");
   await d.getByRole("button", { name: "Use current curve" }).click();
   await d.getByRole("button", { name: "Close outline" }).click();
   await expect(
@@ -2055,7 +2056,8 @@ export async function checkPaneViewsAreIndependentAndKept(page: Page) {
   expect((await previewCamera(d)).scale).toBeCloseTo(camera.scale, 9);
 }
 
-// A fitted pane leaves a scroll to the dialog; a zoomed one has somewhere to go.
+// A pinch or a scroll zooms the preview about the pointer, as on the loom's
+// panes, and never below its fit.
 export async function checkPreviewTrackpad(page: Page) {
   const d = await cycloidFit(page);
   const art = d.locator(".fit-art");
@@ -2076,7 +2078,8 @@ export async function checkPreviewTrackpad(page: Page) {
       },
       { deltaX, deltaY, ctrlKey, clientX: at.x, clientY: at.y },
     );
-  expect(await send(0, 40)).toBe(false);
+  // Nothing goes below the fit; the scroll is the drawing's all the same.
+  expect(await send(0, 40)).toBe(true);
   expect(await previewCamera(d)).toEqual(fitted);
 
   // A native listener's update commits on React's own schedule, not at once.
@@ -2086,11 +2089,14 @@ export async function checkPreviewTrackpad(page: Page) {
     .toBeGreaterThan(fitted.scale);
   const pinched = await previewCamera(d);
 
+  // A scroll zooms about the pointer, as the loom's panes do; going
+  // sideways does nothing.
   expect(await send(30, 0)).toBe(true);
+  expect(await previewCamera(d)).toEqual(pinched);
+  expect(await send(0, -40)).toBe(true);
   await expect
-    .poll(async () => (await previewCamera(d)).center[0])
-    .not.toBe(pinched.center[0]);
-  expect((await previewCamera(d)).scale).toBe(pinched.scale);
+    .poll(async () => (await previewCamera(d)).scale)
+    .toBeCloseTo(pinched.scale * Math.exp(0.04), 6);
 }
 
 // One finger pans a zoomed preview, and two pinch it, as on the outline.
@@ -2230,19 +2236,13 @@ export async function checkZoomReturnsToFit(page: Page) {
   const svg = d.getByTestId("stroke-reference");
   await svg.scrollIntoViewIfNeeded();
   const outlineView = await svg.getAttribute("viewBox");
-  for (const [pane, zoomIn, zoomOut] of [
-    [svg, "Zoom in on outline", "Zoom out of outline"],
-    [d.locator(".fit-art"), "Zoom in on preview", "Zoom out of preview"],
-  ] as const) {
+  for (const pane of [svg, d.locator(".fit-art")]) {
     await expect(pane).toHaveCSS("touch-action", "pan-y");
     for (const steps of [2, 5]) {
-      for (let i = 0; i < steps; i++) await fitButton(d, zoomIn).click();
+      await zoomKey(pane, "+", steps);
       await expect(pane).toHaveCSS("touch-action", "none");
-      for (let i = 0; i < steps; i++) await fitButton(d, zoomOut).click();
-      await expect(fitButton(d, zoomOut)).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
+      await zoomKey(pane, "-", steps);
+      expect(await zoomOf(pane)).toBe(1);
       await expect(pane).toHaveCSS("touch-action", "pan-y");
     }
   }
@@ -2362,4 +2362,44 @@ export async function checkPaneCursors(page: Page) {
   await page.mouse.move(box.x - 300, box.y + box.height + 120, { steps: 6 });
   await page.mouse.up();
   expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+}
+
+// The workspace shell, split (docs/architecture.md, Workspace shell): on
+// opening and once fitted, both drawings with their view rows, the player
+// and the adoption are in view, the panel's first setting beside them, and
+// only the panel scrolls.
+export async function checkFitWorkspace(page: Page) {
+  for (const size of splitSizes) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await pageReady(page);
+    const d = await openFit(page);
+    const parts = {
+      back: fitButton(d, "Cancel drawing"),
+      drawings: d.locator(".fit-capture, .fit-art"),
+      aspect: 1000 / 760,
+      least: 120,
+      inView: [
+        fitButton(d, "Fit outline"),
+        fitButton(d, "Play circles"),
+        d.getByLabel("Preview position", { exact: true }),
+        fitButton(d, "Fit preview"),
+        fitButton(d, "Adopt fitted study"),
+      ],
+      first: d.getByLabel("Correction reach", { exact: true }),
+    };
+    await checkSplitWorkspace(page, d, parts);
+    // Each pane's title is whole: a narrow pane puts its buttons on a line
+    // of their own rather than cutting the title short.
+    for (const title of await d.locator(".fit-pane h3").all())
+      expect(
+        await title.evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+        `${size.width}x${size.height}: ${await title.textContent()}`,
+      ).toBe(true);
+    await fitButton(d, "Use example leaf").click();
+    await fitButton(d, "Close outline").click();
+    await expect(fitButton(d, "Adopt fitted study")).toBeEnabled();
+    await d.locator(".workspace-panel").evaluate((e) => (e.scrollTop = 0));
+    await checkSplitWorkspace(page, d, parts);
+  }
 }

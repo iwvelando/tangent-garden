@@ -1489,7 +1489,7 @@ test("the harmonic fit returns focus to its entry by click and by keyboard in We
     exact: true,
   });
   const dialog = page.locator(".harmonic-fit");
-  const back = page.getByRole("button", { name: "Back to your study" });
+  const back = page.getByRole("button", { name: "Return to study" });
   // Safari does not focus a clicked button; the excursion still takes focus
   // and restores it.
   await entry.click();
@@ -4140,7 +4140,7 @@ test("fit refusals read as errors beside the action that caused them", async ({
   await checkFitErrorsBesideActions(page);
 });
 
-test("a trackpad pinches and pans the outline view as fingers do", async ({
+test("a pinch or a scroll zooms the outline about the pointer, as on the loom's panes", async ({
   page,
 }) => {
   await checkOutlineTrackpad(page);

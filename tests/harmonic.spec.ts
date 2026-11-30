@@ -23,6 +23,7 @@ import {
   checkFitMouseAndReturn,
   checkFitPlaybackLayout,
   checkFitAdoptionVisibility,
+  checkFitWorkspace,
   checkFitActionHelpLayout,
   checkCurrentCurveReturn,
   checkOutlineCorrection,
@@ -60,6 +61,36 @@ test("drawing playback stays beside its scrubber immediately below the visible a
   page,
 }) => {
   await checkFitPlaybackLayout(page);
+});
+
+test("drawing opens with both drawings, the player and adoption beside its settings", async ({
+  page,
+}) => {
+  await checkFitWorkspace(page);
+});
+
+// An info button sits beside what it explains, not across the row from it.
+test("the outline view note keeps its info button beside its words", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await settled(page);
+  const d = await leafFit(page);
+  const note = d.locator(".fit-outline-view-note .note");
+  const info = d.getByRole("button", {
+    name: "About outline view",
+    exact: true,
+  });
+  await note.scrollIntoViewIfNeeded();
+  const words = await note.evaluate((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return range.getBoundingClientRect().right;
+  });
+  const button = (await info.boundingBox())!;
+  expect(button.x - words).toBeGreaterThanOrEqual(4);
+  expect(button.x - words).toBeLessThanOrEqual(16);
 });
 
 test("drawing adoption stays visible as a primary action from capture through preview", async ({
@@ -567,7 +598,9 @@ for (const dark of [false, true])
     const cancel = (await dialog
       .getByRole("button", { name: "Cancel drawing" })
       .boundingBox())!;
-    expect(cancel.x).toBeGreaterThan(title.x + 100);
+    // The way back leads the header, above the title on a phone.
+    expect(cancel.y + cancel.height).toBeLessThanOrEqual(title.y);
+    expect(Math.abs(cancel.x - title.x)).toBeLessThan(1);
     expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
       true,
     );
@@ -2694,7 +2727,7 @@ test("fit refusals read as errors beside the action that caused them", async ({
   await checkFitErrorsBesideActions(page);
 });
 
-test("a trackpad pinches and pans the outline view as fingers do", async ({
+test("a pinch or a scroll zooms the outline about the pointer, as on the loom's panes", async ({
   page,
 }) => {
   await checkOutlineTrackpad(page);
@@ -2737,7 +2770,7 @@ test("the outline view's hint names a scroll wheel with a fine pointer", async (
   await settled(page);
   const d = await leafFit(page);
   await expect(d.locator(".fit-outline-view-note .note")).toContainText(
-    "Pinch or Ctrl+scroll to zoom · drag to pan",
+    "Scroll or pinch to zoom · drag to pan",
   );
 });
 
@@ -2944,7 +2977,7 @@ test("each drawing pane keeps its own zoom, with no correction mode to leave", a
   await checkPaneViewsAreIndependentAndKept(page);
 });
 
-test("a fitted preview leaves scrolling to the dialog until a trackpad zooms it", async ({
+test("a pinch or a scroll zooms the preview about the pointer, as on the loom's panes", async ({
   page,
 }) => {
   await checkPreviewTrackpad(page);
@@ -2975,7 +3008,7 @@ test("at the fit, an edit and a pinch keep a touch from scrolling the dialog", a
   await context.close();
 });
 
-test("zooming back out returns a pane to its fit, and the dialog's scroll", async ({
+test("zooming back out returns a pane to its fit, and a swipe to the page", async ({
   page,
 }) => {
   await checkZoomReturnsToFit(page);

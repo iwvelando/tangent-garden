@@ -13,6 +13,7 @@ import {
 import { presetStudy, spatialStudy } from "../web/spatial/link";
 import { pathError } from "../web/spatial/path";
 import { fitSourceEdges, initialView, viewBasis } from "../web/spatial/scene";
+import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 import type { Vec3 } from "../web/spatial/types";
 
 const stage = (page: Page) => page.locator(".spatial-stage");
@@ -65,6 +66,45 @@ test("the notebook offers the fit with its own picture, except during playback",
   await open(page);
   await expect(dialog(page)).not.toContainText("RESEARCH");
 });
+
+// The workspace shell, split (docs/architecture.md, Workspace shell): the
+// drawing with its view row and player, Terms beside it and the adoption all
+// in view on opening; only the panel scrolls.
+for (const size of splitSizes)
+  test(`the fit opens with its drawing, player and Terms together at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await ready(page);
+    await open(page);
+    await fit(page);
+    const d = dialog(page);
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: d.locator(".journey-art"),
+      least: 120,
+      inView: [
+        d.getByRole("button", { name: "Reset view", exact: true }),
+        d.getByRole("button", { name: "Play animation", exact: true }),
+        d.getByLabel("Animation progress", { exact: true }),
+        d.getByRole("button", { name: "Adopt fitted study", exact: true }),
+      ],
+      first: d.getByLabel("Terms", { exact: true }),
+    });
+    // The scrubber stays put whatever the player's buttons say.
+    const slider = d.getByLabel("Animation progress", { exact: true });
+    const scrubber = await slider.boundingBox();
+    await d
+      .getByRole("button", { name: "Play animation", exact: true })
+      .click();
+    await d.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(
+      d.getByRole("button", { name: "Resume", exact: true }),
+    ).toBeVisible();
+    expect(await slider.boundingBox()).toEqual(scrubber);
+    await d.getByRole("button", { name: "Stop", exact: true }).click();
+    expect(await slider.boundingBox()).toEqual(scrubber);
+  });
 
 test("a torus knot is recovered exactly, term by term, by its own parameter", async ({
   page,
@@ -259,7 +299,7 @@ test("closing belongs to the excursion: Back forgets it, adoption keeps only ter
   const before = await stage(page).getAttribute("data-config");
   await closeOutline(page).click();
   await fit(page);
-  await page.getByRole("button", { name: "Back to your study" }).click();
+  await page.getByRole("button", { name: "Return to study" }).click();
   await expect(dialog(page)).toHaveCount(0);
   expect(await stage(page).getAttribute("data-config")).toBe(before);
   await expect(
@@ -339,7 +379,7 @@ test("returning keeps the raw study; adoption replaces it with an ordinary one",
   const before = await stage(page).getAttribute("data-config");
   await open(page);
   await fit(page);
-  await page.getByRole("button", { name: "Back to your study" }).click();
+  await page.getByRole("button", { name: "Return to study" }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(radius).toHaveValue("3*phi/2");
   expect(await stage(page).getAttribute("data-config")).toBe(before);
@@ -449,7 +489,7 @@ test("changing terms stops playback, and leaving discards unfinished work", asyn
   ).toBeEnabled();
   // A parameter change and an immediate return leave no state behind.
   await page.getByRole("radio", { name: /Even pace/ }).check();
-  await page.getByRole("button", { name: "Back to your study" }).click();
+  await page.getByRole("button", { name: "Return to study" }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(stage(page)).toHaveAttribute("aria-busy", "false");
   expect(
@@ -787,6 +827,7 @@ for (const [name, size] of Object.entries(layouts)) {
     const where = async () => {
       await d.evaluate((e) => {
         e.scrollTop = 0;
+        e.querySelector(".workspace-panel")!.scrollTop = 0;
       });
       return Promise.all(
         anchors.map(async (a) => {
@@ -831,6 +872,7 @@ for (const [name, size] of Object.entries(layouts)) {
     const where = async () => {
       await d.evaluate((e) => {
         e.scrollTop = 0;
+        e.querySelector(".workspace-panel")!.scrollTop = 0;
       });
       return Promise.all(
         anchors.map(async (a) => {
@@ -1080,7 +1122,7 @@ test("Back and Escape restore the study whole: drafts, camera, layers, probe, cu
   const drawing = page.locator("#spatial-artwork");
   const before = await pixels(drawing);
   for (const leave of [
-    () => page.getByRole("button", { name: "Back to your study" }).click(),
+    () => page.getByRole("button", { name: "Return to study" }).click(),
     () => page.keyboard.press("Escape"),
   ]) {
     await open(page);
@@ -1186,7 +1228,7 @@ test("a refused source can be mended, and nothing of the refusal stays", async (
   await open(page);
   await expect(dialog(page)).toHaveAttribute("data-pending", "false");
   await expect(dialog(page).getByRole("alert")).toContainText("gap");
-  await page.getByRole("button", { name: "Back to your study" }).click();
+  await page.getByRole("button", { name: "Return to study" }).click();
   await expect(dialog(page)).toHaveCount(0);
   // A broken expression holds the entry shut, and says so if it was asked.
   await z.fill("1/");
