@@ -8,6 +8,7 @@ import {
   openAnimation,
   open,
   scriptedKeyboard,
+  shownAboveKeyboard,
 } from "./helpers";
 import {
   gallery,
@@ -2189,7 +2190,9 @@ for (const [title, step, label] of [
       .toBe(true);
     await field.fill("1/4");
     await expect(field).toHaveValue("1/4");
+    // Leaving the field brings the bar back while the keyboard closes.
     await field.blur();
+    await expect(d.locator(".workspace-header")).toBeVisible();
     await keyboard(0, 430);
     for (const name of ["Return to my study", "Next step", "Open study"])
       await expect(d.getByRole("button", { name, exact: true })).toBeInViewport(
@@ -2228,6 +2231,8 @@ test("journey fits a visual viewport the iOS keyboard shortened, with its field 
       return box.y >= 260 && box.y + box.height <= 680;
     })
     .toBe(true);
+  // Above Open study, which sticks to that screen's foot.
+  await expect.poll(() => shownAboveKeyboard(sourceX, 260, 680)).toBe(true);
   await expect(sourceX).toBeFocused();
   // A reader who then scrolls away is left there when the keyboard pans
   // again, after the moments that follow focus.

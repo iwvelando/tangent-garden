@@ -1,5 +1,10 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
-import { examplesButton, chooseNotebook, scriptedKeyboard } from "./helpers";
+import {
+  examplesButton,
+  chooseNotebook,
+  scriptedKeyboard,
+  shownAboveKeyboard,
+} from "./helpers";
 import { gallery, copiedStudy, settled } from "./gallery-helpers";
 import * as journeys from "../web/journeys";
 import { presetStudy } from "../web/planar-link";
@@ -900,6 +905,8 @@ test("the compact overlay journey fits the phone keyboard and reveals its experi
       return box.y >= 260 && box.y + box.height <= 680;
     })
     .toBe(true);
+  // Above Open study, which sticks to that screen's foot.
+  await expect.poll(() => shownAboveKeyboard(input, 260, 680)).toBe(true);
   await input.blur();
   await keyboard(0, 844);
   await expect

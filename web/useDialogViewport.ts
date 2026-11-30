@@ -67,8 +67,13 @@ export function useDialogViewport(
       const target = (field.closest(".field") ?? field).getBoundingClientRect();
       const outer = box.getBoundingClientRect(),
         inner = scroller.getBoundingClientRect();
-      const top = Math.max(outer.top, inner.top),
-        bottom = Math.min(outer.bottom, inner.bottom);
+      const top = Math.max(outer.top, inner.top);
+      // A footer stuck to the scroll's foot (a stacked workspace's) covers
+      // what passes beneath it, so the field stops above it.
+      let bottom = Math.min(outer.bottom, inner.bottom);
+      for (const footer of scroller.querySelectorAll(".workspace-footer"))
+        if (getComputedStyle(footer).position === "sticky")
+          bottom = Math.min(bottom, footer.getBoundingClientRect().top);
       const above = target.top - (top + 8);
       const below = target.bottom - (bottom - 8);
       if (above < 0) scroller.scrollTop += above;
