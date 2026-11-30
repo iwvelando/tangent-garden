@@ -1025,6 +1025,10 @@ for (const [name, viewport] of [
     await d.getByLabel("Tile", { exact: true }).fill("1");
     const middle = await selectedCenter(art);
     await d.getByLabel("Tile", { exact: true }).fill("66");
+    // Focusing a typed field on a phone reveals it a moment later
+    // (useDialogViewport), which would scroll the drawing away between
+    // measuring and tapping: leave the field first.
+    await d.getByLabel("Tile", { exact: true }).blur();
     await art.scrollIntoViewIfNeeded();
     const at = await client(art, middle);
     await page.touchscreen.tap(at.x, at.y);
