@@ -116,9 +116,11 @@ export function panePage(svg: SVGSVGElement, x: number, y: number) {
 }
 
 // A pinch reaches the wheel as small deltas with ctrlKey; a held Ctrl and a
-// mouse wheel send far larger ones, kept here to one modest step.
+// mouse wheel send far larger ones, kept here to one modest step. A plain
+// scroll zooms at the loom's rate (web/loom/Drawing.tsx).
 const pinchRate = 0.01,
-  pinchStep = 25;
+  pinchStep = 25,
+  scrollRate = 0.001;
 
 // The camera of one pane, and every way of moving it but its pointers' owner.
 export function usePaneCamera(
@@ -142,27 +144,25 @@ export function usePaneCamera(
       const e = event as WheelEvent;
       const svg = latest.current.drawing();
       if (!svg) return;
-      // At the fit there is nowhere to pan: a scroll belongs to the dialog.
-      if (!e.ctrlKey && atHome(latest.current.camera)) return;
       e.preventDefault();
       if (gesture.current.count) return;
-      const { ratio, height, u, v } = panePage(svg, e.clientX, e.clientY);
+      const { height, u, v } = panePage(svg, e.clientX, e.clientY);
       if (e.ctrlKey) {
         const step = Math.max(-pinchStep, Math.min(pinchStep, e.deltaY));
         setCamera((c) => zoomed(c, Math.exp(-step * pinchRate), u, v));
         return;
       }
+      // A scroll, a mouse wheel's notch or a trackpad's two-finger swipe,
+      // zooms about the pointer as the loom's panes do; dragging pans.
       const unit =
         e.deltaMode === WheelEvent.DOM_DELTA_LINE
           ? 16
           : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
             ? height
             : 1;
-      setCamera((c) => ({
-        ...c,
-        x: c.x - e.deltaX * unit * ratio,
-        y: c.y - e.deltaY * unit * ratio,
-      }));
+      setCamera((c) =>
+        zoomed(c, Math.exp(-e.deltaY * unit * scrollRate), u, v),
+      );
     };
     // Safari's own events for a trackpad pinch: scale runs from the start.
     // Held pointers own the view, since iOS also sends these during a pinch.
@@ -217,8 +217,6 @@ export function usePaneCamera(
     forgetPointers: () => {
       gesture.current = createGesture();
     },
-    canZoomIn: camera.zoom < zoomLimits[1],
-    canZoomOut: camera.zoom > zoomLimits[0],
     // A held pointer's motion: a drag pans when allowed, and a pinch always
     // zooms about its fingers while its midpoint pans.
     follow(motion: Motion | null, svg: SVGSVGElement, panning = true) {

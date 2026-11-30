@@ -321,6 +321,9 @@ export const redraws = (s: Pick<Session, "mode" | "between" | "phrase">) =>
     (s.mode === "probe" && !!s.between) ||
     !!s.phrase?.phases.some((p) => p.moves)
   );
+// Every label the play button takes, so a player that sizes it to its label
+// (a workspace's stage, web/workspace.css) keeps it one width.
+const playReserve = "Play animation\nReplay\nPreparing…\nPause\nResume";
 // The rests' help: where the level rests, and for how long.
 const holdsHelp = (story: Story) => {
   const levels = story.sides.map((s) => formatNumber(s.level));
@@ -2727,9 +2730,12 @@ export function SpatialAnimationPanel({
         >
           <div className="animation-buttons">
             {status === "playing" ? (
-              <button onClick={pause}>Pause</button>
+              <button data-reserve={playReserve} onClick={pause}>
+                Pause
+              </button>
             ) : status === "paused" ? (
               <button
+                data-reserve={playReserve}
                 onClick={() => {
                   if (!session.current) return;
                   onPlay();
@@ -2742,6 +2748,7 @@ export function SpatialAnimationPanel({
             ) : (
               <button
                 className="export"
+                data-reserve={playReserve}
                 disabled={actionDisabled || running || !frame}
                 onClick={() => void start()}
               >
@@ -2752,7 +2759,11 @@ export function SpatialAnimationPanel({
                     : "Play animation"}
               </button>
             )}
-            <button disabled={!active} onClick={stop}>
+            <button
+              data-reserve={"Stop\nBack to study\nCancel export"}
+              disabled={!active}
+              onClick={stop}
+            >
               {status === "exporting"
                 ? "Cancel export"
                 : status === "complete"

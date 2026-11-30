@@ -1,0 +1,390 @@
+/* The standalone workspace shell (docs/architecture.md, Standalone
+   workspace shell).
+
+   A full-window dialog: a header bar (the way back, what this is, the
+   workspace's own actions), then a body of two parts, the panel
+   (configuration) and the stage (the drawings with their headings and Fit,
+   and the player), and an optional footer of actions.
+
+   Split, everywhere but a narrow portrait screen: the panel sits left of the
+   stage, as a notebook's controls do; the stage never scrolls, its drawings
+   sized by the width and the height it has; the panel is the only scroll.
+   Stacked, on a narrow portrait screen: the dialog scrolls as one, the stage
+   then the panel; a workspace may lead with the one choice that changes its
+   drawing (.workspace-lead), and its footer sticks to the bottom. */
+html.workspace-open {
+  overflow: hidden;
+}
+.workspace {
+  --workspace-pad: 24px;
+  --workspace-panel: clamp(240px, 28vw, 340px);
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  background: var(--panel);
+  overscroll-behavior: contain;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.workspace::backdrop {
+  background: var(--panel);
+}
+.workspace[data-quiet] :focus-visible {
+  outline: none;
+}
+
+/* The bar. Return comes first wherever the workspace is; the title takes the
+   room between it and the actions, and a row of its own when there is none. */
+.workspace > .workspace-header {
+  --header-control: 38px;
+  height: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px 16px;
+  padding: 10px var(--workspace-pad);
+}
+.workspace-header button {
+  height: var(--header-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.workspace-header [role="menu"] button {
+  height: auto;
+  justify-content: space-between;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.workspace-back,
+.workspace-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workspace-actions {
+  margin-left: auto;
+}
+.workspace-title {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.workspace-title .eyebrow {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.workspace-title h2 {
+  margin: 2px 0 0;
+  font:
+    normal 22px/1.2 Georgia,
+    serif;
+}
+
+.workspace-stage,
+.workspace-panel {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+/* Stacked: one scroll, the stage then the panel, led by its lead. */
+.workspace-body {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px 24px;
+}
+@media (max-width: 700px) and (orientation: portrait), (max-width: 599px) {
+  /* The panel comes first in the document, as a notebook's controls do; here
+     the drawing leads, after only the panel's lead. */
+  .workspace-panel {
+    order: 1;
+  }
+  .workspace-panel:has(> .workspace-lead) {
+    display: contents;
+  }
+  .workspace-lead {
+    order: -1;
+  }
+  .workspace-panel:has(> .workspace-lead) > :not(.workspace-lead) {
+    order: 1;
+  }
+  .workspace-footer {
+    order: 2;
+  }
+  /* Return and the actions share the first row, their labels wrapping
+     rather than the row; the title has the next. */
+  .workspace > .workspace-header {
+    --header-control: 34px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: stretch;
+    padding: 10px 16px;
+  }
+  .workspace-back {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .workspace-actions {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  .workspace-actions > * {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .workspace-header button {
+    height: 100%;
+    min-height: var(--header-control);
+    padding-inline: 9px;
+    white-space: normal;
+  }
+  .workspace-title {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* A pane's heading: what it shows, then Fit at its end (the loom's panes,
+   Draw a loop's). */
+.workspace-pane-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.workspace-pane-heading h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font:
+    normal 20px Georgia,
+    serif;
+}
+/* Where the title and its buttons do not fit one line, the title wraps
+   beside them, and they keep its first line. */
+.workspace .workspace-pane-heading {
+  align-items: baseline;
+}
+.workspace-pane-heading button {
+  flex: none;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+/* What changes a pane's view besides Fit stays beside it, as one group at
+   the heading's end. */
+.workspace-pane-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Paired drawings of one proportion: side by side or one above the other,
+   whichever draws them larger in the stage. Each pane is its drawing plus
+   --pair-chrome of fixed height (a heading, a view row); the stage keeps
+   --stage-chrome for what follows the pair, such as the player. */
+.workspace-pair {
+  --pair-aspect: 1;
+  --pair-chrome: 0px;
+  --pair-gap: 14px;
+  --pair-min: 96px;
+}
+
+@media (min-width: 701px), (orientation: landscape) and (min-width: 600px) {
+  .workspace[open] {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .workspace > .workspace-header {
+    flex: none;
+  }
+  .workspace-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: var(--workspace-panel) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    padding: 0 calc(var(--workspace-pad) - 6px) 0 0;
+  }
+  .workspace-stage {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-height: 0;
+    container: workspace-stage / size;
+    display: flex;
+    flex-direction: column;
+    /* Room for a focused drawing's ring, which the scroll would clip. */
+    padding: 16px 6px;
+    /* Only once its drawings are at their smallest. */
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .workspace-panel {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 0;
+    /* Its scroll clips: keep a focused control's ring inside it. */
+    padding: 16px 8px 24px var(--workspace-pad);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .workspace-footer {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  /* A stage's player: Play over Stop beside the scrubber, its time and
+     readout one row beneath, so the drawings keep the height. It plays
+     where it is and never docks. */
+  .workspace .workspace-stage .playback {
+    flex: none;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: start;
+  }
+  .workspace .workspace-stage .playback.active {
+    position: static;
+    z-index: auto;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .workspace .workspace-stage .playback .animation-buttons {
+    margin: 0;
+    max-width: none;
+    display: grid;
+    gap: 6px;
+  }
+  .workspace .workspace-stage .animation-buttons button {
+    padding-block: 7px;
+  }
+  /* A button whose label changes holds the width of its longest
+     (data-reserve), so the scrubber beside it never moves. Hidden, the
+     reserve adds nothing to what assistive technology reads. */
+  .workspace .workspace-stage .animation-buttons button[data-reserve]::after {
+    content: attr(data-reserve);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    white-space: pre;
+  }
+  .workspace .workspace-stage .timeline {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 14px;
+  }
+  .workspace .workspace-stage .timeline > :first-child {
+    flex: 1 0 100%;
+  }
+  /* Above the phone dock's own spacing, which a playing player takes on
+     otherwise. The readout keeps the end of its row as the time grows. */
+  .workspace .workspace-stage .playback .timeline .field,
+  .workspace .workspace-stage .playback .timeline > .note,
+  .workspace .workspace-stage .playback .animation-values {
+    margin: 0;
+  }
+  .workspace .workspace-stage .playback .animation-values {
+    margin-left: auto;
+  }
+  /* Split, a heading is one line of fixed height: a title too long for it
+     ends in an ellipsis. */
+  .workspace .workspace-stage .workspace-pane-heading {
+    align-items: center;
+    height: 30px;
+    margin-bottom: 6px;
+  }
+  .workspace-stage .workspace-pane-heading h3 {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .workspace-pair {
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: flex-start;
+    gap: var(--pair-gap);
+  }
+  /* The larger of the two arrangements, less a pixel so rounding never
+     wraps a pair that fits side by side. */
+  .workspace-pair > * {
+    --pair-w: 100cqw;
+    --pair-h: calc(100cqh - var(--stage-chrome, 0px));
+    flex: none;
+    width: calc(
+      max(
+          min(
+            (var(--pair-w) - var(--pair-gap)) / 2,
+            (var(--pair-h) - var(--pair-chrome)) * var(--pair-aspect)
+          ),
+          min(
+            var(--pair-w),
+            ((var(--pair-h) - var(--pair-gap)) / 2 - var(--pair-chrome)) *
+              var(--pair-aspect)
+          ),
+          var(--pair-min)
+        ) -
+        1px
+    );
+  }
+}
+/* Held sideways, the bar and margins give the drawings what they can. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .workspace {
+    --workspace-pad: 16px;
+    --workspace-panel: clamp(220px, 30vw, 300px);
+  }
+  .workspace > .workspace-header {
+    --header-control: 34px;
+    padding: 6px var(--workspace-pad);
+  }
+  .workspace-title .eyebrow {
+    font-size: 10px;
+  }
+  .workspace-title h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .workspace-stage .workspace-pane-heading {
+    height: 26px;
+    margin-bottom: 4px;
+  }
+  .workspace-stage .workspace-pane-heading h3 {
+    font-size: 16px;
+  }
+  .workspace-stage {
+    padding-block: 8px;
+  }
+  .workspace-panel {
+    padding-top: 8px;
+  }
+  .workspace-pair {
+    --pair-gap: 10px;
+  }
+}

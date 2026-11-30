@@ -1,0 +1,101 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+// Screens on which a standalone workspace splits into a stage and a panel:
+// phones held sideways, a short desktop window and an ordinary one.
+export const splitSizes = [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+  { width: 1280, height: 560 },
+  { width: 1440, height: 900 },
+];
+
+type Box = { x: number; y: number; width: number; height: number };
+const inside = (box: Box, size: { width: number; height: number }) => {
+  expect(box.x).toBeGreaterThanOrEqual(-0.5);
+  expect(box.y).toBeGreaterThanOrEqual(-0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
+  expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);
+};
+
+// The shell's split layout as first seen, before any scroll (docs/
+// architecture.md, Workspace shell): the dialog is the window; the way back,
+// every drawing and the player are wholly in view without scrolling, the
+// drawings at their own proportions and at least `least` pixels tall; the
+// panel's first setting is in view beside them; and nothing scrolls but the
+// panel, so wheeling it moves neither the drawings, the dialog nor the page.
+export async function checkSplitWorkspace(
+  page: Page,
+  dialog: Locator,
+  parts: {
+    back: Locator;
+    drawings: Locator;
+    aspect?: number;
+    least: number;
+    // Controls that must be wholly in view too: the player, adoption.
+    inView: Locator[];
+    first: Locator;
+  },
+) {
+  const size = page.viewportSize()!;
+  const frame = (await dialog.boundingBox())!;
+  expect(Math.abs(frame.x)).toBeLessThan(1);
+  expect(Math.abs(frame.y)).toBeLessThan(1);
+  expect(Math.abs(frame.width - size.width)).toBeLessThan(1);
+  expect(Math.abs(frame.height - size.height)).toBeLessThan(1);
+  inside((await parts.back.boundingBox())!, size);
+  const drawings = await parts.drawings.all();
+  expect(drawings.length).toBeGreaterThan(0);
+  const boxes: Box[] = [];
+  for (const drawing of drawings) {
+    const box = (await drawing.boundingBox())!;
+    inside(box, size);
+    expect(box.height).toBeGreaterThanOrEqual(parts.least);
+    if (parts.aspect)
+      expect(Math.abs(box.width / box.height - parts.aspect)).toBeLessThan(
+        0.02,
+      );
+    boxes.push(box);
+  }
+  for (const control of parts.inView)
+    inside((await control.boundingBox())!, size);
+  const first = (await parts.first.boundingBox())!;
+  inside(first, size);
+  // The settings lead on the left, as a notebook's controls do.
+  const left = Math.min(...boxes.map((b) => b.x));
+  expect(first.x + first.width).toBeLessThanOrEqual(left);
+  const state = () =>
+    dialog.evaluate((d) => {
+      const over = (e: Element) => ({
+        down: e.scrollHeight - e.clientHeight,
+        across: e.scrollWidth - e.clientWidth,
+        top: e.scrollTop,
+      });
+      return {
+        dialog: over(d),
+        stage: over(d.querySelector(".workspace-stage")!),
+        panel: over(d.querySelector(".workspace-panel")!),
+        page: { x: scrollX, y: scrollY },
+      };
+    });
+  const before = await state();
+  for (const part of [before.dialog, before.stage]) {
+    expect(part.down).toBeLessThanOrEqual(1);
+    expect(part.top).toBe(0);
+  }
+  for (const part of [before.dialog, before.stage, before.panel])
+    expect(part.across).toBeLessThanOrEqual(1);
+  // Wheel over the panel.
+  const panel = (await dialog.locator(".workspace-panel").boundingBox())!;
+  await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
+  await page.mouse.wheel(0, 600);
+  await expect
+    .poll(async () => (await state()).panel.top)
+    .toBeGreaterThanOrEqual(Math.min(600, before.panel.down) - 1);
+  const after = await state();
+  expect(after.page).toEqual(before.page);
+  expect(after.dialog.top).toBe(0);
+  expect(after.stage.top).toBe(0);
+  for (const [i, drawing] of drawings.entries())
+    expect(await drawing.boundingBox()).toEqual(boxes[i]);
+  await dialog.locator(".workspace-panel").evaluate((e) => (e.scrollTop = 0));
+}

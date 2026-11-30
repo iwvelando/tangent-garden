@@ -1,74 +1,11 @@
+/* The complex loom is a standalone workspace (web/workspace.css): its stage
+   holds the paired panes and the player, its panel the configuration, led by
+   the map and the source family. These rules are its own. */
 html.loom-open {
   overflow: hidden;
 }
-.loom {
-  inset: 0;
-  width: 100%;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--text);
-  background: var(--panel);
-  overscroll-behavior: contain;
-  overflow: hidden;
-}
-.loom::backdrop {
-  background: var(--panel);
-}
-.loom-content {
-  height: calc(100dvh - 80px);
-  display: flex;
-  flex-direction: column;
-  padding: 24px 24px 0;
-  min-height: 0;
-}
-.loom .loom-heading {
-  display: block;
-  height: auto;
-  padding: 0 8px;
-  border: 0;
-  flex: none;
-}
-.loom h2 {
-  font:
-    normal 30px Georgia,
-    serif;
-  margin: 8px 0;
-}
-.loom h3 {
-  font:
-    normal 20px Georgia,
-    serif;
-  margin: 0;
-}
-.loom-layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 276px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 20px;
-  margin-top: 20px;
-}
-.loom-layout > aside,
-.loom-layout > main {
-  min-width: 0;
-  min-height: 0;
-  padding: 8px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  border: 0;
-}
-.loom-layout > main {
-  height: auto;
-  display: block;
-  margin: 0;
-  max-width: none;
+.loom-intro {
+  margin: 0 0 14px;
 }
 .loom fieldset {
   border: 0;
@@ -77,27 +14,14 @@ html.loom-open {
   min-width: 0;
 }
 .loom-panes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  padding: 4px;
+  --pair-aspect: 1000 / 760;
+  --pair-chrome: 36px;
 }
 .loom-panes section {
   border: 0;
   min-width: 0;
   margin: 0;
   padding: 0;
-}
-.loom-pane-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.loom-pane-heading button {
-  font-size: 12px;
-  padding: 5px 8px;
 }
 .loom-panes svg {
   display: block;
@@ -141,47 +65,27 @@ html.loom-open {
   max-width: 420px;
   margin: 0 0 16px;
 }
-.loom[data-quiet] :focus-visible {
-  outline: none;
-}
-@media (max-width: 1000px) {
-  .loom-layout {
-    grid-template-columns: 226px minmax(0, 1fr);
-    gap: 12px;
-  }
+
+/* Upright on a phone: one scroll, the map and family picker, then both panes
+   and the player, then the rest. Active playback docks to the foot of the
+   visible viewport until Stop. */
+@media (max-width: 700px) and (orientation: portrait), (max-width: 599px) {
   .loom-panes {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 700px) {
-  .loom {
-    overflow-y: auto;
-  }
-  .loom-content {
-    display: block;
-    height: auto;
-    padding: 20px 12px;
-  }
-  .loom-layout {
-    display: flex;
-    flex-direction: column;
-  }
-  .loom-layout > aside,
-  .loom-layout > main {
-    overflow: visible;
-  }
-  .loom-layout > aside {
-    order: 0;
-  }
-  .loom-layout > main {
-    order: 1;
-  }
-  .loom-panes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
+    margin-top: 8px;
+    padding: 4px;
+  }
+  .loom-stage {
+    margin-bottom: 16px;
+  }
+  .loom .playback {
+    margin-top: 16px;
   }
   .loom .playback.active {
     z-index: 20;
-    bottom: var(--loom-dock-bottom, 0px);
+    bottom: var(--dock-bottom, 0px);
   }
   .loom .playback.active .animation-buttons {
     max-width: none;
@@ -190,11 +94,9 @@ html.loom-open {
   .loom .animation-section {
     padding-bottom: 20px;
   }
-  .loom main:has(.playback.active) {
+  .loom .workspace-body:has(.playback.active) {
     padding-bottom: calc(var(--loom-playback-height, 220px) + 20px);
   }
-}
-@media (max-width: 700px) and (orientation: portrait) {
   /* Keep both panes above the complete dock with equal axes and the same
      SVG proportions. The measured player includes help and safe-area space. */
   .loom:has(.playback.active) .loom-panes svg {
@@ -204,8 +106,8 @@ html.loom-open {
         100px,
         calc(
           (
-              var(--loom-view-height, 100dvh) -
-                var(--loom-playback-height, 220px) - 100px
+              var(--view-height, 100dvh) - var(--loom-playback-height, 220px) -
+                100px
             ) *
             1000 / 1520
         )
@@ -214,63 +116,27 @@ html.loom-open {
     margin-inline: auto;
   }
 }
-/* A phone held sideways scrolls one page. The family picker leads; then both
-   panes sit side by side, held at the top of the view beside the controls
-   column, which is always free to scroll. Playback stays beside the
-   scrubber rather than docking over the artwork. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .loom {
-    overflow-y: auto;
-  }
-  .loom-content {
-    display: block;
-    height: auto;
-    padding: 12px 16px 24px;
-  }
-  .loom h2 {
-    font-size: 24px;
-    margin: 4px 0;
-  }
-  .loom-layout {
-    display: block;
-    margin-top: 8px;
-  }
-  .loom-layout > aside,
-  .loom-layout > main {
-    overflow: visible;
-    padding: 0;
-  }
-  .loom-layout > aside {
-    max-width: 420px;
-  }
-  .loom-layout > main {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(200px, 28vw, 260px);
-    align-items: start;
-    gap: 12px;
-  }
-  .loom-panes {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    padding: 4px 0 8px;
-    background: var(--panel);
-  }
-  .loom-pane-heading {
-    margin-bottom: 6px;
-  }
-  .loom h3 {
-    font-size: 16px;
-  }
+
+/* A small phone held sideways scrolls as one too, each pane no taller than
+   the screen. */
+@media (orientation: landscape) and (max-width: 599px) {
   .loom-panes svg {
-    max-height: calc(100svh - 56px);
+    width: min(100%, calc((100svh - 60px) * 1000 / 760));
+    margin-inline: auto;
   }
-  .loom .playback.active {
-    position: static;
-    border: 0;
-    box-shadow: none;
-    background: none;
+}
+/* Split: the panes, side by side or stacked as the stage's shape favors,
+   with the player directly beneath them; it never docks. */
+@media (min-width: 701px), (orientation: landscape) and (min-width: 600px) {
+  .loom-stage {
+    --stage-chrome: calc(var(--loom-playback-height, 140px) + 12px);
+  }
+  .loom .playback {
+    margin-top: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .loom-panes {
+    --pair-chrome: 30px;
   }
 }

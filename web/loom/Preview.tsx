@@ -9,7 +9,7 @@ import {
   type OverlayGuide,
 } from "../OverlayJourneyGuide";
 import { withOverlay } from "../overlay-journeys";
-import { AppHeader } from "../AppHeader";
+import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { AnimationButton } from "../AnimationButton";
 import { ExportImageMenu } from "../ExportImageMenu";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
@@ -358,40 +358,9 @@ export function LoomPreview({
     return () => document.documentElement.classList.remove("loom-open");
   }, []);
   // Safari can leave the visual viewport shorter than the layout viewport
-  // containing the modal's fixed player. Follow its visible bottom without
-  // moving the reader's scroll position. Pinch zoom keeps native behavior.
-  useLayoutEffect(() => {
-    const viewport = window.visualViewport,
-      box = dialog.current!;
-    const phone = matchMedia("(max-width: 700px)");
-    const fit = () => {
-      if (phone.matches && viewport && Math.abs(viewport.scale - 1) < 0.01) {
-        const top = Math.max(0, viewport.offsetTop);
-        box.style.top = `${top}px`;
-        box.style.height = box.style.maxHeight = `${viewport.height}px`;
-        box.style.setProperty("--loom-view-height", `${viewport.height}px`);
-        box.style.setProperty(
-          "--loom-dock-bottom",
-          `${Math.max(0, window.innerHeight - top - viewport.height)}px`,
-        );
-      } else {
-        box.style.top = box.style.height = box.style.maxHeight = "";
-        box.style.removeProperty("--loom-view-height");
-        box.style.removeProperty("--loom-dock-bottom");
-      }
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    viewport?.addEventListener("resize", fit);
-    viewport?.addEventListener("scroll", fit);
-    phone.addEventListener("change", fit);
-    return () => {
-      window.removeEventListener("resize", fit);
-      viewport?.removeEventListener("resize", fit);
-      viewport?.removeEventListener("scroll", fit);
-      phone.removeEventListener("change", fit);
-    };
-  }, []);
+  // containing the modal's fixed player: the shell follows its visible
+  // height and bottom without moving the reader's scroll position.
+  useWorkspaceViewport(dialog, !journey);
   useLayoutEffect(() => {
     const bar = playback.current;
     if (!bar) return;
@@ -801,7 +770,7 @@ export function LoomPreview({
     </Field>
   );
   const paneHeadings = (["source", "image"] as const).map((pane) => (
-    <div key={pane} className="loom-pane-heading">
+    <div key={pane} className="workspace-pane-heading loom-pane-heading">
       <h3>{pane === "source" ? "Source plane · z" : text.imageHeading}</h3>
       <button
         disabled={exporting || (!!journey && !result)}
@@ -825,7 +794,7 @@ export function LoomPreview({
     </div>
   ));
   const artwork = (
-    <div ref={panes} className="loom-panes" aria-busy={!ready}>
+    <div ref={panes} className="loom-panes workspace-pair" aria-busy={!ready}>
       {(["source", "image"] as const).map((pane, index) => (
         <section key={pane}>
           {!journey && paneHeadings[index]}
@@ -854,6 +823,11 @@ export function LoomPreview({
         <button
           disabled={(!canAct && !playing) || exporting}
           onClick={() => (playing ? pause() : start())}
+          data-reserve={
+            study.motion
+              ? "Play map motion\nPause map motion\nResume map motion"
+              : "Play traversal\nPause traversal\nResume traversal"
+          }
         >
           {playing
             ? study.motion
@@ -868,6 +842,7 @@ export function LoomPreview({
                 : "Play traversal"}
         </button>
         <button
+          data-reserve={`${study.motion ? "Stop map motion" : "Stop traversal"}\nCancel export`}
           onClick={() => {
             if (exporting) cancelExport();
             else {
@@ -907,6 +882,8 @@ export function LoomPreview({
               min={0}
               max={1}
               step="any"
+              // As in the notebooks, the scrubber rests while it plays.
+              disabled={playing}
               value={scrubProgress ?? progress}
               aria-valuetext={String(
                 study.motion ? mapParameterOf(study) : study.parameter,
@@ -990,7 +967,7 @@ export function LoomPreview({
   return (
     <dialog
       ref={dialog}
-      className="loom"
+      className="workspace loom"
       aria-labelledby="loom-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -999,13 +976,19 @@ export function LoomPreview({
       onPointerDown={quiet.onPointerDown}
       onKeyDownCapture={quiet.onKeyDownCapture}
     >
-      <AppHeader theme={theme} appearance={false}>
-        <button
-          ref={back}
-          onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
-        >
-          Return to study
-        </button>
+      <WorkspaceHeader
+        back={
+          <button
+            ref={back}
+            onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
+          >
+            Return to study
+          </button>
+        }
+        eyebrow={`Complex transformation · ${text.formula}`}
+        title="The complex loom"
+        titleId="loom-title"
+      >
         <ShareLink
           notebook="2d"
           study={() => ({ ...entry.study, weight, loom: study })}
@@ -1028,598 +1011,588 @@ export function LoomPreview({
           base={{ width: 2000, height: 760 }}
           onSave={still}
         />
-      </AppHeader>
-      <div className="loom-content">
-        <div className="loom-heading">
-          <p className="eyebrow">Complex transformation · {text.formula}</p>
-          <h2 id="loom-title">The complex loom</h2>
-          <p>
-            Choose a thread in one plane. Find its {mapInfo.imageNoun} in the
-            other.
-          </p>
-        </div>
-        <ScalarStatus.Provider value={scalarStatus}>
-          <FieldErrorContext.Provider value={target}>
-            <div className="loom-layout">
-              <aside>
-                <fieldset disabled={exporting}>
-                  <Field label="Complex map" help={mapHelp}>
+      </WorkspaceHeader>
+      <ScalarStatus.Provider value={scalarStatus}>
+        <FieldErrorContext.Provider value={target}>
+          <div className="workspace-body loom-layout">
+            <div className="workspace-panel">
+              <fieldset disabled={exporting} className="workspace-lead">
+                <p className="loom-intro">
+                  Choose a thread in one plane. Find its {mapInfo.imageNoun} in
+                  the other.
+                </p>
+                <Field label="Complex map" help={mapHelp}>
+                  <select
+                    value={study.map}
+                    onChange={async (e) => {
+                      const map = e.target.value as LoomRequest["map"];
+                      pause();
+                      await Promise.all([...jobs.current]);
+                      setStudy((s) =>
+                        replaceMap(
+                          s,
+                          map,
+                          result ? 295 / loomFit(result, "source").scale : 1,
+                        ),
+                      );
+                    }}
+                  >
+                    {Object.entries(maps).map(([id, m]) => (
+                      <option key={id} value={id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {mapInfo.degree && (
+                  <Field label="Degree" help={mapInfo.degree.help}>
                     <select
-                      value={study.map}
-                      onChange={async (e) => {
-                        const map = e.target.value as LoomRequest["map"];
+                      value={study.degree}
+                      onChange={(e) => {
+                        const degree = +e.currentTarget.value;
                         pause();
-                        await Promise.all([...jobs.current]);
-                        setStudy((s) =>
-                          replaceMap(
-                            s,
-                            map,
-                            result ? 295 / loomFit(result, "source").scale : 1,
-                          ),
-                        );
+                        setStudy((s) => ({ ...s, degree }));
                       }}
                     >
-                      {Object.entries(maps).map(([id, m]) => (
-                        <option key={id} value={id}>
-                          {m.label}
+                      {Array.from(
+                        {
+                          length:
+                            mapInfo.degree.range[1] -
+                            mapInfo.degree.range[0] +
+                            1,
+                        },
+                        (_, i) => mapInfo.degree.range[0] + i,
+                      ).map((n) => (
+                        <option key={n} value={n}>
+                          {mapText({ map: study.map, degree: n }).formula}
                         </option>
                       ))}
                     </select>
                   </Field>
-                  {mapInfo.degree && (
-                    <Field label="Degree" help={mapInfo.degree.help}>
-                      <select
-                        value={study.degree}
-                        onChange={(e) => {
-                          const degree = +e.currentTarget.value;
+                )}
+                {mapInfo.parameterized && (
+                  <details>
+                    <summary>Map settings</summary>
+                    <p className="note">{mapInfo.note}</p>
+                    <Field
+                      label="Map parameter"
+                      help={
+                        "parameterHelp" in mapInfo
+                          ? mapInfo.parameterHelp
+                          : `${mapInfo.range[0]}–${mapInfo.range[1]}. Zero gives the identity map.`
+                      }
+                    >
+                      <ScalarInput
+                        name="Map parameter"
+                        value={mapParameterOf(study)!}
+                        onChange={(v) => {
                           pause();
-                          setStudy((s) => ({ ...s, degree }));
+                          setStudy((s) => withMapParameter(s, v));
+                        }}
+                      />
+                    </Field>
+                    {"coefficients" in mapInfo &&
+                      (["a", "b", "c", "d"] as const).map((k) => (
+                        <div className="pair" key={k}>
+                          {(["x", "y"] as const).map((part) => {
+                            const name = `${part === "x" ? "Re" : "Im"} ${k}`;
+                            return (
+                              <Field
+                                key={part}
+                                label={name}
+                                help={
+                                  part === "x" ? coefficientHelp(k) : undefined
+                                }
+                              >
+                                <ScalarInput
+                                  name={name}
+                                  value={study.coefficients![k][part]}
+                                  onChange={(v) => {
+                                    pause();
+                                    lastCoefficient.current = name;
+                                    setStudy((s) => ({
+                                      ...s,
+                                      coefficients: {
+                                        ...s.coefficients!,
+                                        [k]: {
+                                          ...s.coefficients![k],
+                                          [part]: v,
+                                        },
+                                      } as LoomCoefficients,
+                                    }));
+                                  }}
+                                />
+                              </Field>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    {mapInfo.exclusion && (
+                      <>
+                        <Field
+                          label="Pole exclusion radius"
+                          help={tiered(
+                            "Omit a closed source disk: 0.000001–1,000,000 source units.",
+                            "The initial radius is 2.5% of the circle radius, grid half-span or frozen curve’s fitted half-height. This deliberate domain restriction omits part of the mathematical image. Analytic circles and lines split at crossings; arbitrary expression checks are finite and cannot certify topology. Values outside the supported range are refused.",
+                          )}
+                        >
+                          <ScalarInput
+                            name="Pole exclusion radius"
+                            value={study.exclusionRadius!}
+                            onChange={(v) => {
+                              pause();
+                              setStudy((s) => ({ ...s, exclusionRadius: v }));
+                            }}
+                          />
+                        </Field>
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={study.showExclusion ?? true}
+                            onChange={(e) => {
+                              const checked = e.currentTarget.checked;
+                              setStudy((s) => ({
+                                ...s,
+                                showExclusion: checked,
+                              }));
+                            }}
+                          />{" "}
+                          Show pole exclusion
+                        </label>
+                        <p className="note">
+                          Dashed source disk: excluded boundary and interior.
+                          Images beyond radius 100,000,000 are clipped; gaps
+                          stay open.
+                        </p>
+                      </>
+                    )}
+                  </details>
+                )}
+                <Field
+                  label="Source family"
+                  help={tiered(
+                    "Choose a grid, circles, or the curve from your base study.",
+                    "Curve from your base study uses a frozen copy of the curve you were viewing when you opened the loom. Return to study to edit it, then reopen the loom to refresh the copy.",
+                  )}
+                >
+                  <select
+                    value={study.source.kind}
+                    onChange={(e) => {
+                      const kind = e.currentTarget.value as LoomSource["kind"];
+                      generation.current++;
+                      setScalars({});
+                      setSource((s) => replaceSource(s, kind));
+                    }}
+                  >
+                    {Object.entries(sourceChoices).map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {v === "curve" && !ownCurve
+                          ? "The example’s curve"
+                          : label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {study.source.kind === "curve" && (
+                  <>
+                    <Field
+                      label="Path"
+                      help={tiered(
+                        "Map the curve itself or one of its derived curves, at the base curve's parameter t.",
+                        "Derived paths use your study's pole and offset distance, frozen when the loom opened. Each is undefined where the curve stops or has no tangent, and the evolute also where it runs to infinity at an inflection; those gaps stay open in both planes.",
+                      )}
+                    >
+                      <select
+                        value={study.source.input}
+                        onChange={(e) => {
+                          const input = e.currentTarget
+                            .value as LoomSource["input"];
+                          const { pole, distance } = entry.study.config;
+                          setSource((s) => ({
+                            ...s,
+                            input,
+                            // An older link froze neither setting; the
+                            // base study beneath it supplies them.
+                            pole: s.pole ?? { ...pole },
+                            distance: s.distance ?? distance,
+                          }));
                         }}
                       >
-                        {Array.from(
-                          {
-                            length:
-                              mapInfo.degree.range[1] -
-                              mapInfo.degree.range[0] +
-                              1,
-                          },
-                          (_, i) => mapInfo.degree.range[0] + i,
-                        ).map((n) => (
-                          <option key={n} value={n}>
-                            {mapText({ map: study.map, degree: n }).formula}
+                        {Object.entries(loomPaths).map(([v, path]) => (
+                          <option key={v} value={v}>
+                            {path.label}
                           </option>
                         ))}
                       </select>
                     </Field>
-                  )}
-                  {mapInfo.parameterized && (
-                    <details>
-                      <summary>Map settings</summary>
-                      <p className="note">{mapInfo.note}</p>
-                      <Field
-                        label="Map parameter"
-                        help={
-                          "parameterHelp" in mapInfo
-                            ? mapInfo.parameterHelp
-                            : `${mapInfo.range[0]}–${mapInfo.range[1]}. Zero gives the identity map.`
-                        }
-                      >
-                        <ScalarInput
-                          name="Map parameter"
-                          value={mapParameterOf(study)!}
-                          onChange={(v) => {
-                            pause();
-                            setStudy((s) => withMapParameter(s, v));
-                          }}
-                        />
-                      </Field>
-                      {"coefficients" in mapInfo &&
-                        (["a", "b", "c", "d"] as const).map((k) => (
-                          <div className="pair" key={k}>
-                            {(["x", "y"] as const).map((part) => {
-                              const name = `${part === "x" ? "Re" : "Im"} ${k}`;
-                              return (
-                                <Field
-                                  key={part}
-                                  label={name}
-                                  help={
-                                    part === "x"
-                                      ? coefficientHelp(k)
-                                      : undefined
-                                  }
-                                >
-                                  <ScalarInput
-                                    name={name}
-                                    value={study.coefficients![k][part]}
-                                    onChange={(v) => {
-                                      pause();
-                                      lastCoefficient.current = name;
-                                      setStudy((s) => ({
-                                        ...s,
-                                        coefficients: {
-                                          ...s.coefficients!,
-                                          [k]: {
-                                            ...s.coefficients![k],
-                                            [part]: v,
-                                          },
-                                        } as LoomCoefficients,
-                                      }));
-                                    }}
-                                  />
-                                </Field>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      {mapInfo.exclusion && (
-                        <>
-                          <Field
-                            label="Pole exclusion radius"
-                            help={tiered(
-                              "Omit a closed source disk: 0.000001–1,000,000 source units.",
-                              "The initial radius is 2.5% of the circle radius, grid half-span or frozen curve’s fitted half-height. This deliberate domain restriction omits part of the mathematical image. Analytic circles and lines split at crossings; arbitrary expression checks are finite and cannot certify topology. Values outside the supported range are refused.",
-                            )}
-                          >
-                            <ScalarInput
-                              name="Pole exclusion radius"
-                              value={study.exclusionRadius!}
-                              onChange={(v) => {
-                                pause();
-                                setStudy((s) => ({ ...s, exclusionRadius: v }));
-                              }}
-                            />
-                          </Field>
-                          <label className="check">
-                            <input
-                              type="checkbox"
-                              checked={study.showExclusion ?? true}
-                              onChange={(e) => {
-                                const checked = e.currentTarget.checked;
-                                setStudy((s) => ({
-                                  ...s,
-                                  showExclusion: checked,
-                                }));
-                              }}
-                            />{" "}
-                            Show pole exclusion
-                          </label>
-                          <p className="note">
-                            Dashed source disk: excluded boundary and interior.
-                            Images beyond radius 100,000,000 are clipped; gaps
-                            stay open.
-                          </p>
-                        </>
-                      )}
-                    </details>
-                  )}
-                  <Field
-                    label="Source family"
-                    help={tiered(
-                      "Choose a grid, circles, or the curve from your base study.",
-                      "Curve from your base study uses a frozen copy of the curve you were viewing when you opened the loom. Return to study to edit it, then reopen the loom to refresh the copy.",
-                    )}
-                  >
-                    <select
-                      value={study.source.kind}
-                      onChange={(e) => {
-                        const kind = e.currentTarget
-                          .value as LoomSource["kind"];
-                        generation.current++;
-                        setScalars({});
-                        setSource((s) => replaceSource(s, kind));
-                      }}
-                    >
-                      {Object.entries(sourceChoices).map(([v, label]) => (
-                        <option key={v} value={v}>
-                          {v === "curve" && !ownCurve
-                            ? "The example’s curve"
-                            : label}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  {study.source.kind === "curve" && (
+                    <p className="note" data-path-note>
+                      {pathNote(study.source, ownCurve)}
+                      {ownCurve &&
+                        " Return to study, edit the curve, then reopen the loom to update the copy."}
+                    </p>
+                  </>
+                )}
+                <details
+                  className="loom-source-settings"
+                  open={sourceSettings}
+                  onToggle={(e) => setSourceSettings(e.currentTarget.open)}
+                >
+                  <summary>Source settings</summary>
+                  {study.source.kind === "grid" ? (
                     <>
-                      <Field
-                        label="Path"
-                        help={tiered(
-                          "Map the curve itself or one of its derived curves, at the base curve's parameter t.",
-                          "Derived paths use your study's pole and offset distance, frozen when the loom opened. Each is undefined where the curve stops or has no tangent, and the evolute also where it runs to infinity at an inflection; those gaps stay open in both planes.",
-                        )}
-                      >
-                        <select
-                          value={study.source.input}
-                          onChange={(e) => {
-                            const input = e.currentTarget
-                              .value as LoomSource["input"];
-                            const { pole, distance } = entry.study.config;
-                            setSource((s) => ({
-                              ...s,
-                              input,
-                              // An older link froze neither setting; the
-                              // base study beneath it supplies them.
-                              pole: s.pole ?? { ...pole },
-                              distance: s.distance ?? distance,
-                            }));
-                          }}
-                        >
-                          {Object.entries(loomPaths).map(([v, path]) => (
-                            <option key={v} value={v}>
-                              {path.label}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <p className="note" data-path-note>
-                        {pathNote(study.source, ownCurve)}
-                        {ownCurve &&
-                          " Return to study, edit the curve, then reopen the loom to update the copy."}
-                      </p>
-                    </>
-                  )}
-                  <details
-                    className="loom-source-settings"
-                    open={sourceSettings}
-                    onToggle={(e) => setSourceSettings(e.currentTarget.open)}
-                  >
-                    <summary>Source settings</summary>
-                    {study.source.kind === "grid" ? (
-                      <>
-                        <div className="pair">
-                          <Field
-                            label="Vertical lines"
-                            help="1–32 lines; a single line sits centrally."
-                          >
-                            <input
-                              type="number"
-                              min={1}
-                              max={32}
-                              value={
-                                Number.isNaN(study.source.xCount)
-                                  ? ""
-                                  : study.source.xCount
-                              }
-                              onChange={(e) => {
-                                const value = e.currentTarget.valueAsNumber;
-                                setSource((s) => ({ ...s, xCount: value }));
-                              }}
-                            />
-                          </Field>
-                          <Field
-                            label="Horizontal lines"
-                            help="1–32 lines; a single line sits centrally."
-                          >
-                            <input
-                              type="number"
-                              min={1}
-                              max={32}
-                              value={
-                                Number.isNaN(study.source.yCount)
-                                  ? ""
-                                  : study.source.yCount
-                              }
-                              onChange={(e) => {
-                                const value = e.currentTarget.valueAsNumber;
-                                setSource((s) => ({ ...s, yCount: value }));
-                              }}
-                            />
-                          </Field>
-                        </div>
-                        <div className="pair">
-                          {scalar(
-                            "Grid x start",
-                            "xMin",
-                            "Horizontal start; within ±1,000,000.",
-                          )}
-                          {scalar(
-                            "Grid x end",
-                            "xMax",
-                            "Horizontal end; span 0.000001–100,000.",
-                          )}
-                        </div>
-                        <div className="pair">
-                          {scalar(
-                            "Grid y start",
-                            "yMin",
-                            "Vertical start; within ±1,000,000.",
-                          )}
-                          {scalar(
-                            "Grid y end",
-                            "yMax",
-                            "Vertical end; span 0.000001–100,000.",
-                          )}
-                        </div>
-                      </>
-                    ) : study.source.kind !== "curve" ? (
-                      <>
+                      <div className="pair">
                         <Field
-                          label="Circle count"
-                          help="1–32 circles, retained separately even when their images coincide."
+                          label="Vertical lines"
+                          help="1–32 lines; a single line sits centrally."
                         >
                           <input
                             type="number"
                             min={1}
                             max={32}
                             value={
-                              Number.isNaN(study.source.count)
+                              Number.isNaN(study.source.xCount)
                                 ? ""
-                                : study.source.count
+                                : study.source.xCount
                             }
                             onChange={(e) => {
                               const value = e.currentTarget.valueAsNumber;
-                              setSource((s) => ({ ...s, count: value }));
+                              setSource((s) => ({ ...s, xCount: value }));
                             }}
                           />
                         </Field>
-                        {experiment}
-                      </>
-                    ) : null}
-                    <details>
-                      <summary>Sampling and limits</summary>
+                        <Field
+                          label="Horizontal lines"
+                          help="1–32 lines; a single line sits centrally."
+                        >
+                          <input
+                            type="number"
+                            min={1}
+                            max={32}
+                            value={
+                              Number.isNaN(study.source.yCount)
+                                ? ""
+                                : study.source.yCount
+                            }
+                            onChange={(e) => {
+                              const value = e.currentTarget.valueAsNumber;
+                              setSource((s) => ({ ...s, yCount: value }));
+                            }}
+                          />
+                        </Field>
+                      </div>
+                      <div className="pair">
+                        {scalar(
+                          "Grid x start",
+                          "xMin",
+                          "Horizontal start; within ±1,000,000.",
+                        )}
+                        {scalar(
+                          "Grid x end",
+                          "xMax",
+                          "Horizontal end; span 0.000001–100,000.",
+                        )}
+                      </div>
+                      <div className="pair">
+                        {scalar(
+                          "Grid y start",
+                          "yMin",
+                          "Vertical start; within ±1,000,000.",
+                        )}
+                        {scalar(
+                          "Grid y end",
+                          "yMax",
+                          "Vertical end; span 0.000001–100,000.",
+                        )}
+                      </div>
+                    </>
+                  ) : study.source.kind !== "curve" ? (
+                    <>
                       <Field
-                        label="Samples per member"
-                        help="4–1,024 initial samples per member."
+                        label="Circle count"
+                        help="1–32 circles, retained separately even when their images coincide."
                       >
                         <input
                           type="number"
-                          min={4}
-                          max={1024}
+                          min={1}
+                          max={32}
                           value={
-                            Number.isNaN(study.samples) ? "" : study.samples
+                            Number.isNaN(study.source.count)
+                              ? ""
+                              : study.source.count
                           }
                           onChange={(e) => {
                             const value = e.currentTarget.valueAsNumber;
-                            pause();
-                            setStudy((s) => ({ ...s, samples: value }));
+                            setSource((s) => ({ ...s, count: value }));
                           }}
                         />
                       </Field>
+                      {experiment}
+                    </>
+                  ) : null}
+                  <details>
+                    <summary>Sampling and limits</summary>
+                    <Field
+                      label="Samples per member"
+                      help="4–1,024 initial samples per member."
+                    >
+                      <input
+                        type="number"
+                        min={4}
+                        max={1024}
+                        value={Number.isNaN(study.samples) ? "" : study.samples}
+                        onChange={(e) => {
+                          const value = e.currentTarget.valueAsNumber;
+                          pause();
+                          setStudy((s) => ({ ...s, samples: value }));
+                        }}
+                      />
+                    </Field>
+                    <Field
+                      label="Refinement tolerance"
+                      help={tiered(
+                        "Relative chord error in both panes: 0.000001–0.05.",
+                        "Each source interval is tested in the mapped image and source. Refinement stops at depth 16, 500,000 delivered points across both panes or 1,000,000 evaluations, 22 for each point of a derived path. Unresolved and invalid intervals remain gaps; finite sampling cannot certify topology.",
+                      )}
+                    >
+                      <ScalarInput
+                        name="Refinement tolerance"
+                        value={study.tolerance}
+                        onChange={(v) => {
+                          pause();
+                          setStudy((s) => ({ ...s, tolerance: v }));
+                        }}
+                      />
+                    </Field>
+                  </details>
+                  <LineWeightField
+                    value={weight}
+                    onChange={setWeight}
+                    help={withMore(
+                      svgWeightHelp,
+                      "In small paired panes, a hairline can look heavier than Fine.",
+                    )}
+                  />
+                  <p className="note">
+                    Mapped families do not support downstream constructions.
+                  </p>
+                </details>
+              </fieldset>
+              <div className="loom-controls">
+                {result && marker && (
+                  <>
+                    <p className="note">
+                      {describeColors("Teal", theme.scheme)} threads retain
+                      their source identities; the selected member is
+                      highlighted. Drag each pane to pan; scroll to zoom.
+                      Keyboard: arrows, +/−, Home.
+                    </p>
+                    <fieldset disabled={exporting} className="loom-traversal">
+                      <Field label="Selected member">
+                        <select
+                          value={study.selected}
+                          onChange={(e) => select(+e.target.value)}
+                        >
+                          {result.members.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    </fieldset>
+                    <fieldset disabled={exporting}>
                       <Field
-                        label="Refinement tolerance"
-                        help={tiered(
-                          "Relative chord error in both panes: 0.000001–0.05.",
-                          "Each source interval is tested in the mapped image and source. Refinement stops at depth 16, 500,000 delivered points across both panes or 1,000,000 evaluations, 22 for each point of a derived path. Unresolved and invalid intervals remain gaps; finite sampling cannot certify topology.",
-                        )}
+                        label="Exact source parameter"
+                        help="Enter a source parameter, including constants such as pi."
                       >
                         <ScalarInput
-                          name="Refinement tolerance"
-                          value={study.tolerance}
-                          onChange={(v) => {
-                            pause();
-                            setStudy((s) => ({ ...s, tolerance: v }));
-                          }}
+                          name="Exact source parameter"
+                          value={study.parameter}
+                          onChange={changeParameter}
                         />
                       </Field>
-                    </details>
-                    <LineWeightField
-                      value={weight}
-                      onChange={setWeight}
-                      help={withMore(
-                        svgWeightHelp,
-                        "In small paired panes, a hairline can look heavier than Fine.",
-                      )}
-                    />
-                    <p className="note">
-                      Mapped families do not support downstream constructions.
-                    </p>
-                  </details>
-                </fieldset>
-              </aside>
-              <main>
-                {artwork}
-                <div className="loom-controls">
-                  {result && marker && (
-                    <>
-                      <p className="note">
-                        {describeColors("Teal", theme.scheme)} threads retain
-                        their source identities; the selected member is
-                        highlighted. Drag each pane to pan; scroll to zoom.
-                        Keyboard: arrows, +/−, Home.
-                      </p>
-                      <fieldset disabled={exporting} className="loom-traversal">
-                        <Field label="Selected member">
-                          <select
-                            value={study.selected}
-                            onChange={(e) => select(+e.target.value)}
-                          >
-                            {result.members.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.name}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                      </fieldset>
-                      {playbackControls}
-                      <fieldset disabled={exporting}>
-                        <Field
-                          label="Exact source parameter"
-                          help="Enter a source parameter, including constants such as pi."
-                        >
-                          <ScalarInput
-                            name="Exact source parameter"
-                            value={study.parameter}
-                            onChange={changeParameter}
-                          />
-                        </Field>
-                        <div
-                          className="loom-correspondence"
-                          data-parameter={marker.parameter}
-                        >
-                          {marker.source && marker.image ? (
-                            <p>
-                              {marker.base &&
-                                `Base point (${formatNumber(marker.base.x)}, ${formatNumber(marker.base.y)}); `}
-                              z = ({formatNumber(marker.source.x)},{" "}
-                              {formatNumber(marker.source.y)}) →{" "}
-                              {marker.intermediate &&
-                                text.intermediate &&
-                                `${text.intermediate} = (${formatNumber(marker.intermediate.x)}, ${formatNumber(marker.intermediate.y)}) → `}
-                              w = ({formatNumber(marker.image.x)},{" "}
-                              {formatNumber(marker.image.y)}).{" "}
-                              {marker.critical
-                                ? "Critical point: derivative zero; no regular conformality."
-                                : "Regular map point."}
-                              {!!marker.translates?.length &&
-                                ` ${marker.translates.length} other source ${marker.translates.length === 1 ? "point" : "points"} ${text.shared} share this image (hollow markers).`}
-                            </p>
-                          ) : (
-                            <p>
-                              Correspondence undefined, excluded or clipped
-                              here; the image marker is omitted.
-                            </p>
-                          )}
-                        </div>
-                      </fieldset>
-                      <section className="animation-section">
-                        <details id="loom-animation-section" open>
-                          <summary className="section-label">ANIMATION</summary>
-                          <fieldset disabled={exporting}>
-                            {mapInfo.parameterized && (
-                              <>
-                                <Field
-                                  label="Motion"
-                                  help="Animate the point or the map parameter separately."
+                      <div
+                        className="loom-correspondence"
+                        data-parameter={marker.parameter}
+                      >
+                        {marker.source && marker.image ? (
+                          <p>
+                            {marker.base &&
+                              `Base point (${formatNumber(marker.base.x)}, ${formatNumber(marker.base.y)}); `}
+                            z = ({formatNumber(marker.source.x)},{" "}
+                            {formatNumber(marker.source.y)}) →{" "}
+                            {marker.intermediate &&
+                              text.intermediate &&
+                              `${text.intermediate} = (${formatNumber(marker.intermediate.x)}, ${formatNumber(marker.intermediate.y)}) → `}
+                            w = ({formatNumber(marker.image.x)},{" "}
+                            {formatNumber(marker.image.y)}).{" "}
+                            {marker.critical
+                              ? "Critical point: derivative zero; no regular conformality."
+                              : "Regular map point."}
+                            {!!marker.translates?.length &&
+                              ` ${marker.translates.length} other source ${marker.translates.length === 1 ? "point" : "points"} ${text.shared} share this image (hollow markers).`}
+                          </p>
+                        ) : (
+                          <p>
+                            Correspondence undefined, excluded or clipped here;
+                            the image marker is omitted.
+                          </p>
+                        )}
+                      </div>
+                    </fieldset>
+                    <section className="animation-section">
+                      <details id="loom-animation-section" open>
+                        <summary className="section-label">ANIMATION</summary>
+                        <fieldset disabled={exporting}>
+                          {mapInfo.parameterized && (
+                            <>
+                              <Field
+                                label="Motion"
+                                help="Animate the point or the map parameter separately."
+                              >
+                                <select
+                                  value={study.motion ? "map" : "point"}
+                                  onChange={(e) => {
+                                    const mode = e.currentTarget.value;
+                                    pause();
+                                    setStudy((s) => {
+                                      const { motion: _motion, ...rest } = s;
+                                      const info = maps[s.map];
+                                      return mode === "map"
+                                        ? {
+                                            ...s,
+                                            motion: {
+                                              mode: "map",
+                                              from:
+                                                "motionFrom" in info
+                                                  ? info.motionFrom
+                                                  : (mapParameterOf(s) ??
+                                                    info.initial),
+                                              to: info.range[1],
+                                            },
+                                          }
+                                        : rest;
+                                    });
+                                  }}
                                 >
-                                  <select
-                                    value={study.motion ? "map" : "point"}
-                                    onChange={(e) => {
-                                      const mode = e.currentTarget.value;
-                                      pause();
-                                      setStudy((s) => {
-                                        const { motion: _motion, ...rest } = s;
-                                        const info = maps[s.map];
-                                        return mode === "map"
-                                          ? {
+                                  <option value="point">Point traversal</option>
+                                  <option value="map">Map parameter</option>
+                                </select>
+                              </Field>
+                              {study.motion && (
+                                <>
+                                  <div className="pair">
+                                    {(["from", "to"] as const).map((k) => (
+                                      <Field
+                                        key={k}
+                                        label={`Map motion ${k}`}
+                                        help={`${mapInfo.range[0]}–${mapInfo.range[1]}; ${k} parameter.`}
+                                      >
+                                        <ScalarInput
+                                          name={`Map motion ${k}`}
+                                          value={study.motion![k]}
+                                          onChange={(v) => {
+                                            pause();
+                                            setStudy((s) => ({
                                               ...s,
                                               motion: {
-                                                mode: "map",
-                                                from:
-                                                  "motionFrom" in info
-                                                    ? info.motionFrom
-                                                    : (mapParameterOf(s) ??
-                                                      info.initial),
-                                                to: info.range[1],
+                                                ...s.motion!,
+                                                [k]: v,
                                               },
-                                            }
-                                          : rest;
-                                      });
-                                    }}
-                                  >
-                                    <option value="point">
-                                      Point traversal
-                                    </option>
-                                    <option value="map">Map parameter</option>
-                                  </select>
-                                </Field>
-                                {study.motion && (
-                                  <>
-                                    <div className="pair">
-                                      {(["from", "to"] as const).map((k) => (
-                                        <Field
-                                          key={k}
-                                          label={`Map motion ${k}`}
-                                          help={`${mapInfo.range[0]}–${mapInfo.range[1]}; ${k} parameter.`}
-                                        >
-                                          <ScalarInput
-                                            name={`Map motion ${k}`}
-                                            value={study.motion![k]}
-                                            onChange={(v) => {
-                                              pause();
-                                              setStudy((s) => ({
-                                                ...s,
-                                                motion: {
-                                                  ...s.motion!,
-                                                  [k]: v,
-                                                },
-                                              }));
-                                            }}
-                                          />
-                                        </Field>
-                                      ))}
-                                    </div>
-                                  </>
-                                )}
-                              </>
-                            )}
-                            <Field
-                              label="Traversal duration"
-                              help={
-                                study.motion
-                                  ? "0.1–3,600 seconds at uniform map-parameter pace."
-                                  : "0.1–3,600 seconds at uniform source-parameter pace."
-                              }
-                            >
-                              <input
-                                type="number"
-                                min={0.1}
-                                max={3600}
-                                step="any"
-                                value={
-                                  Number.isNaN(study.duration)
-                                    ? ""
-                                    : study.duration
-                                }
-                                onChange={(e) => {
-                                  const value = e.currentTarget.valueAsNumber;
-                                  pause();
-                                  setStudy((s) => ({
-                                    ...s,
-                                    duration: value,
-                                  }));
-                                }}
-                              />
-                            </Field>
-                            <MotionExportSettings
-                              state={exportState}
-                              id="loom-export-settings"
-                              disclosure={exportSection}
-                            />
-                          </fieldset>
-                          <button
-                            className="animation-export"
-                            disabled={
-                              !canAct ||
-                              playing ||
-                              exporting ||
-                              exportState.formats?.[exportState.chosen] !==
-                                "yes" ||
-                              Math.ceil(study.duration * exportState.fps) > 7200
-                            }
-                            onClick={() => void movie()}
-                          >
-                            Export {exportState.text.name} ↗
-                          </button>
-                          {exporting && (
-                            <p role="status" aria-live="off">
-                              Exporting {exportState.text.short}…{" "}
-                              {progressPercent(exportProgress)}
-                            </p>
+                                            }));
+                                          }}
+                                        />
+                                      </Field>
+                                    ))}
+                                  </div>
+                                </>
+                              )}
+                            </>
                           )}
-                        </details>
-                      </section>
-                      <p className="note" data-gaps>
-                        {gapSummary(result)} {countText(result.points)} paired
-                        points.
-                      </p>
-                    </>
-                  )}
-                  {!result && !message && (
-                    <p className="note" role="status">
-                      Computing correspondence…
+                          <Field
+                            label="Traversal duration"
+                            help={
+                              study.motion
+                                ? "0.1–3,600 seconds at uniform map-parameter pace."
+                                : "0.1–3,600 seconds at uniform source-parameter pace."
+                            }
+                          >
+                            <input
+                              type="number"
+                              min={0.1}
+                              max={3600}
+                              step="any"
+                              value={
+                                Number.isNaN(study.duration)
+                                  ? ""
+                                  : study.duration
+                              }
+                              onChange={(e) => {
+                                const value = e.currentTarget.valueAsNumber;
+                                pause();
+                                setStudy((s) => ({
+                                  ...s,
+                                  duration: value,
+                                }));
+                              }}
+                            />
+                          </Field>
+                          <MotionExportSettings
+                            state={exportState}
+                            id="loom-export-settings"
+                            disclosure={exportSection}
+                          />
+                        </fieldset>
+                        <button
+                          className="animation-export"
+                          disabled={
+                            !canAct ||
+                            playing ||
+                            exporting ||
+                            exportState.formats?.[exportState.chosen] !==
+                              "yes" ||
+                            Math.ceil(study.duration * exportState.fps) > 7200
+                          }
+                          onClick={() => void movie()}
+                        >
+                          Export {exportState.text.name} ↗
+                        </button>
+                        {exporting && (
+                          <p role="status" aria-live="off">
+                            Exporting {exportState.text.short}…{" "}
+                            {progressPercent(exportProgress)}
+                          </p>
+                        )}
+                      </details>
+                    </section>
+                    <p className="note" data-gaps>
+                      {gapSummary(result)} {countText(result.points)} paired
+                      points.
                     </p>
-                  )}
-                  {message && !claimed && (
-                    <p className="study-error" role="alert">
-                      {message}
-                    </p>
-                  )}
-                </div>
-              </main>
+                  </>
+                )}
+                {!result && !message && (
+                  <p className="note" role="status">
+                    Computing correspondence…
+                  </p>
+                )}
+                {message && !claimed && (
+                  <p className="study-error" role="alert">
+                    {message}
+                  </p>
+                )}
+              </div>
             </div>
-          </FieldErrorContext.Provider>
-        </ScalarStatus.Provider>
-      </div>
+            <section
+              className="workspace-stage loom-stage"
+              aria-label="Source and image planes"
+            >
+              {artwork}
+              {playbackControls}
+            </section>
+          </div>
+        </FieldErrorContext.Provider>
+      </ScalarStatus.Provider>
     </dialog>
   );
 }

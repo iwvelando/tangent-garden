@@ -5,6 +5,7 @@ import { Field, HelpText, HelpToggle, useHelp } from "../Field";
 import type { JourneyVia } from "../JourneyContext";
 import { useQuietFocus } from "../quiet-focus";
 import { useTheme } from "../useTheme";
+import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import type { HarmonicFitEntry } from "./HarmonicFitContext";
 import JourneyDrawing from "./JourneyDrawing";
 import {
@@ -110,6 +111,7 @@ export default function HarmonicFitPreview({
       client.current = null;
     };
   }, []);
+  useWorkspaceViewport(dialog);
   const fit = state.fit;
   const curveKey = fit ? JSON.stringify(fit.curve) : "";
   // Fixed for the session by the source, whichever terms are shown and
@@ -216,7 +218,7 @@ export default function HarmonicFitPreview({
   return (
     <dialog
       ref={dialog}
-      className="fourier-fit harmonic-fit"
+      className="workspace fourier-fit harmonic-fit"
       aria-labelledby={title}
       data-pending={pending}
       data-count={fit ? fit.curve.terms.length : undefined}
@@ -235,17 +237,157 @@ export default function HarmonicFitPreview({
         quiet.onKeyDownCapture();
       }}
     >
-      <div className="fit-heading">
-        <div>
-          <div className="eyebrow">FIT A CURVE · SPATIAL HARMONICS</div>
-          <h2 id={title}>Your curve, as turning vectors</h2>
+      <WorkspaceHeader
+        back={
+          <button ref={back} type="button" onClick={() => finish()}>
+            Return to study
+          </button>
+        }
+        eyebrow="FIT A CURVE · SPATIAL HARMONICS"
+        title="Your curve, as turning vectors"
+        titleId={title}
+      />
+      <div className="workspace-body harmonic-fit-layout">
+        <div className="workspace-panel">
+          <section
+            className="workspace-lead harmonic-fit-choice"
+            aria-label="Fit"
+          >
+            <Field label="Terms" help={harmonicFitTermsHelp}>
+              <select
+                value={Math.min(state.count, available)}
+                disabled={!fit}
+                onChange={(e) => {
+                  setRenderError("");
+                  session.current?.choose(+e.target.value);
+                }}
+              >
+                {options.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <SteadyNote
+              testid="fit-error"
+              longest="Sample error: RMS 0.000123457, largest 0.000123457, over 99.9% of the source's 0.000123457 diagonal. Between samples, proved within 0.000123457 of the closed-up polygon."
+            >
+              {fit &&
+                (exact
+                  ? "These terms reproduce all 1,024 samples to rounding."
+                  : `Sample error: RMS ${formatNumber(fit.rms)}, largest ${formatNumber(fit.maxResidual)}, ${percent(fit.maxResidual / fit.extent)} of the source's ${formatNumber(fit.extent)} diagonal.`)}
+              {fit?.continuousBound
+                ? ` Between samples, proved within ${formatNumber(fit.continuousBound)} of the ${fit.joined ? "closed-up" : "source's"} polygon.`
+                : ""}
+            </SteadyNote>
+            <fieldset className="harmonic-fit-parameter">
+              <legend>
+                Sampled by
+                <HelpToggle
+                  topic="how the source is sampled"
+                  help={parameterHelp}
+                />
+              </legend>
+              <div className="harmonic-fit-options">
+                {(
+                  [
+                    ["source", "Source parameter"],
+                    ["arc-length", "Even pace (arc length)"],
+                  ] as [HarmonicParameter, string][]
+                ).map(([value, label]) => (
+                  <label key={value}>
+                    <input
+                      type="radio"
+                      name={`${title}-parameter`}
+                      checked={state.parameter === value}
+                      onChange={() => session.current?.parameterize(value)}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <HelpText help={parameterHelp}>
+                {harmonicFitParameterHelp}
+              </HelpText>
+            </fieldset>
+            {state.open && (
+              <div className="harmonic-fit-close">
+                <SteadyNote
+                  testid="fit-closure"
+                  longest="Closed by a straight segment of length 0.000123457, dashed in the source. The fit rounds the two corners it makes."
+                >
+                  {state.closed
+                    ? fit?.joined
+                      ? `Closed by a straight segment of length ${formatNumber(fit.joined)}, dashed in the source. The fit rounds the two corners it makes.`
+                      : ""
+                    : "This curve is open. Close outline joins its ends with a straight segment, then fits it."}
+                </SteadyNote>
+                <SteadyButton
+                  unavailable={!!state.closed}
+                  onClick={() => {
+                    setRenderError("");
+                    session.current?.close();
+                  }}
+                >
+                  Close outline
+                </SteadyButton>
+              </div>
+            )}
+          </section>
+          <section
+            className="harmonic-fit-details"
+            aria-label="Terms and layers"
+          >
+            <label className="fit-reference-choice">
+              <input
+                type="checkbox"
+                checked={showSource}
+                onChange={(e) => setShowSource(e.target.checked)}
+              />
+              Show the source beneath the fit
+            </label>
+            <label className="fit-reference-choice">
+              <input
+                type="checkbox"
+                checked={showVectors}
+                onChange={(e) => setShowVectors(e.target.checked)}
+              />
+              Vector sums
+            </label>
+            <p className="note">
+              Each term is one vector turning around its own ellipse, in its own
+              plane. Chained tip to tail, they add up to the curve.
+            </p>
+            <SteadyNote
+              testid="fit-remainder"
+              longest="These are all of this source's terms up to frequency 256; the error is detail finer than that."
+            >
+              {fit &&
+                (fit.curve.terms.length < fit.available
+                  ? `${fit.available - fit.curve.terms.length} more ${fit.available - fit.curve.terms.length === 1 ? "term is" : "terms are"} available.`
+                  : fit.available === 8
+                    ? "Eight is the budget; smaller terms beyond it stay in the error."
+                    : exact
+                      ? "These are all of this source's terms up to frequency 256."
+                      : "These are all of this source's terms up to frequency 256; the error is detail finer than that.")}
+            </SteadyNote>
+            {fit && (
+              <ol className="harmonic-fit-terms">
+                {fit.curve.terms.map((term, i) => (
+                  <li key={term.frequency} data-testid="fit-term">
+                    <span>ω = {term.frequency}</span>{" "}
+                    {harmonicEllipseWords(fit.ellipses[i], firstPlane)}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
         </div>
-        <button ref={back} type="button" onClick={() => finish()}>
-          Back to your study
-        </button>
-      </div>
-      <div className="harmonic-fit-layout">
-        <section className="harmonic-fit-art" aria-label="Fitted curve">
+        <section
+          className="workspace-stage harmonic-fit-art"
+          aria-label="Fitted curve"
+        >
           {drawn && shown ? (
             <JourneyDrawing
               study={drawn}
@@ -281,150 +423,27 @@ export default function HarmonicFitPreview({
             </div>
           )}
         </section>
-        <section className="harmonic-fit-choice" aria-label="Fit">
-          <Field label="Terms" help={harmonicFitTermsHelp}>
-            <select
-              value={Math.min(state.count, available)}
-              disabled={!fit}
-              onChange={(e) => {
-                setRenderError("");
-                session.current?.choose(+e.target.value);
-              }}
-            >
-              {options.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <SteadyNote
-            testid="fit-error"
-            longest="Sample error: RMS 0.000123457, largest 0.000123457, over 99.9% of the source's 0.000123457 diagonal. Between samples, proved within 0.000123457 of the closed-up polygon."
-          >
-            {fit &&
-              (exact
-                ? "These terms reproduce all 1,024 samples to rounding."
-                : `Sample error: RMS ${formatNumber(fit.rms)}, largest ${formatNumber(fit.maxResidual)}, ${percent(fit.maxResidual / fit.extent)} of the source's ${formatNumber(fit.extent)} diagonal.`)}
-            {fit?.continuousBound
-              ? ` Between samples, proved within ${formatNumber(fit.continuousBound)} of the ${fit.joined ? "closed-up" : "source's"} polygon.`
-              : ""}
-          </SteadyNote>
-          <fieldset className="harmonic-fit-parameter">
-            <legend>
-              Sampled by
-              <HelpToggle
-                topic="how the source is sampled"
-                help={parameterHelp}
-              />
-            </legend>
-            <div className="harmonic-fit-options">
-              {(
-                [
-                  ["source", "Source parameter"],
-                  ["arc-length", "Even pace (arc length)"],
-                ] as [HarmonicParameter, string][]
-              ).map(([value, label]) => (
-                <label key={value}>
-                  <input
-                    type="radio"
-                    name={`${title}-parameter`}
-                    checked={state.parameter === value}
-                    onChange={() => session.current?.parameterize(value)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-            <HelpText help={parameterHelp}>{harmonicFitParameterHelp}</HelpText>
-          </fieldset>
-          {state.open && (
-            <div className="harmonic-fit-close">
-              <SteadyNote
-                testid="fit-closure"
-                longest="Closed by a straight segment of length 0.000123457, dashed in the source. The fit rounds the two corners it makes."
-              >
-                {state.closed
-                  ? fit?.joined
-                    ? `Closed by a straight segment of length ${formatNumber(fit.joined)}, dashed in the source. The fit rounds the two corners it makes.`
-                    : ""
-                  : "This curve is open. Close outline joins its ends with a straight segment, then fits it."}
-              </SteadyNote>
-              <SteadyButton
-                unavailable={!!state.closed}
-                onClick={() => {
-                  setRenderError("");
-                  session.current?.close();
-                }}
-              >
-                Close outline
-              </SteadyButton>
-            </div>
-          )}
-        </section>
-        <section className="harmonic-fit-details" aria-label="Terms and layers">
-          <label className="fit-reference-choice">
-            <input
-              type="checkbox"
-              checked={showSource}
-              onChange={(e) => setShowSource(e.target.checked)}
-            />
-            Show the source beneath the fit
-          </label>
-          <label className="fit-reference-choice">
-            <input
-              type="checkbox"
-              checked={showVectors}
-              onChange={(e) => setShowVectors(e.target.checked)}
-            />
-            Vector sums
-          </label>
-          <p className="note">
-            Each term is one vector turning around its own ellipse, in its own
-            plane. Chained tip to tail, they add up to the curve.
-          </p>
-          <SteadyNote
-            testid="fit-remainder"
-            longest="These are all of this source's terms up to frequency 256; the error is detail finer than that."
-          >
-            {fit &&
-              (fit.curve.terms.length < fit.available
-                ? `${fit.available - fit.curve.terms.length} more ${fit.available - fit.curve.terms.length === 1 ? "term is" : "terms are"} available.`
-                : fit.available === 8
-                  ? "Eight is the budget; smaller terms beyond it stay in the error."
-                  : exact
-                    ? "These are all of this source's terms up to frequency 256."
-                    : "These are all of this source's terms up to frequency 256; the error is detail finer than that.")}
-          </SteadyNote>
-          {fit && (
-            <ol className="harmonic-fit-terms">
-              {fit.curve.terms.map((term, i) => (
-                <li key={term.frequency} data-testid="fit-term">
-                  <span>ω = {term.frequency}</span>{" "}
-                  {harmonicEllipseWords(fit.ellipses[i], firstPlane)}
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-      </div>
-      <footer className="fit-footer" aria-label="Use the fitted study">
-        <p className="fit-adopt-copy">
-          <strong>Make this your study</strong>
-          <span id={`${title}-adopt-note`}>
-            Replaces your study with these editable terms. The source outline is
-            not kept.
-          </span>
-        </p>
-        <button
-          type="button"
-          aria-describedby={`${title}-adopt-note`}
-          disabled={!fit || !drawn || pending || !!state.error}
-          onClick={() => fit && drawn && finish(drawn)}
+        <footer
+          className="workspace-footer fit-footer"
+          aria-label="Use the fitted study"
         >
-          Adopt fitted study
-        </button>
-      </footer>
+          <p className="fit-adopt-copy">
+            <strong>Make this your study</strong>
+            <span id={`${title}-adopt-note`}>
+              Replaces your study with these editable terms. The source outline
+              is not kept.
+            </span>
+          </p>
+          <button
+            type="button"
+            aria-describedby={`${title}-adopt-note`}
+            disabled={!fit || !drawn || pending || !!state.error}
+            onClick={() => fit && drawn && finish(drawn)}
+          >
+            Adopt fitted study
+          </button>
+        </footer>
+      </div>
     </dialog>
   );
 }

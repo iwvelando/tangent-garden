@@ -32,7 +32,7 @@ export const fitCorrectionHelp = tiered(
 
 export const fitOutlineViewHelp = tiered(
   "Each drawing has its own zoom and pan, kept through refits and undo.",
-  "Pinch, Ctrl+scroll or the zoom buttons magnify 1–32×. Drag open space or use two fingers to pan; once zoomed, a scroll pans too, while at the fit it moves the page. A second finger cancels a tentative edit. Plus, minus and Home work on a focused drawing; Fit resets. Match outline copies the outline's view.",
+  "Pinch or scroll magnifies 1–32× about the pointer. Drag open space or use two fingers to pan; at the fit, a one-finger swipe moves the page. A second finger cancels a tentative edit. Plus, minus and Home work on a focused drawing; Fit resets. Match outline copies the outline's view.",
 );
 
 export const maxStrokePoints = 4096;
