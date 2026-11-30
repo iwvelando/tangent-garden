@@ -119,8 +119,8 @@ test("Smooth into a circle evolves the fitted loop over the untouched study, whi
     "As drawn, 29 points",
   ]);
   await expect(note(d)).toHaveText(/^Your loop from Draw a loop\./);
-  await expect(d.locator(".garden-heading")).toContainText("your loop");
-  await expect(d.locator(".garden-heading")).not.toContainText("Petal");
+  await expect(d.locator(".garden-intro")).toContainText("your loop");
+  await expect(d.locator(".garden-intro")).not.toContainText("Petal");
   // The opening still: the nest, geometry only, and how it was solved.
   await expect(loops(d)).toHaveCount(24);
   await expect(art(d).locator("text")).toHaveCount(0);

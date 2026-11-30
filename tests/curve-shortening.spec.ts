@@ -2,6 +2,11 @@ import { test, expect, type Page, type Locator } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { decodeVideo, probe } from "./video";
 import { wireStudy } from "./study-link-wire";
+import {
+  checkSplitWorkspace,
+  checkStagePlayer,
+  splitSizes,
+} from "./workspace-checks";
 
 // Curves that smooth themselves (R14.2, #323): the study's presentation
 // rules worked by hand, then its production path in the browser: entry
@@ -413,7 +418,7 @@ test("the still exports the drawing alone with its record", async ({
   expect((svg.match(/data-role="family"/g) ?? []).length).toBe(24);
 });
 
-test("Play and the progress slider keep the garden's spacing on a desktop", async ({
+test("Play and the progress slider keep the workspace player's spacing on a desktop", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -425,7 +430,11 @@ test("Play and the progress slider keep the garden's spacing on a desktop", asyn
   const label = (await d
     .locator(".timeline label", { hasText: "Animation progress" })
     .boundingBox())!;
-  expect(label.y - (play.y + play.height)).toBeGreaterThanOrEqual(8);
+  // The stage's compact player: the scrubber beside the buttons, clear of
+  // them, under the drawing.
+  expect(label.x - (play.x + play.width)).toBeGreaterThanOrEqual(8);
+  const drawing = (await art(d).boundingBox())!;
+  expect(play.y).toBeGreaterThan(drawing.y + drawing.height);
 });
 
 for (const [name, viewport] of [
@@ -474,16 +483,15 @@ for (const [name, viewport] of [
     await play.click();
     await expect(d.getByRole("button", { name: "Pause motion" })).toBeVisible();
     await expect(art(d)).toBeInViewport({ ratio: 0.9 });
-    // Sideways, the drawing column sticks beside the settings at one
-    // screen's height, so halfway down them the drawing and everything
-    // under it are in view (#410: they showed only at the settings' end).
+    // Sideways, only the settings scroll: halfway down them the drawing
+    // and its notes are in view (#410: they showed only at the settings'
+    // end).
     if (name.endsWith("landscape")) {
-      await d.evaluate((e) =>
-        e.scrollTo(0, (e.scrollHeight - e.clientHeight) / 2),
-      );
+      await d
+        .locator(".workspace-panel")
+        .evaluate((e) => e.scrollTo(0, (e.scrollHeight - e.clientHeight) / 2));
       for (const below of [
         art(d),
-        d.locator(".garden-gestures"),
         d.locator(".garden-legend"),
         d.locator(".shorten-readout"),
       ])
@@ -699,3 +707,50 @@ test("switching families settles a pending scalar before hiding its field", asyn
     d.getByRole("button", { name: "Play motion", exact: true }),
   ).toBeEnabled();
 });
+
+// The standalone workspace shell (docs/architecture.md, Standalone workspace
+// shell): on first opening at a short or sideways screen, the way back, the
+// drawing, its readout and its player are in view beside the settings,
+// which alone scroll.
+for (const size of splitSizes)
+  test(`curve shortening opens split at ${size.width} × ${size.height}: settings beside the drawing, nothing to scroll first`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openStudy(page);
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: d.locator("#shorten-artwork"),
+      aspect: 1000 / 760,
+      least: 110,
+      inView: [
+        d.getByRole("button", { name: "Play motion" }),
+        d.locator(".shorten-readout"),
+      ],
+      first: d.locator(".workspace-panel :is(input, select)").first(),
+    });
+  });
+
+// The stage's player beside the settings: playing leaves the drawing, the
+// scrubber and the way back where they were, and the scrubber rests until
+// paused, as in the notebooks.
+for (const size of [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+])
+  test(`curve shortening: the player plays in place at ${size.width} × ${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openStudy(page);
+    await checkStagePlayer(page, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawing: d.locator("#shorten-artwork"),
+      play: d.getByRole("button", { name: "Play motion" }),
+      pause: d.getByRole("button", { name: "Pause motion" }),
+      slider: d.getByLabel("Animation progress", { exact: true }),
+    });
+  });

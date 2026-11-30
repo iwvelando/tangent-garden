@@ -2111,7 +2111,7 @@ test("the plaque workshop's lengths share scalar parsing, preserve overlapping e
     },
   });
   // The text typed stays across a return to the lace and back.
-  await w.getByRole("button", { name: "Back to the lace" }).click();
+  await page.getByRole("button", { name: "Back to the lace" }).click();
   await d.getByRole("button", { name: "Make physical…" }).click();
   await expect(input("Diameter (mm)")).toHaveValue("30*pi");
   await expect(input("Relief (mm)")).toHaveValue("sqrt(2)");

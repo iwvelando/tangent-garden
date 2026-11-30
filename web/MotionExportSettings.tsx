@@ -30,7 +30,12 @@ export function useMotionExport(layout?: ExportLayout) {
     [scaleChoice, setScale] = useState(defaultScale),
     [qualities, setQualities] = useState({ ...defaultQuality }),
     [loop, setLoop] = useState(false),
-    [formats, setFormats] = useState<Formats | null>(null);
+    [formats, setFormats] = useState<Formats | null>(null),
+    // The formats last found, which the form keeps offering while a change
+    // is checked again: offering both for that moment flashed an Export
+    // format menu in above the sliders, moving them from under a dragging
+    // finger. Exports still wait for `formats`.
+    [found, setFound] = useState<Formats | null>(null);
   // Only resolutions this device draws are offered; a larger choice waits.
   const topScale = useMemo(() => largestScale(canvasFits, layout), [layout]),
     scale = Math.min(scaleChoice, topScale),
@@ -42,14 +47,16 @@ export function useMotionExport(layout?: ExportLayout) {
       { scale, quality: qualities.mp4, layout: layout },
       fps,
     ).then((f) => {
-      if (live) setFormats(f);
+      if (!live) return;
+      setFormats(f);
+      setFound(f);
     });
     return () => {
       live = false;
     };
   }, [scale, qualities.mp4, fps, layout]);
   const offered = (["mp4", "webp"] as const).filter(
-    (f) => formats?.[f] !== "no",
+    (f) => (formats ?? found)?.[f] !== "no",
   );
   const chosen = offered.includes(format) ? format : (offered[0] ?? "mp4");
   const quality = qualities[chosen],

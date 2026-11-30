@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { chooseColorScheme, choosePreset } from "./helpers";
 import { wireStudy } from "./study-link-wire";
 import { readModel } from "./threemf";
+import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 
 // Make physical over the 3D and 4D notebooks: a closed knot, an open
 // helix and linked rings through the real worker; entry and exact
@@ -537,3 +538,26 @@ test("the note before the first solid stands in the drawing", async ({
   await prepare(w);
   await expect(note).toHaveCount(0);
 });
+
+// The standalone workspace shell (docs/architecture.md, Standalone workspace
+// shell): on first opening at a short or sideways screen, the way back and
+// the solid's drawing are in view beside its settings, which alone scroll.
+for (const size of splitSizes)
+  test(`the linework workshop opens split at ${size.width} × ${size.height}: settings beside the drawing, nothing to scroll first`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto("/?study=3d");
+    await settledNotebook(page);
+    const d = await enter(page);
+    await prepared(d);
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: d.locator(".paths-canvas"),
+      aspect: 4 / 3,
+      least: 130,
+      inView: [],
+      first: d.locator(".workspace-panel :is(input, select)").first(),
+    });
+  });

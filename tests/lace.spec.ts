@@ -3,6 +3,11 @@ import { readFile } from "node:fs/promises";
 import { deflateRawSync } from "node:zlib";
 import { wireStudy } from "./study-link-wire";
 import { decodePng } from "./png";
+import {
+  checkSplitWorkspace,
+  checkStagePlayer,
+  splitSizes,
+} from "./workspace-checks";
 
 // Hyperbolic lace: its entry from the gallery over the retained study,
 // pointer and keyboard selection, layers, presentation, exports, refusals,
@@ -1020,6 +1025,10 @@ for (const [name, viewport] of [
     await d.getByLabel("Tile", { exact: true }).fill("1");
     const middle = await selectedCenter(art);
     await d.getByLabel("Tile", { exact: true }).fill("66");
+    // Focusing a typed field on a phone reveals it a moment later
+    // (useDialogViewport), which would scroll the drawing away between
+    // measuring and tapping: leave the field first.
+    await d.getByLabel("Tile", { exact: true }).blur();
     await art.scrollIntoViewIfNeeded();
     const at = await client(art, middle);
     await page.touchscreen.tap(at.x, at.y);
@@ -1050,18 +1059,14 @@ for (const [name, viewport] of [
       await control.scrollIntoViewIfNeeded();
       await expect(control).toBeInViewport();
     }
-    // Sideways, the drawing column sticks beside the settings at one
-    // screen's height, so halfway down them the drawing and everything
-    // under it are in view (#410: they showed only at the settings' end).
+    // Sideways, only the settings scroll: halfway down them the drawing
+    // and its notes are in view (#410: they showed only at the settings'
+    // end).
     if (name.endsWith("landscape")) {
-      await d.evaluate((e) =>
-        e.scrollTo(0, (e.scrollHeight - e.clientHeight) / 2),
-      );
-      for (const below of [
-        art,
-        d.locator(".garden-gestures"),
-        d.locator(".garden-legend"),
-      ])
+      await d
+        .locator(".workspace-panel")
+        .evaluate((e) => e.scrollTo(0, (e.scrollHeight - e.clientHeight) / 2));
+      for (const below of [art, d.locator(".garden-legend")])
         await expect(below).toBeInViewport({ ratio: 1 });
     }
     await context.close();
@@ -1432,3 +1437,46 @@ test("lace production measurements stay within one computation and its limits", 
     }),
   );
 });
+
+// The standalone workspace shell (docs/architecture.md, Standalone workspace
+// shell): on first opening at a short or sideways screen, the way back, the
+// drawing and its player are in view beside the settings, which alone scroll.
+for (const size of splitSizes)
+  test(`the lace opens split at ${size.width} × ${size.height}: settings beside the drawing, nothing to scroll first`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openLace(page);
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: d.locator("#lace-artwork"),
+      aspect: 1000 / 760,
+      least: 130,
+      inView: [d.getByRole("button", { name: "Play motion" })],
+      first: d.locator(".workspace-panel :is(input, select)").first(),
+    });
+  });
+
+// The stage's player beside the settings: playing leaves the drawing, the
+// scrubber and the way back where they were, and the scrubber rests until
+// paused, as in the notebooks.
+for (const size of [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+])
+  test(`the lace: the player plays in place at ${size.width} × ${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openLace(page);
+    await checkStagePlayer(page, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawing: d.locator("#lace-artwork"),
+      play: d.getByRole("button", { name: "Play motion" }),
+      pause: d.getByRole("button", { name: "Pause motion" }),
+      slider: d.getByLabel("Animation progress", { exact: true }),
+    });
+  });

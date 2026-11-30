@@ -3,6 +3,11 @@ import { readFile } from "node:fs/promises";
 import { decodedFrame, decodeVideo, probe } from "./video";
 import { wireStudy } from "./study-link-wire";
 import { chooseColorScheme } from "./helpers";
+import {
+  checkSplitWorkspace,
+  checkStagePlayer,
+  splitSizes,
+} from "./workspace-checks";
 
 // Three bodies in space (T4.2, #556): the study's model and camera rules
 // worked by hand, then its production path in the browser through the real
@@ -1066,37 +1071,41 @@ for (const [name, viewport] of [
     expect(spill.over).toBeLessThanOrEqual(0.5);
   });
 
-// A phone held sideways gives the drawing the screen's height; it stays
-// beside the settings as they scroll, and the notes under it are reached by
-// scrolling down.
-test("a phone held sideways shows the drawing at the screen's height beside the settings", async ({
+// A phone held sideways gives the drawing the stage's height that the
+// player leaves, its notes (legend, named views, status) beside it, and it
+// stays put while the settings scroll beside it.
+test("a phone held sideways shows the drawing at the stage's height beside the settings and its notes", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 932, height: 430 });
   await page.goto("/?study=3d");
   const d = await openStudy(page);
-  const tall = async () => {
-    const box = (await art(d).boundingBox())!;
-    return { top: box.y, bottom: box.y + box.height, height: box.height };
-  };
-  // Scrolled just past the heading, the drawing fills the height.
-  await d.evaluate((dialog) => dialog.scrollBy(0, 200));
-  const stuck = await tall();
-  expect(stuck.height).toBeGreaterThan(0.9 * 430);
-  expect(stuck.top).toBeGreaterThanOrEqual(-1);
-  expect(stuck.bottom).toBeLessThanOrEqual(431);
-  // Deep in the settings it is still there.
-  await bodyField(d, 2, "Velocity z").scrollIntoViewIfNeeded();
-  await expect(art(d)).toBeInViewport({ ratio: 0.9 });
-  // The legend, notes and named views are under it, at the end.
-  for (const under of [
+  const drawing = (await art(d).boundingBox())!;
+  const stage = (await d.locator(".workspace-stage").boundingBox())!;
+  const play = (await d
+    .getByRole("button", { name: "Play motion" })
+    .boundingBox())!;
+  // From the stage's top to just above the player.
+  expect(drawing.y - stage.y).toBeLessThan(24);
+  expect(play.y - (drawing.y + drawing.height)).toBeLessThan(32);
+  // The notes column scrolls on its own if it must; the legend and named
+  // views lead it.
+  for (const note of [
     d.locator(".threebody-legend"),
     d.getByRole("button", { name: "Isometric", exact: true }),
     status(d),
   ]) {
-    await under.scrollIntoViewIfNeeded();
-    await expect(under).toBeInViewport();
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeInViewport({ ratio: 1 });
+    expect((await note.boundingBox())!.x).toBeGreaterThanOrEqual(
+      drawing.x + drawing.width,
+    );
   }
+  // Deep in the settings it is still where it was, as is everything else.
+  expect(await art(d).boundingBox()).toEqual(drawing);
+  await bodyField(d, 2, "Velocity z").scrollIntoViewIfNeeded();
+  await expect(bodyField(d, 2, "Velocity z")).toBeInViewport();
+  expect(await art(d).boundingBox()).toEqual(drawing);
 });
 
 // Two fingers zoom about the drawing and never turn it: the ghost grows
@@ -1150,3 +1159,46 @@ test("a pinch zooms without turning", async ({ page }) => {
   expect(zoomed.yaw).toBe(turned.yaw);
   expect(zoomed.pitch).toBe(turned.pitch);
 });
+
+// The standalone workspace shell (docs/architecture.md, Standalone workspace
+// shell): on first opening at a short or sideways screen, the way back, the
+// drawing and its player are in view beside the settings, which alone scroll.
+for (const size of splitSizes)
+  test(`three bodies in space opens split at ${size.width} × ${size.height}: settings beside the drawing, nothing to scroll first`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto("/?study=3d");
+    const d = await openStudy(page);
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: d.locator("#threebody-space-artwork"),
+      aspect: 1000 / 760,
+      least: 110,
+      inView: [d.getByRole("button", { name: "Play motion" })],
+      first: d.locator(".workspace-panel :is(input, select)").first(),
+    });
+  });
+
+// The stage's player beside the settings: playing leaves the drawing, the
+// scrubber and the way back where they were, and the scrubber rests until
+// paused, as in the notebooks.
+for (const size of [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+])
+  test(`three bodies in space: the player plays in place at ${size.width} × ${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/?study=3d");
+    const d = await openStudy(page);
+    await checkStagePlayer(page, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawing: d.locator("#threebody-space-artwork"),
+      play: d.getByRole("button", { name: "Play motion" }),
+      pause: d.getByRole("button", { name: "Pause motion" }),
+      slider: d.getByLabel("Animation progress", { exact: true }),
+    });
+  });

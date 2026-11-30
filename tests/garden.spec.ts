@@ -3,6 +3,13 @@ import { readFile } from "node:fs/promises";
 import { deflateRawSync } from "node:zlib";
 import { wireStudy } from "./study-link-wire";
 import { decodePng } from "./png";
+import {
+  checkFigureBeneath,
+  checkSplitWorkspace,
+  checkStagePlayer,
+  splitSizes,
+  tallSplitSizes,
+} from "./workspace-checks";
 
 // The Apollonian garden: its entry from the gallery over the retained
 // study, pointer and keyboard selection, exports, refusals, cancellation,
@@ -949,18 +956,14 @@ for (const [name, viewport] of [
       await control.scrollIntoViewIfNeeded();
       await expect(control).toBeInViewport();
     }
-    // Sideways, the drawing column sticks beside the settings at one
-    // screen's height, so halfway down them the drawing and everything
-    // under it are in view (#410: they showed only at the settings' end).
+    // Sideways, only the settings scroll: halfway down them the drawing
+    // and its notes are in view (#410: they showed only at the settings'
+    // end).
     if (name.endsWith("landscape")) {
-      await d.evaluate((e) =>
-        e.scrollTo(0, (e.scrollHeight - e.clientHeight) / 2),
-      );
-      for (const below of [
-        art,
-        d.locator(".garden-gestures"),
-        d.locator(".garden-legend"),
-      ])
+      await d
+        .locator(".workspace-panel")
+        .evaluate((e) => e.scrollTo(0, (e.scrollHeight - e.clientHeight) / 2));
+      for (const below of [art, d.locator(".garden-legend")])
         await expect(below).toBeInViewport({ ratio: 1 });
     }
     await context.close();
@@ -1274,3 +1277,62 @@ test("garden production measurements stay within one computation and its limits"
     }),
   );
 });
+
+// The standalone workspace shell (docs/architecture.md, Standalone workspace
+// shell): on first opening at a short or sideways screen, the way back, the
+// drawing and its player are in view beside the settings, which alone scroll.
+for (const size of splitSizes)
+  test(`the garden opens split at ${size.width} × ${size.height}: settings beside the drawing, nothing to scroll first`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openGarden(page);
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: d.locator("#garden-artwork"),
+      aspect: 1000 / 760,
+      least: 130,
+      inView: [d.getByRole("button", { name: "Play reveal" })],
+      first: d.locator(".workspace-panel :is(input, select)").first(),
+    });
+  });
+
+// The stage's player beside the settings: playing leaves the drawing, the
+// scrubber and the way back where they were, and the scrubber rests until
+// paused, as in the notebooks.
+for (const size of [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+])
+  test(`the garden: the player plays in place at ${size.width} × ${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openGarden(page);
+    await checkStagePlayer(page, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawing: d.locator("#garden-artwork"),
+      play: d.getByRole("button", { name: "Play reveal" }),
+      pause: d.getByRole("button", { name: "Pause reveal" }),
+      slider: d.getByLabel("Animation progress", { exact: true }),
+    });
+  });
+
+// Split but taller than wide, the drawing takes the stage's width and its
+// legend and player follow it, rather than waiting at the stage's foot.
+for (const size of tallSplitSizes)
+  test(`the garden at ${size.width} × ${size.height}: the legend and player follow the drawing`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await openGarden(page);
+    await checkFigureBeneath(page, d, {
+      drawing: d.locator("#garden-artwork"),
+      notes: d.locator(".workspace-notes"),
+      player: d.locator(".workspace-stage .playback"),
+    });
+  });

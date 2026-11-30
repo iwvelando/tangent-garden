@@ -24,7 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppHeader } from "../AppHeader";
+import { WorkspaceHeader } from "../Workspace";
 import { ExportImageMenu } from "../ExportImageMenu";
 import type { Still } from "../export-image";
 import { EngineClient, EngineError } from "../engine-client";
@@ -790,7 +790,7 @@ export function SpacePreview({
     pair: "Following the center of mass of bodies 1 and 2: their motion is drawn about it, and body 3 can leave the frame.",
   };
   const artwork = (
-    <div ref={view} className="garden-view">
+    <div ref={view} className="garden-view workspace-view">
       {props ? (
         <SpaceDrawing
           {...props}
@@ -818,6 +818,7 @@ export function SpacePreview({
         <button
           disabled={(!canPlay && !playing) || exporting}
           onClick={() => (playing ? pause() : start())}
+          data-reserve={"Play motion\nPause motion\nResume motion"}
         >
           {playing
             ? "Pause motion"
@@ -828,6 +829,7 @@ export function SpacePreview({
         <button
           disabled={!film && !playing && !exporting && !finished}
           onClick={() => (exporting ? cancelExport() : endFilm())}
+          data-reserve={"Stop motion\nCancel export"}
         >
           {exporting ? "Cancel export" : "Stop motion"}
         </button>
@@ -840,7 +842,7 @@ export function SpacePreview({
         >
           <ProgressSlider
             progress={progress}
-            disabled={!ready || exporting}
+            disabled={!ready || exporting || playing}
             onSeek={seek}
           />
         </Field>
@@ -868,7 +870,7 @@ export function SpacePreview({
   return (
     <dialog
       ref={dialog}
-      className="garden threebody"
+      className="workspace garden threebody"
       aria-labelledby="threebody-space-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -877,13 +879,19 @@ export function SpacePreview({
       onPointerDown={quiet.onPointerDown}
       onKeyDownCapture={quiet.onKeyDownCapture}
     >
-      <AppHeader theme={theme} appearance={false}>
-        <button
-          ref={back}
-          onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
-        >
-          Return to study
-        </button>
+      <WorkspaceHeader
+        back={
+          <button
+            ref={back}
+            onClick={(e) => onReturn(e.detail === 0 ? "keyboard" : "pointer")}
+          >
+            Return to study
+          </button>
+        }
+        eyebrow={<>Newtonian gravity in space · G = 1, total mass 1</>}
+        title="Three bodies in space"
+        titleId="threebody-space-title"
+      >
         <ShareLink
           notebook="3d"
           study={() => ({ ...entry.study, threeBody: study })}
@@ -914,313 +922,303 @@ export function SpacePreview({
             Make physical…
           </button>
         </span>
-      </AppHeader>
-      <div className="garden-content">
-        <div className="garden-heading">
-          <p className="eyebrow">
-            Newtonian gravity in space · G = 1, total mass 1
-          </p>
-          <h2 id="threebody-space-title">Three bodies in space</h2>
-          <p>
-            Three point masses pull on one another in three dimensions. Their
-            history is integrated once; playback, the slider, the camera and
-            every export choose among its samples by physical time.
-          </p>
-        </div>
-        <ScalarStatus.Provider value={scalarStatus}>
-          <FieldErrorContext.Provider value={target}>
-            <div className="garden-layout">
-              <main className="threebody-space-main">
-                <div className="threebody-stage">{artwork}</div>
-                <div className="threebody-camera">
-                  <p className="note garden-gestures">
-                    Drag to orbit · shift-drag to pan · scroll or pinch to zoom
-                    · keys: arrows, + / −, Home.{" "}
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={home}
-                    >
-                      Reset view
-                    </button>
-                  </p>
-                  <Orientation
-                    basis={turntableBasis(drawnView.yaw, drawnView.pitch)}
-                    dark={theme.dark}
-                    onTurn={(name) => manual(turnTo(study.view, name))}
-                  />
-                </div>
-                <ul className="threebody-legend">
-                  {masses.map((m, i) => (
-                    <li key={i} data-body={i + 1}>
-                      <span
-                        className="threebody-swatch"
-                        style={{ background: inks[i] }}
-                      />
-                      {bodyName(i)} · mass {readout(m, 4)}
-                    </li>
-                  ))}
-                </ul>
-                <p className="note threebody-frame-note">
-                  {frameNote[study.framing]}
-                </p>
-                {history && t && d && (
-                  <div className="threebody-history">
-                    <p role="status" className="threebody-status">
-                      The integration {terminalText[t.reason]} at t ={" "}
-                      {readout(t.time, 6)}
-                      {t.reason === "encounter"
-                        ? `: bodies ${t.pair[0]} and ${t.pair[1]} came within ${readout(t.separation, 3)}`
-                        : ""}
-                      {t.reason !== "end"
-                        ? `, before the ${readout(shown!.request.duration, 6)} asked for`
-                        : ""}
-                      .
-                    </p>
-                  </div>
-                )}
-              </main>
-              <aside>
-                <h3 className="garden-section threebody-first">
-                  Configuration
-                </h3>
-                {corpus && chosen && bodies ? (
-                  <>
-                    {select<SpaceName>(
-                      "Configuration",
-                      study.configuration,
-                      spaceNames.map((n) => [
-                        n,
-                        corpus.find((c) => c.name === n)?.title ?? n,
-                      ]),
-                      (name) =>
-                        replace((s) => switchSpaceConfiguration(s, name)),
-                      spaceHelp.configuration,
-                    )}
-                    {changed && (
-                      <p className="note threebody-edited">
-                        Edited from {chosen.title}.{" "}
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() =>
-                            replace(({ bodies: _, duration: __, ...s }) => s)
-                          }
-                        >
-                          Restore {chosen.title}
-                        </button>
-                      </p>
-                    )}
-                    <p className="threebody-explanation">
-                      {description.explanation}
-                    </p>
-                  </>
-                ) : (
-                  <p className="note">Reading the configurations…</p>
-                )}
-                <h3 className="garden-section">Motion</h3>
-                {playbackControls}
-                <fieldset disabled={exporting} className="garden-reveal">
-                  <Field label="Speed" help={threeBodyHelp.speed}>
-                    <input
-                      type="number"
-                      min={speeds[0]}
-                      max={speeds[1]}
-                      step="any"
-                      value={Number.isNaN(study.speed) ? "" : study.speed}
-                      onChange={(e) => {
-                        pause();
-                        present({ speed: e.currentTarget.valueAsNumber });
-                      }}
-                    />
-                  </Field>
-                  {select<SpaceCameraMode>(
-                    "Camera while playing",
-                    study.camera,
-                    [
-                      ["hold", "Hold your view"],
-                      ["orbit", "Orbit once around"],
-                    ],
-                    (camera) => present({ camera }),
-                    spaceHelp.camera,
+      </WorkspaceHeader>
+      <ScalarStatus.Provider value={scalarStatus}>
+        <FieldErrorContext.Provider value={target}>
+          <div className="workspace-body">
+            <aside className="workspace-panel">
+              <p className="garden-intro">
+                Three point masses pull on one another in three dimensions.
+                Their history is integrated once; playback, the slider, the
+                camera and every export choose among its samples by physical
+                time.
+              </p>
+              <p className="note garden-gestures">
+                Drag to orbit · shift-drag to pan · scroll or pinch to zoom ·
+                keys: arrows, + / −, Home.
+              </p>
+              <h3 className="garden-section threebody-first">Configuration</h3>
+              {corpus && chosen && bodies ? (
+                <>
+                  {select<SpaceName>(
+                    "Configuration",
+                    study.configuration,
+                    spaceNames.map((n) => [
+                      n,
+                      corpus.find((c) => c.name === n)?.title ?? n,
+                    ]),
+                    (name) => replace((s) => switchSpaceConfiguration(s, name)),
+                    spaceHelp.configuration,
                   )}
-                  <MotionExportSettings
-                    state={exportState}
-                    id="threebody-space-export-settings"
-                    cyclic={false}
-                    disclosure={exportSection}
-                  />
-                </fieldset>
-                <button
-                  className="animation-export"
-                  disabled={
-                    !canPlay ||
-                    !!windowError ||
-                    exportState.formats?.[exportState.chosen] !== "yes" ||
-                    Math.ceil((end / study.speed) * exportState.fps) > 7200
-                  }
-                  onClick={() => void movie()}
-                >
-                  Export {exportState.text.name} ↗
-                </button>
-                {exporting && (
-                  <p role="status" aria-live="off">
-                    Exporting {exportState.text.short}…{" "}
-                    {progressPercent(exportProgress)}
-                  </p>
-                )}
-                <h3 className="garden-section">Trails and frame</h3>
-                <div className="pair">
-                  {select<Trail>(
-                    "Trail",
-                    study.trail,
-                    [
-                      ["whole", "Whole so far"],
-                      ["window", "Moving window"],
-                    ],
-                    (trail) =>
-                      present({
-                        trail,
-                        ...(!windowValid && { window: drawnWindow }),
-                      }),
-                    threeBodyHelp.trail,
-                  )}
-                  <Field label="Trail length" help={threeBodyHelp.window}>
-                    <input
-                      type="number"
-                      min={windows[0]}
-                      max={windows[1]}
-                      step="any"
-                      disabled={study.trail !== "window"}
-                      value={Number.isNaN(study.window) ? "" : study.window}
-                      onChange={(e) =>
-                        present({ window: e.currentTarget.valueAsNumber })
-                      }
-                    />
-                  </Field>
-                </div>
-                {select<SpaceFraming>(
-                  "Frame",
-                  study.framing,
-                  [
-                    ["whole", "The whole history"],
-                    ["close", "The close dance"],
-                    ["pair", "Follow bodies 1 and 2"],
-                  ],
-                  (framing) =>
-                    present({
-                      framing,
-                      view: { ...study.view, panX: 0, panY: 0 },
-                    }),
-                  spaceHelp.framing,
-                )}
-                <CheckSetting
-                  label="The whole path, faintly"
-                  topic="The whole path, faintly"
-                  checked={study.ghost}
-                  onChange={(ghost) => present({ ghost })}
-                  help={threeBodyHelp.ghost}
-                />
-                <CheckSetting
-                  label="Connecting triangle"
-                  topic="Connecting triangle"
-                  checked={study.triangle}
-                  onChange={(triangle) => present({ triangle })}
-                  help={threeBodyHelp.triangle}
-                />
-                <CheckSetting
-                  label="The history's plane, faintly"
-                  topic="The history's plane, faintly"
-                  checked={study.plane}
-                  onChange={(plane) => present({ plane })}
-                  help={spaceHelp.plane}
-                />
-                {corpus && chosen && bodies && (
-                  <>
-                    <h3 className="garden-section">Initial state</h3>
-                    <div className="note threebody-units">
-                      <p>
-                        {spaceHelp.units.brief}{" "}
-                        <button
-                          type="button"
-                          className="text-button"
-                          aria-expanded={unitsMore}
-                          aria-controls="threebody-space-units-more"
-                          onClick={() => setUnitsMore((m) => !m)}
-                        >
-                          {unitsMore ? "Show less" : "Show more"}
-                        </button>
-                      </p>
-                      <p id="threebody-space-units-more" hidden={!unitsMore}>
-                        {spaceHelp.units.more}
-                      </p>
-                    </div>
-                    {bodies.map(bodyEditor)}
-                    {scalar(
-                      "Duration",
-                      "Duration",
-                      spaceDuration(study, chosen),
-                      (duration) => edit((s) => ({ ...s, duration })),
-                      threeBodyHelp.duration,
-                    )}
-                  </>
-                )}
-                {history && d && (
-                  <>
-                    <h3 className="garden-section">This history</h3>
-                    {facts(history)}
-                  </>
-                )}
-                <h3 className="garden-section">About this configuration</h3>
-                {corpus && chosen && bodies && (
-                  <div className="threebody-about">
-                    {changed && (
-                      <p className="note">
-                        These statements are about {chosen.title} as published,
-                        not about your edited state.
-                      </p>
-                    )}
-                    <p>
-                      <strong>Periodicity.</strong> {chosen.periodicity}.
-                    </p>
-                    <p>
-                      <strong>Stability.</strong> {chosen.stability}.
-                    </p>
-                    <p>
-                      <strong>Numerical evidence.</strong> {chosen.observed}.
-                    </p>
-                    <p className="note">{chosen.source}.</p>
-                  </div>
-                )}
-                <h3 className="garden-section">Appearance</h3>
-                <LineWeightField
-                  value={study.weight}
-                  onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
-                />
-                {!claimed && message && (
-                  <div className="study-error" role="alert">
-                    <p>
-                      {title ? `${title}: ` : ""}
-                      {message}
-                    </p>
-                    {!title && (
+                  {changed && (
+                    <p className="note threebody-edited">
+                      Edited from {chosen.title}.{" "}
                       <button
                         type="button"
-                        onClick={() => {
-                          setError({ message: "" });
-                          setAttempt((n) => n + 1);
-                        }}
+                        className="text-button"
+                        onClick={() =>
+                          replace(({ bodies: _, duration: __, ...s }) => s)
+                        }
                       >
-                        Try again
+                        Restore {chosen.title}
                       </button>
-                    )}
-                  </div>
+                    </p>
+                  )}
+                  <p className="threebody-explanation">
+                    {description.explanation}
+                  </p>
+                </>
+              ) : (
+                <p className="note">Reading the configurations…</p>
+              )}
+              <h3 className="garden-section">Motion</h3>
+              <fieldset disabled={exporting} className="garden-reveal">
+                <Field label="Speed" help={threeBodyHelp.speed}>
+                  <input
+                    type="number"
+                    min={speeds[0]}
+                    max={speeds[1]}
+                    step="any"
+                    value={Number.isNaN(study.speed) ? "" : study.speed}
+                    onChange={(e) => {
+                      pause();
+                      present({ speed: e.currentTarget.valueAsNumber });
+                    }}
+                  />
+                </Field>
+                {select<SpaceCameraMode>(
+                  "Camera while playing",
+                  study.camera,
+                  [
+                    ["hold", "Hold your view"],
+                    ["orbit", "Orbit once around"],
+                  ],
+                  (camera) => present({ camera }),
+                  spaceHelp.camera,
                 )}
-              </aside>
-            </div>
-          </FieldErrorContext.Provider>
-        </ScalarStatus.Provider>
-      </div>
+                <MotionExportSettings
+                  state={exportState}
+                  id="threebody-space-export-settings"
+                  cyclic={false}
+                  disclosure={exportSection}
+                />
+              </fieldset>
+              <button
+                className="animation-export"
+                disabled={
+                  !canPlay ||
+                  !!windowError ||
+                  exportState.formats?.[exportState.chosen] !== "yes" ||
+                  Math.ceil((end / study.speed) * exportState.fps) > 7200
+                }
+                onClick={() => void movie()}
+              >
+                Export {exportState.text.name} ↗
+              </button>
+              {exporting && (
+                <p role="status" aria-live="off">
+                  Exporting {exportState.text.short}…{" "}
+                  {progressPercent(exportProgress)}
+                </p>
+              )}
+              <h3 className="garden-section">Trails and frame</h3>
+              <div className="pair">
+                {select<Trail>(
+                  "Trail",
+                  study.trail,
+                  [
+                    ["whole", "Whole so far"],
+                    ["window", "Moving window"],
+                  ],
+                  (trail) =>
+                    present({
+                      trail,
+                      ...(!windowValid && { window: drawnWindow }),
+                    }),
+                  threeBodyHelp.trail,
+                )}
+                <Field label="Trail length" help={threeBodyHelp.window}>
+                  <input
+                    type="number"
+                    min={windows[0]}
+                    max={windows[1]}
+                    step="any"
+                    disabled={study.trail !== "window"}
+                    value={Number.isNaN(study.window) ? "" : study.window}
+                    onChange={(e) =>
+                      present({ window: e.currentTarget.valueAsNumber })
+                    }
+                  />
+                </Field>
+              </div>
+              {select<SpaceFraming>(
+                "Frame",
+                study.framing,
+                [
+                  ["whole", "The whole history"],
+                  ["close", "The close dance"],
+                  ["pair", "Follow bodies 1 and 2"],
+                ],
+                (framing) =>
+                  present({
+                    framing,
+                    view: { ...study.view, panX: 0, panY: 0 },
+                  }),
+                spaceHelp.framing,
+              )}
+              <CheckSetting
+                label="The whole path, faintly"
+                topic="The whole path, faintly"
+                checked={study.ghost}
+                onChange={(ghost) => present({ ghost })}
+                help={threeBodyHelp.ghost}
+              />
+              <CheckSetting
+                label="Connecting triangle"
+                topic="Connecting triangle"
+                checked={study.triangle}
+                onChange={(triangle) => present({ triangle })}
+                help={threeBodyHelp.triangle}
+              />
+              <CheckSetting
+                label="The history's plane, faintly"
+                topic="The history's plane, faintly"
+                checked={study.plane}
+                onChange={(plane) => present({ plane })}
+                help={spaceHelp.plane}
+              />
+              {corpus && chosen && bodies && (
+                <>
+                  <h3 className="garden-section">Initial state</h3>
+                  <div className="note threebody-units">
+                    <p>
+                      {spaceHelp.units.brief}{" "}
+                      <button
+                        type="button"
+                        className="text-button"
+                        aria-expanded={unitsMore}
+                        aria-controls="threebody-space-units-more"
+                        onClick={() => setUnitsMore((m) => !m)}
+                      >
+                        {unitsMore ? "Show less" : "Show more"}
+                      </button>
+                    </p>
+                    <p id="threebody-space-units-more" hidden={!unitsMore}>
+                      {spaceHelp.units.more}
+                    </p>
+                  </div>
+                  {bodies.map(bodyEditor)}
+                  {scalar(
+                    "Duration",
+                    "Duration",
+                    spaceDuration(study, chosen),
+                    (duration) => edit((s) => ({ ...s, duration })),
+                    threeBodyHelp.duration,
+                  )}
+                </>
+              )}
+              {history && d && (
+                <>
+                  <h3 className="garden-section">This history</h3>
+                  {facts(history)}
+                </>
+              )}
+              <h3 className="garden-section">About this configuration</h3>
+              {corpus && chosen && bodies && (
+                <div className="threebody-about">
+                  {changed && (
+                    <p className="note">
+                      These statements are about {chosen.title} as published,
+                      not about your edited state.
+                    </p>
+                  )}
+                  <p>
+                    <strong>Periodicity.</strong> {chosen.periodicity}.
+                  </p>
+                  <p>
+                    <strong>Stability.</strong> {chosen.stability}.
+                  </p>
+                  <p>
+                    <strong>Numerical evidence.</strong> {chosen.observed}.
+                  </p>
+                  <p className="note">{chosen.source}.</p>
+                </div>
+              )}
+              <h3 className="garden-section">Appearance</h3>
+              <LineWeightField
+                value={study.weight}
+                onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
+              />
+              {!claimed && message && (
+                <div className="study-error" role="alert">
+                  <p>
+                    {title ? `${title}: ` : ""}
+                    {message}
+                  </p>
+                  {!title && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError({ message: "" });
+                        setAttempt((n) => n + 1);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  )}
+                </div>
+              )}
+            </aside>
+            <section className="workspace-stage" aria-label="The bodies">
+              <div className="workspace-figure">
+                {artwork}
+                <div className="workspace-notes">
+                  <div className="workspace-view-row threebody-camera">
+                    <Orientation
+                      basis={turntableBasis(drawnView.yaw, drawnView.pitch)}
+                      dark={theme.dark}
+                      onTurn={(name) => manual(turnTo(study.view, name))}
+                    />
+                    <ul className="threebody-legend">
+                      {masses.map((m, i) => (
+                        <li key={i} data-body={i + 1}>
+                          <span
+                            className="threebody-swatch"
+                            style={{ background: inks[i] }}
+                          />
+                          {bodyName(i)} · mass {readout(m, 4)}
+                        </li>
+                      ))}
+                    </ul>
+                    <button type="button" onClick={home}>
+                      Reset view
+                    </button>
+                  </div>
+                  <p className="note threebody-frame-note">
+                    {frameNote[study.framing]}
+                  </p>
+                  {history && t && d && (
+                    <div className="threebody-history">
+                      <p role="status" className="threebody-status">
+                        The integration {terminalText[t.reason]} at t ={" "}
+                        {readout(t.time, 6)}
+                        {t.reason === "encounter"
+                          ? `: bodies ${t.pair[0]} and ${t.pair[1]} came within ${readout(t.separation, 3)}`
+                          : ""}
+                        {t.reason !== "end"
+                          ? `, before the ${readout(shown!.request.duration, 6)} asked for`
+                          : ""}
+                        .
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+              {playbackControls}
+            </section>
+          </div>
+        </FieldErrorContext.Provider>
+      </ScalarStatus.Provider>
     </dialog>
   );
 }

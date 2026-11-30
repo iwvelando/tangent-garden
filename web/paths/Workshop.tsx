@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppHeader } from "../AppHeader";
+import { WorkspaceHeader } from "../Workspace";
 import { EngineClient, EngineError } from "../engine-client";
 import { saveFile } from "../export-image";
 import { CheckSetting, Field, FieldErrorContext, StudyError } from "../Field";
@@ -492,7 +492,7 @@ export function PathWorkshop({
   return (
     <dialog
       ref={dialog}
-      className="garden paths"
+      className="workspace garden paths"
       aria-labelledby="paths-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -501,13 +501,27 @@ export function PathWorkshop({
       onPointerDown={quiet.onPointerDown}
       onKeyDownCapture={quiet.onKeyDownCapture}
     >
-      <AppHeader theme={theme} appearance={false}>
-        <button
-          ref={back}
-          onClick={(e) => leave(e.detail === 0 ? "keyboard" : "pointer")}
-        >
-          Return to study
-        </button>
+      <WorkspaceHeader
+        back={
+          <button
+            ref={back}
+            onClick={(e) => leave(e.detail === 0 ? "keyboard" : "pointer")}
+          >
+            Return to study
+          </button>
+        }
+        eyebrow={<>Make physical · {entry.name}</>}
+        title={
+          <>
+            {!history
+              ? "A printable sculpture"
+              : history.dimension === 2
+                ? "A space-time braid"
+                : "An orbital sculpture"}
+          </>
+        }
+        titleId="paths-title"
+      >
         <ShareLink
           notebook={entry.notebook}
           study={() =>
@@ -517,32 +531,465 @@ export function PathWorkshop({
           }
           disabled={blocked}
         />
-      </AppHeader>
-      <div className="garden-content">
-        <div className="garden-heading">
-          <p className="eyebrow">Make physical · {entry.name}</p>
-          <h2 id="paths-title">
-            {!history
-              ? "A printable sculpture"
-              : history.dimension === 2
-                ? "A space-time braid"
-                : "An orbital sculpture"}
-          </h2>
-          <p>
-            {!history
-              ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
-              : history.dimension === 2
-                ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
-                : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
-          </p>
-        </div>
-        <ScalarStatus.Provider value={scalarStatus}>
-          <FieldErrorContext.Provider value={target ?? null}>
-            <div className="garden-layout">
-              <main>
+      </WorkspaceHeader>
+      <ScalarStatus.Provider value={scalarStatus}>
+        <FieldErrorContext.Provider value={target ?? null}>
+          <div className="workspace-body">
+            <aside className="workspace-panel">
+              <p className="garden-intro">
+                {!history
+                  ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
+                  : history.dimension === 2
+                    ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
+                    : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
+              </p>
+              <p className="note garden-gestures">
+                Drag to turn; scroll or pinch to zoom. Keys on the drawing:
+                arrows, + / −, Home.
+              </p>
+              {history && settings.history && (
+                <section
+                  className="paths-controls paths-history"
+                  aria-labelledby="paths-history-title"
+                >
+                  <h3 id="paths-history-title" className="garden-section">
+                    The history
+                  </h3>
+                  <div className="pair">
+                    {length(
+                      "history.start",
+                      settings.history.start,
+                      (s, v) => ({
+                        ...s,
+                        history: { ...s.history!, start: v },
+                      }),
+                      historyHelp.start,
+                    )}
+                    {length(
+                      "history.end",
+                      settings.history.end,
+                      (s, v) => ({
+                        ...s,
+                        history: { ...s.history!, end: v },
+                      }),
+                      historyHelp.end,
+                    )}
+                  </div>
+                  {history.dimension === 2 &&
+                    length(
+                      "history.lift",
+                      settings.history.lift,
+                      (s, v) => ({
+                        ...s,
+                        history: { ...s.history!, lift: v },
+                      }),
+                      historyHelp.lift,
+                    )}
+                  <p className="note">
+                    The history runs from t = 0 to t ={" "}
+                    {readout(history.terminal.time, 4)},{" "}
+                    {endedText(history.terminal)}.{" "}
+                    {history.edited
+                      ? "Its state is edited, so it was not compared with the reference."
+                      : history.agreement?.length
+                        ? `It stays within ${history.agreement
+                            .map(
+                              (a) =>
+                                `${readout(a.within, 2)} of an independent reference until t = ${readout(a.until, 4)}`,
+                            )
+                            .join(", and within ")}.`
+                        : "It was not compared with the reference."}
+                    {history.dimension === 2 ? " Height is time, z = λt." : ""}
+                  </p>
+                  {history.coincident && (
+                    <p className="note">{history.coincident}</p>
+                  )}
+                  {history.twin && (
+                    <p className="note">
+                      The study compares this history with a twin; the print
+                      holds this history alone.
+                    </p>
+                  )}
+                </section>
+              )}
+              <section
+                className="paths-controls"
+                aria-labelledby="paths-settings-title"
+              >
+                <h3 id="paths-settings-title" className="garden-section">
+                  The sculpture
+                </h3>
+                <div className="pair">
+                  {length(
+                    "size",
+                    settings.size,
+                    (s, v) => ({ ...s, size: v }),
+                    pathHelp.size,
+                  )}
+                  {length(
+                    "diameter",
+                    settings.diameter,
+                    (s, v) => ({ ...s, diameter: v }),
+                    pathHelp.diameter,
+                  )}
+                </div>
+                <div className="pair">
+                  {length(
+                    "clearance",
+                    settings.clearance,
+                    (s, v) => ({ ...s, clearance: v }),
+                    pathHelp.clearance,
+                  )}
+                  {length(
+                    "tolerance",
+                    settings.tolerance,
+                    (s, v) => ({ ...s, tolerance: v }),
+                    pathHelp.tolerance,
+                  )}
+                </div>
+                {offered && offered.members.length > 1 && (
+                  <Field
+                    label={history ? "Bodies to print" : "Pieces to print"}
+                    help={history ? historyHelp.bodies : pathHelp.pieces}
+                  >
+                    <div
+                      className="paths-pieces"
+                      role="group"
+                      aria-label={
+                        history ? "Bodies to print" : "Pieces to print"
+                      }
+                    >
+                      <ul aria-label={history ? "Bodies" : "Rings"}>
+                        {offered.members.map((id, i) => {
+                          const kept = !omitted.has(id);
+                          const component = componentOf.get(id);
+                          return (
+                            <li key={id}>
+                              <label className="check">
+                                <input
+                                  type="checkbox"
+                                  checked={kept}
+                                  onChange={(e) => {
+                                    const next = new Set(omitted);
+                                    if (e.currentTarget.checked)
+                                      next.delete(id);
+                                    else next.add(id);
+                                    setOmitted(next);
+                                  }}
+                                />
+                                <span
+                                  className="paths-swatch"
+                                  style={{
+                                    background:
+                                      component !== undefined
+                                        ? inkOf(component)
+                                        : "transparent",
+                                  }}
+                                />
+                                {offered.labels[i]}
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <p className="note">
+                        {count(offered.members.length - omitted.size)} of{" "}
+                        {count(offered.members.length)} kept
+                        {offered.clipped.length
+                          ? `; ${plural(offered.clipped.length, "ring")} the window clips ${offered.clipped.length === 1 ? "is" : "are"} left out`
+                          : ""}
+                        .{" "}
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={!omitted.size}
+                          onClick={() => setOmitted(new Set())}
+                        >
+                          Keep all
+                        </button>
+                      </p>
+                    </div>
+                  </Field>
+                )}
+                <Field label="Construction" help={pathHelp.policy}>
+                  <select
+                    value={settings.policy}
+                    onChange={(e) => {
+                      const policy = e.currentTarget.value as Policy;
+                      update((s) => ({ ...s, policy }));
+                    }}
+                  >
+                    <option value="auto">Automatic</option>
+                    <option value="union">Union field</option>
+                    <option value="sweep">Swept tube</option>
+                  </select>
+                </Field>
+                {settings.policy !== "sweep" &&
+                  length(
+                    "grid",
+                    settings.grid,
+                    (s, v) => {
+                      if (Number.isNaN(v)) {
+                        const { grid: _, ...rest } = s;
+                        return rest;
+                      }
+                      return { ...s, grid: v };
+                    },
+                    pathHelp.grid,
+                  )}
+                <CheckSetting
+                  label="Stand on a disk base"
+                  topic="the disk base"
+                  checked={!!settings.base}
+                  onChange={(on) =>
+                    update(({ base: _, ...s }) =>
+                      on ? { ...s, base: defaultBase(s.diameter) } : s,
+                    )
+                  }
+                  help={pathHelp.base}
+                />
+                {settings.base && (
+                  <>
+                    <div className="pair">
+                      {length(
+                        "base.thickness",
+                        settings.base.thickness,
+                        (s, v) => ({
+                          ...s,
+                          base: { ...s.base!, thickness: v },
+                        }),
+                        pathHelp.thickness,
+                      )}
+                      {length(
+                        "base.sink",
+                        settings.base.sink,
+                        (s, v) => ({ ...s, base: { ...s.base!, sink: v } }),
+                        pathHelp.sink,
+                      )}
+                    </div>
+                    {length(
+                      "base.margin",
+                      settings.base.margin,
+                      (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
+                      pathHelp.margin,
+                    )}
+                  </>
+                )}
+                <Field label="Printer" help={pathHelp.printer}>
+                  <select
+                    value={printer < 0 ? "link" : String(printer)}
+                    onChange={(e) => {
+                      const p = defaultProfiles[Number(e.currentTarget.value)];
+                      if (p)
+                        update((s) => ({
+                          ...s,
+                          profile: withPrinter(s.profile, p),
+                        }));
+                    }}
+                  >
+                    {defaultProfiles.map((p, i) => (
+                      <option key={p.id} value={i}>
+                        {printerName(p.name)}
+                      </option>
+                    ))}
+                    {printer < 0 && (
+                      <option value="link">
+                        {printerName(settings.profile.name) || "From the link"}
+                      </option>
+                    )}
+                  </select>
+                </Field>
+                <p className="note">
+                  Bed {readout(settings.profile.envelope[0])} ×{" "}
+                  {readout(settings.profile.envelope[1])} ×{" "}
+                  {readout(settings.profile.envelope[2])} mm
+                  {profileEdited(settings.profile)
+                    ? defaultProfile(settings.profile.id)
+                      ? "; values edited."
+                      : "; values from the link."
+                    : "."}
+                </p>
+                <details className="paths-profile">
+                  <summary>Minimums the checks use</summary>
+                  <div className="pair">{pathMinimums.map(profileField)}</div>
+                  <div className="pair">{pathFinest.map(profileField)}</div>
+                  <p className="note">
+                    The tube needs the larger of the minimum tube and the finest
+                    wall; the clearance, the larger of the minimum gap and the
+                    finest gap.
+                  </p>
+                </details>
+                <details className="paths-profile">
+                  <summary>Printer bed</summary>
+                  <div className="pair">
+                    {bedField(0)}
+                    {bedField(1)}
+                  </div>
+                  {bedField(2)}
+                </details>
+                <div className="animation-buttons">
+                  <button
+                    type="button"
+                    disabled={running || blocked}
+                    onClick={() => void prepare()}
+                  >
+                    {current ? "Prepare again" : "Prepare solid"}
+                  </button>
+                  <button type="button" disabled={!running} onClick={cancel}>
+                    Cancel
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="paths-save"
+                  disabled={!current || running}
+                  onClick={save}
+                >
+                  {solid && current && !solid.validated
+                    ? "Save 3MF (not validated) ↓"
+                    : "Save 3MF ↓"}
+                </button>
+                <p className="note" role="status">
+                  {status}
+                  {prepared && !current && !running
+                    ? " Settings changed: prepare again before saving."
+                    : ""}
+                </p>
+                {shown && !claimed && <StudyError message={shown.message} />}
+                <p className="note">
+                  The file is the solid drawn, with its settings; orientation
+                  and supports are the slicer's.
+                </p>
+              </section>
+              {solid && (
+                <section
+                  className="paths-evidence"
+                  aria-label="Solid report"
+                  data-stale={!current || undefined}
+                >
+                  <p
+                    className={`paths-verdict ${solid.validated ? "ok" : "not"}`}
+                  >
+                    {verdict}
+                    {current ? "" : " Settings changed since: prepare again."}
+                  </p>
+                  <p className="note">
+                    {readout(w, 4)} × {readout(d, 4)} × {readout(h, 4)} mm,{" "}
+                    {plural(solid.mesh.components, "body", "bodies")}
+                    {solid.baseRadius > 0
+                      ? ` with a base ${readout(2 * solid.baseRadius, 4)} mm across`
+                      : ""}
+                    ;{" "}
+                    {history
+                      ? `${plural(solid.members.length, "path")} at ${readout(solid.scale, 4)} mm per length unit`
+                      : `${plural(solid.members.length, "curve")} at ${readout(solid.scale, 4)} mm per unit of the study`}
+                    .
+                    {solid.excluded.length > 0 &&
+                      ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
+                  </p>
+                  {history && prepared?.paths && current && (
+                    <HistoryReport
+                      paths={prepared.paths}
+                      solid={solid}
+                      agreement={
+                        history.edited
+                          ? undefined
+                          : agreementOver(history.agreement, prepared.paths.end)
+                      }
+                      edited={history.edited}
+                    />
+                  )}
+                  {(
+                    [
+                      [
+                        "The solid",
+                        solid.checks.filter(
+                          (c) => c.required && solidChecks.has(c.id),
+                        ),
+                      ],
+                      [
+                        "Against the printer",
+                        solid.checks.filter(
+                          (c) => c.required && !solidChecks.has(c.id),
+                        ),
+                      ],
+                      ["Notes", solid.checks.filter((c) => !c.required)],
+                    ] as const
+                  ).map(
+                    ([title, checks]) =>
+                      checks.length > 0 && (
+                        <div key={title}>
+                          <h4 className="paths-group">{title}</h4>
+                          <ul className="paths-checks" aria-label={title}>
+                            {checks.map((c) => (
+                              <li key={c.id} data-status={c.status}>
+                                <span className="paths-status">
+                                  {statusText[c.status]}
+                                </span>
+                                <span className="paths-check">
+                                  <strong>{c.label}</strong>: {c.detail}{" "}
+                                  <span className="paths-evidence-kind">
+                                    · {c.evidence}
+                                  </span>
+                                  {c.hint && c.status !== "pass" && (
+                                    <span className="paths-hint">{c.hint}</span>
+                                  )}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ),
+                  )}
+                  <details className="paths-work">
+                    <summary>{history ? "Bodies" : "Curves"}</summary>
+                    <ul className="paths-members">
+                      {solid.members.map((m) => (
+                        <li key={m.id}>
+                          <strong>{m.label}</strong> ·{" "}
+                          {m.closed ? "closed" : "open, capped"} ·{" "}
+                          {readout(m.length, 4)} mm · {count(m.samples)} samples
+                          · path error {readout(m.error, 2)} mm ({m.evidence}) ·{" "}
+                          {m.minRadius > 0
+                            ? `tightest bend ${readout(m.minRadius, 3)} mm`
+                            : "straight"}
+                          {m.corners > 0 && ` · ${plural(m.corners, "corner")}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <details className="paths-work">
+                    <summary>Construction and work</summary>
+                    <p className="note paths-stats">
+                      {count(solid.stats.triangles)} triangles
+                      {solid.sides > 0
+                        ? `; swept tubes with ${solid.sides} sides`
+                        : ""}
+                      {solid.grid > 0
+                        ? `; the union field on a ${readout(solid.grid, 3)} mm grid, ${count(solid.stats.nodes)} field nodes and ${count(solid.stats.evaluations)} capsule evaluations`
+                        : ""}
+                      ; {count(solid.stats.candidates)} centerline pairs,{" "}
+                      {count(solid.stats.pairTests)} triangle pairs and{" "}
+                      {count(solid.stats.rayTests)} ray tests. Prepared in{" "}
+                      {readout(prepared!.wall / 1000, 3)} s
+                      {prepared!.worker !== undefined
+                        ? ` (${readout(prepared!.worker / 1000, 3)} s in the worker)`
+                        : ""}
+                      ; the file is {mebibytes(solid.stats.packageBytes)}
+                      {solid.stats.memory
+                        ? `, and the worker's memory reached ${mebibytes(solid.stats.memory)}`
+                        : ""}
+                      .
+                    </p>
+                  </details>
+                </section>
+              )}
+            </aside>
+            <section className="workspace-stage" aria-label="The solid">
+              <div className="workspace-figure">
                 <div
                   ref={viewRef}
-                  className="garden-view paths-view"
+                  className="garden-view workspace-view paths-view"
                   aria-busy={running}
                 >
                   <div className="paths-frame">
@@ -655,520 +1102,66 @@ export function PathWorkshop({
                     )}
                   </div>
                 </div>
-                <p className="note garden-gestures">
-                  Drag to turn; scroll or pinch to zoom. Keys on the drawing:
-                  arrows, + / −, Home.{" "}
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => setTurn(opening)}
-                  >
-                    Reset view
-                  </button>
-                </p>
-                {solid && (
-                  <ul className="paths-legend" aria-label="Pieces">
-                    {solid.members.length === 1 ? (
-                      <li>
-                        <span
-                          className="paths-swatch"
-                          style={{
-                            background: inkOf(solid.members[0].component),
-                          }}
-                        />
-                        {solid.members[0].closed
-                          ? "The tube, closed"
-                          : "The tube, its open ends capped"}
-                      </li>
-                    ) : (
-                      <li>
-                        <span
-                          className="paths-swatch"
-                          style={{ background: inks[0] }}
-                        />
-                        {plural(pieces, "piece")}
-                        {pieces > 1
-                          ? history
-                            ? ", each body in its own ink"
-                            : ", in alternating inks"
-                          : ""}
-                      </li>
-                    )}
-                    {solid.components.some((c) => c.base) && (
-                      <li>
-                        <span
-                          className="paths-swatch"
-                          style={{ background: palette.line }}
-                        />
-                        Base · the slicer joins the tubes sunk into it
-                      </li>
-                    )}
-                    {solid.markers.length > 0 && (
-                      <li>
-                        <span
-                          className="paths-swatch paths-mark-swatch"
-                          style={{ borderColor: palette.incident }}
-                        />
-                        Where a check fails or notes something
-                      </li>
-                    )}
-                  </ul>
-                )}
-              </main>
-              <aside>
-                {history && settings.history && (
-                  <section
-                    className="paths-controls paths-history"
-                    aria-labelledby="paths-history-title"
-                  >
-                    <h3 id="paths-history-title" className="garden-section">
-                      The history
-                    </h3>
-                    <div className="pair">
-                      {length(
-                        "history.start",
-                        settings.history.start,
-                        (s, v) => ({
-                          ...s,
-                          history: { ...s.history!, start: v },
-                        }),
-                        historyHelp.start,
-                      )}
-                      {length(
-                        "history.end",
-                        settings.history.end,
-                        (s, v) => ({
-                          ...s,
-                          history: { ...s.history!, end: v },
-                        }),
-                        historyHelp.end,
-                      )}
-                    </div>
-                    {history.dimension === 2 &&
-                      length(
-                        "history.lift",
-                        settings.history.lift,
-                        (s, v) => ({
-                          ...s,
-                          history: { ...s.history!, lift: v },
-                        }),
-                        historyHelp.lift,
-                      )}
-                    <p className="note">
-                      The history runs from t = 0 to t ={" "}
-                      {readout(history.terminal.time, 4)},{" "}
-                      {endedText(history.terminal)}.{" "}
-                      {history.edited
-                        ? "Its state is edited, so it was not compared with the reference."
-                        : history.agreement?.length
-                          ? `It stays within ${history.agreement
-                              .map(
-                                (a) =>
-                                  `${readout(a.within, 2)} of an independent reference until t = ${readout(a.until, 4)}`,
-                              )
-                              .join(", and within ")}.`
-                          : "It was not compared with the reference."}
-                      {history.dimension === 2
-                        ? " Height is time, z = λt."
-                        : ""}
-                    </p>
-                    {history.coincident && (
-                      <p className="note">{history.coincident}</p>
-                    )}
-                    {history.twin && (
-                      <p className="note">
-                        The study compares this history with a twin; the print
-                        holds this history alone.
-                      </p>
-                    )}
-                  </section>
-                )}
-                <section
-                  className="paths-controls"
-                  aria-labelledby="paths-settings-title"
-                >
-                  <h3 id="paths-settings-title" className="garden-section">
-                    The sculpture
-                  </h3>
-                  <div className="pair">
-                    {length(
-                      "size",
-                      settings.size,
-                      (s, v) => ({ ...s, size: v }),
-                      pathHelp.size,
-                    )}
-                    {length(
-                      "diameter",
-                      settings.diameter,
-                      (s, v) => ({ ...s, diameter: v }),
-                      pathHelp.diameter,
-                    )}
-                  </div>
-                  <div className="pair">
-                    {length(
-                      "clearance",
-                      settings.clearance,
-                      (s, v) => ({ ...s, clearance: v }),
-                      pathHelp.clearance,
-                    )}
-                    {length(
-                      "tolerance",
-                      settings.tolerance,
-                      (s, v) => ({ ...s, tolerance: v }),
-                      pathHelp.tolerance,
-                    )}
-                  </div>
-                  {offered && offered.members.length > 1 && (
-                    <Field
-                      label={history ? "Bodies to print" : "Pieces to print"}
-                      help={history ? historyHelp.bodies : pathHelp.pieces}
-                    >
-                      <div
-                        className="paths-pieces"
-                        role="group"
-                        aria-label={
-                          history ? "Bodies to print" : "Pieces to print"
-                        }
-                      >
-                        <ul aria-label={history ? "Bodies" : "Rings"}>
-                          {offered.members.map((id, i) => {
-                            const kept = !omitted.has(id);
-                            const component = componentOf.get(id);
-                            return (
-                              <li key={id}>
-                                <label className="check">
-                                  <input
-                                    type="checkbox"
-                                    checked={kept}
-                                    onChange={(e) => {
-                                      const next = new Set(omitted);
-                                      if (e.currentTarget.checked)
-                                        next.delete(id);
-                                      else next.add(id);
-                                      setOmitted(next);
-                                    }}
-                                  />
-                                  <span
-                                    className="paths-swatch"
-                                    style={{
-                                      background:
-                                        component !== undefined
-                                          ? inkOf(component)
-                                          : "transparent",
-                                    }}
-                                  />
-                                  {offered.labels[i]}
-                                </label>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                        <p className="note">
-                          {count(offered.members.length - omitted.size)} of{" "}
-                          {count(offered.members.length)} kept
-                          {offered.clipped.length
-                            ? `; ${plural(offered.clipped.length, "ring")} the window clips ${offered.clipped.length === 1 ? "is" : "are"} left out`
-                            : ""}
-                          .{" "}
-                          <button
-                            type="button"
-                            className="text-button"
-                            disabled={!omitted.size}
-                            onClick={() => setOmitted(new Set())}
-                          >
-                            Keep all
-                          </button>
-                        </p>
-                      </div>
-                    </Field>
-                  )}
-                  <Field label="Construction" help={pathHelp.policy}>
-                    <select
-                      value={settings.policy}
-                      onChange={(e) => {
-                        const policy = e.currentTarget.value as Policy;
-                        update((s) => ({ ...s, policy }));
-                      }}
-                    >
-                      <option value="auto">Automatic</option>
-                      <option value="union">Union field</option>
-                      <option value="sweep">Swept tube</option>
-                    </select>
-                  </Field>
-                  {settings.policy !== "sweep" &&
-                    length(
-                      "grid",
-                      settings.grid,
-                      (s, v) => {
-                        if (Number.isNaN(v)) {
-                          const { grid: _, ...rest } = s;
-                          return rest;
-                        }
-                        return { ...s, grid: v };
-                      },
-                      pathHelp.grid,
-                    )}
-                  <CheckSetting
-                    label="Stand on a disk base"
-                    topic="the disk base"
-                    checked={!!settings.base}
-                    onChange={(on) =>
-                      update(({ base: _, ...s }) =>
-                        on ? { ...s, base: defaultBase(s.diameter) } : s,
-                      )
-                    }
-                    help={pathHelp.base}
-                  />
-                  {settings.base && (
-                    <>
-                      <div className="pair">
-                        {length(
-                          "base.thickness",
-                          settings.base.thickness,
-                          (s, v) => ({
-                            ...s,
-                            base: { ...s.base!, thickness: v },
-                          }),
-                          pathHelp.thickness,
-                        )}
-                        {length(
-                          "base.sink",
-                          settings.base.sink,
-                          (s, v) => ({ ...s, base: { ...s.base!, sink: v } }),
-                          pathHelp.sink,
-                        )}
-                      </div>
-                      {length(
-                        "base.margin",
-                        settings.base.margin,
-                        (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
-                        pathHelp.margin,
-                      )}
-                    </>
-                  )}
-                  <Field label="Printer" help={pathHelp.printer}>
-                    <select
-                      value={printer < 0 ? "link" : String(printer)}
-                      onChange={(e) => {
-                        const p =
-                          defaultProfiles[Number(e.currentTarget.value)];
-                        if (p)
-                          update((s) => ({
-                            ...s,
-                            profile: withPrinter(s.profile, p),
-                          }));
-                      }}
-                    >
-                      {defaultProfiles.map((p, i) => (
-                        <option key={p.id} value={i}>
-                          {printerName(p.name)}
-                        </option>
-                      ))}
-                      {printer < 0 && (
-                        <option value="link">
-                          {printerName(settings.profile.name) ||
-                            "From the link"}
-                        </option>
-                      )}
-                    </select>
-                  </Field>
-                  <p className="note">
-                    Bed {readout(settings.profile.envelope[0])} ×{" "}
-                    {readout(settings.profile.envelope[1])} ×{" "}
-                    {readout(settings.profile.envelope[2])} mm
-                    {profileEdited(settings.profile)
-                      ? defaultProfile(settings.profile.id)
-                        ? "; values edited."
-                        : "; values from the link."
-                      : "."}
-                  </p>
-                  <details className="paths-profile">
-                    <summary>Minimums the checks use</summary>
-                    <div className="pair">{pathMinimums.map(profileField)}</div>
-                    <div className="pair">{pathFinest.map(profileField)}</div>
-                    <p className="note">
-                      The tube needs the larger of the minimum tube and the
-                      finest wall; the clearance, the larger of the minimum gap
-                      and the finest gap.
-                    </p>
-                  </details>
-                  <details className="paths-profile">
-                    <summary>Printer bed</summary>
-                    <div className="pair">
-                      {bedField(0)}
-                      {bedField(1)}
-                    </div>
-                    {bedField(2)}
-                  </details>
-                  <div className="animation-buttons">
-                    <button
-                      type="button"
-                      disabled={running || blocked}
-                      onClick={() => void prepare()}
-                    >
-                      {current ? "Prepare again" : "Prepare solid"}
-                    </button>
-                    <button type="button" disabled={!running} onClick={cancel}>
-                      Cancel
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    className="paths-save"
-                    disabled={!current || running}
-                    onClick={save}
-                  >
-                    {solid && current && !solid.validated
-                      ? "Save 3MF (not validated) ↓"
-                      : "Save 3MF ↓"}
-                  </button>
-                  <p className="note" role="status">
-                    {status}
-                    {prepared && !current && !running
-                      ? " Settings changed: prepare again before saving."
-                      : ""}
-                  </p>
-                  {shown && !claimed && <StudyError message={shown.message} />}
-                  <p className="note">
-                    The file is the solid drawn, with its settings; orientation
-                    and supports are the slicer's.
-                  </p>
-                </section>
-                {solid && (
-                  <section
-                    className="paths-evidence"
-                    aria-label="Solid report"
-                    data-stale={!current || undefined}
-                  >
-                    <p
-                      className={`paths-verdict ${solid.validated ? "ok" : "not"}`}
-                    >
-                      {verdict}
-                      {current ? "" : " Settings changed since: prepare again."}
-                    </p>
-                    <p className="note">
-                      {readout(w, 4)} × {readout(d, 4)} × {readout(h, 4)} mm,{" "}
-                      {plural(solid.mesh.components, "body", "bodies")}
-                      {solid.baseRadius > 0
-                        ? ` with a base ${readout(2 * solid.baseRadius, 4)} mm across`
-                        : ""}
-                      ;{" "}
-                      {history
-                        ? `${plural(solid.members.length, "path")} at ${readout(solid.scale, 4)} mm per length unit`
-                        : `${plural(solid.members.length, "curve")} at ${readout(solid.scale, 4)} mm per unit of the study`}
-                      .
-                      {solid.excluded.length > 0 &&
-                        ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
-                    </p>
-                    {history && prepared?.paths && current && (
-                      <HistoryReport
-                        paths={prepared.paths}
-                        solid={solid}
-                        agreement={
-                          history.edited
-                            ? undefined
-                            : agreementOver(
-                                history.agreement,
-                                prepared.paths.end,
-                              )
-                        }
-                        edited={history.edited}
-                      />
-                    )}
-                    {(
-                      [
-                        [
-                          "The solid",
-                          solid.checks.filter(
-                            (c) => c.required && solidChecks.has(c.id),
-                          ),
-                        ],
-                        [
-                          "Against the printer",
-                          solid.checks.filter(
-                            (c) => c.required && !solidChecks.has(c.id),
-                          ),
-                        ],
-                        ["Notes", solid.checks.filter((c) => !c.required)],
-                      ] as const
-                    ).map(
-                      ([title, checks]) =>
-                        checks.length > 0 && (
-                          <div key={title}>
-                            <h4 className="paths-group">{title}</h4>
-                            <ul className="paths-checks" aria-label={title}>
-                              {checks.map((c) => (
-                                <li key={c.id} data-status={c.status}>
-                                  <span className="paths-status">
-                                    {statusText[c.status]}
-                                  </span>
-                                  <span className="paths-check">
-                                    <strong>{c.label}</strong>: {c.detail}{" "}
-                                    <span className="paths-evidence-kind">
-                                      · {c.evidence}
-                                    </span>
-                                    {c.hint && c.status !== "pass" && (
-                                      <span className="paths-hint">
-                                        {c.hint}
-                                      </span>
-                                    )}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ),
-                    )}
-                    <details className="paths-work">
-                      <summary>{history ? "Bodies" : "Curves"}</summary>
-                      <ul className="paths-members">
-                        {solid.members.map((m) => (
-                          <li key={m.id}>
-                            <strong>{m.label}</strong> ·{" "}
-                            {m.closed ? "closed" : "open, capped"} ·{" "}
-                            {readout(m.length, 4)} mm · {count(m.samples)}{" "}
-                            samples · path error {readout(m.error, 2)} mm (
-                            {m.evidence}) ·{" "}
-                            {m.minRadius > 0
-                              ? `tightest bend ${readout(m.minRadius, 3)} mm`
-                              : "straight"}
-                            {m.corners > 0 &&
-                              ` · ${plural(m.corners, "corner")}`}
+                <div className="workspace-notes">
+                  <div className="workspace-view-row">
+                    {solid && (
+                      <ul className="paths-legend" aria-label="Pieces">
+                        {solid.members.length === 1 ? (
+                          <li>
+                            <span
+                              className="paths-swatch"
+                              style={{
+                                background: inkOf(solid.members[0].component),
+                              }}
+                            />
+                            {solid.members[0].closed
+                              ? "The tube, closed"
+                              : "The tube, its open ends capped"}
                           </li>
-                        ))}
+                        ) : (
+                          <li>
+                            <span
+                              className="paths-swatch"
+                              style={{ background: inks[0] }}
+                            />
+                            {plural(pieces, "piece")}
+                            {pieces > 1
+                              ? history
+                                ? ", each body in its own ink"
+                                : ", in alternating inks"
+                              : ""}
+                          </li>
+                        )}
+                        {solid.components.some((c) => c.base) && (
+                          <li>
+                            <span
+                              className="paths-swatch"
+                              style={{ background: palette.line }}
+                            />
+                            Base · the slicer joins the tubes sunk into it
+                          </li>
+                        )}
+                        {solid.markers.length > 0 && (
+                          <li>
+                            <span
+                              className="paths-swatch paths-mark-swatch"
+                              style={{ borderColor: palette.incident }}
+                            />
+                            Where a check fails or notes something
+                          </li>
+                        )}
                       </ul>
-                    </details>
-                    <details className="paths-work">
-                      <summary>Construction and work</summary>
-                      <p className="note paths-stats">
-                        {count(solid.stats.triangles)} triangles
-                        {solid.sides > 0
-                          ? `; swept tubes with ${solid.sides} sides`
-                          : ""}
-                        {solid.grid > 0
-                          ? `; the union field on a ${readout(solid.grid, 3)} mm grid, ${count(solid.stats.nodes)} field nodes and ${count(solid.stats.evaluations)} capsule evaluations`
-                          : ""}
-                        ; {count(solid.stats.candidates)} centerline pairs,{" "}
-                        {count(solid.stats.pairTests)} triangle pairs and{" "}
-                        {count(solid.stats.rayTests)} ray tests. Prepared in{" "}
-                        {readout(prepared!.wall / 1000, 3)} s
-                        {prepared!.worker !== undefined
-                          ? ` (${readout(prepared!.worker / 1000, 3)} s in the worker)`
-                          : ""}
-                        ; the file is {mebibytes(solid.stats.packageBytes)}
-                        {solid.stats.memory
-                          ? `, and the worker's memory reached ${mebibytes(solid.stats.memory)}`
-                          : ""}
-                        .
-                      </p>
-                    </details>
-                  </section>
-                )}
-              </aside>
-            </div>
-          </FieldErrorContext.Provider>
-        </ScalarStatus.Provider>
-      </div>
+                    )}
+                    <button type="button" onClick={() => setTurn(opening)}>
+                      Reset view
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </FieldErrorContext.Provider>
+      </ScalarStatus.Provider>
     </dialog>
   );
 }

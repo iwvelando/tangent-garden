@@ -149,8 +149,6 @@ export function PhysicalWorkshop({
   retained,
   scalarError,
   scalarPending,
-  focus,
-  onClose,
 }: {
   // The lace's generation settings and static isometry, frozen.
   source: LaceRequest;
@@ -161,9 +159,6 @@ export function PhysicalWorkshop({
   retained: Map<string, ScalarDraft>;
   scalarError?: ScalarState;
   scalarPending: boolean;
-  // Moves focus by script, quietly after a tap.
-  focus: (el: HTMLElement | null) => void;
-  onClose: (via: "keyboard" | "pointer") => void;
 }) {
   const theme = useTheme();
   const [prepared, setPrepared] = useState<Prepared>();
@@ -178,8 +173,6 @@ export function PhysicalWorkshop({
   const job = useRef<EngineClient | null>(null);
   const jobId = useRef(0);
   const viewRef = useRef<HTMLDivElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => focus(back.current), []);
 
   // The source patch without its view's detail, for showing what the
   // cutoff left out.
@@ -341,51 +334,15 @@ export function PhysicalWorkshop({
   const s = prepared?.solid;
   return (
     <FieldErrorContext.Provider value={target ?? null}>
-      <div className="garden-layout lace-workshop">
-        <main className="lace-workshop-main">
-          <div className="lace-workshop-figure">
-            <div
-              ref={viewRef}
-              className="garden-view lace-workshop-view"
-              aria-busy={running}
-            >
-              {s ? (
-                <TopView
-                  solid={s}
-                  overlay={overlay}
-                  dark={theme.dark}
-                  scheme={theme.scheme}
-                  stale={!current}
-                />
-              ) : (
-                <p className="garden-placeholder">
-                  {running
-                    ? "Preparing the solid…"
-                    : "Choose a size and treatment, then prepare the solid."}
-                </p>
-              )}
-            </div>
-            {s && <Legend solid={s} dark={theme.dark} scheme={theme.scheme} />}
-          </div>
-          {s && <Report solid={s} prepared={prepared!} stale={!current} />}
-        </main>
-        <aside>
+      <div className="workspace-body lace-workshop">
+        <aside className="workspace-panel">
           <section
             className="lace-workshop-controls"
             aria-labelledby="lace-workshop-title"
           >
-            <div className="lace-workshop-heading">
-              <h3 id="lace-workshop-title">Make physical</h3>
-              <button
-                ref={back}
-                type="button"
-                onClick={(e) =>
-                  onClose(e.detail === 0 ? "keyboard" : "pointer")
-                }
-              >
-                Back to the lace
-              </button>
-            </div>
+            <h3 id="lace-workshop-title" className="lace-workshop-heading">
+              Make physical
+            </h3>
             <p className="note">
               A printable plaque of this lace, drawn as the 3MF file holds it.
             </p>
@@ -608,7 +565,41 @@ export function PhysicalWorkshop({
             </p>
             {shown && !claimed && <StudyError message={shown.message} />}
           </section>
+          {s && <Report solid={s} prepared={prepared!} stale={!current} />}
         </aside>
+        <section
+          className="workspace-stage lace-workshop-figure"
+          aria-label="The plaque"
+        >
+          <div className="workspace-figure">
+            <div
+              ref={viewRef}
+              className="garden-view workspace-view lace-workshop-view"
+              aria-busy={running}
+            >
+              {s ? (
+                <TopView
+                  solid={s}
+                  overlay={overlay}
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                  stale={!current}
+                />
+              ) : (
+                <p className="garden-placeholder">
+                  {running
+                    ? "Preparing the solid…"
+                    : "Choose a size and treatment, then prepare the solid."}
+                </p>
+              )}
+            </div>
+            <div className="workspace-notes">
+              {s && (
+                <Legend solid={s} dark={theme.dark} scheme={theme.scheme} />
+              )}
+            </div>
+          </div>
+        </section>
       </div>
     </FieldErrorContext.Provider>
   );
