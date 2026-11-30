@@ -1,11 +1,13 @@
 // Make physical for spatial linework (docs/spatial-study.md and
-// docs/tesseracts.md, Make physical): a workshop over the 3D or 4D
-// notebook that holds the study's curves frozen as it opened, edits the
-// study's physical settings (a link saves them), prepares a solid in its
-// own worker, one job at a time, draws the solid's own triangles under a
-// turntable that never reaches the request, reports every check, and
-// saves the 3MF package. Returning leaves the study as it was, keeping
-// the settings.
+// docs/tesseracts.md, Make physical) and for three-body histories
+// (docs/usage.md and docs/spatial-study.md, Make physical): a workshop
+// over the 3D or 4D notebook, or over a three-body study, that holds the
+// study's curves frozen as it opened (or its history, whose bodies it
+// samples over the chosen interval), edits the study's physical settings
+// (a link saves them), prepares a solid in its own worker, one job at a
+// time, draws the solid's own triangles under a turntable that never
+// reaches the request, reports every check, and saves the 3MF package.
+// Returning leaves the study as it was, keeping the settings.
 import {
   useCallback,
   useEffect,
@@ -35,7 +37,6 @@ import {
   type ScalarState,
 } from "../ScalarInput";
 import { ShareLink } from "../ShareLink";
-import { initialView, viewBasis } from "../spatial/scene";
 import { useTheme } from "../useTheme";
 import type { PathWorkshopEntry } from "./Context";
 import {
@@ -51,7 +52,21 @@ import {
   type PathSolid,
   type Policy,
 } from "./model";
-import { createMeshViewer, type Turn } from "./viewer";
+import { createMeshViewer, turnBasis, type Turn } from "./viewer";
+import {
+  agreementOver,
+  bodyId,
+  bodyLabel,
+  historyHelp,
+  historyLabels,
+  historyPlan,
+  historyProblem,
+  historySource,
+  type HistoryPaths,
+  type HistoryPhysical,
+  type HistoryPrint,
+} from "../threebody/print";
+import type { ThreeBodyTerminal } from "../threebody/model";
 import "../garden/garden.css";
 import "./paths.css";
 
@@ -82,9 +97,23 @@ const slug = (s: string) =>
 type Prepared = {
   key: string;
   solid: PathSolid;
+  // A history's paths, as Go sampled them for this solid.
+  paths?: HistoryPaths;
   wall: number;
   worker?: number;
 };
+type Settings = PathPhysical & { history?: HistoryPrint };
+// How a history ended, for the note under its interval.
+const endedText = (t: ThreeBodyTerminal) =>
+  t.reason === "end"
+    ? "where its duration ends"
+    : t.reason === "encounter"
+      ? `where bodies ${t.pair[0]} and ${t.pair[1]} meet the encounter floor`
+      : t.reason === "drift"
+        ? "where its energy error leaves its budget"
+        : t.reason === "exhausted"
+          ? "where its step budget runs out"
+          : "where a step could not be resolved";
 
 export function PathWorkshop({
   entry,
@@ -100,7 +129,15 @@ export function PathWorkshop({
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const viewer = useRef<ReturnType<typeof createMeshViewer> | null>(null);
-  const [settings, setSettings] = useState<PathPhysical>(() => {
+  const history = entry.history;
+  // A braid's height is time: it is drawn standing, as it prints.
+  const upright = history?.dimension === 2;
+  // A field's label: the path settings', then the history's.
+  const labelOf = (field: string) =>
+    history && field === "sources.0.omit"
+      ? "Bodies to print"
+      : (pathLabel(field) ?? (history ? historyLabels[field] : undefined));
+  const [settings, setSettings] = useState<Settings>(() => {
     const { open: _, ...s } = structuredClone(entry.settings);
     return s;
   });
@@ -162,13 +199,27 @@ export function PathWorkshop({
     };
   }, []);
 
+  // A history's paths are sampled for the settings: their plan joins the
+  // solid's settings in what a prepared solid answers to.
+  const plan = useMemo(
+    () => history && historyPlan(history, settings as HistoryPhysical),
+    [history, settings],
+  );
   const request = useMemo(
-    () => pathSolidRequest(entry.source, settings),
+    () =>
+      pathSolidRequest(
+        entry.source ?? { kind: "polyline", polylines: [] },
+        settings,
+      ),
     [entry.source, settings],
   );
-  const key = JSON.stringify(request);
+  const key = JSON.stringify(plan ? { plan, request } : request);
   const current = prepared?.key === key;
-  const problem = pathProblem(settings);
+  const problem =
+    pathProblem(settings) ??
+    (history
+      ? historyProblem(settings as HistoryPhysical, history.dimension)
+      : undefined);
   const scalarError = Object.values(scalars).find((s) => s.error);
   const scalarPending = Object.values(scalars).some((s) => s.pending);
   const engineError = error?.key === key ? error : undefined;
@@ -180,13 +231,13 @@ export function PathWorkshop({
   const shown = scalarError
     ? { label: scalarError.name, message: scalarError.error ?? "" }
     : problem
-      ? { label: pathLabel(problem.field), message: problem.message }
+      ? { label: labelOf(problem.field), message: problem.message }
       : engineError
         ? {
-            label: pathLabel(engineError.field ?? ""),
+            label: labelOf(engineError.field ?? ""),
             message:
               engineError.field?.startsWith("sources.") &&
-              !pathLabel(engineError.field)
+              !labelOf(engineError.field)
                 ? `${entry.name}: ${engineError.message}`
                 : engineError.message,
           }
@@ -210,18 +261,30 @@ export function PathWorkshop({
     const client = new EngineClient();
     job.current = client;
     const id = ++jobId.current;
-    const q = request,
-      k = key;
+    const k = key,
+      at = settings,
+      pl = plan;
+    let q = request;
     setRunning(true);
     setError(undefined);
-    setStatus("Preparing the solid…");
     const start = performance.now();
     try {
+      // A history's bodies are sampled first, to the tolerance the
+      // settings give, then built as a polyline source.
+      let paths: HistoryPaths | undefined;
+      if (history && pl) {
+        setStatus("Sampling the history…");
+        paths = (await client.threeBodyPaths(pl)).result;
+        if (id !== jobId.current) return;
+        q = pathSolidRequest(historySource(history, paths), at);
+      }
+      setStatus("Preparing the solid…");
       const { result, timings } = await client.pathSolid(q);
       if (id !== jobId.current) return;
       setPrepared({
         key: k,
         solid: result,
+        paths,
         wall: performance.now() - start,
         worker: timings?.prepare,
       });
@@ -314,10 +377,10 @@ export function PathWorkshop({
       );
   }, [solid, theme.dark, theme.scheme]);
   useEffect(() => {
-    viewer.current?.draw(turn, rgb(palette.bg));
+    viewer.current?.draw(turn, rgb(palette.bg), upright);
   });
   useEffect(() => {
-    const redraw = () => viewer.current?.draw(turn, rgb(palette.bg));
+    const redraw = () => viewer.current?.draw(turn, rgb(palette.bg), upright);
     window.addEventListener("resize", redraw);
     return () => window.removeEventListener("resize", redraw);
   });
@@ -335,12 +398,7 @@ export function PathWorkshop({
       }
     const c = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
     const radius = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
-    const b = viewBasis({
-      ...initialView,
-      center: { x: 0, y: 0, z: 0 },
-      radius: 1,
-      ...turn,
-    });
+    const b = turnBasis(turn, upright);
     const w = canvas.current.clientWidth,
       h = canvas.current.clientHeight,
       aspect = w / Math.max(1, h);
@@ -352,7 +410,7 @@ export function PathWorkshop({
         y = dot(b.up) * s * Math.min(aspect, 1);
       return { ...m, x: ((x + 1) / 2) * 100, y: ((1 - y) / 2) * 100 };
     });
-  }, [solid, turn]);
+  }, [solid, turn, upright]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -363,17 +421,16 @@ export function PathWorkshop({
   const zoomBy = (f: number) =>
     setTurn((t) => ({ ...t, zoom: Math.max(0.3, Math.min(12, t.zoom * f)) }));
 
-  const update = (change: (p: PathPhysical) => PathPhysical) =>
-    setSettings(change);
+  const update = (change: (p: Settings) => Settings) => setSettings(change);
   // A length in millimeters as a constant expression. Empty is NaN, which
   // an optional field takes as automatic.
   const length = (
     field: string,
     value: number | undefined,
-    apply: (s: PathPhysical, v: number) => PathPhysical,
+    apply: (s: Settings, v: number) => Settings,
     help?: Parameters<typeof Field>[0]["help"],
   ) => {
-    const name = pathLabel(field)!;
+    const name = labelOf(field)!;
     return (
       <Field key={field} label={name} help={help}>
         <ScalarInput
@@ -403,7 +460,14 @@ export function PathWorkshop({
   // The source's members, from the last solid prepared or a refusal that
   // read the source: it is frozen, so the list never changes while the
   // workshop is open.
-  const offered = (solid?.sources ?? refusedSources)?.[0];
+  // A history always offers its three bodies.
+  const offered = history
+    ? {
+        members: [0, 1, 2].map(bodyId),
+        labels: [0, 1, 2].map(bodyLabel),
+        clipped: [] as string[],
+      }
+    : (solid?.sources ?? refusedSources)?.[0];
   const omitted = new Set(settings.omit ?? []);
   const componentOf = new Map(
     solid?.members.map((m) => [m.id, m.component]) ?? [],
@@ -446,21 +510,30 @@ export function PathWorkshop({
         </button>
         <ShareLink
           notebook={entry.notebook}
-          study={() => ({
-            ...entry.study,
-            physical: { ...settings, open: true },
-          })}
+          study={() =>
+            entry.link
+              ? entry.link({ ...settings, open: true })
+              : { ...entry.study, physical: { ...settings, open: true } }
+          }
           disabled={blocked}
         />
       </AppHeader>
       <div className="garden-content">
         <div className="garden-heading">
           <p className="eyebrow">Make physical · {entry.name}</p>
-          <h2 id="paths-title">A printable sculpture</h2>
+          <h2 id="paths-title">
+            {!history
+              ? "A printable sculpture"
+              : history.dimension === 2
+                ? "A space-time braid"
+                : "An orbital sculpture"}
+          </h2>
           <p>
-            Each curve becomes a tube: every point within half the diameter of
-            it. The drawing is the solid the 3MF file holds, its separate pieces
-            in alternating inks.
+            {!history
+              ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
+              : history.dimension === 2
+                ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
+                : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
           </p>
         </div>
         <ScalarStatus.Provider value={scalarStatus}>
@@ -614,7 +687,11 @@ export function PathWorkshop({
                           style={{ background: inks[0] }}
                         />
                         {plural(pieces, "piece")}
-                        {pieces > 1 ? ", in alternating inks" : ""}
+                        {pieces > 1
+                          ? history
+                            ? ", each body in its own ink"
+                            : ", in alternating inks"
+                          : ""}
                       </li>
                     )}
                     {solid.components.some((c) => c.base) && (
@@ -639,6 +716,73 @@ export function PathWorkshop({
                 )}
               </main>
               <aside>
+                {history && settings.history && (
+                  <section
+                    className="paths-controls paths-history"
+                    aria-labelledby="paths-history-title"
+                  >
+                    <h3 id="paths-history-title" className="garden-section">
+                      The history
+                    </h3>
+                    <div className="pair">
+                      {length(
+                        "history.start",
+                        settings.history.start,
+                        (s, v) => ({
+                          ...s,
+                          history: { ...s.history!, start: v },
+                        }),
+                        historyHelp.start,
+                      )}
+                      {length(
+                        "history.end",
+                        settings.history.end,
+                        (s, v) => ({
+                          ...s,
+                          history: { ...s.history!, end: v },
+                        }),
+                        historyHelp.end,
+                      )}
+                    </div>
+                    {history.dimension === 2 &&
+                      length(
+                        "history.lift",
+                        settings.history.lift,
+                        (s, v) => ({
+                          ...s,
+                          history: { ...s.history!, lift: v },
+                        }),
+                        historyHelp.lift,
+                      )}
+                    <p className="note">
+                      The history runs from t = 0 to t ={" "}
+                      {readout(history.terminal.time, 4)},{" "}
+                      {endedText(history.terminal)}.{" "}
+                      {history.edited
+                        ? "Its state is edited, so it was not compared with the reference."
+                        : history.agreement?.length
+                          ? `It stays within ${history.agreement
+                              .map(
+                                (a) =>
+                                  `${readout(a.within, 2)} of an independent reference until t = ${readout(a.until, 4)}`,
+                              )
+                              .join(", and within ")}.`
+                          : "It was not compared with the reference."}
+                      {history.dimension === 2
+                        ? " Height is time, z = λt."
+                        : ""}
+                    </p>
+                    {history.coincident && (
+                      <p className="note">{history.coincident}</p>
+                    )}
+                    {history.twin && (
+                      <p className="note">
+                        The study compares this history with a twin; the print
+                        holds this history alone.
+                      </p>
+                    )}
+                  </section>
+                )}
                 <section
                   className="paths-controls"
                   aria-labelledby="paths-settings-title"
@@ -675,13 +819,18 @@ export function PathWorkshop({
                     )}
                   </div>
                   {offered && offered.members.length > 1 && (
-                    <Field label="Pieces to print" help={pathHelp.pieces}>
+                    <Field
+                      label={history ? "Bodies to print" : "Pieces to print"}
+                      help={history ? historyHelp.bodies : pathHelp.pieces}
+                    >
                       <div
                         className="paths-pieces"
                         role="group"
-                        aria-label="Pieces to print"
+                        aria-label={
+                          history ? "Bodies to print" : "Pieces to print"
+                        }
                       >
-                        <ul aria-label="Rings">
+                        <ul aria-label={history ? "Bodies" : "Rings"}>
                           {offered.members.map((id, i) => {
                             const kept = !omitted.has(id);
                             const component = componentOf.get(id);
@@ -903,11 +1052,29 @@ export function PathWorkshop({
                       {solid.baseRadius > 0
                         ? ` with a base ${readout(2 * solid.baseRadius, 4)} mm across`
                         : ""}
-                      ; {plural(solid.members.length, "curve")} at{" "}
-                      {readout(solid.scale, 4)} mm per unit of the study.
+                      ;{" "}
+                      {history
+                        ? `${plural(solid.members.length, "path")} at ${readout(solid.scale, 4)} mm per length unit`
+                        : `${plural(solid.members.length, "curve")} at ${readout(solid.scale, 4)} mm per unit of the study`}
+                      .
                       {solid.excluded.length > 0 &&
                         ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
                     </p>
+                    {history && prepared?.paths && current && (
+                      <HistoryReport
+                        paths={prepared.paths}
+                        solid={solid}
+                        agreement={
+                          history.edited
+                            ? undefined
+                            : agreementOver(
+                                history.agreement,
+                                prepared.paths.end,
+                              )
+                        }
+                        edited={history.edited}
+                      />
+                    )}
                     {(
                       [
                         [
@@ -953,7 +1120,7 @@ export function PathWorkshop({
                         ),
                     )}
                     <details className="paths-work">
-                      <summary>Curves</summary>
+                      <summary>{history ? "Bodies" : "Curves"}</summary>
                       <ul className="paths-members">
                         {solid.members.map((m) => (
                           <li key={m.id}>
@@ -1003,5 +1170,73 @@ export function PathWorkshop({
         </ScalarStatus.Provider>
       </div>
     </dialog>
+  );
+}
+
+// The history's part of the report, in millimeters: the scale, the
+// history's agreement with the reference, the centerline's sampled error
+// against the dense history, and how the tube approximates its
+// neighborhood.
+function HistoryReport({
+  paths,
+  solid,
+  agreement,
+  edited,
+}: {
+  paths: HistoryPaths;
+  solid: PathSolid;
+  agreement: ReturnType<typeof agreementOver>;
+  edited: boolean;
+}) {
+  const k = solid.scale;
+  const kept = paths.bodies.filter((b) => b.kept);
+  const between = Math.max(...kept.map((b) => b.between));
+  const error = Math.max(...kept.map((b) => b.error));
+  const points = kept.reduce((n, b) => n + b.points.length, 0);
+  const steps = paths.stepError;
+  return (
+    <div>
+      <h4 className="paths-group">From the history to the solid</h4>
+      <ul
+        className="paths-history-report"
+        aria-label="From the history to the solid"
+      >
+        <li>
+          <strong>Scale</strong>: 1 length unit is {readout(k, 4)} mm
+          {paths.lift > 0
+            ? `; the time axis rises ${readout(paths.lift * k, 4)} mm per time unit, so t = ${readout(paths.start, 4)}–${readout(paths.end, 4)} is ${readout(paths.lift * (paths.end - paths.start) * k, 4)} mm tall`
+            : ""}
+          .
+        </li>
+        <li>
+          <strong>Integration</strong>:{" "}
+          {agreement
+            ? `within ${readout(agreement.within * k, 2)} mm (${readout(agreement.within, 2)} lengths) of an independent reference until t = ${readout(agreement.until, 4)}${agreement.beyond !== undefined ? `; past t = ${readout(agreement.beyond, 4)} it is one possible history, not a reproducible one` : ""}`
+            : edited
+              ? "an edited state, not compared with a reference"
+              : "not compared with a reference"}
+          ; each step's error estimate is at most {readout(steps, 2)} of the
+          integrator's tolerance.
+        </li>
+        <li>
+          <strong>Path</strong>: within {readout(between * k, 2)} mm of the
+          dense solution between samples ({count(paths.added)}{" "}
+          {paths.added === 1 ? "state" : "states"} added among{" "}
+          {count(paths.samples)} samples), and simplified to {count(points)}{" "}
+          points within {readout(error * k, 2)} mm of every state evaluated.
+        </li>
+        <li>
+          <strong>Tube</strong>:{" "}
+          {solid.sides > 0
+            ? `swept with ${solid.sides}-sided rings inscribed within the path error`
+            : ""}
+          {solid.sides > 0 && solid.grid > 0 ? "; " : ""}
+          {solid.grid > 0
+            ? `the union field on a ${readout(solid.grid, 3)} mm grid`
+            : ""}
+          .
+        </li>
+      </ul>
+    </div>
   );
 }

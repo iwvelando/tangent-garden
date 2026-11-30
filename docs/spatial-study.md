@@ -358,9 +358,23 @@ The examples gallery's **Three bodies** family opens three point masses pulling 
 
 **Saving.** **Copy link** saves the configuration, any edited state, the presentation, frame, camera mode and view over your notebook's study ([study links](permalinks.md)). **Export image** saves an SVG or PNG of the shown moment through the shown camera, recording the initial state, method, shown and final states, terminal, frame, view and the projection's formula. **Export MP4 video** or **Export animated WebP** draws the frozen history at each frame's physical time through that frame's camera, held or orbiting.
 
+**Make physical.** **Make physical…** opens the [workshop](#make-physical) over the study, which stays beneath it, to print each body's path through space over an interval of the history as its own tube ([definitions](mathematics.md#orbital-sculptures-and-space-time-braids)).
+
+- **The history.**
+  - **Start** and **End** choose the interval in physical time, from 0 to where the history stops; past that, nothing is printed or extrapolated.
+  - The note below them says how the history ended and how closely it agrees with the independent reference. Past a sensitive history's last horizon it is one possible history, and the report says so.
+- **Bodies to print** keeps or leaves out bodies. The scale follows the bodies kept.
+- **Each print opens with its configuration's own interval.**
+  - **A pair tipped by a distant third** prints its first seven time units: three separate pieces that validate.
+  - **A figure-eight twisted out of its plane** prints one period of body 1 from t = 60, once the plane has tipped. Its three bodies nearly share one path, so printed together their tubes overlap.
+  - **The figure-eight, seen in space** cannot validate: its bodies trace one curve, which crosses itself. The 2D study's braid parts them in time.
+  - **Burrau's problem, lifted** coils tighter than any tube at its close passes, and the checks say so.
+- **The report** gives, in millimeters and apart from one another, the scale, the history's agreement with the reference, the path's error between samples and after simplification, and the tube's construction. The 3MF records the history: its configuration, state, interval, terminal and sampling.
+- **Links.** **Copy link** in the workshop saves the print over the study, the history's own link keeps it, and choosing another configuration or **Restore** starts from that configuration's print again.
+
 ## Make physical
 
-**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve. The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, and over [three bodies in space](#three-bodies-in-space) for their paths. The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
 
 - **The sculpture.**
   - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.

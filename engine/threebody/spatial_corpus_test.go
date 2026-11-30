@@ -212,9 +212,6 @@ func innerOrbit(bs []SpatialBody, r, v []engine3.Vec3) (float64, float64) {
 	return e, math.Acos(math.Max(-1, math.Min(1, cos))) * 180 / math.Pi
 }
 
-func sub3(a, b [3]float64) [3]float64 { return [3]float64{a[0] - b[0], a[1] - b[1], a[2] - b[2]} }
-func dot3(a, b [3]float64) float64    { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2] }
-
 // The inclined triple trades inclination for eccentricity and back.
 func TestInclinedTripleExchangesEccentricityAndInclination(t *testing.T) {
 	c := spatialCaseNamed("inclined-triple")

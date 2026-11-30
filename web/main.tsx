@@ -3765,6 +3765,16 @@ function Notebook() {
   // A loop from Draw a loop for the 4D root journey's source path.
   const [drawnLoop, setDrawnLoop] = useState<DrawnLoop | undefined>();
   const restoreFocus = useRef<(() => void) | null>(null);
+  // Make physical over a three-body study gives focus back to that study,
+  // which stays open beneath it.
+  const restoreBeneath = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!pathWorkshop && restoreBeneath.current) {
+      const focus = restoreBeneath.current;
+      restoreBeneath.current = null;
+      focus();
+    }
+  }, [pathWorkshop]);
   useLayoutEffect(() => {
     if (!overlay && restoreFocus.current) {
       const focus = restoreFocus.current;
@@ -3956,15 +3966,19 @@ function Notebook() {
                     </div>
                   }
                 >
-                  <SpacePreview
-                    key={shared["3d"]?.id ?? "local"}
-                    entry={spaceThreeBody}
-                    onReturn={(via) => {
-                      restoreFocus.current = () =>
-                        spaceThreeBody.restoreFocus(via);
-                      setSpaceThreeBody(null);
-                    }}
-                  />
+                  <PathWorkshopContext.Provider
+                    value={{ begin: setPathWorkshop }}
+                  >
+                    <SpacePreview
+                      key={shared["3d"]?.id ?? "local"}
+                      entry={spaceThreeBody}
+                      onReturn={(via) => {
+                        restoreFocus.current = () =>
+                          spaceThreeBody.restoreFocus(via);
+                        setSpaceThreeBody(null);
+                      }}
+                    />
+                  </PathWorkshopContext.Provider>
                 </Suspense>
               </div>
             )}
@@ -3985,8 +3999,15 @@ function Notebook() {
                     entry={pathWorkshop}
                     onReturn={(settings, via) => {
                       pathWorkshop.keep(settings);
-                      restoreFocus.current = () =>
-                        pathWorkshop.restoreFocus(via);
+                      // Over a three-body study, focus returns to it as
+                      // soon as the workshop closes; over a notebook, once
+                      // every overlay has.
+                      if (threeBody || spaceThreeBody)
+                        restoreBeneath.current = () =>
+                          pathWorkshop.restoreFocus(via);
+                      else
+                        restoreFocus.current = () =>
+                          pathWorkshop.restoreFocus(via);
                       setPathWorkshop(null);
                     }}
                   />
@@ -4005,14 +4026,19 @@ function Notebook() {
                     </div>
                   }
                 >
-                  <ThreeBodyPreview
-                    key={shared["2d"]?.id ?? "local"}
-                    entry={threeBody}
-                    onReturn={(via) => {
-                      restoreFocus.current = () => threeBody.restoreFocus(via);
-                      setThreeBody(null);
-                    }}
-                  />
+                  <PathWorkshopContext.Provider
+                    value={{ begin: setPathWorkshop }}
+                  >
+                    <ThreeBodyPreview
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={threeBody}
+                      onReturn={(via) => {
+                        restoreFocus.current = () =>
+                          threeBody.restoreFocus(via);
+                        setThreeBody(null);
+                      }}
+                    />
+                  </PathWorkshopContext.Provider>
                 </Suspense>
               </div>
             )}

@@ -14,12 +14,15 @@ import (
 // samples lifted (docs/architecture.md). Nothing is retained between
 // requests: playback seeks among the samples, so it never integrates
 // again. A spatial history, or the spatial corpus, travels the same way.
+// With paths, the planar or spatial history's bodies come back as
+// polylines over the plan's interval (threebody.HistoryPaths), lifted.
 type threeBodyRequest struct {
 	Corpus        bool                      `json:"corpus"`
 	Request       threebody.Request         `json:"request"`
 	Twin          *threebody.Twin           `json:"twin"`
 	Spatial       *threebody.SpatialRequest `json:"spatial"`
 	SpatialCorpus bool                      `json:"spatialCorpus"`
+	Paths         *threebody.PathPlan       `json:"paths"`
 }
 
 type threeBodyCorpus struct {
@@ -52,6 +55,19 @@ func registerThreeBody() {
 				return refusal(err)
 			}
 			return string(out)
+		}
+		if q.Paths != nil {
+			var p *threebody.HistoryPaths
+			var err error
+			if q.Spatial != nil {
+				p, err = q.Spatial.Paths(*q.Paths)
+			} else {
+				p, err = q.Request.Paths(*q.Paths)
+			}
+			if err != nil {
+				return refusal(err)
+			}
+			return liftReply(p, `{"error":"nonfinite three-body paths"}`, nil, nil, map[string]map[string]any{})
 		}
 		if q.Spatial != nil {
 			p, err := q.Spatial.Prepare()

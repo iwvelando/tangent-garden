@@ -69,14 +69,21 @@ type PathSolidRequest struct {
 // stereographic weave's complete circles (kind "weave", one member each),
 // or world-space polylines another source sampled (kind "polyline", one
 // member each). Omit leaves out the members with these IDs; an ID the
-// source does not have leaves out nothing.
+// source does not have leaves out nothing. Provenance is the consumer's
+// own record of what the source holds and how it was sampled: a JSON
+// object of at most MaxProvenanceBytes, carried unread into the report's
+// settings and the package.
 type PathSource struct {
-	Kind      string           `json:"kind"`
-	Spatial   *engine3.Request `json:"spatial,omitempty"`
-	Weave     *engine4.Request `json:"weave,omitempty"`
-	Polylines []PathPolyline   `json:"polylines,omitempty"`
-	Omit      []string         `json:"omit,omitempty"`
+	Kind       string           `json:"kind"`
+	Spatial    *engine3.Request `json:"spatial,omitempty"`
+	Weave      *engine4.Request `json:"weave,omitempty"`
+	Polylines  []PathPolyline   `json:"polylines,omitempty"`
+	Omit       []string         `json:"omit,omitempty"`
+	Provenance json.RawMessage  `json:"provenance,omitempty"`
 }
+
+// MaxProvenanceBytes bounds a source's provenance record.
+const MaxProvenanceBytes = 64 << 10
 
 // PathPolyline is a bounded world-space path a source has already sampled,
 // such as an orbital history: its points in the source's world units, z

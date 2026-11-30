@@ -5608,4 +5608,129 @@ for (const offset of [1.05, 0.95]) {
   assert.equal(refused.field, "bodies.1.position.z");
 }
 
+// Printing a history: its bodies' paths travel lifted, each point the
+// history's state at its time (a sample's bit for bit, raised to z = λt in
+// a braid), and go to the path solid unchanged as a polyline source with
+// the history's record; a plan past the terminal names its end.
+{
+  const tb = globalThis.tangentGardenThreeBody;
+  const eight = JSON.parse(tb('{"corpus":true}')).cases[0];
+  const request = {
+    bodies: eight.bodies,
+    duration: eight.duration,
+    samples: 20000,
+  };
+  const history = lifted(tb(JSON.stringify({ request })));
+  const plan = {
+    start: 0,
+    end: eight.period,
+    lift: 0.4,
+    tolerance: 0.02 / 116,
+  };
+  const reply = tb(JSON.stringify({ request, paths: plan }));
+  const paths = lifted(reply);
+  assert.ok(
+    Buffer.byteLength(reply.json) < 20000,
+    `${Buffer.byteLength(reply.json)} bytes of JSON`,
+  );
+  assert.equal(paths.bodies.length, 3);
+  const step = eight.duration / 19999;
+  for (const b of paths.bodies) {
+    assert.equal(b.points.length, b.times.length);
+    assert.equal(b.times[0], 0);
+    assert.equal(b.times.at(-1), eight.period);
+    for (let k = 0; k < b.times.length; k++) {
+      const t = b.times[k];
+      assert.equal(b.points[k][2], 0.4 * t);
+      const j = Math.round(t / step);
+      if (history.times[j] === t) {
+        const r = history.paths[b.body].positions[j];
+        assert.ok(
+          b.points[k][0] === r.x && b.points[k][1] === r.y,
+          `body ${b.body} at sample ${j}`,
+        );
+      }
+    }
+    assert.ok(b.error > 0 && b.error <= paths.tolerance);
+  }
+  const solid = globalThis.tangentGardenPathSolid(
+    JSON.stringify({
+      version: 1,
+      sources: [
+        {
+          kind: "polyline",
+          polylines: paths.bodies.map((b) => ({
+            id: `body/${b.body + 1}`,
+            label: `Body ${b.body + 1}`,
+            closed: false,
+            points: b.points,
+            error: b.error,
+          })),
+          provenance: { kind: "three-body-print", interval: [0, eight.period] },
+        },
+      ],
+      policy: "auto",
+      size: 120,
+      diameter: 4,
+      clearance: 1,
+      tolerance: 0.02,
+      base: { thickness: 3, sink: 1, margin: 4 },
+      // physical.DefaultProfiles()[0]'s values, without their citations.
+      profile: {
+        version: 1,
+        id: "bambu-x1c-0.4",
+        name: "Bambu Lab X1-Carbon, 0.4 mm nozzle, 0.20 mm Standard",
+        envelope: [256, 256, 250],
+        nozzle: 0.4,
+        extrusionWidth: 0.42,
+        layerHeight: 0.2,
+        firstLayer: 0.2,
+        xyDetail: 0.84,
+        xyGap: 0.4,
+        zDetail: 0.2,
+        calibrated: false,
+        wall: 2,
+        strut: 2,
+        floor: 1.2,
+        gap: 1,
+      },
+    }),
+  );
+  assert.equal(typeof solid, "object", solid);
+  const report = JSON.parse(solid.json);
+  assert.equal(
+    report.validated,
+    true,
+    JSON.stringify(report.checks.filter((c) => c.status !== "pass")),
+  );
+  assert.deepEqual(
+    report.members.map((m) => m.id),
+    ["body/1", "body/2", "body/3"],
+  );
+  assert.equal(report.settings.sources[0].provenance.kind, "three-body-print");
+  const past = JSON.parse(
+    tb(
+      JSON.stringify({
+        request: { ...request, duration: 5 },
+        paths: { ...plan, end: 6 },
+      }),
+    ),
+  );
+  assert.equal(past.field, "plan.end");
+  const triple = JSON.parse(tb('{"spatialCorpus":true}')).cases[0];
+  const spatial = lifted(
+    tb(
+      JSON.stringify({
+        spatial: { bodies: triple.bodies, duration: 100, samples: 20000 },
+        paths: { start: 0, end: 7, tolerance: 1e-4 },
+      }),
+    ),
+  );
+  assert.deepEqual(spatial.bodies[2].points[0], [
+    triple.bodies[2].position.x,
+    triple.bodies[2].position.y,
+    triple.bodies[2].position.z,
+  ]);
+}
+
 process.exit(0);

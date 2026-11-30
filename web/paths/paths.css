@@ -42,7 +42,8 @@
 }
 .paths-legend,
 .paths-checks,
-.paths-members {
+.paths-members,
+.paths-history-report {
   list-style: none;
   padding: 0;
   margin: 0.5rem 0;
@@ -76,7 +77,8 @@
   color: #ff8fb4;
 }
 .paths-checks li,
-.paths-members li {
+.paths-members li,
+.paths-history-report li {
   display: flex;
   gap: 0.6rem;
   padding: 0.3rem 0;
@@ -84,7 +86,8 @@
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
-.paths-members li {
+.paths-members li,
+.paths-history-report li {
   display: block;
 }
 .paths-status {

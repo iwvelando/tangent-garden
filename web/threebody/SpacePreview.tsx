@@ -17,6 +17,7 @@ import {
 } from "../number-format";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -44,6 +45,8 @@ import { plotPalette } from "../palette";
 import { Orientation } from "../Orientation";
 import { turnTo, turntableBasis } from "../named-views";
 import type { SpaceThreeBodyEntry } from "./Context";
+import { PathWorkshopContext } from "../paths/Context";
+import { defaultHistoryPhysical } from "./print";
 import { bodyInks } from "./Drawing";
 import {
   SpaceDrawing,
@@ -185,6 +188,10 @@ export function SpacePreview({
   const exportSection = useDisclosure("threebody-export");
   const view = useRef<HTMLDivElement>(null),
     playback = useRef<HTMLDivElement>(null);
+  const pathWorkshop = useContext(PathWorkshopContext);
+  const physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalWrap = useRef<HTMLSpanElement>(null),
+    physicalQuiet = useQuietFocus(physicalWrap);
 
   const chosen = corpus?.find((c) => c.name === study.configuration);
   const request = chosen && spaceRequest(study, chosen);
@@ -368,11 +375,70 @@ export function SpacePreview({
   };
   const present = (change: Partial<SpaceStudy>) =>
     setStudy((s) => ({ ...s, ...change }));
+  // Choosing a configuration or Restore replaces the state, and the print
+  // with it: its interval belongs to the history it was chosen for.
   const replace = (change: (s: SpaceStudy) => SpaceStudy) => {
     generation.current++;
     setLastMass(2);
-    edit(change);
+    edit((s) => {
+      const { physical: _, ...next } = change(s);
+      return next;
+    });
   };
+  // Make physical prints this history's bodies over an interval; the
+  // study stays beneath it, and returning keeps the settings here.
+  const openPhysical = (via: "keyboard" | "pointer") => {
+    if (!ready || !history || !shown || !chosen) return;
+    pause();
+    const described = spaceConfigurations[study.configuration];
+    const { open: _, ...kept } =
+      study.physical ??
+      defaultHistoryPhysical(described.print, 3, history.final.time);
+    pathWorkshop.begin({
+      notebook: "3d",
+      study: entry.study,
+      link: (physical) => ({
+        ...entry.study,
+        threeBody: { ...study, physical },
+      }),
+      history: {
+        dimension: 3,
+        request: structuredClone(shown.request),
+        terminal: history.terminal,
+        configuration: {
+          name: chosen.name,
+          title: chosen.title,
+          source: chosen.source,
+        },
+        edited: study.bodies !== undefined,
+        ...(study.bodies === undefined &&
+          chosen.agreement && { agreement: chosen.agreement }),
+        ...(described.coincident && { coincident: described.coincident }),
+      },
+      name: chosen.title,
+      settings: kept,
+      keep: (physical) =>
+        setStudy((s) => ({
+          ...s,
+          physical: physical as NonNullable<SpaceStudy["physical"]>,
+        })),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
+  // A link that saved the workshop open reopens it once its history is
+  // ready.
+  const reopened = useRef(!entry.study.threeBody?.physical?.open);
+  useEffect(() => {
+    if (reopened.current || !ready || !history) return;
+    reopened.current = true;
+    openPhysical("keyboard");
+  }, [ready, !!history]);
   const editBody = (i: number, change: (b: SpatialBody) => SpatialBody) =>
     edit((s) => {
       const c = corpus!.find((k) => k.name === s.configuration)!;
@@ -830,6 +896,24 @@ export function SpacePreview({
           base={threeBodyPage}
           onSave={still}
         />
+        <span
+          ref={physicalWrap}
+          className="paths-entry"
+          onPointerDown={physicalQuiet.onPointerDown}
+          onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+        >
+          <button
+            ref={physicalEntry}
+            type="button"
+            className="export"
+            disabled={!ready || exporting}
+            onClick={(e) =>
+              openPhysical(e.detail === 0 ? "keyboard" : "pointer")
+            }
+          >
+            Make physical…
+          </button>
+        </span>
       </AppHeader>
       <div className="garden-content">
         <div className="garden-heading">

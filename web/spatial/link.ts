@@ -1,3 +1,4 @@
+import { historyPhysicalLink, type HistoryPhysical } from "../threebody/print";
 import { spatialFamilyLink, type SpatialFamilySettings } from "./family";
 // The 3D notebook's study in a portable link (see ../study-link.ts).
 import {
@@ -978,7 +979,29 @@ export function spatialStudy(value: unknown): SpatialStudy {
 // camera and weight; never the history or the playback position. Go
 // validates the state again, including the total mass, the speed and the
 // closest start.
+
+// A three-body study's own fields, with Make physical's settings conformed
+// apart: the workshop's settings have a schema of their own.
+function withHistoryPhysical<T extends object>(
+  value: unknown,
+  conformRest: (rest: unknown) => T,
+): T & { physical?: HistoryPhysical } {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return conformRest(value);
+  const { physical, ...rest } = value as Record<string, unknown>;
+  return {
+    ...conformRest(rest),
+    ...(physical !== undefined && {
+      physical: historyPhysicalLink(physical, "threeBody.physical"),
+    }),
+  };
+}
 function spaceThreeBodyStudy(value: unknown): SpaceStudy {
+  return withHistoryPhysical(value, (rest) => spaceThreeBodyStudyFields(rest));
+}
+function spaceThreeBodyStudyFields(
+  value: unknown,
+): Omit<SpaceStudy, "physical"> {
   const L = spaceLimits;
   const within = (r: number) => ({ range: [-r, r] as [number, number] });
   const coordinates = (r: number) => ({
@@ -991,7 +1014,7 @@ function spaceThreeBodyStudy(value: unknown): SpaceStudy {
       velocity: coordinates(L.speed),
     },
   };
-  const out = conform<SpaceStudy>(
+  const out = conform<Omit<SpaceStudy, "physical">>(
     value,
     {
       fields: {

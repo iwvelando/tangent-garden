@@ -19,9 +19,9 @@ import type { Config as TesseractConfig } from "../tesseract/types";
 export type Policy = "auto" | "union" | "sweep";
 
 // A source as Go reads it: the spatial notebook's base curve, the 4D
-// weave's complete circles, or polylines another source sampled (the
-// adapter for orbital histories and frameworks; no notebook sends one
-// yet). Omit leaves members out by ID.
+// weave's complete circles, or polylines another source sampled (a
+// three-body history's bodies, with the history's record as provenance).
+// Omit leaves members out by ID.
 export type SpatialPathRequest =
   | { format: "torus"; radius: number; tube: number; p: number; q: number }
   | {
@@ -53,7 +53,12 @@ export type PathPolyline = {
 export type PathSource =
   | { kind: "spatial"; spatial: SpatialPathRequest; omit?: string[] }
   | { kind: "weave"; weave: WeavePathRequest; omit?: string[] }
-  | { kind: "polyline"; polylines: PathPolyline[]; omit?: string[] };
+  | {
+      kind: "polyline";
+      polylines: PathPolyline[];
+      omit?: string[];
+      provenance?: object;
+    };
 export type PathBase = { thickness: number; sink: number; margin: number };
 export type PathSolidRequest = {
   version: 1;

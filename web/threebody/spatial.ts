@@ -5,6 +5,7 @@
 // budgets and sample plan mean the same here.
 import type { Vec3 } from "../spatial/types";
 import type { ThreeBodyTerminal } from "./model";
+import type { Agreement } from "./print";
 
 export type SpatialBody = { mass: number; position: Vec3; velocity: Vec3 };
 export type SpatialBodies = [SpatialBody, SpatialBody, SpatialBody];
@@ -27,6 +28,7 @@ export type SpatialCase = {
   periodicity: string;
   stability: string;
   observed: string;
+  agreement?: Agreement[];
 };
 export type SpatialPrepared = {
   times: number[];

@@ -1,8 +1,10 @@
 package physical
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"tangentgarden/engine4"
@@ -317,5 +319,44 @@ func TestPathClearanceNamesTheFirstTiedPair(t *testing.T) {
 				t.Fatalf("named %q", c.Detail)
 			}
 		}
+	}
+}
+
+// A source's provenance is its consumer's record of what it sampled: an
+// object carried unread into the report's settings and the package, and
+// refused by its path when it is not an object or is too large.
+func TestPathProvenanceTravelsUnread(t *testing.T) {
+	src := polylines(PathPolyline{ID: "a", Points: [][3]float64{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}}})
+	src.Provenance = json.RawMessage(`{"kind":"three-body-print","interval":[0,1.5]}`)
+	s := build(t, pathRequest(PolicyAuto, 60, 4, src))
+	_, info, err := Read3MF(s.Package)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back PathSolidRequest
+	if err := json.Unmarshal([]byte(info.Settings), &back); err != nil {
+		t.Fatal(err)
+	}
+	if string(back.Sources[0].Provenance) != string(src.Provenance) || string(s.Settings.Sources[0].Provenance) != string(src.Provenance) {
+		t.Fatalf("provenance read back as %s", back.Sources[0].Provenance)
+	}
+	// Absent, nothing is written.
+	plain := build(t, pathRequest(PolicyAuto, 60, 4, polylines(PathPolyline{ID: "a", Points: [][3]float64{{0, 0, 0}, {1, 0, 0}}})))
+	if _, info, _ := Read3MF(plain.Package); strings.Contains(info.Settings, "provenance") {
+		t.Fatal("an absent provenance was written")
+	}
+	for _, bad := range []string{`[1, 2]`, `"text"`, `3`, `null`, `{"big":"` + strings.Repeat("x", MaxProvenanceBytes) + `"}`} {
+		src.Provenance = json.RawMessage(bad)
+		_, err := BuildPathSolid(pathRequest(PolicyAuto, 60, 4, src), DefaultPathLimits)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != "sources.0.provenance" {
+			t.Errorf("provenance %.20s: %v", bad, err)
+		}
+	}
+	// Strict reading still reads a request with provenance.
+	text, _ := json.Marshal(pathRequest(PolicyAuto, 60, 4, polylines(PathPolyline{ID: "a", Points: [][3]float64{{0, 0, 0}, {1, 0, 0}}})))
+	withRecord := strings.Replace(string(text), `"kind":"polyline"`, `"kind":"polyline","provenance":{"a":1}`, 1)
+	if q, err := ParsePathSolidRequest([]byte(withRecord)); err != nil || string(q.Sources[0].Provenance) != `{"a":1}` {
+		t.Fatalf("parsed %v, %v", q.Sources, err)
 	}
 }
