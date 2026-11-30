@@ -783,6 +783,16 @@ test("complex loom layout, invalid recovery, independent cameras and delayed own
   ).toHaveAttribute("data-selected", "true");
   for (const width of [390, 844, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    // Split, the panes' size follows the player's height, which a
+    // ResizeObserver measures after layout and before paint. A measurement
+    // forced between the two would see the previous screen's player, so wait
+    // for a painted frame.
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
     const a = (await d.locator('[data-pane="source"]').boundingBox())!,
       b = (await d.locator('[data-pane="image"]').boundingBox())!;
     expect(b.y).toBeGreaterThan(a.y + a.height);
