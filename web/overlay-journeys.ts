@@ -1,6 +1,6 @@
 import type { IconName } from "./icons";
 import type { PlanarStudy } from "./planar-link";
-import { loomPresets, presetLoom, maps } from "./loom/model";
+import { loomPresets, presetLoom } from "./loom/model";
 import { gardenPresets, presetGarden } from "./garden/model";
 import { lacePresets, presetLace } from "./lace/model";
 import { shortenPresets, presetShorten } from "./shorten/model";
@@ -49,10 +49,6 @@ export function overlayJourneyStudy(
 }
 export const overlayJourneyTitle = (step: OverlayJourneyStep) =>
   adapters[step.overlay].presets[step.preset].title;
-export const overlayJourneyPaneLabels = (step: OverlayJourneyStep) =>
-  step.overlay === "loom"
-    ? ["Source plane · z", maps.square.imageHeading]
-    : undefined;
 
 export const overlayJourney: OverlayJourney = {
   kind: "overlay",

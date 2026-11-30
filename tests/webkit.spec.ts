@@ -3762,8 +3762,10 @@ for (const [width, height] of [
     }
   });
 
+// Drawing boxes taller (a tablet upright) and wider (a phone sideways) than
+// the page; upright on a phone the box has the page's proportions.
 for (const [width, height] of [
-  [440, 860],
+  [768, 1024],
   [956, 376],
 ])
   test(`zoomed overlays paint the whole WebKit viewport at ${width}x${height}`, async ({

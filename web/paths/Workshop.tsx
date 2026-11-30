@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { WorkspaceHeader } from "../Workspace";
+import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { EngineClient, EngineError } from "../engine-client";
 import { saveFile } from "../export-image";
 import { CheckSetting, Field, FieldErrorContext, StudyError } from "../Field";
@@ -29,7 +29,6 @@ import {
 import { count, mebibytes, plural, readout } from "../number-format";
 import { axisInks, plotPalette } from "../palette";
 import { useQuietFocus } from "../quiet-focus";
-import { useGardenViewport } from "../garden/useGardenViewport";
 import {
   ScalarInput,
   ScalarStatus,
@@ -181,7 +180,7 @@ export function PathWorkshop({
     [],
   );
 
-  useGardenViewport(dialog);
+  useWorkspaceViewport(dialog);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();

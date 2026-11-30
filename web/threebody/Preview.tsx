@@ -24,7 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { WorkspaceHeader } from "../Workspace";
+import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { PathWorkshopContext } from "../paths/Context";
 import { defaultHistoryPhysical } from "./print";
 import { ExportImageMenu } from "../ExportImageMenu";
@@ -37,7 +37,6 @@ import { ScalarInput, ScalarStatus, type ScalarState } from "../ScalarInput";
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import { useQuietFocus } from "../quiet-focus";
-import { useGardenViewport } from "../garden/useGardenViewport";
 import { LineWeightField } from "../LineWeightField";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
 import { useDisclosure } from "../useDisclosure";
@@ -325,7 +324,7 @@ export function ThreeBodyPreview({
       generation.current++;
     };
   }, [attempt]);
-  useGardenViewport(dialog);
+  useWorkspaceViewport(dialog);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();

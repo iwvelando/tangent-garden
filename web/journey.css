@@ -67,63 +67,25 @@
   white-space: nowrap;
   scroll-snap-align: start;
 }
-.journey {
-  width: min(1160px, calc(100% - 48px));
-  max-height: calc(100% - 48px);
-  margin: 24px auto;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-  color: var(--text);
-}
-.journey {
-  overscroll-behavior: contain;
-}
-.journey::backdrop {
-  background: rgb(8 18 20 / 0.45);
-  backdrop-filter: blur(3px);
-}
-.journey-body {
-  padding: 24px;
-}
-.journey-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-.journey h2 {
-  margin: 6px 0 20px;
-  font:
-    normal 28px Georgia,
-    serif;
-}
+/* A guided journey is a standalone workspace (web/workspace.css,
+   web/JourneyLayout.tsx): the bar holds the way back, the title and the
+   step navigation; the panel the step's copy, its suggestion and control;
+   the stage the drawing and its player; the footer Open study. */
 .journey h3 {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font:
-    normal 24px Georgia,
+    normal 22px/1.2 Georgia,
     serif;
 }
-.journey-content {
-  display: grid;
-  grid-template-columns: 270px minmax(0, 1fr);
-  grid-template-rows: auto auto auto 1fr;
-  gap: 16px 24px;
-  align-content: start;
-}
-.journey-step,
-.journey-intro,
-.journey-navigation,
-.journey-adopt {
-  grid-column: 1;
+.journey-navigation {
+  display: flex;
+  gap: 8px;
 }
 .journey-step {
-  grid-row: 1;
-  margin: 0;
+  margin: 0 0 8px;
 }
-.journey-intro {
-  grid-row: 2;
+.journey-lead {
+  margin-bottom: 14px;
 }
 /* All authored copy, and each step's control, shares a responsive grid cell:
    the largest step sizes it at this width and font size, without fixed line
@@ -145,41 +107,25 @@
   visibility: visible;
 }
 .journey-controls {
-  margin: 4px 0 12px;
+  margin: 10px 0 0;
 }
-/* A part-typed value, such as "-" or ".", is an error for a moment: a line
-   is kept under each control for its error (12.5px text at 1.5 line height,
-   after a 6px margin), so Open study never moves while the reader types. */
 .journey-control .field {
-  display: grid;
-  grid-template-rows: auto auto minmax(25px, auto);
   margin-bottom: 0;
 }
 .journey-copy p {
   margin: 0;
   line-height: 1.5;
 }
-.journey-navigation {
-  grid-row: 3;
-  display: flex;
-  gap: 8px;
-  align-self: start;
-}
-.journey-adopt {
-  grid-row: 4;
-  align-self: start;
-}
-.journey-experiments {
-  margin-top: 10px;
-}
 .journey-experiments > p {
   margin: 0;
   line-height: 1.5;
 }
-.journey-drawing {
-  grid-column: 2;
-  grid-row: 1 / span 4;
-  min-width: 0;
+.journey-adopt-note {
+  margin: 4px 0 0;
+}
+.journey-footer {
+  display: flex;
+  justify-content: flex-start;
 }
 .journey-art {
   height: min(56vh, 600px);
@@ -230,8 +176,8 @@
   margin: 0;
   padding: 0;
 }
-/* Playback occupies the same rows before, during and after motion, including
-   on phones where the notebook's ordinary player docks to the screen. */
+/* Playback occupies the same rows before, during and after motion: upright
+   on a phone it plays beneath its drawing rather than docking. */
 .journey .playback,
 .journey .playback.active {
   position: static;
@@ -246,55 +192,105 @@
 .journey .playback .timeline .field {
   margin: 10px 0 4px;
 }
-.example-picker[data-quiet] :focus-visible,
-.journey[data-quiet] :focus-visible {
+.example-picker[data-quiet] :focus-visible {
   outline: none;
 }
-@media (max-width: 700px) {
-  html.journey-open,
-  html.journey-open body {
-    overflow: hidden;
+/* Stacked: the copy leads, then the drawing at the notebook's proportions
+   and its player, then the suggestion and control; Open study sticks to the
+   bottom. */
+@media (max-width: 700px) and (orientation: portrait), (max-width: 599px) {
+  .journey h3 {
+    font-size: 20px;
   }
-  .journey {
-    width: 100%;
-    max-width: none;
-    max-height: 100%;
-    height: 100%;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-  }
-  .journey-body {
-    padding: 16px;
-  }
-  .journey-heading {
-    align-items: start;
-    gap: 12px;
-  }
-  .journey h2 {
-    font-size: 23px;
-  }
-  .journey-heading button {
-    flex: 0 0 100px;
-  }
-  .journey-content {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-  }
-  .journey-art {
+  .journey .journey-art {
+    position: relative;
     height: auto;
     aspect-ratio: 1000 / 760;
   }
-  .journey-drawing {
-    grid-column: 1;
-    grid-row: 3;
+  /* Pinned to the frame: WebKit resolves a percentage height against the
+     border box of a frame sized by its aspect ratio, overflowing it. */
+  .journey .journey-art:not([data-overlay="loom"]) > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
-  .journey-navigation {
-    grid-row: 4;
+  .journey .workspace-stage {
+    margin-bottom: 14px;
   }
-  .journey-adopt {
-    grid-row: 5;
+  .journey-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0 -12px -24px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--panel);
   }
+  .journey-footer > button {
+    flex: 1;
+  }
+}
+/* Split: the drawing takes the stage's height that its captions, feedback
+   and player leave it, as the spatial fit's does. */
+@media (min-width: 701px), (orientation: landscape) and (min-width: 600px) {
+  .journey .workspace-stage > .journey-drawing {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .journey .journey-drawing > * {
+    flex: none;
+  }
+  .journey .journey-drawing > .journey-art {
+    flex: 1 1 0;
+    min-height: 120px;
+    height: auto;
+  }
+  .journey .workspace-stage .playback .timeline .field {
+    margin: 0;
+  }
+  .journey .journey-feedback {
+    margin: 4px 0;
+  }
+  .journey-footer {
+    padding: 10px 8px 16px var(--workspace-pad);
+    border-top: 1px solid var(--border);
+  }
+}
+/* Held sideways on a phone, the panel is wider and the copy smaller, so
+   the step's control shares the first screen with it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .workspace.journey {
+    --workspace-panel: clamp(240px, 42vw, 360px);
+  }
+  .journey h3 {
+    font-size: 18px;
+    margin-bottom: 4px;
+  }
+  .journey-copy p,
+  .journey-experiments > p {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .journey-step {
+    margin-bottom: 2px;
+  }
+  .journey-lead {
+    margin-bottom: 6px;
+  }
+  .journey-controls {
+    margin-top: 6px;
+  }
+  .journey-footer {
+    padding-block: 5px;
+  }
+  .journey-footer > button {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 700px) {
   /* The label and note on one line, wrapping only on the narrowest phones,
      and the row scrolling the full width beneath them. */
   .gallery-journeys {

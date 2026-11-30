@@ -345,6 +345,9 @@ const movedAlone = (
   ).config;
 };
 
+// Every label Play and Stop take, so a workspace stage's player keeps their
+// widths (web/workspace.css).
+const playReserve = "Play animation\nReplay\nPreparing…\nPause\nResume";
 export function AnimationPanel({
   family,
   suspended = false,
@@ -2281,9 +2284,12 @@ export function AnimationPanel({
         >
           <div className="animation-buttons">
             {status === "playing" ? (
-              <button onClick={pause}>Pause</button>
+              <button data-reserve={playReserve} onClick={pause}>
+                Pause
+              </button>
             ) : status === "paused" ? (
               <button
+                data-reserve={playReserve}
                 onClick={() => {
                   if (!session.current) return;
                   onReveal();
@@ -2295,6 +2301,7 @@ export function AnimationPanel({
             ) : (
               <button
                 className="export"
+                data-reserve={playReserve}
                 disabled={disabled || running || !frame || !phraseReady}
                 onClick={() => void start()}
               >
@@ -2305,7 +2312,11 @@ export function AnimationPanel({
                     : "Play animation"}
               </button>
             )}
-            <button disabled={!active} onClick={stop}>
+            <button
+              data-reserve={"Stop\nBack to study\nCancel export"}
+              disabled={!active}
+              onClick={stop}
+            >
               {status === "exporting"
                 ? "Cancel export"
                 : status === "complete"

@@ -12,8 +12,12 @@ import { sample } from "./types";
 import { StudyPlot } from "./Plot";
 import { paneCaptions } from "./Composition";
 import { useMediaQuery } from "../useMediaQuery";
+import { stackedWorkspace } from "../useDialogViewport";
 import { Sampler } from "./sampler";
 import "./style.css";
+
+// Every label Play and Stop take, so the stage's player keeps their widths.
+const playReserve = "Play animation\nReplay\nPreparing…\nPause\nResume";
 
 // The notebook's sampler, timeline and bounded playback scheduler, with only
 // transport controls exposed. The retained notebook owns sharing and export.
@@ -36,7 +40,8 @@ export default function JourneyDrawing(p: {
 }) {
   const [view, setView] = useState(p.study.view);
   const [diagramView, setDiagramView] = useState(p.study.diagramView);
-  const narrow = useMediaQuery("(max-width: 700px)");
+  // Paired panes stack where the journey does (web/workspace.css).
+  const narrow = useMediaQuery(stackedWorkspace);
   const [motion, setMotion] = useState<ShapeFrame | null>(null);
   const [progress, setProgress] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -203,6 +208,7 @@ export default function JourneyDrawing(p: {
         <div className="animation-buttons">
           {playing ? (
             <button
+              data-reserve={playReserve}
               onClick={() => {
                 epoch.current++;
                 setPlaying(false);
@@ -213,6 +219,7 @@ export default function JourneyDrawing(p: {
           ) : (
             <button
               className="export"
+              data-reserve={playReserve}
               disabled={disabled}
               onClick={() => void start()}
             >
@@ -225,7 +232,11 @@ export default function JourneyDrawing(p: {
                     : "Play animation"}
             </button>
           )}
-          <button disabled={!motion && !playing && !preparing} onClick={stop}>
+          <button
+            data-reserve={"Stop\nBack to study"}
+            disabled={!motion && !playing && !preparing}
+            onClick={stop}
+          >
             {progress >= 1 ? "Back to study" : "Stop"}
           </button>
         </div>

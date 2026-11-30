@@ -797,7 +797,14 @@ export function LoomPreview({
     <div ref={panes} className="loom-panes workspace-pair" aria-busy={!ready}>
       {(["source", "image"] as const).map((pane, index) => (
         <section key={pane}>
-          {!journey && paneHeadings[index]}
+          {journey ? (
+            // A journey's step navigation and Open study stand for Fit.
+            <p className="loom-pane-caption">
+              {pane === "source" ? "Source plane · z" : text.imageHeading}
+            </p>
+          ) : (
+            paneHeadings[index]
+          )}
           {result && marker ? (
             <PaneDrawing
               {...props(pane)}
@@ -927,7 +934,7 @@ export function LoomPreview({
     return (
       <dialog
         ref={dialog}
-        className="journey guided-overlay"
+        className="workspace journey guided-overlay"
         aria-label={journey.title}
         onCancel={(e) => {
           e.preventDefault();

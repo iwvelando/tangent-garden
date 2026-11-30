@@ -1,5 +1,10 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
-import { examplesButton, chooseNotebook, scriptedKeyboard } from "./helpers";
+import {
+  examplesButton,
+  chooseNotebook,
+  scriptedKeyboard,
+  shownAboveKeyboard,
+} from "./helpers";
 import { gallery, copiedStudy, settled } from "./gallery-helpers";
 import * as journeys from "../web/journeys";
 import { presetStudy } from "../web/planar-link";
@@ -20,6 +25,12 @@ import {
   expectWholeOverlayPage,
   expectZoomUsesWholeViewport,
 } from "./overlay-viewport";
+import {
+  checkSplitJourney,
+  checkStackedJourney,
+  checkStagePlayer,
+  splitSizes,
+} from "./workspace-checks";
 
 const title = "Rules that grow a garden";
 const kinds = ["loom", "garden", "lace", "shorten"] as const;
@@ -50,8 +61,10 @@ async function step(d: Locator, direction = "Next step") {
   await ready(d);
 }
 
+// Screens whose drawing box is taller (a tablet upright) and wider (a phone
+// sideways) than the page; upright on a phone it has the page's proportions.
 for (const [width, height] of [
-  [440, 860],
+  [768, 1024],
   [956, 376],
 ])
   for (const index of [1, 2, 3])
@@ -69,6 +82,38 @@ for (const [width, height] of [
       for (let i = 0; i < index; i++) await step(d);
       await expectZoomUsesWholeViewport(d);
     });
+
+// The workspace shell (docs/architecture.md, Reversible journey previews):
+// each of the four workspaces at every split size and upright on a phone;
+// split, the loom's player as it plays.
+for (const size of [...splitSizes, { width: 390, height: 844 }])
+  test(`the overlay journey fits the workspace shell at ${size.width} × ${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const d = await start(page);
+    const split = size.width > 700 || size.width > size.height;
+    if (split)
+      await checkStagePlayer(page, {
+        back: d.getByRole("button", {
+          name: "Return to my study",
+          exact: true,
+        }),
+        drawing: d.locator(".journey-art"),
+        play: d.getByRole("button", { name: "Play traversal", exact: true }),
+        pause: d.getByRole("button", { name: "Pause traversal", exact: true }),
+        slider: d.getByRole("slider", {
+          name: "Source parameter",
+          exact: true,
+        }),
+      });
+    for (let i = 0; i < 4; i++) {
+      if (i) await step(d);
+      if (split) await checkSplitJourney(page, d);
+      else await checkStackedJourney(page, d);
+    }
+  });
 
 for (const [width, height] of [
   [1280, 720],
@@ -408,7 +453,7 @@ test("prepared overlay steps switch without requests or painted control and bord
     const inspect = () => {
       const dialog = document.querySelector("dialog.guided-overlay[open]");
       const open = dialog?.querySelector<HTMLButtonElement>(
-        ".journey-adopt button.export",
+        ".journey-footer button.export",
       );
       const play = dialog?.querySelector<HTMLButtonElement>(
         ".playback .animation-buttons button",
@@ -860,6 +905,8 @@ test("the compact overlay journey fits the phone keyboard and reveals its experi
       return box.y >= 260 && box.y + box.height <= 680;
     })
     .toBe(true);
+  // Above Open study, which sticks to that screen's foot.
+  await expect.poll(() => shownAboveKeyboard(input, 260, 680)).toBe(true);
   await input.blur();
   await keyboard(0, 844);
   await expect

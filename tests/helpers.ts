@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { readout as short } from "../web/number-format";
 
 // A displayed number read back: readouts print a true minus (U+2212), also
@@ -252,6 +252,29 @@ export async function scriptedKeyboard(page: Page) {
       [offsetTop, height],
     );
 }
+
+// Whether a field is shown on the screen the keyboard leaves, from top to
+// bottom in layout pixels: wholly on it, and what a tap at its center
+// reaches rather than a bar or footer stuck over it.
+export const shownAboveKeyboard = (
+  field: Locator,
+  top: number,
+  bottom: number,
+) =>
+  field.evaluate(
+    (el, [top, bottom]) => {
+      const r = el.getBoundingClientRect();
+      return (
+        r.top >= top &&
+        r.bottom <= bottom &&
+        document.elementFromPoint(
+          r.left + r.width / 2,
+          r.top + r.height / 2,
+        ) === el
+      );
+    },
+    [top, bottom],
+  );
 
 // Pixels clearly apart in two captures of the drawing, by the page's decoder.
 export const changedPixels = (page: Page, a: string, b: string) =>

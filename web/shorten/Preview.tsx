@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { WorkspaceHeader } from "../Workspace";
+import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { ExportImageMenu } from "../ExportImageMenu";
 import type { Still } from "../export-image";
 import {
@@ -34,7 +34,6 @@ import { ScalarInput, ScalarStatus, type ScalarState } from "../ScalarInput";
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import { useQuietFocus } from "../quiet-focus";
-import { useGardenViewport } from "../garden/useGardenViewport";
 import { LegendEntries } from "../Legend";
 import { LineWeightField } from "../LineWeightField";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
@@ -273,7 +272,7 @@ export function ShortenPreview({
       generation.current++;
     };
   }, []);
-  useGardenViewport(dialog, !!journey);
+  useWorkspaceViewport(dialog, !journey);
   useLayoutEffect(() => {
     if (entry.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
@@ -853,7 +852,7 @@ export function ShortenPreview({
     return (
       <dialog
         ref={dialog}
-        className="journey guided-overlay"
+        className="workspace journey guided-overlay"
         aria-label={journey.title}
         onCancel={(e) => {
           e.preventDefault();

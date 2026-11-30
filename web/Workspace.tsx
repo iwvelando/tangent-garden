@@ -37,9 +37,10 @@ export function WorkspaceHeader({
 // The page behind stays where it was, and on a phone, upright or sideways,
 // the dialog fits the visible viewport above the keyboard, revealing a
 // focused field in its own scroll (the panel when split). A workspace shown
-// in another shell, such as a guided journey's, leaves this to that shell.
+// in another shell, such as a guided journey's, leaves this to that shell;
+// that shell may anchor it on any element inside the dialog.
 export function useWorkspaceViewport(
-  dialog: RefObject<HTMLDialogElement | null>,
+  dialog: RefObject<HTMLElement | null>,
   enabled = true,
 ) {
   useDialogViewport(dialog, workspacePhone, enabled);
