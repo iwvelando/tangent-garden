@@ -3356,6 +3356,26 @@ function App({
               </section>
             </FieldErrorContext.Provider>
             {error && !claimedHere && <StudyError message={error} />}
+            <PlanarProbePanel
+              config={config}
+              frame={
+                // While an animation holds or moves the probe, the readout
+                // describes the frame it shows.
+                animation?.probe !== undefined
+                  ? animation.frame
+                  : probing && !busy
+                    ? frame
+                    : null
+              }
+              probe={probe}
+              onProbe={setProbe}
+              animating={!!animation && !animation.complete}
+              at={animation?.probe !== undefined ? animation.probe : heldProbe}
+              moving={animation?.probe !== undefined}
+              away={animation?.probeAway}
+              dark={dark}
+              suspended={!!family?.enabled}
+            />
             <FamilyPanel
               study={snapshot()}
               value={family}
@@ -3376,27 +3396,6 @@ function App({
               }}
             />
             <div hidden={!!family?.enabled}>
-              <PlanarProbePanel
-                config={config}
-                frame={
-                  // While an animation holds or moves the probe, the readout
-                  // describes the frame it shows.
-                  animation?.probe !== undefined
-                    ? animation.frame
-                    : probing && !busy
-                      ? frame
-                      : null
-                }
-                probe={probe}
-                onProbe={setProbe}
-                animating={!!animation && !animation.complete}
-                at={
-                  animation?.probe !== undefined ? animation.probe : heldProbe
-                }
-                moving={animation?.probe !== undefined}
-                away={animation?.probeAway}
-                dark={dark}
-              />
               <AnimationPanel
                 suspended={!!family?.enabled}
                 getCurrentView={() => manualView.current}

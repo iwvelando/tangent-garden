@@ -14,11 +14,14 @@ import {
   emptySpatialFamily,
   spatialFamilyBudget,
   spatialFamilyDefaults,
+  spatialFamilyOffered,
   spatialFamilyTargets,
   type SpatialFamilySettings,
   type SpatialFamilyState,
 } from "./family";
 import type { RefinementView, SpatialConfig } from "./types";
+import { useEngravingExit } from "../engraving-entry";
+import { noFamilyTarget } from "../planar-family";
 
 export function useSpatialFamily(
   config: SpatialConfig,
@@ -84,8 +87,13 @@ export function SpatialFamilyPanel({
     change: (previous?: SpatialFamilySettings) => SpatialFamilySettings,
   ) => void;
 }) {
+  const exit = useEngravingExit();
+  // A study that admits no target is offered no engraving; one left on keeps
+  // its switch and the reason, without settings that cannot apply.
+  if (!spatialFamilyOffered(config, value)) return null;
   const f = value ?? spatialFamilyDefaults(config),
-    targets = spatialFamilyTargets(config);
+    targets = spatialFamilyTargets(config),
+    unavailable = !targets.length;
   const change = (patch: Partial<SpatialFamilySettings>) =>
     onChange((previous) => ({
       ...(previous ?? spatialFamilyDefaults(config)),
@@ -94,7 +102,7 @@ export function SpatialFamilyPanel({
   const budget = spatialFamilyBudget(config, f);
   const labels = distinctReadouts(state.members.map((m) => m.value));
   const target =
-    fieldError.message || !budget.field
+    fieldError.message || !budget.field || unavailable
       ? fieldError
       : {
           ...fieldError,
@@ -102,24 +110,43 @@ export function SpatialFamilyPanel({
           label: budget.field,
           message: budget.error!,
         };
+  // The scheduler repeats a budget refusal: a setting's goes under that
+  // setting alone, as in 2D, and only the aggregate limit or a member's
+  // failure is shown here.
+  const general = budget.error
+    ? budget.field
+      ? undefined
+      : budget.error
+    : state.error;
   return (
     <FieldErrorContext.Provider value={target}>
       <section
         className="family-panel"
         aria-label="Spatial finite engraving settings"
+        ref={exit.ref}
+        onPointerDownCapture={exit.onPointerDownCapture}
+        onKeyDownCapture={exit.onKeyDownCapture}
       >
         <div className="section-label">FINITE ENGRAVING</div>
         <CheckSetting
           topic="finite engraving"
           label="Finite engraving"
           checked={f.enabled}
-          onChange={(enabled) => change({ enabled })}
+          onChange={(enabled) => {
+            if (unavailable && !enabled) exit.leaving();
+            change({ enabled });
+          }}
           help={tiered(
             "Overlay space curves or surface grids from one changing shape parameter.",
             "Supports analytic patch shapes, torus radii or expression a. Curves admit no construction, tangent-foot, orthotomic or base inversion. Shadows, native geodesic fans and edge/ridge tracing are excluded. Only the selected visible member supplies sheets and guides. Disable to restore the source study; reveal members, move a band or play a phrase in Animation.",
           )}
         />
-        {f.enabled && (
+        {f.enabled && unavailable && (
+          <p className="field-error" role="alert">
+            {noFamilyTarget}
+          </p>
+        )}
+        {f.enabled && !unavailable && (
           <>
             <Field
               label="Family parameter"
@@ -230,9 +257,9 @@ export function SpatialFamilyPanel({
                 ? "Calculating family…"
                 : `${state.members.filter((m) => m.frame).length} of ${state.members.length} members available.`}
             </p>
-            {((budget.error && !budget.field) || state.error) && (
+            {general && (
               <p className="field-error" role="alert">
-                {budget.error ?? state.error}
+                {general}
               </p>
             )}
             <details>

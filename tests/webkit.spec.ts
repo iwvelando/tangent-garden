@@ -4235,6 +4235,76 @@ test("each drawing pane keeps its own zoom and trackpad behavior in Safari's eng
   await checkPreviewTrackpad(page);
 });
 
+test("an engraving left without a target hands on keyboard focus, not a click's, and Probe heads its own section in Safari", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const plot = page.locator(".plot-wrap");
+  const frames = () =>
+    page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => setTimeout(done, 100)),
+          ),
+        ),
+    );
+  await choosePreset(page, { label: "Light inside a circle" });
+  await expect(plot).toHaveAttribute("aria-busy", "false");
+  const probe = page.getByRole("group", { name: "Probe", exact: true });
+  const [rule, heading] = await Promise.all([
+    probe.boundingBox(),
+    probe.locator("legend").boundingBox(),
+  ]);
+  expect(heading!.y).toBeGreaterThan(rule!.y + 10);
+  await expect(probe.locator("legend")).toHaveText("PROBE", {
+    useInnerText: true,
+  });
+  await choosePreset(page, { label: "Contours around two foci" });
+  await expect(plot).toHaveAttribute("aria-busy", "false");
+  const engraving = page.getByRole("region", {
+    name: "Finite engraving settings",
+  });
+  const toggle = engraving.getByRole("checkbox", {
+    name: "Finite engraving",
+    exact: true,
+  });
+  const levels = page.getByRole("checkbox", {
+    name: "Family of levels",
+    exact: true,
+  });
+  await levels.click();
+  await expect(engraving.getByRole("alert")).toContainText(
+    "uses no parameter an engraving can vary",
+  );
+  // A click on the label: Safari focuses nothing, and no script does.
+  await engraving.getByText("Finite engraving", { exact: true }).click();
+  await expect(engraving).toHaveCount(0);
+  await frames();
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+  ).toBe(true);
+  await levels.click();
+  await expect(plot).toHaveAttribute("aria-busy", "false");
+  await engraving.getByText("Finite engraving", { exact: true }).click();
+  await expect(toggle).toBeChecked();
+  await levels.click();
+  await expect(engraving.getByRole("alert")).toBeVisible();
+  // From the keyboard, the reader continues after where the section stood.
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await expect(engraving).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.activeElement !== document.body &&
+          !!document.activeElement?.closest("aside"),
+      ),
+    )
+    .toBe(true);
+});
+
 test("implicit engraving scalar blur, selection and native-stack refusal work in Safari", async ({
   page,
 }) => {
@@ -4270,7 +4340,9 @@ test("implicit engraving scalar blur, selection and native-stack refusal work in
   await page
     .getByRole("checkbox", { name: "Family of levels", exact: true })
     .click();
-  await expect(page.locator(".family-panel")).toContainText("not supported");
+  await expect(page.locator(".family-panel")).toContainText(
+    "uses no parameter an engraving can vary",
+  );
   await page
     .getByRole("checkbox", { name: "Family of levels", exact: true })
     .click();

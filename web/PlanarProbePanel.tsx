@@ -22,7 +22,8 @@ import { plural } from "./number-format";
 // describes, at a sample or between samples, or absent while Go places it;
 // `moving` says an animation has placed it, and the slider waits until it
 // stops. `away` says why an animation that draws the probe has none on
-// the frame it shows.
+// the frame it shows. `suspended` says a finite engraving has replaced the
+// source study: the probe keeps its setting and waits, as in 3D.
 export function PlanarProbePanel({
   config,
   frame,
@@ -33,6 +34,7 @@ export function PlanarProbePanel({
   moving,
   away,
   dark,
+  suspended = false,
 }: {
   config: Config;
   frame: Frame | null;
@@ -43,6 +45,7 @@ export function PlanarProbePanel({
   moving: boolean;
   away?: string;
   dark: boolean;
+  suspended?: boolean;
 }) {
   const help = useHelp();
   const betweenHelpState = useHelp();
@@ -56,8 +59,9 @@ export function PlanarProbePanel({
     background: probeColor(ink, dark),
   });
   return (
-    <fieldset className="planar-probe">
-      <legend>Probe</legend>
+    // A section of its own, a peer of the engraving's and the animation's.
+    <fieldset className="planar-probe" disabled={suspended}>
+      <legend className="section-label">Probe</legend>
       {/* Content that comes and goes stays inside this wrapper: Chromium
           ends a slider's drag when a child is inserted directly into its
           fieldset. */}
@@ -79,26 +83,34 @@ export function PlanarProbePanel({
         <HelpText help={help}>
           {probeHelp(config, frame?.result, between)}
         </HelpText>
-        {probe.enabled && refinesBetweenSamples(config.curve.format) && (
-          <div className="probe-switch">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={!!probe.between}
-                onChange={(e) => {
-                  const on = e.target.checked;
-                  onProbe(({ between: _, ...p }) =>
-                    on ? { ...p, between: true } : p,
-                  );
-                }}
-              />
-              At any t, between samples
-            </label>
-            <HelpToggle topic="between samples" help={betweenHelpState} />
-          </div>
+        {suspended && (
+          <p className="probe-caption">
+            Disable engraving to use the source study’s probe.
+          </p>
         )}
+        {!suspended &&
+          probe.enabled &&
+          refinesBetweenSamples(config.curve.format) && (
+            <div className="probe-switch">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!probe.between}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    onProbe(({ between: _, ...p }) =>
+                      on ? { ...p, between: true } : p,
+                    );
+                  }}
+                />
+                At any t, between samples
+              </label>
+              <HelpToggle topic="between samples" help={betweenHelpState} />
+            </div>
+          )}
         <HelpText help={betweenHelpState}>{betweenHelp}</HelpText>
-        {probe.enabled &&
+        {!suspended &&
+          probe.enabled &&
           (animating && !moving ? (
             <p className="probe-caption">
               {away ?? "The probe returns when the animation stops."}

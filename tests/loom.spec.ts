@@ -1262,13 +1262,14 @@ test("complex loom freezes the latest editor source while an engraving suspends 
 }) => {
   await page.goto("/");
   await settled(page);
-  await page.getByLabel("x(t)", { exact: true }).fill("3+2*cos(t)");
+  // A curve that uses a (with no effect) is offered an engraving.
+  await page.getByLabel("x(t)", { exact: true }).fill("3+2*cos(t)+0*a");
   await settled(page);
   await page
     .getByRole("checkbox", { name: "Finite engraving", exact: true })
     .check();
   await settled(page);
-  await page.getByLabel("x(t)", { exact: true }).fill("5+2*cos(t)");
+  await page.getByLabel("x(t)", { exact: true }).fill("5+2*cos(t)+0*a");
   await settled(page);
   await page
     .getByRole("button", { name: "Open complex loom", exact: true })

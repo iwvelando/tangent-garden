@@ -14,6 +14,8 @@ import {
   familyDefaults,
   familyTargets,
   familyBudget,
+  familyOffered,
+  noFamilyTarget,
   maxMembers,
   PlanarFamily,
   emptyFamily,
@@ -23,6 +25,7 @@ import {
 } from "./planar-family";
 import type { PlanarStudy } from "./planar-link";
 import type { ViewRect } from "./types";
+import { useEngravingExit } from "./engraving-entry";
 
 export function usePlanarFamily(
   study: PlanarStudy,
@@ -109,7 +112,12 @@ export function FamilyPanel({
   fieldError: FieldErrorTarget;
   onChange: (update: (previous?: FamilySettings) => FamilySettings) => void;
 }) {
+  const exit = useEngravingExit();
+  // A study that admits no target is offered no engraving; one left on keeps
+  // its switch and the reason, without settings that cannot apply.
+  if (!familyOffered(study.config, value)) return null;
   const targets = familyTargets(study.config);
+  const unavailable = !targets.length;
   const f = value ?? familyDefaults(study.config);
   const change = (patch: Partial<FamilySettings>) =>
     onChange((previous) => ({
@@ -121,7 +129,7 @@ export function FamilyPanel({
   // A rejected constant explains its own field; otherwise a setting's
   // refusal goes under the setting it names.
   const target: FieldErrorTarget =
-    fieldError.message || !budget.field
+    fieldError.message || !budget.field || unavailable
       ? fieldError
       : {
           ...fieldError,
@@ -139,19 +147,33 @@ export function FamilyPanel({
       : state.error;
   return (
     <FieldErrorContext.Provider value={target}>
-      <section className="family-panel" aria-label="Finite engraving settings">
+      <section
+        className="family-panel"
+        aria-label="Finite engraving settings"
+        ref={exit.ref}
+        onPointerDownCapture={exit.onPointerDownCapture}
+        onKeyDownCapture={exit.onKeyDownCapture}
+      >
         <div className="section-label">FINITE ENGRAVING</div>
         <CheckSetting
           topic="finite engraving"
           label="Finite engraving"
           checked={f.enabled}
-          onChange={(enabled) => change({ enabled })}
+          onChange={(enabled) => {
+            if (unavailable && !enabled) exit.leaving();
+            change({ enabled });
+          }}
           help={tiered(
             "Overlay full-quality constructions from one changing parameter.",
             "Supports active light, pole and shape parameters; roulette geometry; Lissajous amplitudes and phase; or implicit levels without a native stack. Densities, integrated paths and nested stacks are excluded. Disabling restores the source study. Reveal members, move a band or play a phrase in Animation.",
           )}
         />
-        {f.enabled && (
+        {f.enabled && unavailable && (
+          <p className="field-error" role="alert">
+            {noFamilyTarget}
+          </p>
+        )}
+        {f.enabled && !unavailable && (
           <>
             <Field
               label="Family parameter"

@@ -4,7 +4,7 @@ import { refineBudget } from "../refinement";
 import { conform, LinkError, type SchemaOf } from "../study-link";
 import type { SpatialConfig } from "./types";
 import { EngineError, type EngineClient } from "../engine-client";
-import { familyValues } from "../planar-family";
+import { familyValues, noFamilyTarget } from "../planar-family";
 import { sharedBounds } from "./atlas-paint";
 import type { Frame, SpatialResult, RefinementView } from "./types";
 import { familyMotionMembers, familyProgressAt } from "../family-motion";
@@ -71,6 +71,12 @@ export function spatialFamilyTargets(c: SpatialConfig) {
     return [{ target: "a" as const, label: "Shape a" }];
   return [];
 }
+// Whether the notebook offers the engraving: only to a study that admits a
+// target, or to one already engraving, so it keeps its way back.
+export const spatialFamilyOffered = (
+  c: SpatialConfig,
+  f?: Pick<SpatialFamilySettings, "enabled">,
+) => !!f?.enabled || spatialFamilyTargets(c).length > 0;
 export function spatialFamilyDefaults(
   c: SpatialConfig,
   target = spatialFamilyTargets(c)[0]?.target ?? "tube",
@@ -141,6 +147,7 @@ export function spatialFamilyBudget(
   const work = surface
     ? nodes * 256 + f.count * c.surface.curves ** 2 * 16
     : points * (c.adaptive ? 32 : 9) * (c.adaptiveFrame ? 2 : 1);
+  const targets = spatialFamilyTargets(c);
   const [field, error] =
     !Number.isInteger(f.count) || f.count < 2 || f.count > 32
       ? [
@@ -160,10 +167,12 @@ export function spatialFamilyBudget(
                   "Band width",
                   "Band width must be a whole number within the family.",
                 ]
-              : !spatialFamilyTargets(c).some((t) => t.target === f.target)
+              : !targets.some((t) => t.target === f.target)
                 ? [
                     "Family parameter",
-                    "This study does not support the selected family parameter. Disable engraving to return to your source study.",
+                    targets.length
+                      ? "This study does not support the selected family parameter. Disable engraving to return to your source study."
+                      : noFamilyTarget,
                   ]
                 : !Number.isFinite(points + numbers + work) ||
                     nodes > 100000 ||
