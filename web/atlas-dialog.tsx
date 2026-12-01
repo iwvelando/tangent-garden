@@ -1,7 +1,9 @@
-// The atlas dialog's shell, shared by the planar (AtlasPreview.tsx) and 3D
-// (spatial/AtlasPreview.tsx) atlases: the modal's opening, focus and phone
-// viewport fit, the grid/variant tabs, keyboard movement between cells, and
-// the range fields with their scalar evaluation.
+// The atlas dialog's shell, shared by the planar (AtlasPreview.tsx), 3D
+// (spatial/AtlasPreview.tsx) and 4D (tesseract/AtlasPreview.tsx) atlases: a
+// standalone workspace (Workspace.tsx, docs/architecture.md) whose bar holds
+// Cancel atlas and the grid/variant tabs, whose panel holds the settings and
+// whose stage shows the grid or the inspected variant; keyboard movement
+// between cells; and the range fields with their scalar evaluation.
 import {
   useEffect,
   useId,
@@ -9,7 +11,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import type { AtlasAxis, AtlasRanges } from "./atlas-queue";
@@ -27,111 +31,73 @@ import { CheckSetting, Field, FieldErrorContext } from "./Field";
 import type { JourneyVia } from "./JourneyContext";
 import type { useQuietFocus } from "./quiet-focus";
 import { ScalarInput, ScalarStatus, type ScalarState } from "./ScalarInput";
+import { WorkspaceHeader, useWorkspaceViewport } from "./Workspace";
 
 export type AtlasTab = "grid" | "variant";
 
-// Open as a modal over an inert page, focus Cancel, and fit the phone's
-// visual viewport above its keyboard, scrolling only the dialog's contents.
+// Open as a modal over an inert page and focus Cancel atlas. On a phone the
+// shell fits the visual viewport above the keyboard, revealing a focused
+// field in its own scroll, and the page behind keeps its place.
 export function useAtlasModal(
   dialog: RefObject<HTMLDialogElement | null>,
   back: RefObject<HTMLButtonElement | null>,
   via: JourneyVia,
   quiet: ReturnType<typeof useQuietFocus>,
 ) {
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    const { scrollX: x, scrollY: y } = window;
-    root.classList.add("atlas-open");
-    return () => {
-      root.classList.remove("atlas-open");
-      if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
-    };
-  }, []);
+  useWorkspaceViewport(dialog);
   useEffect(() => {
     if (via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
     quiet.quiet();
     back.current!.focus();
   }, []);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    const box = dialog.current!;
-    if (!viewport) return;
-    const phone = matchMedia("(max-width: 700px)");
-    let focused = -Infinity;
-    let timer = 0;
-    const fit = () => {
-      if (phone.matches && Math.abs(viewport.scale - 1) < 0.01) {
-        box.style.top = `${Math.max(0, viewport.offsetTop)}px`;
-        box.style.height = box.style.maxHeight = `${viewport.height}px`;
-      } else box.style.top = box.style.height = box.style.maxHeight = "";
-      if (performance.now() - focused > 1000) return;
-      clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const active = document.activeElement;
-        if (!(active instanceof HTMLElement) || !box.contains(active)) return;
-        const target = (
-          active.closest(".field") ?? active
-        ).getBoundingClientRect();
-        const frame = box.getBoundingClientRect();
-        if (target.top < frame.top + 8)
-          box.scrollTop += target.top - frame.top - 8;
-        else if (target.bottom > frame.bottom - 8)
-          box.scrollTop += target.bottom - frame.bottom + 8;
-      }, 150);
-    };
-    const focus = () => {
-      focused = performance.now();
-      fit();
-    };
-    fit();
-    viewport.addEventListener("resize", fit);
-    viewport.addEventListener("scroll", fit);
-    phone.addEventListener("change", fit);
-    box.addEventListener("focusin", focus);
-    return () => {
-      clearTimeout(timer);
-      viewport.removeEventListener("resize", fit);
-      viewport.removeEventListener("scroll", fit);
-      phone.removeEventListener("change", fit);
-      box.removeEventListener("focusin", focus);
-    };
-  }, []);
 }
 
 // The grid and variant tabs: the variant tab exists once a cell is selected,
-// the grid keeps its scroll position, and focus follows the shown tab.
+// the grid keeps where it was scrolled (its own region when split, the
+// dialog when stacked), and focus follows the shown tab.
 export function useAtlasTabs(
   dialog: RefObject<HTMLDialogElement | null>,
   selected: boolean,
   quiet: ReturnType<typeof useQuietFocus>,
 ) {
   const [tab, setTab] = useState<AtlasTab>("grid");
-  const gridScroll = useRef(0);
+  const gridScroll = useRef({ dialog: 0, region: 0 });
   const buttons = useRef<Partial<Record<AtlasTab, HTMLButtonElement | null>>>(
     {},
   );
+  const region = () =>
+    dialog.current?.querySelector<HTMLElement>(".atlas-grid-scroll");
+  const remember = () => {
+    gridScroll.current = {
+      dialog: dialog.current?.scrollTop ?? 0,
+      region: region()?.scrollTop ?? 0,
+    };
+  };
   const activate = (next: AtlasTab) => {
     if (next === tab || (next === "variant" && !selected)) return;
-    if (tab === "grid") gridScroll.current = dialog.current?.scrollTop ?? 0;
+    if (tab === "grid") remember();
     setTab(next);
   };
   // Selecting a cell shows its variant from wherever the grid was scrolled.
   const showVariant = () => {
-    gridScroll.current = dialog.current?.scrollTop ?? 0;
+    remember();
     setTab("variant");
   };
   useLayoutEffect(() => {
     if (tab === "variant" && !selected) {
-      gridScroll.current = 0;
+      gridScroll.current = { dialog: 0, region: 0 };
       setTab("grid");
     }
   }, [tab, selected]);
   useLayoutEffect(() => {
     quiet.quiet();
     buttons.current[tab]?.focus({ preventScroll: true });
-    if (dialog.current)
-      dialog.current.scrollTop = tab === "grid" ? gridScroll.current : 0;
+    if (!dialog.current) return;
+    const grid = tab === "grid";
+    dialog.current.scrollTop = grid ? gridScroll.current.dialog : 0;
+    const cells = region();
+    if (grid && cells) cells.scrollTop = gridScroll.current.region;
   }, [tab]);
   return { tab, activate, showVariant, buttons };
 }
@@ -187,6 +153,148 @@ export function AtlasTabs({
         </button>
       ))}
     </div>
+  );
+}
+
+// The atlas's workspace (docs/architecture.md, Standalone workspace shell),
+// as JourneyLayout is a journey's. The bar: Cancel atlas, what the atlas
+// is, and the views, so switching never moves them. The panel: the intro
+// and Parameter pair (the lead, before the grid when stacked), then the
+// rest of the settings. The stage: the grid, in a region that alone scrolls
+// its cells, beneath what choosing a cell does and with any path beside or
+// beneath it; or the inspected variant, a single drawing at its proportions
+// (`aspect`) with its values and notes. The footer: Adopt variant.
+export function AtlasLayout({
+  dialog,
+  className,
+  titleId,
+  eyebrow,
+  title,
+  back,
+  tabs,
+  tabsId,
+  selected,
+  onCancel,
+  onPointerDown,
+  onKeyDownCapture,
+  lead,
+  settings,
+  choice,
+  grid,
+  path,
+  size,
+  cellAspect = 1000 / 760,
+  inspection,
+  adopt,
+}: {
+  dialog: RefObject<HTMLDialogElement | null>;
+  className?: string;
+  titleId: string;
+  eyebrow: ReactNode;
+  title: ReactNode;
+  back: ReactNode;
+  tabs: ReturnType<typeof useAtlasTabs>;
+  tabsId: string;
+  selected: boolean;
+  onCancel: () => void;
+  onPointerDown: () => void;
+  onKeyDownCapture: () => void;
+  lead: ReactNode;
+  settings: ReactNode;
+  choice: ReactNode;
+  grid: ReactNode;
+  path: ReactNode;
+  size: number;
+  // A cell's drawing, its width over its height.
+  cellAspect?: number;
+  // The inspected variant: its drawing's proportions, the drawing (or what
+  // stands for it while it computes), and its values and notes.
+  inspection: {
+    aspect: number;
+    busy: boolean;
+    art: ReactNode;
+    notes: ReactNode;
+  } | null;
+  adopt: ReactNode;
+}) {
+  const panel = (key: AtlasTab) => ({
+    role: "tabpanel",
+    id: `${tabsId}-${key}-panel`,
+    "aria-labelledby": `${tabsId}-${key}-tab`,
+    hidden: tabs.tab !== key,
+  });
+  return (
+    <dialog
+      ref={dialog}
+      className={`workspace atlas${className ? ` ${className}` : ""}`}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+      onPointerDown={onPointerDown}
+      onKeyDownCapture={onKeyDownCapture}
+    >
+      <WorkspaceHeader
+        back={back}
+        eyebrow={eyebrow}
+        title={title}
+        titleId={titleId}
+      >
+        <AtlasTabs
+          id={tabsId}
+          tab={tabs.tab}
+          selected={selected}
+          buttons={tabs.buttons}
+          activate={tabs.activate}
+        />
+      </WorkspaceHeader>
+      <div className="workspace-body atlas-body">
+        <div className="workspace-panel atlas-controls">
+          <div className="workspace-lead atlas-lead">{lead}</div>
+          {settings}
+        </div>
+        <section {...panel("grid")} className="workspace-stage atlas-grid-view">
+          <div className="atlas-grid-heading">{choice}</div>
+          <div className="atlas-grid-area">
+            <div
+              className="atlas-grid-scroll"
+              style={
+                {
+                  "--cells": size,
+                  "--cell-aspect": cellAspect,
+                } as CSSProperties
+              }
+            >
+              {grid}
+            </div>
+            {path}
+          </div>
+        </section>
+        <section {...panel("variant")} className="workspace-stage">
+          {inspection && (
+            <div
+              className="workspace-figure atlas-inspection"
+              role="region"
+              aria-label="Full-quality inspection"
+              aria-busy={inspection.busy}
+              data-wide={inspection.aspect > 2 || undefined}
+            >
+              <div
+                className="workspace-view"
+                style={{ "--view-aspect": inspection.aspect } as CSSProperties}
+              >
+                {inspection.art}
+              </div>
+              <div className="workspace-notes">{inspection.notes}</div>
+            </div>
+          )}
+        </section>
+        {tabs.tab === "variant" && (
+          <div className="workspace-footer atlas-footer">{adopt}</div>
+        )}
+      </div>
+    </dialog>
   );
 }
 

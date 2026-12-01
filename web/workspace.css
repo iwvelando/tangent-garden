@@ -101,7 +101,8 @@ html.workspace-open {
   padding-top: 0;
   border-top: 0;
 }
-.workspace-body[hidden] {
+.workspace-body[hidden],
+.workspace-stage[hidden] {
   display: none !important;
 }
 .workspace-stage,

@@ -2477,15 +2477,14 @@ for (const suppressMargins of [false, true])
           Math.max(...options.map((e) => e.getBoundingClientRect().bottom))
         );
       });
+    // Upright, the grid follows the parameter pair (the panel's lead).
     expect(
       await atlas.evaluate((root) => {
         const control = root
-          .querySelector(".atlas-controls > .field:first-child select")!
+          .querySelector(".atlas-lead > .field select")!
           .getBoundingClientRect();
-        const labels = [
-          ...root.querySelectorAll(".atlas-controls > .pair .field-label"),
-        ].map((e) => e.getBoundingClientRect().top);
-        return Math.min(...labels) - control.bottom;
+        const grid = root.querySelector(".atlas-grid-view")!;
+        return grid.getBoundingClientRect().top - control.bottom;
       }),
     ).toBe(16);
     await expect.poll(spacing).toBeGreaterThanOrEqual(12);

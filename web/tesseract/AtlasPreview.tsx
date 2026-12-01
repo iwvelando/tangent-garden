@@ -2,9 +2,9 @@ import { distinctReadouts } from "../number-format";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AtlasChoiceGroup,
+  AtlasLayout,
   AtlasPathPanel,
   AtlasRangeFields,
-  AtlasTabs,
   atlasCellKeyDown,
   pathCellLabel,
   PathStops,
@@ -26,10 +26,10 @@ import type { TesseractAtlasRequest } from "../AtlasContext";
 import { EngineClient } from "../engine-client";
 import { Field } from "../Field";
 import type { JourneyVia } from "../JourneyContext";
-import { NotebookMode } from "../NotebookMode";
 import { useQuietFocus } from "../quiet-focus";
 import { useTheme } from "../useTheme";
 import { useMediaQuery } from "../useMediaQuery";
+import { stackedWorkspace } from "../useDialogViewport";
 import { paneCaptions } from "./Composition";
 import { objects } from "./objects";
 import { fieldLabel } from "./fields";
@@ -68,7 +68,9 @@ export default function TesseractAtlasPreview({
 }) {
   const study = request.study;
   const theme = useTheme();
-  const narrow = useMediaQuery("(max-width: 700px)");
+  // Paired panes follow the shell: side by side when split, one above the
+  // other when stacked.
+  const stacked = useMediaQuery(stackedWorkspace);
   const dialog = useRef<HTMLDialogElement>(null),
     back = useRef<HTMLButtonElement>(null);
   const tabsId = useId(),
@@ -225,15 +227,24 @@ export default function TesseractAtlasPreview({
       ),
     );
   };
+  const layout = stacked ? "rows" : "columns";
+  const inspected = exportBaseSize(paired ? layout : undefined);
   return (
-    <dialog
-      ref={dialog}
-      className="atlas tesseract-atlas"
-      aria-labelledby={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        finish();
-      }}
+    <AtlasLayout
+      dialog={dialog}
+      className="tesseract-atlas"
+      titleId={title}
+      eyebrow={`PARAMETER ATLAS · 4D · ${size} × ${size}`}
+      title="A field of possible worlds"
+      back={
+        <button ref={back} type="button" onClick={() => finish()}>
+          Cancel atlas
+        </button>
+      }
+      tabs={tabs}
+      tabsId={tabsId}
+      selected={!!selected}
+      onCancel={() => finish()}
       onPointerDown={() => {
         via.current = "pointer";
         quiet.onPointerDown();
@@ -242,379 +253,343 @@ export default function TesseractAtlasPreview({
         via.current = "keyboard";
         quiet.onKeyDownCapture();
       }}
-    >
-      <div className="atlas-body">
-        <div className="atlas-heading">
-          <div>
-            <div className="eyebrow">
-              PARAMETER ATLAS · 4D · {size} × {size}
-            </div>
-            <h2 id={title}>A field of possible worlds</h2>
-          </div>
-          <button ref={back} type="button" onClick={() => finish()}>
-            Cancel atlas
-          </button>
-        </div>
-        <NotebookMode />
-        <p className="note">
-          Your study stays here until you adopt a variant.{" "}
-          {descriptor?.axes[0].label} runs across columns;{" "}
-          {descriptor?.axes[1].label.toLowerCase()} runs down rows.
-        </p>
-        <AtlasTabs
-          id={tabsId}
-          tab={tabs.tab}
-          selected={!!selected}
-          buttons={tabs.buttons}
-          activate={tabs.activate}
-        />
-        <div
-          role="tabpanel"
-          id={`${tabsId}-grid-panel`}
-          aria-labelledby={`${tabsId}-grid-tab`}
-          hidden={tabs.tab !== "grid"}
-        >
-          <div className="atlas-layout">
-            <div className="atlas-controls">
-              <Field label="Parameter pair" help={atlasControlHelp.pair}>
-                <select
-                  value={pair}
-                  onChange={(e) => {
-                    const next = e.target.value as TesseractPairId;
-                    if (next === pair) return;
-                    scalars.forget();
-                    scalars.edit();
-                    setPair(next);
-                    setRanges(tesseractAtlasDefaults(study.config, next));
-                  }}
-                >
-                  {pairs.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <div className="pair">
-                <Field label="Grid size" help={atlasControlHelp.size}>
-                  <select
-                    value={size}
-                    onChange={(e) => {
-                      const next = Number(e.target.value) as AtlasSize;
-                      if (next === size) return;
-                      scalars.edit();
-                      rememberAtlasGridSize(next);
-                      setSize(next);
-                    }}
-                  >
-                    <option value="3">3 × 3</option>
-                    <option value="5">5 × 5</option>
-                  </select>
-                </Field>
-                <Field label="Framing" help={atlasControlHelp.framing}>
-                  <select
-                    value={framing}
-                    onChange={(e) => setFraming(e.target.value)}
-                  >
-                    <option value="independent">Fit each variant</option>
-                    <option value="shared">Use one common scale</option>
-                  </select>
-                </Field>
-              </div>
-              {descriptor && (
-                <AtlasRangeFields
-                  pairKey={pair}
-                  axes={descriptor.axes}
-                  ranges={ranges}
-                  setRanges={setRanges}
-                  failure={failure}
-                  scalars={scalars}
-                />
-              )}
-              <button
-                type="button"
-                disabled={blocked}
-                onClick={() => {
-                  planned.clear();
-                  numerical.current?.atlas.generate(study, ranges, {
-                    pair,
-                    size,
-                  });
+      lead={
+        <>
+          <p className="note atlas-intro">
+            Your study stays here until you adopt a variant.{" "}
+            {descriptor?.axes[0].label} runs across columns;{" "}
+            {descriptor?.axes[1].label.toLowerCase()} runs down rows.
+          </p>
+          <Field label="Parameter pair" help={atlasControlHelp.pair}>
+            <select
+              value={pair}
+              onChange={(e) => {
+                const next = e.target.value as TesseractPairId;
+                if (next === pair) return;
+                scalars.forget();
+                scalars.edit();
+                setPair(next);
+                setRanges(tesseractAtlasDefaults(study.config, next));
+              }}
+            >
+              {pairs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      }
+      settings={
+        <>
+          <div className="pair">
+            <Field label="Grid size" help={atlasControlHelp.size}>
+              <select
+                value={size}
+                onChange={(e) => {
+                  const next = Number(e.target.value) as AtlasSize;
+                  if (next === size) return;
+                  scalars.edit();
+                  rememberAtlasGridSize(next);
+                  setSize(next);
                 }}
               >
-                Generate atlas
-              </button>
-              <p className="atlas-feedback" role="status">
-                {state.cells.length
-                  ? `${state.cells.filter((c) => c.frame || c.error).length} of ${size * size} variants ready.`
-                  : `Set ranges, then generate ${size * size} variants.`}
-              </p>
-              {(budget.error || state.error) && (
-                <p role="alert" className="field-error">
-                  {budget.error ?? state.error}
-                </p>
-              )}
-              <p className="note">
-                {framing === "shared"
-                  ? "Shared framing: artwork appears when every variant finishes, at one scale per panel."
-                  : "Independent framing: each variant keeps its ordinary framing radius."}{" "}
-                Every panel keeps its source camera.
-              </p>
-              {paired && (
-                <p className="note">
-                  {paneCaptions(study.config.object, "rows").join(" · ")}
-                </p>
-              )}
-              <p className="note atlas-quality">
-                Preview quality: at most {preview.samples} {sampleLabel}
-                {objects[study.config.object].atlas?.grid
-                  ? ` and ${preview.grid} face grid lines`
-                  : ""}
-                ; source counts and selected correspondence kept. Inspect at
-                original quality before adoption.
-              </p>
-              <p className="note">
-                Original quality: {study.config.samples} {sampleLabel}
-                {objects[study.config.object].atlas?.grid
-                  ? ` and ${study.config.grid} face grid lines`
-                  : ""}
-                .
-              </p>
-              {descriptor && (
-                <AtlasSheetExport
-                  cells={state.cells}
-                  size={size}
-                  paired={paired}
-                  disabled={blocked}
-                  notebook="4d"
-                  source={study}
-                  preview={preview}
-                  axes={descriptor.axes}
-                  framing={framing}
-                  dark={theme.dark}
-                  scheme={theme.scheme}
-                  definition={(format) =>
-                    tesseractSheetDefinition(preview, format)
-                  }
-                  painter={() => ({
-                    draw: async (frame, page, signal) => {
-                      signal.throwIfAborted();
-                      const base = exportBaseSize(paired ? "rows" : undefined);
-                      return sheetSvg(
-                        renderToStaticMarkup(
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox={`0 0 ${base.width} ${base.height}`}
-                          >
-                            <Composition
-                              {...study}
-                              config={frame.config}
-                              result={frameAtlasResult(frame.result, shared)}
-                              dark={theme.dark}
-                              scheme={theme.scheme}
-                              layout="rows"
-                            />
-                          </svg>,
-                        ),
-                        page,
-                      );
-                    },
-                    dispose() {},
-                  })}
-                />
-              )}
-              <details>
-                <summary>Atlas limits and projection</summary>
-                {samplingNote && <p className="note">{samplingNote}</p>}
-                <p className="note">
-                  At most 25 previews and one original-quality inspection; one
-                  calculation in flight and 25 unsent requests. Samples cap at
-                  64 / 32 for 3 × 3 / 5 × 5, or 256 / 128 for the root journey;
-                  cube grid lines cap at 4 / 2. Across previews and inspection,
-                  at most 1,000,000 points are reserved. Retained geometry,
-                  including both panels and source coordinates, is limited to
-                  4,000,000 numbers. At most 26 vector images are held.
-                </p>
-                <p className="note">
-                  Angles stay within ±1000000 radians; projection windows within
-                  2–12 and eye distances within 2.05–20. Hopf latitude stays
-                  within 0–π/2, with nonnegative flower amplitude keeping α ± A
-                  inside. Invalid cells are unavailable. Projection clips at the
-                  ordinary finite window; open arcs are intentional. Source
-                  identities and correspondence remain those of the numerical
-                  result.
-                </p>
-              </details>
-            </div>
-            <div className="atlas-grid-side">
-              <AtlasChoiceGroup
-                choice={choice}
-                setChoice={planned.setChoice}
-                refusal={pathRefusal}
-              />
-              <div className="atlas-grid-scroll">
-                <div
-                  className="atlas-grid"
-                  data-size={size}
-                  role="group"
-                  aria-label={`${descriptor?.label ?? "Parameter"} variants`}
-                >
-                  {state.cells.map((c, i) => (
-                    <div
-                      className="atlas-cell"
-                      key={i}
-                      data-state={
-                        c.frame ? "valid" : c.error ? "invalid" : "pending"
-                      }
-                    >
-                      <button
-                        type="button"
-                        disabled={!c.frame || blocked}
-                        aria-pressed={
-                          choice === "inspect"
-                            ? selected?.index === i
-                            : undefined
-                        }
-                        aria-label={
-                          choice === "inspect"
-                            ? `Inspect row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`
-                            : pathCellLabel(planned.path, i, size)
-                        }
-                        onClick={() => {
-                          if (choice === "path")
-                            return planned.setPath((p) => addStop(p, i));
-                          numerical.current?.atlas.inspect(i);
-                          tabs.showVariant();
-                        }}
-                        onKeyDown={(e) => atlasCellKeyDown(e, i, size)}
-                      >
-                        {c.frame && !waiting ? (
-                          <AtlasArtwork
-                            frame={c.frame}
-                            study={study}
-                            dark={theme.dark}
-                            scheme={theme.scheme}
-                            radii={shared}
-                          />
-                        ) : (
-                          <div className="atlas-placeholder">
-                            {c.error
-                              ? "Unavailable"
-                              : c.frame
-                                ? "Waiting for shared scale"
-                                : "Pending"}
-                          </div>
-                        )}
-                        <span className="atlas-values">
-                          {descriptor?.axes[0].symbol} = {axisLabels[0][i]}
-                          <br />
-                          {descriptor?.axes[1].symbol} = {axisLabels[1][i]}
-                          {choice === "path" && (
-                            <PathStops stops={stopsAt(planned.path, i)} />
-                          )}
-                        </span>
-                      </button>
-                      {c.error && <p className="field-error">{c.error}</p>}
-                      {c.frame?.result.weave && (
-                        <p className="note atlas-diagnostic">
-                          {c.frame.result.weave.retainedArcs} open arcs ·{" "}
-                          {c.frame.result.weave.absentSources} outside window
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              {choice === "path" && descriptor && (
-                <AtlasPathPanel
-                  path={planned.path}
-                  setPath={planned.setPath}
-                  cells={state.cells}
-                  axes={descriptor.axes}
-                  describe={describe}
-                  blocked={blocked}
-                  onAnimate={animatePath}
-                />
-              )}
-            </div>
+                <option value="3">3 × 3</option>
+                <option value="5">5 × 5</option>
+              </select>
+            </Field>
+            <Field label="Framing" help={atlasControlHelp.framing}>
+              <select
+                value={framing}
+                onChange={(e) => setFraming(e.target.value)}
+              >
+                <option value="independent">Fit each variant</option>
+                <option value="shared">Use one common scale</option>
+              </select>
+            </Field>
           </div>
-        </div>
+          {descriptor && (
+            <AtlasRangeFields
+              pairKey={pair}
+              axes={descriptor.axes}
+              ranges={ranges}
+              setRanges={setRanges}
+              failure={failure}
+              scalars={scalars}
+            />
+          )}
+          <button
+            type="button"
+            disabled={blocked}
+            onClick={() => {
+              planned.clear();
+              numerical.current?.atlas.generate(study, ranges, {
+                pair,
+                size,
+              });
+            }}
+          >
+            Generate atlas
+          </button>
+          <p className="atlas-feedback" role="status">
+            {state.cells.length
+              ? `${state.cells.filter((c) => c.frame || c.error).length} of ${size * size} variants ready.`
+              : `Set ranges, then generate ${size * size} variants.`}
+          </p>
+          {(budget.error || state.error) && (
+            <p role="alert" className="field-error">
+              {budget.error ?? state.error}
+            </p>
+          )}
+          <p className="note">
+            {framing === "shared"
+              ? "Shared framing: artwork appears when every variant finishes, at one scale per panel."
+              : "Independent framing: each variant keeps its ordinary framing radius."}{" "}
+            Every panel keeps its source camera.
+          </p>
+          {paired && (
+            <p className="note">
+              {paneCaptions(study.config.object, "rows").join(" · ")}
+            </p>
+          )}
+          <p className="note atlas-quality">
+            Preview quality: at most {preview.samples} {sampleLabel}
+            {objects[study.config.object].atlas?.grid
+              ? ` and ${preview.grid} face grid lines`
+              : ""}
+            ; source counts and selected correspondence kept. Inspect at
+            original quality before adoption.
+          </p>
+          <p className="note">
+            Original quality: {study.config.samples} {sampleLabel}
+            {objects[study.config.object].atlas?.grid
+              ? ` and ${study.config.grid} face grid lines`
+              : ""}
+            .
+          </p>
+          {descriptor && (
+            <AtlasSheetExport
+              cells={state.cells}
+              size={size}
+              paired={paired}
+              disabled={blocked}
+              notebook="4d"
+              source={study}
+              preview={preview}
+              axes={descriptor.axes}
+              framing={framing}
+              dark={theme.dark}
+              scheme={theme.scheme}
+              definition={(format) => tesseractSheetDefinition(preview, format)}
+              painter={() => ({
+                draw: async (frame, page, signal) => {
+                  signal.throwIfAborted();
+                  const base = exportBaseSize(paired ? "rows" : undefined);
+                  return sheetSvg(
+                    renderToStaticMarkup(
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox={`0 0 ${base.width} ${base.height}`}
+                      >
+                        <Composition
+                          {...study}
+                          config={frame.config}
+                          result={frameAtlasResult(frame.result, shared)}
+                          dark={theme.dark}
+                          scheme={theme.scheme}
+                          layout="rows"
+                        />
+                      </svg>,
+                    ),
+                    page,
+                  );
+                },
+                dispose() {},
+              })}
+            />
+          )}
+          <details>
+            <summary>Atlas limits and projection</summary>
+            {samplingNote && <p className="note">{samplingNote}</p>}
+            <p className="note">
+              At most 25 previews and one original-quality inspection; one
+              calculation in flight and 25 unsent requests. Samples cap at 64 /
+              32 for 3 × 3 / 5 × 5, or 256 / 128 for the root journey; cube grid
+              lines cap at 4 / 2. Across previews and inspection, at most
+              1,000,000 points are reserved. Retained geometry, including both
+              panels and source coordinates, is limited to 4,000,000 numbers. At
+              most 26 vector images are held.
+            </p>
+            <p className="note">
+              Angles stay within ±1000000 radians; projection windows within
+              2–12 and eye distances within 2.05–20. Hopf latitude stays within
+              0–π/2, with nonnegative flower amplitude keeping α ± A inside.
+              Invalid cells are unavailable. Projection clips at the ordinary
+              finite window; open arcs are intentional. Source identities and
+              correspondence remain those of the numerical result.
+            </p>
+          </details>
+        </>
+      }
+      choice={
+        <AtlasChoiceGroup
+          choice={choice}
+          setChoice={planned.setChoice}
+          refusal={pathRefusal}
+        />
+      }
+      grid={
         <div
-          role="tabpanel"
-          id={`${tabsId}-variant-panel`}
-          aria-labelledby={`${tabsId}-variant-tab`}
-          hidden={tabs.tab !== "variant"}
+          className="atlas-grid"
+          data-size={size}
+          role="group"
+          aria-label={`${descriptor?.label ?? "Parameter"} variants`}
         >
-          {selected && (
-            <section
-              className="atlas-inspection"
-              aria-label="Full-quality inspection"
-              aria-busy={!selected.frame && !selected.error}
+          {state.cells.map((c, i) => (
+            <div
+              className="atlas-cell"
+              key={i}
+              data-state={c.frame ? "valid" : c.error ? "invalid" : "pending"}
             >
-              <div className="atlas-inspection-header">
-                <div>
-                  <h3>
-                    Inspect variant · row{" "}
-                    {Math.floor(selected.index / size) + 1}, column{" "}
-                    {(selected.index % size) + 1}
-                  </h3>
-                  <p className="note">
-                    {descriptor?.axes[0].symbol} ={" "}
-                    {cell && axisLabels[0][selected!.index]} ·{" "}
-                    {descriptor?.axes[1].symbol} ={" "}
-                    {cell && axisLabels[1][selected!.index]} · Original quality
-                    and both source cameras
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={!selected.frame || blocked}
-                  onClick={() => {
-                    const candidate = numerical.current?.atlas.candidate();
-                    if (candidate)
-                      finish(() => onAdopt(candidate, via.current));
-                  }}
-                >
-                  Adopt variant
-                </button>
-              </div>
-              {paired && (
-                <p className="note">
-                  {paneCaptions(
-                    study.config.object,
-                    narrow ? "rows" : "columns",
-                  ).join(" · ")}
-                </p>
-              )}
-              {selected.frame ? (
-                <>
+              <button
+                type="button"
+                disabled={!c.frame || blocked}
+                aria-pressed={
+                  choice === "inspect" ? selected?.index === i : undefined
+                }
+                aria-label={
+                  choice === "inspect"
+                    ? `Inspect row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`
+                    : pathCellLabel(planned.path, i, size)
+                }
+                onClick={() => {
+                  if (choice === "path")
+                    return planned.setPath((p) => addStop(p, i));
+                  numerical.current?.atlas.inspect(i);
+                  tabs.showVariant();
+                }}
+                onKeyDown={(e) => atlasCellKeyDown(e, i, size)}
+              >
+                {c.frame && !waiting ? (
                   <AtlasArtwork
-                    frame={selected.frame}
+                    frame={c.frame}
                     study={study}
                     dark={theme.dark}
                     scheme={theme.scheme}
-                    inspection
-                    layout={narrow ? "rows" : "columns"}
+                    radii={shared}
+                    layout={layout}
                   />
-                  <p className="note">
-                    {objects[study.config.object].diagnostics(
-                      selected.frame.result,
-                    )}
-                  </p>
-                </>
-              ) : (
-                <p>
-                  {selected.error ?? "Calculating this variant independently…"}
+                ) : (
+                  <div className="atlas-placeholder">
+                    {c.error
+                      ? "Unavailable"
+                      : c.frame
+                        ? "Waiting for shared scale"
+                        : "Pending"}
+                  </div>
+                )}
+                <span className="atlas-values">
+                  {descriptor?.axes[0].symbol} = {axisLabels[0][i]}
+                  <br />
+                  {descriptor?.axes[1].symbol} = {axisLabels[1][i]}
+                  {choice === "path" && (
+                    <PathStops stops={stopsAt(planned.path, i)} />
+                  )}
+                </span>
+              </button>
+              {c.error && <p className="field-error">{c.error}</p>}
+              {c.frame?.result.weave && (
+                <p className="note atlas-diagnostic">
+                  {c.frame.result.weave.retainedArcs} open arcs ·{" "}
+                  {c.frame.result.weave.absentSources} outside window
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      }
+      path={
+        choice === "path" &&
+        descriptor && (
+          <AtlasPathPanel
+            path={planned.path}
+            setPath={planned.setPath}
+            cells={state.cells}
+            axes={descriptor.axes}
+            describe={describe}
+            blocked={blocked}
+            onAnimate={animatePath}
+          />
+        )
+      }
+      size={size}
+      cellAspect={paired ? (stacked ? 1000 / 1520 : 2000 / 760) : 1000 / 760}
+      inspection={
+        selected && {
+          aspect: inspected.width / inspected.height,
+          busy: !selected.frame && !selected.error,
+          art: selected.frame ? (
+            <AtlasArtwork
+              frame={selected.frame}
+              study={study}
+              dark={theme.dark}
+              scheme={theme.scheme}
+              inspection
+              layout={layout}
+            />
+          ) : (
+            <div className="atlas-inspected-art atlas-placeholder">
+              {selected.error ?? "Calculating this variant independently…"}
+            </div>
+          ),
+          notes: (
+            <>
+              <div className="atlas-inspection-header">
+                <h3>
+                  Inspect variant · row {Math.floor(selected.index / size) + 1},
+                  column {(selected.index % size) + 1}
+                </h3>
+                <p className="note">
+                  {descriptor?.axes[0].symbol} ={" "}
+                  {cell && axisLabels[0][selected.index]} ·{" "}
+                  {descriptor?.axes[1].symbol} ={" "}
+                  {cell && axisLabels[1][selected.index]} · Original quality and
+                  both source cameras
+                </p>
+              </div>
+              {paired && (
+                <p className="note">
+                  {paneCaptions(study.config.object, layout).join(" · ")}
+                </p>
+              )}
+              {selected.frame && (
+                <p className="note">
+                  {objects[study.config.object].diagnostics(
+                    selected.frame.result,
+                  )}
                 </p>
               )}
               <p className="note">
                 Adopt to explore, play, share or export through the ordinary
                 study controls.
               </p>
-            </section>
-          )}
-        </div>
-      </div>
-    </dialog>
+            </>
+          ),
+        }
+      }
+      adopt={
+        <button
+          type="button"
+          disabled={!selected?.frame || blocked}
+          onClick={() => {
+            const candidate = numerical.current?.atlas.candidate();
+            if (candidate) finish(() => onAdopt(candidate, via.current));
+          }}
+        >
+          Adopt variant
+        </button>
+      }
+    />
   );
 }

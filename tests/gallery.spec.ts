@@ -961,8 +961,13 @@ test("atlas delayed work is serial and cannot revive after regeneration, cancel 
   ).toBe(true);
   await page.waitForTimeout(400);
   await expect(page.locator(".atlas")).toHaveCount(0);
+  // Switching notebooks through history, as the atlas covers the picker.
+  await page.getByRole("radio", { name: "3D studies", exact: true }).click();
+  await expect(page.locator("#spatial-artwork")).toBeVisible();
+  await page.goBack();
+  await settled(page);
   atlas = await openAtlas(page);
-  await atlas.getByRole("radio", { name: "3D studies", exact: true }).click();
+  await page.goForward();
   await expect(atlas).toBeHidden();
   await expect(page.locator("#spatial-artwork")).toBeVisible();
   await page.waitForTimeout(400);
@@ -1826,17 +1831,18 @@ for (const viewport of [
       9,
     );
     if (viewport.width > 700) {
+      // Split, the cell choice (Inspect / Plan a path) opens the stage level
+      // with the panel's intro.
       const alignment = await atlas.evaluate((root) => {
-        const label = root
-          .querySelector(".atlas-controls .field-label")!
+        const intro = root
+          .querySelector(".atlas-intro")!
           .getBoundingClientRect();
-        // The grid column opens on the cell choice (Inspect / Plan a path).
-        const grid = root
-          .querySelector(".atlas-grid-side")!
+        const choice = root
+          .querySelector(".atlas-grid-heading")!
           .getBoundingClientRect();
-        return { label: label.top, grid: grid.top };
+        return { intro: intro.top, choice: choice.top };
       });
-      expect(Math.abs(alignment.label - alignment.grid)).toBeLessThan(1);
+      expect(Math.abs(alignment.intro - alignment.choice)).toBeLessThan(1);
     }
     await atlas
       .getByRole("button", { name: "Inspect row 1, column 2", exact: true })
@@ -1846,30 +1852,36 @@ for (const viewport of [
       exact: true,
     });
     await expect(adopt).toBeEnabled();
+    // The variant's heading and values are its notes: level with the
+    // drawing's top beside it, or flush with its left edge beneath it.
     const layout = await atlas.evaluate((root) => {
-      const button = [...root.querySelectorAll("button")]
-        .find((b) => b.textContent?.trim() === "Adopt variant")!
-        .getBoundingClientRect();
       const heading = root
         .querySelector(".atlas-inspection h3")!
         .getBoundingClientRect();
       const art = root
         .querySelector(".atlas-inspected-art")!
         .getBoundingClientRect();
-      const tabs = root.querySelector(".atlas-tabs")!.getBoundingClientRect();
       return {
-        buttonTop: button.top,
-        buttonBottom: button.bottom,
+        beside: heading.left >= art.right,
+        headingTop: heading.top,
         headingLeft: heading.left,
-        artLeft: art.left,
         artTop: art.top,
-        tabsBottom: tabs.bottom,
+        artLeft: art.left,
+        artBottom: art.bottom,
       };
     });
-    expect(layout.buttonBottom).toBeLessThanOrEqual(layout.artTop - 8);
-    expect(Math.abs(layout.headingLeft - layout.artLeft)).toBeLessThan(1);
-    expect(layout.buttonTop - layout.tabsBottom).toBeLessThan(160);
+    if (layout.beside)
+      expect(Math.abs(layout.headingTop - layout.artTop)).toBeLessThan(8);
+    else {
+      expect(layout.headingTop).toBeGreaterThanOrEqual(layout.artBottom);
+      expect(Math.abs(layout.headingLeft - layout.artLeft)).toBeLessThan(1);
+    }
+    // Beside on the wide stage held sideways; beneath on a stage under 13:10.
+    expect(layout.beside).toBe(viewport.width === 844);
     await expect(adopt).toBeInViewport({ ratio: 1 });
+    await expect(atlas.locator(".atlas-inspection h3")).toBeInViewport({
+      ratio: 1,
+    });
   });
 
 test("atlas Generate spacing is independent of paired-field margins on first portrait open and rotation", async ({

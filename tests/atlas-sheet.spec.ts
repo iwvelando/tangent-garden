@@ -822,6 +822,10 @@ for (const [notebook, name, title, paired, size] of [
     await page.emulateMedia({
       colorScheme: notebook === "4d" ? "dark" : "light",
     });
+    // A sheet stacks a paired 4D cell's panes, as the grid does upright on
+    // a phone; split, the grid sets them side by side.
+    if (notebook === "4d")
+      await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(notebook === "2d" ? "/" : `/?study=${notebook}`);
     await choosePreset(page, { label: name });
     if (notebook === "4d") await chooseColorScheme(page, "plum");
