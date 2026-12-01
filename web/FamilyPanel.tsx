@@ -305,8 +305,8 @@ export function FamilyPanel({
                 A finite overlay, not an envelope. Complete families show member
                 curves. Construction layers show the selected member, or every
                 visible member with Construction lines for all members enabled.
-                Selection does not follow the moving band. Step through members
-                in Selected member · construction.{" "}
+                Selection does not follow the moving band. ‹ and › above the
+                drawing step through members while the selection is drawn.{" "}
                 {study.config.curve.format === "implicit"
                   ? "Contours reserve at most 1,048,576 points, two million grid nodes, four million retained numbers and 800 million weighted work units. Samples and refinement are ignored."
                   : "At most 500,000 reserved path points, four million retained numbers and 80 million weighted work units."}{" "}

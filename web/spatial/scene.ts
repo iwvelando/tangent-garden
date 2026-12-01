@@ -1486,6 +1486,16 @@ export type Pass = {
   sheet: boolean;
 };
 
+// What every visible member of a complete engraving draws: its base,
+// projection or inverted curve, and parameter-grid curves. Any other layer
+// is drawn for the selected member alone.
+export const sharedEngravingLayers: readonly Pass["layer"][] = [
+  "base",
+  "projection",
+  "inverse",
+  "curves",
+];
+
 // What the drawing shows of a scene with these layers, in drawing order,
 // with the cut's edge and then the parameter probe's batches (see probe.ts),
 // if any, drawn last.
@@ -1614,10 +1624,7 @@ export function scenePasses(
         out.push(pass);
   for (const member of s.engraving ?? [])
     for (const pass of scenePasses(member.scene, layers))
-      if (
-        member.selected ||
-        ["base", "projection", "inverse", "curves"].includes(pass.layer)
-      )
+      if (member.selected || sharedEngravingLayers.includes(pass.layer))
         out.push({ ...pass, member: member.id, slots: member.slots });
   if (edge) add("cut", true, false, edge);
   add("probe", true, false, ...probe);

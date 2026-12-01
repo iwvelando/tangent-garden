@@ -1,9 +1,6 @@
 import { SpatialFamilyPanel, useSpatialFamily } from "./SpatialFamilyPanel";
 import { focusPlayWhenReady } from "../atlas-dialog";
-import {
-  spatialEngravingConstruction,
-  spatialEngravingError,
-} from "./engraving";
+import { spatialEngravingError } from "./engraving";
 import {
   composeSpatialFamily,
   spatialFamilyBudget,
@@ -224,7 +221,13 @@ import { lightHelp, raysNote, receiverAxes } from "./rays";
 import { ShadowPanel } from "./ShadowPanel";
 import { casts, shadowNote, withShadowPlane } from "./shadow";
 import { defaultLayers, initialView, type Layers, type View } from "./renderer";
-import { lensAngles, projections, viewBasis, type Projection } from "./scene";
+import {
+  lensAngles,
+  projections,
+  sharedEngravingLayers,
+  viewBasis,
+  type Projection,
+} from "./scene";
 import {
   SpatialLegend,
   feedGeometry,
@@ -4976,16 +4979,16 @@ export default function SpatialApp({
                                         : "A ribbon of tangent lines"}
               </h1>
               {/* The one member control: while one member is shown alone,
-                  or while the complete family draws the selected member's
-                  sheets or guides. A refused family has no members to step
-                  through. */}
+                  or while the complete family draws any of the selected
+                  member's sheets or guides, the layers no other member
+                  draws. A refused family has no members to step through. */}
               {engraving &&
                 family &&
                 (family.presentation === "selected" ||
-                  spatialEngravingConstruction(
-                    config,
-                    layerOptions.map(([key]) => key),
-                  ).some((key) => layers[key])) &&
+                  layerOptions.some(
+                    ([key]) =>
+                      layers[key] && !sharedEngravingLayers.includes(key),
+                  )) &&
                 spatialFamilyTargets(config).length > 0 &&
                 !(familyState.error && !familyState.members.length) && (
                   <MemberStepper

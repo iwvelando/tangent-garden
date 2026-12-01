@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { selectMember } from "./member-stepper";
+import { selectMember, stepper } from "./member-stepper";
 import { deflateRawSync } from "node:zlib";
 import { presetStudy, spatialStudy } from "../web/spatial/link";
 import { spatialPresets } from "../web/spatial/presets";
@@ -778,3 +778,33 @@ for (const expensive of [false, true])
       ),
     ).toBe(true);
   });
+
+test("the complete surface family offers the stepper while any of the selected member's sheets or guides is drawn", async ({
+  page,
+}) => {
+  const s = source();
+  s.config.surface.offset = 0.4;
+  s.config.surface.focal = true;
+  await load(page, { ...s, family: settings() });
+  const { line } = stepper(page);
+  const layer = (name: string) =>
+    page.getByRole("checkbox", { name, exact: true });
+  const own = [
+    "Surface patch",
+    "Normal lines",
+    "Offset surface",
+    "Focal sheet 1 · κ₁",
+    "Focal sheet 2 · κ₂",
+  ];
+  for (const name of own) await layer(name).uncheck();
+  // Every member draws its parameter curves, so they select nothing.
+  await layer("Parameter curves").check();
+  await expect(line).toHaveCount(0);
+  // Each of these is drawn for the selected member alone.
+  for (const name of own) {
+    await layer(name).check();
+    await expect(line, name).toHaveCount(1);
+    await layer(name).uncheck();
+    await expect(line, name).toHaveCount(0);
+  }
+});

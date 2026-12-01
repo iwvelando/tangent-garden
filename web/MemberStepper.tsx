@@ -51,8 +51,9 @@ const keys: Record<string, (at: number, last: number) => number> = {
 };
 
 // The finite engraving's one member control, beside the notebook's title
-// and outside the drawing, while the study shows a selected member alone:
-// Previous and Next, then the selected member's ordinal, value and state.
+// and outside the drawing, while the study shows a selected member alone or
+// draws the selected member's construction among the family: Previous and
+// Next, then the selected member's ordinal, value and state.
 // The buttons come first, so they never move as the value's length changes;
 // on a phone held upright, whose settings sit below the drawing, they browse
 // with the drawing in view. Each step changes only the selection; the
