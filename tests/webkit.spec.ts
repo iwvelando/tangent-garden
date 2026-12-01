@@ -113,6 +113,7 @@ import { spatialPresets } from "../web/spatial/presets";
 import { harmonicFitStudy } from "../web/spatial/harmonic-fit";
 import { initialView } from "../web/spatial/scene";
 import { defaultLayers } from "../web/spatial/renderer";
+import { expectEnd, selectMember, stepper } from "./member-stepper";
 import { defaultSight, strokeWidth } from "../web/spatial/sight";
 import { lineColor, palette } from "../web/spatial/palette";
 import {
@@ -336,7 +337,7 @@ test("finite engraving controls work from label clicks and scalar blur in WebKit
   });
   const to = page.getByRole("textbox", { name: "Family to", exact: true });
   await to.fill("pi");
-  await page.getByText("Selected member", { exact: true }).click();
+  await page.getByText("Family members", { exact: true }).click();
   await expect
     .poll(async () =>
       JSON.parse(
@@ -2701,6 +2702,47 @@ test("finite engraving all-member construction label clicks work in WebKit", asy
     .toBe(24);
 });
 
+// Safari does not focus a clicked button: the member stepper's Previous and
+// Next act on the click alone, at an end too, and take keys once focused,
+// at phone width.
+test("finite engraving member stepper clicks and keys work in WebKit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await choosePreset(page, { label: "A lamp's lace" });
+  await expect(page.locator("#artwork [data-family-member]")).toHaveCount(16);
+  await page
+    .getByLabel("Family presentation", { exact: true })
+    .selectOption("selected");
+  const { previous, next, readout } = stepper(page);
+  await expect(readout).toContainText("Selected member 5 of 16");
+  await next.click();
+  await expect(readout).toContainText("Selected member 6 of 16");
+  await previous.click();
+  await previous.click();
+  await expect(readout).toContainText("Selected member 4 of 16");
+  await next.focus();
+  await page.keyboard.press("End");
+  await expect(readout).toContainText("Selected member 16 of 16");
+  await expectEnd(next, true);
+  await next.click({ force: true });
+  await expect(readout).toContainText("Selected member 16 of 16");
+  // The click leaves no focus on the button in Safari; keys need it again.
+  await next.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(readout).toContainText("Selected member 15 of 16");
+  await page.keyboard.press("Home");
+  await expect(readout).toContainText("Selected member 1 of 16");
+  await expect(page.locator("#artwork [data-family-member]")).toHaveAttribute(
+    "data-family-member",
+    "0",
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+});
+
 // Safari does not focus a clicked button; the phase camera's buttons act on
 // the click alone, and Show returns a paused phrase to the study.
 test("phrase camera buttons set and show a key view in WebKit at phone width", async ({
@@ -4391,7 +4433,7 @@ for (const label of ["A knot remembers", "A surface remembers its bending"])
     });
     expect(gaps.every((g) => g >= 0)).toBe(true);
     await from.fill("pi/10");
-    await panel.getByText("Selected member", { exact: true }).click();
+    await panel.getByText("Family members", { exact: true }).click();
     await expect
       .poll(
         async () =>
@@ -4402,9 +4444,7 @@ for (const label of ["A knot remembers", "A surface remembers its bending"])
     await panel
       .getByLabel("Family presentation", { exact: true })
       .selectOption("selected");
-    await panel
-      .getByLabel("Selected member", { exact: true })
-      .selectOption("4");
+    await selectMember(page, 4);
     await expect
       .poll(
         async () =>

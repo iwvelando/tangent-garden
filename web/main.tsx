@@ -21,8 +21,12 @@ import { curveLoom, presetLoom, supportedSource } from "./loom/model";
 
 import { FamilyPanel, usePlanarFamily } from "./FamilyPanel";
 import { defaultFamilyAnimation } from "./family-motion";
-import type { FamilySettings } from "./planar-family";
-import { planarEngravingError } from "./planar-engraving";
+import { familyTargets, type FamilySettings } from "./planar-family";
+import { MemberStepper } from "./MemberStepper";
+import {
+  planarEngravingConstruction,
+  planarEngravingError,
+} from "./planar-engraving";
 import { StudyExplanation } from "./StudyExplanation";
 import {
   NotebookContext,
@@ -3506,6 +3510,36 @@ function App({
                   : presets[+preset].note}
               </div>
               <h1>{info.title}</h1>
+              {/* The one member control: while one member is shown alone,
+                  or while the complete family draws the selected member's
+                  construction (not every member's). A refused family has
+                  no members to step through. */}
+              {family?.enabled &&
+                (family.presentation === "selected" ||
+                  (!family.allConstruction &&
+                    planarEngravingConstruction(config).some(
+                      (key) => layers[key],
+                    ))) &&
+                familyTargets(config).length > 0 &&
+                !(familyState.error && !familyState.members.length) && (
+                  <MemberStepper
+                    members={familyState.members}
+                    count={family.count}
+                    selected={family.selected}
+                    parameter={
+                      familyTargets(config).find(
+                        (t) => t.target === family.target,
+                      )?.label ?? "Parameter"
+                    }
+                    pending={familyState.pending}
+                    onSelect={(selected) => {
+                      setPreset("custom");
+                      setFamily(
+                        (previous) => previous && { ...previous, selected },
+                      );
+                    }}
+                  />
+                )}
             </div>
             <button
               className="fit"

@@ -265,7 +265,7 @@ export function FamilyPanel({
             </Field>
             <Field
               label="Family presentation"
-              help="Choose the complete family or inspect one member alone."
+              help="Show the complete family, or one member at a time with Previous and Next above the drawing."
             >
               <select
                 value={f.presentation}
@@ -289,19 +289,6 @@ export function FamilyPanel({
               }
               help={familyMotionHelp.construction}
             />
-            <Field label="Selected member">
-              <select
-                value={f.selected}
-                onChange={(e) => change({ selected: Number(e.target.value) })}
-              >
-                {state.members.map((m, i) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id + 1} · {labels[i]}
-                    {m.error ? " · unavailable" : !m.frame ? " · pending" : ""}
-                  </option>
-                ))}
-              </select>
-            </Field>
             <p className="note" role="status">
               {state.pending
                 ? "Calculating family…"
@@ -318,8 +305,8 @@ export function FamilyPanel({
                 A finite overlay, not an envelope. Complete families show member
                 curves. Construction layers show the selected member, or every
                 visible member with Construction lines for all members enabled.
-                Selection does not follow the moving band. Select one to inspect
-                it alone.{" "}
+                Selection does not follow the moving band. ‹ and › above the
+                drawing step through members while the selection is drawn.{" "}
                 {study.config.curve.format === "implicit"
                   ? "Contours reserve at most 1,048,576 points, two million grid nodes, four million retained numbers and 800 million weighted work units. Samples and refinement are ignored."
                   : "At most 500,000 reserved path points, four million retained numbers and 80 million weighted work units."}{" "}

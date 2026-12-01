@@ -282,7 +282,10 @@ export function familyBudget(
           : !Number.isInteger(f.selected) ||
               f.selected < 0 ||
               f.selected >= f.count
-            ? ["Selected member", "Selected member must be within the family."]
+            ? [
+                "Family members",
+                "Family members must include the selected member.",
+              ]
             : grid > 2000000 ||
                 points > (implicit ? 1048576 : 500000) ||
                 numbers > 4000000 ||

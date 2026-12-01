@@ -1682,6 +1682,35 @@ header {
 .family-panel .pair:has(> .field) {
   padding-block: 0;
 }
+/* The engraving's member stepper (web/MemberStepper.tsx) under the title:
+   Previous and Next, finger-sized, then the selected member. The buttons
+   come first, so the value's changing length never moves them. */
+.engraving-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.engraving-member button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 16px;
+}
+.engraving-member button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.engraving-member button[aria-disabled="true"]:hover {
+  background: transparent;
+}
+.engraving-member p {
+  flex: 1;
+  margin: 0 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .probe-slider input {
   width: 100%;
   accent-color: #638f82;

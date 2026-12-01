@@ -3,6 +3,13 @@ import { deflateRawSync } from "node:zlib";
 import { presetStudy, spatialStudy } from "../web/spatial/link";
 import { settled, copiedStudy } from "./gallery-helpers";
 import { open, choosePreset, playAndPause } from "./helpers";
+import {
+  countComputeRequests,
+  expectEnd,
+  recordDisabledChanges,
+  selectMember,
+  stepper,
+} from "./member-stepper";
 
 const source = () => {
   const s = presetStudy(0);
@@ -64,10 +71,10 @@ test("spatial engraving uses notebook controls, restores source drafts and saves
     d.open = true;
   });
   await expect(panel.getByText(/^16 of 16 members available/)).toBeVisible();
-  await panel.getByLabel("Selected member", { exact: true }).selectOption("3");
   await panel
     .getByLabel("Family presentation", { exact: true })
     .selectOption("selected");
+  await selectMember(page, 3);
   const saved = await copiedStudy(page);
   expect(saved.study.family).toMatchObject({
     enabled: true,
@@ -93,38 +100,40 @@ test("spatial engraving member labels are short readouts that stay distinct", as
     await panel.locator("details").evaluate((d: HTMLDetailsElement) => {
       d.open = true;
     });
-    return {
-      options: await panel
-        .getByLabel("Selected member", { exact: true })
-        .locator("option")
-        .allTextContents(),
-      list: await panel.locator("details li").allTextContents(),
-    };
+    return panel.locator("details li").allTextContents();
   };
   // A π-valued endpoint and its interpolants would print sixteen digits.
   await load(page, {
     ...source(),
     family: { ...settings(), from: 0.3, to: Math.PI / 3, count: 4 },
   });
-  expect(await labels()).toEqual({
-    options: ["1 · 0.3", "2 · 0.5491", "3 · 0.7981", "4 · 1.047"],
-    list: [
-      "0.3: Available",
-      "0.5491: Available",
-      "0.7981: Available",
-      "1.047: Available",
-    ],
-  });
+  expect(await labels()).toEqual([
+    "0.3: Available",
+    "0.5491: Available",
+    "0.7981: Available",
+    "1.047: Available",
+  ]);
   // Four digits would show three equal members; the labels lengthen instead.
   await load(page, {
     ...source(),
-    family: { ...settings(), from: 0.5, to: 0.500001, count: 3, selected: 1 },
+    family: {
+      ...settings(),
+      from: 0.5,
+      to: 0.500001,
+      count: 3,
+      selected: 1,
+      presentation: "selected" as const,
+    },
   });
-  expect((await labels()).options).toEqual([
-    "1 · 0.5",
-    "2 · 0.5000005",
-    "3 · 0.500001",
+  expect(await labels()).toEqual([
+    "0.5: Available",
+    "0.5000005: Available",
+    "0.500001: Available",
   ]);
+  // The stepper above the drawing reads the selected member the same way.
+  await expect(stepper(page).readout).toHaveText(
+    "Selected member 2 of 3 · Tube radius = 0.5000005",
+  );
   // The members themselves keep their exact values.
   const meta = JSON.parse(
     (await page.locator(".spatial-stage").getAttribute("data-family")) ?? "{}",
@@ -573,10 +582,10 @@ for (const [format, target, construction, refinedView] of [
         0,
       ),
     );
-    await page.getByLabel("Selected member", { exact: true }).selectOption("0");
     await page
       .getByLabel("Family presentation", { exact: true })
       .selectOption("selected");
+    await selectMember(page, 0);
     await settled(page);
     expect(
       await page.evaluate(() =>
@@ -785,11 +794,11 @@ test("spatial engraving PNGs carry slot provenance and invalid members remain in
   await page
     .getByLabel("Family presentation", { exact: true })
     .selectOption("selected");
-  await page.getByLabel("Selected member", { exact: true }).selectOption("0");
+  await selectMember(page, 0);
   await expect(
     page.getByRole("button", { name: "Export image", exact: true }),
   ).toBeDisabled();
-  await page.getByLabel("Selected member", { exact: true }).selectOption("2");
+  await selectMember(page, 2);
   await expect(
     page.getByRole("button", { name: "Export image", exact: true }),
   ).toBeEnabled();
@@ -998,7 +1007,7 @@ for (const [width, height] of [
     await page
       .getByLabel("Family presentation", { exact: true })
       .selectOption("selected");
-    await page.getByLabel("Selected member", { exact: true }).selectOption("5");
+    await selectMember(page, 5);
     await expect
       .poll(async () => (await engravingRecord(page)).visible)
       .toEqual([5]);
@@ -1795,3 +1804,80 @@ for (const theme of ["light", "dark"] as const)
     await settled(page);
     await expect(engraving).toHaveCount(0);
   });
+
+test("spatial member stepper steps every slot, explains unavailable members and changes only the selection", async ({
+  page,
+}) => {
+  const requests = await countComputeRequests(page);
+  // Descending radii: the last, negative one cannot be drawn.
+  await load(page, {
+    ...source(),
+    family: {
+      ...settings(),
+      target: "radius" as const,
+      from: 3,
+      to: -1,
+      count: 3,
+      selected: 0,
+    },
+  });
+  const panel = page.getByRole("region", {
+    name: "Spatial finite engraving settings",
+  });
+  await expect(
+    panel.getByText("2 of 3 members available.", { exact: true }),
+  ).toBeVisible();
+  const { line, previous, next, readout } = stepper(page);
+  // One control, above the drawing: in the complete family only while the
+  // selected member's guides are drawn.
+  await expect(
+    panel.getByLabel("Selected member", { exact: true }),
+  ).toHaveCount(0);
+  await expect(line).toHaveCount(1);
+  const guides = ["Perpendiculars & tangent feet", "Pole marker"].map((name) =>
+    page.getByRole("checkbox", { name, exact: true }),
+  );
+  for (const g of guides) await g.uncheck();
+  await expect(line).toHaveCount(0);
+  await guides[1].check();
+  await expect(line).toHaveCount(1);
+  await guides[1].uncheck();
+  await expect(line).toHaveCount(0);
+  await panel
+    .getByLabel("Family presentation", { exact: true })
+    .selectOption("selected");
+  await expect(readout).toHaveText("Selected member 1 of 3 · Torus radius = 3");
+  await expectEnd(previous, true);
+  const before = await requests();
+  const blinks = await recordDisabledChanges(page);
+  await next.click();
+  await expect
+    .poll(async () => (await engravingRecord(page)).settings.selected)
+    .toBe(1);
+  await next.click();
+  await expect(readout).toHaveText(
+    /^Selected member 3 of 3 · Torus radius = −1 · unavailable: \S/,
+  );
+  await expectEnd(next, true);
+  await next.click({ force: true });
+  await expect(readout).toContainText("Selected member 3 of 3");
+  await next.focus();
+  await page.keyboard.press("Home");
+  await expect(readout).toContainText("Selected member 1 of 3");
+  await page.keyboard.press("End");
+  await expect(readout).toContainText("Selected member 3 of 3");
+  await page.keyboard.press("ArrowLeft");
+  await expect(readout).toContainText("Selected member 2 of 3");
+  await expect
+    .poll(async () => (await engravingRecord(page)).settings.selected)
+    .toBe(1);
+  expect(await requests()).toBe(before);
+  expect(await blinks()).toEqual([]);
+
+  // A smaller count clamps the selection.
+  await page.keyboard.press("End");
+  await panel.getByLabel("Family members", { exact: true }).fill("2");
+  await settled(page);
+  await expect(readout).toContainText("Selected member 2 of 2");
+  await expectEnd(next, true);
+});

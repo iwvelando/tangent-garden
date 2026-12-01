@@ -5,8 +5,10 @@ import {
   composeSpatialFamily,
   spatialFamilyBudget,
   spatialFamilyRecord,
+  spatialFamilyTargets,
   type SpatialFamilySettings,
 } from "./family";
+import { MemberStepper } from "../MemberStepper";
 import { Icon } from "../icons";
 import {
   ReceiverViewCheck,
@@ -219,7 +221,13 @@ import { lightHelp, raysNote, receiverAxes } from "./rays";
 import { ShadowPanel } from "./ShadowPanel";
 import { casts, shadowNote, withShadowPlane } from "./shadow";
 import { defaultLayers, initialView, type Layers, type View } from "./renderer";
-import { lensAngles, projections, viewBasis, type Projection } from "./scene";
+import {
+  lensAngles,
+  projections,
+  sharedEngravingLayers,
+  viewBasis,
+  type Projection,
+} from "./scene";
 import {
   SpatialLegend,
   feedGeometry,
@@ -4970,6 +4978,36 @@ export default function SpatialApp({
                                         ? "Filaments unwound from a curve"
                                         : "A ribbon of tangent lines"}
               </h1>
+              {/* The one member control: while one member is shown alone,
+                  or while the complete family draws any of the selected
+                  member's sheets or guides, the layers no other member
+                  draws. A refused family has no members to step through. */}
+              {engraving &&
+                family &&
+                (family.presentation === "selected" ||
+                  layerOptions.some(
+                    ([key]) =>
+                      layers[key] && !sharedEngravingLayers.includes(key),
+                  )) &&
+                spatialFamilyTargets(config).length > 0 &&
+                !(familyState.error && !familyState.members.length) && (
+                  <MemberStepper
+                    members={familyState.members}
+                    count={family.count}
+                    selected={family.selected}
+                    parameter={
+                      spatialFamilyTargets(config).find(
+                        (t) => t.target === family.target,
+                      )?.label ?? "Parameter"
+                    }
+                    pending={familyState.pending}
+                    onSelect={(selected) =>
+                      setFamily(
+                        (previous) => previous && { ...previous, selected },
+                      )
+                    }
+                  />
+                )}
             </div>
             <div className="view-buttons lensed">
               <select
