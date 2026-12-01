@@ -1767,17 +1767,35 @@ header {
   line-height: 1.6;
   color: var(--muted);
 }
-/* The 2D probe's group, set apart like the 3D notebook's. */
+/* The 2D probe: a sidebar section of its own, ruled and headed like the
+   finite engraving and animation beside it, so neither reads as part of the
+   other. Its fieldset keeps the group's name and disables it while an
+   engraving replaces the source study. */
 .planar-probe {
   min-width: 0;
   border: 0;
-  border-top: 1px solid var(--border);
-  padding: 18px 0 5px;
-  margin: 25px 0 15px;
+  border-top: 1px solid var(--section-rule);
+  padding: 21px 0 0;
+  margin: 22px 0 0;
 }
-.planar-probe legend {
-  padding-right: 12px;
-  font-size: 12px;
+/* Floated, the legend sits under the rule as a section's heading does,
+   rather than across it. */
+.planar-probe > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  text-transform: uppercase;
+}
+.planar-probe > legend + div {
+  clear: both;
+}
+/* While an engraving waits on it, its controls dim, not its heading and
+   rule, which stay a peer of the sections beside it. */
+.planar-probe:disabled {
+  opacity: 1;
+}
+.planar-probe:disabled > legend + div {
+  opacity: 0.65;
 }
 .planar-probe .probe-switch .check {
   margin-bottom: 0;

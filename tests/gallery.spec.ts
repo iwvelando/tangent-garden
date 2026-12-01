@@ -3863,9 +3863,10 @@ test("choosing an ordinary preset after the lamp's lace leaves no family behind"
   await expect(page.locator("[data-family-member]")).toHaveCount(16);
   await choosePreset(page, 0);
   await settled(page);
+  // The opening ellipse admits no target: no engraving is offered or left on.
   await expect(
     page.getByLabel("Finite engraving", { exact: true }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await expect(page.locator(".plot-wrap")).not.toHaveAttribute("data-family");
   await expect(page.locator("[data-family-member]")).toHaveCount(0);
   await expect(page.locator("#artwork")).toHaveJSProperty("innerHTML", opening);

@@ -354,7 +354,12 @@ for (const [width, height] of [
     await page
       .getByRole("checkbox", { name: "Family of levels", exact: true })
       .check();
-    await expect(page.locator(".family-panel")).toContainText("not supported");
+    await expect(page.locator(".family-panel")).toContainText(
+      "uses no parameter an engraving can vary",
+    );
+    await expect(
+      page.getByLabel("Family parameter", { exact: true }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Export image", exact: true }),
     ).toBeDisabled();
@@ -842,4 +847,196 @@ test("expensive admitted contour engraving stays serial and disabling retires de
     body: JSON.stringify(metrics),
     contentType: "application/json",
   });
+});
+
+// The engraving section's heading and the probe's legend, as a reader sees
+// them: same rank, rule and spacing, so neither reads as part of the other.
+const heading = (l: ReturnType<Page["locator"]>) =>
+  l.evaluate((e) => {
+    const s = getComputedStyle(e);
+    return {
+      text: (e as HTMLElement).innerText,
+      size: s.fontSize,
+      weight: s.fontWeight,
+      spacing: s.letterSpacing,
+      color: s.color,
+    };
+  });
+const rule = (l: ReturnType<Page["locator"]>) =>
+  l.evaluate((e) => {
+    const s = getComputedStyle(e);
+    return [s.borderTopWidth, s.borderTopStyle, s.paddingTop, s.marginTop];
+  });
+for (const theme of ["light", "dark"] as const)
+  test(`finite engraving is offered only where the study admits a target, beside an independent Probe, in ${theme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/");
+    await settled(page);
+    const engraving = page.getByRole("region", {
+      name: "Finite engraving settings",
+    });
+    const toggle = page.getByRole("checkbox", {
+      name: "Finite engraving",
+      exact: true,
+    });
+    const probe = page.getByRole("group", { name: "Probe", exact: true });
+    const probing = probe.getByRole("checkbox", {
+      name: "Tangent, normal & curvature at a point",
+      exact: true,
+    });
+    // The opening ellipse and its evolute vary nothing an engraving admits.
+    await expect(probe).toBeVisible();
+    await expect(engraving).toHaveCount(0);
+    await expect(toggle).toHaveCount(0);
+    await choosePreset(page, { label: "Light inside a circle" });
+    await settled(page);
+    await expect(engraving).toBeVisible();
+    await expect(engraving.getByRole("alert")).toHaveCount(0);
+    // Peers: neither contains the other, Probe comes first, and the two
+    // headings share rank, rule and spacing.
+    expect(
+      await probe.evaluate(
+        (p) =>
+          !p.closest(".family-panel") &&
+          !p.querySelector(".family-panel") &&
+          !!(
+            p.compareDocumentPosition(
+              document.querySelector(".family-panel")!,
+            ) & Node.DOCUMENT_POSITION_FOLLOWING
+          ),
+      ),
+    ).toBe(true);
+    const probeHeading = await heading(probe.locator("legend"));
+    expect(probeHeading.text).toBe("PROBE");
+    expect({ ...probeHeading, text: "" }).toEqual({
+      ...(await heading(engraving.locator(".section-label"))),
+      text: "",
+    });
+    expect(await rule(probe)).toEqual(await rule(engraving));
+    // The heading sits below its rule, as a section's does, not across it.
+    const [line, label] = await Promise.all([
+      probe.boundingBox(),
+      probe.locator("legend").boundingBox(),
+    ]);
+    expect(label!.y).toBeGreaterThan(line!.y + 10);
+    // Active: the probe stays its own visible group, waiting for the source.
+    await toggle.check();
+    await expect(
+      engraving.getByLabel("Family parameter", { exact: true }),
+    ).toBeVisible();
+    await settled(page);
+    await expect(probe).toBeVisible();
+    await expect(probing).toBeDisabled();
+    // Its heading and rule stay as strong as the engraving's; only its
+    // controls are dimmed while they wait.
+    const shown = (l: ReturnType<Page["locator"]>) =>
+      l.evaluate((e) => {
+        let o = 1;
+        for (let n: Element | null = e; n; n = n.parentElement)
+          o *= +getComputedStyle(n).opacity;
+        return o;
+      });
+    expect(await shown(probe.locator("legend"))).toBe(1);
+    expect(await shown(probe)).toBe(1);
+    expect(await shown(probing)).toBeLessThan(1);
+    await expect(probe).toContainText(
+      "Disable engraving to use the source study’s probe.",
+    );
+    expect(await probe.evaluate((p) => !p.closest(".family-panel"))).toBe(true);
+    // Refused: the count's error stays in the engraving, not the probe.
+    const members = engraving.getByLabel("Family members", { exact: true });
+    await members.fill("40");
+    await expect(members).toHaveAttribute("aria-invalid", "true");
+    await expect(probe).toBeVisible();
+    await expect(probe.locator(".field-error")).toHaveCount(0);
+    await members.fill("4");
+    await settled(page);
+    // Off: the source study's probe returns.
+    await toggle.uncheck();
+    await settled(page);
+    await expect(probing).toBeEnabled();
+    await probing.check();
+    await expect(probe.getByText("Curvature κ")).toBeVisible();
+    await choosePreset(page, 0);
+    await settled(page);
+    await expect(engraving).toHaveCount(0);
+    await expect(probe).toBeVisible();
+  });
+
+test("an engraving whose study loses every target keeps its way back and its settings", async ({
+  page,
+}) => {
+  const s = source("implicit");
+  s.family = {
+    ...familyDefaults(s.config),
+    enabled: true,
+    count: 3,
+    from: 0.25,
+    to: 0.75,
+    selected: 1,
+  };
+  await load(page, s);
+  const engraving = page.getByRole("region", {
+    name: "Finite engraving settings",
+  });
+  const toggle = engraving.getByRole("checkbox", {
+    name: "Finite engraving",
+    exact: true,
+  });
+  const levels = page.getByRole("checkbox", {
+    name: "Family of levels",
+    exact: true,
+  });
+  await expect(page.locator("#artwork [data-family-member]")).not.toHaveCount(
+    0,
+  );
+  // A contour's native level family leaves nothing to engrave: one refusal
+  // and the switch, not an editor of settings that cannot apply.
+  await levels.check();
+  await expect(engraving.getByRole("alert")).toHaveText(
+    "Finite engraving is unavailable for this study: it uses no parameter an engraving can vary. Disable it to return to your source study.",
+  );
+  await expect(engraving.getByLabel("Family parameter")).toHaveCount(0);
+  await expect(engraving.getByLabel("Family from")).toHaveCount(0);
+  await expect(engraving.getByText("Members and limits")).toHaveCount(0);
+  await expect(toggle).toBeChecked();
+  await expect(page.locator("#artwork [data-family-member]")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Export image", exact: true }),
+  ).toBeDisabled();
+  // Turning it off from the keyboard returns the source study, removes the
+  // empty entry and leaves focus in the sidebar rather than on the page.
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await expect(engraving).toHaveCount(0);
+  await settled(page);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.activeElement !== document.body &&
+          !!document.activeElement?.closest("aside"),
+      ),
+    )
+    .toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Export image", exact: true }),
+  ).toBeEnabled();
+  // Once the study offers a target again, the entry and its settings return.
+  await levels.uncheck();
+  await settled(page);
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await settled(page);
+  await expect(
+    engraving.getByLabel("Family from", { exact: true }),
+  ).toHaveValue("0.25");
+  await expect(
+    engraving.getByLabel("Family members", { exact: true }),
+  ).toHaveValue("3");
+  await expect(page.locator("#artwork [data-family-member]")).not.toHaveCount(
+    0,
+  );
 });

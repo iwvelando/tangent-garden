@@ -123,6 +123,15 @@ export function familyTargets(c: Config) {
     .filter((t) => t.supports(c))
     .map((t) => ({ ...t, label: targetLabel(t.target) }));
 }
+// The refusal for an engraving left on in a study that admits no target at
+// all, as opposed to one target that this study does not use. Both notebooks
+// show it in place of the engraving's settings.
+export const noFamilyTarget =
+  "Finite engraving is unavailable for this study: it uses no parameter an engraving can vary. Disable it to return to your source study.";
+// Whether the notebook offers the engraving: only to a study that admits a
+// target, or to one already engraving, so it keeps its way back.
+export const familyOffered = (c: Config, f?: Pick<FamilySettings, "enabled">) =>
+  !!f?.enabled || familyTargets(c).length > 0;
 // Each contour member reserves Go's whole 131,072-point ceiling, so the
 // 1,048,576-point family limit admits at most eight of them.
 export const maxMembers = (c: Config) =>
@@ -251,10 +260,13 @@ export function familyBudget(
   }
   // An error about one setting names the field shown under that control; the
   // aggregate limit belongs to no single field.
-  const [field, error] = !familyTargets(c).some((t) => t.target === f.target)
+  const targets = familyTargets(c);
+  const [field, error] = !targets.some((t) => t.target === f.target)
     ? [
         "Family parameter",
-        "This family target is not supported by the current study. Your source study is kept.",
+        targets.length
+          ? "This family target is not supported by the current study. Your source study is kept."
+          : noFamilyTarget,
       ]
     : !Number.isInteger(f.count) || f.count < 2 || f.count > maxMembers(c)
       ? [

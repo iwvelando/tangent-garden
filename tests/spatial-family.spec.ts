@@ -78,9 +78,8 @@ test("spatial engraving uses notebook controls, restores source drafts and saves
   await settled(page);
   expect((await copiedStudy(page)).study.config).toEqual(source().config);
   await choosePreset(page, 0);
-  await expect(
-    panel.getByLabel("Finite engraving", { exact: true }),
-  ).not.toBeChecked();
+  // The opening trefoil admits no target: the engraving is not offered.
+  await expect(panel).toHaveCount(0);
 });
 
 test("spatial engraving member labels are short readouts that stay distinct", async ({
@@ -1216,7 +1215,7 @@ test("a delayed family generation cannot replace a newly chosen ordinary study",
   await choosePreset(page, 0);
   await expect(
     page.getByRole("checkbox", { name: "Finite engraving", exact: true }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await settled(page);
   await expect(page.locator(".spatial-stage")).not.toHaveAttribute(
     "data-engraving",
@@ -1697,12 +1696,17 @@ test("family links clear a source ray ride when its definition becomes a curve",
   s.animation.mode = "trace";
   s.animation.camera = "ride";
   await load(page, s);
-  await page
-    .getByRole("checkbox", { name: "Finite engraving", exact: true })
-    .check();
+  // Light is not engraved, so the family is offered once the definition is a
+  // curve, with the ray ride still in the source study's animation.
+  const engraving = page.getByRole("checkbox", {
+    name: "Finite engraving",
+    exact: true,
+  });
+  await expect(engraving).toHaveCount(0);
   await page
     .getByRole("combobox", { name: "Spatial definition", exact: true })
     .selectOption("torus");
+  await engraving.check();
   await expect(
     page.getByText("16 of 16 members available.", { exact: true }),
   ).toBeVisible();
@@ -1710,3 +1714,84 @@ test("family links clear a source ray ride when its definition becomes a curve",
   expect(() => spatialStudy(saved)).not.toThrow();
   expect(saved.animation).toMatchObject({ mode: "reveal", camera: "hold" });
 });
+
+for (const theme of ["light", "dark"] as const)
+  test(`spatial engraving is offered only where the study admits a target and keeps its way back, in ${theme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/?study=3d");
+    await settled(page);
+    const engraving = page.getByRole("region", {
+      name: "Spatial finite engraving settings",
+    });
+    const toggle = page.getByRole("checkbox", {
+      name: "Finite engraving",
+      exact: true,
+    });
+    const probe = page.getByRole("group", { name: /^Probe the / });
+    // The opening trefoil's tangent developable admits no family target.
+    await expect(probe).toBeVisible();
+    await expect(engraving).toHaveCount(0);
+    await expect(toggle).toHaveCount(0);
+    await choosePreset(page, { label: "A knot through perpendiculars" });
+    await settled(page);
+    await expect(engraving).toBeVisible();
+    await expect(engraving.getByRole("alert")).toHaveCount(0);
+    expect(
+      await probe.evaluate(
+        (p) => !p.closest(".family-panel") && !p.querySelector(".family-panel"),
+      ),
+    ).toBe(true);
+    await toggle.check();
+    const from = engraving.getByLabel("Family from", { exact: true });
+    await from.fill("0.4");
+    await from.press("Tab");
+    await settled(page);
+    await expect(probe).toBeVisible();
+    // A setting's refusal is shown once, under its own field, as in 2D.
+    const members = engraving.getByLabel("Family members", { exact: true });
+    await members.fill("40");
+    await expect(members).toHaveAttribute("aria-invalid", "true");
+    await expect(
+      engraving.getByText(
+        "Family members must be a whole number from 2 to 32.",
+      ),
+    ).toHaveCount(1);
+    await members.fill("16");
+    await settled(page);
+    // An edit that leaves no target: one refusal and the switch remain.
+    const construction = page.getByLabel("Construction", { exact: true });
+    const before = await construction.inputValue();
+    await construction.selectOption("developable");
+    await expect(engraving.getByRole("alert")).toHaveText(
+      "Finite engraving is unavailable for this study: it uses no parameter an engraving can vary. Disable it to return to your source study.",
+    );
+    await expect(engraving.getByLabel("Family parameter")).toHaveCount(0);
+    await expect(from).toHaveCount(0);
+    await expect(toggle).toBeChecked();
+    await expect(probe).toBeVisible();
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(engraving).toHaveCount(0);
+    await settled(page);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.activeElement !== document.body &&
+            !!document.activeElement?.closest("aside"),
+        ),
+      )
+      .toBe(true);
+    // The source study's construction admits a target again: its settings
+    // are still there.
+    await construction.selectOption(before);
+    await settled(page);
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+    await expect(from).toHaveValue("0.4");
+    await choosePreset(page, 0);
+    await settled(page);
+    await expect(engraving).toHaveCount(0);
+  });

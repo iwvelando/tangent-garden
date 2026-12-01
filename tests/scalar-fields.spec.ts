@@ -1988,10 +1988,15 @@ test("spatial engraving endpoints share scalar expressions and preserve source d
   // A preset wins over a scalar evaluation begun in the old family.
   await field(page, "Family to").fill("pi/3");
   await choosePreset(page, { label: "Trefoil · (2, 3)" });
-  await expect(
-    page.getByRole("checkbox", { name: "Finite engraving", exact: true }),
-  ).not.toBeChecked();
+  // The trefoil admits no target, so an engraving left on would still show
+  // its switch: none appears, before or after the study settles.
+  const engraving = page.getByRole("checkbox", {
+    name: "Finite engraving",
+    exact: true,
+  });
+  await expect(engraving).toHaveCount(0);
   await expect(stage).toHaveAttribute("aria-busy", "false");
+  await expect(engraving).toHaveCount(0);
 });
 
 test("rectangle aspect accepts constants and rejects shape variables", async ({
