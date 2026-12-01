@@ -1105,6 +1105,12 @@ for (const size of splitSizes)
     await expect(a.locator(".atlas-cell img")).toHaveCount(9, {
       timeout: 60_000,
     });
+    // The settings name the panes where the grid shows them.
+    await expect(
+      a
+        .locator(".workspace-panel")
+        .getByText(/^1 \/ .+ \(left\) · 2 \/ .+ \(right\)$/),
+    ).toBeVisible();
     await checkSplitAtlas(page, a, 2000 / 760);
   });
 
@@ -1117,6 +1123,11 @@ test("the 4D atlas stacks upright on a phone: pair, grid, then settings", async 
   await expect(a.locator(".atlas-cell img")).toHaveCount(9, {
     timeout: 60_000,
   });
+  await expect(
+    a
+      .locator(".workspace-panel")
+      .getByText(/^1 \/ .+ \(top\) · 2 \/ .+ \(bottom\)$/),
+  ).toBeVisible();
   await checkStackedAtlas(page, a);
   expect(
     await a

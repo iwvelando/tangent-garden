@@ -350,7 +350,7 @@ export default function TesseractAtlasPreview({
           </p>
           {paired && (
             <p className="note">
-              {paneCaptions(study.config.object, "rows").join(" · ")}
+              {paneCaptions(study.config.object, layout).join(" · ")}
             </p>
           )}
           <p className="note atlas-quality">
