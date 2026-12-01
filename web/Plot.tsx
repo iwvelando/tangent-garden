@@ -23,7 +23,6 @@ import { densityImage } from "./attractor";
 import { reach } from "./raytrace";
 import { plotPalette } from "./palette";
 import { createGesture } from "./gestures";
-import { useDrawingTouch } from "./MobileNotebookNav";
 import { plainZoom, viewZoom, type RefinedPath } from "./refinement";
 type Props = {
   result: Result;
@@ -231,10 +230,6 @@ export function Plot({
         : fresh(key),
   );
   const gesture = useRef(createGesture());
-  const touchEnabled = useDrawingTouch();
-  useEffect(() => {
-    gesture.current = createGesture();
-  }, [touchEnabled]);
   const svgRef = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const svg = svgRef.current;
@@ -663,7 +658,7 @@ export function Plot({
       aria-hidden={framing ? true : undefined}
       style={{
         background: transparent ? "transparent" : palette.bg,
-        touchAction: touchEnabled ? "none" : "pan-y pinch-zoom",
+        touchAction: "none",
       }}
       onKeyDown={(e) => {
         if (locked || !Object.hasOwn(cameraKeys, e.key)) return;
@@ -685,12 +680,11 @@ export function Plot({
         });
       }}
       onPointerDown={(e) => {
-        if (locked || (e.pointerType === "touch" && !touchEnabled)) return;
+        if (locked) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         gesture.current.down(e);
       }}
       onPointerMove={(e) => {
-        if (e.pointerType === "touch" && !touchEnabled) return;
         const motion = gesture.current.move(e);
         if (!motion || locked) return;
         const r = e.currentTarget.getBoundingClientRect();

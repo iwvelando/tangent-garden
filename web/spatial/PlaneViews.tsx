@@ -10,7 +10,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ColorScheme } from "../color-schemes";
 import { createGesture } from "../gestures";
 import { svgStroke, type LineWeight } from "../line-weight";
-import { useDrawingTouch } from "../MobileNotebookNav";
 import { Plot } from "../Plot";
 import { defaultLayers as planarLayers, defaultLength } from "../planar-link";
 import { presets as planarPresets } from "../presets";
@@ -295,10 +294,6 @@ export function PlaneCell(
     state = useRef(p);
   state.current = p;
   const gesture = useRef(createGesture());
-  const touchEnabled = useDrawingTouch();
-  useEffect(() => {
-    gesture.current = createGesture();
-  }, [touchEnabled]);
   // Page units per screen pixel, and a point's page offset from the
   // middle of the drawing.
   const ratio = (r: DOMRect) =>
@@ -329,7 +324,7 @@ export function PlaneCell(
       tabIndex={0}
       aria-label={`${p.caption}. Drag or arrow keys to pan; scroll, pinch, or plus and minus to zoom; Home fits. The face-on views move together.`}
       data-locked={p.locked || undefined}
-      style={{ touchAction: touchEnabled ? "none" : "pan-y pinch-zoom" }}
+      style={{ touchAction: "none" }}
       onKeyDown={(e) => {
         if (p.locked) return;
         if (e.key === "Home") {
@@ -346,12 +341,11 @@ export function PlaneCell(
         });
       }}
       onPointerDown={(e) => {
-        if (p.locked || (e.pointerType === "touch" && !touchEnabled)) return;
+        if (p.locked) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         gesture.current.down(e);
       }}
       onPointerMove={(e) => {
-        if (e.pointerType === "touch" && !touchEnabled) return;
         const motion = gesture.current.move(e);
         if (!motion || p.locked) return;
         const r = e.currentTarget.getBoundingClientRect(),

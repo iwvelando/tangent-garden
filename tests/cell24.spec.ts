@@ -1041,13 +1041,6 @@ for (const viewport of [
     await page.keyboard.press("]");
     await expect.poll(() => selected(page)).toBe(5);
     const original = await meta(page);
-    if (viewport.width <= 700) {
-      const nav = page.getByRole("navigation", { name: "Notebook sections" });
-      await nav.getByRole("button", { name: "Drawing", exact: true }).click();
-      await nav
-        .getByRole("button", { name: "Adjust view", exact: true })
-        .click();
-    }
     await artwork(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
     const box = (await artwork(page).boundingBox())!;
     const cdp = await context.newCDPSession(page);

@@ -134,7 +134,15 @@
 @media (max-width: 700px) {
   .tesseract-canvas-wrap {
     height: 55vh;
-    min-height: 340px;
+    min-height: min(340px, var(--drawing-room));
+  }
+  /* Each panel within the screen's room (style.css), narrowing the pair. */
+  .tesseract-canvas-wrap.paired-canvas {
+    max-width: calc(var(--drawing-room) * 2000 / 760);
+    margin-inline: auto;
+  }
+  .tesseract-canvas-wrap.paired-canvas[data-layout="rows"] {
+    max-width: calc(var(--drawing-room) * 1000 / 760);
   }
   .tesseract-app .plot-meta {
     flex-wrap: wrap;

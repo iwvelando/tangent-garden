@@ -1676,6 +1676,53 @@ test.describe("on an iPhone", () => {
         expect(s.padding, s.name).toBe("7px");
       }
     });
+
+  // A notebook's drawings take touches with nothing to switch on first:
+  // the phone navigation offers Drawing and Controls only, every drawing
+  // that takes touches tells Safari so, and face-on views stacked upright
+  // keep a band of page a finger can swipe (44px) between them.
+  test("notebook drawings own their touches with no mode to enter", async ({
+    page,
+  }) => {
+    for (const [path, preset, selector] of [
+      ["/", null, "#artwork"],
+      [
+        "/?study=3d",
+        "A rippling rose's mirror images, face on",
+        "#spatial-artwork, .plane-view",
+      ],
+      ["/?study=4d", null, "#tesseract-artwork"],
+      ["/?study=4d", "A circle over every point", ".tesseract-panel"],
+    ] as const) {
+      await page.goto(path);
+      if (preset) await choosePreset(page, { label: preset });
+      const nav = page.getByRole("navigation", { name: "Notebook sections" });
+      await expect(nav.getByRole("button")).toHaveText(["Drawing", "Controls"]);
+      const drawings = page.locator(`.app:visible :is(${selector})`);
+      // Go to the drawing once the study has drawn: views that arrive later
+      // would otherwise let scroll anchoring hold the focused Examples
+      // button in place and carry the drawing out of view (#632).
+      if (preset) await expect.poll(() => drawings.count()).toBeGreaterThan(1);
+      await expect(
+        page.locator(".app:visible [aria-busy]").first(),
+      ).toHaveAttribute("aria-busy", "false");
+      await nav.getByRole("button", { name: "Drawing", exact: true }).tap();
+      await expect(drawings.first()).toBeInViewport();
+      const boxes = await drawings.evaluateAll((all) =>
+        all.map((e) => ({
+          touch: getComputedStyle(e).touchAction,
+          top: e.getBoundingClientRect().top,
+          bottom: e.getBoundingClientRect().bottom,
+        })),
+      );
+      expect(boxes.map((b) => b.touch)).toEqual(boxes.map(() => "none"));
+      if (selector.includes("plane-view")) {
+        expect(boxes.length).toBeGreaterThan(1);
+        for (let i = 1; i < boxes.length; i++)
+          expect(boxes[i].top - boxes[i - 1].bottom).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
 });
 
 // Safari does not focus a button it clicks, so pressing the palette button

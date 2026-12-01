@@ -1,7 +1,6 @@
 import type { ColorScheme } from "../color-schemes";
 import { useEffect, useRef } from "react";
 import { createGesture, zoomAbout } from "../gestures";
-import { useDrawingTouch } from "../MobileNotebookNav";
 import {
   Composition,
   type CompositionProps,
@@ -111,10 +110,6 @@ export function Plot({
   const gesture = useRef(createGesture()),
     // Shift held as a mouse drag begins makes it a pan.
     panning = useRef(false);
-  const touchEnabled = useDrawingTouch();
-  useEffect(() => {
-    gesture.current = createGesture();
-  }, [touchEnabled]);
   // The sample whose drawn fiber or base point lies nearest the tap, within
   // a finger's reach (24 screen pixels): distances, not the topmost
   // element, decide between thin or overlapping lines.
@@ -201,16 +196,14 @@ export function Plot({
       // panel takes it from the pair.
       style={{
         ...(viewport ? {} : { background: plotPalette(dark, scheme).bg }),
-        touchAction: touchEnabled ? "none" : "pan-y pinch-zoom",
+        touchAction: "none",
       }}
       onPointerDown={(e) => {
-        // A tap selects even while touch scrolls the page instead of
-        // turning the drawing: scrolling cancels the pointer.
+        // A tap selects; a finger that moves turns the drawing instead.
         tap.current =
           gesture.current.count || !e.isPrimary
             ? null
             : { x: e.clientX, y: e.clientY, id: e.pointerId };
-        if (e.pointerType === "touch" && !touchEnabled) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         if (!gesture.current.count) panning.current = e.shiftKey || !!flat;
         gesture.current.down(e);
@@ -221,7 +214,6 @@ export function Plot({
           Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) > 6
         )
           tap.current = null;
-        if (e.pointerType === "touch" && !touchEnabled) return;
         const motion = gesture.current.move(e);
         if (!motion) return;
         const at = fromMiddle(
@@ -331,16 +323,12 @@ export function StudyPlot(
     diagramHome?: View;
   },
 ) {
-  const touchEnabled = useDrawingTouch();
   if (!p.result.companion) return <Plot {...p} />;
   const size = exportBaseSize(p.layout ?? "columns");
   return (
     <svg
       id={p.id ?? "tesseract-artwork"}
-      style={{
-        background: plotPalette(p.dark, p.scheme).bg,
-        touchAction: touchEnabled ? "none" : "pan-y pinch-zoom",
-      }}
+      style={{ background: plotPalette(p.dark, p.scheme).bg }}
       xmlns="http://www.w3.org/2000/svg"
       viewBox={`0 0 ${size.width} ${size.height}`}
       data-layout={p.layout ?? "columns"}

@@ -126,7 +126,7 @@
 @media (max-width: 700px) {
   .spatial-canvas-wrap {
     height: 55vh;
-    min-height: 340px;
+    min-height: min(340px, var(--drawing-room));
   }
 }
 /* The drawing alone fills the frame; beside the shadow's face-on views
@@ -230,9 +230,19 @@
     min-height: 0;
     max-height: none;
   }
+  /* Each view within the screen's room (style.css), narrowed rather than
+     letterboxed. */
   .spatial-canvas-wrap[data-layout] .cell-drawing {
     flex: none;
     aspect-ratio: 1000 / 760;
+    width: min(100%, calc(var(--drawing-room) * 1000 / 760));
+    align-self: center;
+  }
+  /* Each view owns its gestures, so the caption above it is the page
+     between them: a band a finger can swipe (44px), its text beside the
+     view it names. */
+  .spatial-canvas-wrap[data-layout] .grid-cell figcaption {
+    padding-top: 26px;
   }
 }
 
@@ -392,7 +402,7 @@
 @media (max-width: 700px) {
   .spatial-stage:has(> .event-strip) .spatial-canvas-wrap {
     height: 55vh;
-    min-height: 340px;
+    min-height: min(340px, var(--drawing-room));
   }
 }
 

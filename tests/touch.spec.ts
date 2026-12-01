@@ -62,7 +62,6 @@ test("2D: pinch zooms about the fingers, two fingers pan, one finger pans", asyn
   await page.goto("/");
   const art = page.locator("#artwork");
   await expect(art).toBeVisible();
-  await page.getByRole("button", { name: "Adjust view", exact: true }).click();
   await art.scrollIntoViewIfNeeded();
   const c = await center(art);
   // An off-center pinch keeps the point between the fingers in place.
@@ -102,7 +101,6 @@ test("4D: an off-center pinch keeps the point between the fingers in place", asy
   await chooseNotebook(page, "4d");
   const art = page.locator("#tesseract-artwork");
   await expect(art).toBeVisible();
-  await page.getByRole("button", { name: "Adjust view", exact: true }).click();
   await art.scrollIntoViewIfNeeded();
   const view = async () =>
     JSON.parse((await art.locator("desc").textContent())!).view;
@@ -147,7 +145,6 @@ test("2D: gestures wait while an animation holds the camera", async ({
   await page.goto("/");
   const art = page.locator("#artwork");
   await expect(art).toBeVisible();
-  await page.getByRole("button", { name: "Adjust view", exact: true }).click();
   await page.getByRole("spinbutton", { name: "Duration (seconds)" }).fill("30");
   await page.getByRole("button", { name: "Play animation" }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
@@ -174,9 +171,6 @@ for (const dimension of ["3d", "4d"] as const)
         ? JSON.parse((await art.getAttribute("data-view"))!)
         : JSON.parse((await art.locator("desc").textContent())!).view;
     await expect.poll(async () => !!(await view())).toBe(true);
-    await page
-      .getByRole("button", { name: "Adjust view", exact: true })
-      .click();
     await art.scrollIntoViewIfNeeded();
     const c = await center(art);
     const start = await view();
@@ -202,4 +196,140 @@ for (const dimension of ["3d", "4d"] as const)
     await fingers(page, [c], [plus(c, 60)]);
     await expect.poll(async () => (await view()).yaw).not.toBe(panned.yaw);
     expect((await view()).zoom).toBeCloseTo(zoomed.zoom, 9);
+  });
+
+// Raw touch points through the DevTools protocol, for gestures whose fingers
+// land, move and lift at different times.
+async function touches(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    points: { id: number; at: Point }[],
+  ) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: points.map(({ id, at: [x, y] }) => ({ id, x, y })),
+    });
+  return { send, detach: () => cdp.detach() };
+}
+
+// A finger keeps hold of what it touched: the world point under each finger
+// stays under it as a second finger lands, both pinch, and the first lifts
+// while the second drags on. A stale or swapped contact would jump.
+test("2D: a second finger joins and leaves a drag without a jump", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const art = page.locator("#artwork");
+  await expect(art).toBeVisible();
+  await art.scrollIntoViewIfNeeded();
+  const c = await center(art);
+  const t = await touches(page);
+  // How far, in page units, the finger has slipped from the world point it
+  // held, once the drawing has caught up with the last move.
+  const near = (at: Point, expected: { x: number; y: number }) =>
+    expect
+      .poll(async () => {
+        const w = await world(page, at);
+        return (
+          Math.max(Math.abs(w.x - expected.x), Math.abs(w.y - expected.y)) *
+          w.scale
+        );
+      })
+      .toBeLessThan(1.5);
+  let one = plus(c, -40, 20);
+  const held = await world(page, one);
+  await t.send("touchStart", [{ id: 0, at: one }]);
+  for (let k = 0; k < 4; k++) {
+    one = plus(one, 6, -8);
+    await t.send("touchMove", [{ id: 0, at: one }]);
+  }
+  await near(one, held);
+  let two = plus(c, 50, -10);
+  const second = await world(page, two);
+  await t.send("touchStart", [
+    { id: 0, at: one },
+    { id: 1, at: two },
+  ]);
+  // Spread along the line between them: a camera pans and zooms, so only a
+  // motion without a turn can keep both points under both fingers.
+  const [ux, uy] = [two[0] - one[0], two[1] - one[1]].map(
+    (d) => d / Math.hypot(two[0] - one[0], two[1] - one[1]),
+  );
+  for (let k = 0; k < 6; k++) {
+    one = plus(one, -8 * ux, -8 * uy);
+    two = plus(two, 10 * ux, 10 * uy);
+    await t.send("touchMove", [
+      { id: 0, at: one },
+      { id: 1, at: two },
+    ]);
+  }
+  await near(one, held);
+  await near(two, second);
+  // The first finger lifts (touchEnd releases the points it lists); the
+  // second drags on alone.
+  await page.evaluate(() => {
+    const w = window as unknown as { lifted: number[] };
+    w.lifted = [];
+    addEventListener("pointerup", (e) => w.lifted.push(e.clientX));
+  });
+  await t.send("touchEnd", [{ id: 0, at: one }]);
+  const lifted = await page.evaluate(
+    () => (window as unknown as { lifted: number[] }).lifted,
+  );
+  expect(lifted).toHaveLength(1);
+  expect(lifted[0]).toBeCloseTo(one[0], 3);
+  for (let k = 0; k < 4; k++) {
+    two = plus(two, -12, 9);
+    await t.send("touchMove", [{ id: 1, at: two }]);
+  }
+  await near(two, second);
+  await t.send("touchEnd", []);
+  await t.detach();
+});
+
+// A cancelled touch, as when the system takes it, leaves no contact behind:
+// the next finger drags rather than pinching against a ghost.
+for (const dimension of ["2d", "3d", "4d"] as const)
+  test(`${dimension.toUpperCase()}: a cancelled touch leaves the next drag a drag`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.locator("#artwork")).toBeVisible();
+    if (dimension !== "2d") await chooseNotebook(page, dimension);
+    const art = page.locator(
+      {
+        "2d": "#artwork",
+        "3d": "#spatial-artwork",
+        "4d": "#tesseract-artwork",
+      }[dimension],
+    );
+    await expect(art).toBeVisible();
+    const view = async () =>
+      dimension === "2d"
+        ? {
+            zoom: Number(await art.getAttribute("data-camera-scale")),
+            at: await art.getAttribute("data-camera-center"),
+          }
+        : dimension === "3d"
+          ? JSON.parse((await art.getAttribute("data-view"))!)
+          : JSON.parse((await art.locator("desc").textContent())!).view;
+    await expect.poll(async () => !!(await view())?.zoom).toBe(true);
+    await art.scrollIntoViewIfNeeded();
+    const c = await center(art);
+    const t = await touches(page);
+    await t.send("touchStart", [{ id: 0, at: c }]);
+    await t.send("touchMove", [{ id: 0, at: plus(c, 20) }]);
+    await t.send("touchCancel", []);
+    const start = await view();
+    await t.send("touchStart", [{ id: 1, at: plus(c, -60) }]);
+    for (let k = 1; k <= 6; k++)
+      await t.send("touchMove", [{ id: 1, at: plus(c, -60 + 20 * k) }]);
+    await t.send("touchEnd", []);
+    await t.detach();
+    await expect
+      .poll(async () => JSON.stringify(await view()))
+      .not.toBe(JSON.stringify(start));
+    // A drag moves the view without zooming it.
+    expect((await view()).zoom).toBeCloseTo(start.zoom, 9);
   });

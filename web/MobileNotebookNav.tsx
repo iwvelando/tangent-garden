@@ -9,8 +9,6 @@ import {
 } from "react";
 import { useMediaQuery } from "./useMediaQuery";
 
-const DrawingTouch = createContext(true);
-export const useDrawingTouch = () => useContext(DrawingTouch);
 // Brings the drawing into view as the Drawing button does, so Controls
 // returns to the same place; nothing where the navigation is not shown.
 const ShowDrawing = createContext<() => void>(() => {});
@@ -38,6 +36,8 @@ function screenBottom() {
 
 // The mobile notebook is one long page. Keep its drawing a tap away without
 // losing the reader's place in the controls or mounting a second renderer.
+// The drawing owns the gestures that start on it, as on a desktop; a swipe
+// on the page around it, or on this navigation, scrolls.
 export function NotebookMain({
   children,
   inert,
@@ -60,7 +60,6 @@ export function NotebookMain({
   const navTop = () =>
     keyboard.current && !dismissed.current ? screenTop() : 0;
   const [inControls, setInControls] = useState(false);
-  const [adjusting, setAdjusting] = useState(false);
   const narrow = useMediaQuery("(max-width: 700px)");
 
   useLayoutEffect(() => {
@@ -194,7 +193,6 @@ export function NotebookMain({
     const aside = main?.querySelector("aside");
     const drawing = main?.querySelector("article");
     if (!bar || !aside || !drawing) return;
-    if (controls) setAdjusting(false);
     const top = navTop();
     const offset = window.scrollY - top;
     const controlsTop = aside.getBoundingClientRect().top + offset;
@@ -229,47 +227,29 @@ export function NotebookMain({
 
   return (
     <ShowDrawing.Provider value={showDrawing}>
-      <DrawingTouch.Provider value={!narrow || adjusting}>
-        <main inert={inert} aria-hidden={inert || undefined}>
-          <nav
-            ref={nav}
-            className="mobile-notebook-nav"
-            aria-label="Notebook sections"
+      <main inert={inert} aria-hidden={inert || undefined}>
+        <nav
+          ref={nav}
+          className="mobile-notebook-nav"
+          aria-label="Notebook sections"
+        >
+          <button
+            type="button"
+            aria-current={!inControls ? "location" : undefined}
+            onClick={() => jump(false)}
           >
-            <button
-              type="button"
-              aria-current={!inControls ? "location" : undefined}
-              onClick={() => jump(false)}
-            >
-              Drawing
-            </button>
-            <button
-              type="button"
-              aria-current={inControls ? "location" : undefined}
-              onClick={() => jump(true)}
-            >
-              Controls
-            </button>
-            <button
-              type="button"
-              aria-pressed={adjusting}
-              aria-label={adjusting ? "Done adjusting view" : "Adjust view"}
-              onClick={() => {
-                if (!adjusting) jump(false);
-                setAdjusting((value) => !value);
-              }}
-            >
-              {adjusting ? "Done" : "Adjust view"}
-            </button>
-            <span className="mobile-nav-hint">
-              {adjusting
-                ? "Drag or pinch to adjust. Tap Done to scroll."
-                : "Swipe to scroll. Adjust view to pan or zoom."}
-            </span>
-          </nav>
-          {children}
-        </main>
-      </DrawingTouch.Provider>
+            Drawing
+          </button>
+          <button
+            type="button"
+            aria-current={inControls ? "location" : undefined}
+            onClick={() => jump(true)}
+          >
+            Controls
+          </button>
+        </nav>
+        {children}
+      </main>
     </ShowDrawing.Provider>
   );
 }
