@@ -26,7 +26,7 @@ A nominal XY/Z resolution cannot establish that a thin feature will print. Valid
 
 The hyperbolic rim is the signature problem: both lines and the gaps between them become too small. Offer an explicit whole-motif cutoff, clean rim or cropped/magnified excerpt whose finite geometry satisfies the chosen profile. Do not quietly weld the finest lace into a solid band or modify the mathematical source to conceal the loss.
 
-Solid validity, profile compliance and successful fabrication are different evidence. Check topology, orientation, components and self-intersection; independently reopen the file; inspect layers in both slicers; then obtain representative physical samples. A successful render or slicer import is not a completed print. Research gates define admitted families and conservative refusals before public delivery.
+Check topology, orientation, components and self-intersection. Independently reopen the file and inspect representative layers in Bambu Studio and PrusaSlicer. The owner’s go-ahead at exploration after reviewing sliced output satisfies fabrication acceptance. Physical samples are optional. Record which files were sliced and which objects were printed. Research gates define admitted families and conservative refusals before public delivery.
 
 ## Three-body choreography and encounters
 
@@ -60,7 +60,7 @@ The three feature parents are [P · #540](https://github.com/iwvelando/tangent-g
 
 | Assignment | Intended outcome |
 | --- | --- |
-| [P1 · #543](https://github.com/iwvelando/tangent-garden/issues/543) | Validate lace solids, editable printer/process profiles and core 3MF, including physical samples. |
+| [P1 · #543](https://github.com/iwvelando/tangent-garden/issues/543) | Validate lace solids, editable printer/process profiles and core 3MF, with representative sliced layers. |
 | [P2 · #544](https://github.com/iwvelando/tangent-garden/issues/544) | Deliver raised and engraved lace through the shared physical workshop. |
 | [T1 · #552](https://github.com/iwvelando/tangent-garden/issues/552) | Validate coupled planar dynamics, reference orbits, event handling and bounded histories. |
 | [T2 · #553](https://github.com/iwvelando/tangent-garden/issues/553) | Deliver planar choreography, sensitive encounters, controls, sharing and exports. |
@@ -73,6 +73,7 @@ The three feature parents are [P · #540](https://github.com/iwvelando/tangent-g
 
 | Assignment | Intended outcome |
 | --- | --- |
+| [P2.2 · #629](https://github.com/iwvelando/tangent-garden/issues/629) | Wrap raised or recessed lace around a hollow hemispherical bowl, with an open mouth and a configurable lip formed by the shell wall. Preserve connected openwork as a decorative option. |
 | [P3.1 · #545](https://github.com/iwvelando/tangent-garden/issues/545) | Turn admitted planar curves, finite engravings and circle packings into reliefs. |
 | [T3 · #554](https://github.com/iwvelando/tangent-garden/issues/554) | Compare reference and perturbed histories with common time and meaningful framing. |
 | [F3 · #560](https://github.com/iwvelando/tangent-garden/issues/560) | Explore root-controlled Newton basins and their iteration behavior. |
