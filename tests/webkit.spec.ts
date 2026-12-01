@@ -1698,10 +1698,16 @@ test.describe("on an iPhone", () => {
       if (preset) await choosePreset(page, { label: preset });
       const nav = page.getByRole("navigation", { name: "Notebook sections" });
       await expect(nav.getByRole("button")).toHaveText(["Drawing", "Controls"]);
-      await nav.getByRole("button", { name: "Drawing", exact: true }).tap();
       const drawings = page.locator(`.app:visible :is(${selector})`);
-      await expect(drawings.first()).toBeInViewport();
+      // Go to the drawing once the study has drawn: views that arrive later
+      // would otherwise let scroll anchoring hold the focused Examples
+      // button in place and carry the drawing out of view (#632).
       if (preset) await expect.poll(() => drawings.count()).toBeGreaterThan(1);
+      await expect(
+        page.locator(".app:visible [aria-busy]").first(),
+      ).toHaveAttribute("aria-busy", "false");
+      await nav.getByRole("button", { name: "Drawing", exact: true }).tap();
+      await expect(drawings.first()).toBeInViewport();
       const boxes = await drawings.evaluateAll((all) =>
         all.map((e) => ({
           touch: getComputedStyle(e).touchAction,
