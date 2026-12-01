@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { deflateRawSync } from "node:zlib";
 import { presetStudy, planarStudy } from "../web/planar-link";
+import { presetStudy as spatialPresetStudy } from "../web/spatial/link";
+import {
+  spatialFamilyBudget,
+  spatialFamilyDefaults,
+} from "../web/spatial/family";
 import {
   familyBudget,
   familyDefaults,
@@ -9,6 +14,12 @@ import {
 } from "../web/planar-family";
 import { observeAtlasWorkers, settled, copiedStudy } from "./gallery-helpers";
 import { openAnimation, choosePreset, chooseColorScheme } from "./helpers";
+import {
+  countComputeRequests,
+  expectEnd,
+  recordDisabledChanges,
+  stepper,
+} from "./member-stepper";
 
 const source = (format: "roulette" | "lissajous" | "implicit") => {
   const s = presetStudy(0);
@@ -721,13 +732,7 @@ test("planar engraving member labels are short readouts that stay distinct", asy
     await panel.locator("details").evaluate((d: HTMLDetailsElement) => {
       d.open = true;
     });
-    return {
-      options: await panel
-        .getByLabel("Selected member", { exact: true })
-        .locator("option")
-        .allTextContents(),
-      list: await panel.locator("details li").allTextContents(),
-    };
+    return panel.locator("details li").allTextContents();
   };
   const contour = (from: number, to: number, count: number) => {
     const s = source("implicit");
@@ -744,22 +749,26 @@ test("planar engraving member labels are short readouts that stay distinct", asy
   };
   // A π-valued endpoint and its interpolants would print sixteen digits.
   await load(page, contour(0.3, Math.PI / 3, 4));
-  expect(await labels()).toEqual({
-    options: ["1 · 0.3", "2 · 0.5491", "3 · 0.7981", "4 · 1.047"],
-    list: [
-      "0.3: Available",
-      "0.5491: Available",
-      "0.7981: Available",
-      "1.047: Available",
-    ],
-  });
+  expect(await labels()).toEqual([
+    "0.3: Available",
+    "0.5491: Available",
+    "0.7981: Available",
+    "1.047: Available",
+  ]);
   // Four digits would show three equal members; the labels lengthen instead.
   await load(page, contour(0.5, 0.500001, 3));
-  expect((await labels()).options).toEqual([
-    "1 · 0.5",
-    "2 · 0.5000005",
-    "3 · 0.500001",
+  expect(await labels()).toEqual([
+    "0.5: Available",
+    "0.5000005: Available",
+    "0.500001: Available",
   ]);
+  // The stepper above the drawing reads the selected member the same way.
+  await panel
+    .getByLabel("Family presentation", { exact: true })
+    .selectOption("selected");
+  await expect(stepper(page).readout).toHaveText(
+    "Selected member 2 of 3 · Level c = 0.5000005",
+  );
   // The members themselves keep their exact values.
   const meta = JSON.parse(
     (await page.locator("#artwork > desc").textContent())!,
@@ -1039,4 +1048,272 @@ test("an engraving whose study loses every target keeps its way back and its set
   await expect(page.locator("#artwork [data-family-member]")).not.toHaveCount(
     0,
   );
+});
+
+const meta = async (page: Page) =>
+  JSON.parse((await page.locator("#artwork > desc").textContent())!);
+
+test("planar member stepper browses selected members above the drawing without regenerating or blinking", async ({
+  page,
+}) => {
+  const requests = await countComputeRequests(page);
+  await page.goto("/");
+  await choosePreset(page, { label: "A lamp's lace" });
+  await expect(page.locator("#artwork [data-family-member]")).toHaveCount(16);
+  await settled(page);
+  const panel = page.getByRole("region", {
+    name: "Finite engraving settings",
+  });
+  const { line, previous, next, readout } = stepper(page);
+  // One control: none in the panel, and none above a complete family.
+  await expect(
+    panel.getByLabel("Selected member", { exact: true }),
+  ).toHaveCount(0);
+  await expect(panel.getByRole("slider")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /member$/ })).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  const presentation = panel.getByLabel("Family presentation", {
+    exact: true,
+  });
+  await presentation.selectOption("selected");
+  // The preset singles out its fifth lamp position.
+  await expect(readout).toHaveText(
+    "Selected member 5 of 16 · Source theta θ (radians) = 1.571",
+  );
+  await expect(readout).toHaveAttribute("aria-live", "polite");
+  await expect(page.locator("#artwork [data-family-member]")).toHaveAttribute(
+    "data-family-member",
+    "4",
+  );
+  // The buttons come first, so a longer value never moves them.
+  const nextAt = (await next.boundingBox())!.x;
+  expect(nextAt).toBeLessThan((await readout.boundingBox())!.x);
+  const before = await requests();
+  const blinks = await recordDisabledChanges(page);
+
+  await next.click();
+  await expect(readout).toContainText("Selected member 6 of 16");
+  await expect(page.locator("#artwork [data-family-member]")).toHaveAttribute(
+    "data-family-member",
+    "5",
+  );
+  expect((await meta(page)).family).toMatchObject({
+    selected: 5,
+    presentation: "selected",
+  });
+  expect((await next.boundingBox())!.x).toBe(nextAt);
+  await previous.click();
+  await previous.click();
+  await expect(readout).toContainText("Selected member 4 of 16");
+
+  // Keys move the selection while a stepper button has focus; the ends stop.
+  await next.focus();
+  await page.keyboard.press("End");
+  await expect(readout).toContainText("Selected member 16 of 16");
+  await expectEnd(next, true);
+  await expectEnd(previous, false);
+  // At an end the button stays focusable but does nothing.
+  await page.keyboard.press("Enter");
+  await expect(next).toBeFocused();
+  await expect(readout).toContainText("Selected member 16 of 16");
+  await page.keyboard.press("ArrowRight");
+  await expect(readout).toContainText("Selected member 16 of 16");
+  await page.keyboard.press("ArrowLeft");
+  await expect(readout).toContainText("Selected member 15 of 16");
+  await page.keyboard.press("Home");
+  await expect(readout).toContainText("Selected member 1 of 16");
+  await expectEnd(previous, true);
+  await previous.click({ force: true });
+  await expect(readout).toContainText("Selected member 1 of 16");
+  // A held key steps through every slot in turn.
+  await next.focus();
+  for (let i = 2; i <= 16; i++) {
+    await page.keyboard.press("ArrowRight");
+    await expect(readout).toContainText(`Selected member ${i} of 16`);
+    await expect(page.locator("#artwork [data-family-member]")).toHaveAttribute(
+      "data-family-member",
+      String(i - 1),
+    );
+  }
+  // Only the selection and its drawing changed: nothing was computed again
+  // and no control blinked.
+  expect(await requests()).toBe(before);
+  expect(await blinks()).toEqual([]);
+  // The drawing's own arrow keys pan its camera, not the selection.
+  await page.locator("#artwork").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(readout).toContainText("Selected member 16 of 16");
+
+  // Back in the complete family, the stepper goes while no construction is
+  // drawn, and the selection stays.
+  await next.focus();
+  await page.keyboard.press("Home");
+  await previous.click({ force: true });
+  await next.click();
+  await presentation.selectOption("family");
+  await expect(line).toHaveCount(0);
+  await expect(page.locator("#artwork [data-family-member]")).toHaveCount(16);
+  expect((await meta(page)).family.selected).toBe(1);
+  // With a construction layer on, the selected member carries it, and the
+  // stepper returns to choose which member that is.
+  await page.getByText("Incident rays", { exact: true }).click();
+  await expect(readout).toContainText("Selected member 2 of 16");
+  await expect
+    .poll(() => page.locator('#artwork [data-family-member="1"] line').count())
+    .toBe(24);
+  await next.click();
+  await expect
+    .poll(() => page.locator('#artwork [data-family-member="2"] line').count())
+    .toBe(24);
+  await expect(
+    page.locator('#artwork [data-family-member="1"] line'),
+  ).toHaveCount(0);
+  await expect(page.locator("#artwork [data-family-member]")).toHaveCount(16);
+  // When every member draws its construction, the selection picks nothing.
+  await page
+    .getByText("Construction lines for all members", { exact: true })
+    .click();
+  await expect(line).toHaveCount(0);
+  await page
+    .getByText("Construction lines for all members", { exact: true })
+    .click();
+  await expect(line).toHaveCount(1);
+  await page.getByText("Incident rays", { exact: true }).click();
+  await expect(line).toHaveCount(0);
+  expect(await requests()).toBe(before);
+  // Every member's value stays listed under Members and limits.
+  await panel.locator("details").evaluate((d: HTMLDetailsElement) => {
+    d.open = true;
+  });
+  await expect(panel.locator("details li")).toHaveCount(16);
+});
+
+test("planar member stepper keeps unavailable and pending slots, reversal, equal values and count edits", async ({
+  page,
+}) => {
+  const s = source("implicit");
+  s.config.curve.implicit.f = "x^2+y^2";
+  // Descending levels: the negative ones have no contour.
+  s.family = {
+    ...familyDefaults(s.config),
+    enabled: true,
+    from: 1,
+    to: -1,
+    count: 5,
+    selected: 0,
+    presentation: "selected",
+  };
+  await load(page, s);
+  const panel = page.getByRole("region", {
+    name: "Finite engraving settings",
+  });
+  const { previous, next, readout } = stepper(page);
+  await expect(readout).toHaveText("Selected member 1 of 5 · Level c = 1");
+  await expectEnd(previous, true);
+  // No slot is skipped: every member is stepped to, unavailable or not.
+  // (An unavailable member has no drawing, so the readout tells.)
+  const visited: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    visited.push(/member (\d+) of/.exec((await readout.textContent())!)![1]);
+    if (i < 4) {
+      await next.click();
+      await expect(readout).toContainText(`member ${i + 2} of`);
+    }
+  }
+  expect(visited).toEqual(["1", "2", "3", "4", "5"]);
+  await expect(readout).toHaveText(
+    "Selected member 5 of 5 · Level c = −1 · unavailable: No finite contour for this member.",
+  );
+  await expectEnd(next, true);
+  // The drawing gives the reason too.
+  await expect(page.locator(".plot-wrap .loading")).toHaveText(
+    "No finite contour for this member.",
+  );
+
+  // A smaller count clamps the selection.
+  await panel.getByLabel("Family members", { exact: true }).fill("3");
+  await settled(page);
+  await expect(readout).toContainText("Selected member 3 of 3");
+  await expectEnd(next, true);
+
+  // Equal endpoints keep separate slots, told apart by their ordinals.
+  await panel.getByLabel("Family to", { exact: true }).fill("1");
+  await panel.getByLabel("Family to", { exact: true }).blur();
+  await settled(page);
+  await previous.click();
+  await expect(readout).toHaveText("Selected member 2 of 3 · Level c = 1");
+  await panel.locator("details").evaluate((d: HTMLDetailsElement) => {
+    d.open = true;
+  });
+  await expect(panel.locator("details li")).toHaveText([
+    "1: Available",
+    "1: Available",
+    "1: Available",
+  ]);
+});
+
+test("planar member stepper steps through members still being calculated", async ({
+  page,
+}) => {
+  // The family's own worker answers late, so its members stay pending.
+  await observeAtlasWorkers(page, 2000);
+  const s = source("implicit");
+  s.config.curve.implicit.f = "x^2+y^2";
+  s.family = {
+    ...familyDefaults(s.config),
+    enabled: true,
+    from: 0.25,
+    to: 1,
+    count: 4,
+    selected: 0,
+    presentation: "selected",
+  };
+  await page.goto(link(s));
+  const panel = page.getByRole("region", {
+    name: "Finite engraving settings",
+  });
+  const { next, readout } = stepper(page);
+  await expect(page.getByText("Calculating family…")).toBeVisible();
+  await next.click();
+  await next.click();
+  await expect(readout).toContainText("Selected member 3 of 4");
+  await expect(readout).toContainText("· calculating");
+  await settled(page);
+  await expect(readout).toHaveText("Selected member 3 of 4 · Level c = 0.75");
+  // A step taken while a typed constant settles keeps both changes.
+  await panel.getByLabel("Family from", { exact: true }).fill("pi/8");
+  await next.click();
+  await settled(page);
+  await expect(readout).toHaveText("Selected member 4 of 4 · Level c = 1");
+  expect((await meta(page)).family).toMatchObject({
+    from: Math.PI / 8,
+    selected: 3,
+  });
+});
+
+// With no member control in the panel, a selection outside the family is
+// refused under Family members, the setting it contradicts, in both
+// notebooks.
+test("an out-of-range selection is refused under Family members", () => {
+  const s = source("roulette");
+  const planar = familyBudget(
+    s.config,
+    { ...familyDefaults(s.config), count: 3, selected: 3 },
+    false,
+  );
+  expect([planar.field, planar.error]).toEqual([
+    "Family members",
+    "Family members must include the selected member.",
+  ]);
+  const t = spatialPresetStudy(0);
+  t.config.construction = "orthotomic";
+  const spatial = spatialFamilyBudget(t.config, {
+    ...spatialFamilyDefaults(t.config, "tube"),
+    count: 3,
+    selected: 3,
+  });
+  expect([spatial.field, spatial.error]).toEqual([
+    "Family members",
+    "Family members must include the selected member.",
+  ]);
 });

@@ -224,7 +224,7 @@ export function SpatialFamilyPanel({
             </Field>
             <Field
               label="Family presentation"
-              help="Inspect one member or show all linework with the selected member's sheets and guides."
+              help="Show all linework with the selected member's sheets and guides, or step through single members above the drawing."
             >
               <select
                 value={f.presentation}
@@ -237,19 +237,6 @@ export function SpatialFamilyPanel({
               >
                 <option value="family">Complete family</option>
                 <option value="selected">Selected member · construction</option>
-              </select>
-            </Field>
-            <Field label="Selected member">
-              <select
-                value={f.selected}
-                onChange={(e) => change({ selected: Number(e.target.value) })}
-              >
-                {state.members.map((m, i) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id + 1} · {labels[i]}
-                    {m.error ? " · unavailable" : !m.frame ? " · pending" : ""}
-                  </option>
-                ))}
               </select>
             </Field>
             <p className="note" role="status">

@@ -22,6 +22,7 @@ import { presets } from "../web/presets";
 import { decodePng } from "./png";
 import { decodeVideo, frameDifference, probe as videoProbe } from "./video";
 import { deflateRawSync } from "node:zlib";
+import { selectMember, stepper } from "./member-stepper";
 import { waitForThumbnail } from "../scripts/thumbnail-readiness.mjs";
 
 test("thumbnail readiness reports the card, busy state and both fingerprints", async ({
@@ -3394,7 +3395,7 @@ test("finite engraving production overlay, selected construction, recovery and v
   await page
     .getByLabel("Family presentation", { exact: true })
     .selectOption("selected");
-  await page.getByLabel("Selected member", { exact: true }).selectOption("7");
+  await selectMember(page, 7);
   await settled(page);
   await expect(page.locator("[data-family-member]")).toHaveCount(1);
   await expect(page.locator("[data-family-member]")).toHaveAttribute(
@@ -3762,10 +3763,7 @@ test("finite engraving cancels deferred generations, selection coalesces and not
     .poll(() => page.evaluate(() => (window as any).atlasWorkers[1].terminated))
     .toBe(true);
   await page.getByLabel("Finite engraving", { exact: true }).check();
-  for (const value of ["3", "9", "1"])
-    await page
-      .getByLabel("Selected member", { exact: true })
-      .selectOption(value);
+  for (const id of [3, 9, 1]) await selectMember(page, id);
   await settled(page);
   const data = await page.evaluate(() =>
     (window as any).atlasWorkers.map((l: any) => ({
@@ -3977,9 +3975,10 @@ test("finite engraving survives clearing the member count before typing a new on
   await count.fill("8");
   await settled(page);
   await expect(page.locator("#artwork [data-family-member]")).toHaveCount(8);
-  await expect(page.getByLabel("Selected member", { exact: true })).toHaveValue(
-    "4",
-  );
+  expect(
+    JSON.parse((await page.locator("#artwork > desc").textContent())!).family
+      .selected,
+  ).toBe(4);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -4191,7 +4190,7 @@ test("finite engraving uses the normal animation panel and prepared member geome
   await expect(
     page.getByRole("button", { name: "Stop", exact: true }),
   ).toBeDisabled();
-  await page.getByLabel("Selected member", { exact: true }).selectOption("0");
+  await selectMember(page, 0);
   await page
     .getByRole("checkbox", { name: "Incident rays", exact: true })
     .check();
@@ -4279,7 +4278,7 @@ for (const narrow of [false, true])
     await page
       .getByLabel("Family presentation", { exact: true })
       .selectOption("selected");
-    await page.getByLabel("Selected member", { exact: true }).selectOption("7");
+    await selectMember(page, 7);
     const art = page.locator("#artwork");
     await art.focus();
     await page.keyboard.press("+");
@@ -4325,9 +4324,9 @@ for (const narrow of [false, true])
     );
     await expect(art).toHaveAttribute("data-camera-scale", scale!);
     await expect(art).toHaveAttribute("data-camera-center", center!);
-    await expect(
-      page.getByLabel("Selected member", { exact: true }),
-    ).toHaveValue("7");
+    await expect(stepper(page).readout).toContainText(
+      "Selected member 8 of 16",
+    );
   });
 
 test("finite engraving construction toggles draw only its selected member", async ({

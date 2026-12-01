@@ -1962,7 +1962,7 @@ test("spatial engraving endpoints share scalar expressions and preserve source d
   await radius.fill("12/5");
   await field(page, "Family from").fill("pi/10");
   await field(page, "Family to").fill("phi/2");
-  await page.getByText("Selected member", { exact: true }).click();
+  await page.getByText("Family members", { exact: true }).click();
   await expect
     .poll(async () =>
       JSON.parse((await stage.getAttribute("data-family")) ?? "{}"),
@@ -1978,7 +1978,7 @@ test("spatial engraving endpoints share scalar expressions and preserve source d
     .check();
   await expect(field(page, "Family from")).toHaveValue("pi/10");
   await field(page, "Family to").fill("t");
-  await page.getByText("Selected member", { exact: true }).click();
+  await page.getByText("Family members", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Copy link", exact: true }),
   ).toBeDisabled();

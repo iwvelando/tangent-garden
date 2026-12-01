@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { selectMember } from "./member-stepper";
 import { deflateRawSync } from "node:zlib";
 import { presetStudy, spatialStudy } from "../web/spatial/link";
 import { spatialPresets } from "../web/spatial/presets";
@@ -497,11 +498,11 @@ test("invalid surface slots keep reasons and blank windows without losing valid 
   await page
     .getByLabel("Family presentation", { exact: true })
     .selectOption("selected");
-  await page.getByLabel("Selected member", { exact: true }).selectOption("0");
+  await selectMember(page, 0);
   await expect(
     page.getByRole("button", { name: "Export image", exact: true }),
   ).toBeDisabled();
-  await page.getByLabel("Selected member", { exact: true }).selectOption("2");
+  await selectMember(page, 2);
   await expect(
     page.getByRole("button", { name: "Export image", exact: true }),
   ).toBeEnabled();
@@ -540,9 +541,7 @@ for (const [width, height] of [
     await page
       .getByLabel("Family presentation", { exact: true })
       .selectOption("selected");
-    await page
-      .getByLabel("Selected member", { exact: true })
-      .selectOption("15");
+    await selectMember(page, 15);
     await page.getByLabel("Surface patch", { exact: true }).check();
     await settled(page);
     expect(await image()).not.toBe(first);

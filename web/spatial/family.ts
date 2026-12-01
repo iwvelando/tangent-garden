@@ -161,7 +161,10 @@ export function spatialFamilyBudget(
           : !Number.isInteger(f.selected) ||
               f.selected < 0 ||
               f.selected >= f.count
-            ? ["Selected member", "Selected member must be within the family."]
+            ? [
+                "Family members",
+                "Family members must include the selected member.",
+              ]
             : !Number.isInteger(f.width) || f.width < 1 || f.width > f.count
               ? [
                   "Band width",

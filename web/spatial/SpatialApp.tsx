@@ -1,12 +1,17 @@
 import { SpatialFamilyPanel, useSpatialFamily } from "./SpatialFamilyPanel";
 import { focusPlayWhenReady } from "../atlas-dialog";
-import { spatialEngravingError } from "./engraving";
+import {
+  spatialEngravingConstruction,
+  spatialEngravingError,
+} from "./engraving";
 import {
   composeSpatialFamily,
   spatialFamilyBudget,
   spatialFamilyRecord,
+  spatialFamilyTargets,
   type SpatialFamilySettings,
 } from "./family";
+import { MemberStepper } from "../MemberStepper";
 import { Icon } from "../icons";
 import {
   ReceiverViewCheck,
@@ -4970,6 +4975,36 @@ export default function SpatialApp({
                                         ? "Filaments unwound from a curve"
                                         : "A ribbon of tangent lines"}
               </h1>
+              {/* The one member control: while one member is shown alone,
+                  or while the complete family draws the selected member's
+                  sheets or guides. A refused family has no members to step
+                  through. */}
+              {engraving &&
+                family &&
+                (family.presentation === "selected" ||
+                  spatialEngravingConstruction(
+                    config,
+                    layerOptions.map(([key]) => key),
+                  ).some((key) => layers[key])) &&
+                spatialFamilyTargets(config).length > 0 &&
+                !(familyState.error && !familyState.members.length) && (
+                  <MemberStepper
+                    members={familyState.members}
+                    count={family.count}
+                    selected={family.selected}
+                    parameter={
+                      spatialFamilyTargets(config).find(
+                        (t) => t.target === family.target,
+                      )?.label ?? "Parameter"
+                    }
+                    pending={familyState.pending}
+                    onSelect={(selected) =>
+                      setFamily(
+                        (previous) => previous && { ...previous, selected },
+                      )
+                    }
+                  />
+                )}
             </div>
             <div className="view-buttons lensed">
               <select
