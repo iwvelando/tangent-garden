@@ -1,86 +1,235 @@
-import { test, expect, type Page } from "@playwright/test";
-import { choosePreset, scriptedKeyboard } from "./helpers";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { choosePreset, examplesButton, scriptedKeyboard } from "./helpers";
 
 test.use({ hasTouch: true });
 
-for (const [path, fieldName, value, drawing, preset] of [
-  ["/", "y(t)", "4*sin(t)", "#artwork", null],
-  ["/?study=3d", "Tangent reach L", "3", "#spatial-artwork", null],
-  ["/?study=4d", "xw angle", "0.7", "#tesseract-artwork", null],
-  ["/?study=4d", "", "", "#tesseract-artwork", "The missing middle"],
-] as const) {
-  test(`mobile swipes scroll until Adjust view is enabled in ${path} ${preset ?? ""}`, async ({
+// Every notebook drawing owns the gestures that start on it, upright on a
+// phone as on a desktop: there is no mode to enter first. Each kind of
+// drawing that takes touches (a 2D drawing, the 3D drawing and its face-on
+// views, a 4D drawing and a paired one's panels) moves on the first drag,
+// while a swipe on the page around it scrolls.
+const kinds = [
+  {
+    name: "2D",
+    path: "/",
+    targets: ["#artwork"],
+    next: "Unwinding a circle",
+    journey: "Light finding a cusp",
+  },
+  {
+    name: "3D",
+    path: "/?study=3d",
+    targets: ["#spatial-artwork"],
+    next: "Cinquefoil · (2, 5)",
+    journey: "Threads becoming surfaces",
+  },
+  {
+    name: "3D face-on views",
+    path: "/?study=3d",
+    preset: "A rippling rose's mirror images, face on",
+    targets: ["#spatial-artwork", ".plane-view"],
+    stacked: true,
+    next: "A staircase drawn into a sphere",
+  },
+  {
+    name: "4D",
+    path: "/?study=4d",
+    targets: ["#tesseract-artwork"],
+    next: "The missing middle",
+    journey: "What a shadow leaves out",
+  },
+  {
+    name: "4D paired panels",
+    path: "/?study=4d",
+    preset: "A circle over every point",
+    targets: [".tesseract-panel"],
+    next: "A flower below, a bouquet above",
+  },
+];
+
+// The view a drawing shows: its camera, or failing that its markup.
+const shown = (target: Locator) =>
+  target.evaluate((e) =>
+    e.tagName === "CANVAS"
+      ? e.getAttribute("data-view")
+      : (e.getAttribute("data-camera-center") ?? "") + e.innerHTML,
+  );
+const settledDrawing = (page: Page) =>
+  expect(page.locator(".app:visible [aria-busy]").first()).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+
+async function swipeAt(page: Page, x: number, y: number, dy = -100) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
+  for (let k = 1; k <= 10; k++)
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: y + (dy * k) / 10 }],
+    });
+  // Lift after a brief hold so inertial page scrolling cannot spill into the
+  // next interaction.
+  await page.waitForTimeout(120);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await cdp.detach();
+}
+
+// Shows the drawing, then checks that every drawing that takes touches
+// moves on its first vertical drag without scrolling the page, and that a
+// swipe on the page beneath them scrolls.
+async function directGestures(page: Page, targets: readonly string[]) {
+  const nav = page.getByRole("navigation", { name: "Notebook sections" });
+  await settledDrawing(page);
+  for (const selector of targets) {
+    const all = page.locator(`.app:visible ${selector}`);
+    expect(await all.count()).toBeGreaterThan(0);
+    for (const target of await all.all()) {
+      await nav.getByRole("button", { name: "Drawing", exact: true }).click();
+      await target.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        if (r.bottom > innerHeight) scrollBy(0, r.bottom - innerHeight + 4);
+      });
+      expect(
+        await target.evaluate((e) => getComputedStyle(e).touchAction),
+      ).toBe("none");
+      const box = (await target.boundingBox())!;
+      const before = await shown(target);
+      const scroll = await page.evaluate(() => scrollY);
+      await swipeAt(
+        page,
+        box.x + box.width / 2,
+        box.y + box.height / 2 + 40,
+        -80,
+      );
+      await expect.poll(() => shown(target)).not.toBe(before);
+      expect(await page.evaluate(() => scrollY)).toBe(scroll);
+    }
+  }
+  // The page around the drawings still scrolls: a point in view below the
+  // navigation with a fingertip's clearance (10px) from every drawing and
+  // control. Chromium gives a touch within a few pixels of a drawing to it.
+  await nav.getByRole("button", { name: "Drawing", exact: true }).click();
+  const bar = (await nav.boundingBox())!;
+  const point = await page.evaluate(
+    ([selector, top]) => {
+      const page = (x: number, y: number) => {
+        const e = document.elementFromPoint(x, y);
+        return (
+          e &&
+          !e.closest(selector) &&
+          !e.closest("button, input, select, textarea, a, label, summary")
+        );
+      };
+      for (let y = innerHeight - 12; y > top + 12; y -= 2)
+        for (const x of [innerWidth / 2, innerWidth / 8, (7 * innerWidth) / 8])
+          if (
+            [
+              [0, 0],
+              [10, 0],
+              [-10, 0],
+              [0, 10],
+              [0, -10],
+            ].every(([dx, dy]) => page(x + dx, y + dy))
+          )
+            return [x, y] as const;
+      return null;
+    },
+    [`:is(${targets.join(", ")})`, bar.y + bar.height] as const,
+  );
+  expect(point).not.toBeNull();
+  const scroll = await page.evaluate(() => scrollY);
+  await swipeAt(page, point![0], point![1]);
+  await expect
+    .poll(() => page.evaluate(() => scrollY))
+    .toBeGreaterThan(scroll + 30);
+}
+
+for (const kind of kinds)
+  test(`${kind.name} drawings take a phone's first drag with no mode to enter`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(path);
-    if (preset) {
-      await choosePreset(page, { label: preset });
-      await page.getByRole("button", { name: "Drawing", exact: true }).click();
-    }
-    const art = page.locator(drawing);
-    await expect(art).toBeVisible();
-    await expect(
-      page.locator(path === "/?study=3d" ? ".spatial-stage" : ".plot-wrap"),
-    ).toHaveAttribute("aria-busy", "false");
-    const geometry = () =>
-      art.evaluate((e) =>
-        e.tagName === "CANVAS" ? e.getAttribute("data-view") : e.innerHTML,
-      );
-    const initial = await geometry();
-    const cdp = await page.context().newCDPSession(page);
-    const swipe = async () => {
-      const box = (await art.boundingBox())!;
-      const x = box.x + box.width / 2;
-      const y = Math.min(650, box.y + box.height / 2);
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchStart",
-        touchPoints: [{ x, y }],
-      });
-      for (let dy = 10; dy <= 100; dy += 10)
-        await cdp.send("Input.dispatchTouchEvent", {
-          type: "touchMove",
-          touchPoints: [{ x, y: y - dy }],
-        });
-      // Lift after a brief hold so inertial page scrolling from the first
-      // swipe cannot spill into the next interaction.
-      await page.waitForTimeout(120);
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-      });
-    };
-    const scroll = await page.evaluate(() => scrollY);
-    await swipe();
-    await expect
-      .poll(() => page.evaluate(() => scrollY))
-      .toBeGreaterThan(scroll + 30);
-    expect(await geometry()).toBe(initial);
+    await page.goto(kind.path);
+    if (kind.preset) await choosePreset(page, { label: kind.preset });
     const nav = page.getByRole("navigation", { name: "Notebook sections" });
-    await nav.getByRole("button", { name: "Drawing", exact: true }).click();
-    await nav.getByRole("button", { name: "Adjust view", exact: true }).click();
-    const adjustedScroll = await page.evaluate(() => scrollY);
-    await swipe();
-    await expect.poll(geometry).not.toBe(initial);
-    expect(await page.evaluate(() => scrollY)).toBe(adjustedScroll);
-    const adjusted = await geometry();
-    await nav
-      .getByRole("button", { name: "Done adjusting view", exact: true })
-      .click();
-    await swipe();
-    expect(await geometry()).toBe(adjusted);
-    await expect
-      .poll(() => page.evaluate(() => scrollY))
-      .toBeGreaterThan(adjustedScroll + 30);
-    // Leaving the drawing also exits adjustment mode.
-    await nav.getByRole("button", { name: "Adjust view", exact: true }).click();
-    await nav.getByRole("button", { name: "Controls", exact: true }).click();
-    await expect(
-      nav.getByRole("button", { name: "Adjust view", exact: true }),
-    ).toHaveAttribute("aria-pressed", "false");
+    // Two places to go, and nothing to switch on first.
+    await expect(nav.getByRole("button")).toHaveText(["Drawing", "Controls"]);
+    await expect(nav).not.toContainText(/adjust|swipe/i);
+    await directGestures(page, kind.targets);
+    // Views stacked one above another keep a band of page a finger can
+    // swipe (44px) between them.
+    if (kind.stacked) {
+      const boxes = await page
+        .locator(`.app:visible :is(${kind.targets.join(", ")})`)
+        .evaluateAll((all) => all.map((e) => e.getBoundingClientRect()));
+      expect(boxes.length).toBeGreaterThan(1);
+      for (let i = 1; i < boxes.length; i++)
+        expect(boxes[i].top - boxes[i - 1].bottom).toBeGreaterThanOrEqual(44);
+    }
+
+    // A replaced study's drawing answers at once too.
+    await choosePreset(page, { label: kind.next });
+    if (kind.preset) await choosePreset(page, { label: kind.preset });
+    await directGestures(page, kind.targets);
+
+    // So does one shown again after the phone is turned and back.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await settledDrawing(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await directGestures(page, kind.targets);
+
+    // And after a journey over the notebook returns to it.
+    if (kind.journey) {
+      await examplesButton(page).click();
+      await page
+        .getByRole("dialog", { name: "Notebook examples" })
+        .getByRole("button", { name: kind.journey, exact: true })
+        .click();
+      const journey = page.getByRole("dialog", { name: kind.journey });
+      await journey
+        .getByRole("button", { name: "Return to my study", exact: true })
+        .click();
+      await expect(journey).toBeHidden();
+      await directGestures(page, kind.targets);
+    }
   });
 
-  if (preset) continue;
+// A small phone held sideways keeps the single page and its navigation, so
+// a drawing taller than the screen below the navigation would leave nothing
+// to swipe. Each one is no taller than that, less a strip of page.
+for (const kind of kinds)
+  test(`${kind.name} drawings leave page to swipe on a small phone held sideways`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await page.goto(kind.path);
+    if (kind.preset) await choosePreset(page, { label: kind.preset });
+    await settledDrawing(page);
+    const nav = page.getByRole("navigation", { name: "Notebook sections" });
+    const room = 375 - (await nav.boundingBox())!.height;
+    for (const target of await page
+      .locator(`.app:visible :is(${kind.targets.join(", ")})`)
+      .all()) {
+      const box = (await target.boundingBox())!;
+      expect(box.height).toBeLessThanOrEqual(room - 48);
+      // Not a letterbox: a drawing keeps the page's proportions or is wider.
+      expect(box.width / box.height).toBeGreaterThan(1000 / 760 - 0.02);
+    }
+    await directGestures(page, kind.targets);
+  });
+
+for (const [path, fieldName, value, drawing] of [
+  ["/", "y(t)", "4*sin(t)", "#artwork"],
+  ["/?study=3d", "Tangent reach L", "3", "#spatial-artwork"],
+  ["/?study=4d", "xw angle", "0.7", "#tesseract-artwork"],
+] as const)
   test(`mobile editing returns to the drawing and the same control in ${path}`, async ({
     page,
   }) => {
@@ -129,7 +278,6 @@ for (const [path, fieldName, value, drawing, preset] of [
     ).toBeGreaterThanOrEqual((await nav.boundingBox())!.height);
     await page.getByRole("button", { name: "Pause", exact: true }).click();
   });
-}
 
 test("desktop keeps its independent sidebar without mobile navigation", async ({
   page,

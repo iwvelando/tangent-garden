@@ -3004,7 +3004,20 @@ for (const [width, height] of [
       .click();
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     const ordinary = (await page.locator("#artwork").boundingBox())!;
-    expect(ordinary.height).toBeGreaterThanOrEqual(width > 700 ? 420 : 340);
+    // A small phone held sideways keeps page to swipe below the drawing:
+    // its height is the screen below the navigation less a 64px strip.
+    expect(ordinary.height).toBeGreaterThanOrEqual(
+      width > 700
+        ? 420
+        : Math.min(
+            340,
+            height -
+              (await page
+                .getByRole("navigation", { name: "Notebook sections" })
+                .boundingBox())!.height -
+              64,
+          ) - 1,
+    );
     await choosePreset(page, { label: "A circle's caustic, opened" });
     await page
       .getByRole("button", { name: "Play animation", exact: true })

@@ -1292,10 +1292,16 @@ h1 {
     padding: 24px;
     display: block;
   }
+  /* A drawing owns the gestures that start on it, so none is taller than
+     the screen below the navigation less a strip of page to swipe: this
+     binds only on a small phone held sideways. */
+  :root {
+    --drawing-room: calc(100svh - var(--mobile-nav-height, 57px) - 64px);
+  }
   #artwork,
   .plot-wrap > .loading {
     height: 55vh;
-    min-height: 340px;
+    min-height: min(340px, var(--drawing-room));
   }
   @media (orientation: portrait) {
     /* Leave room for the caption and dock in portrait. Landscape keeps the
@@ -1416,7 +1422,7 @@ h1 {
 @media (max-width: 700px) {
   .mobile-notebook-nav {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     position: sticky;
     top: 0;
     z-index: 5;
@@ -1436,17 +1442,6 @@ h1 {
     background: var(--paper);
     border-color: var(--section);
     box-shadow: inset 0 -2px var(--section);
-  }
-  .mobile-nav-hint {
-    grid-column: 1 / -1;
-    color: var(--muted);
-    text-align: center;
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  .mobile-notebook-nav button[aria-pressed="true"] {
-    background: var(--section);
-    color: var(--panel);
   }
   /* The browser's own scrolling into view, as when it reveals a tapped
      field, leaves room for the navigation, and for a field's label, in one
