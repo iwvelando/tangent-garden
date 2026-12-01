@@ -10,7 +10,17 @@ import {
   openAtlas,
   settled,
 } from "./gallery-helpers";
-import { choosePreset, exportImage } from "./helpers";
+import {
+  choosePreset,
+  exportImage,
+  scriptedKeyboard,
+  shownAboveKeyboard,
+} from "./helpers";
+import {
+  checkSplitAtlas,
+  checkStackedAtlas,
+  splitSizes,
+} from "./workspace-checks";
 
 // Lissajous whole frequencies, one Fourier term's whole frequency and
 // radius, and an implicit curve's level and shape parameter in the planar
@@ -1050,4 +1060,56 @@ test("atlas entry admits an implicit study from the frame that settles after the
     "level",
   );
   await expect(atlas.locator('.atlas-cell[data-state="valid"]')).toHaveCount(9);
+});
+
+// The atlas in the standalone workspace shell (docs/architecture.md,
+// Standalone workspace shell): split, the settings beside the grid or the
+// inspected variant, Cancel atlas and both views in one bar; upright on a
+// phone, the intro and pair lead, then the grid, then the settings.
+for (const size of splitSizes)
+  test(`the planar atlas opens split at ${size.width} × ${size.height}: settings beside the grid and the variant`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await choosePreset(page, { label: "Hypotrochoid & its evolute" });
+    const d = await openAtlas(page);
+    await expect(d.locator('.atlas-cell[data-state="valid"]')).toHaveCount(9);
+    await checkSplitAtlas(page, d, 1000 / 760);
+  });
+
+test("the planar atlas stacks upright on a phone: pair, grid, then settings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await choosePreset(page, { label: "Hypotrochoid & its evolute" });
+  const d = await openAtlas(page);
+  await expect(d.locator('.atlas-cell[data-state="valid"]')).toHaveCount(9);
+  await checkStackedAtlas(page, d);
+});
+
+// Held sideways with the keyboard up, the bar steps aside while a range is
+// typed into, so the field shows in the strip Safari and the keyboard leave.
+test("the planar atlas reveals a range field above the keyboard held sideways", async ({
+  page,
+}) => {
+  const keyboard = await scriptedKeyboard(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  await choosePreset(page, { label: "Hypotrochoid & its evolute" });
+  const d = await openAtlas(page);
+  await expect(d.locator('.atlas-cell[data-state="valid"]')).toHaveCount(9);
+  const field = d.getByLabel("Tracing distance to", { exact: true });
+  await field.focus();
+  await keyboard(0, 120);
+  await expect(d).toHaveAttribute("data-keyboard", "");
+  await expect(
+    d.getByRole("button", { name: "Cancel atlas", exact: true }),
+  ).toBeHidden();
+  await expect.poll(() => shownAboveKeyboard(field, 0, 120)).toBe(true);
+  await field.blur();
+  await keyboard(0, 390);
+  await expect(d).not.toHaveAttribute("data-keyboard", "");
 });

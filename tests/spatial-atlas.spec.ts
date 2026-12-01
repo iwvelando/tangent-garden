@@ -317,6 +317,11 @@ import type { Page } from "@playwright/test";
 import { restore } from "../web/lifted";
 import { copiedStudy, settled } from "./gallery-helpers";
 import { choosePreset } from "./helpers";
+import {
+  checkSplitAtlas,
+  checkStackedAtlas,
+  splitSizes,
+} from "./workspace-checks";
 
 // Records every worker's spatial requests and replies in window.atlasWorkers,
 // typed arrays kept as they arrive; replies from workers after the first arrive
@@ -876,17 +881,8 @@ test("spatial atlas navigation during mesh work dismisses it, stops its worker a
   const source = await study(trefoil);
   await openStudy(page, source);
   const before = await copiedStudy(page);
-  // Switching notebooks while previews compute.
-  let atlas = await openAtlas(page);
-  await expect(atlas.locator(".atlas-placeholder").first()).toBeVisible();
-  // The modal's own notebook switch.
-  await atlas.getByRole("radio", { name: "2D studies" }).click();
-  await expect(atlas).toBeHidden();
-  expect((await atlasLog(page)).terminated).toBe(true);
   // History back while previews compute.
-  await page.goBack();
-  await settled(page);
-  atlas = await openAtlas(page);
+  let atlas = await openAtlas(page);
   await expect(atlas.locator(".atlas-placeholder").first()).toBeVisible();
   await page.evaluate(() => history.pushState(null, "", location.href));
   await page.goBack();
@@ -1610,3 +1606,31 @@ for (const [f, expected] of [
       ).toContainText(expected);
     },
   );
+
+// The atlas in the standalone workspace shell (docs/architecture.md,
+// Standalone workspace shell), as the planar atlas's.
+for (const size of splitSizes)
+  test(`the spatial atlas opens split at ${size.width} × ${size.height}: settings beside the grid and the variant`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await openStudy(page, await study("The focal sheets of an ellipsoid"));
+    const d = await openAtlas(page);
+    await expect(d.locator(".atlas-cell img")).toHaveCount(9, {
+      timeout: 60_000,
+    });
+    await checkSplitAtlas(page, d, 1000 / 760);
+  });
+
+test("the spatial atlas stacks upright on a phone: pair, grid, then settings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStudy(page, await study("The focal sheets of an ellipsoid"));
+  const d = await openAtlas(page);
+  await expect(d.locator(".atlas-cell img")).toHaveCount(9, {
+    timeout: 60_000,
+  });
+  await checkStackedAtlas(page, d);
+});

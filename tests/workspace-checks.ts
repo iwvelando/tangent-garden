@@ -74,7 +74,10 @@ export async function checkSplitWorkspace(
       });
       return {
         dialog: over(d),
-        stage: over(d.querySelector(`${body} > .workspace-stage`)!),
+        // The stage shown: an atlas shows its grid or its variant.
+        stage: over(
+          d.querySelector(`${body} > .workspace-stage:not([hidden])`)!,
+        ),
         panel: over(d.querySelector(`${body} > .workspace-panel`)!),
         page: { x: scrollX, y: scrollY },
       };
@@ -228,4 +231,147 @@ export async function checkStackedJourney(page: Page, dialog: Locator) {
   expect(
     await dialog.evaluate((d) => d.scrollWidth - d.clientWidth),
   ).toBeLessThanOrEqual(1);
+}
+
+// A parameter atlas in the shell (docs/architecture.md, Standalone workspace
+// shell), split, from first opening on a settled grid: the bar holds Cancel
+// atlas and both views; the settings lead the panel beside the grid, whose
+// first cell is wholly in view; the grid's region alone scrolls the cells,
+// and moves neither the panel, the dialog nor the page, as the panel moves
+// no cell. Where the stage is large the whole 3 × 3 grid is in view at
+// once. Inspecting a cell shows it in the stage beside the same settings,
+// at its proportions (`aspect`), with Adopt variant in view; Atlas grid
+// returns to the grid where it was scrolled, the cell still selected.
+export async function checkSplitAtlas(
+  page: Page,
+  dialog: Locator,
+  aspect: number,
+) {
+  const size = page.viewportSize()!;
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const tab = (name: string) => dialog.getByRole("tab", { name, exact: true });
+  const region = dialog.locator(".atlas-grid-scroll");
+  const panel = dialog.locator(".workspace-panel");
+  const first = dialog.getByLabel("Parameter pair", { exact: true });
+  await expect(region).toBeVisible();
+  await checkSplitWorkspace(page, dialog, {
+    back: button("Cancel atlas"),
+    drawings: region,
+    least: 150,
+    inView: [
+      tab("Atlas grid"),
+      tab("Selected variant"),
+      dialog.locator(".atlas-cell").first(),
+    ],
+    first,
+  });
+  const scrolls = () =>
+    dialog.evaluate((d) => ({
+      region: d.querySelector(".atlas-grid-scroll")!.scrollTop,
+      panel: d.querySelector(".workspace-panel")!.scrollTop,
+      dialog: d.scrollTop,
+      page: [scrollX, scrollY],
+      over: (() => {
+        const r = d.querySelector(".atlas-grid-scroll")!;
+        return {
+          down: r.scrollHeight - r.clientHeight,
+          across: r.scrollWidth - r.clientWidth,
+        };
+      })(),
+    }));
+  const before = await scrolls();
+  expect(before.over.across).toBeLessThanOrEqual(1);
+  if (size.width >= 1440 && size.height >= 900)
+    expect(before.over.down).toBeLessThanOrEqual(1);
+  const firstSetting = (await first.boundingBox())!;
+  if (before.over.down > 1) {
+    const box = (await region.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(async () => (await scrolls()).region).toBeGreaterThan(0);
+    const after = await scrolls();
+    expect(after.panel).toBe(before.panel);
+    expect(after.dialog).toBe(0);
+    expect(after.page).toEqual(before.page);
+    expect(await first.boundingBox()).toEqual(firstSetting);
+  }
+  const scrolled = (await scrolls()).region;
+  // Inspect a cell shown in the region where it rests, without scrolling
+  // it as a pointer would not, then return to the grid.
+  const cells = await dialog.locator(".atlas-cell > button").all();
+  let chosen = -1;
+  for (const [i, cell] of cells.entries()) {
+    const box = (await cell.boundingBox())!;
+    const r = (await region.boundingBox())!;
+    if (
+      box.y + box.height / 2 > r.y &&
+      box.y + box.height / 2 < r.y + r.height
+    ) {
+      chosen = i;
+      break;
+    }
+  }
+  expect(chosen).toBeGreaterThanOrEqual(0);
+  await cells[chosen].evaluate((b: HTMLElement) => b.click());
+  await expect(tab("Selected variant")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(button("Adopt variant")).toBeEnabled({ timeout: 60_000 });
+  const art = dialog.locator(".atlas-inspected-art");
+  await expect(art).toBeVisible();
+  await checkSplitWorkspace(page, dialog, {
+    back: button("Cancel atlas"),
+    drawings: art,
+    aspect,
+    least: 120,
+    inView: [button("Adopt variant"), tab("Atlas grid")],
+    first,
+  });
+  expect(await first.boundingBox()).toEqual(firstSetting);
+  await tab("Atlas grid").click();
+  await expect(region).toBeVisible();
+  await expect.poll(async () => (await scrolls()).region).toBe(scrolled);
+  await expect(cells[chosen]).toHaveAttribute("aria-pressed", "true");
+  await expect(panel).toBeVisible();
+}
+
+// Upright on a phone (stacked): the atlas scrolls as one. Its intro and
+// Parameter pair lead, then the grid, then the rest of the settings; an
+// inspected variant leads the same way, with Adopt variant stuck to the
+// bottom, in view at any scroll.
+export async function checkStackedAtlas(page: Page, dialog: Locator) {
+  const size = page.viewportSize()!;
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const frame = await box(dialog);
+  expect(Math.abs(frame.width - size.width)).toBeLessThan(1);
+  expect(Math.abs(frame.height - size.height)).toBeLessThan(1);
+  const pair = await box(dialog.getByLabel("Parameter pair", { exact: true }));
+  const cell = await box(dialog.locator(".atlas-cell").first());
+  const grid = await box(dialog.getByLabel("Grid size", { exact: true }));
+  expect(pair.y + pair.height).toBeLessThanOrEqual(cell.y);
+  expect(cell.y + cell.height).toBeLessThanOrEqual(grid.y);
+  // The grid starts on the first screen.
+  expect(cell.y).toBeLessThan(size.height * 0.6);
+  await expect(button("Cancel atlas")).toBeInViewport({ ratio: 1 });
+  expect(
+    await dialog.evaluate((d) => d.scrollWidth - d.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.locator(".atlas-cell > button").first().click();
+  const adopt = button("Adopt variant");
+  await expect(adopt).toBeEnabled({ timeout: 60_000 });
+  const art = await box(dialog.locator(".atlas-inspected-art"));
+  expect(pair.y + pair.height).toBeLessThanOrEqual(art.y);
+  expect(art.y + art.height).toBeLessThanOrEqual(
+    (await box(dialog.getByLabel("Grid size", { exact: true }))).y,
+  );
+  expect(art.width).toBeGreaterThan(size.width - 40);
+  for (const top of [0, 1e6]) {
+    await dialog.evaluate((d, top) => (d.scrollTop = top), top);
+    await expect(adopt).toBeInViewport({ ratio: 1 });
+  }
+  await dialog.evaluate((d) => (d.scrollTop = 0));
 }

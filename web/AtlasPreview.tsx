@@ -9,9 +9,9 @@ import {
 } from "react";
 import {
   AtlasChoiceGroup,
+  AtlasLayout,
   AtlasPathPanel,
   AtlasRangeFields,
-  AtlasTabs,
   atlasCellKeyDown,
   pathCellLabel,
   PathStops,
@@ -44,7 +44,6 @@ import { phraseDuration } from "./phrase-timeline";
 import type { Target } from "./animation";
 import { EngineClient } from "./engine-client";
 import { Field } from "./Field";
-import { NotebookMode } from "./NotebookMode";
 import { Plot, fitFrame, viewRect } from "./Plot";
 import type { PlanarStudy } from "./planar-link";
 import { probeSample, sampleProbe } from "./planar-probe";
@@ -242,14 +241,20 @@ export function AtlasPreview({
     );
   };
   return (
-    <dialog
-      ref={dialog}
-      className="atlas"
-      aria-labelledby={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        finish();
-      }}
+    <AtlasLayout
+      dialog={dialog}
+      titleId={title}
+      eyebrow={`PARAMETER ATLAS · ${size} × ${size}`}
+      title="A field of possible flowers"
+      back={
+        <button ref={back} type="button" onClick={() => finish()}>
+          Cancel atlas
+        </button>
+      }
+      tabs={tabs}
+      tabsId={tabsId}
+      selected={!!selected}
+      onCancel={() => finish()}
       onPointerDown={() => {
         via.current = "pointer";
         quiet.onPointerDown();
@@ -258,362 +263,321 @@ export function AtlasPreview({
         via.current = "keyboard";
         quiet.onKeyDownCapture();
       }}
-    >
-      <div className="atlas-body">
-        <div className="atlas-heading">
-          <div>
-            <div className="eyebrow">
-              PARAMETER ATLAS · {size} × {size}
-            </div>
-            <h2 id={title}>A field of possible flowers</h2>
-          </div>
-          <button ref={back} type="button" onClick={() => finish()}>
-            Cancel atlas
-          </button>
-        </div>
-        <NotebookMode />
-        <p className="note">
-          Your study stays here until you adopt a variant.{" "}
-          {descriptor.axes[0].label} runs across columns;{" "}
-          {descriptor.axes[1].label.toLowerCase()} runs down rows.
-        </p>
-        <AtlasTabs
-          id={tabsId}
-          tab={tab}
-          selected={!!selected}
-          buttons={tabs.buttons}
-          activate={tabs.activate}
-        />
-        <div
-          role="tabpanel"
-          id={`${tabsId}-grid-panel`}
-          aria-labelledby={`${tabsId}-grid-tab`}
-          hidden={tab !== "grid"}
-        >
-          <div className="atlas-layout">
-            <div className="atlas-controls">
-              <Field label="Parameter pair" help={atlasControlHelp.pair}>
-                <select
-                  value={pair}
-                  onChange={(event) => {
-                    const next = event.target.value as AtlasPairId;
-                    if (next === pair) return;
-                    scalars.forget();
-                    scalars.edit();
-                    setPair(next);
-                    setRanges(atlasDefaults(study.config, next));
-                  }}
-                >
-                  {pairs.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <div className="pair">
-                <Field label="Grid size" help={atlasControlHelp.size}>
-                  <select
-                    value={size}
-                    onChange={(event) => {
-                      const next = Number(event.target.value) as AtlasSize;
-                      if (next === size) return;
-                      scalars.edit();
-                      rememberAtlasGridSize(next);
-                      setSize(next);
-                    }}
-                  >
-                    <option value="3">3 × 3</option>
-                    <option value="5">5 × 5</option>
-                  </select>
-                </Field>
-                <Field label="Framing" help={atlasControlHelp.framing}>
-                  <select
-                    value={framing}
-                    onChange={(event) => setFraming(event.target.value)}
-                  >
-                    <option value="independent">Fit each variant</option>
-                    <option value="shared">Use one common scale</option>
-                  </select>
-                </Field>
-              </div>
-              <AtlasRangeFields
-                pairKey={pair}
-                axes={descriptor.axes}
-                ranges={ranges}
-                setRanges={setRanges}
-                failure={failure}
-                scalars={scalars}
-              />
-              <button
-                type="button"
-                disabled={blocked}
-                onClick={() => {
-                  planned.clear();
-                  scheduler.current?.generate(study, ranges, {
-                    pair,
-                    size,
-                    facts,
-                  });
+      lead={
+        <>
+          <p className="note atlas-intro">
+            Your study stays here until you adopt a variant.{" "}
+            {descriptor.axes[0].label} runs across columns;{" "}
+            {descriptor.axes[1].label.toLowerCase()} runs down rows.
+          </p>
+          <Field label="Parameter pair" help={atlasControlHelp.pair}>
+            <select
+              value={pair}
+              onChange={(event) => {
+                const next = event.target.value as AtlasPairId;
+                if (next === pair) return;
+                scalars.forget();
+                scalars.edit();
+                setPair(next);
+                setRanges(atlasDefaults(study.config, next));
+              }}
+            >
+              {pairs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      }
+      settings={
+        <>
+          <div className="pair">
+            <Field label="Grid size" help={atlasControlHelp.size}>
+              <select
+                value={size}
+                onChange={(event) => {
+                  const next = Number(event.target.value) as AtlasSize;
+                  if (next === size) return;
+                  scalars.edit();
+                  rememberAtlasGridSize(next);
+                  setSize(next);
                 }}
               >
-                Generate atlas
-              </button>
-              <p className="atlas-feedback" role="status">
-                {state.cells.length
-                  ? `${state.cells.filter((c) => c.frame || c.error).length} of ${size * size} variants ready.`
-                  : `Set ranges, then generate ${size * size} variants.`}
-              </p>
-              {(budget.error || state.error) && (
-                <p role="alert" className="field-error">
-                  {budget.error ?? state.error}
-                </p>
-              )}
-              <p className="note">
-                {framing === "shared" ? (
-                  <>
-                    <span>Shared framing</span>. Artwork appears once every
-                    variant has finished.
-                  </>
+                <option value="3">3 × 3</option>
+                <option value="5">5 × 5</option>
+              </select>
+            </Field>
+            <Field label="Framing" help={atlasControlHelp.framing}>
+              <select
+                value={framing}
+                onChange={(event) => setFraming(event.target.value)}
+              >
+                <option value="independent">Fit each variant</option>
+                <option value="shared">Use one common scale</option>
+              </select>
+            </Field>
+          </div>
+          <AtlasRangeFields
+            pairKey={pair}
+            axes={descriptor.axes}
+            ranges={ranges}
+            setRanges={setRanges}
+            failure={failure}
+            scalars={scalars}
+          />
+          <button
+            type="button"
+            disabled={blocked}
+            onClick={() => {
+              planned.clear();
+              scheduler.current?.generate(study, ranges, {
+                pair,
+                size,
+                facts,
+              });
+            }}
+          >
+            Generate atlas
+          </button>
+          <p className="atlas-feedback" role="status">
+            {state.cells.length
+              ? `${state.cells.filter((c) => c.frame || c.error).length} of ${size * size} variants ready.`
+              : `Set ranges, then generate ${size * size} variants.`}
+          </p>
+          {(budget.error || state.error) && (
+            <p role="alert" className="field-error">
+              {budget.error ?? state.error}
+            </p>
+          )}
+          <p className="note">
+            {framing === "shared" ? (
+              <>
+                <span>Shared framing</span>. Artwork appears once every variant
+                has finished.
+              </>
+            ) : (
+              "Independent framing"
+            )}
+          </p>
+          <p className="note atlas-quality">
+            Preview quality: {quality(preview)}.{" "}
+            {preview.curve.format === "implicit" &&
+              preview.curve.implicit.cells <
+                study.config.curve.implicit.cells &&
+              "A coarser grid can join or split contours near a saddle. "}
+            Inspect at original quality before adoption.
+          </p>
+          <p className="note">Original quality: {quality(study.config)}.</p>
+          <AtlasSheetExport
+            cells={state.cells}
+            size={size}
+            disabled={blocked}
+            notebook="2d"
+            source={study}
+            preview={preview}
+            axes={descriptor.axes}
+            framing={framing}
+            dark={theme.dark}
+            scheme={theme.scheme}
+            definition={(format) => planarSheetDefinition(preview, format)}
+            painter={() => ({
+              draw: async (frame, page, signal, index) => {
+                signal.throwIfAborted();
+                return sheetSvg(
+                  renderToStaticMarkup(
+                    <Plot
+                      id={`atlas-sheet-${index}`}
+                      framing={sharedFrame}
+                      {...frame}
+                      layers={study.layers}
+                      weight={study.weight}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                      length={study.length}
+                      stop={study.stop}
+                      reset={0}
+                    />,
+                  ),
+                  page,
+                );
+              },
+              dispose() {},
+            })}
+          />
+          <details>
+            <summary>Atlas limits</summary>
+            <p className="note">
+              At most 25 previews and one inspection, one calculation in flight
+              and 25 unsent requests. Up to 80,000 uniform samples, 2,560
+              construction lines, 500,000 reserved path points and 80 million
+              weighted work units. Map densities reserve at most 20 million
+              evaluated iterations and two million bins. Implicit previews use
+              at most 256 grid cells (160 for 5 × 5), and grids reserve at most
+              two million evaluations of F. Retained geometry is limited to four
+              million numbers.
+            </p>
+          </details>
+        </>
+      }
+      choice={
+        <AtlasChoiceGroup
+          choice={choice}
+          setChoice={planned.setChoice}
+          refusal={pathRefusal}
+        />
+      }
+      grid={
+        <div
+          className="atlas-grid"
+          data-size={size}
+          role="group"
+          aria-label={`${descriptor.label} variants`}
+        >
+          {state.cells.map((cell, index) => (
+            <div
+              className="atlas-cell"
+              key={index}
+              data-state={
+                cell.frame ? "valid" : cell.error ? "invalid" : "pending"
+              }
+            >
+              <button
+                type="button"
+                disabled={!cell.frame || blocked}
+                aria-pressed={
+                  choice === "inspect" ? selected?.index === index : undefined
+                }
+                aria-label={
+                  choice === "inspect"
+                    ? `Inspect row ${Math.floor(index / size) + 1}, column ${(index % size) + 1}`
+                    : pathCellLabel(planned.path, index, size)
+                }
+                onClick={() =>
+                  choice === "inspect"
+                    ? select(index)
+                    : planned.setPath((p) => addStop(p, index))
+                }
+                onKeyDown={(event) => atlasCellKeyDown(event, index, size)}
+              >
+                {cell.frame && !waitingForSharedFrame ? (
+                  <div className="atlas-art" inert>
+                    <Plot
+                      id={`atlas-cell-${index}`}
+                      framing={sharedFrame}
+                      result={cell.frame.result}
+                      config={cell.frame.config}
+                      layers={study.layers}
+                      weight={study.weight}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                      length={study.length}
+                      stop={study.stop}
+                      reset={0}
+                    />
+                  </div>
                 ) : (
-                  "Independent framing"
+                  <div className="atlas-placeholder">
+                    {cell.error
+                      ? "Unavailable"
+                      : cell.frame
+                        ? "Waiting for shared scale"
+                        : "Pending"}
+                  </div>
                 )}
-              </p>
-              <p className="note atlas-quality">
-                Preview quality: {quality(preview)}.{" "}
-                {preview.curve.format === "implicit" &&
-                  preview.curve.implicit.cells <
-                    study.config.curve.implicit.cells &&
-                  "A coarser grid can join or split contours near a saddle. "}
-                Inspect at original quality before adoption.
-              </p>
-              <p className="note">Original quality: {quality(study.config)}.</p>
-              <AtlasSheetExport
-                cells={state.cells}
-                size={size}
-                disabled={blocked}
-                notebook="2d"
-                source={study}
-                preview={preview}
-                axes={descriptor.axes}
-                framing={framing}
+                <span className="atlas-values">
+                  {descriptor.axes[0].symbol} = {axisLabels[0][index]}
+                  <br />
+                  {descriptor.axes[1].symbol} = {axisLabels[1][index]}
+                  {choice === "path" && (
+                    <PathStops stops={stopsAt(planned.path, index)} />
+                  )}
+                </span>
+              </button>
+              {cell.error && <p className="field-error">{cell.error}</p>}
+            </div>
+          ))}
+        </div>
+      }
+      path={
+        choice === "path" && (
+          <AtlasPathPanel
+            path={planned.path}
+            setPath={planned.setPath}
+            cells={state.cells}
+            axes={descriptor.axes}
+            describe={describe}
+            blocked={blocked}
+            onAnimate={animatePath}
+          />
+        )
+      }
+      size={size}
+      inspection={
+        selected && {
+          aspect: 1000 / 760,
+          busy: !frame && !selected.error,
+          art: frame ? (
+            <div className="atlas-inspected-art" inert>
+              <Plot
+                id="atlas-inspected"
+                result={frame.result}
+                config={frame.config}
+                layers={study.layers}
+                weight={study.weight}
+                probe={
+                  study.probe.enabled
+                    ? (frame.result.probe ??
+                      sampleProbe(
+                        frame.result,
+                        probeSample(frame.result, study.probe) ?? 0,
+                      ) ??
+                      undefined)
+                    : undefined
+                }
                 dark={theme.dark}
                 scheme={theme.scheme}
-                definition={(format) => planarSheetDefinition(preview, format)}
-                painter={() => ({
-                  draw: async (frame, page, signal, index) => {
-                    signal.throwIfAborted();
-                    return sheetSvg(
-                      renderToStaticMarkup(
-                        <Plot
-                          id={`atlas-sheet-${index}`}
-                          framing={sharedFrame}
-                          {...frame}
-                          layers={study.layers}
-                          weight={study.weight}
-                          dark={theme.dark}
-                          scheme={theme.scheme}
-                          length={study.length}
-                          stop={study.stop}
-                          reset={0}
-                        />,
-                      ),
-                      page,
-                    );
-                  },
-                  dispose() {},
-                })}
+                length={study.length}
+                stop={study.stop}
+                reset={0}
+                framing={inspectedFraming(frame, study)}
               />
-              <details>
-                <summary>Atlas limits</summary>
-                <p className="note">
-                  At most 25 previews and one inspection, one calculation in
-                  flight and 25 unsent requests. Up to 80,000 uniform samples,
-                  2,560 construction lines, 500,000 reserved path points and 80
-                  million weighted work units. Map densities reserve at most 20
-                  million evaluated iterations and two million bins. Implicit
-                  previews use at most 256 grid cells (160 for 5 × 5), and grids
-                  reserve at most two million evaluations of F. Retained
-                  geometry is limited to four million numbers.
-                </p>
-              </details>
             </div>
-            <div className="atlas-grid-side">
-              <AtlasChoiceGroup
-                choice={choice}
-                setChoice={planned.setChoice}
-                refusal={pathRefusal}
-              />
-              <div className="atlas-grid-scroll">
-                <div
-                  className="atlas-grid"
-                  data-size={size}
-                  role="group"
-                  aria-label={`${descriptor.label} variants`}
-                >
-                  {state.cells.map((cell, index) => (
-                    <div
-                      className="atlas-cell"
-                      key={index}
-                      data-state={
-                        cell.frame
-                          ? "valid"
-                          : cell.error
-                            ? "invalid"
-                            : "pending"
-                      }
-                    >
-                      <button
-                        type="button"
-                        disabled={!cell.frame || blocked}
-                        aria-pressed={
-                          choice === "inspect"
-                            ? selected?.index === index
-                            : undefined
-                        }
-                        aria-label={
-                          choice === "inspect"
-                            ? `Inspect row ${Math.floor(index / size) + 1}, column ${(index % size) + 1}`
-                            : pathCellLabel(planned.path, index, size)
-                        }
-                        onClick={() =>
-                          choice === "inspect"
-                            ? select(index)
-                            : planned.setPath((p) => addStop(p, index))
-                        }
-                        onKeyDown={(event) =>
-                          atlasCellKeyDown(event, index, size)
-                        }
-                      >
-                        {cell.frame && !waitingForSharedFrame ? (
-                          <div className="atlas-art" inert>
-                            <Plot
-                              id={`atlas-cell-${index}`}
-                              framing={sharedFrame}
-                              result={cell.frame.result}
-                              config={cell.frame.config}
-                              layers={study.layers}
-                              weight={study.weight}
-                              dark={theme.dark}
-                              scheme={theme.scheme}
-                              length={study.length}
-                              stop={study.stop}
-                              reset={0}
-                            />
-                          </div>
-                        ) : (
-                          <div className="atlas-placeholder">
-                            {cell.error
-                              ? "Unavailable"
-                              : cell.frame
-                                ? "Waiting for shared scale"
-                                : "Pending"}
-                          </div>
-                        )}
-                        <span className="atlas-values">
-                          {descriptor.axes[0].symbol} = {axisLabels[0][index]}
-                          <br />
-                          {descriptor.axes[1].symbol} = {axisLabels[1][index]}
-                          {choice === "path" && (
-                            <PathStops stops={stopsAt(planned.path, index)} />
-                          )}
-                        </span>
-                      </button>
-                      {cell.error && (
-                        <p className="field-error">{cell.error}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              {choice === "path" && (
-                <AtlasPathPanel
-                  path={planned.path}
-                  setPath={planned.setPath}
-                  cells={state.cells}
-                  axes={descriptor.axes}
-                  describe={describe}
-                  blocked={blocked}
-                  onAnimate={animatePath}
-                />
-              )}
+          ) : (
+            <div className="atlas-inspected-art atlas-placeholder">
+              {selected.error ?? "Calculating this variant independently…"}
             </div>
-          </div>
-        </div>
-        <div
-          role="tabpanel"
-          id={`${tabsId}-variant-panel`}
-          aria-labelledby={`${tabsId}-variant-tab`}
-          hidden={tab !== "variant"}
+          ),
+          notes: (
+            <div className="atlas-inspection-header">
+              <h3>
+                Inspect variant · row {Math.floor(selected.index / size) + 1},
+                column {(selected.index % size) + 1}
+              </h3>
+              <p className="note">
+                {descriptor.axes[0].symbol} ={" "}
+                {cell && axisLabels[0][selected.index]} ·{" "}
+                {descriptor.axes[1].symbol} ={" "}
+                {cell && axisLabels[1][selected.index]} · Original quality and
+                manual camera
+              </p>
+            </div>
+          ),
+        }
+      }
+      adopt={
+        <button
+          type="button"
+          disabled={!frame || blocked}
+          onClick={() => {
+            const candidate = scheduler.current?.candidate();
+            if (candidate) finish(() => onAdopt(candidate, via.current));
+          }}
         >
-          {selected && (
-            <section
-              className="atlas-inspection"
-              aria-label="Full-quality inspection"
-              aria-busy={!frame && !selected.error}
-            >
-              <div className="atlas-inspection-header">
-                <div>
-                  <h3>
-                    Inspect variant · row{" "}
-                    {Math.floor(selected.index / size) + 1}, column{" "}
-                    {(selected.index % size) + 1}
-                  </h3>
-                  <p className="note">
-                    {descriptor.axes[0].symbol} ={" "}
-                    {cell && axisLabels[0][selected!.index]} ·{" "}
-                    {descriptor.axes[1].symbol} ={" "}
-                    {cell && axisLabels[1][selected!.index]} · Original quality
-                    and manual camera
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={!frame || blocked}
-                  onClick={() => {
-                    const candidate = scheduler.current?.candidate();
-                    if (candidate)
-                      finish(() => onAdopt(candidate, via.current));
-                  }}
-                >
-                  Adopt variant
-                </button>
-              </div>
-              {frame ? (
-                <div className="atlas-inspected-art" inert>
-                  <Plot
-                    id="atlas-inspected"
-                    result={frame.result}
-                    config={frame.config}
-                    layers={study.layers}
-                    weight={study.weight}
-                    probe={
-                      study.probe.enabled
-                        ? (frame.result.probe ??
-                          sampleProbe(
-                            frame.result,
-                            probeSample(frame.result, study.probe) ?? 0,
-                          ) ??
-                          undefined)
-                        : undefined
-                    }
-                    dark={theme.dark}
-                    scheme={theme.scheme}
-                    length={study.length}
-                    stop={study.stop}
-                    reset={0}
-                    framing={inspectedFraming(frame, study)}
-                  />
-                </div>
-              ) : (
-                <p>
-                  {selected.error ?? "Calculating this variant independently…"}
-                </p>
-              )}
-            </section>
-          )}
-        </div>
-      </div>
-    </dialog>
+          Adopt variant
+        </button>
+      }
+    />
   );
 }

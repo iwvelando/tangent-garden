@@ -5,6 +5,11 @@ import { presetStudy, type TesseractStudy } from "../web/tesseract/link";
 import { tesseractPresets } from "../web/tesseract/presets";
 import { initialView, type Config } from "../web/tesseract/types";
 import { choosePreset, exportImage } from "./helpers";
+import {
+  checkSplitAtlas,
+  checkStackedAtlas,
+  splitSizes,
+} from "./workspace-checks";
 
 const flower = "A flower below, a bouquet above";
 const latitude = "A circle over every point";
@@ -1084,4 +1089,49 @@ test("4D flower preview quality distinguishes arc samples from petal-dependent b
   await expect(
     a.getByText(/nonconstant flowers use at least 16 base segments per petal/),
   ).toBeVisible();
+});
+
+// The atlas in the standalone workspace shell (docs/architecture.md,
+// Standalone workspace shell), as the planar atlas's. Split, an inspected
+// paired variant shows its panes side by side; stacked, one above the other.
+for (const size of splitSizes)
+  test(`the 4D atlas opens split at ${size.width} × ${size.height}: settings beside the grid and the variant`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await open(page);
+    const a = await enter(page);
+    await expect(a.locator(".atlas-cell img")).toHaveCount(9, {
+      timeout: 60_000,
+    });
+    // The settings name the panes where the grid shows them.
+    await expect(
+      a
+        .locator(".workspace-panel")
+        .getByText(/^1 \/ .+ \(left\) · 2 \/ .+ \(right\)$/),
+    ).toBeVisible();
+    await checkSplitAtlas(page, a, 2000 / 760);
+  });
+
+test("the 4D atlas stacks upright on a phone: pair, grid, then settings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const a = await enter(page);
+  await expect(a.locator(".atlas-cell img")).toHaveCount(9, {
+    timeout: 60_000,
+  });
+  await expect(
+    a
+      .locator(".workspace-panel")
+      .getByText(/^1 \/ .+ \(top\) · 2 \/ .+ \(bottom\)$/),
+  ).toBeVisible();
+  await checkStackedAtlas(page, a);
+  expect(
+    await a
+      .locator(".atlas-inspected-art")
+      .evaluate((e) => e.clientHeight > e.clientWidth),
+  ).toBe(true);
 });

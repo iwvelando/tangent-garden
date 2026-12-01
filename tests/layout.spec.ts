@@ -856,10 +856,13 @@ for (const width of [390, 1440])
     });
     const from = atlas.getByLabel("Coefficient a from", { exact: true });
     const to = atlas.getByLabel("Coefficient a to", { exact: true });
-    const before = (await to.boundingBox())!.y;
+    // Beside the field that errs, whatever scrolls it into view.
+    const offset = async () =>
+      (await to.boundingBox())!.y - (await from.boundingBox())!.y;
+    const before = await offset();
     await from.fill("t");
     await expect(from).toHaveAttribute("aria-invalid", "true");
-    expect((await to.boundingBox())!.y).toBe(before);
+    expect(await offset()).toBe(before);
   });
 
 for (const width of [390, 1440])
@@ -915,13 +918,20 @@ for (const width of [390, 1440])
         name: "A field of possible flowers",
         exact: true,
       });
-      const spacing = await atlas.evaluate((root) => {
+      // Split, Grid size and Framing follow the parameter pair; stacked,
+      // the grid does (docs/architecture.md, Standalone workspace shell).
+      const spacing = await atlas.evaluate((root, stacked) => {
         const first = root
-          .querySelector(".atlas-controls > .field:first-child select")!
+          .querySelector(".atlas-lead > .field select")!
           .getBoundingClientRect();
-        const labels = [
-          ...root.querySelectorAll(".atlas-controls > .pair .field-label"),
-        ].map((e) => e.getBoundingClientRect().top);
+        const labels = stacked
+          ? [
+              root.querySelector(".atlas-grid-view")!.getBoundingClientRect()
+                .top,
+            ]
+          : [
+              ...root.querySelectorAll(".atlas-controls > .pair .field-label"),
+            ].map((e) => e.getBoundingClientRect().top);
         const options = [
           ...root.querySelectorAll(".atlas-controls > .pair select"),
         ].map((e) => e.getBoundingClientRect().bottom);
@@ -934,7 +944,7 @@ for (const width of [390, 1440])
           pair: Math.min(...labels) - first.bottom,
           ranges: Math.min(...ranges) - Math.max(...options),
         };
-      });
+      }, width <= 700);
       expect.soft(spacing.pair).toBe(16);
       expect(spacing.ranges).toBe(16);
     });

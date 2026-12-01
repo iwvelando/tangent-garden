@@ -544,7 +544,7 @@ Every tolerance in `engine4` is absolute plus relative to the study's own scale.
 
 ## A field of possible worlds
 
-**Explore parameter atlas**, beside the examples, compares the active study in a 3 × 3 or 5 × 5 grid. Choose a pair, enter increasing constant-expression ranges, and generate. The first axis runs across columns, the second down rows. A cell with invalid parameters stays visibly unavailable; the atlas never repairs its geometry or substitutes another object.
+**Explore parameter atlas**, beside the examples, compares the active study in a 3 × 3 or 5 × 5 grid. Choose a pair, enter increasing constant-expression ranges, and generate. The first axis runs across columns, the second down rows. A cell with invalid parameters stays visibly unavailable; the atlas never repairs its geometry or substitutes another object. A paired object's two panes sit side by side in each cell and in the selected variant, or one above the other upright on a phone.
 
 The object owns its pairs:
 
