@@ -122,7 +122,10 @@ test("every preset's whole turn passes the closure check, and a slice passage on
   test.setTimeout(240000);
   const refused = new Set<string>();
   for (const [i, p] of tesseractPresets.entries()) {
-    const looping = motions(p.config).filter((c) => c.loops);
+    // A flight needs key views; tesseract-flight.spec.ts checks its loops.
+    const looping = motions(p.config).filter(
+      (c) => c.loops && c.value !== "path",
+    );
     for (const choice of looping) {
       const name = `${p.name} ${choice.value}`;
       await open(

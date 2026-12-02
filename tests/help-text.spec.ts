@@ -104,6 +104,7 @@ import {
 } from "../web/tesseract/objects";
 import { tesseractPresets } from "../web/tesseract/presets";
 import { motions } from "../web/tesseract/types";
+import { flightHelp } from "../web/tesseract/path";
 
 // Help opens on its essentials: one short line, shorter still in a paired
 // column. Whatever more a reader may want waits behind Show more, and is
@@ -292,6 +293,8 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("3D phrase camera", spatialPhraseCameraHelp);
   add("3D phrase turns", spatialPhraseTurnsHelp);
   add("3D phrase layers", spatialPhraseLayersHelp);
+  // The 4D flight's editor; Turns sits beside Leg time.
+  table("4D flight", flightHelp, ["turns", "leg"]);
   table("atlas controls", atlasControlHelp, ["size", "framing"]);
   // Shown in the atlas's path mode.
   table("atlas path", atlasPathHelp);
