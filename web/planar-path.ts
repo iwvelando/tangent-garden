@@ -60,10 +60,13 @@ export const planarPathHelp = {
 };
 
 // Why a path cannot play, naming the field, or null. The field and the
-// message read as one sentence. zoomLimit is the drawing's.
+// message read as one sentence. zoomLimit is the drawing's; held, its
+// geometry is held as prepared (a finite family's members), so no
+// refinement lets a view zoom further.
 export function planarPathError(
   path: PlanarPath,
   zoomLimit: number,
+  held = false,
 ): PathError | null {
   const easing = easingError(path);
   if (easing) return easing;
@@ -75,9 +78,11 @@ export function planarPathError(
       : {
           field: name,
           message:
-            key.zoom > zoomLimit && zoomLimit < viewZoom
-              ? `zooms past ${zoomLimit}×; refine the study to its view to zoom further.`
-              : "is outside the drawing's zoom limits.",
+            key.zoom > zoomLimit && held
+              ? `zooms past ${zoomLimit}×; family members are not recalculated for a closer view.`
+              : key.zoom > zoomLimit && zoomLimit < viewZoom
+                ? `zooms past ${zoomLimit}×; refine the study to its view to zoom further.`
+                : "is outside the drawing's zoom limits.",
         },
   );
 }

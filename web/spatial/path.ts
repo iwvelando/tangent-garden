@@ -149,13 +149,21 @@ export const pathHelp = {
     `Up to ${maxKeys} views. Add the drawing's view; to adjust one, show it, change the drawing, and set it again.`,
     `Turns and leg time move with their view. A view that becomes the first, by moving or removal, loses them. Views zoom up to ${spatialPlainZoom}×, or ${formatCount(viewZoom)}× in a study refined to its view.`,
   ),
+  // Over a finite family, whose members are held as prepared.
+  familyKeys: tiered(
+    `Up to ${maxKeys} views. Add the drawing's view; to adjust one, show it, change the drawing, and set it again.`,
+    `Turns and leg time move with their view. A view that becomes the first, by moving or removal, loses them. Views are taken about the whole family's bounds and zoom up to ${spatialPlainZoom}×.`,
+  ),
 };
 
 // Why a path cannot play, naming the field, or null. The field and the
-// message read as one sentence. zoomLimit is the drawing's.
+// message read as one sentence. zoomLimit is the drawing's; held, its
+// geometry is held as prepared (a finite family's members), so no
+// refinement lets a view zoom further.
 export function pathError(
   path: CameraPath,
   zoomLimit = spatialPlainZoom,
+  held = false,
 ): PathError | null {
   const easing = easingError(path);
   if (easing) return easing;
@@ -172,9 +180,11 @@ export function pathError(
       return {
         field: name,
         message:
-          key.zoom > zoomLimit && zoomLimit < viewZoom
-            ? `zooms past ${zoomLimit}×; refine the study to its view to zoom further.`
-            : "is outside the drawing's orbit and zoom limits.",
+          key.zoom > zoomLimit && held
+            ? `zooms past ${zoomLimit}×; family members are not recalculated for a closer view.`
+            : key.zoom > zoomLimit && zoomLimit < viewZoom
+              ? `zooms past ${zoomLimit}×; refine the study to its view to zoom further.`
+              : "is outside the drawing's orbit and zoom limits.",
       };
     if (k === 0 && key.turns !== 0)
       return {

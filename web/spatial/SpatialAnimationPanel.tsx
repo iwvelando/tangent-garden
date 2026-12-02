@@ -11,7 +11,12 @@ import {
   type SpatialFamilySettings,
   type SpatialFamilyMember,
 } from "./family";
-import { familyMotionHelp } from "../family-motion";
+import {
+  familyCameraHelp,
+  familyFlightHelp,
+  familyMotionHelp,
+} from "../family-motion";
+import { cameraSource, flightLoops } from "../camera-composition";
 import { engravingReadout } from "../engraving-phrase";
 import {
   EngravingPhraseEditor,
@@ -449,15 +454,31 @@ export function SpatialAnimationPanel({
     if (!cutting && modeChoice === "cut") setMode("reveal");
   }, [cutting, modeChoice]);
   const [cameraChoice, setCamera] = useState<CameraMode>("hold");
+  // A family holds a view or flies key views; a phrase's views are its
+  // camera (camera-composition.ts). Its path camera is its own choice, so
+  // a source's path camera never carries into it.
   const camera = family
-    ? cameraChoice === "current"
-      ? "current"
-      : "hold"
+    ? family.settings.camera === "path"
+      ? "path"
+      : cameraChoice === "current"
+        ? "current"
+        : "hold"
     : cameraChoice;
+  const chooseCamera = (value: CameraMode) => {
+    if (family)
+      family.onChange((previous) => {
+        const { camera: _, ...settings } = previous ?? family.settings;
+        return value === "path" ? { ...settings, camera: "path" } : settings;
+      });
+    if (!family || value !== "path") setCamera(value);
+  };
   const [duration, setDuration] = useState(10);
   const [repeatChoice, setRepeat] = useState<Repeat>("once");
+  // A family loops only while it flies over the still.
   const repeat =
-    family && repeatChoice === "loop" ? "back-and-forth" : repeatChoice;
+    family && repeatChoice === "loop" && !flightLoops(family.settings.motion)
+      ? "back-and-forth"
+      : repeatChoice;
   const [pace, setPace] = useState<Pace>("steady");
   // Only motion that can return to its start loops; another keeps
   // repeating, back and forth.
@@ -526,9 +547,11 @@ export function SpatialAnimationPanel({
   }, [modeChoice, cameraChoice]);
   // The path mode flies the key views with the geometry fixed; the path
   // camera flies them while it moves. The orbit turns the camera itself.
-  const flies =
-    mode === "path" ||
-    (camera === "path" && mode !== "orbit" && mode !== "phrase");
+  // A family flies them over the still, or beside its members' motion.
+  const flies = family
+    ? cameraSource(family.settings.motion, camera) === "path"
+    : mode === "path" ||
+      (camera === "path" && mode !== "orbit" && mode !== "phrase");
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
@@ -803,15 +826,17 @@ export function SpatialAnimationPanel({
         s.original.config,
         s.family.settings,
         s.family.members,
-        {
-          duration: s.duration,
-          repeat: s.repeat === "loop" ? "back-and-forth" : s.repeat,
-          pace: s.pace,
-        },
+        { duration: s.duration, repeat: s.repeat, pace: s.pace },
         s.heldView!,
         time,
         s.length,
         s.camera === "current" ? "current" : "hold",
+        s.path && {
+          path: s.path,
+          around: s.around!,
+          cyclic: s.repeat === "loop",
+          ...(s.depths && { depths: s.depths }),
+        },
       );
     if (s.phrase) {
       // The phrase at its own seconds: repeating maps the timeline onto
@@ -1406,6 +1431,7 @@ export function SpatialAnimationPanel({
         const problem = pathError(
           path,
           refineView ? viewZoom : spatialPlainZoom,
+          !!family,
         );
         if (problem) throw new Error(`${problem.field} ${problem.message}`);
       }
@@ -1635,8 +1661,9 @@ export function SpatialAnimationPanel({
   async function launch(s: Session, token: number, save: boolean) {
     // A loop plays only when its last frame is its first.
     if (s.repeat === "loop") {
+      // A phrase and a family sample their own frames.
       const [a, b] = await Promise.all(
-        s.phrase
+        s.phrase || s.family
           ? [sample(s, 0), sample(s, 1)]
           : [frameAt(s, 0), frameAt(s, 1)],
       );
@@ -1993,7 +2020,7 @@ export function SpatialAnimationPanel({
             panY: key.panY,
           });
         }}
-        help={pathHelp.keys}
+        help={family ? pathHelp.familyKeys : pathHelp.keys}
         loop={repeat === "loop"}
       />
     </>
@@ -2085,7 +2112,11 @@ export function SpatialAnimationPanel({
             <>
               <Field
                 label="Family motion"
-                help={familyMotionHelp[family.settings.motion]}
+                help={
+                  family.settings.motion === "path"
+                    ? familyFlightHelp(spatialPlainZoom)
+                    : familyMotionHelp[family.settings.motion]
+                }
               >
                 <select
                   value={family.settings.motion}
@@ -2093,11 +2124,14 @@ export function SpatialAnimationPanel({
                     const motion = e.target
                       .value as SpatialFamilySettings["motion"];
                     family.onChange((previous) => {
-                      const settings = previous ?? family.settings;
+                      const { camera, ...settings } =
+                        previous ?? family.settings;
                       // A phrase starts from the current family and
-                      // selection.
+                      // selection. Its views are its camera: it lets the
+                      // path camera go.
                       return {
                         ...settings,
+                        ...(motion !== "phrase" && camera && { camera }),
                         motion,
                         ...(motion === "phrase" &&
                           !settings.phrase &&
@@ -2117,8 +2151,10 @@ export function SpatialAnimationPanel({
                   <option value="reveal">Reveal members</option>
                   <option value="window">Moving band</option>
                   <option value="phrase">Play a phrase</option>
+                  <option value="path">Fly through key views</option>
                 </select>
               </Field>
+              {family.settings.motion === "path" && pathEditor}
               {engraving && (
                 <EngravingPhraseEditor
                   phrase={engraving}
@@ -2509,7 +2545,13 @@ export function SpatialAnimationPanel({
                 onChange={(e) => setRepeat(e.target.value as Repeat)}
               >
                 {repeatChoices
-                  .filter((c) => c.value !== "loop" || loops(mode))
+                  .filter(
+                    (c) =>
+                      c.value !== "loop" ||
+                      (family
+                        ? flightLoops(family.settings.motion)
+                        : loops(mode)),
+                  )
                   .map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
@@ -2569,48 +2611,57 @@ export function SpatialAnimationPanel({
               </select>
             </Field>
           </div>
-          {mode !== "path" && !phrasing && (
-            <Field
-              label="Animation camera"
-              help={
-                camera === "path"
-                  ? pathHelp.camera
-                  : camera === "ride"
-                    ? rideHelp.camera
-                    : camera === "current"
-                      ? "Keeps your current orbit, pan, and zoom throughout, including export."
-                      : camera === "hold"
-                        ? "Frames the final result once and holds that view."
-                        : tiered(
-                            camera === "follow"
-                              ? "Keeps the final zoom and recenters on the evolving geometry; growing shapes may leave the frame."
-                              : "Recenters and zooms to fit the evolving geometry.",
-                            asymptoteHelp,
-                          )
-              }
-            >
-              <select
-                value={camera}
-                onChange={(e) => setCamera(e.target.value as CameraMode)}
+          {mode !== "path" &&
+            !phrasing &&
+            family?.settings.motion !== "path" && (
+              <Field
+                label="Animation camera"
+                help={
+                  camera === "path"
+                    ? family
+                      ? familyCameraHelp(spatialPlainZoom)
+                      : pathHelp.camera
+                    : camera === "ride"
+                      ? rideHelp.camera
+                      : camera === "current"
+                        ? "Keeps your current orbit, pan, and zoom throughout, including export."
+                        : camera === "hold"
+                          ? family
+                            ? "Frames the complete family once and holds that view."
+                            : "Frames the final result once and holds that view."
+                          : tiered(
+                              camera === "follow"
+                                ? "Keeps the final zoom and recenters on the evolving geometry; growing shapes may leave the frame."
+                                : "Recenters and zooms to fit the evolving geometry.",
+                              asymptoteHelp,
+                            )
+                }
               >
-                <option value="hold">Hold final view</option>
-                <option value="current">Hold current view</option>
-                {!family && mode !== "trace" && (
-                  <>
-                    <option value="follow">Follow center, fixed zoom</option>
-                    <option value="fit">Fit each frame</option>
-                  </>
-                )}
-                {!family && mode !== "orbit" && (
-                  <option value="path">Fly through key views</option>
-                )}
-                {mode === "trace" && (
-                  <option value="ride">Ride a ray · perspective</option>
-                )}
-              </select>
-            </Field>
-          )}
-          {mode !== "path" && flies && pathEditor}
+                <select
+                  value={camera}
+                  onChange={(e) => chooseCamera(e.target.value as CameraMode)}
+                >
+                  <option value="hold">Hold final view</option>
+                  <option value="current">Hold current view</option>
+                  {!family && mode !== "trace" && (
+                    <>
+                      <option value="follow">Follow center, fixed zoom</option>
+                      <option value="fit">Fit each frame</option>
+                    </>
+                  )}
+                  {mode !== "orbit" && (
+                    <option value="path">Fly through key views</option>
+                  )}
+                  {mode === "trace" && (
+                    <option value="ride">Ride a ray · perspective</option>
+                  )}
+                </select>
+              </Field>
+            )}
+          {mode !== "path" &&
+            flies &&
+            family?.settings.motion !== "path" &&
+            pathEditor}
           {rides && rideEditor}
           <details
             id={preview ? undefined : "spatial-export-settings"}
