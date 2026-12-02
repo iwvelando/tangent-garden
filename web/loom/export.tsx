@@ -11,8 +11,10 @@ import {
 } from "../export-image";
 import type { MotionExport } from "../MotionExportSettings";
 
+import type { PlotCamera } from "../planar-link";
 import {
   loomFrame,
+  mapMotion,
   mapText,
   poleExclusion,
   type LoomStudy,
@@ -72,6 +74,12 @@ export async function loomMovie(o: {
   current: () => boolean;
   marker: (q: ReturnType<typeof loomFrame>) => Promise<LoomMarker>;
   frame: (q: ReturnType<typeof loomFrame>) => Promise<LoomResult>;
+  // Each pane's camera at a frame's progress, while the panes fly; the
+  // same function playback draws them with.
+  cameras?: (p: number) => { source: PlotCamera; image: PlotCamera };
+  // A flight over the drawing's marker: it never moves, so no frame asks
+  // the engine for it.
+  still?: LoomMarker;
   progress: (p: number) => void;
 }) {
   const blob = await exportSvgAnimation({
@@ -82,16 +90,17 @@ export async function loomMovie(o: {
     lookahead: 1,
     sample: async (p) => {
       const request = loomFrame(o.study, p);
-      const result = o.study.motion ? await o.frame(request) : undefined;
+      const result = mapMotion(o.study) ? await o.frame(request) : undefined;
       if (result && result.numericEntries > 2000000)
         throw new Error("The loom exceeded its retained geometry budget.");
       return {
         request,
         result,
-        marker: result?.marker ?? (await o.marker(request)),
+        marker: result?.marker ?? o.still ?? (await o.marker(request)),
+        cameras: o.cameras?.(p),
       };
     },
-    draw: ({ request, result, marker }) => {
+    draw: ({ request, result, marker, cameras }) => {
       const geometry = result ? { result } : {};
       const exclusion = poleExclusion(
         request,
@@ -100,8 +109,19 @@ export async function loomMovie(o: {
       );
       return new XMLSerializer().serializeToString(
         pairedSVG(
-          { ...o.source, ...geometry, exclusion, marker },
-          { ...o.image, ...geometry, marker },
+          {
+            ...o.source,
+            ...geometry,
+            exclusion,
+            marker,
+            ...(cameras && { camera: cameras.source }),
+          },
+          {
+            ...o.image,
+            ...geometry,
+            marker,
+            ...(cameras && { camera: cameras.image }),
+          },
           {
             ...(o.metadata as object),
             parameter: marker.parameter,

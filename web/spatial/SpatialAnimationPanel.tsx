@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import {
   count as formatCount,
   elapsed,
@@ -353,6 +354,10 @@ type Props = {
     ) => void;
   };
   preview?: boolean;
+  // In a preview, where to offer the reveal and the key-view flight with
+  // their settings, for a drawing the reader turns over: the workspace's
+  // settings panel, beside the rest of its settings.
+  flightSettings?: HTMLElement | null;
   // Why a preview cannot play while Play is unavailable, in place of a
   // general note.
   unavailable?: string;
@@ -406,6 +411,7 @@ type Props = {
 export function SpatialAnimationPanel({
   family,
   preview = false,
+  flightSettings,
   unavailable,
   frame,
   client,
@@ -2097,109 +2103,458 @@ export function SpatialAnimationPanel({
         >
           ANIMATION
         </summary>
-        <fieldset
-          hidden={preview}
-          disabled={
-            phrasing ? disabled : running || status === "paused" || disabled
-          }
-          onChangeCapture={() => {
-            // A phrase stays editable while it plays; an edit returns to
-            // the study.
-            if (status === "complete" || (phrasing && active)) stop();
-          }}
-        >
-          {family && (
-            <>
+        {preview &&
+          flightSettings &&
+          createPortal(
+            // A drawing to turn over (the spatial fit) offers its reveal
+            // and the key-view flight, and nothing else of the notebook's
+            // setup: no parameters, export or phrase.
+            <fieldset
+              disabled={running || status === "paused" || disabled}
+              onChangeCapture={() => {
+                if (status === "complete") stop();
+              }}
+            >
               <Field
-                label="Family motion"
-                help={
-                  family.settings.motion === "path"
-                    ? familyFlightHelp(spatialPlainZoom)
-                    : familyMotionHelp[family.settings.motion]
-                }
+                label="Animate"
+                help={mode === "path" ? pathHelp.mode : undefined}
               >
                 <select
-                  value={family.settings.motion}
-                  onChange={(e) => {
-                    const motion = e.target
-                      .value as SpatialFamilySettings["motion"];
-                    family.onChange((previous) => {
-                      const { camera, ...settings } =
-                        previous ?? family.settings;
-                      // A phrase starts from the current family and
-                      // selection. Its views are its camera: it lets the
-                      // path camera go.
-                      return {
-                        ...settings,
-                        ...(motion !== "phrase" && camera && { camera }),
-                        motion,
-                        ...(motion === "phrase" &&
-                          !settings.phrase &&
-                          frame && {
-                            phrase: defaultSpatialEngraving(
-                              frame.config,
-                              settings,
-                              layers,
-                              layerOptions.map(([key]) => key),
-                            ),
-                          }),
-                      };
-                    });
-                    if (motion === "phrase") setPace("ease");
-                  }}
+                  value={mode === "path" ? "path" : "reveal"}
+                  onChange={(e) => parameterMode(e.target.value as typeof mode)}
                 >
-                  <option value="reveal">Reveal members</option>
-                  <option value="window">Moving band</option>
-                  <option value="phrase">Play a phrase</option>
+                  <option value="reveal">Draw along the curve</option>
                   <option value="path">Fly through key views</option>
                 </select>
               </Field>
-              {family.settings.motion === "path" && pathEditor}
-              {engraving && (
-                <EngravingPhraseEditor
-                  phrase={engraving}
-                  count={family.settings.count}
-                  problem={engravingProblem}
-                  layers={layerOptions}
-                  layersHelp={spatialEngravingLayersHelp}
-                  onChange={(change) => {
-                    // Arranging and Set to drawing edit outside a change
-                    // event; any edit returns to the study.
-                    if (active) stop();
-                    family.onChange((previous) => {
-                      const settings = previous ?? family.settings;
-                      return settings.phrase
-                        ? { ...settings, phrase: change(settings.phrase) }
-                        : settings;
-                    });
-                  }}
-                  camera={{
-                    drawn: () => {
-                      const view = getCurrentView();
-                      const around = engravingBounds(family.members);
-                      if (!view || !around) return null;
-                      const {
-                        name: _,
-                        leg: __,
-                        ...key
-                      } = keyFromView(view, around, "", spatialPlainZoom);
-                      return key;
-                    },
-                    keep: (old, view) => ({ ...view, turns: old.turns }),
-                    onShow: (view) => {
-                      if (active) stop();
-                      onShowView({
-                        yaw: view.yaw,
-                        pitch: view.pitch,
-                        zoom: view.zoom,
-                        panX: view.panX,
-                        panY: view.panY,
+              {mode !== "path" && (
+                <Field
+                  label="Animation camera"
+                  help={camera === "path" ? pathHelp.camera : undefined}
+                >
+                  <select
+                    value={camera === "path" ? "path" : "hold"}
+                    onChange={(e) => chooseCamera(e.target.value as CameraMode)}
+                  >
+                    <option value="hold">Hold final view</option>
+                    <option value="path">Fly through key views</option>
+                  </select>
+                </Field>
+              )}
+              {flies && pathEditor}
+            </fieldset>,
+            flightSettings,
+          )}
+        {!preview && (
+          <fieldset
+            disabled={
+              phrasing ? disabled : running || status === "paused" || disabled
+            }
+            onChangeCapture={() => {
+              // A phrase stays editable while it plays; an edit returns to
+              // the study.
+              if (status === "complete" || (phrasing && active)) stop();
+            }}
+          >
+            {family && (
+              <>
+                <Field
+                  label="Family motion"
+                  help={
+                    family.settings.motion === "path"
+                      ? familyFlightHelp(spatialPlainZoom)
+                      : familyMotionHelp[family.settings.motion]
+                  }
+                >
+                  <select
+                    value={family.settings.motion}
+                    onChange={(e) => {
+                      const motion = e.target
+                        .value as SpatialFamilySettings["motion"];
+                      family.onChange((previous) => {
+                        const { camera, ...settings } =
+                          previous ?? family.settings;
+                        // A phrase starts from the current family and
+                        // selection. Its views are its camera: it lets the
+                        // path camera go.
+                        return {
+                          ...settings,
+                          ...(motion !== "phrase" && camera && { camera }),
+                          motion,
+                          ...(motion === "phrase" &&
+                            !settings.phrase &&
+                            frame && {
+                              phrase: defaultSpatialEngraving(
+                                frame.config,
+                                settings,
+                                layers,
+                                layerOptions.map(([key]) => key),
+                              ),
+                            }),
+                        };
                       });
-                    },
-                    describe: describeView,
-                    help: spatialEngravingCameraHelp,
+                      if (motion === "phrase") setPace("ease");
+                    }}
+                  >
+                    <option value="reveal">Reveal members</option>
+                    <option value="window">Moving band</option>
+                    <option value="phrase">Play a phrase</option>
+                    <option value="path">Fly through key views</option>
+                  </select>
+                </Field>
+                {family.settings.motion === "path" && pathEditor}
+                {engraving && (
+                  <EngravingPhraseEditor
+                    phrase={engraving}
+                    count={family.settings.count}
+                    problem={engravingProblem}
+                    layers={layerOptions}
+                    layersHelp={spatialEngravingLayersHelp}
+                    onChange={(change) => {
+                      // Arranging and Set to drawing edit outside a change
+                      // event; any edit returns to the study.
+                      if (active) stop();
+                      family.onChange((previous) => {
+                        const settings = previous ?? family.settings;
+                        return settings.phrase
+                          ? { ...settings, phrase: change(settings.phrase) }
+                          : settings;
+                      });
+                    }}
+                    camera={{
+                      drawn: () => {
+                        const view = getCurrentView();
+                        const around = engravingBounds(family.members);
+                        if (!view || !around) return null;
+                        const {
+                          name: _,
+                          leg: __,
+                          ...key
+                        } = keyFromView(view, around, "", spatialPlainZoom);
+                        return key;
+                      },
+                      keep: (old, view) => ({ ...view, turns: old.turns }),
+                      onShow: (view) => {
+                        if (active) stop();
+                        onShowView({
+                          yaw: view.yaw,
+                          pitch: view.pitch,
+                          zoom: view.zoom,
+                          panX: view.panX,
+                          panY: view.panY,
+                        });
+                      },
+                      describe: describeView,
+                      help: spatialEngravingCameraHelp,
+                    }}
+                    extra={(phase, i, patch) => (
+                      <PhaseTurns
+                        phase={phase}
+                        index={i}
+                        onChange={(turns) =>
+                          patch((p) =>
+                            typeof p.view === "object"
+                              ? { ...p, view: { ...p.view, turns } }
+                              : p,
+                          )
+                        }
+                      />
+                    )}
+                  />
+                )}
+                {family.settings.motion === "window" && (
+                  <FieldErrorContext.Provider
+                    value={{
+                      label: "Band width",
+                      message: family.error ?? "",
+                      claim: () => {},
+                      touch: () => {},
+                    }}
+                  >
+                    <Field
+                      label="Band width"
+                      help="Show consecutive slots, from one up to the family size."
+                    >
+                      <input
+                        type="number"
+                        min="1"
+                        max={family.settings.count}
+                        step="1"
+                        value={
+                          Number.isNaN(family.settings.width)
+                            ? ""
+                            : family.settings.width
+                        }
+                        onChange={(e) => {
+                          const width = e.target.valueAsNumber;
+                          family.onChange((previous) => ({
+                            ...(previous ?? family.settings),
+                            width,
+                          }));
+                        }}
+                      />
+                    </Field>
+                  </FieldErrorContext.Provider>
+                )}
+              </>
+            )}
+            <div hidden={!!family}>
+              <Field
+                label="Animate"
+                topic="animation modes"
+                help={
+                  mode === "phrase"
+                    ? spatialPhraseHelp
+                    : mode === "path"
+                      ? pathHelp.mode
+                      : mode === "cut"
+                        ? tiered(
+                            "Sweep the cut plane along its normal, peeling the drawing away until all it cuts is hidden. Geometry stays fixed.",
+                            "The plane moves from the farthest point it reaches to the nearest, peeling from the side the normal points to; flip the normal to peel from the other side. Other planes move with the first, by as much, so a notch or a box keeps its shape while it grows or shrinks.",
+                          )
+                        : mode === "probe"
+                          ? gridded(target) &&
+                            frame &&
+                            probe &&
+                            probeBetweenGrid(frame.config, probe)
+                            ? tiered(
+                                `Move the probe through every ${surfaceTerms(frame.config, target).along} of the ${surfaceTerms(frame.config, target).surface}. Geometry stays fixed.`,
+                                `It runs from its first ${surfaceTerms(frame.config, target).along} to its last at its ${surfaceTerms(frame.config, target).around}, between the grid's rows, with its principal directions and circles.`,
+                              )
+                            : gridded(target) && frame
+                              ? tiered(
+                                  `Move the probe along the ${surfaceTerms(frame.config, target).surface}. Geometry stays fixed.`,
+                                  `It runs from its first ${surfaceTerms(frame.config, target).along} to its last, row by row at its ${surfaceTerms(frame.config, target).around}, with its principal directions and circles.`,
+                                )
+                              : probe &&
+                                  frame &&
+                                  probeBetween(frame.config, probe)
+                                ? tiered(
+                                    "Move the probe through every t of the curve. Geometry stays fixed.",
+                                    "It carries its frame, osculating circle and readout from the start of the curve to its end.",
+                                  )
+                                : tiered(
+                                    "Move the probe along the curve, sample by sample. Geometry stays fixed.",
+                                    "It carries its frame, osculating circle and readout from the start of the curve to its end.",
+                                  )
+                          : mode === "trace"
+                            ? tiered(
+                                "Send light from the source to the surface and on; each caustic point appears as its ray reaches it.",
+                                "Parallel light comes in from past the edge of the view. Light slows to c/n in each medium, so wavefronts stay together.",
+                              )
+                            : mode === "orbit"
+                              ? "Turn the camera once around the study, from your current orientation. Geometry stays fixed."
+                              : mode === "reveal"
+                                ? frame?.config.format === "implicit"
+                                  ? "Reveal the level surface upward through its box, with the parts of its sections below, preserving the final mesh."
+                                  : "Reveal the sampled space curve and its tangent ribbon, preserving the final sample grid and every gap."
+                                : tiered<ReactNode>(
+                                    "Tracks vary together, linearly. Endpoints accept constants.",
+                                    <>
+                                      Use <var>a</var> in a curve expression to
+                                      animate any coefficient, for example{" "}
+                                      <code>
+                                        <var>a</var>*cos(t)
+                                      </code>
+                                      . Integer counts change in whole steps.
+                                    </>,
+                                  )
+                }
+              >
+                <select
+                  value={mode}
+                  onChange={(e) => parameterMode(e.target.value as typeof mode)}
+                >
+                  <option value="reveal">
+                    {frame?.config.format === "implicit"
+                      ? "Rise through the box"
+                      : "Draw along the curve"}
+                  </option>
+                  <option value="parameters">Vary parameters</option>
+                  <option value="orbit">Orbit the study</option>
+                  {traceable && <option value="trace">Trace rays</option>}
+                  {probing && (
+                    <option value="probe">
+                      {gridded(target) && frame
+                        ? `Move the probe along the ${surfaceTerms(frame.config, target).surface}`
+                        : "Move the probe along the curve"}
+                    </option>
+                  )}
+                  {cutting && (
+                    <option value="cut">Peel away with the cut</option>
+                  )}
+                  <option value="path">Fly through key views</option>
+                  {phrasable && <option value="phrase">Play a phrase</option>}
+                </select>
+              </Field>
+            </div>
+            {mode === "parameters" && (
+              <>
+                {tracks.map((track, i) => (
+                  <div className="animation-track" key={i}>
+                    <Field label={`Parameter ${i + 1}`}>
+                      <select
+                        value={track.target}
+                        onChange={(e) =>
+                          setTracks(
+                            tracks.map((t, j) =>
+                              j === i
+                                ? defaultTrack(e.target.value as Target)
+                                : t,
+                            ),
+                          )
+                        }
+                      >
+                        {targets
+                          .filter(
+                            (target) =>
+                              target === track.target ||
+                              !tracks.some((t) => t.target === target),
+                          )
+                          .map((target) => (
+                            <option key={target} value={target}>
+                              {frame
+                                ? targetLabel(frame.config, target)
+                                : target}
+                            </option>
+                          ))}
+                      </select>
+                    </Field>
+                    <div className="pair">
+                      {(["from", "to"] as const).map((endpoint) => (
+                        <Field
+                          label={endpoint === "from" ? "From" : "To"}
+                          key={endpoint}
+                        >
+                          <input
+                            aria-label={`Track ${i + 1} ${endpoint}`}
+                            value={track[endpoint]}
+                            onChange={(e) =>
+                              setTracks(
+                                tracks.map((t, j) =>
+                                  j === i
+                                    ? { ...t, [endpoint]: e.target.value }
+                                    : t,
+                                ),
+                              )
+                            }
+                            spellCheck={false}
+                          />
+                        </Field>
+                      ))}
+                    </div>
+                    <button
+                      className="text-button"
+                      onClick={() =>
+                        setTracks(tracks.filter((_, j) => j !== i))
+                      }
+                      aria-label={`Remove parameter ${i + 1}`}
+                    >
+                      Remove track
+                    </button>
+                  </div>
+                ))}
+                <button
+                  disabled={tracks.length >= targets.length}
+                  onClick={() => {
+                    const next = targets.find(
+                      (t) => !tracks.some((track) => track.target === t),
+                    );
+                    if (next) setTracks([...tracks, defaultTrack(next)]);
                   }}
-                  extra={(phase, i, patch) => (
+                >
+                  + Add parameter
+                </button>
+                {event && tracks.some((t) => t.target === "level") && (
+                  <div className="full-refinement">
+                    <KeyViewSwitch
+                      checked={holds}
+                      onChange={setHolds}
+                      label="Rest beside the event"
+                      topic="resting beside the event"
+                      help={holdsHelp(event)}
+                    />
+                  </div>
+                )}
+                {frame && lowersRefinement(frame.config) && (
+                  <div className="full-refinement">
+                    <KeyViewSwitch
+                      checked={fullRefinement}
+                      onChange={setFullRefinement}
+                      label="Play the receiver at full refinement"
+                      topic="playing the receiver at full refinement"
+                      help={fullRefinementHelp}
+                    />
+                  </div>
+                )}
+                {motions.length > 0 && frame && (
+                  <Field
+                    label="Probe"
+                    help={probeMotionHelp(
+                      frame.config,
+                      target,
+                      !!probe && probePlaced(frame.config, probe),
+                    )}
+                  >
+                    <select
+                      value={probeMotion}
+                      onChange={(e) =>
+                        setProbeMotion(e.target.value as ProbeMotion)
+                      }
+                    >
+                      {motions.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+              </>
+            )}
+            {mode === "path" && pathEditor}
+            {mode === "phrase" && phraseDraft && frame && (
+              <PhraseTimelineEditor
+                phrase={phraseDraft}
+                targets={spatialPhraseTargets(frame.config)}
+                label={(t) => targetLabel(frame.config, t)}
+                current={(t) => String(targetValue(frame.config, t, length))}
+                onChange={(change) => {
+                  // Arranging and Set to drawing edit outside a change event;
+                  // any edit returns to the study.
+                  if (active) stop();
+                  setPhraseProblem(undefined);
+                  setPhrase((previous) => change(previous ?? phraseDraft));
+                }}
+                problem={phraseProblem}
+                problemField={spatialPhraseProblemField}
+                parameterHelp={(_, track) =>
+                  track === 0 ? phraseParameterHelp : undefined
+                }
+                reveal={spatialReveal}
+                camera={{
+                  drawn: () => {
+                    const key = drawn();
+                    if (!key) return null;
+                    const { name: _, leg: __, ...view } = key;
+                    return view;
+                  },
+                  keep: (old, view) => ({ ...view, turns: old.turns }),
+                  onShow: (view) => {
+                    if (active) stop();
+                    onShowView({
+                      yaw: view.yaw,
+                      pitch: view.pitch,
+                      zoom: view.zoom,
+                      panX: view.panX,
+                      panY: view.panY,
+                    });
+                  },
+                  describe: describeView,
+                  help: spatialPhraseCameraHelp,
+                }}
+                extra={(phase, i, patch) => (
+                  <>
                     <PhaseTurns
                       phase={phase}
                       index={i}
@@ -2211,567 +2566,270 @@ export function SpatialAnimationPanel({
                         )
                       }
                     />
-                  )}
+                    <PhaseLayers
+                      phase={phase}
+                      index={i}
+                      offered={layerOptions}
+                      onChange={(events) =>
+                        patch(({ layers: _, ...p }) =>
+                          events ? { ...p, layers: events } : p,
+                        )
+                      }
+                    />
+                  </>
+                )}
+              />
+            )}
+            {!phrasing && (
+              <Field label="Duration (seconds)">
+                <input
+                  type="number"
+                  min="0.1"
+                  max="3600"
+                  step="any"
+                  value={Number.isNaN(duration) ? "" : duration}
+                  onChange={(e) => setDuration(e.target.valueAsNumber)}
                 />
-              )}
-              {family.settings.motion === "window" && (
-                <FieldErrorContext.Provider
-                  value={{
-                    label: "Band width",
-                    message: family.error ?? "",
-                    claim: () => {},
-                    touch: () => {},
+              </Field>
+            )}
+            <div className="pair">
+              <Field label="Repeat" help={repeatHelp[repeat]}>
+                <select
+                  value={repeat}
+                  onChange={(e) => setRepeat(e.target.value as Repeat)}
+                >
+                  {repeatChoices
+                    .filter(
+                      (c) =>
+                        c.value !== "loop" ||
+                        (family
+                          ? flightLoops(family.settings.motion)
+                          : loops(mode)),
+                    )
+                    .map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <Field
+                label="Pace"
+                help={phrasing ? phrasePaceHelp : paceHelp[pace]}
+              >
+                <select
+                  value={
+                    engraving
+                      ? sharedPace(engraving, pace)
+                      : mode === "phrase" && phraseDraft
+                        ? sharedPace(phraseDraft, pace)
+                        : pace
+                  }
+                  onChange={(e) => {
+                    const next = e.target.value as Pace;
+                    setPace(next);
+                    if (family && engraving) {
+                      family.onChange((previous) => {
+                        const settings = previous ?? family.settings;
+                        return settings.phrase
+                          ? {
+                              ...settings,
+                              phrase: {
+                                ...settings.phrase,
+                                phases: settings.phrase.phases.map((p) => ({
+                                  ...p,
+                                  pace: next,
+                                })),
+                              },
+                            }
+                          : settings;
+                      });
+                      return;
+                    }
+                    // A phrase's pace applies to every phase.
+                    if (mode === "phrase" && phraseDraft)
+                      setPhrase({
+                        ...phraseDraft,
+                        phases: phraseDraft.phases.map((p) => ({
+                          ...p,
+                          pace: next,
+                        })),
+                      });
                   }}
                 >
-                  <Field
-                    label="Band width"
-                    help="Show consecutive slots, from one up to the family size."
-                  >
-                    <input
-                      type="number"
-                      min="1"
-                      max={family.settings.count}
-                      step="1"
-                      value={
-                        Number.isNaN(family.settings.width)
-                          ? ""
-                          : family.settings.width
-                      }
-                      onChange={(e) => {
-                        const width = e.target.valueAsNumber;
-                        family.onChange((previous) => ({
-                          ...(previous ?? family.settings),
-                          width,
-                        }));
-                      }}
-                    />
-                  </Field>
-                </FieldErrorContext.Provider>
-              )}
-            </>
-          )}
-          <div hidden={!!family}>
-            <Field
-              label="Animate"
-              topic="animation modes"
-              help={
-                mode === "phrase"
-                  ? spatialPhraseHelp
-                  : mode === "path"
-                    ? pathHelp.mode
-                    : mode === "cut"
-                      ? tiered(
-                          "Sweep the cut plane along its normal, peeling the drawing away until all it cuts is hidden. Geometry stays fixed.",
-                          "The plane moves from the farthest point it reaches to the nearest, peeling from the side the normal points to; flip the normal to peel from the other side. Other planes move with the first, by as much, so a notch or a box keeps its shape while it grows or shrinks.",
-                        )
-                      : mode === "probe"
-                        ? gridded(target) &&
-                          frame &&
-                          probe &&
-                          probeBetweenGrid(frame.config, probe)
-                          ? tiered(
-                              `Move the probe through every ${surfaceTerms(frame.config, target).along} of the ${surfaceTerms(frame.config, target).surface}. Geometry stays fixed.`,
-                              `It runs from its first ${surfaceTerms(frame.config, target).along} to its last at its ${surfaceTerms(frame.config, target).around}, between the grid's rows, with its principal directions and circles.`,
-                            )
-                          : gridded(target) && frame
-                            ? tiered(
-                                `Move the probe along the ${surfaceTerms(frame.config, target).surface}. Geometry stays fixed.`,
-                                `It runs from its first ${surfaceTerms(frame.config, target).along} to its last, row by row at its ${surfaceTerms(frame.config, target).around}, with its principal directions and circles.`,
-                              )
-                            : probe &&
-                                frame &&
-                                probeBetween(frame.config, probe)
-                              ? tiered(
-                                  "Move the probe through every t of the curve. Geometry stays fixed.",
-                                  "It carries its frame, osculating circle and readout from the start of the curve to its end.",
-                                )
-                              : tiered(
-                                  "Move the probe along the curve, sample by sample. Geometry stays fixed.",
-                                  "It carries its frame, osculating circle and readout from the start of the curve to its end.",
-                                )
-                        : mode === "trace"
-                          ? tiered(
-                              "Send light from the source to the surface and on; each caustic point appears as its ray reaches it.",
-                              "Parallel light comes in from past the edge of the view. Light slows to c/n in each medium, so wavefronts stay together.",
-                            )
-                          : mode === "orbit"
-                            ? "Turn the camera once around the study, from your current orientation. Geometry stays fixed."
-                            : mode === "reveal"
-                              ? frame?.config.format === "implicit"
-                                ? "Reveal the level surface upward through its box, with the parts of its sections below, preserving the final mesh."
-                                : "Reveal the sampled space curve and its tangent ribbon, preserving the final sample grid and every gap."
-                              : tiered<ReactNode>(
-                                  "Tracks vary together, linearly. Endpoints accept constants.",
-                                  <>
-                                    Use <var>a</var> in a curve expression to
-                                    animate any coefficient, for example{" "}
-                                    <code>
-                                      <var>a</var>*cos(t)
-                                    </code>
-                                    . Integer counts change in whole steps.
-                                  </>,
-                                )
-              }
-            >
-              <select
-                value={mode}
-                onChange={(e) => parameterMode(e.target.value as typeof mode)}
-              >
-                <option value="reveal">
-                  {frame?.config.format === "implicit"
-                    ? "Rise through the box"
-                    : "Draw along the curve"}
-                </option>
-                <option value="parameters">Vary parameters</option>
-                <option value="orbit">Orbit the study</option>
-                {traceable && <option value="trace">Trace rays</option>}
-                {probing && (
-                  <option value="probe">
-                    {gridded(target) && frame
-                      ? `Move the probe along the ${surfaceTerms(frame.config, target).surface}`
-                      : "Move the probe along the curve"}
-                  </option>
-                )}
-                {cutting && <option value="cut">Peel away with the cut</option>}
-                <option value="path">Fly through key views</option>
-                {phrasable && <option value="phrase">Play a phrase</option>}
-              </select>
-            </Field>
-          </div>
-          {mode === "parameters" && (
-            <>
-              {tracks.map((track, i) => (
-                <div className="animation-track" key={i}>
-                  <Field label={`Parameter ${i + 1}`}>
-                    <select
-                      value={track.target}
-                      onChange={(e) =>
-                        setTracks(
-                          tracks.map((t, j) =>
-                            j === i
-                              ? defaultTrack(e.target.value as Target)
-                              : t,
-                          ),
-                        )
-                      }
-                    >
-                      {targets
-                        .filter(
-                          (target) =>
-                            target === track.target ||
-                            !tracks.some((t) => t.target === target),
-                        )
-                        .map((target) => (
-                          <option key={target} value={target}>
-                            {frame ? targetLabel(frame.config, target) : target}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                  <div className="pair">
-                    {(["from", "to"] as const).map((endpoint) => (
-                      <Field
-                        label={endpoint === "from" ? "From" : "To"}
-                        key={endpoint}
-                      >
-                        <input
-                          aria-label={`Track ${i + 1} ${endpoint}`}
-                          value={track[endpoint]}
-                          onChange={(e) =>
-                            setTracks(
-                              tracks.map((t, j) =>
-                                j === i
-                                  ? { ...t, [endpoint]: e.target.value }
-                                  : t,
-                              ),
-                            )
-                          }
-                          spellCheck={false}
-                        />
-                      </Field>
-                    ))}
-                  </div>
-                  <button
-                    className="text-button"
-                    onClick={() => setTracks(tracks.filter((_, j) => j !== i))}
-                    aria-label={`Remove parameter ${i + 1}`}
-                  >
-                    Remove track
-                  </button>
-                </div>
-              ))}
-              <button
-                disabled={tracks.length >= targets.length}
-                onClick={() => {
-                  const next = targets.find(
-                    (t) => !tracks.some((track) => track.target === t),
-                  );
-                  if (next) setTracks([...tracks, defaultTrack(next)]);
-                }}
-              >
-                + Add parameter
-              </button>
-              {event && tracks.some((t) => t.target === "level") && (
-                <div className="full-refinement">
-                  <KeyViewSwitch
-                    checked={holds}
-                    onChange={setHolds}
-                    label="Rest beside the event"
-                    topic="resting beside the event"
-                    help={holdsHelp(event)}
-                  />
-                </div>
-              )}
-              {frame && lowersRefinement(frame.config) && (
-                <div className="full-refinement">
-                  <KeyViewSwitch
-                    checked={fullRefinement}
-                    onChange={setFullRefinement}
-                    label="Play the receiver at full refinement"
-                    topic="playing the receiver at full refinement"
-                    help={fullRefinementHelp}
-                  />
-                </div>
-              )}
-              {motions.length > 0 && frame && (
+                  {paceChoices.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {mode !== "path" &&
+              !phrasing &&
+              family?.settings.motion !== "path" && (
                 <Field
-                  label="Probe"
-                  help={probeMotionHelp(
-                    frame.config,
-                    target,
-                    !!probe && probePlaced(frame.config, probe),
-                  )}
+                  label="Animation camera"
+                  help={
+                    camera === "path"
+                      ? family
+                        ? familyCameraHelp(spatialPlainZoom)
+                        : pathHelp.camera
+                      : camera === "ride"
+                        ? rideHelp.camera
+                        : camera === "current"
+                          ? "Keeps your current orbit, pan, and zoom throughout, including export."
+                          : camera === "hold"
+                            ? family
+                              ? "Frames the complete family once and holds that view."
+                              : "Frames the final result once and holds that view."
+                            : tiered(
+                                camera === "follow"
+                                  ? "Keeps the final zoom and recenters on the evolving geometry; growing shapes may leave the frame."
+                                  : "Recenters and zooms to fit the evolving geometry.",
+                                asymptoteHelp,
+                              )
+                  }
                 >
                   <select
-                    value={probeMotion}
-                    onChange={(e) =>
-                      setProbeMotion(e.target.value as ProbeMotion)
-                    }
+                    value={camera}
+                    onChange={(e) => chooseCamera(e.target.value as CameraMode)}
                   >
-                    {motions.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
+                    <option value="hold">Hold final view</option>
+                    <option value="current">Hold current view</option>
+                    {!family && mode !== "trace" && (
+                      <>
+                        <option value="follow">
+                          Follow center, fixed zoom
+                        </option>
+                        <option value="fit">Fit each frame</option>
+                      </>
+                    )}
+                    {mode !== "orbit" && (
+                      <option value="path">Fly through key views</option>
+                    )}
+                    {mode === "trace" && (
+                      <option value="ride">Ride a ray · perspective</option>
+                    )}
+                  </select>
+                </Field>
+              )}
+            {mode !== "path" &&
+              flies &&
+              family?.settings.motion !== "path" &&
+              pathEditor}
+            {rides && rideEditor}
+            <details
+              id={preview ? undefined : "spatial-export-settings"}
+              className="subsection"
+              {...exportSection}
+            >
+              <summary>
+                Export settings
+                <span className="summary-detail">
+                  {text.short} · {fps} fps · {exportSize.width} ×{" "}
+                  {exportSize.height} · quality {quality}
+                </span>
+              </summary>
+              {offered.length > 1 && (
+                <Field label="Export format">
+                  <select
+                    value={chosen}
+                    onChange={(e) => setFormat(e.target.value as ExportFormat)}
+                  >
+                    {offered.map((f) => (
+                      <option key={f} value={f}>
+                        {formatText[f].option}
                       </option>
                     ))}
                   </select>
                 </Field>
               )}
-            </>
-          )}
-          {mode === "path" && pathEditor}
-          {mode === "phrase" && phraseDraft && frame && (
-            <PhraseTimelineEditor
-              phrase={phraseDraft}
-              targets={spatialPhraseTargets(frame.config)}
-              label={(t) => targetLabel(frame.config, t)}
-              current={(t) => String(targetValue(frame.config, t, length))}
-              onChange={(change) => {
-                // Arranging and Set to drawing edit outside a change event;
-                // any edit returns to the study.
-                if (active) stop();
-                setPhraseProblem(undefined);
-                setPhrase((previous) => change(previous ?? phraseDraft));
-              }}
-              problem={phraseProblem}
-              problemField={spatialPhraseProblemField}
-              parameterHelp={(_, track) =>
-                track === 0 ? phraseParameterHelp : undefined
-              }
-              reveal={spatialReveal}
-              camera={{
-                drawn: () => {
-                  const key = drawn();
-                  if (!key) return null;
-                  const { name: _, leg: __, ...view } = key;
-                  return view;
-                },
-                keep: (old, view) => ({ ...view, turns: old.turns }),
-                onShow: (view) => {
-                  if (active) stop();
-                  onShowView({
-                    yaw: view.yaw,
-                    pitch: view.pitch,
-                    zoom: view.zoom,
-                    panX: view.panX,
-                    panY: view.panY,
-                  });
-                },
-                describe: describeView,
-                help: spatialPhraseCameraHelp,
-              }}
-              extra={(phase, i, patch) => (
-                <>
-                  <PhaseTurns
-                    phase={phase}
-                    index={i}
-                    onChange={(turns) =>
-                      patch((p) =>
-                        typeof p.view === "object"
-                          ? { ...p, view: { ...p.view, turns } }
-                          : p,
-                      )
-                    }
-                  />
-                  <PhaseLayers
-                    phase={phase}
-                    index={i}
-                    offered={layerOptions}
-                    onChange={(events) =>
-                      patch(({ layers: _, ...p }) =>
-                        events ? { ...p, layers: events } : p,
-                      )
-                    }
-                  />
-                </>
-              )}
-            />
-          )}
-          {!phrasing && (
-            <Field label="Duration (seconds)">
-              <input
-                type="number"
-                min="0.1"
-                max="3600"
-                step="any"
-                value={Number.isNaN(duration) ? "" : duration}
-                onChange={(e) => setDuration(e.target.valueAsNumber)}
-              />
-            </Field>
-          )}
-          <div className="pair">
-            <Field label="Repeat" help={repeatHelp[repeat]}>
-              <select
-                value={repeat}
-                onChange={(e) => setRepeat(e.target.value as Repeat)}
+              <FrameRateField format={chosen} fps={fps} onChange={setFPS} />
+              <Field
+                label="Export resolution"
+                value={`${exportSize.width} × ${exportSize.height}`}
+                help={resolutionHelp(topScale, layout, captions)}
               >
-                {repeatChoices
-                  .filter(
-                    (c) =>
-                      c.value !== "loop" ||
-                      (family
-                        ? flightLoops(family.settings.motion)
-                        : loops(mode)),
-                  )
-                  .map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-            <Field
-              label="Pace"
-              help={phrasing ? phrasePaceHelp : paceHelp[pace]}
-            >
-              <select
-                value={
-                  engraving
-                    ? sharedPace(engraving, pace)
-                    : mode === "phrase" && phraseDraft
-                      ? sharedPace(phraseDraft, pace)
-                      : pace
+                <input
+                  aria-label="Export resolution"
+                  aria-valuetext={`${exportSize.width} by ${exportSize.height} pixels`}
+                  type="range"
+                  min="0.5"
+                  max={topScale}
+                  step="0.25"
+                  value={exportScale}
+                  onChange={(e) => setExportScale(+e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Export quality"
+                value={`${quality} / 100`}
+                help={`${text.short} starts at ${defaultQuality[chosen]}. Lower values make smaller files; near 100, files can grow much larger.`}
+              >
+                <input
+                  aria-label="Export quality"
+                  aria-valuetext={`${quality} out of 100`}
+                  type="range"
+                  min="1"
+                  max="100"
+                  step="1"
+                  value={quality}
+                  onChange={(e) => setQuality(+e.target.value)}
+                />
+              </Field>
+              {planeViews && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={captionChoice}
+                    onChange={(e) => setCaptions(e.target.checked)}
+                  />
+                  Include view captions
+                </label>
+              )}
+              {chosen === "webp" && cycles(repeat) ? (
+                <p className="hint">
+                  This animation repeats, so the file loops forever.
+                </p>
+              ) : chosen === "webp" ? (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={loop}
+                    onChange={(e) => setLoop(e.target.checked)}
+                  />
+                  Loop exported animation
+                </label>
+              ) : (
+                <p className="hint">
+                  MP4 files have no loop setting; video players decide whether
+                  to loop.
+                </p>
+              )}
+              <button
+                className="text-button export-reset"
+                disabled={
+                  exportScale === resetScale &&
+                  quality === defaultQuality[chosen]
                 }
-                onChange={(e) => {
-                  const next = e.target.value as Pace;
-                  setPace(next);
-                  if (family && engraving) {
-                    family.onChange((previous) => {
-                      const settings = previous ?? family.settings;
-                      return settings.phrase
-                        ? {
-                            ...settings,
-                            phrase: {
-                              ...settings.phrase,
-                              phases: settings.phrase.phases.map((p) => ({
-                                ...p,
-                                pace: next,
-                              })),
-                            },
-                          }
-                        : settings;
-                    });
-                    return;
-                  }
-                  // A phrase's pace applies to every phase.
-                  if (mode === "phrase" && phraseDraft)
-                    setPhrase({
-                      ...phraseDraft,
-                      phases: phraseDraft.phases.map((p) => ({
-                        ...p,
-                        pace: next,
-                      })),
-                    });
+                onClick={() => {
+                  if (status === "complete") stop();
+                  setExportScale(defaultScale);
+                  setQuality(defaultQuality[chosen]);
                 }}
               >
-                {paceChoices.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          {mode !== "path" &&
-            !phrasing &&
-            family?.settings.motion !== "path" && (
-              <Field
-                label="Animation camera"
-                help={
-                  camera === "path"
-                    ? family
-                      ? familyCameraHelp(spatialPlainZoom)
-                      : pathHelp.camera
-                    : camera === "ride"
-                      ? rideHelp.camera
-                      : camera === "current"
-                        ? "Keeps your current orbit, pan, and zoom throughout, including export."
-                        : camera === "hold"
-                          ? family
-                            ? "Frames the complete family once and holds that view."
-                            : "Frames the final result once and holds that view."
-                          : tiered(
-                              camera === "follow"
-                                ? "Keeps the final zoom and recenters on the evolving geometry; growing shapes may leave the frame."
-                                : "Recenters and zooms to fit the evolving geometry.",
-                              asymptoteHelp,
-                            )
-                }
-              >
-                <select
-                  value={camera}
-                  onChange={(e) => chooseCamera(e.target.value as CameraMode)}
-                >
-                  <option value="hold">Hold final view</option>
-                  <option value="current">Hold current view</option>
-                  {!family && mode !== "trace" && (
-                    <>
-                      <option value="follow">Follow center, fixed zoom</option>
-                      <option value="fit">Fit each frame</option>
-                    </>
-                  )}
-                  {mode !== "orbit" && (
-                    <option value="path">Fly through key views</option>
-                  )}
-                  {mode === "trace" && (
-                    <option value="ride">Ride a ray · perspective</option>
-                  )}
-                </select>
-              </Field>
-            )}
-          {mode !== "path" &&
-            flies &&
-            family?.settings.motion !== "path" &&
-            pathEditor}
-          {rides && rideEditor}
-          <details
-            id={preview ? undefined : "spatial-export-settings"}
-            className="subsection"
-            {...exportSection}
-          >
-            <summary>
-              Export settings
-              <span className="summary-detail">
-                {text.short} · {fps} fps · {exportSize.width} ×{" "}
-                {exportSize.height} · quality {quality}
-              </span>
-            </summary>
-            {offered.length > 1 && (
-              <Field label="Export format">
-                <select
-                  value={chosen}
-                  onChange={(e) => setFormat(e.target.value as ExportFormat)}
-                >
-                  {offered.map((f) => (
-                    <option key={f} value={f}>
-                      {formatText[f].option}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
-            <FrameRateField format={chosen} fps={fps} onChange={setFPS} />
-            <Field
-              label="Export resolution"
-              value={`${exportSize.width} × ${exportSize.height}`}
-              help={resolutionHelp(topScale, layout, captions)}
-            >
-              <input
-                aria-label="Export resolution"
-                aria-valuetext={`${exportSize.width} by ${exportSize.height} pixels`}
-                type="range"
-                min="0.5"
-                max={topScale}
-                step="0.25"
-                value={exportScale}
-                onChange={(e) => setExportScale(+e.target.value)}
-              />
-            </Field>
-            <Field
-              label="Export quality"
-              value={`${quality} / 100`}
-              help={`${text.short} starts at ${defaultQuality[chosen]}. Lower values make smaller files; near 100, files can grow much larger.`}
-            >
-              <input
-                aria-label="Export quality"
-                aria-valuetext={`${quality} out of 100`}
-                type="range"
-                min="1"
-                max="100"
-                step="1"
-                value={quality}
-                onChange={(e) => setQuality(+e.target.value)}
-              />
-            </Field>
-            {planeViews && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={captionChoice}
-                  onChange={(e) => setCaptions(e.target.checked)}
-                />
-                Include view captions
-              </label>
-            )}
-            {chosen === "webp" && cycles(repeat) ? (
+                Reset export settings to {defaultSize.width} ×{" "}
+                {defaultSize.height} · quality {defaultQuality[chosen]}
+              </button>
               <p className="hint">
-                This animation repeats, so the file loops forever.
+                Export renders every frame in your browser with the current
+                theme, layers, probe and camera, and can take longer than
+                playback. Up to 7,200 frames or 256 MiB.
               </p>
-            ) : chosen === "webp" ? (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={loop}
-                  onChange={(e) => setLoop(e.target.checked)}
-                />
-                Loop exported animation
-              </label>
-            ) : (
-              <p className="hint">
-                MP4 files have no loop setting; video players decide whether to
-                loop.
-              </p>
-            )}
-            <button
-              className="text-button export-reset"
-              disabled={
-                exportScale === resetScale && quality === defaultQuality[chosen]
-              }
-              onClick={() => {
-                if (status === "complete") stop();
-                setExportScale(defaultScale);
-                setQuality(defaultQuality[chosen]);
-              }}
-            >
-              Reset export settings to {defaultSize.width} ×{" "}
-              {defaultSize.height} · quality {defaultQuality[chosen]}
-            </button>
-            <p className="hint">
-              Export renders every frame in your browser with the current theme,
-              layers, probe and camera, and can take longer than playback. Up to
-              7,200 frames or 256 MiB.
-            </p>
-          </details>
-        </fieldset>
+            </details>
+          </fieldset>
+        )}
         {/* On narrow screens this docks below the drawing while active. */}
         <div
           id={preview ? undefined : "spatial-playback"}

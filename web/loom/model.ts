@@ -3,6 +3,7 @@ import { roundedGenerated } from "../atlas";
 import { tiered } from "../help";
 import type { Config, Vec } from "../types";
 import type { PlotCamera } from "../planar-link";
+import type { LoomPath } from "./flight";
 export type LoomSource = {
   kind: "grid" | "concentric" | "rosette" | "curve";
   count: number;
@@ -62,8 +63,18 @@ export type LoomStudy = LoomRequest & {
   views: { source: PlotCamera; image: PlotCamera };
   duration: number;
   showExclusion?: boolean;
-  motion?: { mode: "map"; from: number; to: number };
+  // Absent is point traversal. A flight over the stationary drawing is
+  // "path"; see flight.ts.
+  motion?: MapMotion | { mode: "path" };
+  // The key-view path's cameras beside point traversal or map motion.
+  camera?: "path";
+  // Both panes' key views; absent in links that never flew.
+  path?: LoomPath;
 };
+export type MapMotion = { mode: "map"; from: number; to: number };
+// The study's map motion, if it moves the map parameter.
+export const mapMotion = (s: Pick<LoomStudy, "motion">) =>
+  s.motion?.mode === "map" ? s.motion : undefined;
 const rationalTraversal =
   "Traversal advances uniformly in the original source parameter, not arc length. Poles and their excluded source disks have no image. Critical images remain drawable, but do not claim regular conformality. Map motion keeps this point fixed while changing the map.";
 const fixedDomain =
@@ -336,7 +347,7 @@ export function mapText(
   const m =
     "family" in info &&
     key !== "mapParameter" &&
-    (q.motion || (q[key] ?? 1) !== 1)
+    (q.motion?.mode === "map" || (q[key] ?? 1) !== 1)
       ? { ...info, ...info.family }
       : info;
   const n =
@@ -381,7 +392,10 @@ export function replaceMap(
   if (map === s.map) return s;
   // A family's own s is not retained: entering the power, the exponential
   // or the composite starts again at s = 1.
-  const { motion: _motion, wrap: _wrap, fold: _fold, ...rest } = s;
+  // A flight over the drawing is no map's, so it stays.
+  const { motion, wrap: _wrap, fold: _fold, ...others } = s;
+  const rest: Omit<LoomStudy, "wrap" | "fold"> =
+    motion?.mode === "path" ? { ...others, motion } : others;
   const degree = maps[map].degree;
   // A retained valid degree survives map changes, as the radius does.
   if (degree)
@@ -466,8 +480,11 @@ function between(a: number, b: number, p: number) {
 // One absolute-time sampler for direct seek, playback and movie export.
 // Point traversal leaves geometry stationary; map motion recomputes it.
 export function loomFrame(s: LoomStudy, progress: number): LoomRequest {
-  if (!s.motion) return traversal(s, progress);
-  const { from, to } = s.motion;
+  const motion = mapMotion(s);
+  // A flight over the drawing leaves the point and the map where they are.
+  if (s.motion?.mode === "path") return loomRequest(s);
+  if (!motion) return traversal(s, progress);
+  const { from, to } = motion;
   return withMapParameter(loomRequest(s), between(from, to, progress));
 }
 // The frame's result supplies the pole where Go computes it.

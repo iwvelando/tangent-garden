@@ -45,6 +45,16 @@ import { Field, HelpToggle, HelpText, useHelp } from "./Field";
 import type { PlanarStudy } from "./planar-link";
 import type { ConstructionTrack, Frame, Term, Vec } from "./types";
 import { WorkspaceHeader, useWorkspaceViewport } from "./Workspace";
+import { PairedFlightEditor } from "./PairedFlightEditor";
+import {
+  fitFlightHelp,
+  fitKey,
+  keyCamera,
+  useFitFlight,
+  type FitKeyView,
+  type FitPane,
+} from "./fit-flight";
+import { flies } from "./pane-flight";
 import "./fourier-fit.css";
 
 // A press that makes its own button unavailable must not drop the keyboard's
@@ -174,6 +184,7 @@ export function FourierFitPreview({
   const [state, setState] = useState<FitState>({ count: 8, pending: false });
   const [progress, setProgress] = useState(1),
     [playing, setPlaying] = useState(false);
+  const flight = useFitFlight();
   const clock = useRef({ time: 0, progress: 0 });
   const ending = useRef(false);
   useEffect(() => {
@@ -205,6 +216,8 @@ export function FourierFitPreview({
   useEffect(() => {
     setPlaying(false);
     setProgress(1);
+    // A new fit returns the panes to their own views.
+    flight.setActive(false);
   }, [state.frame]);
   // The chain at every sample, so that played or scrubbed it turns with the
   // curve's head. Until it arrives, it turns between representative samples.
@@ -387,7 +400,8 @@ export function FourierFitPreview({
     };
   };
   const input = usePaneCamera(capture, () => capture.current, {
-    active: navigable,
+    // A flying pane follows its flight until Stop.
+    active: navigable && !flight.flying("outline"),
     claimsTouch: (x, y) =>
       editable &&
       !!capture.current &&
@@ -396,7 +410,7 @@ export function FourierFitPreview({
   const preview = usePaneCamera(
     art,
     () => art.current?.querySelector("svg") ?? null,
-    { active: !!frame },
+    { active: !!frame && !flight.flying("preview") },
   );
   const targetPoints = state.fitPoints ?? visiblePoints;
   // Each pane fits its own content and is centered on it. The input keeps its
@@ -411,8 +425,16 @@ export function FourierFitPreview({
         state.fit.previewBounds ?? undefined,
       ),
     );
-  const inputView = paneView(inputFrame.current ?? drawingWindow, input.camera);
-  const previewView = paneView(previewFrame.current, preview.camera);
+  // A pane that flies shows the flight's view at the preview's progress;
+  // its own camera and frame wait beneath, unchanged.
+  const outlineFlown = flight.flying("outline"),
+    previewFlown = flight.flying("preview");
+  const inputView = outlineFlown
+    ? flight.view("outline", inputFrame.current ?? drawingWindow, progress)
+    : paneView(inputFrame.current ?? drawingWindow, input.camera);
+  const previewView = previewFlown
+    ? flight.view("preview", previewFrame.current, progress)
+    : paneView(previewFrame.current, preview.camera);
   function fitInput() {
     inputFrame.current = navigable ? frameBox(pointsBox(visiblePoints)) : null;
     drag.current = null;
@@ -422,14 +444,86 @@ export function FourierFitPreview({
     input.home();
   }
   const inputScale = inputView.scale;
+  const noun = flight.motion === "path" ? "flight" : "circles";
+  // Both panes' views as they show, as a key view.
+  const drawnKey = (): FitKeyView | null =>
+    frame && navigable
+      ? { name: "", outline: fitKey(inputView), preview: fitKey(previewView) }
+      : null;
+  // Showing a view, or any edit of the flight, returns the panes to their own
+  // views; Show then sets the panes that fly.
+  const endFlight = () => {
+    setPlaying(false);
+    setProgress(1);
+    flight.setActive(false);
+  };
+  const showKey = (key: FitKeyView) => {
+    endFlight();
+    if (flies(flight.path, "outline"))
+      input.setCamera(
+        keyCamera(key.outline, inputFrame.current ?? drawingWindow),
+      );
+    if (flies(flight.path, "preview"))
+      preview.setCamera(keyCamera(key.preview, previewFrame.current));
+  };
+  const flightSettings = (
+    <details className="fit-flight">
+      <summary className="section-label">CAMERA FLIGHT</summary>
+      <Field label="Motion" help={fitFlightHelp.motion}>
+        <select
+          value={flight.motion}
+          onChange={(e) => {
+            endFlight();
+            flight.setMotion(e.currentTarget.value as "circles" | "path");
+          }}
+        >
+          <option value="circles">Draw with circles</option>
+          <option value="path">Fly through key views</option>
+        </select>
+      </Field>
+      {flight.motion === "circles" && (
+        <Field label="Animation camera" help={fitFlightHelp.camera}>
+          <select
+            value={flight.camera}
+            onChange={(e) => {
+              endFlight();
+              flight.setCamera(e.currentTarget.value as "hold" | "path");
+            }}
+          >
+            <option value="hold">Hold views</option>
+            <option value="path">Fly through key views</option>
+          </select>
+        </Field>
+      )}
+      {flight.flown && (
+        <PairedFlightEditor<FitPane>
+          path={flight.path}
+          onChange={(change) => {
+            endFlight();
+            flight.setPath(change);
+          }}
+          panes={[
+            { value: "outline", label: "Outline", noun: "outline" },
+            { value: "preview", label: "Preview", noun: "preview" },
+          ]}
+          panesHelp={fitFlightHelp.panes}
+          drawn={drawnKey}
+          onShow={showKey}
+          help={fitFlightHelp.keys}
+          problem={flight.problem}
+        />
+      )}
+    </details>
+  );
 
   const layers = useMemo(
     () => (state.fit ? fittedStudy(state.fit.terms).layers : undefined),
     [state.fit],
   );
+  // A flight alone flies over the finished preview.
   const shown =
     frame &&
-    (progress < 1
+    (progress < 1 && flight.motion === "circles"
       ? {
           ...frame,
           result: reveal(
@@ -486,6 +580,7 @@ export function FourierFitPreview({
       onKeyDown={
         !reference && navigable
           ? (e) => {
+              if (outlineFlown) return;
               // Leave browser shortcuts alone, such as Cmd+[ for Back. Only the
               // brackets allow Alt, since some layouts type them with Option or
               // AltGr; Alt+Left is Back elsewhere.
@@ -567,7 +662,8 @@ export function FourierFitPreview({
         reference
           ? undefined
           : (e) => {
-              if (e.button !== 0) return;
+              // A flying outline is neither drawn, edited nor moved.
+              if (e.button !== 0 || outlineFlown) return;
               if (navigable) {
                 const gesture = input.gesture.current;
                 if (gesture.count >= 2) return;
@@ -944,6 +1040,7 @@ export function FourierFitPreview({
               />{" "}
               Show target outline in preview
             </label>
+            {flightSettings}
             {state.fit && (
               <p className="note" data-testid="fit-residuals">
                 Sample RMS {formatNumber(state.fit.rms)} · maximum{" "}
@@ -1003,10 +1100,14 @@ export function FourierFitPreview({
         </div>
         <section className="workspace-stage fit-stage">
           <div className="workspace-pair fit-panes">
-            <section className="fit-pane fit-draft" aria-label="Outline input">
+            <section
+              className="fit-pane fit-draft"
+              aria-label="Outline input"
+              data-view={JSON.stringify(inputView)}
+            >
               <PaneHeading
                 noun="outline"
-                available={navigable}
+                available={navigable && !outlineFlown}
                 onFit={fitInput}
               >
                 {state.editing?.changed
@@ -1020,17 +1121,18 @@ export function FourierFitPreview({
             <section
               className="fit-pane fit-result"
               aria-label="Fitted preview"
+              data-view={JSON.stringify(previewView)}
               aria-busy={state.pending}
             >
               <PaneHeading
                 noun="preview"
-                available={!!frame}
+                available={!!frame && !previewFlown}
                 onFit={preview.home}
                 action={
                   <SteadyButton
                     className="fit-match"
                     title="Show the same part of the plane as the outline"
-                    unavailable={!frame || !navigable}
+                    unavailable={!frame || !navigable || previewFlown}
                     onClick={() =>
                       preview.setCamera(
                         cameraMatching(previewFrame.current, inputView),
@@ -1056,7 +1158,14 @@ export function FourierFitPreview({
                     touchAction: atHome(preview.camera) ? "pan-y" : "none",
                   }}
                   onKeyDown={(e) => {
-                    if (!frame || e.metaKey || e.ctrlKey || e.altKey) return;
+                    if (
+                      !frame ||
+                      previewFlown ||
+                      e.metaKey ||
+                      e.ctrlKey ||
+                      e.altKey
+                    )
+                      return;
                     const pan: Record<string, [number, number]> = {
                       ArrowLeft: [40, 0],
                       ArrowRight: [-40, 0],
@@ -1077,7 +1186,7 @@ export function FourierFitPreview({
                     e.preventDefault();
                   }}
                   onPointerDown={(e) => {
-                    if (!frame || e.button !== 0) return;
+                    if (!frame || previewFlown || e.button !== 0) return;
                     preview.gesture.current.down(e);
                     e.currentTarget.setPointerCapture(e.pointerId);
                     quiet.quiet();
@@ -1135,7 +1244,7 @@ export function FourierFitPreview({
                 >
                   <button
                     type="button"
-                    disabled={!frame}
+                    disabled={!frame || (!playing && !!flight.problem)}
                     onClick={() => {
                       if (playing) setPlaying(false);
                       else {
@@ -1145,12 +1254,26 @@ export function FourierFitPreview({
                           time: performance.now(),
                           progress: p,
                         };
+                        if (flight.flown) flight.setActive(true);
                         setPlaying(true);
                       }
                     }}
                   >
-                    {playing ? "Pause circles" : "Play circles"}
+                    {playing ? `Pause ${noun}` : `Play ${noun}`}
                   </button>
+                  {flight.flown && (
+                    <button
+                      type="button"
+                      className="fit-stop"
+                      onClick={() => {
+                        setPlaying(false);
+                        setProgress(1);
+                        flight.setActive(false);
+                      }}
+                    >
+                      Stop {noun}
+                    </button>
+                  )}
                   <input
                     aria-label="Preview position"
                     type="range"
@@ -1158,8 +1281,13 @@ export function FourierFitPreview({
                     max="1"
                     step="0.001"
                     value={progress}
-                    // As in the notebooks, the scrubber rests while it plays.
-                    disabled={!frame || playing}
+                    // As in the notebooks, the scrubber rests while it plays,
+                    // and a flight seeks once it has played.
+                    disabled={
+                      !frame ||
+                      playing ||
+                      (flight.motion === "path" && !flight.active)
+                    }
                     onChange={(e) => {
                       setPlaying(false);
                       setProgress(+e.target.value);
