@@ -8,7 +8,9 @@ import { familyValues, noFamilyTarget } from "../planar-family";
 import { sharedBounds } from "./atlas-paint";
 import type { Frame, SpatialResult, RefinementView } from "./types";
 import { familyMotionMembers, familyProgressAt } from "../family-motion";
-import type { Pace } from "../timing";
+import type { Pace, Repeat } from "../timing";
+import type { Bounds3 } from "./types";
+import type { CameraPath } from "./path";
 import type { AnimationView } from "./animation";
 import type { View } from "./renderer";
 import { spatialEngravingLink, type SpatialEngravingPhrase } from "./engraving";
@@ -20,10 +22,12 @@ export type SpatialFamilySettings = {
   count: number;
   selected: number;
   presentation: "family" | "selected";
-  motion: "reveal" | "window" | "phrase";
+  // "path" flies the animation's key views over the still, its
+  // presentation unchanged (camera-composition.ts).
+  motion: "reveal" | "window" | "phrase" | "path";
   width: number;
   // The phases a phrase plays, present once one has been chosen or linked
-  // (engraving.ts).
+  // (engraving.ts). Another motion leaves it as it is.
   phrase?: SpatialEngravingPhrase;
 };
 const surfaceFields = { surfaceA: "a", surfaceB: "b", surfaceC: "c" } as const;
@@ -208,7 +212,9 @@ const schema: SchemaOf<Omit<SpatialFamilySettings, "phrase">> = {
     count: "number",
     selected: "number",
     presentation: { options: { family: true, selected: true } },
-    motion: { options: { reveal: true, window: true, phrase: true } },
+    motion: {
+      options: { reveal: true, window: true, phrase: true, path: true },
+    },
     width: "number",
   },
 };
@@ -455,8 +461,9 @@ export function spatialFamilyVisible(
   if (f.presentation === "selected") return [f.selected];
   const slots = Array.from({ length: n }, (_, i) => i);
   // The planar engraving's slot timing, applied to slot indices. A phrase
-  // gives its own slots (composeSpatialFamily's visible).
-  return progress === undefined || f.motion === "phrase"
+  // gives its own slots (composeSpatialFamily's visible); a flight over the
+  // still shows them all.
+  return progress === undefined || f.motion === "phrase" || f.motion === "path"
     ? slots
     : familyMotionMembers(slots, { mode: f.motion, width: f.width, progress });
 }
@@ -509,20 +516,65 @@ export function spatialFamilyRecord(e: SpatialEngraving) {
   };
 }
 
+// One composed frame for each visible set of a session's frozen family:
+// the renderer uploads a scene when its frame changes, so a flight over the
+// still uploads once, and a reveal or a band only as its slots change.
+// Keyed by the session's own settings object; the frames go with it.
+const composedFrames = new WeakMap<
+  SpatialFamilySettings,
+  {
+    config: SpatialConfig;
+    members: readonly SpatialFamilyMember[];
+    frames: Map<string, Frame>;
+  }
+>();
+function sessionFrame(
+  config: SpatialConfig,
+  settings: SpatialFamilySettings,
+  members: readonly SpatialFamilyMember[],
+  progress?: number,
+): Frame {
+  let held = composedFrames.get(settings);
+  if (!held || held.config !== config || held.members !== members) {
+    held = { config, members, frames: new Map() };
+    composedFrames.set(settings, held);
+  }
+  const key =
+    progress === undefined
+      ? "still"
+      : spatialFamilyVisible(settings, members.length, progress).join(",");
+  let frame = held.frames.get(key);
+  if (!frame) {
+    frame = composeSpatialFamily(config, settings, members, progress);
+    held.frames.set(key, frame);
+  }
+  return frame;
+}
+// flight, while key views are flown: the path when playback began, the
+// family's shared bounds its views were taken about, whether a loop passes
+// its seam smoothly, and how far each view's framed point stands from the
+// plane (see framedDepths). The members and the camera stand at one
+// progress (camera-composition.ts).
 export function sampleSpatialFamily(
   config: SpatialConfig,
   settings: SpatialFamilySettings,
   members: readonly SpatialFamilyMember[],
-  setup: { duration: number; repeat: "once" | "back-and-forth"; pace: Pace },
+  setup: { duration: number; repeat: Repeat; pace: Pace },
   view: View,
   time: number,
   length: number,
   camera: "hold" | "current",
+  flight?: {
+    path: CameraPath;
+    around: Bounds3;
+    cyclic: boolean;
+    depths?: number[];
+  },
 ): AnimationView {
   const progress = familyProgressAt(time, setup);
   return {
-    frame: composeSpatialFamily(config, settings, members, progress),
-    final: composeSpatialFamily(config, settings, members),
+    frame: sessionFrame(config, settings, members, progress),
+    final: sessionFrame(config, settings, members),
     camera,
     heldView: view,
     length,
@@ -530,5 +582,11 @@ export function sampleSpatialFamily(
     time,
     mode: "reveal",
     complete: setup.repeat === "once" && time === 1,
+    ...(flight && {
+      path: flight.path,
+      around: flight.around,
+      cyclic: flight.cyclic,
+      ...(flight.depths && { depths: flight.depths }),
+    }),
   };
 }

@@ -2,9 +2,13 @@ import { tiered } from "./help";
 import type { AnimationView, Viewport } from "./animation";
 import type { Frame } from "./types";
 import type { FamilySettings } from "./planar-family";
-import { progressAt, type Pace } from "./timing";
+import type { Pace, Repeat } from "./timing";
 import type { FamilyMember } from "./planar-family";
 import type { PlanarEngravingPhrase } from "./planar-engraving";
+import { composedProgress } from "./camera-composition";
+import { planarPathView, type Fit, type PlanarPath } from "./planar-path";
+import { plainZoom } from "./refinement";
+import { maxKeys } from "./key-views";
 
 export type FamilyMotion =
   | {
@@ -35,14 +39,23 @@ export function familyMotionMembers<T = FamilyMember>(
 }
 
 export type FamilyAnimation = {
-  mode: FamilyMotion["mode"];
+  // "path" flies the key views over the still, its presentation unchanged
+  // (camera-composition.ts).
+  mode: FamilyMotion["mode"] | "path";
   // The phases a phrase plays, present once one has been chosen or linked.
+  // Another mode leaves it as it is, for when the phrase is chosen again.
   phrase?: PlanarEngravingPhrase;
+  // The key views a flight takes, about the family's shared framing,
+  // present once one has been recorded or linked. A phrase never reads
+  // them: its views are its own.
+  path?: PlanarPath;
   width: number;
   duration: number;
-  repeat: "once" | "back-and-forth";
+  // Only a flight over the still loops.
+  repeat: Repeat;
   pace: Pace;
-  camera: "hold" | "current";
+  // "path" flies the key views beside a reveal or a moving band.
+  camera: "hold" | "current" | "path";
 };
 export const defaultFamilyAnimation: FamilyAnimation = {
   mode: "reveal",
@@ -60,21 +73,16 @@ export type FamilyComposition = {
 export type PreparedFamily = FamilyComposition & {
   setup: FamilyAnimation;
   view: Viewport;
+  // Present only while flying key views: the path when playback began, the
+  // family's shared framing its views were taken about, and whether a loop
+  // passes its seam smoothly.
+  flight?: { path: PlanarPath; fit: Fit; cyclic: boolean };
 };
-// Reserve a visible rest at the far endpoint. The rest and both travel legs
-// fit inside the declared duration, independent of rendering or seeking history.
-export function familyProgressAt(
-  time: number,
-  setup: Pick<FamilyAnimation, "duration" | "repeat" | "pace">,
-) {
-  if (setup.repeat === "once") return progressAt(time, "once", setup.pace);
-  const rest = Math.min(1 / setup.duration, 0.25);
-  const travel = Math.min(
-    1,
-    progressAt(time, "back-and-forth", "steady") / (1 - rest),
-  );
-  return progressAt(travel, "once", setup.pace);
-}
+// The members and the camera stand at one progress (camera-composition.ts).
+export const familyProgressAt = composedProgress;
+// Members are held as prepared, so a flight over them zooms only as far as
+// the plain drawing does.
+export const familyFlightZoom = plainZoom;
 export function sampleFamily(
   family: PreparedFamily,
   frame: Frame,
@@ -84,12 +92,15 @@ export function sampleFamily(
   owner: string,
 ): AnimationView {
   const progress = familyProgressAt(time, family.setup);
+  const flight = family.flight;
   return {
     frame,
     final: frame,
     mode: "reveal",
     camera: "current",
-    heldView: family.view,
+    heldView: flight
+      ? planarPathView(flight.path, flight.fit, progress, flight.cyclic)
+      : family.view,
     progress,
     time,
     length,
@@ -99,15 +110,36 @@ export function sampleFamily(
     family: {
       settings: family.settings,
       members: family.members,
-      // A phrase samples its own frames (planar-engraving.ts).
-      motion: {
-        mode: family.setup.mode as "reveal" | "window",
-        width: family.setup.width,
-        progress,
-      },
+      // A flight over the still keeps its presentation; a phrase samples
+      // its own frames (planar-engraving.ts).
+      ...(family.setup.mode !== "path" && {
+        motion: {
+          mode: family.setup.mode as "reveal" | "window",
+          width: family.setup.width,
+          progress,
+        },
+      }),
     },
   };
 }
+
+// The help a flight over a family gives, with the notebook's plain zoom
+// limit: flying over the still, or beside the members' motion.
+export const familyFlightHelp = (zoom: number) =>
+  tiered(
+    "Fly the camera through your key views over the family as the still shows it.",
+    `Members are prepared once and never recalculated, so views zoom up to ${zoom}×. The whole family or the selected member stays as shown. Loop needs the last view to be the first. A phrase keeps its own views.`,
+  );
+export const familyCameraHelp = (zoom: number) =>
+  tiered(
+    "Flies your key views as the members change, both at one progress.",
+    `Views zoom up to ${zoom}×, since members are not recalculated. Going back and forth, the camera rests at the last view with the members. Only a flight over the still loops.`,
+  );
+export const familyKeysHelp = (zoom: number) =>
+  tiered(
+    `Up to ${maxKeys} views. Add the drawing's view; to adjust one, show it, change the drawing, and set it again.`,
+    `Leg times move with their view; a view that becomes the first loses its own. Views are taken about the whole family's framing, so stepping members never moves them, and zoom up to ${zoom}×.`,
+  );
 
 const motionDetails =
   "Members are prepared once. A reveal starts with the first member; a band starts with its first window. Unavailable members keep their slots. Back and forth rests at the end for one second, or a quarter of shorter durations.";

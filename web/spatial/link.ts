@@ -1,4 +1,5 @@
 import { historyPhysicalLink, type HistoryPhysical } from "../threebody/print";
+import { flightLoops } from "../camera-composition";
 import { spatialFamilyLink, type SpatialFamilySettings } from "./family";
 // The 3D notebook's study in a portable link (see ../study-link.ts).
 import {
@@ -847,11 +848,6 @@ export function spatialStudy(value: unknown): SpatialStudy {
       "animation.phrase",
       "A phrase animation needs phase settings.",
     );
-  if (animation.repeat === "loop" && !loops(animation.mode))
-    throw new LinkError(
-      "animation.repeat",
-      "animation.repeat loops only an orbit, parameter tracks, the probe, a camera path or a phrase, which can return to their start.",
-    );
   if (rides && animation.mode !== "trace")
     throw new LinkError(
       "animation.camera",
@@ -932,6 +928,17 @@ export function spatialStudy(value: unknown): SpatialStudy {
       "animation.mode peels with the cut only while the cut is on.",
     );
   const engraving = spatialFamilyLink(raw.family, study.config);
+  // A family flying over its still loops however the study's own
+  // animation is set (camera-composition.ts).
+  if (
+    animation.repeat === "loop" &&
+    !loops(animation.mode) &&
+    !(engraving?.enabled && flightLoops(engraving.motion))
+  )
+    throw new LinkError(
+      "animation.repeat",
+      "animation.repeat loops only an orbit, parameter tracks, the probe, a camera path, a phrase or a family's flight through key views, which can return to their start.",
+    );
   return {
     ...study,
     ...(engraving && { family: engraving }),

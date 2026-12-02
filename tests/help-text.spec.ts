@@ -5,12 +5,22 @@ import { test, expect, type Page } from "@playwright/test";
 import { chooseNotebook, choosePreset, exampleTitles } from "./helpers";
 import { helpText, isTiered, withMore, type Help } from "../web/help";
 import { svgWeightHelp } from "../web/line-weight";
-import { spatialViewHelp, viewHelp } from "../web/refinement";
+import {
+  plainZoom,
+  spatialPlainZoom,
+  spatialViewHelp,
+  viewHelp,
+} from "../web/refinement";
 import { planarPathHelp } from "../web/planar-path";
 import { backAndForthHelp, onceHelp, paceHelp } from "../web/timing";
 import { repeatHelp as planarRepeatHelp } from "../web/animation";
 import { presets } from "../web/presets";
-import { familyMotionHelp } from "../web/family-motion";
+import {
+  familyCameraHelp,
+  familyFlightHelp,
+  familyKeysHelp,
+  familyMotionHelp,
+} from "../web/family-motion";
 import {
   engravingCameraHelp,
   engravingLayersHelp,
@@ -257,6 +267,15 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("Fourier outline view", fitOutlineViewHelp);
   // The engraving phrase's member fields sit in pairs.
   table("family motion", familyMotionHelp, ["members", "opening"]);
+  // A family's flight, with each notebook's plain zoom limit.
+  for (const [notebook, zoom] of [
+    ["2D", plainZoom],
+    ["3D", spatialPlainZoom],
+  ] as const) {
+    add(`${notebook} family flight`, familyFlightHelp(zoom));
+    add(`${notebook} family path camera`, familyCameraHelp(zoom));
+    add(`${notebook} family key views`, familyKeysHelp(zoom));
+  }
   add("engraving phrase layers", engravingLayersHelp);
   add("engraving phrase camera", engravingCameraHelp);
   add("3D engraving phrase layers", spatialEngravingLayersHelp);

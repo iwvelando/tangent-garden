@@ -8,8 +8,13 @@ import {
   readout as formatNumber,
 } from "./number-format";
 import { atlasSharedFrame } from "./atlas-framing";
+import { cameraSource, flightLoops } from "./camera-composition";
 import {
   defaultFamilyAnimation,
+  familyCameraHelp,
+  familyFlightHelp,
+  familyKeysHelp,
+  familyFlightZoom,
   familyMotionHelp,
   familyMotionMembers,
   sampleFamily,
@@ -149,10 +154,12 @@ import {
   describeKey,
   keyCamera,
   keyFromViewport,
+  keyViewport,
   planarPathError,
   planarPathHelp,
   planarPathView,
   type Fit,
+  type PlanarKeyView,
   type PlanarPath,
 } from "./planar-path";
 import { plainZoom, viewZoom } from "./refinement";
@@ -387,22 +394,34 @@ export function AnimationPanel({
       })
     : undefined;
   const camera = familySetup?.camera ?? ordinaryCamera;
+  // The view a frame holds when it flies no key views: only a family's
+  // camera flies them (sampleFamily).
+  const heldCamera: CameraMode = camera === "path" ? "hold" : camera;
   const simpleDuration = familySetup?.duration ?? ordinaryDuration;
   const repeat = familySetup?.repeat ?? ordinaryRepeat;
   const pace = familySetup?.pace ?? ordinaryPace;
-  const setCamera = (value: CameraMode) =>
+  const setCamera = (value: CameraMode | "path") =>
     family
-      ? (value === "hold" || value === "current") &&
+      ? (value === "hold" || value === "current" || value === "path") &&
         family.onAnimation({ camera: value })
-      : setOrdinaryCamera(value);
+      : value !== "path" && setOrdinaryCamera(value);
   const setDuration = (value: number) =>
     family
       ? family.onAnimation({ duration: value })
       : setOrdinaryDuration(value);
   const setRepeat = (value: Repeat) =>
     family
-      ? value !== "loop" && family.onAnimation({ repeat: value })
+      ? (value !== "loop" || flightLoops(familySetup!.mode)) &&
+        family.onAnimation({ repeat: value })
       : setOrdinaryRepeat(value);
+  // Whether the motion can return to its start: a family only while it
+  // flies over the still.
+  const loopable = familySetup ? flightLoops(familySetup.mode) : loops(mode);
+  // Whether a family's frames fly its key views, over the still or beside
+  // its members' motion; its views and how to change them.
+  const familyFlies =
+    !!familySetup && cameraSource(familySetup.mode, camera) === "path";
+  const familyPath = familySetup?.path ?? defaultPlanarPath;
   const setPace = (value: Pace) =>
     family ? family.onAnimation({ pace: value }) : setOrdinaryPace(value);
   // An engraving phrase over the family, once chosen or linked, and the
@@ -611,8 +630,8 @@ export function AnimationPanel({
   // Only parameter tracks can return to their start; others keep
   // repeating, back and forth.
   useEffect(() => {
-    if (!loops(mode) && repeat === "loop") setRepeat("back-and-forth");
-  }, [mode, repeat]);
+    if (!loopable && repeat === "loop") setRepeat("back-and-forth");
+  }, [loopable, repeat]);
   useEffect(() => {
     // A missing result is not an empty set of supported parameters.
     if (!frame) return;
@@ -631,7 +650,7 @@ export function AnimationPanel({
   if (settings && !family)
     settings.current = {
       mode,
-      camera,
+      camera: heldCamera,
       duration,
       tracks,
       repeat,
@@ -1051,7 +1070,16 @@ export function AnimationPanel({
     if (view.engraving) setLive(engravingReadout(view.engraving));
     else if (view.family)
       setLive(
-        `${familyMotionMembers(view.family.members, view.family.motion!).length} / ${view.family.members.length} members · selected ${view.family.settings.selected + 1}`,
+        [
+          ...(view.family.motion
+            ? [
+                `${familyMotionMembers(view.family.members, view.family.motion).length} / ${view.family.members.length} members · selected ${view.family.settings.selected + 1}`,
+              ]
+            : []),
+          ...(s.family?.flight
+            ? [pathLeg(s.family.flight.path, view.progress)]
+            : []),
+        ].join(" · "),
       );
     else if (view.phrase)
       setLive(
@@ -1188,7 +1216,7 @@ export function AnimationPanel({
           final: frame,
           tracks: [],
           mode: "reveal",
-          camera,
+          camera: heldCamera,
           duration: compiled.duration,
           repeat,
           pace,
@@ -1218,13 +1246,20 @@ export function AnimationPanel({
           );
         const fitted = atlasSharedFrame(family.members);
         if (!fitted) throw new Error("No family members are available.");
+        // Key views are taken about the family's shared framing; the
+        // members are held as prepared, so a view zooms no further than
+        // the plain drawing. Nothing here asks the engine.
+        if (familyFlies) {
+          const refused = planarPathError(familyPath, familyFlightZoom, true);
+          if (refused) throw new Error(`${refused.field} ${refused.message}`);
+        }
         const s: Session = {
           original: frame,
           first: frame,
           final: frame,
           tracks: [],
           mode: "reveal",
-          camera,
+          camera: heldCamera,
           duration,
           repeat,
           pace,
@@ -1235,8 +1270,15 @@ export function AnimationPanel({
           family: {
             settings: structuredClone(family.settings),
             members: family.members,
-            setup: { ...familySetup },
+            setup: structuredClone(familySetup),
             view: heldView ?? fitted,
+            ...(familyFlies && {
+              flight: {
+                path: structuredClone(familyPath),
+                fit: { ...fitted },
+                cyclic: repeat === "loop",
+              },
+            }),
           },
         };
         await launch(s, save, token);
@@ -1518,7 +1560,7 @@ export function AnimationPanel({
         mode,
         ...(track && { track }),
         timeline,
-        camera,
+        camera: heldCamera,
         heldView,
         focus,
         ...flight,
@@ -1559,16 +1601,23 @@ export function AnimationPanel({
     if (repeat === "loop") {
       const { planarLoopGap } = await import("./planar-loop");
       if (epoch.current !== token) return;
+      // A family flight samples its own frames: its members are held, so
+      // only the camera can differ.
+      const ends = s.family
+        ? [await sample(s, 0), await sample(s, 1)]
+        : [await frameAt(s, 0), await frameAt(s, 1)];
       const gap = await planarLoopGap(
-        await frameAt(s, 0),
-        await frameAt(s, 1),
+        ends[0],
+        ends[1],
         layers,
         weight,
         ...(s.phrase
           ? [
               " End the last phase at the opening value, layers, reveal and view, or choose Back and forth.",
             ]
-          : []),
+          : s.family
+            ? [" Make the last key view the first, or choose Back and forth."]
+            : []),
       );
       if (gap) throw new Error(gap);
     }
@@ -1665,6 +1714,96 @@ export function AnimationPanel({
     }
   }
   if (suspended) return null;
+  // The key views a camera path flies, with its style and easing: the
+  // study's own path, or a family's, taken about the family's framing.
+  function pathEditor(
+    value: PlanarPath,
+    update: (change: (p: PlanarPath) => PlanarPath) => void,
+    drawn: () => PlanarKeyView | null,
+    show: (key: PlanarKeyView) => void,
+    keysHelp: typeof planarPathHelp.keys,
+  ) {
+    const style =
+      value.style === "smooth" ? planarPathHelp.smooth : planarPathHelp.steady;
+    return (
+      <>
+        <Field
+          label="Path"
+          help={value.ease ? easedPath(style, value.easingFactor) : style}
+        >
+          <select
+            value={value.style}
+            onChange={(e) => {
+              const style = e.target.value as PathStyle;
+              update((p) => ({ ...p, style }));
+            }}
+          >
+            {pathStyles.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <KeyViewEasing
+          checked={value.ease ?? false}
+          onChange={(ease) => update((p) => withEase(p, ease))}
+          factor={value.easingFactor}
+          onFactorChange={(easingFactor) =>
+            update((p) => ({ ...p, easingFactor }))
+          }
+        />
+        <KeyViews
+          keys={value.keys}
+          onChange={(change) => update((p) => ({ ...p, keys: change(p.keys) }))}
+          asFirst={asFirst}
+          describe={describeKey}
+          drawn={drawn}
+          onShow={show}
+          help={keysHelp}
+          loop={repeat === "loop"}
+        />
+      </>
+    );
+  }
+  // A family's key views, flown over the still or beside its motion.
+  const familyPathEditor = () =>
+    family &&
+    pathEditor(
+      familyPath,
+      (change) =>
+        family.onAnimation((latest) => ({
+          path: change(latest.path ?? defaultPlanarPath),
+        })),
+      familyKey,
+      showFamilyKey,
+      familyKeysHelp(familyFlightZoom),
+    );
+  // A family's key view of the drawing, taken about the family's shared
+  // framing, so stepping the selected member never moves a view.
+  function familyKey(): PlanarKeyView | null {
+    const view = getCurrentView();
+    const fit = family && atlasSharedFrame(family.members);
+    return view && fit ? keyFromViewport(view, fit) : null;
+  }
+  // Shows a family's key view as the family's own camera, which is offset
+  // from the framing the still draws: the selected member's alone, or the
+  // whole family's (Plot's currentFrame).
+  function showFamilyKey(key: PlanarKeyView) {
+    if (!family) return;
+    const shared = atlasSharedFrame(family.members);
+    const still =
+      family.settings.presentation === "selected"
+        ? atlasSharedFrame(
+            family.members.filter((m) => m.id === family.settings.selected),
+          )
+        : shared;
+    if (!shared || !still) return;
+    if (status === "complete") stop();
+    onShowCamera(
+      keyCamera(keyFromViewport(keyViewport(key, shared), still), still),
+    );
+  }
   return (
     <section className="animation-section">
       <details
@@ -1702,7 +1841,9 @@ export function AnimationPanel({
             topic="animation modes"
             help={
               familySetup
-                ? familyMotionHelp[familySetup.mode]
+                ? familySetup.mode === "path"
+                  ? familyFlightHelp(familyFlightZoom)
+                  : familyMotionHelp[familySetup.mode]
                 : mode === "phrase"
                   ? phraseHelp
                   : mode === "path"
@@ -1749,8 +1890,12 @@ export function AnimationPanel({
                 }
                 const next = e.target.value as FamilyAnimation["mode"];
                 // A phrase starts from the current family and selection.
+                // Its views are its camera: it opens at a held view, and
+                // its stored phases are never rewritten by another mode.
                 family.onAnimation({
                   mode: next,
+                  ...(next === "phrase" &&
+                    camera === "path" && { camera: "hold" }),
                   ...(next === "phrase" &&
                     !familySetup?.phrase &&
                     frame && {
@@ -1769,6 +1914,7 @@ export function AnimationPanel({
                   <option value="reveal">Reveal member by member</option>
                   <option value="window">Moving band</option>
                   <option value="phrase">Play a phrase</option>
+                  <option value="path">Fly through key views</option>
                 </>
               ) : (
                 <>
@@ -1898,73 +2044,26 @@ export function AnimationPanel({
               />
             </Field>
           )}
-          {mode === "path" && (
-            <>
-              <Field
-                label="Path"
-                help={
-                  path.ease
-                    ? easedPath(
-                        path.style === "smooth"
-                          ? planarPathHelp.smooth
-                          : planarPathHelp.steady,
-                        path.easingFactor,
-                      )
-                    : path.style === "smooth"
-                      ? planarPathHelp.smooth
-                      : planarPathHelp.steady
-                }
-              >
-                <select
-                  value={path.style}
-                  onChange={(e) => {
-                    const style = e.target.value as PathStyle;
-                    setPath((p) => ({ ...p, style }));
-                  }}
-                >
-                  {pathStyles.map((s) => (
-                    <option key={s.value} value={s.value}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <KeyViewEasing
-                checked={path.ease ?? false}
-                onChange={(ease) => setPath((p) => withEase(p, ease))}
-                factor={path.easingFactor}
-                onFactorChange={(easingFactor) =>
-                  setPath((p) => ({ ...p, easingFactor }))
-                }
-              />
-              <KeyViews
-                keys={path.keys}
-                onChange={(change) =>
-                  setPath((p) => ({ ...p, keys: change(p.keys) }))
-                }
-                asFirst={asFirst}
-                describe={describeKey}
-                drawn={() => {
-                  const view = getCurrentView();
-                  return frame && view
-                    ? keyFromViewport(
-                        view,
-                        fitFrame(frame.result, frame.config),
-                      )
-                    : null;
-                }}
-                onShow={(key) => {
-                  if (!frame) return;
-                  if (status === "complete") stop();
-                  onShowCamera(
-                    keyCamera(key, fitFrame(frame.result, frame.config)),
-                  );
-                }}
-                help={planarPathHelp.keys}
-                loop={repeat === "loop"}
-              />
-            </>
-          )}
+          {mode === "path" &&
+            pathEditor(
+              path,
+              (change) => setPath(change),
+              () => {
+                const view = getCurrentView();
+                return frame && view
+                  ? keyFromViewport(view, fitFrame(frame.result, frame.config))
+                  : null;
+              },
+              (key) => {
+                if (!frame) return;
+                if (status === "complete") stop();
+                onShowCamera(
+                  keyCamera(key, fitFrame(frame.result, frame.config)),
+                );
+              },
+              planarPathHelp.keys,
+            )}
+          {familySetup?.mode === "path" && familyPathEditor()}
           {mode === "parameters" && probe && (
             <Field
               label="Probe"
@@ -2080,7 +2179,7 @@ export function AnimationPanel({
                 onChange={(e) => setRepeat(e.target.value as Repeat)}
               >
                 {repeatChoices
-                  .filter((c) => c.value !== "loop" || (!family && loops(mode)))
+                  .filter((c) => c.value !== "loop" || loopable)
                   .map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
@@ -2129,28 +2228,30 @@ export function AnimationPanel({
               </select>
             </Field>
           </div>
-          {mode !== "path" && (
+          {mode !== "path" && familySetup?.mode !== "path" && (
             <Field
               label="Animation camera"
               help={
-                flown
-                  ? camera === "current"
-                    ? "Opens at your current pan and zoom; phases with views move the camera from it."
-                    : "Opens at the entry study's framing; phases with views move the camera from it."
-                  : camera === "current"
-                    ? "Keeps your current pan and zoom throughout, including export."
-                    : camera === "hold"
-                      ? family
-                        ? "Frames the complete family once and holds that view."
-                        : mode === "phrase"
-                          ? "Frames the entry study once and holds that view."
-                          : "Frames the final result once and holds that view."
-                      : tiered(
-                          camera === "follow"
-                            ? "Keeps the final zoom and recenters on the evolving geometry; growing shapes may leave the frame."
-                            : "Recenters and zooms to fit the evolving geometry.",
-                          asymptoteHelp,
-                        )
+                camera === "path"
+                  ? familyCameraHelp(familyFlightZoom)
+                  : flown
+                    ? camera === "current"
+                      ? "Opens at your current pan and zoom; phases with views move the camera from it."
+                      : "Opens at the entry study's framing; phases with views move the camera from it."
+                    : camera === "current"
+                      ? "Keeps your current pan and zoom throughout, including export."
+                      : camera === "hold"
+                        ? family
+                          ? "Frames the complete family once and holds that view."
+                          : mode === "phrase"
+                            ? "Frames the entry study once and holds that view."
+                            : "Frames the final result once and holds that view."
+                        : tiered(
+                            camera === "follow"
+                              ? "Keeps the final zoom and recenters on the evolving geometry; growing shapes may leave the frame."
+                              : "Recenters and zooms to fit the evolving geometry.",
+                            asymptoteHelp,
+                          )
               }
             >
               <select
@@ -2173,9 +2274,14 @@ export function AnimationPanel({
                     <option value="fit">Fit each frame</option>
                   </>
                 )}
+                {/* A phrase's views are its camera. */}
+                {family && !engraving && (
+                  <option value="path">Fly through key views</option>
+                )}
               </select>
             </Field>
           )}
+          {familySetup?.mode !== "path" && familyFlies && familyPathEditor()}
           <details
             id={preview ? undefined : "export-settings"}
             className="subsection"

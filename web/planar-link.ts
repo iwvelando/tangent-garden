@@ -9,6 +9,7 @@ import {
   type LoomStudy,
 } from "./loom/model";
 import { defaultFamilyAnimation, type FamilyAnimation } from "./family-motion";
+import { flightLoops } from "./camera-composition";
 import {
   planarEngravingError,
   type PlanarEngravingPhrase,
@@ -416,15 +417,16 @@ const planarPath: SchemaOf<PlanarPath> = {
     },
   },
 };
-function cameraPath(value: unknown): PlanarPath {
+// The study's own path, or a family's (field names which).
+function cameraPath(value: unknown, at = "animation.path"): PlanarPath {
   const out = conform<PlanarPath>(
     value,
     planarPath,
     { style: "steady", keys: [] },
-    "animation.path",
+    at,
   );
   out.keys.forEach((key, k) => {
-    const field = `animation.path.keys[${k}]`;
+    const field = `${at}.keys[${k}]`;
     if (key.name.length > maxKeyName)
       throw new LinkError(
         `${field}.name`,
@@ -781,27 +783,29 @@ export function planarStudy(value: unknown): PlanarStudy {
       "animation.mode traces light only in a catacaustic or diacaustic.",
     );
   // A family's phrase is conformed against its member count, after the
-  // rest of the family.
+  // rest of the family, and its key views as a camera path.
   const rawFamily = raw.family as
-    { animation?: { phrase?: unknown } } | undefined;
-  const rawPhrase =
+    { animation?: { phrase?: unknown; path?: unknown } } | undefined;
+  const rawAnimation =
     typeof rawFamily?.animation === "object" && rawFamily.animation !== null
-      ? rawFamily.animation.phrase
+      ? rawFamily.animation
       : undefined;
+  const rawPhrase = rawAnimation?.phrase;
+  const rawPath = rawAnimation?.path;
   const family =
     raw.family === undefined
       ? undefined
       : (conform<
           Omit<FamilySettings, "animation"> & {
-            animation?: Omit<FamilyAnimation, "phrase">;
+            animation?: Omit<FamilyAnimation, "phrase" | "path">;
           }
         >(
-          rawPhrase === undefined
+          rawPhrase === undefined && rawPath === undefined
             ? raw.family
             : {
                 ...rawFamily,
-                animation: (({ phrase: _, ...rest }) => rest)(
-                  rawFamily!.animation!,
+                animation: (({ phrase: _, path: __, ...rest }) => rest)(
+                  rawAnimation!,
                 ),
               },
           {
@@ -836,13 +840,26 @@ export function planarStudy(value: unknown): PlanarStudy {
                 optional: {
                   fields: {
                     mode: {
-                      options: { reveal: true, window: true, phrase: true },
+                      options: {
+                        reveal: true,
+                        window: true,
+                        phrase: true,
+                        path: true,
+                      },
                     },
                     width: { range: [1, 32] },
                     duration: { range: [0.1, 3600] },
-                    repeat: { options: { once: true, "back-and-forth": true } },
+                    repeat: {
+                      options: {
+                        once: true,
+                        "back-and-forth": true,
+                        loop: true,
+                      },
+                    },
                     pace: { options: { steady: true, ease: true } },
-                    camera: { options: { hold: true, current: true } },
+                    camera: {
+                      options: { hold: true, current: true, path: true },
+                    },
                   },
                 },
               },
@@ -893,6 +910,25 @@ export function planarStudy(value: unknown): PlanarStudy {
       throw new LinkError(
         "family.animation.phrase",
         "family.animation.phrase is needed to play a phrase.",
+      );
+    if (family.animation && rawPath !== undefined)
+      family.animation.path = cameraPath(rawPath, "family.animation.path");
+    // A phrase's views are its camera (camera-composition.ts).
+    if (
+      family.animation?.mode === "phrase" &&
+      family.animation.camera === "path"
+    )
+      throw new LinkError(
+        "family.animation.camera",
+        "family.animation.camera cannot fly key views while a phrase plays: its views are its camera.",
+      );
+    if (
+      family.animation?.repeat === "loop" &&
+      !flightLoops(family.animation.mode)
+    )
+      throw new LinkError(
+        "family.animation.repeat",
+        "family.animation.repeat loops only a flight through key views, whose members stay as they are.",
       );
     if (
       family.enabled &&
