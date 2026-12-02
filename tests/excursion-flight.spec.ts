@@ -516,6 +516,34 @@ test.describe("planar atlas", () => {
     expect(study.animation.path.keys[1].zoom).toBeGreaterThan(1);
   });
 
+  test("Animate this path keeps the phrase as the camera, with the inspection's views stored unflown", async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const { presetStudy } = await import("../web/planar-link");
+    await openPlanar(page, presetStudy(2));
+    const atlas = await openAtlas(page);
+    await inspect(atlas, "row 1, column 1");
+    const flight = await cameraFlight(atlas);
+    await flight
+      .getByRole("combobox", { name: "Animate", exact: true })
+      .selectOption("path");
+    await button(flight, "+ Add the drawing's view").click();
+    await zoomPlanar(page, atlas.locator("#atlas-inspected"));
+    await button(flight, "+ Add the drawing's view").click();
+    await expect(views(flight)).toHaveCount(2);
+    await planPath(atlas, ["row 1, column 1", "row 2, column 2"]);
+    await button(atlas, "Animate this path").click();
+    await expect(atlas).toBeHidden();
+    await settled(page);
+    const { study } = await copiedStudy(page);
+    expect(study.animation.mode).toBe("phrase");
+    expect(study.animation.path.keys).toHaveLength(2);
+    expect(study.animation.path.keys[1].zoom).toBeGreaterThan(1);
+  });
+
   test("cancel drops the inspection's views, and a new atlas starts from the source", async ({
     page,
     context,
@@ -551,6 +579,14 @@ test.describe("planar atlas", () => {
     );
   });
 });
+
+// Chooses Plan a path and adds each cell, in order, as a stop.
+async function planPath(atlas: Locator, cells: string[]) {
+  await atlas.getByRole("tab", { name: "Atlas grid", exact: true }).click();
+  await atlas.getByRole("radio", { name: "Plan a path", exact: true }).check();
+  for (const cell of cells)
+    await button(atlas, `Add ${cell} to the path`).click();
+}
 
 // Opens a study from a link in its notebook, then its atlas, and inspects a
 // cell.
@@ -651,3 +687,36 @@ for (const [notebook, preset] of [
       expect(study.path.keys).toHaveLength(2);
     }
   });
+
+test("a 4D Animate this path keeps the phrase as the camera, with the inspection's views stored unflown", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { tesseractPresets } = await import("../web/tesseract/presets");
+  const { presetStudy } = await import("../web/tesseract/link");
+  const source = presetStudy(
+    tesseractPresets.findIndex((p) => p.name === "A bouquet answers its path"),
+  );
+  // The source holds no views of its own, so stored views are the atlas's.
+  expect(source.path).toBeUndefined();
+  const atlas = await atlasFrom(page, "4d", source);
+  await inspectCell(atlas, "row 1, column 1");
+  const flight = await cameraFlight(atlas);
+  await flight
+    .getByRole("combobox", { name: "Animate", exact: true })
+    .selectOption("path");
+  await button(flight, "+ Add the drawing's view").click();
+  await drag(page, atlas.locator("#atlas-inspected"), 80, 30, 0.75);
+  await button(flight, "+ Add the drawing's view").click();
+  await expect(views(flight)).toHaveCount(2);
+  await planPath(atlas, ["row 1, column 1", "row 2, column 2"]);
+  await button(atlas, "Animate this path").click();
+  await expect(atlas).toBeHidden();
+  await settled(page);
+  const { study } = await copiedStudy(page);
+  expect(study.motion).toBe("phrase");
+  expect(study.camera).toBeUndefined();
+  expect(study.path.keys).toHaveLength(2);
+});
