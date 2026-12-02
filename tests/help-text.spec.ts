@@ -78,6 +78,7 @@ import {
 import { pathHelp } from "../web/spatial/path";
 import { loomFlightHelp } from "../web/loom/flight";
 import { fitFlightHelp } from "../web/fit-flight";
+import { flightHelp as viewFlightHelp } from "../web/view-flight";
 import { easedPath, easingFactorHelp, transitionHelp } from "../web/key-views";
 import { spatialPresets } from "../web/spatial/presets";
 import {
@@ -271,6 +272,14 @@ test("every help a setting reveals keeps to the same limits", () => {
   // Key-view flights over paired panes: the loom's and Draw a loop's.
   table("loom flight", loomFlightHelp);
   table("Draw a loop flight", fitFlightHelp);
+  // The lace's, the garden's and curve shortening's, each naming what
+  // holds still.
+  for (const still of [
+    "The lace holds still.",
+    "The packing holds still.",
+    "The nest holds still.",
+  ])
+    table(`standalone flight: ${still}`, viewFlightHelp(still));
   // The engraving phrase's member fields sit in pairs.
   table("family motion", familyMotionHelp, ["members", "opening"]);
   // A family's flight, with each notebook's plain zoom limit.
@@ -520,6 +529,7 @@ for (const [title, minimum, split, glide] of [
         ? ["About Pole x", "About Pole y", "About Inversion radius"]
         : []),
       "About Motion",
+      "About Animation camera",
       ...(glide ? ["About Far pole x", "About Far pole y"] : []),
       glide ? "About Glide duration" : "About Reveal duration",
       "About Repeat",
@@ -596,9 +606,11 @@ test("hyperbolic lace help fits both tiers and states the engine's limits", asyn
     "About Presentation",
     "About Motif",
     "About Tile sides",
+    "About Motion",
     "About Farthest offset",
     "About Orbits",
     "About Turns",
+    "About Animation camera",
     "About Duration",
     "About Repeat",
     "About Export resolution",
@@ -804,6 +816,8 @@ test("curves that smooth themselves help fits both tiers and states the engine's
     "About Spacing",
     "About Nest",
     "About View",
+    "About Motion",
+    "About Animation camera",
     "About Duration",
     "About Repeat",
     "About Pacing",

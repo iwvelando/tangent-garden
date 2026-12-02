@@ -49,6 +49,20 @@ import { ProgressSlider } from "../ProgressSlider";
 import { revealDrawing } from "../revealDrawing";
 import { play } from "../playback";
 import { cycles, progressAt, repeatChoices, type Repeat } from "../timing";
+import { pathLeg } from "../key-views";
+import { defaultPlanarPath, type PlanarPath } from "../planar-path";
+import {
+  closesLoop,
+  drawnKey,
+  flightCamera,
+  FlightDetail,
+  flightError,
+  flightHelp,
+  flown,
+  keyView,
+  loopRefusal as openFlightRefusal,
+} from "../view-flight";
+import { ViewFlightEditor } from "../ViewFlightEditor";
 import type { LaceEntry } from "./Context";
 import { LaceDrawing, type LaceDrawingProps } from "./Drawing";
 import { laceLoopRefusal, laceMovie, laceStill } from "./export";
@@ -67,8 +81,10 @@ import {
   laceLimits,
   tilingHelp,
   lacePage,
+  laceFlightPieces,
   laceRequest,
   laceScale,
+  laceViewFrame,
   motifSize,
   movedResult,
   studyLoop,
@@ -122,7 +138,11 @@ type Film = {
   time: number;
   frame?: LaceResult;
   frameTime?: number;
+  // A flight with detail: its pieces, each refined to its own frames.
+  detail?: FlightDetail<LaceRequest, LaceResult>;
 };
+// The camera flight's help: the lace holds still while it flies.
+const laceFlightHelp = flightHelp("The lace holds still.");
 const pathOf = ({ offset, orbits, turns }: LaceStudyMotion) => ({
   offset,
   orbits,
@@ -182,6 +202,11 @@ export function LacePreview({
   const frames = useRef<LatestSession<LaceFrameRequest, LaceFrame> | null>(
     null,
   );
+  // A flight's detail pieces (laceFlightPieces), on a worker of their own,
+  // which Stop and edits close.
+  const flightDetail = useRef<
+    FlightDetail<LaceRequest, LaceResult> | undefined
+  >(undefined);
   const exportGeneration = useRef(0);
   const key = JSON.stringify(laceRequest(study));
   const current = shown?.key === key;
@@ -213,6 +238,14 @@ export function LacePreview({
   const result = film ? (film.frame ?? film.source) : shown?.result;
   const motion = study.motion ?? defaultLaceMotion;
   const isometry = study.isometry ?? centered;
+  // A key-view flight: the camera alone over the static patch, or beside
+  // the isometry's motion, at the motion's progress.
+  const path = study.path ?? defaultPlanarPath;
+  const flight = motion.mode === "path";
+  const flying = flown(motion.mode, study.camera);
+  const cyclic = motion.repeat === "loop";
+  const pathError = flying ? flightError(path) : null;
+  const cameraAt = (p: number) => flightCamera(path, laceViewFrame, p, cyclic);
   const durationError =
     !Number.isFinite(motion.duration) ||
     motion.duration < 0.1 ||
@@ -227,10 +260,11 @@ export function LacePreview({
     : !Number.isInteger(study.maxTiles)
       ? { field: "maxTiles", message: "Enter a whole number." }
       : undefined;
-  const motionError =
-    !Number.isFinite(motion.offset) ||
-    motion.offset < 0 ||
-    motion.offset > laceLimits.offset
+  const motionError = flight
+    ? undefined
+    : !Number.isFinite(motion.offset) ||
+        motion.offset < 0 ||
+        motion.offset > laceLimits.offset
       ? {
           field: "motion.offset",
           message: `farthest offset must be 0–${laceLimits.offset}`,
@@ -294,6 +328,7 @@ export function LacePreview({
       stopClock.current();
       session.current?.cancel();
       frames.current?.cancel();
+      flightDetail.current?.close();
       scalarClient.current?.dispose();
       generation.current++;
     };
@@ -387,6 +422,8 @@ export function LacePreview({
   const endFilm = () => {
     pause();
     frames.current?.invalidate();
+    flightDetail.current?.close();
+    flightDetail.current = undefined;
     setFilm(undefined);
     setFinished(false);
   };
@@ -411,17 +448,53 @@ export function LacePreview({
       : undefined);
   // Pending constants wait, as does a paused motion's Resume.
   const canPlay =
-    !!source && valid && !durationError && !motionError && !exporting;
+    !!source &&
+    valid &&
+    !durationError &&
+    !motionError &&
+    !pathError &&
+    !exporting;
+  // The patch a session freezes: the frozen one, or the shown result,
+  // which a flight with detail draws from its pieces instead, each asked
+  // for when a frame first needs it.
+  const prepare = (): Film | undefined => {
+    if (film || !source || !flying) return source;
+    const pieces = laceFlightPieces(
+      study,
+      path,
+      cyclic,
+      motion.mode !== "path",
+    );
+    if (pieces.length === 1 && pieces[0].key === source.key) return source;
+    const client = new EngineClient();
+    flightDetail.current?.close();
+    flightDetail.current = new FlightDetail(
+      pieces,
+      (q) => client.lace(q),
+      { key: source.key, result: source.source },
+      () => client.dispose(),
+    );
+    return { ...source, detail: flightDetail.current };
+  };
+  // The patch a frame at progress p is drawn from, and its request.
+  const patchAt = (f: Film, p: number) =>
+    f.detail ? f.detail.at(p) : { request: f.request, result: f.source };
+  // The camera a frame at a time takes: the flight's at the motion's
+  // progress, or the manual view.
+  const cameraFor = (time: number, path: LaceStudyMotion) =>
+    flying ? cameraAt(progressAt(time, path.repeat, "steady")) : study.view;
   // The frame at a time on the timeline. The motion starts and ends at the
   // static patch exactly (Go returns the start's isometry at progress 0
   // and 1), so those times need no request.
-  const frameAt = (f: Film, path: LaceStudyMotion, time: number) => {
+  const frameAt = async (f: Film, path: LaceStudyMotion, time: number) => {
     const progress = progressAt(time, path.repeat, "steady");
-    if (progress === 0 || progress === 1) return Promise.resolve(f.source);
+    const { request, result } = await patchAt(f, progress);
+    // A camera-only flight moves nothing: every frame is its piece's patch.
+    if (path.mode === "path" || progress === 0 || progress === 1) return result;
     return new Promise<LaceResult>((resolve, reject) =>
       frames.current!.update(
-        { lace: f.request, motion: pathOf(path), progress },
-        (frame) => resolve(movedResult(f.source, frame)),
+        { lace: request, motion: pathOf(path), progress },
+        (frame) => resolve(movedResult(result, frame)),
         reject,
       ),
     );
@@ -430,20 +503,34 @@ export function LacePreview({
   // tiles, camera, layers and appearance, is its first.
   const loopRefusal = async (f: Film, path: LaceStudyMotion) => {
     if (path.repeat !== "loop") return null;
-    const props = drawing(f.source)!;
-    const end = await new Promise<LaceResult>((resolve, reject) =>
-      frames.current!.update(
-        { lace: f.request, motion: pathOf(path), progress: 1 },
-        (frame) => resolve(movedResult(f.source, frame)),
-        reject,
-      ),
-    );
-    return laceLoopRefusal(props, { ...props, result: end });
+    // A camera-only flight's ends are its first and last views.
+    if (path.mode === "path" && !closesLoop(study.path ?? defaultPlanarPath))
+      return openFlightRefusal;
+    const first = await patchAt(f, 0),
+      last = await patchAt(f, 1);
+    const props = drawing(first.result, cameraFor(0, path))!;
+    const end =
+      path.mode === "path"
+        ? last.result
+        : await new Promise<LaceResult>((resolve, reject) =>
+            frames.current!.update(
+              { lace: last.request, motion: pathOf(path), progress: 1 },
+              (frame) => resolve(movedResult(last.result, frame)),
+              reject,
+            ),
+          );
+    return laceLoopRefusal(props, {
+      ...props,
+      result: end,
+      camera: cameraFor(1, path),
+    });
   };
   const start = async () => {
     if (!canPlay || !source) return;
     const from = finished || source.time >= 1 ? 0 : source.time;
-    const frozen: Film = { ...source, time: from };
+    const base = prepare();
+    if (!base) return;
+    const frozen: Film = { ...base, time: from };
     const path = { ...motion };
     setFilm(frozen);
     setFinished(false);
@@ -471,17 +558,20 @@ export function LacePreview({
       end: () => {
         stopClock.current = () => {};
         setPlaying(false);
-        setFilm(undefined);
+        // A flight holds its last view until Stop.
+        if (!flying) setFilm(undefined);
         setFinished(true);
       },
       fail,
     });
   };
-  const seek = (time: number) => {
+  const seek = async (time: number) => {
     if (!source || exporting) return;
     pause();
     setFinished(false);
-    const frozen = { ...source, time };
+    const base = prepare();
+    if (!base) return;
+    const frozen = { ...base, time };
     setFilm(frozen);
     void frameAt(frozen, motion, time).then(
       (frame) =>
@@ -516,6 +606,18 @@ export function LacePreview({
       motion: { ...(s.motion ?? defaultLaceMotion), ...change },
     }));
   };
+  // Key views, and the choice to fly them, end a flight before they change.
+  // A loop's refusal answers the views, so a new path clears it.
+  const editFlight = (change: (path: PlanarPath) => PlanarPath) => {
+    setError((e) => (e.field === "repeat" ? { message: "" } : e));
+    edit((s) => ({ ...s, path: change(s.path ?? defaultPlanarPath) }));
+  };
+  const showKey = (key: PlanarPath["keys"][number]) => {
+    endFilm();
+    manual(keyView(key, laceViewFrame));
+  };
+  // While a flight holds the camera, nothing else moves it.
+  const flightHeld = !!film && flying;
   const select = (i: number, typed = false) => {
     if (!result) return;
     if (!typed) setTileDraft(undefined);
@@ -523,7 +625,7 @@ export function LacePreview({
       ...s,
       selected: i >= 0 ? addressOf(result, i) : undefined,
     }));
-    if (study.follow && i >= 0) moveTo(followView(result, i));
+    if (study.follow && i >= 0 && !flightHeld) moveTo(followView(result, i));
   };
   // Following starts by remembering the reader's view, and ends by going
   // back to it.
@@ -541,14 +643,22 @@ export function LacePreview({
     halt();
     setStudy((s) => ({ ...s, view }));
   };
-  const drawing = (drawn = result): LaceDrawingProps | undefined =>
+  // The camera shown: a held flight's at the drawn frame's time.
+  const shownCamera =
+    flightHeld && film
+      ? cameraFor(film.frameTime ?? film.time, motion)
+      : study.view;
+  const drawing = (
+    drawn = result,
+    camera = shownCamera,
+  ): LaceDrawingProps | undefined =>
     drawn && {
       result: drawn,
       edges: study.edges,
       motif: study.motif,
       presentation: study.presentation,
       selected,
-      camera: study.view,
+      camera,
       dark: theme.dark,
       scheme: theme.scheme,
       weight: study.weight,
@@ -556,7 +666,11 @@ export function LacePreview({
   // The detail policy and request behind the drawn patch, when detail
   // changed them; a motion records its frozen request.
   function detailRecord() {
-    const q: LaceRequest = JSON.parse(film?.key ?? shown?.key ?? key);
+    const drawn =
+      film?.detail && film.frameTime !== undefined
+        ? film.detail.keyAt(progressAt(film.frameTime, motion.repeat, "steady"))
+        : film?.key;
+    const q: LaceRequest = JSON.parse(drawn ?? shown?.key ?? key);
     if (!q.window || !q.minRadius)
       return { ...(study.detail && { detail: true }) };
     // The drawn request's own level, which the zoom may since have left
@@ -610,6 +724,11 @@ export function LacePreview({
         },
       }),
     view: study.view,
+    ...(flying && {
+      camera: study.camera ?? "path",
+      path,
+      ...(flightHeld && { shownView: shownCamera }),
+    }),
     theme: theme.dark ? "dark" : "light",
     scheme: theme.scheme,
     weight: study.weight,
@@ -626,7 +745,16 @@ export function LacePreview({
     }),
   });
   // The motion's definition, as a still of a frame and a movie record it.
-  const motionRecord = () => ({
+  const motionRecord = () =>
+    flight
+      ? {
+          mode: "path",
+          duration: motion.duration,
+          repeat: motion.repeat,
+          membership: `the same ${source?.source.center.length ?? 0} tiles at every time, unmoved; the camera flies the key views`,
+        }
+      : isometryRecord();
+  const isometryRecord = () => ({
     start: isometry,
     farthestOffset: motion.offset,
     orbits: motion.orbits,
@@ -636,7 +764,7 @@ export function LacePreview({
     isometry:
       "T(z) = e^{iθ}(z − a)/(1 − āz), a = offset·e^{i·direction}, θ = rotation",
     path: "offset (1 − s)·start + s·farthest with s = (1 − cos 2πp)/2; direction + 2π·orbits·p; rotation + 2π·turns·p",
-    membership: `the same ${source?.source.center.length ?? 0} tiles at every time; the camera holds`,
+    membership: `the same ${source?.source.center.length ?? 0} tiles at every time; the camera ${flying ? "flies the key views" : "holds"}`,
   });
   async function still(format: string, settings: Still) {
     const props = drawing();
@@ -658,11 +786,15 @@ export function LacePreview({
   // The movie freezes the patch, motion, view and appearance when it
   // starts; only Cancel or Return discards it.
   async function movie() {
-    const props = drawing(source?.source);
-    if (!canPlay || !source || !props) return;
+    if (!canPlay || !source) return;
     pause();
+    const base = prepare();
+    const props = drawing(base?.source);
+    if (!base || !props) return;
     const path = { ...motion };
-    const frozen = { ...source };
+    const frozen = { ...base };
+    const keys = structuredClone(study.path ?? defaultPlanarPath),
+      loops = path.repeat === "loop";
     setExporting(true);
     setExportProgress(0);
     const id = ++movieGeneration.current;
@@ -674,7 +806,11 @@ export function LacePreview({
       await laceMovie({
         drawing: props,
         request: frozen.request,
+        pieces: frozen.detail?.pieces,
         motion: path,
+        camera: flying
+          ? (p) => flightCamera(keys, laceViewFrame, p, loops)
+          : undefined,
         metadata: { ...metadata(), motion: motionRecord() },
         options: {
           format: exportState.chosen,
@@ -705,7 +841,7 @@ export function LacePreview({
     study.edges,
     study.motif,
     study.presentation,
-    study.view,
+    shownCamera,
     study.weight,
     theme.dark,
     theme.scheme,
@@ -759,7 +895,7 @@ export function LacePreview({
     film || shown ? JSON.parse(film?.key ?? shown!.key) : undefined;
   const viewed = !!drawnRequest?.window;
   const summary = film
-    ? cutoffSummary(result!, drawnRequest!, study.view.zoom)
+    ? cutoffSummary(result!, drawnRequest!, shownCamera.zoom)
     : shown && cutoffSummary(shown.result, drawnRequest!, study.view.zoom);
   const time = film?.time ?? (finished ? 1 : 0);
   const drawnIsometry = result?.isometry ?? isometry;
@@ -825,7 +961,7 @@ export function LacePreview({
         <LaceDrawing
           {...props}
           busy={film ? film.frameTime !== film.time : !ready}
-          onCamera={manual}
+          onCamera={flightHeld ? undefined : manual}
           onSelect={select}
         />
       ) : (
@@ -881,19 +1017,29 @@ export function LacePreview({
         >
           {durationError
             ? "—"
-            : elapsed(time * motion.duration, motion.duration)}{" "}
-          · offset{" "}
-          {liveReadout(drawnIsometry.offset, [isometry.offset, motion.offset])},
-          direction{" "}
-          {liveReadout(drawnIsometry.direction, [
-            isometry.direction - (motion.orbits ? Math.PI : 0),
-            isometry.direction + (motion.orbits ? Math.PI : 0),
-          ])}
-          , rotation{" "}
-          {liveReadout(drawnIsometry.rotation, [
-            isometry.rotation - (motion.turns ? Math.PI : 0),
-            isometry.rotation + (motion.turns ? Math.PI : 0),
-          ])}
+            : elapsed(time * motion.duration, motion.duration)}
+          {flight ? "" : " · offset "}
+          {!flight && (
+            <>
+              {liveReadout(drawnIsometry.offset, [
+                isometry.offset,
+                motion.offset,
+              ])}
+              , direction{" "}
+              {liveReadout(drawnIsometry.direction, [
+                isometry.direction - (motion.orbits ? Math.PI : 0),
+                isometry.direction + (motion.orbits ? Math.PI : 0),
+              ])}
+              , rotation{" "}
+              {liveReadout(drawnIsometry.rotation, [
+                isometry.rotation - (motion.turns ? Math.PI : 0),
+                isometry.rotation + (motion.turns ? Math.PI : 0),
+              ])}
+            </>
+          )}
+          {flying && !pathError && path.keys.length >= 2 && (
+            <> · {pathLeg(path, progressAt(time, motion.repeat, "steady"))}</>
+          )}
           {film && !playing && film.time < 1 ? " · Paused" : ""}
         </p>
       </div>
@@ -1228,17 +1374,81 @@ export function LacePreview({
               </div>
               <h3 className="garden-section">Motion</h3>
               <fieldset disabled={exporting} className="garden-reveal">
-                <Field label="Farthest offset" help={laceHelp.motionOffset}>
-                  <ScalarInput
-                    name="Farthest offset"
-                    value={motion.offset}
-                    onChange={(v) => setPath({ offset: v })}
-                  />
+                <Field
+                  label="Motion"
+                  help={flight ? laceFlightHelp.motion : laceHelp.motionMode}
+                >
+                  <select
+                    value={motion.mode ?? "isometry"}
+                    onChange={(e) => {
+                      const mode = e.currentTarget.value;
+                      edit((s) => {
+                        const { mode: _, ...rest } =
+                          s.motion ?? defaultLaceMotion;
+                        if (mode !== "path") return { ...s, motion: rest };
+                        // The flight is the camera.
+                        const { camera: __, ...flying } = s;
+                        return {
+                          ...flying,
+                          motion: { ...rest, mode: "path" },
+                          path: s.path ?? defaultPlanarPath,
+                        };
+                      });
+                    }}
+                  >
+                    <option value="isometry">Move the lace</option>
+                    <option value="path">Fly through key views</option>
+                  </select>
                 </Field>
-                <div className="pair">
-                  {whole2("orbits", "Orbits")}
-                  {whole2("turns", "Turns")}
-                </div>
+                {!flight && (
+                  <>
+                    <Field label="Farthest offset" help={laceHelp.motionOffset}>
+                      <ScalarInput
+                        name="Farthest offset"
+                        value={motion.offset}
+                        onChange={(v) => setPath({ offset: v })}
+                      />
+                    </Field>
+                    <div className="pair">
+                      {whole2("orbits", "Orbits")}
+                      {whole2("turns", "Turns")}
+                    </div>
+                    <Field
+                      label="Animation camera"
+                      help={laceFlightHelp.camera}
+                    >
+                      <select
+                        value={study.camera ?? "hold"}
+                        onChange={(e) => {
+                          const camera = e.currentTarget.value;
+                          edit(({ camera: _, ...s }) =>
+                            camera === "path"
+                              ? {
+                                  ...s,
+                                  camera: "path",
+                                  path: s.path ?? defaultPlanarPath,
+                                }
+                              : s,
+                          );
+                        }}
+                      >
+                        <option value="hold">Hold view</option>
+                        <option value="path">Fly through key views</option>
+                      </select>
+                    </Field>
+                  </>
+                )}
+                {flying && (
+                  <ViewFlightEditor
+                    path={path}
+                    onChange={editFlight}
+                    drawn={() => drawnKey(study.view, laceViewFrame)}
+                    onShow={showKey}
+                    help={laceFlightHelp.keys}
+                    loop={motion.repeat === "loop"}
+                    problem={pathError}
+                  />
+                )}
                 <div className="pair">
                   <Field label="Duration" help={laceHelp.duration}>
                     <input
@@ -1532,6 +1742,7 @@ export function LacePreview({
                     </div>
                     <button
                       type="button"
+                      disabled={flightHeld}
                       onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
                     >
                       Reset view

@@ -2,6 +2,7 @@ import { count as formatCount, percent } from "../number-format";
 import { tiered } from "../help";
 import type { LineWeight } from "../line-weight";
 import type { PlotCamera } from "../planar-link";
+import type { PlanarPath } from "../planar-path";
 import type { Repeat } from "../timing";
 import type { Term, Vec } from "../types";
 import { exampleLeafPoints, exampleLeafTerms } from "../example-leaf";
@@ -140,11 +141,19 @@ export type ShortenStudy = {
   loopTerms?: Term[];
   loopPoints?: Vec[];
   loopSource?: LoopSource;
+  // The key views a flight passes through (view-flight.ts), and whether
+  // the camera flies them beside the flow; absent in older links, which
+  // hold their view.
+  path?: PlanarPath;
+  camera?: "path";
 };
 export type ShortenMotion = {
   duration: number;
   repeat: Repeat;
   pacing: Spacing;
+  // "path" flies the camera alone over the whole nest; absent, the flow
+  // plays.
+  mode?: "path";
 };
 
 // The engine's limits (engine/shorten): seeds, the fixed resolution and
@@ -489,6 +498,10 @@ export const shortenHelp = {
   repeat: tiered(
     "Once, or back and forth.",
     "The loop ends far smaller than it starts, so it cannot loop seamlessly; back and forth plays it out and back within the duration.",
+  ),
+  motionMode: tiered(
+    "Play the flow, or fly the camera through key views over the whole nest.",
+    "The flow shrinks the loop through physical time. A flight is a camera move over the still nest; Pacing times only the flow.",
   ),
   pacing: tiered(
     "How the motion's time maps to the flow's.",

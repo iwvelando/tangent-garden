@@ -42,12 +42,27 @@ import { ProgressSlider } from "../ProgressSlider";
 import { revealDrawing } from "../revealDrawing";
 import { play } from "../playback";
 import { cycles, progressAt, repeatChoices, type Repeat } from "../timing";
+import { pathLeg } from "../key-views";
+import { defaultPlanarPath, type PlanarPath } from "../planar-path";
+import {
+  closesLoop,
+  drawnKey,
+  flightCamera,
+  flightError,
+  flightHelp,
+  flown,
+  keyView,
+  loopRefusal as openFlightRefusal,
+  type ViewFrame,
+} from "../view-flight";
+import { ViewFlightEditor } from "../ViewFlightEditor";
 import { loopLead } from "../loop-check";
 import type { ShortenEntry } from "./Context";
 import { ShortenDrawing, type ShortenDrawingProps } from "./Drawing";
 import { shortenMovie, shortenStill } from "./export";
 import {
   centerOf,
+  pageScale,
   defaultShorten,
   defaultShortenMotion,
   extentOf,
@@ -106,6 +121,8 @@ const generationOf = (s: ShortenStudy): Generation => ({
 // stands, from 0 to 1, and the loop drawn, with the timeline time it is for.
 type Film = { time: number; frame?: ShortenContour; frameTime?: number };
 
+// The camera flight's help: the nest holds still while it flies.
+const shortenFlightHelp = flightHelp("The nest holds still.");
 // How a user loop's solver works, for the export record.
 const loopMethods: Record<string, string> = {
   arc: "equal-arclength tangent angle and length (Hou–Lowengrub–Shelley): Fourier collocation, ETDRK4 with error-controlled steps",
@@ -190,6 +207,13 @@ export function ShortenPreview({
     playback = useRef<HTMLDivElement>(null);
   const motion = study.motion ?? defaultShortenMotion;
   const reply = shown?.reply;
+  // A key-view flight: the camera alone over the nest, or beside the flow,
+  // at the motion's progress. Physical time and pacing are the flow's.
+  const path = study.path ?? defaultPlanarPath;
+  const flight = motion.mode === "path";
+  const flying = flown(motion.mode, study.camera);
+  const cyclic = motion.repeat === "loop";
+  const pathError = flying ? flightError(path) : null;
   const durationError =
     !Number.isFinite(motion.duration) ||
     motion.duration < 0.1 ||
@@ -197,9 +221,13 @@ export function ShortenPreview({
       ? "Duration must be 0.1–3,600 seconds."
       : "";
   const repeatError =
-    motion.repeat === "loop"
-      ? `${loopLead} the loop ends far smaller than it starts. Back and forth returns smoothly.`
-      : "";
+    motion.repeat !== "loop"
+      ? ""
+      : !flight
+        ? `${loopLead} the loop ends far smaller than it starts. Back and forth returns smoothly.`
+        : !closesLoop(path) && !pathError
+          ? openFlightRefusal
+          : "";
   // Whole-number fields are checked here, as the worker would, so the
   // refusal names the field without a round trip.
   const whole = (v: number) => Number.isInteger(v);
@@ -346,7 +374,12 @@ export function ShortenPreview({
     });
   };
   const canPlay =
-    ready && !!reply && !durationError && !repeatError && !exporting;
+    ready &&
+    !!reply &&
+    !durationError &&
+    !repeatError &&
+    !pathError &&
+    !exporting;
   // The motion's lanes for a user loop: its own worker and, where the
   // device allows, a second that samples every other frame, since a user
   // loop's frames cost tens of milliseconds. The flowers keep one.
@@ -385,6 +418,24 @@ export function ShortenPreview({
     setFinished(false);
     setPlaying(true);
     revealDrawing(view.current, playback.current);
+    // A camera-only flight asks the engine for nothing: the nest holds.
+    if (path.mode === "path") {
+      stopClock.current = play<number>({
+        from,
+        duration: path.duration * 1000,
+        repeat: cycles(path.repeat),
+        redraw: true,
+        lanes: [async (t) => t],
+        show: (t) => setFilm({ time: t, frameTime: t }),
+        end: () => {
+          stopClock.current = () => {};
+          setPlaying(false);
+          setFinished(true);
+        },
+        fail,
+      });
+      return;
+    }
     const lanes = study.family === "loop" ? loopLanes() : [frames.current!];
     const run = () => {
       stopClock.current = play<ShortenContour>({
@@ -423,6 +474,7 @@ export function ShortenPreview({
     if (!ready || !reply || exporting) return;
     pause();
     setFinished(false);
+    if (flight) return setFilm({ time, frameTime: time });
     setFilm((f) => ({ ...f, time }));
     void frameAt(time, motion, reply.end).then(
       (frame) =>
@@ -458,6 +510,43 @@ export function ShortenPreview({
     }));
   };
   const manual = (view: PlotCamera) => setStudy((s) => ({ ...s, view }));
+  // The frame a key view is taken about: the drawing's own, the seed's
+  // center (the origin when normalized) at the seed's scale.
+  const viewFrame = (): ViewFrame | undefined => {
+    const seed = reply?.contours[0];
+    if (!reply) return undefined;
+    const center =
+      study.family === "loop" && seed && study.framing !== "normalized"
+        ? centerOf(seed)
+        : { x: 0, y: 0 };
+    return {
+      cx: center.x,
+      cy: center.y,
+      scale: pageScale(extentOf(study, seed)),
+    };
+  };
+  const cameraAt = (p: number) => {
+    const f = viewFrame();
+    return f ? flightCamera(path, f, p, cyclic) : study.view;
+  };
+  // Key views, and the choice to fly them, end a flight before they change.
+  const editFlight = (change: (path: PlanarPath) => PlanarPath) =>
+    edit((s) => ({ ...s, path: change(s.path ?? defaultPlanarPath) }));
+  const showKey = (key: PlanarPath["keys"][number]) => {
+    const f = viewFrame();
+    if (!f) return;
+    endFilm();
+    manual(keyView(key, f));
+  };
+  // While a flight holds the camera, nothing else moves it; it shows the
+  // drawn frame's time.
+  const flightHeld = !!film && flying && !pathError;
+  const shownCamera =
+    flightHeld && film
+      ? cameraAt(
+          progressAt(film.frameTime ?? film.time, motion.repeat, "steady"),
+        )
+      : study.view;
   const drawing = (): ShortenDrawingProps | undefined =>
     reply && {
       extent: extentOf(study, reply.contours[0]),
@@ -467,7 +556,7 @@ export function ShortenPreview({
       current: film?.frame,
       framing: study.framing,
       nest: study.nest,
-      camera: study.view,
+      camera: shownCamera,
       dark: theme.dark,
       scheme: theme.scheme,
       weight: study.weight,
@@ -500,12 +589,21 @@ export function ShortenPreview({
           tau: q.convex!.tau,
         };
   };
-  const motionRecord = () => ({
-    duration: motion.duration,
-    repeat: motion.repeat,
-    pacing: motion.pacing,
-    time: "physical t = end·f(p): f = p³ (early), 1 − (1 − p)² (equal radius) or p (physical time)",
-  });
+  const motionRecord = () =>
+    flight
+      ? {
+          mode: "path",
+          duration: motion.duration,
+          repeat: motion.repeat,
+          membership:
+            "the whole nest at every time; the camera flies the key views",
+        }
+      : {
+          duration: motion.duration,
+          repeat: motion.repeat,
+          pacing: motion.pacing,
+          time: "physical t = end·f(p): f = p³ (early), 1 − (1 − p)² (equal radius) or p (physical time)",
+        };
   const metadata = () => ({
     kind: "curve-shortening",
     seed:
@@ -554,10 +652,17 @@ export function ShortenPreview({
         ? "each loop scaled by √(A₀/A) about its centroid, measured from the drawn loop (presentation only)"
         : "physical",
     view: study.view,
+    ...(flying && {
+      camera: study.camera ?? "path",
+      path,
+      ...(flightHeld && { shownView: shownCamera }),
+    }),
     theme: theme.dark ? "dark" : "light",
     scheme: theme.scheme,
     weight: study.weight,
     ...(film?.frame && { time: film.frame.t, motion: motionRecord() }),
+    ...(film &&
+      flight && { motion: { ...motionRecord(), time: film.frameTime } }),
   });
   async function still(format: string, settings: Still) {
     const props = drawing();
@@ -585,6 +690,10 @@ export function ShortenPreview({
     const path = { ...motion };
     const frozen = structuredClone(study);
     const end = reply.end;
+    const keys = structuredClone(study.path ?? defaultPlanarPath),
+      frame = viewFrame()!,
+      loops = cyclic,
+      flies = flying;
     setExporting(true);
     setExportProgress(0);
     const id = ++movieGeneration.current;
@@ -594,16 +703,27 @@ export function ShortenPreview({
     controller.signal.addEventListener("abort", () => engine.dispose());
     try {
       await shortenMovie({
-        drawing: { ...props, current: undefined },
+        drawing: { ...props, current: undefined, camera: frozen.view },
         metadata: { ...metadata(), motion: motionRecord() },
         duration: path.duration,
         repeat: path.repeat,
-        sample: async (time) =>
-          (
+        sample: async (time) => {
+          const camera = flies
+            ? flightCamera(
+                keys,
+                frame,
+                progressAt(time, path.repeat, "steady"),
+                loops,
+              )
+            : frozen.view;
+          if (path.mode === "path") return { camera };
+          const current = (
             await engine.shorten(
               shortenRequest(frozen, [physical(time, path, end)]),
             )
-          ).result.contours[0],
+          ).result.contours[0];
+          return { current, camera };
+        },
         options: {
           format: exportState.chosen,
           fps: exportState.fps,
@@ -632,7 +752,7 @@ export function ShortenPreview({
     film?.frameTime,
     study.framing,
     study.nest,
-    study.view,
+    shownCamera,
     study.weight,
     theme.dark,
     theme.scheme,
@@ -774,13 +894,17 @@ export function ShortenPreview({
     </Field>
   );
   const artwork = (
-    <div ref={view} className="garden-view workspace-view">
+    <div
+      ref={view}
+      className="garden-view workspace-view"
+      data-motion-time={film?.frameTime}
+    >
       {props ? (
         <ShortenDrawing
           {...props}
           busy={!ready || (!!film && film.frameTime !== film.time)}
           progress={time}
-          onCamera={manual}
+          onCamera={flightHeld ? undefined : manual}
         />
       ) : (
         <p className="garden-placeholder" role="status">
@@ -838,6 +962,9 @@ export function ShortenPreview({
                 ? "—"
                 : elapsed(time * motion.duration, motion.duration)}
               {frame ? ` · t = ${liveReadout(frame.t, [0, reply!.end])}` : ""}
+              {flying && !pathError && path.keys.length >= 2
+                ? ` · ${pathLeg(path, progressAt(time, motion.repeat, "steady"))}`
+                : ""}
               {film && !playing && !finished && film.time < 1
                 ? " · Paused"
                 : ""}
@@ -1086,6 +1213,73 @@ export function ShortenPreview({
               </p>
               <h3 className="garden-section">Motion</h3>
               <fieldset disabled={exporting} className="garden-reveal">
+                <Field
+                  label="Motion"
+                  help={
+                    flight ? shortenFlightHelp.motion : shortenHelp.motionMode
+                  }
+                >
+                  <select
+                    value={motion.mode ?? "flow"}
+                    onChange={(e) => {
+                      const mode = e.currentTarget.value;
+                      edit((s) => {
+                        const { mode: _, ...rest } =
+                          s.motion ?? defaultShortenMotion;
+                        if (mode !== "path") return { ...s, motion: rest };
+                        // The flight is the camera.
+                        const { camera: __, ...flying } = s;
+                        return {
+                          ...flying,
+                          motion: { ...rest, mode: "path" },
+                          path: s.path ?? defaultPlanarPath,
+                        };
+                      });
+                    }}
+                  >
+                    <option value="flow">Shorten the loop</option>
+                    <option value="path">Fly through key views</option>
+                  </select>
+                </Field>
+                {!flight && (
+                  <Field
+                    label="Animation camera"
+                    help={shortenFlightHelp.camera}
+                  >
+                    <select
+                      value={study.camera ?? "hold"}
+                      onChange={(e) => {
+                        const camera = e.currentTarget.value;
+                        edit(({ camera: _, ...s }) =>
+                          camera === "path"
+                            ? {
+                                ...s,
+                                camera: "path",
+                                path: s.path ?? defaultPlanarPath,
+                              }
+                            : s,
+                        );
+                      }}
+                    >
+                      <option value="hold">Hold view</option>
+                      <option value="path">Fly through key views</option>
+                    </select>
+                  </Field>
+                )}
+                {flying && (
+                  <ViewFlightEditor
+                    path={path}
+                    onChange={editFlight}
+                    drawn={() => {
+                      const f = viewFrame();
+                      return f ? drawnKey(study.view, f) : null;
+                    }}
+                    onShow={showKey}
+                    help={shortenFlightHelp.keys}
+                    loop={motion.repeat === "loop"}
+                    problem={pathError}
+                  />
+                )}
                 <div className="pair">
                   <Field label="Duration" help={shortenHelp.duration}>
                     <input
@@ -1120,17 +1314,19 @@ export function ShortenPreview({
                     </select>
                   </Field>
                 </div>
-                {select<Spacing>(
-                  "Pacing",
-                  motion.pacing,
-                  [
-                    ["early", "Dense early"],
-                    ["radius", "Equal radius"],
-                    ["time", "Physical time"],
-                  ],
-                  (pacing) => setTiming({ pacing }),
-                  shortenHelp.pacing,
-                )}
+                {/* Pacing times the flow, which a flight alone leaves still. */}
+                {!flight &&
+                  select<Spacing>(
+                    "Pacing",
+                    motion.pacing,
+                    [
+                      ["early", "Dense early"],
+                      ["radius", "Equal radius"],
+                      ["time", "Physical time"],
+                    ],
+                    (pacing) => setTiming({ pacing }),
+                    shortenHelp.pacing,
+                  )}
                 <MotionExportSettings
                   state={exportState}
                   id="shorten-export-settings"
@@ -1223,6 +1419,7 @@ export function ShortenPreview({
                     </div>
                     <button
                       type="button"
+                      disabled={flightHeld}
                       onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
                     >
                       Reset view
