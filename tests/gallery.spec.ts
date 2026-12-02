@@ -1409,17 +1409,22 @@ for (const width of [390, 1440])
     await expect(
       atlas.getByRole("button", { name: "Adopt variant", exact: true }),
     ).toBeInViewport({ ratio: 1 });
-    const centers = await atlas
+    // The drawing, with its player beneath, can be narrower than its
+    // panel: it begins at the panel's start, where its notes begin.
+    const edges = await atlas
       .locator(".atlas-inspected-art")
       .evaluate((art) => {
         const a = art.getBoundingClientRect();
         const panel = art.closest(".atlas-inspection")!.getBoundingClientRect();
         return {
-          art: (a.left + a.right) / 2,
-          panel: (panel.left + panel.right) / 2,
+          art: a.left,
+          right: a.right,
+          panel: panel.left,
+          end: panel.right,
         };
       });
-    expect(Math.abs(centers.art - centers.panel)).toBeLessThan(1);
+    expect(Math.abs(edges.art - edges.panel)).toBeLessThan(1);
+    expect(edges.right).toBeLessThanOrEqual(edges.end + 1);
     await expect(
       atlas.getByRole("tabpanel", { name: "Atlas grid", exact: true }),
     ).toBeHidden();

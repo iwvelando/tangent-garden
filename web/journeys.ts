@@ -97,10 +97,13 @@ export type JourneyAdoption = {
 // returning where it did, as after any edit.
 // phrase: an atlas path, adopted as an edit that also sets the study's
 // motion to its phrase.
+// flight: an atlas inspection's key-view flight, adopted with the edit: the
+// study's motion, path camera and key views.
 export type AdoptedJourney = JourneyAdoption & {
   id: number;
   edit?: true;
   phrase?: true;
+  flight?: true;
 };
 
 export function journeyStudy<S extends JourneyStep>(

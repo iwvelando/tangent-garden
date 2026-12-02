@@ -672,11 +672,23 @@ export default function TesseractApp({
         adoption.custom ? null : adoption.preset,
       );
     update(() => structuredClone(adoption.study.config));
-    // A path also brings its phrase; cameras, layers and timing stay.
+    // A path also brings its phrase; cameras, layers and timing stay. Key
+    // views recorded in the atlas stay stored beside it.
     if (adoption.phrase) {
       setMotion(adoption.study.motion);
       setPhrase(
         adoption.study.phrase && structuredClone(adoption.study.phrase),
+      );
+      if (adoption.study.path) setPath(structuredClone(adoption.study.path));
+    }
+    // An inspection's flight brings its motion, camera and key views.
+    if (adoption.flight) {
+      setMotion(adoption.study.motion);
+      setCamera(adoption.study.camera ?? "hold");
+      setPath(
+        adoption.study.path
+          ? structuredClone(adoption.study.path)
+          : defaultTesseractPath,
       );
     }
   }, [adoption?.id]);

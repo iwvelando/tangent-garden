@@ -31,7 +31,11 @@ import { CheckSetting, Field, FieldErrorContext } from "./Field";
 import type { JourneyVia } from "./JourneyContext";
 import type { useQuietFocus } from "./quiet-focus";
 import { ScalarInput, ScalarStatus, type ScalarState } from "./ScalarInput";
-import { WorkspaceHeader, useWorkspaceViewport } from "./Workspace";
+import {
+  CameraFlight,
+  WorkspaceHeader,
+  useWorkspaceViewport,
+} from "./Workspace";
 
 export type AtlasTab = "grid" | "variant";
 
@@ -186,6 +190,7 @@ export function AtlasLayout({
   cellAspect = 1000 / 760,
   inspection,
   adopt,
+  flight,
 }: {
   dialog: RefObject<HTMLDialogElement | null>;
   className?: string;
@@ -208,13 +213,18 @@ export function AtlasLayout({
   // A cell's drawing, its width over its height.
   cellAspect?: number;
   // The inspected variant: its drawing's proportions, the drawing (or what
-  // stands for it while it computes), and its values and notes.
+  // stands for it while it computes), its values and notes, and where its
+  // key-view flight's player goes, after the figure.
   inspection: {
     aspect: number;
     busy: boolean;
     art: ReactNode;
     notes: ReactNode;
+    player?: (host: HTMLDivElement | null) => void;
   } | null;
+  // Where the inspection's key-view flight offers its settings, in the
+  // panel while the variant shows (CameraFlight).
+  flight?: (host: HTMLDivElement | null) => void;
   adopt: ReactNode;
 }) {
   const panel = (key: AtlasTab) => ({
@@ -253,6 +263,11 @@ export function AtlasLayout({
         <div className="workspace-panel atlas-controls">
           <div className="workspace-lead atlas-lead">{lead}</div>
           {settings}
+          {flight && (
+            <CameraFlight hidden={tabs.tab !== "variant" || !inspection}>
+              <div ref={flight} />
+            </CameraFlight>
+          )}
         </div>
         <section {...panel("grid")} className="workspace-stage atlas-grid-view">
           <div className="atlas-grid-heading">{choice}</div>
@@ -288,6 +303,9 @@ export function AtlasLayout({
               </div>
               <div className="workspace-notes">{inspection.notes}</div>
             </div>
+          )}
+          {inspection?.player && (
+            <div className="atlas-player" ref={inspection.player} />
           )}
         </section>
         {tabs.tab === "variant" && (

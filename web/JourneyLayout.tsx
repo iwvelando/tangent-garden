@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { WorkspaceHeader } from "./Workspace";
+import { CameraFlight, WorkspaceHeader } from "./Workspace";
 import "./journey.css";
 
 // A guided journey in the workspace shell (docs/architecture.md, Reversible
@@ -23,6 +23,7 @@ export function JourneyLayout({
   controls,
   stage,
   open,
+  flight,
 }: {
   title: string;
   titleId: string;
@@ -37,6 +38,8 @@ export function JourneyLayout({
   controls: ReactNode;
   stage: ReactNode;
   open: ReactNode;
+  // The step's key-view flight: its settings, or where they go.
+  flight?: ReactNode;
 }) {
   return (
     <>
@@ -98,6 +101,7 @@ export function JourneyLayout({
               export.
             </p>
           </div>
+          {flight && <CameraFlight>{flight}</CameraFlight>}
         </div>
         <section className="workspace-stage journey-stage">{stage}</section>
         <div className="workspace-footer journey-footer">{open}</div>

@@ -45,8 +45,9 @@ import type { Target } from "./animation";
 import { EngineClient } from "./engine-client";
 import { Field } from "./Field";
 import { Plot, fitFrame, viewRect } from "./Plot";
-import type { PlanarStudy } from "./planar-link";
-import { probeSample, sampleProbe } from "./planar-probe";
+import type { PlanarAnimation, PlanarStudy } from "./planar-link";
+import { JourneyDrawing } from "./JourneyDrawing";
+import { planarFlight, sameFlight, withPlanarFlight } from "./excursion-flight";
 import { useQuietFocus } from "./quiet-focus";
 import { useTheme } from "./useTheme";
 import { refinesBetweenSamples, type Frame } from "./types";
@@ -118,6 +119,17 @@ export function AtlasPreview({
   });
   const scheduler = useRef<ParameterAtlas | null>(null);
   const tabs = useAtlasTabs(dialog, state.selection !== null, quiet);
+  // The excursion's key-view flight: one for every variant, whose views
+  // are taken about each variant's own fit, starting from the source's.
+  // Adoption carries it; cancel drops it.
+  const flight = useRef<PlanarAnimation | null>(null);
+  const [flightHost, setFlightHost] = useState<HTMLElement | null>(null);
+  const [playerHost, setPlayerHost] = useState<HTMLElement | null>(null);
+  const flown = (s: PlanarStudy): PlanarStudy =>
+    flight.current &&
+    !sameFlight(planarFlight(flight.current), planarFlight(s.animation))
+      ? withPlanarFlight(s, planarFlight(flight.current))
+      : s;
   const { tab } = tabs;
   const planned = useAtlasPath();
   const scalars = useAtlasRanges(() => {
@@ -224,9 +236,9 @@ export function AtlasPreview({
     finish(() =>
       onAdopt(
         {
-          ...start,
+          ...flown(start),
           animation: {
-            ...start.animation,
+            ...flown(start).animation,
             mode: "phrase",
             duration: phraseDuration(timeline),
             phrase: {
@@ -519,29 +531,34 @@ export function AtlasPreview({
           aspect: 1000 / 760,
           busy: !frame && !selected.error,
           art: frame ? (
-            <div className="atlas-inspected-art" inert>
-              <Plot
+            <div className="atlas-inspected-art atlas-live">
+              <JourneyDrawing
                 id="atlas-inspected"
-                result={frame.result}
-                config={frame.config}
-                layers={study.layers}
-                weight={study.weight}
-                probe={
-                  study.probe.enabled
-                    ? (frame.result.probe ??
-                      sampleProbe(
-                        frame.result,
-                        probeSample(frame.result, study.probe) ?? 0,
-                      ) ??
-                      undefined)
-                    : undefined
-                }
+                step={0}
+                requested={0}
+                pending={false}
+                slow={false}
+                updating={false}
+                revision={String(selected.index)}
+                invalid={false}
+                study={study}
+                animation={flight.current ?? undefined}
+                settings={flight}
+                frame={frame}
+                client={client}
                 dark={theme.dark}
                 scheme={theme.scheme}
-                length={study.length}
-                stop={study.stop}
-                reset={0}
-                framing={inspectedFraming(frame, study)}
+                refineView={
+                  study.config.adaptive &&
+                  refinesBetweenSamples(study.config.curve.format) &&
+                  study.config.adaptiveView
+                }
+                flight={{
+                  host: flightHost,
+                  own: study.animation.mode,
+                  only: true,
+                }}
+                playerHost={playerHost}
               />
             </div>
           ) : (
@@ -564,15 +581,17 @@ export function AtlasPreview({
               </p>
             </div>
           ),
+          player: setPlayerHost,
         }
       }
+      flight={setFlightHost}
       adopt={
         <button
           type="button"
           disabled={!frame || blocked}
           onClick={() => {
             const candidate = scheduler.current?.candidate();
-            if (candidate) finish(() => onAdopt(candidate, via.current));
+            if (candidate) finish(() => onAdopt(flown(candidate), via.current));
           }}
         >
           Adopt variant

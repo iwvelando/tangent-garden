@@ -36,6 +36,13 @@ import { EngineClient } from "../engine-client";
 import { Field } from "../Field";
 import type { JourneyVia } from "../JourneyContext";
 import { useQuietFocus } from "../quiet-focus";
+import JourneyDrawing from "./JourneyDrawing";
+import type { SpatialAnimation, SpatialStudy as Study } from "./link";
+import {
+  sameFlight,
+  spatialFlight,
+  withSpatialFlight,
+} from "../excursion-flight";
 import { useTheme } from "../useTheme";
 import "../atlas.css";
 import {
@@ -204,7 +211,23 @@ export default function SpatialAtlasPreview({
     !!budget.error ||
     !!state.failed;
 
-  // Drawings: the latest image or failure of each cell and the inspection.
+  // The excursion's key-view flight: one for every variant, its views about
+  // each variant's own bounds, starting from the source's. Adoption carries
+  // it; cancel drops it. The inspection is drawn live, so the reader turns
+  // it over and flies it; a failed drawing says why there.
+  const flight = useRef<SpatialAnimation | null>(null);
+  const [flightHost, setFlightHost] = useState<HTMLElement | null>(null);
+  const [playerHost, setPlayerHost] = useState<HTMLElement | null>(null);
+  const [drawFailure, setDrawFailure] = useState<{
+    index: number;
+    message: string;
+  } | null>(null);
+  const edited = () =>
+    !!flight.current &&
+    !sameFlight(spatialFlight(flight.current), spatialFlight(study.animation));
+  const flown = (s: Study): Study =>
+    edited() ? withSpatialFlight(s, spatialFlight(flight.current!)) : s;
+  // Drawings: the latest image or failure of each cell.
   const painter = useRef<AtlasPainter | null>(null);
   const [images, setImages] = useState<Partial<Record<Slot, Painted>>>({});
   const clearImage = (slot: Slot) => {
@@ -286,18 +309,6 @@ export default function SpatialAtlasPreview({
     setShownCells(state.cells.length);
   }, [state.cells, shared, waitingForSharedFrame, style, size]);
   const selected = state.selection;
-  useEffect(() => {
-    const frame = selected?.frame;
-    if (!frame) clearImage("inspection");
-    else
-      painter.current?.request(
-        "inspection",
-        frame.result,
-        frame.result.bounds,
-        style,
-        inspectionPage,
-      );
-  }, [selected, style]);
 
   const ending = useRef(false);
   const finish = (action = () => onReturn(via.current)) => {
@@ -318,7 +329,6 @@ export default function SpatialAtlasPreview({
     ),
   );
   const cell = selected && state.cells[selected.index];
-  const inspection = images.inspection;
   const pathRefusal = spatialPathRefusal(study.config, pair);
   const choice = pathRefusal ? "inspect" : planned.choice;
   const describe = (index: number) =>
@@ -339,6 +349,8 @@ export default function SpatialAtlasPreview({
           ...start,
           animation: {
             ...start.animation,
+            // The phrase owns the camera; recorded views stay stored.
+            ...(edited() && { path: structuredClone(flight.current!.path) }),
             mode: "phrase",
             duration: phraseDuration(timeline),
             phrase: { ...timeline, opening: 1 },
@@ -619,27 +631,43 @@ export default function SpatialAtlasPreview({
       inspection={
         selected && {
           aspect: inspectionPage.width / inspectionPage.height,
-          busy:
-            !selected.error && (!selected.frame || inspection === undefined),
-          art:
-            selected.frame && inspection?.status === "ready" ? (
-              <div className="atlas-inspected-art">
-                <img
-                  src={inspection.url}
-                  alt=""
-                  data-view={JSON.stringify(inspection.view)}
-                />
-              </div>
-            ) : (
-              <div className="atlas-inspected-art atlas-placeholder">
-                {selected.error ??
-                  (!selected.frame
-                    ? "Calculating this variant independently…"
-                    : inspection?.status === "failed"
-                      ? `This variant could not be drawn: ${inspection.message} It can still be adopted.`
-                      : "Drawing this variant…")}
-              </div>
-            ),
+          busy: !selected.error && !selected.frame,
+          art: selected.frame ? (
+            <div className="atlas-inspected-art atlas-live">
+              <JourneyDrawing
+                id="atlas-inspected"
+                study={study}
+                frame={selected.frame}
+                pending={false}
+                slow={false}
+                requested={0}
+                revision={String(selected.index)}
+                invalid={false}
+                onError={(message) =>
+                  // An empty message clears a failure the drawing recovered.
+                  setDrawFailure(
+                    message ? { index: selected.index, message } : null,
+                  )
+                }
+                client={scalars.client}
+                dark={theme.dark}
+                scheme={theme.scheme}
+                flightSettings={flightHost}
+                own={{
+                  mode: study.animation.mode,
+                  camera: study.animation.camera,
+                }}
+                flightOnly
+                animation={flight.current ?? undefined}
+                settings={flight}
+                playerHost={playerHost}
+              />
+            </div>
+          ) : (
+            <div className="atlas-inspected-art atlas-placeholder">
+              {selected.error ?? "Calculating this variant independently…"}
+            </div>
+          ),
           notes: (
             <>
               <div className="atlas-inspection-header">
@@ -655,6 +683,12 @@ export default function SpatialAtlasPreview({
                   manual camera
                 </p>
               </div>
+              {drawFailure?.index === selected.index && (
+                <p className="note" role="alert">
+                  This variant could not be drawn: {drawFailure.message} It can
+                  still be adopted.
+                </p>
+              )}
               {selected.frame?.result.implicit && (
                 <MeshDetails frame={selected.frame} />
               )}
@@ -664,15 +698,17 @@ export default function SpatialAtlasPreview({
               </p>
             </>
           ),
+          player: setPlayerHost,
         }
       }
+      flight={setFlightHost}
       adopt={
         <button
           type="button"
           disabled={!selected?.frame || blocked}
           onClick={() => {
             const candidate = scheduler.current?.candidate();
-            if (candidate) finish(() => onAdopt(candidate, via.current));
+            if (candidate) finish(() => onAdopt(flown(candidate), via.current));
           }}
         >
           Adopt variant

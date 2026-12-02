@@ -7,6 +7,7 @@ import {
   readout as formatNumber,
 } from "../number-format";
 import {
+  OverlayFlight,
   OverlayJourneyLayout,
   type OverlayGuide,
 } from "../OverlayJourneyGuide";
@@ -1011,6 +1012,61 @@ export function ShortenPreview({
                   : undefined
               }
               player={playbackControls}
+              flight={
+                <OverlayFlight
+                  own={"Shorten the loop"}
+                  flight={flight}
+                  onFlight={(on) =>
+                    edit((s) => {
+                      if (!on) {
+                        // The stop's own motion, exactly as it opened.
+                        const { motion: _, ...rest } = s;
+                        const own = journey.original.shorten?.motion;
+                        return own
+                          ? { ...rest, motion: structuredClone(own) }
+                          : rest;
+                      }
+                      // The flight is the camera.
+                      const { camera: __, ...flying } = s;
+                      const { mode: ___, ...timing } =
+                        s.motion ?? defaultShortenMotion;
+                      return {
+                        ...flying,
+                        motion: { ...timing, mode: "path" },
+                        path: s.path ?? defaultPlanarPath,
+                      };
+                    })
+                  }
+                  camera={study.camera === "path"}
+                  onCamera={(on) =>
+                    edit(({ camera: _, ...s }) =>
+                      on
+                        ? {
+                            ...s,
+                            camera: "path",
+                            path: s.path ?? defaultPlanarPath,
+                          }
+                        : s,
+                    )
+                  }
+                  help={shortenFlightHelp}
+                  editor={
+                    <ViewFlightEditor
+                      path={path}
+                      onChange={editFlight}
+                      drawn={() => {
+                        const f = viewFrame();
+                        return f ? drawnKey(study.view, f) : null;
+                      }}
+                      onShow={showKey}
+                      help={shortenFlightHelp.keys}
+                      loop={motion.repeat === "loop"}
+                      problem={pathError}
+                    />
+                  }
+                  disabled={exporting}
+                />
+              }
             />
           </FieldErrorContext.Provider>
         </ScalarStatus.Provider>

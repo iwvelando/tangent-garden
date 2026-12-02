@@ -4167,11 +4167,10 @@ for (const viewport of [
     await atlas
       .getByRole("button", { name: "Inspect row 2, column 2", exact: true })
       .click();
-    await expect(atlas.locator(".atlas-inspected-art img")).toHaveCount(1);
-    const image = atlas.locator(".atlas-inspected-art img");
-    await expect
-      .poll(() => image.evaluate((e) => (e as HTMLImageElement).naturalWidth))
-      .toBeGreaterThan(0);
+    // The paired inspection is drawn live, both panes.
+    await expect(
+      atlas.locator("#atlas-inspected svg[data-representation]"),
+    ).toHaveCount(2);
     await expect(
       atlas.getByRole("button", { name: "Adopt variant", exact: true }),
     ).toBeEnabled();

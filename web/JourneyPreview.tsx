@@ -2,7 +2,16 @@ import { readout as formatNumber } from "./number-format";
 import { useWorkspaceViewport } from "./Workspace";
 import { JourneyLayout } from "./JourneyLayout";
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
-import { AnimationPanel } from "./AnimationPanel";
+import { JourneyDrawing } from "./JourneyDrawing";
+import {
+  planarFlight,
+  sameFlight,
+  spatialFlight,
+  tesseractFlight,
+  withPlanarFlight,
+  withSpatialFlight,
+  withTesseractFlight,
+} from "./excursion-flight";
 import { getIn } from "./config-path";
 import { EngineClient, EngineError } from "./engine-client";
 import { Field, FieldErrorContext } from "./Field";
@@ -31,7 +40,6 @@ import { useQuietFocus } from "./quiet-focus";
 import { useTheme } from "./useTheme";
 import { useMediaQuery } from "./useMediaQuery";
 import { stackedWorkspace } from "./useDialogViewport";
-import type { AnimationView, Viewport } from "./animation";
 import type { Frame } from "./types";
 
 // A wait shorter than this changes nothing visible, so a quick step never
@@ -89,6 +97,15 @@ export function JourneyPreview({
     if (!Number.isNaN(value)) setEdits((e) => ({ ...e, [i]: value }));
   };
   const outcomes = useRef(new Map<string, Outcome>());
+  // Where the shown step offers its key-view flight, and each step's
+  // animation setup as the reader left it, which Open study carries. Like
+  // the edits, they live only as long as the excursion.
+  const [flightHost, setFlightHost] = useState<HTMLElement | null>(null);
+  const flights = useRef(new Map<number, { current: any }>());
+  const flightOf = (i: number) => {
+    if (!flights.current.has(i)) flights.current.set(i, { current: null });
+    return flights.current.get(i)!;
+  };
   // Load the renderer alongside its first calculation, before presenting
   // that step. A Suspense fallback would hide the completed drawing during
   // a cross-notebook transition, separating it from its retained prose.
@@ -384,6 +401,12 @@ export function JourneyPreview({
             {steps[shown].notebook === "2d" ? (
               <JourneyDrawing
                 step={shown}
+                animation={flightOf(shown).current ?? undefined}
+                settings={flightOf(shown)}
+                flight={{
+                  host: flightHost,
+                  own: (study as PlanarStudy).animation.mode,
+                }}
                 requested={index}
                 study={study as PlanarStudy}
                 frame={frame}
@@ -401,6 +424,13 @@ export function JourneyPreview({
               <SpatialJourneyDrawing
                 key={`3d:${shown}`}
                 study={study as SpatialStudy}
+                flightSettings={flightHost}
+                own={{
+                  mode: (study as SpatialStudy).animation.mode,
+                  camera: (study as SpatialStudy).animation.camera,
+                }}
+                animation={flightOf(shown).current ?? undefined}
+                settings={flightOf(shown)}
                 frame={presented?.outcome.spatial ?? null}
                 pending={pending}
                 slow={slow}
@@ -419,6 +449,9 @@ export function JourneyPreview({
               <ShapeJourneyDrawing
                 key={`4d:${shown}`}
                 study={study as TesseractStudy}
+                flightSettings={flightHost}
+                flight={flightOf(shown).current ?? undefined}
+                settings={flightOf(shown)}
                 frame={presented?.outcome.shape ?? null}
                 pending={pending}
                 slow={slow}
@@ -443,6 +476,7 @@ export function JourneyPreview({
             )}
           </>
         }
+        flight={<div ref={setFlightHost} />}
         open={
           <>
             {/* Inert, not disabled, during the grace period: it looks unchanged
@@ -454,15 +488,23 @@ export function JourneyPreview({
               disabled={(pending && slow) || !presented || !!invalid || !!error}
               onClick={() => {
                 const step = steps[index];
+                const { study, flown } = withFlight(
+                  step,
+                  journeyStudy(step, edits[index]),
+                  flightOf(index).current,
+                );
                 finish(() =>
                   onOpen(
                     {
                       notebook: step.notebook,
                       preset: step.preset,
-                      study: journeyStudy(step, edits[index]),
+                      study,
+                      // Recorded views make it the reader's own study, as
+                      // an edited field does.
                       custom:
-                        step.control.kind !== "probe" &&
-                        edits[index] !== undefined,
+                        flown ||
+                        (step.control.kind !== "probe" &&
+                          edits[index] !== undefined),
                     } as JourneyAdoption,
                     interaction.current,
                   ),
@@ -476,6 +518,41 @@ export function JourneyPreview({
       />
     </dialog>
   );
+}
+
+// A step's study with the flight the reader left on it (settings, the
+// drawing's animation setup), and whether that differs from the step's own.
+function withFlight(
+  step: JourneyStep,
+  study: JourneyAdoption["study"],
+  settings: any,
+): { study: JourneyAdoption["study"]; flown: boolean } {
+  if (!settings) return { study, flown: false };
+  if (step.notebook === "2d") {
+    const own = (study as PlanarStudy).animation;
+    const flight = planarFlight(settings);
+    return sameFlight(flight, planarFlight(own))
+      ? { study, flown: false }
+      : { study: withPlanarFlight(study as PlanarStudy, flight), flown: true };
+  }
+  if (step.notebook === "3d") {
+    const own = (study as SpatialStudy).animation;
+    const flight = spatialFlight(settings);
+    return sameFlight(flight, spatialFlight(own))
+      ? { study, flown: false }
+      : {
+          study: withSpatialFlight(study as SpatialStudy, flight),
+          flown: true,
+        };
+  }
+  const own = tesseractFlight(study as TesseractStudy);
+  const flight = settings as ReturnType<typeof tesseractFlight>;
+  return sameFlight(flight, own)
+    ? { study, flown: false }
+    : {
+        study: withTesseractFlight(study as TesseractStudy, flight),
+        flown: true,
+      };
 }
 
 // A step's one experiment control, labeled and validated as the notebook's
@@ -627,116 +704,6 @@ function PendingDrawing({
           </div>
           <div className="note">{blank}</div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function JourneyDrawing({
-  step,
-  requested,
-  pending,
-  slow,
-  updating,
-  revision,
-  invalid,
-  study,
-  frame,
-  error,
-  client,
-  dark,
-  scheme,
-}: {
-  step: number;
-  requested: number;
-  pending: boolean;
-  slow: boolean;
-  updating: boolean;
-  revision: string;
-  invalid: boolean;
-  study: PlanarStudy;
-  frame: Frame | null;
-  error?: string;
-  client: { current: EngineClient | null };
-  dark: boolean;
-  scheme: ReturnType<typeof useTheme>["scheme"];
-}) {
-  const [viewState, setViewState] = useState<{
-    step: number;
-    view: AnimationView | null;
-  } | null>(null);
-  const animation =
-    !pending && viewState?.step === step ? viewState.view : null;
-  const view = useRef<Viewport | undefined>(undefined);
-  const shown = animation?.frame ?? frame;
-  const probe =
-    frame && study.probe.enabled
-      ? (sampleProbe(
-          frame.result,
-          probeSample(frame.result, study.probe) ?? 0,
-        ) ?? undefined)
-      : undefined;
-  return (
-    <div className="journey-drawing">
-      <div className="journey-art" aria-busy={pending || (!frame && !error)}>
-        {shown && (
-          <Plot
-            key={step}
-            id="journey-artwork"
-            result={shown.result}
-            config={shown.config}
-            layers={study.layers}
-            weight={study.weight}
-            dark={dark}
-            scheme={scheme}
-            length={animation?.length ?? study.length}
-            stop={animation?.stop ?? study.stop}
-            reset={0}
-            initialCamera={{ reset: 0, camera: study.camera }}
-            probe={probe}
-            animation={animation}
-            onViewport={(v) => {
-              view.current = v;
-            }}
-          />
-        )}
-      </div>
-      <p
-        className="journey-feedback note"
-        role={error ? "alert" : pending && slow ? "status" : undefined}
-      >
-        {error
-          ? `${error} Return to your study or try another step.`
-          : pending && slow
-            ? updating
-              ? "Updating the drawing…"
-              : `Preparing step ${requested + 1}…`
-            : ""}
-      </p>
-      <div inert={pending || undefined}>
-        <AnimationPanel
-          key={step}
-          preview
-          frame={frame}
-          client={client}
-          length={study.length}
-          stopAtCaustic={study.stop}
-          revision={revision}
-          disabled={(pending && slow) || !frame || !!error || invalid}
-          dark={dark}
-          scheme={scheme}
-          layers={study.layers}
-          weight={study.weight}
-          probe={study.probe.enabled ? study.probe : null}
-          getCurrentView={() => view.current}
-          getFocus={() => null}
-          refineView={false}
-          onShowCamera={() => {}}
-          onView={(view) => setViewState({ step, view })}
-          onRunning={() => {}}
-          onReveal={() => {}}
-          restore={frame ? { id: 0, settings: study.animation } : null}
-        />
       </div>
     </div>
   );

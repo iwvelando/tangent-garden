@@ -5,6 +5,7 @@ import {
   readout as formatNumber,
 } from "../number-format";
 import {
+  OverlayFlight,
   OverlayJourneyLayout,
   type OverlayGuide,
 } from "../OverlayJourneyGuide";
@@ -1102,6 +1103,50 @@ export function LoomPreview({
                   : undefined
               }
               player={playbackControls}
+              flight={
+                <OverlayFlight
+                  own={
+                    journey.original.loom?.motion?.mode === "map"
+                      ? "Map parameter"
+                      : "Point traversal"
+                  }
+                  flight={flight}
+                  onFlight={(on) => {
+                    endFlight();
+                    setStudy(({ motion: _, ...s }) => {
+                      if (!on) {
+                        // The stop's own motion, exactly as it opened.
+                        const own = journey.original.loom?.motion;
+                        return own ? { ...s, motion: structuredClone(own) } : s;
+                      }
+                      // The flight is the camera.
+                      const { camera: __, ...rest } = s;
+                      return {
+                        ...rest,
+                        motion: { mode: "path" },
+                        path: s.path ?? defaultLoomPath,
+                      };
+                    });
+                  }}
+                  camera={study.camera === "path"}
+                  onCamera={(on) => {
+                    endFlight();
+                    setStudy(({ camera: _, ...s }) =>
+                      on
+                        ? {
+                            ...s,
+                            camera: "path",
+                            path: s.path ?? defaultLoomPath,
+                          }
+                        : s,
+                    );
+                  }}
+                  help={loomFlightHelp}
+                  cameraLabel="Hold views"
+                  editor={flightEditor}
+                  disabled={exporting}
+                />
+              }
             />
           </FieldErrorContext.Provider>
         </ScalarStatus.Provider>

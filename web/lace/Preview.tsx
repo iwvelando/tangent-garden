@@ -5,6 +5,7 @@ import {
   progressPercent,
 } from "../number-format";
 import {
+  OverlayFlight,
   OverlayJourneyLayout,
   type OverlayGuide,
 } from "../OverlayJourneyGuide";
@@ -1098,6 +1099,58 @@ export function LacePreview({
                   : undefined
               }
               player={playbackControls}
+              flight={
+                <OverlayFlight
+                  own={"Move the lace"}
+                  flight={flight}
+                  onFlight={(on) =>
+                    edit((s) => {
+                      if (!on) {
+                        // The stop's own motion, exactly as it opened.
+                        const { motion: _, ...rest } = s;
+                        const own = journey.original.lace?.motion;
+                        return own
+                          ? { ...rest, motion: structuredClone(own) }
+                          : rest;
+                      }
+                      // The flight is the camera.
+                      const { camera: __, ...flying } = s;
+                      const { mode: ___, ...timing } =
+                        s.motion ?? defaultLaceMotion;
+                      return {
+                        ...flying,
+                        motion: { ...timing, mode: "path" },
+                        path: s.path ?? defaultPlanarPath,
+                      };
+                    })
+                  }
+                  camera={study.camera === "path"}
+                  onCamera={(on) =>
+                    edit(({ camera: _, ...s }) =>
+                      on
+                        ? {
+                            ...s,
+                            camera: "path",
+                            path: s.path ?? defaultPlanarPath,
+                          }
+                        : s,
+                    )
+                  }
+                  help={laceFlightHelp}
+                  editor={
+                    <ViewFlightEditor
+                      path={path}
+                      onChange={editFlight}
+                      drawn={() => drawnKey(study.view, laceViewFrame)}
+                      onShow={showKey}
+                      help={laceFlightHelp.keys}
+                      loop={motion.repeat === "loop"}
+                      problem={pathError}
+                    />
+                  }
+                  disabled={exporting}
+                />
+              }
             />
           </FieldErrorContext.Provider>
         </ScalarStatus.Provider>

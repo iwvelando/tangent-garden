@@ -1,5 +1,16 @@
 import { elapsed, progressPercent } from "../number-format";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { cameraSource } from "../camera-composition";
+import type { TesseractFlight } from "../excursion-flight";
+import { TesseractFlightEditor } from "./FlightControls";
+import {
+  defaultTesseractPath,
+  flightHelp,
+  flightViews,
+  tesseractPathError,
+  type TesseractPath,
+} from "./path";
 import type { EngineClient } from "../engine-client";
 import type { ColorScheme } from "../color-schemes";
 import type { ShapeFrame } from "../JourneyPreview";
@@ -8,7 +19,7 @@ import { ProgressSlider } from "../ProgressSlider";
 import { play } from "../playback";
 import { cycles, progressAt } from "../timing";
 import type { TesseractStudy } from "./link";
-import { sample } from "./types";
+import { motions, sample, type Motion } from "./types";
 import { StudyPlot } from "./Plot";
 import { paneCaptions } from "./Composition";
 import { useMediaQuery } from "../useMediaQuery";
@@ -21,6 +32,9 @@ const playReserve = "Play animation\nReplay\nPreparing…\nPause\nResume";
 
 // The notebook's sampler, timeline and bounded playback scheduler, with only
 // transport controls exposed. The retained notebook owns sharing and export.
+// The study's key-view flight is offered where flightSettings says, beside
+// the study's own motion; only it reaches adoption, through settings
+// (docs/architecture.md, Key-view flights through excursions).
 export default function JourneyDrawing(p: {
   study: TesseractStudy;
   frame: ShapeFrame | null;
@@ -37,9 +51,42 @@ export default function JourneyDrawing(p: {
   // [ and ]; absent where the step offers another experiment.
   onSelect?: (sample: number) => void;
   onStep?: (step: 1 | -1) => void;
+  // Where the flight's settings go, and whether only the flight plays (an
+  // atlas inspection, whose numerical requests belong to its grid).
+  flightSettings?: HTMLElement | null;
+  flightOnly?: boolean;
+  // The flight the reader left on this step, else the study's, and the
+  // flight as it stands, for adoption.
+  flight?: TesseractFlight;
+  settings?: { current: TesseractFlight | null };
+  // Where the feedback line and player go, when not beneath the drawing.
+  playerHost?: HTMLElement | null;
+  id?: string;
 }) {
   const [view, setView] = useState(p.study.view);
   const [diagramView, setDiagramView] = useState(p.study.diagramView);
+  const own = p.study.motion;
+  const [motionChoice, setMotionChoice] = useState<Motion>(
+    () => p.flight?.motion ?? own,
+  );
+  const [camera, setCamera] = useState<"hold" | "path">(
+    () => (p.flight ? p.flight.camera : p.study.camera) ?? "hold",
+  );
+  const [path, setPath] = useState<TesseractPath>(() =>
+    structuredClone(p.flight?.path ?? p.study.path ?? defaultTesseractPath),
+  );
+  if (p.settings)
+    p.settings.current = {
+      motion: motionChoice,
+      // The path camera flies beside the object's own motion only, as a
+      // link holds it.
+      ...(camera === "path" &&
+        motionChoice !== "path" &&
+        motionChoice !== "phrase" && { camera }),
+      ...(path.keys.length > 0 && { path }),
+    };
+  const flying = cameraSource(motionChoice, camera) === "path";
+  const cyclic = p.study.repeat === "loop";
   // Paired panes stack where the journey does (web/workspace.css).
   const narrow = useMediaQuery(stackedWorkspace);
   const [motion, setMotion] = useState<ShapeFrame | null>(null);
@@ -59,10 +106,12 @@ export default function JourneyDrawing(p: {
     setError("");
   };
   useLayoutEffect(stop, [p.revision]);
+  // A flight over the still keeps the study as drawn, asking for nothing.
   const at = async (time: number): Promise<ShapeFrame> => {
+    if (motionChoice === "path" && p.frame) return p.frame;
     const config = sample(
       p.study.config,
-      p.study.motion,
+      motionChoice,
       progressAt(time, p.study.repeat, p.study.pace),
     );
     return { config, result: await p.client.current!.tesseract(config) };
@@ -109,9 +158,10 @@ export default function JourneyDrawing(p: {
     // settles; otherwise the browser's change event can re-enter at the old
     // value and supersede this request.
     setProgress(time);
+    if (motionChoice === "path" && p.frame) return setMotion(p.frame);
     const config = sample(
       p.study.config,
-      p.study.motion,
+      motionChoice,
       progressAt(time, p.study.repeat, p.study.pace),
     );
     try {
@@ -123,6 +173,8 @@ export default function JourneyDrawing(p: {
   };
   const start = async () => {
     if (preparing) return;
+    const problem = flying ? tesseractPathError(path) : null;
+    if (problem) return setError(`${problem.field} ${problem.message}`);
     const ticket = ++epoch.current;
     setPreparing(true);
     try {
@@ -131,10 +183,14 @@ export default function JourneyDrawing(p: {
         const gap = await tesseractLoopGap({
           client: p.client.current!,
           config: p.study.config,
-          motion: p.study.motion,
+          motion: motionChoice,
           view,
           layers: p.study.layers,
           diagramView,
+          ...(flying && {
+            flight: { path: structuredClone(path), cyclic },
+            ...(motionChoice === "path" && p.frame && { still: p.frame }),
+          }),
         });
         if (ticket !== epoch.current) return;
         if (gap) {
@@ -154,41 +210,100 @@ export default function JourneyDrawing(p: {
   };
   const shown = (p.pending ? null : motion) ?? p.frame;
   const failure = p.error || error;
+  // An atlas inspection plays only the flight (see flightOnly).
+  const waiting = !!p.flightOnly && motionChoice !== "path";
   const disabled =
-    (p.pending && p.slow) || !p.frame || p.invalid || !!p.error || preparing;
-  return (
-    <div className="journey-drawing">
-      <div
-        className="paired-view-labels"
-        data-layout={narrow ? "rows" : "columns"}
-        aria-hidden={!shown?.result.companion || undefined}
-      >
-        {(shown?.result.companion
-          ? paneCaptions(shown.config.object, narrow ? "rows" : "columns")
-          : [undefined, undefined]
-        ).map((caption, index) => (
-          <span key={index}>{caption}</span>
-        ))}
-      </div>
-      <div className="journey-art" aria-busy={p.pending}>
-        {shown && (
-          <StudyPlot
-            id="journey-artwork"
-            result={shown.result}
-            config={shown.config}
-            view={view}
-            onView={setView}
-            diagramView={diagramView}
-            onDiagramView={setDiagramView}
-            layout={narrow ? "rows" : "columns"}
-            layers={p.study.layers}
-            dark={p.dark}
-            scheme={p.scheme}
-            onSelect={p.onSelect}
-            onStep={p.onStep}
-          />
-        )}
-      </div>
+    (p.pending && p.slow) ||
+    !p.frame ||
+    p.invalid ||
+    !!p.error ||
+    preparing ||
+    waiting;
+  // While a flight plays, paused or finished, its views are the camera
+  // and the drawing's gestures wait for Stop, as in the notebook.
+  const held = flying && (playing || !!motion);
+  const flown = held
+    ? flightViews(
+        path,
+        p.study.config,
+        progressAt(progress, p.study.repeat, p.study.pace),
+        cyclic,
+        { view, diagramView },
+      )
+    : null;
+  // Any change to the flight returns to the study.
+  const changeFlight = (change: () => void) => {
+    stop();
+    change();
+  };
+  const choices = motions(p.study.config);
+  const settingsPanel = p.flightSettings
+    ? createPortal(
+        <fieldset disabled={playing || preparing}>
+          {own !== "path" && (
+            <Field
+              label="Animate"
+              help={
+                motionChoice === "path"
+                  ? flightHelp.mode
+                  : p.flightOnly
+                    ? "Plays once the variant is adopted."
+                    : undefined
+              }
+            >
+              <select
+                value={motionChoice === "path" ? "path" : own}
+                onChange={(e) => {
+                  const next = e.target.value as Motion;
+                  changeFlight(() => setMotionChoice(next));
+                }}
+              >
+                <option value={own}>
+                  {choices.find((c) => c.value === own)?.label ?? own}
+                </option>
+                <option value="path">Fly through key views</option>
+              </select>
+            </Field>
+          )}
+          {motionChoice !== "path" && motionChoice !== "phrase" && (
+            <Field
+              label="Animation camera"
+              help={camera === "path" ? flightHelp.camera : flightHelp.hold}
+            >
+              <select
+                value={camera}
+                onChange={(e) => {
+                  const next = e.target.value as "hold" | "path";
+                  changeFlight(() => setCamera(next));
+                }}
+              >
+                <option value="hold">Hold current view</option>
+                <option value="path">Fly through key views</option>
+              </select>
+            </Field>
+          )}
+          {flying && (
+            <TesseractFlightEditor
+              config={p.study.config}
+              path={path}
+              loop={cyclic}
+              onChange={(change) => changeFlight(() => setPath(change))}
+              drawn={() => ({ view, diagramView })}
+              onShow={(key) =>
+                changeFlight(() => {
+                  const { yaw, pitch, zoom, panX, panY } = key;
+                  setView({ yaw, pitch, zoom, panX, panY });
+                  if (key.companion) setDiagramView({ ...key.companion });
+                })
+              }
+            />
+          )}
+        </fieldset>,
+        p.flightSettings,
+      )
+    : null;
+  const player = (
+    <>
       <p
         className="journey-feedback note"
         role={failure ? "alert" : p.pending && p.slow ? "status" : undefined}
@@ -255,12 +370,53 @@ export default function JourneyDrawing(p: {
                 ? "Complete"
                 : motion
                   ? "Paused"
-                  : disabled
-                    ? "Not ready to play"
-                    : "Ready to play"}
+                  : waiting
+                    ? "Plays once adopted"
+                    : disabled
+                      ? "Not ready to play"
+                      : "Ready to play"}
           </div>
         </div>
       </div>
+    </>
+  );
+  return (
+    <div className="journey-drawing">
+      <div
+        className="paired-view-labels"
+        data-layout={narrow ? "rows" : "columns"}
+        aria-hidden={!shown?.result.companion || undefined}
+      >
+        {(shown?.result.companion
+          ? paneCaptions(shown.config.object, narrow ? "rows" : "columns")
+          : [undefined, undefined]
+        ).map((caption, index) => (
+          <span key={index}>{caption}</span>
+        ))}
+      </div>
+      <div className="journey-art" aria-busy={p.pending}>
+        {shown && (
+          <StudyPlot
+            id={p.id ?? "journey-artwork"}
+            result={shown.result}
+            config={shown.config}
+            view={flown?.view ?? view}
+            onView={held ? () => {} : setView}
+            diagramView={flown?.diagramView ?? diagramView}
+            onDiagramView={held ? () => {} : setDiagramView}
+            layout={narrow ? "rows" : "columns"}
+            layers={p.study.layers}
+            dark={p.dark}
+            scheme={p.scheme}
+            onSelect={p.onSelect}
+            onStep={p.onStep}
+          />
+        )}
+      </div>
+      {p.playerHost === undefined
+        ? player
+        : p.playerHost && createPortal(player, p.playerHost)}
+      {settingsPanel}
     </div>
   );
 }

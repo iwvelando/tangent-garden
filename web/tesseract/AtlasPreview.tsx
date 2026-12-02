@@ -35,6 +35,13 @@ import { objects } from "./objects";
 import { fieldLabel } from "./fields";
 import type { TesseractStudy } from "./link";
 import { AtlasArtwork, sharedAtlasRadii } from "./atlas-art";
+import JourneyDrawing from "./JourneyDrawing";
+import {
+  sameFlight,
+  tesseractFlight,
+  withTesseractFlight,
+  type TesseractFlight,
+} from "../excursion-flight";
 import {
   TesseractAtlas,
   tesseractAtlasBudget,
@@ -64,7 +71,14 @@ export default function TesseractAtlasPreview({
   request: TesseractAtlasRequest;
   onReturn: (via: JourneyVia) => void;
   // play: the study plays a planned path as its phrase.
-  onAdopt: (study: TesseractStudy, via: JourneyVia, play?: boolean) => void;
+  // play: the study plays a planned path as its phrase. flight: the
+  // inspection's key-view flight replaces the notebook's.
+  onAdopt: (
+    study: TesseractStudy,
+    via: JourneyVia,
+    play?: boolean,
+    flight?: boolean,
+  ) => void;
 }) {
   const study = request.study;
   const theme = useTheme();
@@ -205,6 +219,13 @@ export default function TesseractAtlasPreview({
   const choice = pathRefusal ? "inspect" : planned.choice;
   const describe = (index: number) =>
     `${descriptor?.axes[0].symbol} = ${axisLabels[0][index]}, ${descriptor?.axes[1].symbol} = ${axisLabels[1][index]}`;
+  // The excursion's key-view flight: one for every variant, starting from
+  // the source's. Adoption carries it; cancel drops it.
+  const flight = useRef<TesseractFlight | null>(null);
+  const [flightHost, setFlightHost] = useState<HTMLElement | null>(null);
+  const [playerHost, setPlayerHost] = useState<HTMLElement | null>(null);
+  const edited = () =>
+    !!flight.current && !sameFlight(flight.current, tesseractFlight(study));
   // The source at the first stop's exact values, playing the path as its
   // phrase. Every other setting, layer, both cameras and the timing stay
   // the source's.
@@ -221,7 +242,13 @@ export default function TesseractAtlasPreview({
     );
     finish(() =>
       onAdopt(
-        { ...start, motion: "phrase", phrase: timeline },
+        {
+          ...start,
+          motion: "phrase",
+          phrase: timeline,
+          // The phrase owns the camera; recorded views stay stored.
+          ...(edited() && { path: structuredClone(flight.current!.path) }),
+        },
         via.current,
         true,
       ),
@@ -530,14 +557,26 @@ export default function TesseractAtlasPreview({
           aspect: inspected.width / inspected.height,
           busy: !selected.frame && !selected.error,
           art: selected.frame ? (
-            <AtlasArtwork
-              frame={selected.frame}
-              study={study}
-              dark={theme.dark}
-              scheme={theme.scheme}
-              inspection
-              layout={layout}
-            />
+            <div className="atlas-inspected-art atlas-live">
+              <JourneyDrawing
+                id="atlas-inspected"
+                study={study}
+                frame={selected.frame}
+                pending={false}
+                slow={false}
+                requested={0}
+                revision={String(selected.index)}
+                invalid={false}
+                client={scalars.client}
+                dark={theme.dark}
+                scheme={theme.scheme}
+                flightSettings={flightHost}
+                flightOnly
+                flight={flight.current ?? undefined}
+                settings={flight}
+                playerHost={playerHost}
+              />
+            </div>
           ) : (
             <div className="atlas-inspected-art atlas-placeholder">
               {selected.error ?? "Calculating this variant independently…"}
@@ -571,20 +610,32 @@ export default function TesseractAtlasPreview({
                 </p>
               )}
               <p className="note">
-                Adopt to explore, play, share or export through the ordinary
-                study controls.
+                Adopt to play its own motion, edit, share or export through the
+                ordinary study controls.
               </p>
             </>
           ),
+          player: setPlayerHost,
         }
       }
+      flight={setFlightHost}
       adopt={
         <button
           type="button"
           disabled={!selected?.frame || blocked}
           onClick={() => {
             const candidate = numerical.current?.atlas.candidate();
-            if (candidate) finish(() => onAdopt(candidate, via.current));
+            if (candidate)
+              finish(() =>
+                edited()
+                  ? onAdopt(
+                      withTesseractFlight(candidate, flight.current!),
+                      via.current,
+                      false,
+                      true,
+                    )
+                  : onAdopt(candidate, via.current),
+              );
           }}
         >
           Adopt variant
