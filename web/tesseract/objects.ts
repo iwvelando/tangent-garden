@@ -130,13 +130,13 @@ export const rotationMotions: MotionChoice[] = [
   {
     value: "double",
     label: "Double rotation · xw + yz",
-    help: "Turns a full revolution in the xw and yz planes at once; the 3D camera stays fixed.",
+    help: "Turns a full revolution in the xw and yz planes at once: the object turns, not the 3D camera.",
     loops: true,
   },
   {
     value: "xw",
     label: "One plane · xw",
-    help: "Turns one full revolution in the xw plane; the 3D camera stays fixed.",
+    help: "Turns one full revolution in the xw plane: the object turns, not the 3D camera.",
     loops: true,
   },
 ];

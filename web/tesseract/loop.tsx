@@ -8,11 +8,13 @@ import type { EngineClient } from "../engine-client";
 import { exportBaseSize, type ExportLayout } from "../export-quality";
 import { loopRefusal } from "../loop-check";
 import { createTesseractPhraseSampler, type PhraseSession } from "./phrase";
+import { flightViews, type TesseractPath } from "./path";
 import {
   sample,
   type Config,
   type Layers,
   type Motion,
+  type Result,
   type View,
 } from "./types";
 
@@ -28,6 +30,10 @@ export async function tesseractLoopGap(o: {
   layout?: ExportLayout;
   // A prepared phrase, whose start and end are compared in both views.
   phrase?: Pick<PhraseSession, "compiled" | "original">;
+  // Key views the camera flies, compared at both ends too, and the study
+  // as drawn, which a flight over the still keeps.
+  flight?: { path: TesseractPath; cyclic: boolean };
+  still?: { config: Config; result: Result };
 }): Promise<string | null> {
   const size = exportBaseSize(o.layout);
   const phrased = o.phrase
@@ -40,8 +46,13 @@ export async function tesseractLoopGap(o: {
     const frame = phrased
       ? await phrased(p * o.phrase!.compiled.duration, o.client)
       : null;
-    const config = frame?.config ?? sample(o.config, o.motion, p),
-      result = frame?.result ?? (await o.client.tesseract(config));
+    const config =
+        frame?.config ?? o.still?.config ?? sample(o.config, o.motion, p),
+      result =
+        frame?.result ?? o.still?.result ?? (await o.client.tesseract(config));
+    const views =
+      frame ??
+      (o.flight && flightViews(o.flight.path, o.config, p, o.flight.cyclic, o));
     return renderToStaticMarkup(
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -51,7 +62,7 @@ export async function tesseractLoopGap(o: {
       >
         <Composition
           {...o}
-          {...(frame && { view: frame.view, diagramView: frame.diagramView })}
+          {...(views && { view: views.view, diagramView: views.diagramView })}
           dark={false}
           config={config}
           result={result}

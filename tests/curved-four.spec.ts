@@ -29,9 +29,10 @@ for (const preset of presets) {
     await expect(
       page.getByRole("textbox", { name: "xw angle", exact: true }),
     ).toHaveCount(0);
+    // Slice passage and Fly through key views.
     await expect(
       page.getByRole("combobox", { name: "Animate" }).locator("option"),
-    ).toHaveCount(1);
+    ).toHaveCount(2);
     await expect(
       page.getByRole("combobox", { name: "View operation" }).locator("option"),
     ).toHaveCount(1);
@@ -395,10 +396,11 @@ test("object selector restores work and offers valid small-radius studies", asyn
     await object.selectOption(target);
     await settle(page);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    // The tesseract's two rotations and Play a phrase.
+    // The tesseract's two rotations and Play a phrase, and every study's
+    // Fly through key views.
     await expect(
       page.getByRole("combobox", { name: "Animate" }).locator("option"),
-    ).toHaveCount(target === "tesseract" ? 3 : 1);
+    ).toHaveCount(target === "tesseract" ? 4 : 2);
     await expect(
       page
         .getByRole("combobox", {

@@ -2,6 +2,7 @@ import { readout as formatNumber } from "../number-format";
 import { tiered, type Help } from "../help";
 import type { LineWeight } from "../line-weight";
 import type { PolygonVertex } from "../sphere-polygon";
+import { flightHelp } from "./path";
 import {
   objects,
   phraseMotion,
@@ -438,6 +439,9 @@ export type Motion =
   | "latitude"
   | "trace"
   | "crystal"
+  // The camera flown through key views over the study as drawn
+  // (./path.ts), offered by every study.
+  | "path"
   // A phrase the user arranges (./phrase.ts), offered by the descriptor.
   | "phrase";
 // A continuous value a 4D phrase can move (./phrase.ts): a rotation angle,
@@ -469,8 +473,9 @@ export function sample(
 ): Config {
   const q = structuredClone(config),
     p = Math.max(0, Math.min(1, progress));
-  // A phrase samples its own compiled timeline (./phrase.ts).
-  if (motion === "phrase") return q;
+  // A phrase samples its own compiled timeline (./phrase.ts); a flight
+  // moves only the camera (./path.ts).
+  if (motion === "phrase" || motion === "path") return q;
   if (q.root && motion === "trace") {
     q.root.trace = p;
   } else if (q.weave && motion === "trace") {
@@ -514,6 +519,14 @@ function passageHelp(config: Config): Help<string> {
     more = objects[config.object].passageHelp;
   return more ? tiered(brief, more) : brief;
 }
+// Fly through key views: offered by every study. Whether it loops is
+// checked on its drawing.
+const flightMotion: MotionChoice = {
+  value: "path",
+  label: "Fly through key views",
+  help: flightHelp.mode,
+  loops: true,
+};
 // Choices describe the mathematical study, independently of the notebook name.
 export function motions(config: Config): MotionChoice[] {
   const phrase = objects[config.object].phrase?.(config).length
@@ -521,7 +534,11 @@ export function motions(config: Config): MotionChoice[] {
     : [];
   const own = objects[config.object].motionChoices;
   if (own)
-    return [...(typeof own === "function" ? own(config) : own), ...phrase];
+    return [
+      ...(typeof own === "function" ? own(config) : own),
+      flightMotion,
+      ...phrase,
+    ];
   const choices: MotionChoice[] = [
     ...rotationMotions,
     ...(config.mode === "section" && objects[config.object].sectionMotion
@@ -542,6 +559,7 @@ export function motions(config: Config): MotionChoice[] {
     ...choices.filter(
       (choice) => choice.value === "slice" || objects[config.object].rotations,
     ),
+    flightMotion,
     ...phrase,
   ];
 }

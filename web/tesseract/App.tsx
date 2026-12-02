@@ -123,6 +123,15 @@ import {
   type TesseractPhrase,
 } from "./phrase";
 import { TesseractPhraseEditor } from "./PhraseControls";
+import { cameraSource } from "../camera-composition";
+import {
+  defaultTesseractPath,
+  flightViews,
+  pathLeg,
+  tesseractPathError,
+  type TesseractPath,
+} from "./path";
+import { TesseractFlightEditor } from "./FlightControls";
 
 import "./style.css";
 
@@ -217,6 +226,10 @@ export default function TesseractApp({
   const [phrase, setPhrase] = useState<TesseractPhrase | undefined>(),
     [phraseProblem, setPhraseProblem] = useState<string>(),
     [session, setSession] = useState<PhraseSession | null>(null);
+  // The key views Fly through key views flies, and whether the camera flies
+  // them beside the object's own motion (./path.ts).
+  const [path, setPath] = useState<TesseractPath>(defaultTesseractPath),
+    [camera, setCamera] = useState<"hold" | "path">("hold");
   const [frame, setFrame] = useState<{ config: Config; result: Result } | null>(
       null,
     ),
@@ -280,17 +293,31 @@ export default function TesseractApp({
           motionProgress * session.compiled.duration,
         )
       : null;
+  // Where the camera comes from (../camera-composition.ts): a phrase's
+  // views, the key views flown at the motion's own progress, or the views
+  // held as you left them.
+  const flying = cameraSource(motion, camera) === "path",
+    cyclic = repeat === "loop";
+  const flightState =
+    preview && flying
+      ? flightViews(path, config, motionProgress, cyclic, {
+          view,
+          diagramView,
+        })
+      : null;
   // Playback holds the view buttons; a finished animation hands them back,
-  // except a phrase's, whose views are the phrase's until Back to study.
-  const held = preview && (playing || !complete || phraseMode);
+  // except a phrase's or a flight's, whose views are theirs until Back to
+  // study.
+  const held = preview && (playing || !complete || phraseMode || flying);
   const request = phraseState
       ? phraseState.config
       : preview
         ? sample(config, motion, motionProgress)
         : config,
     key = JSON.stringify(request);
-  const shownView = phraseState?.view ?? view,
-    shownDiagramView = phraseState?.companionView ?? diagramView;
+  const shownView = phraseState?.view ?? flightState?.view ?? view,
+    shownDiagramView =
+      phraseState?.companionView ?? flightState?.diagramView ?? diagramView;
   // The study apart from the timeline's position. Changing it, starting
   // or stopping playback, or leaving the notebook drops every result in
   // flight; moving along a paused timeline does not, so a quick scrub
@@ -339,6 +366,15 @@ export default function TesseractApp({
   }, [definition, ready, playing, active, scalarBusy, revision]);
   useEffect(() => {
     if (!ready || playing || !active || scalarBusy) return;
+    // A flight over the still shows the study as drawn: pausing or
+    // finishing it asks for nothing again.
+    if (
+      preview &&
+      motion === "path" &&
+      key === settled &&
+      definition === shownDefinition
+    )
+      return;
     const ticket = epoch.current,
       order = ++asked.current;
     // An edit waits for typing to pause; a scrub asks at once, since the
@@ -385,13 +421,18 @@ export default function TesseractApp({
         phraseMode && phrase,
       ]);
     const phrased = phraseMode ? session : null;
-    // Every frame is calculated; while one engine calculates, a helper,
-    // alive only while playback runs, can calculate the next.
+    // A flight over the still draws the study as Play found it: no frame
+    // is calculated.
+    const still = stillFrame();
+    // Every other frame is calculated; while one engine calculates, a
+    // helper, alive only while playback runs, can calculate the next.
     const helper =
+      !still &&
       (objects[config.object].playbackEngines ?? playbackEngineCount()) > 1
         ? new EngineClient()
         : null;
     const frameAt = async (engine: EngineClient, p: number) => {
+      if (still) return still;
       if (phrased) {
         const f = await phrased.sample(
           progressAt(p, repeat, "steady") * phrased.compiled.duration,
@@ -408,6 +449,7 @@ export default function TesseractApp({
       from: progress,
       duration: (phrased?.compiled.duration ?? duration) * 1000,
       repeat: cycles(repeat),
+      redraw: !!still,
       lanes: [client.current!, ...(helper ? [helper] : [])].map(
         (engine) => (p: number) => frameAt(engine, p),
       ),
@@ -546,6 +588,8 @@ export default function TesseractApp({
     setPace(study.pace);
     setLoopError("");
     setPhrase(study.phrase && structuredClone(study.phrase));
+    setPath(study.path ? structuredClone(study.path) : defaultTesseractPath);
+    setCamera(study.camera ?? "hold");
     setPhysical(
       study.physical &&
         (({ open: _, ...settings }) => settings)(study.physical),
@@ -681,6 +725,12 @@ export default function TesseractApp({
     ...((phrase ?? (phraseMode ? phraseDraft : undefined)) && {
       phrase: structuredClone(phrase ?? phraseDraft),
     }),
+    // Key views travel once there are any, and whenever the camera flies
+    // them; the path camera only beside the object's own motion.
+    ...((path.keys.length || flying) && { path: structuredClone(path) }),
+    ...(flying &&
+      motion !== "path" &&
+      motion !== "phrase" && { camera: "path" as const }),
     ...(physical && { physical }),
   });
   useEffect(() => {
@@ -791,8 +841,34 @@ export default function TesseractApp({
       sample: createTesseractPhraseSampler({ phrase: compiled, original }),
     };
   };
+  // Why the key views cannot fly, while the camera flies them.
+  const flightProblem = () => {
+    const problem = flying ? tesseractPathError(path) : null;
+    return problem && `${problem.field} ${problem.message}`;
+  };
+  // The study as drawn, which a flight over the still keeps: the frame
+  // shown, once it belongs to the study as it stands. Otherwise the
+  // engine computes it.
+  const stillFrame = () =>
+    motion === "path" &&
+    frame &&
+    JSON.stringify(frame.config) === JSON.stringify(config)
+      ? frame
+      : null;
+  // The flight a loop check or an export draws, with the study as drawn.
+  const flight = () => {
+    const still = stillFrame();
+    return flying
+      ? {
+          flight: { path: structuredClone(path), cyclic },
+          ...(still && { still }),
+        }
+      : {};
+  };
   const play = async () => {
     setLoopError("");
+    const refused = flightProblem();
+    if (refused) return setLoopError(refused);
     // A phrase is prepared from the study when Play starts it, and kept
     // while it is paused or finished.
     let phrased = phraseMode ? session : null;
@@ -815,6 +891,7 @@ export default function TesseractApp({
           layers,
           layout,
           ...(phrased && { phrase: phrased }),
+          ...flight(),
         });
         if (ticket !== checks.current) return;
         if (gap) {
@@ -856,12 +933,15 @@ export default function TesseractApp({
     setExporting("Preparing…");
     setExportProgress(0);
     try {
+      const refused = flightProblem();
+      if (refused) throw new Error(refused);
       const phrased = phraseMode ? await preparePhrase() : null;
       if (phraseMode && !phrased) return;
       abort.signal.throwIfAborted();
       const { exportMotion } = await import("./export");
       const blob = await exportMotion({
         ...(phrased && { phrase: phrased }),
+        ...flight(),
         config: structuredClone(config),
         motion,
         view: { ...view },
@@ -1791,6 +1871,36 @@ export default function TesseractApp({
                       ),
                     ].join(" · ")
                   : undefined
+              }
+              camera={camera}
+              onCamera={(c) => {
+                resetMotion();
+                setCamera(c);
+              }}
+              flightEditor={
+                flying ? (
+                  <TesseractFlightEditor
+                    config={config}
+                    path={path}
+                    loop={cyclic}
+                    onChange={(change) => {
+                      // Any edit returns to the study.
+                      resetMotion();
+                      setPath(change);
+                    }}
+                    drawn={() => ({ view, diagramView })}
+                    onShow={(key) => {
+                      resetMotion();
+                      setSpinning(false);
+                      const { yaw, pitch, zoom, panX, panY } = key;
+                      setView({ yaw, pitch, zoom, panX, panY });
+                      if (key.companion) setDiagramView({ ...key.companion });
+                    }}
+                  />
+                ) : undefined
+              }
+              flightStage={
+                flightState ? pathLeg(path, motionProgress) : undefined
               }
               // Export renders frames apart from the live preview, whose
               // progress would otherwise resample the drawing on every frame.

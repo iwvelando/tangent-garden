@@ -11,6 +11,7 @@ import { useDisclosure } from "../useDisclosure";
 import type { ExportLayout } from "../export-quality";
 import { objects, repeatHelp } from "./objects";
 import { motions, type Config, type Motion } from "./types";
+import { flightHelp } from "./path";
 import {
   cycles,
   paceChoices,
@@ -50,6 +51,13 @@ export function AnimationPanel(p: {
   // stage and values of the frame shown while it plays.
   phraseEditor?: ReactNode;
   phraseStage?: string;
+  // The camera beside the object's own motion, and the key-view editor,
+  // shown while the camera flies (./path.ts).
+  camera: "hold" | "path";
+  onCamera: (camera: "hold" | "path") => void;
+  flightEditor?: ReactNode;
+  // The legs the flight stands between, while it plays.
+  flightStage?: string;
 }) {
   const section = useDisclosure("shape-animation", true),
     exportSection = useDisclosure("shape-export");
@@ -110,6 +118,21 @@ export function AnimationPanel(p: {
               ))}
             </select>
           </Field>
+          {!p.phraseEditor && p.motion !== "path" && (
+            <Field
+              label="Animation camera"
+              help={p.camera === "path" ? flightHelp.camera : flightHelp.hold}
+            >
+              <select
+                value={p.camera}
+                onChange={(e) => p.onCamera(e.target.value as "hold" | "path")}
+              >
+                <option value="hold">Hold current view</option>
+                <option value="path">Fly through key views</option>
+              </select>
+            </Field>
+          )}
+          {!p.phraseEditor && p.flightEditor}
           {p.phraseEditor ?? (
             <Field label="Duration (seconds)">
               <input
@@ -157,8 +180,10 @@ export function AnimationPanel(p: {
           <p className="hint">
             {p.phraseEditor
               ? "The phrase opens at the views you leave before Play; its camera keys move them from there."
-              : (objects[p.config.object].animationFramingHelp?.(p.config) ??
-                "Animation holds your current view. Drag, pan, or zoom before playback to choose the framing.")}
+              : p.flightEditor
+                ? "The camera flies your key views; Stop restores the views you left."
+                : (objects[p.config.object].animationFramingHelp?.(p.config) ??
+                  "Animation holds your current view. Drag, pan, or zoom before playback to choose the framing.")}
           </p>
           <MotionExportSettings
             state={exportState}
@@ -212,6 +237,9 @@ export function AnimationPanel(p: {
               {p.phraseStage && (
                 <p className="note phrase-stage">{p.phraseStage}</p>
               )}
+              {p.flightStage && (
+                <p className="note flight-stage">{p.flightStage}</p>
+              )}
               <div className="note" role="status" aria-live="off">
                 {p.exporting
                   ? `Exporting ${text.short}… ${p.exporting}`
@@ -225,7 +253,7 @@ export function AnimationPanel(p: {
                 {p.exporting
                   ? "Cancel export discards the file; your study stays as it was."
                   : p.complete
-                    ? p.phraseEditor
+                    ? p.phraseEditor || p.flightEditor
                       ? "Scrub the timeline, or save this frame as an image. Back to study restores your study and views."
                       : "Orbit the finished drawing, scrub the timeline, or save this frame as an image. Back to study restores your study."
                     : "Pause to scrub or save this frame as an image. Stop restores your study and manual view."}

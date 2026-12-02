@@ -12,6 +12,8 @@ import { objects, defaultConfig } from "./objects";
 import { tesseractPresets } from "./presets";
 import { lineWeightSchema } from "../line-weight";
 import { maxPhases, maxPhraseTracks } from "../phrase-timeline";
+import { legRange, maxKeyName, maxKeys } from "../key-views";
+import type { TesseractPath } from "./path";
 import { maxPolygonVertices } from "../sphere-polygon";
 import {
   maxTurns,
@@ -51,6 +53,11 @@ export type TesseractStudy = {
   // The phrase Play a phrase plays (./phrase.ts); links and examples made
   // before phrases have none.
   phrase?: TesseractPhrase;
+  // The key views Fly through key views flies (./path.ts), and the path
+  // camera beside the object's own motion; links made before flights have
+  // neither, and hold the view.
+  path?: TesseractPath;
+  camera?: "path";
   // Make physical's settings for the weave, and whether the workshop is
   // open over it; absent until it is first opened, and from links made
   // before it.
@@ -255,6 +262,64 @@ export const defaultLayers: Layers = {
   selectedSection: 0,
 };
 
+// Key views within the drawing's orbit and zoom limits, each with the
+// second pane's view in paired views; turns are checked whole below.
+const paneView = {
+  fields: {
+    yaw: "number",
+    pitch: { range: [-pitchLimit, pitchLimit] },
+    zoom: { range: [zoomLimits[0], zoomLimits[1]] },
+    panX: "number",
+    panY: "number",
+  },
+} satisfies SchemaOf<View>;
+const flightPath: SchemaOf<TesseractPath> = {
+  fields: {
+    style: { options: { steady: true, smooth: true } },
+    ease: { optional: "boolean" },
+    easingFactor: { optional: { range: [0, 1] } },
+    keys: {
+      list: {
+        fields: {
+          name: "text",
+          ...paneView.fields,
+          turns: { range: [-maxTurns, maxTurns] },
+          leg: { optional: { range: legRange } },
+          companion: { optional: paneView },
+        },
+      },
+      max: maxKeys,
+    },
+  },
+};
+function linkedPath(value: unknown): TesseractPath {
+  const out = conform<TesseractPath>(value, flightPath, undefined, "path");
+  out.keys.forEach((key, k) => {
+    const field = `path.keys[${k}]`;
+    if (key.name.length > maxKeyName)
+      throw new LinkError(
+        `${field}.name`,
+        `${field}.name is too long (at most ${maxKeyName} characters).`,
+      );
+    if (!Number.isInteger(key.turns))
+      throw new LinkError(
+        `${field}.turns`,
+        `${field}.turns must be a whole number.`,
+      );
+    if (k === 0 && key.turns !== 0)
+      throw new LinkError(
+        `${field}.turns`,
+        `${field}.turns must be 0: the first view has no leg before it.`,
+      );
+    if (k === 0 && key.leg !== undefined && key.leg !== 1)
+      throw new LinkError(
+        `${field}.leg`,
+        `${field}.leg must be 1: the first view has no leg before it.`,
+      );
+  });
+  return out;
+}
+
 export const defaultDuration = 12;
 // The study an example opens: its own fields, and the notebook's defaults
 // for every other, so that nothing of the study before it remains.
@@ -405,6 +470,8 @@ export function tesseractStudy(value: unknown): TesseractStudy {
         "repeat",
         "pace",
         "phrase",
+        "path",
+        "camera",
         "physical",
       ].includes(key)
     )
@@ -445,6 +512,27 @@ export function tesseractStudy(value: unknown): TesseractStudy {
     raw.phrase === undefined ? undefined : linkedPhrase(raw.phrase, read);
   if (motion === "phrase" && !phrase)
     throw new LinkError("phrase", "A phrase animation needs phase settings.");
+  // The path camera flies beside the object's own motion: a phrase's views
+  // are its whole camera, and the flight is the path already.
+  const camera =
+    raw.camera === undefined
+      ? undefined
+      : conform<"path">(
+          raw.camera,
+          { options: { path: true } },
+          undefined,
+          "camera",
+        );
+  if (camera && (motion === "phrase" || motion === "path"))
+    throw new LinkError(
+      "camera",
+      `camera "path" flies beside the object's own motion, not ${motion === "phrase" ? "a phrase, whose views are its camera" : "Fly through key views, which flies the path already"}.`,
+    );
+  // Each view is within the drawing's limits; whether there are enough of
+  // them to fly is Play's to say, as in the 3D notebook, so the link opens.
+  const path = raw.path === undefined ? undefined : linkedPath(raw.path);
+  if ((motion === "path" || camera) && !path)
+    throw new LinkError("path", "A flight through key views needs key views.");
   if (
     timing.repeat === "loop" &&
     !choices.find((m) => m.value === motion)!.loops
@@ -467,6 +555,8 @@ export function tesseractStudy(value: unknown): TesseractStudy {
     ),
     ...timing,
     ...(phrase && { phrase }),
+    ...(path && { path }),
+    ...(camera && { camera }),
     ...(raw.physical !== undefined && {
       physical: pathPhysicalLink(raw.physical, "physical"),
     }),

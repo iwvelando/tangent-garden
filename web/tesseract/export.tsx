@@ -11,10 +11,12 @@ import {
 import type { MotionExport } from "./AnimationPanel";
 import { cycles, progressAt, type Pace, type Repeat } from "../timing";
 import { createTesseractPhraseSampler, type PhraseSession } from "./phrase";
+import { flightViews, type TesseractPath } from "./path";
 import {
   sample,
   type Config,
   type Motion,
+  type Result,
   type View,
   type Layers,
 } from "./types";
@@ -32,6 +34,10 @@ export async function exportMotion(
     pace: Pace;
     // A prepared phrase, which supplies each frame's study and both views.
     phrase?: Pick<PhraseSession, "compiled" | "original">;
+    // Key views the camera flies at the motion's progress, and the study as
+    // drawn, which a flight over the still keeps: playback's own.
+    flight?: { path: TesseractPath; cyclic: boolean };
+    still?: { config: Config; result: Result };
     signal: AbortSignal;
     onProgress: (n: number, total: number) => void;
   },
@@ -73,14 +79,18 @@ export async function exportMotion(
             client,
           )
         : null;
+      const p = progressAt(timing[i].progress, o.repeat, o.pace);
       const config =
-          frame?.config ??
-          sample(
-            o.config,
-            o.motion,
-            progressAt(timing[i].progress, o.repeat, o.pace),
-          ),
-        result = frame?.result ?? (await client.tesseract(config));
+          frame?.config ?? o.still?.config ?? sample(o.config, o.motion, p),
+        result =
+          frame?.result ?? o.still?.result ?? (await client.tesseract(config));
+      const views =
+        frame ??
+        (o.flight &&
+          flightViews(o.flight.path, o.config, p, o.flight.cyclic, {
+            view: o.view,
+            diagramView: o.diagramView ?? o.view,
+          }));
       o.signal.throwIfAborted();
       const markup = renderToStaticMarkup(
         <svg
@@ -91,7 +101,10 @@ export async function exportMotion(
         >
           <Composition
             {...o}
-            {...(frame && { view: frame.view, diagramView: frame.diagramView })}
+            {...(views && {
+              view: views.view,
+              diagramView: views.diagramView,
+            })}
             layout={o.settings.layout}
             config={config}
             result={result}
