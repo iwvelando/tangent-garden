@@ -1,3 +1,4 @@
+import type { PlotCamera } from "../planar-link";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   defaultStill,
@@ -52,13 +53,16 @@ export async function shortenStill(
 // The motion as MP4 or animated WebP through the shared encoder. Each
 // frame's loop is sampled from the worker at that frame's physical time, so
 // the file depends neither on playback nor on render speed, and each frame
-// is drawn as vector SVG at the encoding's size.
+// is drawn as vector SVG at the encoding's size. A key-view flight samples
+// each frame's camera too; flown alone, a frame has no moving loop.
 export async function shortenMovie(o: {
   drawing: ShortenDrawingProps;
   metadata: object;
   duration: number;
   repeat: Repeat;
-  sample: (time: number) => Promise<ShortenContour>;
+  sample: (
+    time: number,
+  ) => Promise<{ current?: ShortenContour; camera: PlotCamera }>;
   options: MotionExport;
   signal: AbortSignal;
   current: () => boolean;
@@ -71,8 +75,8 @@ export async function shortenMovie(o: {
     signal: o.signal,
     lookahead: 1,
     sample: o.sample,
-    draw: (contour, scale) => {
-      const svg = shortenSVG({ ...o.drawing, current: contour }, o.metadata);
+    draw: ({ current, camera }, scale) => {
+      const svg = shortenSVG({ ...o.drawing, current, camera }, o.metadata);
       svg.setAttribute("width", String(Math.round(shortenPage.width * scale)));
       svg.setAttribute(
         "height",

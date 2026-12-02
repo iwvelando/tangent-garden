@@ -14,6 +14,8 @@ import { exportSvgAnimation } from "../export-animation";
 import type { MotionExport } from "../MotionExportSettings";
 import { cycles, progressAt } from "../timing";
 import { markupRefusal } from "../loop-check";
+import type { PlotCamera } from "../planar-link";
+import { FlightDetail, type DetailPiece } from "../view-flight";
 import { LaceStill, type LaceDrawingProps } from "./Drawing";
 import {
   lacePage,
@@ -75,11 +77,19 @@ export async function laceStill(
 // frame is the frozen patch moved by Go to that frame's time, drawn as
 // vector SVG at the encoding's size, so nothing is upscaled and no raster
 // is warped. The export's own worker freezes the patch and is ended when
-// the export finishes or is canceled.
+// the export finishes or is canceled. A key-view flight gives each frame
+// its camera at the motion's progress, as playback does, over the piece
+// that progress draws from; flown alone without detail, it moves nothing
+// and asks Go for nothing.
 export async function laceMovie(o: {
   drawing: LaceDrawingProps;
   request: LaceRequest;
   motion: LaceStudyMotion;
+  // The flight's camera at a progress, while one flies.
+  camera?: (progress: number) => PlotCamera;
+  // A flight with detail: the pieces its frames are drawn from, each
+  // asked for once on the export's worker.
+  pieces?: DetailPiece<LaceRequest>[];
   metadata: object;
   options: MotionExport;
   signal: AbortSignal;
@@ -88,6 +98,12 @@ export async function laceMovie(o: {
 }) {
   const client = new EngineClient();
   const end = () => client.dispose();
+  const detail =
+    o.pieces &&
+    new FlightDetail(o.pieces, (q) => client.lace(q), {
+      key: JSON.stringify(o.request),
+      result: o.drawing.result,
+    });
   o.signal.addEventListener("abort", end);
   const { offset, orbits, turns, duration, repeat } = o.motion;
   try {
@@ -97,17 +113,27 @@ export async function laceMovie(o: {
       cyclic: cycles(repeat),
       signal: o.signal,
       lookahead: 1,
-      sample: async (time): Promise<LaceResult> =>
-        movedResult(
-          o.drawing.result,
+      sample: async (
+        time,
+      ): Promise<{ result: LaceResult; camera: PlotCamera }> => {
+        const progress = progressAt(time, repeat, "steady");
+        const camera = o.camera?.(progress) ?? o.drawing.camera;
+        const patch = detail
+          ? await detail.at(progress)
+          : { request: o.request, result: o.drawing.result };
+        if (o.motion.mode === "path") return { result: patch.result, camera };
+        const result = movedResult(
+          patch.result,
           await client.laceFrame({
-            lace: o.request,
+            lace: patch.request,
             motion: { offset, orbits, turns },
-            progress: progressAt(time, repeat, "steady"),
+            progress,
           }),
-        ),
-      draw: (result, scale) => {
-        const svg = laceSVG({ ...o.drawing, result }, o.metadata);
+        );
+        return { result, camera };
+      },
+      draw: ({ result, camera }, scale) => {
+        const svg = laceSVG({ ...o.drawing, result, camera }, o.metadata);
         svg.setAttribute("width", String(Math.round(lacePage.width * scale)));
         svg.setAttribute("height", String(Math.round(lacePage.height * scale)));
         return new XMLSerializer().serializeToString(svg);

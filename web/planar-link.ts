@@ -428,6 +428,10 @@ function cameraPath(value: unknown, at = "animation.path"): PlanarPath {
     { style: "steady", keys: [] },
     at,
   );
+  return pathKeys(out, at);
+}
+// A conformed path's names and first leg, which a schema cannot bound.
+function pathKeys(out: PlanarPath, at: string) {
   out.keys.forEach((key, k) => {
     const field = `${at}.keys[${k}]`;
     if (key.name.length > maxKeyName)
@@ -442,6 +446,26 @@ function cameraPath(value: unknown, at = "animation.path"): PlanarPath {
       );
   });
   return out;
+}
+
+// A standalone drawing's key-view flight (view-flight.ts): its path's
+// keys, and a flight motion that has its views and no animation camera.
+function viewFlight(
+  out: { path?: PlanarPath; camera?: "path" },
+  flight: boolean,
+  at: string,
+) {
+  if (out.path) pathKeys(out.path, `${at}.path`);
+  if (flight && !out.path)
+    throw new LinkError(
+      `${at}.path`,
+      "A flight through key views needs its key views.",
+    );
+  if (flight && out.camera)
+    throw new LinkError(
+      `${at}.camera`,
+      "A flight through key views is already the camera; it takes no animation camera.",
+    );
 }
 
 const partialLayers: SchemaOf<Partial<Layers>> = {
@@ -1047,14 +1071,18 @@ function gardenStudy(value: unknown): GardenStudy {
             },
           },
         },
-        motion: { optional: { options: { glide: true } } },
+        motion: { optional: { options: { glide: true, path: true } } },
+        // Absent in older links, which hold their view.
+        path: { optional: planarPath },
+        camera: { optional: { options: { path: true } } },
       },
     },
     undefined,
     "garden",
   );
   // A glide needs the view; without one the link opens with the reveal.
-  if (!out.inversion) delete out.motion;
+  if (!out.inversion && out.motion === "glide") delete out.motion;
+  viewFlight(out, out.motion === "path", "garden");
   for (const k of ["depth", "maxCircles"] as const)
     if (!Number.isInteger(out[k]))
       throw new LinkError(`garden.${k}`, `garden.${k} must be a whole number.`);
@@ -1219,14 +1247,20 @@ function laceStudy(value: unknown): LaceStudy {
               repeat: {
                 options: { once: true, loop: true, "back-and-forth": true },
               },
+              // Absent in older links, which move the lace.
+              mode: { optional: { options: { path: true } } },
             },
           },
         },
+        // Absent in older links, which hold their view.
+        path: { optional: planarPath },
+        camera: { optional: { options: { path: true } } },
       },
     },
     undefined,
     "lace",
   );
+  viewFlight(out, out.motion?.mode === "path", "lace");
   // Plaque settings from a newer version name what to do; text is
   // bounded as Go bounds it.
   if (out.physical) profileText(out.physical.profile, "lace.physical.profile");
@@ -1324,14 +1358,20 @@ function shortenStudy(value: unknown): ShortenStudy {
                 options: { once: true, loop: true, "back-and-forth": true },
               },
               pacing: { options: { early: true, radius: true, time: true } },
+              // Absent in older links, which play the flow.
+              mode: { optional: { options: { path: true } } },
             },
           },
         },
+        // Absent in older links, which hold their view.
+        path: { optional: planarPath },
+        camera: { optional: { options: { path: true } } },
       },
     },
     undefined,
     "shorten",
   );
+  viewFlight(out, out.motion?.mode === "path", "shorten");
   for (const k of ["petals", "ruffles", "contours"] as const)
     if (!Number.isInteger(out[k]))
       throw new LinkError(

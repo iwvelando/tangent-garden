@@ -6,6 +6,8 @@ import {
 import { tiered } from "../help";
 import type { LineWeight } from "../line-weight";
 import type { PlotCamera } from "../planar-link";
+import type { PlanarPath } from "../planar-path";
+import { detailPieces, type DetailPiece } from "../view-flight";
 import type { Repeat } from "../timing";
 import type { Vec } from "../types";
 import {
@@ -136,8 +138,14 @@ export type GardenStudy = GardenCutoffs & {
   // glide too.
   reveal?: GardenReveal;
   // The motion: absent, the reveal; "glide", the inversion's pole gliding
-  // to the far pole and back.
-  motion?: "glide";
+  // to the far pole and back; "path", the camera flying through the key
+  // views over the still packing.
+  motion?: "glide" | "path";
+  // The key views a flight passes through (view-flight.ts), and whether
+  // the camera flies them beside the reveal or the glide; absent in older
+  // links, which hold their view.
+  path?: PlanarPath;
+  camera?: "path";
 };
 export type GardenReveal = { duration: number; repeat: Repeat };
 export const defaultReveal: GardenReveal = { duration: 8, repeat: "once" };
@@ -165,7 +173,7 @@ export const gliding = (s: Pick<GardenStudy, "motion" | "inversion">) =>
 
 // The request a study's drawing needs: its cutoffs, and with detail at a
 // zoom past the whole packing, the finer cutoff and window for its view.
-export function gardenRequest(s: GardenStudy): GardenRequest {
+export function gardenRequest(s: GardenStudy, d = detailFor(s)): GardenRequest {
   const split = splitOf(s);
   const v = s.inversion;
   const q: GardenRequest = {
@@ -177,7 +185,6 @@ export function gardenRequest(s: GardenStudy): GardenRequest {
     ...(v && { inversion: { x: v.x, y: v.y, radius: v.radius } }),
     ...(gliding(s) && { glide: { ...(s.glide ?? defaultGlide(v!)) } }),
   };
-  const d = detailFor(s);
   if (!d) return q;
   const k = s.selected;
   const source = k && keptDisk(s, k);
@@ -244,14 +251,17 @@ export const detailLevel = (zoom: number) =>
 // camera, at level 0 when detail is off or zoom is below √2, and it is
 // clamped only to the engine's window limit.
 export function detailFor(s: GardenStudy) {
+  if (!s.detail && !s.inversion) return undefined;
+  return detailOver(s, [s.view], s.detail ? detailLevel(s.view.zoom) : 0);
+}
+// The policy at a level for every camera of a list: the window covering
+// each camera's window at that level. Each piece of a key-view flight
+// asks for its detail so (gardenFlightPieces).
+function detailOver(s: GardenStudy, views: PlotCamera[], level: number) {
   const inverted = !!s.inversion;
-  if (!s.detail && !inverted) return undefined;
-  const level = s.detail ? detailLevel(s.view.zoom) : 0;
-  if (level === 0 && !inverted) return undefined;
+  if ((level === 0 && !inverted) || !views.length) return undefined;
   const factor = 2 ** (level / 2);
   const cell = gardenPage.width / (gardenScale * factor) / 4;
-  const k = gardenScale * s.view.zoom,
-    v = s.view;
   // Cells covering the enclosing circle, and one more on each side; a
   // view beyond them keeps a one-cell window there, outside the packing.
   // An inverted view reaches as far as the engine's window limit allows.
@@ -264,8 +274,18 @@ export function detailFor(s: GardenStudy) {
     const a = index(lo, Math.floor, -1);
     return [a, Math.max(a + 1, index(hi, Math.ceil, 1))];
   };
-  const [i0, i1] = span((-500 - v.x) / k, (500 - v.x) / k);
-  const [j0, j1] = span((v.y - 380) / k, (v.y + 380) / k);
+  let [i0, i1, j0, j1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const v of views) {
+    const k = gardenScale * v.zoom;
+    const [a0, a1] = span((-500 - v.x) / k, (500 - v.x) / k);
+    const [b0, b1] = span((v.y - 380) / k, (v.y + 380) / k);
+    [i0, i1, j0, j1] = [
+      Math.min(i0, a0),
+      Math.max(i1, a1),
+      Math.min(j0, b0),
+      Math.max(j1, b1),
+    ];
+  }
   return {
     level,
     factor,
@@ -277,6 +297,35 @@ export function detailFor(s: GardenStudy) {
       yMax: j1 * cell,
     },
   };
+}
+// A key-view flight's pieces (docs/mathematics.md, Detail over a flight;
+// view-flight.ts, detailPieces): each refined to its own frames, at their
+// level with detail, at level 0 under the inversive view, which always
+// needs a window. Without either, one piece: the static request.
+export function gardenFlightPieces(
+  s: GardenStudy,
+  path: PlanarPath,
+  cyclic: boolean,
+): DetailPiece<GardenRequest>[] {
+  if (!s.detail && !s.inversion) {
+    const q = gardenRequest(s);
+    return [{ from: 0, to: 1, request: q, key: JSON.stringify(q) }];
+  }
+  // Without a window a piece's request is the whole packing's, never the
+  // manual view's detail (gardenRequest's default). The inversive view
+  // always has one, at level 0 without detail.
+  const plain = gardenRequest({ ...s, detail: false });
+  return detailPieces(
+    path,
+    gardenViewFrame,
+    gardenPage.width / gardenScale,
+    cyclic,
+    (zoom) => (s.detail ? detailLevel(zoom) : 0),
+    (cameras, level) => {
+      const d = detailOver(s, cameras, level);
+      return d ? gardenRequest(s, d) : plain;
+    },
+  );
 }
 
 // The reveal (docs/mathematics.md): a frame at motion progress p shows
@@ -547,6 +596,9 @@ export function followView(r: GardenResult, i: number): PlotCamera {
 // regenerates for the view.
 export const gardenPage = { width: 1000, height: 760 };
 export const gardenScale = 350;
+// The frame a key view is taken about: the enclosing circle's center at
+// gardenScale.
+export const gardenViewFrame = { cx: 0, cy: 0, scale: gardenScale };
 export function toScreen(v: Vec, camera: PlotCamera) {
   return {
     x: 500 + v.x * gardenScale * camera.zoom + camera.x,

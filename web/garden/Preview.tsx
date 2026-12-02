@@ -40,6 +40,21 @@ import { ProgressSlider } from "../ProgressSlider";
 import { revealDrawing } from "../revealDrawing";
 import { play } from "../playback";
 import { cycles, progressAt, repeatChoices, type Repeat } from "../timing";
+import { pathLeg } from "../key-views";
+import { defaultPlanarPath, type PlanarPath } from "../planar-path";
+import {
+  closesLoop,
+  drawnKey,
+  flightCamera,
+  FlightDetail,
+  flightError,
+  flightHelp,
+  flown,
+  keyView,
+  loopRefusal as openFlightRefusal,
+  reshapesRoute,
+} from "../view-flight";
+import { ViewFlightEditor } from "../ViewFlightEditor";
 import { loopLead, markupRefusal } from "../loop-check";
 import type { GardenEntry } from "./Context";
 import { LatestSession } from "../latest-session";
@@ -74,7 +89,9 @@ import {
   gardenScale,
   gardenLimits,
   gardenPage,
+  gardenFlightPieces,
   gardenRequest,
+  gardenViewFrame,
   identity,
   indexOf,
   type GardenFrame,
@@ -107,6 +124,8 @@ const labels: Record<string, string> = {
   "glide.x": "Far pole x",
   "glide.y": "Far pole y",
 };
+// The camera flight's help: the packing holds still while it flies.
+const gardenFlightHelp = flightHelp("The packing holds still.");
 // A frozen motion: the packing it shows, the request that made it, and
 // where its timeline stands, from 0 to 1. A glide also holds the frame
 // drawn, the packing inverted about that time's pole, and its time.
@@ -116,6 +135,8 @@ type Film = {
   time: number;
   frame?: GardenResult;
   frameTime?: number;
+  // A flight with detail: its pieces, each refined to its own frames.
+  detail?: FlightDetail<GardenRequest, GardenResult>;
 };
 
 export function GardenPreview({
@@ -170,6 +191,11 @@ export function GardenPreview({
   const frames = useRef<LatestSession<GardenFrameRequest, GardenFrame> | null>(
     null,
   );
+  // A flight's detail pieces (gardenFlightPieces), on a worker of their
+  // own, which Stop and edits close.
+  const flightDetail = useRef<
+    FlightDetail<GardenRequest, GardenResult> | undefined
+  >(undefined);
   const exportGeneration = useRef(0);
   const key = JSON.stringify(gardenRequest(study));
   const current = shown?.key === key;
@@ -192,7 +218,12 @@ export function GardenPreview({
   const result = film ? (film.frame ?? film.result) : shown?.result;
   const reveal = study.reveal ?? defaultReveal;
   const glide = gliding(study);
-  const motionName = glide ? "Glide" : "Reveal";
+  // A key-view flight: the camera alone over the packing, or beside the
+  // reveal or the glide, at the motion's progress.
+  const path = study.path ?? defaultPlanarPath;
+  const flight = study.motion === "path";
+  const flying = flown(study.motion, study.camera);
+  const motionName = glide ? "Glide" : flight ? "Flight" : "Reveal";
   const total = result?.curvature.length ?? 0;
   // The seed's description (web/garden/seeds.ts).
   const seed = seedOf(study.seed);
@@ -214,8 +245,12 @@ export function GardenPreview({
   if (study.inversion) lastInversion.current = study.inversion;
   const farPole =
     study.inversion && (study.glide ?? defaultGlide(study.inversion));
+  const cyclic = reveal.repeat === "loop";
+  const pathError = flying ? flightError(path) : null;
+  const cameraAt = (p: number) =>
+    flightCamera(path, gardenViewFrame, p, cyclic);
   const count =
-    film && !glide
+    film && !glide && !flight
       ? revealCount(
           total,
           progressAt(film.time, reveal.repeat, "steady"),
@@ -230,6 +265,7 @@ export function GardenPreview({
       : "";
   const loopError =
     !glide &&
+    !flight &&
     reveal.repeat === "loop" &&
     result &&
     !revealLoops(total, seedCircles)
@@ -308,6 +344,7 @@ export function GardenPreview({
       stopClock.current();
       session.current?.cancel();
       frames.current?.cancel();
+      flightDetail.current?.close();
       scalarClient.current?.dispose();
       generation.current++;
     };
@@ -363,6 +400,8 @@ export function GardenPreview({
   const endFilm = () => {
     pause();
     frames.current?.invalidate();
+    flightDetail.current?.close();
+    flightDetail.current = undefined;
     setFilm(undefined);
     setFinished(false);
   };
@@ -377,47 +416,94 @@ export function GardenPreview({
   // A glide's frame at a time on the timeline. It starts and ends at the
   // static view exactly (Go returns the pole at progress 0 and 1), so
   // those times need no request.
-  const frameAt = (f: Film, time: number, repeat = reveal.repeat) => {
+  const frameAt = async (f: Film, time: number, repeat = reveal.repeat) => {
     const progress = progressAt(time, repeat, "steady");
-    if (progress === 0 || progress === 1) return Promise.resolve(f.result);
+    const { request, result } = await patchAt(f, progress);
+    if (progress === 0 || progress === 1) return result;
     return new Promise<GardenResult>((resolve, reject) =>
       frames.current!.update(
-        { garden: JSON.parse(f.key) as GardenRequest, progress },
-        (frame) => resolve(framed(f.result, frame)),
+        { garden: request, progress },
+        (frame) => resolve(framed(result, frame)),
         reject,
       ),
     );
   };
+  // The packing a frame at progress p is drawn from, and its request.
+  const patchAt = (f: Film, p: number) =>
+    f.detail
+      ? f.detail.at(p)
+      : { request: JSON.parse(f.key) as GardenRequest, result: f.result };
+  // The request behind the drawn packing: a flight's piece for the frame
+  // shown, or the frozen request.
+  const drawnRequest = () =>
+    film?.detail && film.frameTime !== undefined
+      ? film.detail.keyAt(progressAt(film.frameTime, reveal.repeat, "steady"))
+      : film?.key;
+  // A reveal's or flight's packing at a time, while it flies with detail.
+  const pieceAt = async (f: Film, time: number, repeat = reveal.repeat) =>
+    (await patchAt(f, progressAt(time, repeat, "steady"))).result;
   // The packing a reveal freezes: the playing one, or the current result.
   const source = film ?? (ready && shown ? { ...shown, time: 0 } : undefined);
-  const canReveal = !!source && !revealError && !exporting;
+  const canReveal = !!source && !revealError && !pathError && !exporting;
+  // The packing a session freezes: the frozen one, or the shown result,
+  // which a flight with detail or a view draws from its pieces instead,
+  // each asked for when a frame first needs it. A flight without its
+  // views has none.
+  const prepare = (): Film | undefined => {
+    if (film || !source || !flying || pathError) return source;
+    const pieces = gardenFlightPieces(study, path, cyclic);
+    if (pieces.length === 1 && pieces[0].key === source.key) return source;
+    const client = new EngineClient();
+    flightDetail.current?.close();
+    flightDetail.current = new FlightDetail(
+      pieces,
+      (q) => client.garden(q),
+      { key: source.key, result: source.result },
+      () => client.dispose(),
+    );
+    return { ...source, detail: flightDetail.current };
+  };
+  // The camera a frame at a time takes: the flight's at the motion's
+  // progress, or the manual view.
+  const cameraFor = (time: number, repeat = reveal.repeat) =>
+    flying ? cameraAt(progressAt(time, repeat, "steady")) : study.view;
   // A glide's loop is offered only when its last frame, drawn with the
   // frozen packing, camera and appearance, is its first.
   const loopRefusal = async (f: Film) => {
     if (!glide || reveal.repeat !== "loop") return null;
-    const props = drawing(f.result)!;
+    const first = await patchAt(f, 0),
+      last = await patchAt(f, 1);
+    const props = drawing(first.result, cameraFor(0))!;
     const end = await new Promise<GardenResult>((resolve, reject) =>
       frames.current!.update(
-        { garden: JSON.parse(f.key) as GardenRequest, progress: 1 },
-        (frame) => resolve(framed(f.result, frame)),
+        { garden: last.request, progress: 1 },
+        (frame) => resolve(framed(last.result, frame)),
         reject,
       ),
     );
-    const markup = (r: GardenResult) =>
+    const markup = (r: GardenResult, camera: PlotCamera) =>
       new XMLSerializer().serializeToString(
-        gardenSVG({ ...props, result: r }, {}),
+        gardenSVG({ ...props, result: r, camera }, {}),
       );
     return markupRefusal(
-      markup(f.result),
-      markup(end),
+      markup(first.result, cameraFor(0)),
+      markup(end, cameraFor(1)),
       " Back and forth returns smoothly.",
     );
   };
   const start = async () => {
     if (!canReveal || !source) return;
     const from = finished || source.time >= 1 ? 0 : source.time;
-    const frozen = { ...source, time: from };
     const { duration, repeat } = reveal;
+    // A camera-only flight's ends are its first and last views.
+    if (flight && repeat === "loop" && !closesLoop(path)) {
+      endFilm();
+      setError({ message: openFlightRefusal, field: "repeat", key });
+      return;
+    }
+    const base = prepare();
+    if (!base) return;
+    const frozen = { ...base, time: from };
     setFilm(frozen);
     setFinished(false);
     setPlaying(true);
@@ -450,7 +536,28 @@ export function GardenPreview({
         end: () => {
           stopClock.current = () => {};
           setPlaying(false);
-          setFilm(undefined);
+          // A flight holds its last view until Stop.
+          if (!flying) setFilm(undefined);
+          setFinished(true);
+        },
+        fail,
+      });
+      return;
+    }
+    // With detail, each frame waits for its piece.
+    if (frozen.detail) {
+      stopClock.current = play<GardenResult>({
+        from,
+        duration: duration * 1000,
+        repeat: cycles(repeat),
+        lanes: [(t) => pieceAt(frozen, t, repeat)],
+        show: (frame, t) =>
+          setFilm((f) => f && { ...f, time: t, frame, frameTime: t }),
+        end: () => {
+          stopClock.current = () => {};
+          setPlaying(false);
+          // A flight holds its last view until Stop.
+          if (!flying) setFilm(undefined);
           setFinished(true);
         },
         fail,
@@ -467,20 +574,23 @@ export function GardenPreview({
       end: () => {
         stopClock.current = () => {};
         setPlaying(false);
-        setFilm(undefined);
+        // A flight holds its last view until Stop.
+        if (!flying) setFilm(undefined);
         setFinished(true);
       },
       fail: () => endFilm(),
     });
   };
-  const seek = (time: number) => {
+  const seek = async (time: number) => {
     if (!source || exporting) return;
     pause();
     setFinished(false);
-    const frozen = { ...source, time };
+    const base = prepare();
+    if (!base) return;
+    const frozen = { ...base, time };
     setFilm(frozen);
-    if (glide)
-      void frameAt(frozen, time).then(
+    if (glide || frozen.detail)
+      void (glide ? frameAt(frozen, time) : pieceAt(frozen, time)).then(
         (frame) =>
           setFilm((f) =>
             f && f.time === time ? { ...f, frame, frameTime: time } : f,
@@ -495,8 +605,11 @@ export function GardenPreview({
     endFilm();
     setStudy(change);
   };
+  // Pieces cut for a flight's route end with their film when Repeat
+  // reshapes the route; other timing pauses.
   const setReveal = (change: Partial<typeof reveal>) => {
-    pause();
+    if (film?.detail && reshapesRoute(reveal.repeat, change.repeat)) endFilm();
+    else pause();
     setStudy((s) => ({
       ...s,
       reveal: { ...(s.reveal ?? defaultReveal), ...change },
@@ -517,6 +630,19 @@ export function GardenPreview({
           }
         : s,
     );
+  // Key views, and the choice to fly them, end a flight before they
+  // change; a loop's refusal answers the views, so a new path clears it.
+  const editFlight = (change: (path: PlanarPath) => PlanarPath) => {
+    setError((e) => (e.field === "repeat" ? { message: "" } : e));
+    edit((s) => ({ ...s, path: change(s.path ?? defaultPlanarPath) }));
+  };
+  const showKey = (key: PlanarPath["keys"][number]) => {
+    endFilm();
+    manual(keyView(key, gardenViewFrame));
+  };
+  // While a flight holds the camera, nothing else moves it. A flight that
+  // cannot fly, with too few or invalid views, holds the manual view.
+  const flightHeld = !!film && flying && !pathError;
   const select = (i: number, typed = false) => {
     if (!result) return;
     if (!typed) setCircleDraft(undefined);
@@ -524,7 +650,7 @@ export function GardenPreview({
       ...s,
       selected: i >= 0 ? identity(result, i) : undefined,
     }));
-    if (study.follow && i >= 0) moveTo(followView(result, i));
+    if (study.follow && i >= 0 && !flightHeld) moveTo(followView(result, i));
   };
   // Following starts by remembering the reader's view, and ends by going
   // back to it.
@@ -542,12 +668,24 @@ export function GardenPreview({
     halt();
     setStudy((s) => ({ ...s, view }));
   };
-  const drawing = (drawn = result): GardenDrawingProps | undefined =>
+  // The camera shown: a held flight's at the drawn frame's time.
+  const shownCamera =
+    flightHeld && film
+      ? // A frame that waits for its glide or piece keeps the camera it
+        // was drawn for, so it never shows past its piece's window.
+        cameraFor(
+          glide || film.detail ? (film.frameTime ?? film.time) : film.time,
+        )
+      : study.view;
+  const drawing = (
+    drawn = result,
+    camera = shownCamera,
+  ): GardenDrawingProps | undefined =>
     drawn && {
       result: drawn,
       presentation: study.presentation,
       selected,
-      camera: study.view,
+      camera,
       dark: theme.dark,
       scheme: theme.scheme,
       weight: study.weight,
@@ -585,11 +723,18 @@ export function GardenPreview({
         },
       }),
     view: study.view,
+    ...(flying && {
+      camera: study.camera ?? "path",
+      path,
+      ...(flightHeld && { shownView: shownCamera }),
+    }),
     theme: theme.dark ? "dark" : "light",
     scheme: theme.scheme,
     weight: study.weight,
+    ...(film && flight && { flight: { ...flightRecord(), time: film.time } }),
     ...(film &&
-      !glide && {
+      !glide &&
+      !flight && {
         reveal: {
           ...revealRecord(),
           time: film.time,
@@ -624,7 +769,7 @@ export function GardenPreview({
   // The detail policy and request behind the drawn packing, when detail
   // changed them; a reveal records its frozen request.
   function detailRecord() {
-    const q = JSON.parse(film?.key ?? shown?.key ?? key);
+    const q = JSON.parse(drawnRequest() ?? shown?.key ?? key);
     const d = study.detail ? detailFor(study) : undefined;
     return {
       ...(study.detail && { detail: true }),
@@ -638,6 +783,11 @@ export function GardenPreview({
       }),
     };
   }
+  const flightRecord = () => ({
+    duration: reveal.duration,
+    repeat: reveal.repeat,
+    membership: `every circle at every time; the camera flies the key views`,
+  });
   const revealRecord = () => ({
     duration: reveal.duration,
     repeat: reveal.repeat,
@@ -670,7 +820,7 @@ export function GardenPreview({
     film?.frameTime,
     selected,
     study.presentation,
-    study.view,
+    shownCamera,
     study.weight,
     theme.dark,
     theme.scheme,
@@ -678,9 +828,21 @@ export function GardenPreview({
   // The movie freezes the packing, view and appearance when it starts;
   // only Cancel or Return discards it.
   async function movie() {
-    const props = drawing();
-    if (!canReveal || !source || !props) return;
+    if (!canReveal || !source) return;
+    if (flight && reveal.repeat === "loop" && !closesLoop(path)) {
+      setError({ message: openFlightRefusal, field: "repeat", key });
+      return;
+    }
     pause();
+    const base = prepare();
+    const props = drawing(base?.result, study.view);
+    if (!base || !props) return;
+    const frozen = base,
+      keys = structuredClone(path),
+      loops = cyclic;
+    const camera = flying
+      ? (p: number) => flightCamera(keys, gardenViewFrame, p, loops)
+      : undefined;
     setExporting(true);
     setExportProgress(0);
     const id = ++movieGeneration.current;
@@ -689,8 +851,10 @@ export function GardenPreview({
     try {
       if (glide)
         await gardenGlideMovie({
-          drawing: { ...props, result: source.result, count: undefined },
-          request: JSON.parse(source.key) as GardenRequest,
+          drawing: { ...props, result: frozen.result, count: undefined },
+          request: JSON.parse(frozen.key) as GardenRequest,
+          pieces: frozen.detail?.pieces,
+          camera,
           metadata: { ...metadata(), glide: glideRecord() },
           timing: { ...reveal },
           options: {
@@ -708,12 +872,18 @@ export function GardenPreview({
         });
       else
         await gardenMovie({
-          drawing: { ...props, result: source.result, count: undefined },
+          drawing: { ...props, result: frozen.result, count: undefined },
           metadata: {
             ...metadata(),
-            circles: source.result.curvature.length,
-            reveal: revealRecord(),
+            circles: frozen.result.curvature.length,
+            ...(flight
+              ? { flight: flightRecord() }
+              : { reveal: revealRecord() }),
           },
+          camera,
+          flight,
+          request: JSON.parse(frozen.key) as GardenRequest,
+          pieces: frozen.detail?.pieces,
           reveal: { ...reveal },
           options: {
             format: exportState.chosen,
@@ -764,7 +934,7 @@ export function GardenPreview({
   const summary = film
     ? cutoffSummary(
         film.frame ?? film.result,
-        JSON.parse(film.key),
+        JSON.parse(drawnRequest()!),
         study.view.zoom,
         !!study.detail,
       )
@@ -807,13 +977,22 @@ export function GardenPreview({
       className="garden-view workspace-view"
       ref={view}
       data-reveal-time={film?.time}
+      // The time of the frame drawn: a glide's, or a flight piece's,
+      // arrives after its seek.
+      data-motion-time={
+        film && (glide || film.detail ? film.frameTime : film.time)
+      }
       data-playing={playing || undefined}
     >
       {props ? (
         <GardenDrawing
           {...props}
-          busy={!ready && !film}
-          onCamera={manual}
+          busy={
+            film
+              ? (glide || !!film.detail) && film.frameTime !== film.time
+              : !ready
+          }
+          onCamera={flightHeld ? undefined : manual}
           onSelect={select}
         />
       ) : (
@@ -874,6 +1053,9 @@ export function GardenPreview({
               )}
           {film && result && count !== undefined
             ? ` · ${formatCount(count)} of ${formatCount(total)} circles`
+            : ""}
+          {flying && !pathError && path.keys.length >= 2
+            ? ` · ${pathLeg(path, progressAt(film?.time ?? (finished ? 1 : 0), reveal.repeat, "steady"))}`
             : ""}
           {film && !playing && film.time < 1 ? " · Paused" : ""}
         </p>
@@ -1168,17 +1350,21 @@ export function GardenPreview({
                     disabled={exporting}
                     onChange={(e) => {
                       const on = e.target.checked;
-                      edit(({ inversion: _, motion: __, ...s }) =>
-                        on
+                      // A flight is kept; a glide needs the view.
+                      edit(({ inversion: _, motion, ...s }) => {
+                        const kept = motion === "path" ? { motion } : {};
+                        return on
                           ? {
                               ...s,
+                              ...kept,
                               inversion: {
                                 ...(lastInversion.current ?? defaultInversion),
                               },
-                              ...(lastMotion.current && { motion: "glide" }),
+                              ...(!kept.motion &&
+                                lastMotion.current && { motion: "glide" }),
                             }
-                          : s,
-                      );
+                          : { ...s, ...kept };
+                      });
                     }}
                   />
                   Invert in a circle
@@ -1227,30 +1413,77 @@ export function GardenPreview({
                 </fieldset>
               )}
               <h3 className="garden-section">Motion</h3>
-              <Field label="Motion" help={gardenHelp.motion}>
+              <Field
+                label="Motion"
+                help={flight ? gardenFlightHelp.motion : gardenHelp.motion}
+              >
                 <select
-                  value={glide ? "glide" : "reveal"}
+                  value={glide ? "glide" : flight ? "path" : "reveal"}
                   disabled={exporting}
                   onChange={(e) => {
-                    const next = e.currentTarget.value === "glide";
-                    lastMotion.current = next;
-                    edit(({ motion: _, ...s }) =>
-                      next
-                        ? {
-                            ...s,
-                            motion: "glide",
-                            glide: s.glide ?? defaultGlide(s.inversion!),
-                          }
-                        : s,
-                    );
+                    const next = e.currentTarget.value;
+                    if (next !== "path") lastMotion.current = next === "glide";
+                    edit(({ motion: _, ...s }) => {
+                      if (next === "glide")
+                        return {
+                          ...s,
+                          motion: "glide",
+                          glide: s.glide ?? defaultGlide(s.inversion!),
+                        };
+                      if (next !== "path") return s;
+                      // The flight is the camera.
+                      const { camera: __, ...rest } = s;
+                      return {
+                        ...rest,
+                        motion: "path",
+                        path: s.path ?? defaultPlanarPath,
+                      };
+                    });
                   }}
                 >
                   <option value="reveal">Reveal the circles</option>
                   <option value="glide" disabled={!study.inversion}>
                     Glide the pole
                   </option>
+                  <option value="path">Fly through key views</option>
                 </select>
               </Field>
+              {!flight && (
+                <Field label="Animation camera" help={gardenFlightHelp.camera}>
+                  <select
+                    value={study.camera ?? "hold"}
+                    disabled={exporting}
+                    onChange={(e) => {
+                      const camera = e.currentTarget.value;
+                      edit(({ camera: _, ...s }) =>
+                        camera === "path"
+                          ? {
+                              ...s,
+                              camera: "path",
+                              path: s.path ?? defaultPlanarPath,
+                            }
+                          : s,
+                      );
+                    }}
+                  >
+                    <option value="hold">Hold view</option>
+                    <option value="path">Fly through key views</option>
+                  </select>
+                </Field>
+              )}
+              {flying && (
+                <fieldset disabled={exporting} className="garden-flight">
+                  <ViewFlightEditor
+                    path={path}
+                    onChange={editFlight}
+                    drawn={() => drawnKey(study.view, gardenViewFrame)}
+                    onShow={showKey}
+                    help={gardenFlightHelp.keys}
+                    loop={reveal.repeat === "loop"}
+                    problem={pathError}
+                  />
+                </fieldset>
+              )}
               {glide && (
                 <fieldset disabled={exporting} className="garden-glide">
                   <div className="pair">
@@ -1523,6 +1756,7 @@ export function GardenPreview({
                     </div>
                     <button
                       type="button"
+                      disabled={flightHeld}
                       onClick={() => manual({ x: 0, y: 0, zoom: 1 })}
                     >
                       Reset view

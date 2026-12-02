@@ -10,6 +10,8 @@ import { tiered } from "../help";
 import type { Repeat } from "../timing";
 import type { LineWeight } from "../line-weight";
 import type { PlotCamera } from "../planar-link";
+import type { PlanarPath } from "../planar-path";
+import { detailPieces, type DetailPiece } from "../view-flight";
 import type { Term, Vec } from "../types";
 import {
   sidesOf,
@@ -190,10 +192,18 @@ export type LaceStudy = Omit<
   // The plaque workshop's settings once it has been opened, and whether
   // it is open (physical.ts); absent in older links.
   physical?: LacePhysical;
+  // The key views a flight passes through (view-flight.ts), and whether
+  // the camera flies them beside the isometry's motion; absent in older
+  // links, which hold their view.
+  path?: PlanarPath;
+  camera?: "path";
 };
 export type LaceStudyMotion = LaceMotion & {
   duration: number;
   repeat: Repeat;
+  // "path" flies the camera alone over the static patch; absent, the
+  // isometry moves along its path.
+  mode?: "path";
 };
 
 // The identity isometry: the patch as generated.
@@ -225,9 +235,11 @@ export const strokesOf = (r: LaceResult, t: number, p: number) =>
     : [2 * p * t, 2 * p * (t + 1)];
 // A star's request is as it was before other motifs existed. With zoom
 // detail at a zoom past 1.4×, it carries the view's window.
-export const laceRequest = (s: LaceStudy): LaceRequest => {
+export const laceRequest = (
+  s: LaceStudy,
+  d = laceDetailFor(s),
+): LaceRequest => {
   const m = studyMotif(s);
-  const d = laceDetailFor(s);
   return {
     tiling: s.tiling,
     depth: s.depth,
@@ -269,14 +281,19 @@ export function laceDetailFor(s: LaceStudy) {
 }
 // The policy's level, cutoff and window for a tiling at a view, or
 // undefined below √2.
-export function laceDetailView(tiling: LaceTilingId, view: PlotCamera) {
-  const s = { tiling, view };
-  const level = laceDetailLevel(s.view.zoom);
-  if (level === 0) return undefined;
+export const laceDetailView = (tiling: LaceTilingId, view: PlotCamera) =>
+  laceDetailOver(tiling, [view], laceDetailLevel(view.zoom));
+// The policy at a level for every camera of a list: the window covering
+// each camera's window at that level, or undefined at level 0. A key-view
+// flight cuts its detail pieces so (laceFlightPieces).
+function laceDetailOver(
+  tiling: LaceTilingId,
+  views: PlotCamera[],
+  level: number,
+) {
+  if (level === 0 || !views.length) return undefined;
   const factor = 2 ** (level / 2);
   const cell = lacePage.width / (laceScale * factor) / 4;
-  const k = laceScale * s.view.zoom,
-    v = s.view;
   // Cells covering the disk, and one more on each side; a view beyond
   // them keeps a one-cell window there, outside the disk.
   const reach = Math.ceil(1 / cell) + 1;
@@ -286,12 +303,22 @@ export function laceDetailView(tiling: LaceTilingId, view: PlotCamera) {
     const a = index(lo, Math.floor, -1);
     return [a, Math.max(a + 1, index(hi, Math.ceil, 1))];
   };
-  const [i0, i1] = span((-500 - v.x) / k, (500 - v.x) / k);
-  const [j0, j1] = span((v.y - 380) / k, (v.y + 380) / k);
+  let [i0, i1, j0, j1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const v of views) {
+    const k = laceScale * v.zoom;
+    const [a0, a1] = span((-500 - v.x) / k, (500 - v.x) / k);
+    const [b0, b1] = span((v.y - 380) / k, (v.y + 380) / k);
+    [i0, i1, j0, j1] = [
+      Math.min(i0, a0),
+      Math.max(i1, a1),
+      Math.min(j0, b0),
+      Math.max(j1, b1),
+    ];
+  }
   return {
     level,
     factor,
-    minRadius: tilingOf(s.tiling).detailRadius / (laceScale * factor),
+    minRadius: tilingOf(tiling).detailRadius / (laceScale * factor),
     window: {
       xMin: i0 * cell,
       xMax: i1 * cell,
@@ -299,6 +326,35 @@ export function laceDetailView(tiling: LaceTilingId, view: PlotCamera) {
       yMax: j1 * cell,
     },
   };
+}
+// A key-view flight's pieces (docs/mathematics.md, Detail over a flight;
+// view-flight.ts, detailPieces): with zoom detail, each refined to its own frames at their level. Beside the lace's
+// own motion (moving) a flight draws the whole patch: the motion moves the
+// tiles through any window, so detail cannot follow them, as zoom during a
+// motion only enlarges them. Without detail, or moved off center, so does
+// a flight alone.
+export function laceFlightPieces(
+  s: LaceStudy,
+  path: PlanarPath,
+  cyclic: boolean,
+  moving = false,
+): DetailPiece<LaceRequest>[] {
+  // Without a window a piece's request is the static one, never the
+  // manual view's detail (laceRequest's default).
+  const plain = laceRequest({ ...s, detail: false });
+  if (moving || !s.detail || (s.isometry && s.isometry.offset > 0))
+    return [{ from: 0, to: 1, request: plain, key: JSON.stringify(plain) }];
+  return detailPieces(
+    path,
+    laceViewFrame,
+    lacePage.width / laceScale,
+    cyclic,
+    laceDetailLevel,
+    (cameras, level) => {
+      const d = laceDetailOver(s.tiling, cameras, level);
+      return d ? laceRequest(s, d) : plain;
+    },
+  );
 }
 // A frame's geometry on its frozen patch: the patch's tiles and incidence
 // with the frame's positions.
@@ -512,6 +568,8 @@ export const presetLace = (index: number): LaceStudy =>
 export const lacePage = { width: 1000, height: 760 };
 export const laceScale = 350;
 export const laceZoom: [number, number] = [0.1, 100];
+// The frame a key view is taken about: the disk's center at laceScale.
+export const laceViewFrame = { cx: 0, cy: 0, scale: laceScale };
 export function toModel(p: Vec, camera: PlotCamera) {
   return {
     x: (p.x - 500 - camera.x) / (laceScale * camera.zoom),
@@ -851,6 +909,10 @@ export const laceHelp = {
   rotation: tiered(
     "Turns the disk about its center, in radians counterclockwise.",
     `−${laceLimits.angle}–${laceLimits.angle} radians, applied after the offset, so the point brought to the middle stays there.`,
+  ),
+  motionMode: tiered(
+    "Move the lace along the isometry's path, or fly the camera through key views.",
+    "Moving the lace is a disk isometry: tiles keep their hyperbolic size. A flight is a camera move: it enlarges the drawing.",
   ),
   motionOffset: tiered(
     `The offset reached halfway through the motion: 0–${laceLimits.offset}.`,
