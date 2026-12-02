@@ -17,6 +17,7 @@ import {
   type PieceSpan,
 } from "./key-views";
 import { paneCamera, paneKey, type PaneFrame } from "./pane-flight";
+import type { Repeat } from "./timing";
 import type { PlotCamera } from "./planar-link";
 import {
   planarPathView,
@@ -84,6 +85,12 @@ export function flightError(path: PlanarPath): PathError | null {
         : null,
   );
 }
+
+// Whether a change of repeat reshapes a flight's route: a loop passes its
+// seam smoothly (flightCamera's cyclic), so pieces cut for the route
+// before the change no longer hold its frames.
+export const reshapesRoute = (from: Repeat, to: Repeat | undefined) =>
+  to !== undefined && (from === "loop") !== (to === "loop");
 
 // A camera-only flight's loop refusal: only a path that returns to its
 // first view joins its end to its start.

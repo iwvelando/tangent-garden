@@ -34,7 +34,8 @@ import type { PlotCamera } from "../web/planar-link";
 // Key-view flights over the standalone drawings: the hyperbolic lace, the
 // Apollonian garden and curve shortening. Each keeps one manual camera
 // offset from a fixed frame; a flight samples its camera at the motion's
-// progress, and with detail prepares one request covering every frame.
+// progress, and with detail draws each frame from a piece refined to its
+// own stretch of the route.
 
 const frame: ViewFrame = { cx: 0, cy: 0, scale: 350 };
 const path = (keys: [number, number, number][], extra = {}): PlanarPath => ({
@@ -583,6 +584,130 @@ test("beside the lace's own motion, a flight with zoom detail draws the whole pa
   await d.getByRole("button", { name: "Stop motion" }).click();
   expect(await cameraOf(art)).toEqual(close);
 });
+
+// A smooth route that returns to its first view: a loop passes its seam
+// smoothly, which reshapes the legs at both ends, so its pieces differ.
+const seam: PlanarPath = { ...rim, style: "smooth" };
+for (const kind of ["lace", "garden"] as const)
+  test(`changing Repeat to or from Loop while a ${kind} flight with detail is held draws each time from the new route's pieces`, async ({
+    page,
+  }) => {
+    const { planarStudy, presetStudy } = await import("../web/planar-link");
+    const { writeStudyLink } = await import("../web/study-link");
+    const { presetLace, defaultLaceMotion } = await import("../web/lace/model");
+    const { presetGarden } = await import("../web/garden/model");
+    const lace = presetLace(0);
+    const study =
+      kind === "lace"
+        ? {
+            lace: {
+              ...lace,
+              detail: true,
+              motion: {
+                ...(lace.motion ?? defaultLaceMotion),
+                mode: "path" as const,
+                repeat: "once" as const,
+                duration: 1,
+              },
+              path: seam,
+            },
+          }
+        : {
+            garden: {
+              ...presetGarden(0),
+              detail: true,
+              motion: "path" as const,
+              reveal: { duration: 1, repeat: "once" as const },
+              path: seam,
+            },
+          };
+    await page.goto(
+      `/#s=${await writeStudyLink("2d", planarStudy({ ...presetStudy(0), ...study }))}`,
+    );
+    const d = page.getByRole("dialog", { name: workspaces[kind].dialog });
+    const art = d.locator(workspaces[kind].art);
+    const stop = d.getByRole("button", { name: /^Stop (motion|flight)$/ });
+    await expect(art).toHaveAttribute("aria-busy", "false", {
+      timeout: 30_000,
+    });
+    // The camera and what is drawn at a time.
+    const drawnAt = async (time: string) => {
+      await seekTo(d, time);
+      await expect(art).toHaveAttribute("aria-busy", "false");
+      return {
+        camera: await cameraOf(art),
+        drawn: await art.evaluate(
+          (svg) =>
+            svg.getAttribute("data-tiles") ??
+            String(svg.querySelectorAll("circle, path").length),
+        ),
+      };
+    };
+    for (const [from, to] of [
+      ["once", "loop"],
+      ["loop", "back-and-forth"],
+    ]) {
+      await d.getByLabel("Repeat", { exact: true }).selectOption(from);
+      // Held part way along, then the route's seam changes.
+      await drawnAt("0.92");
+      await d.getByLabel("Repeat", { exact: true }).selectOption(to);
+      const held = await drawnAt("0.1");
+      // The same time from a fresh flight on the new route.
+      await stop.click();
+      await drawnAt("0.5");
+      expect(await drawnAt("0.1")).toEqual(held);
+      await stop.click();
+    }
+  });
+
+// A flight cannot fly until it has its views; scrubbing it meanwhile keeps
+// the manual view, in every workspace, with and without detail.
+for (const [kind, title, detail] of [
+  ["lace", stars, "Deeper tiles when zoomed in"],
+  [
+    "garden",
+    "A rose window made only of circles",
+    "Finer circles when zoomed in",
+  ],
+  ["shorten", "A flower remembering a circle", undefined],
+] as const)
+  test(`scrubbing a ${kind} flight that has too few views keeps the manual view`, async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const d = await openWorkspace(page, kind, title);
+    const art = d.locator(workspaces[kind].art);
+    const slider = d.getByRole("slider", { name: "Animation progress" });
+    const stop = d.getByRole("button", { name: /^Stop (motion|flight)$/ });
+    // Scrubs to a time, which holds the flight, and Stops.
+    const scrubbed = async (time: string) => {
+      await slider.fill(time);
+      await expect(stop).toBeEnabled();
+      await expect(art).toHaveAttribute("aria-busy", "false");
+      const camera = await cameraOf(art);
+      await stop.click();
+      return camera;
+    };
+    await moveView(art, 2);
+    const manual = await cameraOf(art);
+    await d.getByLabel("Motion", { exact: true }).selectOption("path");
+    await expect(
+      d.getByText("Key views need at least two views"),
+    ).toBeVisible();
+    expect(await scrubbed("0.5")).toEqual(manual);
+    if (detail) {
+      await d.getByLabel(detail).check();
+      await expect(art).toHaveAttribute("aria-busy", "false");
+      expect(await scrubbed("0.5")).toEqual(manual);
+    }
+    // One view is still too few to fly.
+    await d.getByRole("button", { name: "+ Add the drawing's view" }).click();
+    await moveView(art, 2);
+    const moved = await cameraOf(art);
+    expect(await scrubbed("0.25")).toEqual(moved);
+    expect(errors).toEqual([]);
+  });
 
 const rose = "A rose window made only of circles";
 // The drawing's shapes, which a flight over a frozen packing never changes.

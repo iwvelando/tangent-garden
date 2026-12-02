@@ -61,6 +61,7 @@ import {
   flown,
   keyView,
   loopRefusal as openFlightRefusal,
+  reshapesRoute,
 } from "../view-flight";
 import { ViewFlightEditor } from "../ViewFlightEditor";
 import type { LaceEntry } from "./Context";
@@ -456,9 +457,9 @@ export function LacePreview({
     !exporting;
   // The patch a session freezes: the frozen one, or the shown result,
   // which a flight with detail draws from its pieces instead, each asked
-  // for when a frame first needs it.
+  // for when a frame first needs it. A flight without its views has none.
   const prepare = (): Film | undefined => {
-    if (film || !source || !flying) return source;
+    if (film || !source || !flying || pathError) return source;
     const pieces = laceFlightPieces(
       study,
       path,
@@ -599,8 +600,11 @@ export function LacePreview({
       ...s,
       motion: { ...(s.motion ?? defaultLaceMotion), ...change },
     }));
+  // Pieces cut for a flight's route end with their film when Repeat
+  // reshapes the route; other timing pauses.
   const setTiming = (change: Partial<LaceStudyMotion>) => {
-    pause();
+    if (film?.detail && reshapesRoute(motion.repeat, change.repeat)) endFilm();
+    else pause();
     setStudy((s) => ({
       ...s,
       motion: { ...(s.motion ?? defaultLaceMotion), ...change },
@@ -616,8 +620,9 @@ export function LacePreview({
     endFilm();
     manual(keyView(key, laceViewFrame));
   };
-  // While a flight holds the camera, nothing else moves it.
-  const flightHeld = !!film && flying;
+  // While a flight holds the camera, nothing else moves it. A flight that
+  // cannot fly, with too few or invalid views, holds the manual view.
+  const flightHeld = !!film && flying && !pathError;
   const select = (i: number, typed = false) => {
     if (!result) return;
     if (!typed) setTileDraft(undefined);

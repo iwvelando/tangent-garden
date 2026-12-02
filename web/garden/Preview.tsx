@@ -52,6 +52,7 @@ import {
   flown,
   keyView,
   loopRefusal as openFlightRefusal,
+  reshapesRoute,
 } from "../view-flight";
 import { ViewFlightEditor } from "../ViewFlightEditor";
 import { loopLead, markupRefusal } from "../loop-check";
@@ -446,9 +447,10 @@ export function GardenPreview({
   const canReveal = !!source && !revealError && !pathError && !exporting;
   // The packing a session freezes: the frozen one, or the shown result,
   // which a flight with detail or a view draws from its pieces instead,
-  // each asked for when a frame first needs it.
+  // each asked for when a frame first needs it. A flight without its
+  // views has none.
   const prepare = (): Film | undefined => {
-    if (film || !source || !flying) return source;
+    if (film || !source || !flying || pathError) return source;
     const pieces = gardenFlightPieces(study, path, cyclic);
     if (pieces.length === 1 && pieces[0].key === source.key) return source;
     const client = new EngineClient();
@@ -603,8 +605,11 @@ export function GardenPreview({
     endFilm();
     setStudy(change);
   };
+  // Pieces cut for a flight's route end with their film when Repeat
+  // reshapes the route; other timing pauses.
   const setReveal = (change: Partial<typeof reveal>) => {
-    pause();
+    if (film?.detail && reshapesRoute(reveal.repeat, change.repeat)) endFilm();
+    else pause();
     setStudy((s) => ({
       ...s,
       reveal: { ...(s.reveal ?? defaultReveal), ...change },
@@ -635,8 +640,9 @@ export function GardenPreview({
     endFilm();
     manual(keyView(key, gardenViewFrame));
   };
-  // While a flight holds the camera, nothing else moves it.
-  const flightHeld = !!film && flying;
+  // While a flight holds the camera, nothing else moves it. A flight that
+  // cannot fly, with too few or invalid views, holds the manual view.
+  const flightHeld = !!film && flying && !pathError;
   const select = (i: number, typed = false) => {
     if (!result) return;
     if (!typed) setCircleDraft(undefined);
