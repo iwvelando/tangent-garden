@@ -455,12 +455,23 @@ export function SpatialAnimationPanel({
   }, [cutting, modeChoice]);
   const [cameraChoice, setCamera] = useState<CameraMode>("hold");
   // A family holds a view or flies key views; a phrase's views are its
-  // camera (camera-composition.ts).
+  // camera (camera-composition.ts). Its path camera is its own choice, so
+  // a source's path camera never carries into it.
   const camera = family
-    ? cameraChoice === "current" || cameraChoice === "path"
-      ? cameraChoice
-      : "hold"
+    ? family.settings.camera === "path"
+      ? "path"
+      : cameraChoice === "current"
+        ? "current"
+        : "hold"
     : cameraChoice;
+  const chooseCamera = (value: CameraMode) => {
+    if (family)
+      family.onChange((previous) => {
+        const { camera: _, ...settings } = previous ?? family.settings;
+        return value === "path" ? { ...settings, camera: "path" } : settings;
+      });
+    if (!family || value !== "path") setCamera(value);
+  };
   const [duration, setDuration] = useState(10);
   const [repeatChoice, setRepeat] = useState<Repeat>("once");
   // A family loops only while it flies over the still.
@@ -2113,11 +2124,14 @@ export function SpatialAnimationPanel({
                     const motion = e.target
                       .value as SpatialFamilySettings["motion"];
                     family.onChange((previous) => {
-                      const settings = previous ?? family.settings;
+                      const { camera, ...settings } =
+                        previous ?? family.settings;
                       // A phrase starts from the current family and
-                      // selection.
+                      // selection. Its views are its camera: it lets the
+                      // path camera go.
                       return {
                         ...settings,
+                        ...(motion !== "phrase" && camera && { camera }),
                         motion,
                         ...(motion === "phrase" &&
                           !settings.phrase &&
@@ -2625,7 +2639,7 @@ export function SpatialAnimationPanel({
               >
                 <select
                   value={camera}
-                  onChange={(e) => setCamera(e.target.value as CameraMode)}
+                  onChange={(e) => chooseCamera(e.target.value as CameraMode)}
                 >
                   <option value="hold">Hold final view</option>
                   <option value="current">Hold current view</option>

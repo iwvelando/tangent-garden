@@ -460,16 +460,28 @@ test("views recorded over “A knot remembers” fly over its still, beside a re
   await page
     .getByRole("button", { name: /^(Stop|Back to study)$/, exact: true })
     .click();
+  // The family's own camera choice travels in the link, apart from the
+  // notebook's animation camera, which older links' families never flew.
+  const beside = (await copiedStudy(page)).study;
+  expect(beside.family.motion).toBe("reveal");
+  expect(beside.family.camera).toBe("path");
+  expect(beside.animation.path.keys).toEqual(keys);
   // The phrase plays its own views as authored: the key views never
-  // reach it.
+  // reach it, and choosing it lets the path camera go.
   await motion.selectOption("phrase");
   await expect(camera).toHaveCount(0);
   expect((await family3d(page)).phrase).toEqual(authored);
+  expect((await family3d(page)).camera).toBeUndefined();
   await playAndPause(page);
   await seek3d(page, 0.3);
   expect((await camera3d(page)).zoom).toBe(1.4);
   expect((await record3d(page)).visible).toEqual([7]);
   expect(await requests(page)).toBe(before);
+  await page
+    .getByRole("button", { name: /^(Stop|Back to study)$/, exact: true })
+    .click();
+  await motion.selectOption("reveal");
+  await expect(camera).toHaveValue("hold");
 });
 
 // The 2D notebook: the lamp's lace, sixteen caustics with member 5
@@ -963,6 +975,34 @@ test("a 3D family flight loops only once its last view is its first", async ({
   ).toHaveCount(0);
 });
 
+// A family on main held its view whatever the notebook's animation camera
+// was, so an older link whose source flew key views still holds.
+test("an older 3D link's family holds its view though the notebook's camera flew key views", async ({
+  page,
+}) => {
+  const study = await knotFlight("reveal");
+  study.animation.camera = "path" as never;
+  await openKnot(page, study);
+  const camera = page.getByLabel("Animation camera", { exact: true });
+  await expect(camera).toHaveValue("hold");
+  await playAndPause(page);
+  const views = [];
+  for (const t of [0, 0.5, 1]) {
+    await seek3d(page, t);
+    const c = await camera3d(page);
+    views.push([c.yaw, c.pitch, c.zoom]);
+  }
+  expect(views[1]).toEqual(views[0]);
+  expect(views[2]).toEqual(views[0]);
+  // Without views, it plays as before rather than asking for them.
+  study.animation.path.keys = [];
+  await page.goto("about:blank");
+  await openKnot(page, study);
+  await playAndPause(page);
+  await seek3d(page, 1);
+  expect((await record3d(page)).visible).toEqual(range(0, 4));
+});
+
 test("family flight links keep their views, composition and timing, and refuse what cannot play", async () => {
   const { presets } = await import("../web/presets");
   const { presetStudy, planarStudy } = await import("../web/planar-link");
@@ -1052,6 +1092,20 @@ test("family flight links keep their views, composition and timing, and refuse w
       family: { ...looped.family, enabled: false },
     }),
   ).toThrow(/animation\.repeat loops only/);
+  // The family's path camera beside a reveal is its own field.
+  const revealed = await knotFlight("reveal");
+  (revealed.family as any).camera = "path";
+  expect(
+    spatialStudy(
+      (await readStudyLink(await writeStudyLink("3d", revealed))).study,
+    ).family,
+  ).toEqual(revealed.family);
+  expect(() =>
+    spatialStudy({
+      ...revealed,
+      family: { ...revealed.family, motion: "phrase" },
+    }),
+  ).toThrow(/family\.camera cannot fly key views while a phrase plays/);
 });
 
 test("a sheet's grid engraving flies its views beside a reveal without the engine", async ({

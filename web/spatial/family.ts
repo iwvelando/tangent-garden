@@ -26,6 +26,11 @@ export type SpatialFamilySettings = {
   // presentation unchanged (camera-composition.ts).
   motion: "reveal" | "window" | "phrase" | "path";
   width: number;
+  // "path" flies the animation's key views beside a reveal or a band
+  // (camera-composition.ts). Absent, the family holds the final view, or
+  // the current one when the animation camera holds it, whatever else that
+  // camera names: links made before it never flew a family.
+  camera?: "path";
   // The phases a phrase plays, present once one has been chosen or linked
   // (engraving.ts). Another motion leaves it as it is.
   phrase?: SpatialEngravingPhrase;
@@ -216,6 +221,7 @@ const schema: SchemaOf<Omit<SpatialFamilySettings, "phrase">> = {
       options: { reveal: true, window: true, phrase: true, path: true },
     },
     width: "number",
+    camera: { optional: { options: { path: true } } },
   },
 };
 export function spatialFamilyLink(
@@ -245,6 +251,12 @@ export function spatialFamilyLink(
       (check.field !== undefined && check.field !== "Family parameter"))
   )
     throw new LinkError("family", check.error);
+  // A phrase's views are its camera (camera-composition.ts).
+  if (f.motion === "phrase" && f.camera === "path")
+    throw new LinkError(
+      "family.camera",
+      "family.camera cannot fly key views while a phrase plays: its views are its camera.",
+    );
   if (rawPhrase !== undefined)
     f.phrase = spatialEngravingLink(rawPhrase, f.count, "family.phrase");
   if (f.motion === "phrase" && !f.phrase)
