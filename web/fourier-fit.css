@@ -54,6 +54,20 @@
   flex: 0 0 8.5em;
   white-space: nowrap;
 }
+.fit-playback .fit-stop {
+  flex-basis: auto;
+}
+.fit-flight {
+  margin-top: 12px;
+}
+.fit-flight > summary {
+  cursor: pointer;
+}
+/* The spatial fit's settings arrive in a fieldset, whose first margin
+   cannot collapse into the heading's as a direct child's does. */
+.fit-flight fieldset > :first-child {
+  margin-top: 0;
+}
 .fit-playback input[type="range"] {
   flex: 1;
   min-width: 0;

@@ -6,6 +6,7 @@ import {
   memberInterval,
   supportedSource,
   loomPaths,
+  mapMotion,
   type LoomStudy,
 } from "./loom/model";
 import { defaultFamilyAnimation, type FamilyAnimation } from "./family-motion";
@@ -100,6 +101,8 @@ import { defaultProbe, probeSupported, type PlanarProbe } from "./planar-probe";
 import { viewZoom } from "./refinement";
 import { legRange, maxKeyName, maxKeys } from "./key-views";
 import type { PlanarPath } from "./planar-path";
+import type { PaneKey } from "./pane-flight";
+import { loomZoomRange, type LoomPath } from "./loom/flight";
 import {
   maxPhases,
   maxPhraseTracks,
@@ -1443,6 +1446,46 @@ function threeBodyStudyFields(
   return out;
 }
 
+// The loom's key views: both panes' views within the panes' manual zoom
+// range (loom/flight.ts).
+const loomPaneKey: SchemaOf<PaneKey> = {
+  fields: { x: "number", y: "number", zoom: { range: loomZoomRange } },
+};
+const loomPath: SchemaOf<LoomPath> = {
+  fields: {
+    style: { options: { steady: true, smooth: true } },
+    ease: { optional: "boolean" },
+    easingFactor: { optional: { range: [0, 1] } },
+    panes: { optional: { options: { source: true, image: true } } },
+    keys: {
+      list: {
+        fields: {
+          name: "text",
+          source: loomPaneKey,
+          image: loomPaneKey,
+          leg: { optional: { range: legRange } },
+        },
+      },
+      max: maxKeys,
+    },
+  },
+};
+function loomKeyNames(path: LoomPath) {
+  path.keys.forEach((key, k) => {
+    const field = `loom.path.keys[${k}]`;
+    if (key.name.length > maxKeyName)
+      throw new LinkError(
+        `${field}.name`,
+        `${field}.name is too long (at most ${maxKeyName} characters).`,
+      );
+    if (k === 0 && key.leg !== undefined && key.leg !== 1)
+      throw new LinkError(
+        `${field}.leg`,
+        `${field}.leg must be 1: the first view has no leg before it.`,
+      );
+  });
+}
+
 // Reuse the ordinary curve schema; numerical validation stays in its Go compiler.
 function loomStudy(value: unknown): LoomStudy {
   const camera: SchemaOf<PlotCamera> = {
@@ -1480,15 +1523,19 @@ function loomStudy(value: unknown): LoomStudy {
           },
         },
         showExclusion: { optional: "boolean" },
+        // Map motion carries its endpoints; a flight over the drawing
+        // carries none (checked below).
         motion: {
           optional: {
             fields: {
-              mode: { options: { map: true } },
-              from: "number",
-              to: "number",
+              mode: { options: { map: true, path: true } },
+              from: { optional: "number" },
+              to: { optional: "number" },
             },
           },
-        },
+        } as never,
+        camera: { optional: { options: { path: true } } },
+        path: { optional: loomPath },
         source: {
           fields: {
             kind: {
@@ -1545,6 +1592,25 @@ function loomStudy(value: unknown): LoomStudy {
     undefined,
     "loom",
   );
+  const motion = out.motion as
+    { mode: "map" | "path"; from?: number; to?: number } | undefined;
+  if (motion?.mode === "path") out.motion = { mode: "path" };
+  else if (motion && (motion.from === undefined || motion.to === undefined))
+    throw new LinkError(
+      "loom.motion",
+      "Map motion needs both endpoints, from and to.",
+    );
+  if (out.path) loomKeyNames(out.path);
+  if (out.motion?.mode === "path" && !out.path)
+    throw new LinkError(
+      "loom.path",
+      "A flight through key views needs its key views.",
+    );
+  if (out.motion?.mode === "path" && out.camera)
+    throw new LinkError(
+      "loom.camera",
+      "A flight through key views is already the camera; it takes no animation camera.",
+    );
   // A retained degree may ride along with another map; the power map and
   // the composite exp(zⁿ) need one.
   if (
@@ -1581,18 +1647,13 @@ function loomStudy(value: unknown): LoomStudy {
         "loom.coefficients",
         "Enter the Möbius coefficients a, b, c and d.",
       );
-    if (
-      out.motion &&
-      (out.motion.from < lo ||
-        out.motion.from > hi ||
-        out.motion.to < lo ||
-        out.motion.to > hi)
-    )
+    const map = mapMotion(out);
+    if (map && (map.from < lo || map.from > hi || map.to < lo || map.to > hi))
       throw new LinkError(
         "loom.motion",
         "Map motion endpoints must be in the supported range.",
       );
-  } else if (out.motion)
+  } else if (mapMotion(out))
     throw new LinkError(
       "loom.motion",
       `${maps[out.map].label} supports point traversal only.`,

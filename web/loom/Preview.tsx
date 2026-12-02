@@ -35,6 +35,20 @@ import { LineWeightField } from "../LineWeightField";
 import { tiered, withMore } from "../help";
 import { svgWeightHelp } from "../line-weight";
 import { play } from "../playback";
+import { PairedFlightEditor } from "../PairedFlightEditor";
+import { pathLeg } from "../key-views";
+import { flies, paneKey, refitKeys } from "../pane-flight";
+import {
+  defaultLoomPath,
+  flown,
+  keyCameras,
+  loomCameras,
+  loomFlightHelp,
+  loomPathError,
+  type LoomKeyView,
+  type LoomPane,
+  type LoomPath,
+} from "./flight";
 import {
   defaultLoom,
   maps,
@@ -53,6 +67,7 @@ import {
   sourceChoices,
   supportedSource,
   loomPaths,
+  mapMotion,
   pathNote,
   sameCurve,
   type LoomStudy,
@@ -204,6 +219,12 @@ export function LoomPreview({
   const scrubOwner = useRef<{ context: string } | null>(null);
   const currentStudy = useRef(study);
   currentStudy.current = study;
+  const map = mapMotion(study),
+    flight = study.motion?.mode === "path";
+  const noun = map ? "map motion" : flight ? "flight" : "traversal";
+  // A flight over the drawing keeps its own progress; point traversal and
+  // map motion read theirs from the point or the map parameter.
+  const [flightProgress, setFlightProgress] = useState(0);
   // Only the scrubbed coordinate may change without invalidating delivered
   // frames. Cameras and display settings do not affect numerical ownership.
   const scrubContext = (s: LoomStudy) =>
@@ -216,7 +237,7 @@ export function LoomPreview({
       s.tolerance,
       s.selected,
       s.motion,
-      s.motion ? s.parameter : mapParameterOf(s),
+      mapMotion(s) ? s.parameter : mapParameterOf(s),
       usedCoefficients(s),
     ]);
   const [playing, setPlaying] = useState(false),
@@ -251,23 +272,22 @@ export function LoomPreview({
     traversal(study, 0).parameter,
     traversal(study, 1).parameter,
   ] as const;
-  const mapRange = study.motion
-    ? ([study.motion.from, study.motion.to] as const)
-    : mapInfo.range;
+  const mapRange = map ? ([map.from, map.to] as const) : mapInfo.range;
   const sourceError =
     study.source.kind === "curve" && !supportedSource(study.source)
       ? "This source is unsupported. Choose a parametric, Cartesian, polar, roulette, Lissajous or Fourier curve."
       : "";
+  const durationLabel = flight ? "Flight duration" : "Traversal duration";
   const durationError =
     !Number.isFinite(study.duration) ||
     study.duration < 0.1 ||
     study.duration > 3600
-      ? "Traversal duration must be 0.1–3,600 seconds."
+      ? `${durationLabel} must be 0.1–3,600 seconds.`
       : "";
   const badMotionField =
-    study.motion &&
+    map &&
     (["from", "to"] as const).find((k) => {
-      const v = study.motion![k];
+      const v = map[k];
       return (
         !mapInfo.parameterized ||
         !Number.isFinite(v) ||
@@ -275,6 +295,7 @@ export function LoomPreview({
         v > mapInfo.range[1]
       );
     });
+  const flightError = loomPathError(study);
   const motionLabel = badMotionField ? `Map motion ${badMotionField}` : "";
   const motionError = badMotionField
     ? `${motionLabel} must be ${mapInfo.range[0]}–${mapInfo.range[1]}.`
@@ -296,7 +317,7 @@ export function LoomPreview({
   // compute every frame, a link saves the study rather than the drawing, and
   // a still computes the scrubbed frame before drawing it.
   const scrubbedMap =
-    !!study.motion &&
+    !!map &&
     !!resultKey &&
     resultKey ===
       geometryKey(withMapParameter(study, mapParameterOf(applied)!));
@@ -388,7 +409,7 @@ export function LoomPreview({
     let canceled = false;
     const request = loomRequest(study);
     const pointOnly =
-      !!result && resultKey === key && !(continuous && study.motion);
+      !!result && resultKey === key && !(continuous && mapMotion(study));
     const valid = () =>
       continuous
         ? scrubOwner.current === owner &&
@@ -450,7 +471,7 @@ export function LoomPreview({
   const pause = () => {
     scrubOwner.current = null;
     stop.current();
-    if (playing) {
+    if (playing && !flight) {
       resetSession();
       if (placed)
         setStudy((s) => ({ ...s, parameter: placed.marker.parameter }));
@@ -498,8 +519,9 @@ export function LoomPreview({
   };
   const marker = placed?.marker;
   const progress = (() => {
-    if (study.motion) {
-      const { from, to } = study.motion;
+    if (flight) return flightProgress;
+    if (map) {
+      const { from, to } = map;
       return from === to
         ? 0
         : Math.max(
@@ -530,18 +552,32 @@ export function LoomPreview({
     setScrubProgress(null);
   };
   const start = () => {
-    if (!canAct) return;
+    if (!canAct || flightError) return;
     scrubOwner.current = null;
     const frozen = structuredClone(study);
     if (playbackActive) revealDrawing(panes.current, playback.current);
     setPlaybackActive(true);
     setPlaying(true);
+    // A flight over the drawing asks the engine for nothing: the result and
+    // the marker stay as they are, and only the cameras move.
+    if (frozen.motion?.mode === "path") {
+      stop.current = play<null>({
+        from: progress >= 1 ? 0 : progress,
+        duration: frozen.duration * 1000,
+        redraw: true,
+        lanes: [() => Promise.resolve(null)],
+        show: (_, p) => setFlightProgress(p),
+        end: () => setPlaying(false),
+        fail: (e) => fail(e as Error),
+      });
+      return;
+    }
     stop.current = play<LoomResult | { marker: LoomMarker }>({
       from: progress >= 1 ? 0 : progress,
       duration: frozen.duration * 1000,
       lanes: [
         (p) =>
-          frozen.motion
+          mapMotion(frozen)
             ? session.current!.frame(loomFrame(frozen, p))
             : session
                 .current!.point(loomFrame(frozen, p))
@@ -562,7 +598,7 @@ export function LoomPreview({
         }
         setStudy((s) => {
           const next = { ...s, parameter: request.parameter };
-          return frozen.motion
+          return mapMotion(frozen)
             ? withMapParameter(next, mapParameterOf(request)!)
             : next;
         });
@@ -575,6 +611,45 @@ export function LoomPreview({
       fail: (e) => fail(e as Error),
     });
   };
+  const path = study.path ?? defaultLoomPath;
+  // The panes fly while playback is active, paused or finished, until Stop.
+  const flying =
+    playbackActive && flown(study) && !flightError && !!study.framing;
+  const shownViews = flying
+    ? loomCameras(study, study.framing!, progress)
+    : study.views;
+  // An edit to the path, or showing a view, returns the panes to their
+  // manual views.
+  const endFlight = () => {
+    pause();
+    setPlaybackActive(false);
+    setFlightProgress(0);
+  };
+  const editPath = (change: (path: LoomPath) => LoomPath) => {
+    endFlight();
+    setStudy((s) => ({ ...s, path: change(s.path ?? defaultLoomPath) }));
+  };
+  const drawnKey = (): LoomKeyView | null =>
+    study.framing
+      ? {
+          name: "",
+          source: paneKey(shownViews.source, study.framing.source),
+          image: paneKey(shownViews.image, study.framing.image),
+        }
+      : null;
+  const showKey = (key: LoomKeyView) => {
+    endFlight();
+    setStudy((s) => {
+      if (!s.framing) return s;
+      const cameras = keyCameras(key, s.framing);
+      const shown = (pane: LoomPane) =>
+        flies(s.path ?? defaultLoomPath, pane) ? cameras[pane] : s.views[pane];
+      return {
+        ...s,
+        views: { source: shown("source"), image: shown("image") },
+      };
+    });
+  };
   const props = (
     pane: Pane,
     shown = { result: result!, request: applied },
@@ -583,7 +658,7 @@ export function LoomPreview({
     marker: marker!,
     pane,
     selected: marker!.member,
-    camera: study.views[pane],
+    camera: shownViews[pane],
     framing: study.framing?.[pane],
     dark: theme.dark,
     scheme: theme.scheme,
@@ -600,8 +675,11 @@ export function LoomPreview({
         pole: shown.request.source.pole ?? { x: 0, y: 0 },
       },
     }),
-    onCamera: (c) =>
-      setStudy((s) => ({ ...s, views: { ...s.views, [pane]: c } })),
+    // A pane that flies follows the path until Stop.
+    onCamera:
+      flying && flies(path, pane)
+        ? undefined
+        : (c) => setStudy((s) => ({ ...s, views: { ...s.views, [pane]: c } })),
     onSelect: select,
   });
   const metadata = () => ({
@@ -618,7 +696,12 @@ export function LoomPreview({
     showExclusion: study.showExclusion,
     exclusion: mapInfo.exportDomain,
     motion: study.motion,
-    pace: study.motion ? "uniform map parameter" : "uniform source parameter",
+    pace: map
+      ? "uniform map parameter"
+      : flight
+        ? "key-view flight"
+        : "uniform source parameter",
+    ...(flown(study) && { camera: study.camera, path: study.path }),
     layout: "source left; image right",
     source: study.source,
     samples: study.samples,
@@ -677,7 +760,7 @@ export function LoomPreview({
     setExporting(false);
   }
   async function movie() {
-    if (!canAct) return;
+    if (!canAct || flightError) return;
     const pending = resultKey !== key || placed?.key !== markerKey;
     pause();
     setExporting(true);
@@ -705,6 +788,17 @@ export function LoomPreview({
         current: () => id === exportGeneration.current,
         marker: (q) => session.current!.point(q),
         frame: (q) => session.current!.frame(q),
+        // The frame's cameras, as playback flies them at its progress.
+        ...(flown(study) &&
+          study.framing && {
+            cameras: (() => {
+              const frozen = structuredClone(study),
+                framing = structuredClone(study.framing);
+              return (p: number) => loomCameras(frozen, framing, p);
+            })(),
+          }),
+        // A flight over the drawing keeps the marker the panes show.
+        ...(flight && marker && { still: marker }),
         progress: setExportProgress,
       });
     } catch (e) {
@@ -728,6 +822,8 @@ export function LoomPreview({
     study.views,
     study.framing,
     study.motion,
+    study.camera,
+    study.path,
     study.showExclusion,
     theme.dark,
     theme.scheme,
@@ -741,7 +837,7 @@ export function LoomPreview({
     (sourceError
       ? "Source family"
       : durationError
-        ? "Traversal duration"
+        ? durationLabel
         : motionError
           ? motionLabel
           : activeError.field === "coefficients"
@@ -773,20 +869,34 @@ export function LoomPreview({
     <div key={pane} className="workspace-pane-heading loom-pane-heading">
       <h3>{pane === "source" ? "Source plane · z" : text.imageHeading}</h3>
       <button
-        disabled={exporting || (!!journey && !result)}
+        // A pane that flies waits for Stop, as its gestures do.
+        disabled={
+          exporting || (!!journey && !result) || (flying && flies(path, pane))
+        }
         onClick={() =>
-          setStudy((s) => ({
-            ...s,
-            framing: {
-              source: s.framing?.source ?? loomFit(result!, "source"),
-              image: s.framing?.image ?? loomFit(result!, "image"),
-              [pane]: loomFit(result!, pane),
-            },
-            views: {
-              ...s.views,
-              [pane]: { x: 0, y: 0, zoom: 1 },
-            },
-          }))
+          setStudy((s) => {
+            const from = s.framing?.[pane] ?? loomFit(result!, pane),
+              to = loomFit(result!, pane);
+            return {
+              ...s,
+              framing: {
+                source: s.framing?.source ?? loomFit(result!, "source"),
+                image: s.framing?.image ?? loomFit(result!, "image"),
+                [pane]: to,
+              },
+              views: {
+                ...s.views,
+                [pane]: { x: 0, y: 0, zoom: 1 },
+              },
+              // Recorded views stay where they are in the plane.
+              ...(s.path && {
+                path: {
+                  ...s.path,
+                  keys: refitKeys(s.path.keys, pane, from, to),
+                },
+              }),
+            };
+          })
         }
       >
         Fit {pane}
@@ -796,7 +906,15 @@ export function LoomPreview({
   const artwork = (
     <div ref={panes} className="loom-panes workspace-pair" aria-busy={!ready}>
       {(["source", "image"] as const).map((pane, index) => (
-        <section key={pane}>
+        <section
+          key={pane}
+          // The camera each pane shows, flown or manual, and the framing it
+          // is offset from: the live drawing's, never an export's.
+          data-camera={JSON.stringify(shownViews[pane])}
+          data-framing={
+            study.framing ? JSON.stringify(study.framing[pane]) : undefined
+          }
+        >
           {journey ? (
             // A journey's step navigation and Open study stand for Fit.
             <p className="loom-pane-caption">
@@ -828,60 +946,57 @@ export function LoomPreview({
     >
       <div className="animation-buttons">
         <button
-          disabled={(!canAct && !playing) || exporting}
+          disabled={(!canAct && !playing) || exporting || !!flightError}
           onClick={() => (playing ? pause() : start())}
-          data-reserve={
-            study.motion
-              ? "Play map motion\nPause map motion\nResume map motion"
-              : "Play traversal\nPause traversal\nResume traversal"
-          }
+          data-reserve={`Play ${noun}\nPause ${noun}\nResume ${noun}`}
         >
           {playing
-            ? study.motion
-              ? "Pause map motion"
-              : "Pause traversal"
+            ? `Pause ${noun}`
             : playbackActive && progress < 1
-              ? study.motion
-                ? "Resume map motion"
-                : "Resume traversal"
-              : study.motion
-                ? "Play map motion"
-                : "Play traversal"}
+              ? `Resume ${noun}`
+              : `Play ${noun}`}
         </button>
         <button
-          data-reserve={`${study.motion ? "Stop map motion" : "Stop traversal"}\nCancel export`}
+          data-reserve={`Stop ${noun}\nCancel export`}
           onClick={() => {
             if (exporting) cancelExport();
             else {
-              if (study.motion) void seekMotion(0);
+              if (flight) endFlight();
+              else if (map) void seekMotion(0);
               else changeParameter(lo);
               setPlaybackActive(false);
             }
           }}
         >
-          {exporting
-            ? "Cancel export"
-            : study.motion
-              ? "Stop map motion"
-              : "Stop traversal"}
+          {exporting ? "Cancel export" : `Stop ${noun}`}
         </button>
       </div>
       <div className="timeline">
         <fieldset disabled={exporting}>
           <Field
-            label={study.motion ? "Motion progress" : "Source parameter"}
+            label={
+              map
+                ? "Motion progress"
+                : flight
+                  ? "Flight progress"
+                  : "Source parameter"
+            }
             className="loom-parameter"
             helpBeforeControl
-            value={formatNumber(
-              study.motion ? mapParameterOf(study)! : study.parameter,
-            )}
+            value={
+              flight
+                ? progressPercent(flightProgress)
+                : formatNumber(map ? mapParameterOf(study)! : study.parameter)
+            }
             help={
-              study.motion
+              map
                 ? "Seek the same absolute map time used by playback and export."
-                : tiered(
-                    "Move corresponding points at the same original source parameter.",
-                    text.traversalHelp,
-                  )
+                : flight
+                  ? "Seek the flight once it plays. The drawing and marker stay fixed."
+                  : tiered(
+                      "Move corresponding points at the same original source parameter.",
+                      text.traversalHelp,
+                    )
             }
           >
             <input
@@ -889,19 +1004,24 @@ export function LoomPreview({
               min={0}
               max={1}
               step="any"
-              // As in the notebooks, the scrubber rests while it plays.
-              disabled={playing}
+              // As in the notebooks, the scrubber rests while it plays, and
+              // a flight seeks once it has played.
+              disabled={playing || (flight && !playbackActive)}
               value={scrubProgress ?? progress}
-              aria-valuetext={String(
-                study.motion ? mapParameterOf(study) : study.parameter,
-              )}
+              aria-valuetext={
+                flight
+                  ? progressPercent(flightProgress)
+                  : String(map ? mapParameterOf(study) : study.parameter)
+              }
               onChange={(e) =>
-                study.motion
-                  ? seekMotion(+e.target.value, true)
-                  : changeParameter(
-                      traversal(study, +e.target.value).parameter,
-                      true,
-                    )
+                flight
+                  ? setFlightProgress(+e.target.value)
+                  : map
+                    ? seekMotion(+e.target.value, true)
+                    : changeParameter(
+                        traversal(study, +e.target.value).parameter,
+                        true,
+                      )
               }
             />
           </Field>
@@ -914,7 +1034,8 @@ export function LoomPreview({
         </div>
         <div className="animation-values">
           t = {liveReadout(marker.parameter, traversalRange)}
-          {study.motion && (
+          {flying && path.keys.length >= 2 && <> · {pathLeg(path, progress)}</>}
+          {map && (
             <>
               {" "}
               · {mapInfo.symbol} ={" "}
@@ -924,6 +1045,21 @@ export function LoomPreview({
         </div>
       </div>
     </div>
+  );
+  const flightEditor = (
+    <PairedFlightEditor<LoomPane>
+      path={path}
+      onChange={editPath}
+      panes={[
+        { value: "source", label: "Source plane", noun: "source" },
+        { value: "image", label: "Image plane", noun: "image" },
+      ]}
+      panesHelp={loomFlightHelp.panes}
+      drawn={drawnKey}
+      onShow={showKey}
+      help={loomFlightHelp.keys}
+      problem={flightError}
+    />
   );
   const experiment = scalar(
     "Circle radius",
@@ -1007,7 +1143,7 @@ export function LoomPreview({
           revision={
             markerKey +
             JSON.stringify([
-              study.views,
+              shownViews,
               study.framing,
               theme.dark,
               theme.scheme,
@@ -1451,77 +1587,121 @@ export function LoomPreview({
                       <details id="loom-animation-section" open>
                         <summary className="section-label">ANIMATION</summary>
                         <fieldset disabled={exporting}>
-                          {mapInfo.parameterized && (
-                            <>
-                              <Field
-                                label="Motion"
-                                help="Animate the point or the map parameter separately."
-                              >
-                                <select
-                                  value={study.motion ? "map" : "point"}
-                                  onChange={(e) => {
-                                    const mode = e.currentTarget.value;
-                                    pause();
-                                    setStudy((s) => {
-                                      const { motion: _motion, ...rest } = s;
-                                      const info = maps[s.map];
-                                      return mode === "map"
-                                        ? {
-                                            ...s,
-                                            motion: {
-                                              mode: "map",
-                                              from:
-                                                "motionFrom" in info
-                                                  ? info.motionFrom
-                                                  : (mapParameterOf(s) ??
-                                                    info.initial),
-                                              to: info.range[1],
-                                            },
-                                          }
-                                        : rest;
-                                    });
-                                  }}
-                                >
-                                  <option value="point">Point traversal</option>
-                                  <option value="map">Map parameter</option>
-                                </select>
-                              </Field>
-                              {study.motion && (
-                                <>
-                                  <div className="pair">
-                                    {(["from", "to"] as const).map((k) => (
-                                      <Field
-                                        key={k}
-                                        label={`Map motion ${k}`}
-                                        help={`${mapInfo.range[0]}–${mapInfo.range[1]}; ${k} parameter.`}
-                                      >
-                                        <ScalarInput
-                                          name={`Map motion ${k}`}
-                                          value={study.motion![k]}
-                                          onChange={(v) => {
-                                            pause();
-                                            setStudy((s) => ({
-                                              ...s,
-                                              motion: {
-                                                ...s.motion!,
-                                                [k]: v,
-                                              },
-                                            }));
-                                          }}
-                                        />
-                                      </Field>
-                                    ))}
-                                  </div>
-                                </>
-                              )}
-                            </>
-                          )}
                           <Field
-                            label="Traversal duration"
+                            label="Motion"
                             help={
-                              study.motion
+                              flight
+                                ? loomFlightHelp.motion
+                                : mapInfo.parameterized
+                                  ? "Animate the point or the map parameter separately, or fly the panes alone."
+                                  : "Animate the point, or fly the panes through key views alone."
+                            }
+                          >
+                            <select
+                              value={study.motion?.mode ?? "point"}
+                              onChange={(e) => {
+                                const mode = e.currentTarget.value;
+                                endFlight();
+                                setStudy((s) => {
+                                  const { motion: _motion, ...rest } = s;
+                                  const info = maps[s.map];
+                                  if (mode === "path") {
+                                    // The flight is the camera.
+                                    const { camera: _, ...flying } = rest;
+                                    return {
+                                      ...flying,
+                                      motion: { mode: "path" },
+                                      path: s.path ?? defaultLoomPath,
+                                    };
+                                  }
+                                  return mode === "map"
+                                    ? {
+                                        ...rest,
+                                        motion: {
+                                          mode: "map",
+                                          from:
+                                            "motionFrom" in info
+                                              ? info.motionFrom
+                                              : (mapParameterOf(s) ??
+                                                info.initial),
+                                          to: info.range[1],
+                                        },
+                                      }
+                                    : rest;
+                                });
+                              }}
+                            >
+                              <option value="point">Point traversal</option>
+                              {mapInfo.parameterized && (
+                                <option value="map">Map parameter</option>
+                              )}
+                              <option value="path">
+                                Fly through key views
+                              </option>
+                            </select>
+                          </Field>
+                          {map && (
+                            <div className="pair">
+                              {(["from", "to"] as const).map((k) => (
+                                <Field
+                                  key={k}
+                                  label={`Map motion ${k}`}
+                                  help={`${mapInfo.range[0]}–${mapInfo.range[1]}; ${k} parameter.`}
+                                >
+                                  <ScalarInput
+                                    name={`Map motion ${k}`}
+                                    value={map[k]}
+                                    onChange={(v) => {
+                                      pause();
+                                      setStudy((s) => {
+                                        const m = mapMotion(s);
+                                        return m
+                                          ? { ...s, motion: { ...m, [k]: v } }
+                                          : s;
+                                      });
+                                    }}
+                                  />
+                                </Field>
+                              ))}
+                            </div>
+                          )}
+                          {!flight && (
+                            <Field
+                              label="Animation camera"
+                              help={loomFlightHelp.camera}
+                            >
+                              <select
+                                value={study.camera ?? "hold"}
+                                onChange={(e) => {
+                                  const camera = e.currentTarget.value;
+                                  endFlight();
+                                  setStudy(({ camera: _, ...s }) =>
+                                    camera === "path"
+                                      ? {
+                                          ...s,
+                                          camera: "path",
+                                          path: s.path ?? defaultLoomPath,
+                                        }
+                                      : s,
+                                  );
+                                }}
+                              >
+                                <option value="hold">Hold views</option>
+                                <option value="path">
+                                  Fly through key views
+                                </option>
+                              </select>
+                            </Field>
+                          )}
+                          {flown(study) && flightEditor}
+                          <Field
+                            label={durationLabel}
+                            help={
+                              map
                                 ? "0.1–3,600 seconds at uniform map-parameter pace."
-                                : "0.1–3,600 seconds at uniform source-parameter pace."
+                                : flight
+                                  ? "0.1–3,600 seconds, shared among the legs by their leg times."
+                                  : "0.1–3,600 seconds at uniform source-parameter pace."
                             }
                           >
                             <input
@@ -1554,6 +1734,7 @@ export function LoomPreview({
                           className="animation-export"
                           disabled={
                             !canAct ||
+                            !!flightError ||
                             playing ||
                             exporting ||
                             exportState.formats?.[exportState.chosen] !==

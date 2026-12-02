@@ -16,6 +16,7 @@ import {
   type Viewport,
 } from "./animation";
 import type { SpatialStudy } from "./link";
+import type { SpatialCamera } from "./link";
 import type { Frame } from "./types";
 import { cutSpec } from "./cut";
 import "./spatial.css";
@@ -38,21 +39,30 @@ export default function JourneyDrawing(p: {
   // Reset view, the named views and what the drawing answers to, for a
   // drawing the reader is meant to turn over. A guided journey has none.
   viewControls?: boolean;
+  // Where a drawing with view controls offers its camera flight's
+  // settings, in the workspace's settings panel.
+  flightSettings?: HTMLElement | null;
 }) {
   const [motion, setMotion] = useState<AnimationView | null>(null);
+  // A key view shown to adjust it, as the drawing's manual view.
+  const [shownView, setShownView] = useState<{
+    reset: number;
+    view: SpatialCamera;
+  } | null>(null);
   const [reset, setReset] = useState(0),
     [refit, setRefit] = useState(0),
     [turn, setTurn] = useState<{ id: number; to: NamedView } | null>(null),
     [running, setRunning] = useState(false);
   const orientation = useRef<OrientationFeed>({});
   const view = useRef<Viewport | undefined>(undefined);
+  const art = useRef<HTMLDivElement>(null);
   const animation = p.pending ? null : motion;
   const shown = animation?.frame ?? p.frame;
   const camera = animation ? animationCamera(animation) : undefined;
   const cut = cutSpec(p.study.cut);
   return (
     <div className="journey-drawing">
-      <div className="journey-art" aria-busy={p.pending}>
+      <div className="journey-art" aria-busy={p.pending} ref={art}>
         {shown && (
           <SpatialPlot
             id="journey-artwork"
@@ -67,7 +77,7 @@ export default function JourneyDrawing(p: {
             spinning={false}
             override={animation?.complete ? undefined : camera}
             released={animation?.complete ? camera : undefined}
-            restored={{ reset: 0, view: p.study.view }}
+            restored={shownView ?? { reset: 0, view: p.study.view }}
             home={p.study.view}
             sight={p.study.sight}
             projection={p.study.projection}
@@ -75,6 +85,10 @@ export default function JourneyDrawing(p: {
             cut={animation?.cut ?? cut.spec}
             onViewport={(v) => {
               view.current = v;
+              // The view drawn, for a drawing the reader turns over; set
+              // here rather than rendered, so no frame renders twice.
+              if (p.viewControls && art.current)
+                art.current.dataset.camera = JSON.stringify(v);
               if (p.viewControls)
                 feedOrientation(orientation.current, viewBasis(v));
             }}
@@ -119,6 +133,7 @@ export default function JourneyDrawing(p: {
       <div inert={p.pending || undefined}>
         <SpatialAnimationPanel
           preview
+          flightSettings={p.viewControls ? p.flightSettings : undefined}
           frame={p.frame}
           client={p.client}
           length={p.study.config.length}
@@ -137,7 +152,10 @@ export default function JourneyDrawing(p: {
           onPlay={() => {}}
           onReveal={() => {}}
           restore={p.frame ? { id: 0, settings: p.study.animation } : null}
-          onShowView={() => {}}
+          onShowView={(view) => {
+            setShownView({ reset: reset + 1, view });
+            setReset(reset + 1);
+          }}
         />
       </div>
     </div>

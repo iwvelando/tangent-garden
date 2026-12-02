@@ -1306,13 +1306,13 @@ test("complex loom uses shared export actions and inherits appearance without du
     d.getByRole("button", { name: "Export image", exact: false }),
   ).toBeVisible();
   await expect(
-    d.getByRole("button", { name: "Animation", exact: false }),
+    d.getByRole("button", { name: "Animation", exact: true }),
   ).toBeVisible();
   await expect(d.getByLabel("Color scheme", { exact: true })).toHaveCount(0);
   await expect(
     d.getByRole("button", { name: /Use (light|dark) (theme|background)/ }),
   ).toHaveCount(0);
-  await d.getByRole("button", { name: "Animation", exact: false }).click();
+  await d.getByRole("button", { name: "Animation", exact: true }).click();
   await expect(d.locator("#loom-export-settings > summary")).toBeVisible();
 });
 

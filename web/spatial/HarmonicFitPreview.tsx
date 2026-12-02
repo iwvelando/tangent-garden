@@ -88,6 +88,10 @@ export default function HarmonicFitPreview({
     parameter: "source",
     pending: true,
   });
+  // Where the drawing's animation offers its camera flight.
+  const [flightSettings, setFlightSettings] = useState<HTMLElement | null>(
+    null,
+  );
   const [frame, setFrame] = useState<Frame | null>(null),
     [renderError, setRenderError] = useState(""),
     [showSource, setShowSource] = useState(true),
@@ -383,6 +387,10 @@ export default function HarmonicFitPreview({
               </ol>
             )}
           </section>
+          <details className="fit-flight" hidden={!(drawn && shown)}>
+            <summary className="section-label">CAMERA FLIGHT</summary>
+            <div ref={setFlightSettings} />
+          </details>
         </div>
         <section
           className="workspace-stage harmonic-fit-art"
@@ -408,6 +416,7 @@ export default function HarmonicFitPreview({
               dark={theme.dark}
               scheme={theme.scheme}
               viewControls
+              flightSettings={flightSettings}
             />
           ) : (
             <div className="harmonic-fit-empty">

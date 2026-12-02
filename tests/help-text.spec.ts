@@ -76,6 +76,8 @@ import {
   smoothLoopHelp,
 } from "../web/spatial/loop";
 import { pathHelp } from "../web/spatial/path";
+import { loomFlightHelp } from "../web/loom/flight";
+import { fitFlightHelp } from "../web/fit-flight";
 import { easedPath, easingFactorHelp, transitionHelp } from "../web/key-views";
 import { spatialPresets } from "../web/spatial/presets";
 import {
@@ -266,6 +268,9 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("current-curve Fourier input", fitSourceHelp);
   add("Fourier outline correction", fitCorrectionHelp);
   add("Fourier outline view", fitOutlineViewHelp);
+  // Key-view flights over paired panes: the loom's and Draw a loop's.
+  table("loom flight", loomFlightHelp);
+  table("Draw a loop flight", fitFlightHelp);
   // The engraving phrase's member fields sit in pairs.
   table("family motion", familyMotionHelp, ["members", "opening"]);
   // A family's flight, with each notebook's plain zoom limit.
