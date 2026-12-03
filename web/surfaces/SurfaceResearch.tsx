@@ -24,6 +24,7 @@ import { initialView, viewBasis } from "../spatial/scene";
 import { useTheme } from "../useTheme";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import {
+  defaultBase,
   patchShape,
   surfaceLabels,
   type CheckItem,
@@ -510,6 +511,71 @@ export function SurfaceResearch({
               {scalar("Tolerance (mm)", request?.tolerance, (q, v) => {
                 q.tolerance = v;
               })}
+              <h3 className="garden-section">On the bed</h3>
+              <Field label="Orientation">
+                <select
+                  value={request?.orientation ?? "study"}
+                  onChange={(e) => {
+                    const v = e.currentTarget.value as "study" | "auto";
+                    edit((q) => {
+                      if (v === "auto") q.orientation = "auto";
+                      else delete q.orientation;
+                    });
+                  }}
+                >
+                  <option value="study">As the study: z up</option>
+                  <option value="auto">Automatic: the least overhang</option>
+                </select>
+              </Field>
+              <Field label="Base">
+                <select
+                  value={request?.base?.kind ?? "none"}
+                  onChange={(e) => {
+                    const v = e.currentTarget.value;
+                    edit((q) => {
+                      if (v === "none") delete q.base;
+                      else
+                        q.base = {
+                          ...(q.base ?? defaultBase),
+                          kind: v as "disk" | "ring",
+                        };
+                    });
+                  }}
+                >
+                  <option value="none">
+                    None: the solid stands on the bed
+                  </option>
+                  <option value="disk">
+                    A disk under each place it touches
+                  </option>
+                  <option value="ring">
+                    A ring under a rim, a disk elsewhere
+                  </option>
+                </select>
+              </Field>
+              {request?.base && (
+                <>
+                  <div className="pair">
+                    {scalar(
+                      "Base thickness (mm)",
+                      request.base.thickness,
+                      (q, v) => {
+                        q.base!.thickness = v;
+                      },
+                    )}
+                    {scalar(
+                      "Sink into the base (mm)",
+                      request.base.sink,
+                      (q, v) => {
+                        q.base!.sink = v;
+                      },
+                    )}
+                  </div>
+                  {scalar("Base margin (mm)", request.base.margin, (q, v) => {
+                    q.base!.margin = v;
+                  })}
+                </>
+              )}
               <Field label="Printer profile">
                 <select
                   value={request?.profile.id}
@@ -590,6 +656,15 @@ export function SurfaceResearch({
                     {result.voids > 0 &&
                       ` · ${result.voids} sealed void${result.voids > 1 ? "s" : ""}`}
                     {` · volume ${count(Math.round(result.volume.mesh))} mm³`}
+                    {` · overhang ${count(Math.round(result.orientation.overhang))} mm² (${readout(100 * result.orientation.share, 2)}% of the surface)`}
+                    {result.bases.length > 0 &&
+                      ` · ${result.bases.length} base${result.bases.length > 1 ? "s" : ""}: ${result.bases
+                        .map((b) =>
+                          b.kind === "ring"
+                            ? `ring ${readout(2 * b.inner, 3)}–${readout(2 * b.outer, 3)} mm across`
+                            : `disk ${readout(2 * b.outer, 3)} mm across`,
+                        )
+                        .join(", ")}`}
                   </p>
                   <details className="paths-work">
                     <summary>Work</summary>
@@ -743,6 +818,20 @@ export function SurfaceResearch({
                             ? "Separate pieces in alternating inks"
                             : "The solid"}
                         </li>
+                        {result.bases.length > 0 && (
+                          <li>
+                            <span
+                              className="paths-swatch"
+                              style={{
+                                background:
+                                  inks[result.mesh.components % inks.length],
+                              }}
+                            />
+                            {result.bases.length > 1 ? "Bases" : "Base"} · the
+                            slicer joins the solid sunk into{" "}
+                            {result.bases.length > 1 ? "them" : "it"}
+                          </li>
+                        )}
                         {result.voids > 0 && (
                           <li>
                             <span

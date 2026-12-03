@@ -71,7 +71,12 @@ type SurfaceSolidRequest struct {
 	Thickness float64       `json:"thickness,omitempty"`
 	Size      float64       `json:"size"`
 	Tolerance float64       `json:"tolerance"`
-	Profile   Profile       `json:"profile"`
+	// Orientation turns the solid on the bed: the study's frame (absent
+	// or "study") or the least overhang ("auto"). Base, absent for none,
+	// stands it on bases under the places it touches the bed.
+	Orientation string       `json:"orientation,omitempty"`
+	Base        *SurfaceBase `json:"base,omitempty"`
+	Profile     Profile      `json:"profile"`
 }
 
 // SurfaceLimits bound a build's work before it is done: samples of the
@@ -187,9 +192,14 @@ type SurfaceSolid struct {
 	Wall       SurfaceMeasure      `json:"wall"`
 	Gap        SurfaceMeasure      `json:"gap"`
 	Volume     SurfaceVolume       `json:"volume"`
-	Markers    []SurfaceMarker     `json:"markers"`
-	Settings   SurfaceSolidRequest `json:"settings"`
-	Stats      SurfaceStats        `json:"stats"`
+	// Orientation is the turn on the bed; Bases the bases, and Lowest the
+	// solid's lowest point above the bed, sunk into them.
+	Orientation SurfaceOrientation  `json:"orientation"`
+	Bases       []SurfaceBaseReport `json:"bases"`
+	Lowest      float64             `json:"lowest"`
+	Markers     []SurfaceMarker     `json:"markers"`
+	Settings    SurfaceSolidRequest `json:"settings"`
+	Stats       SurfaceStats        `json:"stats"`
 	// Solid is the mesh, Parts each triangle's piece, and Package the 3MF.
 	Solid   *Mesh   `json:"-"`
 	Parts   []int32 `json:"-"`
@@ -257,6 +267,14 @@ func (q *SurfaceSolidRequest) validate() error {
 	default:
 		return &FieldError{"treatment", "Print the surface as a solid or as a shell."}
 	}
+	if q.Orientation != "" && q.Orientation != OrientStudy && q.Orientation != OrientAuto {
+		return &FieldError{"orientation", "Keep the study's orientation, or choose the least overhang."}
+	}
+	if q.Base != nil {
+		if err := q.Base.validate(); err != nil {
+			return err
+		}
+	}
 	return q.Profile.Validate()
 }
 
@@ -269,7 +287,8 @@ type surfaceBuild struct {
 	kinds   []int8 // per triangle: 0 back wall, 1 front wall, 2 edge wall
 	checks  []CheckItem
 	markers []SurfaceMarker
-	voids   int // the voids the treatment declares; −1, a level set's own
+	voids   int     // the voids the treatment declares; −1, a level set's own
+	parts   []*Mesh // the bases, each a part of the object
 }
 
 func (b *surfaceBuild) add(c CheckItem) { b.checks = append(b.checks, c) }
@@ -305,7 +324,7 @@ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid,
 	if err := q.validate(); err != nil {
 		return nil, err
 	}
-	b := &surfaceBuild{q: q, lim: lim, markers: []SurfaceMarker{}, out: &SurfaceSolid{Treatment: q.Treatment, Side: q.Side, Settings: q, Markers: []SurfaceMarker{}}}
+	b := &surfaceBuild{q: q, lim: lim, markers: []SurfaceMarker{}, out: &SurfaceSolid{Treatment: q.Treatment, Side: q.Side, Settings: q, Markers: []SurfaceMarker{}, Bases: []SurfaceBaseReport{}}}
 	b.out.Source.Kind, b.out.Source.Seams, b.out.Source.Components = q.Source.Kind, []string{}, []SurfaceComponent{}
 	var err error
 	if q.Source.Kind == "patch" {
@@ -320,12 +339,16 @@ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid,
 	if len(b.mesh.T)/3 > lim.Triangles {
 		return nil, fmt.Errorf("%w: the solid needs %s triangles, more than %s; raise the tolerance or reduce the size", ErrLimit, grouped(float64(len(b.mesh.T)/3)), grouped(float64(lim.Triangles)))
 	}
+	b.orient()
 	b.place()
 	out.Stats.Phases.Build += phase()
 	b.validate()
 	out.Stats.Phases.Validate = phase()
 	b.measure()
 	out.Stats.Phases.Measure = phase()
+	if q.Base != nil {
+		b.bases()
+	}
 	b.finish()
 	var pkg bytes.Buffer
 	settings, err := json.Marshal(q)
@@ -337,7 +360,7 @@ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid,
 		title = q.Source.Name
 	}
 	env := q.Profile.Envelope
-	if err := Write3MF(&pkg, b.mesh, PackageInfo{Title: title, Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
+	if err := Write3MFParts(&pkg, append([]*Mesh{b.mesh}, b.parts...), PackageInfo{Title: title, Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
 		return nil, err
 	}
 	out.Package = pkg.Bytes()
@@ -493,6 +516,19 @@ func (b *surfaceBuild) finish() {
 			Status: map[bool]Status{true: StatusPass, false: StatusWarn}[math.Abs(rel) <= 0.01],
 			Detail: fmt.Sprintf("%s mm³, %s%% from %s's %s mm³", grouped(math.Round(out.Volume.Mesh)), mm(100*rel), map[string]string{"steiner": "Steiner's formula", "divergence": "the divergence theorem"}[out.Volume.Formula], grouped(math.Round(out.Volume.Expected)))})
 	}
+	// The dimensions and the envelope count the bases.
+	if len(b.parts) > 0 {
+		lo := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}
+		hi := vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+		for _, m := range append([]*Mesh{b.mesh}, b.parts...) {
+			for i := 0; i < len(m.V); i += 3 {
+				for k := range 3 {
+					lo[k], hi[k] = math.Min(lo[k], m.V[i+k]), math.Max(hi[k], m.V[i+k])
+				}
+			}
+		}
+		out.Dimensions = hi.sub(lo)
+	}
 	env := q.Profile.Envelope
 	ext := out.Dimensions
 	fits := ext[0] <= env[0] && ext[1] <= env[1] && ext[2] <= env[2]
@@ -509,6 +545,21 @@ func (b *surfaceBuild) finish() {
 	}
 	out.Solid = b.mesh
 	out.Stats.Triangles, out.Stats.Vertices = len(b.mesh.T)/3, len(b.mesh.V)/3
+	// The drawing holds the bases too, each in the ink after the pieces.
+	if len(b.parts) > 0 {
+		pieces := int32(0)
+		for _, p := range out.Parts {
+			pieces = max(pieces, p+1)
+		}
+		all := &Mesh{V: append([]float64(nil), b.mesh.V...), T: append([]int32(nil), b.mesh.T...)}
+		for _, p := range b.parts {
+			all.append(p)
+			for range len(p.T) / 3 {
+				out.Parts = append(out.Parts, pieces)
+			}
+		}
+		out.Solid = all
+	}
 }
 
 // patch builds a patch's solid or band.

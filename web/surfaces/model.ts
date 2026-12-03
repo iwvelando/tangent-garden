@@ -43,7 +43,23 @@ export type SurfaceSolidRequest = {
   thickness?: number;
   size: number;
   tolerance: number;
+  orientation?: "study" | "auto";
+  base?: SurfaceBase;
   profile: Profile;
+};
+
+// Bases under the places the solid touches the bed (physical.SurfaceBase).
+export type SurfaceBase = {
+  kind: "disk" | "ring";
+  thickness: number;
+  sink: number;
+  margin: number;
+};
+export const defaultBase: SurfaceBase = {
+  kind: "disk",
+  thickness: 2.4,
+  sink: 1.5,
+  margin: 4,
 };
 
 export type SurfaceCase = {
@@ -102,6 +118,21 @@ export type SurfaceSolid = {
   gap: SurfaceMeasure;
   volume: { mesh: number; expected: number; formula: string };
   markers: { kind: string; at: [number, number, number]; detail: string }[];
+  orientation: {
+    kind: "study" | "auto";
+    down: [number, number, number];
+    overhang: number;
+    share: number;
+  };
+  bases: {
+    kind: "disk" | "ring";
+    center: [number, number];
+    inner: number;
+    outer: number;
+    volume: number;
+    contacts: number;
+  }[];
+  lowest: number;
   settings: SurfaceSolidRequest;
   stats: {
     samples: number;
@@ -179,6 +210,11 @@ export const surfaceLabels: Record<string, string> = {
   thickness: "Wall thickness (mm)",
   size: "Size (mm)",
   tolerance: "Tolerance (mm)",
+  orientation: "Orientation",
+  "base.kind": "Base",
+  "base.thickness": "Base thickness (mm)",
+  "base.sink": "Sink into the base (mm)",
+  "base.margin": "Base margin (mm)",
   "source.patch.a": "Shape a",
   "source.patch.b": "Shape b",
   "source.patch.c": "Shape c",

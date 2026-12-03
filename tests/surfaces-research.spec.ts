@@ -59,7 +59,9 @@ test("a sheet, a sealed shell, a fold, a refusal and return", async ({
   const sheet = await saved(page, d);
   expect(sheet.name).toBe("helicoid-shell.3mf");
   expect(sheet.model.unit).toBe("millimeter");
-  expect(sheet.model.bodies).toBe(1);
+  // The sheet and its disk base: two parts the slicer joins.
+  expect(sheet.model.parts).toBe(2);
+  expect(sheet.model.bodies).toBe(2);
   expect(sheet.model.settings).toMatchObject({
     treatment: "shell",
     side: "symmetric",
@@ -67,9 +69,9 @@ test("a sheet, a sealed shell, a fold, a refusal and return", async ({
     size: 120,
   });
   // The source surface's largest extent is the size; the band adds less
-  // than its thickness.
-  expect(Math.max(...sheet.model.size)).toBeGreaterThan(120);
-  expect(Math.max(...sheet.model.size)).toBeLessThan(122.1);
+  // than its thickness, and the base lifts the sheet by 0.9 mm.
+  expect(Math.max(...sheet.model.size)).toBeGreaterThan(120.9);
+  expect(Math.max(...sheet.model.size)).toBeLessThan(123);
   expect(sheet.model.low).toBe(0);
 
   // A sealed spherical shell: the outer wall and its void are two
@@ -117,6 +119,48 @@ test("a sheet, a sealed shell, a fold, a refusal and return", async ({
 
   await d.getByRole("button", { name: "Return to study" }).click();
   await expect(preview(page)).toHaveCount(0);
+});
+
+test("bases and orientation", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/?research=548");
+  const d = preview(page);
+  await settled(d);
+  // The tanglecube stands on a disk under each of its four lowest lobes.
+  await d.getByLabel("Case").selectOption("tanglecube");
+  await settled(d);
+  await expect(d.locator(".surfaces-facts")).toContainText("4 bases: disk");
+  await expect(d.locator(".paths-legend")).toContainText("Bases");
+  // The catenoid stands on a ring under its rim, or on a disk.
+  await d.getByLabel("Case").selectOption("catenoid");
+  await settled(d);
+  await expect(d.locator(".surfaces-facts")).toContainText("1 base: ring");
+  await d.getByLabel("Base", { exact: true }).selectOption("disk");
+  await settled(d);
+  await expect(d.locator(".surfaces-facts")).toContainText("1 base: disk");
+  // Without a base the file holds the band alone.
+  await d.getByLabel("Base", { exact: true }).selectOption("none");
+  await settled(d);
+  await expect(d.locator(".paths-legend")).not.toContainText("Base");
+  expect((await saved(page, d)).model.parts).toBe(1);
+  // Turned to the least overhang, the overhang shrinks.
+  const overhang = async () =>
+    Number(
+      (await d.locator(".surfaces-facts").textContent())!
+        .match(/overhang ([\d,]+) mm²/)![1]
+        .replace(/,/g, ""),
+    );
+  const upright = await overhang();
+  await d.getByLabel("Orientation").selectOption("auto");
+  await settled(d);
+  expect(await overhang()).toBeLessThan(upright);
+  // A sink deeper than the base is refused under its own field.
+  await d.getByLabel("Base", { exact: true }).selectOption("disk");
+  await settled(d);
+  const sink = d.getByLabel("Sink into the base (mm)");
+  await sink.fill("5");
+  await sink.blur();
+  await expect(sink).toHaveAttribute("aria-invalid", "true");
 });
 
 test("a newer case replaces an older job", async ({ page }) => {

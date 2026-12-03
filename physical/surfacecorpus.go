@@ -40,6 +40,15 @@ func SurfaceCorpus() []SurfaceCase {
 	solid := func(src SurfaceSource, size, tol float64) SurfaceSolidRequest {
 		return SurfaceSolidRequest{Version: SurfaceSettingsVersion, Source: src, Treatment: TreatmentSolid, Size: size, Tolerance: tol, Profile: profile}
 	}
+	// The art stands on bases the slicer joins, sunk 1.5 mm into them.
+	on := func(kind string, q SurfaceSolidRequest) SurfaceSolidRequest {
+		q.Base = &SurfaceBase{Kind: kind, Thickness: 2.4, Sink: 1.5, Margin: 4}
+		return q
+	}
+	turned := func(q SurfaceSolidRequest) SurfaceSolidRequest {
+		q.Orientation = OrientAuto
+		return q
+	}
 	named := func(name string, q SurfaceSolidRequest) SurfaceSolidRequest {
 		q.Source.Name = name
 		return q
@@ -60,13 +69,13 @@ func SurfaceCorpus() []SurfaceCase {
 	sphere := patch("ellipsoid", 1, 1, 1, 0, 2*pi, -pi/2, pi/2)
 	torus := patch("torus", 3, 1, 0, 0, 2*pi, 0, 2*pi)
 	return []SurfaceCase{
-		art("helicoid", "A helicoid staircase", "Two turns of the helicoid, a minimal sheet, as a 2 mm band", shell(patch("helicoid-catenoid", 1, 0, 0, -2*pi, 2*pi, -1.8, 1.8), SideSymmetric, 2, 120)),
-		art("catenoid", "A catenoid's throat", "The catenoid, welded at its seam, as a 2 mm band with two rims", shell(patch("helicoid-catenoid", 1, pi/2, 0, -pi, pi, -1.3, 1.3), SideSymmetric, 2, 100)),
-		art("associate", "Midway from helicoid to catenoid", "The associate family at θ = π/4: one minimal sheet bent halfway between", shell(patch("helicoid-catenoid", 1, pi/4, 0, -pi, pi, -1.2, 1.2), SideSymmetric, 2, 100)),
-		art("coil", "A catenoid coiling past its seam", "Near the catenoid (θ = 1.35), one lap rises over the last", shell(patch("helicoid-catenoid", 1, 1.35, 0, -1.2*pi, 1.2*pi, -0.5, 0.5), SideSymmetric, 2, 80)),
-		art("monkey", "A monkey saddle", "z = k(x³ − 3xy²): three valleys and three ridges, as a 2.4 mm sheet", shell(patch("monkey", 0.5, 0, 0, -1, 1, -1, 1), SideSymmetric, 2.4, 100)),
+		art("helicoid", "A helicoid staircase", "Two turns of the helicoid, a minimal sheet, as a 2 mm band on a disk", on(BaseDisk, shell(patch("helicoid-catenoid", 1, 0, 0, -2*pi, 2*pi, -1.8, 1.8), SideSymmetric, 2, 120))),
+		art("catenoid", "A catenoid's throat", "The catenoid, welded at its seam, as a 2 mm band on a ring under its rim", on(BaseRing, shell(patch("helicoid-catenoid", 1, pi/2, 0, -pi, pi, -1.3, 1.3), SideSymmetric, 2, 100))),
+		art("associate", "Midway from helicoid to catenoid", "The associate family at θ = π/4: one minimal sheet bent halfway between", on(BaseDisk, shell(patch("helicoid-catenoid", 1, pi/4, 0, -pi, pi, -1.2, 1.2), SideSymmetric, 2, 100))),
+		art("coil", "A catenoid coiling past its seam", "Near the catenoid (θ = 1.35), one lap rises over the last, on a disk at its lowest corner", on(BaseDisk, shell(patch("helicoid-catenoid", 1, 1.35, 0, -1.2*pi, 1.2*pi, -0.5, 0.5), SideSymmetric, 2, 80))),
+		art("monkey", "A monkey saddle", "z = k(x³ − 3xy²): three valleys and three ridges, as a 2.4 mm sheet, stood on the edge with the least overhang", on(BaseDisk, turned(shell(patch("monkey", 0.5, 0, 0, -1, 1, -1, 1), SideSymmetric, 2.4, 100)))),
 		art("double-torus", "A double torus", "A genus-two level set, filled", solid(doubleTorus, 100, 0.15)),
-		art("tanglecube", "The tanglecube", "A genus-five level set, filled", solid(tanglecube, 80, 0.15)),
+		art("tanglecube", "The tanglecube", "A genus-five level set, filled, on a disk under each of its four lowest lobes", on(BaseDisk, solid(tanglecube, 80, 0.15))),
 		// Plain shapes and boundary cases: evidence, not art.
 		fixture("sphere", "Sphere", "A closed patch with a seam and two poles, filled: 4πR³/3", solid(sphere, 60, 0.05), true),
 		fixture("sphere-shell", "Spherical shell", "Sealed, 3 mm inward: one declared void", shell(sphere, SideInward, 3, 80), true),
