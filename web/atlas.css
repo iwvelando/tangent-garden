@@ -387,3 +387,40 @@
     border-top: 1px solid var(--border);
   }
 }
+
+/* A live inspection (all three atlases): the reader pans, zooms or turns
+   it and flies its key views (docs/architecture.md, Key-view flights
+   through excursions). The journey drawing fills the figure's view; its
+   feedback line and player follow the figure. */
+.atlas-inspected-art.atlas-live {
+  pointer-events: auto;
+}
+.atlas-inspected-art .journey-drawing,
+.atlas-inspected-art .journey-art {
+  width: 100%;
+  height: 100%;
+}
+.atlas-inspected-art .journey-art svg,
+.atlas-inspected-art .journey-art canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* The notes name a paired variant's panes. */
+.atlas-inspected-art .paired-view-labels {
+  display: none;
+}
+.atlas-player .journey-feedback {
+  min-height: 1.5em;
+  margin: 6px 0 0;
+}
+.atlas-player .journey-feedback:empty {
+  display: none;
+}
+/* With the player beneath it, the drawing can be narrower than the stage;
+   its notes beneath begin at its edge, as beside they meet it. */
+@container workspace-stage not (min-aspect-ratio: 13 / 10) {
+  .atlas-inspection:not([data-wide]) > .workspace-view > * {
+    margin-inline: 0 auto;
+  }
+}

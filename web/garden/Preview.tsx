@@ -4,6 +4,7 @@ import {
   progressPercent,
 } from "../number-format";
 import {
+  OverlayFlight,
   OverlayJourneyLayout,
   type OverlayGuide,
 } from "../OverlayJourneyGuide";
@@ -1107,6 +1108,57 @@ export function GardenPreview({
                   : undefined
               }
               player={playbackControls}
+              flight={
+                <OverlayFlight
+                  own={
+                    journey.original.garden?.motion === "glide"
+                      ? "Glide the pole"
+                      : "Reveal the circles"
+                  }
+                  flight={flight}
+                  onFlight={(on) =>
+                    edit(({ motion: _, ...s }) => {
+                      if (!on) {
+                        // The stop's own motion, exactly as it opened.
+                        const own = journey.original.garden?.motion;
+                        return own ? { ...s, motion: own } : s;
+                      }
+                      // The flight is the camera.
+                      const { camera: __, ...rest } = s;
+                      return {
+                        ...rest,
+                        motion: "path",
+                        path: s.path ?? defaultPlanarPath,
+                      };
+                    })
+                  }
+                  camera={study.camera === "path"}
+                  onCamera={(on) =>
+                    edit(({ camera: _, ...s }) =>
+                      on
+                        ? {
+                            ...s,
+                            camera: "path",
+                            path: s.path ?? defaultPlanarPath,
+                          }
+                        : s,
+                    )
+                  }
+                  help={gardenFlightHelp}
+                  editor={
+                    <ViewFlightEditor
+                      path={path}
+                      onChange={editFlight}
+                      drawn={() => drawnKey(study.view, gardenViewFrame)}
+                      onShow={showKey}
+                      help={gardenFlightHelp.keys}
+                      loop={reveal.repeat === "loop"}
+                      problem={pathError}
+                    />
+                  }
+                  disabled={exporting}
+                />
+              }
             />
           </FieldErrorContext.Provider>
         </ScalarStatus.Provider>

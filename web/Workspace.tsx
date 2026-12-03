@@ -39,6 +39,25 @@ export function WorkspaceHeader({
 // focused field in its own scroll (the panel when split). A workspace shown
 // in another shell, such as a guided journey's, leaves this to that shell;
 // that shell may anchor it on any element inside the dialog.
+// A study's key-view flight in a preview (a journey step or an atlas
+// inspection): its settings, one click away in the workspace's panel, as the
+// spatial fit's are (docs/architecture.md, Key-view flights through
+// excursions).
+export function CameraFlight({
+  children,
+  hidden,
+}: {
+  children: ReactNode;
+  hidden?: boolean;
+}) {
+  return (
+    <details className="excursion-flight" hidden={hidden}>
+      <summary className="section-label">CAMERA FLIGHT</summary>
+      {children}
+    </details>
+  );
+}
+
 export function useWorkspaceViewport(
   dialog: RefObject<HTMLElement | null>,
   enabled = true,

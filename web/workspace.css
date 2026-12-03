@@ -519,3 +519,16 @@ html.workspace-open {
     display: none;
   }
 }
+
+/* A preview's key-view flight (CameraFlight), after the panel's settings. */
+.excursion-flight {
+  margin-top: 12px;
+}
+.excursion-flight > summary {
+  cursor: pointer;
+}
+/* Settings arrive in a fieldset, whose first margin cannot collapse into
+   the heading's as a direct child's does. */
+.excursion-flight fieldset > :first-child {
+  margin-top: 0;
+}

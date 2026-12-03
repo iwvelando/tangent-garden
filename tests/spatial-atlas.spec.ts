@@ -672,7 +672,7 @@ for (const [pair, name, labels, size, entered] of [
         exact: true,
       })
       .click();
-    await expect(atlas.locator(".atlas-inspected-art img")).toBeVisible();
+    await expect(atlas.locator("#atlas-inspected")).toBeVisible();
     await compare(true);
   });
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : Math.abs(a));
@@ -965,7 +965,12 @@ test("spatial atlas shows a lost drawing apart from an unavailable variant and s
       kind: string,
       ...rest: any[]
     ) {
-      if (kind === "webgl" && !this.isConnected) return null;
+      // The inspection is drawn live, in the atlas.
+      if (
+        kind === "webgl" &&
+        (!this.isConnected || this.closest(".atlas-inspected-art"))
+      )
+        return null;
       return (native as any).call(this, kind, ...rest);
     };
   });

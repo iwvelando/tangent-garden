@@ -344,6 +344,29 @@ const holdsHelp = (story: Story) => {
   );
 };
 
+// What each motion and camera is called in the notebook's menus, for a
+// preview that offers the study's own beside the flight.
+const spatialModeLabel = (mode: AnimationMode, format?: string) =>
+  ({
+    reveal:
+      format === "implicit" ? "Rise through the box" : "Draw along the curve",
+    parameters: "Vary parameters",
+    orbit: "Orbit the study",
+    trace: "Trace rays",
+    probe: "Move the probe",
+    cut: "Peel away with the cut",
+    path: "Fly through key views",
+    phrase: "Play a phrase",
+  })[mode];
+const cameraLabels: Record<CameraMode, string> = {
+  hold: "Hold final view",
+  current: "Hold current view",
+  follow: "Follow center, fixed zoom",
+  fit: "Fit each frame",
+  path: "Fly through key views",
+  ride: "Ride a ray · perspective",
+};
+
 type Props = {
   family?: {
     settings: SpatialFamilySettings;
@@ -358,6 +381,12 @@ type Props = {
   // their settings, for a drawing the reader turns over: the workspace's
   // settings panel, beside the rest of its settings.
   flightSettings?: HTMLElement | null;
+  // The motion and camera offered beside the flight there: the study's
+  // own, else the spatial fit's reveal under a held view.
+  own?: { mode: AnimationMode; camera: CameraMode };
+  // Whether only the flight plays: an atlas inspection's numerical requests
+  // belong to its grid, so the variant's own motion waits for adoption.
+  flightOnly?: boolean;
   // Why a preview cannot play while Play is unavailable, in place of a
   // general note.
   unavailable?: string;
@@ -412,6 +441,8 @@ export function SpatialAnimationPanel({
   family,
   preview = false,
   flightSettings,
+  own = { mode: "reveal", camera: "hold" },
+  flightOnly = false,
   unavailable,
   frame,
   client,
@@ -665,7 +696,12 @@ export function SpatialAnimationPanel({
           : [];
     });
   }, [!!frame, targets.join(",")]);
-  if (settings)
+  // After the retention and trace fallbacks below, which then see the
+  // linked study's own frame.
+  const restored = useRef<number | null>(null);
+  // A preview's setup is the one it restored, never the defaults before it,
+  // including while it waits for its first frame (restore null).
+  if (settings && !(preview && restored.current !== restore?.id))
     settings.current = {
       mode: modeChoice,
       camera: cameraChoice,
@@ -680,9 +716,6 @@ export function SpatialAnimationPanel({
       repeat: repeatChoice,
       pace,
     };
-  // After the retention and trace fallbacks above, which then see the
-  // linked study's own frame.
-  const restored = useRef<number | null>(null);
   useEffect(() => {
     if (!restore || restore.id === restored.current) return;
     restored.current = restore.id;
@@ -704,6 +737,8 @@ export function SpatialAnimationPanel({
   const running =
     status === "playing" || status === "preparing" || status === "exporting";
   const active = status !== "idle";
+  // An atlas inspection plays only the flight (see flightOnly).
+  const waiting = preview && flightOnly && mode !== "path";
   const changeStatus = (next: Status) => {
     setStatus(next);
     onRunning(
@@ -2106,41 +2141,63 @@ export function SpatialAnimationPanel({
         {preview &&
           flightSettings &&
           createPortal(
-            // A drawing to turn over (the spatial fit) offers its reveal
-            // and the key-view flight, and nothing else of the notebook's
-            // setup: no parameters, export or phrase.
+            // A preview (the spatial fit, a journey step, an atlas
+            // inspection) offers its study's own motion and the key-view
+            // flight, with the camera beside the motion where the notebook
+            // offers one, and nothing else of the notebook's setup.
             <fieldset
-              disabled={running || status === "paused" || disabled}
+              disabled={
+                running || status === "paused" || (disabled && !flightOnly)
+              }
               onChangeCapture={() => {
                 if (status === "complete") stop();
               }}
             >
-              <Field
-                label="Animate"
-                help={mode === "path" ? pathHelp.mode : undefined}
-              >
-                <select
-                  value={mode === "path" ? "path" : "reveal"}
-                  onChange={(e) => parameterMode(e.target.value as typeof mode)}
-                >
-                  <option value="reveal">Draw along the curve</option>
-                  <option value="path">Fly through key views</option>
-                </select>
-              </Field>
-              {mode !== "path" && (
+              {own.mode !== "path" && (
                 <Field
-                  label="Animation camera"
-                  help={camera === "path" ? pathHelp.camera : undefined}
+                  label="Animate"
+                  help={
+                    mode === "path"
+                      ? pathHelp.mode
+                      : flightOnly
+                        ? "Plays once the variant is adopted."
+                        : undefined
+                  }
                 >
                   <select
-                    value={camera === "path" ? "path" : "hold"}
-                    onChange={(e) => chooseCamera(e.target.value as CameraMode)}
+                    value={mode === "path" ? "path" : own.mode}
+                    onChange={(e) =>
+                      parameterMode(e.target.value as typeof mode)
+                    }
                   >
-                    <option value="hold">Hold final view</option>
+                    <option value={own.mode}>
+                      {spatialModeLabel(own.mode, frame?.config.format)}
+                    </option>
                     <option value="path">Fly through key views</option>
                   </select>
                 </Field>
               )}
+              {mode !== "path" &&
+                mode !== "orbit" &&
+                mode !== "phrase" &&
+                own.camera !== "path" && (
+                  <Field
+                    label="Animation camera"
+                    help={camera === "path" ? pathHelp.camera : undefined}
+                  >
+                    <select
+                      value={camera === "path" ? "path" : own.camera}
+                      onChange={(e) =>
+                        chooseCamera(e.target.value as CameraMode)
+                      }
+                    >
+                      <option value={own.camera}>
+                        {cameraLabels[own.camera]}
+                      </option>
+                      <option value="path">Fly through key views</option>
+                    </select>
+                  </Field>
+                )}
               {flies && pathEditor}
             </fieldset>,
             flightSettings,
@@ -2858,7 +2915,7 @@ export function SpatialAnimationPanel({
               <button
                 className="export"
                 data-reserve={playReserve}
-                disabled={actionDisabled || running || !frame}
+                disabled={actionDisabled || running || !frame || waiting}
                 onClick={() => void start()}
               >
                 {status === "complete"
@@ -2894,9 +2951,11 @@ export function SpatialAnimationPanel({
               </Field>
               <div className="note" role="status" aria-live="off">
                 {preview && status === "idle"
-                  ? disabled || !frame
-                    ? (unavailable ?? "Not ready to play")
-                    : "Ready to play"
+                  ? waiting
+                    ? "Plays once adopted"
+                    : disabled || !frame
+                      ? (unavailable ?? "Not ready to play")
+                      : "Ready to play"
                   : status === "exporting"
                     ? `Exporting ${text.short}…`
                     : status === "complete"

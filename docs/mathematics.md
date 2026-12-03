@@ -2996,6 +2996,16 @@ A piece is asked for when a frame first needs it, with the three after it and th
 - after Repeat changes to or from Loop, a held lace or garden flight with detail draws a time as a fresh flight does, and a flight with too few views keeps the manual view when scrubbed;
 - links round-trip, older links hold, and inconsistent fields are refused.
 
+## Key-view flights through excursions
+
+A guided journey's step and a parameter atlas's inspection fly their study's own key views, defined above for each notebook and workspace: [planar camera paths](#planar-camera-paths), the 3D notebook's camera path, [4D key-view flights](#4d-key-view-flights), [paired panes](#key-view-flights-over-paired-panes) and [standalone drawings](#key-view-flights-over-standalone-drawings). An excursion adds no interpolation, frame or limit of its own.
+
+**Frames.** A key is stored about the frame its notebook uses, so the same key frames different geometry alike. A planar key is about the drawing's own fit (`fitFrame`): an atlas inspection's views, shared by every cell, frame each variant about that variant's fit, so a view zoomed onto a cusp keeps the same place relative to each variant's extent, not the same plane point. A 3D key is about the drawn result's bounds, and a 4D key is in units of each pane's framing radius r, so each variant's own size sets the scale. An overlay stop's keys use its workspace's frame, which the stop's experiment changes as the workspace does.
+
+**Timing.** Each flight stands at its notebook's or workspace's own progress over that study's duration, repeat and pace. An atlas inspection flies over the still variant only: the camera moves and the geometry is the inspection's one full-quality result, so every frame is exact at each key and no frame asks for new geometry.
+
+**Composition with an atlas path.** A planned atlas path becomes a phrase, whose phase views are its camera. Key views recorded in the inspection never compose with it implicitly; they stay in the adopted study, unflown, until the reader flies them or keys the phrase's own phases.
+
 ## Seamless loops
 
 Every animation, in each notebook, spends its duration in one of three ways, set under **Repeat**, at one of two paces, set under **Pace**. The *time* τ ∈ [0, 1] is where the clock and the timeline stand; the *progress* p ∈ [0, 1] is how far the motion has gone, the value a frame is drawn at (a reveal's sample, a track's value, the orbit's angle, a path's camera). Steady and once, the defaults, p = τ, so existing animations keep their timing. Finite engravings reserve an endpoint rest during back and forth, as defined in [Revealing a finite engraving](#revealing-a-finite-engraving); phrases apply pace within their phases as defined in [Planar animation phrases](#planar-animation-phrases) and [Spatial animation phrases](#spatial-animation-phrases). The timing below applies to the other motions.

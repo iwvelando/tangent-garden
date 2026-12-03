@@ -40,6 +40,7 @@ import {
 import type { ColorScheme } from "./color-schemes";
 import { AnimationValues } from "./AnimationValues";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { FrameRateField } from "./FrameRateField";
 import { ProgressSlider } from "./ProgressSlider";
 import type { PlanarAnimation } from "./planar-link";
@@ -282,6 +283,12 @@ type Props = {
   suspended?: boolean;
   // A journey offers only deliberate playback of its preset setup.
   preview?: boolean;
+  // In a preview (a journey step or an atlas inspection), where to offer
+  // the key-view flight's settings beside the study's own motion (own),
+  // and whether only the flight plays: an atlas inspection's numerical
+  // requests belong to its grid, so the variant's own motion waits for
+  // adoption.
+  flight?: { host: HTMLElement | null; own: AnimationMode; only?: boolean };
   frame: Frame | null;
   client: RefObject<EngineClient | null>;
   length: number;
@@ -352,6 +359,17 @@ const movedAlone = (
   ).config;
 };
 
+// What each motion is called in the Animate menu.
+const modeLabel = (mode: AnimationMode, iterated: boolean) =>
+  ({
+    reveal: iterated ? "Accumulate the iterates" : "Draw along the curve",
+    parameters: "Vary parameters",
+    phrase: "Play a phrase",
+    trace: "Trace rays",
+    probe: "Move the probe along the curve",
+    path: "Fly through key views",
+  })[mode];
+
 // Every label Play and Stop take, so a workspace stage's player keeps their
 // widths (web/workspace.css).
 const playReserve = "Play animation\nReplay\nPreparing…\nPause\nResume";
@@ -359,6 +377,7 @@ export function AnimationPanel({
   family,
   suspended = false,
   preview = false,
+  flight,
   frame,
   client,
   length,
@@ -647,7 +666,11 @@ export function AnimationPanel({
           : [];
     });
   }, [!!frame, targets.join(",")]);
-  if (settings && !family)
+  // After the retention and trace fallbacks below, which then see the
+  // linked study's own frame.
+  const restored = useRef<number | null>(null);
+  // A preview's setup is the one it restored, never the defaults before it.
+  if (settings && !family && !(preview && restored.current !== restore?.id))
     settings.current = {
       mode,
       camera: heldCamera,
@@ -662,9 +685,6 @@ export function AnimationPanel({
       ...(mode === "phrase" &&
         phraseLabelInDrawing && { phraseLabelInDrawing: true }),
     };
-  // After the retention and trace fallbacks above, which then see the
-  // linked study's own frame.
-  const restored = useRef<number | null>(null);
   useEffect(() => {
     if (!restore || restore.id === restored.current) return;
     restored.current = restore.id;
@@ -684,6 +704,8 @@ export function AnimationPanel({
   }, [restore]);
   const running =
     status === "playing" || status === "preparing" || status === "exporting";
+  // An atlas inspection plays only the flight (see flight above).
+  const waiting = preview && !!flight?.only && mode !== "path";
   const active = status !== "idle";
   const changeStatus = (next: Status) => {
     setStatus(next);
@@ -1766,6 +1788,24 @@ export function AnimationPanel({
       </>
     );
   }
+  // The study's key views, taken about its own fit.
+  const studyPathEditor = () =>
+    pathEditor(
+      path,
+      (change) => setPath(change),
+      () => {
+        const view = getCurrentView();
+        return frame && view
+          ? keyFromViewport(view, fitFrame(frame.result, frame.config))
+          : null;
+      },
+      (key) => {
+        if (!frame) return;
+        if (status === "complete") stop();
+        onShowCamera(keyCamera(key, fitFrame(frame.result, frame.config)));
+      },
+      planarPathHelp.keys,
+    );
   // A family's key views, flown over the still or beside its motion.
   const familyPathEditor = () =>
     family &&
@@ -1820,6 +1860,46 @@ export function AnimationPanel({
         >
           ANIMATION
         </summary>
+        {preview &&
+          flight?.host &&
+          createPortal(
+            // A preview offers its study's own motion and the key-view
+            // flight, with the flight's views, and nothing else of the
+            // notebook's setup.
+            <fieldset
+              disabled={running || status === "paused"}
+              onChangeCapture={() => {
+                if (status === "complete") stop();
+              }}
+            >
+              {flight.own !== "path" && (
+                <Field
+                  label="Animate"
+                  help={
+                    mode === "path"
+                      ? planarPathHelp.mode
+                      : flight.only
+                        ? "Plays once the variant is adopted."
+                        : undefined
+                  }
+                >
+                  <select
+                    value={mode === "path" ? "path" : flight.own}
+                    onChange={(e) =>
+                      parameterMode(e.target.value as AnimationMode)
+                    }
+                  >
+                    <option value={flight.own}>
+                      {modeLabel(flight.own, iterated)}
+                    </option>
+                    <option value="path">Fly through key views</option>
+                  </select>
+                </Field>
+              )}
+              {mode === "path" && studyPathEditor()}
+            </fieldset>,
+            flight.host,
+          )}
         <fieldset
           hidden={preview}
           disabled={
@@ -2044,25 +2124,7 @@ export function AnimationPanel({
               />
             </Field>
           )}
-          {mode === "path" &&
-            pathEditor(
-              path,
-              (change) => setPath(change),
-              () => {
-                const view = getCurrentView();
-                return frame && view
-                  ? keyFromViewport(view, fitFrame(frame.result, frame.config))
-                  : null;
-              },
-              (key) => {
-                if (!frame) return;
-                if (status === "complete") stop();
-                onShowCamera(
-                  keyCamera(key, fitFrame(frame.result, frame.config)),
-                );
-              },
-              planarPathHelp.keys,
-            )}
+          {mode === "path" && studyPathEditor()}
           {familySetup?.mode === "path" && familyPathEditor()}
           {mode === "parameters" && probe && (
             <Field
@@ -2408,7 +2470,9 @@ export function AnimationPanel({
               <button
                 className="export"
                 data-reserve={playReserve}
-                disabled={disabled || running || !frame || !phraseReady}
+                disabled={
+                  disabled || running || !frame || !phraseReady || waiting
+                }
                 onClick={() => void start()}
               >
                 {status === "complete"
@@ -2444,9 +2508,11 @@ export function AnimationPanel({
               </Field>
               <div className="note" role="status" aria-live="off">
                 {preview && status === "idle"
-                  ? disabled || !frame || !phraseReady
-                    ? "Not ready to play"
-                    : "Ready to play"
+                  ? waiting
+                    ? "Plays once adopted"
+                    : disabled || !frame || !phraseReady
+                      ? "Not ready to play"
+                      : "Ready to play"
                   : status === "exporting"
                     ? `Exporting ${text.short}…`
                     : status === "complete"

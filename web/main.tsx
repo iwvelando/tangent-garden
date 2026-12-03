@@ -4429,7 +4429,7 @@ function Notebook() {
                         tesseractAtlas.restoreFocus(via);
                       setTesseractAtlas(null);
                     }}
-                    onAdopt={(study, via, play) => {
+                    onAdopt={(study, via, play, flight) => {
                       links.current++;
                       setShared((s) => ({ ...s, "4d": undefined }));
                       setAdoptions((a) => ({
@@ -4441,6 +4441,7 @@ function Notebook() {
                           preset: 0,
                           edit: true,
                           ...(play && { phrase: true as const }),
+                          ...(flight && { flight: true as const }),
                           id: ++adoptionId.current,
                         },
                       }));

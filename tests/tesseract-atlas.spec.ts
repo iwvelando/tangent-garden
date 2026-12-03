@@ -567,10 +567,12 @@ test("4D atlas projection refusals, paired common scale and full inspection rema
   await a
     .getByRole("button", { name: "Inspect row 2, column 2", exact: true })
     .click();
-  await expect(a.locator(".atlas-inspected-art img")).toHaveCount(1);
-  expect((await imageMetadata(a, ".atlas-inspected-art img"))[0].radii).toEqual(
-    [2, 1.3],
-  );
+  // The inspection is drawn live at its ordinary framing radii.
+  const inspected = await a
+    .locator("#atlas-inspected > desc")
+    .evaluate((e) => JSON.parse(e.textContent!));
+  // In display order, the companion first.
+  expect(inspected.views.map((v: any) => v.framingRadius)).toEqual([1.3, 2]);
   await a.getByRole("button", { name: "Adopt variant", exact: true }).click();
   await expect.poll(async () => (await metadata(page)).config.clip).toBe(2);
   await settle(page);
@@ -1039,7 +1041,7 @@ test("4D shared artwork waits for all outcomes while ready cells remain inspecta
   await expect(
     a.getByRole("button", { name: "Adopt variant", exact: true }),
   ).toBeEnabled();
-  await expect(a.locator(".atlas-inspected-art img")).toHaveCount(1);
+  await expect(a.locator("#atlas-inspected")).toBeVisible();
   await a.getByRole("tab", { name: "Atlas grid", exact: true }).click();
   await generated(a);
   await expect(a.locator(".atlas-art img")).toHaveCount(9);
@@ -1066,12 +1068,14 @@ test("4D drawing loss stays visible without losing numerical inspection or adopt
   await expect(
     a.getByRole("button", { name: "Adopt variant", exact: true }),
   ).toBeEnabled();
+  // The inspection is drawn live, not as an image, so it still draws.
+  await expect(a.locator("#atlas-inspected")).toBeVisible();
   await expect(
     a.getByText(
       "This variant could not be drawn. It can still be inspected or adopted.",
       { exact: true },
     ),
-  ).toHaveCount(10);
+  ).toHaveCount(9);
   await a.getByRole("button", { name: "Adopt variant", exact: true }).click();
   await expect
     .poll(async () => (await metadata(page)).config.weave.alpha)

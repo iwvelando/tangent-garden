@@ -7,6 +7,8 @@ import {
   type RefObject,
 } from "react";
 import { useWorkspaceViewport } from "./Workspace";
+import { Field } from "./Field";
+import type { Help } from "./help";
 import { JourneyLayout } from "./JourneyLayout";
 import type { JourneyVia } from "./JourneyContext";
 import type { PlanarStudy } from "./planar-link";
@@ -24,6 +26,9 @@ export type OverlayGuide = {
   failure?: OverlayFailure;
   pending?: boolean;
   slow?: boolean;
+  // The stop's own study, before the reader changed anything, whose motion
+  // the stop offers beside its key-view flight.
+  original: PlanarStudy;
   capture: (
     study: PlanarStudy,
     prepared?: PreparedOverlay,
@@ -49,6 +54,7 @@ export function OverlayJourneyLayout({
   player,
   prepared,
   failure,
+  flight,
 }: {
   guide: OverlayGuide;
   study: PlanarStudy;
@@ -62,6 +68,8 @@ export function OverlayJourneyLayout({
   player: ReactNode;
   prepared?: PreparedOverlay;
   failure?: OverlayFailure;
+  // The stop's key-view flight (OverlayFlight).
+  flight?: ReactNode;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -116,6 +124,7 @@ export function OverlayJourneyLayout({
           {control}
         </div>
       }
+      flight={flight}
       stage={
         <div ref={anchor} className="journey-drawing">
           <div
@@ -149,5 +158,62 @@ export function OverlayJourneyLayout({
         </button>
       }
     />
+  );
+}
+
+// A stop's key-view flight (docs/architecture.md, Key-view flights through
+// excursions): its workspace's own Motion, offered beside the flight, the
+// path camera beside that motion, and the workspace's own key-view editor.
+// Each workspace supplies its handlers, so the stop's study, and Open study,
+// hold the flight exactly as the workspace would.
+export function OverlayFlight({
+  own,
+  flight,
+  onFlight,
+  camera,
+  onCamera,
+  help,
+  cameraLabel = "Hold view",
+  editor,
+  disabled,
+}: {
+  // What the stop's own motion is called.
+  own: string;
+  // Whether the motion is the flight over the still.
+  flight: boolean;
+  onFlight: (flight: boolean) => void;
+  // Whether the camera flies beside the stop's own motion.
+  camera: boolean;
+  onCamera: (path: boolean) => void;
+  help: { motion: Help; camera: Help };
+  cameraLabel?: string;
+  // The key-view editor, shown while the views fly.
+  editor: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset disabled={disabled}>
+      <Field label="Motion" help={flight ? help.motion : undefined}>
+        <select
+          value={flight ? "path" : "own"}
+          onChange={(e) => onFlight(e.currentTarget.value === "path")}
+        >
+          <option value="own">{own}</option>
+          <option value="path">Fly through key views</option>
+        </select>
+      </Field>
+      {!flight && (
+        <Field label="Animation camera" help={help.camera}>
+          <select
+            value={camera ? "path" : "hold"}
+            onChange={(e) => onCamera(e.currentTarget.value === "path")}
+          >
+            <option value="hold">{cameraLabel}</option>
+            <option value="path">Fly through key views</option>
+          </select>
+        </Field>
+      )}
+      {(flight || camera) && editor}
+    </fieldset>
   );
 }

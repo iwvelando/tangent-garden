@@ -255,6 +255,7 @@ export function OverlayJourneyPreview({
     failure: scene.failure,
     pending,
     slow,
+    original: overlayJourneyStudy(journey.steps[index], base),
     capture: (
       study: PlanarStudy,
       prepared?: PreparedOverlay,
