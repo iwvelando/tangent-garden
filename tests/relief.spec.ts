@@ -210,6 +210,46 @@ test("Make physical prints the study's curves, saves the 3MF it draws, and retur
   await expect(entry).toBeFocused();
 });
 
+test("canceled or superseded relief jobs never apply", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await example(page, "Ellipse & its evolute");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const d = relief(page);
+  const report = await prepared(d);
+  const summary = report.locator(".note").first();
+  const before = await summary.textContent();
+  const save = d.getByRole("button", { name: /^Save 3MF/ });
+  const prepare = d.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  // Cancel ends the job: the earlier preparation stays, unchanged.
+  await field(d, "Diameter (mm)").fill("250");
+  await prepare.click();
+  await d.getByRole("button", { name: "Cancel" }).click();
+  await expect(d.getByRole("status")).toHaveText(
+    "Canceled; nothing was prepared. Settings changed: prepare again before saving.",
+  );
+  await expect(d.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.waitForTimeout(3000);
+  await expect(d.getByRole("status")).not.toContainText("Prepared");
+  await expect(summary).toHaveText(before!);
+  await expect(save).toBeDisabled();
+  // A job whose settings change while it runs answers the old settings:
+  // its plaque is shown as stale, and cannot be saved.
+  await prepare.click();
+  await field(d, "Diameter (mm)").fill("90");
+  await expect(d.getByRole("status")).toContainText("Prepared", {
+    timeout: 90_000,
+  });
+  await expect(save).toBeDisabled();
+  await expect(report.locator(".lace-workshop-verdict")).toContainText(
+    "Settings changed since",
+  );
+  await expect(d.locator(".lace-workshop-canvas")).toHaveAttribute(
+    "data-stale",
+    "true",
+  );
+});
+
 test("an engraving prints every member; a disk without lines, or half entered, is refused under its control", async ({
   page,
 }) => {
