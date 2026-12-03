@@ -2,9 +2,12 @@ package physical
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
+	"runtime"
 	"testing"
 
 	"tangentgarden/engine3"
@@ -582,5 +585,45 @@ func TestSurfacePackageReadsBackAndReproduces(t *testing.T) {
 	s2 := buildSurface(t, again)
 	if !bytes.Equal(s.Package, s2.Package) {
 		t.Fatal("the settings rebuild the same bytes")
+	}
+}
+
+// Representative surface prints for the pinned fingerprints: a filled
+// sphere, a sealed toroidal shell, a slab, and the monkey saddle turned
+// onto a disk. None goes through math.Exp or math.Pow, whose amd64 paths
+// depend on FMA; the helicoid-catenoid family's catalog prints are pinned
+// in WebAssembly by scripts/test-wasm.mjs.
+func surfaceFingerprintRequests() []SurfaceSolidRequest {
+	monkey := surfaceRequest(patchSource("monkey", 0.5, 0, 0, -1, 1, -1, 1), TreatmentShell, SideSymmetric, 2.4, 100)
+	monkey.Orientation = OrientAuto
+	monkey.Base = &SurfaceBase{Kind: BaseDisk, Thickness: 2.4, Sink: 1.5, Margin: 4}
+	return []SurfaceSolidRequest{
+		surfaceRequest(sphereSource(1), TreatmentSolid, "", 0, 60),
+		surfaceRequest(torusSource(3, 1), TreatmentShell, SideOutward, 2, 80),
+		surfaceRequest(patchSource("paraboloid", 0, 0, 0, -1, 1, -0.5, 0.5), TreatmentShell, SideSymmetric, 2.5, 60),
+		monkey,
+	}
+}
+
+// The packages' bits on each architecture. WebAssembly, as the browser
+// runs it, matches amd64; arm64 fuses multiply-adds. A change that moves
+// any of them changes saved files.
+var surfaceGolden = map[string][]string{
+	"amd64": {"9c3549a5428bf39d", "b97648132dde3d98", "2b64d9432c46f780", "9cf81c2fb93f9638"},
+	"wasm":  {"9c3549a5428bf39d", "b97648132dde3d98", "2b64d9432c46f780", "9cf81c2fb93f9638"},
+	"arm64": {"72d1f8f0ffeea97a", "85bc85727ef0179f", "2b64d9432c46f780", "090e1075c8272df6"},
+}
+
+func TestSurfacePackageFingerprints(t *testing.T) {
+	var got []string
+	for _, q := range surfaceFingerprintRequests() {
+		got = append(got, fmt.Sprintf("%x", sha256.Sum256(buildSurface(t, q).Package))[:16])
+	}
+	want, ok := surfaceGolden[runtime.GOARCH]
+	if !ok {
+		t.Skipf("no fingerprints recorded for %s: %q", runtime.GOARCH, got)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("%s fingerprints %q, recorded %q", runtime.GOARCH, got, want)
 	}
 }

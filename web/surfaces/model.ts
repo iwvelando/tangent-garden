@@ -408,8 +408,8 @@ export const surfaceHelp = {
     ),
   },
   cells: tiered(
-    "The level set's grid for printing: 4–128 cells along the box's longest side; empty is the study's.",
-    "At most 262,144 cells in all. A finer grid follows the surface more closely and takes longer.",
+    "Cells along the box's longest side: 4–128; empty is the study's.",
+    "The level set's own grid for printing, at most 262,144 cells in all. A finer grid follows the surface more closely and takes longer.",
   ),
   orientation: tiered(
     "Stand the solid as the study shows it, z up, or turned to the least overhang.",
@@ -420,7 +420,7 @@ export const surfaceHelp = {
     "Contacts within the sink of the lowest point share a base when they are joined or within 3 mm. A ring goes only where the contact surrounds a hole; elsewhere a disk.",
   ),
   baseThickness: "The base's thickness: 0.4–20 mm.",
-  sink: "How deep the solid sinks into its bases: 0.1–10 mm, no deeper than the base.",
+  sink: "Depth into the bases: 0.1–10 mm, at most the base's thickness.",
   margin: "How far each base reaches past the solid: 0–50 mm.",
   printer: tiered(
     "The bed and minimums the checks use; it never changes the solid's shape.",

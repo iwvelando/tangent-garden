@@ -316,6 +316,17 @@ const printed = (
   profile: profileValues(defaultProfiles[0]),
   ...settings,
 });
+// The catalog's sheets stand nearly as they print: z within about 20° of
+// upright on the page, seen from 31° above the horizon (see Framing a 3D
+// preset in docs/contributing.md).
+const printView = (yaw = 0.3, pitch = -1, zoom = 1): SpatialCamera => ({
+  ...initialView,
+  yaw,
+  pitch,
+  zoom,
+  panX: 0,
+  panY: 0,
+});
 // A sheet of the helicoid-catenoid family to print: its parameter grid
 // fine enough for the drawing, without offset or normals.
 const printSheet = (
@@ -1428,7 +1439,7 @@ export const spatialPresets: {
     name: "A helicoid staircase",
     detail: "Two turns of a minimal stair, printed as a 2 mm band on a disk",
     config: printSheet(0, 2 * Math.PI, 1.8, 192),
-    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    view: printView(),
     surfacePhysical: printed({ size: 120, base: onBed("disk") }),
   },
   // The catenoid at θ = π/2 exactly, v in [−1.3, 1.3]: its u ends meet, so
@@ -1438,7 +1449,7 @@ export const spatialPresets: {
     name: "A catenoid's throat",
     detail: "The catenoid, its seam welded, printed as a 2 mm band on a ring",
     config: printSheet(Math.PI / 2, Math.PI, 1.3, 96),
-    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    view: printView(0, -1.1),
     surfacePhysical: printed({ size: 100, base: onBed("ring") }),
   },
   // Halfway through the associate family, θ = π/4: one sheet bent between
@@ -1447,7 +1458,7 @@ export const spatialPresets: {
     name: "Midway from helicoid to catenoid",
     detail: "The associate surface at θ = π/4, printed on a disk at its corner",
     config: printSheet(Math.PI / 4, Math.PI, 1.2, 96),
-    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    view: printView(),
     surfacePhysical: printed({ size: 100, base: onBed("disk") }),
   },
   // Near the catenoid, θ = 1.35, u over 1.2 turns and v in [−0.5, 0.5]: the
@@ -1458,7 +1469,7 @@ export const spatialPresets: {
     name: "A catenoid coiling past its seam",
     detail: "Near the catenoid, one lap rises over the last; printed on a disk",
     config: printSheet(1.35, 1.2 * Math.PI, 0.5, 144),
-    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    view: printView(),
     surfacePhysical: printed({ size: 80, base: onBed("disk") }),
   },
   // z = k(x³ − 3xy²) at k = 0.5 over the square [−1, 1]²: three valleys and
@@ -1488,7 +1499,9 @@ export const spatialPresets: {
         reach: 0,
       },
     },
-    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    // Its focal sheets reach far past it; the print is the sheet alone.
+    layers: { focal1: false, focal2: false },
+    view: printView(-0.675, -0.64, 3),
     surfacePhysical: printed({
       thickness: 2.4,
       size: 100,

@@ -2263,3 +2263,97 @@ test("three-body masses, starting state and duration share scalar parsing and pr
   await expect(of(1, "Position x")).toHaveValue("-0.35");
   await expect(d.locator(".field-error")).toHaveCount(0);
 });
+
+test("the surface workshop's lengths share scalar parsing and preserve overlapping edits", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  await page.goto("/?study=3d");
+  await choosePreset(page, { label: "The tanglecube" });
+  const entry = page
+    .locator(".app:visible")
+    .getByRole("button", { name: "Make physical…" });
+  await entry.click();
+  const w = page.getByRole("dialog", { name: "A printable surface" });
+  const input = (label: string) => w.getByLabel(label, { exact: true });
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  const share = w.getByRole("button", { name: "Copy link", exact: true });
+  await expect(w.locator(".paths-verdict")).toBeVisible({ timeout: 60_000 });
+  await w.getByText("Minimums the checks use", { exact: true }).click();
+  await w.getByText("Printer bed", { exact: true }).click();
+  // Each length accepts constants and refuses variables, under its field.
+  for (const [label, text] of [
+    ["Size (mm)", "25*pi"],
+    ["Tolerance (mm)", "1/8"],
+    ["Cells for printing", "2^6"],
+    ["Base thickness (mm)", "e"],
+    ["Sink into the base (mm)", "phi"],
+    ["Base margin (mm)", "sqrt(10)"],
+    ["Minimum wall (mm)", "phi"],
+    ["Minimum gap (mm)", "pi/3"],
+    ["Finest wall (mm)", "2*0.42"],
+    ["Finest gap (mm)", "0.4"],
+    ["Bed width (mm)", "256"],
+    ["Bed depth (mm)", "2^8"],
+    ["Build height (mm)", "250"],
+  ] as const) {
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input(label).fill(bad);
+      await expect(
+        w
+          .locator(".field", { has: page.getByLabel(label, { exact: true }) })
+          .locator(".field-error"),
+      ).toBeVisible();
+      await expect(prepare).toBeDisabled();
+      await expect(share).toBeDisabled();
+    }
+    await input(label).fill(text);
+  }
+  // Overlapping edits: each resolves into the latest settings.
+  await input("Size (mm)").fill("24*pi");
+  await input("Sink into the base (mm)").fill("1.25");
+  await input("Minimum gap (mm)").fill("1.25");
+  await expect(prepare).toBeEnabled();
+  await share.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).copied))
+    .toBeTruthy();
+  const link: string = await page.evaluate(() => (window as any).copied);
+  const { wireStudy } = await import("./study-link-wire");
+  const physical = wireStudy(new URL(link).hash.slice(3)).surfacePhysical;
+  const phi = (1 + Math.sqrt(5)) / 2;
+  expect(physical).toMatchObject({
+    size: 24 * Math.PI,
+    tolerance: 0.125,
+    cells: 64,
+    base: { thickness: Math.E, sink: 1.25, margin: Math.sqrt(10) },
+    profile: {
+      wall: phi,
+      gap: 1.25,
+      xyDetail: 0.84,
+      envelope: [256, 256, 250],
+    },
+  });
+  // An emptied grid is the study's: absent from the settings.
+  await input("Cells for printing").fill("");
+  await expect(prepare).toBeEnabled();
+  await page.evaluate(() => delete (window as any).copied);
+  await share.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).copied))
+    .toBeTruthy();
+  const again = wireStudy(
+    new URL(await page.evaluate(() => (window as any).copied)).hash.slice(3),
+  ).surfacePhysical;
+  expect("cells" in again).toBe(false);
+});
