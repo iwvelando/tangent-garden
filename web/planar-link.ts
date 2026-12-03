@@ -38,6 +38,7 @@ import { planarStoryIds, type PlanarStoryId } from "./planar-story";
 import { diskLimits } from "./disk-mode";
 import { shortenLimits, type ShortenStudy } from "./shorten/model";
 import { threeBodyLimits, type ThreeBodyStudy } from "./threebody/model";
+import { reliefLink, type ReliefPhysical } from "./relief/model";
 import { threeBodyNames } from "./threebody/configurations";
 import {
   gardenLimits,
@@ -157,6 +158,9 @@ export type PlanarStudy = {
   shorten?: ShortenStudy;
   // Three bodies open over this study; absent in older links.
   threeBody?: ThreeBodyStudy;
+  // Make physical's settings for this study's curves, and whether the
+  // workshop is open; absent in older links.
+  physical?: ReliefPhysical;
   // The planar event the study opened as (planar-story.ts), absent from
   // other studies and from links made before planar events.
   story?: PlanarStoryId;
@@ -628,6 +632,7 @@ export function planarStudy(value: unknown): PlanarStudy {
         "shorten",
         "threeBody",
         "story",
+        "physical",
       ].includes(key)
     )
       throw new LinkError(key, `${key} is not a known field.`);
@@ -973,6 +978,10 @@ export function planarStudy(value: unknown): PlanarStudy {
     raw.shorten === undefined ? undefined : shortenStudy(raw.shorten);
   const threeBody =
     raw.threeBody === undefined ? undefined : threeBodyStudy(raw.threeBody);
+  const physical =
+    raw.physical === undefined
+      ? undefined
+      : reliefLink(raw.physical, "physical");
   // A story is kept however the study has changed since; it applies only
   // while the study is its recipe (planar-story.ts's planarStoryContext).
   const story =
@@ -998,6 +1007,7 @@ export function planarStudy(value: unknown): PlanarStudy {
     ...(shorten && { shorten }),
     ...(threeBody && { threeBody }),
     ...(story && { story }),
+    ...(physical && { physical }),
   };
 }
 
@@ -1010,6 +1020,18 @@ function betweenOnlyWhenSet({ between, ...probe }: PlanarProbe): PlanarProbe {
 // Generation settings, selection by integer identity, presentation, view
 // and weight; never generated geometry. Go validates the same limits again.
 function gardenStudy(value: unknown): GardenStudy {
+  // Make physical's settings have a schema of their own.
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    const { physical, ...rest } = value as Record<string, unknown>;
+    if (physical !== undefined)
+      return {
+        ...gardenStudyFields(rest),
+        physical: reliefLink(physical, "garden.physical"),
+      };
+  }
+  return gardenStudyFields(value);
+}
+function gardenStudyFields(value: unknown): GardenStudy {
   const identity: SchemaOf<GardenCircle> = {
     fields: {
       curvature: "number",
@@ -1021,7 +1043,7 @@ function gardenStudy(value: unknown): GardenStudy {
   const seeds = Object.fromEntries(
     gardenSeeds.map((s) => [s.id, true]),
   ) as Record<GardenSeedId, true>;
-  const out = conform<GardenStudy>(
+  const out: GardenStudy = conform<Omit<GardenStudy, "physical">>(
     value,
     {
       fields: {

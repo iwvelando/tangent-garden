@@ -1310,6 +1310,83 @@ test("the path workshop's help fits both tiers and states the engine's limits", 
     expect(text).toContain(limit);
 });
 
+test("the relief workshop's help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  await expect(w.getByRole("status")).toContainText("Prepared", {
+    timeout: 60_000,
+  });
+  const read = () =>
+    w.locator(".lace-workshop-controls").evaluate((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    );
+  const seen: Awaited<ReturnType<typeof read>> = [];
+  const fits = async () => {
+    const entries = await read();
+    for (const e of entries) {
+      expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+        e.paired ? pairedBriefWords : 20,
+      );
+      expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+    }
+    seen.push(...entries);
+    return entries;
+  };
+  expect((await fits()).map((e) => e.topic)).toEqual([
+    "About Treatment",
+    "About Diameter (mm)",
+    "About Line width (mm)",
+    "About Floor (mm)",
+    "About Relief (mm)",
+    "About Wall preset",
+    "About Lines",
+    "About Construction lines",
+    "About Rim",
+    "About Disk radius",
+    "About removing features below the minimums",
+    "About Face down",
+    "About Printer",
+    "About Tolerance (mm)",
+    "About Grid step (mm)",
+  ]);
+  // Recessed depth is shown only under its treatment.
+  await w.getByLabel("Treatment", { exact: true }).selectOption("recessed");
+  await fits();
+  const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
+  // physical/planar.go (validate), physical/field.go (DefaultLimits) and
+  // the automatic grid step and tolerance.
+  for (const limit of [
+    "10–300 mm",
+    "above 0, at most 20 mm",
+    "0–20 mm; 0 is openwork",
+    "0.001–1 mm; empty is 0.05 mm",
+    "0.05–1 mm",
+    "empty chooses 0.2 mm",
+    "4,000,000 field nodes",
+    "2 or 3 mm",
+    "never shrunk",
+    "empty is the whole drawing",
+  ])
+    expect(text).toContain(limit);
+});
+
 test("a history print's help fits both tiers and states the engine's limits", async ({
   page,
 }) => {

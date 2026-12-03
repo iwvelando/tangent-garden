@@ -1,0 +1,515 @@
+// Make physical for planar linework (physical/planar.go): a 2D study's
+// curves, a finite engraving's members or an Apollonian garden's circles
+// raised or engraved on a round plaque. The request and report Go
+// exchanges with the workshop, the settings a study link carries, the
+// sources the notebook and the garden admit, and the controls' labels and
+// help.
+import { applyTracks, targetLabel, targetValue } from "../animation";
+import {
+  gardenRequest,
+  type GardenRequest,
+  type GardenStudy,
+} from "../garden/model";
+import { tiered } from "../help";
+import {
+  defaultProfile,
+  defaultProfiles,
+  physicalVersion,
+  profileLinkSchema,
+  profileText,
+  profileValues,
+  type CheckItem,
+  type LaceSolid,
+  type Profile,
+  type ProfileLength,
+  type ProfileValues,
+  type Treatment,
+} from "../lace/physical";
+import { readout } from "../number-format";
+import { familyBudget, familyValues } from "../planar-family";
+import type { PlanarStudy } from "../planar-link";
+import { conform, type SchemaOf } from "../study-link";
+import type { Bounds, Config } from "../types";
+
+export type ReliefKind = "curve" | "engraving" | "garden";
+export type ReliefRole = "curve" | "construction" | "construction-lines";
+export type ReliefRim = "frame" | "open";
+
+// What a study link saves of the workshop (docs/permalinks.md): the
+// plaque's design, the lines and rim, the source disk (absent: automatic),
+// the tolerance and grid (absent: automatic), the profile's values, and
+// whether the workshop is open. A garden has no roles, rim or disk.
+export type ReliefPhysical = {
+  version: 1;
+  open?: boolean;
+  treatment: Treatment;
+  diameter: number;
+  line: number;
+  floor: number;
+  relief: number;
+  roles?: ReliefRole[];
+  rim?: ReliefRim;
+  disk?: { x: number; y: number; radius: number };
+  tolerance?: number;
+  simplify?: boolean;
+  faceDown?: boolean;
+  grid?: number;
+  profile: ProfileValues;
+};
+
+// The frozen source: a study's or an engraving's members as the notebook
+// sends them to its engine, each with its bounds as entered, or a garden's
+// static packing.
+export type ReliefSource =
+  | {
+      kind: "curve" | "engraving";
+      name: string;
+      studies: { config: Config; bounds: Bounds }[];
+      labels?: string[];
+      // The members whose construction lines are drawn; absent, all.
+      lines?: number[];
+    }
+  | { kind: "garden"; name: string; garden: GardenRequest };
+
+// The worker's message: the request, its studies still to resolve.
+export type PlanarSolidMessage = {
+  version: 1;
+  source: {
+    kind: ReliefKind;
+    name?: string;
+    studies?: { config: Config; bounds: Bounds }[];
+    labels?: string[];
+    lines?: number[];
+    garden?: GardenRequest;
+  };
+  roles?: ReliefRole[];
+  disk?: { x: number; y: number; radius: number };
+  diameter: number;
+  design: {
+    treatment: Treatment;
+    line: number;
+    floor: number;
+    relief: number;
+    simplify?: boolean;
+    faceDown?: boolean;
+  };
+  rim?: ReliefRim;
+  grid?: number;
+  tolerance?: number;
+  profile: Profile;
+};
+
+// physical.PlanarSolid: the lace's report's shared parts, with the
+// source's paths, members, cutoff and approximation.
+export type PlanarSolid = Pick<
+  LaceSolid,
+  | "validated"
+  | "checks"
+  | "mesh"
+  | "cells"
+  | "problems"
+  | "narrow"
+  | "fusedAt"
+  | "stats"
+  | "faceDown"
+  | "grid"
+  | "simplified"
+  | "simplifiedAt"
+  | "radius"
+  | "levels"
+  | "vertices"
+  | "triangles"
+  | "package"
+> & {
+  source: {
+    kind: ReliefKind;
+    members: number;
+    paths: number;
+    omitted: number;
+    points: number;
+    strokes: number;
+    pieces: number;
+    virtual: number;
+    clipped: number;
+  };
+  paths: {
+    id: string;
+    label?: string;
+    member: number;
+    role: string;
+    points: number;
+    vertices: number;
+    length: number;
+    error: number;
+    piece: number;
+    clipped?: boolean;
+    radius?: number;
+  }[];
+  members?: {
+    index: number;
+    label?: string;
+    status: "kept" | "outside" | "unavailable";
+    paths: number;
+    detail?: string;
+  }[];
+  cutoff?: {
+    admitted: number;
+    total: number;
+    radius: number;
+    rounds: number;
+    left?: string[];
+    circles?: number[];
+  };
+  approximation: {
+    source: number;
+    simplify: number;
+    bound: number;
+    unresolved: number;
+  };
+  disk: { x: number; y: number; radius: number };
+  automatic: boolean;
+  scale: number;
+  clip: number;
+  tolerance: number;
+};
+export type { CheckItem };
+
+// The curve formats a relief admits: those refined between samples, so
+// the approximation is bounded (physical.planarFormats).
+const formats = new Set([
+  "parametric",
+  "cartesian",
+  "polar",
+  "roulette",
+  "lissajous",
+  "fourier",
+]);
+
+// Whether a 2D study's curve is one a relief admits.
+export const reliefFormats = (c: Config) => formats.has(c.curve.format);
+
+// What a 2D study offers Make physical: its finite engraving's members
+// when one is on and computable, else the study itself; nothing for a
+// curve without a parameter or with another overlay open.
+export function studyRelief(
+  study: PlanarStudy,
+  name: string,
+): ReliefSource | undefined {
+  const c = study.config;
+  if (!formats.has(c.curve.format)) return undefined;
+  const f = study.family;
+  if (f?.enabled && !familyBudget(c, f).error) {
+    const current = targetValue(c, f.target, study.length);
+    const values = familyValues(f, current);
+    return {
+      kind: "engraving",
+      name,
+      studies: values.map((v) => ({
+        config: applyTracks(
+          c,
+          [{ target: f.target, from: v, to: v }],
+          0,
+          study.length,
+        ).config,
+        bounds: { ...study.bounds },
+      })),
+      labels: values.map((v) => `${targetLabel(f.target)} = ${readout(v)}`),
+      // As the notebook draws them: the selected member's, or every
+      // member's.
+      ...(!f.allConstruction && { lines: [f.selected] }),
+    };
+  }
+  return {
+    kind: "curve",
+    name,
+    studies: [{ config: structuredClone(c), bounds: { ...study.bounds } }],
+  };
+}
+
+// A garden's packing as the plaque draws it: the static request, without
+// a view's detail; an inverted view offers nothing.
+export function gardenRelief(
+  garden: GardenStudy,
+  name: string,
+): ReliefSource | undefined {
+  if (garden.inversion) return undefined;
+  return {
+    kind: "garden",
+    name,
+    garden: gardenRequest({ ...garden, detail: false }),
+  };
+}
+
+// The lines a study draws: its curve and its construction, as its layers
+// show them.
+export const studyRoles = (layers: {
+  base: boolean;
+  derived: boolean;
+}): ReliefRole[] | undefined =>
+  layers.base && layers.derived
+    ? undefined
+    : layers.derived
+      ? ["construction"]
+      : ["curve"];
+
+// A new workshop's settings: a 120 mm raised plaque on the first printer,
+// a study's framed at its edge.
+export const defaultRelief = (
+  kind: ReliefKind,
+  roles?: ReliefRole[],
+): ReliefPhysical => ({
+  version: physicalVersion,
+  treatment: "raised",
+  diameter: 120,
+  line: 2,
+  floor: 1.6,
+  relief: 1.2,
+  ...(kind !== "garden" && { rim: "frame" as const }),
+  // A garden fills the gaps that close between its circles, keeping every
+  // circle whose own inside holds the gap.
+  ...(kind === "garden" && { simplify: true }),
+  ...(kind !== "garden" && roles && { roles }),
+  profile: profileValues(defaultProfiles[0]),
+});
+
+// The request Go builds the relief from: the settings, with the profile's
+// citations when its id names a default.
+export function reliefRequest(
+  source: ReliefSource,
+  p: ReliefPhysical,
+): PlanarSolidMessage {
+  const garden = source.kind === "garden";
+  return {
+    version: physicalVersion,
+    source: garden
+      ? { kind: "garden", name: source.name, garden: source.garden }
+      : {
+          kind: source.kind,
+          name: source.name,
+          studies: source.studies,
+          ...(source.labels && { labels: source.labels }),
+          ...(source.lines && { lines: source.lines }),
+        },
+    ...(!garden && p.roles && { roles: [...p.roles] }),
+    ...(!garden && p.disk && { disk: { ...p.disk } }),
+    diameter: p.diameter,
+    design: {
+      treatment: p.treatment,
+      line: p.line,
+      floor: p.floor,
+      relief: p.relief,
+      ...(p.simplify && { simplify: true }),
+      ...(p.faceDown && { faceDown: true }),
+    },
+    ...(!garden && { rim: p.rim ?? "frame" }),
+    ...(p.grid !== undefined && { grid: p.grid }),
+    ...(p.tolerance !== undefined && { tolerance: p.tolerance }),
+    profile: {
+      ...structuredClone(p.profile),
+      sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
+    },
+  };
+}
+
+// Each field's label, units included, by its request path: errors are
+// shown under the control with that label.
+export function reliefLabel(
+  field: string,
+  p: Pick<ReliefPhysical, "treatment">,
+): string | undefined {
+  const raised = p.treatment === "raised";
+  const labels: Record<string, string> = {
+    diameter: "Diameter (mm)",
+    "design.treatment": "Treatment",
+    "design.line": raised ? "Line width (mm)" : "Groove width (mm)",
+    "design.floor": "Floor (mm)",
+    "design.relief": raised ? "Relief (mm)" : "Depth (mm)",
+    roles: "Lines",
+    rim: "Rim",
+    "disk.x": "Disk center x",
+    "disk.y": "Disk center y",
+    "disk.radius": "Disk radius",
+    disk: "Disk radius",
+    tolerance: "Tolerance (mm)",
+    grid: "Grid step (mm)",
+    border: "Diameter (mm)",
+    "profile.envelope.0": "Bed width (mm)",
+    "profile.envelope.1": "Bed depth (mm)",
+    "profile.envelope.2": "Build height (mm)",
+    "profile.nozzle": "Nozzle (mm)",
+    "profile.extrusionWidth": "Extrusion width (mm)",
+    "profile.layerHeight": "Layer height (mm)",
+    "profile.firstLayer": "First layer (mm)",
+    "profile.xyDetail": "Finest wall (mm)",
+    "profile.xyGap": "Finest gap (mm)",
+    "profile.zDetail": "Finest height step (mm)",
+    "profile.wall": "Minimum wall (mm)",
+    "profile.strut": "Minimum raised line (mm)",
+    "profile.floor": "Minimum floor (mm)",
+    "profile.gap": "Minimum gap (mm)",
+  };
+  return labels[field];
+}
+
+const profileLengths: readonly ProfileLength[] = [
+  "wall",
+  "strut",
+  "gap",
+  "floor",
+  "xyDetail",
+  "xyGap",
+  "zDetail",
+  "nozzle",
+  "extrusionWidth",
+  "layerHeight",
+  "firstLayer",
+];
+
+// A required value left empty, or not yet a number, found before Go is
+// asked, by its field; Go checks every range. A disk is whole or absent.
+export function reliefProblem(
+  p: ReliefPhysical,
+): { field: string; message: string } | undefined {
+  const values: [string, number | undefined][] = [
+    ["diameter", p.diameter],
+    ["design.line", p.line],
+    ["design.floor", p.floor],
+    ["design.relief", p.relief],
+    ...(p.disk
+      ? ([
+          ["disk.x", p.disk.x],
+          ["disk.y", p.disk.y],
+          ["disk.radius", p.disk.radius],
+        ] as [string, number][])
+      : []),
+    ...p.profile.envelope.map(
+      (v, i) => [`profile.envelope.${i}`, v] as [string, number],
+    ),
+    ...profileLengths.map(
+      (k) => [`profile.${k}`, p.profile[k]] as [string, number],
+    ),
+  ];
+  for (const [field, v] of values)
+    if (v === undefined || !Number.isFinite(v))
+      return {
+        field,
+        message: field.startsWith("disk.")
+          ? "Enter a number in the study's units, or clear every disk field for the whole drawing."
+          : "Enter a length in millimeters.",
+      };
+  return undefined;
+}
+
+// Each control's help: the essentials first, the engine's limits stated
+// (physical/planar.go, validate).
+export const reliefHelp = {
+  treatment: "Raised lines on a floor, or grooves cut into a slab.",
+  diameter: tiered(
+    "The plaque's diameter: 10–300 mm.",
+    "A plaque wider than the printer's bed fails the build envelope check; it is never shrunk to fit.",
+  ),
+  line: "Every line's width, and the frame's: above 0, at most 20 mm.",
+  floor: tiered(
+    "Material under the lines: 0–20 mm; 0 is openwork.",
+    "Openwork must still be one body: a frame holds lines that reach the disk's edge.",
+  ),
+  relief: {
+    raised: "Height above the floor: above 0, at most 20 mm.",
+    recessed: "Depth below the top: above 0, at most 20 mm.",
+  },
+  preset:
+    "Sets the line width, minimum wall and minimum raised line together: 2 or 3 mm.",
+  roles: tiered(
+    "The study's curve, its construction, or both; it starts as the study draws them.",
+    "The construction is the derived curve, with an offset stack's members or a circle envelope's branches. A caustic's virtual points are never printed; construction lines are their own choice.",
+  ),
+  constructionLines: tiered(
+    "Adds the study's construction lines, as many as its Construction lines setting draws.",
+    "Rays, chords and lines to the pole run to their targets, or are cut at the disk's edge, with incident light and generating circles. An engraving adds those of the members whose construction it draws.",
+  ),
+  rim: tiered(
+    "A frame at the plaque's edge, or lines ending on the floor.",
+    "Lines reaching the disk's edge are cut there; a frame joins them, an open rim leaves a border of floor.",
+  ),
+  disk: tiered(
+    "The part of the drawing the plaque holds, in the study's units; empty is the whole drawing.",
+    "The whole drawing leaves out asymptotic tails, as the notebook's framing does. Lines beyond the disk are cut at its edge, and a member left wholly outside fails the members check.",
+  ),
+  tolerance: tiered(
+    "A centerline's stray from the curve: 0.001–1 mm; empty is 0.05 mm.",
+    "Half goes to refining the curve between samples, half to simplifying its polyline.",
+  ),
+  simplify: tiered(
+    "Removes material thinner than the minimum wall and fills narrower gaps.",
+    "Off, those features fail the checks instead. On, what changed is marked on the drawing, and cells it filled or pieces it joined become notes.",
+  ),
+  faceDown:
+    "Turns the plaque over so its face prints on the bed: suits recessed plaques and openwork.",
+  printer: tiered(
+    "The bed and minimums the checks use; it never changes the plaque's shape.",
+    "Choosing another printer keeps the requested minimums. The printers' finest values are uncalibrated estimates. A link and the file carry every value, never only the printer's name.",
+  ),
+  grid: tiered(
+    "The field's sampling step: 0.05–1 mm; empty chooses 0.2 mm.",
+    "A finer step follows curves more closely and takes longer. A step needing more than 4,000,000 field nodes is refused.",
+  ),
+};
+
+// The workshop's settings in a study link; Go checks every range again.
+const reliefSchema: SchemaOf<ReliefPhysical> = {
+  fields: {
+    version: { range: [physicalVersion, physicalVersion] },
+    open: { optional: "boolean" },
+    treatment: { options: { raised: true, recessed: true } },
+    diameter: { range: [10, 300] },
+    line: { range: [0, 20] },
+    floor: { range: [0, 20] },
+    relief: { range: [0, 20] },
+    roles: {
+      optional: {
+        list: {
+          options: {
+            curve: true,
+            construction: true,
+            "construction-lines": true,
+          },
+        },
+        max: 3,
+      },
+    },
+    rim: { optional: { options: { frame: true, open: true } } },
+    disk: {
+      optional: {
+        fields: {
+          x: { range: [-1e6, 1e6] },
+          y: { range: [-1e6, 1e6] },
+          radius: { range: [0, 1e6] },
+        },
+      },
+    },
+    tolerance: { optional: { range: [0.001, 1] } },
+    simplify: { optional: "boolean" },
+    faceDown: { optional: "boolean" },
+    grid: { optional: { range: [0.05, 1] } },
+    profile: profileLinkSchema,
+  },
+};
+export function reliefLink(value: unknown, path: string): ReliefPhysical {
+  const out = conform<ReliefPhysical>(value, reliefSchema, undefined, path);
+  profileText(out.profile, `${path}.profile`);
+  return out;
+}
+
+// A safe file name.
+export const reliefFileName = (
+  name: string,
+  p: ReliefPhysical,
+  validated: boolean,
+) =>
+  `${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(
+      /^-|-$/g,
+      "",
+    )}-${p.treatment}-${readout(p.diameter)}mm${validated ? "" : "-not-validated"}.3mf`;

@@ -1,0 +1,5 @@
+/* The disk's disclosure is followed by checkboxes, which bring no margin
+   above them: it keeps their own spacing below it. */
+.lace-workshop-profile.relief-disk {
+  margin-bottom: 1rem;
+}

@@ -779,32 +779,13 @@ func deviation(g *Grid, p Plan, cs *Contours, changed []bool) float64 {
 
 func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 	out := sizeChecks(q.Design, q.Profile)
-	r := s.Mesh
 	simplify := q.Design.Simplify
 	const fixRemove = "Turn on Remove features below the minimums"
-	geometry := func(id, label string, ok bool, value float64, detail, hint string) {
-		out = append(out, CheckItem{ID: id, Label: label, Required: true, Status: pass(ok), Evidence: Measured, Value: value, Detail: detail, Hint: hint})
+	bodyHint := ""
+	if q.Design.Openwork() {
+		bodyHint = "Add a floor, or frame the lace with a clean rim or a crop, so that every piece is held."
 	}
-	const bug = "This should not happen: please report the settings that made it."
-	geometry("closed", "Closed two-manifold", r.Closed && r.Nonmanifold == 0 && r.NonmanifoldVertices == 0,
-		float64(r.Boundary+r.Nonmanifold+r.NonmanifoldVertices), "every edge between exactly two triangles, one fan at every vertex", bug)
-	geometry("oriented", "Outward orientation", r.Oriented, r.Volume, "every edge used once each way; "+grouped(math.Round(r.Volume))+" mm³ enclosed", bug)
-	bodyHint := "Add a floor, or frame the lace with a clean rim or a crop, so that every piece is held."
-	if !q.Design.Openwork() {
-		bodyHint = bug
-	}
-	geometry("components", "One body", r.Components == 1 && r.Nested == 0, float64(r.Components), "pieces joined through edges", bodyHint)
-	geometry("degenerate", "No degenerate triangles", r.Degenerate == 0, float64(r.Degenerate), "", bug)
-	si := CheckItem{ID: "intersections", Label: "No self-intersection", Required: true, Evidence: Measured,
-		Value: float64(r.SelfIntersections + r.Touching), Detail: grouped(float64(r.PairTests)) + " triangle pairs tested", Hint: bug}
-	switch {
-	case r.Unresolved:
-		si.Status, si.Detail = StatusUnresolved, "the pair-test ceiling stopped the check"
-		si.Hint = "Choose a smaller plaque or a coarser grid step."
-	default:
-		si.Status = pass(r.SelfIntersections == 0 && r.Touching == 0)
-	}
-	out = append(out, si)
+	out = append(out, meshChecks(s.Mesh, bodyHint)...)
 	c := s.Cells
 	cellWhat := "Gaps between raised lines"
 	if q.Design.Treatment == Recessed {
@@ -876,6 +857,35 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 			Hint:   "Print raised plaques face up, or as openwork."})
 	}
 	return out
+}
+
+// meshChecks are the checks of a solid as a mesh, measured from its
+// triangles alone. bodyHint is what to change when it is not one body;
+// empty, that cannot happen by construction.
+func meshChecks(r Report, bodyHint string) []CheckItem {
+	var out []CheckItem
+	const bug = "This should not happen: please report the settings that made it."
+	geometry := func(id, label string, ok bool, value float64, detail, hint string) {
+		out = append(out, CheckItem{ID: id, Label: label, Required: true, Status: pass(ok), Evidence: Measured, Value: value, Detail: detail, Hint: hint})
+	}
+	geometry("closed", "Closed two-manifold", r.Closed && r.Nonmanifold == 0 && r.NonmanifoldVertices == 0,
+		float64(r.Boundary+r.Nonmanifold+r.NonmanifoldVertices), "every edge between exactly two triangles, one fan at every vertex", bug)
+	geometry("oriented", "Outward orientation", r.Oriented, r.Volume, "every edge used once each way; "+grouped(math.Round(r.Volume))+" mm³ enclosed", bug)
+	if bodyHint == "" {
+		bodyHint = bug
+	}
+	geometry("components", "One body", r.Components == 1 && r.Nested == 0, float64(r.Components), "pieces joined through edges", bodyHint)
+	geometry("degenerate", "No degenerate triangles", r.Degenerate == 0, float64(r.Degenerate), "", bug)
+	si := CheckItem{ID: "intersections", Label: "No self-intersection", Required: true, Evidence: Measured,
+		Value: float64(r.SelfIntersections + r.Touching), Detail: grouped(float64(r.PairTests)) + " triangle pairs tested", Hint: bug}
+	switch {
+	case r.Unresolved:
+		si.Status, si.Detail = StatusUnresolved, "the pair-test ceiling stopped the check"
+		si.Hint = "Choose a smaller plaque or a coarser grid step."
+	default:
+		si.Status = pass(r.SelfIntersections == 0 && r.Touching == 0)
+	}
+	return append(out, si)
 }
 
 // MaxRequestBytes bounds the JSON of one solid request, as the bridge

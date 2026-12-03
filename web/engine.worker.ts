@@ -42,6 +42,14 @@ declare const tangentGardenLaceFrame: (
 declare const tangentGardenFit: (json: string) => string;
 // A plaque from a lace study (physical.BuildLaceSolid): its report as
 // JSON beside the solid and its 3MF package on one buffer.
+declare const tangentGardenPlanarSolid: (json: string) =>
+  | string
+  | {
+      json: string;
+      vertices: Float64Array;
+      triangles: Int32Array;
+      package: Uint8Array;
+    };
 declare const tangentGardenLaceSolid: (json: string) =>
   | string
   | {
@@ -158,6 +166,7 @@ self.onmessage = async ({
     | "lace"
     | "laceFrame"
     | "laceSolid"
+    | "planarSolid"
     | "pathSolid"
     | "shorten"
     | "threeBody"
@@ -172,6 +181,7 @@ self.onmessage = async ({
   lace?: import("./lace/model").LaceRequest;
   laceFrame?: import("./lace/model").LaceFrameRequest;
   laceSolid?: import("./lace/physical").LaceSolidRequest;
+  planarSolid?: import("./relief/model").PlanarSolidMessage;
   pathSolid?: import("./paths/model").PathSolidRequest;
   shorten?: import("./shorten/model").ShortenRequest;
   threeBody?: import("./threebody/model").ThreeBodyRequest;
@@ -702,6 +712,253 @@ self.onmessage = async ({
       if (parsed.error) throw new Error(parsed.error);
       return parsed.values;
     };
+    // A 2D study as Go reads it: its bounds resolved, and every number
+    // checked finite and whole where it must be, each by its path.
+    const preparedConfig = (
+      source: import("./types").Config,
+      bounds?: import("./types").Bounds,
+    ): import("./types").Config => {
+      const config = structuredClone(source);
+      if (bounds) {
+        // Each bound alone, so an error names the one that failed.
+        for (const key of ["min", "max"] as const)
+          try {
+            [config.curve[key]] = scalar([bounds[key]]);
+          } catch (error) {
+            throw fieldError(`curve.${key}`, (error as Error).message);
+          }
+      }
+      const stacked = config.kind === "offset" && config.stack.enabled;
+      const implicit =
+        config.curve.format === "implicit" ? config.curve.implicit : null;
+      const attractor =
+        config.curve.format === "attractor" ? config.curve.attractor : null;
+      const numbers = [
+        config.curve.min,
+        config.curve.max,
+        config.curve.a,
+        config.offset,
+        config.distance,
+        config.source.position.x,
+        config.source.position.y,
+        config.source.angle,
+        config.nIncident,
+        config.nTransmitted,
+        config.samples,
+        config.lines,
+        ...(usesPole(config.kind) || usesPole(config.input)
+          ? [config.pole.x, config.pole.y]
+          : []),
+        ...(config.kind === "inversion"
+          ? [
+              config.inversion.center.x,
+              config.inversion.center.y,
+              config.inversion.radius,
+            ]
+          : []),
+        ...(stacked
+          ? [config.stack.from, config.stack.to, config.stack.count]
+          : []),
+        ...(config.kind === "rolling"
+          ? config.rolling.shape === "curve"
+            ? [
+                config.rolling.curve.min,
+                config.rolling.curve.max,
+                config.rolling.curve.start,
+                config.rolling.point.x,
+                config.rolling.point.y,
+              ]
+            : [config.rolling.radius, config.rolling.arm, config.rolling.phase]
+          : []),
+        ...(config.curve.format === "roulette"
+          ? [
+              config.curve.roulette.radius,
+              config.curve.roulette.arm,
+              config.curve.roulette.phase,
+              ...(config.curve.roulette.roll === "line"
+                ? []
+                : [config.curve.roulette.fixedRadius]),
+            ]
+          : []),
+        ...(config.curve.format === "lissajous"
+          ? Object.values(config.curve.lissajous)
+          : []),
+        ...(config.curve.format === "fourier"
+          ? config.curve.terms.flatMap((term) => [
+              term.frequency,
+              term.radius,
+              term.phase,
+            ])
+          : []),
+        ...(config.curve.format === "pursuit"
+          ? [
+              config.curve.pursuit.capture,
+              ...config.curve.pursuit.pursuers.flatMap((p) => [
+                p.x,
+                p.y,
+                p.speed,
+              ]),
+            ]
+          : []),
+        ...(config.curve.format === "field"
+          ? [
+              config.curve.field.escape,
+              ...config.curve.field.seeds.flatMap((p) => [p.x, p.y]),
+            ]
+          : []),
+        ...(implicit
+          ? [
+              implicit.level,
+              implicit.cells,
+              ...(implicit.rectangle ? [] : Object.values(implicit.window)),
+              ...(implicit.disk ? Object.values(implicit.disk) : []),
+              ...(implicit.family.enabled
+                ? [
+                    implicit.family.from,
+                    implicit.family.to,
+                    implicit.family.count,
+                  ]
+                : []),
+            ]
+          : []),
+        ...(attractor
+          ? [
+              attractor.a,
+              attractor.b,
+              attractor.c,
+              attractor.d,
+              attractor.start.x,
+              attractor.start.y,
+              attractor.discard,
+              attractor.iterates,
+              attractor.cells,
+              ...Object.values(attractor.window),
+            ]
+          : []),
+        ...(config.source.kind === "point" &&
+        config.source.coordinates === "polar"
+          ? [config.source.radius, config.source.theta]
+          : []),
+      ];
+      if (!numbers.every(Number.isFinite))
+        throw new Error("Fill in each numeric field with a finite number.");
+      for (const field of ["samples", "lines"] as const)
+        if (!Number.isInteger(config[field]))
+          throw fieldError(
+            field,
+            "Samples and construction lines must be whole numbers.",
+          );
+      if (implicit && !Number.isInteger(implicit.cells))
+        throw fieldError(
+          "curve.implicit.cells",
+          "Grid cells and the level count must be whole numbers.",
+        );
+      // A disk mode's indices.
+      if (implicit?.disk)
+        for (const field of ["order", "ring"] as const)
+          if (!Number.isInteger(implicit.disk[field]))
+            throw fieldError(
+              `curve.implicit.disk.${field}`,
+              "The disk mode's order m and ring k must be whole numbers.",
+            );
+      if (implicit?.rectangle && !Number.isFinite(implicit.rectangle.aspect))
+        throw fieldError(
+          "curve.implicit.rectangle.aspect",
+          "Enter a finite aspect ratio.",
+        );
+      if (implicit?.diskMix)
+        for (const field of ["radius", "first", "second", "position"] as const)
+          if (!Number.isFinite(implicit.diskMix[field]))
+            throw fieldError(
+              `curve.implicit.diskMix.${field}`,
+              "Enter a finite number.",
+            );
+      if (
+        implicit &&
+        implicit.family.enabled &&
+        !Number.isInteger(implicit.family.count)
+      )
+        throw fieldError(
+          "curve.implicit.family.count",
+          "Grid cells and the level count must be whole numbers.",
+        );
+      if (attractor)
+        for (const field of ["cells", "discard", "iterates"] as const)
+          if (!Number.isInteger(attractor[field]))
+            throw fieldError(
+              `curve.attractor.${field}`,
+              "Grid cells and iterate counts must be whole numbers.",
+            );
+      if (stacked && !Number.isInteger(config.stack.count))
+        throw fieldError(
+          "stack.count",
+          "The number of offsets must be a whole number.",
+        );
+      return config;
+    };
+    if (data.action === "planarSolid") {
+      const q = data.planarSolid;
+      if (!q) throw new Error("Enter relief settings.");
+      const { studies, garden, ...rest } = q.source;
+      // Numbers must be finite before JSON turns NaN or infinity into
+      // null; Go checks every limit.
+      const check = (v: unknown, path: string) => {
+        if (typeof v === "number" && !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+        if (Array.isArray(v)) v.forEach((x, i) => check(x, `${path}.${i}`));
+        else if (typeof v === "object" && v !== null)
+          for (const [k, x] of Object.entries(v))
+            check(x, path ? `${path}.${k}` : k);
+      };
+      check({ ...q, source: rest }, "");
+      // Each study as the notebook's compute reads it, its refusals under
+      // the member's path.
+      const read = (s: NonNullable<typeof studies>[number], i: number) => {
+        try {
+          return preparedConfig(s.config, s.bounds);
+        } catch (e) {
+          const field = (e as { field?: string }).field;
+          throw fieldError(
+            `source.studies.${i}${field ? `.${field}` : ""}`,
+            (e as Error).message,
+          );
+        }
+      };
+      const json = JSON.stringify({
+        ...q,
+        source: {
+          ...rest,
+          ...(studies && { studies: studies.map(read) }),
+          ...(garden && { garden: gardenSettings(garden) }),
+        },
+      });
+      if (json.length > 16 << 20)
+        throw new Error("Relief settings are too large.");
+      const start = performance.now();
+      const raw = tangentGardenPlanarSolid(json);
+      const prepared = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(raw.json);
+      result.vertices = raw.vertices;
+      result.triangles = raw.triangles;
+      result.package = raw.package;
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: prepared - start,
+            bytes: raw.vertices.buffer.byteLength + raw.json.length,
+          },
+        },
+        [raw.vertices.buffer],
+      );
+      return;
+    }
     if (data.action === "scalars") {
       self.postMessage({ id: data.id, values: scalar(data.expressions ?? []) });
       return;
@@ -1487,182 +1744,7 @@ self.onmessage = async ({
       });
       return;
     }
-    const config = structuredClone(data.config);
-    if (data.bounds) {
-      // Each bound alone, so an error names the one that failed.
-      for (const key of ["min", "max"] as const)
-        try {
-          [config.curve[key]] = scalar([data.bounds[key]]);
-        } catch (error) {
-          throw fieldError(`curve.${key}`, (error as Error).message);
-        }
-    }
-    const stacked = config.kind === "offset" && config.stack.enabled;
-    const implicit =
-      config.curve.format === "implicit" ? config.curve.implicit : null;
-    const attractor =
-      config.curve.format === "attractor" ? config.curve.attractor : null;
-    const numbers = [
-      config.curve.min,
-      config.curve.max,
-      config.curve.a,
-      config.offset,
-      config.distance,
-      config.source.position.x,
-      config.source.position.y,
-      config.source.angle,
-      config.nIncident,
-      config.nTransmitted,
-      config.samples,
-      config.lines,
-      ...(usesPole(config.kind) || usesPole(config.input)
-        ? [config.pole.x, config.pole.y]
-        : []),
-      ...(config.kind === "inversion"
-        ? [
-            config.inversion.center.x,
-            config.inversion.center.y,
-            config.inversion.radius,
-          ]
-        : []),
-      ...(stacked
-        ? [config.stack.from, config.stack.to, config.stack.count]
-        : []),
-      ...(config.kind === "rolling"
-        ? config.rolling.shape === "curve"
-          ? [
-              config.rolling.curve.min,
-              config.rolling.curve.max,
-              config.rolling.curve.start,
-              config.rolling.point.x,
-              config.rolling.point.y,
-            ]
-          : [config.rolling.radius, config.rolling.arm, config.rolling.phase]
-        : []),
-      ...(config.curve.format === "roulette"
-        ? [
-            config.curve.roulette.radius,
-            config.curve.roulette.arm,
-            config.curve.roulette.phase,
-            ...(config.curve.roulette.roll === "line"
-              ? []
-              : [config.curve.roulette.fixedRadius]),
-          ]
-        : []),
-      ...(config.curve.format === "lissajous"
-        ? Object.values(config.curve.lissajous)
-        : []),
-      ...(config.curve.format === "fourier"
-        ? config.curve.terms.flatMap((term) => [
-            term.frequency,
-            term.radius,
-            term.phase,
-          ])
-        : []),
-      ...(config.curve.format === "pursuit"
-        ? [
-            config.curve.pursuit.capture,
-            ...config.curve.pursuit.pursuers.flatMap((p) => [
-              p.x,
-              p.y,
-              p.speed,
-            ]),
-          ]
-        : []),
-      ...(config.curve.format === "field"
-        ? [
-            config.curve.field.escape,
-            ...config.curve.field.seeds.flatMap((p) => [p.x, p.y]),
-          ]
-        : []),
-      ...(implicit
-        ? [
-            implicit.level,
-            implicit.cells,
-            ...(implicit.rectangle ? [] : Object.values(implicit.window)),
-            ...(implicit.disk ? Object.values(implicit.disk) : []),
-            ...(implicit.family.enabled
-              ? [
-                  implicit.family.from,
-                  implicit.family.to,
-                  implicit.family.count,
-                ]
-              : []),
-          ]
-        : []),
-      ...(attractor
-        ? [
-            attractor.a,
-            attractor.b,
-            attractor.c,
-            attractor.d,
-            attractor.start.x,
-            attractor.start.y,
-            attractor.discard,
-            attractor.iterates,
-            attractor.cells,
-            ...Object.values(attractor.window),
-          ]
-        : []),
-      ...(config.source.kind === "point" &&
-      config.source.coordinates === "polar"
-        ? [config.source.radius, config.source.theta]
-        : []),
-    ];
-    if (!numbers.every(Number.isFinite))
-      throw new Error("Fill in each numeric field with a finite number.");
-    for (const field of ["samples", "lines"] as const)
-      if (!Number.isInteger(config[field]))
-        throw fieldError(
-          field,
-          "Samples and construction lines must be whole numbers.",
-        );
-    if (implicit && !Number.isInteger(implicit.cells))
-      throw fieldError(
-        "curve.implicit.cells",
-        "Grid cells and the level count must be whole numbers.",
-      );
-    // A disk mode's indices.
-    if (implicit?.disk)
-      for (const field of ["order", "ring"] as const)
-        if (!Number.isInteger(implicit.disk[field]))
-          throw fieldError(
-            `curve.implicit.disk.${field}`,
-            "The disk mode's order m and ring k must be whole numbers.",
-          );
-    if (implicit?.rectangle && !Number.isFinite(implicit.rectangle.aspect))
-      throw fieldError(
-        "curve.implicit.rectangle.aspect",
-        "Enter a finite aspect ratio.",
-      );
-    if (implicit?.diskMix)
-      for (const field of ["radius", "first", "second", "position"] as const)
-        if (!Number.isFinite(implicit.diskMix[field]))
-          throw fieldError(
-            `curve.implicit.diskMix.${field}`,
-            "Enter a finite number.",
-          );
-    if (
-      implicit &&
-      implicit.family.enabled &&
-      !Number.isInteger(implicit.family.count)
-    )
-      throw fieldError(
-        "curve.implicit.family.count",
-        "Grid cells and the level count must be whole numbers.",
-      );
-    if (attractor)
-      for (const field of ["cells", "discard", "iterates"] as const)
-        if (!Number.isInteger(attractor[field]))
-          throw fieldError(
-            `curve.attractor.${field}`,
-            "Grid cells and iterate counts must be whole numbers.",
-          );
-    if (stacked && !Number.isInteger(config.stack.count))
-      throw fieldError(
-        "stack.count",
-        "The number of offsets must be a whole number.",
-      );
+    const config = preparedConfig(data.config, data.bounds);
     const request = JSON.stringify({
       ...config,
       ...(data.diagnostics && { diagnostics: true }),

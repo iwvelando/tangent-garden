@@ -1,0 +1,808 @@
+// Make physical for planar linework (docs/usage.md, Make physical): a
+// workshop over the 2D notebook's study or the Apollonian garden. It holds
+// the source frozen as it opened, edits the plaque's settings (a link
+// saves them), prepares the solid in its own worker, one job at a time,
+// draws the solid's actual top faces, reports every check, and saves the
+// 3MF package. Returning leaves the study exactly as it was.
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
+import { EngineClient, EngineError } from "../engine-client";
+import { saveFile } from "../export-image";
+import { CheckSetting, Field, FieldErrorContext, StudyError } from "../Field";
+import {
+  defaultProfile,
+  defaultProfiles,
+  profileEdited,
+  withPrinter,
+  type ProfileLength,
+} from "../lace/physical";
+import { count, mebibytes, plural, readout } from "../number-format";
+import {
+  PlaqueChecks,
+  PlaqueLegend,
+  PlaqueTopView,
+  geometryChecks,
+  plaqueVerdict,
+} from "../plaque-view";
+import { useQuietFocus } from "../quiet-focus";
+import {
+  ScalarInput,
+  ScalarStatus,
+  type ScalarDraft,
+  type ScalarState,
+} from "../ScalarInput";
+import { ShareLink } from "../ShareLink";
+import { useTheme } from "../useTheme";
+import type { ReliefWorkshopEntry } from "./Context";
+import {
+  reliefFileName,
+  reliefHelp,
+  reliefLabel,
+  reliefProblem,
+  reliefRequest,
+  type PlanarSolid,
+  type ReliefPhysical,
+  type ReliefRole,
+} from "./model";
+import "../garden/garden.css";
+import "../lace/lace.css";
+import "./relief.css";
+
+type Prepared = {
+  key: string;
+  solid: PlanarSolid;
+  wall: number;
+  worker?: number;
+};
+
+// Fields side by side, two to a row; an odd one out stands alone.
+const paired = (fields: ReactNode[]) =>
+  fields.map((f, i) =>
+    i % 2 ? null : i + 1 < fields.length ? (
+      <div className="pair" key={i}>
+        {f}
+        {fields[i + 1]}
+      </div>
+    ) : (
+      f
+    ),
+  );
+const printerName = (name: string) => name.split(", ")[0];
+const minimums: ProfileLength[] = ["wall", "strut", "gap", "floor"];
+const finest: ProfileLength[] = ["xyDetail", "xyGap", "zDetail"];
+const slicing: ProfileLength[] = [
+  "nozzle",
+  "extrusionWidth",
+  "layerHeight",
+  "firstLayer",
+];
+// The Lines choice, as roles.
+const lineChoices: { value: string; label: string; roles?: ReliefRole[] }[] = [
+  { value: "both", label: "Curve and construction" },
+  { value: "curve", label: "Curve", roles: ["curve"] },
+  { value: "construction", label: "Construction", roles: ["construction"] },
+];
+
+export function ReliefWorkshop({
+  entry,
+  onReturn,
+}: {
+  entry: ReliefWorkshopEntry;
+  onReturn: (settings: ReliefPhysical, via: "keyboard" | "pointer") => void;
+}) {
+  const theme = useTheme();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const quiet = useQuietFocus(dialog);
+  const back = useRef<HTMLButtonElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const source = entry.source;
+  const garden = source.kind === "garden";
+  const [settings, setSettings] = useState<ReliefPhysical>(() => {
+    const { open: _, ...s } = structuredClone(entry.settings);
+    return s;
+  });
+  const [prepared, setPrepared] = useState<Prepared>();
+  const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState<{
+    message: string;
+    field?: string;
+    key: string;
+  }>();
+  const job = useRef<EngineClient | null>(null);
+  const jobId = useRef(0);
+  const retained = useRef(new Map<string, ScalarDraft>());
+  const [scalars, setScalars] = useState<Record<string, ScalarState>>({});
+  const scalarClient = useRef<EngineClient | null>(null),
+    generation = useRef(0),
+    jobs = useRef(new Set<Promise<void>>());
+  const scalarStatus = useMemo(
+    () => ({
+      client: scalarClient,
+      generation,
+      track: (j: Promise<void>) => {
+        jobs.current.add(j);
+        void j.finally(() => jobs.current.delete(j));
+      },
+      report: (id: string, state: ScalarState | null) =>
+        setScalars((s) => {
+          const next = { ...s };
+          if (state) next[id] = state;
+          else delete next[id];
+          return next;
+        }),
+    }),
+    [],
+  );
+
+  useWorkspaceViewport(dialog);
+  useLayoutEffect(() => {
+    if (entry.via === "pointer") quiet.onPointerDown();
+    dialog.current!.showModal();
+    quiet.quiet();
+    back.current!.focus();
+  }, []);
+  useEffect(() => {
+    scalarClient.current = new EngineClient();
+    return () => {
+      // Returning ends any job; its result is never applied.
+      jobId.current++;
+      job.current?.dispose();
+      scalarClient.current?.dispose();
+      generation.current++;
+    };
+  }, []);
+
+  const p = settings;
+  const request = useMemo(() => reliefRequest(source, p), [source, p]);
+  const key = JSON.stringify(request);
+  const current = prepared?.key === key;
+  const problem = reliefProblem(p);
+  const scalarError = Object.values(scalars).find((s) => s.error);
+  const scalarPending = Object.values(scalars).some((s) => s.pending);
+  const engineError = error?.key === key ? error : undefined;
+  const blocked = !!problem || !!scalarError || scalarPending;
+
+  // One error under its control: an entry Go cannot read, a required
+  // value left empty, then Go's refusal of this request. A refusal of the
+  // source names the source.
+  const label = (field?: string) => (field ? reliefLabel(field, p) : undefined);
+  const shown = scalarError
+    ? { label: scalarError.name, message: scalarError.error ?? "" }
+    : problem
+      ? { label: label(problem.field), message: problem.message }
+      : engineError
+        ? {
+            label: label(engineError.field),
+            message: engineError.field?.startsWith("source.")
+              ? `${source.name}: ${engineError.message}`
+              : engineError.message,
+          }
+        : undefined;
+  const [claimed, setClaimed] = useState(false);
+  const claim = useCallback((_: string, on: boolean) => setClaimed(on), []);
+  const target = useMemo(
+    () =>
+      shown && {
+        label: shown.label,
+        message: shown.message,
+        claim,
+        touch: () => {},
+      },
+    [shown?.label, shown?.message, claim],
+  );
+
+  async function prepare() {
+    if (blocked) return;
+    job.current?.dispose();
+    const client = new EngineClient();
+    job.current = client;
+    const id = ++jobId.current;
+    const q = request;
+    const k = key;
+    setRunning(true);
+    setError(undefined);
+    setStatus("Preparing the solid…");
+    const start = performance.now();
+    try {
+      const { result, timings } = await client.planarSolid(q);
+      if (id !== jobId.current) return;
+      setPrepared({
+        key: k,
+        solid: result,
+        wall: performance.now() - start,
+        worker: timings?.prepare,
+      });
+      // On a phone the drawing sits above the controls: bring the new
+      // solid into view.
+      requestAnimationFrame(() =>
+        viewRef.current?.scrollIntoView({ block: "nearest" }),
+      );
+      setStatus(
+        result.validated
+          ? "Prepared and validated: every required check passes."
+          : "Prepared, not validated: a required check fails or is unresolved.",
+      );
+    } catch (e) {
+      if (id !== jobId.current) return;
+      setStatus("");
+      const message = e instanceof Error ? e.message : String(e);
+      setError({
+        message: / would pass its ceiling$/.test(message)
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or fewer lines.`
+          : message,
+        field: e instanceof EngineError ? e.field : undefined,
+        key: k,
+      });
+    } finally {
+      if (id === jobId.current) {
+        setRunning(false);
+        client.dispose();
+        if (job.current === client) job.current = null;
+      }
+    }
+  }
+  function cancel() {
+    jobId.current++;
+    job.current?.dispose();
+    job.current = null;
+    setRunning(false);
+    setStatus("Canceled; nothing was prepared.");
+  }
+  // The solid is prepared once on opening, so the plaque is there to see;
+  // later edits wait for Prepare.
+  useEffect(() => {
+    if (!blocked) void prepare();
+  }, []);
+  const s = prepared?.solid;
+  function save() {
+    if (!s || !current) return;
+    saveFile(
+      new Blob([s.package as BlobPart], { type: "model/3mf" }),
+      reliefFileName(source.name, p, s.validated),
+    );
+  }
+  const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
+
+  const update = (change: (p: ReliefPhysical) => ReliefPhysical) =>
+    setSettings(change);
+  const set = <K extends keyof ReliefPhysical>(k: K, v: ReliefPhysical[K]) =>
+    update((s) => ({ ...s, [k]: v }));
+  // A length or a coordinate as a constant expression. Empty is NaN,
+  // which an optional field takes as automatic.
+  const length = (
+    field: string,
+    value: number | undefined,
+    apply: (s: ReliefPhysical, v: number) => ReliefPhysical,
+    help?: Parameters<typeof Field>[0]["help"],
+  ) => {
+    const name = label(field)!;
+    return (
+      <Field key={field} label={name} help={help}>
+        <ScalarInput
+          name={name}
+          value={value ?? NaN}
+          retained={retained.current}
+          onChange={(v) => update((s) => apply(s, v))}
+        />
+      </Field>
+    );
+  };
+  const optional =
+    (k: "grid" | "tolerance") => (s: ReliefPhysical, v: number) => {
+      if (Number.isNaN(v)) {
+        const { [k]: _, ...rest } = s;
+        return rest;
+      }
+      return { ...s, [k]: v };
+    };
+  // A disk coordinate: the disk is whole or absent, the whole drawing.
+  const diskField = (k: "x" | "y" | "radius") =>
+    length(
+      `disk.${k}`,
+      p.disk?.[k],
+      (s, v) => {
+        const disk = { ...(s.disk ?? { x: NaN, y: NaN, radius: NaN }), [k]: v };
+        const { disk: _, ...rest } = s;
+        return [disk.x, disk.y, disk.radius].every(Number.isNaN)
+          ? rest
+          : { ...rest, disk };
+      },
+      k === "radius" ? reliefHelp.disk : undefined,
+    );
+  const profileField = (k: ProfileLength) =>
+    length(`profile.${k}`, p.profile[k], (s, v) => ({
+      ...s,
+      profile: { ...s.profile, [k]: v },
+    }));
+  const bedField = (i: 0 | 1 | 2) =>
+    length(`profile.envelope.${i}`, p.profile.envelope[i], (s, v) => {
+      const envelope = [...s.profile.envelope] as [number, number, number];
+      envelope[i] = v;
+      return { ...s, profile: { ...s.profile, envelope } };
+    });
+  const printer = defaultProfiles.findIndex((d) => d.id === p.profile.id);
+  const preset = [2, 3].find(
+    (w) => p.line === w && p.profile.wall === w && p.profile.strut === w,
+  );
+  // The curve and construction, chosen apart from the construction lines.
+  const withLines = !!p.roles?.includes("construction-lines");
+  const curves = p.roles?.filter((r) => r !== "construction-lines");
+  const lines =
+    lineChoices.find(
+      (c) =>
+        JSON.stringify(c.roles ?? ["curve", "construction"]) ===
+        JSON.stringify(curves?.length ? curves : ["curve", "construction"]),
+    ) ?? lineChoices[0];
+  // Roles from the two choices: absent when they are the default.
+  const rolesOf = (choice: ReliefRole[] | undefined, extra: boolean) =>
+    !choice && !extra
+      ? undefined
+      : [
+          ...(choice ?? (["curve", "construction"] as ReliefRole[])),
+          ...(extra ? (["construction-lines"] as ReliefRole[]) : []),
+        ];
+
+  // A garden's circles the cutoff left out, faintly.
+  const leftOutCircles = useCallback(
+    (
+      g: CanvasRenderingContext2D,
+      X: (x: number) => number,
+      Y: (y: number) => number,
+      k: number,
+      pal: { incident: string },
+    ) => {
+      const c = s?.cutoff?.circles;
+      if (!c) return;
+      g.strokeStyle = pal.incident;
+      g.globalAlpha = 0.55;
+      g.lineWidth = 1;
+      g.beginPath();
+      for (let i = 0; i < c.length; i += 3) {
+        g.moveTo(X(c[i] + c[i + 2]), Y(c[i + 1]));
+        g.arc(X(c[i]), Y(c[i + 1]), c[i + 2] * k, 0, 2 * Math.PI);
+      }
+      g.stroke();
+      g.globalAlpha = 1;
+    },
+    [s],
+  );
+  const intro =
+    source.kind === "garden"
+      ? "Every circle of the packing becomes a line of the plaque, drawn as the 3MF file holds it; circles too small to print leave whole."
+      : source.kind === "engraving"
+        ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
+        : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
+
+  return (
+    <dialog
+      ref={dialog}
+      className="workspace garden relief"
+      aria-labelledby="relief-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        leave("keyboard");
+      }}
+      onPointerDown={quiet.onPointerDown}
+      onKeyDownCapture={quiet.onKeyDownCapture}
+    >
+      <WorkspaceHeader
+        back={
+          <button
+            ref={back}
+            onClick={(e) => leave(e.detail === 0 ? "keyboard" : "pointer")}
+          >
+            Return to study
+          </button>
+        }
+        eyebrow={<>Make physical · {source.name}</>}
+        title="A printable relief"
+        titleId="relief-title"
+      >
+        <ShareLink
+          notebook="2d"
+          study={() => entry.link({ ...settings, open: true })}
+          disabled={blocked}
+        />
+      </WorkspaceHeader>
+      <ScalarStatus.Provider value={scalarStatus}>
+        <FieldErrorContext.Provider value={target ?? null}>
+          <div className="workspace-body lace-workshop">
+            <aside className="workspace-panel">
+              <section
+                className="lace-workshop-controls"
+                aria-labelledby="relief-controls-title"
+              >
+                <h3
+                  id="relief-controls-title"
+                  className="lace-workshop-heading"
+                >
+                  Make physical
+                </h3>
+                <p className="note">{intro}</p>
+                <Field label="Treatment" help={reliefHelp.treatment}>
+                  <select
+                    value={p.treatment}
+                    onChange={(e) =>
+                      set(
+                        "treatment",
+                        e.currentTarget.value as ReliefPhysical["treatment"],
+                      )
+                    }
+                  >
+                    <option value="raised">Raised lines</option>
+                    <option value="recessed">Recessed grooves</option>
+                  </select>
+                </Field>
+                <div className="pair">
+                  {length(
+                    "diameter",
+                    p.diameter,
+                    (s, v) => ({ ...s, diameter: v }),
+                    reliefHelp.diameter,
+                  )}
+                  {length(
+                    "design.line",
+                    p.line,
+                    (s, v) => ({ ...s, line: v }),
+                    reliefHelp.line,
+                  )}
+                </div>
+                <div className="pair">
+                  {length(
+                    "design.floor",
+                    p.floor,
+                    (s, v) => ({ ...s, floor: v }),
+                    reliefHelp.floor,
+                  )}
+                  {length(
+                    "design.relief",
+                    p.relief,
+                    (s, v) => ({ ...s, relief: v }),
+                    reliefHelp.relief[p.treatment],
+                  )}
+                </div>
+                <Field label="Wall preset" help={reliefHelp.preset}>
+                  <select
+                    value={preset ?? ""}
+                    onChange={(e) => {
+                      const w = Number(e.currentTarget.value);
+                      if (!w) return;
+                      update((s) => ({
+                        ...s,
+                        line: w,
+                        profile: { ...s.profile, wall: w, strut: w },
+                      }));
+                    }}
+                  >
+                    <option value="">Custom</option>
+                    <option value="2">2 mm</option>
+                    <option value="3">3 mm</option>
+                  </select>
+                </Field>
+                {!garden && (
+                  <>
+                    <Field label="Lines" help={reliefHelp.roles}>
+                      <select
+                        value={lines.value}
+                        onChange={(e) => {
+                          const roles = lineChoices.find(
+                            (c) => c.value === e.currentTarget.value,
+                          )?.roles;
+                          update(({ roles: was, ...s }) => {
+                            const next = rolesOf(
+                              roles,
+                              !!was?.includes("construction-lines"),
+                            );
+                            return next ? { ...s, roles: next } : s;
+                          });
+                        }}
+                      >
+                        {lineChoices.map((c) => (
+                          <option key={c.value} value={c.value}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <CheckSetting
+                      label="Construction lines"
+                      topic="Construction lines"
+                      checked={withLines}
+                      onChange={(on) =>
+                        update(({ roles: was, ...s }) => {
+                          const choice = was?.filter(
+                            (r) => r !== "construction-lines",
+                          );
+                          const next = rolesOf(
+                            choice?.length ? choice : undefined,
+                            on,
+                          );
+                          return next ? { ...s, roles: next } : s;
+                        })
+                      }
+                      help={reliefHelp.constructionLines}
+                    />
+                    <Field label="Rim" help={reliefHelp.rim}>
+                      <select
+                        value={p.rim ?? "frame"}
+                        onChange={(e) =>
+                          set(
+                            "rim",
+                            e.currentTarget.value as ReliefPhysical["rim"],
+                          )
+                        }
+                      >
+                        <option value="frame">Frame</option>
+                        <option value="open">Open</option>
+                      </select>
+                    </Field>
+                    <details className="lace-workshop-profile relief-disk">
+                      <summary>Part of the drawing</summary>
+                      {paired([diskField("x"), diskField("y")])}
+                      {diskField("radius")}
+                      <p className="note">
+                        {p.disk
+                          ? "A disk of the study's plane, in its units."
+                          : s?.automatic
+                            ? `The whole drawing: center (${readout(s.disk.x, 4)}, ${readout(s.disk.y, 4)}), radius ${readout(s.disk.radius, 4)}.`
+                            : "Empty: the whole drawing."}
+                      </p>
+                    </details>
+                  </>
+                )}
+                <CheckSetting
+                  label="Remove features below the minimums"
+                  topic="removing features below the minimums"
+                  checked={!!p.simplify}
+                  onChange={(on) =>
+                    update(({ simplify: _, ...s }) =>
+                      on ? { ...s, simplify: true } : s,
+                    )
+                  }
+                  help={reliefHelp.simplify}
+                />
+                <CheckSetting
+                  label="Face down"
+                  topic="Face down"
+                  checked={!!p.faceDown}
+                  onChange={(on) =>
+                    update(({ faceDown: _, ...s }) =>
+                      on ? { ...s, faceDown: true } : s,
+                    )
+                  }
+                  help={reliefHelp.faceDown}
+                />
+                <Field label="Printer" help={reliefHelp.printer}>
+                  <select
+                    value={printer < 0 ? "link" : String(printer)}
+                    onChange={(e) => {
+                      const d = defaultProfiles[Number(e.currentTarget.value)];
+                      if (d)
+                        update((s) => ({
+                          ...s,
+                          profile: withPrinter(s.profile, d),
+                        }));
+                    }}
+                  >
+                    {defaultProfiles.map((d, i) => (
+                      <option key={d.id} value={i}>
+                        {printerName(d.name)}
+                      </option>
+                    ))}
+                    {printer < 0 && (
+                      <option value="link">
+                        {printerName(p.profile.name) || "From the link"}
+                      </option>
+                    )}
+                  </select>
+                </Field>
+                <p className="note">
+                  {readout(p.profile.nozzle)} mm nozzle,{" "}
+                  {readout(p.profile.layerHeight)} mm layers; bed{" "}
+                  {readout(p.profile.envelope[0])} ×{" "}
+                  {readout(p.profile.envelope[1])} ×{" "}
+                  {readout(p.profile.envelope[2])} mm
+                  {profileEdited(p.profile)
+                    ? defaultProfile(p.profile.id)
+                      ? "; values edited."
+                      : "; values from the link."
+                    : "."}
+                </p>
+                <details className="lace-workshop-profile">
+                  <summary>Minimums the checks use</summary>
+                  {paired(minimums.map(profileField))}
+                  {paired(finest.map(profileField))}
+                  <p className="note">
+                    Each check needs the larger of a minimum and the printer's
+                    finest value.
+                  </p>
+                </details>
+                <details className="lace-workshop-profile">
+                  <summary>Printer bed and slicing</summary>
+                  {paired(([0, 1, 2] as const).map(bedField))}
+                  {paired(slicing.map(profileField))}
+                  <p className="note">
+                    The slicing values only count the layers each height prints
+                    in; choose them in the slicer.
+                  </p>
+                </details>
+                {paired([
+                  ...(garden
+                    ? []
+                    : [
+                        length(
+                          "tolerance",
+                          p.tolerance,
+                          optional("tolerance"),
+                          reliefHelp.tolerance,
+                        ),
+                      ]),
+                  length("grid", p.grid, optional("grid"), reliefHelp.grid),
+                ])}
+                <div className="animation-buttons">
+                  <button
+                    type="button"
+                    disabled={running || blocked}
+                    onClick={() => void prepare()}
+                  >
+                    {current ? "Prepare again" : "Prepare solid"}
+                  </button>
+                  <button type="button" disabled={!running} onClick={cancel}>
+                    Cancel
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="lace-workshop-save"
+                  disabled={!current || running}
+                  onClick={save}
+                >
+                  {s && current && !s.validated
+                    ? "Save 3MF (not validated) ↓"
+                    : "Save 3MF ↓"}
+                </button>
+                <p className="note" role="status">
+                  {status}
+                  {prepared && !current && !running
+                    ? " Settings changed: prepare again before saving."
+                    : ""}
+                </p>
+                {shown && !claimed && <StudyError message={shown.message} />}
+              </section>
+              {s && <Report solid={s} prepared={prepared!} stale={!current} />}
+            </aside>
+            <section
+              className="workspace-stage lace-workshop-figure"
+              aria-label="The plaque"
+            >
+              <div className="workspace-figure">
+                <div
+                  ref={viewRef}
+                  className="garden-view workspace-view lace-workshop-view"
+                  aria-busy={running}
+                >
+                  {s ? (
+                    <PlaqueTopView
+                      solid={s}
+                      decorate={leftOutCircles}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                      stale={!current}
+                    />
+                  ) : (
+                    <p className="garden-placeholder">
+                      {running
+                        ? "Preparing the solid…"
+                        : "Choose a size and treatment, then prepare the solid."}
+                    </p>
+                  )}
+                </div>
+                <div className="workspace-notes">
+                  {s && (
+                    <PlaqueLegend
+                      solid={s}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                      leftOut={!!s.cutoff?.circles?.length}
+                    />
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
+        </FieldErrorContext.Provider>
+      </ScalarStatus.Provider>
+    </dialog>
+  );
+}
+
+function Report({
+  solid: s,
+  prepared,
+  stale,
+}: {
+  solid: PlanarSolid;
+  prepared: Prepared;
+  stale: boolean;
+}) {
+  const verdict = plaqueVerdict(s.checks, s.validated);
+  const w = s.mesh.max[0] - s.mesh.min[0],
+    d = s.mesh.max[1] - s.mesh.min[1],
+    h = s.mesh.max[2] - s.mesh.min[2];
+  const kept = s.members?.filter((m) => m.status === "kept").length ?? 0;
+  const what = s.cutoff
+    ? `${count(s.cutoff.admitted)} of ${count(s.cutoff.total)} circles kept${s.cutoff.left?.length ? `; circles of ${readout(s.cutoff.radius, 3)} mm or less leave whole` : ""}.`
+    : s.members && s.members.length > 1
+      ? `${count(kept)} of ${count(s.members.length)} members drawn.`
+      : `${plural(s.paths.length, "path")} drawn${s.source.clipped ? `, ${count(s.source.clipped)} cut at the disk` : ""}.`;
+  return (
+    <section
+      className="lace-workshop-report"
+      aria-label="Solid report"
+      data-stale={stale || undefined}
+    >
+      <p
+        className="lace-workshop-verdict"
+        data-validated={s.validated || undefined}
+      >
+        <strong>{verdict}</strong>
+        {stale ? " Settings changed since: prepare again." : ""}
+      </p>
+      <p className="note">
+        {readout(w, 5)} × {readout(d, 5)} × {readout(h, 5)} mm,{" "}
+        {plural(s.mesh.components, "body", "bodies")}
+        {s.faceDown ? ", turned face down for printing" : ""}. {what}{" "}
+        {s.levels.Plan > s.levels.Rest
+          ? `Lines rise to ${readout(s.levels.Plan)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
+          : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
+      </p>
+      <PlaqueChecks
+        title="The solid"
+        checks={s.checks.filter((c) => geometryChecks.has(c.id))}
+      />
+      <PlaqueChecks
+        title="Against the printer"
+        checks={s.checks.filter((c) => c.required && !geometryChecks.has(c.id))}
+      />
+      <PlaqueChecks
+        title="Notes"
+        checks={s.checks.filter((c) => !c.required)}
+      />
+      <details className="lace-workshop-work">
+        <summary>Construction and work</summary>
+        <p className="note">
+          Scale {readout(s.scale, 4)} mm per unit of the source; grid step{" "}
+          {readout(s.grid, 3)} mm. Centerlines lie within{" "}
+          {readout(s.approximation.bound, 3)} mm of the source, and the contour
+          within {readout(s.stats.deviation, 3)} mm of their bands;{" "}
+          {plural(s.stats.specks, "speck")} under a grid step filled.{" "}
+          {plural(s.source.pieces, "separate source piece")}.
+        </p>
+        <p className="note">
+          {count(s.source.points)} source points, {count(s.stats.strokes)}{" "}
+          strokes, {count(s.stats.nodes)} field nodes, {count(s.stats.vertices)}{" "}
+          vertices, {count(s.stats.triangles)} triangles,{" "}
+          {count(s.stats.pairTests)} triangle-pair tests. Prepared in{" "}
+          {readout(prepared.wall / 1000, 3)} s
+          {prepared.worker !== undefined
+            ? ` (${readout(prepared.worker / 1000, 3)} s in the worker)`
+            : ""}
+          ; the file is {mebibytes(s.stats.packageBytes)}
+          {s.stats.memory
+            ? `, and the worker's memory reached ${mebibytes(s.stats.memory)}`
+            : ""}
+          .
+        </p>
+      </details>
+    </section>
+  );
+}

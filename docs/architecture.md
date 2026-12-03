@@ -823,7 +823,7 @@ A conformed planar link may carry optional `lace: LaceStudy`: `tiling` (any of t
 
 ### The validated-solid interface
 
-Planar sources after the lace use these entry points and nothing narrower:
+Planar sources after the lace use these entry points and nothing narrower; `BuildPlanarSolid` ([planar reliefs](#planar-reliefs)) is the second such consumer:
 
 | Step | Entry point | Bounded by (`Limits`) |
 | --- | --- | --- |
@@ -915,6 +915,48 @@ Make physical (`web/lace/Workshop.tsx`) is a mode of the lace dialog, not a dial
 - **Export.** The workshop saves its own file with `saveFile`; the lace's still export is hidden while it is open. Copy link stays in the header.
 
 `physicalProblem` refuses empty lengths before a request. Go's `FieldError`s are shown under the control that `physicalLabel` names. Profile citations stay with the build's defaults (`defaultProfiles`): a link carries values only, and a request reattaches the citations of the default with the same id.
+
+### Planar reliefs
+
+`BuildPlanarSolid(PlanarSolidRequest, Limits) (*PlanarSolid, error)` is the planar sources' use of the validated-solid interface ([mathematics](mathematics.md#printable-planar-reliefs)). `ParsePlanarSolidRequest` reads a request strictly: at most `MaxPlanarRequestBytes` (16 MiB), one value, no unknown fields at the top, version 1. Studies and a garden are read as the notebook's own engine reads them, and the package's `tg:settings` records them as Go read them, so building from the settings gives the same bytes.
+
+**The request.** `PlanarSolidRequest{version, source, roles, disk, diameter, design, rim, border, grid, tolerance, profile}`:
+
+- `source{kind, name, studies, labels, lines, garden, polylines, circles, provenance}`. `kind` is `curve` (one `engine.Request`), `engraving` (2–32, in member order, with optional `labels`, and `lines`, the members whose construction lines are drawn, absent for all), `garden` (an `engine.GardenRequest`; its window and keep are dropped, an inversion refused) or `polyline`. `name` (at most 120 bytes) titles the package. `provenance` is a JSON object of at most 64 KiB, carried unread.
+- `roles`: `curve`, `construction` and `construction-lines`, `circles` or `lines`; absent, `curve` and `construction` for a study, the only role otherwise.
+- `disk{x, y, radius}` in source units, absent for the automatic disk; never for a garden.
+- `rim`: `frame` (default) or `open`; none for a garden. `border` (0 for the larger of the wall and line, at most 20), `grid` (0.05–1, 0 for 0.2) and `tolerance` (0.001–1, 0 for 0.05).
+- `design` and `profile` as the lace's.
+
+**The polyline adapter** is the finite planar-source input for consumers with their own geometry (P3.2's finite recursive paths). Each `polylines` entry is `{id, label, closed, points[[x, y]], error}`:
+
+- `id` is unique across polylines and circles, at most 64 bytes;
+- `label` is at most 120 bytes;
+- there are at least 2 points, or 3 when closed, finite and within ±10⁶, none equal to its predecessor;
+- `error` is the consumer's own bound on the points' distance from what they sample, in source units.
+
+Each `circles` entry is `{id, label, center, radius}`, drawn as exact arcs. Refusals name `source.polylines.J.id`, `.label`, `.error`, `.points` and `.points.K`, and `source.circles.J.id`, `.center` and `.radius`. A closed polyline is linework along its edge, never a filled region.
+
+**The report.** `PlanarSolid` carries:
+
+- `validated` and `checks` (the lace's, plus `approximation`, `members` and the notes `virtual` and `clipped`), `mesh` and `cells`;
+- the highlights `problems`, `narrow`, `fusedAt` and `simplifiedAt`;
+- `source{kind, members, paths, omitted, points, strokes, pieces, virtual, clipped}`;
+- `paths[{id, label, member, role, points, vertices, length, error, piece, clipped, radius}]`, at most 20,000 (`omitted` counts the rest);
+- `members[{index, label, status, paths, detail}]` for a curve or engraving, `status` being `kept`, `outside` or `unavailable`;
+- a garden's `cutoff{admitted, total, radius, rounds, left, circles}`, with each left-out circle's identity and its center and radius in millimeters;
+- `approximation{source, simplify, bound, unresolved}`;
+- `disk` and `automatic`, `scale`, `clip`, `radius`, `levels`, `faceDown`, `grid`, `tolerance`, `simplified` and `stats`;
+- in Go only: `Solid`, `Package`, `Settings` and `Centerlines`.
+
+**Transport.** `tangentGardenPlanarSolid` (`cmd/wasm/planarsolid.go`) replies as `tangentGardenLaceSolid` does: `{json, vertices, triangles, package}` on one transferred buffer, or `{error, field}`. The worker's `planarSolid` action takes each study as `{config, bounds}` and resolves it with `preparedConfig`, the same preparation `compute` uses, its refusals under `source.studies.N`. It checks the garden as the garden's own action does, and refuses a request over 16 MiB. `EngineClient.planarSolid` runs on a client of its own per job, with no time limit; disposing it cancels the job.
+
+**The workshop.** `ReliefWorkshopContext` (`web/relief/Context.ts`) opens `ReliefWorkshop` (`web/relief/Workshop.tsx`) as a full-window modal over the retained notebook or the garden, as the path workshop opens:
+
+- **Entry.** The 2D notebook's header offers **Make physical…** for a study `reliefFormats` admits. `studyRelief` freezes it: an enabled, computable engraving gives its members, through `familyValues` and `applyTracks`, with `lines` naming the selected member unless **Construction lines for all members** is on; else the study. The garden's header offers it unless the view is inverted (`gardenRelief`, the static request). Neither shows a disabled entry. The gallery's **3D printable** filter lists exactly these examples.
+- **Settings.** `ReliefPhysical` (`web/relief/model.ts`) lives in the study's `physical` or the garden's `garden.physical`, with `open` in a link. `reliefRequest` builds the request, reattaching a default profile's citations. `reliefLabel` maps each request path to its control, and `reliefProblem` refuses an empty length or a half-entered disk first. The model also holds the defaults, help and link schema.
+- **Preparing.** The solid is prepared once on opening; later edits wait for **Prepare**, one job at a time, and **Cancel** disposes the job. A prepared solid answers to its request's JSON.
+- **Drawing and report.** `web/plaque-view.tsx` holds what both plaque workshops draw: `PlaqueTopView`, the solid's own upward triangles, with a `decorate` callback for the source left out (the lace's tiles, the garden's circles), `PlaqueLegend`, `PlaqueChecks` and `plaqueVerdict`.
 
 ## Curve-shortening interfaces and ownership
 

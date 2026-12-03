@@ -1,0 +1,1853 @@
+package physical
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"math/cmplx"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"tangentgarden/engine"
+	"tangentgarden/engine/refine"
+)
+
+// The planar sources (docs/mathematics.md, Printable planar reliefs).
+const (
+	// PlanarCurve is one 2D notebook study.
+	PlanarCurve = "curve"
+	// PlanarEngraving is a finite engraving's members, each a complete
+	// study, in member order.
+	PlanarEngraving = "engraving"
+	// PlanarGarden is an Apollonian garden's finite packing.
+	PlanarGarden = "garden"
+	// PlanarPolylineKind is finite planar linework a consumer samples
+	// itself: polylines and whole circles, never filled regions.
+	PlanarPolylineKind = "polyline"
+)
+
+// The roles a source admits.
+const (
+	// RoleCurve is a study's base curve.
+	RoleCurve = "curve"
+	// RoleConstruction is a study's derived curve, with an offset stack's
+	// members or a circle envelope's branches.
+	RoleConstruction = "construction"
+	// RoleConstructionLines is a study's construction lines: its rays,
+	// chords, lines to the pole, incident light and generating circles,
+	// as many as its lines setting draws.
+	RoleConstructionLines = "construction-lines"
+	// RoleCircles is a garden's circles.
+	RoleCircles = "circles"
+	// RoleLines is a polyline source's linework.
+	RoleLines = "lines"
+)
+
+// The planar rims.
+const (
+	// RimFrame clips the lines at a frame band at the plaque's edge and
+	// joins them to it.
+	RimFrame = "frame"
+	// RimOpen clips the lines a border inside the plaque's edge.
+	RimOpen = "open"
+)
+
+// What became of an engraving's member, or a study.
+const (
+	MemberKept        = "kept"
+	MemberOutside     = "outside"
+	MemberUnavailable = "unavailable"
+)
+
+const (
+	// DefaultTolerance is the source-to-centerline approximation budget,
+	// in millimeters, when a request leaves it out.
+	DefaultTolerance = 0.05
+	// MaxPlanarRequestBytes bounds a planar request's JSON, as the bridge
+	// and a package's recorded settings carry it.
+	MaxPlanarRequestBytes = 16 << 20
+	// MaxPlanarPoints bounds the source points evaluated or received,
+	// before simplification.
+	MaxPlanarPoints = 4_000_000
+	// MaxPlanarMembers bounds an engraving's members, as the notebook does.
+	MaxPlanarMembers = 32
+	// maxPlanarPaths bounds the report's list of paths.
+	maxPlanarPaths = 20_000
+	// incidence is how close two source lines come to count as meeting:
+	// a micrometer, as the lace's ends.
+	incidence = 1e-3
+)
+
+// PlanarSolidRequest asks for a round plaque made from planar linework.
+//
+//   - Source is what is drawn: a study, an engraving's members, a garden
+//     or polylines and circles (PlanarSource).
+//   - Roles chooses the source's lines: curve and construction for a study
+//     or engraving, circles for a garden, lines for polylines. Empty, every
+//     role the source has.
+//   - Disk is the part of the source, in its own units, that fills the
+//     plaque inside its rim. Absent, it is automatic: the admitted points
+//     within each path's fences, as the notebook frames them. A garden is
+//     always its enclosing circle.
+//   - Rim is frame (a band at the plaque's edge, the default) or open (a
+//     border of the floor); a garden takes neither.
+//   - Border is the open rim's or the garden's plain margin, 0 for the
+//     profile's wall or the line, whichever is wider; at most 20 mm.
+//   - Grid is the field's step, 0.05–1 mm, 0 for 0.2 mm.
+//   - Tolerance bounds the centerlines' distance from the source, 0.001–1
+//     mm, 0 for DefaultTolerance.
+type PlanarSolidRequest struct {
+	Version   int          `json:"version"`
+	Source    PlanarSource `json:"source"`
+	Roles     []string     `json:"roles,omitempty"`
+	Disk      *PlanarDisk  `json:"disk,omitempty"`
+	Diameter  float64      `json:"diameter"`
+	Design    Design       `json:"design"`
+	Rim       string       `json:"rim,omitempty"`
+	Border    float64      `json:"border,omitempty"`
+	Grid      float64      `json:"grid,omitempty"`
+	Tolerance float64      `json:"tolerance,omitempty"`
+	Profile   Profile      `json:"profile"`
+}
+
+// PlanarSource is a relief's source.
+//
+//   - Studies are engine.Requests as the notebook sends them: one for a
+//     curve, 2–32 for an engraving's members, each complete.
+//   - Labels name an engraving's members, at most 120 bytes each.
+//   - Lines are the members whose construction lines are drawn, when that
+//     role is chosen; absent, every member's.
+//   - Garden is an engine.GardenRequest; its window and keep are dropped,
+//     and an inversion is refused.
+//   - Polylines and Circles are a polyline source, in its own units.
+//   - Name is what the source is called, for the package's title.
+//   - Provenance is the consumer's own record of the source, a JSON object
+//     of at most 64 KiB carried unread into the settings.
+type PlanarSource struct {
+	Kind       string            `json:"kind"`
+	Name       string            `json:"name,omitempty"`
+	Studies    []json.RawMessage `json:"studies,omitempty"`
+	Labels     []string          `json:"labels,omitempty"`
+	Lines      []int             `json:"lines,omitempty"`
+	Garden     json.RawMessage   `json:"garden,omitempty"`
+	Polylines  []PlanarPolyline  `json:"polylines,omitempty"`
+	Circles    []PlanarCircle    `json:"circles,omitempty"`
+	Provenance json.RawMessage   `json:"provenance,omitempty"`
+}
+
+// PlanarPolyline is a polyline source's path: its points in order, closed
+// without repeating the first, with the consumer's own bound on their
+// distance from what they sample.
+type PlanarPolyline struct {
+	ID     string       `json:"id"`
+	Label  string       `json:"label,omitempty"`
+	Closed bool         `json:"closed,omitempty"`
+	Points [][2]float64 `json:"points"`
+	Error  float64      `json:"error,omitempty"`
+}
+
+// PlanarCircle is a whole circle of a polyline source, drawn exactly.
+type PlanarCircle struct {
+	ID     string     `json:"id"`
+	Label  string     `json:"label,omitempty"`
+	Center [2]float64 `json:"center"`
+	Radius float64    `json:"radius"`
+}
+
+// PlanarDisk is a disk of the source's plane, in its units.
+type PlanarDisk struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Radius float64 `json:"radius"`
+}
+
+// PlanarPath is one admitted source path: a gap-separated piece of a
+// study's curve, a garden's circle, or a polyline source's path or circle.
+//
+//   - ID is stable: m<i>/curve/<k>, m<i>/construction/<k> or
+//     m<i>/family/<j>/<k> for member i's k-th piece; circle/<b>,<X>,<Y>
+//     (with ;<b>,<X>,<Y> √3 coefficients) for a garden circle, its exact
+//     identity; the consumer's own ID for a polyline source.
+//   - Points counts the source points, Vertices the centerline's after
+//     simplification and clipping; Length is the centerline's inside the
+//     disk, in millimeters.
+//   - Error bounds the centerline's distance from the source, in
+//     millimeters: the source's sampling and the simplification.
+//   - Piece is the source piece it belongs to; Clipped says the disk cut
+//     it; Radius is a circle's, in millimeters.
+type PlanarPath struct {
+	ID       string  `json:"id"`
+	Label    string  `json:"label,omitempty"`
+	Member   int     `json:"member"`
+	Role     string  `json:"role"`
+	Points   int     `json:"points"`
+	Vertices int     `json:"vertices"`
+	Length   float64 `json:"length"`
+	Error    float64 `json:"error"`
+	Piece    int     `json:"piece"`
+	Clipped  bool    `json:"clipped,omitempty"`
+	Radius   float64 `json:"radius,omitempty"`
+}
+
+// PlanarMember is what became of a study or an engraving's member: kept,
+// outside the disk, or unavailable in its source (Detail says why).
+type PlanarMember struct {
+	Index  int    `json:"index"`
+	Label  string `json:"label,omitempty"`
+	Status string `json:"status"`
+	Paths  int    `json:"paths"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// PlanarSourceReport counts the source: its members, the paths admitted
+// and their points, the strokes and source pieces made of them, the
+// virtual caustic points left out and the paths the disk clipped.
+type PlanarSourceReport struct {
+	Kind    string `json:"kind"`
+	Members int    `json:"members"`
+	Paths   int    `json:"paths"`
+	Omitted int    `json:"omitted"`
+	Points  int    `json:"points"`
+	Strokes int    `json:"strokes"`
+	Pieces  int    `json:"pieces"`
+	Virtual int    `json:"virtual"`
+	Clipped int    `json:"clipped"`
+}
+
+// PlanarCutoff is a garden's whole-circle cutoff: the circles kept, of the
+// packing's total, the largest drawn radius of a circle left out, the
+// rounds it took, and the left-out circles by identity, with their
+// centers and radii in millimeters (x, y, r each).
+type PlanarCutoff struct {
+	Admitted int       `json:"admitted"`
+	Total    int       `json:"total"`
+	Radius   float64   `json:"radius"`
+	Rounds   int       `json:"rounds"`
+	Left     []string  `json:"left,omitempty"`
+	Circles  []float64 `json:"circles,omitempty"`
+}
+
+// PlanarApproximation is the source-to-centerline budget: the largest
+// source error and simplification error of any path, in millimeters, the
+// bound they make, and the paths the source left unresolved.
+type PlanarApproximation struct {
+	Source     float64 `json:"source"`
+	Simplify   float64 `json:"simplify"`
+	Bound      float64 `json:"bound"`
+	Unresolved int     `json:"unresolved"`
+}
+
+// PlanarSolid is a prepared planar relief.
+type PlanarSolid struct {
+	Validated     bool                `json:"validated"`
+	Checks        []CheckItem         `json:"checks"`
+	Mesh          Report              `json:"mesh"`
+	Cells         CellReport          `json:"cells"`
+	Problems      []Cell              `json:"problems"`
+	Narrow        []float64           `json:"narrow"`
+	FusedAt       []float64           `json:"fusedAt"`
+	Source        PlanarSourceReport  `json:"source"`
+	Paths         []PlanarPath        `json:"paths"`
+	Members       []PlanarMember      `json:"members,omitempty"`
+	Cutoff        *PlanarCutoff       `json:"cutoff,omitempty"`
+	Approximation PlanarApproximation `json:"approximation"`
+	Stats         LaceStats           `json:"stats"`
+
+	// The source disk and whether it was automatic; the scale (mm per
+	// source unit), the clip radius in mm (0 for a garden), the plaque's
+	// radius, levels and grid step.
+	Disk      PlanarDisk `json:"disk"`
+	Automatic bool       `json:"automatic"`
+	Scale     float64    `json:"scale"`
+	Clip      float64    `json:"clip"`
+	Radius    float64    `json:"radius"`
+	Levels    Levels     `json:"levels"`
+	FaceDown  bool       `json:"faceDown"`
+	Grid      float64    `json:"grid"`
+	Tolerance float64    `json:"tolerance"`
+
+	Simplified   SimplifyReport `json:"simplified"`
+	SimplifiedAt []float64      `json:"simplifiedAt"`
+
+	Solid    *Mesh  `json:"-"`
+	Package  []byte `json:"-"`
+	Settings []byte `json:"-"`
+	// Centerlines are the strokes' polylines in millimeters, and
+	// sourceLines the evaluated paths in source units before
+	// simplification; for tests.
+	Centerlines [][]complex128 `json:"-"`
+	sourceLines [][]complex128
+}
+
+// planarPath is a source path in source units: a polyline or a circle.
+type planarPath struct {
+	id, label, role string
+	member          int
+	points          []complex128
+	closed          bool
+	circle          bool
+	center          complex128
+	radius          float64
+	// err bounds the points' distance from the source, in source units;
+	// unresolved marks a refinement that could not reach it.
+	err        float64
+	unresolved bool
+	// index is a garden circle's index in the packing.
+	index int
+}
+
+func (q *PlanarSolidRequest) validate() error {
+	bad := func(field, msg string) error { return &FieldError{field, msg} }
+	in := func(v, lo, hi float64) bool { return v >= lo && v <= hi }
+	if q.Version != 0 && q.Version != SettingsVersion {
+		return bad("version", fmt.Sprintf("Relief settings version %d is not supported; this version of Tangent Garden reads version %d.", q.Version, SettingsVersion))
+	}
+	src := &q.Source
+	roles := map[string][]string{
+		PlanarCurve:        {RoleCurve, RoleConstruction, RoleConstructionLines},
+		PlanarEngraving:    {RoleCurve, RoleConstruction, RoleConstructionLines},
+		PlanarGarden:       {RoleCircles},
+		PlanarPolylineKind: {RoleLines},
+	}
+	allowed, ok := roles[src.Kind]
+	if !ok {
+		return bad("source.kind", "Choose a curve, an engraving, a garden or polylines.")
+	}
+	if len(src.Name) > 120 {
+		return bad("source.name", "The source's name must be at most 120 bytes.")
+	}
+	if len(src.Provenance) > MaxProvenanceBytes {
+		return bad("source.provenance", fmt.Sprintf("The source's provenance must be at most %s bytes.", grouped(MaxProvenanceBytes)))
+	}
+	if len(src.Provenance) > 0 {
+		var o map[string]any
+		if json.Unmarshal(src.Provenance, &o) != nil || o == nil {
+			return bad("source.provenance", "The source's provenance must be a JSON object.")
+		}
+	}
+	switch src.Kind {
+	case PlanarCurve:
+		if len(src.Studies) != 1 {
+			return bad("source.studies", "A curve is exactly one study.")
+		}
+	case PlanarEngraving:
+		if len(src.Studies) < 2 || len(src.Studies) > MaxPlanarMembers {
+			return bad("source.studies", "An engraving has 2–32 members.")
+		}
+	case PlanarGarden:
+		if len(src.Garden) == 0 {
+			return bad("source.garden", "Enter the garden's settings.")
+		}
+	case PlanarPolylineKind:
+		if len(src.Polylines)+len(src.Circles) == 0 {
+			return bad("source.polylines", "Enter at least one polyline or circle.")
+		}
+	}
+	if src.Kind != PlanarCurve && src.Kind != PlanarEngraving && len(src.Studies) > 0 {
+		return bad("source.studies", "Only a curve or an engraving has studies.")
+	}
+	if src.Kind != PlanarGarden && len(src.Garden) > 0 {
+		return bad("source.garden", "Only a garden has garden settings.")
+	}
+	if src.Kind != PlanarPolylineKind && len(src.Polylines)+len(src.Circles) > 0 {
+		return bad("source.polylines", "Only a polyline source has polylines or circles.")
+	}
+	if len(src.Labels) != 0 && len(src.Labels) != len(src.Studies) {
+		return bad("source.labels", "Label every member, or none.")
+	}
+	for i, m := range src.Lines {
+		if m < 0 || m >= len(src.Studies) {
+			return bad(fmt.Sprintf("source.lines.%d", i), fmt.Sprintf("Construction lines name member %d, which the source lacks.", m+1))
+		}
+	}
+	for i, l := range src.Labels {
+		if len(l) > 120 {
+			return bad(fmt.Sprintf("source.labels.%d", i), "A member's label must be at most 120 bytes.")
+		}
+	}
+	if len(q.Roles) == 0 && q.Roles != nil {
+		return bad("roles", "Choose at least one kind of line.")
+	}
+	seen := map[string]bool{}
+	for _, r := range q.Roles {
+		if !slices.Contains(allowed, r) || seen[r] {
+			return bad("roles", fmt.Sprintf("Choose among %s, once each.", strings.Join(allowed, " and ")))
+		}
+		seen[r] = true
+	}
+	if !in(q.Diameter, 10, 300) {
+		return bad("diameter", "Diameter must be 10–300 mm.")
+	}
+	if q.Design.Treatment != Raised && q.Design.Treatment != Recessed {
+		return bad("design.treatment", "Choose raised or recessed.")
+	}
+	if !(q.Design.Line > 0) || q.Design.Line > 20 {
+		return bad("design.line", "Line width must be above 0 and at most 20 mm.")
+	}
+	if !(q.Design.Floor >= 0) || q.Design.Floor > 20 {
+		return bad("design.floor", "Floor must be 0–20 mm; 0 makes openwork.")
+	}
+	if !(q.Design.Relief > 0) || q.Design.Relief > 20 {
+		return bad("design.relief", "Relief must be above 0 and at most 20 mm.")
+	}
+	switch {
+	case src.Kind == PlanarGarden:
+		if q.Rim != "" {
+			return bad("rim", "A garden's enclosing circle is its rim.")
+		}
+		if q.Disk != nil {
+			return bad("disk", "A garden fills the plaque with its enclosing circle.")
+		}
+	case q.Rim != "" && q.Rim != RimFrame && q.Rim != RimOpen:
+		return bad("rim", "Choose a frame or an open rim.")
+	}
+	if d := q.Disk; d != nil {
+		if !(math.Abs(d.X) <= 1e6) {
+			return bad("disk.x", "The disk's center must be finite and within ±1000000.")
+		}
+		if !(math.Abs(d.Y) <= 1e6) {
+			return bad("disk.y", "The disk's center must be finite and within ±1000000.")
+		}
+		if !(d.Radius > 0) || d.Radius > 1e6 {
+			return bad("disk.radius", "The disk's radius must be above 0 and at most 1000000.")
+		}
+	}
+	if q.Border != 0 && !(q.Border > 0 && q.Border <= 20) {
+		return bad("border", "Border must be above 0 and at most 20 mm.")
+	}
+	if q.Grid != 0 && !in(q.Grid, 0.05, 1) {
+		return bad("grid", "Grid step must be 0.05–1 mm, or automatic.")
+	}
+	if q.Tolerance != 0 && !in(q.Tolerance, 0.001, 1) {
+		return bad("tolerance", "Tolerance must be 0.001–1 mm, or automatic.")
+	}
+	if src.Kind == PlanarPolylineKind {
+		if err := validatePolylines(src); err != nil {
+			return err
+		}
+	}
+	return q.Profile.Validate()
+}
+
+func validatePolylines(src *PlanarSource) error {
+	bad := func(field, msg string) error { return &FieldError{field, msg} }
+	ids := map[string]bool{}
+	points := 0
+	id := func(path, id, label string) error {
+		if id == "" || len(id) > 64 {
+			return bad(path+".id", "Each path needs an ID of at most 64 bytes.")
+		}
+		if ids[id] {
+			return bad(path+".id", fmt.Sprintf("The ID %q is used twice.", id))
+		}
+		ids[id] = true
+		if len(label) > 120 {
+			return bad(path+".label", "A label must be at most 120 bytes.")
+		}
+		return nil
+	}
+	finite := func(v float64) bool { return math.Abs(v) <= 1e6 }
+	for i, p := range src.Polylines {
+		path := fmt.Sprintf("source.polylines.%d", i)
+		if err := id(path, p.ID, p.Label); err != nil {
+			return err
+		}
+		if !(p.Error >= 0) || p.Error > 1e6 {
+			return bad(path+".error", "A path's error must be finite and not negative.")
+		}
+		need := 2
+		if p.Closed {
+			need = 3
+		}
+		if len(p.Points) < need {
+			return bad(path+".points", fmt.Sprintf("A path needs at least %d points.", need))
+		}
+		points += len(p.Points)
+		if points > MaxPlanarPoints {
+			return limitError{"number of source points"}
+		}
+		for k, v := range p.Points {
+			if !finite(v[0]) || !finite(v[1]) {
+				return bad(fmt.Sprintf("%s.points.%d", path, k), "Points must be finite and within ±1000000.")
+			}
+			if k > 0 && v == p.Points[k-1] {
+				return bad(fmt.Sprintf("%s.points.%d", path, k), "A point repeats the one before it.")
+			}
+		}
+	}
+	for i, c := range src.Circles {
+		path := fmt.Sprintf("source.circles.%d", i)
+		if err := id(path, c.ID, c.Label); err != nil {
+			return err
+		}
+		if !finite(c.Center[0]) || !finite(c.Center[1]) {
+			return bad(path+".center", "A circle's center must be finite and within ±1000000.")
+		}
+		if !(c.Radius > 0) || c.Radius > 1e6 {
+			return bad(path+".radius", "A circle's radius must be above 0 and at most 1000000.")
+		}
+	}
+	return nil
+}
+
+// planarFormats are the curve formats a relief admits: those refinement
+// evaluates between samples, so the approximation is bounded.
+var planarFormats = map[string]bool{"": true, "parametric": true, "cartesian": true, "polar": true, "roulette": true, "lissajous": true, "fourier": true}
+
+// decodeStudies reads each study as the notebook's compute does, refusing
+// a format a relief does not admit by its path.
+func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
+	out := make([]engine.Request, len(raws))
+	for i, r := range raws {
+		if err := json.Unmarshal(r, &out[i]); err != nil {
+			return nil, &FieldError{fmt.Sprintf("source.studies.%d", i), "The study cannot be read: " + err.Error()}
+		}
+		if !planarFormats[out[i].Curve.Format] {
+			return nil, &FieldError{fmt.Sprintf("source.studies.%d.curve.format", i),
+				"A relief draws curves with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. Level sets, iterated maps, pursuits and fields are not admitted."}
+		}
+	}
+	return out, nil
+}
+
+// studyPaths evaluates one study with the notebook's own engine, refined
+// between samples (focused on view when given), and returns its admitted
+// paths in source units, the virtual points left out, and the uniform
+// samples that frame it.
+func studyPaths(q engine.Request, member int, roles map[string]bool, lines bool, view *engine.View) (paths []planarPath, virtual int, framing [][]complex128, err error) {
+	q.Adaptive = true
+	q.AdaptiveFrame = false
+	q.View = view
+	q.Diagnostics, q.Probe, q.Topology = false, nil, false
+	res, err := engine.Compute(q)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	a := res.Adaptive
+	if a == nil {
+		a = &engine.AdaptiveResult{}
+	}
+	bound := func(p *engine.RefinedPath) (float64, bool) {
+		if p == nil {
+			return math.Inf(1), true
+		}
+		t := p.Tolerance
+		if p.View > 0 && p.View < t {
+			t = p.View
+		}
+		return t, p.Unresolved > 0 || p.Exhausted
+	}
+	add := func(role, prefix string, uniform []*engine.Vec, uniformVirtual []bool, refined *engine.RefinedPath) {
+		pts, virt := uniform, uniformVirtual
+		if refined != nil {
+			pts, virt = refined.Points, refined.Virtual
+		}
+		e, unresolved := bound(refined)
+		var line []complex128
+		k := 0
+		flush := func() {
+			if len(line) >= 2 {
+				paths = append(paths, planarPath{id: fmt.Sprintf("%s/%d", prefix, k), role: role, member: member,
+					points: line, err: e, unresolved: unresolved})
+				k++
+			}
+			line = nil
+		}
+		for i, p := range pts {
+			if p == nil {
+				flush()
+				continue
+			}
+			if virt != nil && i < len(virt) && virt[i] {
+				virtual++
+				flush()
+				continue
+			}
+			z := complex(p.X, p.Y)
+			if len(line) > 0 && line[len(line)-1] == z {
+				continue
+			}
+			line = append(line, z)
+		}
+		flush()
+	}
+	// The disk frames the study's whole drawing, its curve and its
+	// construction, whichever are printed.
+	frame := func(uniform []*engine.Vec, uniformVirtual []bool) {
+		var u []complex128
+		for i, p := range uniform {
+			if p != nil && !(uniformVirtual != nil && i < len(uniformVirtual) && uniformVirtual[i]) {
+				u = append(u, complex(p.X, p.Y))
+			}
+		}
+		framing = append(framing, u)
+	}
+	frame(res.Base, nil)
+	frame(res.Derived, res.Virtual)
+	for _, f := range res.Family {
+		frame(f.Points, nil)
+	}
+	if roles[RoleCurve] {
+		add(RoleCurve, fmt.Sprintf("m%d/curve", member), res.Base, nil, a.Base)
+	}
+	if roles[RoleConstruction] {
+		add(RoleConstruction, fmt.Sprintf("m%d/construction", member), res.Derived, res.Virtual, a.Derived)
+		for j, f := range res.Family {
+			var r *engine.RefinedPath
+			if j < len(a.Family) {
+				r = a.Family[j]
+			}
+			add(RoleConstruction, fmt.Sprintf("m%d/family/%d", member, j), f.Points, nil, r)
+		}
+	}
+	if lines && roles[RoleConstructionLines] {
+		paths = append(paths, constructionLines(q, res, member)...)
+	}
+	return paths, virtual, framing, nil
+}
+
+// constructionLines are a study's construction lines as exact segments
+// and circles, in its units: each ray from the curve to its target (a
+// center of curvature, a caustic point, an image, a foot), to a chord's
+// far end, or, with neither, along its line past the drawing; a pole's
+// line to each foot; a source's incident light; and the generating
+// circles. A virtual target, behind its ray, is not a target: the ray
+// runs forward. Lines without an end are clipped at the disk.
+func constructionLines(q engine.Request, res engine.Result, member int) []planarPath {
+	var out []planarPath
+	z := func(v engine.Vec) complex128 { return complex(v.X, v.Y) }
+	finite := func(v complex128) bool { return math.Abs(real(v)) < 1e9 && math.Abs(imag(v)) < 1e9 }
+	// Past the drawing: far beyond every sample.
+	reach := 1.0
+	for _, p := range res.Base {
+		if p != nil && finite(z(*p)) {
+			reach = math.Max(reach, cmplx.Abs(z(*p)))
+		}
+	}
+	reach *= 64
+	add := func(kind string, k int, a, b complex128) {
+		if finite(a) && finite(b) && a != b {
+			out = append(out, planarPath{id: fmt.Sprintf("m%d/%s/%d", member, kind, k), role: RoleConstructionLines,
+				member: member, points: []complex128{a, b}})
+		}
+	}
+	pole := q.Kind == "pedal" || q.Kind == "contrapedal" || q.Kind == "orthotomic"
+	optical := q.Kind == "catacaustic" || q.Kind == "diacaustic"
+	line := func(o, d complex128) (complex128, complex128) {
+		if n := cmplx.Abs(d); n > 0 {
+			d /= complex(n, 0)
+		}
+		return o - d*complex(reach, 0), o + d*complex(reach, 0)
+	}
+	for k, r := range res.Rays {
+		o, d := z(r.Origin), z(r.Direction)
+		switch {
+		case r.End != nil:
+			add("lines", k, o, z(*r.End))
+		case r.Target != nil && !r.Virtual:
+			t := z(*r.Target)
+			if q.Kind == "orthotomic" {
+				t = (z(q.Pole) + t) / 2
+			}
+			add("lines", k, o, t)
+			if pole {
+				add("pole", k, z(q.Pole), t)
+			}
+		case optical:
+			if n := cmplx.Abs(d); n > 0 {
+				add("lines", k, o, o+d/complex(n, 0)*complex(reach, 0))
+			}
+		default:
+			a, b := line(o, d)
+			add("lines", k, a, b)
+		}
+		if optical {
+			if q.Source.Kind == "point" {
+				src := q.Source.Position
+				if res.SourcePosition != nil {
+					src = *res.SourcePosition
+				}
+				add("incident", k, z(src), o)
+			} else if i := z(r.Incident); cmplx.Abs(i) > 0 {
+				add("incident", k, o-i/complex(cmplx.Abs(i), 0)*complex(reach, 0), o)
+			}
+		}
+	}
+	for k, c := range res.Circles {
+		if c.Radius > 0 && c.Radius < 1e6 && finite(z(c.Center)) {
+			out = append(out, planarPath{id: fmt.Sprintf("m%d/circle/%d", member, k), role: RoleConstructionLines,
+				member: member, circle: true, center: z(c.Center), radius: c.Radius})
+		}
+	}
+	return out
+}
+
+// gardenPaths are a garden's circles, exactly, by identity.
+func gardenPaths(g engine.GardenResult) []planarPath {
+	out := make([]planarPath, len(g.X))
+	for i := range g.X {
+		var id string
+		if len(g.Exact) == 6*len(g.X) {
+			e := g.Exact[6*i : 6*i+6]
+			id = fmt.Sprintf("circle/%d,%d,%d", int64(e[0]), int64(e[2]), int64(e[4]))
+			if e[1] != 0 || e[3] != 0 || e[5] != 0 {
+				id += fmt.Sprintf(";%d,%d,%d", int64(e[1]), int64(e[3]), int64(e[5]))
+			}
+		} else {
+			id = fmt.Sprintf("circle/%d,%d,%d", int64(g.Curvature[i]), int64(g.WeightedX[i]), int64(g.WeightedY[i]))
+		}
+		out[i] = planarPath{id: id, role: RoleCircles, circle: true, center: complex(g.X[i], g.Y[i]), radius: g.Radius[i], index: i}
+	}
+	return out
+}
+
+// fenced are the points that frame a path, as the notebook frames a
+// family (web/Plot.tsx, framingPoints): those within three interquartile
+// ranges beyond the quartiles on each axis, an axis that hardly spreads
+// fenced a fifth of the path's size apart. Fewer than eight are all kept.
+func fenced(points []complex128) []complex128 {
+	var finite []complex128
+	for _, p := range points {
+		if math.Abs(real(p)) < 1e10 && math.Abs(imag(p)) < 1e10 {
+			finite = append(finite, p)
+		}
+	}
+	if len(finite) < 8 {
+		return finite
+	}
+	xs, ys := make([]float64, len(finite)), make([]float64, len(finite))
+	for i, p := range finite {
+		xs[i], ys[i] = real(p), imag(p)
+	}
+	slices.Sort(xs)
+	slices.Sort(ys)
+	quartile := func(v []float64, q float64) float64 { return v[int(math.Floor(float64(len(v)-1)*q))] }
+	spread := func(full bool) float64 {
+		out := 0.0
+		for _, v := range [][]float64{xs, ys} {
+			if full {
+				out = math.Max(out, v[len(v)-1]-v[0])
+			} else {
+				out = math.Max(out, quartile(v, 0.75)-quartile(v, 0.25))
+			}
+		}
+		return out
+	}
+	s := spread(false)
+	if s == 0 {
+		s = spread(true)
+	}
+	magnitude := 0.0
+	for _, v := range [][]float64{xs, ys} {
+		magnitude = math.Max(magnitude, math.Max(math.Abs(quartile(v, 0.25)), math.Abs(quartile(v, 0.75))))
+	}
+	if s <= 0x1p-40*magnitude {
+		s = magnitude
+	}
+	unit := 1.0
+	if s > 0 {
+		unit = math.Exp2(math.Floor(math.Log2(s)))
+		if unit > s {
+			unit /= 2
+		} else if 2*unit <= s {
+			unit *= 2
+		}
+	}
+	least := 0.2 * unit
+	fence := func(v []float64) (float64, float64) {
+		q1, q3 := quartile(v, 0.25), quartile(v, 0.75)
+		d := math.Max(q3-q1, least)
+		return q1 - 3*d, q3 + 3*d
+	}
+	x0, x1 := fence(xs)
+	y0, y1 := fence(ys)
+	var out []complex128
+	for _, p := range finite {
+		if real(p) >= x0 && real(p) <= x1 && imag(p) >= y0 && imag(p) <= y1 {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// autoDisk is the disk about the box of the fenced points, reaching the
+// farthest of them.
+func autoDisk(framing [][]complex128) (PlanarDisk, bool) {
+	var pts []complex128
+	for _, f := range framing {
+		pts = append(pts, fenced(f)...)
+	}
+	if len(pts) == 0 {
+		return PlanarDisk{}, false
+	}
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, p := range pts {
+		x0, x1 = math.Min(x0, real(p)), math.Max(x1, real(p))
+		y0, y1 = math.Min(y0, imag(p)), math.Max(y1, imag(p))
+	}
+	c := complex((x0+x1)/2, (y0+y1)/2)
+	r := 0.0
+	for _, p := range pts {
+		r = math.Max(r, cmplx.Abs(p-c))
+	}
+	return PlanarDisk{X: real(c), Y: imag(c), Radius: r}, r > 0
+}
+
+// simplifyLine keeps a polyline's ends and the fewest points, by
+// Douglas–Peucker, that leave every dropped point within eps of the
+// chord replacing it; it returns the kept points and the largest such
+// distance.
+func simplifyLine(p []complex128, eps float64) ([]complex128, float64) {
+	n := len(p)
+	if n <= 2 {
+		return append([]complex128(nil), p...), 0
+	}
+	keep := make([]bool, n)
+	keep[0], keep[n-1] = true, true
+	worst := 0.0
+	type span struct{ a, b int }
+	stack := []span{{0, n - 1}}
+	for len(stack) > 0 {
+		s := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		far, at := -1.0, -1
+		for i := s.a + 1; i < s.b; i++ {
+			if d := segmentDistance(p[i], p[s.a], p[s.b]); d > far {
+				far, at = d, i
+			}
+		}
+		if at < 0 {
+			continue
+		}
+		if far > eps {
+			keep[at] = true
+			stack = append(stack, span{s.a, at}, span{at, s.b})
+		} else {
+			worst = math.Max(worst, far)
+		}
+	}
+	var out []complex128
+	for i, k := range keep {
+		if k {
+			out = append(out, p[i])
+		}
+	}
+	return out, worst
+}
+
+// clipLine splits a polyline into its pieces inside the circle |x| ≤ rho,
+// cutting each crossing segment exactly at the circle, and says whether
+// anything was cut.
+func clipLine(p []complex128, rho float64) (out [][]complex128, cut bool) {
+	var cur []complex128
+	inside := func(z complex128) bool { return cmplx.Abs(z) <= rho }
+	// crossings are the parameters in (0, 1) where a + t(b − a) meets
+	// the circle, in order.
+	crossings := func(a, b complex128) []float64 {
+		d := b - a
+		A := real(d)*real(d) + imag(d)*imag(d)
+		B := 2 * dot(a, d)
+		C := real(a)*real(a) + imag(a)*imag(a) - rho*rho
+		disc := B*B - 4*A*C
+		if A == 0 || disc < 0 {
+			return nil
+		}
+		s := math.Sqrt(disc)
+		var ts []float64
+		for _, t := range []float64{(-B - s) / (2 * A), (-B + s) / (2 * A)} {
+			if t > 0 && t < 1 {
+				ts = append(ts, t)
+			}
+		}
+		return ts
+	}
+	at := func(a, b complex128, t float64) complex128 { return a + complex(t, 0)*(b-a) }
+	if len(p) > 0 && inside(p[0]) {
+		cur = append(cur, p[0])
+	} else {
+		cut = true
+	}
+	for i := 1; i < len(p); i++ {
+		a, b := p[i-1], p[i]
+		ts := crossings(a, b)
+		for _, t := range ts {
+			z := at(a, b, t)
+			if len(cur) > 0 {
+				cur = append(cur, z)
+				if len(cur) >= 2 {
+					out = append(out, cur)
+				}
+				cur = nil
+			} else {
+				cur = []complex128{z}
+			}
+			cut = true
+		}
+		if inside(b) {
+			if len(cur) == 0 {
+				// A segment ending inside without a crossing begins inside.
+				cur = []complex128{a}
+			}
+			if cur[len(cur)-1] != b {
+				cur = append(cur, b)
+			}
+		} else {
+			cut = true
+			if len(cur) >= 2 {
+				out = append(out, cur)
+			}
+			cur = nil
+		}
+	}
+	if len(cur) >= 2 {
+		out = append(out, cur)
+	}
+	return out, cut
+}
+
+// unionFind joins items.
+type unionFind []int32
+
+func newUnionFind(n int) unionFind {
+	u := make(unionFind, n)
+	for i := range u {
+		u[i] = int32(i)
+	}
+	return u
+}
+
+func (u unionFind) find(x int32) int32 {
+	for u[x] != x {
+		u[x] = u[u[x]]
+		x = u[x]
+	}
+	return x
+}
+
+func (u unionFind) union(a, b int32) { u[u.find(a)] = u.find(b) }
+
+// planarItem is a centerline for incidence: a segment, or a whole circle
+// with the clip radius its contacts must fall within.
+type planarItem struct {
+	a, b   complex128
+	circle bool
+	r      float64
+	piece  int32
+}
+
+// incident joins the pieces whose centerlines meet: segments within the
+// incidence distance of each other, a segment meeting a circle, or two
+// circles crossing or touching inside the clip. A bucket grid finds the
+// candidate pairs; pairTests bounds the work.
+func incident(items []planarItem, pieces int, clip float64, pairTests int) (unionFind, error) {
+	u := newUnionFind(pieces)
+	if len(items) == 0 {
+		return u, nil
+	}
+	box := func(it planarItem) (complex128, complex128) {
+		if it.circle {
+			r := complex(it.r+incidence, it.r+incidence)
+			return it.a - r, it.a + r
+		}
+		lo := complex(math.Min(real(it.a), real(it.b))-incidence, math.Min(imag(it.a), imag(it.b))-incidence)
+		hi := complex(math.Max(real(it.a), real(it.b))+incidence, math.Max(imag(it.a), imag(it.b))+incidence)
+		return lo, hi
+	}
+	lo, hi := complex(math.Inf(1), math.Inf(1)), complex(math.Inf(-1), math.Inf(-1))
+	sizes := make([]float64, 0, len(items))
+	for _, it := range items {
+		a, b := box(it)
+		lo = complex(math.Min(real(lo), real(a)), math.Min(imag(lo), imag(a)))
+		hi = complex(math.Max(real(hi), real(b)), math.Max(imag(hi), imag(b)))
+		sizes = append(sizes, math.Max(real(b-a), imag(b-a)))
+	}
+	slices.Sort(sizes)
+	extent := math.Max(real(hi-lo), imag(hi-lo))
+	cell := math.Max(2*sizes[len(sizes)/2], extent/256)
+	nx := int(real(hi-lo)/cell) + 1
+	ny := int(imag(hi-lo)/cell) + 1
+	buckets := map[int][]int32{}
+	for i, it := range items {
+		a, b := box(it)
+		i0, j0 := int(real(a-lo)/cell), int(imag(a-lo)/cell)
+		i1, j1 := min(int(real(b-lo)/cell), nx-1), min(int(imag(b-lo)/cell), ny-1)
+		for j := j0; j <= j1; j++ {
+			for k := i0; k <= i1; k++ {
+				buckets[j*nx+k] = append(buckets[j*nx+k], int32(i))
+			}
+		}
+	}
+	keys := make([]int, 0, len(buckets))
+	for k := range buckets {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	tests := 0
+	for _, k := range keys {
+		b := buckets[k]
+		for x := 0; x < len(b); x++ {
+			for y := x + 1; y < len(b); y++ {
+				p, q := items[b[x]], items[b[y]]
+				if u.find(p.piece) == u.find(q.piece) {
+					continue
+				}
+				tests++
+				if tests > pairTests {
+					return nil, limitError{"number of incidence tests"}
+				}
+				if meets(p, q, clip) {
+					u.union(p.piece, q.piece)
+				}
+			}
+		}
+	}
+	return u, nil
+}
+
+// meets reports whether two centerlines come within the incidence
+// distance of each other, inside the clip for circles.
+func meets(p, q planarItem, clip float64) bool {
+	switch {
+	case !p.circle && !q.circle:
+		if linesCross(p.a, p.b, q.a, q.b) {
+			return true
+		}
+		d := math.Min(math.Min(segmentDistance(p.a, q.a, q.b), segmentDistance(p.b, q.a, q.b)),
+			math.Min(segmentDistance(q.a, p.a, p.b), segmentDistance(q.b, p.a, p.b)))
+		return d <= incidence
+	case p.circle && q.circle:
+		d := cmplx.Abs(q.a - p.a)
+		if d == 0 {
+			return math.Abs(p.r-q.r) <= incidence
+		}
+		if d > p.r+q.r+incidence || d < math.Abs(p.r-q.r)-incidence {
+			return false
+		}
+		// A contact or crossing counts where it lies inside the clip.
+		u := (q.a - p.a) / complex(d, 0)
+		x := (d*d + p.r*p.r - q.r*q.r) / (2 * d)
+		h := math.Sqrt(math.Max(0, p.r*p.r-x*x))
+		for _, s := range []float64{1, -1} {
+			z := p.a + u*complex(x, s*h)
+			if clip == 0 || cmplx.Abs(z) <= clip+incidence {
+				return true
+			}
+		}
+		return false
+	default:
+		if p.circle {
+			p, q = q, p
+		}
+		// Segment p against circle q.
+		near := segmentDistance(q.a, p.a, p.b)
+		far := math.Max(cmplx.Abs(p.a-q.a), cmplx.Abs(p.b-q.a))
+		return near <= q.r+incidence && far >= q.r-incidence
+	}
+}
+
+// linesCross reports whether two segments properly cross.
+func linesCross(a, b, c, d complex128) bool {
+	d1, d2 := cross(b-a, c-a), cross(b-a, d-a)
+	d3, d4 := cross(d-c, a-c), cross(d-c, b-c)
+	return (d1 > 0) != (d2 > 0) && d1 != 0 && d2 != 0 && (d3 > 0) != (d4 > 0) && d3 != 0 && d4 != 0
+}
+
+// BuildPlanarSolid prepares a round relief from planar linework: it
+// evaluates the source with its own engine, places the chosen lines on
+// the plaque within the approximation budget, builds the solid, checks it
+// as a mesh and against the profile, and writes the 3MF package.
+func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
+	if err := q.validate(); err != nil {
+		return nil, err
+	}
+	clock := time.Now()
+	millis := map[string]float64{}
+	lap := func(name string) {
+		now := time.Now()
+		millis[name] += float64(now.Sub(clock).Microseconds()) / 1000
+		clock = now
+	}
+	q.Version = SettingsVersion
+	kind := q.Source.Kind
+	if q.Grid == 0 {
+		h := 0.2
+		for n := int(math.Ceil(q.Diameter/h)) + 5; n*n > lim.Nodes; n = int(math.Ceil(q.Diameter/h)) + 5 {
+			h *= 1.05
+		}
+		s0 := math.Round(h*1000) / 1000
+		if n := int(math.Ceil(q.Diameter/s0)) + 5; n*n > lim.Nodes {
+			s0 += 0.001
+		}
+		q.Grid = s0
+	}
+	if q.Tolerance == 0 {
+		q.Tolerance = DefaultTolerance
+	}
+	if q.Border == 0 {
+		q.Border = math.Max(q.Profile.Wall, q.Design.Line)
+	}
+	if kind != PlanarGarden && q.Rim == "" {
+		q.Rim = RimFrame
+	}
+	if q.Roles == nil {
+		switch kind {
+		case PlanarCurve, PlanarEngraving:
+			q.Roles = []string{RoleCurve, RoleConstruction}
+		case PlanarGarden:
+			q.Roles = []string{RoleCircles}
+		default:
+			q.Roles = []string{RoleLines}
+		}
+	}
+	roles := map[string]bool{}
+	for _, r := range q.Roles {
+		roles[r] = true
+	}
+
+	R := q.Diameter / 2
+	w, half := q.Design.Line, q.Design.Line/2
+	h := q.Grid
+	need := q.Design.CellNeed(q.Profile)
+	wallNeed, gapNeed := WallNeed(q.Profile), GapNeed(q.Profile)
+	s := &PlanarSolid{Radius: R, Levels: q.Design.Levels(), Grid: q.Grid, Tolerance: q.Tolerance}
+	s.Source.Kind = kind
+
+	// The plaque: where the lines are clipped (rho, mm), and the frame.
+	frame := 0.0
+	rho := R - q.Border
+	if q.Rim == RimFrame {
+		frame = w
+		if q.Design.Treatment == Recessed {
+			frame = math.Max(w, wallNeed+h)
+		}
+		rho = R - frame
+	}
+	// margin keeps an automatic disk's farthest line clear of the frame,
+	// or inside the open rim.
+	margin := half
+	if q.Rim == RimFrame {
+		margin += need + 2*h
+	}
+
+	// The source's paths, in source units.
+	var paths []planarPath
+	var studies []engine.Request
+	var framing [][]complex128
+	memberErr := map[int]string{}
+	var garden engine.GardenResult
+	switch kind {
+	case PlanarCurve, PlanarEngraving:
+		var err error
+		if studies, err = decodeStudies(q.Source.Studies); err != nil {
+			return nil, err
+		}
+		drawsLines := func(i int) bool {
+			return q.Source.Lines == nil || slices.Contains(q.Source.Lines, i)
+		}
+		// The disk, when automatic, from the uniform samples; then each
+		// study refined to the tolerance, focused on the disk.
+		disk := q.Disk
+		points := 0
+		evaluate := func(view func(engine.Request) *engine.View) error {
+			paths, framing, points, s.Source.Virtual = nil, nil, 0, 0
+			for i, st := range studies {
+				ps, virt, fr, err := studyPaths(st, i, roles, drawsLines(i), view(st))
+				if err != nil {
+					if kind == PlanarCurve {
+						var fe *engine.FieldError
+						if errors.As(err, &fe) {
+							return &FieldError{"source.studies.0." + fe.Field, "The study: " + fe.Message}
+						}
+						return &FieldError{"source.studies.0", "The study: " + err.Error()}
+					}
+					memberErr[i] = err.Error()
+					continue
+				}
+				for _, p := range ps {
+					points += len(p.points)
+				}
+				if points > MaxPlanarPoints {
+					return limitError{"number of source points"}
+				}
+				paths = append(paths, ps...)
+				framing = append(framing, fr...)
+				s.Source.Virtual += virt
+			}
+			return nil
+		}
+		if disk == nil {
+			// The plain samples frame the disk, as the notebook frames it.
+			if err := evaluate(func(engine.Request) *engine.View { return nil }); err != nil {
+				return nil, err
+			}
+			d, ok := autoDisk(framing)
+			if !ok {
+				return nil, &FieldError{"source.studies", "The chosen lines draw nothing finite to make a relief of."}
+			}
+			scale := (rho - margin) / d.Radius
+			d.Radius = rho / scale
+			disk = &d
+			s.Automatic = true
+		}
+		s.Disk = *disk
+		s.Scale = rho / disk.Radius
+		// Refinement within T/2 wherever the disk is: refine.Epsilon of
+		// the view's radius.
+		r := q.Tolerance / 2 / s.Scale / refine.Epsilon
+		view := &engine.View{X0: disk.X - disk.Radius, Y0: disk.Y - disk.Radius, X1: disk.X + disk.Radius, Y1: disk.Y + disk.Radius, Radius: r}
+		clear(memberErr)
+		if err := evaluate(func(engine.Request) *engine.View { return view }); err != nil {
+			return nil, err
+		}
+		s.Source.Members = len(studies)
+		s.Source.Points = points
+		// The settings record each study as Go read it.
+		for i, st := range studies {
+			b, err := json.Marshal(st)
+			if err != nil {
+				return nil, err
+			}
+			q.Source.Studies[i] = b
+		}
+	case PlanarGarden:
+		var gq engine.GardenRequest
+		if err := json.Unmarshal(q.Source.Garden, &gq); err != nil {
+			return nil, &FieldError{"source.garden", "The garden cannot be read: " + err.Error()}
+		}
+		if gq.Inversion != nil || gq.Glide != nil {
+			return nil, &FieldError{"source.garden.inversion", "A relief draws the packing itself, not an inversive view of it."}
+		}
+		gq.Window, gq.Keep = nil, nil
+		res, err := engine.ComputeGarden(gq)
+		if err != nil {
+			var fe *engine.FieldError
+			if errors.As(err, &fe) {
+				return nil, &FieldError{"source.garden." + fe.Field, "The garden: " + fe.Message}
+			}
+			return nil, &FieldError{"source.garden", "The garden: " + err.Error()}
+		}
+		garden = res
+		b, err := json.Marshal(gq)
+		if err != nil {
+			return nil, err
+		}
+		q.Source.Garden = b
+		paths = gardenPaths(res)
+		s.Disk = PlanarDisk{Radius: 1}
+		// The enclosing circle's band ends a border inside the plaque.
+		rho = 0
+		s.Scale = R - q.Border - half
+		s.Source.Points = len(paths)
+	case PlanarPolylineKind:
+		for _, p := range q.Source.Polylines {
+			pts := make([]complex128, len(p.Points))
+			for k, v := range p.Points {
+				pts[k] = complex(v[0], v[1])
+			}
+			if p.Closed {
+				pts = append(pts, pts[0])
+			}
+			paths = append(paths, planarPath{id: p.ID, label: p.Label, role: RoleLines, points: pts, closed: p.Closed, err: p.Error})
+			s.Source.Points += len(p.Points)
+		}
+		for _, c := range q.Source.Circles {
+			paths = append(paths, planarPath{id: c.ID, label: c.Label, role: RoleLines, circle: true,
+				center: complex(c.Center[0], c.Center[1]), radius: c.Radius})
+			s.Source.Points++
+		}
+		disk := q.Disk
+		if disk == nil {
+			var fr [][]complex128
+			for _, p := range paths {
+				if p.circle {
+					fr = append(fr, []complex128{p.center - complex(p.radius, 0), p.center + complex(p.radius, 0),
+						p.center - complex(0, p.radius), p.center + complex(0, p.radius)})
+				} else {
+					fr = append(fr, p.points)
+				}
+			}
+			d, ok := autoDisk(fr)
+			if !ok {
+				return nil, &FieldError{"source.polylines", "The linework draws nothing to make a relief of."}
+			}
+			d.Radius = rho / ((rho - margin) / d.Radius)
+			disk = &d
+			s.Automatic = true
+		}
+		s.Disk = *disk
+		s.Scale = rho / disk.Radius
+	}
+	if !(s.Scale > 0) || (rho != 0 && rho < 4*h) || (rho == 0 && s.Scale < 4*h) {
+		return nil, &FieldError{"border", "The border leaves no room for the lines."}
+	}
+	s.Clip = rho
+	for _, p := range paths {
+		s.sourceLines = append(s.sourceLines, p.points)
+	}
+	lap("source")
+
+	// Each path in millimeters, simplified within T/2 and clipped to the
+	// disk; or a circle, whole.
+	S := s.Scale
+	c0 := complex(s.Disk.X, s.Disk.Y)
+	if kind == PlanarGarden {
+		c0 = 0
+	}
+	mm := func(z complex128) complex128 { return (z - c0) * complex(S, 0) }
+	type centerline struct {
+		points []complex128
+		path   int
+	}
+	var lines []centerline
+	reports := make([]PlanarPath, len(paths))
+	memberPaths := map[int]int{}
+	memberHad := map[int]bool{}
+	for i, p := range paths {
+		r := &reports[i]
+		*r = PlanarPath{ID: p.id, Label: p.label, Member: p.member, Role: p.role, Points: len(p.points), Piece: -1}
+		memberHad[p.member] = true
+		if p.circle {
+			r.Points = 1
+			r.Radius = p.radius * S
+			c := mm(p.center)
+			if rho > 0 && cmplx.Abs(c)-r.Radius > rho {
+				r.Clipped = true
+				continue
+			}
+			r.Clipped = rho > 0 && cmplx.Abs(c)+r.Radius > rho
+			r.Length = 2 * math.Pi * r.Radius
+			r.Vertices = 3
+			lines = append(lines, centerline{nil, i})
+			memberPaths[p.member]++
+			continue
+		}
+		pts := make([]complex128, len(p.points))
+		for k, z := range p.points {
+			pts[k] = mm(z)
+		}
+		simple, dev := simplifyLine(pts, q.Tolerance/2)
+		r.Error = p.err*S + dev
+		if p.unresolved {
+			s.Approximation.Unresolved++
+		}
+		s.Approximation.Source = math.Max(s.Approximation.Source, p.err*S)
+		s.Approximation.Simplify = math.Max(s.Approximation.Simplify, dev)
+		pieces, cut := clipLine(simple, rho)
+		r.Clipped = cut
+		for _, piece := range pieces {
+			for k := 1; k < len(piece); k++ {
+				r.Length += cmplx.Abs(piece[k] - piece[k-1])
+			}
+			r.Vertices += len(piece)
+			lines = append(lines, centerline{piece, i})
+		}
+		if len(pieces) > 0 {
+			memberPaths[p.member]++
+		}
+	}
+	s.Approximation.Bound = s.Approximation.Source + s.Approximation.Simplify
+	for _, r := range reports {
+		if r.Clipped {
+			s.Source.Clipped++
+		}
+	}
+	lap("centerlines")
+
+	// Strokes: each centerline's segments, each circle's three arcs. Tile
+	// is a garden circle's index, or the member.
+	var strokes []Stroke
+	var owner []int32 // the line each stroke comes from
+	for li, l := range lines {
+		p := paths[l.path]
+		tile := p.member
+		if kind == PlanarGarden {
+			tile = p.index
+		}
+		if p.circle {
+			for _, st := range Circle(mm(p.center), p.radius*S, half) {
+				st.Tile = tile
+				strokes = append(strokes, st)
+				owner = append(owner, int32(li))
+			}
+			continue
+		}
+		for k := 1; k < len(l.points); k++ {
+			strokes = append(strokes, Stroke{A: l.points[k-1], B: l.points[k], Straight: true, Half: half, Tile: tile})
+			owner = append(owner, int32(li))
+		}
+		if len(strokes) > lim.Strokes {
+			return nil, limitError{"number of strokes"}
+		}
+	}
+	if len(strokes) > lim.Strokes {
+		return nil, limitError{"number of strokes"}
+	}
+	if len(strokes) == 0 {
+		return nil, &FieldError{"disk", "No chosen line lies inside the disk."}
+	}
+
+	// Source pieces: a line's segments are one piece, and lines that
+	// meet join theirs.
+	pieceOf := func(keep func(li int) bool) ([]int32, int, error) {
+		var items []planarItem
+		for li, l := range lines {
+			if !keep(li) {
+				continue
+			}
+			p := paths[l.path]
+			if p.circle {
+				items = append(items, planarItem{a: mm(p.center), circle: true, r: p.radius * S, piece: int32(li)})
+				continue
+			}
+			for k := 1; k < len(l.points); k++ {
+				items = append(items, planarItem{a: l.points[k-1], b: l.points[k], piece: int32(li)})
+			}
+		}
+		u, err := incident(items, len(lines), rho, lim.PairTests)
+		if err != nil {
+			return nil, 0, err
+		}
+		ids := map[int32]int32{}
+		lineIDs := make([]int32, len(lines))
+		for li := range lines {
+			if !keep(li) {
+				lineIDs[li] = -1
+				continue
+			}
+			r := u.find(int32(li))
+			if _, ok := ids[r]; !ok {
+				ids[r] = int32(len(ids))
+			}
+			lineIDs[li] = ids[r]
+		}
+		return lineIDs, len(ids), nil
+	}
+
+	cap := math.Max(need, math.Max(wallNeed, gapNeed))/2 + 2*h
+	var evaluations int
+	base := Base{Radius: R, Segments: circleSegments(R, h)}
+	var plan Plan
+	var comp []int32
+	keptLine := make([]bool, len(lines))
+	for i := range keptLine {
+		keptLine[i] = true
+	}
+	gather := func() ([]Stroke, []int32, []int32, error) {
+		lineIDs, n, err := pieceOf(func(li int) bool { return keptLine[li] })
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		s.Source.Pieces = n
+		var out []Stroke
+		var c []int32
+		for k, st := range strokes {
+			if keptLine[owner[k]] {
+				out = append(out, st)
+				c = append(c, lineIDs[owner[k]])
+			}
+		}
+		return out, c, lineIDs, nil
+	}
+	var lineIDs []int32
+	switch kind {
+	case PlanarGarden:
+		// Whole circles leave by drawn size: first those the grid cannot
+		// resolve, then, while a cell fails, every circle no larger than
+		// the largest of the smallest circles around each failure. With
+		// features below the minimums removed, the gaps between circles
+		// that close are filled instead, and every circle whose own inside
+		// holds the cell need stays.
+		radius := func(li int) float64 { return paths[lines[li].path].radius * S }
+		least := 2 * h
+		if q.Design.Simplify {
+			least = math.Max(least, (need+w)/2)
+		}
+		for li := range lines {
+			keptLine[li] = radius(li) >= least
+		}
+		cut := &PlanarCutoff{Total: len(paths)}
+		s.Cutoff = cut
+		outer := R - q.Border
+		for {
+			kept := 0
+			for _, k := range keptLine {
+				if k {
+					kept++
+				}
+			}
+			if kept == 0 {
+				return nil, fmt.Errorf("At %g mm with %g mm lines, no circle keeps its gaps: enlarge the plaque or narrow the lines.", q.Diameter, w)
+			}
+			cut.Rounds++
+			if cut.Rounds > lim.Rounds {
+				return nil, fmt.Errorf("the whole-circle cutoff did not settle in %d rounds", lim.Rounds)
+			}
+			var err error
+			if plan.Strokes, comp, lineIDs, err = gather(); err != nil {
+				return nil, err
+			}
+			plan.Outer, plan.Plaque = outer, R
+			if q.Design.Simplify {
+				break
+			}
+			g, err := Sample(plan, h, cap, lim)
+			if err != nil {
+				return nil, err
+			}
+			g.Clean()
+			evaluations += g.Evaluations
+			cells := AnalyzeCells(g, plan, comp, need)
+			threshold := math.Inf(-1)
+			failed := false
+			byIndex := map[int]int{}
+			for li, l := range lines {
+				byIndex[paths[l.path].index] = li
+			}
+			for _, c := range cells.Cells {
+				if c.Status == CellPass {
+					continue
+				}
+				failed = true
+				least := math.Inf(1)
+				for _, t := range c.Tiles {
+					if li, ok := byIndex[t]; ok {
+						least = math.Min(least, radius(li))
+					}
+				}
+				if !math.IsInf(least, 1) {
+					threshold = math.Max(threshold, least)
+				}
+			}
+			if !failed || math.IsInf(threshold, -1) {
+				break
+			}
+			g, cells = nil, CellReport{}
+			runtime.GC()
+			for li := range lines {
+				if keptLine[li] && radius(li) <= threshold {
+					keptLine[li] = false
+				}
+			}
+		}
+		for li, l := range lines {
+			p := paths[l.path]
+			if keptLine[li] {
+				cut.Admitted++
+				continue
+			}
+			reports[l.path].Clipped = false
+			cut.Radius = math.Max(cut.Radius, p.radius*S)
+			if len(cut.Left) < 5000 {
+				cut.Left = append(cut.Left, p.id)
+				c := mm(p.center)
+				cut.Circles = append(cut.Circles, real(c), imag(c), p.radius*S)
+			}
+		}
+		plan.Outer, plan.Plaque = outer, R
+	default:
+		var err error
+		if plan.Strokes, comp, lineIDs, err = gather(); err != nil {
+			return nil, err
+		}
+		if q.Rim == RimFrame && q.Design.Treatment != Recessed {
+			plan.Clip, plan.Frame, plan.Outer, plan.Plaque = rho, w, rho+w, R
+			base.Framed = true
+		} else {
+			plan.Clip, plan.Outer, plan.Plaque = rho, rho, R
+		}
+	}
+	for li, l := range lines {
+		if keptLine[li] {
+			reports[l.path].Piece = int(lineIDs[li])
+		}
+	}
+	lap("cutoff")
+
+	g, err := Sample(plan, h, cap, lim)
+	if err != nil {
+		return nil, err
+	}
+	s.Stats.Specks = g.Clean()
+	evaluations += g.Evaluations
+	s.Cells = AnalyzeCells(g, plan, comp, need)
+	if q.Design.Simplify {
+		s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, R)
+		s.Stats.Specks += g.Clean()
+		s.Cells = AnalyzeCells(g, plan, comp, need)
+		for _, p := range append(append([]complex128(nil), s.Simplified.Removed...), s.Simplified.Filled...) {
+			s.SimplifiedAt = append(s.SimplifiedAt, real(p), imag(p))
+		}
+	}
+	lap("cells")
+	cs, err := g.Contour(lim)
+	if err != nil {
+		return nil, err
+	}
+	s.Stats.Deviation = deviation(g, plan, cs, s.Simplified.changed)
+	s.Stats.Nodes = g.NX * g.NY
+	g = nil
+	runtime.GC()
+	lap("contour")
+	m, err := SolidifyWithin(cs, base, q.Design.Levels(), lim)
+	if err != nil {
+		return nil, err
+	}
+	if q.Design.FaceDown {
+		m.TurnOver(math.Max(s.Levels.Plan, s.Levels.Rest))
+		s.FaceDown = true
+	}
+	s.Solid = m
+	cs = nil
+	runtime.GC()
+	lap("solid")
+	s.Mesh = Check(m, lim)
+	lap("check")
+
+	// What became of each member.
+	if kind == PlanarCurve || kind == PlanarEngraving {
+		for i := range studies {
+			mr := PlanarMember{Index: i, Status: MemberKept, Paths: memberPaths[i]}
+			if i < len(q.Source.Labels) {
+				mr.Label = q.Source.Labels[i]
+			}
+			switch {
+			case memberErr[i] != "":
+				mr.Status, mr.Detail = MemberUnavailable, memberErr[i]
+			case !memberHad[i]:
+				mr.Status, mr.Detail = MemberUnavailable, "it draws no finite line of the chosen kinds"
+			case memberPaths[i] == 0:
+				mr.Status, mr.Detail = MemberOutside, "it lies outside the disk"
+			}
+			s.Members = append(s.Members, mr)
+		}
+	}
+	for i, r := range reports {
+		if kind == PlanarGarden && !keptLine[slices.IndexFunc(lines, func(l centerline) bool { return l.path == i })] {
+			continue
+		}
+		if r.Piece < 0 && !r.Clipped {
+			continue
+		}
+		if len(s.Paths) >= maxPlanarPaths {
+			s.Source.Omitted++
+			continue
+		}
+		s.Paths = append(s.Paths, r)
+	}
+	s.Source.Paths = len(paths)
+	for li, l := range lines {
+		if keptLine[li] && l.points != nil {
+			s.Centerlines = append(s.Centerlines, l.points)
+		}
+	}
+
+	settings, err := json.Marshal(q)
+	if err != nil {
+		return nil, err
+	}
+	s.Settings = settings
+	name := q.Source.Name
+	if name == "" {
+		name = map[string]string{PlanarCurve: "Planar curve", PlanarEngraving: "Finite engraving", PlanarGarden: "Apollonian garden", PlanarPolylineKind: "Planar linework"}[kind]
+	}
+	var pkg bytes.Buffer
+	title := fmt.Sprintf("%s, %s, %s mm", name, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
+	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings,
+		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
+		return nil, err
+	}
+	s.Package = pkg.Bytes()
+	lap("package")
+
+	for _, c := range s.Cells.Cells {
+		if q.Design.Simplify && c.Vanished {
+			continue
+		}
+		if c.Status != CellPass && len(s.Problems) < 2000 {
+			s.Problems = append(s.Problems, c)
+		}
+	}
+	for k, p := range s.Cells.Narrow {
+		if k >= 20000 || q.Design.Simplify {
+			break
+		}
+		s.Narrow = append(s.Narrow, real(p), imag(p))
+	}
+	fusedPiece := map[int32]bool{}
+	for _, group := range s.Cells.Fused {
+		for _, c := range group {
+			fusedPiece[c] = true
+		}
+	}
+	for k, st := range plan.Strokes {
+		if fusedPiece[comp[k]] && !q.Design.Simplify && len(s.FusedAt) < 40000 {
+			mp := midpoint(st)
+			s.FusedAt = append(s.FusedAt, real(mp), imag(mp))
+		}
+	}
+	s.Source.Strokes = len(plan.Strokes)
+	s.Stats.Strokes = len(plan.Strokes)
+	s.Stats.Evaluations = evaluations
+	s.Stats.Vertices = len(m.V) / 3
+	s.Stats.Triangles = len(m.T) / 3
+	s.Stats.PairTests = s.Mesh.PairTests
+	s.Stats.MeshBytes = 8*len(m.V) + 4*len(m.T)
+	s.Stats.PackageBytes = len(s.Package)
+	s.Stats.WorkingBytes = s.Stats.Nodes * (8 + 4 + 8 + 8 + 4 + 4 + 8 + 8 + 8)
+	if !base.Framed {
+		s.Stats.Chord = R * (1 - math.Cos(math.Pi/float64(base.Segments)))
+	}
+	s.Stats.Millis = millis
+	s.Checks = s.checks(q, garden)
+	s.Validated = true
+	for _, c := range s.Checks {
+		if c.Required && c.Status != StatusPass {
+			s.Validated = false
+		}
+	}
+	return s, nil
+}
+
+func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []CheckItem {
+	out := sizeChecks(q.Design, q.Profile)
+	bodyHint := "Add a floor, or choose a frame, so that every piece is held."
+	if !q.Design.Openwork() {
+		bodyHint = ""
+	}
+	out = append(out, meshChecks(s.Mesh, bodyHint)...)
+	const fixRemove = "Turn on Remove features below the minimums"
+	c := s.Cells
+	cellWhat := "Gaps between raised lines"
+	if q.Design.Treatment == Recessed {
+		cellWhat = "Webs between grooves"
+	}
+	failed := c.Failed
+	if q.Design.Simplify {
+		failed -= c.Vanished
+	}
+	cell := CheckItem{ID: "cells", Label: cellWhat, Required: true, Evidence: Sampled, Value: 2 * c.Worst().Radius, Limit: c.Need,
+		Detail: fmt.Sprintf("%d cells: %d fail (%d vanished), %d unresolved; sampled lower bound, true diameter at most %.3g mm more",
+			c.Count, c.Failed, c.Vanished, c.Unresolved, 2*c.Allowance),
+		Hint: fixRemove + ", or enlarge the plaque, narrow the lines, or choose a smaller disk."}
+	switch {
+	case failed > 0:
+		cell.Status = StatusFail
+	case c.Unresolved > 0:
+		cell.Status = StatusUnresolved
+	default:
+		cell.Status = StatusPass
+	}
+	out = append(out, cell)
+	separate := CheckItem{ID: "separate", Label: "Separate pieces stay apart", Required: true, Evidence: Sampled,
+		Status: pass(len(c.Fused) == 0), Value: float64(len(c.Fused)), Limit: c.Need,
+		Detail: separation(s.Source.Pieces, len(c.Fused), c.Need),
+		Hint:   fixRemove + " to join them deliberately, or enlarge the plaque or narrow the lines."}
+	if q.Design.Simplify && len(c.Fused) > 0 {
+		separate.Required, separate.Status, separate.Hint = false, StatusWarn, ""
+		separate.Detail += "; joined by removing features below the minimums"
+	}
+	out = append(out, separate)
+	if q.Design.Simplify {
+		out = append(out, CheckItem{ID: "simplified", Label: "Features below the minimums removed", Evidence: Sampled,
+			Status: StatusWarn, Value: s.Simplified.RemovedArea + s.Simplified.FilledArea,
+			Detail: fmt.Sprintf("%.3g mm² of material thinner than %.3g mm removed, %.3g mm² of gaps narrower than %.3g mm filled",
+				s.Simplified.RemovedArea, WallNeed(q.Profile), s.Simplified.FilledArea, GapNeed(q.Profile))})
+	} else {
+		narrow := CheckItem{ID: "narrow", Label: "Narrow gap area", Evidence: Sampled, Value: c.NarrowArea, Status: StatusPass,
+			Detail: fmt.Sprintf("%s mm² of wedge corners, cusps and channels that no disk of the minimum reaches", strconv.FormatFloat(c.NarrowArea, 'g', 3, 64))}
+		if c.NarrowArea > 0 {
+			narrow.Status = StatusWarn
+		}
+		out = append(out, narrow)
+	}
+	least := math.Min(WallNeed(q.Profile), GapNeed(q.Profile))
+	resolution := CheckItem{ID: "resolution", Label: "Grid fine enough for the minimums", Required: true, Evidence: Exact,
+		Status: pass(q.Grid <= least/2), Value: q.Grid, Limit: least / 2,
+		Detail: fmt.Sprintf("grid step %.3g mm; %d specks under a step filled", q.Grid, s.Stats.Specks),
+		Hint:   "Lower the grid step to half the smallest minimum or less."}
+	out = append(out, resolution)
+	// The approximation: the source's own sampling and the simplification,
+	// against the tolerance.
+	ap := s.Approximation
+	approx := CheckItem{ID: "approximation", Label: "Source approximation", Required: true, Evidence: Conservative,
+		Value: ap.Bound, Limit: q.Tolerance,
+		Detail: fmt.Sprintf("centerlines within %.3g mm of the source: %.3g mm sampling, %.3g mm simplifying", ap.Bound, ap.Source, ap.Simplify),
+		Hint:   "Raise the tolerance, or lower the source's own error."}
+	switch {
+	case q.Source.Kind == PlanarGarden:
+		approx.Status, approx.Evidence, approx.Detail = StatusPass, Exact, "every circle drawn as exact arcs"
+	case ap.Unresolved > 0:
+		approx.Status = StatusUnresolved
+		approx.Detail = fmt.Sprintf("%d paths not refined to the tolerance between samples", ap.Unresolved)
+		approx.Hint = "Raise the samples, or the tolerance."
+	default:
+		approx.Status = pass(ap.Bound <= q.Tolerance)
+	}
+	out = append(out, approx)
+	if len(s.Members) > 0 {
+		var missing []string
+		for _, m := range s.Members {
+			if m.Status != MemberKept {
+				missing = append(missing, fmt.Sprintf("member %d: %s", m.Index+1, m.Detail))
+			}
+		}
+		mc := CheckItem{ID: "members", Label: "Every member drawn", Required: true, Evidence: Exact,
+			Status: pass(len(missing) == 0), Value: float64(len(s.Members) - len(missing)), Limit: float64(len(s.Members)),
+			Detail: fmt.Sprintf("%d of %d members drawn", len(s.Members)-len(missing), len(s.Members)),
+			Hint:   "Enlarge the disk, or choose other members or lines; no member is left out silently."}
+		if len(missing) > 0 {
+			mc.Detail += "; " + strings.Join(missing, "; ")
+		}
+		out = append(out, mc)
+	}
+	if s.Source.Virtual > 0 {
+		out = append(out, CheckItem{ID: "virtual", Label: "Virtual points left out", Evidence: Exact, Status: StatusWarn,
+			Value: float64(s.Source.Virtual), Detail: fmt.Sprintf("%d points behind their rays are drawn dashed in the notebook and not printed", s.Source.Virtual)})
+	}
+	if s.Source.Clipped > 0 && q.Source.Kind != PlanarGarden {
+		out = append(out, CheckItem{ID: "clipped", Label: "Lines cut at the disk", Evidence: Exact, Status: StatusWarn,
+			Value: float64(s.Source.Clipped), Detail: fmt.Sprintf("%d paths reach beyond the disk and are cut at its edge", s.Source.Clipped)})
+	}
+	top := math.Max(s.Levels.Plan, s.Levels.Rest)
+	env := q.Profile.Envelope
+	out = append(out, CheckItem{ID: "envelope", Label: "Fits the build envelope", Required: true, Evidence: Exact,
+		Status: pass(q.Diameter <= math.Min(env[0], env[1]) && top <= env[2]), Value: q.Diameter, Limit: math.Min(env[0], env[1]),
+		Hint: "Choose a smaller plaque, or a printer with a larger bed."})
+	if q.Design.FaceDown && q.Design.Treatment == Raised && !q.Design.Openwork() {
+		out = append(out, CheckItem{ID: "face-down", Label: "Face down", Evidence: Exact, Status: StatusWarn,
+			Detail: "the floor prints on top, bridging every gap between the lines",
+			Hint:   "Print raised plaques face up, or as openwork."})
+	}
+	return out
+}
+
+// ParsePlanarSolidRequest reads one relief request from JSON, as a worker
+// sends it or a package records it in tg:settings: within its budget, one
+// value of known fields, at a version this build reads. Studies and a
+// garden are read as the notebook's own engine reads them.
+func ParsePlanarSolidRequest(data []byte) (PlanarSolidRequest, error) {
+	var q PlanarSolidRequest
+	if len(data) > MaxPlanarRequestBytes {
+		return q, fmt.Errorf("the relief settings are too large: at most %s bytes", grouped(MaxPlanarRequestBytes))
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&q); err != nil {
+		return q, fmt.Errorf("the relief settings cannot be read: %w", err)
+	}
+	if d.More() {
+		return q, errors.New("the relief settings must be one set of settings")
+	}
+	if q.Version != 0 && q.Version != SettingsVersion {
+		return q, &FieldError{"version", fmt.Sprintf("Relief settings version %d is not supported; this version of Tangent Garden reads version %d.", q.Version, SettingsVersion)}
+	}
+	if err := q.Profile.Validate(); err != nil {
+		return q, err
+	}
+	return q, nil
+}

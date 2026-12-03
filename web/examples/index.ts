@@ -9,6 +9,7 @@ import {
 import { presets } from "../presets";
 import { loomPresets, maps, presetDefinition } from "../loom/model";
 import { gardenPresets } from "../garden/model";
+import { reliefFormats } from "../relief/model";
 import { lacePresets } from "../lace/model";
 import { shortenPresets } from "../shorten/model";
 import { threeBodyPresets } from "../threebody/model";
@@ -68,7 +69,9 @@ export const planarExamples: Example[] = presets.map((p) => ({
   title: p.title,
   caption: p.note,
   family: planarFamily(p.config),
-  keywords: `${p.config.kind} ${p.config.curve.format} ${p.config.input}${p.animation?.repeat === "loop" ? " seamless loop" : p.animation?.repeat === "back-and-forth" ? " back and forth" : ""}${p.probe ? " probe curvature" : ""}`,
+  keywords: `${p.config.kind} ${p.config.curve.format} ${p.config.input}${p.animation?.repeat === "loop" ? " seamless loop" : p.animation?.repeat === "back-and-forth" ? " back and forth" : ""}${p.probe ? " probe curvature" : ""}${reliefFormats(p.config) ? " printable 3d print relief plaque 3mf" : ""}`,
+  // Make physical is offered for this study's curves.
+  ...(reliefFormats(p.config) && { printable: true }),
   // A preset's probe and stopped rays are part of its picture; presets
   // without them keep the fingerprints they had before those existed.
   fingerprint: fingerprint(
@@ -108,8 +111,9 @@ export const gardenExamples: Example[] = gardenPresets.map((p) => ({
   title: p.title,
   caption: p.note,
   family: "Circle packings",
-  keywords:
-    "apollonian circle packing descartes tangent circles rose window garden curvature",
+  keywords: `apollonian circle packing descartes tangent circles rose window garden curvature${p.study.inversion ? "" : " printable 3d print relief plaque 3mf"}`,
+  // Make physical is offered for the packing, not an inverted view of it.
+  ...(!p.study.inversion && { printable: true }),
   fingerprint: fingerprint(p.study),
 }));
 

@@ -1,0 +1,364 @@
+// What every plaque workshop draws and reports (the lace's and planar
+// reliefs'): the solid's top view from its actual triangles, its legend,
+// and its checks with their evidence. Geometry only in the view; labels
+// stay outside it.
+import { useLayoutEffect, useRef } from "react";
+import { LegendEntries } from "./Legend";
+import type { CheckItem, LaceSolid } from "./lace/physical";
+import { plural, readout } from "./number-format";
+import { plotPalette } from "./palette";
+
+type Scheme = Parameters<typeof plotPalette>[1];
+type Palette = ReturnType<typeof plotPalette>;
+
+// The parts of a prepared plaque the view and legend read.
+export type PlaqueShape = Pick<
+  LaceSolid,
+  | "vertices"
+  | "triangles"
+  | "levels"
+  | "faceDown"
+  | "radius"
+  | "simplifiedAt"
+  | "narrow"
+  | "problems"
+  | "fusedAt"
+>;
+
+// The checks of the solid as a mesh, whatever the printer.
+export const geometryChecks = new Set([
+  "closed",
+  "oriented",
+  "components",
+  "degenerate",
+  "intersections",
+]);
+// Checks whose value and limit are lengths.
+const lengths = new Set([
+  "line",
+  "floor",
+  "relief",
+  "cells",
+  "envelope",
+  "layers-low",
+  "layers-high",
+  "approximation",
+]);
+
+// PlaqueTopView draws the solid's upward faces from its actual triangles:
+// the plan's top in the motif's ink, the rest's in a pale ink, then what
+// decorate adds (the source left out, faintly), simplified detail,
+// failing cells, narrow gaps and fused pieces. Geometry only.
+export function PlaqueTopView({
+  solid,
+  dark,
+  scheme,
+  stale,
+  decorate,
+}: {
+  solid: PlaqueShape;
+  dark: boolean;
+  scheme: Scheme;
+  stale: boolean;
+  // Draws over the tops, in millimeters through X and Y, k pixels to a
+  // millimeter.
+  decorate?: (
+    g: CanvasRenderingContext2D,
+    X: (x: number) => number,
+    Y: (y: number) => number,
+    k: number,
+    p: Palette,
+  ) => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const c = canvas.current;
+    if (!c) return;
+    const size = Math.round(c.clientWidth * devicePixelRatio) || 800;
+    c.width = size;
+    c.height = size;
+    const g = c.getContext("2d")!;
+    const p = plotPalette(dark, scheme);
+    g.fillStyle = p.bg;
+    g.fillRect(0, 0, size, size);
+    const R = solid.radius;
+    const k = (size / 2 - 8) / R;
+    const X = (x: number) => size / 2 + x * k;
+    const Y = (y: number) => size / 2 - y * k;
+    // A solid turned over for printing is drawn as designed, face up:
+    // the turn (x, y, z) → (x, −y, H − z) is its own inverse.
+    const H = Math.max(solid.levels.Plan, solid.levels.Rest);
+    const v = solid.faceDown
+      ? solid.vertices.map((x, i) =>
+          i % 3 === 1 ? -x : i % 3 === 2 ? H - x : x,
+        )
+      : solid.vertices;
+    const t = solid.triangles;
+    const planZ = solid.levels.Plan,
+      restZ = solid.levels.Rest;
+    // Opaque inks, the floor's mixed toward the background, so that the
+    // thin strokes hiding seams between triangles never show as a mesh.
+    for (const [z, ink] of [
+      [restZ, mix(p.line, p.bg, 0.25)],
+      [planZ, p.base],
+    ] as const) {
+      g.beginPath();
+      for (let i = 0; i < t.length; i += 3) {
+        const a = 3 * t[i],
+          b = 3 * t[i + 1],
+          d = 3 * t[i + 2];
+        if (v[a + 2] !== z || v[b + 2] !== z || v[d + 2] !== z) continue;
+        const cross =
+          (v[b] - v[a]) * (v[d + 1] - v[a + 1]) -
+          (v[b + 1] - v[a + 1]) * (v[d] - v[a]);
+        if (cross <= 0) continue;
+        g.moveTo(X(v[a]), Y(v[a + 1]));
+        g.lineTo(X(v[b]), Y(v[b + 1]));
+        g.lineTo(X(v[d]), Y(v[d + 1]));
+        g.closePath();
+      }
+      g.fillStyle = ink;
+      g.fill();
+      g.strokeStyle = ink;
+      g.lineWidth = 0.6;
+      g.stroke();
+    }
+    decorate?.(g, X, Y, k, p);
+    // What removing features below the minimums changed.
+    if (solid.simplifiedAt) {
+      g.fillStyle = p.incident;
+      for (let i = 0; i < solid.simplifiedAt.length; i += 2)
+        g.fillRect(
+          X(solid.simplifiedAt[i]) - 1,
+          Y(solid.simplifiedAt[i + 1]) - 1,
+          2,
+          2,
+        );
+    }
+    // Narrow gaps, failing cells and fused pieces.
+    if (solid.narrow) {
+      g.fillStyle = p.probe;
+      for (let i = 0; i < solid.narrow.length; i += 2)
+        g.fillRect(X(solid.narrow[i]) - 1, Y(solid.narrow[i + 1]) - 1, 2, 2);
+    }
+    g.strokeStyle = p.derived;
+    g.lineWidth = 2;
+    for (const c of solid.problems ?? []) {
+      g.beginPath();
+      g.arc(X(c.x), Y(c.y), Math.max(4, c.radius * k), 0, 2 * Math.PI);
+      g.stroke();
+    }
+    if (solid.fusedAt) {
+      g.fillStyle = p.derived;
+      for (let i = 0; i < solid.fusedAt.length; i += 2) {
+        g.beginPath();
+        g.arc(
+          X(solid.fusedAt[i]),
+          Y(solid.fusedAt[i + 1]),
+          2.5,
+          0,
+          2 * Math.PI,
+        );
+        g.fill();
+      }
+    }
+  }, [solid, decorate, dark, scheme]);
+  return (
+    <canvas
+      ref={canvas}
+      className="lace-workshop-canvas"
+      data-stale={stale || undefined}
+      data-triangles={solid.triangles.length / 3}
+      role="img"
+      aria-label={
+        stale
+          ? "Top view of the plaque last prepared, before the settings changed"
+          : "Top view of the prepared plaque"
+      }
+    />
+  );
+}
+
+// a toward b: an opaque mix of two #rrggbb inks, t of a.
+export function mix(a: string, b: string, t: number) {
+  const c = (h: string, i: number) =>
+    parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
+  const ch = (i: number) =>
+    Math.round(c(a, i) * t + c(b, i) * (1 - t))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${ch(0)}${ch(1)}${ch(2)}`;
+}
+
+export function PlaqueLegend({
+  solid,
+  dark,
+  scheme,
+  leftOut,
+}: {
+  solid: PlaqueShape;
+  dark: boolean;
+  scheme: Scheme;
+  // Whether the view shows source the plaque left out.
+  leftOut: boolean;
+}) {
+  const p = plotPalette(dark, scheme);
+  const raised = solid.levels.Plan > solid.levels.Rest;
+  const swatch = (color: string) => (
+    <span
+      className="base-dot"
+      style={{ background: color, borderColor: color }}
+    />
+  );
+  return (
+    <div className="legend garden-legend">
+      <LegendEntries
+        entries={[
+          {
+            key: "plan",
+            shown: true,
+            content: (
+              <>
+                {swatch(p.base)}
+                {raised ? "Raised lines" : "Grooves"}
+              </>
+            ),
+          },
+          {
+            key: "rest",
+            shown: solid.levels.Rest > 0,
+            content: (
+              <>
+                {swatch(mix(p.line, p.bg, 0.25))}
+                {raised ? "Floor" : "Slab"}
+              </>
+            ),
+          },
+          {
+            key: "left-out",
+            shown: leftOut,
+            content: (
+              <>
+                {swatch(p.incident)}
+                Left out
+              </>
+            ),
+          },
+          {
+            key: "simplified",
+            shown: !!solid.simplifiedAt?.length,
+            content: (
+              <>
+                {swatch(p.incident)}
+                Simplified
+              </>
+            ),
+          },
+          {
+            key: "failing",
+            shown: !!solid.problems?.length || !!solid.fusedAt?.length,
+            content: (
+              <>
+                {swatch(p.derived)}
+                Failing
+              </>
+            ),
+          },
+          {
+            key: "narrow",
+            shown: !!solid.narrow?.length,
+            content: (
+              <>
+                {swatch(p.probe)}
+                Narrow gaps
+              </>
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+const statusWord: Record<CheckItem["status"], string> = {
+  pass: "Passes",
+  fail: "Fails",
+  unresolved: "Unresolved",
+  warn: "Note",
+};
+
+export function PlaqueChecks({
+  title,
+  checks,
+}: {
+  title: string;
+  checks: CheckItem[];
+}) {
+  if (!checks.length) return null;
+  return (
+    <>
+      <h4 className="lace-workshop-group">{title}</h4>
+      <ul className="lace-workshop-checks" aria-label={title}>
+        {checks.map((c) => (
+          <li key={c.id} data-status={c.status}>
+            <p className="lace-check-head">
+              <span>{c.label}</span>
+              <strong>{statusWord[c.status]}</strong>
+            </p>
+            <p className="lace-check-detail">{checkDetail(c)}</p>
+            {c.hint && c.status !== "pass" && (
+              <p className="lace-check-hint">{c.hint}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+// How a length check's limit reads: a bound the value may not pass, the
+// height a slicer prints, or the least it needs.
+const limitWord = (id: string) =>
+  id === "envelope" || id === "approximation"
+    ? "at most"
+    : id.startsWith("layers-")
+      ? "slices to"
+      : id === "resolution"
+        ? "at most"
+        : "needs";
+// A check's evidence, a length against its limit, and Go's detail, which
+// carries every count.
+function checkDetail(c: CheckItem) {
+  const evidence = {
+    exact: "Exact",
+    conservative: "Conservative",
+    sampled: "Sampled",
+    measured: "Measured",
+  }[c.evidence];
+  const parts = [evidence];
+  // Simplifying judges the grid step itself, a length.
+  if (lengths.has(c.id) || (c.id === "resolution" && c.limit > 0))
+    parts.push(
+      !c.limit
+        ? `${readout(c.value, 4)} mm`
+        : `${readout(c.value, 4)} mm, ${limitWord(c.id)} ${readout(c.limit, 4)} mm`,
+    );
+  if (c.detail) parts.push(c.detail);
+  return parts.join(" · ");
+}
+
+// The verdict over a solid's required checks.
+export function plaqueVerdict(checks: CheckItem[], validated: boolean) {
+  const required = checks.filter((c) => c.required);
+  const failing = required.filter((c) => c.status === "fail").length;
+  const unresolved = required.filter((c) => c.status === "unresolved").length;
+  return validated
+    ? "Validated: every required check passes."
+    : `Not validated: ${[
+        failing &&
+          plural(failing, "required check fails", "required checks fail"),
+        unresolved && plural(unresolved, "is unresolved", "are unresolved"),
+      ]
+        .filter(Boolean)
+        .join(" and ")}.`;
+}

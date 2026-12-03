@@ -682,22 +682,26 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   const all = await cards.count();
   const filter = gallery.getByRole("button", { name: /^3D printable/ });
   const { lacePresets } = await import("../web/lace/model");
-  // Every three-body history prints as a space-time braid.
+  // Every three-body history prints as a space-time braid, and every
+  // study with a parameter and garden without an inverted view as a
+  // relief (tests/relief.spec.ts).
   const { threeBodyPresets } = await import("../web/threebody/model");
-  const printable = lacePresets.length + threeBodyPresets.length;
+  const { presets } = await import("../web/presets");
+  const { gardenPresets } = await import("../web/garden/model");
+  const { reliefFormats } = await import("../web/relief/model");
+  const reliefs =
+    presets.filter((p) => reliefFormats(p.config)).length +
+    gardenPresets.filter((p) => !p.study.inversion).length;
+  const printable = lacePresets.length + threeBodyPresets.length + reliefs;
   await expect(filter).toHaveText(`3D printable ${printable}`);
   await filter.click();
   await expect(filter).toHaveAttribute("aria-pressed", "true");
   await expect(cards).toHaveCount(printable);
   expect(
-    await cards.evaluateAll((c) =>
-      c.every(
-        (e) =>
-          e.hasAttribute("data-lace-example") ||
-          e.hasAttribute("data-threebody-example"),
-      ),
+    await cards.evaluateAll(
+      (c) => c.filter((e) => e.hasAttribute("data-lace-example")).length,
     ),
-  ).toBe(true);
+  ).toBe(lacePresets.length);
   expect(
     await cards.evaluateAll(
       (c) => c.filter((e) => e.hasAttribute("data-threebody-example")).length,
