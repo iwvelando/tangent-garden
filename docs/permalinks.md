@@ -85,6 +85,18 @@ A 3D or 4D link may carry `physical`, the Make physical settings for its curve o
 
 The source is never in `physical`: the recipient's workshop freezes it from the link's own study. Go checks the exclusive bounds again when the solid is prepared: a diameter at most half the size, a path error at most a quarter of the diameter, a grid at most half the diameter, and a sink no deeper than the base or the tube. Links made before it carry no `physical` field and open the study alone. The workshop then starts from its defaults: 120 mm and a 4 mm tube for a curve, 160 mm and 2.5 mm for a weave. The prepared solid, the job and the file never enter a link.
 
+A 3D link may carry `surfacePhysical`, the Make physical settings for its surface or level set ([spatial study](spatial-study.md#make-a-surface-physical)), once the workshop has been opened or when the study is one of the catalog's examples. These are:
+
+- `version` (1) and `open` (true while the workshop is open, so the link reopens it over the study);
+- `treatment` (`solid` or `shell`), `side` (`outward`, `inward` or `symmetric`) and `thickness` (0.2–50), kept while a solid is chosen;
+- `size` (10–300) and `tolerance` (0.002–1), in millimeters;
+- `cells` (a whole number, 4–128; absent for the study's own grid), used only for a level set;
+- `orientation` (`auto`; absent for the study's);
+- `base` (`kind` `disk` or `ring`, `thickness` 0.4–20, `sink` 0.1–10, `margin` 0–50; absent without a base);
+- `profile`, every printer value, as the lace's.
+
+The surface is never in `surfacePhysical`: the recipient's workshop freezes it from the link's own study. Go checks again when the solid is prepared: a thickness at most half the size, a sink no deeper than the base, a mesher grid of at most 262,144 cells, a solid only of a closed surface, and no shell of a level set. Links made before it carry none and open the study alone; the workshop then starts from its defaults, a 2 mm centered shell for a patch or the filled solid for a level set, 100 mm across. The prepared solid, the job and the file never enter a link.
+
 Limits apply independently:
 
 | Budget | Limit |

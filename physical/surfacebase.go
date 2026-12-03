@@ -152,6 +152,15 @@ func (b *surfaceBuild) orient() {
 	if out.Orientation.Kind == "" {
 		out.Orientation.Kind = OrientStudy
 	}
+	// A note, never a failure: supports are the slicer's.
+	note := CheckItem{ID: "overhang", Label: "Overhang", Evidence: Measured, Value: area, Status: StatusPass,
+		Detail: "no face above the bed faces down past 45°"}
+	if area > 0 {
+		note.Status = StatusWarn
+		note.Detail = fmt.Sprintf("%s mm², %s%% of the surface, faces down past 45°; the slicer's supports hold it", grouped(math.Round(area)), mm(100*area/total))
+		note.Hint = hintIf(q.Orientation != OrientAuto, "Choose the least overhang, or let the slicer add supports.")
+	}
+	b.add(note)
 	if best == (vec3{0, 0, -1}) {
 		return
 	}

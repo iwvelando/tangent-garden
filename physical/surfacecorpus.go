@@ -6,7 +6,7 @@ import (
 	"tangentgarden/engine3"
 )
 
-// SurfaceCase is one evidence case of the #548 research: a complete
+// SurfaceCase is one evidence case from the #548 research: a complete
 // request, whether it validates under the X1-Carbon profile, and whether
 // it is a fixture (a plain shape or boundary case, never offered as art)
 // or a refusal (Refused: BuildSurfaceSolid refuses it by field).

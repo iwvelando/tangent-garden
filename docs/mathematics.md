@@ -1187,6 +1187,49 @@ Distances `d` between centerlines are exact segment-to-segment distances (Ericso
 
 A refused build counts its work against them too. A ceiling that stops a check leaves it unresolved, never passed. As for the lace, amd64 and WebAssembly agree bit for bit, and arm64 differs where it fuses multiply-adds. Equal requests give equal packages.
 
+## Printable surfaces
+
+Make physical turns a 3D study's surface patch or level set into a printable solid (`physical/surface.go`, `BuildSurfaceSolid`). The source is frozen when the workshop opens, and no camera enters a request. Every length is in millimeters. The source's largest extent maps to `size`, about its bounding box's center, by one similarity `x ↦ (x − c)·k`, with `k = size / s` and `s` the largest side.
+
+### Treatments
+
+- **Solid.** A closed surface's enclosed region. A patch is closed when its whole chart closes: each periodic parameter's seam is welded, and each end of a non-periodic one is a pole (`engine3.PatchEvaluator`: an ellipsoid over `u ∈ [u₀, u₀ + 2π]` with poles at `v = ±π/2`, a torus over whole periods of both, a catenoid's `u` at `θ = π/2` exactly). A solid on a patch with an open edge is refused under `treatment`.
+- **Shell.** The **parallel band** `{X + s·n : s ∈ [s₀, s₁]}`, with `[s₀, s₁]` `[0, t]` outward, `[−t, 0]` inward and `[−t/2, t/2]` symmetric for thickness `t`. Each wall is exact at every vertex. On a closed surface outward and inward name the enclosed region's sides: the side `n` points to is decided by the sign of the enclosed volume `∮X·(X_u × X_v)` and the study's reversal. The shell is then sealed, with one declared void. On an open sheet the sides follow `n`, so reversing the normal moves the band. Its **edge wall** is the band's normal segments along the patch's boundary.
+- **A level set** prints only as a solid: the side of `F = c` away from the box, where `F − c` has one sign at all eight corners. Its nested pieces bound sealed voids, each inside the solid. Its offset has no exact evaluator, so a level set's shell is not offered.
+
+### Construction
+
+- **A patch** is sampled on a print grid of its own, starting from the parameter lines' lengths at one sample per `size/24` (at least 8, and 16 around a pole). Seams are welded by index and a pole row collapses to one vertex. Each cell is split along its shorter diagonal. The **chord error** is the largest distance between a wall and its triangles, sampled at edge midpoints and cell centers. While it passes the tolerance, each direction's count grows by `min(4, 1.15√(e/tol))`, for at most six rounds and within the sample ceiling.
+- **A level set** keeps the notebook's own marching-tetrahedra mesh (`engine3.ImplicitMesh`), on the study's grid or the workshop's **Cells for printing**, 4–128 along the box's longest side and at most 262,144 cells. Its triangles are turned to face out of the solid. Its accuracy is measured, not constructed: each triangle's center and edge midpoints are carried to `F = c` by up to 12 Newton steps along `∇F`, and the distance moved bounds the distance to the surface. At the notebook's 128-cell ceiling this is about 0.1 mm on a 100 mm piece.
+
+### Bed, orientation and bases
+
+- **Orientation.** `study` keeps the study's frame, `z` up. `auto` chooses, among `−z`, the six axes and 252 Fibonacci directions, the direction `d` with the least **overhang**: the area of faces whose normal lies within 45° of `d`, leaving out faces within the bed band of the lowest point (0.4 mm, or the sink). A candidate replaces the current best only below 99% of its overhang, so a near tie keeps the study's frame. The solid is turned by the smallest rotation taking `d` to `−z` (Rodrigues).
+- **Placement.** The lowest point is lifted to `z = 0`, and the package is centered on the bed.
+- **Bases.** The **contacts** are the vertices within `sink` of the lowest point. They are grouped through the mesh's edges and within 3 mm of each other. Each group gets an exact base centered on its bounding box, reaching `margin` past its farthest vertex. With **Ring**, a group whose largest angular gap about the center is at most a quarter turn, and whose nearest vertex lies at least twice the margin from the center, gets a ring of inner radius `near − margin`; every other group gets a disk. Rims have at least 360 chords, more while a sagitta would pass a quarter of the tolerance. The solid is lifted `thickness − sink`, so it sinks `sink` into every base. Each base is a part of the one 3MF object (`Write3MFParts`), and the slicer joins them.
+
+### Checks
+
+A required check that fails or is unresolved means the solid is not validated; the package is still written, and marked. The wall need is `max(wall, finest wall)` and the gap need `max(gap, finest gap)` of the profile.
+
+| Check | Required | Rule |
+| --- | --- | --- |
+| Surface accuracy | yes | the chord error, or a level set's Newton distance, is at most the tolerance |
+| Regular chart | patches | `X_u × X_v` is nonzero at every sample but the declared poles; an area element below `10⁻¹²√(EG)`, or below `10⁻¹⁰` of the average, is singular. A shell over a singular chart is refused under `source` |
+| Seams welded | closed charts | the chart's two ends agree within `10⁻⁶` mm along each seam |
+| Offset within the bend | shells | `1 − s·κ > 0` across the band for both principal curvatures at every sample, `κ > 0` where the surface bends toward `n`; where it fails the offset folds, and the place is marked, never trimmed |
+| Regular closed level set | level sets | every piece closed and two-sided, no cut by the box, crossing, cone, nonfinite sample or vertex where `∇F` vanishes, and the inside known; openness beside edges the mesher reads as a jump, or refinement left unresolved, is unresolved |
+| Wall thickness | shells | `t ≥` the wall need (exact) |
+| Closed solid | yes | `Check`: closed, oriented, no crossing or touching triangle pairs, and exactly the declared voids (a shell's one, a level set's own), each nested in a piece |
+| Thinnest wall, narrowest gap | yes | rays from every face center along `∓n` to the next face, with five more across the normals at each rim vertex (corners need not approach along a face normal). A shell's wall may measure up to twice its chord error short; a gap is counted twice the chord error shorter |
+| Bases | with bases | each base a closed exact solid, and every vertex below the bases' top standing over one |
+| Build volume | yes | the whole print, bases included, fits the profile's envelope |
+| Volume, overhang | no | a patch's mesh volume within 1% of the chart's own by quadrature: Steiner's formula `∫(s₁ − s₀) − (s₁² − s₀²)H + (s₁³ − s₀³)K/3 dA` for a shell, the divergence theorem's `⅓∮X·N dA` for a solid (a level set has none to compare); the overhang's area and share of the surface |
+
+### Ceilings and determinism
+
+`DefaultSurfaceLimits` are checked before the work they bound: 250,000 samples, 8,000,000 evaluations, 500,000 triangles, 20,000,000 triangle pairs, 80,000,000 ray tests and a 64 MiB package. A ceiling that stops a check leaves it unresolved, never passed. Equal requests give equal packages. WebAssembly and amd64 agree bit for bit except on the helicoid–catenoid family, whose `sinh` and `cosh` go through `math.Exp`, whose amd64 path depends on FMA; arm64 differs where it fuses multiply-adds.
+
 ## Three bodies
 
 Three point masses in the plane attract one another by Newton's law with `G = 1`: `r̈ᵢ = Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ)/|rⱼ − rᵢ|³`. The masses are coupled into one system of twelve state components, positions then velocities, body by body; each unordered pair `(1,2)`, `(1,3)`, `(2,3)` contributes equal and opposite accelerations. `engine/threebody` integrates it; the definitions below are its contract. There is no softening, collision response or merger, and nothing relativistic.

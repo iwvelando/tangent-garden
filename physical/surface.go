@@ -12,9 +12,9 @@ import (
 	"tangentgarden/engine3"
 )
 
-// Printable surfaces (#548 research): a closed surface as the solid it
-// encloses or as a sealed shell, and an open sheet as a band of
-// thickness with edge walls. Two kinds of source are read:
+// Printable surfaces (docs/mathematics.md, Printable surfaces): a closed
+// surface as the solid it encloses or as a sealed shell, and an open sheet
+// as a band of thickness with edge walls. Two kinds of source are read:
 //
 //   - "patch": a surface study's analytic patch (engine3.PatchEvaluator),
 //     with exact X, n and curvatures. A seam welds where the chart is
@@ -86,7 +86,7 @@ type SurfaceLimits struct {
 	Samples, Evaluations, Triangles, PairTests, RayTests, Package int
 }
 
-// DefaultSurfaceLimits are the research's ceilings.
+// DefaultSurfaceLimits are the ceilings the workshop builds within.
 var DefaultSurfaceLimits = SurfaceLimits{
 	Samples:     250_000,
 	Evaluations: 8_000_000,

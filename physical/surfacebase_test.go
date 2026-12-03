@@ -151,6 +151,21 @@ func TestSurfaceOverhangLeavesOutTheBed(t *testing.T) {
 	}
 }
 
+// The overhang is a note: none passes, some is noted with its area and
+// share; it never fails the solid.
+func TestSurfaceOverhangNote(t *testing.T) {
+	slab := buildSurface(t, surfaceRequest(patchSource("paraboloid", 0, 0, 0, -1, 1, -0.5, 0.5), TreatmentShell, SideSymmetric, 2.5, 60))
+	c := scheck(slab, "overhang")
+	if c == nil || c.Required || c.Status != StatusPass || c.Value != 0 {
+		t.Fatalf("a flat slab's overhang note: %+v", c)
+	}
+	bowl := buildSurface(t, surfaceRequest(patchSource("ellipsoid", 1, 1, 1, 0, 2*math.Pi, -math.Pi/2, -0.4), TreatmentShell, SideOutward, 2, 80))
+	c = scheck(bowl, "overhang")
+	if c == nil || c.Required || c.Status != StatusWarn || c.Value != bowl.Orientation.Overhang || !bowl.Validated {
+		t.Fatalf("a bowl's overhang note: %+v, validated %v", c, bowl.Validated)
+	}
+}
+
 func TestSurfaceBaseRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		field string
