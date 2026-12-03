@@ -169,3 +169,49 @@
   padding: 1rem;
   text-align: center;
 }
+/* Printing separately: per-piece saves, the assembly steps and scrubber,
+   and a seat in section. */
+.paths-saves {
+  display: grid;
+  gap: 0.4rem;
+}
+.paths-piece-saves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.paths-steps {
+  margin: 0.5rem 0;
+  padding-left: 1.4rem;
+}
+.paths-steps li + li {
+  margin-top: 0.3rem;
+}
+.paths-assembly {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+.paths-assembly input {
+  flex: 1;
+  min-width: 0;
+}
+.paths-section {
+  margin: 0.5rem 0;
+}
+.paths-section svg {
+  display: block;
+  width: 100%;
+  max-height: 10rem;
+}
+.paths-section-disk {
+  fill: color-mix(in srgb, currentColor 18%, transparent);
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.paths-section-foot {
+  fill: color-mix(in srgb, currentColor 55%, transparent);
+  stroke: currentColor;
+  stroke-width: 1;
+}

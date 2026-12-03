@@ -51,6 +51,20 @@ func (q PathSolidRequest) validate() error {
 			return &FieldError{"base.margin", "Base margin must be 0–50 mm."}
 		}
 	}
+	if sp := q.Separate; sp != nil {
+		if q.Base == nil {
+			return &FieldError{"separate", "Printing pieces separately needs the disk base: its pockets hold them."}
+		}
+		if len(q.Joints) > 0 {
+			return &FieldError{"separate", "Joined curves print as one piece: remove the joints to print pieces separately."}
+		}
+		if !within(sp.Fit, 0, 0.5) {
+			return &FieldError{"separate.fit", "Fit must be 0–0.5 mm per side."}
+		}
+		if !within(sp.End, 0, 1) {
+			return &FieldError{"separate.end", "End clearance must be 0–1 mm."}
+		}
+	}
 	if q.Policy == PolicySweep && len(q.Joints) > 0 {
 		return &FieldError{"policy", "A swept tube cannot join curves: choose automatic or the union field."}
 	}
@@ -304,6 +318,11 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	}
 	if len(paths) > lim.Members {
 		return nil, limitError{"members"}
+	}
+	if q.Separate != nil {
+		if err := checkTogether(q.Separate.Together, paths); err != nil {
+			return nil, err
+		}
 	}
 	for i, j := range q.Joints {
 		if j[0] < 0 || j[1] < 0 || j[0] >= len(paths) || j[1] >= len(paths) || j[0] == j[1] {
@@ -887,11 +906,39 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		add(CheckItem{ID: "volume", Label: "Volume", Evidence: Measured, Value: rep.Volume, Limit: want, Status: map[bool]Status{true: StatusPass, false: StatusWarn}[math.Abs(rel) <= 0.02],
 			Detail: fmt.Sprintf("%s mm³, %s%% from the tube formula's %s mm³", grouped(math.Round(rep.Volume)), mm(100*rel), grouped(math.Round(want)))})
 	}
+	// Printed separately: feet, the pocketed disk, the route and the files.
+	var apart *apartInput
+	if q.Separate != nil {
+		margin := make([]float64, len(ms))
+		for i, m := range ms {
+			if slices.Contains(unioned, m) {
+				margin[i] = out.Grid
+			}
+		}
+		apart = &apartInput{q: q, ms: ms, mesh: mesh, parts: parts, components: pieces, members: out.Members, R: base.R, top: base.top, r: r, margin: margin,
+			origin: [2]float64{out.Offset[0], out.Offset[1]}}
+	}
 	// The whole print: tubes and base, drawn and saved together.
 	out.Solid = &Mesh{}
 	out.Solid.append(mesh)
 	out.Parts = parts
-	if plate != nil {
+	if apart != nil {
+		rep, solid, disk, labels, more, each, all, err := apart.build(lim)
+		if err != nil {
+			return nil, err
+		}
+		out.Separate, out.Solid, out.Parts, out.PiecePackages, out.Package = rep, solid, labels, each, all
+		out.BaseRadius = rep.Radius
+		for k := range checks {
+			if checks[k].ID == "pieces" {
+				checks[k].Status = StatusPass
+				checks[k].Value = float64(len(rep.Pieces))
+				checks[k].Detail = fmt.Sprintf("%d pieces and the disk, each printed on its own", len(rep.Pieces)-1)
+			}
+		}
+		checks = append(checks, more...)
+		out.Components = append(out.Components, ComponentReport{Members: []int{}, Base: true, Volume: Check(&Mesh{V: disk.V, T: disk.T}, Limits{}).Volume})
+	} else if plate != nil {
 		out.Solid.append(plate)
 		for range len(plate.T) / 3 {
 			out.Parts = append(out.Parts, int32(pieces))
@@ -901,6 +948,15 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	out.Stats.Triangles, out.Stats.Vertices = len(out.Solid.T)/3, len(out.Solid.V)/3
 	whole := Check(&Mesh{V: out.Solid.V}, Limits{})
 	extent := vec3(whole.Max).sub(whole.Min)
+	if out.Separate != nil {
+		// Each piece prints on its own: the largest piece must fit.
+		extent = vec3{}
+		for _, pr := range out.Separate.Pieces {
+			for k := range 3 {
+				extent[k] = math.Max(extent[k], pr.Size[k])
+			}
+		}
+	}
 	env := q.Profile.Envelope
 	fits := extent[0] <= env[0] && extent[1] <= env[1] && extent[2] <= env[2]
 	add(CheckItem{ID: "envelope", Label: "Build volume", Required: true, Status: pass(fits), Evidence: Measured, Value: math.Max(extent[0], math.Max(extent[1], extent[2])),
@@ -923,16 +979,21 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	if err != nil {
 		return nil, err
 	}
-	var pkg bytes.Buffer
-	parts3mf := []*Mesh{mesh}
-	if plate != nil {
-		parts3mf = append(parts3mf, plate)
+	if out.Separate == nil {
+		var pkg bytes.Buffer
+		parts3mf := []*Mesh{mesh}
+		if plate != nil {
+			parts3mf = append(parts3mf, plate)
+		}
+		if err := Write3MFParts(&pkg, parts3mf, PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
+			return nil, err
+		}
+		out.Package = pkg.Bytes()
 	}
-	if err := Write3MFParts(&pkg, parts3mf, PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
-		return nil, err
-	}
-	out.Package = pkg.Bytes()
 	out.Stats.PackageBytes = len(out.Package)
+	for _, p := range out.PiecePackages {
+		out.Stats.PackageBytes += len(p)
+	}
 	out.Stats.Phases.Package = phase()
 	out.Stats.Milliseconds = float64(time.Since(started).Microseconds()) / 1000
 	return out, nil

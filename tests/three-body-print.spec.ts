@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { chooseColorScheme } from "./helpers";
 import { wireStudy } from "./study-link-wire";
-import { readModel } from "./threemf";
+import { readItems, readModel } from "./threemf";
 
 // Make physical for three bodies (T4.3, #557) through the real worker: a
 // planar history raised into a space-time braid and a spatial history's
@@ -393,4 +393,190 @@ test("the pieces take the bodies' inks under another color scheme", async ({
     .locator(".paths-swatch")
     .evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
   expect(pieces).toEqual(study);
+});
+
+// Printing separately (#639) through the real worker, from Lagrange's
+// triangle with one heavy body: the route's steps, the assembly scrubber
+// that never makes a control blink, the file of every piece and one
+// piece's own file read back independently, a fit refused under its
+// field, and the link. The geometry, routes and packages are
+// physical/separate_test.go's.
+test("pieces printed separately: steps, scrubber, files, refusal and link", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  const copied = async (button: Locator) => {
+    await page.evaluate(() => delete (window as any).copied);
+    await button.click();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).copied))
+      .toBeTruthy();
+    return (await page.evaluate(() => (window as any).copied)) as string;
+  };
+  const d = await planar(page, "A light pair beside a heavy body");
+  const w = await enter(page, d, "A space-time braid");
+  await expect(await prepared(w)).toHaveText(validated);
+  const option = w.getByRole("checkbox", {
+    name: "Print trajectories separately",
+  });
+  await expect(option).not.toBeChecked();
+  await expect(w.getByLabel("Fit per side (mm)")).toHaveCount(0);
+  await option.check();
+  await expect(field(w, "Fit per side (mm)")).toHaveValue("0.15");
+  await expect(field(w, "Glue well (mm)")).toHaveValue("0.2");
+  await expect(await prepare(w)).toHaveText(validated);
+
+  const steps = w.getByRole("list", { name: "Assembly steps" }).locator("li");
+  await expect(steps).toHaveText([
+    "Body 3: lower it straight into its pocket.",
+    /^Body 2: screw it down 2\.\d+ turns clockwise, seen from above, about the disk's center, 58 mm a turn; then press it the last 1\.8 mm straight into its pocket\.$/,
+    "Body 1: lower it straight into its pocket.",
+  ]);
+  await expect(w.locator(".paths-legend")).toContainText(
+    "Base · each foot glues into its pocket",
+  );
+
+  // Scrubbing the assembly never enables, disables or restyles a button.
+  const scrubber = w.getByRole("slider", { name: "Assembly" });
+  await expect(scrubber).toHaveAttribute("aria-valuetext", "Assembled");
+  await w.evaluate((root) => {
+    (window as any).blinks = [];
+    new MutationObserver((ms) =>
+      (window as any).blinks.push(...ms.map((m) => m.attributeName)),
+    ).observe(root, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "class"],
+    });
+  });
+  const box = (await scrubber.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let k = 10; k >= 0; k--)
+    await page.mouse.move(box.x + (box.width * k) / 10, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(scrubber).toHaveAttribute(
+    "aria-valuetext",
+    "Step 1 of 3: Body 3",
+  );
+  await scrubber.fill("1.5");
+  await expect(scrubber).toHaveAttribute(
+    "aria-valuetext",
+    "Step 2 of 3: Body 2",
+  );
+  expect(
+    await page.evaluate(() =>
+      ((window as any).blinks as string[]).filter((a) => a === "disabled"),
+    ),
+  ).toEqual([]);
+
+  // Every piece in one file: four objects, each its own build item,
+  // standing on the bed; the strands' feet at z = 0.
+  const all = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save all pieces ↓" }).click();
+  const file = await all;
+  expect(file.suggestedFilename()).toBe(
+    "lagrange-s-triangle-one-heavy-body-120mm-pieces.3mf",
+  );
+  const bytes = await readFile((await file.path())!);
+  const pieces = readItems(bytes);
+  expect(pieces.items.map((i) => i.name)).toEqual([
+    "Body 1",
+    "Body 2",
+    "Body 3",
+    "Disk",
+  ]);
+  // The strands' feet stand 1.4 mm up in the assembled frame (the 3 mm
+  // disk less the 1.6 mm pocket); their items bring them down to the bed.
+  expect(pieces.items.map((i) => i.transform[11])).toEqual([
+    -1.4, -1.4, -1.4, -0,
+  ]);
+  expect(pieces.names).toContain("Body 2, foot");
+  expect(pieces.assembly.kind).toBe("separate-pieces");
+  expect(pieces.assembly.assembly.steps).toHaveLength(3);
+  const model = readModel(bytes);
+  expect(model.parts).toBe(7);
+  expect(model.settings.separate).toEqual({ fit: 0.15, end: 0.2 });
+  // One piece alone.
+  const one = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Body 2 ↓" }).click();
+  const body = await one;
+  expect(body.suggestedFilename()).toBe(
+    "lagrange-s-triangle-one-heavy-body-120mm-body-2.3mf",
+  );
+  const alone = readItems(await readFile((await body.path())!));
+  expect(alone.items.map((i) => i.name)).toEqual(["Body 2"]);
+
+  // A fit past 0.5 mm is refused under its field.
+  await field(w, "Fit per side (mm)").fill("0.6");
+  await w.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
+  await expect(w.getByText("Fit must be 0–0.5 mm per side.")).toBeVisible({
+    timeout: 60_000,
+  });
+  await field(w, "Fit per side (mm)").fill("0.1");
+
+  // The link keeps the option and its values, and reopens with them.
+  const link = await copied(
+    w.getByRole("button", { name: "Copy link", exact: true }),
+  );
+  const study = wireStudy(new URL(link).hash.slice(3));
+  expect(study.threeBody.physical.separate).toEqual({ fit: 0.1, end: 0.2 });
+  await page.goto("/");
+  await page.goto(link);
+  const reopened = page.getByRole("dialog", { name: "A space-time braid" });
+  await expect(reopened).toBeVisible({ timeout: 60_000 });
+  await expect(
+    reopened.getByRole("checkbox", { name: "Print trajectories separately" }),
+  ).toBeChecked();
+  await expect(field(reopened, "Fit per side (mm)")).toHaveValue("0.1");
+  await expect(await prepared(reopened)).toHaveText(validated);
+});
+
+// The hierarchical triple's inner binary cannot be separated: the
+// workshop says so and offers to print it together on one foot, which a
+// link keeps and Print apart drops.
+test("strands no route separates print together on one foot", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const d = await planar(page, "A binary and a distant companion");
+  const w = await enter(page, d, "A space-time braid");
+  await prepared(w);
+  await w
+    .getByRole("checkbox", { name: "Print trajectories separately" })
+    .check();
+  await expect(await prepare(w)).toHaveText(
+    "Not validated: feet, assembly route.",
+  );
+  await expect(w.locator(".paths-evidence")).toContainText(
+    "No straight lift or screw separates Body 1 and Body 2.",
+  );
+  await w
+    .getByRole("button", { name: "Print Body 1 and Body 2 together" })
+    .click();
+  await expect(
+    w.getByText("Body 1 and Body 2 print together on one foot."),
+  ).toBeVisible();
+  await expect(await prepare(w)).toHaveText(validated);
+  await expect(
+    w.getByRole("list", { name: "Assembly steps" }).locator("li"),
+  ).toHaveText([
+    "Body 3: lower it straight into its pocket.",
+    "Body 1 with Body 2: lower it straight into its pocket.",
+  ]);
+  await expect(
+    w.getByRole("button", { name: "Body 1 with Body 2 ↓" }),
+  ).toBeVisible();
+  await w.getByRole("button", { name: "Print apart" }).click();
+  await expect(w.getByText("print together on one foot")).toHaveCount(0);
 });

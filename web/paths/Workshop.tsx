@@ -38,8 +38,11 @@ import {
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import type { PathWorkshopEntry } from "./Context";
+import { assemblyAbove, assemblyMotions, assemblySteps } from "./assembly";
+import { SeatSection } from "./SeatSection";
 import {
   defaultBase,
+  defaultSeparate,
   pathFinest,
   pathHelp,
   pathLabel,
@@ -153,6 +156,9 @@ export function PathWorkshop({
   // before any solid is prepared.
   const [refusedSources, setRefusedSources] = useState<PathSolid["sources"]>();
   const [turn, setTurn] = useState<Turn>(opening);
+  // How far assembly has gone, in steps: all of them is the assembled
+  // sculpture.
+  const [assembled, setAssembled] = useState(Infinity);
   const [viewError, setViewError] = useState<string>();
   const job = useRef<EngineClient | null>(null);
   const jobId = useRef(0);
@@ -280,6 +286,7 @@ export function PathWorkshop({
       setStatus("Preparing the solid…");
       const { result, timings } = await client.pathSolid(q);
       if (id !== jobId.current) return;
+      setAssembled(Infinity);
       setPrepared({
         key: k,
         solid: result,
@@ -331,14 +338,19 @@ export function PathWorkshop({
     if (!blocked) void prepare();
   }, []);
   const solid = prepared?.solid;
-  function save() {
+  function save(piece?: number) {
     if (!solid || !current) return;
-    const name = `${slug(entry.name)}-${readout(settings.size)}mm${solid.validated ? "" : "-not-validated"}.3mf`;
-    saveFile(
-      new Blob([solid.package as BlobPart], { type: "model/3mf" }),
-      name,
-    );
+    const part =
+      piece === undefined ? "" : `-${slug(solid.separate!.pieces[piece].name)}`;
+    const pieces = solid.separate && piece === undefined ? "-pieces" : "";
+    const name = `${slug(entry.name)}-${readout(settings.size)}mm${pieces}${part}${solid.validated ? "" : "-not-validated"}.3mf`;
+    const bytes =
+      piece === undefined ? solid.package : solid.piecePackages[piece];
+    saveFile(new Blob([bytes as BlobPart], { type: "model/3mf" }), name);
   }
+  const separate = solid?.separate;
+  const steps = separate?.assembly.found ? separate.assembly.steps.length : 0;
+  const progress = Math.min(assembled, steps);
   const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
 
   // Pieces in six inks taken in turn, so neighbors in the list differ;
@@ -373,13 +385,21 @@ export function PathWorkshop({
         solid.triangles,
         solid.parts,
         solid.components.map((_, i) => rgb(inkOf(i))),
+        solid.separate?.assembly.found
+          ? assemblyAbove(solid.separate, solid.mesh.max[2] - solid.mesh.min[2])
+          : 0,
       );
   }, [solid, theme.dark, theme.scheme]);
+  const motions = useMemo(
+    () => (solid ? assemblyMotions(solid, progress) : undefined),
+    [solid, progress],
+  );
   useEffect(() => {
-    viewer.current?.draw(turn, rgb(palette.bg), upright);
+    viewer.current?.draw(turn, rgb(palette.bg), upright, motions);
   });
   useEffect(() => {
-    const redraw = () => viewer.current?.draw(turn, rgb(palette.bg), upright);
+    const redraw = () =>
+      viewer.current?.draw(turn, rgb(palette.bg), upright, motions);
     window.addEventListener("resize", redraw);
     return () => window.removeEventListener("resize", redraw);
   });
@@ -741,7 +761,7 @@ export function PathWorkshop({
                   topic="the disk base"
                   checked={!!settings.base}
                   onChange={(on) =>
-                    update(({ base: _, ...s }) =>
+                    update(({ base: _, separate: __, ...s }) =>
                       on ? { ...s, base: defaultBase(s.diameter) } : s,
                     )
                   }
@@ -771,6 +791,65 @@ export function PathWorkshop({
                       settings.base.margin,
                       (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
                       pathHelp.margin,
+                    )}
+                    {history?.dimension === 2 && (
+                      <CheckSetting
+                        label="Print trajectories separately"
+                        topic="printing trajectories separately"
+                        checked={!!settings.separate}
+                        onChange={(on) =>
+                          update(({ separate: _, ...s }) =>
+                            on ? { ...s, separate: defaultSeparate() } : s,
+                          )
+                        }
+                        help={pathHelp.separate}
+                      />
+                    )}
+                    {settings.separate && (
+                      <>
+                        <div className="pair">
+                          {length(
+                            "separate.fit",
+                            settings.separate.fit,
+                            (s, v) => ({
+                              ...s,
+                              separate: { ...s.separate!, fit: v },
+                            }),
+                            pathHelp.fit,
+                          )}
+                          {length(
+                            "separate.end",
+                            settings.separate.end,
+                            (s, v) => ({
+                              ...s,
+                              separate: { ...s.separate!, end: v },
+                            }),
+                            pathHelp.end,
+                          )}
+                        </div>
+                        {settings.separate.together && (
+                          <p className="note">
+                            {settings.separate.together
+                              .map((id) =>
+                                bodyLabel(Number(id.split("/")[1]) - 1),
+                              )
+                              .join(" and ")}{" "}
+                            print together on one foot.{" "}
+                            <button
+                              type="button"
+                              className="text-button"
+                              onClick={() =>
+                                update((s) => {
+                                  const { together: _, ...rest } = s.separate!;
+                                  return { ...s, separate: rest };
+                                })
+                              }
+                            >
+                              Print apart
+                            </button>
+                          </p>
+                        )}
+                      </>
                     )}
                   </>
                 )}
@@ -838,16 +917,52 @@ export function PathWorkshop({
                     Cancel
                   </button>
                 </div>
-                <button
-                  type="button"
-                  className="paths-save"
-                  disabled={!current || running}
-                  onClick={save}
-                >
-                  {solid && current && !solid.validated
-                    ? "Save 3MF (not validated) ↓"
-                    : "Save 3MF ↓"}
-                </button>
+                {separate && current ? (
+                  <div className="paths-saves">
+                    <button
+                      type="button"
+                      className="paths-save"
+                      disabled={running || !separate.together}
+                      onClick={() => save()}
+                    >
+                      {solid.validated
+                        ? "Save all pieces ↓"
+                        : "Save all pieces (not validated) ↓"}
+                    </button>
+                    <div
+                      className="paths-piece-saves"
+                      role="group"
+                      aria-label="Save one piece"
+                    >
+                      {separate.pieces.map((p, k) => (
+                        <button
+                          key={p.name}
+                          type="button"
+                          disabled={running}
+                          onClick={() => save(k)}
+                        >
+                          {p.name} ↓
+                        </button>
+                      ))}
+                    </div>
+                    {!separate.together && (
+                      <p className="note">
+                        The pieces do not fit the bed together: save each one.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="paths-save"
+                    disabled={!current || running}
+                    onClick={() => save()}
+                  >
+                    {solid && current && !solid.validated
+                      ? "Save 3MF (not validated) ↓"
+                      : "Save 3MF ↓"}
+                  </button>
+                )}
                 <p className="note" role="status">
                   {status}
                   {prepared && !current && !running
@@ -856,8 +971,9 @@ export function PathWorkshop({
                 </p>
                 {shown && !claimed && <StudyError message={shown.message} />}
                 <p className="note">
-                  The file is the solid drawn, with its settings; orientation
-                  and supports are the slicer's.
+                  {settings.separate
+                    ? "Each piece is its own object, standing on its foot as it prints; supports are the slicer's."
+                    : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
                 </p>
               </section>
               {solid && (
@@ -896,6 +1012,18 @@ export function PathWorkshop({
                           : agreementOver(history.agreement, prepared.paths.end)
                       }
                       edited={history.edited}
+                    />
+                  )}
+                  {separate && current && (
+                    <AssemblyReport
+                      separate={separate}
+                      solid={solid}
+                      onTogether={(ids) =>
+                        update((s) => ({
+                          ...s,
+                          separate: { ...s.separate!, together: ids },
+                        }))
+                      }
                     />
                   )}
                   {(
@@ -1137,7 +1265,9 @@ export function PathWorkshop({
                               className="paths-swatch"
                               style={{ background: palette.line }}
                             />
-                            Base · the slicer joins the tubes sunk into it
+                            {separate
+                              ? "Base · each foot glues into its pocket"
+                              : "Base · the slicer joins the tubes sunk into it"}
                           </li>
                         )}
                         {solid.markers.length > 0 && (
@@ -1155,6 +1285,26 @@ export function PathWorkshop({
                       Reset view
                     </button>
                   </div>
+                  {steps > 0 && current && (
+                    <label className="paths-assembly">
+                      <span>Assembly</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={steps}
+                        step={0.01}
+                        value={progress}
+                        onChange={(e) =>
+                          setAssembled(Number(e.currentTarget.value))
+                        }
+                        aria-valuetext={
+                          progress >= steps
+                            ? "Assembled"
+                            : `Step ${Math.floor(progress) + 1} of ${steps}: ${separate!.pieces[separate!.assembly.steps[Math.floor(progress)].piece].name}`
+                        }
+                      />
+                    </label>
+                  )}
                 </div>
               </div>
             </section>
@@ -1229,6 +1379,60 @@ function HistoryReport({
           .
         </li>
       </ul>
+    </div>
+  );
+}
+
+// Printing separately's part of the report: the order and motions that
+// seat the pieces, or what blocks them and the way to print them
+// together; and a section through a seat.
+function AssemblyReport({
+  separate,
+  solid,
+  onTogether,
+}: {
+  separate: NonNullable<PathSolid["separate"]>;
+  solid: PathSolid;
+  onTogether: (ids: string[]) => void;
+}) {
+  const blocked = separate.assembly.blocked;
+  const ids = blocked.flatMap((k) =>
+    separate.pieces[k].members.map((i) => solid.members[i].id),
+  );
+  return (
+    <div>
+      <h4 className="paths-group">Assembly</h4>
+      {separate.assembly.found ? (
+        <ol className="paths-steps" aria-label="Assembly steps">
+          {assemblySteps(separate).map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ol>
+      ) : (
+        blocked.length > 1 && (
+          <p className="note">
+            No straight lift or screw separates{" "}
+            {blocked.map((k) => separate.pieces[k].name).join(" and ")}.{" "}
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => onTogether(ids)}
+            >
+              Print {blocked.map((k) => separate.pieces[k].name).join(" and ")}{" "}
+              together
+            </button>
+          </p>
+        )
+      )}
+      <p className="note">
+        Glue each foot into its pocket, flat to flat. Every route keeps at least{" "}
+        {readout(separate.assembly.need, 2)} mm from the pieces already in
+        place.
+      </p>
+      <details className="paths-work">
+        <summary>A seat, in section</summary>
+        <SeatSection separate={separate} top={solid.settings.base!.thickness} />
+      </details>
     </div>
   );
 }

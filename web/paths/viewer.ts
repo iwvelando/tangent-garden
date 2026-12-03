@@ -2,20 +2,29 @@
 // triangles, shaded by face, each piece in its part's ink, under the 3D
 // notebook's orthographic turntable (viewBasis). Upright, the solid's z,
 // the printer's up, is the turntable's vertical in place of y, so a braid
-// stands as it prints. Rendering only: every vertex and triangle comes
-// from Go, and the camera never reaches the request.
+// stands as it prints. Pieces printed separately move as their assembly
+// route does: each piece's triangles turn about a vertical axis and rise,
+// as a rigid motion of what Go made. Rendering only: every vertex and
+// triangle comes from Go, and the camera never reaches the request.
 import { initialView, viewBasis } from "../spatial/scene";
 
 const vertexSource = `
 attribute vec3 position;
 attribute vec3 normal;
 attribute vec3 color;
+attribute float part;
 uniform vec3 right, up, back, center;
 uniform float scale, aspect, depth;
+// Each piece's motion: the axis's x and y, the turn and the rise.
+uniform vec4 motion[16];
 varying vec3 shade;
 void main() {
-  vec3 p = position - center;
-  vec3 n = normalize(normal);
+  vec4 m = motion[int(min(part, 15.0))];
+  float c = cos(m.z), s = sin(m.z);
+  vec2 d = position.xy - m.xy;
+  vec3 moved = vec3(m.xy + vec2(c * d.x - s * d.y, s * d.x + c * d.y), position.z + m.w);
+  vec3 p = moved - center;
+  vec3 n = normalize(vec3(c * normal.x - s * normal.y, s * normal.x + c * normal.y, normal.z));
   float x = dot(p, right) * scale, y = dot(p, up) * scale, z = dot(p, back) * scale;
   // Light from above the viewer's left shoulder, fixed to the view.
   vec3 light = normalize(-0.35 * right + 0.6 * up + 0.72 * back);
@@ -79,16 +88,18 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
   let center: [number, number, number] = [0, 0, 0];
   let radius = 1;
 
-  // Each triangle's three corners carry its own face normal and its
-  // piece's ink: flat shading shows the facets the file holds.
+  // Each triangle's three corners carry its own face normal, its piece's
+  // ink and its piece: flat shading shows the facets the file holds. Above
+  // raises the frame's top, for pieces drawn above the solid.
   const upload = (
     vertices: Float64Array,
     triangles: Int32Array,
     parts: Int32Array,
     inks: [number, number, number][],
+    above = 0,
   ) => {
     const n = triangles.length / 3;
-    const data = new Float32Array(n * 27);
+    const data = new Float32Array(n * 30);
     let lo = [Infinity, Infinity, Infinity],
       hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < vertices.length; i += 3)
@@ -96,6 +107,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
         lo[k] = Math.min(lo[k], vertices[i + k]);
         hi[k] = Math.max(hi[k], vertices[i + k]);
       }
+    hi[2] += above;
     center = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2) as typeof center;
     radius = Math.max(
       1e-9,
@@ -112,7 +124,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
         nz = e[0] * f[1] - e[1] * f[0];
       const ink = inks[parts[t] % inks.length];
       for (const [j, v] of [a, b, c].entries()) {
-        const o = t * 27 + j * 9;
+        const o = t * 30 + j * 10;
         data[o] = vertices[v];
         data[o + 1] = vertices[v + 1];
         data[o + 2] = vertices[v + 2];
@@ -122,6 +134,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
         data[o + 6] = ink[0];
         data[o + 7] = ink[1];
         data[o + 8] = ink[2];
+        data[o + 9] = parts[t];
       }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -129,10 +142,14 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     count = n * 3;
   };
 
+  // Motions are four numbers a piece (axis x, axis y, turn, rise); a piece
+  // not listed stays where Go put it.
+  const still = new Float32Array(64);
   const draw = (
     turn: Turn,
     background: [number, number, number],
     upright = false,
+    motions: Float32Array = still,
   ) => {
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
@@ -155,12 +172,17 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     gl.uniform1f(u("scale"), (0.92 * turn.zoom) / radius);
     gl.uniform1f(u("aspect"), width / Math.max(1, height));
     gl.uniform1f(u("depth"), 0.9 / (0.92 * Math.max(turn.zoom, 1)));
+    const all = new Float32Array(64);
+    all.set(motions.subarray(0, 64));
+    gl.uniform4fv(u("motion"), all);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    const stride = 36;
+    const stride = 40;
     for (const [i, name] of ["position", "normal", "color"].entries()) {
       gl.enableVertexAttribArray(at(name));
       gl.vertexAttribPointer(at(name), 3, gl.FLOAT, false, stride, 12 * i);
     }
+    gl.enableVertexAttribArray(at("part"));
+    gl.vertexAttribPointer(at("part"), 1, gl.FLOAT, false, stride, 36);
     gl.drawArrays(gl.TRIANGLES, 0, count);
   };
 

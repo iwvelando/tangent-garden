@@ -76,6 +76,7 @@ import {
   smoothLoopHelp,
 } from "../web/spatial/loop";
 import { pathHelp } from "../web/spatial/path";
+import { pathHelp as solidHelp } from "../web/paths/model";
 import { loomFlightHelp } from "../web/loom/flight";
 import { revealHelp as loomRevealHelp } from "../web/loom/reveal";
 import { fitFlightHelp } from "../web/fit-flight";
@@ -257,6 +258,10 @@ test("every help a setting reveals keeps to the same limits", () => {
       add(`${name}.${key}`, help, paired.includes(key));
   };
   add("line weight", svgWeightHelp);
+  // Printing a braid separately, shown once a base and the option are on.
+  add("print separately", solidHelp.separate);
+  add("separate fit", solidHelp.fit, true);
+  add("separate glue well", solidHelp.end, true);
   add("atlas ranges", atlasRangeHelp, true);
   add("atlas whole-number ranges", atlasWholeRangeHelp, true);
   add("atlas entry", atlasEntryHelp);
@@ -1363,4 +1368,38 @@ test("a history print's help fits both tiers and states the engine's limits", as
     "nothing is extrapolated or closed",
   ])
     expect(text).toContain(limit);
+  // Printing separately, shown on the braid's base: physical's validate
+  // and MaxSeparate.
+  await w
+    .getByRole("checkbox", { name: "Print trajectories separately" })
+    .check();
+  const more = await w.locator(".paths-controls").evaluateAll((roots) =>
+    roots.flatMap((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          text: h.textContent ?? "",
+        };
+      }),
+    ),
+  );
+  const separate = more.filter((e) =>
+    [
+      "About printing trajectories separately",
+      "About Fit per side (mm)",
+      "About Glue well (mm)",
+    ].includes(e.topic!),
+  );
+  expect(separate.map((e) => [e.topic, e.paired])).toEqual([
+    ["About printing trajectories separately", false],
+    ["About Fit per side (mm)", true],
+    ["About Glue well (mm)", true],
+  ]);
+  const said = separate.map((e) => e.text).join(" ");
+  for (const limit of ["Up to three strands", "0–0.5 mm", "0–1 mm"])
+    expect(said).toContain(limit);
 });

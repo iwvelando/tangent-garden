@@ -71,3 +71,34 @@ export function readModel(file: Buffer) {
     low: lo[2],
   };
 }
+
+// The model's objects by id and name, its build items (each object placed
+// and its transform's twelve numbers) and the tg:assembly record, for
+// pieces printed separately.
+export function readItems(file: Buffer) {
+  const xml = unzip(file).get("3D/3dmodel.model")!.toString("utf8");
+  const unescape = (s: string) =>
+    s
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
+  const names = new Map(
+    [...xml.matchAll(/<object id="(\d+)" type="model" name="([^"]*)"/g)].map(
+      (m) => [Number(m[1]), unescape(m[2])],
+    ),
+  );
+  const items = [
+    ...xml.matchAll(/<item objectid="(\d+)" transform="([^"]+)"\/>/g),
+  ].map((m) => ({
+    name: names.get(Number(m[1])),
+    transform: m[2].split(" ").map(Number),
+  }));
+  const assembly = xml.match(/<metadata name="tg:assembly">([^<]*)</)?.[1];
+  return {
+    names: [...names.values()],
+    items,
+    assembly: assembly ? JSON.parse(unescape(assembly)) : undefined,
+  };
+}

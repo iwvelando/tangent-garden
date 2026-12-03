@@ -60,6 +60,10 @@ export type PathSource =
       provenance?: object;
     };
 export type PathBase = { thickness: number; sink: number; margin: number };
+// Printing separately: the XY fit on each mating side and the glue well's
+// depth below the shoulder, in millimeters, and the members printed as
+// one piece on a shared foot, by ID.
+export type PathSeparate = { fit: number; end: number; together?: string[] };
 export type PathSolidRequest = {
   version: 1;
   sources: PathSource[];
@@ -71,6 +75,7 @@ export type PathSolidRequest = {
   tolerance: number;
   grid?: number;
   base?: PathBase;
+  separate?: { fit: number; end: number; together?: string[][] };
   profile: Profile;
 };
 
@@ -111,6 +116,59 @@ export type PathMarker = {
   at: [number, number, number];
   members: number[];
   detail: string;
+};
+// A screw about the vertical through axis, rising pitch millimeters a
+// turn; hand +1 turns counterclockwise seen from above while rising, −1
+// clockwise, 0 is a straight lift.
+export type Screw = { axis: [number, number]; pitch: number; hand: -1 | 0 | 1 };
+// One piece's insertion: down the screw from above the pieces already
+// placed, then straight down lift into its pocket (physical.AssemblyStep).
+export type AssemblyStep = {
+  piece: number;
+  screw: Screw;
+  turns: number;
+  rise: number;
+  lift: number;
+  gap: number;
+};
+export type SeparateReport = {
+  fit: number;
+  end: number;
+  depth: number;
+  shoulder: number;
+  chamfer: number;
+  floor: number;
+  web: number;
+  radius: number;
+  grown: number;
+  feet: {
+    members: number[];
+    piece: number;
+    center: [number, number];
+    radius: number;
+    flat: number;
+    facing: number;
+    bound: number;
+    footprint: number;
+  }[];
+  assembly: {
+    found: boolean;
+    steps: AssemblyStep[];
+    blocked: number[];
+    need: number;
+    step: number;
+    tests: number;
+  };
+  pieces: {
+    name: string;
+    members: number[];
+    disk: boolean;
+    size: [number, number, number];
+    print: [number, number, number];
+    triangles: number;
+    bytes: number;
+  }[];
+  together: boolean;
 };
 export type PathSolid = {
   validated: boolean;
@@ -157,10 +215,13 @@ export type PathSolid = {
       Package: number;
     };
   };
+  separate?: SeparateReport;
   vertices: Float64Array;
   triangles: Int32Array;
   parts: Int32Array;
   package: Uint8Array;
+  // Printed separately, each piece's own file, in separate.pieces' order.
+  piecePackages: Uint8Array[];
 };
 
 // The settings version a link and a package record
@@ -182,6 +243,7 @@ export type PathPhysical = {
   tolerance: number;
   grid?: number;
   base?: PathBase;
+  separate?: PathSeparate;
   omit?: string[];
   profile: ProfileValues;
 };
@@ -207,6 +269,18 @@ export const defaultBase = (diameter: number): PathBase => ({
   sink: Math.min(3, diameter / 4),
   margin: 4,
 });
+
+// Printing separately in a link: Go checks the members again.
+export const separateSchema: SchemaOf<PathSeparate> = {
+  fields: {
+    fit: { range: [0, 0.5] },
+    end: { range: [0, 1] },
+    together: { optional: { list: "text", max: 3 } },
+  },
+};
+// Printing separately starts with 0.15 mm of fit on each side, between
+// the issue's 0.10 and 0.20 mm, and a 0.2 mm glue well: one layer.
+export const defaultSeparate = (): PathSeparate => ({ fit: 0.15, end: 0.2 });
 
 // The formats whose base curve is evaluated rather than integrated, and so
 // can be printed (engine3.PathEvaluator).
@@ -287,6 +361,16 @@ export const pathSolidRequest = (
   tolerance: p.tolerance,
   ...(p.grid !== undefined && p.policy !== "sweep" && { grid: p.grid }),
   ...(p.base && { base: { ...p.base } }),
+  ...(p.separate &&
+    p.base && {
+      separate: {
+        fit: p.separate.fit,
+        end: p.separate.end,
+        ...(p.separate.together?.length && {
+          together: [[...p.separate.together]],
+        }),
+      },
+    }),
   profile: {
     ...structuredClone(p.profile),
     sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
@@ -305,6 +389,10 @@ const labels: Record<string, string> = {
   "base.thickness": "Base thickness (mm)",
   "base.sink": "Sink (mm)",
   "base.margin": "Base margin (mm)",
+  separate: "Print pieces separately",
+  "separate.fit": "Fit per side (mm)",
+  "separate.end": "Glue well (mm)",
+  "separate.together.0": "Print together",
   "sources.0.omit": "Pieces to print",
   "profile.wall": "Minimum wall (mm)",
   "profile.strut": "Minimum tube (mm)",
@@ -338,6 +426,12 @@ export function pathProblem(
           ["base.thickness", p.base.thickness],
           ["base.sink", p.base.sink],
           ["base.margin", p.base.margin],
+        ] as [string, number][])
+      : []),
+    ...(p.separate && p.base
+      ? ([
+          ["separate.fit", p.separate.fit],
+          ["separate.end", p.separate.end],
         ] as [string, number][])
       : []),
     ...[...pathMinimums, ...pathFinest].map(
@@ -390,6 +484,18 @@ export const pathHelp = {
     "0 mm up to the tube's diameter, and no deeper than the disk is thick.",
   ),
   margin: "How far the disk reaches past the tubes: 0–50 mm.",
+  separate: tiered(
+    "Each strand prints alone on a keyed foot that glues into a pocket of the disk.",
+    "Up to three strands. A foot's top sits flush with the disk; its flat sets the angle. The checks look for an order and a turning path that seats every strand without touching the others.",
+  ),
+  fit: tiered(
+    "The gap per side between a foot and its pocket: 0–0.5 mm.",
+    "0.10 mm fits snugly, 0.20 mm easily; glue fills the rest.",
+  ),
+  end: tiered(
+    "The glue well's depth under each foot: 0–1 mm.",
+    "The foot rests on the pocket's shoulder, which sets its height; the well below holds the glue.",
+  ),
   printer: tiered(
     "The bed and minimums the checks use; it never changes the sculpture's shape.",
     "Choosing another printer keeps the requested minimums. The printers' finest values are uncalibrated estimates. A link and the file carry every value.",
@@ -402,7 +508,8 @@ export const pathHelp = {
 
 // The workshop's settings in a study link: Go checks every range again,
 // and the exclusive ones.
-const physicalSchema: SchemaOf<PathPhysical> = {
+// A braid's separate printing is the history print's (web/threebody/print.ts).
+const physicalSchema: SchemaOf<Omit<PathPhysical, "separate">> = {
   fields: {
     version: { range: [pathVersion, pathVersion] },
     open: { optional: "boolean" },
@@ -426,7 +533,12 @@ const physicalSchema: SchemaOf<PathPhysical> = {
   },
 };
 export function pathPhysicalLink(value: unknown, path: string): PathPhysical {
-  const out = conform<PathPhysical>(value, physicalSchema, undefined, path);
+  const out: PathPhysical = conform<Omit<PathPhysical, "separate">>(
+    value,
+    physicalSchema,
+    undefined,
+    path,
+  );
   profileText(out.profile, `${path}.profile`);
   out.omit?.forEach((id, i) => {
     if (id.length > 64)

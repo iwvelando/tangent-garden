@@ -51,7 +51,8 @@ declare const tangentGardenLaceSolid: (json: string) =>
       package: Uint8Array;
     };
 // A printable path (physical.BuildPathSolid): its report as JSON beside
-// the solid, each triangle's piece and the 3MF package on one buffer.
+// the solid, each triangle's piece, the 3MF package and, printed
+// separately, each piece's own package one after another, on one buffer.
 declare const tangentGardenPathSolid: (json: string) =>
   | string
   | {
@@ -60,6 +61,7 @@ declare const tangentGardenPathSolid: (json: string) =>
       triangles: Int32Array;
       parts: Int32Array;
       package: Uint8Array;
+      pieces: Uint8Array;
     };
 declare const tangentGardenSpatialFit: (
   json: string,
@@ -467,6 +469,15 @@ self.onmessage = async ({
       result.triangles = raw.triangles;
       result.parts = raw.parts;
       result.package = raw.package;
+      // Each piece's own file, a view of its bytes in turn.
+      let at = 0;
+      result.piecePackages = (
+        (result.separate?.pieces ?? []) as { bytes: number }[]
+      ).map((p) => {
+        const view = raw.pieces.subarray(at, at + p.bytes);
+        at += p.bytes;
+        return view;
+      });
       self.postMessage(
         {
           id: data.id,

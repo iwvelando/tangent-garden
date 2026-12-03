@@ -23,8 +23,28 @@ type PackageInfo struct {
 // ReadInfo is what Read3MF finds beside the mesh.
 type ReadInfo struct {
 	Unit, Transform, Title, Settings string
+	// Assembly is the tg:assembly metadata, when present.
+	Assembly string
 	// Parts counts the mesh objects, read as one mesh.
 	Parts int
+	// Objects are the resources in order, and Items the build items.
+	Objects []ReadObject
+	Items   []ReadItem
+}
+
+// ReadObject is one object resource: a mesh, or components naming other
+// objects.
+type ReadObject struct {
+	ID         int
+	Name       string
+	Mesh       *Mesh
+	Components []int
+}
+
+// ReadItem is a build item: the object it places, and its transform.
+type ReadItem struct {
+	Object    int
+	Transform string
 }
 
 const (
@@ -119,6 +139,13 @@ func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) err
 	num(info.Translate[1])
 	model.WriteString(` 0"/></build></model>`)
 
+	return writePackage(w, model.Bytes(), lim)
+}
+
+// writePackage zips a model with its content types and relationships,
+// every entry with a fixed date, refusing a package larger than
+// lim.Package.
+func writePackage(w io.Writer, model []byte, lim Limits) error {
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
 	when := time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -128,7 +155,7 @@ func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) err
 	}{
 		{"[Content_Types].xml", []byte(contentTypes)},
 		{"_rels/.rels", []byte(relationships)},
-		{"3D/3dmodel.model", model.Bytes()},
+		{"3D/3dmodel.model", model},
 	} {
 		f, err := z.CreateHeader(&zip.FileHeader{Name: part.name, Method: zip.Deflate, Modified: when})
 		if err != nil {
@@ -146,6 +173,102 @@ func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) err
 	}
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// Object3MF is one object printed on its own: its name, its parts (mesh
+// objects the slicer unions, as a foot and the tube standing in it) with
+// their names, and the translation its build item places it at.
+type Object3MF struct {
+	Name      string
+	Parts     []*Mesh
+	PartNames []string
+	Translate [3]float64
+}
+
+// Write3MFObjects writes objects that print apart: each a top-level
+// build item of its own, with its own translation, so a slicer selects,
+// arranges and prints each independently. An object of several parts
+// gathers them as components. Metadata carries the title, the settings
+// and, as tg:assembly, the consumer's record of where each object goes
+// once assembled.
+func Write3MFObjects(w io.Writer, objects []Object3MF, info PackageInfo, assembly []byte, lim Limits) error {
+	var model bytes.Buffer
+	model.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	model.WriteString(`<model unit="millimeter" xml:lang="en-US" xmlns="` + coreNamespace + `" xmlns:tg="` + tgNamespace + `">`)
+	meta := func(name, value string) {
+		model.WriteString(`<metadata name="` + name + `">`)
+		model.WriteString(escape(value))
+		model.WriteString(`</metadata>`)
+	}
+	if info.Title != "" {
+		meta("Title", info.Title)
+	}
+	meta("Application", "Tangent Garden")
+	if len(info.Settings) > 0 {
+		meta("tg:settings", string(info.Settings))
+	}
+	if len(assembly) > 0 {
+		meta("tg:assembly", string(assembly))
+	}
+	model.WriteString(`<resources>`)
+	num := func(v float64) {
+		model.Write(strconv.AppendFloat(model.AvailableBuffer(), v, 'f', -1, 64))
+	}
+	id := 0
+	items := make([]int, len(objects))
+	for k, o := range objects {
+		first := id + 1
+		for j, m := range o.Parts {
+			id++
+			name := o.Name
+			if len(o.Parts) > 1 && j < len(o.PartNames) {
+				name += ", " + o.PartNames[j]
+			}
+			model.WriteString(`<object id="` + strconv.Itoa(id) + `" type="model" name="` + escape(name) + `"><mesh><vertices>`)
+			for i := 0; i < len(m.V); i += 3 {
+				model.WriteString(`<vertex x="`)
+				num(m.V[i])
+				model.WriteString(`" y="`)
+				num(m.V[i+1])
+				model.WriteString(`" z="`)
+				num(m.V[i+2])
+				model.WriteString(`"/>`)
+				if model.Len() > lim.Package {
+					return limitError{"package size"}
+				}
+			}
+			model.WriteString(`</vertices><triangles>`)
+			for i := 0; i < len(m.T); i += 3 {
+				model.WriteString(`<triangle v1="` + strconv.Itoa(int(m.T[i])) + `" v2="` + strconv.Itoa(int(m.T[i+1])) + `" v3="` + strconv.Itoa(int(m.T[i+2])) + `"/>`)
+				if model.Len() > lim.Package {
+					return limitError{"package size"}
+				}
+			}
+			model.WriteString(`</triangles></mesh></object>`)
+		}
+		items[k] = id
+		if len(o.Parts) > 1 {
+			id++
+			items[k] = id
+			model.WriteString(`<object id="` + strconv.Itoa(id) + `" type="model" name="` + escape(o.Name) + `"><components>`)
+			for j := first; j < first+len(o.Parts); j++ {
+				model.WriteString(`<component objectid="` + strconv.Itoa(j) + `"/>`)
+			}
+			model.WriteString(`</components></object>`)
+		}
+	}
+	model.WriteString(`</resources><build>`)
+	for k, o := range objects {
+		model.WriteString(`<item objectid="` + strconv.Itoa(items[k]) + `" transform="1 0 0 0 1 0 0 0 1 `)
+		num(o.Translate[0])
+		model.WriteString(" ")
+		num(o.Translate[1])
+		model.WriteString(" ")
+		num(o.Translate[2])
+		model.WriteString(`"/>`)
+	}
+	model.WriteString(`</build></model>`)
+	return writePackage(w, model.Bytes(), lim)
 }
 
 // escape writes text for an attribute or element with the five named
@@ -192,6 +315,7 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 	var info ReadInfo
 	m := &Mesh{}
 	var offset int32 // the first vertex of the mesh being read
+	var own *Mesh    // the mesh being read, numbered from its own 0
 	d := xml.NewDecoder(bytes.NewReader(body))
 	var metaName string
 	var text strings.Builder
@@ -216,9 +340,19 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 			switch e.Name.Local {
 			case "model":
 				info.Unit = attr(e, "unit")
+			case "object":
+				id, _ := strconv.Atoi(attr(e, "id"))
+				info.Objects = append(info.Objects, ReadObject{ID: id, Name: attr(e, "name")})
+				own = nil
+			case "component":
+				id, _ := strconv.Atoi(attr(e, "objectid"))
+				o := &info.Objects[len(info.Objects)-1]
+				o.Components = append(o.Components, id)
 			case "mesh":
 				offset = int32(len(m.V) / 3)
 				info.Parts++
+				own = &Mesh{}
+				info.Objects[len(info.Objects)-1].Mesh = own
 			case "metadata":
 				metaName = attr(e, "name")
 				text.Reset()
@@ -229,6 +363,7 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 						return nil, ReadInfo{}, err
 					}
 					m.V = append(m.V, v)
+					own.V = append(own.V, v)
 				}
 			case "triangle":
 				for _, n := range []string{"v1", "v2", "v3"} {
@@ -237,9 +372,12 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 						return nil, ReadInfo{}, err
 					}
 					m.T = append(m.T, offset+int32(v))
+					own.T = append(own.T, int32(v))
 				}
 			case "item":
 				info.Transform = attr(e, "transform")
+				id, _ := strconv.Atoi(attr(e, "objectid"))
+				info.Items = append(info.Items, ReadItem{Object: id, Transform: info.Transform})
 			}
 		case xml.CharData:
 			if metaName != "" {
@@ -252,6 +390,8 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 					info.Title = text.String()
 				case "tg:settings":
 					info.Settings = text.String()
+				case "tg:assembly":
+					info.Assembly = text.String()
 				}
 				metaName = ""
 			}

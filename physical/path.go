@@ -59,9 +59,13 @@ type PathSolidRequest struct {
 	Clearance float64 `json:"clearance"`
 	Tolerance float64 `json:"tolerance"`
 	// Grid is the union's sampling step; 0 chooses it.
-	Grid    float64   `json:"grid,omitempty"`
-	Base    *PathBase `json:"base,omitempty"`
-	Profile Profile   `json:"profile"`
+	Grid float64   `json:"grid,omitempty"`
+	Base *PathBase `json:"base,omitempty"`
+	// Separate prints each piece apart, standing on a foot that seats in
+	// a pocket of the base; absent, the base and the tubes sunk into it
+	// print as one object.
+	Separate *PathSeparate `json:"separate,omitempty"`
+	Profile  Profile       `json:"profile"`
 }
 
 // PathSource is one source whose curves become members, in source order:
@@ -232,7 +236,12 @@ type PathSolid struct {
 	// Parts holds each triangle's component.
 	Parts   []int32 `json:"-"`
 	Package []byte  `json:"-"`
-	members []*member
+	// Separate is the separate print's report; PiecePackages holds each
+	// piece's own file, in its order. Package then holds every piece as
+	// its own object, or is empty when they cannot share the bed.
+	Separate      *SeparateReport `json:"separate,omitempty"`
+	PiecePackages [][]byte        `json:"-"`
+	members       []*member
 }
 
 // ParsePathSolidRequest reads a request strictly: one value, no unknown
