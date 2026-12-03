@@ -69,6 +69,9 @@ import {
   supportedSource,
   loomPaths,
   mapMotion,
+  motionMode,
+  motions,
+  ownProgress,
   pathNote,
   sameCurve,
   type LoomStudy,
@@ -80,6 +83,7 @@ import {
 } from "./model";
 import type { LoomEntry } from "./Context";
 import { LoomSession } from "./session";
+import { loomReveal, revealHelp } from "./reveal";
 import { PaneDrawing, loomFit, type DrawingProps, type Pane } from "./Drawing";
 import { loomStill, loomMovie } from "./export";
 import "./loom.css";
@@ -221,11 +225,15 @@ export function LoomPreview({
   const currentStudy = useRef(study);
   currentStudy.current = study;
   const map = mapMotion(study),
-    flight = study.motion?.mode === "path";
-  const noun = map ? "map motion" : flight ? "flight" : "traversal";
-  // A flight over the drawing keeps its own progress; point traversal and
-  // map motion read theirs from the point or the map parameter.
+    flight = study.motion?.mode === "path",
+    reveal = study.motion?.mode === "reveal",
+    own = ownProgress(study);
+  const noun = motions[motionMode(study)].noun;
+  // A flight over the drawing and a reveal of it keep their own progress;
+  // point traversal and map motion read theirs from the point or the map
+  // parameter. A reveal rests at 1, the whole drawing.
   const [flightProgress, setFlightProgress] = useState(0);
+  const [revealProgress, setRevealProgress] = useState(1);
   // Only the scrubbed coordinate may change without invalidating delivered
   // frames. Cameras and display settings do not affect numerical ownership.
   const scrubContext = (s: LoomStudy) =>
@@ -273,12 +281,21 @@ export function LoomPreview({
     traversal(study, 0).parameter,
     traversal(study, 1).parameter,
   ] as const;
+  // A reveal's front runs over every member's interval.
+  const revealRange = [
+    Math.min(...(result?.members.map((m) => m.min) ?? [0])),
+    Math.max(...(result?.members.map((m) => m.max) ?? [1])),
+  ] as const;
   const mapRange = map ? ([map.from, map.to] as const) : mapInfo.range;
   const sourceError =
     study.source.kind === "curve" && !supportedSource(study.source)
       ? "This source is unsupported. Choose a parametric, Cartesian, polar, roulette, Lissajous or Fourier curve."
       : "";
-  const durationLabel = flight ? "Flight duration" : "Traversal duration";
+  const durationLabel = flight
+    ? "Flight duration"
+    : reveal
+      ? "Reveal duration"
+      : "Traversal duration";
   const durationError =
     !Number.isFinite(study.duration) ||
     study.duration < 0.1 ||
@@ -472,7 +489,7 @@ export function LoomPreview({
   const pause = () => {
     scrubOwner.current = null;
     stop.current();
-    if (playing && !flight) {
+    if (playing && !own) {
       resetSession();
       if (placed)
         setStudy((s) => ({ ...s, parameter: placed.marker.parameter }));
@@ -521,6 +538,7 @@ export function LoomPreview({
   const marker = placed?.marker;
   const progress = (() => {
     if (flight) return flightProgress;
+    if (reveal) return revealProgress;
     if (map) {
       const { from, to } = map;
       return from === to
@@ -559,15 +577,23 @@ export function LoomPreview({
     if (playbackActive) revealDrawing(panes.current, playback.current);
     setPlaybackActive(true);
     setPlaying(true);
-    // A flight over the drawing asks the engine for nothing: the result and
-    // the marker stay as they are, and only the cameras move.
-    if (frozen.motion?.mode === "path") {
+    // A flight over the drawing and a reveal of it ask the engine for
+    // nothing: the result and the marker stay as they are, and only the
+    // cameras or the revealed part move.
+    if (ownProgress(frozen)) {
+      const advance =
+        frozen.motion?.mode === "reveal"
+          ? setRevealProgress
+          : setFlightProgress;
+      // A reveal starts from its first point at once, never from a frame of
+      // the whole drawing.
+      if (progress >= 1) advance(0);
       stop.current = play<null>({
         from: progress >= 1 ? 0 : progress,
         duration: frozen.duration * 1000,
         redraw: true,
         lanes: [() => Promise.resolve(null)],
-        show: (_, p) => setFlightProgress(p),
+        show: (_, p) => advance(p),
         end: () => setPlaying(false),
         fail: (e) => fail(e as Error),
       });
@@ -620,12 +646,31 @@ export function LoomPreview({
     ? loomCameras(study, study.framing!, progress)
     : study.views;
   // An edit to the path, or showing a view, returns the panes to their
-  // manual views.
+  // manual views, and ends a reveal with the whole drawing.
   const endFlight = () => {
     pause();
     setPlaybackActive(false);
     setFlightProgress(0);
+    setRevealProgress(1);
   };
+  // A new drawing ends a reveal: it never carries on over other geometry.
+  const revealAt = useRef(revealProgress);
+  revealAt.current = revealProgress;
+  useEffect(() => {
+    if (revealAt.current < 1) {
+      setRevealProgress(1);
+      setPlaybackActive(false);
+    }
+  }, [key]);
+  // The frozen drawing up to the reveal's progress, with the point it has
+  // reached; absent at rest.
+  const revealed = useMemo(
+    () =>
+      reveal && revealProgress < 1 && result
+        ? loomReveal(result, revealProgress)
+        : undefined,
+    [reveal, revealProgress, result],
+  );
   const editPath = (change: (path: LoomPath) => LoomPath) => {
     endFlight();
     setStudy((s) => ({ ...s, path: change(s.path ?? defaultLoomPath) }));
@@ -651,38 +696,48 @@ export function LoomPreview({
       };
     });
   };
+  // A pane's drawing: the given frame's, or else the one on screen, which a
+  // reveal draws up to its front, highlighting the member it is drawing.
   const props = (
     pane: Pane,
-    shown = { result: result!, request: applied },
-  ): DrawingProps => ({
-    result: shown.result,
-    marker: marker!,
-    pane,
-    selected: marker!.member,
-    camera: shownViews[pane],
-    framing: study.framing?.[pane],
-    dark: theme.dark,
-    scheme: theme.scheme,
-    weight,
-    imageLabel: text.imageLabel,
-    exclusion: poleExclusion(
-      shown.request,
-      study.showExclusion ?? true,
-      shown.result,
-    ),
-    ...(shown.request.source.kind === "curve" && {
-      path: {
-        construction: loomPaths[shown.request.source.input].construction,
-        pole: shown.request.source.pole ?? { x: 0, y: 0 },
-      },
-    }),
-    // A pane that flies follows the path until Stop.
-    onCamera:
-      flying && flies(path, pane)
-        ? undefined
-        : (c) => setStudy((s) => ({ ...s, views: { ...s.views, [pane]: c } })),
-    onSelect: select,
-  });
+    frame?: { result: LoomResult; request: LoomRequest },
+  ): DrawingProps => {
+    const shown = frame ?? {
+      result: revealed?.result ?? result!,
+      request: applied,
+    };
+    const point = (!frame && revealed?.marker) || marker!;
+    return {
+      result: shown.result,
+      marker: point,
+      pane,
+      selected: point.member,
+      camera: shownViews[pane],
+      framing: study.framing?.[pane],
+      dark: theme.dark,
+      scheme: theme.scheme,
+      weight,
+      imageLabel: text.imageLabel,
+      exclusion: poleExclusion(
+        shown.request,
+        study.showExclusion ?? true,
+        shown.result,
+      ),
+      ...(shown.request.source.kind === "curve" && {
+        path: {
+          construction: loomPaths[shown.request.source.input].construction,
+          pole: shown.request.source.pole ?? { x: 0, y: 0 },
+        },
+      }),
+      // A pane that flies follows the path until Stop.
+      onCamera:
+        flying && flies(path, pane)
+          ? undefined
+          : (c) =>
+              setStudy((s) => ({ ...s, views: { ...s.views, [pane]: c } })),
+      onSelect: select,
+    };
+  };
   const metadata = () => ({
     kind: "complex-loom",
     map: study.map,
@@ -701,7 +756,9 @@ export function LoomPreview({
       ? "uniform map parameter"
       : flight
         ? "key-view flight"
-        : "uniform source parameter",
+        : reveal
+          ? "uniform source parameter through the members in order"
+          : "uniform source parameter",
     ...(flown(study) && { camera: study.camera, path: study.path }),
     layout: "source left; image right",
     source: study.source,
@@ -720,6 +777,22 @@ export function LoomPreview({
     if (!canAct) return;
     pause();
     const id = ++exportGeneration.current;
+    // A paused reveal saves the frame on screen, with its progress.
+    if (revealed) {
+      try {
+        await loomStill(
+          kind as "svg" | "png",
+          props("source"),
+          props("image"),
+          { ...metadata(), progress: revealProgress },
+          () => id === exportGeneration.current,
+          settings,
+        );
+      } catch (e) {
+        if (id === exportGeneration.current) fail(e as Error);
+      }
+      return;
+    }
     try {
       // A scrubbed map frame may still be on its way: compute it, and show
       // it too, since this request supersedes the scrub's.
@@ -798,8 +871,11 @@ export function LoomPreview({
               return (p: number) => loomCameras(frozen, framing, p);
             })(),
           }),
-        // A flight over the drawing keeps the marker the panes show.
-        ...(flight && marker && { still: marker }),
+        // A flight over the drawing keeps the marker the panes show, as
+        // does a reveal once it is whole.
+        ...(own && marker && { still: marker }),
+        // A reveal draws each frame from the drawing it began over.
+        ...(reveal && result && { reveal: result }),
         progress: setExportProgress,
       });
     } catch (e) {
@@ -962,7 +1038,7 @@ export function LoomPreview({
           onClick={() => {
             if (exporting) cancelExport();
             else {
-              if (flight) endFlight();
+              if (own) endFlight();
               else if (map) void seekMotion(0);
               else changeParameter(lo);
               setPlaybackActive(false);
@@ -980,13 +1056,15 @@ export function LoomPreview({
                 ? "Motion progress"
                 : flight
                   ? "Flight progress"
-                  : "Source parameter"
+                  : reveal
+                    ? "Reveal progress"
+                    : "Source parameter"
             }
             className="loom-parameter"
             helpBeforeControl
             value={
-              flight
-                ? progressPercent(flightProgress)
+              own
+                ? progressPercent(progress)
                 : formatNumber(map ? mapParameterOf(study)! : study.parameter)
             }
             help={
@@ -994,10 +1072,12 @@ export function LoomPreview({
                 ? "Seek the same absolute map time used by playback and export."
                 : flight
                   ? "Seek the flight once it plays. The drawing and marker stay fixed."
-                  : tiered(
-                      "Move corresponding points at the same original source parameter.",
-                      text.traversalHelp,
-                    )
+                  : reveal
+                    ? revealHelp.progress
+                    : tiered(
+                        "Move corresponding points at the same original source parameter.",
+                        text.traversalHelp,
+                      )
             }
           >
             <input
@@ -1010,19 +1090,21 @@ export function LoomPreview({
               disabled={playing || (flight && !playbackActive)}
               value={scrubProgress ?? progress}
               aria-valuetext={
-                flight
-                  ? progressPercent(flightProgress)
+                own
+                  ? progressPercent(progress)
                   : String(map ? mapParameterOf(study) : study.parameter)
               }
               onChange={(e) =>
                 flight
                   ? setFlightProgress(+e.target.value)
-                  : map
-                    ? seekMotion(+e.target.value, true)
-                    : changeParameter(
-                        traversal(study, +e.target.value).parameter,
-                        true,
-                      )
+                  : reveal
+                    ? setRevealProgress(+e.target.value)
+                    : map
+                      ? seekMotion(+e.target.value, true)
+                      : changeParameter(
+                          traversal(study, +e.target.value).parameter,
+                          true,
+                        )
               }
             />
           </Field>
@@ -1034,7 +1116,15 @@ export function LoomPreview({
           {playbackActive && !playing && progress < 1 ? " · Paused" : ""}
         </div>
         <div className="animation-values">
-          t = {liveReadout(marker.parameter, traversalRange)}
+          {revealed?.marker ? (
+            <>
+              {result.members.find((m) => m.id === revealed.marker!.member)
+                ?.name ?? ""}{" "}
+              · t = {liveReadout(revealed.marker.parameter, revealRange)}
+            </>
+          ) : (
+            <>t = {liveReadout(marker.parameter, traversalRange)}</>
+          )}
           {flying && path.keys.length >= 2 && <> · {pathLeg(path, progress)}</>}
           {map && (
             <>
@@ -1106,9 +1196,11 @@ export function LoomPreview({
               flight={
                 <OverlayFlight
                   own={
-                    journey.original.loom?.motion?.mode === "map"
-                      ? "Map parameter"
-                      : "Point traversal"
+                    motions[
+                      motionMode(journey.original.loom ?? {}) === "path"
+                        ? "point"
+                        : motionMode(journey.original.loom ?? {})
+                    ].label
                   }
                   flight={flight}
                   onFlight={(on) => {
@@ -1188,6 +1280,7 @@ export function LoomPreview({
           revision={
             markerKey +
             JSON.stringify([
+              revealed ? revealProgress : 1,
               shownViews,
               study.framing,
               theme.dark,
@@ -1637,9 +1730,11 @@ export function LoomPreview({
                             help={
                               flight
                                 ? loomFlightHelp.motion
-                                : mapInfo.parameterized
-                                  ? "Animate the point or the map parameter separately, or fly the panes alone."
-                                  : "Animate the point, or fly the panes through key views alone."
+                                : reveal
+                                  ? revealHelp.motion
+                                  : mapInfo.parameterized
+                                    ? "Animate the point or the map parameter, reveal the drawing thread by thread, or fly the panes."
+                                    : "Animate the point, reveal the drawing thread by thread, or fly the panes through key views."
                             }
                           >
                             <select
@@ -1659,6 +1754,11 @@ export function LoomPreview({
                                       path: s.path ?? defaultLoomPath,
                                     };
                                   }
+                                  if (mode === "reveal")
+                                    return {
+                                      ...rest,
+                                      motion: { mode: "reveal" },
+                                    };
                                   return mode === "map"
                                     ? {
                                         ...rest,
@@ -1676,13 +1776,16 @@ export function LoomPreview({
                                 });
                               }}
                             >
-                              <option value="point">Point traversal</option>
-                              {mapInfo.parameterized && (
-                                <option value="map">Map parameter</option>
-                              )}
-                              <option value="path">
-                                Fly through key views
+                              <option value="point">
+                                {motions.point.label}
                               </option>
+                              {mapInfo.parameterized && (
+                                <option value="map">{motions.map.label}</option>
+                              )}
+                              <option value="reveal">
+                                {motions.reveal.label}
+                              </option>
+                              <option value="path">{motions.path.label}</option>
                             </select>
                           </Field>
                           {map && (
@@ -1746,7 +1849,9 @@ export function LoomPreview({
                                 ? "0.1–3,600 seconds at uniform map-parameter pace."
                                 : flight
                                   ? "0.1–3,600 seconds, shared among the legs by their leg times."
-                                  : "0.1–3,600 seconds at uniform source-parameter pace."
+                                  : reveal
+                                    ? revealHelp.duration
+                                    : "0.1–3,600 seconds at uniform source-parameter pace."
                             }
                           >
                             <input

@@ -64,14 +64,30 @@ export type LoomStudy = LoomRequest & {
   duration: number;
   showExclusion?: boolean;
   // Absent is point traversal. A flight over the stationary drawing is
-  // "path"; see flight.ts.
-  motion?: MapMotion | { mode: "path" };
+  // "path" (flight.ts); a reveal of the frozen drawing is "reveal"
+  // (reveal.ts).
+  motion?: MapMotion | { mode: "path" } | { mode: "reveal" };
   // The key-view path's cameras beside point traversal or map motion.
   camera?: "path";
   // Both panes' key views; absent in links that never flew.
   path?: LoomPath;
 };
 export type MapMotion = { mode: "map"; from: number; to: number };
+// Each motion's name in the Motion picker, and the noun its player's
+// buttons use.
+export const motions = {
+  point: { label: "Point traversal", noun: "traversal" },
+  map: { label: "Map parameter", noun: "map motion" },
+  path: { label: "Fly through key views", noun: "flight" },
+  reveal: { label: "Reveal thread by thread", noun: "reveal" },
+} as const;
+export type MotionMode = keyof typeof motions;
+export const motionMode = (s: Pick<LoomStudy, "motion">): MotionMode =>
+  s.motion?.mode ?? "point";
+// Whether the motion plays over the frozen drawing with its own progress,
+// asking nothing of the engine: a flight or a reveal.
+export const ownProgress = (s: Pick<LoomStudy, "motion">) =>
+  s.motion?.mode === "path" || s.motion?.mode === "reveal";
 // The study's map motion, if it moves the map parameter.
 export const mapMotion = (s: Pick<LoomStudy, "motion">) =>
   s.motion?.mode === "map" ? s.motion : undefined;
@@ -392,10 +408,11 @@ export function replaceMap(
   if (map === s.map) return s;
   // A family's own s is not retained: entering the power, the exponential
   // or the composite starts again at s = 1.
-  // A flight over the drawing is no map's, so it stays.
+  // A flight over the drawing or a reveal is no map's, so it stays.
   const { motion, wrap: _wrap, fold: _fold, ...others } = s;
-  const rest: Omit<LoomStudy, "wrap" | "fold"> =
-    motion?.mode === "path" ? { ...others, motion } : others;
+  const rest: Omit<LoomStudy, "wrap" | "fold"> = ownProgress(s)
+    ? { ...others, motion }
+    : others;
   const degree = maps[map].degree;
   // A retained valid degree survives map changes, as the radius does.
   if (degree)
@@ -481,8 +498,9 @@ function between(a: number, b: number, p: number) {
 // Point traversal leaves geometry stationary; map motion recomputes it.
 export function loomFrame(s: LoomStudy, progress: number): LoomRequest {
   const motion = mapMotion(s);
-  // A flight over the drawing leaves the point and the map where they are.
-  if (s.motion?.mode === "path") return loomRequest(s);
+  // A flight over the drawing and a reveal of it leave the point and the
+  // map where they are.
+  if (ownProgress(s)) return loomRequest(s);
   if (!motion) return traversal(s, progress);
   const { from, to } = motion;
   return withMapParameter(loomRequest(s), between(from, to, progress));

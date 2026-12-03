@@ -1563,12 +1563,12 @@ function loomStudy(value: unknown): LoomStudy {
           },
         },
         showExclusion: { optional: "boolean" },
-        // Map motion carries its endpoints; a flight over the drawing
-        // carries none (checked below).
+        // Map motion carries its endpoints; a flight over the drawing and a
+        // reveal of it carry none (checked below).
         motion: {
           optional: {
             fields: {
-              mode: { options: { map: true, path: true } },
+              mode: { options: { map: true, path: true, reveal: true } },
               from: { optional: "number" },
               to: { optional: "number" },
             },
@@ -1633,8 +1633,9 @@ function loomStudy(value: unknown): LoomStudy {
     "loom",
   );
   const motion = out.motion as
-    { mode: "map" | "path"; from?: number; to?: number } | undefined;
+    { mode: "map" | "path" | "reveal"; from?: number; to?: number } | undefined;
   if (motion?.mode === "path") out.motion = { mode: "path" };
+  else if (motion?.mode === "reveal") out.motion = { mode: "reveal" };
   else if (motion && (motion.from === undefined || motion.to === undefined))
     throw new LinkError(
       "loom.motion",

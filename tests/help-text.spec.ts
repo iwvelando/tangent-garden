@@ -77,6 +77,7 @@ import {
 } from "../web/spatial/loop";
 import { pathHelp } from "../web/spatial/path";
 import { loomFlightHelp } from "../web/loom/flight";
+import { revealHelp as loomRevealHelp } from "../web/loom/reveal";
 import { fitFlightHelp } from "../web/fit-flight";
 import { flightHelp as viewFlightHelp } from "../web/view-flight";
 import { easedPath, easingFactorHelp, transitionHelp } from "../web/key-views";
@@ -271,6 +272,8 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("Fourier outline view", fitOutlineViewHelp);
   // Key-view flights over paired panes: the loom's and Draw a loop's.
   table("loom flight", loomFlightHelp);
+  // The loom's reveal, shown only once Motion chooses it.
+  table("loom reveal", loomRevealHelp);
   table("Draw a loop flight", fitFlightHelp);
   // The lace's, the garden's and curve shortening's, each naming what
   // holds still.

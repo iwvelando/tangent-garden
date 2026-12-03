@@ -3787,6 +3787,42 @@ test("loom links conform complete settings and keep older planar links unchanged
   );
 });
 
+// The loom's reveal is a motion with no endpoints. An older link without
+// one keeps point traversal; endpoints a reveal ignores are not kept; the
+// path camera may fly beside it.
+test("loom links carry the reveal and keep older links' motion", async () => {
+  const { defaultLoom } = await import("../web/loom/model");
+  const ordinary = planarPreset(0);
+  const loom = defaultLoom(ordinary.config);
+  const study = (extra: object) =>
+    planarStudy(
+      JSON.parse(JSON.stringify({ ...ordinary, loom: { ...loom, ...extra } })),
+    ).loom!;
+  assert.equal(study({}).motion, undefined);
+  const reveal = study({ motion: { mode: "reveal" } });
+  assert.deepEqual(reveal.motion, { mode: "reveal" });
+  const decoded = await readStudyLink(
+    await writeStudyLink("2d", { ...ordinary, loom: reveal }),
+  );
+  assert.deepEqual(planarStudy(decoded.study).loom, reveal);
+  assert.deepEqual(
+    study({ motion: { mode: "reveal", from: 0, to: 1 } }).motion,
+    {
+      mode: "reveal",
+    },
+  );
+  const key = (zoom: number) => ({
+    name: "",
+    source: { x: 0, y: 0, zoom },
+    image: { x: 1, y: 0, zoom },
+  });
+  const path = { style: "steady", keys: [key(1), { ...key(2), leg: 1 }] };
+  const flown = study({ motion: { mode: "reveal" }, camera: "path", path });
+  assert.equal(flown.camera, "path");
+  assert.deepEqual(flown.path, path);
+  assert.throws(() => study({ motion: { mode: "grow" } }), LinkError);
+});
+
 // A derived path of the frozen curve saves its path and the setting it
 // reads. An older loom link, with neither pole nor distance, opens as it
 // did; a path that reads a setting must have it, finite.
