@@ -1426,7 +1426,7 @@ A braid on a disk may print as separate pieces instead of one joined object (`ph
 | Study | Pieces | Route |
 | --- | --- | --- |
 | Lagrange's triangle, one heavy body | 3 strands and the disk; feet 12–12.5 mm; the disk grows 2.6 mm | body 3 straight; body 2 screwed 2.06 turns at 58 mm a turn about the center of mass, the triangle's own pitch; body 1 straight |
-| A broken triangle | 3 strands and the disk; feet 9 mm | body 3 straight; body 1 about the disk's center at about 35 mm a turn, the turning triangle's pitch, 4.2 turns; body 2 about the center of mass at about 36 mm a turn, 4.1 turns |
+| A broken triangle | 3 strands and the disk; feet 9 mm | body 3 straight; body 1 about the disk's center at about 35 mm a turn, the turning triangle's pitch, 4.3 turns; body 2 about the center of mass at about 36 mm a turn, 4.1 turns |
 | Hierarchical triple | the binary's feet crowd (starts 9.4 mm apart), and no straight lift or screw separates its strands | printed together on one foot: the companion straight, then the binary straight |
 
 The binary's double helix winds about the binary's own center, which itself circles the center of mass. Its axis is therefore a helix, and a rigid screw that follows the axis turns the strands against their own winding. Every candidate collides.

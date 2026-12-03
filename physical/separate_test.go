@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"runtime"
 	"slices"
@@ -396,6 +397,16 @@ func TestSeparateRoutesKeepTheirGap(t *testing.T) {
 						th := total * float64(k) / float64(n)
 						pose(float64(st.Screw.Hand)*th, st.Lift+st.Screw.Pitch*th/(2*math.Pi))
 					}
+				} else {
+					// A straight drop rises on past its seating until its lowest
+					// point is the gap above everything in place.
+					above := top
+					for _, g := range segs {
+						above = math.Max(above, math.Max(g[0][2], g[1][2])+s.Radius)
+					}
+					for z := st.Lift; z <= above+sp.Assembly.Need-lo[2]+0.2; z += 0.2 {
+						pose(0, z)
+					}
 				}
 				// The reported gap bounds every moment of the motion, so it bounds
 				// these poses too.
@@ -451,26 +462,37 @@ func TestSeparateRefusals(t *testing.T) {
 }
 
 // The joined print is unchanged: without separate, each study's package
-// is the one main wrote before separate printing existed, bit for bit, on
-// each architecture recorded (arm64 fuses multiply-adds).
-var joinedGolden = map[string]map[string]string{
-	"amd64": {"hierarchical": "2225d33f193afad2", "broken-triangle": "d6a5af475a99665f", "lagrange-routh": "f1f61aa27ae041be"},
-	"arm64": {"hierarchical": "155d5c2f970142b1", "broken-triangle": "e3b155158fbfb758", "lagrange-routh": "6518f92b5171385c"},
+// is the one main wrote before separate printing existed, bit for bit, as
+// each platform computes it. The history's integration calls math.Exp and
+// math.Pow, so amd64 has two results: CPUs with FMA (CI's runners) take
+// their fused path, and CPUs without it (Rosetta) the plain one. arm64
+// fuses multiply-adds, and WebAssembly, as the browser runs it, has its
+// own.
+var joinedGolden = map[string][]map[string]string{
+	"amd64": {
+		{"hierarchical": "d505908761c3a984", "broken-triangle": "3dfe9294d6abbabb", "lagrange-routh": "6fabc1d307bfbc1e"},
+		{"hierarchical": "2225d33f193afad2", "broken-triangle": "d6a5af475a99665f", "lagrange-routh": "f1f61aa27ae041be"},
+	},
+	"arm64": {{"hierarchical": "155d5c2f970142b1", "broken-triangle": "e3b155158fbfb758", "lagrange-routh": "6518f92b5171385c"}},
+	"wasm":  {{"hierarchical": "2341743a4e4f26ca", "broken-triangle": "066d0e68f65a4ea4", "lagrange-routh": "312a5f6281b0f07c"}},
 }
 
 func TestSeparateLeavesTheJoinedPrint(t *testing.T) {
-	want, ok := joinedGolden[runtime.GOARCH]
+	sets, ok := joinedGolden[runtime.GOARCH]
 	if !ok {
 		t.Skipf("no fingerprints recorded for %s", runtime.GOARCH)
 	}
-	for name, h := range want {
+	got := map[string]string{}
+	for name := range sets[0] {
 		s := build(t, separateRequest(t, name, nil))
-		if got := fmt.Sprintf("%x", sha256.Sum256(s.Package))[:16]; got != h {
-			t.Errorf("%s: %s, recorded %s", name, got, h)
-		}
+		got[name] = fmt.Sprintf("%x", sha256.Sum256(s.Package))[:16]
 		if s.Separate != nil || s.PiecePackages != nil {
 			t.Errorf("%s: separate pieces without asking", name)
 		}
+	}
+	// Every study matches one platform's recorded set, the same one.
+	if !slices.ContainsFunc(sets, func(want map[string]string) bool { return maps.Equal(got, want) }) {
+		t.Errorf("%s fingerprints %v, recorded %v", runtime.GOARCH, got, sets)
 	}
 }
 
