@@ -32,14 +32,14 @@ func (b *surfaceBuild) implicit(phase func() float64) error {
 		return &FieldError{"source.implicit.level", "The level set is empty in the box: there is nothing to print."}
 	}
 	rep := &out.Source
-	rep.Cut, rep.Discontinuities, rep.Nonfinite, rep.Singular, rep.Cones = len(r.Cut)/2+len(r.Open)/2, r.Discontinuities, r.Nonfinite, r.Singular, r.Cones
+	rep.Cut, rep.Open, rep.Discontinuities, rep.Nonfinite, rep.Singular, rep.Cones = len(r.Cut)/2, len(r.Open)/2, r.Discontinuities, r.Nonfinite, r.Singular, r.Cones
 	rep.Unresolved = r.Refinement.Unresolved + r.CrossingsUnresolved
 	closed, crossings := true, len(r.Crossings)/2
 	for _, c := range r.Components {
 		rep.Components = append(rep.Components, SurfaceComponent{Triangles: c.Triangles, Euler: c.Euler, Genus: 1 - c.Euler/2, Closed: c.Closed, Orientable: c.Orientable, Crossings: c.Crossings})
 		closed = closed && c.Closed && c.Orientable
 	}
-	rep.Closed = closed && rep.Cut == 0
+	rep.Closed = closed && rep.Cut == 0 && rep.Open == 0
 	// The inside, from F − c at the box's corners.
 	bx := src.Box
 	positive, negative := 0, 0
@@ -88,18 +88,29 @@ func (b *surfaceBuild) implicit(phase func() float64) error {
 			m.T[t+1], m.T[t+2] = m.T[t+2], m.T[t+1]
 		}
 	}
+	// A piece nested inside the solid bounds a sealed void of it, as the
+	// inner sphere of a hollow ball does: the level set declares its own.
+	b.voids = -1
 	b.mesh, b.kinds = m, make([]int8, len(m.T)/3)
 	for i := range b.kinds {
 		b.kinds[i] = 1
 	}
 	out.Stats.Phases.Source = phase()
-	// The level set's admission.
+	// The level set's admission. A piece left open beside edges the
+	// mesher read as a pole or a jump may be its misreading (#504): that
+	// is unresolved, and only openness without them is a fault.
+	settled := rep.Discontinuities == 0 && rep.Unresolved == 0 && !r.CrossingsExhausted
 	var faults, open []string
 	if rep.Cut > 0 {
 		faults = append(faults, fmt.Sprintf("it meets the box along %d edges", rep.Cut))
 	}
-	if !closed {
-		faults = append(faults, "a piece is open or one-sided")
+	if !closed || rep.Open > 0 {
+		what := fmt.Sprintf("a piece is open (%d edges beside cells left out) or one-sided", rep.Open)
+		if settled {
+			faults = append(faults, what)
+		} else {
+			open = append(open, what)
+		}
 	}
 	if crossings > 0 || rep.Cones > 0 {
 		faults = append(faults, fmt.Sprintf("it passes through itself (%d crossing edges, %d cones)", crossings, rep.Cones))

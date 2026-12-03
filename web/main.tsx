@@ -15,6 +15,8 @@ import {
   type ThreeBodyEntry,
 } from "./threebody/Context";
 import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
+import { SurfaceResearchContext, researchSurfaces } from "./surfaces/Context";
+import type { SurfaceStudy } from "./surfaces/SurfaceResearch";
 import {
   ReliefWorkshopContext,
   type ReliefWorkshopEntry,
@@ -3830,6 +3832,12 @@ const PathWorkshop = lazy(() =>
 const ReliefWorkshop = lazy(() =>
   import("./relief/Workshop").then((m) => ({ default: m.ReliefWorkshop })),
 );
+// #548 research: printable surfaces, only with ?research=548.
+const SurfaceResearch = lazy(() =>
+  import("./surfaces/SurfaceResearch").then((m) => ({
+    default: m.SurfaceResearch,
+  })),
+);
 const SpatialApp = lazy(() => import("./spatial/SpatialApp"));
 const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
@@ -3869,8 +3877,14 @@ function Notebook() {
   );
   const [reliefWorkshop, setReliefWorkshop] =
     useState<ReliefWorkshopEntry | null>(null);
+  // #548 research: the preview opens over the notebook with the gate, and
+  // the 3D notebook opens it over a surface or level-set study.
+  const [surfaces, setSurfaces] = useState<{ study?: SurfaceStudy } | null>(
+    () => (researchSurfaces() ? {} : null),
+  );
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!surfaces ||
     !!reliefWorkshop ||
     !!pathWorkshop ||
     !!spaceThreeBody ||
@@ -4113,6 +4127,26 @@ function Notebook() {
                         }}
                       />
                     </PathWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {surfaces && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the surface research…
+                      </div>
+                    }
+                  >
+                    <SurfaceResearch
+                      key={surfaces.study?.name ?? "corpus"}
+                      study={surfaces.study}
+                      onReturn={() => setSurfaces(null)}
+                    />
                   </Suspense>
                 </div>
               )}
@@ -4706,11 +4740,19 @@ function Notebook() {
                         <PathWorkshopContext.Provider
                           value={{ begin: setPathWorkshop }}
                         >
-                          <SpatialApp
-                            active={mode === "3d"}
-                            shared={shared["3d"]}
-                            adoption={adoptions["3d"]}
-                          />
+                          <SurfaceResearchContext.Provider
+                            value={
+                              researchSurfaces()
+                                ? { begin: (study) => setSurfaces({ study }) }
+                                : null
+                            }
+                          >
+                            <SpatialApp
+                              active={mode === "3d"}
+                              shared={shared["3d"]}
+                              adoption={adoptions["3d"]}
+                            />
+                          </SurfaceResearchContext.Provider>
                         </PathWorkshopContext.Provider>
                       </SpaceThreeBodyContext.Provider>
                     </HarmonicFitContext.Provider>

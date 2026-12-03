@@ -241,6 +241,8 @@ import {
 import type { NamedView } from "../named-views";
 import { LinkNotice, ShareLink } from "../ShareLink";
 import { PathWorkshopContext } from "../paths/Context";
+import { SurfaceResearchContext } from "../surfaces/Context";
+import { studySurface } from "../surfaces/model";
 import {
   defaultPathPhysical,
   spatialCurveName,
@@ -525,6 +527,8 @@ export default function SpatialApp({
   const fitOwner = useContext(HarmonicFitContext);
   const threeBodyOwner = useContext(SpaceThreeBodyContext);
   const pathWorkshop = useContext(PathWorkshopContext);
+  // #548 research: present only with ?research=548.
+  const surfaceResearch = useContext(SurfaceResearchContext);
   const physicalEntry = useRef<HTMLButtonElement>(null),
     physicalWrap = useRef<HTMLSpanElement>(null),
     physicalQuiet = useQuietFocus(physicalWrap);
@@ -3666,6 +3670,26 @@ export default function SpatialApp({
           ]}
           onSave={save}
         />
+        {surfaceResearch && studySurface(config) && (
+          <button
+            type="button"
+            className="export"
+            disabled={!ready}
+            onClick={() =>
+              surfaceResearch.begin({
+                name:
+                  preset !== ""
+                    ? spatialPresets[+preset].name
+                    : config.format === "surface"
+                      ? "A surface patch"
+                      : "A level set",
+                source: studySurface(config)!,
+              })
+            }
+          >
+            Make physical (research)…
+          </button>
+        )}
         {spatialPathSource(config) && (
           <span
             ref={physicalWrap}

@@ -2,6 +2,7 @@ package physical
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"math"
 	"testing"
@@ -248,6 +249,70 @@ func TestSurfaceHornTorusRefused(t *testing.T) {
 	}
 }
 
+// A torus within rounding of a horn torus has an area element of rounding
+// size at its center: singular, so its shell is refused by the source.
+func TestSurfaceNumericallyHornTorusRefused(t *testing.T) {
+	_, err := BuildSurfaceSolid(surfaceRequest(torusSource(1+1e-14, 1), TreatmentShell, SideOutward, 2, 60), DefaultSurfaceLimits)
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "source" {
+		t.Fatalf("a numerically horn torus has no offset at its center: %v", err)
+	}
+}
+
+// octahedron is a closed outward octahedron of radius r about c, or
+// inward when inverted.
+func octahedron(c vec3, r float64, inverted bool) *Mesh {
+	m := &Mesh{}
+	for _, p := range []vec3{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}} {
+		q := c.add(p.mul(r))
+		m.V = append(m.V, q[0], q[1], q[2])
+	}
+	for _, f := range [][3]int32{{0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4}, {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}} {
+		if inverted {
+			f[1], f[2] = f[2], f[1]
+		}
+		m.T = append(m.T, f[0], f[1], f[2])
+	}
+	return m
+}
+
+func joined(ms ...*Mesh) *Mesh {
+	out := &Mesh{}
+	for _, m := range ms {
+		base := int32(len(out.V) / 3)
+		out.V = append(out.V, m.V...)
+		for _, t := range m.T {
+			out.T = append(out.T, t+base)
+		}
+	}
+	return out
+}
+
+// A void is valid only nested inside the solid, and only as many as the
+// treatment declares (a level set declares its own, −1).
+func TestSurfaceVoidsDeclaredAndNested(t *testing.T) {
+	hollow := joined(octahedron(vec3{}, 10, false), octahedron(vec3{}, 5, true))
+	apart := joined(octahedron(vec3{}, 10, false), octahedron(vec3{30, 0, 0}, 5, true))
+	for _, tc := range []struct {
+		name  string
+		m     *Mesh
+		voids int
+		ok    bool
+	}{
+		{"declared void", hollow, 1, true},
+		{"undeclared void", hollow, 0, false},
+		{"a level set's own void", hollow, -1, true},
+		{"an inside-out piece outside the solid", apart, -1, false},
+		{"an inside-out piece, declared", apart, 1, false},
+	} {
+		b := &surfaceBuild{q: surfaceRequest(sphereSource(1), TreatmentSolid, "", 0, 60), lim: DefaultSurfaceLimits, out: &SurfaceSolid{}, mesh: tc.m, voids: tc.voids}
+		b.validate()
+		if got := b.checks[0].Status == StatusPass; got != tc.ok {
+			t.Errorf("%s: %+v", tc.name, b.checks[0])
+		}
+	}
+}
+
 // A torus whose hole nearly closes keeps a gap narrower than the
 // printer's across it: measured on the mesh and named.
 func TestSurfaceNarrowHoleGap(t *testing.T) {
@@ -355,6 +420,43 @@ func TestSurfaceImplicitSolids(t *testing.T) {
 	}
 }
 
+// The solid is the side of the level away from the box, whichever that
+// is, and a level set's nested pieces bound its sealed voids: a ball
+// where F > c, and a hollow ball between two spheres.
+func TestSurfaceImplicitSidesAndVoids(t *testing.T) {
+	box := engine3.Box{XMin: -2.5, XMax: 2.5, YMin: -2.5, YMax: 2.5, ZMin: -2.5, ZMax: 2.5}
+	solid := func(src SurfaceSource, size float64) *SurfaceSolid {
+		q := surfaceRequest(src, TreatmentSolid, "", 0, size)
+		q.Tolerance = 0.15
+		return buildSurface(t, q)
+	}
+	// 4 − r² > 3 inside the unit ball: 60 mm across, so r = 30 mm.
+	above := solid(implicitSource("4 - (x^2 + y^2 + z^2)", 3, box, 64), 60)
+	if !above.Validated || above.Source.Inside != "above" || !within1(above.Mesh.Volume, 4*math.Pi*27000/3, 0.01) {
+		t.Fatalf("a ball above its level: inside %q, volume %v; %+v", above.Source.Inside, above.Mesh.Volume, above.Checks)
+	}
+	// (r² − 1)(r² − 4) < 0 between radii 1 and 2: 80 mm across, so the
+	// wall runs from 20 to 40 mm.
+	hollow := solid(implicitSource("(x^2 + y^2 + z^2 - 1)*(x^2 + y^2 + z^2 - 4)", 0, box, 64), 80)
+	want := 4 * math.Pi * (64000 - 8000) / 3
+	if !hollow.Validated || hollow.Voids != 1 || !within1(hollow.Mesh.Volume, want, 0.01) {
+		t.Fatalf("a hollow ball: %d voids, volume %v of %v; %+v", hollow.Voids, hollow.Mesh.Volume, want, hollow.Checks)
+	}
+}
+
+// A field with a pole meets the mesher's jump test: the level set is not
+// settled, so the solid is unresolved, never validated, whatever the mesh
+// beside the jump looks like.
+func TestSurfaceImplicitPoleUnresolved(t *testing.T) {
+	q := surfaceRequest(implicitSource("x^2 + y^2 + z^2 + 0.5*(x - 0.05)/((x - 0.05)^2 + y^2 + z^2)", 1, engine3.Box{XMin: -1.5, XMax: 1.5, YMin: -1.5, YMax: 1.5, ZMin: -1.5, ZMax: 1.5}, 32), TreatmentSolid, "", 0, 60)
+	q.Tolerance = 0.5
+	s := buildSurface(t, q)
+	c := scheck(s, "level")
+	if s.Source.Discontinuities == 0 || s.Validated || c.Status != StatusUnresolved {
+		t.Fatalf("a pole: %d discontinuities, %+v", s.Source.Discontinuities, c)
+	}
+}
+
 // A level set that is not a regular closed surface is not printed as a
 // solid: the Klein bottle crosses itself, the gyroid leaves the box, and
 // a level the mesher reads as crossing a pole (#504) is unresolved.
@@ -446,6 +548,18 @@ func TestSurfaceCeilings(t *testing.T) {
 	}
 	if c := scheck(s, "wall"); s.Validated || c.Status != StatusUnresolved {
 		t.Fatalf("stopped rays are unresolved: %+v", c)
+	}
+}
+
+// The report's lists are arrays even when empty, as the page reads them.
+func TestSurfaceReportListsAreArrays(t *testing.T) {
+	s := buildSurface(t, surfaceRequest(torusSource(3, 1), TreatmentSolid, "", 0, 60))
+	text, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(text, []byte(":null")) {
+		t.Fatalf("a list is null: %s", text)
 	}
 }
 

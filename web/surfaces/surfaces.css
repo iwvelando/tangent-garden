@@ -1,0 +1,10 @@
+/* #548 research preview (SurfaceResearch.tsx), over the path workshop's
+   styles (paths.css). */
+.surfaces-formula {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.surfaces-facts {
+  overflow-wrap: anywhere;
+}

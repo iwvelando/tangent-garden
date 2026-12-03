@@ -115,6 +115,7 @@ type SurfaceSourceReport struct {
 	// which side of the level is the solid, "below" or "above" c.
 	Components      []SurfaceComponent `json:"components"`
 	Cut             int                `json:"cut"`
+	Open            int                `json:"open"`
 	Discontinuities int                `json:"discontinuities"`
 	Nonfinite       int                `json:"nonfinite"`
 	Singular        int                `json:"singular"`
@@ -268,7 +269,7 @@ type surfaceBuild struct {
 	kinds   []int8 // per triangle: 0 back wall, 1 front wall, 2 edge wall
 	checks  []CheckItem
 	markers []SurfaceMarker
-	voids   int // the voids the treatment declares
+	voids   int // the voids the treatment declares; −1, a level set's own
 }
 
 func (b *surfaceBuild) add(c CheckItem) { b.checks = append(b.checks, c) }
@@ -304,7 +305,7 @@ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid,
 	if err := q.validate(); err != nil {
 		return nil, err
 	}
-	b := &surfaceBuild{q: q, lim: lim, out: &SurfaceSolid{Treatment: q.Treatment, Side: q.Side, Settings: q, Markers: []SurfaceMarker{}}}
+	b := &surfaceBuild{q: q, lim: lim, markers: []SurfaceMarker{}, out: &SurfaceSolid{Treatment: q.Treatment, Side: q.Side, Settings: q, Markers: []SurfaceMarker{}}}
 	b.out.Source.Kind, b.out.Source.Seams, b.out.Source.Components = q.Source.Kind, []string{}, []SurfaceComponent{}
 	var err error
 	if q.Source.Kind == "patch" {
@@ -408,14 +409,14 @@ func (b *surfaceBuild) validate() {
 		item.Status = StatusFail
 		item.Detail = fmt.Sprintf("the surface passes through or presses on itself: %d crossing and %d touching triangle pairs", rep.SelfIntersections, rep.Touching)
 		item.Hint = "Thin the wall, or choose a surface that does not meet itself."
-	case out.Voids != b.voids || rep.Nested != out.Voids || solids == 0:
+	case b.voids >= 0 && out.Voids != b.voids || rep.Nested != out.Voids || solids == 0:
 		item.Status = StatusFail
 		item.Detail = fmt.Sprintf("%d pieces enclose %d voids; the treatment declares %d", solids, out.Voids, b.voids)
 	default:
 		item.Status = StatusPass
 		item.Detail = fmt.Sprintf("closed and outward, %s triangles in %d pieces, no crossings", grouped(float64(len(b.mesh.T)/3)), solids)
 		if out.Voids > 0 {
-			item.Detail += fmt.Sprintf(", enclosing %d declared void", out.Voids)
+			item.Detail += fmt.Sprintf(", enclosing %d sealed void%s", out.Voids, map[bool]string{true: "s"}[out.Voids > 1])
 		}
 	}
 	b.add(item)

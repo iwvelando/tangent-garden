@@ -60,10 +60,10 @@ func SurfaceCorpus() []SurfaceCase {
 	sphere := patch("ellipsoid", 1, 1, 1, 0, 2*pi, -pi/2, pi/2)
 	torus := patch("torus", 3, 1, 0, 0, 2*pi, 0, 2*pi)
 	return []SurfaceCase{
-		art("helicoid", "A helicoid staircase", "Two turns of the helicoid, a minimal sheet, as a 2 mm band", shell(patch("helicoid-catenoid", 1, 0, 0, -2*pi, 2*pi, -1.2, 1.2), SideSymmetric, 2, 120)),
+		art("helicoid", "A helicoid staircase", "Two turns of the helicoid, a minimal sheet, as a 2 mm band", shell(patch("helicoid-catenoid", 1, 0, 0, -2*pi, 2*pi, -1.8, 1.8), SideSymmetric, 2, 120)),
 		art("catenoid", "A catenoid's throat", "The catenoid, welded at its seam, as a 2 mm band with two rims", shell(patch("helicoid-catenoid", 1, pi/2, 0, -pi, pi, -1.3, 1.3), SideSymmetric, 2, 100)),
 		art("associate", "Midway from helicoid to catenoid", "The associate family at θ = π/4: one minimal sheet bent halfway between", shell(patch("helicoid-catenoid", 1, pi/4, 0, -pi, pi, -1.2, 1.2), SideSymmetric, 2, 100)),
-		art("coil", "A catenoid coiling past its seam", "Near the catenoid (θ = 1.35), one lap rises over the last", shell(patch("helicoid-catenoid", 1, 1.35, 0, -pi-0.6, pi+0.6, -0.5, 0.5), SideSymmetric, 2, 80)),
+		art("coil", "A catenoid coiling past its seam", "Near the catenoid (θ = 1.35), one lap rises over the last", shell(patch("helicoid-catenoid", 1, 1.35, 0, -1.2*pi, 1.2*pi, -0.5, 0.5), SideSymmetric, 2, 80)),
 		art("monkey", "A monkey saddle", "z = k(x³ − 3xy²): three valleys and three ridges, as a 2.4 mm sheet", shell(patch("monkey", 0.5, 0, 0, -1, 1, -1, 1), SideSymmetric, 2.4, 100)),
 		art("double-torus", "A double torus", "A genus-two level set, filled", solid(doubleTorus, 100, 0.15)),
 		art("tanglecube", "The tanglecube", "A genus-five level set, filled", solid(tanglecube, 80, 0.15)),
@@ -78,8 +78,8 @@ func SurfaceCorpus() []SurfaceCase {
 		fixture("spindle", "Spindle torus", "R < r: the surface passes through itself", solid(patch("torus", 0.6, 1, 0, 0, 2*pi, 0, 2*pi), 60, 0.05), false),
 		fixture("horn", "Horn torus", "R = r: the chart pinches to a point", solid(patch("torus", 1, 1, 0, 0, 2*pi, 0, 2*pi), 60, 0.05), false),
 		fixture("narrow-hole", "Torus with a narrow hole", "The hole, 0.6 mm across, is below the printer's gap", solid(patch("torus", 1.02, 1, 0, 0, 2*pi, 0, 2*pi), 60, 0.05), false),
-		fixture("coil-close", "Coil laps too close", "The laps' rims come within the printer's gap", shell(patch("helicoid-catenoid", 1, 1.35, 0, -pi-0.6, pi+0.6, -0.65, 0.65), SideSymmetric, 2, 80), false),
-		fixture("coil-through", "Coil laps crossing", "The laps pass through each other", shell(patch("helicoid-catenoid", 1, 1.35, 0, -pi-0.6, pi+0.6, -0.7, 0.7), SideSymmetric, 2, 80), false),
+		fixture("coil-close", "Coil laps too close", "The laps' rims come within the printer's gap", shell(patch("helicoid-catenoid", 1, 1.35, 0, -1.2*pi, 1.2*pi, -0.65, 0.65), SideSymmetric, 2, 80), false),
+		fixture("coil-through", "Coil laps crossing", "The laps pass through each other", shell(patch("helicoid-catenoid", 1, 1.35, 0, -1.2*pi, 1.2*pi, -0.7, 0.7), SideSymmetric, 2, 80), false),
 		fixture("balls", "Two balls nearly touching", "0.89 mm apart, below the printer's gap", solid(balls, 60, 0.15), false),
 		fixture("klein", "Klein bottle", "A level set that passes through itself", solid(klein, 80, 0.15), false),
 		fixture("gyroid", "Gyroid, cut by its box", "An open sheet: no solid to fill", solid(gyroid, 80, 0.15), false),

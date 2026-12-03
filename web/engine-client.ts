@@ -220,6 +220,25 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // #548 research: a printable surface prepared by
+  // physical.BuildSurfaceSolid, with its arrays and 3MF package, on a
+  // client of its own per job; and the evidence corpus.
+  async surfaceSolid(
+    q: import("./surfaces/model").SurfaceSolidRequest,
+  ): Promise<{
+    result: import("./surfaces/model").SurfaceSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request(
+      { action: "surfaceSolid", surfaceSolid: q },
+      null,
+    );
+    return { result: reply.result, timings: reply.timings };
+  }
+  async surfaceCorpus(): Promise<import("./surfaces/model").SurfaceCase[]> {
+    const reply = await this.request({ action: "surfaceCorpus" });
+    return reply.result;
+  }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker
   // retains the latest film, so later times only sample it.
