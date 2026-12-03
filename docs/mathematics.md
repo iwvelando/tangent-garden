@@ -999,6 +999,57 @@ A check needs the larger of a requested and a calibrated value. Positioning or s
 
 Each is read from its manufacturer's specifications and slicer profiles at the revisions its sources record.
 
+## Printable planar reliefs
+
+Make physical also turns a 2D study's curves, a finite engraving's members and an Apollonian garden's circles into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
+
+### Sources and roles
+
+| Source | What it holds | Roles |
+| --- | --- | --- |
+| Curve | one study, as the notebook sends it to its engine | `curve` (the base), `construction`, `construction-lines` |
+| Engraving | 2–32 complete studies, one per member, in member order, each built by the notebook's own member rule ([Finite engravings](#finite-engravings)) | `curve`, `construction`, `construction-lines` |
+| Garden | the packing's generation settings, without a view's window or kept circle | `circles` |
+| Polylines | a consumer's finite linework: polylines and whole circles in its own units | `lines` |
+
+The construction is the derived curve, with an offset stack's members or a circle envelope's branches. A caustic's virtual points, behind their rays, which the notebook dashes, are never admitted: they become breaks, and the report counts them. Construction lines are admitted only when chosen, as many as the study's lines setting draws, each an exact segment or circle from the engine's own rays:
+
+- each ray from the curve to its target (a center of curvature, a caustic point, an image, a foot; an orthotomic's foot is the pole's projection), or to a chord's far end;
+- with neither, along its line past the drawing, or forward for a ray whose target is virtual;
+- a pole's line to each foot, and a source's incident light, from a point source or from past the drawing;
+- the generating circles.
+
+Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. Level sets, iterated maps, pursuits and fields are refused by name, and so is a garden's inversive view. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
+
+Each admitted path keeps its identity through sampling, thickening and the union. A study's curve splits at every gap the engine leaves, and piece `k` of member `i` is `m<i>/curve/<k>`, `m<i>/construction/<k>` or `m<i>/family/<j>/<k>`; its construction lines are `m<i>/lines/<k>`, `m<i>/pole/<k>`, `m<i>/incident/<k>` and `m<i>/circle/<k>`, `k` the ray's or circle's index. A garden circle is `circle/<b>,<X>,<Y>`, its exact identity, with `;<b>,<X>,<Y>` for √3 coefficients. Gaps stay gaps: two pieces are never joined, and their ends must keep the gap like any separate pieces (below).
+
+### Evaluation and the approximation budget
+
+Go evaluates every member with the notebook's own engine, `engine.Compute`, so the uniform samples are the notebook's bit for bit. Refinement between samples is on, focused on the source disk with a view radius of `T/(2·S·ε)`, where `ε = 2·10⁻⁴` is refinement's relative tolerance and `S` the scale below. Every chord inside the disk then lies within `T/2` of the curve. Each path in millimeters is simplified by Douglas–Peucker within `T/2` of its refined polyline: a dropped point's distance from the chord replacing it never passes `T/2`. The centerline therefore lies within `T` of the curve, the tolerance (0.001–1 mm, default 0.05 mm). The **Source approximation** check reports both parts. Construction lines and circles are exact. A path that refinement leaves unresolved makes the check unresolved. A polyline source declares its own error, and the check fails when that error and the simplification together pass `T`. A garden's circles are exact arcs.
+
+### Placement
+
+A disk of the source's plane, center `c` and radius `r` in its units, fills the plaque inside its rim, at `S` millimeters per unit:
+
+- **Frame** (default): a band at the plaque's edge, as wide as the line raised, or as the wall plus a grid step recessed. The lines are clipped at its inner edge, radius `ρ = R − f`, and join it there.
+- **Open**: the lines are clipped at `ρ = R − b`, a border of floor or slab beyond, `b` the larger of the minimum wall and the line unless set.
+
+An explicit disk gives `S = ρ/r`. The automatic disk frames the drawing as the notebook does: for each path, the uniform samples within three interquartile ranges beyond the quartiles on each axis (`framingPoints` in `web/Plot.tsx`), which leaves out asymptotic tails. `c` is their box's center, `d` the farthest such point from it, and `S = (ρ − m)/d`, where `m` is half the line, plus the cell need and two grid steps under a frame. The farthest line then keeps the gap from the frame. A path is clipped at `|x − c|·S = ρ` exactly, where its segments cross the circle. Lines that reach past it are reported as cut.
+
+A garden's enclosing circle, radius 1, is drawn at `S = R − b − w/2`, so its band ends a border inside the plaque's edge.
+
+### Pieces and incidence
+
+Two centerlines meet when they cross, or come within 1 µm of each other. For circles, the contact must lie inside the clip. Every segment of one clipped piece of a path belongs to the same source piece, and pieces that meet are one. This is incidence in the source: crossing curves are drawn joined, and their union is no fault. Pieces that never meet are separate and must stay at least the cell need apart after the union (**Separate pieces stay apart**). An engraving's members that cross form one piece; nested ovals or a gap's two ends remain separate. A bucket grid finds candidate pairs, at most `PairTests` of them.
+
+### Cutoffs, members and refusals
+
+- **Garden: whole circles leave by drawn size.** The packing first keeps every circle the grid resolves (`r·S ≥ 2h`). Then, while a cell fails, each failure names the circles nearest its failing nodes; `τ` is the largest, over failures, of their smallest radius. Every circle no larger than `τ` leaves, and the round repeats, at most 12 rounds. Every left-out circle is no larger than every kept one, so the packing ends at one drawn size and keeps its symmetry. The report lists each left-out circle by identity. With **Remove features below the minimums** on, there are no rounds. Every circle whose own inside holds the cell need stays (`r·S ≥ (need + w)/2`, and at least two grid steps), and the gaps between circles that close are filled, as notes. This keeps far more of the packing: at 120 mm with 2 mm lines, 53 circles of the rose window rather than 9. The garden opens this way.
+- **Curves and engravings: no member is dropped.** A member left entirely outside the disk, or unavailable in its source (an engine refusal, or no finite line of the chosen roles), fails the required **Every member drawn** check by number. The plaque is then not validated. An engraving's members are never thinned to make cells pass: a gap that closes fails its check instead.
+- **Refusals.** A request is refused by its field when nothing chosen lies inside the disk, or when the border leaves no room. So is a single-study source that the engine refuses, and every limit of the validation above.
+
+The lace's remaining checks (sizes, layers, the mesh, cells, narrow gap area, envelope, face down) apply unchanged. **Grid fine enough for the minimums** needs a step at most half the smaller of the wall and gap minima, since a curve has no tile scale to resolve. At most 4,000,000 source points enter before simplification, and the ceilings of `DefaultLimits` bound the rest.
+
 ## Curves that smooth themselves
 
 Curve shortening moves every point of a smooth closed loop inward along its normal at its curvature: `dX/dt = −κ n_out`, with `κ > 0` where the loop turns toward its inside. It is a separate bounded planar mode, not a curve family. `engine/shorten` solves it; the definitions below are its contract. The flow is the subject of Gage–Hamilton and Grayson's theorems, and [Andrews and Bryan](https://arxiv.org/abs/0908.2682) give a short proof. These describe the continuum. The checks below concern the discrete solver.

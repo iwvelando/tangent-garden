@@ -7,6 +7,7 @@ import { tiered } from "../help";
 import type { LineWeight } from "../line-weight";
 import type { PlotCamera } from "../planar-link";
 import type { PlanarPath } from "../planar-path";
+import type { ReliefPhysical } from "../relief/model";
 import { detailPieces, type DetailPiece } from "../view-flight";
 import type { Repeat } from "../timing";
 import type { Vec } from "../types";
@@ -146,6 +147,9 @@ export type GardenStudy = GardenCutoffs & {
   // links, which hold their view.
   path?: PlanarPath;
   camera?: "path";
+  // Make physical's settings for the packing, and whether the workshop is
+  // open; absent in older links.
+  physical?: ReliefPhysical;
 };
 export type GardenReveal = { duration: number; repeat: Repeat };
 export const defaultReveal: GardenReveal = { duration: 8, repeat: "once" };

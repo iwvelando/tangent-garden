@@ -193,6 +193,20 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // A relief prepared from planar linework (physical.BuildPlanarSolid):
+  // a 2D study, an engraving's members or a garden, with the solid's
+  // arrays and 3MF package. Each job runs on a client of its own:
+  // disposing it cancels the job, and no time limit cuts it short.
+  async planarSolid(q: import("./relief/model").PlanarSolidMessage): Promise<{
+    result: import("./relief/model").PlanarSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request(
+      { action: "planarSolid", planarSolid: q },
+      null,
+    );
+    return { result: reply.result, timings: reply.timings };
+  }
   // A printable path prepared by physical.BuildPathSolid, with its arrays
   // and 3MF package. Each job runs on a client of its own: disposing it
   // cancels the job, and no time limit cuts it short.

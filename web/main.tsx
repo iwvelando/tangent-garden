@@ -15,6 +15,17 @@ import {
   type ThreeBodyEntry,
 } from "./threebody/Context";
 import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
+import {
+  ReliefWorkshopContext,
+  type ReliefWorkshopEntry,
+} from "./relief/Context";
+import {
+  defaultRelief,
+  reliefFormats,
+  studyRelief,
+  studyRoles,
+  type ReliefPhysical,
+} from "./relief/model";
 import { presetThreeBody } from "./threebody/model";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
@@ -424,6 +435,13 @@ function App({
   const atlasButton = useRef<HTMLButtonElement>(null);
   const atlasQuiet = useQuietFocus(atlasEntry);
   const atlasHelp = useHelp();
+  // Make physical's settings for the study's curves, kept with the study
+  // once the workshop has opened; a link carries them.
+  const reliefOwner = useContext(ReliefWorkshopContext);
+  const [physical, setPhysical] = useState<ReliefPhysical | undefined>();
+  const physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalWrap = useRef<HTMLSpanElement>(null),
+    physicalQuiet = useQuietFocus(physicalWrap);
   const [family, setFamily] = useState<FamilySettings | undefined>(
     opening.family,
   );
@@ -1906,6 +1924,10 @@ function App({
     setProbe(study.probe);
     setFamily(study.family);
     setStory(study.story);
+    setPhysical(
+      study.physical &&
+        (({ open: _, ...settings }) => settings)(study.physical),
+    );
     setShownEvent(undefined);
     camera.current = { ...study.camera };
     setRestoredCamera({ reset: reset + 1, camera: study.camera });
@@ -1933,6 +1955,16 @@ function App({
       // A loom link's base study lies beneath the loom, as it was when the
       // link was copied, so returning shows the study its curve came from.
       openStudy(shared.id, incoming);
+      // Make physical opens over the study it was saved with.
+      if (
+        incoming.physical?.open &&
+        !incoming.loom &&
+        !incoming.garden &&
+        !incoming.lace &&
+        !incoming.shorten &&
+        !incoming.threeBody
+      )
+        openPhysical(incoming, "keyboard");
       if (incoming.loom)
         loomOwner.begin({
           study: incoming,
@@ -1995,6 +2027,37 @@ function App({
         adoption.custom ? "custom" : String(adoption.preset),
       );
   }, [adoption?.id]);
+  // Make physical opens over the study with its curves frozen as they
+  // are; returning keeps the settings with the study.
+  const physicalName = (c: Config, p: string) =>
+    p !== "custom" && presets[+p]
+      ? presets[+p].title
+      : `${studyName(c)
+          .replace(/-/g, " ")
+          .replace(/^./, (x) => x.toUpperCase())} study`;
+  const openPhysical = (
+    study: PlanarStudy,
+    via: "keyboard" | "pointer",
+    name = physicalName(study.config, "custom"),
+  ) => {
+    const source = studyRelief(study, name);
+    if (!source) return;
+    const { physical: settings, ...beneath } = structuredClone(study);
+    reliefOwner.begin({
+      source,
+      settings:
+        settings ?? defaultRelief(source.kind, studyRoles(study.layers)),
+      keep: setPhysical,
+      link: (s) => ({ ...beneath, physical: s }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
   const snapshot = (): PlanarStudy => ({
     config,
     bounds,
@@ -2008,6 +2071,7 @@ function App({
     animation:
       pendingAnimation ?? animationSettings.current ?? defaultAnimation,
     ...(story && { story }),
+    ...(physical && { physical }),
     // As an ordinary phrase, a family's phrase is recorded only while it
     // is the chosen motion.
     ...(family && {
@@ -2277,6 +2341,30 @@ function App({
               : studyName(config)
           }
         />
+        {reliefFormats(config) && (
+          <span
+            ref={physicalWrap}
+            className="paths-entry"
+            onPointerDown={physicalQuiet.onPointerDown}
+            onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+          >
+            <button
+              ref={physicalEntry}
+              type="button"
+              className="export"
+              disabled={!outputReady || animationRunning}
+              onClick={(e) =>
+                openPhysical(
+                  snapshot(),
+                  e.detail === 0 ? "keyboard" : "pointer",
+                  physicalName(config, preset),
+                )
+              }
+            >
+              Make physical…
+            </button>
+          </span>
+        )}
       </AppHeader>
       <NotebookMain inert={journey.active}>
         <ScalarStatus.Provider value={scalarStatus}>
@@ -3739,6 +3827,9 @@ const SpacePreview = lazy(() =>
 const PathWorkshop = lazy(() =>
   import("./paths/Workshop").then((m) => ({ default: m.PathWorkshop })),
 );
+const ReliefWorkshop = lazy(() =>
+  import("./relief/Workshop").then((m) => ({ default: m.ReliefWorkshop })),
+);
 const SpatialApp = lazy(() => import("./spatial/SpatialApp"));
 const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
@@ -3776,8 +3867,11 @@ function Notebook() {
   const [pathWorkshop, setPathWorkshop] = useState<PathWorkshopEntry | null>(
     null,
   );
+  const [reliefWorkshop, setReliefWorkshop] =
+    useState<ReliefWorkshopEntry | null>(null);
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!reliefWorkshop ||
     !!pathWorkshop ||
     !!spaceThreeBody ||
     !!threeBody ||
@@ -3802,12 +3896,12 @@ function Notebook() {
   // which stays open beneath it.
   const restoreBeneath = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    if (!pathWorkshop && restoreBeneath.current) {
+    if (!pathWorkshop && !reliefWorkshop && restoreBeneath.current) {
       const focus = restoreBeneath.current;
       restoreBeneath.current = null;
       focus();
     }
-  }, [pathWorkshop]);
+  }, [pathWorkshop, reliefWorkshop]);
   useLayoutEffect(() => {
     if (!overlay && restoreFocus.current) {
       const focus = restoreFocus.current;
@@ -3828,6 +3922,7 @@ function Notebook() {
     threeBody,
     spaceThreeBody,
     pathWorkshop,
+    reliefWorkshop,
   ]);
   const initial = notebookKind();
   const [mode, setMode] = useState<NotebookKind>(initial);
@@ -3854,6 +3949,7 @@ function Notebook() {
     setThreeBody(null);
     setSpaceThreeBody(null);
     setPathWorkshop(null);
+    setReliefWorkshop(null);
     setExcursion(null);
     focusRequest.current = via;
     show(next);
@@ -3888,6 +3984,7 @@ function Notebook() {
       setThreeBody(null);
       setSpaceThreeBody(null);
       setPathWorkshop(null);
+      setReliefWorkshop(null);
       show(notebookKind());
     };
     window.addEventListener("popstate", pop);
@@ -3916,6 +4013,7 @@ function Notebook() {
       setThreeBody(null);
       setSpaceThreeBody(null);
       setPathWorkshop(null);
+      setReliefWorkshop(null);
       const id = ++links.current;
       let next: { notebook: NotebookKind; link: SharedStudy };
       try {
@@ -3947,657 +4045,704 @@ function Notebook() {
   }, []);
   return (
     <NotebookContext.Provider value={{ mode, choose, focusRequest }}>
-      <FourierFitContext.Provider value={{ begin: setFit }}>
-        <AtlasContext.Provider
-          value={{
-            begin: setAtlas,
-            beginSpatial: setSpatialAtlas,
-            beginTesseract: setTesseractAtlas,
-          }}
-        >
-          <JourneyContext.Provider
+      <ReliefWorkshopContext.Provider value={{ begin: setReliefWorkshop }}>
+        <FourierFitContext.Provider value={{ begin: setFit }}>
+          <AtlasContext.Provider
             value={{
-              active: overlay,
-              begin: (request) => {
-                overlayBase.current = structuredClone(sourceSnapshot.current());
-                setExcursion(request);
-              },
+              begin: setAtlas,
+              beginSpatial: setSpatialAtlas,
+              beginTesseract: setTesseractAtlas,
             }}
           >
-            {loom && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening the complex loom…
-                    </div>
-                  }
+            <JourneyContext.Provider
+              value={{
+                active: overlay,
+                begin: (request) => {
+                  overlayBase.current = structuredClone(
+                    sourceSnapshot.current(),
+                  );
+                  setExcursion(request);
+                },
+              }}
+            >
+              {loom && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
                 >
-                  <LoomPreview
-                    key={shared["2d"]?.id ?? "local"}
-                    entry={loom}
-                    onReturn={(via) => {
-                      restoreFocus.current = () => loom.restoreFocus(via);
-                      setLoom(null);
-                    }}
-                  />
-                </Suspense>
-              </div>
-            )}
-            {spaceThreeBody && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening three bodies in space…
-                    </div>
-                  }
-                >
-                  <PathWorkshopContext.Provider
-                    value={{ begin: setPathWorkshop }}
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the complex loom…
+                      </div>
+                    }
                   >
-                    <SpacePreview
-                      key={shared["3d"]?.id ?? "local"}
-                      entry={spaceThreeBody}
-                      onReturn={(via) => {
-                        restoreFocus.current = () =>
-                          spaceThreeBody.restoreFocus(via);
-                        setSpaceThreeBody(null);
-                      }}
-                    />
-                  </PathWorkshopContext.Provider>
-                </Suspense>
-              </div>
-            )}
-            {pathWorkshop && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening Make physical…
-                    </div>
-                  }
-                >
-                  <PathWorkshop
-                    key={shared[pathWorkshop.notebook]?.id ?? "local"}
-                    entry={pathWorkshop}
-                    onReturn={(settings, via) => {
-                      pathWorkshop.keep(settings);
-                      // Over a three-body study, focus returns to it as
-                      // soon as the workshop closes; over a notebook, once
-                      // every overlay has.
-                      if (threeBody || spaceThreeBody)
-                        restoreBeneath.current = () =>
-                          pathWorkshop.restoreFocus(via);
-                      else
-                        restoreFocus.current = () =>
-                          pathWorkshop.restoreFocus(via);
-                      setPathWorkshop(null);
-                    }}
-                  />
-                </Suspense>
-              </div>
-            )}
-            {threeBody && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening three bodies…
-                    </div>
-                  }
-                >
-                  <PathWorkshopContext.Provider
-                    value={{ begin: setPathWorkshop }}
-                  >
-                    <ThreeBodyPreview
+                    <LoomPreview
                       key={shared["2d"]?.id ?? "local"}
-                      entry={threeBody}
+                      entry={loom}
                       onReturn={(via) => {
-                        restoreFocus.current = () =>
-                          threeBody.restoreFocus(via);
-                        setThreeBody(null);
+                        restoreFocus.current = () => loom.restoreFocus(via);
+                        setLoom(null);
                       }}
                     />
-                  </PathWorkshopContext.Provider>
-                </Suspense>
-              </div>
-            )}
-            {garden && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening the Apollonian garden…
-                    </div>
-                  }
+                  </Suspense>
+                </div>
+              )}
+              {spaceThreeBody && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
                 >
-                  <GardenPreview
-                    key={shared["2d"]?.id ?? "local"}
-                    entry={garden}
-                    onReturn={(via) => {
-                      restoreFocus.current = () => garden.restoreFocus(via);
-                      setGarden(null);
-                    }}
-                  />
-                </Suspense>
-              </div>
-            )}
-            {shorten && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening curves that smooth themselves…
-                    </div>
-                  }
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening three bodies in space…
+                      </div>
+                    }
+                  >
+                    <PathWorkshopContext.Provider
+                      value={{ begin: setPathWorkshop }}
+                    >
+                      <SpacePreview
+                        key={shared["3d"]?.id ?? "local"}
+                        entry={spaceThreeBody}
+                        onReturn={(via) => {
+                          restoreFocus.current = () =>
+                            spaceThreeBody.restoreFocus(via);
+                          setSpaceThreeBody(null);
+                        }}
+                      />
+                    </PathWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {pathWorkshop && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
                 >
-                  <ShortenPreview
-                    key={shared["2d"]?.id ?? "local"}
-                    entry={shorten}
-                    onReturn={(via) => {
-                      restoreFocus.current = () => shorten.restoreFocus(via);
-                      setShorten(null);
-                    }}
-                    // Draw a loop over this study: it comes back to the
-                    // study as it stands, whether the loop is smoothed or
-                    // canceled.
-                    onDrawLoop={(shortenStudy, via) => {
-                      const entry = {
-                        ...shorten,
-                        study: { ...shorten.study, shorten: shortenStudy },
-                      };
-                      setShorten(null);
-                      setFit({
-                        study: fittedStudy([...studyLoopTerms(shortenStudy)]),
-                        via,
-                        restoreFocus: shorten.restoreFocus,
-                        shorten: entry,
-                      });
-                    }}
-                  />
-                </Suspense>
-              </div>
-            )}
-            {lace && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening hyperbolic lace…
-                    </div>
-                  }
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening Make physical…
+                      </div>
+                    }
+                  >
+                    <PathWorkshop
+                      key={shared[pathWorkshop.notebook]?.id ?? "local"}
+                      entry={pathWorkshop}
+                      onReturn={(settings, via) => {
+                        pathWorkshop.keep(settings);
+                        // Over a three-body study, focus returns to it as
+                        // soon as the workshop closes; over a notebook, once
+                        // every overlay has.
+                        if (threeBody || spaceThreeBody)
+                          restoreBeneath.current = () =>
+                            pathWorkshop.restoreFocus(via);
+                        else
+                          restoreFocus.current = () =>
+                            pathWorkshop.restoreFocus(via);
+                        setPathWorkshop(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {reliefWorkshop && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
                 >
-                  <LacePreview
-                    key={shared["2d"]?.id ?? "local"}
-                    entry={lace}
-                    onReturn={(via) => {
-                      restoreFocus.current = () => lace.restoreFocus(via);
-                      setLace(null);
-                      setShorten(null);
-                      setShorten(null);
-                    }}
-                    // Draw a loop over the lace: it comes back to this lace,
-                    // as it stands, whether the loop is woven or canceled.
-                    onDrawLoop={(laceStudy, via) => {
-                      const entry = {
-                        ...lace,
-                        study: { ...lace.study, lace: laceStudy },
-                      };
-                      setLace(null);
-                      setFit({
-                        study: fittedStudy([...studyLoop(laceStudy)]),
-                        via,
-                        restoreFocus: lace.restoreFocus,
-                        lace: entry,
-                      });
-                    }}
-                  />
-                </Suspense>
-              </div>
-            )}
-            {spatialFit && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening the fit…
-                    </div>
-                  }
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening Make physical…
+                      </div>
+                    }
+                  >
+                    <ReliefWorkshop
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={reliefWorkshop}
+                      onReturn={(settings, via) => {
+                        reliefWorkshop.keep(settings);
+                        // Over the garden, focus returns to it as soon as the
+                        // workshop closes; over the notebook, once every
+                        // overlay has.
+                        if (garden)
+                          restoreBeneath.current = () =>
+                            reliefWorkshop.restoreFocus(via);
+                        else
+                          restoreFocus.current = () =>
+                            reliefWorkshop.restoreFocus(via);
+                        setReliefWorkshop(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {threeBody && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
                 >
-                  <HarmonicFitPreview
-                    request={spatialFit}
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening three bodies…
+                      </div>
+                    }
+                  >
+                    <PathWorkshopContext.Provider
+                      value={{ begin: setPathWorkshop }}
+                    >
+                      <ThreeBodyPreview
+                        key={shared["2d"]?.id ?? "local"}
+                        entry={threeBody}
+                        onReturn={(via) => {
+                          restoreFocus.current = () =>
+                            threeBody.restoreFocus(via);
+                          setThreeBody(null);
+                        }}
+                      />
+                    </PathWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {garden && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the Apollonian garden…
+                      </div>
+                    }
+                  >
+                    <GardenPreview
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={garden}
+                      onReturn={(via) => {
+                        restoreFocus.current = () => garden.restoreFocus(via);
+                        setGarden(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {shorten && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening curves that smooth themselves…
+                      </div>
+                    }
+                  >
+                    <ShortenPreview
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={shorten}
+                      onReturn={(via) => {
+                        restoreFocus.current = () => shorten.restoreFocus(via);
+                        setShorten(null);
+                      }}
+                      // Draw a loop over this study: it comes back to the
+                      // study as it stands, whether the loop is smoothed or
+                      // canceled.
+                      onDrawLoop={(shortenStudy, via) => {
+                        const entry = {
+                          ...shorten,
+                          study: { ...shorten.study, shorten: shortenStudy },
+                        };
+                        setShorten(null);
+                        setFit({
+                          study: fittedStudy([...studyLoopTerms(shortenStudy)]),
+                          via,
+                          restoreFocus: shorten.restoreFocus,
+                          shorten: entry,
+                        });
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {lace && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening hyperbolic lace…
+                      </div>
+                    }
+                  >
+                    <LacePreview
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={lace}
+                      onReturn={(via) => {
+                        restoreFocus.current = () => lace.restoreFocus(via);
+                        setLace(null);
+                        setShorten(null);
+                        setShorten(null);
+                      }}
+                      // Draw a loop over the lace: it comes back to this lace,
+                      // as it stands, whether the loop is woven or canceled.
+                      onDrawLoop={(laceStudy, via) => {
+                        const entry = {
+                          ...lace,
+                          study: { ...lace.study, lace: laceStudy },
+                        };
+                        setLace(null);
+                        setFit({
+                          study: fittedStudy([...studyLoop(laceStudy)]),
+                          via,
+                          restoreFocus: lace.restoreFocus,
+                          lace: entry,
+                        });
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {spatialFit && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the fit…
+                      </div>
+                    }
+                  >
+                    <HarmonicFitPreview
+                      request={spatialFit}
+                      onReturn={(via) => {
+                        restoreFocus.current = () =>
+                          spatialFit.restoreFocus(via);
+                        setSpatialFit(null);
+                      }}
+                      onAdopt={(study, via) => {
+                        links.current++;
+                        setShared((s) => ({ ...s, "3d": undefined }));
+                        setAdoptions((a) => ({
+                          ...a,
+                          "3d": {
+                            notebook: "3d",
+                            study,
+                            custom: true,
+                            preset: 0,
+                            id: ++adoptionId.current,
+                          },
+                        }));
+                        restoreFocus.current = () =>
+                          spatialFit.restoreFocus(via);
+                        setSpatialFit(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {fit && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <FourierFitPreview
+                    request={fit}
                     onReturn={(via) => {
-                      restoreFocus.current = () => spatialFit.restoreFocus(via);
-                      setSpatialFit(null);
+                      setFit(null);
+                      // Back to the lace or the smoothing study it was opened
+                      // from, unchanged.
+                      if (fit.lace) setLace({ ...fit.lace, via });
+                      else if (fit.shorten) setShorten({ ...fit.shorten, via });
+                      else restoreFocus.current = () => fit.restoreFocus(via);
                     }}
-                    onAdopt={(study, via) => {
+                    // The 4D root journey with the fitted loop as its source
+                    // path. Opened from the journey, only its path changes
+                    // and focus returns to where Draw a loop was opened;
+                    // otherwise the 4D notebook opens on it, and the 2D study
+                    // stays as it was.
+                    onRoots={(terms, via) => {
                       links.current++;
-                      setShared((s) => ({ ...s, "3d": undefined }));
-                      setAdoptions((a) => ({
-                        ...a,
-                        "3d": {
-                          notebook: "3d",
-                          study,
-                          custom: true,
-                          preset: 0,
-                          id: ++adoptionId.current,
-                        },
-                      }));
-                      restoreFocus.current = () => spatialFit.restoreFocus(via);
-                      setSpatialFit(null);
-                    }}
-                  />
-                </Suspense>
-              </div>
-            )}
-            {fit && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <FourierFitPreview
-                  request={fit}
-                  onReturn={(via) => {
-                    setFit(null);
-                    // Back to the lace or the smoothing study it was opened
-                    // from, unchanged.
-                    if (fit.lace) setLace({ ...fit.lace, via });
-                    else if (fit.shorten) setShorten({ ...fit.shorten, via });
-                    else restoreFocus.current = () => fit.restoreFocus(via);
-                  }}
-                  // The 4D root journey with the fitted loop as its source
-                  // path. Opened from the journey, only its path changes
-                  // and focus returns to where Draw a loop was opened;
-                  // otherwise the 4D notebook opens on it, and the 2D study
-                  // stays as it was.
-                  onRoots={(terms, via) => {
-                    links.current++;
-                    setShared((s) => ({ ...s, "4d": undefined }));
-                    setDrawnLoop({
-                      object: "root",
-                      terms,
-                      id: ++adoptionId.current,
-                    });
-                    setFit(null);
-                    if (fit.root)
-                      restoreFocus.current = () => fit.restoreFocus(via);
-                    else choose("4d", via);
-                  }}
-                  // Hyperbolic lace with the fitted loop as its motif: the
-                  // lace it was opened from, or the default lace over the
-                  // notebook's study, which stays as it was. Weaving,
-                  // smoothing and adopting belong to the 2D notebook, so
-                  // Draw a loop opened from the root journey offers none.
-                  onWeave={
-                    fit.root
-                      ? undefined
-                      : (terms, via) => {
-                          const base = fit.lace ?? {
-                            study: {
-                              ...(fit.shorten?.study ?? fit.study),
-                              lace: defaultLace,
-                            },
-                            restoreFocus:
-                              fit.shorten?.restoreFocus ?? fit.restoreFocus,
-                          };
-                          setFit(null);
-                          setLace({
-                            ...base,
-                            via,
-                            study: {
-                              ...base.study,
-                              lace: {
-                                ...structuredClone(
-                                  base.study.lace ?? defaultLace,
-                                ),
-                                motifKind: drawnMotif.id,
-                                loopTerms: terms,
-                              },
-                            },
-                          });
-                        }
-                  }
-                  // Curves that smooth themselves with the fitted loop and the
-                  // outline it was fitted to: the study it was opened from,
-                  // keeping its other settings, or the default study over
-                  // the notebook's study, which stays as it was.
-                  onShorten={
-                    fit.root
-                      ? undefined
-                      : (terms, points, via) => {
-                          const base = fit.shorten ?? {
-                            study: { ...(fit.lace?.study ?? fit.study) },
-                            restoreFocus:
-                              fit.lace?.restoreFocus ?? fit.restoreFocus,
-                          };
-                          const { loopPoints: _, ...kept } = structuredClone(
-                            base.study.shorten ?? defaultShorten,
-                          );
-                          setFit(null);
-                          setShorten({
-                            ...base,
-                            via,
-                            study: {
-                              ...base.study,
-                              shorten: {
-                                ...kept,
-                                family: "loop",
-                                loopTerms: terms,
-                                ...(points && { loopPoints: points }),
-                              },
-                            },
-                          });
-                        }
-                  }
-                  onAdopt={
-                    fit.root
-                      ? undefined
-                      : (study, via) => {
-                          links.current++;
-                          setShared((s) => ({ ...s, "2d": undefined }));
-                          setAdoptions((a) => ({
-                            ...a,
-                            "2d": {
-                              notebook: "2d",
-                              study,
-                              custom: true,
-                              preset: 0,
-                              id: ++adoptionId.current,
-                            },
-                          }));
-                          restoreFocus.current = () => fit.restoreFocus(via);
-                          setFit(null);
-                        }
-                  }
-                />
-              </div>
-            )}
-            {atlas && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <AtlasPreview
-                  request={atlas}
-                  onReturn={(via) => {
-                    restoreFocus.current = () => atlas.restoreFocus(via);
-                    setAtlas(null);
-                    setFit(null);
-                  }}
-                  onAdopt={(study, via, play) => {
-                    links.current++;
-                    setShared((s) => ({ ...s, "2d": undefined }));
-                    setAdoptions((a) => ({
-                      ...a,
-                      "2d": {
-                        notebook: "2d",
-                        study,
-                        custom: true,
-                        preset: 0,
+                      setShared((s) => ({ ...s, "4d": undefined }));
+                      setDrawnLoop({
+                        object: "root",
+                        terms,
                         id: ++adoptionId.current,
-                      },
-                    }));
-                    restoreFocus.current = () => atlas.restoreFocus(via, play);
-                    setAtlas(null);
-                    setFit(null);
-                  }}
-                />
-              </div>
-            )}
-            {spatialAtlas && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening the parameter atlas…
-                    </div>
-                  }
+                      });
+                      setFit(null);
+                      if (fit.root)
+                        restoreFocus.current = () => fit.restoreFocus(via);
+                      else choose("4d", via);
+                    }}
+                    // Hyperbolic lace with the fitted loop as its motif: the
+                    // lace it was opened from, or the default lace over the
+                    // notebook's study, which stays as it was. Weaving,
+                    // smoothing and adopting belong to the 2D notebook, so
+                    // Draw a loop opened from the root journey offers none.
+                    onWeave={
+                      fit.root
+                        ? undefined
+                        : (terms, via) => {
+                            const base = fit.lace ?? {
+                              study: {
+                                ...(fit.shorten?.study ?? fit.study),
+                                lace: defaultLace,
+                              },
+                              restoreFocus:
+                                fit.shorten?.restoreFocus ?? fit.restoreFocus,
+                            };
+                            setFit(null);
+                            setLace({
+                              ...base,
+                              via,
+                              study: {
+                                ...base.study,
+                                lace: {
+                                  ...structuredClone(
+                                    base.study.lace ?? defaultLace,
+                                  ),
+                                  motifKind: drawnMotif.id,
+                                  loopTerms: terms,
+                                },
+                              },
+                            });
+                          }
+                    }
+                    // Curves that smooth themselves with the fitted loop and the
+                    // outline it was fitted to: the study it was opened from,
+                    // keeping its other settings, or the default study over
+                    // the notebook's study, which stays as it was.
+                    onShorten={
+                      fit.root
+                        ? undefined
+                        : (terms, points, via) => {
+                            const base = fit.shorten ?? {
+                              study: { ...(fit.lace?.study ?? fit.study) },
+                              restoreFocus:
+                                fit.lace?.restoreFocus ?? fit.restoreFocus,
+                            };
+                            const { loopPoints: _, ...kept } = structuredClone(
+                              base.study.shorten ?? defaultShorten,
+                            );
+                            setFit(null);
+                            setShorten({
+                              ...base,
+                              via,
+                              study: {
+                                ...base.study,
+                                shorten: {
+                                  ...kept,
+                                  family: "loop",
+                                  loopTerms: terms,
+                                  ...(points && { loopPoints: points }),
+                                },
+                              },
+                            });
+                          }
+                    }
+                    onAdopt={
+                      fit.root
+                        ? undefined
+                        : (study, via) => {
+                            links.current++;
+                            setShared((s) => ({ ...s, "2d": undefined }));
+                            setAdoptions((a) => ({
+                              ...a,
+                              "2d": {
+                                notebook: "2d",
+                                study,
+                                custom: true,
+                                preset: 0,
+                                id: ++adoptionId.current,
+                              },
+                            }));
+                            restoreFocus.current = () => fit.restoreFocus(via);
+                            setFit(null);
+                          }
+                    }
+                  />
+                </div>
+              )}
+              {atlas && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
                 >
-                  <SpatialAtlasPreview
-                    request={spatialAtlas}
+                  <AtlasPreview
+                    request={atlas}
                     onReturn={(via) => {
-                      restoreFocus.current = () =>
-                        spatialAtlas.restoreFocus(via);
-                      setSpatialAtlas(null);
+                      restoreFocus.current = () => atlas.restoreFocus(via);
+                      setAtlas(null);
+                      setFit(null);
                     }}
                     onAdopt={(study, via, play) => {
                       links.current++;
-                      setShared((s) => ({ ...s, "3d": undefined }));
+                      setShared((s) => ({ ...s, "2d": undefined }));
                       setAdoptions((a) => ({
                         ...a,
-                        "3d": {
-                          notebook: "3d",
+                        "2d": {
+                          notebook: "2d",
                           study,
                           custom: true,
                           preset: 0,
-                          edit: true,
                           id: ++adoptionId.current,
                         },
                       }));
                       restoreFocus.current = () =>
-                        spatialAtlas.restoreFocus(via, play);
-                      setSpatialAtlas(null);
+                        atlas.restoreFocus(via, play);
+                      setAtlas(null);
+                      setFit(null);
                     }}
                   />
-                </Suspense>
-              </div>
-            )}
-            {tesseractAtlas && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                <Suspense
-                  fallback={
-                    <div className="loom-loading" role="status">
-                      Opening the parameter atlas…
-                    </div>
-                  }
+                </div>
+              )}
+              {spatialAtlas && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
                 >
-                  <TesseractAtlasPreview
-                    request={tesseractAtlas}
-                    onReturn={(via) => {
-                      restoreFocus.current = () =>
-                        tesseractAtlas.restoreFocus(via);
-                      setTesseractAtlas(null);
-                    }}
-                    onAdopt={(study, via, play, flight) => {
-                      links.current++;
-                      setShared((s) => ({ ...s, "4d": undefined }));
-                      setAdoptions((a) => ({
-                        ...a,
-                        "4d": {
-                          notebook: "4d",
-                          study,
-                          custom: true,
-                          preset: 0,
-                          edit: true,
-                          ...(play && { phrase: true as const }),
-                          ...(flight && { flight: true as const }),
-                          id: ++adoptionId.current,
-                        },
-                      }));
-                      restoreFocus.current = () =>
-                        tesseractAtlas.restoreFocus(via, play);
-                      setTesseractAtlas(null);
-                    }}
-                  />
-                </Suspense>
-              </div>
-            )}
-            {excursion && (
-              <div
-                className={theme.dark ? "app dark" : "app"}
-                style={{ ...theme.style, display: "contents" }}
-              >
-                {excursion.journey.kind === "overlay" ? (
-                  <OverlayJourneyPreview
-                    journey={excursion.journey}
-                    base={overlayBase.current}
-                    via={excursion.via}
-                    onReturn={(via) => {
-                      restoreFocus.current = () => excursion.restoreFocus(via);
-                      setExcursion(null);
-                    }}
-                    onOpen={(kind, study, via) => {
-                      if (mode !== "2d") choose("2d", via);
-                      const entry = {
-                        study,
-                        via,
-                        restoreFocus: (returnVia: "keyboard" | "pointer") => {
-                          if (returnVia === "pointer")
-                            planarQuiet.onPointerDown();
-                          else planarQuiet.onKeyDownCapture();
-                          planarQuiet.quiet();
-                          planarContainer.current
-                            ?.querySelector<HTMLButtonElement>(
-                              ".example-trigger",
-                            )
-                            ?.focus();
-                        },
-                      };
-                      if (kind === "loom") setLoom(entry);
-                      else if (kind === "garden") setGarden(entry);
-                      else if (kind === "lace") setLace(entry);
-                      else setShorten(entry);
-                      setExcursion(null);
-                    }}
-                  />
-                ) : (
-                  <JourneyPreview
-                    journey={excursion.journey}
-                    via={excursion.via}
-                    onReturn={(via) => {
-                      restoreFocus.current = () => excursion.restoreFocus(via);
-                      setExcursion(null);
-                    }}
-                    onOpen={(adoption: JourneyAdoption, via) => {
-                      links.current++;
-                      setShared((s) => ({
-                        ...s,
-                        [adoption.notebook]: undefined,
-                      }));
-                      setAdoptions((a) => ({
-                        ...a,
-                        [adoption.notebook]: {
-                          ...adoption,
-                          id: ++adoptionId.current,
-                        },
-                      }));
-                      if (adoption.notebook === mode)
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the parameter atlas…
+                      </div>
+                    }
+                  >
+                    <SpatialAtlasPreview
+                      request={spatialAtlas}
+                      onReturn={(via) => {
+                        restoreFocus.current = () =>
+                          spatialAtlas.restoreFocus(via);
+                        setSpatialAtlas(null);
+                      }}
+                      onAdopt={(study, via, play) => {
+                        links.current++;
+                        setShared((s) => ({ ...s, "3d": undefined }));
+                        setAdoptions((a) => ({
+                          ...a,
+                          "3d": {
+                            notebook: "3d",
+                            study,
+                            custom: true,
+                            preset: 0,
+                            edit: true,
+                            id: ++adoptionId.current,
+                          },
+                        }));
+                        restoreFocus.current = () =>
+                          spatialAtlas.restoreFocus(via, play);
+                        setSpatialAtlas(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {tesseractAtlas && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the parameter atlas…
+                      </div>
+                    }
+                  >
+                    <TesseractAtlasPreview
+                      request={tesseractAtlas}
+                      onReturn={(via) => {
+                        restoreFocus.current = () =>
+                          tesseractAtlas.restoreFocus(via);
+                        setTesseractAtlas(null);
+                      }}
+                      onAdopt={(study, via, play, flight) => {
+                        links.current++;
+                        setShared((s) => ({ ...s, "4d": undefined }));
+                        setAdoptions((a) => ({
+                          ...a,
+                          "4d": {
+                            notebook: "4d",
+                            study,
+                            custom: true,
+                            preset: 0,
+                            edit: true,
+                            ...(play && { phrase: true as const }),
+                            ...(flight && { flight: true as const }),
+                            id: ++adoptionId.current,
+                          },
+                        }));
+                        restoreFocus.current = () =>
+                          tesseractAtlas.restoreFocus(via, play);
+                        setTesseractAtlas(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {excursion && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  {excursion.journey.kind === "overlay" ? (
+                    <OverlayJourneyPreview
+                      journey={excursion.journey}
+                      base={overlayBase.current}
+                      via={excursion.via}
+                      onReturn={(via) => {
                         restoreFocus.current = () =>
                           excursion.restoreFocus(via);
-                      else choose(adoption.notebook, via);
-                      setExcursion(null);
-                    }}
-                  />
-                )}
-              </div>
-            )}
-            {seen["2d"] && (
-              <div
-                ref={planarContainer}
-                inert={overlay}
-                hidden={mode !== "2d"}
-                onPointerDown={planarQuiet.onPointerDown}
-                onKeyDownCapture={planarQuiet.onKeyDownCapture}
-              >
-                <LoomContext.Provider value={{ begin: setLoom }}>
-                  <GardenContext.Provider value={{ begin: setGarden }}>
-                    <LaceContext.Provider value={{ begin: setLace }}>
-                      <ShortenContext.Provider value={{ begin: setShorten }}>
-                        <ThreeBodyContext.Provider
-                          value={{ begin: setThreeBody }}
-                        >
-                          <App
-                            active={mode === "2d"}
-                            shared={shared["2d"]}
-                            adoption={adoptions["2d"]}
-                            sourceSnapshot={sourceSnapshot}
-                          />
-                        </ThreeBodyContext.Provider>
-                      </ShortenContext.Provider>
-                    </LaceContext.Provider>
-                  </GardenContext.Provider>
-                </LoomContext.Provider>
-              </div>
-            )}
-            {seen["3d"] && (
-              <div inert={overlay} hidden={mode !== "3d"}>
-                <Suspense
-                  fallback={
-                    <div className="loading">Opening the spatial notebook…</div>
-                  }
-                >
-                  <HarmonicFitContext.Provider value={{ begin: setSpatialFit }}>
-                    <SpaceThreeBodyContext.Provider
-                      value={{ begin: setSpaceThreeBody }}
-                    >
-                      <PathWorkshopContext.Provider
-                        value={{ begin: setPathWorkshop }}
-                      >
-                        <SpatialApp
-                          active={mode === "3d"}
-                          shared={shared["3d"]}
-                          adoption={adoptions["3d"]}
-                        />
-                      </PathWorkshopContext.Provider>
-                    </SpaceThreeBodyContext.Provider>
-                  </HarmonicFitContext.Provider>
-                </Suspense>
-              </div>
-            )}
-            {seen["4d"] && (
-              <div inert={overlay} hidden={mode !== "4d"}>
-                <Suspense
-                  fallback={
-                    <div className="loading">Opening the fourth dimension…</div>
-                  }
-                >
-                  <PathWorkshopContext.Provider
-                    value={{ begin: setPathWorkshop }}
-                  >
-                    <TesseractApp
-                      active={mode === "4d"}
-                      shared={shared["4d"]}
-                      adoption={adoptions["4d"]}
-                      drawnLoop={drawnLoop}
+                        setExcursion(null);
+                      }}
+                      onOpen={(kind, study, via) => {
+                        if (mode !== "2d") choose("2d", via);
+                        const entry = {
+                          study,
+                          via,
+                          restoreFocus: (returnVia: "keyboard" | "pointer") => {
+                            if (returnVia === "pointer")
+                              planarQuiet.onPointerDown();
+                            else planarQuiet.onKeyDownCapture();
+                            planarQuiet.quiet();
+                            planarContainer.current
+                              ?.querySelector<HTMLButtonElement>(
+                                ".example-trigger",
+                              )
+                              ?.focus();
+                          },
+                        };
+                        if (kind === "loom") setLoom(entry);
+                        else if (kind === "garden") setGarden(entry);
+                        else if (kind === "lace") setLace(entry);
+                        else setShorten(entry);
+                        setExcursion(null);
+                      }}
                     />
-                  </PathWorkshopContext.Provider>
-                </Suspense>
-              </div>
-            )}
-          </JourneyContext.Provider>
-        </AtlasContext.Provider>
-      </FourierFitContext.Provider>
+                  ) : (
+                    <JourneyPreview
+                      journey={excursion.journey}
+                      via={excursion.via}
+                      onReturn={(via) => {
+                        restoreFocus.current = () =>
+                          excursion.restoreFocus(via);
+                        setExcursion(null);
+                      }}
+                      onOpen={(adoption: JourneyAdoption, via) => {
+                        links.current++;
+                        setShared((s) => ({
+                          ...s,
+                          [adoption.notebook]: undefined,
+                        }));
+                        setAdoptions((a) => ({
+                          ...a,
+                          [adoption.notebook]: {
+                            ...adoption,
+                            id: ++adoptionId.current,
+                          },
+                        }));
+                        if (adoption.notebook === mode)
+                          restoreFocus.current = () =>
+                            excursion.restoreFocus(via);
+                        else choose(adoption.notebook, via);
+                        setExcursion(null);
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+              {seen["2d"] && (
+                <div
+                  ref={planarContainer}
+                  inert={overlay}
+                  hidden={mode !== "2d"}
+                  onPointerDown={planarQuiet.onPointerDown}
+                  onKeyDownCapture={planarQuiet.onKeyDownCapture}
+                >
+                  <LoomContext.Provider value={{ begin: setLoom }}>
+                    <GardenContext.Provider value={{ begin: setGarden }}>
+                      <LaceContext.Provider value={{ begin: setLace }}>
+                        <ShortenContext.Provider value={{ begin: setShorten }}>
+                          <ThreeBodyContext.Provider
+                            value={{ begin: setThreeBody }}
+                          >
+                            <App
+                              active={mode === "2d"}
+                              shared={shared["2d"]}
+                              adoption={adoptions["2d"]}
+                              sourceSnapshot={sourceSnapshot}
+                            />
+                          </ThreeBodyContext.Provider>
+                        </ShortenContext.Provider>
+                      </LaceContext.Provider>
+                    </GardenContext.Provider>
+                  </LoomContext.Provider>
+                </div>
+              )}
+              {seen["3d"] && (
+                <div inert={overlay} hidden={mode !== "3d"}>
+                  <Suspense
+                    fallback={
+                      <div className="loading">
+                        Opening the spatial notebook…
+                      </div>
+                    }
+                  >
+                    <HarmonicFitContext.Provider
+                      value={{ begin: setSpatialFit }}
+                    >
+                      <SpaceThreeBodyContext.Provider
+                        value={{ begin: setSpaceThreeBody }}
+                      >
+                        <PathWorkshopContext.Provider
+                          value={{ begin: setPathWorkshop }}
+                        >
+                          <SpatialApp
+                            active={mode === "3d"}
+                            shared={shared["3d"]}
+                            adoption={adoptions["3d"]}
+                          />
+                        </PathWorkshopContext.Provider>
+                      </SpaceThreeBodyContext.Provider>
+                    </HarmonicFitContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {seen["4d"] && (
+                <div inert={overlay} hidden={mode !== "4d"}>
+                  <Suspense
+                    fallback={
+                      <div className="loading">
+                        Opening the fourth dimension…
+                      </div>
+                    }
+                  >
+                    <PathWorkshopContext.Provider
+                      value={{ begin: setPathWorkshop }}
+                    >
+                      <TesseractApp
+                        active={mode === "4d"}
+                        shared={shared["4d"]}
+                        adoption={adoptions["4d"]}
+                        drawnLoop={drawnLoop}
+                      />
+                    </PathWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+            </JourneyContext.Provider>
+          </AtlasContext.Provider>
+        </FourierFitContext.Provider>
+      </ReliefWorkshopContext.Provider>
     </NotebookContext.Provider>
   );
 }

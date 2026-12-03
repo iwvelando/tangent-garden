@@ -11,6 +11,7 @@ import {
 import { withOverlay } from "../overlay-journeys";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -33,6 +34,8 @@ import { ScalarInput, ScalarStatus, type ScalarState } from "../ScalarInput";
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import { useQuietFocus } from "../quiet-focus";
+import { ReliefWorkshopContext } from "../relief/Context";
+import { defaultRelief, gardenRelief } from "../relief/model";
 import { LegendEntries } from "../Legend";
 import { LineWeightField } from "../LineWeightField";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
@@ -153,9 +156,18 @@ export function GardenPreview({
     dialog = useRef<HTMLDialogElement>(null),
     back = useRef<HTMLButtonElement>(null),
     quiet = useQuietFocus(dialog);
-  const [study, setStudy] = useState<GardenStudy>(() =>
-    structuredClone(entry.study.garden ?? defaultGarden),
-  );
+  const [study, setStudy] = useState<GardenStudy>(() => {
+    const g = structuredClone(entry.study.garden ?? defaultGarden);
+    // Whether Make physical is open belongs to the link, not the study.
+    if (g.physical) delete g.physical.open;
+    return g;
+  });
+  // Make physical over the packing; returning keeps its settings with the
+  // garden.
+  const reliefOwner = useContext(ReliefWorkshopContext);
+  const physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalWrap = useRef<HTMLSpanElement>(null),
+    physicalQuiet = useQuietFocus(physicalWrap);
   const prepared =
     journey?.prepared?.kind === "garden" ? journey.prepared : undefined;
   // The result shown and the generation settings it answers.
@@ -230,6 +242,34 @@ export function GardenPreview({
   const seed = seedOf(study.seed);
   // Its exact values, absent while the split is not a number.
   const values = seedValues(study);
+  // The planar study a link saves: one mode per link, the garden first.
+  const linkStudy = (garden: GardenStudy) => {
+    const { lace: _, shorten: __, threeBody: ___, ...base } = entry.study;
+    return { ...base, garden };
+  };
+  const physicalName = `Apollonian garden ${values ? values.curvatures : seed.label.split(" · ")[0].toLowerCase()}`;
+  const openPhysical = (via: "keyboard" | "pointer") => {
+    const source = gardenRelief(study, physicalName);
+    if (!source) return;
+    const { physical: settings, ...beneath } = structuredClone(study);
+    reliefOwner.begin({
+      source,
+      settings: settings ?? defaultRelief("garden"),
+      keep: (physical) => setStudy((g) => ({ ...g, physical })),
+      link: (physical) => linkStudy({ ...beneath, physical }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
+  // A link saved with the workshop open opens it over the garden.
+  useEffect(() => {
+    if (entry.study.garden?.physical?.open) openPhysical("keyboard");
+  }, []);
   const split = splitOf(study);
   // The split last entered, for choosing the split diameter again, and
   // the seed now chosen, so a split that resolves after another seed was
@@ -1201,15 +1241,7 @@ export function GardenPreview({
           validate={planarStudy}
           // One mode per link: the garden opens first, so a lace or curves
           // that smooth themselves would linger unopened.
-          study={() => {
-            const {
-              lace: _,
-              shorten: __,
-              threeBody: ___,
-              ...base
-            } = entry.study;
-            return { ...base, garden: study };
-          }}
+          study={() => linkStudy(study)}
           disabled={!valid || !(current || film)}
         />
         <ExportImageMenu
@@ -1229,6 +1261,26 @@ export function GardenPreview({
           base={gardenPage}
           onSave={still}
         />
+        {!study.inversion && (
+          <span
+            ref={physicalWrap}
+            className="paths-entry"
+            onPointerDown={physicalQuiet.onPointerDown}
+            onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+          >
+            <button
+              ref={physicalEntry}
+              type="button"
+              className="export"
+              disabled={!valid || playing || exporting}
+              onClick={(e) =>
+                openPhysical(e.detail === 0 ? "keyboard" : "pointer")
+              }
+            >
+              Make physical…
+            </button>
+          </span>
+        )}
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>
         <FieldErrorContext.Provider value={target}>

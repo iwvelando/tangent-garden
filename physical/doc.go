@@ -36,6 +36,9 @@
 // inscribed diameter; Profile, Design and CheckItem state what a printer
 // is asked. BuildLaceSolid is the lace's complete use of these steps, with
 // its rim policies and checks, and the model for other sources.
+// BuildPlanarSolid is the second: a 2D study's curves, a finite
+// engraving's members, a garden's circles or a consumer's polylines and
+// circles on a round plaque, within a source-to-centerline tolerance.
 //
 // # Validation semantics
 //

@@ -4711,6 +4711,43 @@ test("Make physical opens, prepares and returns by clicks in WebKit", async ({
   await expect(entry).toBeFocused();
 });
 
+test("Make physical for a 2D study opens, prepares and returns by clicks in WebKit", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const entry = page.getByRole("button", { name: "Make physical…" });
+  await expect(entry).toBeEnabled();
+  await entry.click();
+  const d = page.getByRole("dialog", { name: "A printable relief" });
+  await expect(d).toHaveAttribute("data-quiet", "");
+  await expect(
+    d.getByRole("button", { name: "Return to study", exact: true }),
+  ).toBeFocused();
+  const canvas = d.locator(".lace-workshop-canvas");
+  await expect(d.getByRole("status")).toContainText("Prepared", {
+    timeout: 60_000,
+  });
+  // On a phone the drawing leads the controls.
+  const drawing = (await canvas.boundingBox())!;
+  const diameter = d.getByLabel("Diameter (mm)", { exact: true });
+  expect(drawing.y + drawing.height).toBeLessThan(
+    (await diameter.boundingBox())!.y,
+  );
+  // A constant typed and left resolves through the shared parser, and
+  // Prepare by a click alone builds it.
+  await diameter.fill("2*50");
+  await diameter.blur();
+  await expect(canvas).toHaveAttribute("data-stale", "true");
+  await d.getByRole("button", { name: "Prepare solid" }).click();
+  await expect(canvas).not.toHaveAttribute("data-stale", { timeout: 60_000 });
+  await expect(d.getByRole("alert")).toHaveCount(0);
+  await d.getByRole("button", { name: "Return to study", exact: true }).click();
+  await expect(d).toBeHidden();
+  await expect(entry).toBeFocused();
+});
+
 test("Make physical over a three-body study returns focus to that study in WebKit", async ({
   page,
 }) => {
