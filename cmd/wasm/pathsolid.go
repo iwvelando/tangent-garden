@@ -15,9 +15,11 @@ import (
 
 // tangentGardenPathSolid prepares a printable path solid
 // (physical.BuildPathSolid) and replies { json, vertices, triangles, parts,
-// package }: the report as JSON, and the solid's float64 vertices, int32
-// triangles, int32 piece of each triangle and 3MF bytes as views on one
-// ArrayBuffer for the worker to transfer. A refusal is { error, field,
+// package, pieces }: the report as JSON, and the solid's float64 vertices,
+// int32 triangles, int32 piece of each triangle, 3MF bytes and, printed
+// separately, each piece's own 3MF bytes one after another (their lengths
+// are the report's separate.pieces[k].bytes) as views on one ArrayBuffer
+// for the worker to transfer. A refusal is { error, field,
 // sources }, sources being what each source offered once read. Nothing is
 // retained between calls.
 func registerPathSolid() {
@@ -54,7 +56,11 @@ func registerPathSolid() {
 			return `{"error":"nonfinite path report"}`
 		}
 		v, t, parts, p := s.Solid.V, s.Solid.T, s.Parts, s.Package
-		size := 8*len(v) + 4*len(t) + 4*len(parts) + len(p)
+		var each []byte
+		for _, b := range s.PiecePackages {
+			each = append(each, b...)
+		}
+		size := 8*len(v) + 4*len(t) + 4*len(parts) + len(p) + len(each)
 		buffer := js.Global().Get("ArrayBuffer").New(size)
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
@@ -68,12 +74,14 @@ func registerPathSolid() {
 		tat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(t))), 4*len(t)))
 		pat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(parts))), 4*len(parts)))
 		kat := put(p)
+		eat := put(each)
 		return js.ValueOf(map[string]any{
 			"json":      string(text),
 			"vertices":  js.Global().Get("Float64Array").New(buffer, vat, len(v)),
 			"triangles": js.Global().Get("Int32Array").New(buffer, tat, len(t)),
 			"parts":     js.Global().Get("Int32Array").New(buffer, pat, len(parts)),
 			"package":   js.Global().Get("Uint8Array").New(buffer, kat, len(p)),
+			"pieces":    js.Global().Get("Uint8Array").New(buffer, eat, len(each)),
 		})
 	}))
 }

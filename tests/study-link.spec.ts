@@ -5892,6 +5892,21 @@ test("three-body links carry Make physical's print, open or closed, and older li
   assert.deepEqual(kept.threeBody, space);
   const read = await readStudyLink(await writeStudyLink("3d", kept));
   assert.deepEqual(spatialStudy(read.study).threeBody, space);
+  // A braid printed separately keeps its fit, glue well and strands
+  // printed together; a print without it, as every older link, prints the
+  // braid joined.
+  assert.equal("separate" in braid, false);
+  for (const separate of [
+    { fit: 0, end: 0 },
+    { fit: 0.5, end: 1 },
+    { fit: 0.15, end: 0.2, together: ["body/1", "body/2"] },
+  ]) {
+    const apart = { ...presetThreeBody(3), physical: { ...braid, separate } };
+    const study = planarStudy({ ...planarPreset(0), threeBody: apart });
+    assert.deepEqual(study.threeBody, apart);
+    const back = await readStudyLink(await writeStudyLink("2d", study));
+    assert.deepEqual(planarStudy(back.study).threeBody, apart);
+  }
   // Absent: an older link's three bodies open without a print.
   assert.equal(
     "physical" in
@@ -5919,6 +5934,17 @@ test("three-body links carry Make physical's print, open or closed, and older li
     [{ history: undefined }, "threeBody.physical.history"],
     [{ size: 5 }, "threeBody.physical.size"],
     [{ omit: "body/2" }, "threeBody.physical.omit"],
+    [{ separate: { fit: 0.6, end: 0.2 } }, "threeBody.physical.separate.fit"],
+    [{ separate: { fit: 0.1, end: 1.5 } }, "threeBody.physical.separate.end"],
+    [{ separate: { fit: 0.1 } }, "threeBody.physical.separate.end"],
+    [
+      { separate: { fit: 0.1, end: 0.2, together: "body/1" } },
+      "threeBody.physical.separate.together",
+    ],
+    [
+      { separate: { fit: 0.1, end: 0.2, tilt: 1 } },
+      "threeBody.physical.separate.tilt",
+    ],
   ] as const)
     assert.throws(
       () =>

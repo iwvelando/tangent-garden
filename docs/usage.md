@@ -563,6 +563,12 @@ In 2D, the examples gallery's **Three bodies** family opens three point masses p
   - **Time axis** is how many lengths the braid rises per time unit: above 0 and at most 100. A steep axis crowds the strands until they touch, which the checks report.
   - When comparing, only the history is printed, never its twin.
 - **The sculpture.** The braid stands on a disk base, so all three strands start in it. **Bodies to print** leaves bodies out.
+- **Print trajectories separately** prints each strand on its own, with one filament, and glues it into the disk ([definitions](mathematics.md#printing-strands-separately)).
+  - Each strand stands on a flat, D-shaped **foot**. The foot seats in a matching pocket, flush with the disk's top, and its flat sets the angle.
+  - **Fit per side** is the gap between a foot and its pocket on each side (0–0.5 mm), and **Glue well** is the room for glue under the foot (0–1 mm).
+  - **Assembly** lists an order and the motion that seats each strand without touching the others: straight down, or screwed down a number of turns about a vertical line, then pressed the last stretch straight in. The **Assembly** slider beneath the drawing runs those motions, from the bare disk to the finished sculpture. **A seat, in section** draws a foot in its pocket, to scale.
+  - Strands that no straight lift or screw separates, as the binary of the hierarchical triple, are named, with **Print … together**: they then print as one piece on a shared foot, hidden in the disk. **Print apart** returns to separate strands.
+  - **Save all pieces ↓** saves every piece in one file, each its own object, standing on the bed as it prints, when they fit the bed together. A button for each piece saves that piece alone. Only braids of up to three strands on a base are offered this.
 - **Each configuration opens on its own interval.** The figure-eight's one period braids its three strands as the bodies trade places. Lagrange's triangles over one turn are triple helices. The binary winds a double helix past its companion. The broken triangle's helix comes apart at the top.
 - **The report** gives in millimeters the scale, both of the plane and of the time axis, the history's agreement with the reference, the path's errors and the tube's construction.
 - **Links.** **Copy link** in the workshop saves the print, and the study's link keeps it.

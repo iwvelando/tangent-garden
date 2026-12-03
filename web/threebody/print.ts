@@ -10,7 +10,9 @@ import {
   defaultBase,
   defaultPathPhysical,
   pathPhysicalLink,
+  separateSchema,
   type PathPhysical,
+  type PathSeparate,
   type PathSource,
 } from "../paths/model";
 import type { ThreeBodyRequest, ThreeBodyTerminal } from "./model";
@@ -299,15 +301,27 @@ const historySchema: SchemaOf<HistoryPrint> = {
     lift: { optional: { range: [0, maxLift] } },
   },
 };
-// A history print's settings in a study link: the path settings and the
-// interval. Go checks the interval against the history again.
+// A history print's settings in a study link: the path settings, a
+// braid's separate printing and the interval. Go checks the interval
+// against the history, and the strands printed together, again.
 export function historyPhysicalLink(
   value: unknown,
   path: string,
 ): HistoryPhysical {
-  const { history, ...rest } = (value ?? {}) as Record<string, unknown>;
+  const { history, separate, ...rest } = (value ?? {}) as Record<
+    string,
+    unknown
+  >;
   return {
     ...pathPhysicalLink(rest, path),
+    ...(separate !== undefined && {
+      separate: conform<PathSeparate>(
+        separate,
+        separateSchema,
+        undefined,
+        `${path}.separate`,
+      ),
+    }),
     history: conform<HistoryPrint>(
       history,
       historySchema,
