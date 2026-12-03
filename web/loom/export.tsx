@@ -10,6 +10,7 @@ import {
   type Still,
 } from "../export-image";
 import type { MotionExport } from "../MotionExportSettings";
+import { loomReveal } from "./reveal";
 
 import type { PlotCamera } from "../planar-link";
 import {
@@ -78,8 +79,10 @@ export async function loomMovie(o: {
   // same function playback draws them with.
   cameras?: (p: number) => { source: PlotCamera; image: PlotCamera };
   // A flight over the drawing's marker: it never moves, so no frame asks
-  // the engine for it.
+  // the engine for it. A reveal's last frame shows it too.
   still?: LoomMarker;
+  // The drawing a reveal draws up to each frame's progress.
+  reveal?: LoomResult;
   progress: (p: number) => void;
 }) {
   const blob = await exportSvgAnimation({
@@ -90,6 +93,19 @@ export async function loomMovie(o: {
     lookahead: 1,
     sample: async (p) => {
       const request = loomFrame(o.study, p);
+      if (o.reveal) {
+        const frame = loomReveal(o.reveal, p);
+        const marker = frame.marker ?? o.still!;
+        return {
+          request,
+          result: frame.result,
+          marker,
+          // The member being drawn, or the study's once the drawing is whole.
+          selected: marker.member,
+          progress: p,
+          cameras: o.cameras?.(p),
+        };
+      }
       const result = mapMotion(o.study) ? await o.frame(request) : undefined;
       if (result && result.numericEntries > 2000000)
         throw new Error("The loom exceeded its retained geometry budget.");
@@ -100,7 +116,7 @@ export async function loomMovie(o: {
         cameras: o.cameras?.(p),
       };
     },
-    draw: ({ request, result, marker, cameras }) => {
+    draw: ({ request, result, marker, cameras, selected, progress }) => {
       const geometry = result ? { result } : {};
       const exclusion = poleExclusion(
         request,
@@ -114,16 +130,19 @@ export async function loomMovie(o: {
             ...geometry,
             exclusion,
             marker,
+            ...(selected !== undefined && { selected }),
             ...(cameras && { camera: cameras.source }),
           },
           {
             ...o.image,
             ...geometry,
             marker,
+            ...(selected !== undefined && { selected }),
             ...(cameras && { camera: cameras.image }),
           },
           {
             ...(o.metadata as object),
+            ...(progress !== undefined && { progress }),
             parameter: marker.parameter,
             mapParameter: request.mapParameter,
             ...(request.wrap !== undefined && { wrap: request.wrap }),

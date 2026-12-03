@@ -154,12 +154,26 @@ export function PaneDrawing(p: DrawingProps) {
   // paint while scrolling; the path data keeps a vertex only a tenth of a
   // frame unit (a fifth of a pixel in a double-size export) from the last.
   const fine = { tolerance: 0.1 };
+  // A reveal hands over the same member objects for every member it has
+  // completed, so each member's path data is kept by the member itself
+  // until the view changes: a frame formats only the member being drawn.
+  const view = JSON.stringify([p.pane, fit, p.camera]);
+  const formatted = useRef({ view, paths: new WeakMap<object, string>() });
+  if (formatted.current.view !== view)
+    formatted.current = { view, paths: new WeakMap() };
+  const format = (key: object, points: (Vec | null)[]) => {
+    const cache = formatted.current.paths;
+    let d = cache.get(key);
+    if (d === undefined) {
+      d = pathData(points, xy, undefined, undefined, fine);
+      cache.set(key, d);
+    }
+    return d;
+  };
   const paths = useMemo(
     () => ({
-      members: p.result.members.map((m) =>
-        pathData(m[p.pane], xy, undefined, undefined, fine),
-      ),
-      base: base && pathData(base, xy, undefined, undefined, fine),
+      members: p.result.members.map((m) => format(m, m[p.pane])),
+      base: base && format(base, base),
     }),
     [p.result, p.pane, fit, p.camera.x, p.camera.y, p.camera.zoom],
   );
