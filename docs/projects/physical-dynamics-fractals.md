@@ -12,7 +12,7 @@ This brief preserves the intended experience and boundaries. GitHub issues own t
 
 The workshop derives a physical object from a frozen source; it preserves the mathematical study and the ordinary image/movie workflow. Reuse application ownership and export conventions. Show the actual geometry that will be saved, including intentional cutoff, separate components and physical joints. Color, palette and explanatory text must not conceal a failed geometric check.
 
-Initial compatibility targets are Bambu X1-Carbon and Original Prusa i3 MK3S+, with Bambu Studio and PrusaSlicer. Use portable core 3MF with explicit units and independently validated mesh data. Printer-specific projects, G-code, remote control, automatic support generation, material simulation and structural certification are outside this scope. STL is optional if compatibility evidence warrants it.
+The initial printer profiles cover the Bambu X1-Carbon and Original Prusa i3 MK3S+. Bambu Studio is the sole slicer used for project verification. Use portable core 3MF with explicit units and independently validated mesh data. Printer-specific projects, G-code, remote control, automatic support generation, material simulation and structural certification are outside this scope. STL is optional if compatibility evidence warrants it.
 
 ### Physical limits have different meanings
 
@@ -26,7 +26,7 @@ A nominal XY/Z resolution cannot establish that a thin feature will print. Valid
 
 The hyperbolic rim is the signature problem: both lines and the gaps between them become too small. Offer an explicit whole-motif cutoff, clean rim or cropped/magnified excerpt whose finite geometry satisfies the chosen profile. Do not quietly weld the finest lace into a solid band or modify the mathematical source to conceal the loss.
 
-Check topology, orientation, components and self-intersection. Independently reopen the file and inspect representative layers in Bambu Studio and PrusaSlicer. The owner’s go-ahead at exploration after reviewing sliced output satisfies fabrication acceptance. Physical samples are optional. Record which files were sliced and which objects were printed. Research gates define admitted families and conservative refusals before public delivery.
+Check topology, orientation, components and self-intersection. Independently reopen the file and inspect representative layers in Bambu Studio. The owner’s go-ahead at exploration after reviewing sliced output satisfies fabrication acceptance. Physical samples are optional. Record which files were sliced and which objects were printed. Research gates define admitted families and conservative refusals before public delivery.
 
 ## Three-body choreography and encounters
 
