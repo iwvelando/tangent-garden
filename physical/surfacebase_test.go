@@ -64,6 +64,17 @@ func TestSurfaceBaseCatenoidRing(t *testing.T) {
 	if !(b.Inner > b.Outer/2 && b.Outer-b.Inner < 16) {
 		t.Fatalf("a donut about the rim: %+v", b)
 	}
+	// Every vertex sunk into the ring lies the margin inside both its edges.
+	in := ring.Solid
+	for i := 0; i < 3*ring.Stats.Vertices; i += 3 {
+		if in.V[i+2] > 2.4 {
+			continue
+		}
+		d := math.Hypot(in.V[i]-b.Center[0], in.V[i+1]-b.Center[1])
+		if d < b.Inner+4-1e-9 || d > b.Outer-4+1e-9 {
+			t.Fatalf("a sunk vertex %v from the center, the ring %v–%v", d, b.Inner, b.Outer)
+		}
+	}
 	want := math.Pi * (b.Outer*b.Outer - b.Inner*b.Inner) * 2.4
 	if !within1(b.Volume, want, 0.002) {
 		t.Fatalf("ring volume %v, want %v", b.Volume, want)
@@ -122,6 +133,21 @@ func TestSurfaceAutomaticOrientation(t *testing.T) {
 	d := auto.Orientation.Down
 	if math.Abs(math.Hypot(d[0], math.Hypot(d[1], d[2]))-1) > 1e-12 || study.Orientation.Down != [3]float64{0, 0, -1} {
 		t.Fatalf("down %v, study %v", d, study.Orientation.Down)
+	}
+}
+
+// What rests on the bed is not overhang: a slab lying flat has none,
+// though its whole underside faces down.
+func TestSurfaceOverhangLeavesOutTheBed(t *testing.T) {
+	s := buildSurface(t, surfaceRequest(patchSource("paraboloid", 0, 0, 0, -1, 1, -0.5, 0.5), TreatmentShell, SideSymmetric, 2.5, 60))
+	if s.Orientation.Overhang != 0 {
+		t.Fatalf("a flat slab overhangs %v mm²", s.Orientation.Overhang)
+	}
+	// Upside down on a stand of its own it would: a bowl as the study
+	// holds it opens upward and its outside overhangs.
+	bowl := buildSurface(t, surfaceRequest(patchSource("ellipsoid", 1, 1, 1, 0, 2*math.Pi, -math.Pi/2, -0.4), TreatmentShell, SideOutward, 2, 80))
+	if !(bowl.Orientation.Overhang > 100) {
+		t.Fatalf("a bowl's outside overhangs: %v", bowl.Orientation.Overhang)
 	}
 }
 
