@@ -220,9 +220,9 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
-  // #548 research: a printable surface prepared by
+  // A printable surface or level set prepared by
   // physical.BuildSurfaceSolid, with its arrays and 3MF package, on a
-  // client of its own per job; and the evidence corpus.
+  // client of its own per job.
   async surfaceSolid(
     q: import("./surfaces/model").SurfaceSolidRequest,
   ): Promise<{
@@ -234,10 +234,6 @@ export class EngineClient {
       null,
     );
     return { result: reply.result, timings: reply.timings };
-  }
-  async surfaceCorpus(): Promise<import("./surfaces/model").SurfaceCase[]> {
-    const reply = await this.request({ action: "surfaceCorpus" });
-    return reply.result;
   }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker

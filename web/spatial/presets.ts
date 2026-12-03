@@ -12,6 +12,8 @@ import type { SpatialCamera } from "./link";
 import { turnTo } from "../named-views";
 import type { Probe, ProbeMotion } from "./probe";
 import type { StoryId } from "./story";
+import { defaultProfiles, profileValues } from "../lace/physical";
+import type { SurfaceBase, SurfacePhysical } from "../surfaces/model";
 const base: SpatialConfig = {
   format: "torus",
   construction: "developable",
@@ -293,6 +295,55 @@ const twoHandlesView: SpatialCamera = {
   panY: 0,
 };
 
+// The catalog's prints (surfaces/model.ts, docs/spatial-study.md): math art
+// made physical, each opening Make physical with its own settings. A shell
+// is centered on its sheet; a level set is filled. Each stands on the first
+// printer's bed, on a base sunk 1.5 mm into it where it rests.
+const onBed = (kind: SurfaceBase["kind"]): SurfaceBase => ({
+  kind,
+  thickness: 2.4,
+  sink: 1.5,
+  margin: 4,
+});
+const printed = (
+  settings: Partial<SurfacePhysical> & Pick<SurfacePhysical, "size">,
+): SurfacePhysical => ({
+  version: 1,
+  treatment: "shell",
+  side: "symmetric",
+  thickness: 2,
+  tolerance: 0.05,
+  profile: profileValues(defaultProfiles[0]),
+  ...settings,
+});
+// A sheet of the helicoid-catenoid family to print: its parameter grid
+// fine enough for the drawing, without offset or normals.
+const printSheet = (
+  b: number,
+  u: number,
+  v: number,
+  uSamples: number,
+): SpatialConfig => ({
+  ...base,
+  format: "surface",
+  surface: {
+    ...base.surface,
+    kind: "helicoid-catenoid",
+    a: 1,
+    b,
+    c: 0,
+    uMin: -u,
+    uMax: u,
+    vMin: -v,
+    vMax: v,
+    uSamples,
+    vSamples: 48,
+    curves: 25,
+    offset: 0,
+    reach: 0,
+  },
+});
+
 // A preset may open with its own cut (see cut.ts), its own sight (see
 // sight.ts), its own camera path to fly (see Flight), and its own
 // projection (with its lens angle when chosen) and manual view (see
@@ -325,6 +376,9 @@ export const spatialPresets: {
   // (ScanPanel.tsx): the value scanned and its ends. One without suggests
   // a range about the study's own value. Never in a link.
   scan?: { axis: "level" | "a"; from: number; to: number };
+  // The catalog's pieces open Make physical with their own print settings
+  // (surfaces/model.ts); every other study starts from the defaults.
+  surfacePhysical?: SurfacePhysical;
 }[] = [
   {
     name: "Trefoil · (2, 3)",
@@ -1366,6 +1420,82 @@ export const spatialPresets: {
       },
     },
   },
+  // The catalog's sheets (see printed). Two whole turns of the helicoid,
+  // u in [−2π, 2π] and v in [−1.8, 1.8]: a stair around its axis, standing
+  // on a disk under it. Its outer treads overhang steeply, so the slicer
+  // adds supports beneath them.
+  {
+    name: "A helicoid staircase",
+    detail: "Two turns of a minimal stair, printed as a 2 mm band on a disk",
+    config: printSheet(0, 2 * Math.PI, 1.8, 192),
+    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    surfacePhysical: printed({ size: 120, base: onBed("disk") }),
+  },
+  // The catenoid at θ = π/2 exactly, v in [−1.3, 1.3]: its u ends meet, so
+  // the print welds the seam and the throat stands on a ring under its
+  // lower rim.
+  {
+    name: "A catenoid's throat",
+    detail: "The catenoid, its seam welded, printed as a 2 mm band on a ring",
+    config: printSheet(Math.PI / 2, Math.PI, 1.3, 96),
+    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    surfacePhysical: printed({ size: 100, base: onBed("ring") }),
+  },
+  // Halfway through the associate family, θ = π/4: one sheet bent between
+  // stair and throat, never stretched, standing on a disk at its corner.
+  {
+    name: "Midway from helicoid to catenoid",
+    detail: "The associate surface at θ = π/4, printed on a disk at its corner",
+    config: printSheet(Math.PI / 4, Math.PI, 1.2, 96),
+    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    surfacePhysical: printed({ size: 100, base: onBed("disk") }),
+  },
+  // Near the catenoid, θ = 1.35, u over 1.2 turns and v in [−0.5, 0.5]: the
+  // narrow band coils once past its seam, one lap rising over the last
+  // with room between them. At v ±0.65 the laps come within the printer's
+  // gap; at ±0.7 they cross.
+  {
+    name: "A catenoid coiling past its seam",
+    detail: "Near the catenoid, one lap rises over the last; printed on a disk",
+    config: printSheet(1.35, 1.2 * Math.PI, 0.5, 144),
+    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    surfacePhysical: printed({ size: 80, base: onBed("disk") }),
+  },
+  // z = k(x³ − 3xy²) at k = 0.5 over the square [−1, 1]²: three valleys and
+  // three ridges. Make physical stands it on the edge with the least
+  // overhang, a fifth of its overhang upright, on a disk.
+  {
+    name: "A monkey saddle",
+    detail:
+      "Three valleys and three ridges, printed as a 2.4 mm sheet stood on its edge",
+    config: {
+      ...base,
+      format: "surface",
+      surface: {
+        ...base.surface,
+        kind: "monkey",
+        a: 0.5,
+        b: 0,
+        c: 0,
+        uMin: -1,
+        uMax: 1,
+        vMin: -1,
+        vMax: 1,
+        uSamples: 72,
+        vSamples: 72,
+        curves: 13,
+        offset: 0,
+        reach: 0,
+      },
+    },
+    view: { ...initialView, yaw: 0.6, pitch: -1.15, zoom: 1, panX: 0, panY: 0 },
+    surfacePhysical: printed({
+      thickness: 2.4,
+      size: 100,
+      orientation: "auto",
+      base: onBed("disk"),
+    }),
+  },
   {
     name: "A double torus",
     scan: { axis: "level", from: 0.005, to: 0.1 },
@@ -1400,6 +1530,13 @@ export const spatialPresets: {
         },
       },
     },
+    // Filled on a 128-cell grid, flat on the bed without a base.
+    surfacePhysical: printed({
+      treatment: "solid",
+      size: 100,
+      tolerance: 0.15,
+      cells: 128,
+    }),
   },
   {
     name: "The tanglecube",
@@ -1433,6 +1570,15 @@ export const spatialPresets: {
         },
       },
     },
+    // Filled on a 64-cell grid, on a disk under each of its four lowest
+    // lobes.
+    surfacePhysical: printed({
+      treatment: "solid",
+      size: 80,
+      tolerance: 0.15,
+      cells: 64,
+      base: onBed("disk"),
+    }),
   },
   {
     name: "A gyroid, cut open",

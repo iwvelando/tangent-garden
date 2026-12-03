@@ -241,8 +241,13 @@ import {
 import type { NamedView } from "../named-views";
 import { LinkNotice, ShareLink } from "../ShareLink";
 import { PathWorkshopContext } from "../paths/Context";
-import { SurfaceResearchContext } from "../surfaces/Context";
-import { studySurface } from "../surfaces/model";
+import { SurfaceWorkshopContext } from "../surfaces/Context";
+import {
+  defaultSurfacePhysical,
+  studySurface,
+  surfaceName,
+  type SurfacePhysical,
+} from "../surfaces/model";
 import {
   defaultPathPhysical,
   spatialCurveName,
@@ -377,6 +382,12 @@ export default function SpatialApp({
   // Make physical's settings for the curve, kept with the study once the
   // workshop has opened (paths/model.ts).
   const [physical, setPhysical] = useState<PathPhysical | undefined>();
+  // Make physical's settings for the surface or level set, kept with the
+  // study once its workshop has opened, or a catalog preset's own
+  // (surfaces/model.ts).
+  const [surfacePhysical, setSurfacePhysical] = useState<
+    SurfacePhysical | undefined
+  >();
   // The event the strip shows, for a story with several: transient, never
   // in a link, and decided by the level when a study opens (story.ts's
   // eventFor).
@@ -527,8 +538,7 @@ export default function SpatialApp({
   const fitOwner = useContext(HarmonicFitContext);
   const threeBodyOwner = useContext(SpaceThreeBodyContext);
   const pathWorkshop = useContext(PathWorkshopContext);
-  // #548 research: present only with ?research=548.
-  const surfaceResearch = useContext(SurfaceResearchContext);
+  const surfaceWorkshop = useContext(SurfaceWorkshopContext);
   const physicalEntry = useRef<HTMLButtonElement>(null),
     physicalWrap = useRef<HTMLSpanElement>(null),
     physicalQuiet = useQuietFocus(physicalWrap);
@@ -664,11 +674,16 @@ export default function SpatialApp({
     setStory(study.story);
     // An atlas adoption keeps the workshop's settings; anything else that
     // replaces the study brings its own, or none.
-    if (!edit)
+    if (!edit) {
       setPhysical(
         study.physical &&
           (({ open: _, ...settings }) => settings)(study.physical),
       );
+      setSurfacePhysical(
+        study.surfacePhysical &&
+          (({ open: _, ...settings }) => settings)(study.surfacePhysical),
+      );
+    }
     setShownEvent(undefined);
     setConfig(study.config);
     setFamily(study.family);
@@ -693,6 +708,8 @@ export default function SpatialApp({
       // A three-body link's base study lies beneath it, as it was when the
       // link was copied.
       if (incoming.physical?.open) openPhysical(incoming, "keyboard");
+      else if (incoming.surfacePhysical?.open && studySurface(incoming.config))
+        openSurface(incoming, "keyboard");
       else if (incoming.threeBody)
         threeBodyOwner.begin({
           study: incoming,
@@ -748,6 +765,32 @@ export default function SpatialApp({
       },
     });
   };
+  // Make physical opens over a surface or level-set study with its source
+  // frozen as it is; returning keeps the settings with the study. A study
+  // without its own starts from the defaults for its source.
+  const openSurface = (
+    study: SpatialStudy,
+    via: "keyboard" | "pointer",
+    name?: string,
+  ) => {
+    const source = studySurface(study.config);
+    if (!source) return;
+    const { surfacePhysical: settings, ...beneath } = structuredClone(study);
+    surfaceWorkshop.begin({
+      source,
+      name: name ?? surfaceName(source),
+      settings: settings ?? defaultSurfacePhysical(source),
+      keep: setSurfacePhysical,
+      link: (s) => ({ ...beneath, surfacePhysical: s }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
   const snapshot = (): SpatialStudy => ({
     config,
     layers,
@@ -762,6 +805,7 @@ export default function SpatialApp({
     lensAngle,
     ...(story && { story }),
     ...(physical && { physical }),
+    ...(surfacePhysical && { surfacePhysical }),
     // As an ordinary phrase, a family's phrase is recorded only while it
     // is the chosen motion.
     ...(family && {
@@ -3670,27 +3714,7 @@ export default function SpatialApp({
           ]}
           onSave={save}
         />
-        {surfaceResearch && studySurface(config) && (
-          <button
-            type="button"
-            className="export"
-            disabled={!ready}
-            onClick={() =>
-              surfaceResearch.begin({
-                name:
-                  preset !== ""
-                    ? spatialPresets[+preset].name
-                    : config.format === "surface"
-                      ? "A surface patch"
-                      : "A level set",
-                source: studySurface(config)!,
-              })
-            }
-          >
-            Make physical (research)…
-          </button>
-        )}
-        {spatialPathSource(config) && (
+        {(spatialPathSource(config) || studySurface(config)) && (
           <span
             ref={physicalWrap}
             className="paths-entry"
@@ -3702,15 +3726,23 @@ export default function SpatialApp({
               type="button"
               className="export"
               disabled={!ready}
-              onClick={(e) =>
-                openPhysical(
-                  snapshot(),
-                  e.detail === 0 ? "keyboard" : "pointer",
-                  preset !== ""
-                    ? spatialPresets[+preset].name
-                    : spatialCurveName(config),
-                )
-              }
+              onClick={(e) => {
+                const via = e.detail === 0 ? "keyboard" : "pointer";
+                if (studySurface(config))
+                  openSurface(
+                    snapshot(),
+                    via,
+                    preset !== "" ? spatialPresets[+preset].name : undefined,
+                  );
+                else
+                  openPhysical(
+                    snapshot(),
+                    via,
+                    preset !== ""
+                      ? spatialPresets[+preset].name
+                      : spatialCurveName(config),
+                  );
+              }}
             >
               Make physical…
             </button>

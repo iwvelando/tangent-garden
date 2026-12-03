@@ -15,8 +15,10 @@ import {
   type ThreeBodyEntry,
 } from "./threebody/Context";
 import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
-import { SurfaceResearchContext, researchSurfaces } from "./surfaces/Context";
-import type { SurfaceStudy } from "./surfaces/SurfaceResearch";
+import {
+  SurfaceWorkshopContext,
+  type SurfaceWorkshopEntry,
+} from "./surfaces/Context";
 import {
   ReliefWorkshopContext,
   type ReliefWorkshopEntry,
@@ -3832,11 +3834,8 @@ const PathWorkshop = lazy(() =>
 const ReliefWorkshop = lazy(() =>
   import("./relief/Workshop").then((m) => ({ default: m.ReliefWorkshop })),
 );
-// #548 research: printable surfaces, only with ?research=548.
-const SurfaceResearch = lazy(() =>
-  import("./surfaces/SurfaceResearch").then((m) => ({
-    default: m.SurfaceResearch,
-  })),
+const SurfaceWorkshop = lazy(() =>
+  import("./surfaces/Workshop").then((m) => ({ default: m.SurfaceWorkshop })),
 );
 const SpatialApp = lazy(() => import("./spatial/SpatialApp"));
 const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
@@ -3877,14 +3876,11 @@ function Notebook() {
   );
   const [reliefWorkshop, setReliefWorkshop] =
     useState<ReliefWorkshopEntry | null>(null);
-  // #548 research: the preview opens over the notebook with the gate, and
-  // the 3D notebook opens it over a surface or level-set study.
-  const [surfaces, setSurfaces] = useState<{ study?: SurfaceStudy } | null>(
-    () => (researchSurfaces() ? {} : null),
-  );
+  const [surfaceWorkshop, setSurfaceWorkshop] =
+    useState<SurfaceWorkshopEntry | null>(null);
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
-    !!surfaces ||
+    !!surfaceWorkshop ||
     !!reliefWorkshop ||
     !!pathWorkshop ||
     !!spaceThreeBody ||
@@ -3937,6 +3933,7 @@ function Notebook() {
     spaceThreeBody,
     pathWorkshop,
     reliefWorkshop,
+    surfaceWorkshop,
   ]);
   const initial = notebookKind();
   const [mode, setMode] = useState<NotebookKind>(initial);
@@ -3964,6 +3961,7 @@ function Notebook() {
     setSpaceThreeBody(null);
     setPathWorkshop(null);
     setReliefWorkshop(null);
+    setSurfaceWorkshop(null);
     setExcursion(null);
     focusRequest.current = via;
     show(next);
@@ -3999,6 +3997,7 @@ function Notebook() {
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
+      setSurfaceWorkshop(null);
       show(notebookKind());
     };
     window.addEventListener("popstate", pop);
@@ -4028,6 +4027,7 @@ function Notebook() {
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
+      setSurfaceWorkshop(null);
       const id = ++links.current;
       let next: { notebook: NotebookKind; link: SharedStudy };
       try {
@@ -4130,7 +4130,7 @@ function Notebook() {
                   </Suspense>
                 </div>
               )}
-              {surfaces && (
+              {surfaceWorkshop && (
                 <div
                   className={theme.dark ? "app dark" : "app"}
                   style={{ ...theme.style, display: "contents" }}
@@ -4138,14 +4138,19 @@ function Notebook() {
                   <Suspense
                     fallback={
                       <div className="loom-loading" role="status">
-                        Opening the surface research…
+                        Opening Make physical…
                       </div>
                     }
                   >
-                    <SurfaceResearch
-                      key={surfaces.study?.name ?? "corpus"}
-                      study={surfaces.study}
-                      onReturn={() => setSurfaces(null)}
+                    <SurfaceWorkshop
+                      key={shared["3d"]?.id ?? "local"}
+                      entry={surfaceWorkshop}
+                      onReturn={(settings, via) => {
+                        surfaceWorkshop.keep(settings);
+                        restoreFocus.current = () =>
+                          surfaceWorkshop.restoreFocus(via);
+                        setSurfaceWorkshop(null);
+                      }}
                     />
                   </Suspense>
                 </div>
@@ -4740,19 +4745,15 @@ function Notebook() {
                         <PathWorkshopContext.Provider
                           value={{ begin: setPathWorkshop }}
                         >
-                          <SurfaceResearchContext.Provider
-                            value={
-                              researchSurfaces()
-                                ? { begin: (study) => setSurfaces({ study }) }
-                                : null
-                            }
+                          <SurfaceWorkshopContext.Provider
+                            value={{ begin: setSurfaceWorkshop }}
                           >
                             <SpatialApp
                               active={mode === "3d"}
                               shared={shared["3d"]}
                               adoption={adoptions["3d"]}
                             />
-                          </SurfaceResearchContext.Provider>
+                          </SurfaceWorkshopContext.Provider>
                         </PathWorkshopContext.Provider>
                       </SpaceThreeBodyContext.Provider>
                     </HarmonicFitContext.Provider>

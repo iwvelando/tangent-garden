@@ -1,8 +1,26 @@
-// #548 research: printable surfaces (physical/surface.go). The request and
-// report mirror Go's SurfaceSolidRequest and SurfaceSolid; Go checks
-// every limit.
-import type { CheckItem, Profile } from "../lace/physical";
+// Make physical for a 3D study's surface patch or level set
+// (physical/surface.go): a closed surface as the solid it encloses or as a
+// sealed shell, an open sheet as a band of even thickness, optionally on
+// bases. The request and report Go exchanges with the workshop, the
+// settings a study link carries, the source a study offers, and the
+// controls' labels and help.
+import { tiered } from "../help";
+import {
+  defaultProfile,
+  defaultProfiles,
+  physicalVersion,
+  profileLinkSchema,
+  profileText,
+  profileValues,
+  type CheckItem,
+  type Profile,
+  type ProfileLength,
+  type ProfileValues,
+} from "../lace/physical";
+import { readout } from "../number-format";
+import { surfaceCapabilities, surfaceNames } from "../spatial/surface";
 import type { SurfaceConfig, ImplicitConfig } from "../spatial/types";
+import { conform, LinkError, type SchemaOf } from "../study-link";
 
 export type { CheckItem };
 
@@ -28,6 +46,7 @@ export type SurfaceLevel = Pick<
   "f" | "a" | "level" | "box" | "cells" | "refine"
 >;
 
+// The study's surface, frozen as the workshop opens.
 export type SurfaceSource = {
   kind: "patch" | "implicit";
   name?: string;
@@ -35,18 +54,8 @@ export type SurfaceSource = {
   implicit?: SurfaceLevel;
 };
 
-export type SurfaceSolidRequest = {
-  version: 1;
-  source: SurfaceSource;
-  treatment: "solid" | "shell";
-  side?: "outward" | "inward" | "symmetric";
-  thickness?: number;
-  size: number;
-  tolerance: number;
-  orientation?: "study" | "auto";
-  base?: SurfaceBase;
-  profile: Profile;
-};
+export type SurfaceTreatment = "solid" | "shell";
+export type SurfaceSide = "outward" | "inward" | "symmetric";
 
 // Bases under the places the solid touches the bed (physical.SurfaceBase).
 export type SurfaceBase = {
@@ -55,21 +64,38 @@ export type SurfaceBase = {
   sink: number;
   margin: number;
 };
-export const defaultBase: SurfaceBase = {
-  kind: "disk",
-  thickness: 2.4,
-  sink: 1.5,
-  margin: 4,
+
+// physical.SurfaceSolidRequest.
+export type SurfaceSolidRequest = {
+  version: 1;
+  source: SurfaceSource;
+  treatment: SurfaceTreatment;
+  side?: SurfaceSide;
+  thickness?: number;
+  size: number;
+  tolerance: number;
+  orientation?: "study" | "auto";
+  base?: SurfaceBase;
+  profile: Profile;
 };
 
-export type SurfaceCase = {
-  name: string;
-  label: string;
-  detail: string;
-  request: SurfaceSolidRequest;
-  validated: boolean;
-  fixture?: boolean;
-  refused?: boolean;
+// What a study link saves of the workshop (docs/permalinks.md): the
+// treatment, the shell's side and thickness (kept while a solid is
+// chosen), the size and tolerance, a level set's own grid for printing
+// (absent: the study's), the orientation (absent: the study's), the bases
+// (absent: none), the profile's values, and whether the workshop is open.
+export type SurfacePhysical = {
+  version: 1;
+  open?: boolean;
+  treatment: SurfaceTreatment;
+  side: SurfaceSide;
+  thickness: number;
+  size: number;
+  tolerance: number;
+  cells?: number;
+  orientation?: "auto";
+  base?: SurfaceBase;
+  profile: ProfileValues;
 };
 
 export type SurfaceMeasure = {
@@ -80,6 +106,7 @@ export type SurfaceMeasure = {
   reach: number;
 };
 
+// physical.SurfaceSolid, with the drawing's arrays from the worker.
 export type SurfaceSolid = {
   validated: boolean;
   checks: CheckItem[];
@@ -108,8 +135,8 @@ export type SurfaceSolid = {
     }[];
     inside?: "below" | "above";
   };
-  treatment: "solid" | "shell";
-  side?: string;
+  treatment: SurfaceTreatment;
+  side?: SurfaceSide;
   band: [number, number];
   voids: number;
   scale: number;
@@ -159,8 +186,8 @@ export type SurfaceSolid = {
   package: Uint8Array;
 };
 
-// A 3D study the research can print: its patch or level set, as Go reads
-// it, or nothing for every other study.
+// What a 3D study offers Make physical: its patch or level set, as Go
+// reads it, or nothing for every other study.
 export function studySurface(config: {
   format: string;
   surface?: SurfaceConfig;
@@ -203,40 +230,253 @@ export function studySurface(config: {
   return undefined;
 }
 
-// What a request path is called beside its control.
-export const surfaceLabels: Record<string, string> = {
-  treatment: "Treatment",
-  side: "Wall side",
-  thickness: "Wall thickness (mm)",
-  size: "Size (mm)",
-  tolerance: "Tolerance (mm)",
-  orientation: "Orientation",
-  "base.kind": "Base",
-  "base.thickness": "Base thickness (mm)",
-  "base.sink": "Sink into the base (mm)",
-  "base.margin": "Base margin (mm)",
-  "source.patch.a": "Shape a",
-  "source.patch.b": "Shape b",
-  "source.patch.c": "Shape c",
-  "source.patch.uMin": "u from",
-  "source.patch.uMax": "u to",
-  "source.patch.vMin": "v from",
-  "source.patch.vMax": "v to",
-  "source.implicit.level": "Level c",
-  "source.implicit.a": "Shape a",
-  "source.implicit.cells": "Cells",
-  "source.implicit.refine": "Refinement levels",
+// What a study's surface is called when no example names it.
+export const surfaceName = (source: SurfaceSource) =>
+  source.patch ? surfaceNames[source.patch.kind] : "Level set";
+
+// Whether the source can enclose a solid: a level set always (Go reports
+// one that does not close), a patch when its kind's chart can close.
+export const surfaceCloses = (source: SurfaceSource) =>
+  source.kind === "implicit" ||
+  (!!source.patch && surfaceCapabilities[source.patch.kind].physical.closes);
+
+// A base a new choice starts with: 2.4 mm thick, the solid sunk 1.5 mm
+// into it, reaching 4 mm past each contact.
+export const defaultSurfaceBase: SurfaceBase = {
+  kind: "disk",
+  thickness: 2.4,
+  sink: 1.5,
+  margin: 4,
 };
 
-// Each kind's shape parameters, as the notebook names them.
-export const patchShape: Record<
-  SurfacePatch["kind"],
-  { a?: string; b?: string; c?: string }
-> = {
-  ellipsoid: { a: "Semi-axis a", b: "Semi-axis b", c: "Semi-axis c" },
-  torus: { a: "Major radius R", b: "Minor radius r" },
-  cylinder: { a: "Semi-axis a", b: "Semi-axis b" },
-  paraboloid: { a: "Curvature k₁", b: "Curvature k₂" },
-  monkey: { a: "Height k" },
-  "helicoid-catenoid": { a: "Scale s", b: "Associate angle θ" },
+// A new workshop's settings: 100 mm across on the first printer; a patch
+// as a 2 mm shell centered on it, within 0.05 mm, and a level set filled,
+// within its grid's 0.15 mm.
+export const defaultSurfacePhysical = (
+  source: SurfaceSource,
+): SurfacePhysical => ({
+  version: physicalVersion,
+  treatment: source.kind === "implicit" ? "solid" : "shell",
+  side: "symmetric",
+  thickness: 2,
+  size: 100,
+  tolerance: source.kind === "implicit" ? 0.15 : 0.05,
+  profile: profileValues(defaultProfiles[0]),
+});
+
+// The request Go builds the solid from: the source as frozen, with a
+// level set's grid for printing, the settings, and the profile's
+// citations when its id names a default.
+export function surfaceRequest(
+  source: SurfaceSource,
+  name: string,
+  p: SurfacePhysical,
+): SurfaceSolidRequest {
+  const shell = p.treatment === "shell";
+  return {
+    version: physicalVersion,
+    source: {
+      kind: source.kind,
+      name,
+      ...(source.patch && { patch: { ...source.patch } }),
+      ...(source.implicit && {
+        implicit: {
+          ...source.implicit,
+          box: { ...source.implicit.box },
+          ...(p.cells !== undefined && { cells: p.cells }),
+        },
+      }),
+    },
+    treatment: p.treatment,
+    ...(shell && { side: p.side, thickness: p.thickness }),
+    size: p.size,
+    tolerance: p.tolerance,
+    ...(p.orientation && { orientation: p.orientation }),
+    ...(p.base && { base: { ...p.base } }),
+    profile: {
+      ...structuredClone(p.profile),
+      sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
+    },
+  };
+}
+
+// Each field's label, units included, by its request path: errors are
+// shown under the control with that label. The source's own fields are
+// the study's, frozen; only a level set's grid is the workshop's.
+export function surfaceLabel(field: string): string | undefined {
+  const labels: Record<string, string> = {
+    treatment: "Treatment",
+    side: "Wall side",
+    thickness: "Wall thickness (mm)",
+    size: "Size (mm)",
+    tolerance: "Tolerance (mm)",
+    "source.implicit.cells": "Cells for printing",
+    cells: "Cells for printing",
+    orientation: "Orientation",
+    base: "Base",
+    "base.kind": "Base",
+    "base.thickness": "Base thickness (mm)",
+    "base.sink": "Sink into the base (mm)",
+    "base.margin": "Base margin (mm)",
+    "profile.envelope.0": "Bed width (mm)",
+    "profile.envelope.1": "Bed depth (mm)",
+    "profile.envelope.2": "Build height (mm)",
+    "profile.nozzle": "Nozzle (mm)",
+    "profile.extrusionWidth": "Extrusion width (mm)",
+    "profile.layerHeight": "Layer height (mm)",
+    "profile.firstLayer": "First layer (mm)",
+    "profile.xyDetail": "Finest wall (mm)",
+    "profile.xyGap": "Finest gap (mm)",
+    "profile.zDetail": "Finest height step (mm)",
+    "profile.wall": "Minimum wall (mm)",
+    "profile.strut": "Minimum raised line (mm)",
+    "profile.floor": "Minimum floor (mm)",
+    "profile.gap": "Minimum gap (mm)",
+  };
+  return labels[field];
+}
+
+const profileLengths: readonly ProfileLength[] = [
+  "wall",
+  "strut",
+  "gap",
+  "floor",
+  "xyDetail",
+  "xyGap",
+  "zDetail",
+  "nozzle",
+  "extrusionWidth",
+  "layerHeight",
+  "firstLayer",
+];
+
+// A required value left empty, or not yet a number, found before Go is
+// asked, by its field; Go checks every range.
+export function surfaceProblem(
+  p: SurfacePhysical,
+): { field: string; message: string } | undefined {
+  const values: [string, number | undefined][] = [
+    ["size", p.size],
+    ...(p.treatment === "shell"
+      ? ([["thickness", p.thickness]] as [string, number][])
+      : []),
+    ["tolerance", p.tolerance],
+    ...(p.base
+      ? ([
+          ["base.thickness", p.base.thickness],
+          ["base.sink", p.base.sink],
+          ["base.margin", p.base.margin],
+        ] as [string, number][])
+      : []),
+    ...p.profile.envelope.map(
+      (v, i) => [`profile.envelope.${i}`, v] as [string, number],
+    ),
+    ...profileLengths.map(
+      (k) => [`profile.${k}`, p.profile[k]] as [string, number],
+    ),
+  ];
+  for (const [field, v] of values)
+    if (v === undefined || !Number.isFinite(v))
+      return { field, message: "Enter a length in millimeters." };
+  return undefined;
+}
+
+// Each control's help: the essentials first, the engine's limits stated
+// (physical/surface.go and surfacebase.go, validate).
+export const surfaceHelp = {
+  treatment: tiered(
+    "A shell of even thickness, or the solid a closed surface encloses.",
+    "A solid needs the kind's whole chart, closed by its seams and poles; a patch with an open edge prints only as a shell. A closed surface's shell is sealed, with one void inside.",
+  ),
+  side: tiered(
+    "Where the wall lies: outward, inward or centered on the surface.",
+    "On a closed surface outward and inward name the sides of what it encloses; on an open sheet they follow the normal, so reversing the study's Normal moves the wall.",
+  ),
+  thickness: "The wall's thickness: 0.2–50 mm, at most half the size.",
+  size: tiered(
+    "The surface's largest extent: 10–300 mm.",
+    "A shell's wall grows past it. A solid larger than the printer's bed fails the build envelope check; it is never shrunk to fit.",
+  ),
+  tolerance: {
+    patch: tiered(
+      "How far the print may stray from the surface: 0.002–1 mm.",
+      "The print grid grows until its sampled error is within it, up to 250,000 samples.",
+    ),
+    implicit: tiered(
+      "How far the print may stray from the level set: 0.002–1 mm.",
+      "The level set keeps its grid's triangles; the accuracy check measures them against it, and fails when they stray further.",
+    ),
+  },
+  cells: tiered(
+    "The level set's grid for printing: 4–128 cells along the box's longest side; empty is the study's.",
+    "At most 262,144 cells in all. A finer grid follows the surface more closely and takes longer.",
+  ),
+  orientation: tiered(
+    "Stand the solid as the study shows it, z up, or turned to the least overhang.",
+    "Overhang is the area facing down within 45° of vertical, above what rests on the bed or sinks into a base. Automatic tries 258 directions and keeps the study's unless a turn does clearly better.",
+  ),
+  base: tiered(
+    "A disk under each place the solid touches the bed, a ring under a rim, or none.",
+    "Contacts within the sink of the lowest point share a base when they are joined or within 3 mm. A ring goes only where the contact surrounds a hole; elsewhere a disk.",
+  ),
+  baseThickness: "The base's thickness: 0.4–20 mm.",
+  sink: "How deep the solid sinks into its bases: 0.1–10 mm, no deeper than the base.",
+  margin: "How far each base reaches past the solid: 0–50 mm.",
+  printer: tiered(
+    "The bed and minimums the checks use; it never changes the solid's shape.",
+    "Choosing another printer keeps the requested minimums. The printers' finest values are uncalibrated estimates. A link and the file carry every value, never only the printer's name.",
+  ),
 };
+
+// The workshop's settings in a study link; Go checks every range again.
+const surfaceSchema: SchemaOf<SurfacePhysical> = {
+  fields: {
+    version: { range: [physicalVersion, physicalVersion] },
+    open: { optional: "boolean" },
+    treatment: { options: { solid: true, shell: true } },
+    side: { options: { outward: true, inward: true, symmetric: true } },
+    thickness: { range: [0.2, 50] },
+    size: { range: [10, 300] },
+    tolerance: { range: [0.002, 1] },
+    cells: { optional: { range: [4, 128] } },
+    orientation: { optional: { options: { auto: true } } },
+    base: {
+      optional: {
+        fields: {
+          kind: { options: { disk: true, ring: true } },
+          thickness: { range: [0.4, 20] },
+          sink: { range: [0.1, 10] },
+          margin: { range: [0, 50] },
+        },
+      },
+    },
+    profile: profileLinkSchema,
+  },
+};
+export function surfacePhysicalLink(
+  value: unknown,
+  path: string,
+): SurfacePhysical {
+  const out = conform<SurfacePhysical>(value, surfaceSchema, undefined, path);
+  if (out.cells !== undefined && !Number.isInteger(out.cells))
+    throw new LinkError(
+      `${path}.cells`,
+      `${path}.cells must be a whole number.`,
+    );
+  profileText(out.profile, `${path}.profile`);
+  return out;
+}
+
+// A safe file name: the study's name, the treatment and size.
+export const surfaceFileName = (
+  name: string,
+  p: SurfacePhysical,
+  validated: boolean,
+) =>
+  `${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(
+      /^-|-$/g,
+      "",
+    )}-${p.treatment}-${readout(p.size)}mm${validated ? "" : "-not-validated"}.3mf`;

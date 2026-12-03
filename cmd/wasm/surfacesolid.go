@@ -13,18 +13,14 @@ import (
 	"tangentgarden/physical"
 )
 
-// tangentGardenSurfaceSolid prepares a printable surface (#548 research,
-// physical.BuildSurfaceSolid) and replies { json, vertices, triangles,
+// tangentGardenSurfaceSolid prepares a printable surface or level set
+// (physical.BuildSurfaceSolid) and replies { json, vertices, triangles,
 // parts, package }: the report as JSON, and the solid's float64 vertices,
-// int32 triangles, int32 piece of each triangle and 3MF bytes as views on
-// one ArrayBuffer for the worker to transfer. A refusal is { error,
-// field }. tangentGardenSurfaceCorpus replies the evidence corpus as JSON.
-// Nothing is retained between calls.
+// int32 triangles, int32 part of each triangle (the solid's pieces, then
+// its bases) and 3MF bytes as views on one ArrayBuffer for the worker to
+// transfer. A refusal is { error, field }. Nothing is retained between
+// calls.
 func registerSurfaceSolid() {
-	js.Global().Set("tangentGardenSurfaceCorpus", js.FuncOf(func(this js.Value, args []js.Value) any {
-		b, _ := json.Marshal(physical.SurfaceCorpus())
-		return string(b)
-	}))
 	js.Global().Set("tangentGardenSurfaceSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
 			return `{"error":"enter surface settings"}`

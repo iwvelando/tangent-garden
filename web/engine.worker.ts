@@ -71,8 +71,7 @@ declare const tangentGardenPathSolid: (json: string) =>
       package: Uint8Array;
       pieces: Uint8Array;
     };
-// #548 research: a printable surface (physical.BuildSurfaceSolid) and
-// its evidence corpus.
+// A printable surface or level set (physical.BuildSurfaceSolid).
 declare const tangentGardenSurfaceSolid: (json: string) =>
   | string
   | {
@@ -82,7 +81,6 @@ declare const tangentGardenSurfaceSolid: (json: string) =>
       parts: Int32Array;
       package: Uint8Array;
     };
-declare const tangentGardenSurfaceCorpus: () => string;
 declare const tangentGardenSpatialFit: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
@@ -181,7 +179,6 @@ self.onmessage = async ({
     | "planarSolid"
     | "pathSolid"
     | "surfaceSolid"
-    | "surfaceCorpus"
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"
@@ -514,15 +511,6 @@ self.onmessage = async ({
         },
         [raw.vertices.buffer],
       );
-      return;
-    }
-    if (data.action === "surfaceCorpus") {
-      const start = performance.now();
-      self.postMessage({
-        id: data.id,
-        result: JSON.parse(tangentGardenSurfaceCorpus()),
-        timings: { prepare: performance.now() - start, bytes: 0 },
-      });
       return;
     }
     if (data.action === "surfaceSolid") {
