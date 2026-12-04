@@ -81,9 +81,8 @@ declare const tangentGardenSurfaceSolid: (json: string) =>
       parts: Int32Array;
       package: Uint8Array;
     };
-// #550 research: a true 4D section printed as a solid
-// (physical.BuildSectionSolid), parts holding each triangle's facet, and
-// the evidence corpus.
+// A 4D dual pair's true section printed as a solid
+// (physical.BuildSectionSolid), parts holding each triangle's facet.
 declare const tangentGardenSectionSolid: (json: string) =>
   | string
   | {
@@ -93,7 +92,6 @@ declare const tangentGardenSectionSolid: (json: string) =>
       parts: Int32Array;
       package: Uint8Array;
     };
-declare const tangentGardenFourCorpus: () => string;
 declare const tangentGardenSpatialFit: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
@@ -193,7 +191,6 @@ self.onmessage = async ({
     | "pathSolid"
     | "surfaceSolid"
     | "sectionSolid"
-    | "fourCorpus"
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"
@@ -210,7 +207,7 @@ self.onmessage = async ({
   planarSolid?: import("./relief/model").PlanarSolidMessage;
   pathSolid?: import("./paths/model").PathSolidRequest;
   surfaceSolid?: import("./surfaces/model").SurfaceSolidRequest;
-  sectionSolid?: import("./tesseract/four-print").SectionSolidRequest;
+  sectionSolid?: import("./sections/model").SectionSolidRequest;
   shorten?: import("./shorten/model").ShortenRequest;
   threeBody?: import("./threebody/model").ThreeBodyRequest;
   // With a twin, the history and its twin are prepared together.
@@ -569,13 +566,6 @@ self.onmessage = async ({
         },
         [raw.vertices.buffer],
       );
-      return;
-    }
-    if (data.action === "fourCorpus") {
-      self.postMessage({
-        id: data.id,
-        result: JSON.parse(tangentGardenFourCorpus()),
-      });
       return;
     }
     if (data.action === "sectionSolid") {

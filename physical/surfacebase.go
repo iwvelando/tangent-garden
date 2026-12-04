@@ -200,14 +200,28 @@ func ringMesh(r, R, top, eps float64) *Mesh {
 	return m
 }
 
-// bases finds where the placed solid touches the bed, the vertices within
-// the sink of its lowest point, groups them through the mesh's edges and
-// by proximity (3 mm), and builds a
-// base under each group; then it lifts the solid to sink into them.
+// bases stands the placed surface solid on its bases.
 func (b *surfaceBuild) bases() {
-	q, out := b.q, b.out
-	base := q.Base
-	m := b.mesh
+	reports, parts, lift, item := standOnBases(b.mesh, b.q.Base, b.q.Tolerance)
+	for i := range b.markers {
+		b.markers[i].At[2] += lift
+	}
+	b.out.Bases = reports
+	b.out.Offset[2] += lift
+	b.out.Lowest = lift
+	b.parts = parts
+	b.add(item)
+}
+
+// standOnBases finds where the placed solid m touches the bed, the
+// vertices within the sink of its lowest point, groups them through the
+// mesh's edges and by proximity (3 mm), and builds a base under each
+// group, its rims within eps; then it lifts m by the base's thickness
+// less the sink, to sink into them. It returns each base's report and
+// mesh, the lift, and the required check that every base is closed and
+// every vertex below their top stands over one.
+func standOnBases(m *Mesh, base *SurfaceBase, eps float64) ([]SurfaceBaseReport, []*Mesh, float64, CheckItem) {
+	reports := []SurfaceBaseReport{}
 	var contact []int32
 	for i := 0; i < len(m.V)/3; i++ {
 		if m.V[3*i+2] <= base.Sink {
@@ -309,27 +323,21 @@ func (b *surfaceBuild) bases() {
 		}
 		var part *Mesh
 		if rep.Kind == BaseRing {
-			part = ringMesh(rep.Inner, rep.Outer, base.Thickness, q.Tolerance)
+			part = ringMesh(rep.Inner, rep.Outer, base.Thickness, eps)
 		} else {
-			part = diskMesh(rep.Outer, base.Thickness, q.Tolerance)
+			part = diskMesh(rep.Outer, base.Thickness, eps)
 		}
 		for i := 0; i < len(part.V); i += 3 {
 			part.V[i] += center[0]
 			part.V[i+1] += center[1]
 		}
 		rep.Volume = Check(part, Limits{}).Volume
-		out.Bases = append(out.Bases, rep)
+		reports = append(reports, rep)
 		parts = append(parts, part)
 	}
 	for i := 2; i < len(m.V); i += 3 {
 		m.V[i] += lift
 	}
-	for i := range b.markers {
-		b.markers[i].At[2] += lift
-	}
-	out.Offset[2] += lift
-	out.Lowest = lift
-	b.parts = parts
 	// Each base must be a closed exact solid, and every vertex below the
 	// bases' top must stand over one of them.
 	closed := true
@@ -344,7 +352,7 @@ func (b *surfaceBuild) bases() {
 			continue
 		}
 		inside := false
-		for _, r := range out.Bases {
+		for _, r := range reports {
 			d := math.Hypot(m.V[i]-r.Center[0], m.V[i+1]-r.Center[1])
 			if d <= r.Outer && d >= r.Inner {
 				inside = true
@@ -354,10 +362,10 @@ func (b *surfaceBuild) bases() {
 		over = over && inside
 	}
 	kinds := map[string]int{}
-	for _, r := range out.Bases {
+	for _, r := range reports {
 		kinds[r.Kind]++
 	}
-	b.add(CheckItem{ID: "base", Label: "Bases", Required: true, Evidence: Exact, Status: pass(closed && over && len(parts) > 0), Value: float64(len(parts)),
+	return reports, parts, lift, CheckItem{ID: "base", Label: "Bases", Required: true, Evidence: Exact, Status: pass(closed && over && len(parts) > 0), Value: float64(len(parts)),
 		Detail: fmt.Sprintf("%d disk%s and %d ring%s, %s mm thick, the solid sunk %s mm into each; the slicer joins them",
-			kinds[BaseDisk], map[bool]string{true: "s"}[kinds[BaseDisk] != 1], kinds[BaseRing], map[bool]string{true: "s"}[kinds[BaseRing] != 1], mm(base.Thickness), mm(base.Sink))})
+			kinds[BaseDisk], map[bool]string{true: "s"}[kinds[BaseDisk] != 1], kinds[BaseRing], map[bool]string{true: "s"}[kinds[BaseRing] != 1], mm(base.Thickness), mm(base.Sink))}
 }

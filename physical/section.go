@@ -11,7 +11,7 @@ import (
 	"tangentgarden/engine4"
 )
 
-// #550 research: a true 3D section of a 4D polytope printed as the convex
+// A true 3D section of a 4D polytope printed as the convex
 // solid it is.
 //
 // The source is one plane's section of one configuration of a dual pair
@@ -54,8 +54,16 @@ type SectionSolidRequest struct {
 	Source      SectionSource `json:"source"`
 	Size        float64       `json:"size"`
 	Orientation string        `json:"orientation,omitempty"`
-	Profile     Profile       `json:"profile"`
+	// Base, absent for none, is a disk under the contact, as the surface
+	// workshop builds it (SurfaceBase); a ring is refused, since a convex
+	// solid's contact surrounds no hole.
+	Base    *SurfaceBase `json:"base,omitempty"`
+	Profile Profile      `json:"profile"`
 }
+
+// sectionBaseChord bounds, in millimeters, the sagitta of a base's rim
+// chords.
+const sectionBaseChord = 0.01
 
 // SectionLimits bound a build: triangles, the mesh check's pairs and the
 // package. A section has at most 24 facets of at most 24 vertices.
@@ -116,21 +124,26 @@ type SectionStats struct {
 
 // SectionSolid is a prepared section solid and its report.
 type SectionSolid struct {
-	Validated   bool                `json:"validated"`
-	Checks      []CheckItem         `json:"checks"`
-	Mesh        Report              `json:"mesh"`
-	Section     SectionReport       `json:"section"`
-	Scale       float64             `json:"scale"`
-	Rotation    [3][3]float64       `json:"rotation"`
-	Offset      [3]float64          `json:"offset"`
-	Dimensions  [3]float64          `json:"dimensions"`
-	Width       SectionWidth        `json:"width"`
-	Shortest    float64             `json:"shortest"`
-	Orientation SectionOrientation  `json:"orientation"`
-	Markers     []SurfaceMarker     `json:"markers"`
-	Settings    SectionSolidRequest `json:"settings"`
-	Stats       SectionStats        `json:"stats"`
-	// Solid is the mesh, Facets each triangle's facet, Package the 3MF.
+	Validated   bool               `json:"validated"`
+	Checks      []CheckItem        `json:"checks"`
+	Mesh        Report             `json:"mesh"`
+	Section     SectionReport      `json:"section"`
+	Scale       float64            `json:"scale"`
+	Rotation    [3][3]float64      `json:"rotation"`
+	Offset      [3]float64         `json:"offset"`
+	Dimensions  [3]float64         `json:"dimensions"`
+	Width       SectionWidth       `json:"width"`
+	Shortest    float64            `json:"shortest"`
+	Orientation SectionOrientation `json:"orientation"`
+	// Bases are the bases built, and Lowest the height the solid's lowest
+	// point stands at on them (0 without).
+	Bases    []SurfaceBaseReport `json:"bases"`
+	Lowest   float64             `json:"lowest"`
+	Markers  []SurfaceMarker     `json:"markers"`
+	Settings SectionSolidRequest `json:"settings"`
+	Stats    SectionStats        `json:"stats"`
+	// Solid is the mesh and its bases, Facets each triangle's facet (the
+	// section's facet count for a base's), Package the 3MF.
 	Solid   *Mesh   `json:"-"`
 	Facets  []int32 `json:"-"`
 	Package []byte  `json:"-"`
@@ -166,6 +179,14 @@ func (q *SectionSolidRequest) validate() error {
 	}
 	if q.Orientation != "" && q.Orientation != OrientStudy && q.Orientation != OrientAuto {
 		return &FieldError{"orientation", "Keep the study's orientation, or rest the solid on its best facet."}
+	}
+	if q.Base != nil {
+		if q.Base.Kind == BaseRing {
+			return &FieldError{"base.kind", "A section touches the bed in one convex contact, which surrounds no hole: its base is a disk."}
+		}
+		if err := q.Base.validate(); err != nil {
+			return err
+		}
 	}
 	return q.Profile.Validate()
 }
@@ -214,7 +235,7 @@ func BuildSectionSolid(q SectionSolidRequest, lim SectionLimits) (*SectionSolid,
 	if src.Object == "cell16" {
 		band = 64 * 0x1p-52 * 2
 	}
-	out := &SectionSolid{Settings: q, Markers: []SurfaceMarker{}, Section: SectionReport{
+	out := &SectionSolid{Settings: q, Markers: []SurfaceMarker{}, Bases: []SurfaceBaseReport{}, Section: SectionReport{
 		ID: s.ID, Object: src.Object, Configuration: src.Configuration, Angles: src.Angles, Level: src.Level, Dimension: s.Dimension,
 		Vertices: len(s.Points), Edges: len(s.Edges), Facets: len(s.Facets), Origins: s.Origins, VertexCells: s.VertexCells, Band: band,
 	}}
@@ -421,6 +442,25 @@ func BuildSectionSolid(q SectionSolidRequest, lim SectionLimits) (*SectionSolid,
 	add(CheckItem{ID: "overhang", Label: "Overhang", Evidence: Exact, Status: map[bool]Status{true: StatusPass, false: StatusWarn}[o.Share < 0.05], Value: o.Share,
 		Detail: map[bool]string{true: fmt.Sprintf("resting on facet %d, %.0f%% of the surface faces down past 45°", o.Facet+1, 100*o.Share),
 			false: fmt.Sprintf("in the study's frame, %.0f%% of the surface faces down past 45°", 100*o.Share)}[o.Facet >= 0]})
+	// The bases, built under the contact as the surface workshop builds
+	// them; the dimensions and the envelope count them.
+	var parts []*Mesh
+	if q.Base != nil {
+		reports, ps, lift, item := standOnBases(m, q.Base, sectionBaseChord)
+		out.Bases, out.Lowest, parts = reports, lift, ps
+		out.Offset[2] += lift
+		add(item)
+		lo := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}
+		hi := vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+		for _, p := range append([]*Mesh{m}, parts...) {
+			for i := 0; i < len(p.V); i += 3 {
+				for c := range 3 {
+					lo[c], hi[c] = math.Min(lo[c], p.V[i+c]), math.Max(hi[c], p.V[i+c])
+				}
+			}
+		}
+		out.Dimensions = hi.sub(lo)
+	}
 	env := q.Profile.Envelope
 	ext := out.Dimensions
 	fits := ext[0] <= env[0] && ext[1] <= env[1] && ext[2] <= env[2]
@@ -436,6 +476,17 @@ func BuildSectionSolid(q SectionSolidRequest, lim SectionLimits) (*SectionSolid,
 	}
 	out.Solid = m
 	out.Stats.Triangles = len(m.T) / 3
+	// The drawing holds the bases too, after the solid's facets.
+	if len(parts) > 0 {
+		all := &Mesh{V: append([]float64(nil), m.V...), T: append([]int32(nil), m.T...)}
+		for _, p := range parts {
+			all.append(p)
+			for range len(p.T) / 3 {
+				out.Facets = append(out.Facets, int32(len(s.Facets)))
+			}
+		}
+		out.Solid = all
+	}
 
 	settings, err := json.Marshal(q)
 	if err != nil {
@@ -450,7 +501,13 @@ func BuildSectionSolid(q SectionSolidRequest, lim SectionLimits) (*SectionSolid,
 		title = q.Source.Name
 	}
 	var pkg bytes.Buffer
-	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings, Source: record, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
+	info := PackageInfo{Title: title, Settings: settings, Source: record, Translate: [2]float64{env[0] / 2, env[1] / 2}}
+	if len(parts) > 0 {
+		err = Write3MFParts(&pkg, append([]*Mesh{m}, parts...), info, Limits{Package: lim.Package})
+	} else {
+		err = Write3MF(&pkg, m, info, Limits{Package: lim.Package})
+	}
+	if err != nil {
 		return nil, err
 	}
 	out.Package = pkg.Bytes()

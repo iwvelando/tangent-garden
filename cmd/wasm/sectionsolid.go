@@ -13,13 +13,13 @@ import (
 	"tangentgarden/physical"
 )
 
-// #550 research. tangentGardenSectionSolid prepares a true 4D section as a
-// solid (physical.BuildSectionSolid) and replies { json, vertices,
-// triangles, parts, package }, as tangentGardenSurfaceSolid does; parts
-// holds each triangle's facet. A refusal is { error, field }.
-// tangentGardenFourCorpus replies with the evidence corpus as JSON. A
-// framework prints through tangentGardenPathSolid. Nothing is retained.
-func registerFourSolid() {
+// tangentGardenSectionSolid prepares a true 4D section as a solid
+// (physical.BuildSectionSolid) and replies { json, vertices, triangles,
+// parts, package }, as tangentGardenSurfaceSolid does; parts holds each
+// triangle's facet, and the section's facet count for a base's. A refusal
+// is { error, field }. A framework prints through tangentGardenPathSolid.
+// Nothing is retained.
+func registerSectionSolid() {
 	js.Global().Set("tangentGardenSectionSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
 			return `{"error":"enter section settings"}`
@@ -68,12 +68,5 @@ func registerFourSolid() {
 			"parts":     js.Global().Get("Int32Array").New(buffer, pat, len(parts)),
 			"package":   js.Global().Get("Uint8Array").New(buffer, kat, len(p)),
 		})
-	}))
-	js.Global().Set("tangentGardenFourCorpus", js.FuncOf(func(this js.Value, args []js.Value) any {
-		b, err := json.Marshal(physical.FourCorpus())
-		if err != nil {
-			return `{"error":"the corpus cannot be written"}`
-		}
-		return string(b)
 	}))
 }

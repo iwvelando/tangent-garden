@@ -10,7 +10,7 @@ import (
 	"tangentgarden/engine4"
 )
 
-// #550 research: a sparse projected framework through the path builder.
+// A sparse projected framework through the path builder.
 // Joints come from 4D incidence only; what the shadow adds is reported,
 // refused, or joined on request and labeled as made for printing.
 
@@ -347,4 +347,35 @@ func TestFrameworkThinNeckNotJoined(t *testing.T) {
 		return
 	}
 	t.Fatal("no heart-thin-neck case")
+}
+
+// A framework stands on the path builder's disk base: resting on its hull,
+// the edges lying on the bed sink into one exact disk, a second part of
+// the file that the slicer joins to them.
+func TestFrameworkOnADiskBase(t *testing.T) {
+	q := frameworkRequest(cubeWithinACube(), "primal", "refuse")
+	q.Sources[0].Framework.Rest = "hull"
+	q.Base = &PathBase{Thickness: 3, Sink: 0.75, Margin: 4}
+	s := buildFramework(t, q)
+	if !s.Validated {
+		t.Fatalf("not validated: %+v", s.Checks)
+	}
+	if s.BaseRadius <= 0 || len(s.Components) != 2 || s.Components[0].Base || len(s.Components[0].Members) != 32 || !s.Components[1].Base {
+		t.Fatalf("one piece and its base: radius %v, %+v", s.BaseRadius, s.Components)
+	}
+	on := 0
+	for _, m := range s.Members {
+		if m.Base {
+			on++
+		}
+	}
+	// The hull facet the tesseract rests on is a face of its outer cube: a
+	// square's four edges lie on the bed.
+	if on < 4 {
+		t.Fatalf("%d edges on the base", on)
+	}
+	_, info, err := Read3MF(s.Package)
+	if err != nil || info.Parts != 2 || !strings.Contains(info.Source, `"joints"`) {
+		t.Fatalf("package: %v, %d parts", err, info.Parts)
+	}
 }

@@ -2264,6 +2264,92 @@ test("three-body masses, starting state and duration share scalar parsing and pr
   await expect(d.locator(".field-error")).toHaveCount(0);
 });
 
+test("the section workshop's lengths share scalar parsing and preserve overlapping edits", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  await page.goto("/?study=4d");
+  await choosePreset(page, { label: "A crystal meeting its own dual" });
+  await page
+    .locator(".app:visible")
+    .getByRole("button", { name: "Make physical…" })
+    .click();
+  const w = page.getByRole("dialog", { name: "A true section" });
+  const input = (label: string) => w.getByLabel(label, { exact: true });
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  const share = w.getByRole("button", { name: "Copy link", exact: true });
+  await expect(w.locator(".paths-verdict")).toBeVisible({ timeout: 60_000 });
+  await w.getByRole("checkbox", { name: "Stand on a disk base" }).check();
+  await w.getByText("Minimums the checks use", { exact: true }).click();
+  await w.getByText("Printer bed", { exact: true }).click();
+  // Each length accepts constants and refuses variables, under its field.
+  for (const [label, text] of [
+    ["Size (mm)", "25*pi"],
+    ["Base thickness (mm)", "e"],
+    ["Sink into the base (mm)", "phi"],
+    ["Base margin (mm)", "sqrt(10)"],
+    ["Minimum wall (mm)", "phi"],
+    ["Finest wall (mm)", "2*0.42"],
+    ["Bed width (mm)", "256"],
+    ["Bed depth (mm)", "2^8"],
+    ["Build height (mm)", "250"],
+  ] as const) {
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input(label).fill(bad);
+      await expect(
+        w
+          .locator(".field", { has: page.getByLabel(label, { exact: true }) })
+          .locator(".field-error"),
+      ).toBeVisible();
+      await expect(prepare).toBeDisabled();
+      await expect(share).toBeDisabled();
+    }
+    await input(label).fill(text);
+  }
+  // Overlapping edits: each resolves into the latest settings.
+  await input("Size (mm)").fill("24*pi");
+  await input("Sink into the base (mm)").fill("1.25");
+  await input("Minimum wall (mm)").fill("1.25");
+  await expect(prepare).toBeEnabled();
+  await share.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).copied))
+    .toBeTruthy();
+  const link: string = await page.evaluate(() => (window as any).copied);
+  const { wireStudy } = await import("./study-link-wire");
+  const physical = wireStudy(new URL(link).hash.slice(3)).sectionPhysical;
+  expect(physical).toMatchObject({
+    size: 24 * Math.PI,
+    base: {
+      kind: "disk",
+      thickness: Math.E,
+      sink: 1.25,
+      margin: Math.sqrt(10),
+    },
+    profile: {
+      wall: 1.25,
+      xyDetail: 0.84,
+      envelope: [256, 256, 250],
+    },
+  });
+  // The edits prepare a validated solid.
+  await prepare.click();
+  await expect(w.locator(".paths-verdict")).toHaveText(
+    "Validated: every required check passes.",
+    { timeout: 60_000 },
+  );
+});
+
 test("the surface workshop's lengths share scalar parsing and preserve overlapping edits", async ({
   page,
 }) => {

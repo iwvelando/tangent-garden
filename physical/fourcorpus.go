@@ -6,7 +6,7 @@ import (
 	"tangentgarden/engine4"
 )
 
-// FourCase is one evidence case from the #550 research: a true section
+// FourCase is one evidence case of the 4D prints, recorded at #550: a true section
 // (Section) or a projected framework (Path), whether it validates under
 // the X1-Carbon profile, and whether it is a fixture (a plain shape or a
 // boundary case, never offered as art) or refused (by field or ceiling).

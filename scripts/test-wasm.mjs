@@ -11,6 +11,20 @@ const { spatialPresets } = await vite.ssrLoadModule("/web/spatial/presets.ts");
 const { studySurface, surfaceRequest } = await vite.ssrLoadModule(
   "/web/surfaces/model.ts",
 );
+const { tesseractPresets } = await vite.ssrLoadModule(
+  "/web/tesseract/presets.ts",
+);
+const { presetStudy: tesseractStudyOf } = await vite.ssrLoadModule(
+  "/web/tesseract/link.ts",
+);
+const { fourSource, defaultFramework } = await vite.ssrLoadModule(
+  "/web/tesseract/four-print.ts",
+);
+const { sectionRequest, defaultSectionPhysical } = await vite.ssrLoadModule(
+  "/web/sections/model.ts",
+);
+const { pathSolidRequest, defaultPathPhysical, frameworkPathSource } =
+  await vite.ssrLoadModule("/web/paths/model.ts");
 await vite.close();
 // The Go engine's scale and translation tests read a copy of the presets'
 // configurations (engine/scale_test.go has the command that regenerates it).
@@ -5781,6 +5795,87 @@ for (const offset of [1.05, 0.95]) {
       "f35eaa532fe2fb73",
     ],
     "surface catalog package fingerprints",
+  );
+}
+
+// The 4D dual pairs' prints, as the workshops ask for them from each
+// preset's study: a one-plane section through the section workshop's
+// request, a shadow as a framework through the path workshop's, each from
+// its own settings or the defaults. Every one validates, a framework's
+// joints are its source's own and any made for printing are listed apart,
+// and the packages' bits are pinned here, in WebAssembly as the browser
+// runs it. A change that moves any of them changes saved files.
+{
+  const { createHash } = await import("node:crypto");
+  const got = [];
+  for (const [i, p] of tesseractPresets.entries()) {
+    const study = tesseractStudyOf(i);
+    const four = fourSource(study.config);
+    if (!four) continue;
+    const start = performance.now();
+    let raw;
+    if (four.kind === "section") {
+      const q = sectionRequest(
+        four.section,
+        p.name,
+        study.sectionPhysical ?? defaultSectionPhysical(),
+      );
+      assert.deepEqual(Object.keys(q.source.section).sort(), [
+        "angles",
+        four.section.object,
+        "count",
+        "mode",
+        "object",
+        "slice",
+      ]);
+      raw = globalThis.tangentGardenSectionSolid(JSON.stringify(q));
+    } else {
+      const settings = study.physical ?? defaultPathPhysical("framework");
+      const framework = settings.framework ?? defaultFramework(four.shadow);
+      const q = pathSolidRequest(frameworkPathSource(four.shadow, framework), {
+        ...settings,
+        framework,
+      });
+      raw = globalThis.tangentGardenPathSolid(JSON.stringify(q));
+    }
+    assert.equal(typeof raw, "object", raw);
+    const report = JSON.parse(raw.json);
+    assert.equal(
+      report.validated,
+      true,
+      `${p.name}: ${JSON.stringify(report.checks.filter((c) => c.status !== "pass" && c.required))}`,
+    );
+    assert.equal(raw.parts.length, raw.triangles.length / 3);
+    if (four.kind === "framework") {
+      const f = report.framework;
+      assert.ok(f.joints.length > 0, p.name);
+      if (f.policy !== "join") assert.deepEqual(f.manufactured, [], p.name);
+      assert.deepEqual(f.crossings, [], p.name);
+    } else {
+      assert.equal(
+        report.section.vertices - report.section.edges + report.section.facets,
+        2,
+      );
+    }
+    got.push(
+      `${p.name}: ${createHash("sha256").update(raw.package).digest("hex").slice(0, 16)}`,
+    );
+    console.log(
+      `4D catalog WASM: ${p.name} (${four.kind}), ${report.stats.triangles} triangles, ${(performance.now() - start).toFixed(0)} ms`,
+    );
+  }
+  assert.deepEqual(
+    got,
+    [
+      "The heart of a cell: 89e5c73263f3e3b7",
+      "A crystal and its companion: 0100f49b71d0fffb",
+      "Into the crystal: abe01d5f7ad5d774",
+      "A crystal meeting its own dual: 4c4325069de2ba3f",
+      "Eight cubes, eight centers: 1f0cc83e0c951e97",
+      "Cube within a cube, and its dual: 13c8e79cee0921d3",
+      "A tesseract meeting its dual: 6a6919c61effcceb",
+    ],
+    "4D catalog package fingerprints",
   );
 }
 

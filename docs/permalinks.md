@@ -73,7 +73,7 @@ A 3D link may carry `threeBody`, three bodies in space open over the notebook's 
 
 A 2D or 3D `threeBody` may carry `physical`, Make physical's print of the history ([usage](usage.md#three-bodies), [spatial study](spatial-study.md#three-bodies-in-space)): the path settings described below for `physical`, with `open`, and `history`, its interval `start` and `end` (each 0–100) and, for a planar braid, its time axis `lift` (0–100). Go refuses an interval past the history's end and a time axis of 0 again when the print is prepared. A braid printed separately adds `separate`: its `fit` (0–0.5) and `end` (0–1) in millimeters, and `together`, the IDs of strands printed on one foot (at most three, such as `body/1`). Links made before it carry none, and the print then starts from the configuration's own. Links without `separate` print the braid joined, as before. Choosing another configuration drops it.
 
-A 3D or 4D link may carry `physical`, the Make physical settings for its curve or weave ([spatial study](spatial-study.md#make-physical), [tesseracts](tesseracts.md#make-physical)), once the workshop has been opened. These are:
+A 3D or 4D link may carry `physical`, the Make physical settings for its curve, weave or a dual pair's framework ([spatial study](spatial-study.md#make-physical), [tesseracts](tesseracts.md#make-physical), [dual pairs](tesseracts.md#make-a-dual-pair-physical)), once the workshop has been opened or when the study is one of the catalog's frameworks. These are:
 
 - `version` (1) and `open` (true while the workshop is open, so the link reopens it over the study);
 - `policy` (`auto`, `union` or `sweep`);
@@ -81,9 +81,21 @@ A 3D or 4D link may carry `physical`, the Make physical settings for its curve o
 - `grid` (0.05–2; absent for the automatic step);
 - `base` (`thickness` 0.4–20, `sink` 0–20, `margin` 0–50; absent without a base);
 - `omit`, at most 64 member IDs of at most 64 characters each, left out of the sculpture;
+- `framework`, a dual pair's framework settings: `members` (`cell`, `primal`, `dual` or `both`), `crossings` (`refuse` or `join`) and `rest` (`study` or `hull`); absent until a framework's workshop has opened, and ignored for any other source;
 - `profile`, every printer value, as the lace's.
 
-The source is never in `physical`: the recipient's workshop freezes it from the link's own study. Go checks the exclusive bounds again when the solid is prepared: a diameter at most half the size, a path error at most a quarter of the diameter, a grid at most half the diameter, and a sink no deeper than the base or the tube. Links made before it carry no `physical` field and open the study alone. The workshop then starts from its defaults: 120 mm and a 4 mm tube for a curve, 160 mm and 2.5 mm for a weave. The prepared solid, the job and the file never enter a link.
+The source is never in `physical`: the recipient's workshop freezes it from the link's own study. Go checks the exclusive bounds again when the solid is prepared: a diameter at most half the size, a path error at most a quarter of the diameter, a grid at most half the diameter, and a sink no deeper than the base or the tube. Links made before it carry no `physical` field and open the study alone. The workshop then starts from its defaults: 120 mm and a 4 mm tube for a curve, 160 mm and 2.5 mm for a weave, 120 mm and 3 mm for a framework. A framework's own settings start from the study: the selected cell's view, or the first whole configuration the object offers for a study showing the crystal, refusing crossings and resting on its widest flat side. Members the object does not offer (a whole 24-cell) start again from the study's view, keeping the other two, and a swept tube becomes automatic, since a framework's edges are joined. The prepared solid, the job and the file never enter a link.
+
+A 4D link may carry `sectionPhysical`, the Make physical settings for a dual pair's one-plane section ([tesseracts](tesseracts.md#make-a-dual-pair-physical)), once the workshop has been opened. These are:
+
+- `version` (1) and `open` (true while the workshop is open, so the link reopens it over the study);
+- `configuration` (`primal` or `dual`), whose section prints;
+- `size` (10–300), in millimeters;
+- `orientation` (`auto`; absent for the study's frame);
+- `base` (`kind` `disk`, `thickness` 0.4–20, `sink` 0.1–10, `margin` 0–50; absent without a base);
+- `profile`, every printer value, as the lace's.
+
+The section is never in `sectionPhysical`: the recipient's workshop freezes it from the link's own study. Go checks again when the solid is prepared: a sink no deeper than the base, and a plane that cuts the chosen configuration in a solid. Links made before it carry none and open the study alone; the workshop then starts from its defaults, the primal's section 80 mm across, resting on its facet with the least overhang. The prepared solid, the job and the file never enter a link.
 
 A 3D link may carry `surfacePhysical`, the Make physical settings for its surface or level set ([spatial study](spatial-study.md#make-a-surface-physical)), once the workshop has been opened or when the study is one of the catalog's examples. These are:
 

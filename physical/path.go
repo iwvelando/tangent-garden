@@ -82,7 +82,7 @@ type PathSource struct {
 	Spatial   *engine3.Request `json:"spatial,omitempty"`
 	Weave     *engine4.Request `json:"weave,omitempty"`
 	Polylines []PathPolyline   `json:"polylines,omitempty"`
-	// Framework (#550 research) is a 4D dual pair's projected framework.
+	// Framework is a 4D dual pair's projected framework.
 	Framework  *FrameworkSource `json:"framework,omitempty"`
 	Omit       []string         `json:"omit,omitempty"`
 	Provenance json.RawMessage  `json:"provenance,omitempty"`
@@ -243,7 +243,7 @@ type PathSolid struct {
 	// its own object, or is empty when they cannot share the bed.
 	Separate      *SeparateReport `json:"separate,omitempty"`
 	PiecePackages [][]byte        `json:"-"`
-	// Framework is a framework source's provenance (#550 research).
+	// Framework is a framework source's provenance.
 	Framework *FrameworkReport `json:"framework,omitempty"`
 	members   []*member
 }

@@ -1023,7 +1023,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		info := PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}
 		if out.Framework != nil {
 			// A framework's provenance: its source joints and, apart, any
-			// joints made for printing (#550 research).
+			// joints made for printing.
 			if info.Source, err = json.Marshal(out.Framework); err != nil {
 				return nil, err
 			}

@@ -8,7 +8,7 @@ import (
 	"tangentgarden/engine4"
 )
 
-// #550 research: a sparse projected framework of a 4D dual pair, printed
+// A sparse projected framework of a 4D dual pair, printed
 // through the path builder as straight tubes.
 //
 // The source is a shadow request (engine4.ProjectedFramework): the study's

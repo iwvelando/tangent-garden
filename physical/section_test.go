@@ -11,7 +11,7 @@ import (
 	"tangentgarden/engine4"
 )
 
-// #550 research: a true 3D section of a 4D polytope as a convex solid.
+// A true 3D section of a 4D polytope as a convex solid.
 // Expectations come from the declared inequalities and closed forms, not
 // from the engine's facets.
 
@@ -445,5 +445,93 @@ func TestSectionSolidWidthBetweenEdges(t *testing.T) {
 	}
 	if math.Abs(s.Width.Min/(a/math.Sqrt2)-1) > 1e-9 {
 		t.Fatalf("width %v, want %v", s.Width.Min, a/math.Sqrt2)
+	}
+}
+
+// A base under a section is the surface workshop's disk: one under the
+// contact, the solid sunk into it, a second part of the one object. The
+// unrotated 24-cell's central section is the cuboctahedron, which stands
+// in the study's frame on its square face |x| + |y| ≤ 1 at z = −1: at 80 mm
+// (k = 40) that face's corners are 40 mm from the axis, so the disk
+// reaches 40 mm plus the margin.
+func TestSectionSolidBase(t *testing.T) {
+	var zero [6]float64
+	q := sectionRequest("cell24", "primal", zero, 0, 80)
+	plain := buildSection(t, q)
+	q.Base = &SurfaceBase{Kind: BaseDisk, Thickness: 2.4, Sink: 1.5, Margin: 4}
+	s := buildSection(t, q)
+	if !s.Validated || len(s.Bases) != 1 {
+		t.Fatalf("one base: %+v %+v", s.Bases, s.Checks)
+	}
+	b := s.Bases[0]
+	if b.Kind != BaseDisk || math.Hypot(b.Center[0], b.Center[1]) > 1e-9 || math.Abs(b.Outer-44) > 1e-9 || b.Contacts != 4 {
+		t.Fatalf("a disk 44 mm in radius under the square: %+v", b)
+	}
+	if c := sectionCheck(t, s, "base"); c.Status != StatusPass || !c.Required {
+		t.Fatalf("base check: %+v", c)
+	}
+	if math.Abs(s.Lowest-0.9) > 1e-9 || math.Abs(s.Offset[2]-plain.Offset[2]-0.9) > 1e-9 {
+		t.Fatalf("the solid sinks 1.5 mm into a 2.4 mm base: lowest %v, offset %v", s.Lowest, s.Offset)
+	}
+	// The dimensions and the envelope count the base; the solid's own
+	// checks do not change.
+	if math.Abs(s.Dimensions[2]-(plain.Dimensions[2]+0.9)) > 1e-9 || math.Abs(s.Dimensions[0]-88) > 1e-6 {
+		t.Fatalf("dimensions with the base: %v, without %v", s.Dimensions, plain.Dimensions)
+	}
+	if s.Mesh.Volume != plain.Mesh.Volume || sectionCheck(t, s, "width").Value != sectionCheck(t, plain, "width").Value {
+		t.Fatal("the base changed the solid's own checks")
+	}
+	if want := math.Pi * 44 * 44 * 2.4; math.Abs(b.Volume/want-1) > 1e-3 {
+		t.Fatalf("disk volume %v, want about %v", b.Volume, want)
+	}
+	// The drawing holds the base after the solid, in its own part; the
+	// file holds two parts and the settings name the base.
+	solid := len(plain.Solid.T) / 3
+	if len(s.Facets) != len(s.Solid.T)/3 || len(s.Facets) <= solid || s.Facets[solid] != int32(s.Section.Facets) || s.Facets[solid-1] >= int32(s.Section.Facets) {
+		t.Fatalf("parts: %d triangles, %d solid", len(s.Facets), solid)
+	}
+	_, info, err := Read3MF(s.Package)
+	if err != nil || info.Parts != 2 || !strings.Contains(info.Settings, `"base":{"kind":"disk"`) || !strings.Contains(info.Source, `"facetCells"`) {
+		t.Fatalf("package: %v parts %d settings %q", err, info.Parts, info.Settings)
+	}
+	// A convex section touches the bed in one convex contact, which never
+	// surrounds a hole: a ring is refused by name, and so is a base Go
+	// cannot build.
+	for field, edit := range map[string]func(*SurfaceBase){
+		"base.kind":      func(b *SurfaceBase) { b.Kind = BaseRing },
+		"base.thickness": func(b *SurfaceBase) { b.Thickness = 0.1 },
+		"base.sink":      func(b *SurfaceBase) { b.Sink = 3 },
+		"base.margin":    func(b *SurfaceBase) { b.Margin = 60 },
+	} {
+		r := q
+		base := *q.Base
+		edit(&base)
+		r.Base = &base
+		_, err := BuildSectionSolid(r, DefaultSectionLimits)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != field {
+			t.Fatalf("%s: %v", field, err)
+		}
+	}
+	// Resting on a facet, the base lies under that facet: every corner of
+	// it sits in the disk.
+	q.Orientation = OrientAuto
+	q.Source.Section.Angles = [6]float64{0.31, -0.2, 0.47, 0.25, 0.12, -0.38}
+	r := buildSection(t, q)
+	if !r.Validated || len(r.Bases) != 1 {
+		t.Fatalf("resting: %+v %+v", r.Bases, r.Checks)
+	}
+	on := 0
+	for i := 0; i < len(r.Solid.V)/3 && i < r.Section.Vertices; i++ {
+		x, y, z := r.Solid.V[3*i], r.Solid.V[3*i+1], r.Solid.V[3*i+2]
+		if math.Abs(z-r.Lowest) < 1e-9 {
+			on++
+			if math.Hypot(x-r.Bases[0].Center[0], y-r.Bases[0].Center[1]) > r.Bases[0].Outer-4+1e-9 {
+				t.Fatalf("a resting corner outside the disk: %v %v", x, y)
+			}
+		}
+	}
+	if on < 3 {
+		t.Fatalf("%d corners on the base", on)
 	}
 }

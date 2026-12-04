@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import type { HistoryEntry } from "../threebody/print";
 import type { PathPhysical, PathSource } from "./model";
+import type { FrameworkMembers } from "../tesseract/four-print";
 
 // Make physical opens over the 3D or 4D notebook's study, or over a
 // three-body study: the study as it was, for the workshop's link; the
@@ -17,6 +18,14 @@ export type PathWorkshopEntry = {
   // A three-body history: its bodies over the settings' interval, sampled
   // again whenever the settings change the tolerance.
   history?: HistoryEntry;
+  // A dual pair's framework, from its object's descriptor
+  // (tesseract/objects.ts, physical): the members offered, why a whole
+  // configuration is not, and what the two configurations are called.
+  framework?: {
+    offered: readonly FrameworkMembers[];
+    whole?: string;
+    configurations: { primal: string; dual: string };
+  };
   // What the source is called, for the heading and the file name.
   name: string;
   settings: PathPhysical;

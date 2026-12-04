@@ -93,10 +93,20 @@ import {
 import { axes, fieldLabel, labels } from "./fields";
 import { LinkNotice, ShareLink } from "../ShareLink";
 import { PathWorkshopContext } from "../paths/Context";
-import { FourResearchContext } from "./FourContext";
-import { fourSource } from "./four-print";
+import { SectionWorkshopContext } from "../sections/Context";
+import {
+  defaultSectionPhysical,
+  type SectionPhysical,
+} from "../sections/model";
+import {
+  defaultFramework,
+  fourSource,
+  frameworkOffered,
+  type FourRequest,
+} from "./four-print";
 import {
   defaultPathPhysical,
+  frameworkPathSource,
   weavePathSource,
   type PathPhysical,
 } from "../paths/model";
@@ -189,12 +199,15 @@ export default function TesseractApp({
   const remembered = useRef<Partial<Record<Config["object"], Config>>>({
     tesseract: structuredClone(tesseractPresets[0].config),
   });
-  // Make physical's settings for the weave, kept with the study once the
-  // workshop has opened (paths/model.ts).
+  // Make physical's settings for the weave or a dual pair's framework, and
+  // for a dual pair's section, each kept with the study once its workshop
+  // has opened (paths/model.ts, sections/model.ts).
   const [physical, setPhysical] = useState<PathPhysical | undefined>();
+  const [sectionPhysical, setSectionPhysical] = useState<
+    SectionPhysical | undefined
+  >();
   const pathWorkshop = useContext(PathWorkshopContext);
-  // #550 research: present only with ?research=550.
-  const fourResearch = useContext(FourResearchContext);
+  const sectionWorkshop = useContext(SectionWorkshopContext);
   const physicalEntry = useRef<HTMLButtonElement>(null),
     physicalWrap = useRef<HTMLSpanElement>(null),
     physicalQuiet = useQuietFocus(physicalWrap);
@@ -598,6 +611,10 @@ export default function TesseractApp({
       study.physical &&
         (({ open: _, ...settings }) => settings)(study.physical),
     );
+    setSectionPhysical(
+      study.sectionPhysical &&
+        (({ open: _, ...settings }) => settings)(study.sectionPhysical),
+    );
     setPhraseProblem(undefined);
     setSession(null);
     setProgress(0);
@@ -616,6 +633,8 @@ export default function TesseractApp({
       const incoming = tesseractStudy(shared.study);
       openStudy(incoming);
       if (incoming.physical?.open) openPhysical(incoming, "keyboard");
+      else if (incoming.sectionPhysical?.open)
+        openSection(incoming, "keyboard");
     } catch (e) {
       setLinkNotice(
         e instanceof LinkError ? e.message : "This link could not be read.",
@@ -702,23 +721,81 @@ export default function TesseractApp({
       setSpinning(false);
     }
   }, [journey.requested, atlasRequested]);
-  // Make physical opens over the study with the weave's circles frozen
-  // as they are; returning keeps the settings with the study.
+  // Make physical opens over the study with the weave's circles, or a dual
+  // pair's shadow, frozen as they are; returning keeps the settings with
+  // the study. A framework keeps its own settings; members its object
+  // does not offer start again from the study's view.
   const openPhysical = (
     study: TesseractStudy,
     via: "keyboard" | "pointer",
-    name = objects.weave.name,
+    name = objects[study.config.object].name,
   ) => {
-    const source = weavePathSource(study.config);
+    const four = fourSource(study.config);
+    const shadow: FourRequest | undefined =
+      four?.kind === "framework" ? four.shadow : undefined;
+    const source =
+      weavePathSource(study.config) ??
+      (shadow && frameworkPathSource(shadow, defaultFramework(shadow)));
     if (!source) return;
-    const { physical: settings, ...beneath } = structuredClone(study);
+    const { physical: kept, ...beneath } = structuredClone(study);
+    let settings = kept ?? defaultPathPhysical(source.kind);
+    if (shadow) {
+      const own = settings.framework;
+      settings = {
+        ...settings,
+        // A framework's edges are joined: never a swept tube, which only
+        // the weave offers.
+        policy: settings.policy === "sweep" ? "auto" : settings.policy,
+        // Members the object does not offer (a whole 24-cell) start
+        // again from the study's view; the other settings are kept.
+        framework: !own
+          ? defaultFramework(shadow)
+          : frameworkOffered(shadow.object).includes(own.members)
+            ? own
+            : { ...own, members: defaultFramework(shadow).members },
+      };
+    }
+    const offer = objects[study.config.object].physical;
     pathWorkshop.begin({
       notebook: "4d",
       study: beneath,
       source,
+      ...(shadow &&
+        offer && {
+          framework: {
+            offered: offer.framework,
+            whole: offer.whole,
+            configurations: offer.configurations,
+          },
+        }),
       name,
-      settings: settings ?? defaultPathPhysical("weave"),
+      settings,
       keep: setPhysical,
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
+  // Make physical opens over a dual pair's one-plane section frozen as it
+  // is; returning keeps the settings with the study.
+  const openSection = (
+    study: TesseractStudy,
+    via: "keyboard" | "pointer",
+    name = objects[study.config.object].name,
+  ) => {
+    const four = fourSource(study.config);
+    if (four?.kind !== "section") return;
+    const { sectionPhysical: settings, ...beneath } = structuredClone(study);
+    sectionWorkshop.begin({
+      section: four.section,
+      name,
+      settings: settings ?? defaultSectionPhysical(),
+      keep: setSectionPhysical,
+      link: (s) => ({ ...beneath, sectionPhysical: s }),
       via,
       restoreFocus: (returnVia) => {
         if (returnVia === "pointer") physicalQuiet.onPointerDown();
@@ -748,6 +825,7 @@ export default function TesseractApp({
       motion !== "path" &&
       motion !== "phrase" && { camera: "path" as const }),
     ...(physical && { physical }),
+    ...(sectionPhysical && { sectionPhysical }),
   });
   useEffect(() => {
     if (!active) {
@@ -1321,25 +1399,7 @@ export default function TesseractApp({
             }
           }}
         />
-        {fourResearch && fourSource(config) && (
-          <button
-            type="button"
-            className="export"
-            disabled={busy || !!error || !!scalarError}
-            onClick={() =>
-              fourResearch.begin({
-                name:
-                  preset !== null
-                    ? tesseractPresets[preset].name
-                    : objects[config.object].name,
-                source: fourSource(config)!,
-              })
-            }
-          >
-            Make physical (research)…
-          </button>
-        )}
-        {weavePathSource(config) && (
+        {(weavePathSource(config) || fourSource(config)) && (
           <span
             ref={physicalWrap}
             className="paths-entry"
@@ -1351,15 +1411,16 @@ export default function TesseractApp({
               type="button"
               className="export"
               disabled={busy || !!error || !!scalarError}
-              onClick={(e) =>
-                openPhysical(
-                  snapshot(),
-                  e.detail === 0 ? "keyboard" : "pointer",
+              onClick={(e) => {
+                const via = e.detail === 0 ? "keyboard" : "pointer";
+                const name =
                   preset !== null
                     ? tesseractPresets[preset].name
-                    : objects.weave.name,
-                )
-              }
+                    : objects[config.object].name;
+                if (fourSource(config)?.kind === "section")
+                  openSection(snapshot(), via, name);
+                else openPhysical(snapshot(), via, name);
+              }}
             >
               Make physical…
             </button>

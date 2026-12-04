@@ -8,6 +8,8 @@ import { tesseractPresets } from "../web/tesseract/presets";
 import type { PlanarStudy } from "../web/planar-link";
 import type { SpatialStudy } from "../web/spatial/link";
 import type { TesseractStudy } from "../web/tesseract/link";
+import { defaultPathPhysical } from "../web/paths/model";
+import { defaultSectionPhysical } from "../web/sections/model";
 
 // Choosing an example replaces the whole study: its curve, layers, line
 // weight, probe, camera and animation setup, every one the example's own or
@@ -198,9 +200,19 @@ export const tesseract: Notebook<TesseractStudy> = {
     duration: 23,
     repeat: "back-and-forth",
     pace: "ease",
+    // Make physical's settings, of a framework and of a section.
+    physical: {
+      ...defaultPathPhysical("framework"),
+      size: 77,
+      framework: { members: "both", crossings: "join", rest: "study" },
+    },
+    sectionPhysical: { ...defaultSectionPhysical(), size: 77 },
   }),
   own: (i, s) => {
     const p = tesseractPresets[i];
+    // A preset brings its own print settings, or none.
+    expect(s.physical).toEqual(p.physical);
+    expect(s.sectionPhysical).toEqual(p.sectionPhysical);
     // An angle such as asin(1/√3) may differ by its last bit between Node's
     // math library and the browser's.
     const { angles, ...config } = s.config;

@@ -15,7 +15,8 @@ import (
 // the reproducible settings as JSON, in the model's tg:settings metadata,
 // and the build item's translation, placing the object on a printer's bed.
 // Source, when present, is the source's own record of what the solid was
-// made from (#550 research: a 4D section's incidence), as tg:source.
+// made from (a 4D section's incidence, or a framework's joints), as
+// tg:source.
 type PackageInfo struct {
 	Title     string
 	Settings  []byte

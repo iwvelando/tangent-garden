@@ -1,5 +1,6 @@
 import { tesseractPresets } from "../tesseract/presets";
 import { spatialPathSource, weavePathSource } from "../paths/model";
+import { fourSource } from "../tesseract/four-print";
 import { studySurface } from "../surfaces/model";
 import {
   fingerprint,
@@ -268,8 +269,11 @@ export const spatialThumbnail: ThumbnailSource = async (example) => {
 export const tesseractExamples: Example[] = tesseractPresets.map((p) => ({
   title: p.name,
   caption: p.detail,
-  // Make physical is offered for this weave's complete rings.
-  ...(weavePathSource(p.config) && { printable: true }),
+  // Make physical is offered for this weave's complete rings, and for a
+  // dual pair's one-plane section or shadow.
+  ...((weavePathSource(p.config) || fourSource(p.config)) && {
+    printable: true,
+  }),
   family:
     p.config.object === "bypass"
       ? "Extra-coordinate routes"
@@ -284,7 +288,7 @@ export const tesseractExamples: Example[] = tesseractPresets.map((p) => ({
               : p.config.mode === "stereo"
                 ? "Stereographic curves"
                 : "Shadows",
-  keywords: `${p.config.object} 4D ${p.config.mode}${p.repeat === "loop" ? " seamless loop" : p.repeat === "back-and-forth" ? " back and forth" : ""}${weavePathSource(p.config) ? " printable 3d print sculpture 3mf" : ""}`,
+  keywords: `${p.config.object} 4D ${p.config.mode}${p.repeat === "loop" ? " seamless loop" : p.repeat === "back-and-forth" ? " back and forth" : ""}${weavePathSource(p.config) || fourSource(p.config) ? " printable 3d print sculpture 3mf" : ""}`,
   // A preset's own cameras are part of its picture; presets without them
   // keep the fingerprints they had before those existed.
   fingerprint: fingerprint(

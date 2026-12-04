@@ -2,8 +2,21 @@ import type { Config, Motion, Root, View } from "./types";
 import { exampleLeafTerms } from "../example-leaf";
 import type { TesseractPhrase } from "./phrase";
 import type { Pace, Repeat } from "../timing";
+import { defaultPathPhysical, type PathPhysical } from "../paths/model";
+import type { SectionPhysical } from "../sections/model";
 import { defaultConfig, objects } from "./objects";
 const base = defaultConfig;
+// A catalog framework's print: the workshop's defaults with its own
+// settings, resting on its widest flat side.
+const framed = (
+  framework: Pick<NonNullable<PathPhysical["framework"]>, "members"> &
+    Partial<NonNullable<PathPhysical["framework"]>>,
+  settings: Partial<PathPhysical> = {},
+): PathPhysical => ({
+  ...defaultPathPhysical("framework"),
+  ...settings,
+  framework: { crossings: "refuse", rest: "hull", ...framework },
+});
 const diagonal: Config["angles"] = [
   0,
   0,
@@ -27,6 +40,10 @@ export const tesseractPresets: {
   // study is this example's.
   view?: View;
   diagramView?: View;
+  // The catalog's prints open Make physical with their own settings
+  // (docs/tesseracts.md, Make physical): a framework's or a section's.
+  physical?: PathPhysical;
+  sectionPhysical?: SectionPhysical;
 }[] = [
   {
     name: "A cube beyond a cube",
@@ -584,7 +601,9 @@ export const tesseractPresets: {
     },
   },
   // Opens one cell of the 24-cell, its center and the dual edges from it,
-  // turning in a seamless double rotation.
+  // turning in a seamless double rotation. Its framework joins the two
+  // places where the opening shadow crosses a spoke over a cell edge,
+  // labeled as made for printing.
   {
     name: "The heart of a cell",
     detail:
@@ -592,6 +611,7 @@ export const tesseractPresets: {
     config: objects.cell24.defaults(base),
     motion: "double",
     repeat: "loop",
+    physical: framed({ members: "cell", crossings: "join" }),
   },
   // Opens both whole crystals around the same selected cell.
   {
@@ -604,6 +624,9 @@ export const tesseractPresets: {
     },
     motion: "double",
     repeat: "loop",
+    // The whole 24-cell is too many edges to print: its selected cell
+    // prints, as The heart of a cell's does.
+    physical: framed({ members: "cell", crossings: "join" }),
   },
   // Opens both whole crystals in perspective from an eye just beyond cell
   // 12 (the cell centered on +e_w), turned slightly in xw so its center
@@ -650,6 +673,7 @@ export const tesseractPresets: {
     config: objects.cell16.defaults(base),
     motion: "double",
     repeat: "loop",
+    physical: framed({ members: "cell" }, { size: 150, diameter: 4 }),
   },
   // Opens both whole polytopes in perspective from an eye just beyond cube
   // 4 (the cube centered on +e_w), turned slightly in xw: the cube within a

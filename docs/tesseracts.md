@@ -369,7 +369,7 @@ On the same desktop, the largest admitted Base sphere and fibers (32 fibers, 256
 
 ## The self-dual 24-cell
 
-Choose **24-cell and its dual** in **4D object**, or the examples **The heart of a cell**, **A crystal and its companion** and **Into the crystal**. One octahedral cell of the 24-cell is picked out; its center is a vertex of the polar dual. Choose their orthogonal or perspective shadows, or **Parallel cross-sections** to pass the same plane through both. **A crystal meeting its own dual** opens a central slice with one cell’s section and its dual correspondence accented.
+Choose **24-cell and its dual** in **4D object**, or the examples **The heart of a cell**, **A crystal and its companion** and **Into the crystal**. One octahedral cell of the 24-cell is picked out; its center is a vertex of the polar dual. Choose their orthogonal or perspective shadows, or **Parallel cross-sections** to pass the same plane through both. **A crystal meeting its own dual** opens a central slice with one cell’s section and its dual correspondence accented. **Make physical…** prints a section or a shadow ([below](#make-a-dual-pair-physical)).
 
 **Coordinates.** The primal P has the 24 vertices v, all permutations of (±1, ±1, 0, 0): circumradius √2, edge length √2. Its polar P° = {x : x · v ≤ 1 for every v} is the convex hull of the 24 points d: the 8 points ±eᵢ and the 16 points (±½, ±½, ±½, ±½), with circumradius 1 and edge length 1. Conversely P = {x : d · x ≤ 1 for every d}. Neither is rescaled to the other's size, and the scale is fixed; the drawing frames the primal's circumradius √2, which contains every rotation.
 
@@ -428,7 +428,7 @@ For 25 coincident central planes at angles (0.3, 0.2, 0.1, 0.7, 0.5, 0.3), both 
 
 The guided journey **When a crystal meets its dual**, available in every notebook gallery, compares **Into the crystal** with **Cube within a cube, and its dual** by selecting an octahedral cell or a cube in perspective. Self-duality means the same combinatorial kind, not equal displayed size. The last stop, **A tesseract meeting its dual**, moves a genuine common section: the corner-first central octahedron/cuboctahedron makes the distinction from 3D polarity visible. Each stop opens still and retains the ordinary example's motion; the section passage deliberately begins empty. **Open study** adopts the complete edited example for ordinary sharing and exports. See [A guided journey](usage.md#a-guided-journey).
 
-Choose **Tesseract and its dual** in **4D object**, or the examples **Eight cubes, eight centers**, **Cube within a cube, and its dual** and **A tesseract meeting its dual**. One of the tesseract's eight cubes is picked out; its center is a vertex of the polar 16-cell. Unlike the 24-cell, this pair is not self-dual: the two configurations are different polytopes, and only one direction of the correspondence lands on a vertex. Choose their orthogonal or perspective shadows, or **Parallel cross-sections** to pass the same plane through both.
+Choose **Tesseract and its dual** in **4D object**, or the examples **Eight cubes, eight centers**, **Cube within a cube, and its dual** and **A tesseract meeting its dual**. One of the tesseract's eight cubes is picked out; its center is a vertex of the polar 16-cell. Unlike the 24-cell, this pair is not self-dual: the two configurations are different polytopes, and only one direction of the correspondence lands on a vertex. Choose their orthogonal or perspective shadows, or **Parallel cross-sections** to pass the same plane through both. **Make physical…** prints a section or a shadow ([below](#make-a-dual-pair-physical)).
 
 **Coordinates.** The primal C = [−1, 1]⁴ is the notebook's own tesseract: 16 vertices v = (±1, ±1, ±1, ±1), circumradius 2, edge length 2, inradius 1. Its polar C° = {x : x · v ≤ 1 for every v} = {x : |x| + |y| + |z| + |w| ≤ 1} is the 16-cell, the convex hull of the 8 points u = ±eᵢ: circumradius 1, edge length √2, inradius ½. Conversely C = {x : u · x ≤ 1 for every u}, so polarity applied twice returns C exactly. Neither is rescaled, and the drawing frames the tesseract's circumradius 2, which contains every rotation.
 
@@ -455,6 +455,34 @@ Unrotated, w = 0 cuts the cube [−1, 1]³ (8/12/6 vertices/edges/faces) and the
 ### Tesseract and 16-cell performance observations
 
 On the development macOS arm64 desktop, a native shadow result of both whole polytopes takes about 2.1 µs and 4.7 KB in 44 allocations, and the maximum section family (25 coincident central planes at angles (0.31, 0.54, −0.13, 0.81, 0.75, −0.23), both configurations) about 0.67 ms and 0.70 MB in 12,859 allocations. Through the real WASM bridge a shadow reply sends 3,480 bytes in about 2 ms including parsing. In headless Chromium, timed from typing to the settled drawing, a selection edit redrew in 49–53 ms in both the perspective **Cube within a cube, and its dual** and the orthogonal **Eight cubes, eight centers**, the same as the 24-cell's; Stop during the double rotation returned the entered drawing in 79–82 ms; and changing a 4-wide family between 24 and 25 planes with both complete sections (328 drawn paths) redrew in 52–59 ms. These are observations, not limits, taken while the machine ran other work; the result's size is fixed by the bounds above. Physical-phone performance is unmeasured.
+
+## Make a dual pair physical
+
+**Make physical…**, in the header, prints a study of **24-cell and its dual** or **Tesseract and its dual** in one of two ways, decided by the study ([definitions and checks](mathematics.md#printable-4d-sections-and-frameworks)). In the examples gallery, **3D printable** lists every dual-pair example.
+
+- **A true section.** With **Parallel cross-sections** and one plane, the workshop **A true section** prints the convex solid that plane cuts from the 24-cell or its dual, or from the tesseract or the 16-cell: **Section of** chooses. Each facet is the plane's cut through one cell. **A crystal meeting its own dual** prints the 24-cell's central section, a gem of 32 vertices and 18 facets.
+- **A projected framework.** With an orthogonal or perspective shadow, the path workshop opens as **A projected framework**: each edge a straight tube, joined only where edges meet in four dimensions. **Cube within a cube, and its dual** prints the tesseract's perspective shadow, a cube within a cube joined at its 16 vertices.
+
+Neither is offered for a family of planes, which overlays different sections in one space, nor for the notebook's other objects, including its own tesseract. Its grid lines and stereographic view are not polytope edges, and its sections and shadows are those of the pair's tesseract.
+
+**What prints.** The study is frozen as the workshop opens: its rotation, projection or plane and its selected cell. The camera never reaches the print, so turning the drawing leaves the file the same; a 4D rotation or a plane edited in the study gives another solid. **Return to study** or Escape keeps the settings with the study.
+
+**A section's settings.**
+- **Size**: the printed largest extent.
+- **Orientation**: the study's frame, or resting on the facet with the least overhang (the default).
+- **Stand on a disk base**: the surface workshop's disk under the contact. A convex section's contact surrounds no hole, so it never needs a ring.
+- **Printer.**
+
+A plane that misses the chosen configuration, or only touches it at a corner, an edge or a face, is refused and named: none of those is a volume. The report says where the solid comes from: the section's vertices, edges and facets, which vertices are source corners and which are crossings of source edges, and the cells its facets lie in. The file carries that incidence.
+
+**A framework's settings.** The path workshop's size, tube, clearance, grid, disk base and printer, and three of its own:
+- **Print**: the selected cell, its diagonals and the dual's edges from its center; or the whole tesseract, the whole 16-cell or both. The 24-cell offers its cell alone: a whole 24-cell's 96 edges are more than a printed framework holds.
+- **Where the shadow crosses**: edges that cross in the shadow do not meet in four dimensions. **Refuse** (the default) leaves their tubes failing the clearance. **Join** joins them where the neck is thick enough, and lists each as made for printing, apart from the source's joints, in the report, on the drawing and in the file. **The heart of a cell** and **A crystal and its companion** join their two.
+- **On the bed**: the study's frame, or the shadow's widest flat side (the default), where the most tubes lie on the bed.
+
+An edge seen end on has no length to print, and refuses the shadow by name. A shadow that lays one edge along another, as the unrotated 16-cell's does, fails **Edges apart near their vertices**. The report lists the joints by the source points where edges meet, and what the shadow adds: shared vertex shadows, crossings and folds. Every framework hangs edges in mid-air: the slicer's supports hold them.
+
+Links carry the settings: a section's as `sectionPhysical`, a framework's in `physical` ([permalinks](permalinks.md)).
 
 ## The root journey
 

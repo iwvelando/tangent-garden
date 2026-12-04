@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// #550 research: the 4D sources a print reads. Expectations are written
+// The 4D sources a print reads. Expectations are written
 // from the declared coordinates (the test files' own sets), independently
 // of the engine's integer incidence.
 

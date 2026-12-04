@@ -6,7 +6,7 @@ import (
 	"sort"
 )
 
-// #550 research: the two physical readings of a dual pair (the 24-cell
+// The two physical readings of a dual pair (the 24-cell
 // and its polar, or the tesseract and the 16-cell).
 //
 //   - PrintSection is one configuration's true section by one plane, the

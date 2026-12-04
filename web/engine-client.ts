@@ -235,13 +235,12 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
-  // #550 research: a true 4D section printed as a solid
-  // (physical.BuildSectionSolid), on a client of its own per job, and the
-  // evidence corpus.
+  // A 4D dual pair's true section printed as a solid
+  // (physical.BuildSectionSolid), on a client of its own per job.
   async sectionSolid(
-    q: import("./tesseract/four-print").SectionSolidRequest,
+    q: import("./sections/model").SectionSolidRequest,
   ): Promise<{
-    result: import("./tesseract/four-print").SectionSolid;
+    result: import("./sections/model").SectionSolid;
     timings?: { prepare: number; bytes: number };
   }> {
     const reply = await this.request(
@@ -249,10 +248,6 @@ export class EngineClient {
       null,
     );
     return { result: reply.result, timings: reply.timings };
-  }
-  async fourCorpus(): Promise<import("./tesseract/four-print").FourCase[]> {
-    const reply = await this.request({ action: "fourCorpus" });
-    return reply.result;
   }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker

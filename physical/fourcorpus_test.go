@@ -71,7 +71,7 @@ func TestFourCorpusAsDeclared(t *testing.T) {
 	}
 }
 
-// TestFourReport prints the #550 corpus and, with FOUR_REPORT_DIR, writes
+// TestFourReport prints the 4D corpus and, with FOUR_REPORT_DIR, writes
 // each package there for independent readback and slicing. Run it with
 // FOUR_REPORT=1 go test ./physical -run FourReport -v.
 func TestFourReport(t *testing.T) {
