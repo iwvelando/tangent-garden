@@ -23,8 +23,12 @@ const { fourSource, defaultFramework } = await vite.ssrLoadModule(
 const { sectionRequest, defaultSectionPhysical } = await vite.ssrLoadModule(
   "/web/sections/model.ts",
 );
-const { pathSolidRequest, defaultPathPhysical, frameworkPathSource } =
-  await vite.ssrLoadModule("/web/paths/model.ts");
+const {
+  pathSolidRequest,
+  defaultPathPhysical,
+  frameworkPathSource,
+  spatialPathSource,
+} = await vite.ssrLoadModule("/web/paths/model.ts");
 await vite.close();
 // The Go engine's scale and translation tests read a copy of the presets'
 // configurations (engine/scale_test.go has the command that regenerates it).
@@ -5876,6 +5880,56 @@ for (const offset of [1.05, 0.95]) {
       "A tesseract meeting its dual: 6a6919c61effcceb",
     ],
     "4D catalog package fingerprints",
+  );
+}
+
+// Every union-field build fills sealed pockets smaller than one grid cell
+// (physical.fillPockets), the 3D notebook's tubes as well as a
+// framework's. Two 3D studies, as the workshop opens them, seal such
+// pockets where their tubes overlap: they gain the note, and Wheels within
+// wheels then fails only its self-clearance. A clean knot on the same path
+// has none, and its file is unchanged. Their packages' bits are pinned.
+{
+  const { createHash } = await import("node:crypto");
+  const got = [];
+  for (const [name, failing, pockets] of [
+    ["A coil hidden between samples", "gap,identity,mesh,self", 42],
+    ["Wheels within wheels", "self", 7],
+    ["Trefoil · (2, 3)", "", undefined],
+  ]) {
+    const p = spatialPresets.find((x) => x.name === name);
+    const q = pathSolidRequest(
+      spatialPathSource(p.config),
+      defaultPathPhysical("spatial"),
+    );
+    const raw = globalThis.tangentGardenPathSolid(JSON.stringify(q));
+    assert.equal(typeof raw, "object", raw);
+    const report = JSON.parse(raw.json);
+    assert.equal(report.validated, failing === "", name);
+    assert.equal(
+      report.checks
+        .filter((c) => c.required && c.status !== "pass")
+        .map((c) => c.id)
+        .sort()
+        .join(","),
+      failing,
+      name,
+    );
+    const note = report.checks.find((c) => c.id === "pockets");
+    assert.equal(note?.value, pockets, name);
+    if (note) assert.equal(note.status, "warn", name);
+    got.push(
+      `${name}: ${createHash("sha256").update(raw.package).digest("hex").slice(0, 16)}`,
+    );
+  }
+  assert.deepEqual(
+    got,
+    [
+      "A coil hidden between samples: 90b1a44c9b506d63",
+      "Wheels within wheels: 0a05cfd395d26deb",
+      "Trefoil · (2, 3): 3210bc899388cf23",
+    ],
+    "union-field pocket package fingerprints",
   );
 }
 
