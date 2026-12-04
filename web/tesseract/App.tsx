@@ -93,6 +93,8 @@ import {
 import { axes, fieldLabel, labels } from "./fields";
 import { LinkNotice, ShareLink } from "../ShareLink";
 import { PathWorkshopContext } from "../paths/Context";
+import { FourResearchContext } from "./FourContext";
+import { fourSource } from "./four-print";
 import {
   defaultPathPhysical,
   weavePathSource,
@@ -191,6 +193,8 @@ export default function TesseractApp({
   // workshop has opened (paths/model.ts).
   const [physical, setPhysical] = useState<PathPhysical | undefined>();
   const pathWorkshop = useContext(PathWorkshopContext);
+  // #550 research: present only with ?research=550.
+  const fourResearch = useContext(FourResearchContext);
   const physicalEntry = useRef<HTMLButtonElement>(null),
     physicalWrap = useRef<HTMLSpanElement>(null),
     physicalQuiet = useQuietFocus(physicalWrap);
@@ -1317,6 +1321,24 @@ export default function TesseractApp({
             }
           }}
         />
+        {fourResearch && fourSource(config) && (
+          <button
+            type="button"
+            className="export"
+            disabled={busy || !!error || !!scalarError}
+            onClick={() =>
+              fourResearch.begin({
+                name:
+                  preset !== null
+                    ? tesseractPresets[preset].name
+                    : objects[config.object].name,
+                source: fourSource(config)!,
+              })
+            }
+          >
+            Make physical (research)…
+          </button>
+        )}
         {weavePathSource(config) && (
           <span
             ref={physicalWrap}

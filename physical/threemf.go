@@ -14,15 +14,20 @@ import (
 // PackageInfo is what a 3MF package carries beside its mesh: a title,
 // the reproducible settings as JSON, in the model's tg:settings metadata,
 // and the build item's translation, placing the object on a printer's bed.
+// Source, when present, is the source's own record of what the solid was
+// made from (#550 research: a 4D section's incidence), as tg:source.
 type PackageInfo struct {
 	Title     string
 	Settings  []byte
+	Source    []byte
 	Translate [2]float64
 }
 
 // ReadInfo is what Read3MF finds beside the mesh.
 type ReadInfo struct {
 	Unit, Transform, Title, Settings string
+	// Source is the tg:source metadata, when present.
+	Source string
 	// Assembly is the tg:assembly metadata, when present.
 	Assembly string
 	// Parts counts the mesh objects, read as one mesh.
@@ -85,6 +90,9 @@ func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) err
 	meta("Application", "Tangent Garden")
 	if len(info.Settings) > 0 {
 		meta("tg:settings", string(info.Settings))
+	}
+	if len(info.Source) > 0 {
+		meta("tg:source", string(info.Source))
 	}
 	model.WriteString(`<resources>`)
 	num := func(v float64) {
@@ -392,6 +400,8 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 					info.Settings = text.String()
 				case "tg:assembly":
 					info.Assembly = text.String()
+				case "tg:source":
+					info.Source = text.String()
 				}
 				metaName = ""
 			}

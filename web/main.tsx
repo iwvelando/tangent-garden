@@ -16,6 +16,11 @@ import {
 } from "./threebody/Context";
 import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
 import {
+  FourResearchContext,
+  researchFour,
+  type FourStudy,
+} from "./tesseract/FourContext";
+import {
   SurfaceWorkshopContext,
   type SurfaceWorkshopEntry,
 } from "./surfaces/Context";
@@ -3842,6 +3847,13 @@ const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
 const TesseractAtlasPreview = lazy(() => import("./tesseract/AtlasPreview"));
 const TesseractApp = lazy(() => import("./tesseract/App"));
+// #550 research: physical 4D sections and frameworks, only with
+// ?research=550.
+const FourResearch = lazy(() =>
+  import("./tesseract/FourResearch").then((m) => ({
+    default: m.FourResearch,
+  })),
+);
 type NotebookKind = "2d" | "3d" | "4d";
 const canonicalOrigin = "https://tangent-garden.isaacvelando.com";
 const notebookKind = (): NotebookKind => {
@@ -3878,8 +3890,14 @@ function Notebook() {
     useState<ReliefWorkshopEntry | null>(null);
   const [surfaceWorkshop, setSurfaceWorkshop] =
     useState<SurfaceWorkshopEntry | null>(null);
+  // #550 research: the preview opens over the notebook with the gate, and
+  // the 4D notebook opens it over a dual pair's study.
+  const [four, setFour] = useState<{ study?: FourStudy } | null>(() =>
+    researchFour() ? {} : null,
+  );
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!four ||
     !!surfaceWorkshop ||
     !!reliefWorkshop ||
     !!pathWorkshop ||
@@ -4127,6 +4145,26 @@ function Notebook() {
                         }}
                       />
                     </PathWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {four && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the 4D print research…
+                      </div>
+                    }
+                  >
+                    <FourResearch
+                      key={four.study?.name ?? "corpus"}
+                      study={four.study}
+                      onReturn={() => setFour(null)}
+                    />
                   </Suspense>
                 </div>
               )}
@@ -4772,12 +4810,20 @@ function Notebook() {
                     <PathWorkshopContext.Provider
                       value={{ begin: setPathWorkshop }}
                     >
-                      <TesseractApp
-                        active={mode === "4d"}
-                        shared={shared["4d"]}
-                        adoption={adoptions["4d"]}
-                        drawnLoop={drawnLoop}
-                      />
+                      <FourResearchContext.Provider
+                        value={
+                          researchFour()
+                            ? { begin: (study) => setFour({ study }) }
+                            : null
+                        }
+                      >
+                        <TesseractApp
+                          active={mode === "4d"}
+                          shared={shared["4d"]}
+                          adoption={adoptions["4d"]}
+                          drawnLoop={drawnLoop}
+                        />
+                      </FourResearchContext.Provider>
                     </PathWorkshopContext.Provider>
                   </Suspense>
                 </div>

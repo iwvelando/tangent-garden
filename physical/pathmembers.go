@@ -44,6 +44,9 @@ type worldPath struct {
 	poly   *PathPolyline
 	at     func(t float64) (r, v, a engine3.Vec3, ok bool)
 	lo, hi float64
+	// A framework's member: its plan and index among its members.
+	frame *frameworkPlan
+	index int
 }
 
 func v3(v engine3.Vec3) vec3   { return vec3{v.X, v.Y, v.Z} }
@@ -196,8 +199,17 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 			if paths, err = polylinePaths(i, src, used, lim); err != nil {
 				return nil, nil, err
 			}
+		case src.Kind == "framework":
+			var err error
+			if paths, err = frameworkPaths(i, src); err != nil {
+				return nil, nil, err
+			}
+			*used += 2 * len(paths)
+			if *used > lim.Samples {
+				return nil, nil, limitError{"centerline samples"}
+			}
 		default:
-			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a stereographic weave or polylines."}
+			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a stereographic weave, polylines or a 4D framework."}
 		}
 		report := PathSourceReport{Kind: src.Kind, Members: []string{}, Labels: []string{}, Omitted: []string{}, Clipped: clipped}
 		omit := map[string]bool{}

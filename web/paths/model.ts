@@ -58,6 +58,13 @@ export type PathSource =
       polylines: PathPolyline[];
       omit?: string[];
       provenance?: object;
+    }
+  // #550 research: a 4D dual pair's projected framework
+  // (web/tesseract/four-print.ts).
+  | {
+      kind: "framework";
+      framework: import("../tesseract/four-print").FrameworkSource;
+      omit?: string[];
     };
 export type PathBase = { thickness: number; sink: number; margin: number };
 // Printing separately: the XY fit on each mating side and the glue well's
@@ -216,6 +223,8 @@ export type PathSolid = {
     };
   };
   separate?: SeparateReport;
+  // #550 research: a framework's provenance and what its shadow added.
+  framework?: import("../tesseract/four-print").FrameworkReport;
   vertices: Float64Array;
   triangles: Int32Array;
   parts: Int32Array;

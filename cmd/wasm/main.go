@@ -25,6 +25,7 @@ func main() {
 	registerPhysical()
 	registerPathSolid()
 	registerSurfaceSolid()
+	registerFourSolid()
 	registerPlanarSolid()
 	registerThreeBody()
 	hyper := js.FuncOf(func(this js.Value, args []js.Value) any {

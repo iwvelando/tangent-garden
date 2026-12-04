@@ -261,3 +261,52 @@ func unionMesh(ms []*member, r, h float64, lim PathLimits) (*Mesh, unionWork, er
 	}
 	return mesh, work, nil
 }
+
+// fillPockets removes the sealed pockets a coarse grid makes where two
+// joined tubes meet in a crease narrower than a cell: inward-facing
+// components (negative volume) smaller than cell, one grid cell's volume.
+// The exact union's air there reaches the outside through the crease; the
+// grid cannot resolve it, so it closes it. A void as large as a cell is
+// left for the checks. It returns how many were filled and their volume,
+// and keeps only the vertices still used, in order.
+func fillPockets(m *Mesh, cell float64) (int, float64) {
+	comp, n := triangleComponents(m)
+	vols := make([]float64, n)
+	for t := range len(m.T) / 3 {
+		a, b, c := m.vertex(m.T[3*t]), m.vertex(m.T[3*t+1]), m.vertex(m.T[3*t+2])
+		vols[comp[t]] += a.dot(b.cross(c)) / 6
+	}
+	drop := make([]bool, n)
+	count, volume := 0, 0.
+	for i, v := range vols {
+		if v < 0 && -v < cell {
+			drop[i] = true
+			count++
+			volume -= v
+		}
+	}
+	if count == 0 {
+		return 0, 0
+	}
+	used := make([]int32, len(m.V)/3)
+	for i := range used {
+		used[i] = -1
+	}
+	var V []float64
+	var T []int32
+	for t := range len(m.T) / 3 {
+		if drop[comp[t]] {
+			continue
+		}
+		for k := range 3 {
+			v := m.T[3*t+k]
+			if used[v] < 0 {
+				used[v] = int32(len(V) / 3)
+				V = append(V, m.V[3*v], m.V[3*v+1], m.V[3*v+2])
+			}
+			T = append(T, used[v])
+		}
+	}
+	m.V, m.T = V, T
+	return count, volume
+}
