@@ -6064,3 +6064,103 @@ test("3D links carry a surface's print settings, open or closed; presets carry t
     assert.deepEqual(spatialStudy(p.study), p.study, p.name);
   }
 });
+
+// Make physical for a 4D dual pair (web/sections/model.ts, web/paths/
+// model.ts): a section's settings travel in a 4D link as sectionPhysical,
+// a framework's in physical with its own framework settings, each open or
+// closed; the catalog's presets carry theirs; older links have none.
+test("4D links carry a section's and a framework's print settings, open or closed; presets carry the catalog's; damaged ones are refused by their field", async () => {
+  const { defaultSectionPhysical } = await import("../web/sections/model");
+  const { defaultPathPhysical } = await import("../web/paths/model");
+  const { defaultProfiles, profileValues } =
+    await import("../web/lace/physical");
+  const index = (name: string) =>
+    tesseractPresets.findIndex((p) => p.name === name);
+  const sectionStudy = tesseractPreset(index("A tesseract meeting its dual"));
+  const shadowStudy = tesseractPreset(
+    index("Cube within a cube, and its dual"),
+  );
+  // Older links, and studies that never opened a workshop, carry none.
+  assert.equal("sectionPhysical" in tesseractStudy(sectionStudy), false);
+  assert.equal("physical" in tesseractStudy(shadowStudy), false);
+  const section = {
+    ...defaultSectionPhysical(),
+    open: true,
+    configuration: "dual",
+    size: 2 * 45,
+    base: { kind: "disk", thickness: 3, sink: 1, margin: 6 },
+    profile: { ...profileValues(defaultProfiles[1]), wall: 1.6 },
+  } as const;
+  const { orientation: _, ...standing } = defaultSectionPhysical();
+  for (const p of [section, defaultSectionPhysical(), standing]) {
+    const saved = tesseractStudy({ ...sectionStudy, sectionPhysical: p });
+    assert.deepEqual(saved.sectionPhysical, p);
+    const decoded = await readStudyLink(await writeStudyLink("4d", saved));
+    assert.deepEqual(tesseractStudy(decoded.study).sectionPhysical, p);
+  }
+  const frame = {
+    ...defaultPathPhysical("framework"),
+    open: true,
+    base: { thickness: 3, sink: 0.75, margin: 4 },
+    framework: { members: "both", crossings: "join", rest: "study" },
+  } as const;
+  for (const p of [frame, defaultPathPhysical("framework")]) {
+    const saved = tesseractStudy({ ...shadowStudy, physical: p });
+    assert.deepEqual(saved.physical, p);
+    const decoded = await readStudyLink(await writeStudyLink("4d", saved));
+    assert.deepEqual(tesseractStudy(decoded.study).physical, p);
+  }
+  for (const [patch, field] of [
+    [{ version: 2 }, "sectionPhysical.version"],
+    [{ configuration: "both" }, "sectionPhysical.configuration"],
+    [{ size: 5 }, "sectionPhysical.size"],
+    [{ orientation: "study" }, "sectionPhysical.orientation"],
+    [{ base: { ...section.base, kind: "ring" } }, "sectionPhysical.base.kind"],
+    [{ base: { ...section.base, sink: 20 } }, "sectionPhysical.base.sink"],
+    [{ open: "yes" }, "sectionPhysical.open"],
+    [{ prepared: true }, "sectionPhysical.prepared"],
+    [
+      { profile: { ...section.profile, nozzle: 6 } },
+      "sectionPhysical.profile.nozzle",
+    ],
+  ] as const)
+    await refused(
+      () =>
+        tesseractStudy({
+          ...sectionStudy,
+          sectionPhysical: { ...section, ...patch },
+        }),
+      field,
+    );
+  for (const [patch, field] of [
+    [{ members: "crystal" }, "physical.framework.members"],
+    [{ crossings: "weld" }, "physical.framework.crossings"],
+    [{ rest: "side" }, "physical.framework.rest"],
+    [{ shadow: {} }, "physical.framework.shadow"],
+  ] as const)
+    await refused(
+      () =>
+        tesseractStudy({
+          ...shadowStudy,
+          physical: { ...frame, framework: { ...frame.framework, ...patch } },
+        }),
+      field,
+    );
+  // The catalog's frameworks open with their print settings; the others
+  // and the sections start from the defaults.
+  const catalog = tesseractPresets
+    .map((p, i) => ({ name: p.name, study: tesseractPreset(i) }))
+    .filter((p) => p.study.physical || p.study.sectionPhysical);
+  assert.deepEqual(
+    catalog.map((p) => p.name),
+    [
+      "The heart of a cell",
+      "A crystal and its companion",
+      "Eight cubes, eight centers",
+    ],
+  );
+  for (const p of catalog) {
+    assert.equal(p.study.physical!.open, undefined, p.name);
+    assert.deepEqual(tesseractStudy(p.study), p.study, p.name);
+  }
+});

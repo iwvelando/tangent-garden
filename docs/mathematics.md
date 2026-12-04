@@ -1230,6 +1230,46 @@ A required check that fails or is unresolved means the solid is not validated; t
 
 `DefaultSurfaceLimits` are checked before the work they bound: 250,000 samples, 8,000,000 evaluations, 500,000 triangles, 20,000,000 triangle pairs, 80,000,000 ray tests and a 64 MiB package. A ceiling that stops a check leaves it unresolved, never passed. Equal requests give equal packages. WebAssembly and amd64 agree bit for bit except on the helicoid–catenoid family, whose `sinh` and `cosh` go through `math.Exp`, whose amd64 path depends on FMA; arm64 differs where it fuses multiply-adds.
 
+## Printable 4D sections and frameworks
+
+Make physical reads a 4D dual pair (the 24-cell and its polar, or the tesseract and the 16-cell) in one of two ways ([usage](tesseracts.md#make-a-dual-pair-physical)). A **true section** is a solid the plane cuts from the 4D polytope. A **projected framework** is a shadow's edges made into tubes. They are different objects, named as such in the workshop and the file, and neither is inferred from the other. Only the study's 4D definition reaches a request: object, rotation, projection or plane, and selection, never its 3D camera.
+
+### True sections
+
+`engine4.PrintSection` returns the notebook's own `PairSection` of one configuration by one plane: `RP ∩ {w = h}` in xyz, after the study's rotation `R` (see [shared-plane sections](tesseracts.md#shared-plane-24-cell-sections)). The other configuration's rotated vertices `n_k` give its inequalities, so cell `k` is `{x : n_k · x = 1}`. `physical.BuildSectionSolid` prints that polytope as it is: each oriented convex facet is fanned from its first vertex. Nothing is sampled, and no tolerance applies.
+
+- **Refusals.** A section of lower dimension is not a thin solid: a miss, a vertex contact ("a point is not a volume"), an edge contact and a face contact are refused under `source.section.slice`. A family of planes overlays different sections in one space, and is refused under `source.section.count`. Either configuration may be printed, under `source.configuration`.
+- **Placement.** `study` keeps the study's frame, `z` up. `auto` rests the solid on the facet whose outward normal turned to `−z` leaves the least **overhang**: the area of the other facets whose normals lie within 45° of down. Ties within 10⁻⁹ go to the larger facet. The turn is the smallest rotation taking that normal to `−z` (Rodrigues). One similarity `p = k·R·x + offset` then makes the printed largest extent the requested size, and lifts the lowest point to `z = 0`.
+- **A base**, when asked for, is the [surface workshop's](#bed-orientation-and-bases): one exact disk under the contact, the solid sunk into it. A convex solid touches the bed in one convex contact, which surrounds no hole, so a ring is refused under `base.kind`.
+
+| Check | Required | Rule |
+| --- | --- | --- |
+| Section incidence | yes | Every vertex has `w = h` exactly, satisfies every inequality within 10⁻¹², and lies on exactly the cells it lists; every vertex of a facet lies on each of the facet's cells. |
+| Euler characteristic | yes | V − E + F = 2. |
+| Source precision | yes | The section is exact within the contact band `τ` (`64·2⁻⁵²·√2` for the 24-cell pair, `64·2⁻⁵²·2` for the tesseract's), so `τ·k ≤ 0.001` mm. A plane so near a contact that rounding would show is not printed as exact. |
+| Closed solid | yes | The mesh check (`Check`): closed, manifold, outward, no crossing or touching triangles. |
+| Least width | yes | The least width of a convex polytope is attained along a facet normal or the normal of two edge directions, so the minimum of the width over those directions is exact. It must reach the wall need, `max(wall, finest wall)`. |
+| Bases | yes, with a base | Each base is closed and every vertex below its top stands over it. |
+| Build volume | yes | The extents, base included, within the bed. |
+| Shortest edge | note | Against the finest wall. |
+| Overhang | note | The share facing down past 45°, a warning from 5%. |
+
+The file's `tg:source` holds the section's incidence: each vertex's origin (a source vertex `[i, i]` or the source edge `[i, j]` it crosses) and cells, and each facet's vertices and cells.
+
+### Projected frameworks
+
+`engine4.ProjectedFramework` returns straight source segments carried through the study's rotation and its orthographic or perspective projection, with IDs and labels. **Members** are the selected cell's view (its edges, its diagonals `v v′` with `v + v′` twice its center, and the dual's edges from that center), or a whole configuration, or both. The 24-cell's whole configurations, at 96 edges each, are past the printed framework's 64 members, and only its cell's view is offered.
+
+- **Joints** are exactly the member pairs that meet in four dimensions, decided on the integer source coordinates (doubled for the 24-cell pair) by Cramer's rule on the pair's Gram system. Rotation and projection cannot change them. Each is named by the source point it meets at; a cell's diagonals and spokes meet at its center, a vertex of the dual.
+- **What the projection adds** is found exactly at source scale, within `10⁻¹²` of the radius, and reported by ID: an edge seen end on (a point), distinct vertices sharing a shadow, unjoined edges sharing a stretch, a vertex on an unjoined edge, crossings, and folds (two edges from one vertex laid along each other). An edge seen end on refuses the source by name.
+- **In the path builder** a `framework` source expands to those members and joints. Joined members are exempt from the clearance between curves. A declared joint naming a framework member, the swept tube and printing separately are refused.
+- **Crossings.** At the tube's scale, a pair of unjoined members whose centerlines come within `2r + clearance` is a **crossing** when `d < 2r` (the tubes overlap) and a **near** miss otherwise. With `refuse` (the default) both fail **Clearance between curves**. With `join`, a crossing whose neck `2√(r² − d²/4)` reaches `max(strut, finest wall)` is joined and listed under `manufactured`, apart from the source joints, in the report and the file. A near miss, or a thinner neck, still fails. No new 4D adjacency is claimed.
+- **Junctions** (required, **Edges apart near their vertices**). At each source joint, the two members leave the shared point's shadow along arms at angle `θ`. Their tubes part by the clearance at `(2r + c + e)/(2 sin(θ/2))` from it, for clearance `c` and path errors `e`. That must be at most half the shorter arm. A fold has `θ = 0` and fails, so a shadow that lays one edge on another is never hidden inside a joint.
+- **Resting.** `study` keeps the study's frame. `hull` rests the framework on the facet of its shadow's convex hull holding the most edge length.
+- **Sub-cell pockets.** Where joined tubes meet in a crease narrower than the grid, marching tetrahedra can seal a pocket of the union field. The exact field there is positive, and the air reaches the outside through the crease. Every union-field build fills inward components smaller than one grid cell (`h³`) and reports how many, as a note. A void as large as a cell still fails.
+
+The file's `tg:source` holds the framework's report: its source joints with their points, the joints made for printing, the crossings and coincidences, and the rotation.
+
 ## Three bodies
 
 Three point masses in the plane attract one another by Newton's law with `G = 1`: `r̈ᵢ = Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ)/|rⱼ − rᵢ|³`. The masses are coupled into one system of twelve state components, positions then velocities, body by body; each unordered pair `(1,2)`, `(1,3)`, `(2,3)` contributes equal and opposite accelerations. `engine/threebody` integrates it; the definitions below are its contract. There is no softening, collision response or merger, and nothing relativistic.

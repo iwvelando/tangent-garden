@@ -215,3 +215,11 @@
   stroke: currentColor;
   stroke-width: 1;
 }
+/* A framework's provenance (Workshop.tsx, FrameworkProvenance). */
+.paths-framework {
+  overflow-wrap: anywhere;
+}
+.paths-framework ul {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.25rem;
+}

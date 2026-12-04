@@ -1,7 +1,7 @@
 import { tesseractAtlasEntryHelp } from "../web/tesseract/atlas";
 import { atlasPathHelp } from "../web/atlas-dialog";
 import { spatialAtlasEntryHelp } from "../web/spatial/atlas";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { chooseNotebook, choosePreset, exampleTitles } from "./helpers";
 import { helpText, isTiered, withMore, type Help } from "../web/help";
 import { svgWeightHelp } from "../web/line-weight";
@@ -1306,6 +1306,105 @@ test("the path workshop's help fits both tiers and states the engine's limits", 
     "up to the tube's diameter",
     "0–50 mm",
     "never shrunk",
+  ])
+    expect(text).toContain(limit);
+});
+
+test("the 4D workshops' help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const seen: { topic: string | null; brief: string; more: string }[] = [];
+  const read = (w: Locator) =>
+    w.locator(".paths-controls").evaluate((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    );
+  const fits = async (w: Locator) => {
+    const entries = await read(w);
+    for (const e of entries) {
+      expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+        e.paired ? pairedBriefWords : 20,
+      );
+      expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+    }
+    seen.push(...entries);
+    return entries.map((e) => e.topic);
+  };
+  const open = async (example: string, title: string) => {
+    await page.goto("/?study=4d");
+    await choosePreset(page, { label: example });
+    await page
+      .locator(".app:visible")
+      .getByRole("button", { name: "Make physical…" })
+      .click();
+    const w = page.getByRole("dialog", { name: title });
+    await expect(w.locator(".paths-verdict")).toBeVisible({ timeout: 90_000 });
+    return w;
+  };
+  // A section, then on a disk base.
+  const s = await open("A tesseract meeting its dual", "A true section");
+  expect(await fits(s)).toEqual([
+    "About Section of",
+    "About Size (mm)",
+    "About Orientation",
+    "About the disk base",
+    "About Printer",
+  ]);
+  await s.getByRole("checkbox", { name: "Stand on a disk base" }).check();
+  expect(await fits(s)).toEqual([
+    "About Section of",
+    "About Size (mm)",
+    "About Orientation",
+    "About the disk base",
+    "About Base thickness (mm)",
+    "About Sink into the base (mm)",
+    "About Base margin (mm)",
+    "About Printer",
+  ]);
+  // A framework offering its members.
+  const f = await open(
+    "Cube within a cube, and its dual",
+    "A projected framework",
+  );
+  expect(await fits(f)).toEqual([
+    "About Size (mm)",
+    "About Tube diameter (mm)",
+    "About Clearance (mm)",
+    "About Print",
+    "About Where the shadow crosses",
+    "About On the bed",
+    "About Grid step (mm)",
+    "About the disk base",
+    "About Printer",
+  ]);
+  const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
+  // physical/section.go, surfacebase.go and pathsolid.go (validate), and
+  // the crossing policy (framework.go).
+  for (const limit of [
+    "10–300 mm",
+    "0.4–20 mm",
+    "0.1–10 mm, at most the base's thickness",
+    "0–50 mm",
+    "45° of vertical",
+    "never shrunk",
+    "never needs a ring",
+    "meet in four dimensions",
+    "neck as thick as the minimum tube",
+    "a near miss still fails",
+    "Edges apart near their vertices",
   ])
     expect(text).toContain(limit);
 });

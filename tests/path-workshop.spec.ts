@@ -448,9 +448,10 @@ test("links carry the settings, open or closed; older links open without them", 
 
 // The gallery's 3D printable filter lists exactly the examples Make
 // physical is offered for: every curve given by a formula, every surface
-// and level set, and every spatial three-body history in 3D, every
-// stereographic weave in 4D. A listed example shows the entry; another
-// shows none, never a disabled one.
+// and level set, and every spatial three-body history in 3D; every
+// stereographic weave, and every dual pair's one-plane section or shadow,
+// in 4D. A listed example shows the entry; another shows none, never a
+// disabled one.
 const printableCases = [
   {
     notebook: "3d",
@@ -471,8 +472,15 @@ const printableCases = [
     notebook: "4d",
     module: "../web/tesseract/presets",
     offered: (p: any) =>
-      p.config.object === "weave" && p.config.mode === "stereo",
-    listed: ["Tori between two circles"],
+      (p.config.object === "weave" && p.config.mode === "stereo") ||
+      (["cell24", "cell16"].includes(p.config.object) &&
+        (["orthographic", "perspective"].includes(p.config.mode) ||
+          (p.config.mode === "section" && p.config.count === 1))),
+    listed: [
+      "Tori between two circles",
+      "A crystal meeting its own dual",
+      "Cube within a cube, and its dual",
+    ],
     unlisted: "A circle over every point",
   },
 ] as const;

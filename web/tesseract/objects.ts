@@ -19,6 +19,7 @@ import {
 import { tiered, withMore, type Help } from "../help";
 import { backAndForthHelp, onceHelp, type Repeat } from "../timing";
 import { cellOf } from "./polytope";
+import type { FrameworkMembers } from "./four-print";
 import { exampleLeafTerms } from "../example-leaf";
 import { polygonDefaults, type PolygonVertex } from "../sphere-polygon";
 import {
@@ -254,6 +255,16 @@ export type ObjectDescriptor = {
     get: (c: Config) => PolygonVertex[];
     set: (c: Config, vertices: PolygonVertex[]) => Config;
     help: Help<string>;
+  };
+  // Make physical for a dual pair (docs/tesseracts.md, Make physical): a
+  // one-plane section prints as the convex solid it is, and a shadow as a
+  // framework of straight tubes. The names of the two configurations, and
+  // the framework members offered, first the selected cell's view; a
+  // whole configuration left out says why in `whole`.
+  physical?: {
+    configurations: { primal: string; dual: string };
+    framework: readonly FrameworkMembers[];
+    whole?: string;
   };
   // Keeps a study valid after a count or choice changes, such as a
   // selection beyond a reduced count, or a polygon chosen without vertices.
@@ -1727,6 +1738,14 @@ export const objects: Record<Object4, ObjectDescriptor> = {
       "The 24-cell is a four-dimensional crystal bounded by 24 octahedra (eight-faced solids), a regular shape with no counterpart in three dimensions. Its dual, drawn with it, has one corner at the center of each octahedron, and turns out to be another 24-cell, smaller and turned.",
     controls: "polytope",
     parameterKey: "cell24",
+    physical: {
+      configurations: { primal: "24-cell", dual: "dual 24-cell" },
+      // Each whole 24-cell has 96 edges, past the 64 tubes a framework
+      // prints (#550).
+      framework: ["cell"],
+      whole:
+        "A whole 24-cell's 96 edges are more than a printed framework holds.",
+    },
     choicesFirst: true,
     sectionMotion: {
       value: "crystal",
@@ -1928,6 +1947,10 @@ export const objects: Record<Object4, ObjectDescriptor> = {
       "Unlike the 24-cell, the tesseract's dual is a different shape: the 16-cell, with one corner at the center of each of the tesseract's eight cubes, joined wherever two cubes share a square. Its own sixteen cells are tetrahedra, one for each corner of the tesseract.",
     controls: "polytope",
     parameterKey: "cell16",
+    physical: {
+      configurations: { primal: "tesseract", dual: "16-cell" },
+      framework: ["cell", "primal", "dual", "both"],
+    },
     choicesFirst: true,
     sectionMotion: {
       value: "crystal",

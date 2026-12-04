@@ -1,5 +1,6 @@
 // The 4D notebook's study in a portable link (see ../study-link.ts).
 import { pathPhysicalLink, type PathPhysical } from "../paths/model";
+import { sectionPhysicalLink, type SectionPhysical } from "../sections/model";
 import {
   animationTiming,
   conform,
@@ -58,10 +59,14 @@ export type TesseractStudy = {
   // neither, and hold the view.
   path?: TesseractPath;
   camera?: "path";
-  // Make physical's settings for the weave, and whether the workshop is
-  // open over it; absent until it is first opened, and from links made
-  // before it.
+  // Make physical's settings for the weave or a dual pair's framework, and
+  // whether the path workshop is open over it; absent until it is first
+  // opened, and from links made before it.
   physical?: PathPhysical;
+  // Make physical's settings for a dual pair's one-plane section, and
+  // whether the section workshop is open over it; absent until it is
+  // first opened, and from links made before it.
+  sectionPhysical?: SectionPhysical;
 } & Timing;
 
 const vec3 = { tuple: "number", length: 3 } satisfies SchemaOf<Vec3>;
@@ -335,6 +340,10 @@ export function presetStudy(index: number): TesseractStudy {
     repeat: preset.repeat ?? "once",
     pace: preset.pace ?? "steady",
     ...(preset.phrase && { phrase: structuredClone(preset.phrase) }),
+    ...(preset.physical && { physical: structuredClone(preset.physical) }),
+    ...(preset.sectionPhysical && {
+      sectionPhysical: structuredClone(preset.sectionPhysical),
+    }),
   };
 }
 
@@ -473,6 +482,7 @@ export function tesseractStudy(value: unknown): TesseractStudy {
         "path",
         "camera",
         "physical",
+        "sectionPhysical",
       ].includes(key)
     )
       throw new LinkError(key, `${key} is not a known field.`);
@@ -559,6 +569,12 @@ export function tesseractStudy(value: unknown): TesseractStudy {
     ...(camera && { camera }),
     ...(raw.physical !== undefined && {
       physical: pathPhysicalLink(raw.physical, "physical"),
+    }),
+    ...(raw.sectionPhysical !== undefined && {
+      sectionPhysical: sectionPhysicalLink(
+        raw.sectionPhysical,
+        "sectionPhysical",
+      ),
     }),
   };
 }

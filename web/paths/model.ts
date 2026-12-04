@@ -15,12 +15,19 @@ import {
 import { tiered } from "../help";
 import type { SpatialConfig } from "../spatial/types";
 import type { Config as TesseractConfig } from "../tesseract/types";
+import type {
+  FrameworkReport,
+  FrameworkSettings,
+  FrameworkSource,
+  FourRequest,
+} from "../tesseract/four-print";
 
 export type Policy = "auto" | "union" | "sweep";
 
 // A source as Go reads it: the spatial notebook's base curve, the 4D
-// weave's complete circles, or polylines another source sampled (a
-// three-body history's bodies, with the history's record as provenance).
+// weave's complete circles, polylines another source sampled (a
+// three-body history's bodies, with the history's record as provenance),
+// or a 4D dual pair's projected framework (../tesseract/four-print.ts).
 // Omit leaves members out by ID.
 export type SpatialPathRequest =
   | { format: "torus"; radius: number; tube: number; p: number; q: number }
@@ -58,7 +65,8 @@ export type PathSource =
       polylines: PathPolyline[];
       omit?: string[];
       provenance?: object;
-    };
+    }
+  | { kind: "framework"; framework: FrameworkSource; omit?: string[] };
 export type PathBase = { thickness: number; sink: number; margin: number };
 // Printing separately: the XY fit on each mating side and the glue well's
 // depth below the shoulder, in millimeters, and the members printed as
@@ -216,6 +224,8 @@ export type PathSolid = {
     };
   };
   separate?: SeparateReport;
+  // A framework's provenance and what its shadow added.
+  framework?: FrameworkReport;
   vertices: Float64Array;
   triangles: Int32Array;
   parts: Int32Array;
@@ -229,10 +239,11 @@ export type PathSolid = {
 export const pathVersion = 1;
 
 // What a 3D or 4D study link saves of the workshop (docs/permalinks.md):
-// the solid's settings, the members left out by ID, the profile's values,
-// and whether the workshop is open. The grid is absent for an automatic
-// step, the base when the sculpture stands on the bed. Lengths are
-// millimeters.
+// the solid's settings, the members left out by ID, a framework's own
+// settings, the profile's values, and whether the workshop is open. The
+// grid is absent for an automatic step, the base when the sculpture
+// stands on the bed, the framework's settings until a framework's
+// workshop has opened. Lengths are millimeters.
 export type PathPhysical = {
   version: 1;
   open?: boolean;
@@ -245,19 +256,21 @@ export type PathPhysical = {
   base?: PathBase;
   separate?: PathSeparate;
   omit?: string[];
+  framework?: FrameworkSettings;
   profile: ProfileValues;
 };
-export type PathSourceKind = "spatial" | "weave";
+export type PathSourceKind = "spatial" | "weave" | "framework";
 
 // A new workshop's settings: a knot or trajectory 120 mm across in a 4 mm
-// tube; a weave, whose inner rings crowd, 160 mm across in a 2.5 mm tube.
-// Both start at the profile's gap and a 0.02 mm path error, built
-// automatically, on the first printer.
+// tube; a weave, whose inner rings crowd, 160 mm across in a 2.5 mm tube;
+// a framework 120 mm across in a 3 mm tube. Each starts at the profile's
+// gap and a 0.02 mm path error, built automatically, on the first
+// printer.
 export const defaultPathPhysical = (kind: PathSourceKind): PathPhysical => ({
   version: pathVersion,
   policy: "auto",
   size: kind === "weave" ? 160 : 120,
-  diameter: kind === "weave" ? 2.5 : 4,
+  diameter: kind === "weave" ? 2.5 : kind === "framework" ? 3 : 4,
   clearance: defaultProfiles[0].gap,
   tolerance: 0.02,
   profile: profileValues(defaultProfiles[0]),
@@ -341,8 +354,19 @@ export function weavePathSource(
   };
 }
 
+// A 4D dual pair's shadow as a framework source, frozen: the shadow and
+// the framework's settings (../tesseract/four-print.ts).
+export const frameworkPathSource = (
+  shadow: FourRequest,
+  settings: FrameworkSettings,
+): Extract<PathSource, { kind: "framework" }> => ({
+  kind: "framework",
+  framework: { shadow: structuredClone(shadow), ...settings },
+});
+
 // The request Go builds the solid from: the frozen source with the members
-// left out, and the profile's citations when its id names a default.
+// left out, a framework's settings, and the profile's citations when its
+// id names a default.
 export const pathSolidRequest = (
   source: PathSource,
   p: PathPhysical,
@@ -351,6 +375,10 @@ export const pathSolidRequest = (
   sources: [
     {
       ...structuredClone(source),
+      ...(source.kind === "framework" &&
+        p.framework && {
+          framework: { ...source.framework, ...p.framework },
+        }),
       ...(p.omit?.length ? { omit: [...p.omit] } : {}),
     } as PathSource,
   ],
@@ -394,6 +422,9 @@ const labels: Record<string, string> = {
   "separate.end": "Glue well (mm)",
   "separate.together.0": "Print together",
   "sources.0.omit": "Pieces to print",
+  "sources.0.framework.members": "Print",
+  "sources.0.framework.crossings": "Where the shadow crosses",
+  "sources.0.framework.rest": "On the bed",
   "profile.wall": "Minimum wall (mm)",
   "profile.strut": "Minimum tube (mm)",
   "profile.gap": "Minimum gap (mm)",
@@ -500,6 +531,18 @@ export const pathHelp = {
     "The bed and minimums the checks use; it never changes the sculpture's shape.",
     "Choosing another printer keeps the requested minimums. The printers' finest values are uncalibrated estimates. A link and the file carry every value.",
   ),
+  members: tiered(
+    "Which edges become tubes: the selected cell's view, or a whole configuration.",
+    "The cell's view is its edges, its diagonals and the dual's edges from its center. Edges join only where they meet in four dimensions. A shadow that lays one edge along another, as some turns of the 16-cell do, fails Edges apart near their vertices.",
+  ),
+  crossings: tiered(
+    "Refuse tubes the shadow brings together, or join them as made for printing.",
+    "Edges that cross in the shadow do not meet in four dimensions. Joined, each such crossing is listed apart from the source's joints, in the report and the file, and must leave a neck as thick as the minimum tube; a near miss still fails.",
+  ),
+  rest: tiered(
+    "Stand the framework as the study shows it, z up, or on its widest flat side.",
+    "The widest flat side is the face of the shadow's convex hull holding the most edge length, so the most tubes lie on the bed.",
+  ),
   pieces: tiered(
     "The rings the sculpture keeps; each stays a separate piece.",
     "At most 64 rings print at once. Rings the window clips are never printed: they have no complete image in space.",
@@ -529,6 +572,17 @@ const physicalSchema: SchemaOf<Omit<PathPhysical, "separate">> = {
       },
     },
     omit: { optional: { list: "text", max: 64 } },
+    framework: {
+      optional: {
+        fields: {
+          members: {
+            options: { cell: true, primal: true, dual: true, both: true },
+          },
+          crossings: { options: { refuse: true, join: true } },
+          rest: { options: { study: true, hull: true } },
+        },
+      },
+    },
     profile: profileLinkSchema,
   },
 };

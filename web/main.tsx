@@ -16,6 +16,10 @@ import {
 } from "./threebody/Context";
 import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
 import {
+  SectionWorkshopContext,
+  type SectionWorkshopEntry,
+} from "./sections/Context";
+import {
   SurfaceWorkshopContext,
   type SurfaceWorkshopEntry,
 } from "./surfaces/Context";
@@ -3842,6 +3846,9 @@ const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
 const TesseractAtlasPreview = lazy(() => import("./tesseract/AtlasPreview"));
 const TesseractApp = lazy(() => import("./tesseract/App"));
+const SectionWorkshop = lazy(() =>
+  import("./sections/Workshop").then((m) => ({ default: m.SectionWorkshop })),
+);
 type NotebookKind = "2d" | "3d" | "4d";
 const canonicalOrigin = "https://tangent-garden.isaacvelando.com";
 const notebookKind = (): NotebookKind => {
@@ -3878,8 +3885,11 @@ function Notebook() {
     useState<ReliefWorkshopEntry | null>(null);
   const [surfaceWorkshop, setSurfaceWorkshop] =
     useState<SurfaceWorkshopEntry | null>(null);
+  const [sectionWorkshop, setSectionWorkshop] =
+    useState<SectionWorkshopEntry | null>(null);
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!sectionWorkshop ||
     !!surfaceWorkshop ||
     !!reliefWorkshop ||
     !!pathWorkshop ||
@@ -3934,6 +3944,7 @@ function Notebook() {
     pathWorkshop,
     reliefWorkshop,
     surfaceWorkshop,
+    sectionWorkshop,
   ]);
   const initial = notebookKind();
   const [mode, setMode] = useState<NotebookKind>(initial);
@@ -3962,6 +3973,7 @@ function Notebook() {
     setPathWorkshop(null);
     setReliefWorkshop(null);
     setSurfaceWorkshop(null);
+    setSectionWorkshop(null);
     setExcursion(null);
     focusRequest.current = via;
     show(next);
@@ -3998,6 +4010,7 @@ function Notebook() {
       setPathWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
+      setSectionWorkshop(null);
       show(notebookKind());
     };
     window.addEventListener("popstate", pop);
@@ -4028,6 +4041,7 @@ function Notebook() {
       setPathWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
+      setSectionWorkshop(null);
       const id = ++links.current;
       let next: { notebook: NotebookKind; link: SharedStudy };
       try {
@@ -4130,6 +4144,31 @@ function Notebook() {
                   </Suspense>
                 </div>
               )}
+              {sectionWorkshop && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening Make physical…
+                      </div>
+                    }
+                  >
+                    <SectionWorkshop
+                      key={shared["4d"]?.id ?? "local"}
+                      entry={sectionWorkshop}
+                      onReturn={(settings, via) => {
+                        sectionWorkshop.keep(settings);
+                        restoreFocus.current = () =>
+                          sectionWorkshop.restoreFocus(via);
+                        setSectionWorkshop(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
               {surfaceWorkshop && (
                 <div
                   className={theme.dark ? "app dark" : "app"}
@@ -4150,6 +4189,7 @@ function Notebook() {
                         restoreFocus.current = () =>
                           surfaceWorkshop.restoreFocus(via);
                         setSurfaceWorkshop(null);
+                        setSectionWorkshop(null);
                       }}
                     />
                   </Suspense>
@@ -4772,12 +4812,16 @@ function Notebook() {
                     <PathWorkshopContext.Provider
                       value={{ begin: setPathWorkshop }}
                     >
-                      <TesseractApp
-                        active={mode === "4d"}
-                        shared={shared["4d"]}
-                        adoption={adoptions["4d"]}
-                        drawnLoop={drawnLoop}
-                      />
+                      <SectionWorkshopContext.Provider
+                        value={{ begin: setSectionWorkshop }}
+                      >
+                        <TesseractApp
+                          active={mode === "4d"}
+                          shared={shared["4d"]}
+                          adoption={adoptions["4d"]}
+                          drawnLoop={drawnLoop}
+                        />
+                      </SectionWorkshopContext.Provider>
                     </PathWorkshopContext.Provider>
                   </Suspense>
                 </div>

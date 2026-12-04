@@ -235,6 +235,20 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // A 4D dual pair's true section printed as a solid
+  // (physical.BuildSectionSolid), on a client of its own per job.
+  async sectionSolid(
+    q: import("./sections/model").SectionSolidRequest,
+  ): Promise<{
+    result: import("./sections/model").SectionSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request(
+      { action: "sectionSolid", sectionSolid: q },
+      null,
+    );
+    return { result: reply.result, timings: reply.timings };
+  }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker
   // retains the latest film, so later times only sample it.

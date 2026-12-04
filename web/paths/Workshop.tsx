@@ -1,5 +1,6 @@
-// Make physical for spatial linework (docs/spatial-study.md and
-// docs/tesseracts.md, Make physical) and for three-body histories
+// Make physical for spatial linework and a 4D dual pair's projected
+// framework (docs/spatial-study.md and docs/tesseracts.md, Make physical)
+// and for three-body histories
 // (docs/usage.md and docs/spatial-study.md, Make physical): a workshop
 // over the 3D or 4D notebook, or over a three-body study, that holds the
 // study's curves frozen as it opened (or its history, whose bodies it
@@ -69,6 +70,10 @@ import {
   type HistoryPrint,
 } from "../threebody/print";
 import type { ThreeBodyTerminal } from "../threebody/model";
+import type {
+  FrameworkMembers,
+  FrameworkReport,
+} from "../tesseract/four-print";
 import "../garden/garden.css";
 import "./paths.css";
 
@@ -132,6 +137,8 @@ export function PathWorkshop({
   const viewRef = useRef<HTMLDivElement>(null);
   const viewer = useRef<ReturnType<typeof createMeshViewer> | null>(null);
   const history = entry.history;
+  // A dual pair's shadow, printed as a framework of straight tubes.
+  const framework = entry.framework;
   // A braid's height is time: it is drawn standing, as it prints.
   const upright = history?.dimension === 2;
   // A field's label: the path settings', then the history's.
@@ -422,7 +429,14 @@ export function PathWorkshop({
       h = canvas.current.clientHeight,
       aspect = w / Math.max(1, h);
     const s = (0.92 * turn.zoom) / radius;
-    return solid.markers.map((m) => {
+    // A framework's joints made for printing are marked too.
+    const made = (solid.framework?.manufactured ?? []).map((m) => ({
+      kind: "made",
+      at: m.at,
+      members: m.members,
+      detail: "joined for printing",
+    }));
+    return [...solid.markers, ...made].map((m) => {
       const p = [0, 1, 2].map((k) => m.at[k] - c[k]);
       const dot = (a: number[]) => a[0] * p[0] + a[1] * p[1] + a[2] * p[2];
       const x = (dot(b.right) * s) / Math.max(aspect, 1),
@@ -532,11 +546,13 @@ export function PathWorkshop({
         eyebrow={<>Make physical · {entry.name}</>}
         title={
           <>
-            {!history
-              ? "A printable sculpture"
-              : history.dimension === 2
-                ? "A space-time braid"
-                : "An orbital sculpture"}
+            {framework
+              ? "A projected framework"
+              : !history
+                ? "A printable sculpture"
+                : history.dimension === 2
+                  ? "A space-time braid"
+                  : "An orbital sculpture"}
           </>
         }
         titleId="paths-title"
@@ -556,11 +572,13 @@ export function PathWorkshop({
           <div className="workspace-body">
             <aside className="workspace-panel">
               <p className="garden-intro">
-                {!history
-                  ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
-                  : history.dimension === 2
-                    ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
-                    : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
+                {framework
+                  ? "The study's shadow becomes a framework: each edge a straight tube, joined only where edges meet in four dimensions. The drawing is the solid the 3MF file holds, standing as it prints."
+                  : !history
+                    ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
+                    : history.dimension === 2
+                      ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
+                      : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
               </p>
               <p className="note garden-gestures">
                 Drag to turn; scroll or pinch to zoom. Keys on the drawing:
@@ -652,21 +670,104 @@ export function PathWorkshop({
                     pathHelp.diameter,
                   )}
                 </div>
-                <div className="pair">
-                  {length(
+                {framework ? (
+                  length(
                     "clearance",
                     settings.clearance,
                     (s, v) => ({ ...s, clearance: v }),
                     pathHelp.clearance,
-                  )}
-                  {length(
-                    "tolerance",
-                    settings.tolerance,
-                    (s, v) => ({ ...s, tolerance: v }),
-                    pathHelp.tolerance,
-                  )}
-                </div>
-                {offered && offered.members.length > 1 && (
+                  )
+                ) : (
+                  <div className="pair">
+                    {length(
+                      "clearance",
+                      settings.clearance,
+                      (s, v) => ({ ...s, clearance: v }),
+                      pathHelp.clearance,
+                    )}
+                    {length(
+                      "tolerance",
+                      settings.tolerance,
+                      (s, v) => ({ ...s, tolerance: v }),
+                      pathHelp.tolerance,
+                    )}
+                  </div>
+                )}
+                {framework && settings.framework && (
+                  <>
+                    {framework.offered.length > 1 ? (
+                      <Field label="Print" help={pathHelp.members}>
+                        <select
+                          value={settings.framework.members}
+                          onChange={(e) => {
+                            const members = e.currentTarget
+                              .value as FrameworkMembers;
+                            update((s) => ({
+                              ...s,
+                              framework: { ...s.framework!, members },
+                            }));
+                          }}
+                        >
+                          {framework.offered.map((m) => (
+                            <option key={m} value={m}>
+                              {m === "cell"
+                                ? "The selected cell, its diagonals and the dual's edges from its center"
+                                : m === "both"
+                                  ? "Both whole configurations"
+                                  : `The whole ${framework.configurations[m]}`}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    ) : (
+                      <p className="note">
+                        The selected cell prints: its edges, its diagonals and
+                        the dual's edges from its center.{" "}
+                        {framework.whole ?? ""}
+                      </p>
+                    )}
+                    <Field
+                      label="Where the shadow crosses"
+                      help={pathHelp.crossings}
+                    >
+                      <select
+                        value={settings.framework.crossings}
+                        onChange={(e) => {
+                          const crossings = e.currentTarget.value as
+                            "refuse" | "join";
+                          update((s) => ({
+                            ...s,
+                            framework: { ...s.framework!, crossings },
+                          }));
+                        }}
+                      >
+                        <option value="refuse">
+                          Refuse: crossing tubes fail the clearance
+                        </option>
+                        <option value="join">
+                          Join, labeled as made for printing
+                        </option>
+                      </select>
+                    </Field>
+                    <Field label="On the bed" help={pathHelp.rest}>
+                      <select
+                        value={settings.framework.rest}
+                        onChange={(e) => {
+                          const rest = e.currentTarget.value as
+                            "study" | "hull";
+                          update((s) => ({
+                            ...s,
+                            framework: { ...s.framework!, rest },
+                          }));
+                        }}
+                      >
+                        <option value="study">As the study: z up</option>
+                        <option value="hull">On its widest flat side</option>
+                      </select>
+                    </Field>
+                  </>
+                )}
+                {!framework && offered && offered.members.length > 1 && (
                   <Field
                     label={history ? "Bodies to print" : "Pieces to print"}
                     help={history ? historyHelp.bodies : pathHelp.pieces}
@@ -730,19 +831,21 @@ export function PathWorkshop({
                     </div>
                   </Field>
                 )}
-                <Field label="Construction" help={pathHelp.policy}>
-                  <select
-                    value={settings.policy}
-                    onChange={(e) => {
-                      const policy = e.currentTarget.value as Policy;
-                      update((s) => ({ ...s, policy }));
-                    }}
-                  >
-                    <option value="auto">Automatic</option>
-                    <option value="union">Union field</option>
-                    <option value="sweep">Swept tube</option>
-                  </select>
-                </Field>
+                {!framework && (
+                  <Field label="Construction" help={pathHelp.policy}>
+                    <select
+                      value={settings.policy}
+                      onChange={(e) => {
+                        const policy = e.currentTarget.value as Policy;
+                        update((s) => ({ ...s, policy }));
+                      }}
+                    >
+                      <option value="auto">Automatic</option>
+                      <option value="union">Union field</option>
+                      <option value="sweep">Swept tube</option>
+                    </select>
+                  </Field>
+                )}
                 {settings.policy !== "sweep" &&
                   length(
                     "grid",
@@ -973,7 +1076,9 @@ export function PathWorkshop({
                 <p className="note">
                   {settings.separate
                     ? "Each piece is its own object, standing on its foot as it prints; supports are the slicer's."
-                    : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
+                    : framework
+                      ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
+                      : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
                 </p>
               </section>
               {solid && (
@@ -997,7 +1102,7 @@ export function PathWorkshop({
                     ;{" "}
                     {history
                       ? `${plural(solid.members.length, "path")} at ${readout(solid.scale, 4)} mm per length unit`
-                      : `${plural(solid.members.length, "curve")} at ${readout(solid.scale, 4)} mm per unit of the study`}
+                      : `${plural(solid.members.length, framework ? "edge" : "curve")} at ${readout(solid.scale, 4)} mm per unit of the study`}
                     .
                     {solid.excluded.length > 0 &&
                       ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
@@ -1012,6 +1117,13 @@ export function PathWorkshop({
                           : agreementOver(history.agreement, prepared.paths.end)
                       }
                       edited={history.edited}
+                    />
+                  )}
+                  {framework && solid.framework && (
+                    <FrameworkProvenance
+                      report={solid.framework}
+                      solid={solid}
+                      configurations={framework.configurations}
                     />
                   )}
                   {separate && current && (
@@ -1069,7 +1181,9 @@ export function PathWorkshop({
                       ),
                   )}
                   <details className="paths-work">
-                    <summary>{history ? "Bodies" : "Curves"}</summary>
+                    <summary>
+                      {history ? "Bodies" : framework ? "Edges" : "Curves"}
+                    </summary>
                     <ul className="paths-members">
                       {solid.members.map((m) => (
                         <li key={m.id}>
@@ -1211,7 +1325,7 @@ export function PathWorkshop({
                           className={`paths-mark ${m.kind}`}
                           style={{
                             stroke:
-                              m.kind === "bend"
+                              m.kind === "bend" || m.kind === "made"
                                 ? palette.probe
                                 : palette.incident,
                           }}
@@ -1277,6 +1391,15 @@ export function PathWorkshop({
                               style={{ borderColor: palette.incident }}
                             />
                             Where a check fails or notes something
+                          </li>
+                        )}
+                        {!!solid.framework?.manufactured.length && (
+                          <li>
+                            <span
+                              className="paths-swatch paths-mark-swatch"
+                              style={{ borderColor: palette.probe }}
+                            />
+                            Joined for printing, not in four dimensions
                           </li>
                         )}
                       </ul>
@@ -1433,6 +1556,98 @@ function AssemblyReport({
         <summary>A seat, in section</summary>
         <SeatSection separate={separate} top={solid.settings.base!.thickness} />
       </details>
+    </div>
+  );
+}
+
+// Where a framework comes from (physical.FrameworkReport): its edges and
+// the joints where they meet in four dimensions, by source point; apart
+// from them, the joints made for printing and the crossings the shadow
+// brings within the clearance; and the shadow's exact coincidences.
+const coincidenceText: Record<
+  FrameworkReport["coincidences"][number]["kind"],
+  string
+> = {
+  point: "an edge seen end on",
+  vertices: "distinct vertices sharing a shadow",
+  edges: "unjoined edges sharing a stretch of shadow",
+  "vertex-edge": "a vertex shadowed onto an edge",
+  crossing: "edges whose shadows cross",
+  overlap: "edges from one vertex folded together",
+};
+function FrameworkProvenance({
+  report: f,
+  solid,
+  configurations,
+}: {
+  report: FrameworkReport;
+  solid: PathSolid;
+  configurations: { primal: string; dual: string };
+}) {
+  const label = (id: string) =>
+    solid.members.find((m) => m.id === id)?.label ?? id;
+  const points = new Set(f.joints.map((j) => j.point)).size;
+  const kinds = new Map<string, number>();
+  for (const c of f.coincidences)
+    kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + 1);
+  const shown =
+    f.show === "cell"
+      ? "the selected cell's view"
+      : f.show === "both"
+        ? "both whole configurations"
+        : `the whole ${configurations[f.show]}`;
+  return (
+    <div className="note paths-framework" data-testid="framework-provenance">
+      <h4 className="paths-group">Where it comes from</h4>
+      <p>
+        {plural(solid.members.length, "edge")} of {shown}, through the{" "}
+        {f.projection === "perspective" ? "perspective" : "orthogonal"} shadow,
+        joined at {plural(f.joints.length, "pair")} where they meet in four
+        dimensions
+        {f.joints.length > 0 ? `, at ${plural(points, "source point")}` : ""}.
+        {f.joints.length > 0 &&
+          ` The narrowest angle between joined edges is ${readout((f.junction.angle * 180) / Math.PI, 3)}°.`}
+      </p>
+      {f.manufactured.length > 0 && (
+        <>
+          <p>Joined for printing, not in four dimensions:</p>
+          <ul data-testid="framework-manufactured">
+            {f.manufactured.map((m, i) => (
+              <li key={i}>
+                {label(m.ids[0])} × {label(m.ids[1])}, centerlines{" "}
+                {readout(m.distance, 3)} mm apart
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {f.crossings.length > 0 && (
+        <>
+          <p>The shadow brings these within the clearance:</p>
+          <ul data-testid="framework-crossings">
+            {f.crossings.map((m, i) => (
+              <li key={i}>
+                {label(m.ids[0])} × {label(m.ids[1])},{" "}
+                {m.kind === "crossing" ? "tubes overlapping" : "a near miss"},
+                centerlines {readout(m.distance, 3)} mm apart
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {kinds.size > 0 && (
+        <>
+          <p>What the shadow adds, exactly:</p>
+          <ul>
+            {[...kinds].map(([k, n]) => (
+              <li key={k}>
+                {count(n)} ×{" "}
+                {coincidenceText[k as keyof typeof coincidenceText]}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

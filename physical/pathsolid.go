@@ -328,6 +328,22 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		if j[0] < 0 || j[1] < 0 || j[0] >= len(paths) || j[1] >= len(paths) || j[0] == j[1] {
 			return nil, &FieldError{fmt.Sprintf("joints.%d", i), fmt.Sprintf("A joint names two different members, numbered 0 to %d.", len(paths)-1)}
 		}
+		if paths[j[0]].frame != nil || paths[j[1]].frame != nil {
+			return nil, &FieldError{fmt.Sprintf("joints.%d", i), "A framework's joints are where its edges meet in four dimensions: none can be declared."}
+		}
+	}
+	// Every joint: the declared ones, then each framework's source joints;
+	// manufactured joints join them after the pair scan.
+	joints := append([][2]int(nil), q.Joints...)
+	sourceJoints, plans := frameworkJoints(paths)
+	for _, j := range sourceJoints {
+		joints = append(joints, j.Members)
+	}
+	if len(plans) > 0 && q.Policy == PolicySweep {
+		return nil, &FieldError{"policy", "A swept tube cannot join a framework's edges: choose automatic or the union field."}
+	}
+	if len(plans) > 0 && q.Separate != nil {
+		return nil, &FieldError{"separate", "A framework prints as one piece: its edges are joined."}
 	}
 	lo := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}
 	hi := vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
@@ -417,8 +433,12 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		return 0
 	})
 	joined := map[[2]int]bool{}
-	for _, j := range q.Joints {
+	for _, j := range joints {
 		joined[[2]int{min(j[0], j[1]), max(j[0], j[1])}] = true
+	}
+	var frames []*FrameworkReport
+	if len(plans) > 0 {
+		frames = frameworkCrossings(plans, ms, paths, scan, sourceJoints, joined, &joints, r, c, math.Max(q.Profile.Strut, q.Profile.XYDetail), scale, out.Offset)
 	}
 	parent := make([]int, len(ms)+1) // the last is the base
 	for i := range parent {
@@ -560,7 +580,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	}
 	joint := CheckItem{ID: "joints", Label: "Joints", Required: true, Status: StatusPass, Evidence: evidence, Limit: need, Value: math.Inf(1)}
 	var jointProblems []string
-	for _, j := range q.Joints {
+	for _, j := range joints {
 		k := [2]int{min(j[0], j[1]), max(j[0], j[1])}
 		p := scan.between[k]
 		if p == nil || !p.found || p.d >= 2*r {
@@ -577,16 +597,27 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		unite(k[0], k[1])
 	}
 	switch {
-	case len(q.Joints) == 0:
+	case len(joints) == 0:
 		joint.Value, joint.Detail = 0, "no joints declared"
 	case len(jointProblems) > 0:
 		joint.Status = StatusFail
 		joint.Detail = strings.Join(jointProblems, "; ")
 		joint.Hint = "Move the curves together, thicken the tube, or remove the joint."
 	default:
-		joint.Detail = fmt.Sprintf("%d joints, the thinnest neck %s mm", len(q.Joints), mm(joint.Value))
+		joint.Detail = fmt.Sprintf("%d joints, the thinnest neck %s mm", len(joints), mm(joint.Value))
 	}
 	add(joint)
+	for _, f := range frames {
+		var own []FrameworkJoint
+		for _, j := range sourceJoints {
+			if paths[j.Members[0]].source == f.Source {
+				own = append(own, j)
+			}
+		}
+		add(junctions(ms, paths, own, r, c, f, out))
+		f.Joints = append(f.Joints, own...)
+		out.Framework = f
+	}
 
 	// Base contacts: every member whose tube reaches into the base.
 	if base != nil {
@@ -688,6 +719,10 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 		if err != nil {
 			return nil, err
+		}
+		if n, v := fillPockets(un, h*h*h); n > 0 {
+			add(CheckItem{ID: "pockets", Label: "Sub-cell pockets", Evidence: Measured, Status: StatusWarn, Value: float64(n), Limit: h * h * h,
+				Detail: fmt.Sprintf("%d sealed pockets, %.2g mm³ in all, each smaller than one grid cell, were filled: they sit in creases narrower than the grid resolves", n, v)})
 		}
 		mesh.append(un)
 		out.Grid = h
@@ -894,7 +929,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	}
 	// Weyl's tube formula, where it applies: πr²L per member, plus a ball
 	// for an open member's two caps.
-	if len(q.Joints) == 0 && self.Status == StatusPass && clear.Status == StatusPass && tight > r {
+	if len(joints) == 0 && self.Status == StatusPass && clear.Status == StatusPass && tight > r {
 		want := 0.
 		for _, m := range ms {
 			want += math.Pi * r * r * m.length
@@ -985,7 +1020,15 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		if plate != nil {
 			parts3mf = append(parts3mf, plate)
 		}
-		if err := Write3MFParts(&pkg, parts3mf, PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
+		info := PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}
+		if out.Framework != nil {
+			// A framework's provenance: its source joints and, apart, any
+			// joints made for printing.
+			if info.Source, err = json.Marshal(out.Framework); err != nil {
+				return nil, err
+			}
+		}
+		if err := Write3MFParts(&pkg, parts3mf, info, Limits{Package: lim.Package}); err != nil {
 			return nil, err
 		}
 		out.Package = pkg.Bytes()
