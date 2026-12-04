@@ -446,20 +446,25 @@ test("links carry the settings, open or closed; older links open without them", 
   await expect(field(fresh, "Printer")).toHaveValue("0");
 });
 
-// The gallery's 3D printable filter lists the examples Make physical is
-// offered for: every curve given by a formula, every spatial three-body
-// history and the surface catalog's pieces in 3D (every surface and level
-// set offers it, but only the catalog is listed), every stereographic
-// weave in 4D. A listed example shows the entry; one that offers nothing
+// The gallery's 3D printable filter lists exactly the examples Make
+// physical is offered for: every curve given by a formula, every surface
+// and level set, and every spatial three-body history in 3D, every
+// stereographic weave in 4D. A listed example shows the entry; another
 // shows none, never a disabled one.
 const printableCases = [
   {
     notebook: "3d",
     module: "../web/spatial/presets",
     offered: (p: any) =>
-      ["torus", "parametric", "harmonic"].includes(p.config.format) ||
-      !!p.surfacePhysical,
-    listed: ["Trefoil · (2, 3)", "A harmonic loom", "The tanglecube"],
+      ["torus", "parametric", "harmonic", "surface", "implicit"].includes(
+        p.config.format,
+      ),
+    listed: [
+      "Trefoil · (2, 3)",
+      "A harmonic loom",
+      "The tanglecube",
+      "A sphere collapsing to one focus",
+    ],
     unlisted: "A deltoid of light beneath a monkey saddle",
   },
   {
