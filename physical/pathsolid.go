@@ -1020,7 +1020,15 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		if plate != nil {
 			parts3mf = append(parts3mf, plate)
 		}
-		if err := Write3MFParts(&pkg, parts3mf, PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}, Limits{Package: lim.Package}); err != nil {
+		info := PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}
+		if out.Framework != nil {
+			// A framework's provenance: its source joints and, apart, any
+			// joints made for printing (#550 research).
+			if info.Source, err = json.Marshal(out.Framework); err != nil {
+				return nil, err
+			}
+		}
+		if err := Write3MFParts(&pkg, parts3mf, info, Limits{Package: lim.Package}); err != nil {
 			return nil, err
 		}
 		out.Package = pkg.Bytes()

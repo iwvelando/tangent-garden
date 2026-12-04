@@ -1,6 +1,7 @@
 package physical
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"strings"
@@ -276,4 +277,28 @@ func TestFrameworkCreasePocketFilled(t *testing.T) {
 		return
 	}
 	t.Fatal("no cube-within-cube case")
+}
+
+// A framework's file carries its provenance: the source joints by the
+// point they meet at, and the joints made for printing apart from them.
+func TestFrameworkPackageRecordsProvenance(t *testing.T) {
+	for _, c := range FourCorpus() {
+		if c.Name != "heart-of-a-cell" {
+			continue
+		}
+		s := buildFramework(t, *c.Path)
+		_, info, err := Read3MF(s.Package)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rec FrameworkReport
+		if err := json.Unmarshal([]byte(info.Source), &rec); err != nil {
+			t.Fatalf("tg:source %q: %v", info.Source, err)
+		}
+		if len(rec.Joints) != 115 || len(rec.Manufactured) != 2 || rec.Policy != "join" || rec.Object != "cell24" {
+			t.Fatalf("%d joints, %d made, %s", len(rec.Joints), len(rec.Manufactured), rec.Policy)
+		}
+		return
+	}
+	t.Fatal("no heart-of-a-cell case")
 }
