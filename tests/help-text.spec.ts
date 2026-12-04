@@ -1480,3 +1480,90 @@ test("a history print's help fits both tiers and states the engine's limits", as
   for (const limit of ["Up to three strands", "0–0.5 mm", "0–1 mm"])
     expect(said).toContain(limit);
 });
+
+test("the surface workshop's help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const seen: { topic: string | null; brief: string; more: string }[] = [];
+  const fits = async (example: string) => {
+    await page.goto("/?study=3d");
+    await choosePreset(page, { label: example });
+    await page
+      .locator(".app:visible")
+      .getByRole("button", { name: "Make physical…" })
+      .click();
+    const w = page.getByRole("dialog", { name: "A printable surface" });
+    await expect(w.locator(".paths-verdict")).toBeVisible({ timeout: 60_000 });
+    const entries = await w.locator(".paths-controls").evaluate((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    );
+    for (const e of entries) {
+      expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+        e.paired ? pairedBriefWords : 20,
+      );
+      expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+    }
+    seen.push(...entries);
+    return entries.map((e) => e.topic);
+  };
+  // An open sheet on a disk: a shell only, with the base's own helps.
+  expect(await fits("A helicoid staircase")).toEqual([
+    "About Wall side",
+    "About Size (mm)",
+    "About Wall thickness (mm)",
+    "About Tolerance (mm)",
+    "About Orientation",
+    "About Base",
+    "About Base thickness (mm)",
+    "About Sink into the base (mm)",
+    "About Base margin (mm)",
+    "About Printer",
+  ]);
+  // A level set: filled on its own grid.
+  expect(await fits("The tanglecube")).toEqual([
+    "About Size (mm)",
+    "About Tolerance (mm)",
+    "About Cells for printing",
+    "About Orientation",
+    "About Base",
+    "About Base thickness (mm)",
+    "About Sink into the base (mm)",
+    "About Base margin (mm)",
+    "About Printer",
+  ]);
+  // A kind whose chart closes offers the solid too.
+  expect(await fits("A torus revealing its centers")).toContain(
+    "About Treatment",
+  );
+  const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
+  // physical/surface.go and surfacebase.go (validate), engine3's mesher.
+  for (const limit of [
+    "10–300 mm",
+    "0.2–50 mm, at most half the size",
+    "0.002–1 mm",
+    "4–128",
+    "262,144 cells",
+    "250,000 samples",
+    "0.4–20 mm",
+    "0.1–10 mm, at most the base's thickness",
+    "0–50 mm",
+    "45° of vertical",
+    "within 3 mm",
+    "never shrunk",
+  ])
+    expect(text).toContain(limit);
+});

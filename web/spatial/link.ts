@@ -74,6 +74,7 @@ import {
 import { maxPhases, maxPhraseTracks, phraseDuration } from "../phrase-timeline";
 import { storyIds, type StoryId } from "./story";
 import { pathPhysicalLink, type PathPhysical } from "../paths/model";
+import { surfacePhysicalLink, type SurfacePhysical } from "../surfaces/model";
 
 // The manual camera: orbit angles in radians, zoom, and pan, about the
 // bounds the study itself determines.
@@ -140,6 +141,11 @@ export type SpatialStudy = {
   // workshop is open over it; absent until it is first opened, and from
   // links made before it.
   physical?: PathPhysical;
+  // Make physical's settings for the study's surface patch or level set,
+  // and whether its workshop is open over it; absent until it is first
+  // opened, unless the study is one of the catalog's presets, and from
+  // links made before it.
+  surfacePhysical?: SurfacePhysical;
 };
 export const defaultAnimation: SpatialAnimation = {
   mode: "reveal",
@@ -200,6 +206,9 @@ export function presetStudy(index: number): SpatialStudy {
     lensAngle: preset.lensAngle ?? lensAngles.initial,
     ...(preset.story && { story: preset.story }),
     ...(preset.family && { family: structuredClone(preset.family) }),
+    ...(preset.surfacePhysical && {
+      surfacePhysical: structuredClone(preset.surfacePhysical),
+    }),
   };
 }
 
@@ -766,6 +775,7 @@ export function spatialStudy(value: unknown): SpatialStudy {
         "family",
         "threeBody",
         "physical",
+        "surfacePhysical",
       ].includes(key)
     )
       throw new LinkError(key, `${key} is not a known field.`);
@@ -963,6 +973,12 @@ export function spatialStudy(value: unknown): SpatialStudy {
     }),
     ...(raw.physical !== undefined && {
       physical: pathPhysicalLink(raw.physical, "physical"),
+    }),
+    ...(raw.surfacePhysical !== undefined && {
+      surfacePhysical: surfacePhysicalLink(
+        raw.surfacePhysical,
+        "surfacePhysical",
+      ),
     }),
     // A story is kept however the study has changed since; it applies only
     // while the study is its recipe (story.ts's storyContext).

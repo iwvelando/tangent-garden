@@ -374,7 +374,7 @@ The examples gallery's **Three bodies** family opens three point masses pulling 
 
 ## Make physical
 
-**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, and over [three bodies in space](#three-bodies-in-space) for their paths. The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [surface or level set](#make-a-surface-physical), and over [three bodies in space](#three-bodies-in-space) for their paths. The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
 
 - **The sculpture.**
   - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.
@@ -392,6 +392,23 @@ The examples gallery's **Three bodies** family opens three point masses pulling 
   - The drawing is the solid's own triangles, separate pieces in alternating inks. Drag to turn it, scroll or pinch to zoom, or use the arrows, + and − and Home on the drawing; turning it never changes the solid.
   - The report lists every check, the curves and the work.
   - **Save 3MF** saves exactly the solid drawn, in millimeters with `z` up, marked in its name when it is not validated. Orientation and supports are the slicer's.
+- **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The notebook's own link keeps the settings without opening it.
+
+### Make a surface physical
+
+For a surface patch or a level set, **Make physical…** opens a workshop that prints the surface itself as a solid. The study stays beneath it unchanged, and its surface is frozen as the workshop opens; layers, focal sheets and the camera stay in the notebook. In the examples gallery, **3D printable** lists every surface and level set. The catalog made to print opens the workshop with its own settings: **A helicoid staircase** on a disk, **A catenoid's throat** on a ring under its rim, **Midway from helicoid to catenoid** and **A catenoid coiling past its seam** on a disk at a corner, **A monkey saddle** turned onto its edge, **A double torus**, and **The tanglecube** on a disk under each of its four lowest lobes. Every other surface and level set starts from the defaults. ([Definitions and checks](mathematics.md#printable-surfaces).)
+
+- **The solid.**
+  - **Treatment**: a **Shell** of even thickness, or the **Solid** a closed surface encloses. It appears for a kind whose whole chart can close, an ellipsoid or a torus; a patch with an open edge is refused as a solid. A closed surface's shell is sealed, with a void inside. Every other kind prints as a shell, its rims the band's own edge.
+  - **Wall side**: outward, inward or centered on the surface. On a closed surface outward and inward name the sides of what it encloses; on an open sheet they follow the study's **Normal**.
+  - **Size** is the surface's largest extent; a shell's wall grows past it. **Wall thickness** is 0.2–50 mm, at most half the size.
+  - **Tolerance** is how far the print may stray from the surface. A patch is sampled until it is within it.
+  - A level set prints as the solid it encloses, its nested pieces sealed voids. It keeps its grid's triangles: **Cells for printing** sets that grid (4–128 along the box's longest side; empty is the study's), and the accuracy check measures how far the triangles stray. A level set its box cuts open, such as the gyroid, does not validate.
+- **On the bed.**
+  - **Orientation**: as the study stands, `z` up, or turned to **the least overhang**, the area facing down past 45°.
+  - **Base**: **A disk under each contact** places an exact disk under every place the solid touches the bed; **A ring under a rim** puts a ring where a contact surrounds a hole, as a catenoid's rim does, and a disk elsewhere. **Sink into the base** is how deep the solid sinks into its bases (1.5 mm to start), **Base thickness** and **Base margin** their thickness and reach past the solid. Each base is a part of the same file, and the slicer joins them.
+- **Printer.** The printer, its minimums and its bed are the plaque workshop's. They set what the checks require, never the shape.
+- **Preparing and saving.** As for a curve: the solid is prepared when the workshop opens, **Prepare solid** builds it again after an edit, and **Cancel** stops it. A level set can take several seconds. The drawing is the solid's own triangles standing as they print, the bases in a neutral ink, with markers where a check fails. The report lists every check, the overhang as a note, and the work. **Save 3MF** saves exactly what is drawn. Supports are the slicer's: the helicoid staircase's outer treads overhang and need them.
 - **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The notebook's own link keeps the settings without opening it.
 
 ## Deliberate limits

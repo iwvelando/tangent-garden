@@ -71,6 +71,16 @@ declare const tangentGardenPathSolid: (json: string) =>
       package: Uint8Array;
       pieces: Uint8Array;
     };
+// A printable surface or level set (physical.BuildSurfaceSolid).
+declare const tangentGardenSurfaceSolid: (json: string) =>
+  | string
+  | {
+      json: string;
+      vertices: Float64Array;
+      triangles: Int32Array;
+      parts: Int32Array;
+      package: Uint8Array;
+    };
 declare const tangentGardenSpatialFit: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
@@ -168,6 +178,7 @@ self.onmessage = async ({
     | "laceSolid"
     | "planarSolid"
     | "pathSolid"
+    | "surfaceSolid"
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"
@@ -183,6 +194,7 @@ self.onmessage = async ({
   laceSolid?: import("./lace/physical").LaceSolidRequest;
   planarSolid?: import("./relief/model").PlanarSolidMessage;
   pathSolid?: import("./paths/model").PathSolidRequest;
+  surfaceSolid?: import("./surfaces/model").SurfaceSolidRequest;
   shorten?: import("./shorten/model").ShortenRequest;
   threeBody?: import("./threebody/model").ThreeBodyRequest;
   // With a twin, the history and its twin are prepared together.
@@ -488,6 +500,48 @@ self.onmessage = async ({
         at += p.bytes;
         return view;
       });
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: prepared - start,
+            bytes: raw.vertices.buffer.byteLength + raw.json.length,
+          },
+        },
+        [raw.vertices.buffer],
+      );
+      return;
+    }
+    if (data.action === "surfaceSolid") {
+      const q = data.surfaceSolid;
+      if (!q) throw new Error("Enter surface settings.");
+      const check = (v: unknown, path: string) => {
+        if (typeof v === "number" && !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+        if (Array.isArray(v)) v.forEach((x, i) => check(x, `${path}.${i}`));
+        else if (typeof v === "object" && v !== null)
+          for (const [k, x] of Object.entries(v))
+            check(x, path ? `${path}.${k}` : k);
+      };
+      check(q, "");
+      const json = JSON.stringify(q);
+      // physical.MaxSurfaceRequestBytes.
+      if (json.length > 64 << 10)
+        throw new Error("Surface settings are too large.");
+      const start = performance.now();
+      const raw = tangentGardenSurfaceSolid(json);
+      const prepared = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(raw.json);
+      result.vertices = raw.vertices;
+      result.triangles = raw.triangles;
+      result.parts = raw.parts;
+      result.package = raw.package;
       self.postMessage(
         {
           id: data.id,

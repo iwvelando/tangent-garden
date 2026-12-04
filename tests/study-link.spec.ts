@@ -5959,3 +5959,108 @@ test("three-body links carry Make physical's print, open or closed, and older li
       field,
     );
 });
+
+// Make physical for a surface or level set (web/surfaces/model.ts): its
+// settings travel in a 3D link as surfacePhysical, open or closed; the
+// catalog's presets carry theirs; older links have none.
+test("3D links carry a surface's print settings, open or closed; presets carry the catalog's; older and damaged links are refused by their field", async () => {
+  const { defaultSurfacePhysical, studySurface } =
+    await import("../web/surfaces/model");
+  const { defaultProfiles, profileValues } =
+    await import("../web/lace/physical");
+  const surfaceIndex = spatialPresets.findIndex(
+    (p) => p.config.format === "surface",
+  );
+  const study = spatialPreset(surfaceIndex);
+  // Older links, and every study that never opened the workshop, carry none.
+  assert.equal("surfacePhysical" in spatialStudy(study), false);
+  const source = studySurface(study.config)!;
+  const settings = {
+    ...defaultSurfacePhysical(source),
+    open: true,
+    side: "outward",
+    thickness: 1.6,
+    size: 2 * 45,
+    orientation: "auto",
+    base: { kind: "ring", thickness: 3, sink: 1, margin: 6 },
+    profile: { ...profileValues(defaultProfiles[1]), gap: 1.2 },
+  } as const;
+  const level = {
+    ...defaultSurfacePhysical({
+      kind: "implicit",
+      implicit: {
+        f: "x^2+y^2+z^2",
+        a: 1,
+        level: 1,
+        box: {
+          xMin: -2,
+          xMax: 2,
+          yMin: -2,
+          yMax: 2,
+          zMin: -2,
+          zMax: 2,
+        },
+        cells: 32,
+        refine: 0,
+      },
+    }),
+    cells: 64,
+  };
+  assert.equal(level.treatment, "solid");
+  for (const p of [settings, level, defaultSurfacePhysical(source)]) {
+    const saved = spatialStudy({ ...study, surfacePhysical: p });
+    assert.deepEqual(saved.surfacePhysical, p);
+    const decoded = await readStudyLink(await writeStudyLink("3d", saved));
+    assert.deepEqual(spatialStudy(decoded.study).surfacePhysical, p);
+  }
+  for (const [patch, field] of [
+    [{ version: 2 }, "surfacePhysical.version"],
+    [{ treatment: "lattice" }, "surfacePhysical.treatment"],
+    [{ side: "both" }, "surfacePhysical.side"],
+    [{ thickness: 80 }, "surfacePhysical.thickness"],
+    [{ size: 5 }, "surfacePhysical.size"],
+    [{ tolerance: 0 }, "surfacePhysical.tolerance"],
+    [{ cells: 300 }, "surfacePhysical.cells"],
+    [{ cells: 32.5 }, "surfacePhysical.cells"],
+    [{ orientation: "study" }, "surfacePhysical.orientation"],
+    [{ base: { ...settings.base, kind: "cone" } }, "surfacePhysical.base.kind"],
+    [{ base: { ...settings.base, sink: 20 } }, "surfacePhysical.base.sink"],
+    [{ open: "yes" }, "surfacePhysical.open"],
+    [{ prepared: true }, "surfacePhysical.prepared"],
+    [
+      { profile: { ...settings.profile, nozzle: 6 } },
+      "surfacePhysical.profile.nozzle",
+    ],
+  ] as const)
+    await refused(
+      () =>
+        spatialStudy({ ...study, surfacePhysical: { ...settings, ...patch } }),
+      field,
+    );
+  // The catalog's presets open with their print settings; Make physical
+  // starts from them.
+  const catalog = spatialPresets
+    .map((p, i) => ({ name: p.name, study: spatialPreset(i) }))
+    .filter((p) => p.study.surfacePhysical);
+  assert.deepEqual(
+    catalog.map((p) => p.name),
+    [
+      "A helicoid staircase",
+      "A catenoid's throat",
+      "Midway from helicoid to catenoid",
+      "A catenoid coiling past its seam",
+      "A monkey saddle",
+      "A double torus",
+      "The tanglecube",
+    ].sort(
+      (a, b) =>
+        spatialPresets.findIndex((p) => p.name === a) -
+        spatialPresets.findIndex((p) => p.name === b),
+    ),
+  );
+  for (const p of catalog) {
+    assert.ok(studySurface(p.study.config), p.name);
+    assert.equal(p.study.surfacePhysical!.open, undefined, p.name);
+    assert.deepEqual(spatialStudy(p.study), p.study, p.name);
+  }
+});

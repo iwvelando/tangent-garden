@@ -1,5 +1,6 @@
 import { tesseractPresets } from "../tesseract/presets";
 import { spatialPathSource, weavePathSource } from "../paths/model";
+import { studySurface } from "../surfaces/model";
 import {
   fingerprint,
   slug,
@@ -169,8 +170,10 @@ export const spaceThreeBodyExamples: Example[] = spacePresets.map((p) => ({
 export const spatialExamples: Example[] = spatialPresets.map((p) => ({
   title: p.name,
   caption: p.detail,
-  // Make physical is offered for this study's curve.
-  ...(spatialPathSource(p.config) && { printable: true }),
+  // Make physical is offered for this study's curve, surface or level set.
+  ...((spatialPathSource(p.config) || studySurface(p.config)) && {
+    printable: true,
+  }),
   family:
     p.family && p.config.format !== "surface"
       ? p.config.format === "torus"
@@ -212,7 +215,7 @@ export const spatialExamples: Example[] = spatialPresets.map((p) => ({
                                   : p.config.format === "torus"
                                     ? "Torus knots"
                                     : "Parametric curves",
-  keywords: `${p.family ? "engraving family reveal window " : ""}${p.config.format} ${p.config.construction}${composes(p.config) ? ` ${p.config.input} composition` : ""}${p.cut ? " cut" : ""}${p.cut?.others?.length ? (p.cut.beyond === "any" ? " planes slab box" : " planes notch corner wedge") : ""}${p.sight && !isPlain(p.sight) ? " see-through" : ""}${p.sight && p.sight.weight !== defaultSight.weight ? ` ${p.sight.weight} line weight strokes` : ""}${p.projection && p.projection !== "orthographic" ? ` perspective${p.projection === "chosen" ? " lens angle" : ""}` : ""}${p.flight ? `${p.flight.path.keys.length ? " flight" : ""}${p.flight.path.keys.some((k) => k.leg !== undefined) ? " leg times linger" : ""}${p.flight.ride ? " ride perspective" : ""}${p.flight.repeat === "loop" ? " seamless loop" : p.flight.repeat === "back-and-forth" ? " back and forth" : ""}` : ""}${p.config.adaptive ? " refined adaptive aliasing" : ""}${p.config.adaptive && p.config.adaptiveSurface ? " refined surface" : ""}${p.config.adaptive && p.config.adaptiveView ? " refined to the view deep zoom" : ""}${p.probe?.enabled ? " probe curvature torsion" : ""}${p.story ? " event topology critical level singular strip" : ""}${spatialPathSource(p.config) ? " printable 3d print sculpture 3mf" : ""}`,
+  keywords: `${p.family ? "engraving family reveal window " : ""}${p.config.format} ${p.config.construction}${composes(p.config) ? ` ${p.config.input} composition` : ""}${p.cut ? " cut" : ""}${p.cut?.others?.length ? (p.cut.beyond === "any" ? " planes slab box" : " planes notch corner wedge") : ""}${p.sight && !isPlain(p.sight) ? " see-through" : ""}${p.sight && p.sight.weight !== defaultSight.weight ? ` ${p.sight.weight} line weight strokes` : ""}${p.projection && p.projection !== "orthographic" ? ` perspective${p.projection === "chosen" ? " lens angle" : ""}` : ""}${p.flight ? `${p.flight.path.keys.length ? " flight" : ""}${p.flight.path.keys.some((k) => k.leg !== undefined) ? " leg times linger" : ""}${p.flight.ride ? " ride perspective" : ""}${p.flight.repeat === "loop" ? " seamless loop" : p.flight.repeat === "back-and-forth" ? " back and forth" : ""}` : ""}${p.config.adaptive ? " refined adaptive aliasing" : ""}${p.config.adaptive && p.config.adaptiveSurface ? " refined surface" : ""}${p.config.adaptive && p.config.adaptiveView ? " refined to the view deep zoom" : ""}${p.probe?.enabled ? " probe curvature torsion" : ""}${p.story ? " event topology critical level singular strip" : ""}${spatialPathSource(p.config) || studySurface(p.config) ? " printable 3d print sculpture 3mf" : ""}`,
   // A preset's cut, sight, projection (with its lens angle), opening view,
   // probe and layers are
   // part of its picture; presets without them keep the fingerprints they

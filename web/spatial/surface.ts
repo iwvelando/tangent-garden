@@ -167,7 +167,10 @@ export function surfaceFamilyRange(
 // a sphere, which engine3 checks). domain is the help beside the u
 // interval, note follows the chart, and title heads the drawing. shading,
 // on a kind lit as a mirror or interface, adds to the Light help what the
-// single event leaves out on that surface in particular.
+// single event leaves out on that surface in particular. physical is what
+// Make physical offers (physical/surface.go): closes when the kind's whole
+// chart closes by its seams and poles (engine3.PatchEvaluator), so its
+// solid can be offered; a kind that never closes prints only as a shell.
 export type SurfaceCapabilities = {
   offset: boolean;
   focal: "always" | "requested" | false;
@@ -179,6 +182,7 @@ export type SurfaceCapabilities = {
   note: string;
   title: string;
   shading?: string;
+  physical: { closes: boolean };
 };
 const analyticPatch: SurfaceCapabilities = {
   offset: true,
@@ -191,11 +195,14 @@ const analyticPatch: SurfaceCapabilities = {
     "The parameter intervals the patch covers, each within ±1000000 and 0.000001–100000 wide.",
   note: "A domain shorter than the whole chart opens the surface, so what lies inside it shows.",
   title: "A surface and its centers of curvature",
+  physical: { closes: false },
 };
+// An ellipsoid's and a torus's whole chart close.
 const wholeThreads = {
   ...analyticPatch,
   geodesics: "whole",
   transport: true,
+  physical: { closes: true },
 } as const;
 export const surfaceCapabilities: Record<SurfaceKind, SurfaceCapabilities> = {
   ellipsoid: wholeThreads,
@@ -220,6 +227,9 @@ export const surfaceCapabilities: Record<SurfaceKind, SurfaceCapabilities> = {
     title: "A minimal surface bent, not stretched",
     shading:
       "Here much of what is drawn may lie in shadow: a vertical line meets the helicoid every half turn, so a stair longer than that, or a catenoid lit from outside, shades itself.",
+    // The patch is never joined, so it prints as a shell; the catenoid's
+    // seam is welded only when its ends meet exactly.
+    physical: { closes: false },
   },
 };
 // The kinds a study can choose: a ray study only those offered as a

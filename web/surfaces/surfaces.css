@@ -1,0 +1,5 @@
+/* Make physical for surfaces (Workshop.tsx), over the path workshop's
+   styles (paths.css). */
+.surfaces-facts {
+  overflow-wrap: anywhere;
+}

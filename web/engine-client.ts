@@ -220,6 +220,21 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // A printable surface or level set prepared by
+  // physical.BuildSurfaceSolid, with its arrays and 3MF package, on a
+  // client of its own per job.
+  async surfaceSolid(
+    q: import("./surfaces/model").SurfaceSolidRequest,
+  ): Promise<{
+    result: import("./surfaces/model").SurfaceSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request(
+      { action: "surfaceSolid", surfaceSolid: q },
+      null,
+    );
+    return { result: reply.result, timings: reply.timings };
+  }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker
   // retains the latest film, so later times only sample it.

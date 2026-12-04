@@ -7,6 +7,10 @@ await import("../public/wasm_exec.js");
 const vite = await createServer({ logLevel: "silent", server: { ws: false } });
 const { restore } = await vite.ssrLoadModule("/web/lifted.ts");
 const { presets } = await vite.ssrLoadModule("/web/presets.ts");
+const { spatialPresets } = await vite.ssrLoadModule("/web/spatial/presets.ts");
+const { studySurface, surfaceRequest } = await vite.ssrLoadModule(
+  "/web/surfaces/model.ts",
+);
 await vite.close();
 // The Go engine's scale and translation tests read a copy of the presets'
 // configurations (engine/scale_test.go has the command that regenerates it).
@@ -5731,6 +5735,53 @@ for (const offset of [1.05, 0.95]) {
     triple.bodies[2].position.y,
     triple.bodies[2].position.z,
   ]);
+}
+
+// The surface catalog's prints, as the workshop asks for them from each
+// preset's own settings: every one validates, its bases are parts of the
+// object, and its package's bits are pinned here, in WebAssembly as the
+// browser runs it. The helicoid-catenoid family's sinh and cosh go through
+// math.Exp, whose amd64 path depends on FMA, so they are pinned only here;
+// physical/surface_test.go pins fixtures that avoid it on every
+// architecture. A change that moves any of them changes saved files.
+{
+  const { createHash } = await import("node:crypto");
+  const catalog = spatialPresets.filter((p) => p.surfacePhysical);
+  assert.equal(catalog.length, 7);
+  const got = [];
+  for (const p of catalog) {
+    const q = surfaceRequest(studySurface(p.config), p.name, p.surfacePhysical);
+    const start = performance.now();
+    const raw = globalThis.tangentGardenSurfaceSolid(JSON.stringify(q));
+    assert.equal(typeof raw, "object", raw);
+    const report = JSON.parse(raw.json);
+    assert.equal(
+      report.validated,
+      true,
+      `${p.name}: ${JSON.stringify(report.checks.filter((c) => c.status !== "pass"))}`,
+    );
+    assert.equal(report.bases.length > 0, !!p.surfacePhysical.base, p.name);
+    assert.equal(raw.parts.length, raw.triangles.length / 3);
+    got.push(
+      createHash("sha256").update(raw.package).digest("hex").slice(0, 16),
+    );
+    console.log(
+      `Surface catalog WASM: ${p.name}, ${report.stats.triangles} triangles, ${(performance.now() - start).toFixed(0)} ms`,
+    );
+  }
+  assert.deepEqual(
+    got,
+    [
+      "79b785e8afcf3cbf",
+      "8bf0291f0930d361",
+      "9aff180c2e575b33",
+      "f4c9a953848c2279",
+      "565b021b29778d77",
+      "30579403d7302ae4",
+      "f35eaa532fe2fb73",
+    ],
+    "surface catalog package fingerprints",
+  );
 }
 
 process.exit(0);

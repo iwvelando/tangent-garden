@@ -16,6 +16,10 @@ import {
 } from "./threebody/Context";
 import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
 import {
+  SurfaceWorkshopContext,
+  type SurfaceWorkshopEntry,
+} from "./surfaces/Context";
+import {
   ReliefWorkshopContext,
   type ReliefWorkshopEntry,
 } from "./relief/Context";
@@ -3830,6 +3834,9 @@ const PathWorkshop = lazy(() =>
 const ReliefWorkshop = lazy(() =>
   import("./relief/Workshop").then((m) => ({ default: m.ReliefWorkshop })),
 );
+const SurfaceWorkshop = lazy(() =>
+  import("./surfaces/Workshop").then((m) => ({ default: m.SurfaceWorkshop })),
+);
 const SpatialApp = lazy(() => import("./spatial/SpatialApp"));
 const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
@@ -3869,8 +3876,11 @@ function Notebook() {
   );
   const [reliefWorkshop, setReliefWorkshop] =
     useState<ReliefWorkshopEntry | null>(null);
+  const [surfaceWorkshop, setSurfaceWorkshop] =
+    useState<SurfaceWorkshopEntry | null>(null);
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!surfaceWorkshop ||
     !!reliefWorkshop ||
     !!pathWorkshop ||
     !!spaceThreeBody ||
@@ -3923,6 +3933,7 @@ function Notebook() {
     spaceThreeBody,
     pathWorkshop,
     reliefWorkshop,
+    surfaceWorkshop,
   ]);
   const initial = notebookKind();
   const [mode, setMode] = useState<NotebookKind>(initial);
@@ -3950,6 +3961,7 @@ function Notebook() {
     setSpaceThreeBody(null);
     setPathWorkshop(null);
     setReliefWorkshop(null);
+    setSurfaceWorkshop(null);
     setExcursion(null);
     focusRequest.current = via;
     show(next);
@@ -3985,6 +3997,7 @@ function Notebook() {
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
+      setSurfaceWorkshop(null);
       show(notebookKind());
     };
     window.addEventListener("popstate", pop);
@@ -4014,6 +4027,7 @@ function Notebook() {
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
+      setSurfaceWorkshop(null);
       const id = ++links.current;
       let next: { notebook: NotebookKind; link: SharedStudy };
       try {
@@ -4113,6 +4127,31 @@ function Notebook() {
                         }}
                       />
                     </PathWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {surfaceWorkshop && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening Make physical…
+                      </div>
+                    }
+                  >
+                    <SurfaceWorkshop
+                      key={shared["3d"]?.id ?? "local"}
+                      entry={surfaceWorkshop}
+                      onReturn={(settings, via) => {
+                        surfaceWorkshop.keep(settings);
+                        restoreFocus.current = () =>
+                          surfaceWorkshop.restoreFocus(via);
+                        setSurfaceWorkshop(null);
+                      }}
+                    />
                   </Suspense>
                 </div>
               )}
@@ -4706,11 +4745,15 @@ function Notebook() {
                         <PathWorkshopContext.Provider
                           value={{ begin: setPathWorkshop }}
                         >
-                          <SpatialApp
-                            active={mode === "3d"}
-                            shared={shared["3d"]}
-                            adoption={adoptions["3d"]}
-                          />
+                          <SurfaceWorkshopContext.Provider
+                            value={{ begin: setSurfaceWorkshop }}
+                          >
+                            <SpatialApp
+                              active={mode === "3d"}
+                              shared={shared["3d"]}
+                              adoption={adoptions["3d"]}
+                            />
+                          </SurfaceWorkshopContext.Provider>
                         </PathWorkshopContext.Provider>
                       </SpaceThreeBodyContext.Provider>
                     </HarmonicFitContext.Provider>
