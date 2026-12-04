@@ -1431,84 +1431,6 @@ export const spatialPresets: {
       },
     },
   },
-  // The catalog's sheets (see printed). Two whole turns of the helicoid,
-  // u in [−2π, 2π] and v in [−1.8, 1.8]: a stair around its axis, standing
-  // on a disk under it. Its outer treads overhang steeply, so the slicer
-  // adds supports beneath them.
-  {
-    name: "A helicoid staircase",
-    detail: "Two turns of a minimal stair, printed as a 2 mm band on a disk",
-    config: printSheet(0, 2 * Math.PI, 1.8, 192),
-    view: printView(),
-    surfacePhysical: printed({ size: 120, base: onBed("disk") }),
-  },
-  // The catenoid at θ = π/2 exactly, v in [−1.3, 1.3]: its u ends meet, so
-  // the print welds the seam and the throat stands on a ring under its
-  // lower rim.
-  {
-    name: "A catenoid's throat",
-    detail: "The catenoid, its seam welded, printed as a 2 mm band on a ring",
-    config: printSheet(Math.PI / 2, Math.PI, 1.3, 96),
-    view: printView(0, -1.1),
-    surfacePhysical: printed({ size: 100, base: onBed("ring") }),
-  },
-  // Halfway through the associate family, θ = π/4: one sheet bent between
-  // stair and throat, never stretched, standing on a disk at its corner.
-  {
-    name: "Midway from helicoid to catenoid",
-    detail: "The associate surface at θ = π/4, printed on a disk at its corner",
-    config: printSheet(Math.PI / 4, Math.PI, 1.2, 96),
-    view: printView(),
-    surfacePhysical: printed({ size: 100, base: onBed("disk") }),
-  },
-  // Near the catenoid, θ = 1.35, u over 1.2 turns and v in [−0.5, 0.5]: the
-  // narrow band coils once past its seam, one lap rising over the last
-  // with room between them. At v ±0.65 the laps come within the printer's
-  // gap; at ±0.7 they cross.
-  {
-    name: "A catenoid coiling past its seam",
-    detail: "Near the catenoid, one lap rises over the last; printed on a disk",
-    config: printSheet(1.35, 1.2 * Math.PI, 0.5, 144),
-    view: printView(),
-    surfacePhysical: printed({ size: 80, base: onBed("disk") }),
-  },
-  // z = k(x³ − 3xy²) at k = 0.5 over the square [−1, 1]²: three valleys and
-  // three ridges. Make physical stands it on the edge with the least
-  // overhang, a fifth of its overhang upright, on a disk.
-  {
-    name: "A monkey saddle",
-    detail:
-      "Three valleys and three ridges, printed as a 2.4 mm sheet stood on its edge",
-    config: {
-      ...base,
-      format: "surface",
-      surface: {
-        ...base.surface,
-        kind: "monkey",
-        a: 0.5,
-        b: 0,
-        c: 0,
-        uMin: -1,
-        uMax: 1,
-        vMin: -1,
-        vMax: 1,
-        uSamples: 72,
-        vSamples: 72,
-        curves: 13,
-        offset: 0,
-        reach: 0,
-      },
-    },
-    // Its focal sheets reach far past it; the print is the sheet alone.
-    layers: { focal1: false, focal2: false },
-    view: printView(-0.675, -0.64, 3),
-    surfacePhysical: printed({
-      thickness: 2.4,
-      size: 100,
-      orientation: "auto",
-      base: onBed("disk"),
-    }),
-  },
   {
     name: "A double torus",
     scan: { axis: "level", from: 0.005, to: 0.1 },
@@ -7235,5 +7157,88 @@ export const spatialPresets: {
     },
     view: { ...initialView, yaw: 0.6, pitch: -1.15 },
     layers: { surface: false, normals: false },
+  },
+  // The catalog's sheets (see printed). Two whole turns of the helicoid,
+  // u in [−2π, 2π] and v in [−1.8, 1.8]: a stair around its axis, standing
+  // on a disk under it. Its outer treads overhang steeply, so the slicer
+  // adds supports beneath them.
+  {
+    name: "A helicoid staircase",
+    detail: "Two turns of a minimal stair, printed as a 2 mm band on a disk",
+    config: printSheet(0, 2 * Math.PI, 1.8, 192),
+    flight: revealInPlace,
+    view: printView(),
+    surfacePhysical: printed({ size: 120, base: onBed("disk") }),
+  },
+  // The catenoid at θ = π/2 exactly, v in [−1.3, 1.3]: its u ends meet, so
+  // the print welds the seam and the throat stands on a ring under its
+  // lower rim.
+  {
+    name: "A catenoid's throat",
+    detail: "The catenoid, its seam welded, printed as a 2 mm band on a ring",
+    config: printSheet(Math.PI / 2, Math.PI, 1.3, 96),
+    flight: revealInPlace,
+    view: printView(0, -1.1),
+    surfacePhysical: printed({ size: 100, base: onBed("ring") }),
+  },
+  // Halfway through the associate family, θ = π/4: one sheet bent between
+  // stair and throat, never stretched, standing on a disk at its corner.
+  {
+    name: "Midway from helicoid to catenoid",
+    detail: "The associate surface at θ = π/4, printed on a disk at its corner",
+    config: printSheet(Math.PI / 4, Math.PI, 1.2, 96),
+    flight: revealInPlace,
+    view: printView(),
+    surfacePhysical: printed({ size: 100, base: onBed("disk") }),
+  },
+  // Near the catenoid, θ = 1.35, u over 1.2 turns and v in [−0.5, 0.5]: the
+  // narrow band coils once past its seam, one lap rising over the last
+  // with room between them. At v ±0.65 the laps come within the printer's
+  // gap; at ±0.7 they cross.
+  {
+    name: "A catenoid coiling past its seam",
+    detail: "Near the catenoid, one lap rises over the last; printed on a disk",
+    config: printSheet(1.35, 1.2 * Math.PI, 0.5, 144),
+    flight: revealInPlace,
+    view: printView(),
+    surfacePhysical: printed({ size: 80, base: onBed("disk") }),
+  },
+  // z = k(x³ − 3xy²) at k = 0.5 over the square [−1, 1]²: three valleys and
+  // three ridges. Make physical stands it on the edge with the least
+  // overhang, a fifth of its overhang upright, on a disk.
+  {
+    name: "A monkey saddle",
+    detail:
+      "Three valleys and three ridges, printed as a 2.4 mm sheet stood on its edge",
+    config: {
+      ...base,
+      format: "surface",
+      surface: {
+        ...base.surface,
+        kind: "monkey",
+        a: 0.5,
+        b: 0,
+        c: 0,
+        uMin: -1,
+        uMax: 1,
+        vMin: -1,
+        vMax: 1,
+        uSamples: 72,
+        vSamples: 72,
+        curves: 13,
+        offset: 0,
+        reach: 0,
+      },
+    },
+    // Its focal sheets reach far past it; the print is the sheet alone.
+    layers: { focal1: false, focal2: false },
+    flight: revealInPlace,
+    view: printView(-0.675, -0.64, 3),
+    surfacePhysical: printed({
+      thickness: 2.4,
+      size: 100,
+      orientation: "auto",
+      base: onBed("disk"),
+    }),
   },
 ];

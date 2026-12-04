@@ -5772,13 +5772,13 @@ for (const offset of [1.05, 0.95]) {
   assert.deepEqual(
     got,
     [
+      "79b785e8afcf3cbf",
+      "8bf0291f0930d361",
       "9aff180c2e575b33",
       "f4c9a953848c2279",
       "565b021b29778d77",
       "30579403d7302ae4",
       "f35eaa532fe2fb73",
-      "79b785e8afcf3cbf",
-      "8bf0291f0930d361",
     ],
     "surface catalog package fingerprints",
   );
