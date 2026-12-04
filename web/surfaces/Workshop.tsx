@@ -298,8 +298,8 @@ export function SurfaceWorkshop({
   }
   const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
 
-  // The solid's pieces in four inks taken in turn, its bases in the pale
-  // line ink.
+  // The solid's pieces in four inks taken in turn, its bases in the
+  // neutral incident ink, a plate apart from every piece's ink.
   const palette = plotPalette(theme.dark, theme.scheme);
   const axes = axisInks(theme.dark, theme.scheme);
   const inks = [palette.base, palette.derived, palette.third, axes[3]];
@@ -317,7 +317,7 @@ export function SurfaceWorkshop({
     const pieces = s.mesh.components;
     viewer.current.upload(s.vertices, s.triangles, s.parts, [
       ...Array.from({ length: pieces }, (_, i) => rgb(inks[i % inks.length])),
-      rgb(palette.line),
+      rgb(palette.incident),
     ]);
   }, [s, theme.dark, theme.scheme]);
   useEffect(() => {
@@ -818,7 +818,7 @@ export function SurfaceWorkshop({
                           <li>
                             <span
                               className="paths-swatch"
-                              style={{ background: palette.line }}
+                              style={{ background: palette.incident }}
                             />
                             {s.bases.length > 1 ? "Bases" : "Base"} · the slicer
                             joins the solid sunk into{" "}
