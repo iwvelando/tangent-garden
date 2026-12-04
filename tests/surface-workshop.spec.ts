@@ -342,6 +342,38 @@ test("a level set prints filled on its own grid; the tanglecube stands on four d
   await expect(facts(sphere)).toContainText(", filled.");
 });
 
+test("a sheet's shell settings, kept as the study becomes a level set, print it filled", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // The staircase's settings are a shell; the study then becomes a level
+  // set, which offers no Treatment and prints only filled.
+  const w = await open(page, "A helicoid staircase");
+  await prepared(w);
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await expect(w).toBeHidden();
+  await page
+    .locator(".app:visible")
+    .getByLabel("Spatial definition", { exact: true })
+    .selectOption("implicit");
+  await settledNotebook(page);
+  await entryButton(page).click();
+  const level = workshop(page);
+  await expect(field(level, "Treatment")).toHaveCount(0);
+  await prepared(level);
+  await expect(level.getByRole("alert")).toHaveCount(0);
+  await expect(facts(level)).toContainText(", filled.");
+  // The size, tolerance and base carry over (the sheet's 0.05 mm is finer
+  // than the level set's grid, which the accuracy check says); the solid
+  // is what the file records.
+  await expect(field(level, "Size (mm)")).toHaveValue("120");
+  await expect(field(level, "Tolerance (mm)")).toHaveValue("0.05");
+  await expect(field(level, "Base")).toHaveValue("disk");
+  const { model } = await saved(page, level);
+  expect(model.settings.treatment).toBe("solid");
+  expect(model.settings.thickness).toBeUndefined();
+});
+
 test("bases follow the choice, and the monkey saddle turns to its least overhang", async ({
   page,
 }) => {

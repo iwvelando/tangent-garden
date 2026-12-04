@@ -125,7 +125,9 @@ export function SurfaceWorkshop({
   const closes = surfaceCloses(source);
   const [settings, setSettings] = useState<SurfacePhysical>(() => {
     const { open: _, ...s } = structuredClone(entry.settings);
-    return s;
+    // A level set prints only filled, and offers no Treatment: a shell
+    // kept from a sheet the study has since replaced becomes its solid.
+    return level ? { ...s, treatment: "solid" } : s;
   });
   const [prepared, setPrepared] = useState<Prepared>();
   const [running, setRunning] = useState(false);

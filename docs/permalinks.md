@@ -95,7 +95,7 @@ A 3D link may carry `surfacePhysical`, the Make physical settings for its surfac
 - `base` (`kind` `disk` or `ring`, `thickness` 0.4–20, `sink` 0.1–10, `margin` 0–50; absent without a base);
 - `profile`, every printer value, as the lace's.
 
-The surface is never in `surfacePhysical`: the recipient's workshop freezes it from the link's own study. Go checks again when the solid is prepared: a thickness at most half the size, a sink no deeper than the base, a mesher grid of at most 262,144 cells, a solid only of a closed surface, and no shell of a level set. Links made before it carry none and open the study alone; the workshop then starts from its defaults, a 2 mm centered shell for a patch or the filled solid for a level set, 100 mm across. The prepared solid, the job and the file never enter a link.
+The surface is never in `surfacePhysical`: the recipient's workshop freezes it from the link's own study. Go checks again when the solid is prepared: a thickness at most half the size, a sink no deeper than the base, a mesher grid of at most 262,144 cells, and a solid only of a closed surface. A level set is always filled, whatever `treatment` says. Links made before it carry none and open the study alone; the workshop then starts from its defaults, a 2 mm centered shell for a patch or the filled solid for a level set, 100 mm across. The prepared solid, the job and the file never enter a link.
 
 Limits apply independently:
 
