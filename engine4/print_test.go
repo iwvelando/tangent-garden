@@ -305,6 +305,23 @@ func TestFrameworkProjectionCoincidences(t *testing.T) {
 	if k["vertices"] != 1 || k["overlap"] != 6 || k["edges"] != 0 || k["point"] != 0 {
 		t.Fatalf("16-cell: %v", k)
 	}
+	// Each fold is two edges from one axis vertex in xyz to +e_w and −e_w
+	// (vertices 3 and 4), whose shadows run the same way to the origin.
+	w := map[string]bool{"cell16/dual/vertex/3": true, "cell16/dual/vertex/4": true}
+	for _, c := range f.Coincidences {
+		if c.Kind != "overlap" {
+			continue
+		}
+		if w[c.Points[0]] {
+			t.Fatalf("a fold at %s", c.Points[0])
+		}
+		for _, i := range c.Members {
+			m := f.Members[i]
+			if !w[m.Ends[0]] && !w[m.Ends[1]] {
+				t.Fatalf("%s folds but does not reach ±e_w", m.ID)
+			}
+		}
+	}
 	// Generic: none.
 	generic := [6]float64{0.31, -0.2, 0.47, 0.25, 0.12, -0.38}
 	for _, q := range []Request{cell24Request(0, "crystal", generic), cell16Request(0, "crystal", generic)} {

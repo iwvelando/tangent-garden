@@ -302,3 +302,49 @@ func TestFrameworkPackageRecordsProvenance(t *testing.T) {
 	}
 	t.Fatal("no heart-of-a-cell case")
 }
+
+// Two tubes meeting at a point part by the clearance at (2r + c)/(2 sin θ/2)
+// from it: within half of 60 mm arms at 30°, not at 5°.
+func TestFrameworkJunctionAngle(t *testing.T) {
+	arm := func(theta float64) []*member {
+		o := vec3{0, 0, 0}
+		return []*member{{label: "a", p: []vec3{o, {60, 0, 0}}}, {label: "b", p: []vec3{o, {60 * math.Cos(theta), 60 * math.Sin(theta), 0}}}}
+	}
+	for _, c := range []struct {
+		deg  float64
+		want Status
+	}{{30, StatusPass}, {5, StatusFail}} {
+		rep := &FrameworkReport{}
+		ci := junctions(arm(c.deg*math.Pi/180), nil, []FrameworkJoint{{FrameworkPair: FrameworkPair{Members: [2]int{0, 1}}, Point: "o"}}, 1.5, 1, rep, &PathSolid{})
+		want := 4 / (2 * math.Sin(c.deg*math.Pi/360)) / 60
+		if ci.Status != c.want || math.Abs(ci.Value-want) > 1e-12 || math.Abs(rep.Junction.Angle-c.deg*math.Pi/180) > 1e-12 {
+			t.Fatalf("%v°: %+v, want share %v", c.deg, ci, want)
+		}
+	}
+}
+
+// At a 2.4 mm tube the heart's two crossings overlap with a neck thinner
+// than the printer's strut: joining them is refused, and they stay listed
+// as crossings, not as joints made for printing.
+func TestFrameworkThinNeckNotJoined(t *testing.T) {
+	for _, c := range FourCorpus() {
+		if c.Name != "heart-thin-neck" {
+			continue
+		}
+		s := buildFramework(t, *c.Path)
+		f := s.Framework
+		if f.Policy != "join" || len(f.Manufactured) != 0 || len(f.Crossings) != 2 {
+			t.Fatalf("%d made, %d crossings", len(f.Manufactured), len(f.Crossings))
+		}
+		for _, x := range f.Crossings {
+			if x.Kind != "crossing" || x.Distance >= 2.4 {
+				t.Fatalf("%+v", x)
+			}
+		}
+		if pathCheck(t, s, "joints").Status != StatusPass || pathCheck(t, s, "clearance").Status != StatusFail {
+			t.Fatal("the thin crossings were joined")
+		}
+		return
+	}
+	t.Fatal("no heart-thin-neck case")
+}

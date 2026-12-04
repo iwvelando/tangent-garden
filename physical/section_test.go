@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -377,5 +378,72 @@ func TestSectionSolidWidth(t *testing.T) {
 	q.Profile.Wall = 25
 	if s := buildSection(t, q); sectionCheck(t, s, "width").Status != StatusFail || s.Validated {
 		t.Fatal("a 25 mm wall need passed a 20 mm solid")
+	}
+}
+
+// The incidence check tells a section from a corrupted one: a vertex
+// missing a cell it lies on, a facet claiming a cell its vertex is not on,
+// a vertex off the plane, and one pushed outside the solid.
+func TestSectionIncidenceCatchesDisagreements(t *testing.T) {
+	q := sectionRequest("cell24", "primal", [6]float64{0.31, -0.2, 0.47, 0.25, 0.12, -0.38}, 0.37, 100).Source.Section
+	fresh := func() *engine4.SectionSource {
+		s, err := engine4.PrintSection(q, "primal")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if p := sectionIncidence(fresh()); len(p) != 0 {
+		t.Fatalf("the engine's own section: %v", p)
+	}
+	for _, c := range []struct {
+		word   string
+		damage func(s *engine4.SectionSource)
+	}{
+		{"disagree", func(s *engine4.SectionSource) { s.Section.VertexCells[0] = s.Section.VertexCells[0][1:] }},
+		{"is not on its cell", func(s *engine4.SectionSource) {
+			f := &s.Section.Facets[0]
+			for k := range s.Normals {
+				if !slices.Contains(f.Cells, k) {
+					f.Cells = append(f.Cells, k)
+					return
+				}
+			}
+		}},
+		{"off the plane", func(s *engine4.SectionSource) { s.Section.FourPoints[1][3] += 1e-9 }},
+		{"outside", func(s *engine4.SectionSource) {
+			for k := range 4 {
+				s.Section.FourPoints[2][k] *= 1.01
+			}
+		}},
+	} {
+		s := fresh()
+		c.damage(s)
+		p := sectionIncidence(s)
+		if len(p) == 0 || !strings.Contains(strings.Join(p, "; "), c.word) {
+			t.Fatalf("%s: %v", c.word, p)
+		}
+	}
+}
+
+// The tesseract cut near a vertex, corner first, is a regular tetrahedron:
+// its least width runs between opposite edges, a/√2 for edge a, less than
+// any facet's height.
+func TestSectionSolidWidthBetweenEdges(t *testing.T) {
+	corner := [6]float64{0, 0, 0, math.Pi / 4, math.Asin(1 / math.Sqrt(3)), math.Pi / 6}
+	s := buildSection(t, sectionRequest("cell16", "primal", corner, 1.5, 60))
+	if s.Section.Vertices != 4 || s.Section.Facets != 4 {
+		t.Fatalf("%d vertices, %d facets", s.Section.Vertices, s.Section.Facets)
+	}
+	a := s.Shortest
+	for i := range 4 {
+		for j := i + 1; j < 4; j++ {
+			if e := s.Solid.vertex(int32(i)).sub(s.Solid.vertex(int32(j))).norm(); math.Abs(e/a-1) > 1e-9 {
+				t.Fatalf("edge %v, shortest %v", e, a)
+			}
+		}
+	}
+	if math.Abs(s.Width.Min/(a/math.Sqrt2)-1) > 1e-9 {
+		t.Fatalf("width %v, want %v", s.Width.Min, a/math.Sqrt2)
 	}
 }

@@ -243,15 +243,29 @@ func frameworkJoints(paths []worldPath) (joints []FrameworkJoint, plans []*frame
 // the two members' tubes part by the clearance: each pair of arms at angle
 // θ parts at (2r + c + e)/(2 sin(θ/2)), which must be within half the
 // shorter arm. It returns the check and the least angle.
-func junctions(ms []*member, joints []FrameworkJoint, r, c float64, rep *FrameworkReport, out *PathSolid) CheckItem {
+func junctions(ms []*member, paths []worldPath, joints []FrameworkJoint, r, c float64, rep *FrameworkReport, out *PathSolid) CheckItem {
 	ci := CheckItem{ID: "junctions", Label: "Edges apart near their vertices", Required: true, Evidence: Exact, Status: StatusPass, Value: math.Inf(1), Limit: 0.5}
 	rep.Junction.Angle = math.Pi
+	// Where each source point's shadow lies, in millimeters: the members'
+	// ends, which are source points.
+	where := map[string]vec3{}
+	for g, w := range paths {
+		if w.frame != nil {
+			m := w.frame.f.Members[w.index]
+			where[m.Ends[0]], where[m.Ends[1]] = ms[g].p[0], ms[g].p[len(ms[g].p)-1]
+		}
+	}
 	worst := ""
 	for _, j := range joints {
 		a, b := ms[j.Members[0]], ms[j.Members[1]]
 		pa0, pa1, pb0, pb1 := a.p[0], a.p[len(a.p)-1], b.p[0], b.p[len(b.p)-1]
-		_, _, x, y := closest3(pa0, pa1, pb0, pb1)
-		at := x.add(y).mul(0.5)
+		// The arms leave the point the two meet at in 4D: its shadow, not
+		// the closest points of shadows that may fold together.
+		at, ok := where[j.Point]
+		if !ok {
+			_, _, x, y := closest3(pa0, pa1, pb0, pb1)
+			at = x.add(y).mul(0.5)
+		}
 		arms := func(p, q vec3) (out []vec3) {
 			for _, e := range []vec3{p, q} {
 				if arm := e.sub(at); arm.norm() > 1e-9 {

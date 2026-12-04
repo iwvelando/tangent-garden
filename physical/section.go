@@ -232,42 +232,7 @@ func BuildSectionSolid(q SectionSolidRequest, lim SectionLimits) (*SectionSolid,
 	var checks []CheckItem
 	add := func(c CheckItem) { checks = append(checks, c) }
 
-	// The section against its own incidence, before any adaptation: every
-	// vertex is in the plane, within every inequality, on exactly its
-	// listed cells, and every facet's vertices on each of its cells.
-	const tol = 1e-12
-	var problems []string
-	for i, x := range s.FourPoints {
-		if x[3] != src.Level {
-			problems = append(problems, fmt.Sprintf("vertex %d is off the plane", i+1))
-		}
-		listed := map[int]bool{}
-		for _, k := range s.VertexCells[i] {
-			listed[k] = true
-		}
-		for k, n := range src.Normals {
-			v := n[0]*x[0] + n[1]*x[1] + n[2]*x[2] + n[3]*x[3]
-			switch on := math.Abs(v-1) <= tol; {
-			case v > 1+tol:
-				problems = append(problems, fmt.Sprintf("vertex %d lies outside cell %d", i+1, k+1))
-			case on != listed[k]:
-				problems = append(problems, fmt.Sprintf("vertex %d and cell %d disagree", i+1, k+1))
-			}
-		}
-	}
-	for j, f := range s.Facets {
-		for _, k := range f.Cells {
-			for _, i := range f.Vertices {
-				found := false
-				for _, c := range s.VertexCells[i] {
-					found = found || c == k
-				}
-				if !found {
-					problems = append(problems, fmt.Sprintf("facet %d's vertex %d is not on its cell %d", j+1, i+1, k+1))
-				}
-			}
-		}
-	}
+	problems := sectionIncidence(src)
 	inc := CheckItem{ID: "incidence", Label: "Section incidence", Required: true, Evidence: Exact, Status: pass(len(problems) == 0),
 		Value: float64(len(problems)), Detail: fmt.Sprintf("%d vertices and %d facets lie exactly on the cells the section lists, inside all %d inequalities", len(s.Points), len(s.Facets), len(src.Normals))}
 	if len(problems) > 0 {
@@ -492,6 +457,48 @@ func BuildSectionSolid(q SectionSolidRequest, lim SectionLimits) (*SectionSolid,
 	out.Stats.PackageBytes = len(out.Package)
 	out.Stats.Milliseconds = float64(time.Since(start).Microseconds()) / 1000
 	return out, nil
+}
+
+// sectionIncidence checks the section against its own incidence, before
+// any adaptation: every vertex is in the plane, within every inequality,
+// on exactly its listed cells, and every facet's vertices on each of its
+// cells. It names each disagreement.
+func sectionIncidence(src *engine4.SectionSource) []string {
+	s := src.Section
+	const tol = 1e-12
+	var problems []string
+	for i, x := range s.FourPoints {
+		if x[3] != src.Level {
+			problems = append(problems, fmt.Sprintf("vertex %d is off the plane", i+1))
+		}
+		listed := map[int]bool{}
+		for _, k := range s.VertexCells[i] {
+			listed[k] = true
+		}
+		for k, n := range src.Normals {
+			v := n[0]*x[0] + n[1]*x[1] + n[2]*x[2] + n[3]*x[3]
+			switch on := math.Abs(v-1) <= tol; {
+			case v > 1+tol:
+				problems = append(problems, fmt.Sprintf("vertex %d lies outside cell %d", i+1, k+1))
+			case on != listed[k]:
+				problems = append(problems, fmt.Sprintf("vertex %d and cell %d disagree", i+1, k+1))
+			}
+		}
+	}
+	for j, f := range s.Facets {
+		for _, k := range f.Cells {
+			for _, i := range f.Vertices {
+				found := false
+				for _, c := range s.VertexCells[i] {
+					found = found || c == k
+				}
+				if !found {
+					problems = append(problems, fmt.Sprintf("facet %d's vertex %d is not on its cell %d", j+1, i+1, k+1))
+				}
+			}
+		}
+	}
+	return problems
 }
 
 // turnDown is the least rotation taking the unit vector n to −z.

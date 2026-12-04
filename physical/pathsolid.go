@@ -614,7 +614,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 				own = append(own, j)
 			}
 		}
-		add(junctions(ms, own, r, c, f, out))
+		add(junctions(ms, paths, own, r, c, f, out))
 		f.Joints = append(f.Joints, own...)
 		out.Framework = f
 	}
