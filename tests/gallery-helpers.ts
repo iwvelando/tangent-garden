@@ -3,9 +3,9 @@ import { wireStudy } from "./study-link-wire";
 import { examplesButton } from "./helpers";
 import { installLiftedRestore } from "./lifted-page";
 
-// Shared by gallery.spec.ts (the gallery and its atlas) and journeys.spec.ts,
-// split so that no one file holds a CI shard near its time limit
-// (docs/contributing.md, CI shards).
+// Shared by gallery.spec.ts (the gallery and its atlas) and the journey specs
+// (journeys-*.spec.ts), split so that no one file holds a CI shard near its
+// time limit (docs/contributing.md, CI shards).
 
 export const gallery = (page: Page) =>
   page.getByRole("dialog", { name: "Notebook examples" });
