@@ -125,7 +125,7 @@ export const workshopHelp = {
   faceDown:
     "Turns the plaque over so its face prints on the bed: suits recessed plaques and openwork.",
   printer: tiered(
-    "The bed and minimums the checks use; it never changes the plaque's shape.",
+    "The bed and minimums the checks use; only a bowl's slope shapes the solid by them.",
     "Choosing another printer keeps the requested minimums. The printers' finest values are uncalibrated estimates. A link and the file carry every value, never only the printer's name.",
   ),
   grid: tiered(

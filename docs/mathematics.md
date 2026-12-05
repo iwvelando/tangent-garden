@@ -992,7 +992,7 @@ A printer profile (version 1) keeps four kinds of value apart, each with its sou
 - calibrated limits: the finest wall, gap and height step, flagged as uncalibrated estimates in the defaults;
 - the object's requested minima: wall, raised line, floor and gap.
 
-A check needs the larger of a requested and a calibrated value. Positioning or sensor precision is never a printable width. The profile never changes the solid's shape; it sets what the checks require and where the package places the plaque on the bed. The defaults are:
+A check needs the larger of a requested and a calibrated value. Positioning or sensor precision is never a printable width. The profile sets what the checks require and where the package places the plaque on the bed. It changes the solid's shape only through a bowl's slope, which keeps the minimum gap ([Sloped relief](#sloped-relief)). The defaults are:
 
 - **Bambu Lab X1-Carbon:** 0.4 mm nozzle, 0.20 mm Standard; 256 × 256 × 250 mm.
 - **Original Prusa i3 MK3S+:** 0.4 mm nozzle, 0.15 mm QUALITY; 250 × 210 × 210 mm.
@@ -1075,7 +1075,38 @@ The report gives the greatest error measured.
 - **Shell.** The floor's check reads as the shell under the lines or grooves.
 - **Face down** is refused: a bowl stands on its lip or its foot. The package places it at the bed's center.
 
-On both, lines and bands on the steep sides leave ledges as wide as the relief is high, facing down. Bambu Studio's tree supports reach them from the bed outside the bowl. Without supports, it prints them as short bridges.
+On both, lines and bands on the steep sides leave ledges as wide as the relief is high, facing down. Bambu Studio's tree supports reach them from the bed outside the bowl. Without supports, it prints them as short bridges. An overhang limit slopes them instead ([Sloped relief](#sloped-relief)).
+
+### Sloped relief
+
+A bowl's **overhang limit** `α` (20–80° from vertical; none by default) slopes every side of its relief that would face down more steeply as the bowl stands, on its lip or on its foot (`physical/slope.go`). The plan keeps its outline at the relief's top. Each slope adds material at the relief's foot, so the shell is never thinner:
+
+- a raised line widens into the gap beside it;
+- a groove narrows toward its floor;
+- an openwork strut widens toward the cavity.
+
+**The run a side needs.** A side stands along the surface's normal `n`, its outward normal `m` tangent to the surface. Leaning it back by a run `k` per unit of rise gives the face normal `(m + k·n)/√(1 + k²)`. With `a = m·up`, `b = n·up` and `s = sin α`, the face is within the limit when `a·cos β + b·sin β ≥ −s` for `k = tan β`. That is a cosine of amplitude `c = |(a, b)|` about the angle `γ` of `(a, b)`, so it holds on the arc within `acos(−s/c)` of `γ`, and the least `β` is that arc's start (`slopeRun`). A side already within the limit (`a ≥ −s`) needs none. Mouth down at the lip, a level ledge needs `k = tan(90° − α)`; mouth up, a side at polar angle `θ` needs `tan(180° − θ − α)`, which grows without bound as the shell itself approaches the limit. `up` is the print's: crown up on the lip, down on the foot. The slope is built 3° inside `α`, for the contour's sampling.
+
+**The foot.** On the plan's grid, write `Φ = σF` (`σ = 1` raised, −1 recessed): negative in the material, the distance to it in the void. Each vertex `q` of the plan's outline whose side needs a run gets an inset `δ_q`: the run times the relief, taken at its foot, where the surface tilts most. The inset is at most three times the relief and 8 mm. It is also at most the void ahead along the side's outward normal, less the minimum gap, a grid step and the inset the side across needs. The foot is where
+
+```text
+Φ_b(x) = max(min(Φ(x) − ε, min_q |x − q| − δ_q), Φ(x) − c(x)) < 0
+```
+
+- The material is widened by `ε = 0.1h` everywhere, so the two outlines never touch.
+- It is widened by a disk of radius `δ_q` about each such vertex. Disks round the foot where sides meet or turn, so a corner is covered from both its sides.
+- A cap `c(x)` holds the void open. Each cell of the void at the top must still hold a disk of the minimum gap at the foot, measured by an exact distance transform with a grid step's allowance. Where one would not, its feet are capped at the band within `r − gap/2 − h` of its sides, `r` the cell's inscribed radius. Where feet would meet across a gap or groove, the disk about the void's ridge is capped the same way, so a gap never closes and fills level with the top.
+
+Specks are filled as the top's are, and the foot then holds the top strictly. Raised, it stays within the plaque's edge; raised openwork's band keeps its outline on that edge exactly.
+
+**The solid.** The upright walls between the two levels give way to one sloped band between the top's outline, at the full height, and the foot's, at the floor. It is triangulated between them, and an edge whose triangle would lie flat on one outline is flipped, where it can be, so that every triangle spans the slope. Openwork's foot stands 0.05 mm above the cavity on an upright wall, so that nothing of the slope lies on it. The wrap, refinement and a foot's cut follow unchanged.
+
+**Checks.**
+
+- **Gaps beside the slopes (sampled, required).** For each cell of the void the top's own check passes, the largest disk its void at the foot holds, measured to the nearest node of material, must reach the minimum gap (grooves, recessed).
+- **Sloped relief (measured, note).** The area of the relief's sides, on the final mesh, still facing down more than a degree past `α`, outside the band. The sides whose foot falls short of its inset, by 0.1 mm or a tenth, are marked on the bowl: there a gap, the greatest run or the plaque's edge left no room. Mouth up, the band where the shell nears the limit itself needs more run than any gap holds.
+
+The solid's other checks run on it unchanged: the lines' tops are the plan's, and the shell is the floor.
 
 ## Printable planar reliefs
 
