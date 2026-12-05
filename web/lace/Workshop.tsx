@@ -92,7 +92,7 @@ export const workshopHelp = {
   stand: "On its lip, mouth down, or on its foot, mouth up.",
   slope: tiered(
     "Slopes relief sides that would overhang past this angle from vertical; empty keeps them upright.",
-    "20–80°, as the bowl stands. A side's foot widens the line, or narrows the groove, by at most twice the relief, keeping the minimum gap; the lines keep their outline on top. Where a gap leaves no room, the report marks the side.",
+    "20–80°, as the bowl stands. A side's foot widens the line, or narrows the groove, by at most twice the relief and 8 mm, keeping the minimum gap; the lines keep their outline on top. Where a gap leaves no room, the report marks the side.",
   ),
   line: "Every line's width, and the frame's: above 0, at most 20 mm.",
   floor: tiered(
