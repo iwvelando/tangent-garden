@@ -42,10 +42,11 @@ const BowlChord = 0.02
 
 // A slope's insets, in millimeters (Slope): every side's least, a share
 // of the grid step that keeps the two outlines apart; the greatest run,
-// as a multiple of the relief and at most slopeReach.
+// as a multiple of the relief and at most slopeReach. Longer runs, where
+// the shell itself nears the limit, made broad feet that bought little.
 const (
 	slopeLeast = 0.1
-	slopeMost  = 3.0
+	slopeMost  = 2.0
 	slopeReach = 8.0
 	// slopeMargin is how far inside the limit, in degrees, a slope is
 	// built, for the contour's sampling: its faces then stay within it.

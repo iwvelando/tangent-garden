@@ -289,8 +289,9 @@ func sides(t *testing.T, s *LaceSolid, q LaceSolidRequest, limit, far float64) (
 // inside the cavity, its tops where the upright bowl has them, and no less
 // material. Its relief's sides face down past the slicer's own threshold
 // (60°) only beside the sides it marks as limited, where no gap leaves
-// room; on the lip, where every slope fits, sides past the 45° limit are
-// a fraction of the upright bowl's. The report's own measure of those
+// room; on the lip, sides past the 45° limit are fewer than the upright
+// bowl's by a quarter at least (the feet, eased along each line, give up
+// some of the slope where a gap holds them back). The report's own measure of those
 // sides agrees with this one.
 func TestLaceBowlSlope(t *testing.T) {
 	deg := math.Pi / 180
@@ -341,7 +342,7 @@ func TestLaceBowlSlope(t *testing.T) {
 			if unexplained > 0.01*all {
 				t.Errorf("%g of %g mm² of sides face down past 60° away from every limited side", unexplained, all)
 			}
-			if c.stand == StandLip && c.floor > 0 && steep > 0.4*steep0 {
+			if c.stand == StandLip && c.floor > 0 && steep > 0.75*steep0 {
 				t.Errorf("%g mm² of sides face down past the limit, upright %g", steep, steep0)
 			}
 			if b := s.Bowl; b.Slope != 45 || math.Abs(b.Overhang-steep) > 0.01*steep+1 {

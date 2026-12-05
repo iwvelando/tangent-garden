@@ -1260,7 +1260,7 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "at most 20 mm more",
     "At least 10 mm",
     "20–80°",
-    "three times the relief",
+    "twice the relief",
   ])
     expect(text).toContain(limit);
 });
