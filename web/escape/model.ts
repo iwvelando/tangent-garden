@@ -20,10 +20,13 @@ export const CLASS_NAMES = [
 ] as const;
 export type ClassName = (typeof CLASS_NAMES)[number];
 
-// The admission limits (engine/escape): per-sample cap, aggregate budget,
-// samples per view and the parameter's modulus.
+// The admission limits (engine/escape): per-sample cap, aggregate budget
+// (the issue's research ceiling by default; up to ten times it to measure
+// what a larger ceiling buys), samples per view and the parameter's
+// modulus.
 export const MAX_ITERATIONS = 2048;
-export const MAX_BUDGET = 50_000_000;
+export const DEFAULT_BUDGET = 50_000_000;
+export const MAX_BUDGET = 500_000_000;
 export const MAX_SAMPLES = 1 << 20;
 export const MAX_SETUP = 4096;
 export const MAX_C = 4;

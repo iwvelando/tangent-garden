@@ -20,8 +20,13 @@ func parameter(cap int) *Evaluator { return NewEvaluator(Parameter, engine.Vec{}
 // distance estimate; on the circle nothing is ever claimed.
 func TestUnitCircleBenchmark(t *testing.T) {
 	e := dynamical(0, 0, MaxIterations)
-	if e.Trap() == nil || e.Trap().Period != 1 {
+	if e.Trap() == nil || e.Trap().Cycle != 1 {
 		t.Fatalf("c = 0 should have a period-1 trap, got %+v", e.Trap())
+	}
+	// Widened until f(D) ⊂ D fails: D(0, r) maps into D(0, r²), so every
+	// r < 1 passes and doubling stops at ½.
+	if r := e.Trap().Radius; r != 0.5 {
+		t.Errorf("c = 0 trap radius %v, want it widened to ½", r)
 	}
 	for _, z := range []complex128{0, 0.5, -0.3 + 0.4i, 0.999, 0.7i} {
 		s := e.Sample(real(z), imag(z), MaxIterations)
@@ -358,6 +363,11 @@ func TestLimitsAndAttempts(t *testing.T) {
 	if !sameSample(full, again) {
 		t.Fatalf("a limit that just suffices changed the sample: %+v against %+v", full, again)
 	}
+	// Failed trap tests at the parabolic cusp cost few attempts: the
+	// sample still runs nearly the whole cap as iterations.
+	if s := parameter(MaxIterations).Sample(0.25, 0, MaxIterations); s.Class != Undecided || s.Iterate < 2000 {
+		t.Errorf("cusp: %v at iterate %d of %d attempts", s.Class, s.Iterate, s.Attempts)
+	}
 	// The parameter plane's trap tests count as attempts.
 	p := parameter(MaxIterations).Sample(-1.755, 0, MaxIterations)
 	if p.Attempts <= p.Iterate {
@@ -388,5 +398,80 @@ func TestNoNonfiniteFields(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The dynamical plane's trap comes from 2,048 iterations of the critical
+// orbit whatever the cap, so a small cap only truncates a larger one's
+// runs.
+func TestTrapDoesNotDependOnTheCap(t *testing.T) {
+	for _, c := range []engine.Vec{{X: 0.24}, {X: -0.5, Y: 0.5}, {X: -0.1226, Y: 0.7449}} {
+		big := NewEvaluator(Dynamical, c, MaxIterations).Trap()
+		small := NewEvaluator(Dynamical, c, 16).Trap()
+		if big == nil || small == nil || *big != *small {
+			t.Errorf("c = %v: trap %+v with cap 2048, %+v with cap 16", c, big, small)
+		}
+	}
+}
+
+// A trap is entered only when the whole error disk about the computed
+// iterate lies inside it. Here the orbit of ½ at c = 0 lands exactly on
+// the given center at iterate 3, but with a bound larger than the radius.
+func TestTrapEntryCountsTheBound(t *testing.T) {
+	trap := &Trap{Center: engine.Vec{X: 0x1p-8}, Radius: 1e-17, Period: 1, Cycle: 1}
+	k := kernel{trap: trap}
+	k.prepare()
+	var bounds []float64
+	s, _, _ := k.run([2]float64{0.5, 0}, 64, func(x, y, e float64) { bounds = append(bounds, e) })
+	if !(bounds[3] > trap.Radius) {
+		t.Fatalf("the bound at iterate 3 is %v; the case needs it above the radius", bounds[3])
+	}
+	if s.Class == Interior {
+		t.Fatalf("entered a trap of radius %v with an error bound of %v", trap.Radius, bounds[3])
+	}
+	// With a radius beyond the bound, it is entered there.
+	trap.Radius = 1e-15
+	if s, _, _ := k.run([2]float64{0.5, 0}, 64, nil); s.Class != Interior || s.Iterate != 3 {
+		t.Fatalf("radius 1e-15: %v at %d, want interior at 3", s.Class, s.Iterate)
+	}
+}
+
+// A trap found at a multiple of the cycle's period is reduced: the cycle
+// label is the smallest verified period. Inside the rabbit's period-3
+// component every sample is labeled 3, and the trap Brent finds after 15
+// returns at c = −0.7 + 0.2i (an attracting fixed point turning slowly)
+// is labeled 1.
+func TestPeriodIsReduced(t *testing.T) {
+	trap := dynamical(-0.7, 0.2, MaxIterations).Trap()
+	if trap == nil || trap.Cycle != 1 || trap.Period%trap.Cycle != 0 {
+		t.Fatalf("c = −0.7 + 0.2i: trap %+v, want cycle 1", trap)
+	}
+	// Samples in its basin carry the cycle's label, not the disk's period.
+	if s := dynamical(-0.7, 0.2, MaxIterations).Sample(trap.Center.X, trap.Center.Y, MaxIterations); s.Class != Interior || s.Period != 1 {
+		t.Errorf("c = −0.7 + 0.2i at the trap: %v period %d, want interior period 1", s.Class, s.Period)
+	}
+	e := parameter(MaxIterations)
+	for k := 0; k < 16; k++ {
+		c := complex(-0.1226, 0.7449) + cmplx.Rect(0.06, float64(k)*math.Pi/8)
+		s := e.Sample(real(c), imag(c), MaxIterations)
+		if s.Class != Interior || s.Period != 3 {
+			t.Errorf("c = %v in the rabbit's component: %v period %d", c, s.Class, s.Period)
+		}
+	}
+}
+
+// The disk enclosure carries the rounding of each computed center: at
+// c = 3/16 the point ¼ is a fixed point exactly in float64 (multiplier ½),
+// yet a disk far below the rounding scale is refused, while one well
+// above it passes.
+func TestTrapEnclosureCountsRounding(t *testing.T) {
+	if 0.25*0.25+0.1875 != 0.25 {
+		t.Fatal("¼ should be an exact fixed point at c = 3/16")
+	}
+	if ok, _ := trapped(0.25, 0, 1e-300, 1, 0.1875, 0, 10); ok {
+		t.Error("a disk of radius 1e-300 passed: the rounding of the center was ignored")
+	}
+	if ok, _ := trapped(0.25, 0, 1e-6, 1, 0.1875, 0, 10); !ok {
+		t.Error("a disk of radius 1e-6 about the attracting fixed point failed")
 	}
 }

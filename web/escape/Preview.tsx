@@ -23,9 +23,9 @@ import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import type { Vec } from "../types";
 import {
   CLASS_NAMES,
+  DEFAULT_BUDGET,
   ESCAPED,
   INTERIOR,
-  MAX_BUDGET,
   MAX_C,
   MAX_SAMPLES,
   PENDING,
@@ -108,6 +108,7 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
   const [z0, setZ0] = useState<Vec>({ x: 0, y: 0 });
   const [iterations, setIterations] = useState(1024);
   const [palette, setPalette] = useState<PaletteName>("ink");
+  const [budget, setBudget] = useState(DEFAULT_BUDGET);
   const [cameras, setCameras] = useState<Record<Plane, Camera>>(() => ({
     parameter: parameterHome,
     dynamical: dynamicalHome(examples[0].c),
@@ -310,6 +311,7 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
     },
     c: { x: 0, y: 0 },
     iterations,
+    budget,
   };
   const dynamicalJob = sizes.dynamical && {
     plane: "dynamical" as const,
@@ -321,6 +323,7 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
     },
     c,
     iterations,
+    budget,
   };
   const validC =
     Number.isFinite(c.x) &&
@@ -639,7 +642,7 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
   const status = (state: PaneState | null) => {
     if (!state) return "Waiting for its size…";
     const share = state.computed / state.total;
-    const used = `${readout(state.attempts / 1e6, 3)} M of ${readout(MAX_BUDGET / 1e6, 3)} M attempts`;
+    const used = `${readout(state.attempts / 1e6, 3)} M of ${readout(state.job.budget / 1e6, 3)} M attempts`;
     switch (state.status) {
       case "final":
         return `Final: ${count(state.total)} samples, ${used}.`;
@@ -783,6 +786,20 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
                 </select>
               </Field>
             </div>
+            <Field label="Budget per view">
+              <select
+                value={budget}
+                onChange={(e) => setBudget(Number(e.target.value))}
+              >
+                {[50, 200, 500].map((m) => (
+                  <option key={m} value={m * 1e6}>
+                    {m === 50
+                      ? "50 M attempts (research ceiling)"
+                      : `${m} M attempts`}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <section className="escape-readouts" aria-label="Classes">
               <p className="section-label">CLASSES</p>
               <table className="escape-classes">

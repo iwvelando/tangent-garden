@@ -83,8 +83,9 @@ func (c Class) String() string {
 }
 
 // Sample is one evaluation. Iterate is the iterate where the class was
-// decided (the cap for Undecided); Period is an interior sample's cycle
-// period; Smooth and Distance are NaN unless Escaped (and NaN then if the
+// decided (the cap for Undecided); Period, for an interior sample, is the
+// smallest period of a verified trap (1 or 2 for the shortcuts): the
+// attracting cycle's period divides it, and usually equals it; Smooth and Distance are NaN unless Escaped (and NaN then if the
 // cap ended smoothing first). Bound is the final error bound.
 type Sample struct {
 	Class    Class
@@ -97,11 +98,14 @@ type Sample struct {
 }
 
 // Trap is a disk D with f^Period(D) ⊂ D, verified by padded disk
-// arithmetic: every orbit that enters it is bounded.
+// arithmetic: every orbit that enters it is bounded. Cycle is the smallest
+// period of any trap verified for the same attracting cycle; the cycle's
+// period divides it.
 type Trap struct {
 	Center engine.Vec `json:"center"`
 	Radius float64    `json:"radius"`
 	Period int        `json:"period"`
+	Cycle  int        `json:"cycle"`
 }
 
 // EscapeRadius is max(2, |c|): beyond it |f(z)| ≥ |z|² − |c| > |z|(|z| − 1)
@@ -239,7 +243,7 @@ func (k *kernel) run(start [2]float64, limit int, record recorder) (Sample, *Tra
 		if t := k.trap; t != nil {
 			ox, oy := x-t.Center.X, y-t.Center.Y
 			if math.Sqrt(ox*ox+oy*oy)*up+e < t.Radius*down {
-				s.Class, s.Iterate, s.Period, s.Bound, s.Attempts = Interior, int32(n), int32(t.Period), e, int32(attempts)
+				s.Class, s.Iterate, s.Period, s.Bound, s.Attempts = Interior, int32(n), int32(t.Cycle), e, int32(attempts)
 				return s, nil, false
 			}
 		}
@@ -247,10 +251,17 @@ func (k *kernel) run(start [2]float64, limit int, record recorder) (Sample, *Tra
 			lam++
 			ox, oy := x-sx, y-sy
 			if d := math.Sqrt(ox*ox + oy*oy); d < threshold {
-				trap, spent := k.tryTrap(x, y, lam, d, limit-attempts)
+				trap, spent := k.tryTrap(x, y, lam, math.Max(d, e), limit-attempts)
 				attempts += spent
 				if trap != nil && e < trap.Radius*down {
-					s.Class, s.Iterate, s.Period, s.Bound, s.Attempts = Interior, int32(n), int32(lam), e, int32(attempts)
+					period, spent := reduce(trap, k.cx, k.cy, limit-attempts)
+					attempts += spent
+					trap.Cycle = period
+					s.Class, s.Iterate, s.Period, s.Bound, s.Attempts = Interior, int32(n), int32(period), e, int32(attempts)
+					if attempts > limit {
+						s.Class, s.Attempts = Undecided, int32(limit)
+						return s, nil, true
+					}
 					return s, trap, false
 				}
 				threshold = d / 16
@@ -316,16 +327,17 @@ func (k *kernel) smooth(s *Sample, x, y, dx, dy float64, n, attempts, limit int,
 }
 
 // tryTrap tests disks about (x, y) for f^p(D) ⊂ D at radii a few times
-// the observed return distance d, spending at most limit disk steps; it
-// returns the first that passes and the steps spent.
+// d, the larger of the observed return distance and the iterate's error
+// bound (so a disk that passes holds the exact iterate), spending at most
+// limit disk steps; it returns the first that passes and the steps spent.
 func (k *kernel) tryTrap(x, y float64, p int, d float64, limit int) (*Trap, int) {
 	base := math.Max(d, 0x1p-45*(1+math.Hypot(x, y)))
 	spent := 0
-	for _, f := range []float64{4, 32, 256} {
+	for _, f := range []float64{4, 32, 256, 2048} {
 		ok, steps := trapped(x, y, base*f, p, k.cx, k.cy, limit-spent)
 		spent += steps
 		if ok {
-			return &Trap{Center: engine.Vec{X: x, Y: y}, Radius: base * f, Period: p}, spent
+			return &Trap{Center: engine.Vec{X: x, Y: y}, Radius: base * f, Period: p, Cycle: p}, spent
 		}
 		if spent >= limit {
 			break
@@ -356,6 +368,66 @@ func trapped(x, y, r float64, p int, cx, cy float64, limit int) (bool, int) {
 	ox, oy := mx-x, my-y
 	return math.Sqrt(ox*ox+oy*oy)*up+rho < r*down, p
 }
+
+// reduce looks for a smaller period than a verified trap's p. A quadratic
+// polynomial has at most one attracting cycle, so a verified trap of any
+// period q proves that the cycle's period divides q. It tries each proper
+// divisor q of p, smallest first: the same disk, then a disk about the
+// point Newton's method finds for f^q(z) = z from the trap's center. It
+// returns the smallest q verified (p if none) and the steps spent, which
+// may pass limit by at most one test; the caller then discards the result.
+// Newton's point need not be exact: only the disk test certifies.
+func reduce(t *Trap, cx, cy float64, limit int) (int, int) {
+	spent := 0
+	near := &kernel{cx: cx, cy: cy}
+	for q := 1; q < t.Period; q++ {
+		if t.Period%q != 0 {
+			continue
+		}
+		if spent >= limit {
+			return t.Period, spent
+		}
+		ok, steps := trapped(t.Center.X, t.Center.Y, t.Radius, q, cx, cy, limit-spent)
+		spent += steps
+		if ok {
+			return q, spent
+		}
+		z := complex(t.Center.X, t.Center.Y)
+		c := complex(cx, cy)
+		var g complex128
+		for k := 0; k < 6; k++ {
+			w, dw := z, complex(1, 0)
+			for j := 0; j < q; j++ {
+				dw *= 2 * w
+				w = w*w + c
+			}
+			spent += q
+			g = w - z
+			if dw == 1 || cmplxNaN(g) {
+				break
+			}
+			z -= g / (dw - 1)
+		}
+		w := z
+		for j := 0; j < q; j++ {
+			w = w*w + c
+		}
+		spent += q
+		if cmplxNaN(z) || cmplxNaN(w) {
+			continue
+		}
+		trap, steps := near.tryTrap(real(z), imag(z), q, abs(w-z), limit-spent)
+		spent += steps
+		if trap != nil {
+			return q, spent
+		}
+	}
+	return t.Period, spent
+}
+
+func abs(z complex128) float64 { return math.Hypot(real(z), imag(z)) }
+
+func cmplxNaN(z complex128) bool { return !finite(real(z)) || !finite(imag(z)) }
 
 // widen doubles a verified trap's radius while the wider disk still
 // passes, spending at most limit disk steps, and returns the steps spent.

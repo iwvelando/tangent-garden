@@ -7,9 +7,16 @@ import (
 )
 
 const (
-	// MaxBudget is the most attempted iterations one request (one view of
-	// one plane, over all its steps) may spend.
-	MaxBudget = 50_000_000
+	// DefaultBudget is the issue's initial research ceiling on the attempted
+	// iterations of one request (one view of one plane, over all its
+	// steps); MaxBudget is the most the research preview lets a reader
+	// choose, to measure what a larger ceiling buys.
+	DefaultBudget = 50_000_000
+	MaxBudget     = 500_000_000
+	// sampleWork is what each sample counts against a step's allowance
+	// beyond its attempts, so steps of cheap samples stay short too. It
+	// shapes steps only; budgets count attempts alone.
+	sampleWork = 16
 	// maxC bounds the selected parameter's modulus.
 	maxC = 4
 	// MaxSetup is the most a dynamical step spends finding and widening its
@@ -22,9 +29,10 @@ const (
 // computed once, at full quality.
 var Levels = []int{8, 4, 2, 1}
 
-// Request is one step of a view's progressive evaluation: up to Allowance
-// attempted iterations (beyond the setup) of level Level's samples from
-// position Start, with Remaining attempts left in the request's budget.
+// Request is one step of a view's progressive evaluation: level Level's
+// samples from position Start, until Allowance is spent (each sample's
+// attempts plus a fixed 16 for its own overhead, beyond the setup), with
+// Remaining attempts left in the request's budget.
 type Request struct {
 	Plane      Plane      `json:"plane"`
 	View       View       `json:"view"`
@@ -134,7 +142,7 @@ func (q Request) Step() (*Step, error) {
 	e := NewEvaluator(q.Plane, c, q.Iterations)
 	out.Setup, out.Attempts, out.Trap = e.Setup(), e.Setup(), e.Trap()
 	for k := q.Start; k < count; k++ {
-		if out.Attempts-out.Setup >= q.Allowance {
+		if out.Attempts-out.Setup+sampleWork*len(out.Index) >= q.Allowance {
 			break
 		}
 		left := q.Remaining - out.Attempts

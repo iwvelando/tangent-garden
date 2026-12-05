@@ -7,7 +7,6 @@
 import type { EngineClient } from "../engine-client";
 import {
   LEVELS,
-  MAX_BUDGET,
   MAX_SETUP,
   PENDING,
   type Plane,
@@ -22,6 +21,8 @@ export type Job = {
   view: View;
   c: { x: number; y: number };
   iterations: number;
+  // The request's aggregate budget of attempted iterations.
+  budget: number;
 };
 
 // The retained numerical fields of one view, by sample index (row-major).
@@ -118,7 +119,7 @@ export class Progressive {
       await waited.catch(() => {});
       state.cancelWait = performance.now() - state.started;
     }
-    let remaining = MAX_BUDGET;
+    let remaining = state.job.budget;
     for (const level of LEVELS) {
       let start = 0;
       for (;;) {
@@ -128,8 +129,9 @@ export class Progressive {
           this.finish(state);
           return;
         }
+        const { budget: _, ...job } = state.job;
         const q: StepRequest = {
-          ...state.job,
+          ...job,
           level,
           start,
           allowance: this.allowance,

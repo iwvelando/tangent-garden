@@ -168,7 +168,7 @@ func TestStepAccounting(t *testing.T) {
 		if sum != out.Attempts {
 			t.Errorf("%s: step reports %d attempts, its parts sum to %d", q.Plane, out.Attempts, sum)
 		}
-		if out.Attempts-out.Setup >= q.Allowance+q.Iterations {
+		if out.Attempts-out.Setup+sampleWork*out.Count >= q.Allowance+q.Iterations+sampleWork {
 			t.Errorf("%s: step spent %d beyond setup with an allowance of %d", q.Plane, out.Attempts-out.Setup, q.Allowance)
 		}
 		if (q.Plane == Dynamical) != (out.Setup > 0) {
@@ -229,6 +229,15 @@ func TestBudgetStopsWithPartialQuality(t *testing.T) {
 		}
 		if have == 0 || lack == 0 {
 			t.Errorf("rows %v: %d computed, %d pending; the cut should thin the whole view", band, have, lack)
+		}
+	}
+	// A dynamical step reserves its trap search: a budget smaller than
+	// that stops at once rather than overspending.
+	for _, budget := range []int{1, 1000, MaxSetup - 1} {
+		d := research[1]
+		d.Remaining = budget
+		if _, spent, stopped := render(t, d, 4096); !stopped || spent > budget {
+			t.Errorf("dynamical budget %d: spent %d, stopped %v", budget, spent, stopped)
 		}
 	}
 	q.Remaining = total
