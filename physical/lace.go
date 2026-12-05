@@ -40,6 +40,19 @@ const (
 // the default profiles' standard process slices.
 const BowlChord = 0.02
 
+// A slope's insets, in millimeters (Slope): every side's least, a share
+// of the grid step that keeps the two outlines apart; the greatest run,
+// as a multiple of the relief and at most slopeReach. Longer runs, where
+// the shell itself nears the limit, made broad feet that bought little.
+const (
+	slopeLeast = 0.1
+	slopeMost  = 2.0
+	slopeReach = 8.0
+	// slopeMargin is how far inside the limit, in degrees, a slope is
+	// built, for the contour's sampling: its faces then stay within it.
+	slopeMargin = 3.0
+)
+
 // SettingsVersion is the version of the settings a package records.
 const SettingsVersion = 1
 
@@ -90,6 +103,11 @@ type LaceSolidRequest struct {
 	// up, which needs a foot. Neither applies to a disk.
 	Foot  float64 `json:"foot,omitempty"`
 	Stand string  `json:"stand,omitempty"`
+	// Slope is a bowl's overhang limit, in degrees from vertical, 20–80, 0
+	// for none: every side of the relief that would face down more steeply
+	// as the bowl stands slopes instead, its foot reaching out from the
+	// plan's outline (Slope). It never applies to a disk.
+	Slope float64 `json:"slope,omitempty"`
 }
 
 // The ways a bowl stands to print.
@@ -252,6 +270,9 @@ func (q *LaceSolidRequest) validate() error {
 		if q.Foot != 0 || q.Stand != "" {
 			return bad("foot", "A foot belongs to a bowl.")
 		}
+		if q.Slope != 0 {
+			return bad("slope", "An overhang limit belongs to a bowl.")
+		}
 	case ShapeBowl:
 		if err := q.Profile.Validate(); err != nil {
 			return err
@@ -288,6 +309,9 @@ func (q *LaceSolidRequest) validate() error {
 				return bad("foot", "This bowl is too small for a foot.")
 			}
 			return bad("foot", fmt.Sprintf("Foot must be %s–%s mm here, or none.", strconv.FormatFloat(footMinimum, 'f', -1, 64), strconv.FormatFloat(most, 'f', -1, 64)))
+		}
+		if q.Slope != 0 && !(q.Slope >= 20 && q.Slope <= 80) {
+			return bad("slope", "Overhang limit must be 20–80°, or none.")
 		}
 		switch q.Stand {
 		case "", StandLip:
@@ -810,6 +834,31 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		}
 	}
 
+	// A sloped relief reads the field as far as a slope's greatest run and
+	// the gap beyond it (Slope); the cutoff's rounds never need to.
+	var sl *Slope
+	if q.Slope > 0 {
+		sl = &Slope{
+			Limit: (q.Slope - slopeMargin) * math.Pi / 180, Raised: q.Design.Treatment != Recessed,
+			Rise: q.Design.Relief, Gap: q.Design.CellNeed(q.Profile),
+			Least: slopeLeast * h, Most: math.Min(slopeMost*q.Design.Relief, slopeReach),
+			Frame: sp.Frame, Up: vec3{0, 0, 1},
+		}
+		if !sl.Raised {
+			sl.Gap = q.Design.LineNeed(q.Profile)
+		}
+		if q.Stand == StandFoot {
+			sl.Up = vec3{0, 0, -1}
+		}
+		cap = math.Max(cap, sl.Most+sl.Gap+2*h)
+		// A raised foot may reach past the plan's outer radius by its
+		// greatest run, within the plaque: a frame's outer side slopes
+		// onto the plain band beyond it. The grid covers that reach, and
+		// the foot's clamp (below) keeps within it.
+		if sl.Raised {
+			plan.Reach = math.Min(plaque, plan.Outer+sl.Most+2*h)
+		}
+	}
 	g, err := Sample(plan, h, cap, lim)
 	if err != nil {
 		return nil, err
@@ -876,6 +925,29 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		return nil, err
 	}
 	s.Stats.Deviation = deviation(g, plan, cs, s.Simplified.changed)
+	// The sloped relief's foot: raised, within the plaque's edge (openwork's
+	// band reaches that edge, and the foot's outline keeps it there
+	// exactly); recessed, within the grooves. The nearest strokes are done
+	// with: let them go before the slope's arrays.
+	var foot *Contours
+	var slope SlopeStats
+	if sl != nil {
+		switch {
+		case !sl.Raised:
+		case openwork:
+			sl.Clamp, sl.ClampFrom = plan.Outer, plan.Outer
+		default:
+			sl.Clamp, sl.ClampFrom = math.Min(plaque-math.Min(2*h, (plaque-plan.Outer)/2), plan.Reach), plan.Outer
+		}
+		g.Near = nil
+		runtime.GC()
+		gb := *g
+		gb.F, slope = g.SlopeFoot(cs, *sl)
+		runtime.GC()
+		if foot, err = gb.Contour(lim); err != nil {
+			return nil, err
+		}
+	}
 	s.Stats.Nodes = g.NX * g.NY
 	// The grid is done with: let it go before the mesh's stages, so its
 	// arrays and the mesh's never peak together.
@@ -901,7 +973,11 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			}
 		}
 		var ws WrapStats
-		m, ws, err = SolidifyBowl(cs, base, q.Design.Levels(), wrap, lim)
+		if foot != nil {
+			m, ws, err = SolidifySlopedBowl(cs, foot, base, q.Design.Levels(), wrap, lim)
+		} else {
+			m, ws, err = SolidifyBowl(cs, base, q.Design.Levels(), wrap, lim)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -937,6 +1013,18 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	s.Mesh = Check(m, lim)
 	if s.Bowl != nil {
 		s.Bowl.Height = s.Mesh.Max[2]
+		if sl != nil {
+			b := s.Bowl
+			b.Slope, b.Inset, b.Cells, b.Narrowed = q.Slope, slope.Greatest, slope.Cells, slope.Narrowed
+			b.Overhang = b.reliefOverhang(m, q.Design.Relief, q.Slope*math.Pi/180)
+			b.limitedAt = make([]float64, 0, 2*len(slope.Limited))
+			for k, p := range slope.Limited {
+				if k >= 20000 {
+					break
+				}
+				b.limitedAt = append(b.limitedAt, real(p), imag(p))
+			}
+		}
 	}
 	lap("check")
 	settings, err := json.Marshal(q)
@@ -1182,6 +1270,24 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 				Value: b.Foot,
 				Detail: fmt.Sprintf("mouth up on a %s mm foot, the outside from the foot's edge to 45° overhangs more than 45°: support it from the bed outside the bowl; inside, every surface faces up",
 					strconv.FormatFloat(b.Foot, 'f', 0, 64))})
+		}
+		if b.Slope > 0 {
+			what := map[string]string{Raised: "Gaps beside the slopes", Recessed: "Grooves beside the slopes"}[q.Design.Treatment]
+			out = append(out, CheckItem{ID: "slope-gaps", Label: what, Required: true, Evidence: Sampled,
+				Status: pass(b.Narrowed == 0), Value: float64(b.Narrowed), Limit: q.Design.CellNeed(q.Profile),
+				Detail: fmt.Sprintf("%d of %d cells narrowed below the minimum gap at the slopes' feet; sampled", b.Narrowed, b.Cells),
+				Hint:   "Raise the overhang limit, lower the relief, or widen the gaps."})
+			if q.Design.Treatment == Recessed {
+				out[len(out)-1].Limit = q.Design.LineNeed(q.Profile)
+			}
+			slope := CheckItem{ID: "slope", Label: "Sloped relief", Evidence: Measured, Status: StatusPass, Value: b.Overhang, Limit: b.Slope,
+				Detail: fmt.Sprintf("sides slope to %s° from vertical as it stands, the longest %s mm across its foot; %s mm² still face down past it, where no gap leaves room",
+					strconv.FormatFloat(b.Slope, 'f', -1, 64), strconv.FormatFloat(b.Inset, 'f', 1, 64), strconv.FormatFloat(b.Overhang, 'f', 0, 64))}
+			if len(b.Limited) > 0 || b.Overhang >= 1 {
+				slope.Status = StatusWarn
+				slope.Hint = "Marked on the bowl. Widen the gaps there, lower the relief, or let the slicer support them."
+			}
+			out = append(out, slope)
 		}
 		for i := range out {
 			if out[i].ID == "floor" && !q.Design.Openwork() {

@@ -1251,6 +1251,8 @@ function laceStudy(value: unknown): LaceStudy {
               lip: { optional: { range: [0, 60] } },
               foot: { optional: { range: [0, 300] } },
               stand: { optional: { options: { lip: true, foot: true } } },
+              // Absent in older links, whose bowls keep upright sides.
+              slope: { optional: { range: [0, 90] } },
               profile: profileLinkSchema,
             },
           },

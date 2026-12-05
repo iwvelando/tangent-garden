@@ -269,6 +269,7 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("lace bowl show", workshopHelp.show);
   add("lace bowl foot", workshopHelp.foot, true);
   add("lace bowl stand", workshopHelp.stand, true);
+  add("lace bowl slope", workshopHelp.slope);
   add("lace workshop grid", workshopHelp.grid);
   // Printing a braid separately, shown once a base and the option are on.
   add("print separately", solidHelp.separate);
@@ -1238,6 +1239,7 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
       "About Lip width (mm)",
       "About Foot (mm)",
       "About Stands on",
+      "About Overhang limit (°)",
     ]),
   );
   const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
@@ -1257,6 +1259,8 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "a third of the way to the crown",
     "at most 20 mm more",
     "At least 10 mm",
+    "20–80°",
+    "twice the relief and 8 mm",
   ])
     expect(text).toContain(limit);
 });

@@ -5,6 +5,7 @@
 // show the hollow inside; both are presentation only, and the file always
 // holds the bowl as it prints, mouth down on its lip or up on its foot.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LegendEntries } from "../Legend";
 import { plotPalette } from "../palette";
 import { createMeshViewer, turnBasis, type Turn } from "../paths/viewer";
 import type { LaceSolid } from "./physical";
@@ -92,21 +93,27 @@ export function BowlView({
   const b = s.bowl;
   const marks = useMemo(() => {
     if (!b) return [];
-    const out: { p: number[]; r: number; fail: boolean }[] = [];
-    const add = (xyz: number[] | null, stride: number, fail: boolean) => {
+    type Mark = "fail" | "simplified" | "limited";
+    const out: { p: number[]; r: number; kind: Mark }[] = [];
+    const add = (
+      xyz: number[] | null | undefined,
+      stride: number,
+      kind: Mark,
+    ) => {
       if (!xyz) return;
       for (let i = 0; i + 2 < xyz.length; i += stride)
         out.push({
           p: [xyz[i], xyz[i + 1], xyz[i + 2]],
           r: stride === 4 ? xyz[i + 3] : 0,
-          fail,
+          kind,
         });
     };
     // Narrow wedge corners stay a note in the report: on the bowl they
     // would outline every star.
-    add(b.problems, 4, true);
-    add(b.fused, 3, true);
-    add(b.simplified, 3, false);
+    add(b.problems, 4, "fail");
+    add(b.fused, 3, "fail");
+    add(b.simplified, 3, "simplified");
+    add(b.limited, 3, "limited");
     return out;
   }, [b]);
   const draw = () => {
@@ -155,7 +162,7 @@ export function BowlView({
         y = dot(basis.up, q) * scale * Math.min(aspect, 1);
       const X = ((x + 1) / 2) * w,
         Y = ((1 - y) / 2) * h;
-      if (m.fail) {
+      if (m.kind === "fail") {
         g.strokeStyle = palette.derived;
         g.lineWidth = 2;
         g.beginPath();
@@ -168,7 +175,7 @@ export function BowlView({
         );
         g.stroke();
       } else {
-        g.fillStyle = palette.probe;
+        g.fillStyle = m.kind === "limited" ? palette.incident : palette.probe;
         g.fillRect(X - 1, Y - 1, 2, 2);
       }
     }
@@ -272,6 +279,62 @@ export function BowlView({
           {viewError ?? "Preparing the solid…"}
         </p>
       )}
+    </div>
+  );
+}
+
+// The bowl's marks, named beside the drawing: failing checks, features
+// removed below the minimums, and sides whose slope found no room. Shown
+// only when the bowl has one.
+export function BowlLegend({
+  solid: s,
+  dark,
+  scheme,
+}: {
+  solid: LaceSolid;
+  dark: boolean;
+  scheme: Parameters<typeof plotPalette>[1];
+}) {
+  const p = plotPalette(dark, scheme);
+  const b = s.bowl;
+  const entries = [
+    {
+      key: "failing",
+      shown: !!b?.problems?.length || !!b?.fused?.length,
+      color: p.derived,
+      text: "Failing",
+    },
+    {
+      key: "simplified",
+      shown: !!b?.simplified?.length,
+      color: p.probe,
+      text: "Simplified",
+    },
+    {
+      key: "limited",
+      shown: !!b?.limited?.length,
+      color: p.incident,
+      text: "Still overhangs",
+    },
+  ];
+  if (!entries.some((e) => e.shown)) return null;
+  return (
+    <div className="legend garden-legend lace-bowl-legend">
+      <LegendEntries
+        entries={entries.map((e) => ({
+          key: e.key,
+          shown: e.shown,
+          content: (
+            <>
+              <span
+                className="base-dot"
+                style={{ background: e.color, borderColor: e.color }}
+              />
+              {e.text}
+            </>
+          ),
+        }))}
+      />
     </div>
   );
 }

@@ -195,6 +195,12 @@ func Triangulate(pts []complex128, p Polygon) ([][3]int32, error) {
 // one triangle and are never flipped, so the boundary is kept. Small,
 // well-shaped triangles keep a solid's self-intersection check local.
 func flip(pts []complex128, tris [][3]int32) {
+	flipWithin(pts, tris, 50*len(tris))
+}
+
+// flipWithin is flip within limit edges examined, and whether it finished:
+// false when the limit cut it short, some edge perhaps not yet Delaunay.
+func flipWithin(pts []complex128, tris [][3]int32, limit int) bool {
 	type slot struct{ t, k int32 }
 	edge := make(map[[2]int32]slot, 3*len(tris))
 	for i, tr := range tris {
@@ -215,7 +221,6 @@ func flip(pts []complex128, tris [][3]int32) {
 		}
 		return queue[i][1] < queue[j][1]
 	})
-	limit := 50 * len(tris)
 	for len(queue) > 0 && limit > 0 {
 		limit--
 		e := queue[len(queue)-1]
@@ -252,6 +257,7 @@ func flip(pts []complex128, tris [][3]int32) {
 			}
 		}
 	}
+	return len(queue) == 0
 }
 
 // visible finds a node of the outer list, from start, that the hole node

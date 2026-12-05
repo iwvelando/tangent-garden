@@ -30,6 +30,10 @@ type Plan struct {
 	// rest surrounds the plan; zero means Outer. Only cell analysis reads
 	// it: the plaque's edge bounds the outermost cell.
 	Plaque float64
+	// Reach, when beyond Outer, is how far a level derived from the plan
+	// may reach (a sloped relief's foot): the grid covers it too. Only
+	// Sample reads it.
+	Reach float64
 	// Sphere, when set, measures the plan on a bowl's design sphere: the
 	// strokes stay planar, d_s is the geodesic distance from a point's
 	// image to a stroke's image, in millimeters, and |x| reads as the
@@ -193,7 +197,9 @@ func (e limitError) Unwrap() error { return ErrLimit }
 const snap = 0.01
 
 // Sample evaluates the plan's field on a grid of step h covering the
-// plaque with a margin of two steps, capped at cap.
+// plaque with a margin of two steps, capped at cap. A Reach beyond Outer
+// adds whole rings of nodes to cover it as well, so that every node of
+// the grid without it keeps its place and value.
 func Sample(p Plan, h, cap float64, lim Limits) (*Grid, error) {
 	if len(p.Strokes) > lim.Strokes {
 		return nil, limitError{"number of strokes"}
@@ -202,6 +208,9 @@ func Sample(p Plan, h, cap float64, lim Limits) (*Grid, error) {
 		return nil, errors.New("the grid needs a positive step and plaque")
 	}
 	n := int(math.Ceil(2*p.planar(p.Outer)/h)) + 5
+	if p.Reach > p.Outer {
+		n += 2 * int(math.Ceil((p.planar(p.Reach)-p.planar(p.Outer))/h))
+	}
 	if n*n > lim.Nodes {
 		return nil, fmt.Errorf("the field would need %d nodes, above its ceiling of %d: choose a coarser grid step: %w", n*n, lim.Nodes, ErrLimit)
 	}

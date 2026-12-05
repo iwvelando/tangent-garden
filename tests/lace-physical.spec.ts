@@ -459,6 +459,110 @@ test("a bowl with a foot is cut flat across it, stands on it mouth up, and trave
   await expect(field(w, "Stands on")).toBeDisabled();
 });
 
+// The enclosed volume of a 3MF's mesh, from its triangles alone.
+function volume(xml: string) {
+  const v = [
+    ...xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g),
+  ].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+  let sum = 0;
+  for (const m of xml.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
+    const [a, b, c] = [m[1], m[2], m[3]].map((i) => v[Number(i)]);
+    sum +=
+      a[0] * (b[1] * c[2] - b[2] * c[1]) -
+      a[1] * (b[0] * c[2] - b[2] * c[0]) +
+      a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  return sum / 6;
+}
+
+test("a bowl's overhang limit slopes its relief, marks where it finds no room, and travels in a link", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  const d = await openLace(page);
+  const w = await enter(d);
+  await field(w, "Lines").selectOption("motif");
+  // A disk has none; a bowl's starts empty, its sides upright.
+  await expect(field(w, "Overhang limit (°)")).toHaveCount(0);
+  await field(w, "Shape").selectOption("bowl");
+  await expect(field(w, "Overhang limit (°)")).toHaveValue("");
+  await field(w, "Foot (mm)").fill("30");
+  await field(w, "Stands on").selectOption("foot");
+  let report = await prepare(d);
+  await expect(report).not.toContainText("The relief's sides slope");
+  await expect(report).not.toContainText("Sloped relief");
+  let download = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save 3MF ↓" }).click();
+  const upright = readModel(await readFile((await (await download).path())!));
+  expect(upright.settings.slope).toBeUndefined();
+  // Out of range, refused under its own control.
+  await field(w, "Overhang limit (°)").fill("10");
+  await w.getByRole("button", { name: "Prepare solid" }).click();
+  await expect(
+    w
+      .locator(".field")
+      .filter({ has: page.getByLabel("Overhang limit (°)", { exact: true }) })
+      .locator(".field-error"),
+  ).toHaveText("Overhang limit must be 20–80°, or none.");
+  await field(w, "Overhang limit (°)").fill("45");
+  report = await prepare(d);
+  await expect(report.locator(".lace-workshop-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  await expect(report).toContainText(
+    "The relief's sides slope to 45° from vertical as it prints",
+  );
+  await expect(
+    report.getByRole("list", { name: "Against the printer" }),
+  ).toContainText("Gaps beside the slopes");
+  const notes = report.getByRole("list", { name: "Notes" });
+  await expect(notes).toContainText("Sloped relief");
+  // Mouth up, near the foot, the slopes find no room: marked, and named
+  // beside the drawing.
+  await expect(notes).toContainText("Marked on the bowl");
+  await expect(d.locator(".lace-bowl-legend")).toContainText("Still overhangs");
+  download = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save 3MF ↓" }).click();
+  const sloped = readModel(await readFile((await (await download).path())!));
+  expect(sloped.settings).toMatchObject({ shape: "bowl", foot: 30, slope: 45 });
+  expect(sloped.bodies).toBe(1);
+  // The slopes add material and change nothing of the bowl's size.
+  expect(volume(sloped.xml)).toBeGreaterThan(volume(upright.xml) + 50);
+  for (const i of [0, 1, 2])
+    expect(sloped.size[i]).toBeCloseTo(upright.size[i], 3);
+  // The link carries it, and clearing it brings the upright sides back.
+  await d.getByRole("button", { name: "Copy link", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).copied))
+    .toBeTruthy();
+  const link: string = await page.evaluate(() => (window as any).copied);
+  expect(wireStudy(new URL(link).hash.slice(3)).lace.physical).toMatchObject({
+    shape: "bowl",
+    slope: 45,
+  });
+  await field(w, "Overhang limit (°)").fill("");
+  await page.evaluate(() => ((window as any).copied = ""));
+  await d.getByRole("button", { name: "Copy link", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).copied))
+    .toBeTruthy();
+  const cleared: string = await page.evaluate(() => (window as any).copied);
+  expect(
+    wireStudy(new URL(cleared).hash.slice(3)).lace.physical.slope,
+  ).toBeUndefined();
+});
+
 test("a large bowl says how much memory it needs, and a preparation that closed the page is named when the workshop opens again", async ({
   page,
 }) => {

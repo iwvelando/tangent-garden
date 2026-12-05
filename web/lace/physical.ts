@@ -78,6 +78,9 @@ export type LacePhysical = {
   // (absent on its lip).
   foot?: number;
   stand?: Stand;
+  // A bowl's overhang limit in degrees from vertical, its relief's sides
+  // sloping to it (absent for upright sides).
+  slope?: number;
   profile: ProfileValues;
 };
 
@@ -103,6 +106,7 @@ export type LaceSolidRequest = {
   lip?: number;
   foot?: number;
   stand?: Stand;
+  slope?: number;
 };
 
 // A prepared bowl (physical.BowlReport), in millimeters: the cavity's and
@@ -124,6 +128,16 @@ export type BowlReport = {
   height: number;
   chord: number;
   wrap: { rounds: number; split: number; chord: number };
+  // A sloped relief (absent when upright): its overhang limit in degrees,
+  // the greatest inset a side took, the cells of the void that hold the
+  // minimum gap and how many the slopes narrowed, the area of sides still
+  // past the limit, and marks of the sides whose slope found no room.
+  slope?: number;
+  inset?: number;
+  cells?: number;
+  narrowed?: number;
+  overhang?: number;
+  limited?: number[] | null;
   problems: number[] | null;
   narrow: number[] | null;
   fused: number[] | null;
@@ -481,6 +495,7 @@ export const solidRequest = (
       foot: p.foot,
       ...(p.stand === "foot" && { stand: "foot" as const }),
     }),
+    ...(p.slope !== undefined && { slope: p.slope }),
   }),
   profile: {
     ...structuredClone(p.profile),
@@ -501,6 +516,7 @@ export function physicalLabel(
     lip: "Lip width (mm)",
     foot: "Foot (mm)",
     stand: "Stands on",
+    slope: "Overhang limit (°)",
     "design.faceDown": "Face down",
     diameter: "Diameter (mm)",
     "design.treatment": "Treatment",

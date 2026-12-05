@@ -30,7 +30,7 @@ import {
   type ScalarState,
 } from "../ScalarInput";
 import { useTheme } from "../useTheme";
-import { BowlView, type BowlShow } from "./BowlView";
+import { BowlLegend, BowlView, type BowlShow } from "./BowlView";
 import type { LaceRequest, LaceResult } from "./model";
 import {
   bowlMemory,
@@ -90,6 +90,10 @@ export const workshopHelp = {
     "At least 10 mm, and short of the band. The bowl is cut flat across it, lace and all, and the cavity's bottom is flat a full wall above it, so the wall is nowhere thinner.",
   ),
   stand: "On its lip, mouth down, or on its foot, mouth up.",
+  slope: tiered(
+    "Slopes relief sides that would overhang past this angle from vertical; empty keeps them upright.",
+    "20–80°, as the bowl stands. A side's foot widens the line, or narrows the groove, by at most twice the relief and 8 mm, keeping the minimum gap; the lines keep their outline on top. Where a gap leaves no room, the report marks the side.",
+  ),
   line: "Every line's width, and the frame's: above 0, at most 20 mm.",
   floor: tiered(
     "Material under the lines: 0–20 mm; 0 is openwork.",
@@ -121,7 +125,7 @@ export const workshopHelp = {
   faceDown:
     "Turns the plaque over so its face prints on the bed: suits recessed plaques and openwork.",
   printer: tiered(
-    "The bed and minimums the checks use; it never changes the plaque's shape.",
+    "The bed and minimums the checks use; only a bowl's slope shapes the solid by them.",
     "Choosing another printer keeps the requested minimums. The printers' finest values are uncalibrated estimates. A link and the file carry every value, never only the printer's name.",
   ),
   grid: tiered(
@@ -605,6 +609,19 @@ export function PhysicalWorkshop({
                 </Field>
               </div>
             )}
+            {bowl &&
+              length(
+                "slope",
+                p.slope,
+                (s, v) => {
+                  if (Number.isNaN(v)) {
+                    const { slope: _, ...rest } = s;
+                    return rest;
+                  }
+                  return { ...s, slope: v };
+                },
+                workshopHelp.slope,
+              )}
             <CheckSetting
               label="Remove features below the minimums"
               topic="removing features below the minimums"
@@ -796,6 +813,9 @@ export function PhysicalWorkshop({
                   </button>
                 </div>
               )}
+              {s?.bowl && (
+                <BowlLegend solid={s} dark={theme.dark} scheme={theme.scheme} />
+              )}
               {s && !s.bowl && (
                 <PlaqueLegend
                   solid={s}
@@ -860,6 +880,9 @@ function Report({
         {b &&
           b.foot > 0 &&
           `${b.stand === "foot" ? "It stands mouth up on a" : "It has a"} ${readout(b.foot, 4)} mm foot. `}
+        {b?.slope
+          ? `The relief's sides slope to ${readout(b.slope)}° from vertical as it prints, each foot reaching at most ${readout(b.inset ?? 0, 2)} mm out. `
+          : null}
         {count(s.cutoff.admitted)} of {count(s.source.tiles)} tiles kept. {why}{" "}
         {s.levels.Plan > s.levels.Rest
           ? `Lines rise to ${readout(s.levels.Plan)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
