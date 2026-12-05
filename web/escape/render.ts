@@ -1,17 +1,18 @@
-// #558 research: one pane's progressive, cancelable evaluation. A view is
-// evaluated in steps, one at a time, through the worker: the interlaced
-// levels (strides 8, 4, 2, 1) compute each sample once at full quality,
-// coarser samples standing in for finer ones until they arrive. A newer
-// view supersedes the current one between steps; an old view's step is
+// #558 research: one view's progressive, cancelable evaluation, spread over
+// a pool of workers. The interlaced levels (strides 8, 4, 2, 1) compute
+// each sample once at full quality; each level is split into ranges of
+// positions that the pool's workers take in turn, and the next level waits
+// for the whole of this one. Each step reserves its share of the view's
+// budget before it starts, so the view never spends beyond its budget. A
+// newer view supersedes this one between steps: an old view's step is
 // never applied after a newer view has started.
 import type { EngineClient } from "../engine-client";
 import {
   LEVELS,
   MAX_SETUP,
-  PENDING,
+  levelCount,
   type Plane,
   type Step,
-  type StepRequest,
   type Trap,
   type View,
 } from "./model";
@@ -43,11 +44,11 @@ export type PaneState = {
   generation: number;
   job: Job;
   fields: Fields;
-  // Which level each computed sample belongs to is implied by its indices;
-  // computed counts the samples with their own result.
   computed: number;
   total: number;
+  // The level being computed, and the finest level complete (0 for none).
   level: number;
+  complete: number;
   attempts: number;
   status: Status;
   error?: string;
@@ -58,11 +59,40 @@ export type PaneState = {
   workerTimes: number[];
   started: number;
   finished?: number;
-  // How long the newest view waited for a superseded step to come back.
+  // The first step's wait for a worker, which a superseded view's last
+  // steps may hold.
   cancelWait?: number;
-  // The samples a step painted, for incremental drawing.
-  painted?: { level: number; index: Int32Array };
 };
+
+// What changed: one step's samples, a level completed, or the end.
+export type Change =
+  | { kind: "step"; level: number; index: Int32Array }
+  | { kind: "level" }
+  | { kind: "end" };
+
+// Workers shared by every view: a step takes one, and gives it back.
+export class Pool {
+  private free: EngineClient[];
+  private waiting: ((c: EngineClient) => void)[] = [];
+  constructor(readonly clients: EngineClient[]) {
+    this.free = [...clients];
+  }
+  get size() {
+    return this.clients.length;
+  }
+  acquire(): Promise<EngineClient> {
+    const c = this.free.pop();
+    return c ? Promise.resolve(c) : new Promise((r) => this.waiting.push(r));
+  }
+  release(c: EngineClient) {
+    const next = this.waiting.shift();
+    if (next) next(c);
+    else this.free.push(c);
+  }
+  dispose() {
+    for (const c of this.clients) c.dispose();
+  }
+}
 
 // Each step aims at about this many milliseconds of worker time; the
 // allowance adapts, and the fields do not depend on it.
@@ -70,12 +100,11 @@ const stepTarget = 24;
 
 export class Progressive {
   private generation = 0;
-  private inFlight: Promise<unknown> | null = null;
   private allowance = 200_000;
   state: PaneState | null = null;
   constructor(
-    private client: EngineClient,
-    private onUpdate: (state: PaneState) => void,
+    private pool: Pool,
+    private onUpdate: (state: PaneState, change: Change) => void,
   ) {}
 
   dispose() {
@@ -86,20 +115,20 @@ export class Progressive {
   start(job: Job) {
     const generation = ++this.generation;
     const n = job.view.width * job.view.height;
-    const fields: Fields = {
-      class: new Uint8Array(n),
-      iterate: new Int32Array(n),
-      period: new Int32Array(n),
-      smooth: new Float64Array(n).fill(NaN),
-      distance: new Float64Array(n).fill(NaN),
-    };
     const state: PaneState = {
       generation,
       job,
-      fields,
+      fields: {
+        class: new Uint8Array(n),
+        iterate: new Int32Array(n),
+        period: new Int32Array(n),
+        smooth: new Float64Array(n).fill(NaN),
+        distance: new Float64Array(n).fill(NaN),
+      },
       computed: 0,
       total: n,
       level: LEVELS[0],
+      complete: 0,
       attempts: 0,
       status: "refining",
       trap: null,
@@ -114,72 +143,123 @@ export class Progressive {
   }
 
   private async run(state: PaneState) {
-    const waited = this.inFlight;
-    if (waited) {
-      await waited.catch(() => {});
-      state.cancelWait = performance.now() - state.started;
-    }
-    let remaining = state.job.budget;
+    const stale = () => state.generation !== this.generation;
+    const { job } = state;
+    // A dynamical step finds its trap first, and reserves for that too.
+    const setup = job.plane === "dynamical" ? MAX_SETUP : 0;
+    let available = job.budget;
+    let inFlight = 0;
+    let wakers: (() => void)[] = [];
+    const changed = () => new Promise<void>((r) => wakers.push(r));
+    const wake = () => {
+      const w = wakers;
+      wakers = [];
+      w.forEach((f) => f());
+    };
     for (const level of LEVELS) {
-      let start = 0;
-      for (;;) {
-        if (state.generation !== this.generation) return;
-        if (state.job.plane === "dynamical" && remaining < MAX_SETUP) {
-          state.status = "stopped";
-          this.finish(state);
-          return;
-        }
-        const { budget: _, ...job } = state.job;
-        const q: StepRequest = {
-          ...job,
-          level,
-          start,
-          allowance: this.allowance,
-          remaining,
-        };
-        let reply: { step: Step; prepare: number };
-        const asked = this.client.escapeStep(q);
-        this.inFlight = asked;
-        try {
-          reply = await asked;
-        } catch (e) {
-          if (state.generation !== this.generation) return;
-          state.status = "refused";
-          state.error = (e as Error).message;
-          this.finish(state);
-          return;
-        } finally {
-          if (this.inFlight === asked) this.inFlight = null;
-        }
-        // A superseded view's step is dropped, never applied.
-        if (state.generation !== this.generation) return;
-        const { step, prepare } = reply;
-        this.apply(state, step, level);
-        state.workerTimes.push(prepare);
-        if (Number.isFinite(prepare) && prepare > 0)
-          this.allowance = Math.round(
-            Math.min(
-              4_000_000,
-              Math.max(20_000, this.allowance * (stepTarget / prepare)),
-            ),
+      state.level = level;
+      const count = levelCount(job.view, level);
+      const chunk = Math.max(64, Math.ceil(count / (this.pool.size * 6)));
+      const tasks: [number, number][] = [];
+      for (let a = 0; a < count; a += chunk)
+        tasks.push([a, Math.min(count, a + chunk)]);
+      let stopped = false;
+      let refused: string | undefined;
+      const worker = async () => {
+        for (;;) {
+          if (stale() || stopped || refused !== undefined) return;
+          const task = tasks.shift();
+          if (!task) {
+            // Another worker's remainder may come back.
+            if (inFlight === 0) return;
+            await changed();
+            continue;
+          }
+          if (available < setup + 1) {
+            tasks.unshift(task);
+            if (inFlight === 0) {
+              stopped = true;
+              wake();
+              return;
+            }
+            await changed();
+            continue;
+          }
+          const reserve = Math.min(
+            available,
+            setup + this.allowance + job.iterations + 64,
           );
-        remaining -= step.attempts;
-        if (step.stopped) {
-          state.status = "stopped";
-          this.finish(state);
-          return;
+          available -= reserve;
+          inFlight++;
+          const client = await this.pool.acquire();
+          let reply: { step: Step; prepare: number } | undefined;
+          try {
+            if (!stale()) {
+              const asked = performance.now();
+              reply = await client.escapeStep({
+                ...{ plane: job.plane, view: job.view, c: job.c },
+                iterations: job.iterations,
+                level,
+                start: task[0],
+                end: task[1],
+                allowance: this.allowance,
+                remaining: reserve,
+              });
+              if (state.cancelWait === undefined)
+                state.cancelWait = asked - state.started;
+            }
+          } catch (e) {
+            refused = (e as Error).message;
+          } finally {
+            this.pool.release(client);
+            inFlight--;
+            // Workers waiting for a remainder look again, or leave.
+            wake();
+          }
+          if (stale()) return;
+          if (!reply) {
+            wake();
+            return;
+          }
+          const { step, prepare } = reply;
+          available += reserve - step.attempts;
+          this.apply(state, step);
+          state.workerTimes.push(prepare);
+          if (Number.isFinite(prepare) && prepare > 0)
+            this.allowance = Math.round(
+              Math.min(
+                4_000_000,
+                Math.max(20_000, this.allowance * (stepTarget / prepare)),
+              ),
+            );
+          if (step.next < task[1]) tasks.unshift([step.next, task[1]]);
+          this.onUpdate(state, {
+            kind: "step",
+            level,
+            index: step.fields.index,
+          });
+          wake();
         }
-        if (step.done) break;
-        start = step.next;
-        this.onUpdate(state);
+      };
+      await Promise.all(Array.from({ length: this.pool.size }, worker));
+      if (stale()) return;
+      if (refused !== undefined) {
+        state.status = "refused";
+        state.error = refused;
+        return this.finish(state);
       }
-      this.onUpdate(state);
+      if (stopped) {
+        state.status = "stopped";
+        return this.finish(state);
+      }
+      state.complete = level;
+      this.onUpdate(state, { kind: "level" });
     }
     state.status = "final";
     this.finish(state);
   }
 
-  private apply(state: PaneState, step: Step, level: number) {
+  private apply(state: PaneState, step: Step) {
     const f = state.fields,
       s = step.fields;
     for (let k = 0; k < step.count; k++) {
@@ -192,18 +272,15 @@ export class Progressive {
     }
     state.computed += step.count;
     state.attempts += step.attempts;
-    state.level = level;
     state.steps++;
-    state.trap = step.trap;
+    if (step.trap) state.trap = step.trap;
     state.radius = step.radius;
     state.version = step.version;
-    state.painted = { level, index: s.index };
   }
 
   private finish(state: PaneState) {
     state.finished = performance.now();
-    state.painted = undefined;
-    this.onUpdate(state);
+    this.onUpdate(state, { kind: "end" });
   }
 }
 
@@ -214,8 +291,6 @@ export function classCounts(state: PaneState) {
   for (let i = 0; i < c.length; i++) counts[c[i]]++;
   return counts;
 }
-
-export const isPending = (c: number) => c === PENDING;
 
 // The least pixel spacing a view admits: 2¹⁰ units in the last place of
 // the larger of its coordinate magnitude and 1 (engine/escape.View.Floor).

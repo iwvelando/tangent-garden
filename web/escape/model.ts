@@ -25,8 +25,8 @@ export type ClassName = (typeof CLASS_NAMES)[number];
 // what a larger ceiling buys), samples per view and the parameter's
 // modulus.
 export const MAX_ITERATIONS = 2048;
-export const DEFAULT_BUDGET = 50_000_000;
-export const MAX_BUDGET = 500_000_000;
+export const DEFAULT_BUDGET = 1_000_000_000;
+export const BUDGETS = [50e6, 200e6, 500e6, 1000e6, 2000e6];
 export const MAX_SAMPLES = 1 << 20;
 export const MAX_SETUP = 4096;
 export const MAX_C = 4;
@@ -44,6 +44,7 @@ export type StepRequest = {
   iterations: number;
   level: number;
   start: number;
+  end: number;
   allowance: number;
   remaining: number;
 };
@@ -112,3 +113,12 @@ export function point(v: View, i: number, j: number): Vec {
 export const researchEscape = () =>
   typeof location !== "undefined" &&
   new URLSearchParams(location.search).get("research") === "558";
+
+// The number of samples level s holds (engine/escape.LevelCount).
+export function levelCount(v: View, s: number): number {
+  const cols = Math.ceil(v.width / s),
+    rows = Math.ceil(v.height / s);
+  if (s === LEVELS[0]) return cols * rows;
+  const odd = Math.floor(cols / 2);
+  return Math.ceil(rows / 2) * odd + Math.floor(rows / 2) * cols;
+}

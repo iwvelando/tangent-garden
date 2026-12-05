@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	// DefaultBudget is the issue's initial research ceiling on the attempted
-	// iterations of one request (one view of one plane, over all its
-	// steps); MaxBudget is the most the research preview lets a reader
-	// choose, to measure what a larger ceiling buys.
+	// DefaultBudget is the issue's initial research ceiling on one
+	// request's attempted iterations (one view of one plane, over all its
+	// steps). The page enforces a view's budget across the steps it runs in
+	// parallel, giving each step a reserved share as Remaining; MaxBudget
+	// bounds that share.
 	DefaultBudget = 50_000_000
 	MaxBudget     = 500_000_000
 	// sampleWork is what each sample counts against a step's allowance
@@ -40,13 +41,17 @@ type Request struct {
 	Iterations int        `json:"iterations"`
 	Level      int        `json:"level"`
 	Start      int        `json:"start"`
-	Allowance  int        `json:"allowance"`
-	Remaining  int        `json:"remaining"`
+	// End, when above Start, ends the step's range of positions
+	// (exclusive), so several workers can share a level; 0 means the
+	// level's end.
+	End       int `json:"end"`
+	Allowance int `json:"allowance"`
+	Remaining int `json:"remaining"`
 }
 
 // Step is one step's samples, by sample index (row-major), with its
 // accounting. Next is the level position to continue from; Done says the
-// level is finished; Stopped says the budget ended the request, leaving
+// level (or the step's range) is finished; Stopped says the budget ended the request, leaving
 // the samples from Next on pending. Attempts counts the setup and every
 // sample's attempts, including the one the budget cut short.
 type Step struct {
@@ -95,6 +100,9 @@ func (q Request) Validate() error {
 	if q.Start < 0 || q.Start > LevelCount(q.View, q.Level) {
 		return fieldErr("start", "Start within the level's samples.")
 	}
+	if q.End != 0 && (q.End < q.Start || q.End > LevelCount(q.View, q.Level)) {
+		return fieldErr("end", "End within the level's samples, after the start.")
+	}
 	if q.Allowance < 1 {
 		return fieldErr("allowance", "Allow at least one attempt.")
 	}
@@ -124,6 +132,9 @@ func (q Request) Step() (*Step, error) {
 		return nil, err
 	}
 	count := LevelCount(q.View, q.Level)
+	if q.End != 0 {
+		count = q.End
+	}
 	out := &Step{Next: q.Start, Version: Version}
 	c := q.C
 	if q.Plane == Parameter {

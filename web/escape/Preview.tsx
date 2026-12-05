@@ -31,8 +31,10 @@ import {
   PENDING,
   PRECISION,
   UNDECIDED,
+  BUDGETS,
   type Orbit,
   type Plane,
+  type View,
 } from "./model";
 import {
   paint,
@@ -43,15 +45,25 @@ import {
   type PaletteName,
 } from "./palette";
 import {
+  Pool,
   Progressive,
   classCounts,
   fieldBytes,
   precisionFloor,
+  type Change,
+  type Job,
   type PaneState,
 } from "./render";
 import "./escape.css";
 
 type Camera = { center: Vec; span: number };
+type Layer = { canvas: HTMLCanvasElement; view: View; key: string };
+type Live = Layer & {
+  image: ImageData;
+  gen: number;
+  shown: boolean;
+  dirty: boolean;
+};
 type Size = { css: { w: number; h: number }; width: number; height: number };
 
 const planes = ["parameter", "dynamical"] as const;
@@ -119,17 +131,28 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
   const [, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
 
-  // One worker per pane, so the planes refine in parallel, and one for
-  // orbits and the parameter fields.
-  const clients = useRef<Record<Plane | "orbit", EngineClient> | null>(null);
+  // A pool of workers shared by both planes, one fewer than the cores (at
+  // most six), so a view refines in parallel; and one for orbits and the
+  // parameter fields.
+  const orbitClient = useRef<EngineClient | null>(null);
   const renderers = useRef<Partial<Record<Plane, Progressive>>>({});
+  const contexts = useRef<Partial<Record<Plane, Progressive>>>({});
   const canvases = useRef<Partial<Record<Plane, HTMLCanvasElement | null>>>({});
   const figures = useRef<Partial<Record<Plane, HTMLDivElement | null>>>({});
-  const images = useRef<Partial<Record<Plane, ImageData>>>({});
-  // The view each canvas shows, and whether the newest view has drawn its
-  // first coarse pass (until then the previous image stands, moved to the
-  // current camera).
-  const shown = useRef<Partial<Record<Plane, Camera & { gen: number }>>>({});
+  // Each plane draws layers under its camera: a wide, coarse context
+  // image, the last few finished views, then the view refining, once its
+  // coarsest level is complete. Only layers of the same parameter and cap
+  // are drawn, so an old Julia set never shows under a new c.
+  const live = useRef<Partial<Record<Plane, Live>>>({});
+  const cache = useRef<Record<Plane, Layer[]>>({
+    parameter: [],
+    dynamical: [],
+  });
+  const context = useRef<Partial<Record<Plane, Layer>>>({});
+  const cameraNow = useRef(cameras);
+  cameraNow.current = cameras;
+  const sizeNow = useRef(sizes);
+  sizeNow.current = sizes;
   const scalarClient = useRef<EngineClient | null>(null);
   const scalarGeneration = useRef(0);
   const [scalars, setScalars] = useState<Record<string, ScalarState>>({});
@@ -148,36 +171,49 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
     }),
     [],
   );
-  const drawRef = useRef<(plane: Plane, state: PaneState) => void>(() => {});
+  const updateRef = useRef<
+    (plane: Plane, state: PaneState, change: Change) => void
+  >(() => {});
+  const contextRef = useRef<(plane: Plane, state: PaneState) => void>(() => {});
   const applied = useMemo(
     () => ({ parameter: [] as number[], dynamical: [] as number[] }),
     [],
   );
 
   useEffect(() => {
-    const made = {
-      parameter: new EngineClient(),
-      dynamical: new EngineClient(),
-      orbit: new EngineClient(),
-    };
-    clients.current = made;
-    scalarClient.current = made.orbit;
-    for (const plane of planes)
-      renderers.current[plane] = new Progressive(made[plane], (state) =>
-        drawRef.current(plane, state),
+    const size = Math.max(
+      1,
+      Math.min(6, (navigator.hardwareConcurrency || 2) - 1),
+    );
+    const workers = new Pool(
+      Array.from({ length: size }, () => new EngineClient()),
+    );
+    const orbits = new EngineClient();
+    orbitClient.current = orbits;
+    scalarClient.current = orbits;
+    for (const plane of planes) {
+      renderers.current[plane] = new Progressive(workers, (state, change) =>
+        updateRef.current(plane, state, change),
       );
+      contexts.current[plane] = new Progressive(workers, (state, change) => {
+        if (change.kind === "end") contextRef.current(plane, state);
+      });
+    }
     // For the research spec: the retained fields and views, read only, the
     // generations each pane applied in order, and the orbit evaluator.
     (window as any).__escape558 = {
       state: (plane: Plane) => renderers.current[plane]?.state,
       applied,
-      orbit: (q: import("./model").OrbitRequest) => made.orbit.escapeOrbit(q),
+      workers: size,
+      orbit: (q: import("./model").OrbitRequest) => orbits.escapeOrbit(q),
     };
     return () => {
-      for (const plane of planes) renderers.current[plane]?.dispose();
-      made.parameter.dispose();
-      made.dynamical.dispose();
-      made.orbit.dispose();
+      for (const plane of planes) {
+        renderers.current[plane]?.dispose();
+        contexts.current[plane]?.dispose();
+      }
+      workers.dispose();
+      orbits.dispose();
       delete (window as any).__escape558;
     };
   }, []);
@@ -230,32 +266,103 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
     dynamical: renderers.current.dynamical?.state ?? null,
   });
 
-  drawRef.current = (plane, state) => {
+  // The parameter and cap a plane's layers were drawn for.
+  const keyOf = (plane: Plane, job: Job) =>
+    plane === "parameter"
+      ? `${job.iterations}`
+      : `${job.c.x},${job.c.y},${job.iterations}`;
+  const keyNow = useRef<(plane: Plane) => string>(() => "");
+  keyNow.current = (plane: Plane) =>
+    plane === "parameter" ? `${iterations}` : `${c.x},${c.y},${iterations}`;
+
+  // Draws a plane's layers under its current camera, once a frame.
+  const frames = useRef<Partial<Record<Plane, number>>>({});
+  const tick = useRef(0);
+  const compose = (plane: Plane) => {
+    if (!frames.current[plane])
+      frames.current[plane] = requestAnimationFrame(() => {
+        frames.current[plane] = 0;
+        const canvas = canvases.current[plane];
+        const size = sizeNow.current[plane];
+        if (!canvas || !size) return;
+        const W = size.width,
+          H = size.height;
+        if (canvas.width !== W || canvas.height !== H) {
+          canvas.width = W;
+          canvas.height = H;
+        }
+        const ctx = canvas.getContext("2d")!;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.fillStyle = rgbCss(pendingColor(theme.dark));
+        ctx.fillRect(0, 0, W, H);
+        const cam = cameraNow.current[plane];
+        const key = keyNow.current(plane);
+        const l = live.current[plane];
+        if (l?.dirty && l.shown) {
+          l.canvas.getContext("2d")!.putImageData(l.image, 0, 0);
+          l.dirty = false;
+        }
+        const layers = [
+          context.current[plane],
+          ...cache.current[plane],
+          l?.shown ? l : undefined,
+        ].filter((x): x is Layer => !!x && x.key === key);
+        const scale = W / cam.span;
+        const left = cam.center.x - cam.span / 2,
+          top = cam.center.y + (cam.span * H) / W / 2;
+        for (const layer of layers) {
+          const v = layer.view;
+          const h = (v.span * v.height) / v.width;
+          ctx.drawImage(
+            layer.canvas,
+            (v.center.x - v.span / 2 - left) * scale,
+            (top - (v.center.y + h / 2)) * scale,
+            v.span * scale,
+            h * scale,
+          );
+        }
+      });
+    if (!tick.current)
+      tick.current = requestAnimationFrame(() => {
+        tick.current = 0;
+        refresh();
+      });
+  };
+
+  updateRef.current = (plane, state, change) => {
     applied[plane].push(state.generation);
-    const canvas = canvases.current[plane];
-    if (!canvas) return;
-    const { width, height } = state.job.view;
-    const spacing = state.job.view.span / width;
-    let image = images.current[plane];
-    if (!image || image.width !== width || image.height !== height) {
-      image = new ImageData(width, height);
-      const blank = pendingColor(theme.dark);
-      for (let o = 0; o < image.data.length; o += 4) {
-        image.data[o] = blank[0];
-        image.data[o + 1] = blank[1];
-        image.data[o + 2] = blank[2];
-        image.data[o + 3] = 255;
+    const { view } = state.job;
+    let l = live.current[plane];
+    if (!l || l.gen !== state.generation) {
+      if (l?.shown) {
+        const kept = cache.current[plane];
+        kept.push({ canvas: l.canvas, view: l.view, key: l.key });
+        if (kept.length > 4) kept.shift();
       }
-      images.current[plane] = image;
+      const canvas = document.createElement("canvas");
+      canvas.width = view.width;
+      canvas.height = view.height;
+      l = {
+        canvas,
+        view,
+        key: keyOf(plane, state.job),
+        image: new ImageData(view.width, view.height),
+        gen: state.generation,
+        shown: false,
+        dirty: false,
+      };
+      live.current[plane] = l;
     }
-    if (state.painted)
+    const spacing = view.span / view.width;
+    if (change.kind === "step")
       paintStep(
-        image,
+        l.image,
         state.fields,
-        state.painted.index,
-        state.painted.level,
-        width,
-        height,
+        change.index,
+        change.level,
+        view.width,
+        view.height,
         state.job.plane,
         spacing,
         palette,
@@ -263,41 +370,61 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
       );
     else
       paint(
-        image,
+        l.image,
         state.fields,
-        width,
-        height,
+        view.width,
+        view.height,
         state.job.plane,
         spacing,
         palette,
         theme.dark,
-        state.status === "stopped",
+        state.status === "final" ? 1 : state.complete || 8,
       );
-    // The newest view shows once its coarsest pass is complete.
-    const coarse = state.level < 8 || state.status !== "refining";
-    if (coarse) {
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-      canvas.getContext("2d")!.putImageData(image, 0, 0);
-      shown.current[plane] = {
-        center: state.job.view.center,
-        span: state.job.view.span,
-        gen: state.generation,
-      };
-    }
-    refresh();
+    // The newest view shows once its coarsest level is complete.
+    if (state.complete > 0 || state.status !== "refining") l.shown = true;
+    l.dirty = true;
+    compose(plane);
+  };
+
+  contextRef.current = (plane, state) => {
+    const { view } = state.job;
+    const canvas = document.createElement("canvas");
+    canvas.width = view.width;
+    canvas.height = view.height;
+    const image = new ImageData(view.width, view.height);
+    paint(
+      image,
+      state.fields,
+      view.width,
+      view.height,
+      state.job.plane,
+      view.span / view.width,
+      palette,
+      theme.dark,
+      state.status === "final" ? 1 : state.complete || 8,
+    );
+    canvas.getContext("2d")!.putImageData(image, 0, 0);
+    context.current[plane] = { canvas, view, key: keyOf(plane, state.job) };
+    compose(plane);
   };
 
   // Repaint from the retained fields when the palette or theme changes:
-  // the fields themselves are untouched.
+  // the fields themselves are untouched. Finished images of other views
+  // hold the old colors and are dropped.
   useEffect(() => {
     for (const plane of planes) {
+      cache.current[plane] = [];
       const state = renderers.current[plane]?.state;
-      if (state) drawRef.current(plane, { ...state, painted: undefined });
+      if (state) updateRef.current(plane, state, { kind: "end" });
+      const wide = contexts.current[plane]?.state;
+      if (wide && wide.status !== "refining") contextRef.current(plane, wide);
     }
   }, [palette, theme.dark]);
+
+  // Every camera move redraws the layers under it.
+  useEffect(() => {
+    for (const plane of planes) compose(plane);
+  }, [cameras, sizes, c.x, c.y, iterations]);
 
   // Each pane evaluates its current view shortly after it settles; a newer
   // view supersedes the one refining.
@@ -348,13 +475,46 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
     return () => clearTimeout(t);
   }, [dynamicalKey]);
 
+  // The wide context each plane draws under its views: four times its home
+  // framing, coarse, at the same cap.
+  useEffect(() => {
+    contexts.current.parameter?.start({
+      plane: "parameter",
+      view: {
+        center: parameterHome.center,
+        span: Math.min(maxSpan, parameterHome.span * 4),
+        width: 256,
+        height: 192,
+      },
+      c: { x: 0, y: 0 },
+      iterations,
+      budget: 100e6,
+    });
+  }, [iterations]);
+  useEffect(() => {
+    if (!validC) return;
+    const home = dynamicalHome(c);
+    contexts.current.dynamical?.start({
+      plane: "dynamical",
+      view: {
+        center: home.center,
+        span: Math.min(maxSpan, home.span * 4),
+        width: 256,
+        height: 192,
+      },
+      c,
+      iterations,
+      budget: 100e6,
+    });
+  }, [c.x, c.y, iterations, validC]);
+
   // The selected orbit follows the parameter, its start and the cap; an
   // older answer never replaces a newer one.
   const orbitGeneration = useRef(0);
   useEffect(() => {
-    if (!validC || !clients.current) return;
+    if (!validC || !orbitClient.current) return;
     const g = ++orbitGeneration.current;
-    clients.current.orbit
+    orbitClient.current
       .escapeOrbit({ plane: "dynamical", c, start: z0, iterations })
       .then(
         (o) => {
@@ -623,35 +783,19 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
     );
   };
 
-  // Until the newest view's coarse pass arrives, the previous image moves
-  // with the camera.
-  const canvasStyle = (plane: Plane) => {
-    const was = shown.current[plane];
-    const size = sizes[plane];
-    if (!was || !size) return undefined;
-    const cam = cameras[plane];
-    const k = was.span / cam.span;
-    const scale = size.css.w / cam.span;
-    const dx = (was.center.x - cam.center.x) * scale;
-    const dy = -(was.center.y - cam.center.y) * scale;
-    if (Math.abs(k - 1) < 1e-12 && Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01)
-      return undefined;
-    return { transform: `translate(${dx}px, ${dy}px) scale(${k})` };
-  };
-
   const status = (state: PaneState | null) => {
     if (!state) return "Waiting for its size…";
     const share = state.computed / state.total;
-    const used = `${readout(state.attempts / 1e6, 3)} M of ${readout(state.job.budget / 1e6, 3)} M attempts`;
+    const used = `${readout(state.attempts / 1e6, 4)} M of ${count(state.job.budget / 1e6)} M attempts`;
     switch (state.status) {
       case "final":
         return `Final: ${count(state.total)} samples, ${used}.`;
       case "stopped":
-        return `Stopped by the budget: ${percent(share)} of samples have their own result (${used}); hatched pixels show a coarser sample.`;
+        return `Stopped by the budget (${used}): shown at stride ${state.complete || 8}, the finest complete level, with the pixels between interpolated; ${percent(share)} of samples are computed.`;
       case "refused":
         return state.error ?? "Refused.";
       default:
-        return `Refining at stride ${state.level}: ${percent(share)} of samples (${used}).`;
+        return `Refining at stride ${state.level}: ${percent(share)} of samples (${used}); the pixels between are interpolated until then.`;
     }
   };
   const median = (xs: number[]) => {
@@ -660,7 +804,7 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
     return s[Math.floor(s.length / 2)];
   };
   const ms = (x: number | undefined) =>
-    x === undefined || !Number.isFinite(x) ? "—" : `${readout(x, 3)} ms`;
+    x === undefined || !Number.isFinite(x) ? "—" : `${readout(x, 4)} ms`;
 
   const scalarError = Object.values(scalars).find((s) => s.error);
   const legend: [number, string, string][] = [
@@ -791,11 +935,11 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
                 value={budget}
                 onChange={(e) => setBudget(Number(e.target.value))}
               >
-                {[50, 200, 500].map((m) => (
-                  <option key={m} value={m * 1e6}>
-                    {m === 50
-                      ? "50 M attempts (research ceiling)"
-                      : `${m} M attempts`}
+                {BUDGETS.map((b) => (
+                  <option key={b} value={b}>
+                    {b === 50e6
+                      ? "50 M attempts (first research ceiling)"
+                      : `${count(b / 1e6)} M attempts`}
                   </option>
                 ))}
               </select>
@@ -915,7 +1059,7 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
                           ? `done in ${ms(state.finished - state.started)}`
                           : "running"}
                         {state.cancelWait !== undefined &&
-                          ` · waited ${ms(state.cancelWait)} for a superseded step`}
+                          ` · first step began after ${ms(state.cancelWait)}`}
                       </p>
                     )}
                   </div>
@@ -988,7 +1132,6 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
                         ref={(el) => {
                           canvases.current[plane] = el;
                         }}
-                        style={canvasStyle(plane)}
                       />
                       {overlay(plane)}
                     </div>

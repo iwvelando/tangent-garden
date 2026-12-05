@@ -173,6 +173,40 @@ test("a pane's gestures move only that pane", async ({ page }) => {
   expect(wheeled.scroll).toEqual(before.scroll);
 });
 
+// Panning uncovers earlier images (the wide context, finished views) under
+// the view that refines, never a blank band.
+test("panning shows earlier images under the new view", async ({ page }) => {
+  await open(page);
+  await page.waitForTimeout(500);
+  // Two frames after a pan, before the next view can begin (it waits for
+  // the camera to settle), the uncovered strip draws the wide context.
+  const blank = await page.evaluate(async () => {
+    const figure = document.querySelector(
+      '[data-pane="dynamical"] .escape-figure',
+    ) as HTMLElement;
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    const section = figure.closest("[data-pane]")!;
+    const before = section.getAttribute("data-camera");
+    for (let k = 0; k < 2; k++)
+      figure.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+      );
+    while (section.getAttribute("data-camera") === before) await frame();
+    await frame();
+    await frame();
+    const canvas = figure.querySelector("canvas") as HTMLCanvasElement;
+    const strip = canvas
+      .getContext("2d")!
+      .getImageData(0, 0, Math.floor(canvas.width / 8), canvas.height).data;
+    const first = [strip[0], strip[1], strip[2]].join();
+    let same = 0;
+    for (let o = 0; o < strip.length; o += 4)
+      if ([strip[o], strip[o + 1], strip[o + 2]].join() === first) same++;
+    return same / (strip.length / 4);
+  });
+  expect(blank).toBeLessThan(0.98);
+});
+
 test("zoom stops at the float64 precision floor", async ({ page }) => {
   await open(page);
   await figure(page, "dynamical").focus();
@@ -197,6 +231,7 @@ test.describe("at a retina pixel ratio", () => {
   }) => {
     await open(page);
     await dialog(page).getByLabel("Iterations per sample").selectOption("2048");
+    await dialog(page).getByLabel("Budget per view").selectOption(String(50e6));
     await dialog(page)
       .getByLabel("Example", { exact: true })
       .selectOption({ label: "Spirals, c = −0.7269 + 0.1889i" });
@@ -222,6 +257,40 @@ test.describe("at a retina pixel ratio", () => {
     await expect(
       dialog(page).locator('[data-quality="dynamical"]'),
     ).toContainText("Stopped by the budget");
+    // Drawn at the finest complete level: each pixel off that grid is the
+    // bilinear mean of the grid around it, not a hatch or a stripe.
+    const off = await page.evaluate(() => {
+      const st = (window as any).__escape558.state("dynamical");
+      const s = st.complete;
+      const canvas = document.querySelector(
+        '[data-pane="dynamical"] canvas',
+      ) as HTMLCanvasElement;
+      const { width, height } = st.job.view;
+      if (canvas.width !== width || canvas.height !== height) return [-1, 0];
+      const px = canvas
+        .getContext("2d")!
+        .getImageData(0, 0, width, height).data;
+      const at = (i: number, j: number, ch: number) =>
+        px[4 * (j * width + i) + ch];
+      const errors: number[] = [];
+      for (let j = s; j < height - 2 * s; j += 37 * s)
+        for (let i = s; i < width - 2 * s; i += 29 * s) {
+          const x = i + s / 2,
+            y = j + s / 2;
+          for (let ch = 0; ch < 3; ch++) {
+            const mean =
+              (at(i, j, ch) +
+                at(i + s, j, ch) +
+                at(i, j + s, ch) +
+                at(i + s, j + s, ch)) /
+              4;
+            errors.push(Math.abs(at(x, y, ch) - mean));
+          }
+        }
+      return [s, Math.max(...errors)];
+    });
+    expect(off[0]).toBeGreaterThanOrEqual(2);
+    expect(off[1]).toBeLessThanOrEqual(2);
   });
 });
 

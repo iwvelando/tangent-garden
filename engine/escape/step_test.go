@@ -123,6 +123,35 @@ func TestFieldsIndependentOfTilingAndOrder(t *testing.T) {
 				t.Errorf("attempts %d with allowance %d, %d with 1", other, allowance, total)
 			}
 		}
+		// Levels split into ranges that several workers share, finished in
+		// reverse order.
+		f := newFields(q.View.Width * q.View.Height)
+		seen := make([]int, q.View.Width*q.View.Height)
+		for _, level := range Levels {
+			n := LevelCount(q.View, level)
+			for end := n; end > 0; end -= 97 {
+				start := max(0, end-97)
+				for start < end {
+					step := q
+					step.Level, step.Start, step.End, step.Allowance = level, start, end, 5000
+					out, err := step.Step()
+					if err != nil {
+						t.Fatal(err)
+					}
+					f.apply(out)
+					for _, idx := range out.Index {
+						seen[idx]++
+					}
+					start = out.Next
+				}
+			}
+		}
+		sameFields(t, "ranges", a, f)
+		for idx, n := range seen {
+			if n != 1 {
+				t.Fatalf("ranges computed sample %d %d times", idx, n)
+			}
+		}
 		// Direct evaluation in tiles of several sizes, visited in shuffled
 		// order, through the same evaluator.
 		r := rand.New(rand.NewPCG(558, 3))
@@ -264,6 +293,8 @@ func TestRequestAdmission(t *testing.T) {
 		{func(q *Request) { q.Level = 3 }, "level"},
 		{func(q *Request) { q.Start = -1 }, "start"},
 		{func(q *Request) { q.Start = 17 }, "start"},
+		{func(q *Request) { q.End = 17 }, "end"},
+		{func(q *Request) { q.Start, q.End = 5, 3 }, "end"},
 		{func(q *Request) { q.Allowance = 0 }, "allowance"},
 		{func(q *Request) { q.Remaining = -1 }, "remaining"},
 		{func(q *Request) { q.Remaining = MaxBudget + 1 }, "remaining"},

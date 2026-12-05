@@ -403,6 +403,7 @@ self.onmessage = async ({
             ["iterations", q.step.iterations],
             ["level", q.step.level],
             ["start", q.step.start],
+            ["end", q.step.end],
             ["allowance", q.step.allowance],
             ["remaining", q.step.remaining],
           ]

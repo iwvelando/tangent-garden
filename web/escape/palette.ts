@@ -125,10 +125,12 @@ export function rgbCss([r, g, b]: RGB) {
   return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
 }
 
-// Paints the image from the fields: each pixel shows its own sample, or,
-// until that arrives, the nearest coarser sample of the interlace. When
-// marked (an exhausted budget), pixels without their own sample are
-// hatched so the coarser stand-in is never mistaken for a computed one.
+// Paints the image from the fields. Samples on the grid of the finest
+// complete level (stride `finest`) show their own color; every other pixel
+// is interpolated bilinearly from that grid, so a view still refining, or
+// one its budget stopped, reads as a uniformly coarser picture rather than
+// stripes of exact and stand-in pixels. Only samples on that grid are
+// drawn as their own: a partly computed finer level is not shown.
 export function paint(
   image: ImageData,
   f: Fields,
@@ -138,38 +140,56 @@ export function paint(
   spacing: number,
   name: PaletteName,
   dark: boolean,
-  marked: boolean,
+  finest: number,
 ) {
   const sw = swatches(name, dark);
   const px = image.data;
+  const s = Math.max(1, finest);
   const blank = pendingColor(dark);
-  for (let j = 0; j < height; j++) {
-    for (let i = 0; i < width; i++) {
-      let owner = -1;
-      for (const s of [1, 2, 4, 8]) {
-        const k = (j - (j % s)) * width + (i - (i % s));
-        if (f.class[k] !== PENDING) {
-          owner = k;
-          break;
-        }
-      }
-      let rgb =
-        owner < 0
+  // The grid's colors first.
+  for (let j = 0; j < height; j += s)
+    for (let i = 0; i < width; i += s) {
+      const k = j * width + i;
+      const rgb =
+        f.class[k] === PENDING
           ? blank
-          : sampleColor(f, owner, plane, spacing, name, dark, sw);
-      const own = owner === j * width + i;
-      if (marked && !own && ((i + j) >> 1) % 2 === 0)
-        rgb = mix(rgb, dark ? [0, 0, 0] : [255, 255, 255], 0.4);
-      const o = 4 * (j * width + i);
+          : sampleColor(f, k, plane, spacing, name, dark, sw);
+      const o = 4 * k;
       px[o] = rgb[0];
       px[o + 1] = rgb[1];
       px[o + 2] = rgb[2];
       px[o + 3] = 255;
     }
+  if (s === 1) return;
+  const lastI = Math.floor((width - 1) / s) * s,
+    lastJ = Math.floor((height - 1) / s) * s;
+  for (let j = 0; j < height; j++) {
+    const j0 = j - (j % s),
+      j1 = Math.min(j0 + s, lastJ),
+      fy = j1 > j0 ? (j - j0) / (j1 - j0) : 0;
+    for (let i = 0; i < width; i++) {
+      if (i % s === 0 && j % s === 0) continue;
+      const i0 = i - (i % s),
+        i1 = Math.min(i0 + s, lastI),
+        fx = i1 > i0 ? (i - i0) / (i1 - i0) : 0;
+      const a = 4 * (j0 * width + i0),
+        b = 4 * (j0 * width + i1),
+        c = 4 * (j1 * width + i0),
+        d = 4 * (j1 * width + i1);
+      const o = 4 * (j * width + i);
+      for (let ch = 0; ch < 3; ch++) {
+        const top = px[a + ch] + (px[b + ch] - px[a + ch]) * fx;
+        const bottom = px[c + ch] + (px[d + ch] - px[c + ch]) * fx;
+        px[o + ch] = top + (bottom - top) * fy;
+      }
+      px[o + 3] = 255;
+    }
   }
 }
 
-// Paints one step's samples, each over the block its level stands in for.
+// Paints one step's samples: at the coarsest level each over the block it
+// stands for (nothing is drawn yet), at finer levels only its own pixel,
+// over the interpolation of the level before.
 export function paintStep(
   image: ImageData,
   f: Fields,
@@ -184,17 +204,15 @@ export function paintStep(
 ) {
   const sw = swatches(name, dark);
   const px = image.data;
+  const block = level === 8 ? 8 : 1;
   for (let n = 0; n < index.length; n++) {
     const k = index[n];
     const i = k % width,
       j = (k - i) / width;
     const rgb = sampleColor(f, k, plane, spacing, name, dark, sw);
-    for (let y = j; y < Math.min(height, j + level); y++)
-      for (let x = i; x < Math.min(width, i + level); x++) {
-        // A finer sample already computed keeps its own color.
-        const own = y * width + x;
-        if (own !== k && f.class[own] !== PENDING) continue;
-        const o = 4 * own;
+    for (let y = j; y < Math.min(height, j + block); y++)
+      for (let x = i; x < Math.min(width, i + block); x++) {
+        const o = 4 * (y * width + x);
         px[o] = rgb[0];
         px[o + 1] = rgb[1];
         px[o + 2] = rgb[2];
