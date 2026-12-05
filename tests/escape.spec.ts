@@ -559,6 +559,33 @@ test("the motion moves c along its segment, and scrubbing keeps every control st
       y: 0,
     });
   await settled(page, "dynamical");
+  // Pause holds the clock; an edit to c ends the motion and returns to
+  // the selected c.
+  await d.getByRole("button", { name: "Play motion" }).click();
+  await expect
+    .poll(async () => Number(await slider.inputValue()))
+    .toBeGreaterThan(0.2);
+  await d.getByRole("button", { name: "Pause motion" }).click();
+  const held = await slider.inputValue();
+  await page.waitForTimeout(400);
+  await expect(slider).toHaveValue(held);
+  await expect(d.getByRole("button", { name: "Resume motion" })).toBeVisible();
+  await d.getByRole("textbox", { name: "Im c", exact: true }).fill("1/8");
+  await expect(slider).toHaveValue("0");
+  await expect(d.locator("[data-shown-c]")).toHaveCount(0);
+  await expect
+    .poll(async () => json(page, "dynamical", "c"))
+    .toEqual({
+      x: 0,
+      y: 0.125,
+    });
+  await d.getByRole("textbox", { name: "Im c", exact: true }).fill("0");
+  // Play again to the end, then Stop returns to the selected c.
+  await d.getByRole("button", { name: "Play motion" }).click();
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(slider).toHaveValue("1");
   // Stop returns to the selected c.
   await d.getByRole("button", { name: "Stop motion" }).click();
   await expect(slider).toHaveValue("0");
@@ -734,4 +761,21 @@ test("every example's card shows its current picture in either theme", async ({
       );
     }
   }
+});
+
+// The motion's ends are the selected c and the end entered, exactly, even
+// where c₀ + (c₁ − c₀) rounds away from c₁.
+test("the motion starts and ends exactly on its parameters", async () => {
+  const { motionC, presetEscape } = await import("../web/escape/study");
+  const study = {
+    ...presetEscape(0),
+    c: { x: 1 / 37, y: 1 / 37 },
+    motion: { to: { x: -3 / 29, y: -7 / 29 }, duration: 12 },
+  };
+  expect(study.c.x + (study.motion.to.x - study.c.x)).not.toBe(-3 / 29);
+  expect(motionC(study, 0)).toEqual(study.c);
+  expect(motionC(study, 1)).toEqual(study.motion.to);
+  const half = motionC(study, 0.5);
+  expect(half.x).toBeCloseTo((1 / 37 - 3 / 29) / 2, 15);
+  expect(half.y).toBeCloseTo((1 / 37 - 7 / 29) / 2, 15);
 });
