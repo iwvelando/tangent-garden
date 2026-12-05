@@ -28,6 +28,7 @@ import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
 import {
   count,
   elapsed,
+  liveReadout,
   percent,
   progressPercent,
   readout,
@@ -141,6 +142,16 @@ const atFloor = (cam: Camera, size: Size | undefined) =>
 
 const complex = (z: Vec) =>
   `${readout(z.x)} ${z.y < 0 ? "−" : "+"} ${readout(Math.abs(z.y))}i`;
+// The parameter the motion shows, with one precision and width for the
+// whole segment, so the readout holds still while c moves. The imaginary
+// part's sign column becomes the operator between the parts.
+function liveComplex(z: Vec, from: Vec, to: Vec) {
+  const re = liveReadout(z.x, [from.x, to.x]);
+  const im = liveReadout(z.y, [from.y, to.y]);
+  const negative = im.startsWith("−");
+  const digits = im.replace(/^[−\u2007]/, "");
+  return `${re} ${negative ? "−" : "+"} ${digits}i`;
+}
 
 export const escapeHelp = {
   c: tiered(
@@ -1368,7 +1379,7 @@ export function EscapePreview({
           {exporting
             ? `Exporting the ${exporting === "still" ? "PNG" : exportState.text.short}… ${progressPercent(exportProgress)}`
             : durationValid
-              ? `${elapsed(progress * duration, duration)} · c = ${validShown ? complex(shownC) : "—"}${film && !playing && !finished && film.progress < 1 ? " · Paused" : ""}`
+              ? `${elapsed(progress * duration, duration)} · c = ${validShown && validTo ? liveComplex(shownC, c, study.motion.to) : "—"}${film && !playing && !finished && film.progress < 1 ? " · Paused" : ""}`
               : "—"}
         </p>
       </div>

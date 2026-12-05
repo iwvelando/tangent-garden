@@ -704,3 +704,34 @@ test("the movie's first and last frames show the motion's ends", async ({
   }
   await expect(d.getByRole("button", { name: "Play motion" })).toBeEnabled();
 });
+
+// Each example's card shows its current picture, one per theme, wide like
+// a pair of planes, and names the family.
+test("every example's card shows its current picture in either theme", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+  const cards = gallery.locator("[data-escape-example]");
+  await expect(cards).toHaveCount(9);
+  await expect(
+    gallery.getByRole("region", { name: "Mandelbrot and Julia sets" }),
+  ).toBeVisible();
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const card of await cards.all()) {
+      await card.scrollIntoViewIfNeeded();
+      const thumb = card.locator(".example-thumb");
+      await expect(
+        thumb,
+        (await card.getAttribute("data-example-title"))!,
+      ).toHaveAttribute("data-state", "ready");
+      await expect(thumb).toHaveClass(/wide/);
+      await expect(thumb.locator("img")).toHaveAttribute(
+        "src",
+        new RegExp(`-${theme}(-[\\w-]+)?\\.webp`),
+      );
+    }
+  }
+});

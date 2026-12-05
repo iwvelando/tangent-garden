@@ -187,6 +187,10 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
     ],
     "lace/Drawing.tsx": ["const fixed = (v: number) => String(+v.toFixed(3));"],
     "shorten/Drawing.tsx": ["const fixed = (v: number) => v.toFixed(2);"],
+    // The orbit overlay's dots, a path in the pane's pixels.
+    "escape/Preview.tsx": [
+      ".map((p) => `M${sx(p).toFixed(1)} ${sy(p).toFixed(1)}h0`)",
+    ],
     "spatial/palette.ts": [
       '`vec3(${c.map((n) => (Number.isInteger(n) ? n.toFixed(1) : String(n))).join(",")})`;',
     ],
