@@ -35,6 +35,7 @@ import {
   type ReliefPhysical,
 } from "./relief/model";
 import { presetThreeBody } from "./threebody/model";
+import { researchEscape } from "./escape/model";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
 
@@ -3824,6 +3825,10 @@ const LacePreview = lazy(() =>
 const ShortenPreview = lazy(() =>
   import("./shorten/Preview").then((m) => ({ default: m.ShortenPreview })),
 );
+// #558 research: the Mandelbrot and Julia preview, only with ?research=558.
+const EscapePreview = lazy(() =>
+  import("./escape/Preview").then((m) => ({ default: m.EscapePreview })),
+);
 const ThreeBodyPreview = lazy(() =>
   import("./threebody/Preview").then((m) => ({ default: m.ThreeBodyPreview })),
 );
@@ -3875,6 +3880,8 @@ function Notebook() {
   const [garden, setGarden] = useState<GardenEntry | null>(null);
   const [lace, setLace] = useState<LaceEntry | null>(null);
   const [shorten, setShorten] = useState<ShortenEntry | null>(null);
+  // #558 research: the preview opens over the 2D notebook with the gate.
+  const [escapeResearch, setEscapeResearch] = useState(researchEscape);
   const [threeBody, setThreeBody] = useState<ThreeBodyEntry | null>(null);
   const [spaceThreeBody, setSpaceThreeBody] =
     useState<SpaceThreeBodyEntry | null>(null);
@@ -3904,7 +3911,8 @@ function Notebook() {
     !!loom ||
     !!garden ||
     !!lace ||
-    !!shorten;
+    !!shorten ||
+    escapeResearch;
   const [adoptions, setAdoptions] = useState<
     Partial<Record<NotebookKind, AdoptedJourney>>
   >({});
@@ -4256,6 +4264,22 @@ function Notebook() {
                         setReliefWorkshop(null);
                       }}
                     />
+                  </Suspense>
+                </div>
+              )}
+              {escapeResearch && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the Mandelbrot and Julia planes…
+                      </div>
+                    }
+                  >
+                    <EscapePreview onReturn={() => setEscapeResearch(false)} />
                   </Suspense>
                 </div>
               )}

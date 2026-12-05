@@ -109,6 +109,15 @@ declare const tangentGardenSpatialProbe: (json: string) => string;
 declare const tangentGardenThreeBody: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
+// One step of an escape-time view, its fields as typed views, or one
+// sample's orbit, lifted (#558 research, engine/escape).
+declare const tangentGardenEscape: (json: string) =>
+  | string
+  | {
+      json: string;
+      lifted: import("./lifted").Lifted;
+      fields?: Record<string, Int32Array | Float64Array>;
+    };
 // Scan for changes (engine3/scan.go): readings only, as plain JSON.
 declare const tangentGardenImplicitScan: (json: string) => string;
 // A result's large numeric arrays arrive beside its JSON, on one buffer
@@ -197,6 +206,7 @@ self.onmessage = async ({
     | "threeBodySpatial"
     | "threeBodySpatialCorpus"
     | "threeBodyPaths"
+    | "escape"
     | "implicit-scan";
   loom?: import("./loom/model").LoomRequest;
   garden?: import("./garden/model").GardenRequest;
@@ -216,6 +226,11 @@ self.onmessage = async ({
   spatialThreeBody?: import("./threebody/spatial").SpatialRequest;
   // A planar or spatial history's bodies as polylines over a plan.
   threeBodyPaths?: import("./threebody/print").HistoryPathsRequest;
+  // An escape-time step or orbit (#558 research).
+  escape?: {
+    step?: import("./escape/model").StepRequest;
+    orbit?: import("./escape/model").OrbitRequest;
+  };
   pointOnly?: boolean;
   points?: import("./types").Vec[];
   source?: Pick<import("./planar-link").PlanarStudy, "config" | "bounds">;
@@ -370,6 +385,60 @@ self.onmessage = async ({
         data.id,
         tangentGardenThreeBody(JSON.stringify({ spatial: q })),
         start,
+      );
+      return;
+    }
+    if (data.action === "escape") {
+      const q = data.escape;
+      // JSON would turn NaN or infinity into null, which Go reads as zero.
+      const numbers: [string, unknown][] = q?.step
+        ? [
+            ["view.center.x", q.step.view?.center?.x],
+            ["view.center.y", q.step.view?.center?.y],
+            ["view.span", q.step.view?.span],
+            ["view.width", q.step.view?.width],
+            ["view.height", q.step.view?.height],
+            ["c.x", q.step.c?.x],
+            ["c.y", q.step.c?.y],
+            ["iterations", q.step.iterations],
+            ["level", q.step.level],
+            ["start", q.step.start],
+            ["allowance", q.step.allowance],
+            ["remaining", q.step.remaining],
+          ]
+        : q?.orbit
+          ? [
+              ["c.x", q.orbit.c?.x],
+              ["c.y", q.orbit.c?.y],
+              ["start.x", q.orbit.start?.x],
+              ["start.y", q.orbit.start?.y],
+              ["iterations", q.orbit.iterations],
+            ]
+          : [];
+      if (!numbers.length)
+        throw fieldError("plane", "Ask for a step or an orbit.");
+      for (const [path, v] of numbers)
+        if (typeof v !== "number" || !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+      const start = performance.now();
+      const raw = tangentGardenEscape(JSON.stringify(q));
+      if (typeof raw === "string" || !raw.fields) {
+        postLifted(data.id, raw, start);
+        return;
+      }
+      const prepared = performance.now();
+      self.postMessage(
+        {
+          id: data.id,
+          result: JSON.parse(raw.json),
+          lifted: raw.lifted,
+          fields: raw.fields,
+          timings: {
+            prepare: prepared - start,
+            bytes: raw.lifted.floats.buffer.byteLength,
+          },
+        },
+        [raw.lifted.floats.buffer],
       );
       return;
     }

@@ -336,6 +336,27 @@ export class EngineClient {
     return (await this.request({ action: "threeBodySpatialCorpus" })).result
       .cases;
   }
+  // One step of an escape-time view (#558 research, engine/escape.Step),
+  // its per-sample fields as typed arrays, with the worker's time.
+  async escapeStep(q: import("./escape/model").StepRequest): Promise<{
+    step: import("./escape/model").Step;
+    prepare: number;
+    bytes: number;
+  }> {
+    const reply = await this.request({ action: "escape", escape: { step: q } });
+    return {
+      step: { ...reply.result, fields: reply.fields },
+      prepare: reply.timings?.prepare ?? NaN,
+      bytes: reply.timings?.bytes ?? NaN,
+    };
+  }
+  // One sample's orbit through the field evaluator (engine/escape.Orbit).
+  async escapeOrbit(
+    q: import("./escape/model").OrbitRequest,
+  ): Promise<import("./escape/model").Orbit> {
+    return (await this.request({ action: "escape", escape: { orbit: q } }))
+      .result;
+  }
   async threeBodyCorpus(): Promise<
     import("./threebody/model").ThreeBodyCase[]
   > {
