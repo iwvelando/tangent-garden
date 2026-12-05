@@ -254,6 +254,20 @@ export function LoomPreview({
     [exportProgress, setExportProgress] = useState(0);
   const stop = useRef<() => void>(() => {}),
     exportGeneration = useRef(0);
+  // The export running, by its generation, and whether the study's own
+  // request waited for it. An export's requests stand for the study it began
+  // from, so the debounced request that would supersede them (Stop's seek to
+  // the start, say) waits, and is made again once the export ends (#640). A
+  // scrub or an edit still supersedes them: an edit cancels the export.
+  const exportRun = useRef(0),
+    waitedForExport = useRef(false);
+  const finishExport = (id: number) => {
+    if (exportRun.current !== id) return false;
+    exportRun.current = 0;
+    const waited = waitedForExport.current;
+    waitedForExport.current = false;
+    return waited;
+  };
   const exportState = useMotionExport("columns");
   const exportSection = useDisclosure("loom-export");
   const panes = useRef<HTMLDivElement>(null),
@@ -434,6 +448,14 @@ export function LoomPreview({
           owner.context === scrubContext(currentStudy.current)
         : !canceled;
     const submit = () => {
+      if (
+        !continuous &&
+        exportRun.current &&
+        exportRun.current === exportGeneration.current
+      ) {
+        waitedForExport.current = true;
+        return;
+      }
       const active = session.current!;
       (continuous ? active.scrub.bind(active) : active.update.bind(active))(
         request,
@@ -777,6 +799,14 @@ export function LoomPreview({
     if (!canAct) return;
     pause();
     const id = ++exportGeneration.current;
+    exportRun.current = id;
+    try {
+      await saveStill(id, kind, settings);
+    } finally {
+      if (finishExport(id)) setSessionVersion((v) => v + 1);
+    }
+  }
+  async function saveStill(id: number, kind: string, settings: Still) {
     // A paused reveal saves the frame on screen, with its progress.
     if (revealed) {
       try {
@@ -828,6 +858,8 @@ export function LoomPreview({
     }
   }
   function cancelExport() {
+    exportRun.current = 0;
+    waitedForExport.current = false;
     exportGeneration.current++;
     exportAbort.current?.abort();
     resetSession();
@@ -840,6 +872,7 @@ export function LoomPreview({
     setExporting(true);
     setExportProgress(0);
     const id = ++exportGeneration.current;
+    exportRun.current = id;
     const controller = new AbortController();
     exportAbort.current = controller;
     try {
@@ -881,10 +914,12 @@ export function LoomPreview({
     } catch (e) {
       if (id === exportGeneration.current) fail(e as Error);
     } finally {
+      finishExport(id);
       if (id === exportGeneration.current) {
         setExporting(false);
         // The movie's requests superseded a scrubbed frame or point that
-        // was on its way; ask for it again.
+        // was on its way, or one waited for the movie: either way the
+        // study's own was not shown when it began. Ask for it again.
         if (pending) setSessionVersion((v) => v + 1);
       }
     }

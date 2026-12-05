@@ -185,7 +185,77 @@ func Triangulate(pts []complex128, p Polygon) ([][3]int32, error) {
 		return nil, err
 	}
 	flip(pts, tris)
+	unflatten(pts, tris)
 	return tris, nil
+}
+
+// flat reports a triangle flat to rounding: twice its area at most 10⁻⁹ of
+// its longest side squared, as when one corner lies on the straight line
+// through the other two but for rounding. Such a triangle counts as
+// degenerate in a solid and touches its neighbors.
+func flat(pts []complex128, t [3]int32) bool {
+	a, b, c := pts[t[0]], pts[t[1]], pts[t[2]]
+	long := math.Max(cmplx.Abs(b-a), math.Max(cmplx.Abs(c-b), cmplx.Abs(a-c)))
+	return cross(b-a, c-a) <= 1e-9*long*long
+}
+
+// unflatten replaces each flat triangle's longest side, when it is an inner
+// edge, by the other diagonal of the quadrilateral it makes with its
+// neighbor, when that leaves both new triangles counterclockwise and not
+// flat. Ear clipping makes flat triangles where a loop runs straight
+// through a point, and flip removes them, but only within its bound: a
+// large cap can end it first (#658). Each flip removes a flat triangle and
+// makes none, so this ends; a triangulation with no flat triangle is left
+// as it is.
+func unflatten(pts []complex128, tris [][3]int32) {
+	var flats []int
+	for i, t := range tris {
+		if flat(pts, t) {
+			flats = append(flats, i)
+		}
+	}
+	if len(flats) == 0 {
+		return
+	}
+	type slot struct{ t, k int }
+	edge := make(map[[2]int32]slot, 3*len(tris))
+	for i, t := range tris {
+		for k := range 3 {
+			edge[[2]int32{t[k], t[(k+1)%3]}] = slot{i, k}
+		}
+	}
+	for _, i := range flats {
+		t := tris[i]
+		if !flat(pts, t) {
+			continue
+		}
+		// The longest side, from a to b, and the corner c across it.
+		k := 0
+		for j := 1; j < 3; j++ {
+			if cmplx.Abs(pts[t[(j+1)%3]]-pts[t[j]]) > cmplx.Abs(pts[t[(k+1)%3]]-pts[t[k]]) {
+				k = j
+			}
+		}
+		a, b, c := t[k], t[(k+1)%3], t[(k+2)%3]
+		s, ok := edge[[2]int32{b, a}]
+		if !ok {
+			continue
+		}
+		d := tris[s.t][(s.k+2)%3]
+		n1, n2 := [3]int32{c, a, d}, [3]int32{d, b, c}
+		if cross(pts[a]-pts[c], pts[d]-pts[c]) <= 0 || cross(pts[b]-pts[d], pts[c]-pts[d]) <= 0 || flat(pts, n1) || flat(pts, n2) {
+			continue
+		}
+		for _, x := range [][2]int32{{a, b}, {b, c}, {c, a}, {b, a}, {a, d}, {d, b}} {
+			delete(edge, x)
+		}
+		tris[i], tris[s.t] = n1, n2
+		for _, j := range []int{i, s.t} {
+			for k := range 3 {
+				edge[[2]int32{tris[j][k], tris[j][(k+1)%3]}] = slot{j, k}
+			}
+		}
+	}
 }
 
 // flip makes the triangulation locally Delaunay by Lawson's edge flips:

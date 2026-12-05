@@ -406,6 +406,76 @@ test("a loom path camera flies beside traversal and map motion at one progress, 
   expect(await camera(d, "source")).toEqual({ x: 0, y: 0, zoom: 1 });
 });
 
+// Stop seeks the map motion back to its start through the loom's debounced
+// update. A movie begun before that update is sent used to have its frame
+// superseded by it, and ended with no file and no message (#640): the
+// update now waits for the movie, which asks for it once it ends.
+test("a loom movie exported at once after Stop finishes, and the start frame follows it", async ({
+  page,
+}) => {
+  // Hold each loom request a moment once asked, so that the movie's first
+  // frame is still on its way when the update's 120 ms delay ends.
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (q: any, ...rest: any[]) {
+      if (q?.action === "loom" && (window as any).slowLoom)
+        setTimeout(() => send.call(this, q, ...rest), 300);
+      else send.call(this, q, ...rest);
+    };
+  });
+  const d = await openLoom(page, "Circles through infinity");
+  await expect(d.getByLabel("Motion", { exact: true })).toHaveValue("map");
+  await d.getByLabel("Traversal duration", { exact: true }).fill("0.3");
+  const settings = d.locator("#loom-export-settings");
+  if (!(await settings.evaluate((e) => (e as HTMLDetailsElement).open)))
+    await settings.locator(":scope > summary").click();
+  await d.getByLabel("Export frame rate", { exact: true }).selectOption("15");
+  await d.getByLabel("Export format", { exact: true }).selectOption("mp4");
+  const progress = d.getByLabel("Motion progress", { exact: true });
+  await progress.fill("1");
+  await expect(d.locator(".loom-panes")).toHaveAttribute("aria-busy", "false");
+  const requests = await loomRequests(page);
+  const download = page.waitForEvent("download", { timeout: 30_000 });
+  await d.evaluate(async (dialog) => {
+    (window as any).slowLoom = true;
+    const named = (name: RegExp) =>
+      [...dialog.querySelectorAll("button")].find((b) =>
+        name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""),
+      )!;
+    named(/^Stop map motion$/).click();
+    await new Promise((done) => setTimeout(done, 40));
+    named(/^Export MP4 video/).click();
+  });
+  const bytes = await readFile((await (await download).path())!);
+  expect(bytes.length).toBeGreaterThan(0);
+  // The start frame Stop asked for arrives after the movie (the panes stay
+  // busy until the frame shown is the study's), and nothing reports a
+  // failure.
+  await expect(progress).toHaveValue("0");
+  await expect(d.locator(".loom-panes")).toHaveAttribute("aria-busy", "false");
+  await expect(d.getByRole("alert")).toHaveCount(0);
+  expect(await loomRequests(page)).toBeGreaterThan(requests);
+  // A still asks for the frame on screen the same way, and Stop's update
+  // waits for it too.
+  await page.evaluate(() => ((window as any).slowLoom = false));
+  await progress.fill("1");
+  await expect(d.locator(".loom-panes")).toHaveAttribute("aria-busy", "false");
+  await d.getByRole("button", { name: "Export image", exact: false }).click();
+  const still = page.waitForEvent("download", { timeout: 30_000 });
+  await d.evaluate(async (dialog) => {
+    (window as any).slowLoom = true;
+    [...dialog.querySelectorAll("button")]
+      .find((b) => b.textContent === "Stop map motion")!
+      .click();
+    await new Promise((done) => setTimeout(done, 40));
+    dialog.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+  });
+  expect((await (await still).path())!).toBeTruthy();
+  await expect(progress).toHaveValue("0");
+  await expect(d.locator(".loom-panes")).toHaveAttribute("aria-busy", "false");
+  await expect(d.getByRole("alert")).toHaveCount(0);
+});
+
 test("loom links carry the flight, refuse incoherent ones and open older links holding their views", async () => {
   const { planarStudy, presetStudy } = await import("../web/planar-link");
   const { presetLoom } = await import("../web/loom/model");

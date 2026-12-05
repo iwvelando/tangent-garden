@@ -367,11 +367,20 @@ test("the glide draws the frozen packing inverted about each time's pole, seekin
       String(Number(t) / 12),
     );
     const [px, py] = glidePole(Number(t) / 12, [0, 1], [0, 1.4]);
-    // Frames arrive from the worker; the drawing settles on them.
+    // Frames arrive from the worker; the drawing settles on them. Every
+    // pole lies on x = 0, where circle 4's image has x = 0 too, so only its
+    // y and radius tell this time's frame from the one before (#654).
     await expect
       .poll(async () => {
         const c = (await shapes(d)).circles.find((c) => c.i === 4);
-        return c && imageOf(source[4], { x: px, y: py, radius: 1 }).x - c.x;
+        const want = imageOf(source[4], { x: px, y: py, radius: 1 });
+        return c
+          ? Math.max(
+              Math.abs(want.x - c.x),
+              Math.abs(want.y - c.y),
+              Math.abs(want.r - c.r),
+            )
+          : Infinity;
       })
       .toBeCloseTo(0, 9);
     const { circles } = await shapes(d);

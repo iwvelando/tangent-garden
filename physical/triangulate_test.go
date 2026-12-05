@@ -273,3 +273,46 @@ func TestTriangulateIsLocallyDelaunay(t *testing.T) {
 		t.Errorf("%d inner edges are not locally Delaunay", bad)
 	}
 }
+
+// A triangle flat to rounding, which ear clipping makes where a loop runs
+// straight through a point (#658: these are three of a foot cut's
+// crossings along one wall) and the bounded flips may not reach, gives way
+// to the other diagonal of its quadrilateral; the region and its boundary
+// are kept.
+func TestUnflattenFlipsFlatTriangles(t *testing.T) {
+	pts := []complex128{
+		complex(-13.21745863368018, 1.1705659714908543),
+		complex(-13.230096779144253, 1.1740054053642979),
+		complex(-13.333763070488162, 1.202217879654616),
+		complex(-13.30, 1.07),
+	}
+	tris := [][3]int32{{0, 1, 2}, {0, 2, 3}}
+	if !flat(pts, tris[0]) || flat(pts, tris[1]) {
+		t.Fatal("the fixture's first triangle must be flat and its second not")
+	}
+	unflatten(pts, tris)
+	checkFill(t, pts, []Polygon{{Outer: []int32{0, 1, 2, 3}}}, tris)
+	for _, tr := range tris {
+		if flat(pts, tr) {
+			t.Errorf("triangle %v is still flat", tr)
+		}
+	}
+	// Two flat triangles back to back stay: either diagonal of their
+	// quadrilateral makes flat triangles.
+	pair := []complex128{0, complex(1, -1e-12), 2, complex(1, 1e-12)}
+	back := [][3]int32{{0, 1, 2}, {0, 2, 3}}
+	if !flat(pair, back[0]) || !flat(pair, back[1]) {
+		t.Fatal("both triangles must be flat")
+	}
+	unflatten(pair, back)
+	if back[0] != [3]int32{0, 1, 2} || back[1] != [3]int32{0, 2, 3} {
+		t.Errorf("back-to-back flat triangles became %v", back)
+	}
+	// A flat triangle on the boundary has no neighbor to flip with, and
+	// stays.
+	alone := [][3]int32{{0, 1, 2}}
+	unflatten(pts, alone)
+	if alone[0] != [3]int32{0, 1, 2} {
+		t.Errorf("a lone flat triangle became %v", alone[0])
+	}
+}

@@ -940,7 +940,7 @@ The solid is a two-level height field over a flat bottom at height 0:
 | Raised | floor + relief | floor |
 | Recessed | floor | floor + relief |
 
-Each top is triangulated on its own from the same loop points: ear clipping, with holes bridged to their outer loop, then Lawson flips toward a Delaunay triangulation, leaving loop edges fixed. Vertical walls join the levels along every loop and around the plaque's edge, a regular polygon of at least 64 sides whose chord lies within `0.01h` of the circle. Walls and tops share their edges exactly; nothing is snapped or welded.
+Each top is triangulated on its own from the same loop points: ear clipping, with holes bridged to their outer loop, then Lawson flips toward a Delaunay triangulation, leaving loop edges fixed. The flips stop after examining 50 edges per triangle. Ear clipping makes triangles flat to rounding where a loop runs straight through a point (twice the area at most `10⁻⁹` of the longest side squared), and on a large cap the flips can stop before reaching one; each such triangle left then trades its longest side, when inner, for the other diagonal, unless a new triangle would be flat too. A triangulation with no flat triangle is unchanged by this. Vertical walls join the levels along every loop and around the plaque's edge, a regular polygon of at least 64 sides whose chord lies within `0.01h` of the circle. Walls and tops share their edges exactly; nothing is snapped or welded.
 
 A floor of 0 is openwork: only the plan's region (raised) or the rest (recessed) is extruded, and it must be one body. **Face down** applies `(x, y, z) → (x, −y, H − z)`, where `H` is the higher top. This is a rotation by π about a horizontal axis, so orientation and every check are preserved. The top view undoes it to draw the plaque as designed.
 
@@ -1054,7 +1054,7 @@ The cut (`cutBelow`) works on the wrapped mesh:
 - Vertices within 10⁻⁴ mm of the plane move onto it.
 - Triangles crossing the plane are clipped at their edges' crossings, shared by an edge's two triangles; a crossing within 10⁻⁵ mm of a point already on the plane reuses that point.
 - Triangles lying wholly in the plane are dropped.
-- The edges left without a partner are the section's loops. They are nested and triangulated, and the section is capped flat.
+- The edges left without a partner are the section's loops. They are nested and triangulated, and the section is capped flat. A deep relief's grooves cross the plane along flat walls, so a loop runs straight through many crossings; the triangulation keeps no triangle flat to rounding there (see the plaque's tops).
 
 **Stands on: Its foot** turns the solid mouth up, `(x, y, z) → (x, −y, c − z)`, so the section lies on the bed exactly. The outside then overhangs more than 45° between the foot and 45° from it. Because the foot changes only the cavity and the cut, the plan is measured on the design sphere as without one.
 
@@ -1244,7 +1244,7 @@ The centerline lies within the **path error** `ε` of the source:
 
 - **A circle** is cut into `n ≥ 16` equal chords with `ρk(1 − cos(π/n)) ≤ ε`. This sagitta is the exact error.
 - **A curve** starts from 64 equal parameter intervals. An interval is halved while one of three probes, at its quarters, lies farther than `ε/k` from its chord, at most 30 times. The largest probe distance kept is the sampled error.
-- **A polyline's** tangent at a point is its two chords' mean direction. Its curvature there is the turning angle `θ` over the mean of the two chords. Where two capsules meet at a turn `θ`, the union reaches `r/cos(θ/2)` along the inner bisector, but rings swept square to the mean tangent reach only `r`. A point with `r(1/cos(θ/2) − 1) > ε` is therefore a **corner**, treated as a bend of radius 0.
+- **A polyline's** tangent at a point is its two chords' mean direction. Its curvature there is the turning angle `θ` over the mean of the two chords. Where two capsules meet at a turn `θ`, the union reaches `r/cos(θ/2)` along the inner bisector, but rings swept square to the mean tangent reach only `r`. A point with `r(1/cos(θ/2) − 1) > ε` is therefore a **corner**, treated as a bend of radius 0. A gentler turn is a corner too beside a chord too short for it: the ring at a point turning by `θ` reaches `r sin(θ/2)` along each of its chords, so the rings at a chord's two ends cross unless the chord is longer than their two reaches together. Each turning end of such a chord is a corner.
 
 Elsewhere curvature is `|r′ × r″|/|r′|³`, from the evaluator's derivatives.
 
@@ -1268,7 +1268,7 @@ A required check that fails or is unresolved means the solid is not validated. T
 | Tube diameter | yes | `D ≥ max(strut, finest wall)` of the profile |
 | Requested clearance | yes | `c ≥` the profile's gap need |
 | Path error | yes | every member's error `≤ ε` (exact for circles, sampled otherwise) |
-| Tightest bend | swept only | least radius of curvature `> r`; corners count as 0. A swept tube fails; the union notes that the bend is filled |
+| Tightest bend | swept only | least radius of curvature `> r`; corners count as 0. A swept tube fails, naming the shortest chord and its rings' reach when no corner turns too sharply in itself; the union notes that the bend is filled |
 | Strands of one curve | yes | two samples of one member more than `π(r + c/2)` apart along it keep `d − 2r − 2e ≥ c` |
 | Clearance between curves | yes | unjoined members keep `d − 2r − e_i − e_j ≥ c` |
 | Joints | yes | a declared pair meets, `d < 2r`, with a neck `2√(r² − (d + e_i + e_j)²/4)` at least the tube need |
