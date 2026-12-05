@@ -916,9 +916,11 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.Stats.Deviation = deviation(g, plan, cs, s.Simplified.changed)
 	// The sloped relief's foot: raised, within the plaque's edge (openwork's
 	// band reaches that edge, and the foot's outline keeps it there
-	// exactly); recessed, within the grooves.
+	// exactly); recessed, within the grooves. The nearest strokes are done
+	// with: let them go before the slope's arrays.
 	var foot *Contours
 	var slope SlopeStats
 	if sl != nil {
@@ -929,16 +931,15 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		default:
 			sl.Clamp, sl.ClampFrom = plaque-math.Min(2*h, (plaque-plan.Outer)/2), plan.Outer
 		}
-		var f *Feet
-		f, slope = g.SlopeFeet(cs, *sl)
+		g.Near = nil
+		runtime.GC()
 		gb := *g
-		gb.F = f.Field(1, nil)
-		f = nil
+		gb.F, slope = g.SlopeFoot(cs, *sl)
+		runtime.GC()
 		if foot, err = gb.Contour(lim); err != nil {
 			return nil, err
 		}
 	}
-	s.Stats.Deviation = deviation(g, plan, cs, s.Simplified.changed)
 	s.Stats.Nodes = g.NX * g.NY
 	// The grid is done with: let it go before the mesh's stages, so its
 	// arrays and the mesh's never peak together.

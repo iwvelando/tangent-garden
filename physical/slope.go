@@ -3,6 +3,7 @@ package physical
 import (
 	"math"
 	"math/cmplx"
+	"runtime"
 )
 
 // Slope is how a two-level relief's sides lean so that none faces down
@@ -111,7 +112,7 @@ type Feet struct {
 	sl    Slope
 	sigma float64
 	sides []footSide
-	cap   []float64
+	cap   []float32
 	// The void's cells at the top, labeled as keepGaps found them, and
 	// each one's inscribed radius.
 	cells []int32
@@ -123,9 +124,10 @@ type footSide struct {
 	need, inset float64
 }
 
-// SlopeFeet plans the slope for the top's outline and reports what it
-// achieves at the foot.
-func (g *Grid) SlopeFeet(top *Contours, sl Slope) (*Feet, SlopeStats) {
+// SlopeFoot plans the slope for the top's outline (Feet) and returns the
+// field of the plan at its foot (Feet.Field at 1), and what the slope
+// achieves there.
+func (g *Grid) SlopeFoot(top *Contours, sl Slope) ([]float64, SlopeStats) {
 	f := &Feet{g: g, sl: sl, sigma: 1}
 	if !sl.Raised {
 		f.sigma = -1
@@ -174,15 +176,18 @@ func (g *Grid) SlopeFeet(top *Contours, sl Slope) (*Feet, SlopeStats) {
 			}
 		}
 	}
-	// The caps, from the foot as the insets alone would make it.
+	// The caps, from the foot as the insets alone would make it, which is
+	// then let go.
 	n := g.NX * g.NY
-	f.cap = make([]float64, n)
+	f.cap = make([]float32, n)
 	for k := range f.cap {
-		f.cap[k] = math.Inf(1)
+		f.cap[k] = float32(math.Inf(1))
 	}
 	foot := f.paint(1, make([]float64, n))
 	f.keepGaps(foot)
 	f.keepOpen(foot)
+	foot = nil
+	runtime.GC()
 	// What the slope achieved: each side's foot along its normal, as built,
 	// and the gaps its foot leaves.
 	built := *g
@@ -217,7 +222,7 @@ func (g *Grid) SlopeFeet(top *Contours, sl Slope) (*Feet, SlopeStats) {
 			st.Limited = append(st.Limited, sd.q)
 		}
 	}
-	return f, st
+	return built.F, st
 }
 
 // paint fills out with Φ_t before the caps: min(Φ − t·Least, the disks).
@@ -254,7 +259,7 @@ func (f *Feet) Field(t float64, above []float64) []float64 {
 	g, sl := f.g, f.sl
 	out := f.paint(t, make([]float64, g.NX*g.NY))
 	for k := range out {
-		if c := f.cap[k]; !math.IsInf(c, 1) {
+		if c := float64(f.cap[k]); !math.IsInf(c, 1) {
 			out[k] = math.Max(out[k], f.sigma*g.F[k]-t*c)
 		}
 		out[k] *= f.sigma
@@ -322,7 +327,7 @@ func (f *Feet) keepOpen(foot []float64) {
 		for i := 1; i < g.NX-1; i++ {
 			k := j*g.NX + i
 			r := sigma * g.F[k]
-			if r <= g.H || r >= g.Cap-g.H || math.Max(foot[k], sigma*g.F[k]-f.cap[k]) > 0 {
+			if r <= g.H || r >= g.Cap-g.H || math.Max(foot[k], sigma*g.F[k]-float64(f.cap[k])) > 0 {
 				continue
 			}
 			x := g.At(i, j)
@@ -347,7 +352,7 @@ func (f *Feet) keepOpen(foot []float64) {
 			}
 			open := false
 			disk(func(q int) bool {
-				open = math.Max(foot[q], sigma*g.F[q]-f.cap[q]) > 0
+				open = math.Max(foot[q], sigma*g.F[q]-float64(f.cap[q])) > 0
 				return !open
 			})
 			if open {
@@ -355,7 +360,7 @@ func (f *Feet) keepOpen(foot []float64) {
 			}
 			band := math.Max(f.sl.Least, r-f.sl.Gap/2-g.H)
 			disk(func(q int) bool {
-				f.cap[q] = math.Min(f.cap[q], band)
+				f.cap[q] = min(f.cap[q], float32(band))
 				return true
 			})
 		}
@@ -382,7 +387,7 @@ func (f *Feet) keepGaps(foot []float64) {
 	holds := f.holds(func(k int) bool { return foot[k] > 0 })
 	for k, l := range lab {
 		if l != 0 && holds[l]-g.H/math.Sqrt2 < gap/2 {
-			f.cap[k] = math.Min(f.cap[k], math.Max(f.sl.Least, f.r[l]-gap/2-g.H))
+			f.cap[k] = min(f.cap[k], float32(math.Max(f.sl.Least, f.r[l]-gap/2-g.H)))
 		}
 	}
 }
@@ -394,18 +399,18 @@ func (f *Feet) keepGaps(foot []float64) {
 func (f *Feet) holds(void func(k int) bool) []float64 {
 	g := f.g
 	n := g.NX * g.NY
-	seed := make([]float64, n)
+	seed := make([]float32, n)
 	for k := range n {
-		seed[k] = math.Inf(1)
+		seed[k] = float32(math.Inf(1))
 		if !void(k) {
 			seed[k] = 0
 		}
 	}
-	d2 := distanceTransform(seed, g.NX, g.NY)
+	d2 := distanceTransform32(seed, g.NX, g.NY)
 	holds := make([]float64, len(f.r))
 	for k, l := range f.cells {
 		if l != 0 && void(k) {
-			holds[l] = math.Max(holds[l], math.Sqrt(d2[k])*g.H*g.factor(g.At(k%g.NX, k/g.NX)))
+			holds[l] = math.Max(holds[l], math.Sqrt(float64(d2[k]))*g.H*g.factor(g.At(k%g.NX, k/g.NX)))
 		}
 	}
 	return holds
@@ -462,4 +467,72 @@ func (g *Grid) value(x complex128) float64 {
 	s, t := fx-float64(i), fy-float64(j)
 	k := j*g.NX + i
 	return (1-t)*((1-s)*g.F[k]+s*g.F[k+1]) + t*((1-s)*g.F[k+g.NX]+s*g.F[k+g.NX+1])
+}
+
+// distanceTransform32 is distanceTransform in single precision, for a
+// slope's measures of a bowl's large grid: squared distances in node
+// steps stay exact to 2²⁴, past any grid's diagonal.
+func distanceTransform32(f []float32, nx, ny int) []float32 {
+	out := f
+	m := max(nx, ny)
+	col, res := make([]float32, m), make([]float32, m)
+	v, z := make([]int, m), make([]float32, m+1)
+	inf := float32(math.Inf(1))
+	pass := func(n int) {
+		first := -1
+		for q := range n {
+			if col[q] != inf {
+				first = q
+				break
+			}
+		}
+		if first < 0 {
+			for q := range n {
+				res[q] = inf
+			}
+			return
+		}
+		k := 0
+		v[0] = first
+		z[0], z[1] = float32(math.Inf(-1)), inf
+		at := func(q int) float32 { return col[q] + float32(q*q) }
+		for q := first + 1; q < n; q++ {
+			if col[q] == inf {
+				continue
+			}
+			s := (at(q) - at(v[k])) / float32(2*q-2*v[k])
+			for s <= z[k] {
+				k--
+				s = (at(q) - at(v[k])) / float32(2*q-2*v[k])
+			}
+			k++
+			v[k] = q
+			z[k] = s
+			z[k+1] = inf
+		}
+		k = 0
+		for q := range n {
+			for z[k+1] < float32(q) {
+				k++
+			}
+			d := float32(q - v[k])
+			res[q] = d*d + col[v[k]]
+		}
+	}
+	tmp := make([]float32, len(f))
+	for i := range nx {
+		for j := range ny {
+			col[j] = f[j*nx+i]
+		}
+		pass(ny)
+		for j := range ny {
+			tmp[j*nx+i] = res[j]
+		}
+	}
+	for j := range ny {
+		copy(col[:nx], tmp[j*nx:(j+1)*nx])
+		pass(nx)
+		copy(out[j*nx:(j+1)*nx], res[:nx])
+	}
+	return out
 }

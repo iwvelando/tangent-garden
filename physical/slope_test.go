@@ -162,8 +162,7 @@ func TestSlopeFootOfARing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f, _ := g.SlopeFeet(top, bowlSlope(sp, c.raised, c.stand, limit, rise, 0.01))
-		fb := f.Field(1, nil)
+		fb, _ := g.SlopeFoot(top, bowlSlope(sp, c.raised, c.stand, limit, rise, 0.01))
 		gb := *g
 		gb.F = fb
 		base, err := gb.Contour(BowlLimits)
@@ -206,8 +205,7 @@ func TestSlopeLeavesTheGap(t *testing.T) {
 		t.Fatal(err)
 	}
 	gb := *g
-	f, _ := g.SlopeFeet(top, bowlSlope(sp, true, StandLip, math.Pi/4, rise, gap))
-	gb.F = f.Field(1, nil)
+	gb.F, _ = g.SlopeFoot(top, bowlSlope(sp, true, StandLip, math.Pi/4, rise, gap))
 	base, err := gb.Contour(BowlLimits)
 	if err != nil {
 		t.Fatal(err)
