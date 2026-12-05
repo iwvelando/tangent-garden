@@ -4024,6 +4024,7 @@ test("Mandelbrot and Julia links conform the parameter, cameras and motion, neve
       ...presetEscape(i),
       start: { x: -0.25, y: 0.5 },
       palette: "ink" as const,
+      orbit: false,
       dynamical: { x: 0.1, y: -0.2, span: 1e-6 },
     };
     const saved = planarStudy({ ...ordinary, escape });
@@ -4035,6 +4036,7 @@ test("Mandelbrot and Julia links conform the parameter, cameras and motion, neve
       "dynamical",
       "iterations",
       "motion",
+      "orbit",
       "palette",
       "parameter",
       "start",
@@ -4069,6 +4071,7 @@ test("Mandelbrot and Julia links conform the parameter, cameras and motion, neve
     [{ iterations: 100 }, "escape.iterations"],
     [{ iterations: 4096 }, "escape.iterations"],
     [{ palette: "rainbow" }, "escape.palette"],
+    [{ orbit: "yes" }, "escape.orbit"],
     [{ parameter: { x: 0, y: 0, span: 0 } }, "escape.parameter.span"],
     [{ dynamical: { x: 0, y: 0, span: 17 } }, "escape.dynamical.span"],
     [{ dynamical: { x: 5, y: 0, span: 1 } }, "escape.dynamical.x"],

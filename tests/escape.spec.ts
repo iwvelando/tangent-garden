@@ -779,3 +779,93 @@ test("the motion starts and ends exactly on its parameters", async () => {
   expect(half.x).toBeCloseTo((1 / 37 - 3 / 29) / 2, 15);
   expect(half.y).toBeCloseTo((1 / 37 - 7 / 29) / 2, 15);
 });
+
+// A movie's frames are computed one after another: each frame's fields
+// are dropped once it is painted, so memory stays flat however long the
+// movie (it once grew by a whole frame's fields every frame).
+test("a movie export retains no earlier frame's fields", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, "The unit disk");
+  const d = dialog(page);
+  await d.getByLabel("Duration", { exact: true }).fill("4");
+  const settings = d.locator("#escape-export-settings");
+  if (!(await settings.evaluate((e) => (e as HTMLDetailsElement).open)))
+    await settings.locator("summary").click();
+  await d.getByLabel("Export format", { exact: true }).selectOption("mp4");
+  await d.getByRole("slider", { name: "Export resolution" }).fill("1.25");
+  await d.getByLabel("Export frame rate", { exact: true }).selectOption("15");
+  const cdp = await page.context().newCDPSession(page);
+  const retained = async () => {
+    await cdp.send("HeapProfiler.collectGarbage");
+    const usage = (await cdp.send("Runtime.getHeapUsage")) as {
+      backingStorageSize?: number;
+    };
+    return (usage.backingStorageSize ?? 0) / 2 ** 20;
+  };
+  const before = await retained();
+  await d.getByRole("button", { name: /^Export MP4 video/ }).click();
+  // Halfway through 60 frames of 1250 × 950, each frame's fields 30 MiB.
+  await expect(d.locator(".escape-clock")).toContainText(
+    /Exporting.*([5-9]\d)%/,
+    {
+      timeout: 120_000,
+    },
+  );
+  expect(await retained()).toBeLessThan(before + 300);
+  await d.getByRole("button", { name: "Cancel export" }).click();
+});
+
+// During the motion each frame stops at its playback stride, so nothing
+// refines between frames, the stride holds steady, and the Julia column of
+// the classes gives each frame's shares rather than counts that churn.
+test("playback frames stop at a steady stride and the classes give shares", async ({
+  page,
+}) => {
+  await open(page, "The basilica");
+  const d = dialog(page);
+  await d.getByLabel("Duration", { exact: true }).fill("3");
+  await page.evaluate(() => {
+    const seen: [number, number | undefined, number, string][] = [];
+    (window as any).frames = seen;
+    const look = () => {
+      const s = (window as any).__escape.state("dynamical");
+      if (s) seen.push([s.generation, s.job.finest, s.complete, s.status]);
+      if (seen.length < 4000) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await d.getByRole("button", { name: "Play motion" }).click();
+  await expect(d.getByRole("button", { name: "Pause motion" })).toBeVisible();
+  const row = (name: string) => d.locator(`tr[data-class="${name}"] td`).nth(1);
+  await expect(row("escaped")).toContainText("%");
+  await expect(row("pending")).toHaveText("—");
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeVisible({
+    timeout: 15_000,
+  });
+  const frames: [number, number | undefined, number, string][] =
+    await page.evaluate(() => (window as any).frames);
+  const played = frames.filter(([, finest]) => finest !== undefined);
+  expect(played.length).toBeGreaterThan(10);
+  // No frame computes past its stride.
+  for (const [g, finest, complete] of played)
+    expect(complete === 0 || complete >= finest!, `frame ${g}`).toBe(true);
+  // The stride changes rarely, not frame to frame.
+  const strides = new Map(played.map(([g, finest]) => [g, finest]));
+  const list = [...strides.values()];
+  const changes = list.filter((f, i) => i > 0 && f !== list[i - 1]).length;
+  expect(changes).toBeLessThanOrEqual(3);
+  // Once the motion ends, the last frame refines and the column counts.
+  await settled(page, "dynamical");
+  await expect(row("escaped")).not.toContainText("%");
+});
+
+test("the orbit can be hidden and shown again", async ({ page }) => {
+  await open(page);
+  const d = dialog(page);
+  await expect(d.locator("[data-orbit]")).toHaveCount(1);
+  await d.getByRole("checkbox", { name: "Show the orbit" }).uncheck();
+  await expect(d.locator("[data-orbit]")).toHaveCount(0);
+  await expect(d.locator("[data-trap]")).toHaveCount(0);
+  await d.getByRole("checkbox", { name: "Show the orbit" }).check();
+  await expect(d.locator("[data-orbit]")).toHaveCount(1);
+});

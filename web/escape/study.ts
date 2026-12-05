@@ -19,6 +19,8 @@ export type EscapeStudy = {
   // The cap on each sample's attempts.
   iterations: number;
   palette: PaletteName;
+  // Whether the Julia plane draws the orbit followed.
+  orbit: boolean;
   parameter: EscapeCamera;
   dynamical: EscapeCamera;
   motion: EscapeMotion;
@@ -72,6 +74,7 @@ type Example = {
   c: Vec;
   to: Vec;
   parameter?: EscapeCamera;
+  dynamical?: EscapeCamera;
   iterations?: number;
 };
 
@@ -145,10 +148,13 @@ const examples: Example[] = [
     title: "Seahorse valley",
     note: "The Mandelbrot set's seahorse valley, zoomed 250 times.",
     explanation:
-      "The parameter plane, zoomed into the seahorse valley: spirals of small copies of the Mandelbrot set. The selected c sits among them, and its Julia set looks like the parameter plane around it.",
-    c: { x: -0.74364, y: 0.13183 },
-    to: { x: -0.7441, y: 0.129 },
+      "The parameter plane, zoomed into the seahorse valley: spirals of small copies of the Mandelbrot set. The selected c lies just outside the set beside them, and the Julia plane opens on z = c, where the Julia set looks like the parameter plane around c. The motion stays outside the set, so the picture changes without breaking.",
+    // A segment the orbit of 0 escapes from all along: one crossing the
+    // small copies would flip the Julia plane between dust and interior.
+    c: { x: -0.74058, y: 0.13431 },
+    to: { x: -0.74357, y: 0.13413 },
     parameter: { x: -0.7436, y: 0.1318, span: 0.0132 },
+    dynamical: { x: -0.74058, y: 0.13431, span: 0.06 },
     iterations: 2048,
   },
 ];
@@ -159,8 +165,9 @@ function exampleStudy(e: Example): EscapeStudy {
     start: { x: 0, y: 0 },
     iterations: e.iterations ?? 1024,
     palette: "bands",
+    orbit: true,
     parameter: e.parameter ?? parameterHome,
-    dynamical: dynamicalHome(e.c),
+    dynamical: e.dynamical ?? dynamicalHome(e.c),
     motion: { to: e.to, duration: 12 },
   };
 }

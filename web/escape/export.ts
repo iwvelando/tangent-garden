@@ -88,7 +88,9 @@ export async function escapeStill(o: {
   }
 }
 
-// One view of a plane, computed to its end at its budget, painted.
+// One view of a plane, computed to its end at its budget, painted. Its
+// fields are dropped once painted: nothing of the frame outlives it, not
+// even through the export's abort signal.
 export function escapeFrame(
   pool: Pool,
   drawn: Drawn,
@@ -96,9 +98,15 @@ export function escapeFrame(
   signal: AbortSignal,
 ): Promise<{ image: ImageData; state: PaneState }> {
   return new Promise((resolve, reject) => {
+    const abort = () => {
+      renderer.dispose();
+      reject(signal.reason);
+    };
     const renderer = new Progressive(pool, (state, change) => {
       if (change.kind !== "end") return;
       renderer.dispose();
+      renderer.state = null;
+      signal.removeEventListener("abort", abort);
       if (state.status === "refused")
         return reject(new Error(state.error ?? "The frame was refused."));
       const { view } = drawn;
@@ -114,15 +122,21 @@ export function escapeFrame(
         drawn.dark,
         state.status === "final" ? 1 : state.complete || 8,
       );
-      resolve({ image, state });
+      resolve({ image, state: { ...state, fields: emptyFields } });
     });
-    signal.addEventListener("abort", () => {
-      renderer.dispose();
-      reject(signal.reason);
-    });
+    if (signal.aborted) return reject(signal.reason);
+    signal.addEventListener("abort", abort);
     renderer.start({ ...drawn, budget });
   });
 }
+
+const emptyFields = {
+  class: new Uint8Array(0),
+  iterate: new Int32Array(0),
+  period: new Int32Array(0),
+  smooth: new Float64Array(0),
+  distance: new Float64Array(0),
+};
 
 // The motion as MP4 or animated WebP: frame k shows the Julia plane at
 // the parameter that far along the segment, the first frame the opened

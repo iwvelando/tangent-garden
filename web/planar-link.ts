@@ -1545,6 +1545,7 @@ function escapeStudy(value: unknown): EscapeStudy {
         start: point(L.start),
         iterations: { range: [L.iterations[0], L.iterations.at(-1)!] },
         palette: { options: { bands: true, ink: true } },
+        orbit: "boolean",
         parameter: camera,
         dynamical: camera,
         motion: {

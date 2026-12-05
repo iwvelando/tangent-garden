@@ -21,7 +21,7 @@ import {
 import { EngineClient } from "../engine-client";
 import { ExportImageMenu } from "../ExportImageMenu";
 import { stillSize, type Still } from "../export-image";
-import { Field, FieldErrorContext } from "../Field";
+import { CheckSetting, Field, FieldErrorContext } from "../Field";
 import { createGesture } from "../gestures";
 import { tiered } from "../help";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
@@ -173,6 +173,10 @@ export const escapeHelp = {
     "c moves along the straight segment from the selected c to here.",
   ),
   duration: "How long the motion takes, from 1 to 60 seconds.",
+  orbit: tiered(
+    "Draw the orbit of the start you tapped on the Julia plane.",
+    "The ring is the start z₀; each dot is a later step, and the first steps are joined in order. A dashed circle is the disk that proved the orbit stays: once inside, it never leaves.",
+  ),
   progress: tiered(
     "How far along the segment c has moved.",
     "The Julia plane shows the parameter at this point; a paused or sought frame refines completely.",
@@ -701,7 +705,14 @@ export function EscapePreview({
   // ——— The motion ———
   // Playback asks for each frame of the Julia plane at the coarsest
   // stride that keeps pace; the stride adapts to how long frames take.
-  const stride = useRef(4);
+  // The stride steps coarser only after two slow frames in a row and finer
+  // only after eight quick ones, so the picture's resolution holds steady
+  // rather than flickering between two strides. Each frame stops at its
+  // stride: nothing refines between frames.
+  const stride = useRef(2);
+  const pace = useRef({ slow: 0, quick: 0 });
+  // The classes of the last frame shown, as shares of its computed samples.
+  const frameShares = useRef<number[] | null>(null);
   const pause = () => {
     stopClock.current();
     stopClock.current = () => {};
@@ -737,8 +748,9 @@ export function EscapePreview({
         (p) =>
           new Promise<number>((resolve) => {
             const r = renderers.current.dynamical;
-            const job = jobOf("dynamical", motionC(studyNow.current, p));
-            if (!r || !job) return resolve(p);
+            const at = jobOf("dynamical", motionC(studyNow.current, p));
+            if (!r || !at) return resolve(p);
+            const job = { ...at, finest: stride.current };
             const began = performance.now();
             r.start(job);
             frameWait.current = {
@@ -746,8 +758,24 @@ export function EscapePreview({
               stride: stride.current,
               resolve: () => {
                 const took = performance.now() - began;
-                if (took > 70 && stride.current < 8) stride.current *= 2;
-                else if (took < 20 && stride.current > 1) stride.current /= 2;
+                const q = pace.current;
+                q.slow = took > 70 ? q.slow + 1 : 0;
+                q.quick = took < 20 ? q.quick + 1 : 0;
+                if (q.slow >= 2 && stride.current < 8) {
+                  stride.current *= 2;
+                  q.slow = 0;
+                } else if (q.quick >= 8 && stride.current > 1) {
+                  stride.current /= 2;
+                  q.quick = 0;
+                }
+                const state = r.state;
+                if (state) {
+                  const counts = classCounts(state);
+                  const computed = state.total - counts[PENDING];
+                  frameShares.current = counts.map((n) =>
+                    computed ? n / computed : 0,
+                  );
+                }
                 resolve(p);
               },
             };
@@ -1199,7 +1227,7 @@ export function EscapePreview({
           />,
         );
     }
-    if (plane === "dynamical" && orbit && !playing) {
+    if (plane === "dynamical" && orbit && study.orbit && !playing) {
       const pts = orbit.points.slice(0, 2048);
       if (orbit.trap && orbit.trap.radius * scale > 1.5)
         marks.push(
@@ -1281,9 +1309,11 @@ export function EscapePreview({
         ? "Final"
         : state.status === "stopped"
           ? "Stopped by the budget"
-          : state.status === "refused"
-            ? "Refused"
-            : "Refining";
+          : state.status === "coarse"
+            ? "Drawn coarser to keep pace"
+            : state.status === "refused"
+              ? "Refused"
+              : "Refining";
   const detail = (state: PaneState | null) => {
     if (!state) return "";
     const used = `${count(Math.round(state.attempts / 1e6))} M of ${count(state.job.budget / 1e6)} M steps`;
@@ -1529,6 +1559,13 @@ export function EscapePreview({
                 </Field>
               </div>
               <h3 className="garden-section">Orbit</h3>
+              <CheckSetting
+                label="Show the orbit"
+                topic="Show the orbit"
+                checked={study.orbit}
+                onChange={(on) => setStudy((s) => ({ ...s, orbit: on }))}
+                help={escapeHelp.orbit}
+              />
               {playing ? (
                 <p className="note">Shown when the motion pauses.</p>
               ) : orbit ? (
@@ -1583,12 +1620,24 @@ export function EscapePreview({
                         {counts.parameter ? count(counts.parameter[k]) : "—"}
                       </td>
                       <td>
-                        {counts.dynamical ? count(counts.dynamical[k]) : "—"}
+                        {playing && frameShares.current
+                          ? k === PENDING
+                            ? "—"
+                            : percent(frameShares.current[k])
+                          : counts.dynamical
+                            ? count(counts.dynamical[k])
+                            : "—"}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {playing && (
+                <p className="note">
+                  While the motion plays, the Julia column gives each frame's
+                  shares of its computed samples.
+                </p>
+              )}
               <p className="note">
                 A sample is interior only when its orbit enters a disk proven to
                 map into itself, and escaped only when its orbit provably

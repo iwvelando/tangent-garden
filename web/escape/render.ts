@@ -25,6 +25,9 @@ export type Job = {
   iterations: number;
   // The request's aggregate budget of attempted iterations.
   budget: number;
+  // The finest stride to compute, for a playback frame; absent, every
+  // level down to 1.
+  finest?: number;
 };
 
 // The retained numerical fields of one view, by sample index (row-major).
@@ -40,7 +43,8 @@ export type Fields = {
 
 export const fieldBytes = (n: number) => n * (1 + 4 + 4 + 8 + 8);
 
-export type Status = "refining" | "final" | "stopped" | "refused";
+// A coarse view ended at the finest stride it asked for.
+export type Status = "refining" | "final" | "coarse" | "stopped" | "refused";
 
 export type PaneState = {
   generation: number;
@@ -249,6 +253,10 @@ export class Progressive {
         return this.finish(state);
       }
       state.complete = level;
+      if (job.finest !== undefined && level <= job.finest && level > 1) {
+        state.status = "coarse";
+        return this.finish(state);
+      }
       this.onUpdate(state, { kind: "level" });
     }
     state.status = "final";
