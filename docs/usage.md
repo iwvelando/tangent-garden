@@ -505,6 +505,7 @@ Zoomed far toward the rim, the finite patch ends in a blank band before the rim.
 
 **Make physical…**, beside **Export image** at the top of the lace, opens a workshop for a printable plaque of the lace as it stands. Stop a motion first. In the examples gallery, **3D printable** shows only the examples Make physical can print. The workshop holds the lace as it was when it opened, with its isometry but not the view or zoom detail, so panning never changes the plaque. **Back to the lace**, or Escape, returns to the lace exactly as you left it.
 
+- **Shape** chooses a flat **Disk**, or a **Bowl**: the same lace wrapped over a hollow hemisphere with its mouth open (below).
 - **Treatment** chooses raised lines on a floor, or grooves cut into a slab.
 - **Diameter (mm)** is 10–300 mm.
 - **Line width (mm)** is the width of every line and of the frame, above 0 and at most 20 mm.
@@ -525,6 +526,17 @@ Zoomed far toward the rim, the finite patch ends in a blank band before the rim.
 
   The printer never changes the plaque's shape. Its finest values are estimates, not calibrations.
 - **Grid step (mm)** (0.05–1 mm) is how finely the plaque is sampled; empty chooses 0.2 mm.
+
+**A bowl.** With **Shape** at **Bowl**, the disk's center becomes the crown and its rim the lip, angles preserved. Line widths, gaps and the band are measured on the bowl, beneath the relief, so they hold all the way round. **Diameter** is the outside at the lip. **Floor** is the shell under the lines or grooves; at 0 the lace stands alone as openwork, which a clean rim or crop joins to the band. A recessed bowl whose floor is 0 cuts its grooves through the shell, which leaves the webs a star encloses loose. Four fields appear:
+
+- **Plain band (mm)** is the plain shell above the lip, along the surface; empty takes the minimum wall or the line width, whichever is wider. It is at most a third of the way to the crown. The lace's rim, or a crop's edge, sits at its top. Raised with a floor, the band is level with the shell, and a clean rim or crop is framed by a line, as on a disk; raised openwork stands its band as high as the lines, to hold them.
+- **Lip width (mm)** is the ring at the mouth, from the cavity out: at least the band's thickness (the floor when raised, the floor and relief when recessed or openwork), and at most 20 mm more. Empty is the band's thickness, or the minimum wall when that is wider. A wider lip ramps the band's outside evenly out to it, with no step to support; the cavity stays as it is.
+- **Foot (mm)** cuts the bowl flat across that diameter to stand on; empty is none. It is at least 10 mm and stops short of the band. Lace crossing the cut is cut flush with it. Inside, the bottom is flat a full wall above the cut, rounded into the side, so the wall is nowhere thinner.
+- **Stands on** prints the bowl on **Its lip**, mouth down, or, with a foot, on **Its foot**, mouth up.
+
+**Face down** does not apply: the file holds the bowl as it stands. The drawing is the bowl's own triangles: drag to turn it, scroll or pinch to zoom, or use the arrow keys, + and −, and Home. **Show** draws it **As printed**, **In use** (mouth up), or **Cut in half** through its axis, the near half removed so the hollow and the wall's thickness show as it turns. **Reset view** returns to the opening angle. None of these changes the file. Marks show failing gaps, fused pieces and detail simplified. The report gives the opening, the lip and the plain band, and notes the support the crown needs. Mouth down, the cavity's ceiling near the crown overhangs, so in the slicer turn on tree supports on the build plate only: they stand inside the mouth and come out through it. On its foot, the inside faces up; the outside from the foot to 45° needs support from the bed. Raised lines on the steep sides leave short ledges, which a slicer prints as bridges, or supports if asked.
+
+A large bowl takes a while: about 8 seconds at 120 mm and 40 at 300 mm on a laptop, at the full 0.2 mm step. Over about 250 MiB, a note before **Prepare solid** says how much memory it needs, since a phone may close the page first. If a preparation closes the page, opening the workshop again says so.
 
 **Seven-armed snowflakes, an ornament to print** opens ready for it: short-pointed stars without tile sides, set for a 120 mm openwork plaque of whole tiles, its central flake, seven neighbors and seven smaller flakes one body.
 

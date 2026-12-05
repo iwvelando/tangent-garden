@@ -42,6 +42,10 @@ export type ProfileLength = Exclude<
 export type Treatment = "raised" | "recessed";
 export type Lines = "motif" | "sides" | "both";
 export type Rim = "motif" | "rim" | "crop";
+// A flat plaque, or the same lace on a hollow hemispherical bowl.
+export type Shape = "disk" | "bowl";
+// How a bowl prints: on its lip, mouth down, or on its foot, mouth up.
+export type Stand = "lip" | "foot";
 
 // The physical settings version a link and a package record
 // (physical.SettingsVersion).
@@ -51,7 +55,8 @@ export const physicalVersion = 1;
 // plaque's design and the profile's values, and whether the workshop is
 // open. Clip is absent for an automatic clean rim and the grid for an
 // automatic step. Lengths are millimeters; clip is a fraction of the
-// disk's radius.
+// disk's radius. Shape is absent for a disk; a bowl's band and lip are
+// absent when automatic, and kept while the disk is chosen.
 export type LacePhysical = {
   version: 1;
   open?: boolean;
@@ -66,6 +71,13 @@ export type LacePhysical = {
   simplify?: boolean;
   faceDown?: boolean;
   grid?: number;
+  shape?: Shape;
+  band?: number;
+  lip?: number;
+  // A bowl's foot: its diameter (absent for none) and how it stands
+  // (absent on its lip).
+  foot?: number;
+  stand?: Stand;
   profile: ProfileValues;
 };
 
@@ -86,6 +98,36 @@ export type LaceSolidRequest = {
   clip?: number;
   grid?: number;
   profile: Profile;
+  shape?: "bowl";
+  band?: number;
+  lip?: number;
+  foot?: number;
+  stand?: Stand;
+};
+
+// A prepared bowl (physical.BowlReport), in millimeters: the cavity's and
+// design sphere's radii, the lip and band, the flare, footprint, opening
+// and height; the chord budget and what refinement measured; and the
+// solid's marks carried to its outside (x, y, z; problems add a radius).
+export type BowlReport = {
+  inner: number;
+  design: number;
+  lip: number;
+  band: number;
+  plain: number;
+  // The foot's diameter (0 for none) and how the file stands.
+  foot: number;
+  stand: Stand;
+  flare: number;
+  footprint: number;
+  opening: number;
+  height: number;
+  chord: number;
+  wrap: { rounds: number; split: number; chord: number };
+  problems: number[] | null;
+  narrow: number[] | null;
+  fused: number[] | null;
+  simplified: number[] | null;
 };
 
 export type CheckItem = {
@@ -184,6 +226,7 @@ export type LaceSolid = {
   clip: number;
   radius: number;
   levels: { Plan: number; Rest: number };
+  bowl?: BowlReport;
   vertices: Float64Array;
   triangles: Int32Array;
   package: Uint8Array;
@@ -422,12 +465,23 @@ export const solidRequest = (
     floor: p.floor,
     relief: p.relief,
     ...(p.simplify && { simplify: true }),
-    ...(p.faceDown && { faceDown: true }),
+    // A bowl always prints mouth down.
+    ...(p.faceDown && p.shape !== "bowl" && { faceDown: true }),
   },
   lines: p.lines,
   rim: p.rim,
   ...(p.rim !== "motif" && p.clip !== undefined && { clip: p.clip }),
   ...(p.grid !== undefined && { grid: p.grid }),
+  ...(p.shape === "bowl" && {
+    shape: "bowl" as const,
+    ...(p.band !== undefined && { band: p.band }),
+    ...(p.lip !== undefined && { lip: p.lip }),
+    // Standing on its foot needs the foot.
+    ...(p.foot !== undefined && {
+      foot: p.foot,
+      ...(p.stand === "foot" && { stand: "foot" as const }),
+    }),
+  }),
   profile: {
     ...structuredClone(p.profile),
     sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
@@ -442,6 +496,12 @@ export function physicalLabel(
 ): string | undefined {
   const raised = p.treatment === "raised";
   const labels: Record<string, string> = {
+    shape: "Shape",
+    band: "Plain band (mm)",
+    lip: "Lip width (mm)",
+    foot: "Foot (mm)",
+    stand: "Stands on",
+    "design.faceDown": "Face down",
     diameter: "Diameter (mm)",
     "design.treatment": "Treatment",
     "design.line": raised ? "Line width (mm)" : "Groove width (mm)",
@@ -517,4 +577,49 @@ export function physicalProblem(
             : "Enter a length in millimeters.",
       };
   return undefined;
+}
+
+// About how much memory the worker needs to prepare a bowl, in bytes: its
+// field grid at the chosen or automatic step, about 50 bytes a node at its
+// peak, and some 40 MiB besides. Fitted to the browser worker's measured
+// peaks for the star lace at 120–300 mm (#629); an estimate, not a bound.
+// Undefined for a disk or an unreadable length.
+export function bowlMemory(p: LacePhysical): number | undefined {
+  if (p.shape !== "bowl") return undefined;
+  // The lip's default: the band's level (physical.bandLevel), or the
+  // minimum wall when that is wider.
+  const wall = Math.max(p.profile.wall, p.profile.xyDetail);
+  const band =
+    p.treatment === "raised" && p.floor > 0 ? p.floor : p.floor + p.relief;
+  const lip = p.lip ?? Math.max(band, wall);
+  const design = p.diameter / 2 - lip + p.floor;
+  const step = p.grid ?? 0.2;
+  const n = Math.ceil((4 * design) / step) + 5;
+  const bytes = n * n * 50 + 40 * 2 ** 20;
+  return Number.isFinite(bytes) && design > 0 && step > 0 ? bytes : undefined;
+}
+// The memory past which the workshop says so before preparing a bowl: a
+// phone may close the page well before a desktop browser would.
+export const bowlMemoryNote = 256 * 2 ** 20;
+
+// A preparation the page did not live to finish leaves this mark, so the
+// workshop can say why the page reloaded (a phone closes a page that runs
+// out of memory, with no message). Storage denial only loses the note.
+const preparingKey = "tangent-garden.lace-solid-preparing";
+export function markPreparing(what: string | null) {
+  try {
+    if (what === null) localStorage.removeItem(preparingKey);
+    else localStorage.setItem(preparingKey, what);
+  } catch {
+    // Storage denied: nothing to say later.
+  }
+}
+export function takePreparing(): string | null {
+  try {
+    const what = localStorage.getItem(preparingKey);
+    localStorage.removeItem(preparingKey);
+    return what;
+  } catch {
+    return null;
+  }
 }

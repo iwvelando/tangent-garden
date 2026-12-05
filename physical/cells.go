@@ -140,7 +140,7 @@ func AnalyzeCells(g *Grid, p Plan, comp []int32, need float64) CellReport {
 	clear := make([]float64, n)
 	for k := range n {
 		x := g.At(k%g.NX, k/g.NX)
-		clear[k] = math.Min(g.F[k], plaque-cmplx.Abs(x))
+		clear[k] = math.Min(g.F[k], plaque-g.radial(x))
 	}
 	// The cells.
 	lab, count := label(g, func(k int) bool { return clear[k] > 0 }, func(k int) float64 { return g.F[k] }, false)
@@ -200,8 +200,13 @@ func AnalyzeCells(g *Grid, p Plan, comp []int32, need float64) CellReport {
 		within := plaque
 		if p.Frame > 0 {
 			within = p.Clip + p.Frame/2
+			// A bowl's band runs past the plan's edge: its middle is
+			// halfway from the cut to that edge.
+			if within > p.Outer {
+				within = (p.Clip + p.Outer) / 2
+			}
 		}
-		src, sc := label(g, func(k int) bool { return g.F[k]+half0 > g.H && cmplx.Abs(g.At(k%g.NX, k/g.NX)) < within }, func(k int) float64 { return g.F[k] + half0 - g.H }, false)
+		src, sc := label(g, func(k int) bool { return g.F[k]+half0 > g.H && g.radial(g.At(k%g.NX, k/g.NX)) < within }, func(k int) float64 { return g.F[k] + half0 - g.H }, false)
 		open := make([]bool, sc+1)
 		at := make([]int, sc+1)
 		for k, l := range src {
@@ -267,7 +272,7 @@ func AnalyzeCells(g *Grid, p Plan, comp []int32, need float64) CellReport {
 		}
 		if p.Frame > 0 {
 			for s, st := range p.Strokes {
-				if farthest(st)+st.Half >= p.Clip {
+				if p.farthestOut(st)+st.Half >= p.Clip {
 					parent[find(pieces[s])] = find(frame)
 				}
 			}
@@ -289,7 +294,13 @@ func AnalyzeCells(g *Grid, p Plan, comp []int32, need float64) CellReport {
 			}
 		}
 		if p.Frame > 0 {
-			i, j := g.index(complex(p.Clip+p.Frame/2+g.H/2, g.H/2))
+			// A node in the frame: its middle, or inside the plan's edge
+			// when the frame runs past it.
+			mid := p.Clip + p.Frame/2
+			if mid > p.Outer {
+				mid = (p.Clip + p.Outer) / 2
+			}
+			i, j := g.index(complex(p.planar(mid)+g.H/2, g.H/2))
 			add(j*g.NX+i, frame)
 		}
 		labels := make([]int32, 0, len(groups))
@@ -312,8 +323,13 @@ func AnalyzeCells(g *Grid, p Plan, comp []int32, need float64) CellReport {
 	// Narrow area: nodes of a cell no disk of radius half inside it
 	// reaches, from the exact distance to the nearest node of clearance
 	// at least half, with a step's allowance.
-	seed := make([]float64, n)
+	// The clearances become the transform's seeds, and then its
+	// distances, in place: a bowl's grid is large, and only whether each
+	// node lies in a cell is still needed.
+	inCell := make([]bool, n)
+	seed := clear
 	for k := range n {
+		inCell[k] = clear[k] > 0
 		if clear[k] >= half {
 			seed[k] = 0
 		} else {
@@ -323,8 +339,13 @@ func AnalyzeCells(g *Grid, p Plan, comp []int32, need float64) CellReport {
 	d2 := distanceTransform(seed, g.NX, g.NY)
 	reach := half/g.H + 1
 	for k := range n {
-		if clear[k] > 0 && d2[k] > reach*reach {
-			r.NarrowArea += g.H * g.H
+		if inCell[k] && d2[k] > reach*reach {
+			// Kept apart so a disk's sum is computed exactly as before.
+			if g.Sphere == nil {
+				r.NarrowArea += g.H * g.H
+			} else {
+				r.NarrowArea += g.area(g.At(k%g.NX, k/g.NX))
+			}
 			r.Narrow = append(r.Narrow, g.At(k%g.NX, k/g.NX))
 		}
 	}
@@ -355,9 +376,10 @@ func midpoint(s Stroke) complex128 {
 // distanceTransform is the squared Euclidean distance, in node steps,
 // from each node to the nearest node whose value is 0, by the separable
 // lower-envelope method of Felzenszwalb and Huttenlocher; f holds 0 or
-// +Inf.
+// +Inf, and is overwritten with the result, which is returned.
 func distanceTransform(f []float64, nx, ny int) []float64 {
-	out := make([]float64, len(f))
+	// The result overwrites f, which the first pass has read in full.
+	out := f
 	col := make([]float64, max(nx, ny))
 	res := make([]float64, max(nx, ny))
 	v := make([]int, max(nx, ny))

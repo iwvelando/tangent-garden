@@ -1,9 +1,6 @@
 package physical
 
-import (
-	"math"
-	"math/cmplx"
-)
+import "math"
 
 // SimplifyReport is what removing features below the minimums changed:
 // the sampled area of material taken away and of gaps filled, in square
@@ -40,8 +37,16 @@ func (g *Grid) Simplify(raised bool, wall, gap, outer, plaque float64) SimplifyR
 	n := g.NX * g.NY
 	allowance := g.H / math.Sqrt2
 	radius := make([]float64, n)
+	// On a design sphere, radii are geodesic from the pole and a planar
+	// reach shrinks by the node's local scale.
+	scale := make([]float64, n)
 	for k := range n {
-		radius[k] = cmplx.Abs(g.At(k%g.NX, k/g.NX))
+		x := g.At(k%g.NX, k/g.NX)
+		radius[k] = g.radial(x)
+		scale[k] = 1
+		if g.Sphere != nil {
+			scale[k] = g.Sphere.Factor(x)
+		}
 	}
 	// s is the signed clearance, positive inside the material.
 	s := make([]float64, n)
@@ -80,6 +85,17 @@ func (g *Grid) Simplify(raised bool, wall, gap, outer, plaque float64) SimplifyR
 			if v[k] <= 0 {
 				continue
 			}
+			if g.Sphere != nil {
+				// A planar reach shrinks by the node's local scale.
+				d := math.Sqrt(d2[k]) * g.H * scale[k]
+				if d <= r+allowance {
+					continue
+				}
+				v[k] = r - d
+				turned = append(turned, k)
+				continue
+			}
+			// A disk's statement as it always was: arm64 fuses it.
 			d := math.Sqrt(d2[k]) * g.H
 			if d <= r+allowance {
 				continue
@@ -105,7 +121,11 @@ func (g *Grid) Simplify(raised bool, wall, gap, outer, plaque float64) SimplifyR
 	// opened strictly; the other leniently, keeping lines at the wall.
 	for _, k := range open(s, wall/2, !raised) {
 		mark(k)
-		rep.RemovedArea += cell
+		if g.Sphere != nil {
+			rep.RemovedArea += cell * scale[k] * scale[k]
+		} else {
+			rep.RemovedArea += cell
+		}
 		if len(rep.Removed) < 20000 {
 			rep.Removed = append(rep.Removed, g.At(k%g.NX, k/g.NX))
 		}
@@ -120,7 +140,11 @@ func (g *Grid) Simplify(raised bool, wall, gap, outer, plaque float64) SimplifyR
 	}
 	for _, k := range open(t, gap/2, raised) {
 		mark(k)
-		rep.FilledArea += cell
+		if g.Sphere != nil {
+			rep.FilledArea += cell * scale[k] * scale[k]
+		} else {
+			rep.FilledArea += cell
+		}
 		if len(rep.Filled) < 20000 {
 			rep.Filled = append(rep.Filled, g.At(k%g.NX, k/g.NX))
 		}

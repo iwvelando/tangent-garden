@@ -877,7 +877,8 @@ The worker's Go heap runs under a 512 MiB soft limit (`MemoryBudget`). These cap
 - `border` (0 for automatic, at most 20);
 - `grid` (0.05–1, or 0 for automatic);
 - `lines` (`motif`, `sides` or `both`);
-- `profile`.
+- `profile`;
+- `shape` (`disk`, the default, or `bowl`), and a bowl's `band` and `lip` (0 for automatic), `foot` (a diameter, 0 for none) and `stand` (`lip` or `foot`), refused on a disk.
 
 `ParseLaceSolidRequest` reads one from JSON strictly: at most `MaxRequestBytes` (64 KiB), exactly one value, no unknown fields, and a settings or profile version it supports, refused as `version` or `profile.version`.
 
@@ -887,7 +888,12 @@ The worker's Go heap runs under a 512 MiB soft limit (`MemoryBudget`). These cap
 - the mesh `Report`, the `CellReport`, and the source and cutoff;
 - the bounded highlight lists `problems`, `narrow`, `fusedAt` and `simplifiedAt`;
 - `scale`, `clip`, `radius`, `levels`, `faceDown` and the `grid` used;
-- `stats`: work, storage, milliseconds and the contour's measured deviation.
+- `stats`: work, storage, milliseconds and the contour's measured deviation;
+- for a bowl, `bowl` (`BowlReport`): its radii, lip, band, plain shell, flare, footprint, opening and height, the chord budget and the refinement's measured error, and the highlights carried to its outside as x, y, z (problems add a radius).
+
+A bowl ([mathematics](mathematics.md#lace-bowls)) sets `Plan.Sphere`, so `Sample`, `AnalyzeCells`, `Simplify` and the deviation measure geodesically on its design sphere. It builds with `SolidifyBowl`: `solidify` with each flat face refined (`Wrap.refineFace`), then `WrapBowl`, through its profiles (`bowlShape`, `physical/bowlshape.go`); a foot is then cut with `cutBelow`. A disk's plan has no sphere and takes the same statements as before, bit for bit on every architecture.
+
+**A bowl's ceilings and memory.** The worker builds a bowl under `BowlLimits` (`LimitsFor`): 9,200,000 nodes, 3,000,000 triangles, 120,000,000 pair tests and a 192 MiB package, enough for 300 mm at the 0.2 mm step. A disk keeps `DefaultLimits`. For a bowl, the bridge also sets the collector's target to `BowlGCPercent` (25) for the build, so the heap, which WebAssembly never returns, stays near its live data. Cell analysis reuses the clearance array for the distance transform, which works in place, and face seeding buckets its seeds, not the triangles. The browser worker's peak measured 111 MiB at 120 mm, 360 MiB at 250 mm and 450 MiB at 300 mm (star lace, desktop Chromium). `bowlMemory` (`web/lace/physical.ts`) estimates it before preparing, from the grid's nodes. `markPreparing` and `takePreparing` leave and read a local mark while a job runs, so a page a phone closed is named when the workshop opens again.
 
 The package records the resolved request, automatic grid included, as `tg:settings`. Parsing those settings and building again gives the same bytes (`TestSettingsReproduceThePackage`).
 
@@ -913,6 +919,7 @@ Make physical (`web/lace/Workshop.tsx`) is a mode of the lace dialog, not a dial
 - **Settings.** The physical settings live in the lace study's `physical` field (`LacePhysical`, version 1), which study links carry ([Portable study links](permalinks.md)). Their raw scalar text lives in a map that the lace dialog keeps across returns.
 - **Preparation.** A prepared solid is transient: its key is the request's JSON, and any edit makes it stale.
 - **Export.** The workshop saves its own file with `saveFile`; the lace's still export is hidden while it is open. Copy link stays in the header.
+- **Drawing.** A disk draws `PlaqueTopView`. A bowl draws `BowlView` (`web/lace/BowlView.tsx`): `createMeshViewer` (`web/paths/viewer.ts`) under the surface workshop's turntable gestures, with the bowl's marks on a canvas over it. **Show** turns the uploaded vertices mouth up, a rotation, or cuts the near half away with the viewer's `cut` option. Both are presentation: the request and the file never change.
 
 `physicalProblem` refuses empty lengths before a request. Go's `FieldError`s are shown under the control that `physicalLabel` names. Profile citations stay with the build's defaults (`defaultProfiles`): a link carries values only, and a request reattaches the citations of the default with the same id.
 

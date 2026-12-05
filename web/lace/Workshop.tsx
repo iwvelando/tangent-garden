@@ -30,9 +30,14 @@ import {
   type ScalarState,
 } from "../ScalarInput";
 import { useTheme } from "../useTheme";
+import { BowlView, type BowlShow } from "./BowlView";
 import type { LaceRequest, LaceResult } from "./model";
 import {
+  bowlMemory,
+  bowlMemoryNote,
   cropClip,
+  markPreparing,
+  takePreparing,
   defaultProfile,
   defaultProfiles,
   physicalLabel,
@@ -46,17 +51,45 @@ import {
   type Lines,
   type ProfileLength,
   type Rim,
+  type Shape,
+  type Stand,
   type Treatment,
 } from "./physical";
 
 // Each control's help: the essentials first, the engine's limits stated
 // (physical/lace.go, validate; physical/profile.go, Validate).
 export const workshopHelp = {
+  shape: tiered(
+    "A flat plaque, or the lace wrapped over a hollow bowl with an open mouth.",
+    "The bowl carries the disk's center to its crown and its rim to the lip, preserving angles. Widths, gaps and the band are measured on the bowl, beneath the relief.",
+  ),
   treatment: "Raised lines on a floor, or grooves cut into a slab.",
   diameter: tiered(
     "The plaque's diameter: 10–300 mm.",
     "A plaque wider than the printer's bed fails the build envelope check; it is never shrunk to fit.",
   ),
+  bowlDiameter: tiered(
+    "Outside at the lip: 10–300 mm.",
+    "The opening is the diameter less twice the lip, and must be at least 10 mm. A bowl wider than the bed or taller than the build height fails the envelope check; it is never shrunk to fit.",
+  ),
+  bowlFloor: tiered(
+    "The shell under the relief: 0–20 mm; 0 is openwork.",
+    "Openwork must still be one body: a clean rim or a crop joins the lace to the band.",
+  ),
+  band: tiered(
+    "The plain band above the lip; empty uses the wall or line.",
+    "Measured along the bowl, above 0 and at most a third of the way to the crown. Empty takes the minimum wall or the line width, whichever is wider. The lace's rim, or a crop's edge, sits at its top; raised, the band stands as high as the lines and frames them.",
+  ),
+  lip: tiered(
+    "The ring at the mouth; empty matches the band or the wall.",
+    "From the cavity out: at least the band's thickness (the floor raised, floor and relief recessed or openwork), at most 20 mm more. Wider, the band's outside ramps evenly out to it; the cavity stays as it is.",
+  ),
+  show: "As printed, as used mouth up, or cut in half to see the hollow inside.",
+  foot: tiered(
+    "A flat to stand on, its diameter; empty is none.",
+    "At least 10 mm, and short of the band. The bowl is cut flat across it, lace and all, and the cavity's bottom is flat a full wall above it, so the wall is nowhere thinner.",
+  ),
+  stand: "On its lip, mouth down, or on its foot, mouth up.",
   line: "Every line's width, and the frame's: above 0, at most 20 mm.",
   floor: tiered(
     "Material under the lines: 0–20 mm; 0 is openwork.",
@@ -148,7 +181,13 @@ export function PhysicalWorkshop({
   const theme = useTheme();
   const [prepared, setPrepared] = useState<Prepared>();
   const [running, setRunning] = useState(false);
-  const [status, setStatus] = useState("");
+  // A preparation that closed the page last time, said once on opening.
+  const [status, setStatus] = useState(() => {
+    const what = takePreparing();
+    return what
+      ? `The last preparation, ${what}, closed the page before it finished: this device most likely ran out of memory. A smaller size or a coarser grid step needs less.`
+      : "";
+  });
   const [error, setError] = useState<{
     message: string;
     field?: string;
@@ -173,6 +212,7 @@ export function PhysicalWorkshop({
   // Returning ends any job; its result is never applied.
   useEffect(
     () => () => {
+      if (job.current) markPreparing(null);
       jobId.current++;
       job.current?.dispose();
     },
@@ -181,6 +221,9 @@ export function PhysicalWorkshop({
 
   const p = settings;
   const raised = p.treatment === "raised";
+  const bowl = p.shape === "bowl";
+  const [show, setShow] = useState<BowlShow>("printed");
+  const [turnReset, setTurnReset] = useState(0);
   const request = useMemo(() => solidRequest(source, p), [source, p]);
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
@@ -228,6 +271,9 @@ export function PhysicalWorkshop({
     setRunning(true);
     setError(undefined);
     setStatus("Preparing the solid…");
+    markPreparing(
+      `${p.shape === "bowl" ? "a bowl" : "a plaque"} ${readout(p.diameter)} mm across`,
+    );
     const start = performance.now();
     try {
       const { result, timings } = await client.laceSolid(q);
@@ -260,12 +306,14 @@ export function PhysicalWorkshop({
     } finally {
       if (id === jobId.current) {
         setRunning(false);
+        markPreparing(null);
         client.dispose();
         if (job.current === client) job.current = null;
       }
     }
   }
   function cancel() {
+    markPreparing(null);
     jobId.current++;
     job.current?.dispose();
     job.current = null;
@@ -275,7 +323,7 @@ export function PhysicalWorkshop({
   function save() {
     if (!prepared || !current) return;
     const s = prepared.solid;
-    const name = `hyperbolic-lace-${source.tiling.replace(",", "-")}-${p.treatment}-${readout(p.diameter)}mm${s.validated ? "" : "-not-validated"}.3mf`;
+    const name = `hyperbolic-lace-${source.tiling.replace(",", "-")}-${p.treatment}${s.bowl ? "-bowl" : ""}-${readout(p.diameter)}mm${s.validated ? "" : "-not-validated"}.3mf`;
     saveFile(new Blob([s.package as BlobPart], { type: "model/3mf" }), name);
   }
 
@@ -379,8 +427,24 @@ export function PhysicalWorkshop({
               Make physical
             </h3>
             <p className="note">
-              A printable plaque of this lace, drawn as the 3MF file holds it.
+              {bowl
+                ? "A printable bowl of this lace, from its crown to an open mouth, drawn as the 3MF file holds it."
+                : "A printable plaque of this lace, drawn as the 3MF file holds it."}
             </p>
+            <Field label="Shape" help={workshopHelp.shape}>
+              <select
+                value={p.shape ?? "disk"}
+                onChange={(e) => {
+                  const shape = e.currentTarget.value as Shape;
+                  update(({ shape: _, ...s }) =>
+                    shape === "bowl" ? { ...s, shape } : s,
+                  );
+                }}
+              >
+                <option value="disk">Disk</option>
+                <option value="bowl">Bowl</option>
+              </select>
+            </Field>
             <Field label="Treatment" help={workshopHelp.treatment}>
               <select
                 value={p.treatment}
@@ -397,7 +461,7 @@ export function PhysicalWorkshop({
                 "diameter",
                 p.diameter,
                 (s, v) => ({ ...s, diameter: v }),
-                workshopHelp.diameter,
+                bowl ? workshopHelp.bowlDiameter : workshopHelp.diameter,
               )}
               {length(
                 "design.line",
@@ -411,7 +475,7 @@ export function PhysicalWorkshop({
                 "design.floor",
                 p.floor,
                 (s, v) => ({ ...s, floor: v }),
-                workshopHelp.floor,
+                bowl ? workshopHelp.bowlFloor : workshopHelp.floor,
               )}
               {length(
                 "design.relief",
@@ -482,6 +546,65 @@ export function PhysicalWorkshop({
                 },
                 workshopHelp.clip[p.rim],
               )}
+            {bowl && (
+              <div className="pair">
+                {length(
+                  "band",
+                  p.band,
+                  (s, v) => {
+                    if (Number.isNaN(v)) {
+                      const { band: _, ...rest } = s;
+                      return rest;
+                    }
+                    return { ...s, band: v };
+                  },
+                  workshopHelp.band,
+                )}
+                {length(
+                  "lip",
+                  p.lip,
+                  (s, v) => {
+                    if (Number.isNaN(v)) {
+                      const { lip: _, ...rest } = s;
+                      return rest;
+                    }
+                    return { ...s, lip: v };
+                  },
+                  workshopHelp.lip,
+                )}
+              </div>
+            )}
+            {bowl && (
+              <div className="pair">
+                {length(
+                  "foot",
+                  p.foot,
+                  (s, v) => {
+                    if (Number.isNaN(v)) {
+                      const { foot: _, ...rest } = s;
+                      return rest;
+                    }
+                    return { ...s, foot: v };
+                  },
+                  workshopHelp.foot,
+                )}
+                <Field label="Stands on" help={workshopHelp.stand}>
+                  <select
+                    value={p.foot !== undefined ? (p.stand ?? "lip") : "lip"}
+                    disabled={p.foot === undefined}
+                    onChange={(e) => {
+                      const stand = e.currentTarget.value as Stand;
+                      update(({ stand: _, ...s }) =>
+                        stand === "foot" ? { ...s, stand } : s,
+                      );
+                    }}
+                  >
+                    <option value="lip">Its lip</option>
+                    <option value="foot">Its foot</option>
+                  </select>
+                </Field>
+              </div>
+            )}
             <CheckSetting
               label="Remove features below the minimums"
               topic="removing features below the minimums"
@@ -493,17 +616,19 @@ export function PhysicalWorkshop({
               }
               help={workshopHelp.simplify}
             />
-            <CheckSetting
-              label="Face down"
-              topic="Face down"
-              checked={!!p.faceDown}
-              onChange={(on) =>
-                update(({ faceDown: _, ...s }) =>
-                  on ? { ...s, faceDown: true } : s,
-                )
-              }
-              help={workshopHelp.faceDown}
-            />
+            {!bowl && (
+              <CheckSetting
+                label="Face down"
+                topic="Face down"
+                checked={!!p.faceDown}
+                onChange={(on) =>
+                  update(({ faceDown: _, ...s }) =>
+                    on ? { ...s, faceDown: true } : s,
+                  )
+                }
+                help={workshopHelp.faceDown}
+              />
+            )}
             <Field label="Printer" help={workshopHelp.printer}>
               <select
                 value={printer < 0 ? "link" : String(printer)}
@@ -592,6 +717,16 @@ export function PhysicalWorkshop({
                 ? "Save 3MF (not validated) ↓"
                 : "Save 3MF ↓"}
             </button>
+            {(() => {
+              const need = bowlMemory(p);
+              return need !== undefined && need >= bowlMemoryNote ? (
+                <p className="note lace-bowl-memory">
+                  This bowl needs about{" "}
+                  {mebibytes(Math.round(need / 2 ** 20 / 10) * 10 * 2 ** 20)} of
+                  memory to prepare; a phone may close the page first.
+                </p>
+              ) : null;
+            })()}
             <p className="note" role="status">
               {status}
               {prepared && !current && !running
@@ -612,7 +747,17 @@ export function PhysicalWorkshop({
               className="garden-view workspace-view lace-workshop-view"
               aria-busy={running}
             >
-              {s ? (
+              {s?.bowl ? (
+                <BowlView
+                  solid={s}
+                  stale={!current}
+                  running={running}
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                  show={show}
+                  reset={turnReset}
+                />
+              ) : s ? (
                 <PlaqueTopView
                   solid={s}
                   decorate={leftOutTiles}
@@ -629,7 +774,29 @@ export function PhysicalWorkshop({
               )}
             </div>
             <div className="workspace-notes">
-              {s && (
+              {s?.bowl && (
+                <div className="workspace-view-row lace-bowl-row">
+                  <Field label="Show" help={workshopHelp.show}>
+                    <select
+                      value={show}
+                      onChange={(e) =>
+                        setShow(e.currentTarget.value as BowlShow)
+                      }
+                    >
+                      <option value="printed">As printed</option>
+                      <option value="use">In use</option>
+                      <option value="cut">Cut in half</option>
+                    </select>
+                  </Field>
+                  <button
+                    type="button"
+                    onClick={() => setTurnReset((n) => n + 1)}
+                  >
+                    Reset view
+                  </button>
+                </div>
+              )}
+              {s && !s.bowl && (
                 <PlaqueLegend
                   solid={s}
                   dark={theme.dark}
@@ -664,6 +831,7 @@ function Report({
   const w = s.mesh.max[0] - s.mesh.min[0],
     d = s.mesh.max[1] - s.mesh.min[1],
     h = s.mesh.max[2] - s.mesh.min[2];
+  const b = s.bowl;
   return (
     <section
       className="lace-workshop-report"
@@ -680,7 +848,18 @@ function Report({
       <p className="note">
         {readout(w, 5)} × {readout(d, 5)} × {readout(h, 5)} mm,{" "}
         {plural(s.mesh.components, "body", "bodies")}
-        {s.faceDown ? ", turned face down for printing" : ""}.{" "}
+        {s.faceDown ? ", turned face down for printing" : ""}
+        {b
+          ? b.stand === "foot"
+            ? ", mouth up on its foot for printing"
+            : ", mouth down for printing"
+          : ""}
+        .{" "}
+        {b &&
+          `The mouth opens ${readout(b.opening, 4)} mm wide inside a lip ${readout(b.lip, 3)} mm wide${b.flare > 0 ? `, the band flaring ${readout(b.flare, 3)} mm toward it` : ""}; the plain band rises ${readout(b.plain, 3)} mm above it. `}
+        {b &&
+          b.foot > 0 &&
+          `${b.stand === "foot" ? "It stands mouth up on a" : "It has a"} ${readout(b.foot, 4)} mm foot. `}
         {count(s.cutoff.admitted)} of {count(s.source.tiles)} tiles kept. {why}{" "}
         {s.levels.Plan > s.levels.Rest
           ? `Lines rise to ${readout(s.levels.Plan)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
@@ -697,9 +876,20 @@ function Report({
       <Checks title="Notes" checks={s.checks.filter((c) => !c.required)} />
       <details className="lace-workshop-work">
         <summary>Construction and work</summary>
+        {b && (
+          <p className="note">
+            The disk wraps the bowl by inverse stereographic projection onto a
+            sphere of radius {readout(b.design, 4)} mm beneath the relief, where
+            widths and gaps are measured; the cavity's radius is{" "}
+            {readout(b.inner, 4)} mm. Every triangle lies within{" "}
+            {readout(b.wrap.chord, 2)} mm of its surface (budget{" "}
+            {readout(b.chord, 2)} mm).
+          </p>
+        )}
         <p className="note">
-          Scale {readout(s.scale, 4)} mm per unit of the disk's radius; grid
-          step {readout(s.grid, 3)} mm. The contour lies within{" "}
+          Scale {readout(s.scale, 4)} mm per unit of the disk's radius
+          {b ? " on the plane of that sphere" : ""}; grid step{" "}
+          {readout(s.grid, 3)} mm. The contour lies within{" "}
           {readout(s.stats.deviation, 3)} mm of the exact boundary;{" "}
           {plural(s.stats.specks, "speck")} under a grid step filled.{" "}
           {plural(s.source.pieces, "separate source piece")}.

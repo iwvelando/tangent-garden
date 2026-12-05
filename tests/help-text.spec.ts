@@ -77,6 +77,7 @@ import {
 } from "../web/spatial/loop";
 import { pathHelp } from "../web/spatial/path";
 import { pathHelp as solidHelp } from "../web/paths/model";
+import { workshopHelp } from "../web/lace/Workshop";
 import { loomFlightHelp } from "../web/loom/flight";
 import { revealHelp as loomRevealHelp } from "../web/loom/reveal";
 import { fitFlightHelp } from "../web/fit-flight";
@@ -258,6 +259,17 @@ test("every help a setting reveals keeps to the same limits", () => {
       add(`${name}.${key}`, help, paired.includes(key));
   };
   add("line weight", svgWeightHelp);
+  // A lace bowl's fields, shown once Make physical's Shape is a bowl; the
+  // diameter, floor, band and lip sit in pairs.
+  add("lace bowl shape", workshopHelp.shape);
+  add("lace bowl diameter", workshopHelp.bowlDiameter, true);
+  add("lace bowl floor", workshopHelp.bowlFloor, true);
+  add("lace bowl band", workshopHelp.band, true);
+  add("lace bowl lip", workshopHelp.lip, true);
+  add("lace bowl show", workshopHelp.show);
+  add("lace bowl foot", workshopHelp.foot, true);
+  add("lace bowl stand", workshopHelp.stand, true);
+  add("lace workshop grid", workshopHelp.grid);
   // Printing a braid separately, shown once a base and the option are on.
   add("print separately", solidHelp.separate);
   add("separate fit", solidHelp.fit, true);
@@ -1195,6 +1207,7 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     return entries;
   };
   expect((await fits()).map((e) => e.topic)).toEqual([
+    "About Shape",
     "About Treatment",
     "About Diameter (mm)",
     "About Line width (mm)",
@@ -1216,6 +1229,17 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     await w.getByLabel("Rim", { exact: true }).selectOption(rim);
     await fits();
   }
+  // A bowl's own fields.
+  await w.getByLabel("Shape", { exact: true }).selectOption("bowl");
+  await w.getByLabel("Foot (mm)", { exact: true }).fill("30");
+  expect((await fits()).map((e) => e.topic)).toEqual(
+    expect.arrayContaining([
+      "About Plain band (mm)",
+      "About Lip width (mm)",
+      "About Foot (mm)",
+      "About Stands on",
+    ]),
+  );
   const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
   // physical/lace.go (validate), physical/field.go (DefaultLimits) and
   // the automatic grid step.
@@ -1230,6 +1254,9 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "4,000,000 field nodes",
     "2 or 3 mm",
     "never shrunk",
+    "a third of the way to the crown",
+    "at most 20 mm more",
+    "At least 10 mm",
   ])
     expect(text).toContain(limit);
 });

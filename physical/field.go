@@ -30,7 +30,42 @@ type Plan struct {
 	// rest surrounds the plan; zero means Outer. Only cell analysis reads
 	// it: the plaque's edge bounds the outermost cell.
 	Plaque float64
+	// Sphere, when set, measures the plan on a bowl's design sphere: the
+	// strokes stay planar, d_s is the geodesic distance from a point's
+	// image to a stroke's image, in millimeters, and |x| reads as the
+	// geodesic distance from the pole, so Clip, Frame, Outer, Plaque and
+	// every half width are finished millimeters on that sphere.
+	Sphere *Sphere
 }
+
+// radial is a planar radius as the plan measures it.
+func (p Plan) radial(r float64) float64 {
+	if p.Sphere == nil {
+		return r
+	}
+	return p.Sphere.Radial(r)
+}
+
+// planar is the planar radius of a radius as the plan measures it.
+func (p Plan) planar(r float64) float64 {
+	if p.Sphere == nil {
+		return r
+	}
+	return p.Sphere.Planar(r)
+}
+
+// fromPole is a stroke's least distance from the center, as the plan
+// measures it.
+func (p Plan) fromPole(s Stroke) float64 {
+	if p.Sphere == nil {
+		return s.Distance(0)
+	}
+	return p.Sphere.distanceFromPole(s)
+}
+
+// farthestOut is a stroke's greatest distance from the center, as the
+// plan measures it.
+func (p Plan) farthestOut(s Stroke) float64 { return p.radial(farthest(s)) }
 
 // Grid holds F at the nodes x0 + i·h + i(y0 + j·h), i < NX, j < NY, row
 // by row, capped at Cap: a node farther than Cap from every band reads Cap.
@@ -43,6 +78,36 @@ type Grid struct {
 	Cap       float64
 	// Evaluations counts stroke distances computed.
 	Evaluations int
+	// Sphere and arcs are the plan's design sphere and its strokes'
+	// images on it, when it has one.
+	Sphere *Sphere
+	arcs   []sphereArc
+}
+
+// radial is a node's distance from the center as the field measures it.
+func (g *Grid) radial(x complex128) float64 {
+	if g.Sphere == nil {
+		return cmplx.Abs(x)
+	}
+	return g.Sphere.Radial(cmplx.Abs(x))
+}
+
+// distance is the distance from x to stroke si's centerline, as the
+// field measures it.
+func (g *Grid) distance(p Plan, si int, x complex128) float64 {
+	if g.Sphere == nil {
+		return p.Strokes[si].Distance(x)
+	}
+	return g.Sphere.R * g.arcs[si].distance(g.Sphere.Unit(x))
+}
+
+// area is the finished area of a grid cell at x.
+func (g *Grid) area(x complex128) float64 {
+	if g.Sphere == nil {
+		return g.H * g.H
+	}
+	f := g.Sphere.Factor(x)
+	return g.H * g.H * f * f
 }
 
 // Limits are the ceilings one build may not exceed.
@@ -76,6 +141,39 @@ var DefaultLimits = Limits{
 	Package:     64 << 20,
 }
 
+// BowlLimits are the ceilings a bowl builds under (#629). A bowl's plan
+// lies on a plane twice its width, so the widest bowl the diameter admits,
+// 300 mm, needs about 9 million field nodes at the automatic 0.2 mm step
+// and well over a million triangles. The owner chose full detail at every
+// accepted size over a coarser step, accepting a longer wait; these
+// ceilings admit it, and measurements of its time and memory are recorded
+// with the change, not promised here.
+var BowlLimits = Limits{
+	Strokes:     200_000,
+	Nodes:       9_200_000,
+	Evaluations: 1_000_000_000,
+	Vertices:    600_000,
+	Triangles:   3_000_000,
+	PairTests:   120_000_000,
+	Rounds:      12,
+	Package:     192 << 20,
+}
+
+// BowlGCPercent is the collector's target a bowl builds under in the
+// browser: the heap may grow a quarter past its live data, not double it.
+// Measured natively at 300 mm, the peak fell from 533 to 396 MiB with the
+// grid's arrays reused in place; the build's time barely changed.
+const BowlGCPercent = 25
+
+// LimitsFor is the ceilings a lace request builds under in the app: a
+// bowl's, or DefaultLimits.
+func LimitsFor(q LaceSolidRequest) Limits {
+	if q.Shape == ShapeBowl {
+		return BowlLimits
+	}
+	return DefaultLimits
+}
+
 // MemoryBudget is the soft memory limit a build in the browser's worker
 // runs under: the collector works to stay below it rather than let the
 // heap double, which WebAssembly memory, never returned, would keep.
@@ -103,11 +201,17 @@ func Sample(p Plan, h, cap float64, lim Limits) (*Grid, error) {
 	if !(h > 0) || !(p.Outer > 0) {
 		return nil, errors.New("the grid needs a positive step and plaque")
 	}
-	n := int(math.Ceil(2*p.Outer/h)) + 5
+	n := int(math.Ceil(2*p.planar(p.Outer)/h)) + 5
 	if n*n > lim.Nodes {
 		return nil, fmt.Errorf("the field would need %d nodes, above its ceiling of %d: choose a coarser grid step: %w", n*n, lim.Nodes, ErrLimit)
 	}
-	g := &Grid{X0: -float64(n-1) / 2 * h, Y0: -float64(n-1) / 2 * h, H: h, NX: n, NY: n, Cap: cap}
+	g := &Grid{X0: -float64(n-1) / 2 * h, Y0: -float64(n-1) / 2 * h, H: h, NX: n, NY: n, Cap: cap, Sphere: p.Sphere}
+	if p.Sphere != nil {
+		g.arcs = make([]sphereArc, len(p.Strokes))
+		for i, s := range p.Strokes {
+			g.arcs[i] = p.Sphere.arc(s)
+		}
+	}
 	g.F = make([]float64, n*n)
 	g.Near = make([]int32, n*n)
 	for k := range g.F {
@@ -117,11 +221,21 @@ func Sample(p Plan, h, cap float64, lim Limits) (*Grid, error) {
 	// Each stroke writes the nodes within its half width plus cap; the
 	// least value wins.
 	for si, s := range p.Strokes {
-		if p.Clip > 0 && s.Distance(0) > p.Clip+s.Half+cap {
+		if p.Clip > 0 && p.fromPole(s) > p.Clip+s.Half+cap {
 			continue
 		}
 		lo, hi := s.Bounds()
 		reach := s.Half + cap
+		if p.Sphere != nil {
+			// The chord between images is at least |P − Q|/k, k the
+			// greatest 1 + |u|² over both points, at most 2 on the
+			// hemisphere; a geodesic is no shorter than its chord.
+			r2 := 2 * reach
+			fx := math.Max(math.Abs(real(lo)-r2), math.Abs(real(hi)+r2))
+			fy := math.Max(math.Abs(imag(lo)-r2), math.Abs(imag(hi)+r2))
+			u := math.Hypot(fx, fy) / (2 * p.Sphere.R)
+			reach *= 1 + math.Min(1, u*u)
+		}
 		i0, j0 := g.index(lo - complex(reach, reach))
 		i1, j1 := g.index(hi + complex(reach, reach))
 		i0, j0 = max(i0, 0), max(j0, 0)
@@ -134,7 +248,7 @@ func Sample(p Plan, h, cap float64, lim Limits) (*Grid, error) {
 		for j := j0; j <= j1; j++ {
 			for i := i0; i <= i1; i++ {
 				x := g.At(i, j)
-				v := s.Distance(x) - s.Half
+				v := g.distance(p, si, x) - s.Half
 				k := j*n + i
 				if v < g.F[k] {
 					g.F[k] = v
@@ -147,7 +261,7 @@ func Sample(p Plan, h, cap float64, lim Limits) (*Grid, error) {
 		for i := range n {
 			k := j*n + i
 			x := g.At(i, j)
-			r := cmplx.Abs(x)
+			r := g.radial(x)
 			v := g.F[k]
 			if p.Clip > 0 {
 				v = math.Max(v, r-p.Clip)
