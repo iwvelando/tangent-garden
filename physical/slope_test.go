@@ -284,7 +284,8 @@ func sides(t *testing.T, s *LaceSolid, q LaceSolidRequest, limit, far float64) (
 	return all, steep, unexplained, tops
 }
 
-// A sloped bowl, raised, recessed and openwork, on its lip and on a foot:
+// A sloped bowl, raised, recessed, openwork and framed, on its lip and on
+// a foot:
 // validated (the gaps beside the slopes kept), one closed body, no point
 // inside the cavity, its tops where the upright bowl has them, and no less
 // material. Its relief's sides face down past the slicer's own threshold
@@ -302,16 +303,28 @@ func TestLaceBowlSlope(t *testing.T) {
 		foot      float64
 		stand     string
 		rim       string
+		diameter  float64
 	}{
-		{"raised on the lip", Raised, 1.6, 0, StandLip, RimMotif},
-		{"recessed on the lip", Recessed, 1.6, 0, StandLip, RimMotif},
-		{"openwork on the lip", Raised, 0, 0, StandLip, RimClean},
-		{"raised on a foot", Raised, 1.6, 30, StandFoot, RimMotif},
-		{"recessed on a foot", Recessed, 1.6, 30, StandFoot, RimMotif},
-		{"openwork on a foot", Raised, 0, 30, StandFoot, RimClean},
+		{"raised on the lip", Raised, 1.6, 0, StandLip, RimMotif, 0},
+		{"recessed on the lip", Recessed, 1.6, 0, StandLip, RimMotif, 0},
+		{"openwork on the lip", Raised, 0, 0, StandLip, RimClean, 0},
+		// The frame's outer side slopes onto the plain band, past the
+		// plan's own outer radius, in one long, thin band around the rim.
+		{"framed on the lip", Raised, 1.6, 0, StandLip, RimClean, 120},
+		{"raised on a foot", Raised, 1.6, 30, StandFoot, RimMotif, 0},
+		{"recessed on a foot", Recessed, 1.6, 30, StandFoot, RimMotif, 0},
+		{"openwork on a foot", Raised, 0, 30, StandFoot, RimClean, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			q := bowlRequest(c.treatment, c.rim, c.floor)
+			if c.diameter > 0 {
+				// One goroutine: a larger bowl teaches the race pass
+				// nothing and costs it the most.
+				if raceDetector {
+					t.Skip("a larger bowl, left to the coverage pass")
+				}
+				q.Diameter = c.diameter
+			}
 			q.Foot, q.Stand = c.foot, c.stand
 			upright, err := BuildLaceSolid(q, DefaultLimits)
 			if err != nil {

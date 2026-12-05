@@ -230,6 +230,10 @@ func (m *Mesh) TurnOver(h float64) {
 // openwork's sloped foot stands on (solidifySloped).
 const openworkFoot = 0.05
 
+// bandFlipRounds bounds the further rounds of flips a sloped band takes,
+// each of Triangulate's own budget.
+const bandFlipRounds = 64
+
 // solidifySloped builds the two-level solid with sloped sides (Slope).
 // top's loops outline the plan at the relief's top and foot's at its
 // foot, nested within or around them with no point shared.
@@ -243,8 +247,8 @@ const openworkFoot = 0.05
 // the bed, and the bottom is M at the foot. A framed plaque (raised
 // openwork) keeps the plan's outermost loop for both outlines, its edge
 // wall upright, and the foot's outermost loop, which lies on it, is set
-// aside. Flat faces are refined; the band is not, since every triangle of
-// it spans the band between loop points.
+// aside. Flat faces are refined; the band is not, since, Delaunay, every
+// triangle of it spans the band between nearby loop points.
 func solidifySloped(top, foot *Contours, b Base, lv Levels, lim Limits, refine faceRefiner) (*Mesh, error) {
 	if !(lv.Plan >= 0) || !(lv.Rest >= 0) || lv.Plan == lv.Rest || math.IsInf(lv.Plan+lv.Rest, 0) {
 		return nil, errors.New("the plan and the rest need distinct heights, at least zero")
@@ -455,6 +459,16 @@ func solidifySloped(top, foot *Contours, b Base, lv Levels, lim Limits, refine f
 			ts, err := Triangulate(pts, p)
 			if err != nil {
 				return nil, err
+			}
+			// Ear clipping fans a long, thin band, as a frame's slope
+			// around the rim is, past Triangulate's own budget of flips:
+			// finish making it Delaunay, so that its triangles join points
+			// near each other and stay short enough for a wrap, which
+			// moves each corner alone, to follow.
+			for range bandFlipRounds {
+				if flipWithin(pts, ts, 50*len(ts)) {
+					break
+				}
 			}
 			spanSlope(pts, ts, upperOf)
 			for _, t := range ts {

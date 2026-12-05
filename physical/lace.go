@@ -851,6 +851,13 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			sl.Up = vec3{0, 0, -1}
 		}
 		cap = math.Max(cap, sl.Most+sl.Gap+2*h)
+		// A raised foot may reach past the plan's outer radius by its
+		// greatest run, within the plaque: a frame's outer side slopes
+		// onto the plain band beyond it. The grid covers that reach, and
+		// the foot's clamp (below) keeps within it.
+		if sl.Raised {
+			plan.Reach = math.Min(plaque, plan.Outer+sl.Most+2*h)
+		}
 	}
 	g, err := Sample(plan, h, cap, lim)
 	if err != nil {
@@ -930,7 +937,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		case openwork:
 			sl.Clamp, sl.ClampFrom = plan.Outer, plan.Outer
 		default:
-			sl.Clamp, sl.ClampFrom = plaque-math.Min(2*h, (plaque-plan.Outer)/2), plan.Outer
+			sl.Clamp, sl.ClampFrom = math.Min(plaque-math.Min(2*h, (plaque-plan.Outer)/2), plan.Reach), plan.Outer
 		}
 		g.Near = nil
 		runtime.GC()
