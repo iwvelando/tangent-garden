@@ -441,6 +441,19 @@ func SolidifyBowl(c *Contours, b Base, lv Levels, w Wrap, lim Limits) (*Mesh, Wr
 	return WrapBowl(m, w, lim)
 }
 
+// SolidifySlopedBowl is SolidifyBowl for a sloped relief (Slope): the
+// plan's outline at its top, top, and at its foot, foot, every flat face
+// refined for the wrap, then wrapped.
+func SolidifySlopedBowl(top, foot *Contours, b Base, lv Levels, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
+	m, err := solidifySloped(top, foot, b, lv, lim, func(pts []complex128, tris [][3]int32, z float64) ([]complex128, [][3]int32, error) {
+		return w.refineFace(pts, tris, z, lim)
+	})
+	if err != nil {
+		return nil, WrapStats{}, err
+	}
+	return WrapBowl(m, w, lim)
+}
+
 // BowlReport describes a prepared bowl, in millimeters. Inner is the
 // cavity's radius and Design the design sphere's, where widths and gaps
 // are measured; Lip is the lip's width from the cavity out, Band the
@@ -467,8 +480,21 @@ type BowlReport struct {
 	// Foot is the foot's diameter, where its cut meets the shell's outside
 	// (raised lines crossing the cut add to the flat), 0 for none; Stand
 	// is "lip" or "foot".
-	Foot       float64 `json:"foot"`
-	Stand      string  `json:"stand"`
+	Foot  float64 `json:"foot"`
+	Stand string  `json:"stand"`
+	// A sloped relief's overhang limit, in degrees from vertical (0 for
+	// none); the greatest inset a side needed; the cells of the void at
+	// the top that hold a disk of the minimum gap, and how many no longer
+	// do at the slopes' feet; the area of the relief's sides, measured on
+	// the mesh, still facing down past the limit; and Limited, marks of
+	// the sides whose foot falls short of its inset, x, y, z each.
+	Slope      float64   `json:"slope,omitempty"`
+	Inset      float64   `json:"inset,omitempty"`
+	Cells      int       `json:"cells,omitempty"`
+	Narrowed   int       `json:"narrowed,omitempty"`
+	Overhang   float64   `json:"overhang,omitempty"`
+	Limited    []float64 `json:"limited,omitempty"`
+	limitedAt  []float64
 	turn       float64
 	Problems   []float64 `json:"problems"`
 	Narrow     []float64 `json:"narrow"`
@@ -495,11 +521,45 @@ func (b *BowlReport) mark(w Wrap, top float64, s *LaceSolid) {
 		return out
 	}
 	b.Narrow, b.Fused, b.Simplified = carry(s.Narrow), carry(s.FusedAt), carry(s.SimplifiedAt)
+	if b.limitedAt != nil {
+		b.Limited = carry(b.limitedAt)
+	}
 	b.Problems = make([]float64, 0, 4*len(s.Problems))
 	for _, c := range s.Problems {
 		p := at(c.X, c.Y)
 		b.Problems = append(b.Problems, p[0], p[1], p[2], c.Radius)
 	}
+}
+
+// reliefOverhang is the area of the relief's sides on the bowl's mesh m,
+// as it stands, facing down past limit (radians from vertical) by more
+// than a degree: the triangles whose centroids lie strictly between the
+// design surface and the relief's top, rise above it, above the band and
+// off the bed.
+func (b *BowlReport) reliefOverhang(m *Mesh, rise, limit float64) float64 {
+	center, crown := vec3{0, 0, 0}, vec3{0, 0, 1}
+	if b.Stand == StandFoot {
+		center, crown = vec3{0, 0, b.turn}, vec3{0, 0, -1}
+	}
+	band := math.Pi/2 - b.Band/b.Design
+	steep := math.Sin(limit + math.Pi/180)
+	area := 0.0
+	for i := 0; i < len(m.T); i += 3 {
+		p, q, r := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
+		if p[2] == 0 && q[2] == 0 && r[2] == 0 {
+			continue
+		}
+		c := vec3{(p[0] + q[0] + r[0]) / 3, (p[1] + q[1] + r[1]) / 3, (p[2] + q[2] + r[2]) / 3}.sub(center)
+		d := c.norm()
+		if !(d > b.Design+0.05 && d < b.Design+rise-0.05) || angle(c.mul(1/d), crown) > band {
+			continue
+		}
+		n := q.sub(p).cross(r.sub(p))
+		if l := n.norm(); l > 0 && -n[2]/l > steep {
+			area += l / 2
+		}
+	}
+	return area
 }
 
 // cutBelow cuts a closed, outward mesh by the plane z = h and keeps what

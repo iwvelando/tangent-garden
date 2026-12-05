@@ -1,0 +1,465 @@
+package physical
+
+import (
+	"math"
+	"math/cmplx"
+)
+
+// Slope is how a two-level relief's sides lean so that none faces down
+// more steeply than a slicer prints without support (docs/mathematics.md,
+// Sloped relief). The plan keeps its outline at the relief's top; the
+// foot of each side facing down as the solid stands reaches out from it,
+// adding material: a raised line widens into the gap beside it, and a
+// groove narrows toward its floor. The shell beneath is never thinner.
+//
+// The solid is planar until it is placed, so its frame says where it
+// stands: Frame gives, at planar point p, the unit normal n of the surface
+// the relief stands on and the unit image t on it of a planar direction
+// d; Up is the print's up in that same space. A bowl's frame is its design
+// sphere's (Sphere.Frame), a flat plaque's the plane's (FlatFrame).
+//
+//   - Limit is the steepest overhang allowed, in radians from vertical.
+//   - Raised: the plan is the material (lines); otherwise the plan is cut
+//     (grooves) and the rest is material.
+//   - Rise is the relief's height, which every side spans.
+//   - Gap is the least width the slope leaves beside it, in the gap or
+//     the groove's floor, as the field measures it.
+//   - Least is the inset every side takes, so that the two outlines never
+//     touch; Most the greatest.
+//   - Clamp, when positive, is a radius, as the field measures it, that
+//     the foot never passes: within a plaque's edge, or on it exactly
+//     where the plan's own edge lies there. Each level of the slope is
+//     bounded by the radius moved from ClampFrom (at the top) to Clamp
+//     (at the foot) by its share of the way down.
+type Slope struct {
+	Limit     float64
+	Up        vec3
+	Raised    bool
+	Rise      float64
+	Gap       float64
+	Least     float64
+	Most      float64
+	Clamp     float64
+	ClampFrom float64
+	Frame     func(p, d complex128) (n, t vec3)
+}
+
+// slopeRun is the least run k ≥ 0, per unit of rise, that a side must
+// lean back so that its outward normal (m + k·n)/√(1 + k²) faces down by
+// no more than the limit, where a = m·up and b = n·up are the up
+// components of the upright side's outward normal m and the surface's
+// normal n, and s the sine of the limit. With k = tan β the condition is
+// a·cos β + b·sin β ≥ −s, a cosine of amplitude c = |(a, b)| about the
+// angle γ of (a, b): it holds on the arc within acos(−s/c) of γ, and the
+// least β is that arc's start. ok is false when the arc starts at or past
+// a right angle: the surface itself faces down past the limit there, and
+// no lean suffices.
+func slopeRun(a, b, s float64) (k float64, ok bool) {
+	if a >= -s {
+		return 0, true
+	}
+	c := math.Hypot(a, b)
+	beta := math.Mod(math.Atan2(b, a)-math.Acos(-s/c)+4*math.Pi, 2*math.Pi)
+	if beta >= math.Pi/2 {
+		return 0, false
+	}
+	return math.Tan(beta), true
+}
+
+// Frame is the design sphere's frame for a planar point p and direction
+// d: the sphere's outward normal at p's image, and d's image there, the
+// map's derivative along d made a unit vector (the map is conformal, so
+// directions keep their angles).
+func (s Sphere) Frame(p, d complex128) (n, t vec3) {
+	u := p / complex(2*s.R, 0)
+	q := real(u)*real(u) + imag(u)*imag(u)
+	ud := real(u)*real(d) + imag(u)*imag(d)
+	t = vec3{2*real(d)*(1+q) - 4*real(u)*ud, 2*imag(d)*(1+q) - 4*imag(u)*ud, -4 * ud}
+	return s.Unit(p), t.mul(1 / t.norm())
+}
+
+// FlatFrame is a flat plaque's frame: the plane's normal is z, and a
+// direction is itself.
+func FlatFrame(_, d complex128) (n, t vec3) {
+	return vec3{0, 0, 1}, vec3{real(d), imag(d), 0}.mul(1 / cmplx.Abs(d))
+}
+
+// Feet are a slope's plan on the field's grid, for the top's outline (the
+// grid's own contours): each side's inset and the caps that keep the void
+// open. Write Φ = σF for the field as the material sees it (σ = 1 raised,
+// −1 recessed): negative in the material, the distance to it in the void.
+// The material at a share t of the way down the relief, from 0 at its top
+// to 1 at its foot, is where
+//
+//	Φ_t(x) = max(min(Φ(x) − t·Least, min_q |x − q| − t·δ_q), Φ(x) − t·c(x)) < 0:
+//
+// the material widened by t·Least everywhere and by a disk of radius t·δ_q
+// about each vertex q of the top's outline whose side needs a slope, but
+// by no more than t·c(x) where a cap c holds the void open. The slope's
+// surface is the envelope of every side's own slope, so a side beside a
+// foot reaching across from another stays upright rather than leaning
+// over it. δ_q is the run the side's outward normal needs (slopeRun) times
+// the rise, taken where its foot lies, where the surface beneath tilts
+// most; at most Most; and at most what leaves Gap and a grid step of the
+// void ahead of it, along that normal, less the inset the side across
+// needs. Disks, rather than offsets along each normal, round the foot
+// where sides meet or turn, so that a corner is covered from both its
+// sides. Each level's values fall below the last's and Φ's, so the
+// outlines nest and never meet.
+type Feet struct {
+	g     *Grid
+	sl    Slope
+	sigma float64
+	sides []footSide
+	cap   []float64
+	// The void's cells at the top, labeled as keepGaps found them, and
+	// each one's inscribed radius.
+	cells []int32
+	r     []float64
+}
+
+type footSide struct {
+	q, n        complex128
+	need, inset float64
+}
+
+// SlopeFeet plans the slope for the top's outline and reports what it
+// achieves at the foot.
+func (g *Grid) SlopeFeet(top *Contours, sl Slope) (*Feet, SlopeStats) {
+	f := &Feet{g: g, sl: sl, sigma: 1}
+	if !sl.Raised {
+		f.sigma = -1
+	}
+	sinL := math.Sin(sl.Limit)
+	// need is the inset a side at q facing nq needs, taken where its foot
+	// lies: infinite where no lean suffices.
+	need := func(q, nq complex128) float64 {
+		k, want := g.factor(q), 0.0
+		for range 3 {
+			nrm, tan := sl.Frame(q+nq*complex(math.Min(want, sl.Most)/k, 0), nq)
+			run, ok := slopeRun(tan.dot(sl.Up), nrm.dot(sl.Up), sinL)
+			want = math.Inf(1)
+			if ok {
+				want = run * sl.Rise
+			}
+		}
+		return want
+	}
+	for _, l := range top.Loops {
+		for i, v := range l {
+			q := top.Points[v]
+			d := top.Points[l[(i+1)%len(l)]] - top.Points[l[(i+len(l)-1)%len(l)]]
+			if d == 0 {
+				continue
+			}
+			// The plan lies on each loop's left; the material's outward
+			// normal is to the right raised, to the left recessed.
+			nq := complex(imag(d), -real(d)) / complex(cmplx.Abs(d), 0)
+			if !sl.Raised {
+				nq = -nq
+			}
+			want := need(q, nq)
+			if want <= sl.Least {
+				continue
+			}
+			inset := math.Min(want, sl.Most)
+			// The room ahead, along the normal to the material across, less
+			// the inset the side there needs.
+			k := g.factor(q)
+			if m := g.march(q+nq*complex(g.H/4, 0), nq, f.sigma, sl.Most+sl.Gap+g.H); m.hit {
+				inset = math.Min(inset, m.dist+g.H/4*k-sl.Gap-g.H-math.Max(sl.Least, math.Min(need(m.at, -nq), sl.Most)))
+			}
+			if inset > sl.Least {
+				f.sides = append(f.sides, footSide{q, nq, want, inset})
+			}
+		}
+	}
+	// The caps, from the foot as the insets alone would make it.
+	n := g.NX * g.NY
+	f.cap = make([]float64, n)
+	for k := range f.cap {
+		f.cap[k] = math.Inf(1)
+	}
+	foot := f.paint(1, make([]float64, n))
+	f.keepGaps(foot)
+	f.keepOpen(foot)
+	// What the slope achieved: each side's foot along its normal, as built,
+	// and the gaps its foot leaves.
+	built := *g
+	built.F = f.Field(1, nil)
+	var st SlopeStats
+	holds := f.holds(func(k int) bool { return f.sigma*built.F[k] > 0 })
+	for l := 1; l < len(f.r); l++ {
+		// A cell is judged when the top's own check passes it.
+		if f.r[l] < f.sl.Gap/2 || f.r[l] >= g.Cap-g.H {
+			continue
+		}
+		st.Cells++
+		// The distance to the nearest node of material is at least the
+		// distance to the material itself, so a cell short of the gap by
+		// it is narrowed for certain.
+		if holds[l] < f.sl.Gap/2 {
+			st.Narrowed++
+		}
+	}
+	for _, sd := range f.sides {
+		st.Sides++
+		st.Greatest = math.Max(st.Greatest, sd.inset)
+		got, step := 0.0, g.H/4
+		for s := step; got < sd.inset; s += step {
+			y := sd.q + sd.n*complex(s, 0)
+			if f.sigma*built.value(y) >= 0 {
+				break
+			}
+			got = s * g.factor(y)
+		}
+		if got < sd.need-math.Max(slopeShort, 0.1*math.Min(sd.need, sl.Most)) {
+			st.Limited = append(st.Limited, sd.q)
+		}
+	}
+	return f, st
+}
+
+// paint fills out with Φ_t before the caps: min(Φ − t·Least, the disks).
+func (f *Feet) paint(t float64, out []float64) []float64 {
+	g, sl := f.g, f.sl
+	for k := range out {
+		out[k] = f.sigma*g.F[k] - t*sl.Least
+	}
+	for _, sd := range f.sides {
+		r := t * sd.inset
+		pr := r/g.factor(sd.q) + g.H
+		i0, j0 := g.index(sd.q - complex(pr, pr))
+		i1, j1 := g.index(sd.q + complex(pr, pr))
+		for j := max(j0, 0); j <= min(j1+1, g.NY-1); j++ {
+			for i := max(i0, 0); i <= min(i1+1, g.NX-1); i++ {
+				x := g.At(i, j)
+				c := cmplx.Abs(x-sd.q)*g.factor((x+sd.q)/2) - r
+				if k := j*g.NX + i; c < out[k] {
+					out[k] = c
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Field is the field whose negative region is the plan at the share t of
+// the way down the relief, in the grid's own sign (the plan negative),
+// snapped as Sample snaps; above, the field of the level above it, which
+// it lies strictly within, or nil. Its specks are filled as the top's are
+// (Clean). With a clamp, Φ_t is at least the radius less the clamp moved
+// out from ClampFrom by t, so the plaque's edge bounds every level.
+func (f *Feet) Field(t float64, above []float64) []float64 {
+	g, sl := f.g, f.sl
+	out := f.paint(t, make([]float64, g.NX*g.NY))
+	for k := range out {
+		if c := f.cap[k]; !math.IsInf(c, 1) {
+			out[k] = math.Max(out[k], f.sigma*g.F[k]-t*c)
+		}
+		out[k] *= f.sigma
+	}
+	speck := *g
+	speck.F = out
+	speck.Clean()
+	clamp := sl.ClampFrom + t*(sl.Clamp-sl.ClampFrom)
+	for j := range g.NY {
+		for i := range g.NX {
+			k := j*g.NX + i
+			// Within the top, and within the level above, strictly.
+			v := f.sigma * out[k]
+			v = math.Min(v, f.sigma*g.F[k]-t*sl.Least)
+			if above != nil {
+				v = math.Min(v, f.sigma*above[k]-g.H*snap)
+			}
+			v *= f.sigma
+			if sl.Clamp > 0 {
+				v = math.Max(v, g.radial(g.At(i, j))-clamp)
+			}
+			if math.Abs(v) < snap*g.H {
+				v = math.Copysign(snap*g.H, v)
+				if v == 0 {
+					v = snap * g.H
+				}
+			}
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// SlopeStats is what a slope did: how many of the top's outline vertices
+// had a side needing it, the greatest inset given, and the vertices whose
+// foot, as built, falls short of the inset needed (by slopeShort or a
+// tenth, whichever is more): where a gap, the greatest run or the
+// plaque's edge left no room, so the side still overhangs. Cells counts
+// the void's cells at the top that hold a disk of the gap, and Narrowed
+// those whose void at the foot no longer does, for certain.
+type SlopeStats struct {
+	Sides    int
+	Greatest float64
+	Limited  []complex128
+	Cells    int
+	Narrowed int
+}
+
+// slopeShort is how far, in millimeters, a foot may fall short of its
+// inset before its side counts as limited: the contour's own sampling.
+const slopeShort = 0.1
+
+// keepOpen keeps the void open at the foot wherever its feet meet across
+// it, foot holding Φ_1 before the caps. A node of the void more than a
+// step from its sides, where the field's gradient falls well short of its
+// length, lies midway between sides, at the center of a disk of radius
+// r = Φ in the void. Where the foot's void misses that whole disk, the
+// feet have closed the gap or groove there, which would fill it level
+// with the top: the disk is capped at the band within r − Gap/2 − a step
+// of its sides (at least Least), reopening its core. A gap whose foot
+// lies to one side, still within the disk, is left as it is.
+func (f *Feet) keepOpen(foot []float64) {
+	g, sigma := f.g, f.sigma
+	for j := 1; j < g.NY-1; j++ {
+		for i := 1; i < g.NX-1; i++ {
+			k := j*g.NX + i
+			r := sigma * g.F[k]
+			if r <= g.H || r >= g.Cap-g.H || math.Max(foot[k], sigma*g.F[k]-f.cap[k]) > 0 {
+				continue
+			}
+			x := g.At(i, j)
+			gx := (g.F[k+1] - g.F[k-1]) / (2 * g.H)
+			gy := (g.F[k+g.NX] - g.F[k-g.NX]) / (2 * g.H)
+			if math.Hypot(gx, gy) >= 0.5*g.factor(x) {
+				continue
+			}
+			reach := int(math.Ceil(r / g.factor(x) / g.H))
+			disk := func(each func(q int) bool) {
+				for dj := -reach; dj <= reach; dj++ {
+					for di := -reach; di <= reach; di++ {
+						a, b := i+di, j+dj
+						if a < 0 || b < 0 || a >= g.NX || b >= g.NY || di*di+dj*dj > reach*reach {
+							continue
+						}
+						if !each(b*g.NX + a) {
+							return
+						}
+					}
+				}
+			}
+			open := false
+			disk(func(q int) bool {
+				open = math.Max(foot[q], sigma*g.F[q]-f.cap[q]) > 0
+				return !open
+			})
+			if open {
+				continue
+			}
+			band := math.Max(f.sl.Least, r-f.sl.Gap/2-g.H)
+			disk(func(q int) bool {
+				f.cap[q] = math.Min(f.cap[q], band)
+				return true
+			})
+		}
+	}
+}
+
+// keepGaps keeps a gap's width in every cell of the void at the foot,
+// foot holding Φ_1 before the caps. A cell is a piece of the void at the
+// top (Φ > 0), of inscribed radius r, its greatest Φ. Where the foot's
+// void in a cell no longer holds a disk of the gap's diameter, by the
+// exact distance from its nodes to the foot's material less a step's
+// allowance, the cell is capped at the band within r − Gap/2 − a step of
+// its sides (at least Least); every node at least that far from the
+// sides, a core holding the disk, then stays void.
+func (f *Feet) keepGaps(foot []float64) {
+	g, sigma, gap := f.g, f.sigma, f.sl.Gap
+	lab, count := label(g, func(k int) bool { return sigma*g.F[k] > 0 }, func(k int) float64 { return g.F[k] }, sigma < 0)
+	f.cells, f.r = lab, make([]float64, count+1)
+	for k, l := range lab {
+		if l != 0 {
+			f.r[l] = math.Max(f.r[l], sigma*g.F[k])
+		}
+	}
+	holds := f.holds(func(k int) bool { return foot[k] > 0 })
+	for k, l := range lab {
+		if l != 0 && holds[l]-g.H/math.Sqrt2 < gap/2 {
+			f.cap[k] = math.Min(f.cap[k], math.Max(f.sl.Least, f.r[l]-gap/2-g.H))
+		}
+	}
+}
+
+// holds is, for each cell, the radius of the largest disk its void at
+// the foot holds (void says which nodes are void there): the greatest
+// exact distance, in finished millimeters, from a node of the cell's void
+// to the nearest node of the foot's material.
+func (f *Feet) holds(void func(k int) bool) []float64 {
+	g := f.g
+	n := g.NX * g.NY
+	seed := make([]float64, n)
+	for k := range n {
+		seed[k] = math.Inf(1)
+		if !void(k) {
+			seed[k] = 0
+		}
+	}
+	d2 := distanceTransform(seed, g.NX, g.NY)
+	holds := make([]float64, len(f.r))
+	for k, l := range f.cells {
+		if l != 0 && void(k) {
+			holds[l] = math.Max(holds[l], math.Sqrt(d2[k])*g.H*g.factor(g.At(k%g.NX, k/g.NX)))
+		}
+	}
+	return holds
+}
+
+// ahead is what lies ahead of a point along a direction out of the
+// material: whether the material was met again, where, and how far away
+// as the field measures it.
+type ahead struct {
+	hit  bool
+	at   complex128
+	dist float64
+}
+
+// march walks from x along dir in half steps, as far as limit finished
+// millimeters, until it meets the material again: Φ falling to zero
+// after it has been positive. The field's cap, or the grid's edge, ends
+// the walk unmet.
+func (g *Grid) march(x, dir complex128, sigma, limit float64) ahead {
+	step := g.H / 2
+	prev, dist := sigma*g.value(x), 0.0
+	for s := step; dist <= limit; s += step {
+		y := x + dir*complex(s, 0)
+		v := sigma * g.value(y)
+		if v >= g.Cap-g.H/2 {
+			return ahead{}
+		}
+		d := step * g.factor(y)
+		if prev > 0 && v <= 0 {
+			t := prev / (prev - v)
+			return ahead{hit: true, at: y - dir*complex(step*(1-t), 0), dist: dist + d*t}
+		}
+		dist += d
+		prev = v
+	}
+	return ahead{}
+}
+
+// factor is the finished length of a planar millimeter at x.
+func (g *Grid) factor(x complex128) float64 {
+	if g.Sphere == nil {
+		return 1
+	}
+	return g.Sphere.Factor(x)
+}
+
+// value is the field at x, interpolated bilinearly; off the grid, the cap.
+func (g *Grid) value(x complex128) float64 {
+	fx, fy := (real(x)-g.X0)/g.H, (imag(x)-g.Y0)/g.H
+	i, j := int(math.Floor(fx)), int(math.Floor(fy))
+	if i < 0 || j < 0 || i >= g.NX-1 || j >= g.NY-1 {
+		return g.Cap
+	}
+	s, t := fx-float64(i), fy-float64(j)
+	k := j*g.NX + i
+	return (1-t)*((1-s)*g.F[k]+s*g.F[k+1]) + t*((1-s)*g.F[k+g.NX]+s*g.F[k+g.NX+1])
+}
