@@ -28,6 +28,18 @@ const (
 	RimCrop = "crop"
 )
 
+// The shapes: a flat round plaque, or a hollow hemispherical bowl.
+const (
+	ShapeDisk = "disk"
+	ShapeBowl = "bowl"
+)
+
+// BowlChord is a bowl's chord budget in millimeters: no point of a flat
+// triangle strays farther from the surface it stands for, as measured at
+// its edges' midpoints and centroid. It is a tenth of the 0.2 mm layer
+// the default profiles' standard process slices.
+const BowlChord = 0.02
+
 // SettingsVersion is the version of the settings a package records.
 const SettingsVersion = 1
 
@@ -57,7 +69,34 @@ type LaceSolidRequest struct {
 	// the tile sides, or both.
 	Lines   string  `json:"lines,omitempty"`
 	Profile Profile `json:"profile"`
+	// Shape is the disk (the default, also when empty) or a bowl: the
+	// same lace on a hollow hemisphere, open at its mouth (BuildLaceSolid).
+	// Diameter is then the outside at the lip. Band is the plain band
+	// above the lip, in millimeters along the design sphere, 0 for the
+	// profile's wall or the line, whichever is wider; at most a third of
+	// the quarter meridian. Lip is the lip's width, from the cavity out,
+	// at least the full wall (floor and relief) and at most 20 mm more; 0
+	// for the full wall or the profile's wall, whichever is wider. Wider
+	// than the full wall, the band's outside flares toward it. Neither
+	// applies to a disk.
+	Shape string  `json:"shape,omitempty"`
+	Band  float64 `json:"band,omitempty"`
+	Lip   float64 `json:"lip,omitempty"`
+	// Foot is a bowl's flat foot, its diameter in millimeters, 0 for
+	// none: a plane cuts the outside flat across that diameter, lace
+	// crossing it cut flush, and the cavity's bottom is flat a full wall
+	// above it, so the wall is nowhere thinner. Stand is how it prints: on
+	// its lip ("" or "lip"), mouth down, or on its foot ("foot"), mouth
+	// up, which needs a foot. Neither applies to a disk.
+	Foot  float64 `json:"foot,omitempty"`
+	Stand string  `json:"stand,omitempty"`
 }
+
+// The ways a bowl stands to print.
+const (
+	StandLip  = "lip"
+	StandFoot = "foot"
+)
 
 // The line choices.
 const (
@@ -147,6 +186,9 @@ type LaceSolid struct {
 	// Simplified is what removing features below the minimums changed.
 	Simplified   SimplifyReport `json:"simplified"`
 	SimplifiedAt []float64      `json:"simplifiedAt"`
+	// Bowl describes a bowl; nil for a disk. Every position above is then
+	// planar, on the plane of its design sphere.
+	Bowl *BowlReport `json:"bowl,omitempty"`
 
 	Solid    *Mesh  `json:"-"`
 	Package  []byte `json:"-"`
@@ -198,6 +240,66 @@ func (q *LaceSolidRequest) validate() error {
 	case "", LinesMotif, LinesSides, LinesBoth:
 	default:
 		return bad("lines", "Choose the motif, the tile sides or both.")
+	}
+	switch q.Shape {
+	case "", ShapeDisk:
+		if q.Band != 0 {
+			return bad("band", "A plain band belongs to a bowl.")
+		}
+		if q.Lip != 0 {
+			return bad("lip", "A lip belongs to a bowl.")
+		}
+		if q.Foot != 0 || q.Stand != "" {
+			return bad("foot", "A foot belongs to a bowl.")
+		}
+	case ShapeBowl:
+		if err := q.Profile.Validate(); err != nil {
+			return err
+		}
+		wall := q.Design.Floor + q.Design.Relief
+		band := bandLevel(q.Design)
+		if q.Lip != 0 && !(q.Lip >= band && q.Lip <= band+20) {
+			return bad("lip", fmt.Sprintf("Lip must be the band's %s mm to 20 mm more, or automatic.", strconv.FormatFloat(band, 'f', -1, 64)))
+		}
+		lip := q.Lip
+		if lip == 0 {
+			lip = bowlLip(q.Design, q.Profile)
+		}
+		inner := q.Diameter/2 - lip
+		if !(inner >= 5) {
+			return bad("diameter", "The bowl's lip leaves less than a 10 mm opening: enlarge it, or thin the lip or the wall.")
+		}
+		quarter := (inner + q.Design.Floor) * math.Pi / 2
+		if q.Band != 0 && !(q.Band > 0 && q.Band <= quarter/3) {
+			return bad("band", fmt.Sprintf("Band must be above 0 and at most %s mm here, a third of the way to the crown, or automatic.", strconv.FormatFloat(math.Floor(quarter/3*10)/10, 'f', -1, 64)))
+		}
+		if q.Design.FaceDown {
+			return bad("design.faceDown", "A bowl prints on its lip or its foot: choose how it stands.")
+		}
+		// The cavity's flat bottom must stay a rounded edge above the lip's
+		// plane: the cut at least the wall, the edge and a millimeter up.
+		out, up := inner+band, wall+footFillet+1
+		most := 0.0
+		if out > up {
+			most = math.Floor(2 * math.Sqrt(out*out-up*up))
+		}
+		if q.Foot != 0 && !(q.Foot >= footMinimum && q.Foot <= most) {
+			if most < footMinimum {
+				return bad("foot", "This bowl is too small for a foot.")
+			}
+			return bad("foot", fmt.Sprintf("Foot must be %s–%s mm here, or none.", strconv.FormatFloat(footMinimum, 'f', -1, 64), strconv.FormatFloat(most, 'f', -1, 64)))
+		}
+		switch q.Stand {
+		case "", StandLip:
+		case StandFoot:
+			if q.Foot == 0 {
+				return bad("stand", "A bowl stands on its foot only when it has one.")
+			}
+		default:
+			return bad("stand", "Choose its lip or its foot.")
+		}
+	default:
+		return bad("shape", "Choose a disk or a bowl.")
 	}
 	return q.Profile.Validate()
 }
@@ -287,6 +389,23 @@ func laceStrokes(res *engine.LaceResult, scale, half float64, lines string) (str
 	return strokes, first, piece, scales, len(ids)
 }
 
+// bowlLip is a bowl's automatic lip: the full wall, or the profile's
+// wall when that is wider, so that the ring it stands on holds it.
+func bowlLip(d Design, p Profile) float64 {
+	return math.Max(bandLevel(d), WallNeed(p))
+}
+
+// bandLevel is the height of a bowl's plain band above its cavity, and of
+// the surface its foot cuts: the shell's outside, raised with a floor; the
+// lines' tops, raised openwork, where the band holds the lace; the slab's
+// top, recessed.
+func bandLevel(d Design) float64 {
+	if d.Treatment != Recessed && d.Floor > 0 {
+		return d.Floor
+	}
+	return d.Floor + d.Relief
+}
+
 // BuildLaceSolid prepares a plaque from a lace study: it scales the
 // source's strokes to millimeters, chooses what to keep by the rim policy,
 // builds the solid, checks it as a mesh and against the profile, and
@@ -306,18 +425,58 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	q.Lace.Window, q.Lace.MinRadius = nil, 0
 	// An automatic grid step is 0.2 mm, or the least that keeps the field
 	// within its node ceiling.
+	// R is the plaque's planar radius. A bowl's plan is drawn on the plane
+	// of its design sphere (Sphere), the disk of radius 2·Rd, measured on
+	// that sphere: plaque is its edge as the plan measures it, the
+	// equator's quarter meridian.
+	R := q.Diameter / 2
+	plaque := R
+	bowl := q.Shape == ShapeBowl
+	var sp *Sphere
+	var wrap Wrap
+	wall := q.Design.Floor + q.Design.Relief
+	if bowl {
+		if q.Lip == 0 {
+			q.Lip = bowlLip(q.Design, q.Profile)
+		}
+		inner := q.Diameter/2 - q.Lip
+		level := bandLevel(q.Design)
+		w, err := NewWrap(inner, q.Design.Floor, wall, level, q.Foot, BowlChord)
+		if err != nil {
+			return nil, &FieldError{"foot", "The foot leaves no room for the bowl's side: make it narrower."}
+		}
+		wrap = w
+		sp = &wrap.Sphere
+		R, plaque = 2*sp.R, sp.R*math.Pi/2
+		if q.Band == 0 {
+			q.Band = math.Max(WallNeed(q.Profile), q.Design.Line)
+		}
+		// The foot's cut must stop short of the band.
+		if q.Foot > 0 && sp.R*math.Asin(q.Foot/2/(inner+level)) >= plaque-q.Band {
+			return nil, &FieldError{"foot", "The foot reaches the band: narrow one of them."}
+		}
+		wrap.Flare, wrap.BandTop, wrap.Top = q.Lip-level, plaque-q.Band, wall
+	}
+	// rad is a planar radius as the plan measures it; the identity on a
+	// disk.
+	rad := func(r float64) float64 {
+		if sp == nil {
+			return r
+		}
+		return sp.Radial(r)
+	}
 	if q.Grid == 0 {
 		h := 0.2
-		for n := int(math.Ceil(q.Diameter/h)) + 5; n*n > lim.Nodes; n = int(math.Ceil(q.Diameter/h)) + 5 {
+		for n := int(math.Ceil(2*R/h)) + 5; n*n > lim.Nodes; n = int(math.Ceil(2*R/h)) + 5 {
 			h *= 1.05
 		}
 		s0 := math.Round(h*1000) / 1000
-		if n := int(math.Ceil(q.Diameter/s0)) + 5; n*n > lim.Nodes {
+		if n := int(math.Ceil(2*R/s0)) + 5; n*n > lim.Nodes {
 			s0 += 0.001
 		}
 		q.Grid = s0
 	}
-	if q.Border == 0 {
+	if q.Border == 0 && !bowl {
 		q.Border = math.Max(q.Profile.Wall, q.Design.Line)
 	}
 	res, err := engine.ComputeLace(q.Lace)
@@ -325,7 +484,6 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		return nil, err
 	}
 	lap("lace")
-	R := q.Diameter / 2
 	line, half := q.Design.Line, q.Design.Line/2
 	need := q.Design.CellNeed(q.Profile)
 	wallNeed, gapNeed := WallNeed(q.Profile), GapNeed(q.Profile)
@@ -340,11 +498,46 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		// frame itself narrower than the wall.
 		frame = math.Max(line, wallNeed+q.Grid)
 	}
-	switch q.Rim {
-	case RimCrop:
+	openwork := q.Design.Treatment != Recessed && q.Design.Floor == 0
+	// A raised bowl's clean rim or crop frame, a line wide, fits below the
+	// band, as a disk's fits inside its border.
+	bowlFrame := 0.0
+	if bowl && q.Design.Treatment != Recessed && !openwork && q.Rim != RimMotif {
+		bowlFrame = line
+	}
+	switch {
+	case bowl && q.Rim == RimCrop:
+		s.Scale = sp.Planar(wrap.BandTop-bowlFrame) / q.Clip
+	case bowl:
+		// The lace's rim circle at the band's top.
+		s.Scale = sp.Planar(wrap.BandTop)
+	case q.Rim == RimCrop:
 		s.Scale = (R - frame) / q.Clip
 	default:
 		s.Scale = R - q.Border
+	}
+	if bowl {
+		s.Radius = q.Diameter / 2
+	}
+	// cut is a bowl's plan cut at the geodesic radius rho, framed when
+	// framed (a clean rim or crop): raised with a floor, the lace inside
+	// it, framed by a line as a disk's is, the shell plain beyond; raised
+	// openwork, the lace joined to a band of the lines' height from rho to
+	// the lip, which holds it; recessed, the grooves inside it, the slab at
+	// full height beyond.
+	cut := func(p Plan, rho float64, framed bool) Plan {
+		p.Sphere = sp
+		switch {
+		case q.Design.Treatment == Recessed:
+			p.Clip, p.Outer, p.Plaque = rho, rho, plaque
+		case openwork:
+			p.Clip, p.Frame, p.Outer, p.Plaque = rho, 2*(plaque-rho)+4*q.Grid, plaque, plaque
+		case framed:
+			p.Clip, p.Frame, p.Outer, p.Plaque = rho, line, rho+line, plaque
+		default:
+			p.Clip, p.Outer, p.Plaque = rho, rho, plaque
+		}
+		return p
 	}
 	if !(s.Scale > 4*h) {
 		return nil, &FieldError{"border", "The border leaves no room for the lace."}
@@ -397,7 +590,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		for _, i := range all {
 			ok := resolved(i)
 			for _, st := range strokes[first[i]:first[i+1]] {
-				if farthest(st)+st.Half > s.Scale {
+				if rad(farthest(st))+st.Half > rad(s.Scale) {
 					ok = false
 				}
 			}
@@ -419,6 +612,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			}
 			plan, comp := gather(kept)
 			p := Plan{Strokes: plan, Outer: s.Scale, Plaque: R}
+			if bowl {
+				p = cut(Plan{Strokes: plan}, wrap.BandTop, false)
+			}
 			g, err := Sample(p, h, cap, lim)
 			if err != nil {
 				return nil, err
@@ -475,14 +671,65 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	var plan Plan
 	var comp []int32
 	base := Base{Radius: R, Segments: circleSegments(R, h)}
-	switch q.Rim {
-	case RimMotif:
+	switch {
+	case q.Rim == RimMotif:
 		if kept, err = motif(); err != nil {
 			return nil, err
 		}
 		plan.Strokes, comp = gather(kept)
 		plan.Outer, plan.Plaque = s.Scale, R
-	case RimClean, RimCrop:
+		if bowl {
+			plan = cut(plan, wrap.BandTop, false)
+			base.Framed = openwork
+		}
+	case bowl:
+		// The cut's geodesic radius: the band's top for a crop, the rim's
+		// circle, or from the whole-motif cutoff, never above the band.
+		rho := wrap.BandTop - bowlFrame
+		switch {
+		case q.Rim == RimCrop:
+			s.Clip = q.Clip
+		case q.Clip != 0:
+			rho = rad(q.Clip * s.Scale)
+			s.Clip = q.Clip
+		default:
+			whole, err := motif()
+			if err != nil {
+				return nil, err
+			}
+			inWhole := map[int]bool{}
+			for _, i := range whole {
+				inWhole[i] = true
+			}
+			rho = math.Inf(1)
+			far := 0.0
+			for _, i := range all {
+				if !inWhole[i] {
+					rho = math.Min(rho, rad(nearest(i))-half)
+				} else {
+					for _, st := range strokes[first[i]:first[i+1]] {
+						far = math.Max(far, rad(farthest(st))+half)
+					}
+				}
+			}
+			if math.IsInf(rho, 1) {
+				rho = far + need
+			}
+			rho = math.Min(rho, wrap.BandTop-bowlFrame)
+			s.Clip = sp.Planar(rho) / s.Scale
+		}
+		if rho > wrap.BandTop-bowlFrame+1e-9 || rho < 4*h {
+			return nil, &FieldError{"clip", "The rim leaves no room for the lace above the band."}
+		}
+		for _, i := range all {
+			if rad(nearest(i)) <= rho+half {
+				kept = append(kept, i)
+			}
+		}
+		plan.Strokes, comp = gather(kept)
+		plan = cut(plan, rho, true)
+		base.Framed = openwork
+	case q.Rim == RimClean, q.Rim == RimCrop:
 		rho := 0.0
 		if q.Rim == RimCrop {
 			rho = R - frame
@@ -583,14 +830,21 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			break
 		}
 		s.Clip = rho / s.Scale
+		if bowl {
+			s.Clip = sp.Planar(rho) / s.Scale
+		}
 		kept = kept[:0]
 		for _, i := range all {
-			if nearest(i) <= rho+half {
+			if rad(nearest(i)) <= rho+half {
 				kept = append(kept, i)
 			}
 		}
 		plan.Strokes, comp = gather(kept)
-		plan.Clip, plan.Outer = rho, rho+plan.Frame
+		if bowl {
+			plan = cut(plan, rho, true)
+		} else {
+			plan.Clip, plan.Outer = rho, rho+plan.Frame
+		}
 		if g, err = Sample(plan, h, cap, lim); err != nil {
 			return nil, err
 		}
@@ -600,7 +854,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		runtime.GC()
 	}
 	if q.Design.Simplify {
-		s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, R)
+		s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, plaque)
 		s.Stats.Specks += g.Clean()
 		s.Cells = AnalyzeCells(g, plan, comp, need)
 		for _, p := range append(append([]complex128(nil), s.Simplified.Removed...), s.Simplified.Filled...) {
@@ -628,8 +882,48 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	g = nil
 	runtime.GC()
 	lap("contour")
-	m, err := SolidifyWithin(cs, base, q.Design.Levels(), lim)
-	if err != nil {
+	var m *Mesh
+	if bowl {
+		if base.Framed {
+			// The plan's outermost loop is the lip's edge: on the circle
+			// exactly, so the lip lies on the bed (it moves less than the
+			// contour's own deviation).
+			best, edge := 0.0, -1
+			for i, l := range cs.Loops {
+				if a := Area(cs.Points, l); a > best {
+					best, edge = a, i
+				}
+			}
+			if edge >= 0 {
+				for _, k := range cs.Loops[edge] {
+					cs.Points[k] *= complex(R/cmplx.Abs(cs.Points[k]), 0)
+				}
+			}
+		}
+		var ws WrapStats
+		m, ws, err = SolidifyBowl(cs, base, q.Design.Levels(), wrap, lim)
+		if err != nil {
+			return nil, err
+		}
+		s.Bowl = &BowlReport{Inner: wrap.Inner, Design: sp.R, Lip: q.Lip, Band: q.Band, Flare: wrap.Flare,
+			Footprint: 2 * (wrap.Inner + q.Lip), Opening: 2 * wrap.Inner, Chord: BowlChord, Wrap: ws,
+			Plain: plaque - plan.Clip, Foot: q.Foot, Stand: StandLip}
+		if q.Foot > 0 {
+			// The foot: the bowl cut flat, lace and all, its section
+			// capped.
+			if m, err = cutBelow(m, wrap.shape.cut, lim); err != nil {
+				return nil, err
+			}
+		}
+		if q.Stand == StandFoot {
+			// Mouth up, the foot's section on the bed: the turn moves the
+			// height its vertices share to zero exactly.
+			// Every point the cut holds lies on its plane exactly.
+			h := wrap.shape.cut
+			m.TurnOver(h)
+			s.Bowl.Stand, s.Bowl.turn = StandFoot, h
+		}
+	} else if m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim); err != nil {
 		return nil, err
 	}
 	if q.Design.FaceDown {
@@ -641,6 +935,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	runtime.GC()
 	lap("solid")
 	s.Mesh = Check(m, lim)
+	if s.Bowl != nil {
+		s.Bowl.Height = s.Mesh.Max[2]
+	}
 	lap("check")
 	settings, err := json.Marshal(q)
 	if err != nil {
@@ -649,6 +946,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	s.Settings = settings
 	var pkg bytes.Buffer
 	title := fmt.Sprintf("Hyperbolic lace {%s}, %s, %s mm", res.Tiling, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
+	if bowl {
+		title = fmt.Sprintf("Hyperbolic lace {%s}, %s bowl, %s mm", res.Tiling, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
+	}
 	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings,
 		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
 		return nil, err
@@ -700,6 +1000,10 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	s.Stats.WorkingBytes = s.Stats.Nodes * (8 + 4 + 8 + 8 + 4 + 4 + 8 + 8 + 8)
 	if !base.Framed {
 		s.Stats.Chord = R * (1 - math.Cos(math.Pi/float64(base.Segments)))
+	}
+	if s.Bowl != nil {
+		s.Stats.Chord = s.Bowl.Wrap.Chord
+		s.Bowl.mark(wrap, math.Max(s.Levels.Plan, s.Levels.Rest), s)
 	}
 	s.Stats.Millis = millis
 	s.Checks = s.checks(q)
@@ -759,10 +1063,10 @@ func deviation(g *Grid, p Plan, cs *Contours, changed []bool) float64 {
 			k := (j+d[1])*g.NX + i + d[0]
 			if k >= 0 && k < len(g.Near) && g.Near[k] >= 0 {
 				st := p.Strokes[g.Near[k]]
-				v = math.Min(v, st.Distance(x)-st.Half)
+				v = math.Min(v, g.distance(p, int(g.Near[k]), x)-st.Half)
 			}
 		}
-		r := cmplx.Abs(x)
+		r := g.radial(x)
 		if p.Clip > 0 {
 			v = math.Max(v, r-p.Clip)
 		}
@@ -848,6 +1152,44 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 	out = append(out, resolution)
 	top := math.Max(s.Levels.Plan, s.Levels.Rest)
 	env := q.Profile.Envelope
+	if b := s.Bowl; b != nil {
+		// The bowl's own bounds: a flared band or high relief can reach
+		// past the lip.
+		width := math.Max(s.Mesh.Max[0]-s.Mesh.Min[0], s.Mesh.Max[1]-s.Mesh.Min[1])
+		out = append(out, CheckItem{ID: "envelope", Label: "Fits the build envelope", Required: true, Evidence: Measured,
+			Status: pass(width <= math.Min(env[0], env[1]) && b.Height <= env[2]), Value: width, Limit: math.Min(env[0], env[1]),
+			Detail: fmt.Sprintf("%s mm across, %s mm high", strconv.FormatFloat(width, 'f', 1, 64), strconv.FormatFloat(b.Height, 'f', 1, 64)),
+			Hint:   "Choose a smaller bowl, or a printer with a larger bed."})
+		wall := WallNeed(q.Profile)
+		out = append(out, CheckItem{ID: "lip", Label: "Lip width", Required: true, Evidence: Exact,
+			Status: pass(b.Lip >= wall), Value: b.Lip, Limit: wall,
+			Detail: "the ring at the mouth, from the cavity out",
+			Hint:   "Widen the lip, or thicken the floor or the relief."})
+		out = append(out, CheckItem{ID: "chord", Label: "Surface within the chord budget", Required: true, Evidence: Sampled,
+			Status: pass(b.Wrap.Chord <= b.Chord), Value: b.Wrap.Chord, Limit: b.Chord,
+			Detail: "farthest any flat triangle's edge midpoints and centroid lie from the surface they stand for",
+			Hint:   "This should not happen: please report the settings that made it."})
+		switch {
+		case b.Stand == StandLip:
+			// Mouth down, the cavity's ceiling overhangs by more than 45°
+			// within 45° of the crown.
+			out = append(out, CheckItem{ID: "crown", Label: "Crown support", Evidence: Exact, Status: StatusWarn,
+				Value: b.Inner * math.Sqrt2,
+				Detail: fmt.Sprintf("mouth down, the cavity's ceiling within 45° of the crown, %s mm across, overhangs more than 45°: support it from the bed inside the mouth, and remove the support through the mouth",
+					strconv.FormatFloat(b.Inner*math.Sqrt2, 'f', 0, 64))})
+		default:
+			out = append(out, CheckItem{ID: "crown", Label: "Foot support", Evidence: Exact, Status: StatusWarn,
+				Value: b.Foot,
+				Detail: fmt.Sprintf("mouth up on a %s mm foot, the outside from the foot's edge to 45° overhangs more than 45°: support it from the bed outside the bowl; inside, every surface faces up",
+					strconv.FormatFloat(b.Foot, 'f', 0, 64))})
+		}
+		for i := range out {
+			if out[i].ID == "floor" && !q.Design.Openwork() {
+				out[i].Label = map[string]string{Raised: "Shell under the lines", Recessed: "Shell under the grooves"}[q.Design.Treatment]
+			}
+		}
+		return out
+	}
 	out = append(out, CheckItem{ID: "envelope", Label: "Fits the build envelope", Required: true, Evidence: Exact,
 		Status: pass(q.Diameter <= math.Min(env[0], env[1]) && top <= env[2]), Value: q.Diameter, Limit: math.Min(env[0], env[1]),
 		Hint: "Choose a smaller plaque, or a printer with a larger bed."})

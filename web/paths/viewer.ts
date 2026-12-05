@@ -18,7 +18,12 @@ uniform float scale, aspect, depth;
 // Each piece's motion: the axis's x and y, the turn and the rise.
 uniform vec4 motion[16];
 varying vec3 shade;
+// Which side of the cut's plane, through the solid's vertical axis, a
+// point lies on (unmoved pieces).
+uniform vec3 cutNormal;
+varying float side;
 void main() {
+  side = dot(position.xy, cutNormal.xy);
   vec4 m = motion[int(min(part, 15.0))];
   float c = cos(m.z), s = sin(m.z);
   vec2 d = position.xy - m.xy;
@@ -38,7 +43,12 @@ void main() {
 const fragmentSource = `
 precision mediump float;
 varying vec3 shade;
-void main() { gl_FragColor = vec4(shade, 1.0); }`;
+varying float side;
+uniform float cut;
+void main() {
+  if (cut > 0.5 && side > 0.0) discard;
+  gl_FragColor = vec4(shade, 1.0);
+}`;
 
 export type Turn = { yaw: number; pitch: number; zoom: number };
 
@@ -143,13 +153,16 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
   };
 
   // Motions are four numbers a piece (axis x, axis y, turn, rise); a piece
-  // not listed stays where Go put it.
+  // not listed stays where Go put it. Cut hides the half of the solid
+  // nearer the viewer, beyond a vertical plane through its axis
+  // x = y = 0, showing a section through it as it turns.
   const still = new Float32Array(64);
   const draw = (
     turn: Turn,
     background: [number, number, number],
     upright = false,
     motions: Float32Array = still,
+    cut = false,
   ) => {
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
@@ -175,6 +188,8 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     const all = new Float32Array(64);
     all.set(motions.subarray(0, 64));
     gl.uniform4fv(u("motion"), all);
+    gl.uniform1f(u("cut"), cut ? 1 : 0);
+    gl.uniform3fv(u("cutNormal"), [basis.back[0], basis.back[1], 0]);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     const stride = 40;
     for (const [i, name] of ["position", "normal", "color"].entries()) {

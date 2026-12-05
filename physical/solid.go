@@ -31,6 +31,14 @@ func Solidify(c *Contours, b Base, lv Levels) (*Mesh, error) {
 
 // SolidifyWithin is Solidify under the given ceilings.
 func SolidifyWithin(c *Contours, b Base, lv Levels, lim Limits) (*Mesh, error) {
+	return solidify(c, b, lv, lim, nil)
+}
+
+// faceRefiner refines one flat face's triangles at a height, appending
+// any new points; it never splits a loop edge.
+type faceRefiner func(pts []complex128, tris [][3]int32, z float64) ([]complex128, [][3]int32, error)
+
+func solidify(c *Contours, b Base, lv Levels, lim Limits, refine faceRefiner) (*Mesh, error) {
 	if !(lv.Plan >= 0) || !(lv.Rest >= 0) || lv.Plan == lv.Rest || math.IsInf(lv.Plan+lv.Rest, 0) {
 		return nil, errors.New("the plan and the rest need distinct heights, at least zero")
 	}
@@ -106,6 +114,11 @@ func SolidifyWithin(c *Contours, b Base, lv Levels, lim Limits) (*Mesh, error) {
 			ts, err := Triangulate(pts, p)
 			if err != nil {
 				return err
+			}
+			if refine != nil {
+				if pts, ts, err = refine(pts, ts, heights[level]); err != nil {
+					return err
+				}
 			}
 			for _, t := range ts {
 				a, b, c := vid(t[0], level), vid(t[1], level), vid(t[2], level)

@@ -36,6 +36,9 @@
 // inscribed diameter; Profile, Design and CheckItem state what a printer
 // is asked. BuildLaceSolid is the lace's complete use of these steps, with
 // its rim policies and checks, and the model for other sources.
+// With Shape "bowl" it wraps the same plaque over a hollow hemisphere:
+// the plan measured on a design sphere (Plan.Sphere, Sphere), each flat
+// face refined and the solid wrapped (SolidifyBowl, Wrap, WrapBowl).
 // BuildPlanarSolid is the second: a 2D study's curves, a finite
 // engraving's members, a garden's circles or a consumer's polylines and
 // circles on a round plaque, within a source-to-centerline tolerance.

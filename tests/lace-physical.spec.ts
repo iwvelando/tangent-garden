@@ -245,6 +245,347 @@ test("the workshop prepares a plaque, saves the 3MF it draws, and returns to the
   await expect(d).toBeHidden();
 });
 
+test("a bowl wraps the lace from crown to open mouth, saves the 3MF it draws, and the disk comes back as it was", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  const d = await openLace(page);
+  const w = await enter(d);
+  await field(w, "Lines").selectOption("motif");
+  await field(w, "Diameter (mm)").fill("100");
+  // The disk's own fields first; the bowl's appear with it.
+  await expect(field(w, "Plain band (mm)")).toHaveCount(0);
+  await expect(w.getByRole("checkbox", { name: "Face down" })).toBeVisible();
+  await field(w, "Shape").selectOption("bowl");
+  await expect(w.getByRole("checkbox", { name: "Face down" })).toHaveCount(0);
+  await expect(field(w, "Plain band (mm)")).toHaveValue("");
+  await expect(field(w, "Lip width (mm)")).toHaveValue("");
+  // A lip thinner than the wall is refused under its own control.
+  await field(w, "Lip width (mm)").fill("1");
+  await w.getByRole("button", { name: "Prepare solid" }).click();
+  await expect(
+    w
+      .locator(".field")
+      .filter({ has: page.getByLabel("Lip width (mm)", { exact: true }) })
+      .locator(".field-error"),
+  ).toHaveText("Lip must be the band's 1.6 mm to 20 mm more, or automatic.");
+  await field(w, "Lip width (mm)").fill("");
+  const report = await prepare(d);
+  await expect(report.locator(".lace-workshop-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  const text = (await report.textContent())!;
+  expect(text).toContain("mouth down for printing");
+  const [, opening, lipWidth] = text.match(
+    /The mouth opens ([\d.]+) mm wide inside a lip ([\d.]+) mm wide/,
+  )!;
+  // The band is the shell's 1.6 mm; the lip widens to the 2 mm wall.
+  expect(Number(opening)).toBeCloseTo(96, 10);
+  expect(Number(lipWidth)).toBeCloseTo(2, 10);
+  await expect(
+    report.getByRole("list", { name: "Against the printer" }),
+  ).toContainText("Lip width");
+  await expect(report.getByRole("list", { name: "Notes" })).toContainText(
+    "Crown support",
+  );
+  await report.getByText("Construction and work").click();
+  const work = (await report.textContent())!;
+  const triangles = grouped(work.match(/([\d,]+) triangles/)![1]);
+  // The drawing is the solid's own triangles, under a turntable.
+  const canvas = d.locator(".lace-bowl-canvas");
+  await expect(canvas).toHaveAttribute("data-triangles", String(triangles));
+  await expect(d.locator(".lace-workshop-canvas")).toHaveCount(0);
+  // Showing it in use or cut is presentation: the solid stays current.
+  const show = field(d, "Show");
+  for (const [value, label] of [
+    ["use", "mouth up"],
+    ["cut", "cut in half"],
+    ["printed", "mouth down as it prints"],
+  ] as const) {
+    await show.selectOption(value);
+    await expect(canvas).toHaveAttribute("aria-label", new RegExp(label));
+  }
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(w.getByRole("button", { name: "Save 3MF ↓" })).toBeEnabled();
+
+  const download = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save 3MF ↓" }).click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toBe(
+    "hyperbolic-lace-7-3-raised-bowl-100mm.3mf",
+  );
+  const model = readModel(await readFile((await saved.path())!));
+  expect(model.triangles).toBe(triangles);
+  expect(model.bodies).toBe(1);
+  expect(model.title).toContain("raised bowl");
+  expect(model.settings).toMatchObject({
+    shape: "bowl",
+    lip: 2,
+    band: 2,
+    diameter: 100,
+  });
+  // Independently of Go: the footprint is the diameter, nothing lies
+  // inside the cavity or below the bed, and the bed holds only the lip.
+  const inner = 50 - 2;
+  // Lines near the lip may stand past it by their relief.
+  for (const i of [0, 1]) {
+    expect(model.size[i]).toBeGreaterThan(100 - 0.05);
+    expect(model.size[i]).toBeLessThan(100 + 2 * 1.2 + 0.05);
+  }
+  const verts = [
+    ...model.xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g),
+  ].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+  let nearest = Infinity,
+    lowest = Infinity,
+    bedInner = Infinity,
+    bedOuter = 0,
+    bed = 0;
+  for (const [x, y, z] of verts) {
+    nearest = Math.min(nearest, Math.hypot(x, y, z));
+    lowest = Math.min(lowest, z);
+    if (z === 0) {
+      bed++;
+      bedInner = Math.min(bedInner, Math.hypot(x, y));
+      bedOuter = Math.max(bedOuter, Math.hypot(x, y));
+    }
+  }
+  expect(nearest).toBeGreaterThan(inner - 1e-9);
+  expect(lowest).toBe(0);
+  expect(bed).toBeGreaterThan(100);
+  expect(bedInner).toBeGreaterThan(inner - 1e-9);
+  expect(bedOuter).toBeLessThan(50 + 1e-9);
+
+  // The band, kept while the disk is chosen, returns with the bowl.
+  await field(w, "Plain band (mm)").fill("6");
+  await field(w, "Shape").selectOption("disk");
+  await expect(field(w, "Plain band (mm)")).toHaveCount(0);
+  const disk = await prepare(d);
+  await expect(disk).not.toContainText("mouth");
+  await expect(d.locator(".lace-workshop-canvas")).toBeVisible();
+  await field(w, "Shape").selectOption("bowl");
+  await expect(field(w, "Plain band (mm)")).toHaveValue("6");
+  // Returning and reopening keeps the bowl.
+  await page.getByRole("button", { name: "Back to the lace" }).click();
+  await expect(workshop(d)).toHaveCount(0);
+  const again = await enter(d);
+  await expect(field(again, "Shape")).toHaveValue("bowl");
+  await expect(field(again, "Plain band (mm)")).toHaveValue("6");
+});
+
+test("a bowl with a foot is cut flat across it, stands on it mouth up, and travels in a link", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  const d = await openLace(page);
+  const w = await enter(d);
+  await field(w, "Lines").selectOption("motif");
+  await field(w, "Shape").selectOption("bowl");
+  // Standing on a foot waits for a foot.
+  await expect(field(w, "Stands on")).toBeDisabled();
+  await field(w, "Foot (mm)").fill("30");
+  await expect(field(w, "Stands on")).toBeEnabled();
+  await field(w, "Stands on").selectOption("foot");
+  const report = await prepare(d);
+  await expect(report.locator(".lace-workshop-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  await expect(report).toContainText("mouth up on its foot for printing");
+  await expect(report).toContainText("It stands mouth up on a 30 mm foot.");
+  await expect(report.getByRole("list", { name: "Notes" })).toContainText(
+    "Foot support",
+  );
+  // As printed is mouth up already.
+  const canvas = d.locator(".lace-bowl-canvas");
+  await expect(canvas).toHaveAttribute(
+    "aria-label",
+    /mouth up on its foot as it prints/,
+  );
+  const download = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save 3MF ↓" }).click();
+  const model = readModel(await readFile((await (await download).path())!));
+  expect(model.settings).toMatchObject({
+    shape: "bowl",
+    foot: 30,
+    stand: "foot",
+  });
+  // Only the cut touches the bed: the shell's flat, 15 mm out, and the
+  // lines it slices flush, no farther out than their tops meet its plane.
+  // Independently of Go: the cavity's radius 58 mm, the shell's outside
+  // 59.6 mm, the lines' tops 60.8 mm.
+  const cut = Math.sqrt(59.6 ** 2 - 15 ** 2);
+  const lines = Math.sqrt(60.8 ** 2 - cut ** 2);
+  let bedOuter = 0;
+  let top = -Infinity;
+  const verts = [
+    ...model.xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g),
+  ].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+  for (const [x, y, z] of verts) {
+    if (z === 0) bedOuter = Math.max(bedOuter, Math.hypot(x, y));
+    top = Math.max(top, z);
+  }
+  expect(bedOuter).toBeGreaterThan(15 - 0.05);
+  expect(bedOuter).toBeLessThanOrEqual(lines + 1e-6);
+  expect(top).toBeCloseTo(model.size[2], 6);
+  // The link carries the foot and how it stands.
+  await d.getByRole("button", { name: "Copy link", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).copied))
+    .toBeTruthy();
+  const link: string = await page.evaluate(() => (window as any).copied);
+  expect(wireStudy(new URL(link).hash.slice(3)).lace.physical).toMatchObject({
+    shape: "bowl",
+    foot: 30,
+    stand: "foot",
+  });
+  // Without a foot it stands on its lip.
+  await field(w, "Foot (mm)").fill("");
+  await expect(field(w, "Stands on")).toHaveValue("lip");
+  await expect(field(w, "Stands on")).toBeDisabled();
+});
+
+test("a large bowl says how much memory it needs, and a preparation that closed the page is named when the workshop opens again", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const d = await openLace(page);
+  const w = await enter(d);
+  await field(w, "Lines").selectOption("motif");
+  await field(w, "Shape").selectOption("bowl");
+  const memory = w.locator(".lace-bowl-memory");
+  await expect(field(w, "Diameter (mm)")).toHaveValue("120");
+  await expect(memory).toHaveCount(0);
+  // 250 mm: a 2 mm lip and a design sphere of 124.6 mm, (⌈498.4/0.2⌉ + 5)²
+  // nodes at 50 bytes, and 40 MiB besides, to the nearest 10 MiB.
+  await field(w, "Diameter (mm)").fill("250");
+  await expect(memory).toHaveText(
+    "This bowl needs about 340 MiB of memory to prepare; a phone may close the page first.",
+  );
+  // A coarser step needs less, and the disk says nothing.
+  await field(w, "Grid step (mm)").fill("0.4");
+  await expect(memory).toHaveCount(0);
+  await field(w, "Shape").selectOption("disk");
+  await expect(memory).toHaveCount(0);
+  await field(w, "Diameter (mm)").fill("60");
+  await field(w, "Grid step (mm)").fill("");
+  // While a job runs its mark is kept; a finished job clears it.
+  await prepare(d);
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("tangent-garden.lace-solid-preparing"),
+    ),
+  ).toBeNull();
+  // A page that closed mid-preparation leaves the mark behind.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "tangent-garden.lace-solid-preparing",
+      "a bowl 250 mm across",
+    ),
+  );
+  await page.getByRole("button", { name: "Back to the lace" }).click();
+  const again = await enter(d);
+  await expect(again.getByRole("status")).toHaveText(
+    "The last preparation, a bowl 250 mm across, closed the page before it finished: this device most likely ran out of memory. A smaller size or a coarser grid step needs less.",
+  );
+  // Said once.
+  await page.getByRole("button", { name: "Back to the lace" }).click();
+  await expect((await enter(d)).getByRole("status")).toHaveText("");
+});
+
+test("a bowl's shape, band and lip travel in a link; a disk's link carries none of them", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  const d = await openLace(page);
+  const w = await enter(d);
+  const share = d.getByRole("button", { name: "Copy link", exact: true });
+  const copy = async () => {
+    await page.evaluate(() => delete (window as any).copied);
+    await share.click();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).copied))
+      .toBeTruthy();
+    const link: string = await page.evaluate(() => (window as any).copied);
+    return {
+      link,
+      physical: wireStudy(new URL(link).hash.slice(3)).lace.physical,
+    };
+  };
+  expect((await copy()).physical).toEqual({
+    ...defaultLink(),
+    lines: "both",
+    open: true,
+  });
+  await field(w, "Shape").selectOption("bowl");
+  await field(w, "Plain band (mm)").fill("4");
+  await field(w, "Lip width (mm)").fill("3.5");
+  await expect(w.getByRole("button", { name: "Prepare solid" })).toBeEnabled();
+  const { link, physical } = await copy();
+  expect(physical).toEqual({
+    ...defaultLink(),
+    lines: "both",
+    open: true,
+    shape: "bowl",
+    band: 4,
+    lip: 3.5,
+  });
+  await page.goto("/");
+  await page.goto(link);
+  const rw = workshop(page.getByRole("dialog", { name: "Hyperbolic lace" }));
+  await expect(rw).toBeVisible();
+  await expect(field(rw, "Shape")).toHaveValue("bowl");
+  await expect(field(rw, "Plain band (mm)")).toHaveValue("4");
+  await expect(field(rw, "Lip width (mm)")).toHaveValue("3.5");
+  // A damaged shape is refused by its field, leaving the reader's study.
+  await page.goto("/");
+  const { deflateRawSync } = await import("node:zlib");
+  const { presetStudy } = await import("../web/planar-link");
+  const { presetLace } = await import("../web/lace/model");
+  const token = deflateRawSync(
+    JSON.stringify({
+      v: 1,
+      notebook: "2d",
+      study: {
+        ...presetStudy(0),
+        lace: {
+          ...presetLace(0),
+          physical: { ...defaultLink(), shape: "cup" },
+        },
+      },
+    }),
+  ).toString("base64url");
+  await page.goto(`/#s=${token}`);
+  await expect(page.getByText(/lace\.physical\.shape/)).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Hyperbolic lace" }),
+  ).toBeHidden();
+});
+
 test("edits invalidate a prepared plaque, and canceled or superseded jobs never apply", async ({
   page,
 }) => {
@@ -631,45 +972,53 @@ for (const [name, viewport] of [
   ["phone portrait", { width: 390, height: 844 }],
   ["phone landscape", { width: 844, height: 390 }],
 ] as const)
-  test(`the workshop fits a ${name} with every action reachable`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(viewport);
-    await page.goto("/");
-    const d = await openLace(page);
-    await d
-      .getByRole("button", { name: "Make physical…" })
-      .scrollIntoViewIfNeeded();
-    const w = await enter(d);
-    await field(w, "Lines").selectOption("motif");
-    await field(w, "Diameter (mm)").fill("60");
-    const report = await prepare(d);
-    // Nothing scrolls sideways: the page, the dialog, its columns.
-    const overflow = await page.evaluate(() =>
-      [
-        document.documentElement,
-        ...document.querySelectorAll(
-          "dialog[open], .lace-workshop, .lace-workshop > *, .lace-workshop-report",
-        ),
-      ]
-        .filter((e) => e.scrollWidth > e.clientWidth + 1)
-        .map((e) => e.className || e.tagName),
-    );
-    expect(overflow).toEqual([]);
-    for (const target of [
-      d.locator(".lace-workshop-canvas"),
-      report.locator(".lace-workshop-verdict"),
-      page.getByRole("button", { name: "Back to the lace" }),
-      w.getByRole("button", { name: /^Prepare/ }),
-      w.getByRole("button", { name: /^Save 3MF/ }),
-    ]) {
-      await target.scrollIntoViewIfNeeded();
-      await expect(target).toBeInViewport();
-    }
-    const box = (await d.locator(".lace-workshop-canvas").boundingBox())!;
-    expect(box.width).toBeLessThanOrEqual(viewport.width);
-    expect(box.height).toBeLessThanOrEqual(viewport.height);
-  });
+  for (const shape of ["disk", "bowl"] as const)
+    test(`the workshop fits a ${name} with every action reachable, as a ${shape}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto("/");
+      const d = await openLace(page);
+      await d
+        .getByRole("button", { name: "Make physical…" })
+        .scrollIntoViewIfNeeded();
+      const w = await enter(d);
+      await field(w, "Lines").selectOption("motif");
+      await field(w, "Diameter (mm)").fill("60");
+      await field(w, "Shape").selectOption(shape);
+      const report = await prepare(d);
+      const drawing = d.locator(
+        shape === "bowl" ? ".lace-bowl-canvas" : ".lace-workshop-canvas",
+      );
+      // Nothing scrolls sideways: the page, the dialog, its columns.
+      const overflow = await page.evaluate(() =>
+        [
+          document.documentElement,
+          ...document.querySelectorAll(
+            "dialog[open], .lace-workshop, .lace-workshop > *, .lace-workshop-report",
+          ),
+        ]
+          .filter((e) => e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.className || e.tagName),
+      );
+      expect(overflow).toEqual([]);
+      for (const target of [
+        drawing,
+        report.locator(".lace-workshop-verdict"),
+        page.getByRole("button", { name: "Back to the lace" }),
+        w.getByRole("button", { name: /^Prepare/ }),
+        w.getByRole("button", { name: /^Save 3MF/ }),
+        ...(shape === "bowl"
+          ? [field(d, "Show"), d.getByRole("button", { name: "Reset view" })]
+          : []),
+      ]) {
+        await target.scrollIntoViewIfNeeded();
+        await expect(target).toBeInViewport();
+      }
+      const box = (await drawing.boundingBox())!;
+      expect(box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.height).toBeLessThanOrEqual(viewport.height);
+    });
 
 test("the gallery's 3D printable filter finds the laces and the braids, and Make physical sits beside Export image with its legend under the drawing", async ({
   page,

@@ -30,7 +30,13 @@ func registerPhysical() {
 		q, err := physical.ParseLaceSolidRequest([]byte(args[0].String()))
 		var s *physical.LaceSolid
 		if err == nil {
-			s, err = physical.BuildLaceSolid(q, physical.DefaultLimits)
+			// A bowl's grid and mesh are large: collecting sooner keeps
+			// the peak, which WebAssembly never returns, near the live
+			// data rather than twice it, so a phone can hold a larger bowl.
+			if q.Shape == physical.ShapeBowl {
+				defer debug.SetGCPercent(debug.SetGCPercent(physical.BowlGCPercent))
+			}
+			s, err = physical.BuildLaceSolid(q, physical.LimitsFor(q))
 		}
 		if err != nil {
 			var fe *physical.FieldError

@@ -1245,6 +1245,12 @@ function laceStudy(value: unknown): LaceStudy {
               simplify: { optional: "boolean" },
               faceDown: { optional: "boolean" },
               grid: { optional: { range: [0.05, 1] } },
+              // Absent in older links, which open a disk.
+              shape: { optional: { options: { disk: true, bowl: true } } },
+              band: { optional: { range: [0, 80] } },
+              lip: { optional: { range: [0, 60] } },
+              foot: { optional: { range: [0, 300] } },
+              stand: { optional: { options: { lip: true, foot: true } } },
               profile: profileLinkSchema,
             },
           },

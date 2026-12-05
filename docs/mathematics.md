@@ -999,6 +999,84 @@ A check needs the larger of a requested and a calibrated value. Positioning or s
 
 Each is read from its manufacturer's specifications and slicer profiles at the revisions its sources record.
 
+### Lace bowls
+
+**Shape → Bowl** wraps the same lace over a hollow hemisphere with its mouth open (`physical/bowl.go`, `physical/sphere.go`). The plaque's pipeline still builds the solid; only its measure and its last step change.
+
+**The map.** For normalized disk coordinates `u`, with `s = |u|²`, the inverse stereographic projection
+
+```text
+n(u) = (2u, 1 − s) / (1 + s)
+```
+
+carries the disk to the upper unit hemisphere: the center to the pole (the crown), the circle `|u| = 1` to the equator (the lip). It preserves angles, and a length `|du|` in the disk becomes `2R/(1 + s)·|du|` on a sphere of radius `R`. It is a physical interpretation of the disk drawing, not a hyperbolic isometry.
+
+**The radii.** The lip is `L` millimeters wide. The band's level `b` is the shell's outside (`floor`) for a raised bowl with a floor, and the full wall `T = floor + relief` otherwise (recessed, or raised openwork, whose band holds the lace). Automatic, the lip is `b`, or the minimum wall when that is wider. The diameter `D` is the outside at the lip, so the cavity's radius is `R_i = D/2 − L`, and the opening `2R_i` must be at least 10 mm. The design sphere, of radius `R_d = R_i + floor`, is the bottom of the relief.
+
+**The plan on the sphere.** The plan is drawn on the plane of the design sphere, at `P = 2R_d·u` planar millimeters, and measured on that sphere:
+
+- `d_s(x)` is `R_d` times the angle from `n(x)` to the image of stroke `s`. A stereographic projection carries circles and lines to circles, so each image is an arc of the circle at angle `α` about an axis `a`. The distance is `|∠(n, a) − α|` where `n`'s nearest point on that circle lies on the arc, and otherwise the angle to the nearer end.
+- `|x|` reads as the geodesic distance from the pole, `ρ(x) = 2R_d·atan(|P|/2R_d)`, so the clip, frame, band and plaque radii are geodesic too.
+
+Every width, gap, web and band is therefore millimeters on the finished bowl. Walls stand along radii and the design sphere is the relief's bottom, so a raised line, a gap, a groove or a web is no narrower anywhere above it. A planar length is never shorter than its image (the scale `1/(1 + s)` lies in [1/2, 1]), so a cell's `h/√2` allowance still holds. A stroke's sampled reach uses the chord `|P − Q|/√((1 + |u_P|²)(1 + |u_Q|²))`, which no geodesic undercuts. The grid's planar step `h` is between `h/2` and `h` on the bowl. The automatic step is 0.2 mm at every accepted diameter. A bowl builds under its own ceilings (`BowlLimits`): 9,200,000 field nodes, 3,000,000 triangles and 120,000,000 triangle-pair tests, enough for a 300 mm bowl at that step.
+
+**Band, cutoff and lip.** The plain band `B` is measured from the lip along the design sphere. Automatic, it is the larger of the minimum wall and the line width, at most a third of the quarter meridian `πR_d/2`. The lace's rim circle sits at the band's top, `ρ_b = πR_d/2 − B`, so a model unit is `S = 2R_d·tan(ρ_b/2R_d)` planar millimeters, or `S/c` for a crop of radius `c`. The rim policies run as on the disk, with radii in `ρ`:
+
+- **Whole tiles** are kept below `ρ_b`.
+- A **clean rim** cuts the lace at its `ρ`, from a fraction of the lace's disk or from the whole-tile cutoff, never above `ρ_b`.
+- A **crop** cuts it at `ρ_b`.
+
+Raised with a floor, the lace stops at the cut and the plain shell runs on to the lip; a clean rim or crop is framed by a line, as on a disk, which fits below the band. Raised openwork has no shell, so the plan includes a band at the lines' height from the cut to the lip, which holds the lace. Recessed, the grooves are cut inside the cut and the slab stands at full height beyond it. Wider than `b`, the lip ramps the band's outside out evenly, by `t = (L − b)·σ`, `σ` rising from 0 at `ρ_b` to 1 at the lip, with no step for a slicer to support. The cavity never moves.
+
+**Wrapping.** A planar vertex `(P, z)` of the two-level solid goes, without a foot or flare, to
+
+```text
+(R_i + z) · n(P / 2R_d)
+```
+
+The flat bottom becomes the cavity, a sphere of radius `R_i`, and the tops become the outside at the floor and relief heights above it, along radii, so floors and grooves keep their depths. In general, a vertex at geodesic radius `ρ` goes, in the meridian plane at `P`'s azimuth:
+
+- `z = 0`: to the cavity, at the same share of its meridian;
+- `z ≥ floor`: to the design sphere's point at `ρ`, moved out along its radius by `z − floor + t`;
+- between them: on the straight segment from the cavity's point to the design sphere's point moved out by `t`.
+
+Above the band, `t = 0`. Openwork, with no floor, runs straight from the cavity to the lines' tops. The plaque's edge wall becomes the lip's annulus on `z = 0`, from `R_i` to `R_i + L`, so nothing spans the mouth. The plan's outer loop is moved onto its circle and the lip's points onto the bed exactly.
+
+**A foot.** A foot of diameter `F` (at least 10 mm) cuts the wrapped bowl flat. The cut is the plane meeting the band's level surface, of radius `R_b = R_i + b`, on the foot's circle, at height `c = √(R_b² − F²/4)` above the lip's plane (as the bowl prints mouth down). Everything above it is cut away, lace included, so lines crossing it are cut flush. The cavity's profile, in the meridian plane from the axis to the lip, becomes:
+
+1. a flat at height `c − T`, a full wall below the cut;
+2. a 5 mm rounded edge, inside both the flat and the sphere;
+3. the sphere of radius `R_i`, to the lip.
+
+The wall is therefore nowhere thinner than without a foot: `T` under the cut, the rounded edge adding material, the shell elsewhere. The flat inside is wider than the foot outside. The foot is at most `2√(R_b² − (T + 6)²)` across, so the rounded edge stays a millimeter above the lip's plane, and its cut must stop short of the band.
+
+The cut (`cutBelow`) works on the wrapped mesh:
+- Vertices within 10⁻⁴ mm of the plane move onto it.
+- Triangles crossing the plane are clipped at their edges' crossings, shared by an edge's two triangles; a crossing within 10⁻⁵ mm of a point already on the plane reuses that point.
+- Triangles lying wholly in the plane are dropped.
+- The edges left without a partner are the section's loops. They are nested and triangulated, and the section is capped flat.
+
+**Stands on: Its foot** turns the solid mouth up, `(x, y, z) → (x, −y, c − z)`, so the section lies on the bed exactly. The outside then overhangs more than 45° between the foot and 45° from it. Because the foot changes only the cavity and the cut, the plan is measured on the design sphere as without one.
+
+**Refinement.** A flat triangle must lie within the chord budget, 0.02 mm, of the surface it stands for, measured from the images of its edges' midpoints to its edges and of its centroid to its plane. Refinement aims for nine tenths of the budget, since those points lie a little nearer the surface than a triangle's worst point. The budget is a tenth of the 0.2 mm standard layer. Refinement has three steps:
+
+1. Before the walls are joined, each flat face is seeded with a Fibonacci lattice on the sphere at the face's height `ρ_f`, spaced `0.8·√(6ρ_f·0.02)`, since an equilateral triangle of edge `ℓ` strays `ℓ²/6ρ_f` at its centroid. The lattice is projected back to the plane. A seed inside a triangle, at least half a spacing from its corners, splits it in three. Lawson flips then make the face Delaunay. Plain regions so become well-shaped triangles, not slivers fanned from their edges.
+2. While a triangle still strays, its longest edge is split at its planar midpoint, followed by flips again, for at most 24 rounds. A triangle whose longest edge is a loop edge waits for the next step, since walls share that edge.
+3. After the walls are joined, a straying triangle's longest edge is split in both its triangles, so the mesh stays closed with nothing welded.
+
+The report gives the greatest error measured.
+
+**Checks.** Every plaque check runs on the wrapped mesh, with these changes:
+
+- **Lip width (exact).** The lip must be at least the minimum wall.
+- **Surface within the chord budget (sampled).** The refinement's measured error is within 0.02 mm.
+- **Envelope (measured).** It reads the mesh's own bounds, since a flare or high relief can pass the lip.
+- **Support (note).** Mouth down, the cavity's ceiling within 45° of the crown, `R_i√2` across, overhangs more than 45°. It is supported from the bed inside the mouth, and the support comes out through the mouth. Standing on a foot, the cavity faces up, and the outside from the foot's edge to 45° overhangs instead, supported from the bed outside the bowl.
+- **Shell.** The floor's check reads as the shell under the lines or grooves.
+- **Face down** is refused: a bowl stands on its lip or its foot. The package places it at the bed's center.
+
+On both, lines and bands on the steep sides leave ledges as wide as the relief is high, facing down. Bambu Studio's tree supports reach them from the bed outside the bowl. Without supports, it prints them as short bridges.
+
 ## Printable planar reliefs
 
 Make physical also turns a 2D study's curves, a finite engraving's members and an Apollonian garden's circles into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
