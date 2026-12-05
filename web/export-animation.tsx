@@ -83,10 +83,7 @@ export async function exportRasterAnimation(
 }
 
 async function encodeAnimation<T>(
-  options: Omit<
-    Options,
-    "sample" | "dark" | "scheme" | "layers" | "weight"
-  > & {
+  options: Omit<Options, "sample" | "dark" | "scheme" | "layers" | "weight"> & {
     sample: (time: number) => Promise<T>;
     paint: (
       view: T,

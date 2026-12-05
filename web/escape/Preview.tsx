@@ -151,7 +151,8 @@ export const escapeHelp = {
     "The most steps each sample takes before it is called undecided.",
     "More steps decide samples closer to the sets' boundaries and take longer.",
   ),
-  palette: "How classes and escape times are colored; the numbers stay the same.",
+  palette:
+    "How classes and escape times are colored; the numbers stay the same.",
   budget: tiered(
     "The most steps one view of a plane takes in all; this device remembers it.",
     "A view the budget stops is drawn at its finest complete level, with the pixels between interpolated. Links leave the budget out. 1,000 M is the default; smaller budgets suit older phones.",
@@ -224,9 +225,7 @@ export function EscapePreview({
   const orbitClient = useRef<EngineClient | null>(null);
   const renderers = useRef<Partial<Record<Plane, Progressive>>>({});
   const contexts = useRef<Partial<Record<Plane, Progressive>>>({});
-  const canvases = useRef<Partial<Record<Plane, HTMLCanvasElement | null>>>(
-    {},
-  );
+  const canvases = useRef<Partial<Record<Plane, HTMLCanvasElement | null>>>({});
   const figures = useRef<Partial<Record<Plane, HTMLDivElement | null>>>({});
   const stage = useRef<HTMLDivElement>(null);
   const playback = useRef<HTMLDivElement>(null);
@@ -266,9 +265,7 @@ export function EscapePreview({
   const updateRef = useRef<
     (plane: Plane, state: PaneState, change: Change) => void
   >(() => {});
-  const contextRef = useRef<(plane: Plane, state: PaneState) => void>(
-    () => {},
-  );
+  const contextRef = useRef<(plane: Plane, state: PaneState) => void>(() => {});
   const applied = useMemo(
     () => ({ parameter: [] as number[], dynamical: [] as number[] }),
     [],
@@ -380,7 +377,7 @@ export function EscapePreview({
     plane === "parameter"
       ? `${job.iterations}`
       : `${job.c.x},${job.c.y},${job.iterations}`;
-  const keyNow = useRef((_plane: Plane) => "");
+  const keyNow = useRef<(plane: Plane) => string>(() => "");
   keyNow.current = (plane: Plane) =>
     plane === "parameter"
       ? `${iterations}`
@@ -417,10 +414,9 @@ export function EscapePreview({
         const moving = plane === "dynamical" && motion.current;
         const keyed = (x: Layer | undefined): x is Layer =>
           !!x && x.key === key;
-        const layers = [
-          context.current[plane],
-          ...cache.current[plane],
-        ].filter(keyed);
+        const layers = [context.current[plane], ...cache.current[plane]].filter(
+          keyed,
+        );
         // During the motion the last frame shown stays under the next.
         if (moving && previous.current[plane])
           layers.push(previous.current[plane]!);
@@ -585,7 +581,12 @@ export function EscapePreview({
   const validC = withinC(c);
   const validTo = withinC(study.motion.to);
   const validShown = withinC(shownC);
-  const parameterKey = JSON.stringify([cameras.parameter, sizes.parameter, iterations, budget]);
+  const parameterKey = JSON.stringify([
+    cameras.parameter,
+    sizes.parameter,
+    iterations,
+    budget,
+  ]);
   const dynamicalKey = JSON.stringify(
     validShown
       ? [cameras.dynamical, sizes.dynamical, shownC, iterations, budget]
@@ -800,9 +801,10 @@ export function EscapePreview({
         },
       };
     });
-  const lastEdited = useRef<{ c: "Re c" | "Im c"; to: "End Re c" | "End Im c" }>(
-    { c: "Im c", to: "End Im c" },
-  );
+  const lastEdited = useRef<{
+    c: "Re c" | "Im c";
+    to: "End Re c" | "End Im c";
+  }>({ c: "Im c", to: "End Im c" });
   const select = (plane: Plane, p: Vec) => {
     if (exporting) return;
     if (plane === "parameter") {
@@ -982,7 +984,14 @@ export function EscapePreview({
     try {
       const { blob } = await escapeStill({
         pool: pool.current,
-        drawn: { plane, view, c: shownC, iterations, palette, dark: theme.dark },
+        drawn: {
+          plane,
+          view,
+          c: shownC,
+          iterations,
+          palette,
+          dark: theme.dark,
+        },
         metadata: record(plane, view, shownC),
         signal: controller.signal,
         progress: setExportProgress,
@@ -1002,7 +1011,7 @@ export function EscapePreview({
       }
     }
   }
-  const exportSection = useDisclosure();
+  const exportSection = useDisclosure("escape-export");
   const exportState = useMotionExport(undefined, {
     top: 1.5,
     initial: 1,
@@ -1570,8 +1579,8 @@ export function EscapePreview({
                 </tbody>
               </table>
               <p className="note">
-                A sample is interior only when its orbit enters a disk proven
-                to map into itself, and escaped only when its orbit provably
+                A sample is interior only when its orbit enters a disk proven to
+                map into itself, and escaped only when its orbit provably
                 leaves. Undecided and unresolved samples are claimed neither
                 way.
               </p>
@@ -1767,5 +1776,4 @@ export function EscapePreview({
   );
 }
 
-const ordinal = (n: number) =>
-  n === 1 ? "" : n === 2 ? "second" : `${n}th`;
+const ordinal = (n: number) => (n === 1 ? "" : n === 2 ? "second" : `${n}th`);

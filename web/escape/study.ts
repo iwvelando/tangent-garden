@@ -72,6 +72,7 @@ type Example = {
   c: Vec;
   to: Vec;
   parameter?: EscapeCamera;
+  iterations?: number;
 };
 
 const examples: Example[] = [
@@ -145,9 +146,10 @@ const examples: Example[] = [
     note: "The Mandelbrot set's seahorse valley, zoomed 250 times.",
     explanation:
       "The parameter plane, zoomed into the seahorse valley: spirals of small copies of the Mandelbrot set. The selected c sits among them, and its Julia set looks like the parameter plane around it.",
-    c: { x: -0.7453, y: 0.1127 },
-    to: { x: -0.7463, y: 0.1102 },
-    parameter: { x: -0.7454, y: 0.1118, span: 0.0132 },
+    c: { x: -0.74364, y: 0.13183 },
+    to: { x: -0.7441, y: 0.129 },
+    parameter: { x: -0.7436, y: 0.1318, span: 0.0132 },
+    iterations: 2048,
   },
 ];
 
@@ -155,7 +157,7 @@ function exampleStudy(e: Example): EscapeStudy {
   return {
     c: e.c,
     start: { x: 0, y: 0 },
-    iterations: 1024,
+    iterations: e.iterations ?? 1024,
     palette: "bands",
     parameter: e.parameter ?? parameterHome,
     dynamical: dynamicalHome(e.c),

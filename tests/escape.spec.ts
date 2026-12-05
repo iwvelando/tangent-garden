@@ -1,12 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
+import { wireStudy } from "./study-link-wire";
+import { decodedFrame, decodeVideo, probe } from "./video";
+import { sampleColor, swatches } from "../web/escape/palette";
+import { CLASS_NAMES, point, type Orbit, type View } from "../web/escape/model";
 
-// #558 research: the Mandelbrot and Julia preview through the real worker,
-// only with ?research=558. These are the research's targeted checks, not
-// F2's suite.
+// The Mandelbrot and Julia study through the real worker: entry and
+// return, numerics against the orbit evaluator, gestures, links, playback
+// and exports.
 
 const dialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Mandelbrot and Julia planes" });
+  page.getByRole("dialog", { name: "Mandelbrot and Julia sets" });
 const pane = (page: Page, plane: "parameter" | "dynamical") =>
   dialog(page).locator(`[data-pane="${plane}"]`);
 const figure = (page: Page, plane: "parameter" | "dynamical") =>
@@ -20,8 +25,14 @@ async function settled(page: Page, plane: "parameter" | "dynamical") {
   );
 }
 
-async function open(page: Page) {
-  await page.goto("/?research=558");
+async function open(page: Page, name = "Douady's rabbit") {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+  await gallery
+    .locator(`[data-escape-example][data-example-title="${name}"]`)
+    .click();
+  await gallery.waitFor({ state: "hidden" });
   await expect(dialog(page)).toBeVisible();
   await settled(page, "parameter");
   await settled(page, "dynamical");
@@ -34,14 +45,14 @@ const json = async (
 ) =>
   JSON.parse((await pane(page, plane).getAttribute(`data-${key}`)) ?? "null");
 
-test("the preview appears only behind the research gate", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("svg").first()).toBeVisible();
-  await expect(dialog(page)).toHaveCount(0);
+test("the study opens from the gallery and returns", async ({ page }) => {
   await open(page);
   await expect(pane(page, "parameter")).toHaveAttribute("data-status", "final");
   await dialog(page).getByRole("button", { name: "Return to study" }).click();
   await expect(dialog(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Browse notebook examples" }),
+  ).toBeFocused();
 });
 
 // Each pane's retained fields agree with the orbit evaluator at the pixel
@@ -49,7 +60,7 @@ test("the preview appears only behind the research gate", async ({ page }) => {
 test("fields agree with orbits at the pixel centers", async ({ page }) => {
   await open(page);
   const mismatches = await page.evaluate(async () => {
-    const hook = (window as any).__escape558;
+    const hook = (window as any).__escape;
     const names = ["pending", "escaped", "interior", "undecided", "precision"];
     const out: string[] = [];
     for (const plane of ["parameter", "dynamical"]) {
@@ -87,7 +98,7 @@ test("a palette repaints without touching the fields", async ({ page }) => {
   await open(page);
   const fingerprint = () =>
     page.evaluate(() => {
-      const s = (window as any).__escape558.state("dynamical");
+      const s = (window as any).__escape.state("dynamical");
       let h = 0;
       for (let i = 0; i < s.fields.class.length; i++)
         h = (h * 31 + s.fields.class[i] * 7 + s.fields.iterate[i]) | 0;
@@ -101,7 +112,9 @@ test("a palette repaints without touching the fields", async ({ page }) => {
       return { gen: s.generation, h, px: Array.from(px).join(",") };
     });
   const before = await fingerprint();
-  await dialog(page).getByLabel("Palette").selectOption("ink");
+  await dialog(page)
+    .getByRole("combobox", { name: "Palette" })
+    .selectOption("ink");
   await expect.poll(async () => (await fingerprint()).px).not.toBe(before.px);
   const after = await fingerprint();
   expect(after.gen).toBe(before.gen);
@@ -125,9 +138,7 @@ test("a newer parameter supersedes one still refining", async ({ page }) => {
   await settled(page, "dynamical");
   const selected = await json(page, "parameter", "selected");
   expect(await json(page, "dynamical", "c")).toEqual(selected);
-  const applied = await page.evaluate(
-    () => (window as any).__escape558.applied,
-  );
+  const applied = await page.evaluate(() => (window as any).__escape.applied);
   for (const plane of ["parameter", "dynamical"]) {
     const gens: number[] = applied[plane];
     for (let k = 1; k < gens.length; k++)
@@ -257,7 +268,7 @@ test("zoom stops at the float64 precision floor", async ({ page }) => {
   await open(page);
   await figure(page, "dynamical").focus();
   for (let k = 0; k < 160; k++) await page.keyboard.press("+");
-  await expect(dialog(page)).toContainText("at the float64 precision floor");
+  await expect(dialog(page)).toContainText("Zoom stops here");
   await settled(page, "dynamical");
   await expect(pane(page, "dynamical")).toHaveAttribute("data-status", "final");
   const view = await json(page, "dynamical", "view");
@@ -276,11 +287,15 @@ test.describe("at a retina pixel ratio", () => {
     page,
   }) => {
     await open(page);
-    await dialog(page).getByLabel("Iterations per sample").selectOption("2048");
-    await dialog(page).getByLabel("Budget per view").selectOption(String(50e6));
+    await dialog(page)
+      .getByRole("combobox", { name: "Iterations" })
+      .selectOption("2048");
+    await dialog(page)
+      .getByRole("combobox", { name: "Budget per view" })
+      .selectOption(String(50e6));
     await dialog(page)
       .getByLabel("Example", { exact: true })
-      .selectOption({ label: "Spirals, c = −0.7269 + 0.1889i" });
+      .selectOption({ label: "Seahorse spirals" });
     // Boundary-heavy: four steps in, nearly every sample nears the set.
     await settled(page, "dynamical");
     await figure(page, "dynamical").focus();
@@ -306,7 +321,7 @@ test.describe("at a retina pixel ratio", () => {
     // Drawn at the finest complete level: each pixel off that grid is the
     // bilinear mean of the grid around it, not a hatch or a stripe.
     const off = await page.evaluate(() => {
-      const st = (window as any).__escape558.state("dynamical");
+      const st = (window as any).__escape.state("dynamical");
       const s = st.complete;
       const canvas = document.querySelector(
         '[data-pane="dynamical"] canvas',
@@ -345,7 +360,7 @@ test("an out-of-range parameter is refused by field and recovers", async ({
 }) => {
   await open(page);
   const gen = await pane(page, "dynamical").getAttribute("data-generation");
-  const re = dialog(page).getByLabel("Re c");
+  const re = dialog(page).getByRole("textbox", { name: "Re c", exact: true });
   await re.fill("5");
   await expect(dialog(page).getByRole("alert")).toContainText("|c| at most 4");
   await page.waitForTimeout(300);
@@ -367,9 +382,13 @@ for (const size of splitSizes)
     await checkSplitWorkspace(page, dialog(page), {
       back: dialog(page).getByRole("button", { name: "Return to study" }),
       drawings: dialog(page).locator(".escape-figure"),
-      aspect: 4 / 3,
+      aspect: 1000 / 760,
       least: 100,
-      inView: [],
+      // The player stays in view beneath the panes.
+      inView: [
+        dialog(page).getByRole("button", { name: "Play motion" }),
+        dialog(page).getByRole("slider", { name: "Animation progress" }),
+      ],
       first: dialog(page).getByLabel("Example", { exact: true }),
     });
   });
@@ -385,4 +404,303 @@ test("stacked on a phone held upright", async ({ page }) => {
     (d) => d.scrollWidth - d.clientWidth,
   );
   expect(across).toBeLessThanOrEqual(1);
+});
+
+// The color the palette gives one sample, computed from the orbit
+// evaluator's own result for that point rather than from any field.
+function expected(
+  o: Orbit,
+  plane: "parameter" | "dynamical",
+  spacing: number,
+  palette: "bands" | "ink" = "bands",
+  dark = false,
+) {
+  const f = {
+    class: Uint8Array.of(CLASS_NAMES.indexOf(o.sample.class)),
+    iterate: Int32Array.of(o.sample.iterate),
+    period: Int32Array.of(o.sample.period),
+    smooth: Float64Array.of(o.sample.smooth ?? NaN),
+    distance: Float64Array.of(o.sample.distance ?? NaN),
+  };
+  return sampleColor(
+    f,
+    0,
+    plane,
+    spacing,
+    palette,
+    dark,
+    swatches(palette, dark),
+  ).map(Math.round);
+}
+const orbitAt = (
+  page: Page,
+  c: { x: number; y: number },
+  z: { x: number; y: number },
+  iterations: number,
+) =>
+  page.evaluate((q) => (window as any).__escape.orbit(q) as Promise<Orbit>, {
+    plane: "dynamical" as const,
+    c,
+    start: z,
+    iterations,
+  });
+
+test("links reopen the parameter, cameras, motion and palette, and the budget stays on the device", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  await open(page);
+  const d = dialog(page);
+  await d.getByRole("textbox", { name: "Im c", exact: true }).fill("sqrt(2)/2");
+  await d.getByRole("textbox", { name: "End Re c", exact: true }).fill("-1/2");
+  await d.getByRole("combobox", { name: "Palette" }).selectOption("ink");
+  await d.getByRole("combobox", { name: "Iterations" }).selectOption("256");
+  await d
+    .getByRole("combobox", { name: "Budget per view" })
+    .selectOption(String(200e6));
+  await d.getByLabel("Duration", { exact: true }).fill("5");
+  await figure(page, "dynamical").focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("+");
+  await settled(page, "dynamical");
+  const camera = await json(page, "dynamical", "camera");
+  await d.getByRole("button", { name: "Copy link", exact: true }).click();
+  await expect(d.getByText("Link copied", { exact: true })).toBeVisible();
+  const link: string = await page.evaluate(() => (window as any).copied);
+  const saved = wireStudy(new URL(link).hash.slice(3));
+  expect(saved.threeBody).toBeUndefined();
+  expect(saved.escape).toMatchObject({
+    c: { x: -0.1226, y: Math.SQRT1_2 },
+    palette: "ink",
+    iterations: 256,
+    motion: { to: { x: -0.5, y: 0.5868 }, duration: 5 },
+    dynamical: { x: camera.center.x, y: camera.center.y, span: camera.span },
+  });
+  // The budget is this device's, and playback is never saved.
+  expect(JSON.stringify(saved.escape)).not.toMatch(/budget|progress/);
+  await page.goto(link);
+  await expect(d).toBeVisible();
+  await settled(page, "dynamical");
+  await expect(
+    d.getByRole("textbox", { name: "Im c", exact: true }),
+  ).toHaveValue(String(Math.SQRT1_2));
+  await expect(d.getByRole("combobox", { name: "Palette" })).toHaveValue("ink");
+  await expect(
+    d.getByRole("combobox", { name: "Budget per view" }),
+  ).toHaveValue(String(200e6));
+  expect(await json(page, "dynamical", "camera")).toEqual(camera);
+  expect((await json(page, "dynamical", "view")).span).toBe(camera.span);
+  // Return leaves the notebook's own study as it was.
+  await d.getByRole("button", { name: "Return to study" }).click();
+  await expect(d).toHaveCount(0);
+});
+
+test("the motion moves c along its segment, and scrubbing keeps every control steady", async ({
+  page,
+}) => {
+  await open(page, "The unit disk");
+  const d = dialog(page);
+  await d.getByLabel("Duration", { exact: true }).fill("2");
+  // Every disabled change on the study's buttons while the slider is
+  // dragged across the timeline.
+  await page.evaluate(() => {
+    const changes: string[] = [];
+    (window as any).blinks = changes;
+    new MutationObserver((records) =>
+      records.forEach((r) =>
+        changes.push((r.target as HTMLElement).textContent ?? ""),
+      ),
+    ).observe(document.querySelector("dialog.escape")!, {
+      attributes: true,
+      attributeFilter: ["disabled"],
+      subtree: true,
+    });
+  });
+  const slider = d.getByRole("slider", { name: "Animation progress" });
+  const box = (await slider.boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let k = 1; k <= 10; k++)
+    await page.mouse.move(box.x + (box.width * k) / 20, box.y + box.height / 2);
+  await page.mouse.up();
+  expect(
+    (await page.evaluate(() => (window as any).blinks)).filter(
+      (t: string) => !/Stop motion|Resume motion|Play motion/.test(t),
+    ),
+  ).toEqual([]);
+  // A sought frame refines completely at the parameter that far along.
+  const p = Number(await slider.inputValue());
+  expect(p).toBeGreaterThan(0.3);
+  await expect
+    .poll(async () => (await json(page, "dynamical", "c")).x)
+    .toBeCloseTo(0.3 * p, 12);
+  await settled(page, "dynamical");
+  await expect(pane(page, "dynamical")).toHaveAttribute("data-status", "final");
+  await expect(d.locator("[data-shown-c]")).toHaveCount(1);
+  // Play runs once to the exact end, then stops there.
+  await d.getByRole("button", { name: "Resume motion" }).click();
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(slider).toHaveValue("1");
+  await expect
+    .poll(async () => json(page, "dynamical", "c"))
+    .toEqual({
+      x: 0.3,
+      y: 0,
+    });
+  await settled(page, "dynamical");
+  // Stop returns to the selected c.
+  await d.getByRole("button", { name: "Stop motion" }).click();
+  await expect(slider).toHaveValue("0");
+  await expect
+    .poll(async () => json(page, "dynamical", "c"))
+    .toEqual({
+      x: 0,
+      y: 0,
+    });
+  await expect(d.locator("[data-shown-c]")).toHaveCount(0);
+});
+
+test("choosing an example drops an evaluation still out and takes its own values", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (q: any, ...rest: any[]) {
+      if (q.action === "scalars")
+        setTimeout(() => send.call(this, q, ...rest), 300);
+      else return send.call(this, q, ...rest);
+    };
+  });
+  await open(page);
+  const d = dialog(page);
+  await d.getByRole("textbox", { name: "Re c", exact: true }).fill("-pi/4");
+  await d
+    .getByRole("combobox", { name: "Example" })
+    .selectOption({ label: "The basilica" });
+  await page.waitForTimeout(600);
+  expect(await json(page, "parameter", "selected")).toEqual({ x: -1, y: 0 });
+  await expect(
+    d.getByRole("textbox", { name: "Re c", exact: true }),
+  ).toHaveValue("-1");
+  await settled(page, "dynamical");
+  expect(await json(page, "dynamical", "c")).toEqual({ x: -1, y: 0 });
+  // A refused expression is named under its own field.
+  await d.getByRole("textbox", { name: "End Im c", exact: true }).fill("1/0");
+  await expect(d.locator(".field-error")).toHaveCount(1);
+  await expect(
+    d.getByRole("textbox", { name: "End Im c", exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeDisabled();
+});
+
+// A still is computed afresh at its own size: each pixel is the color of
+// its own pixel center's orbit, as the orbit evaluator classifies it.
+test("a still is computed at its target size and agrees with the evaluator", async ({
+  page,
+}) => {
+  await open(page);
+  const d = dialog(page);
+  await d.getByRole("button", { name: "Export image" }).click();
+  await page.getByRole("menuitemradio", { name: "1000 × 760" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: /PNG · Julia plane/ }).click();
+  const bytes = await readFile((await (await download).path())!);
+  expect(bytes.includes(Buffer.from('"study":"escape"'))).toBe(true);
+  expect(bytes.includes(Buffer.from('"plane":"dynamical"'))).toBe(true);
+  const camera = await json(page, "dynamical", "camera");
+  const view: View = { ...camera, width: 1000, height: 760 };
+  const pixels = await page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(
+      new Blob([new Uint8Array(data)], { type: "image/png" }),
+    );
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      data: Array.from(
+        ctx.getImageData(0, 0, bitmap.width, bitmap.height).data,
+      ),
+    };
+  }, Array.from(bytes));
+  expect([pixels.width, pixels.height]).toEqual([1000, 760]);
+  const c = await json(page, "dynamical", "c");
+  const wrong: string[] = [];
+  for (let k = 0; k < 48; k++) {
+    const i = (k * 211) % 1000,
+      j = (k * 97 + 13) % 760;
+    const o = await orbitAt(page, c, point(view, i, j), 1024);
+    const want = expected(o, "dynamical", view.span / view.width);
+    const at = 4 * (j * 1000 + i);
+    const got = pixels.data.slice(at, at + 3);
+    if (got.some((v, ch) => Math.abs(v - want[ch]) > 1))
+      wrong.push(`(${i},${j}) ${o.sample.class}: ${got} vs ${want}`);
+  }
+  expect(wrong).toEqual([]);
+});
+
+// The movie's frames show the Julia plane along the motion: an independent
+// decoder reads its frame count and duration, and its first and last
+// frames' centers have the colors of c = 0's and c = 0.3's orbits there.
+test("the movie's first and last frames show the motion's ends", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await open(page, "The unit disk");
+  const d = dialog(page);
+  await d.getByLabel("Duration", { exact: true }).fill("1");
+  const settings = d.locator("#escape-export-settings");
+  if (!(await settings.evaluate((e) => (e as HTMLDetailsElement).open)))
+    await settings.locator("summary").click();
+  await d.getByLabel("Export format", { exact: true }).selectOption("mp4");
+  await d.getByRole("slider", { name: "Export resolution" }).fill("0.5");
+  await d.getByLabel("Export frame rate", { exact: true }).selectOption("15");
+  const download = page.waitForEvent("download");
+  await d.getByRole("button", { name: /^Export MP4 video/ }).click();
+  const path = (await (await download).path())!;
+  const bytes = await readFile(path);
+  expect(bytes.includes(Buffer.from('"study":"escape"'))).toBe(true);
+  const timing = probe(path);
+  if (timing) {
+    expect(timing.frames).toBe(15);
+    expect([timing.width, timing.height]).toEqual([500, 380]);
+  }
+  expect((await decodeVideo(page, bytes)).duration).toBeCloseTo(1, 2);
+  const camera = await json(page, "dynamical", "camera");
+  const view: View = { ...camera, width: 500, height: 380 };
+  for (const [frame, c] of [
+    [0, { x: 0, y: 0 }],
+    [14, { x: 0.3, y: 0 }],
+  ] as const) {
+    const rgb = decodedFrame(path, 500, 380, frame);
+    if (!rgb) continue;
+    // A block of pixels about the center, each its own orbit's color.
+    for (const [i, j] of [
+      [250, 190],
+      [262, 190],
+      [250, 200],
+    ]) {
+      const o = await orbitAt(page, c, point(view, i, j), 1024);
+      const want = expected(o, "dynamical", view.span / view.width);
+      const at = 3 * (j * 500 + i);
+      const got = [rgb[at], rgb[at + 1], rgb[at + 2]];
+      expect(
+        got.every((v, ch) => Math.abs(v - want[ch]) < 40),
+        `frame ${frame} (${i},${j}) ${o.sample.class}: ${got} vs ${want}`,
+      ).toBe(true);
+    }
+  }
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeEnabled();
 });

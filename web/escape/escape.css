@@ -106,3 +106,13 @@
     margin-inline: auto;
   }
 }
+/* Split: the panes, side by side or stacked as the stage's shape favors,
+   with the player directly beneath them in view; it never docks. */
+@media (min-width: 701px), (orientation: landscape) and (min-width: 600px) {
+  .escape-stage {
+    --stage-chrome: 104px;
+  }
+  .escape .playback {
+    margin-top: 12px;
+  }
+}

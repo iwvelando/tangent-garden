@@ -15,6 +15,7 @@ import { reliefFormats } from "../relief/model";
 import { lacePresets } from "../lace/model";
 import { shortenPresets } from "../shorten/model";
 import { threeBodyPresets } from "../threebody/model";
+import { escapePresets } from "../escape/study";
 import { spacePresets } from "../threebody/space-model";
 import { spatialPresets } from "../spatial/presets";
 import { defaultSight, isPlain } from "../spatial/sight";
@@ -155,6 +156,19 @@ export const threeBodyExamples: Example[] = threeBodyPresets.map((p) => ({
   fingerprint: fingerprint(p.study),
 }));
 
+// The Mandelbrot and Julia sets likewise open over the study. Their
+// thumbnails are both planes as they open, one picture per theme, since
+// the drawing is made of pixels.
+export const escapeExamples: Example[] = escapePresets.map((p) => ({
+  title: p.title,
+  caption: p.note,
+  family: "Mandelbrot and Julia sets",
+  keywords:
+    "mandelbrot julia set fractal escape time complex quadratic z squared plus c iteration orbit filled julia rabbit basilica dendrite cantor dust seahorse",
+  fingerprint: fingerprint(p.study),
+  wide: true,
+}));
+
 // Three bodies in space open over the 3D study in the same way. Their
 // thumbnails are the drawing as it opens. Make physical prints every
 // history's paths.
@@ -244,10 +258,21 @@ export const spatialExamples: Example[] = spatialPresets.map((p) => ({
   ),
 }));
 
+const planarImages = import.meta.glob<string>("./2d/*.webp", {
+  query: "?url",
+  import: "default",
+  eager: true,
+});
 export const planarThumbnail: ThumbnailSource = async (example) => {
   const name = slug(example.title);
+  if (recorded["2d"][name] !== example.fingerprint) return;
+  const [light, dark] = [
+    planarImages[`./2d/${name}-light.webp`],
+    planarImages[`./2d/${name}-dark.webp`],
+  ];
+  if (light && dark) return { kind: "image", light, dark };
   const load = svgs[`./2d/${name}.svg`];
-  if (!load || recorded["2d"][name] !== example.fingerprint) return;
+  if (!load) return;
   return { kind: "svg", markup: await load() };
 };
 

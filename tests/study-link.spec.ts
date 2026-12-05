@@ -4014,6 +4014,88 @@ test("three-body links conform the configuration, an edited state and the presen
     );
 });
 
+test("Mandelbrot and Julia links conform the parameter, cameras and motion, never the budget", async () => {
+  const { presetEscape, escapePresets } = await import("../web/escape/study");
+  const ordinary = planarPreset(0);
+  // Absent: an older link opens exactly as before.
+  assert.equal("escape" in planarStudy(ordinary), false);
+  for (let i = 0; i < escapePresets.length; i++) {
+    const escape = {
+      ...presetEscape(i),
+      start: { x: -0.25, y: 0.5 },
+      palette: "ink" as const,
+      dynamical: { x: 0.1, y: -0.2, span: 1e-6 },
+    };
+    const saved = planarStudy({ ...ordinary, escape });
+    assert.deepEqual(saved.escape, escape);
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    assert.deepEqual(planarStudy(decoded.study).escape, escape);
+    assert.deepEqual(Object.keys(planarStudy(decoded.study).escape!).sort(), [
+      "c",
+      "dynamical",
+      "iterations",
+      "motion",
+      "palette",
+      "parameter",
+      "start",
+    ]);
+  }
+  const escape = presetEscape(0);
+  // A field the link leaves out takes the opening study's.
+  const { palette: _, ...partial } = escape;
+  assert.equal(
+    planarStudy({ ...ordinary, escape: partial }).escape!.palette,
+    "bands",
+  );
+  // Bounds are accepted.
+  for (const patch of [
+    { c: { x: -4, y: 0 } },
+    { c: { x: 0, y: 4 } },
+    { start: { x: 12, y: -12 } },
+    { iterations: 64 },
+    { iterations: 2048 },
+    { parameter: { x: 4, y: -4, span: 16 } },
+    { motion: { to: { x: 2.8, y: -2.8 }, duration: 1 } },
+    { motion: { to: { x: 0, y: 0 }, duration: 60 } },
+  ])
+    assert.deepEqual(
+      planarStudy({ ...ordinary, escape: { ...escape, ...patch } }).escape,
+      { ...escape, ...patch },
+    );
+  for (const [patch, field] of [
+    [{ c: { x: 3, y: 3 } }, "escape.c"],
+    [{ c: { x: 4.5, y: 0 } }, "escape.c.x"],
+    [{ start: { x: 0, y: 12.5 } }, "escape.start.y"],
+    [{ iterations: 100 }, "escape.iterations"],
+    [{ iterations: 4096 }, "escape.iterations"],
+    [{ palette: "rainbow" }, "escape.palette"],
+    [{ parameter: { x: 0, y: 0, span: 0 } }, "escape.parameter.span"],
+    [{ dynamical: { x: 0, y: 0, span: 17 } }, "escape.dynamical.span"],
+    [{ dynamical: { x: 5, y: 0, span: 1 } }, "escape.dynamical.x"],
+    [{ motion: { to: { x: 3, y: 3 }, duration: 12 } }, "escape.motion.to"],
+    [
+      { motion: { to: { x: 0, y: 0 }, duration: 0.5 } },
+      "escape.motion.duration",
+    ],
+    [
+      { motion: { to: { x: 0, y: 0 }, duration: 61 } },
+      "escape.motion.duration",
+    ],
+    // The budget is the device's, and playback is transient.
+    [{ budget: 50e6 }, "escape.budget"],
+    [{ progress: 0.5 }, "escape.progress"],
+  ] as const)
+    assert.throws(
+      () =>
+        planarStudy({
+          ...ordinary,
+          escape: { ...escape, ...(patch as object) },
+        }),
+      (e: LinkError) => e.field === field,
+      field,
+    );
+});
+
 test("spatial three-body links conform the configuration, an edited state, the camera and the presentation, never the history", async () => {
   const { presetSpace, spacePresets } =
     await import("../web/threebody/space-model");

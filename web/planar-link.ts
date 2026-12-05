@@ -40,6 +40,7 @@ import { shortenLimits, type ShortenStudy } from "./shorten/model";
 import { threeBodyLimits, type ThreeBodyStudy } from "./threebody/model";
 import { reliefLink, type ReliefPhysical } from "./relief/model";
 import { threeBodyNames } from "./threebody/configurations";
+import { defaultEscape, escapeLimits, type EscapeStudy } from "./escape/study";
 import {
   gardenLimits,
   gardenSeed,
@@ -158,6 +159,9 @@ export type PlanarStudy = {
   shorten?: ShortenStudy;
   // Three bodies open over this study; absent in older links.
   threeBody?: ThreeBodyStudy;
+  // The Mandelbrot and Julia sets open over this study; absent in older
+  // links.
+  escape?: EscapeStudy;
   // Make physical's settings for this study's curves, and whether the
   // workshop is open; absent in older links.
   physical?: ReliefPhysical;
@@ -631,6 +635,7 @@ export function planarStudy(value: unknown): PlanarStudy {
         "lace",
         "shorten",
         "threeBody",
+        "escape",
         "story",
         "physical",
       ].includes(key)
@@ -978,6 +983,7 @@ export function planarStudy(value: unknown): PlanarStudy {
     raw.shorten === undefined ? undefined : shortenStudy(raw.shorten);
   const threeBody =
     raw.threeBody === undefined ? undefined : threeBodyStudy(raw.threeBody);
+  const escape = raw.escape === undefined ? undefined : escapeStudy(raw.escape);
   const physical =
     raw.physical === undefined
       ? undefined
@@ -1006,6 +1012,7 @@ export function planarStudy(value: unknown): PlanarStudy {
     ...(lace && { lace }),
     ...(shorten && { shorten }),
     ...(threeBody && { threeBody }),
+    ...(escape && { escape }),
     ...(story && { story }),
     ...(physical && { physical }),
   };
@@ -1513,6 +1520,62 @@ function threeBodyStudyFields(
       "threeBody.duration",
       `threeBody.duration must be above 0 and at most ${L.duration}.`,
     );
+  return out;
+}
+
+// The Mandelbrot and Julia sets: engine/escape's admission limits. A field
+// the link leaves out takes the opening study's value. A span below a
+// pane's precision floor is raised when the pane's size is known.
+function escapeStudy(value: unknown): EscapeStudy {
+  const L = escapeLimits;
+  const within = (r: number) => ({ range: [-r, r] as [number, number] });
+  const point = (r: number) => ({ fields: { x: within(r), y: within(r) } });
+  const camera = {
+    fields: {
+      x: within(L.center),
+      y: within(L.center),
+      span: { range: [0, L.span] as [number, number] },
+    },
+  };
+  const out = conform<EscapeStudy>(
+    value,
+    {
+      fields: {
+        c: point(L.c),
+        start: point(L.start),
+        iterations: { range: [L.iterations[0], L.iterations.at(-1)!] },
+        palette: { options: { bands: true, ink: true } },
+        parameter: camera,
+        dynamical: camera,
+        motion: {
+          fields: {
+            to: point(L.c),
+            duration: { range: [...L.duration] },
+          },
+        },
+      },
+    },
+    defaultEscape,
+    "escape",
+  );
+  if (Math.hypot(out.c.x, out.c.y) > L.c)
+    throw new LinkError("escape.c", `escape.c must be at most ${L.c} from 0.`);
+  if (Math.hypot(out.motion.to.x, out.motion.to.y) > L.c)
+    throw new LinkError(
+      "escape.motion.to",
+      `escape.motion.to must be at most ${L.c} from 0.`,
+    );
+  if (!L.iterations.includes(out.iterations))
+    throw new LinkError(
+      "escape.iterations",
+      `escape.iterations must be one of ${L.iterations.join(", ")}.`,
+    );
+  for (const plane of ["parameter", "dynamical"] as const)
+    if (!(out[plane].span > 0))
+      throw new LinkError(
+        `escape.${plane}.span`,
+        `escape.${plane}.span must be above 0.`,
+      );
   return out;
 }
 

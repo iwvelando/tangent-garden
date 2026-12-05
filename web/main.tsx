@@ -4815,7 +4815,9 @@ function Notebook() {
                           <ThreeBodyContext.Provider
                             value={{ begin: setThreeBody }}
                           >
-                            <EscapeContext.Provider value={{ begin: setEscape }}>
+                            <EscapeContext.Provider
+                              value={{ begin: setEscape }}
+                            >
                               <App
                                 active={mode === "2d"}
                                 shared={shared["2d"]}
