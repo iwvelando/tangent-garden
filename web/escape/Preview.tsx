@@ -119,7 +119,7 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
   const [c, setC] = useState<Vec>(examples[0].c);
   const [z0, setZ0] = useState<Vec>({ x: 0, y: 0 });
   const [iterations, setIterations] = useState(1024);
-  const [palette, setPalette] = useState<PaletteName>("ink");
+  const [palette, setPalette] = useState<PaletteName>("bands");
   const [budget, setBudget] = useState(DEFAULT_BUDGET);
   const [cameras, setCameras] = useState<Record<Plane, Camera>>(() => ({
     parameter: parameterHome,
@@ -592,8 +592,15 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
   });
   const pointer = (plane: Plane) => ({
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      // A primary pointer means no other finger is down: any finger still
+      // tracked lost its up, so the gesture starts afresh.
+      if (e.isPrimary) gestures.current[plane] = createGesture();
       gestures.current[plane].down(e);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // A pointer already gone cannot be captured; its up still comes.
+      }
       tap.current =
         gestures.current[plane].count === 1
           ? { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
@@ -650,6 +657,9 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
       gestures.current[plane].up(e);
       tap.current = undefined;
     },
+    // Safari can release a captured touch with this alone.
+    onLostPointerCapture: (e: PointerEvent<HTMLDivElement>) =>
+      gestures.current[plane].up(e),
     onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
       const cam = cameras[plane];
       const step = cam.span * 0.1;
@@ -925,8 +935,8 @@ export function EscapePreview({ onReturn }: { onReturn: () => void }) {
                   value={palette}
                   onChange={(e) => setPalette(e.target.value as PaletteName)}
                 >
-                  <option value="ink">Ink</option>
                   <option value="bands">Bands</option>
+                  <option value="ink">Ink</option>
                 </select>
               </Field>
             </div>

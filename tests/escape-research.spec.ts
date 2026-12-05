@@ -101,7 +101,7 @@ test("a palette repaints without touching the fields", async ({ page }) => {
       return { gen: s.generation, h, px: Array.from(px).join(",") };
     });
   const before = await fingerprint();
-  await dialog(page).getByLabel("Palette").selectOption("bands");
+  await dialog(page).getByLabel("Palette").selectOption("ink");
   await expect.poll(async () => (await fingerprint()).px).not.toBe(before.px);
   const after = await fingerprint();
   expect(after.gen).toBe(before.gen);
@@ -205,6 +205,52 @@ test("panning shows earlier images under the new view", async ({ page }) => {
     return same / (strip.length / 4);
   });
   expect(blank).toBeLessThan(0.98);
+});
+
+// A finger whose up never arrives (Safari can release a captured touch with
+// only lostpointercapture) must not linger as a phantom second finger: the
+// next one-finger swipe pans the whole way and never zooms.
+test("a lost touch leaves no phantom finger", async ({ page }) => {
+  await open(page);
+  const result = await page.evaluate(async () => {
+    const figure = document.querySelector(
+      '[data-pane="dynamical"] .escape-figure',
+    ) as HTMLElement;
+    const section = figure.closest("[data-pane]")!;
+    const r = figure.getBoundingClientRect();
+    const send = (type: string, id: number, x: number, primary: boolean) =>
+      figure.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: id,
+          pointerType: "touch",
+          isPrimary: primary,
+          clientX: r.left + x,
+          clientY: r.top + r.height / 2,
+          bubbles: true,
+        }),
+      );
+    // A pinch whose second finger is released by capture alone.
+    send("pointerdown", 11, 100, true);
+    send("pointerdown", 12, 200, false);
+    send("lostpointercapture", 12, 200, false);
+    send("pointerup", 11, 100, true);
+    const frame = () => new Promise((f) => requestAnimationFrame(f));
+    await frame();
+    const before = JSON.parse(section.getAttribute("data-camera")!);
+    // A fresh one-finger swipe of 80 pixels to the right.
+    send("pointerdown", 13, 150, true);
+    for (let k = 1; k <= 8; k++) send("pointermove", 13, 150 + 10 * k, true);
+    send("pointerup", 13, 230, true);
+    await frame();
+    await frame();
+    const after = JSON.parse(section.getAttribute("data-camera")!);
+    return {
+      span: after.span / before.span,
+      moved: ((before.center.x - after.center.x) / before.span) * r.width,
+    };
+  });
+  expect(result.span).toBe(1);
+  expect(result.moved).toBeCloseTo(80, 3);
 });
 
 test("zoom stops at the float64 precision floor", async ({ page }) => {
