@@ -110,7 +110,7 @@ declare const tangentGardenThreeBody: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
 // One step of an escape-time view, its fields as typed views, or one
-// sample's orbit, lifted (#558 research, engine/escape).
+// sample's orbit, lifted (engine/escape).
 declare const tangentGardenEscape: (json: string) =>
   | string
   | {
@@ -226,7 +226,7 @@ self.onmessage = async ({
   spatialThreeBody?: import("./threebody/spatial").SpatialRequest;
   // A planar or spatial history's bodies as polylines over a plan.
   threeBodyPaths?: import("./threebody/print").HistoryPathsRequest;
-  // An escape-time step or orbit (#558 research).
+  // An escape-time step or orbit (engine/escape).
   escape?: {
     step?: import("./escape/model").StepRequest;
     orbit?: import("./escape/model").OrbitRequest;
@@ -406,6 +406,12 @@ self.onmessage = async ({
             ["end", q.step.end],
             ["allowance", q.step.allowance],
             ["remaining", q.step.remaining],
+            ...(q.step.band
+              ? ([
+                  ["band.start", q.step.band.start],
+                  ["band.end", q.step.band.end],
+                ] as [string, unknown][])
+              : []),
           ]
         : q?.orbit
           ? [

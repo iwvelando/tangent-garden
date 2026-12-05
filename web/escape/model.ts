@@ -1,5 +1,5 @@
-// #558 research: the escape-time evaluator's request and result types,
-// mirroring engine/escape. Classes, iterates, periods, smoothing and the
+// The escape-time evaluator's request and result types, mirroring
+// engine/escape. Classes, iterates, periods, smoothing and the
 // distance estimate are numerical fields, independent of any palette.
 import type { Vec } from "../types";
 
@@ -20,14 +20,19 @@ export const CLASS_NAMES = [
 ] as const;
 export type ClassName = (typeof CLASS_NAMES)[number];
 
-// The admission limits (engine/escape): per-sample cap, aggregate budget
-// (the issue's research ceiling by default; up to ten times it to measure
-// what a larger ceiling buys), samples per view and the parameter's
-// modulus.
+// The admission limits (engine/escape): the per-sample cap, the samples a
+// view computed in levels holds (a film frame of 1920 × 1080), the side of
+// a still computed in row bands, the share of a budget one step may
+// reserve, a dynamical step's setup and the parameter's modulus. A view's
+// aggregate budget is the page's: 1,000 M attempts unless the device
+// chooses another. A pane's grid holds at most INTERACTIVE_SAMPLES.
 export const MAX_ITERATIONS = 2048;
 export const DEFAULT_BUDGET = 1_000_000_000;
 export const BUDGETS = [50e6, 200e6, 500e6, 1000e6, 2000e6];
-export const MAX_SAMPLES = 1 << 20;
+export const MAX_SAMPLES = 1920 * 1080;
+export const INTERACTIVE_SAMPLES = 1 << 20;
+export const MAX_SIDE = 4096;
+export const MAX_BUDGET = 500_000_000;
 export const MAX_SETUP = 4096;
 export const MAX_C = 4;
 export const LEVELS = [8, 4, 2, 1] as const;
@@ -47,6 +52,8 @@ export type StepRequest = {
   end: number;
   allowance: number;
   remaining: number;
+  // Rows [start, end) of a still, taken in row-major order at level 1.
+  band?: { start: number; end: number };
 };
 
 export type Trap = { center: Vec; radius: number; period: number };
@@ -108,11 +115,6 @@ export function point(v: View, i: number, j: number): Vec {
     y: v.center.y - (2 * j + 1 - v.height) * 0.5 * d,
   };
 }
-
-// The research preview opens only with ?research=558.
-export const researchEscape = () =>
-  typeof location !== "undefined" &&
-  new URLSearchParams(location.search).get("research") === "558";
 
 // The number of samples level s holds (engine/escape.LevelCount).
 export function levelCount(v: View, s: number): number {

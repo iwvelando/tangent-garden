@@ -1,0 +1,172 @@
+// Escape-time stills and movies. Both compute their samples afresh at the
+// target resolution through the same worker pool and evaluator as the
+// panes, never enlarging what a pane shows.
+//
+// A still is computed in row bands at the cap alone, with no aggregate
+// budget, so every sample is final; each band is painted into the image
+// and its fields dropped. A movie frame is a whole view of the Julia
+// plane at the motion's parameter for that frame, at the view's budget:
+// a frame the budget stops is drawn at its finest complete level with
+// the pixels between interpolated, as a pane is. Either way the file
+// depends only on the evaluator, never on render speed.
+import { exportRasterAnimation } from "../export-animation";
+import { browserLimit, canvasFits, saveFile } from "../export-image";
+import { loomMetadata } from "../loom/metadata";
+import type { MotionExport } from "../MotionExportSettings";
+import type { Vec } from "../types";
+import type { Plane, View } from "./model";
+import { paint, type PaletteName } from "./palette";
+import { computeBands, Progressive, type Pool, type PaneState } from "./render";
+
+type Drawn = {
+  plane: Plane;
+  view: View;
+  c: Vec;
+  iterations: number;
+  palette: PaletteName;
+  dark: boolean;
+};
+
+// A whole still, as a PNG carrying its record.
+export async function escapeStill(o: {
+  pool: Pool;
+  drawn: Drawn;
+  metadata: object;
+  signal: AbortSignal;
+  progress: (share: number) => void;
+}): Promise<{ blob: Blob; attempts: number }> {
+  const { view } = o.drawn;
+  if (!canvasFits(view)) throw browserLimit(view.width, view.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = view.width;
+  canvas.height = view.height;
+  try {
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw browserLimit(view.width, view.height);
+    const attempts = await computeBands({
+      pool: o.pool,
+      job: {
+        plane: o.drawn.plane,
+        view,
+        c: o.drawn.c,
+        iterations: o.drawn.iterations,
+      },
+      signal: o.signal,
+      band: (start, end, fields) => {
+        const image = new ImageData(view.width, end - start);
+        paint(
+          image,
+          fields,
+          view.width,
+          end - start,
+          o.drawn.plane,
+          view.span / view.width,
+          o.drawn.palette,
+          o.drawn.dark,
+          1,
+        );
+        context.putImageData(image, 0, start);
+      },
+      progress: (rows) => o.progress(rows / view.height),
+    });
+    const png = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (blob) =>
+          blob?.type === "image/png"
+            ? resolve(blob)
+            : reject(new Error("PNG encoding failed.")),
+        "image/png",
+      ),
+    );
+    o.signal.throwIfAborted();
+    return {
+      blob: await loomMetadata(png, "png", { ...o.metadata, attempts }),
+      attempts,
+    };
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+// One view of a plane, computed to its end at its budget, painted.
+export function escapeFrame(
+  pool: Pool,
+  drawn: Drawn,
+  budget: number,
+  signal: AbortSignal,
+): Promise<{ image: ImageData; state: PaneState }> {
+  return new Promise((resolve, reject) => {
+    const renderer = new Progressive(pool, (state, change) => {
+      if (change.kind !== "end") return;
+      renderer.dispose();
+      if (state.status === "refused")
+        return reject(new Error(state.error ?? "The frame was refused."));
+      const { view } = drawn;
+      const image = new ImageData(view.width, view.height);
+      paint(
+        image,
+        state.fields,
+        view.width,
+        view.height,
+        drawn.plane,
+        view.span / view.width,
+        drawn.palette,
+        drawn.dark,
+        state.status === "final" ? 1 : state.complete || 8,
+      );
+      resolve({ image, state });
+    });
+    signal.addEventListener("abort", () => {
+      renderer.dispose();
+      reject(signal.reason);
+    });
+    renderer.start({ ...drawn, budget });
+  });
+}
+
+// The motion as MP4 or animated WebP: frame k shows the Julia plane at
+// the parameter that far along the segment, the first frame the opened
+// study's own. The motion runs once, so the file never promises a loop.
+export async function escapeMovie(o: {
+  pool: Pool;
+  drawn: Omit<Drawn, "plane" | "view" | "c">;
+  camera: { center: Vec; span: number };
+  at: (progress: number) => Vec;
+  budget: number;
+  metadata: object;
+  duration: number;
+  options: MotionExport;
+  signal: AbortSignal;
+  progress: (share: number) => void;
+}): Promise<Blob> {
+  const blob = await exportRasterAnimation({
+    ...o.options,
+    duration: o.duration,
+    cyclic: false,
+    signal: o.signal,
+    frame: async (progress, size) => {
+      const p = Math.min(1, Math.max(0, progress));
+      const { image } = await escapeFrame(
+        o.pool,
+        {
+          ...o.drawn,
+          plane: "dynamical",
+          view: {
+            center: o.camera.center,
+            span: o.camera.span,
+            width: size.width,
+            height: size.height,
+          },
+          c: o.at(p),
+        },
+        o.budget,
+        o.signal,
+      );
+      return image;
+    },
+    onProgress: (n, of) => o.progress(n / of),
+  });
+  return loomMetadata(blob, o.options.format, o.metadata);
+}
+
+export { saveFile };

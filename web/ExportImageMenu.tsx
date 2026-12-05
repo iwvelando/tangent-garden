@@ -42,6 +42,12 @@ type Props = {
   svgLabel?: string;
   // Further formats a notebook saves itself, listed after SVG.
   extraItems?: { format: string; label: string }[];
+  // A drawing made of pixels offers PNGs alone, one per item (as each plane
+  // of an escape-time study), each labeled with the chosen size.
+  pngItems?: { format: string; label: string }[];
+  // Whether the background may be left out; a drawing whose every pixel is
+  // colored has no background to leave out.
+  transparency?: boolean;
   menuId?: string;
 };
 
@@ -54,6 +60,8 @@ export function ExportImageMenu({
     ? "SVG · vectors, density as an embedded PNG"
     : "SVG · vector, scalable",
   extraItems = [],
+  pngItems,
+  transparency = true,
   menuId = "export-image-menu",
   base = drawingPage,
   sizeLabel = "PNG size",
@@ -68,7 +76,10 @@ export function ExportImageMenu({
     };
   }, [revision]);
   // Settings, kept between exports. The menu stays open while they change.
-  const [chosen, setStill] = useState<Still>(defaultStill);
+  const [chosenStill, setStill] = useState<Still>(defaultStill);
+  const chosen = transparency
+    ? chosenStill
+    : { ...chosenStill, transparent: false };
   // Only sizes this device can draw are offered. A chosen size that does
   // not fit is kept, and the largest that does is used meanwhile.
   const scales = useMemo(
@@ -206,21 +217,35 @@ export function ExportImageMenu({
           aria-label="Export image"
           onKeyDown={keys}
         >
-          <button
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => void save("png")}
-          >
-            PNG image · {png.width} × {png.height}
-            {still.transparent ? ", transparent" : ""}
-          </button>
-          <button
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => void save("svg")}
-          >
-            {svgLabel}
-          </button>
+          {pngItems?.map((item) => (
+            <button
+              key={item.format}
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => void save(item.format)}
+            >
+              {item.label} · {png.width} × {png.height}
+            </button>
+          ))}
+          {!pngItems && (
+            <>
+              <button
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => void save("png")}
+              >
+                PNG image · {png.width} × {png.height}
+                {still.transparent ? ", transparent" : ""}
+              </button>
+              <button
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => void save("svg")}
+              >
+                {svgLabel}
+              </button>
+            </>
+          )}
           {extraItems.map((extra) => (
             <button
               key={extra.format}
@@ -251,17 +276,21 @@ export function ExportImageMenu({
               );
             })}
           </div>
-          <div role="separator" />
-          <button
-            role="menuitemcheckbox"
-            aria-checked={still.transparent}
-            tabIndex={-1}
-            onClick={() =>
-              setStill((s) => ({ ...s, transparent: !s.transparent }))
-            }
-          >
-            Transparent background
-          </button>
+          {transparency && (
+            <>
+              <div role="separator" />
+              <button
+                role="menuitemcheckbox"
+                aria-checked={still.transparent}
+                tabIndex={-1}
+                onClick={() =>
+                  setStill((s) => ({ ...s, transparent: !s.transparent }))
+                }
+              >
+                Transparent background
+              </button>
+            </>
+          )}
         </div>
       )}
       {error && (

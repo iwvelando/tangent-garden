@@ -7,10 +7,12 @@ import (
 	"tangentgarden/engine"
 )
 
-// Admission limits for the research preview. They bound work and storage;
-// they are not accuracy claims.
+// Admission limits. They bound work and storage; they are not accuracy
+// claims. A view computed in interlaced levels holds at most MaxSamples, a
+// film frame of 1920 × 1080; a still computed in row bands may reach
+// maxSide on each side, with at most MaxSamples in each band.
 const (
-	MaxSamples = 1 << 20
+	MaxSamples = 1920 * 1080
 	maxSide    = 4096
 	maxCenter  = 4
 	maxSpan    = 16
@@ -69,7 +71,10 @@ func ulp(m float64) float64 {
 }
 
 // Validate refuses a view outside the admission limits, naming the field.
-func (v View) Validate() error {
+func (v View) Validate() error { return v.validate(MaxSamples) }
+
+// validate admits at most the given number of samples.
+func (v View) validate(most int) error {
 	if !finite(v.Center.X) || math.Abs(v.Center.X) > maxCenter {
 		return fieldErr("view.center.x", "Enter a center within ±%d.", maxCenter)
 	}
@@ -82,8 +87,8 @@ func (v View) Validate() error {
 	if v.Height < 1 || v.Height > maxSide {
 		return fieldErr("view.height", "Enter a height from 1 to %d samples.", maxSide)
 	}
-	if v.Width*v.Height > MaxSamples {
-		return fieldErr("view.height", "A view holds at most %d samples.", MaxSamples)
+	if v.Width*v.Height > most {
+		return fieldErr("view.height", "A view holds at most %d samples.", most)
 	}
 	if !finite(v.Span) || v.Span <= 0 || v.Span > maxSpan {
 		return fieldErr("view.span", "Enter a span above 0 and at most %d.", maxSpan)

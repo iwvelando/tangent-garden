@@ -123,16 +123,17 @@ func TestViewAdmission(t *testing.T) {
 		{"wide span", func(v *View) { v.Span = 17 }, "view.span"},
 		{"no width", func(v *View) { v.Width = 0 }, "view.width"},
 		{"no height", func(v *View) { v.Height = -1 }, "view.height"},
-		{"too many samples", func(v *View) { v.Width, v.Height = 2048, 1024 }, "view.height"},
+		{"too many samples", func(v *View) { v.Width, v.Height = 1921, 1080 }, "view.height"},
 	}
 	for _, c := range cases {
 		v := ok
 		c.edit(&v)
 		assertField(t, v.Validate(), c.field)
 	}
-	exact := View{Span: 3, Width: 1024, Height: 1024}
+	// A film frame of 1920 × 1080 is the largest view.
+	exact := View{Span: 3, Width: 1920, Height: 1080}
 	if err := exact.Validate(); err != nil {
-		t.Errorf("1,048,576 samples refused: %v", err)
+		t.Errorf("2,073,600 samples refused: %v", err)
 	}
 }
 

@@ -1,7 +1,8 @@
-/* #558 research preview: the parameter and dynamical planes as a paired
-   standalone workspace (web/workspace.css). */
+/* The Mandelbrot and Julia study: the parameter and dynamical planes as a
+   paired workspace (web/workspace.css). Each pane has a drawing page's
+   proportions, 1000 × 760, as its stills and movie frames do. */
 .escape-panes {
-  --pair-aspect: 4 / 3;
+  --pair-aspect: 1000 / 760;
   --pair-chrome: 36px;
 }
 .escape-panes > section {
@@ -13,7 +14,7 @@
 .escape-figure {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1000 / 760;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -101,7 +102,7 @@
 }
 @media (orientation: landscape) and (max-width: 599px) {
   .escape-figure {
-    width: min(100%, calc((100svh - 60px) * 4 / 3));
+    width: min(100%, calc((100svh - 60px) * 1000 / 760));
     margin-inline: auto;
   }
 }

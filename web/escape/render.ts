@@ -1,4 +1,4 @@
-// #558 research: one view's progressive, cancelable evaluation, spread over
+// One view's progressive, cancelable evaluation, spread over
 // a pool of workers. The interlaced levels (strides 8, 4, 2, 1) compute
 // each sample once at full quality; each level is split into ranges of
 // positions that the pool's workers take in turn, and the next level waits
@@ -9,6 +9,7 @@
 import type { EngineClient } from "../engine-client";
 import {
   LEVELS,
+  MAX_BUDGET,
   MAX_SETUP,
   levelCount,
   type Plane,
@@ -27,7 +28,8 @@ export type Job = {
 };
 
 // The retained numerical fields of one view, by sample index (row-major).
-// 25 bytes a sample: at most 25 MiB for the 1,048,576-sample ceiling.
+// 25 bytes a sample: 25 MiB for a pane's 1,048,576 samples, about 41 MiB
+// for the largest movie frame (1500 × 1140).
 export type Fields = {
   class: Uint8Array;
   iterate: Int32Array;
@@ -118,13 +120,7 @@ export class Progressive {
     const state: PaneState = {
       generation,
       job,
-      fields: {
-        class: new Uint8Array(n),
-        iterate: new Int32Array(n),
-        period: new Int32Array(n),
-        smooth: new Float64Array(n).fill(NaN),
-        distance: new Float64Array(n).fill(NaN),
-      },
+      fields: newFields(n),
       computed: 0,
       total: n,
       level: LEVELS[0],
@@ -282,6 +278,89 @@ export class Progressive {
     state.finished = performance.now();
     this.onUpdate(state, { kind: "end" });
   }
+}
+
+const newFields = (n: number): Fields => ({
+  class: new Uint8Array(n),
+  iterate: new Int32Array(n),
+  period: new Int32Array(n),
+  smooth: new Float64Array(n).fill(NaN),
+  distance: new Float64Array(n).fill(NaN),
+});
+
+// Rows per band of a still: about a quarter of a million samples, so a
+// band's fields stay near 6 MiB and progress moves often.
+const bandSamples = 1 << 18;
+
+// A still's fields, band by band of rows from the top, every sample at
+// final quality: steps take whole shares of the budget, so none is cut
+// short, and only the cap bounds each sample. Each band's positions are
+// split among the pool's workers; `band` receives the band's fields, then
+// they are dropped. Abort stops between steps. Returns the attempts spent.
+export async function computeBands(o: {
+  pool: Pool;
+  job: Omit<Job, "budget">;
+  signal: AbortSignal;
+  band: (start: number, end: number, fields: Fields) => void;
+  progress: (rows: number) => void;
+}): Promise<number> {
+  const { view } = o.job;
+  const rows = Math.max(1, Math.floor(bandSamples / view.width));
+  const allowance = 2_000_000;
+  let attempts = 0;
+  for (let top = 0; top < view.height; top += rows) {
+    o.signal.throwIfAborted();
+    const band = { start: top, end: Math.min(view.height, top + rows) };
+    const n = (band.end - band.start) * view.width;
+    const fields = newFields(n);
+    const chunk = Math.max(256, Math.ceil(n / (o.pool.size * 4)));
+    const tasks: [number, number][] = [];
+    for (let a = 0; a < n; a += chunk) tasks.push([a, Math.min(n, a + chunk)]);
+    const offset = band.start * view.width;
+    const worker = async () => {
+      for (let task = tasks.shift(); task; task = tasks.shift()) {
+        let start = task[0];
+        while (start < task[1]) {
+          o.signal.throwIfAborted();
+          const client = await o.pool.acquire();
+          let step: Step;
+          try {
+            o.signal.throwIfAborted();
+            ({ step } = await client.escapeStep({
+              plane: o.job.plane,
+              view,
+              c: o.job.c,
+              iterations: o.job.iterations,
+              level: 1,
+              start,
+              end: task[1],
+              allowance,
+              remaining: MAX_BUDGET,
+              band,
+            }));
+          } finally {
+            o.pool.release(client);
+          }
+          const s = step.fields;
+          for (let k = 0; k < step.count; k++) {
+            const i = s.index[k] - offset;
+            fields.class[i] = s.class[k];
+            fields.iterate[i] = s.iterate[k];
+            fields.period[i] = s.period[k];
+            fields.smooth[i] = s.smooth[k];
+            fields.distance[i] = s.distance[k];
+          }
+          attempts += step.attempts;
+          start = step.next;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: o.pool.size }, worker));
+    o.signal.throwIfAborted();
+    o.band(band.start, band.end, fields);
+    o.progress(band.end);
+  }
+  return attempts;
 }
 
 // Counts of each class among computed samples, and the pending rest.

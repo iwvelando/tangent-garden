@@ -9,7 +9,7 @@ import (
 	"tangentgarden/engine/escape"
 )
 
-// An escape-time request (#558 research): one step of a view's
+// An escape-time request: one step of a view's
 // progressive evaluation, or one sample's orbit. A step's per-sample
 // fields return as typed views (fields.index, class, iterate, period and
 // attempts as Int32Array; smooth and distance as Float64Array, NaN where

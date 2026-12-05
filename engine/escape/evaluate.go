@@ -1,5 +1,5 @@
-// Package escape evaluates the quadratic family z² + c in float64 (#558
-// research): escape, certified interior and unresolved classifications of
+// Package escape evaluates the quadratic family z² + c in float64:
+// escape, certified interior and unresolved classifications of
 // parameter-plane and dynamical-plane samples, with smoothing, a distance
 // estimate and orbit inspection. Every decision is certified against a
 // rigorous forward error bound on the computed orbit; a finite orbit that

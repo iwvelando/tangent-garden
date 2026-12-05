@@ -320,3 +320,97 @@ func TestRequestAdmission(t *testing.T) {
 		t.Errorf("no budget: %+v, %v", out, err)
 	}
 }
+
+// bandFields computes a view in row bands of the given height, each band
+// in steps of the given allowance, and records how often each sample came.
+func bandFields(t *testing.T, q Request, rows, allowance int) (fields, []int) {
+	t.Helper()
+	f := newFields(q.View.Width * q.View.Height)
+	seen := make([]int, q.View.Width*q.View.Height)
+	for r := 0; r < q.View.Height; r += rows {
+		band := &Band{Start: r, End: min(q.View.Height, r+rows)}
+		start := 0
+		for {
+			step := q
+			step.Band, step.Level, step.Start, step.Allowance, step.Remaining = band, 1, start, allowance, MaxBudget
+			out, err := step.Step()
+			if err != nil {
+				t.Fatalf("band step: %v", err)
+			}
+			f.apply(out)
+			for _, idx := range out.Index {
+				if int(idx) < band.Start*q.View.Width || int(idx) >= band.End*q.View.Width {
+					t.Fatalf("band %+v returned sample %d outside its rows", *band, idx)
+				}
+				seen[idx]++
+			}
+			if out.Stopped {
+				t.Fatalf("band %+v stopped with a whole share", *band)
+			}
+			if out.Done {
+				break
+			}
+			start = out.Next
+		}
+	}
+	return f, seen
+}
+
+// A still is computed in row bands, each sample once from its global
+// indices, so its fields are the whole view's at final quality.
+func TestBandsMatchTheWholeView(t *testing.T) {
+	for _, q := range research {
+		q.Remaining = MaxBudget
+		whole, _, _ := render(t, q, 1<<20)
+		for _, rows := range []int{1, 5, q.View.Height} {
+			for _, allowance := range []int{3000, 1 << 20} {
+				f, seen := bandFields(t, q, rows, allowance)
+				sameFields(t, "bands", whole, f)
+				for idx, n := range seen {
+					if n != 1 {
+						t.Fatalf("bands of %d rows computed sample %d %d times", rows, idx, n)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A band admits a view beyond a whole view's samples, up to 4096 on a side,
+// as long as the band itself holds at most MaxSamples; its rows lie within
+// the view, and it is computed at level 1.
+func TestBandAdmission(t *testing.T) {
+	still := View{Center: engine.Vec{X: -0.5}, Span: 3, Width: 4096, Height: 4096}
+	ok := Request{Plane: Parameter, View: still, Iterations: 64, Level: 1, Band: &Band{Start: 4000, End: 4096}, Allowance: 1000, Remaining: 1000}
+	if _, err := ok.Step(); err != nil {
+		t.Fatalf("a still's band refused: %v", err)
+	}
+	whole := ok
+	whole.Band = nil
+	assertField(t, whole.Validate(), "view.height")
+	cases := []struct {
+		edit  func(*Request)
+		field string
+	}{
+		{func(q *Request) { q.View.Width = 4097 }, "view.width"},
+		{func(q *Request) { q.Level = 2 }, "level"},
+		{func(q *Request) { q.Band = &Band{Start: -1, End: 2} }, "band.start"},
+		{func(q *Request) { q.Band = &Band{Start: 3, End: 3} }, "band.end"},
+		{func(q *Request) { q.Band = &Band{Start: 4000, End: 4097} }, "band.end"},
+		// 507 rows of 4096 is past 2,073,600 samples; 506 is not.
+		{func(q *Request) { q.Band = &Band{Start: 0, End: 507} }, "band.end"},
+		{func(q *Request) { q.Start = 96*4096 + 1 }, "start"},
+		{func(q *Request) { q.End = 96*4096 + 1 }, "end"},
+	}
+	for _, c := range cases {
+		q := ok
+		c.edit(&q)
+		_, err := q.Step()
+		assertField(t, err, c.field)
+	}
+	most := ok
+	most.Band = &Band{Start: 0, End: 506}
+	if err := most.Validate(); err != nil {
+		t.Errorf("a band of 506 rows refused: %v", err)
+	}
+}

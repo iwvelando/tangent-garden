@@ -7,11 +7,11 @@ import (
 )
 
 const (
-	// DefaultBudget is the issue's initial research ceiling on one
-	// request's attempted iterations (one view of one plane, over all its
-	// steps). The page enforces a view's budget across the steps it runs in
-	// parallel, giving each step a reserved share as Remaining; MaxBudget
-	// bounds that share.
+	// DefaultBudget is F1's first research ceiling on one view's attempted
+	// iterations, which the report measures against; the page's default
+	// view budget is 1,000 M. The page enforces a view's budget across the
+	// steps it runs in parallel, giving each step a reserved share as
+	// Remaining; MaxBudget bounds that share.
 	DefaultBudget = 50_000_000
 	MaxBudget     = 500_000_000
 	// sampleWork is what each sample counts against a step's allowance
@@ -33,7 +33,9 @@ var Levels = []int{8, 4, 2, 1}
 // Request is one step of a view's progressive evaluation: level Level's
 // samples from position Start, until Allowance is spent (each sample's
 // attempts plus a fixed 16 for its own overhead, beyond the setup), with
-// Remaining attempts left in the request's budget.
+// Remaining attempts left in the request's budget. With a Band, the step
+// instead takes the band's rows in row-major order, at level 1: a still
+// larger than a whole view is computed band by band.
 type Request struct {
 	Plane      Plane      `json:"plane"`
 	View       View       `json:"view"`
@@ -44,9 +46,34 @@ type Request struct {
 	// End, when above Start, ends the step's range of positions
 	// (exclusive), so several workers can share a level; 0 means the
 	// level's end.
-	End       int `json:"end"`
-	Allowance int `json:"allowance"`
-	Remaining int `json:"remaining"`
+	End       int   `json:"end"`
+	Allowance int   `json:"allowance"`
+	Remaining int   `json:"remaining"`
+	Band      *Band `json:"band,omitempty"`
+}
+
+// Band is the rows [Start, End) of a view, from the top.
+type Band struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
+// positions is the number of samples the request's level, or its band,
+// holds.
+func (q Request) positions() int {
+	if q.Band != nil {
+		return (q.Band.End - q.Band.Start) * q.View.Width
+	}
+	return LevelCount(q.View, q.Level)
+}
+
+// sample is the request's k-th sample: in its band's rows in row-major
+// order, or at its level.
+func (q Request) sample(k int) (int, int) {
+	if q.Band != nil {
+		return k % q.View.Width, q.Band.Start + k/q.View.Width
+	}
+	return LevelSample(q.View, q.Level, k)
 }
 
 // Step is one step's samples, by sample index (row-major), with its
@@ -79,7 +106,11 @@ func (q Request) Validate() error {
 	if q.Plane != Parameter && q.Plane != Dynamical {
 		return fieldErr("plane", "Choose the parameter or the dynamical plane.")
 	}
-	if err := q.View.Validate(); err != nil {
+	if q.Band == nil {
+		if err := q.View.Validate(); err != nil {
+			return err
+		}
+	} else if err := q.View.validate(maxSide * maxSide); err != nil {
 		return err
 	}
 	if q.Plane == Dynamical {
@@ -97,10 +128,24 @@ func (q Request) Validate() error {
 	if !level {
 		return fieldErr("level", "Enter a level of 8, 4, 2 or 1.")
 	}
-	if q.Start < 0 || q.Start > LevelCount(q.View, q.Level) {
+	if b := q.Band; b != nil {
+		if q.Level != 1 {
+			return fieldErr("level", "A band is computed at level 1.")
+		}
+		if b.Start < 0 || b.Start >= q.View.Height {
+			return fieldErr("band.start", "Start the band within the view's rows.")
+		}
+		if b.End <= b.Start || b.End > q.View.Height {
+			return fieldErr("band.end", "End the band within the view's rows, after its start.")
+		}
+		if (b.End-b.Start)*q.View.Width > MaxSamples {
+			return fieldErr("band.end", "A band holds at most %d samples.", MaxSamples)
+		}
+	}
+	if q.Start < 0 || q.Start > q.positions() {
 		return fieldErr("start", "Start within the level's samples.")
 	}
-	if q.End != 0 && (q.End < q.Start || q.End > LevelCount(q.View, q.Level)) {
+	if q.End != 0 && (q.End < q.Start || q.End > q.positions()) {
 		return fieldErr("end", "End within the level's samples, after the start.")
 	}
 	if q.Allowance < 1 {
@@ -131,7 +176,7 @@ func (q Request) Step() (*Step, error) {
 	if err := q.Validate(); err != nil {
 		return nil, err
 	}
-	count := LevelCount(q.View, q.Level)
+	count := q.positions()
 	if q.End != 0 {
 		count = q.End
 	}
@@ -161,7 +206,7 @@ func (q Request) Step() (*Step, error) {
 			out.Stopped = true
 			break
 		}
-		i, j := LevelSample(q.View, q.Level, k)
+		i, j := q.sample(k)
 		x, y := q.View.Point(i, j)
 		s := e.Sample(x, y, left)
 		out.Attempts += int(s.Attempts)

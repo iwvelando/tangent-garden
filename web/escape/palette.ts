@@ -1,4 +1,4 @@
-// #558 research: colors for the escape-time fields. A palette only reads
+// Colors for the escape-time fields. A palette only reads
 // the numerical fields; changing it never changes a classification.
 import {
   ESCAPED,
