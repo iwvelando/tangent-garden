@@ -107,9 +107,39 @@ test.describe("touch input typography", () => {
           "content",
           "width=device-width, initial-scale=1.0",
         );
-        await examplesButton(page).click();
+        // Count the clicks that reach the trigger. Once, in WebKit, the
+        // gallery never opened (#638): a click that lands elsewhere, as the
+        // notebook's layout settles under it, is tried again, but one the
+        // trigger received without opening the gallery is the product's
+        // fault.
+        await page.evaluate(() => {
+          const w = window as any;
+          w.triggerClicks = 0;
+          document.addEventListener(
+            "click",
+            (e) => {
+              if (
+                (e.target as Element).closest?.(
+                  '[aria-label="Browse notebook examples"]',
+                )
+              )
+                w.triggerClicks++;
+            },
+            true,
+          );
+        });
         const gallery = page.getByRole("dialog", { name: "Notebook examples" });
-        await expect(gallery.getByRole("searchbox")).toBeVisible();
+        await expect(async () => {
+          if (!(await gallery.getByRole("searchbox").isVisible()))
+            await examplesButton(page).click({ timeout: 5_000 });
+          await expect(gallery.getByRole("searchbox")).toBeVisible({
+            timeout: 5_000,
+          });
+        }).toPass();
+        expect(
+          await page.evaluate(() => (window as any).triggerClicks),
+          `${path}: clicks the trigger received to open the gallery`,
+        ).toBe(1);
         await expectReadableInputs(gallery);
         await page.keyboard.press("Escape");
         await expect(gallery).toBeHidden();
@@ -130,4 +160,34 @@ test("desktop retains compact input typography", async ({ page }) => {
     "font-size",
     "12px",
   );
+});
+
+// iOS Safari autosizes long runs of text after a rotation unless the page
+// opts out, which enlarged Draw a loop's notes (#641). No desktop engine
+// autosizes, and Playwright's WebKit does not even parse the property, so
+// the served stylesheet must carry the prefixed opt-out iOS reads, and
+// Chromium shows the standard one applied.
+test("the page opts out of iOS text autosizing", async ({
+  page,
+  browserName,
+}) => {
+  await page.goto("/");
+  const sheets = await page.evaluate(() =>
+    Promise.all(
+      [...document.styleSheets]
+        .filter((s) => s.href)
+        .map((s) => fetch(s.href!).then((r) => r.text())),
+    ),
+  );
+  expect(sheets.join("\n")).toMatch(
+    /(?:^|\})html\{[^}]*-webkit-text-size-adjust:100%;[^}]*\btext-size-adjust:100%/,
+  );
+  if (browserName === "chromium")
+    expect(
+      await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "text-size-adjust",
+        ),
+      ),
+    ).toBe("100%");
 });

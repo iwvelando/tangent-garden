@@ -60,7 +60,29 @@ export function NotebookMain({
   const navTop = () =>
     keyboard.current && !dismissed.current ? screenTop() : 0;
   const [inControls, setInControls] = useState(false);
+  // Whether the page is held where Drawing put it: until the reader next
+  // scrolls, touches, types or enters a field, scroll anchoring is off. A
+  // study arriving after the jump can grow its drawing then, and WebKit
+  // anchors on the focused control below it, such as the Examples button
+  // a preset returns focus to: it carried the drawing out of view (#632).
+  const [held, setHeld] = useState(false);
   const narrow = useMediaQuery("(max-width: 700px)");
+  useEffect(() => {
+    if (!held) return;
+    const release = () => setHeld(false);
+    const entered = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.matches(editable)) release();
+    };
+    const events = ["pointerdown", "wheel", "keydown", "touchstart"] as const;
+    for (const type of events)
+      window.addEventListener(type, release, { capture: true, passive: true });
+    document.addEventListener("focusin", entered);
+    return () => {
+      for (const type of events)
+        window.removeEventListener(type, release, { capture: true });
+      document.removeEventListener("focusin", entered);
+    };
+  }, [held]);
 
   useLayoutEffect(() => {
     // The content's scroll margin, so the browser's own scrolling into view
@@ -201,6 +223,7 @@ export function NotebookMain({
     const under = top + height - aside.getBoundingClientRect().top;
     const reading = under >= -1;
     if (!controls && reading) controlOffset.current = Math.max(0, under);
+    setHeld(!controls);
     // Clicking the current section does not move an editor back to its top.
     if (controls && reading) return;
     const frame = main?.querySelector(".plot-wrap");
@@ -227,7 +250,11 @@ export function NotebookMain({
 
   return (
     <ShowDrawing.Provider value={showDrawing}>
-      <main inert={inert} aria-hidden={inert || undefined}>
+      <main
+        inert={inert}
+        aria-hidden={inert || undefined}
+        data-hold-drawing={held || undefined}
+      >
         <nav
           ref={nav}
           className="mobile-notebook-nav"

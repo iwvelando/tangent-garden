@@ -118,6 +118,54 @@ func TestPathPolylineCorner(t *testing.T) {
 	}
 }
 
+// A short chord beside a moderate turn: the ring at the turn, perpendicular
+// to the mean tangent, reaches r·sin(θ/2) along the chord, past the ring at
+// its other end when the chord is shorter (#618). The turn alone is gentle
+// (θ = 0.2, r = 2 mm: 1/cos(θ/2) − 1 within ε = 0.02 mm), so only the chord
+// makes it a corner: the automatic construction fills it, and a swept tube
+// is refused by the bend check, which names the chord, rather than by its
+// mesh. A chord longer than the reach still sweeps.
+func TestPathPolylineShortChordBesideATurn(t *testing.T) {
+	const theta = 0.2
+	path := func(d float64) PathSource {
+		c := [3]float64{1 + d, 0, 0}
+		return polylines(PathPolyline{ID: "step", Points: [][3]float64{{0, 0, 0}, {1, 0, 0}, c, {c[0] + math.Cos(theta), math.Sin(theta), 0}}})
+	}
+	// About 28 mm to the unit: 0.002 is 0.0565 mm against a reach of
+	// 2 sin(0.1) ≈ 0.2 mm, and 0.01 is 0.28 mm.
+	short, long := path(0.002), path(0.01)
+	auto := build(t, pathRequest(PolicyAuto, 60, 4, short))
+	if !auto.Validated || auto.Members[0].Corners != 1 {
+		t.Fatalf("auto: %v, %d corners", failing(auto), auto.Members[0].Corners)
+	}
+	if b := check(auto, "bend"); b.Status != StatusWarn || b.Required {
+		t.Fatalf("auto bend %+v", b)
+	}
+	sweep := build(t, pathRequest(PolicySweep, 60, 4, short))
+	b := check(sweep, "bend")
+	if b.Status != StatusFail || !b.Required || !strings.Contains(b.Detail, "chord of 0.0565 mm") || !strings.Contains(b.Detail, "reach 0.2 mm") {
+		t.Fatalf("sweep bend %+v", b)
+	}
+	// The marker is at the turn beside the chord, 0.0565 mm from the
+	// chord's other end.
+	for _, s := range []*PathSolid{auto, sweep} {
+		if len(s.Markers) == 0 || s.Markers[0].Kind != "bend" || vec3(s.Markers[0].At).sub(toMM(s, 1.002, 0, 0)).norm() > 0.01 {
+			t.Fatalf("markers %+v, want at %v", s.Markers, toMM(s, 1.002, 0, 0))
+		}
+	}
+	// A sharp corner elsewhere on the path is what the bend check names.
+	both := polylines(PathPolyline{ID: "both", Points: [][3]float64{{0, 0, 0}, {1, 0, 0}, {1.002, 0, 0}, {1.002 + math.Cos(0.2), math.Sin(0.2), 0}, {1.002 + math.Cos(0.2), 1 + math.Sin(0.2), 0}}})
+	if b := check(build(t, pathRequest(PolicySweep, 60, 4, both)), "bend"); b.Detail != "a corner of the path turns too sharply for a swept tube" {
+		t.Fatalf("sharp and short: bend %+v", b)
+	}
+	for _, policy := range []string{PolicyAuto, PolicySweep} {
+		s := build(t, pathRequest(policy, 60, 4, long))
+		if !s.Validated || s.Members[0].Corners != 0 || check(s, "bend").Status != StatusPass {
+			t.Fatalf("%s, longer chord: %v, %d corners, bend %+v", policy, failing(s), s.Members[0].Corners, check(s, "bend"))
+		}
+	}
+}
+
 // Leaving members out: the source reports every member it has and which
 // were left out; joints count the members kept.
 func TestPathOmit(t *testing.T) {

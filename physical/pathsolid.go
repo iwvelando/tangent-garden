@@ -15,6 +15,22 @@ import (
 // unionDensity is the union mesh's measured triangles per h² of surface.
 const unionDensity = 9
 
+// shortChord is the member holding the shortest chord too short for the
+// turns at its ends (see cornered), when no member has a corner sharp in
+// itself; -1 otherwise.
+func shortChord(ms []*member) int {
+	at := -1
+	for i, m := range ms {
+		if m.sharp > 0 {
+			return -1
+		}
+		if m.shortReach > 0 && (at < 0 || m.shortChord < ms[at].shortChord) {
+			at = i
+		}
+	}
+	return at
+}
+
 func mm(v float64) string { return strconv.FormatFloat(v, 'g', 3, 64) }
 
 // validate refuses a request before any work, naming the field.
@@ -491,6 +507,10 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	case tight == 0 && q.Policy == PolicySweep:
 		bend.Required, bend.Status = true, StatusFail
 		bend.Detail = "a corner of the path turns too sharply for a swept tube"
+		if i := shortChord(ms); i >= 0 {
+			m := ms[i]
+			bend.Detail = fmt.Sprintf("a turn beside a chord of %s mm folds a swept tube: its rings reach %s mm along the chord", mm(m.shortChord), mm(m.shortReach))
+		}
 		bend.Hint = "Choose automatic or the union field, which fills corners."
 	case tight == 0:
 		bend.Status = StatusWarn
@@ -508,6 +528,10 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	}
 	add(bend)
 	if bend.Status != StatusPass && tightAt >= 0 {
+		// A short chord's corner is where it is, when no corner is sharp.
+		if i := shortChord(ms); i >= 0 && tight == 0 {
+			tightAt = i
+		}
 		m := ms[tightAt]
 		k := slices.Index(m.kappa, 1/tight)
 		if k < 0 {

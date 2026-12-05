@@ -1,3 +1,10 @@
+/* iOS Safari enlarges long runs of text it judges hard to read, by its own
+   rule and only after a rotation, so a panel's notes outgrew the labels
+   beside them (#641). Every size here is chosen; keep them as set. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 :root {
   font-family:
     Inter,
@@ -20,6 +27,12 @@ body {
    dialog, and then scrolls the page behind the dialog as a study finishes
    drawing there. The page stays where the reader left it until it closes. */
 html:has(dialog:modal) {
+  overflow-anchor: none;
+}
+/* Likewise once Drawing has shown the drawing on a phone, until the reader
+   moves (web/MobileNotebookNav.tsx): WebKit would anchor on the focused
+   control below a drawing still growing as its study arrives. */
+html:has(main[data-hold-drawing]) {
   overflow-anchor: none;
 }
 fieldset {

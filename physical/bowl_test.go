@@ -6,6 +6,8 @@ import (
 	"math"
 	"math/cmplx"
 	"testing"
+
+	"tangentgarden/engine"
 )
 
 // A plain shell wraps to a hemispherical shell: closed and outward, its
@@ -528,4 +530,25 @@ func TestLaceBowlFootGrazesTheLace(t *testing.T) {
 		t.Errorf("mesh %+v", s.Mesh)
 	}
 	required(t, s)
+}
+
+// A deep recessed relief's grooves cross the foot's plane along straight
+// walls, which leaves runs of crossings in a line on the cut's large cap.
+// Its triangulation keeps no triangle flat to rounding there, so the bowl
+// validates on its lip and on its foot (#658).
+func TestLaceBowlDeepReliefFoot(t *testing.T) {
+	for _, stand := range []string{StandLip, StandFoot} {
+		q := solidRequest(engine.LaceRequest{Tiling: "5,4", Depth: 4, MaxTiles: 1000, Motif: "petals", Size: 0.5}, 80, 1.2, Recessed, RimMotif)
+		q.Shape = ShapeBowl
+		q.Design.Floor, q.Design.Relief = 1.6, 5
+		q.Foot, q.Stand = 30, stand
+		s, err := BuildLaceSolid(q, BowlLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !s.Mesh.Valid() || s.Mesh.Degenerate != 0 || s.Mesh.Touching != 0 {
+			t.Errorf("standing on its %s: degenerate %d, touching %d, valid %v", stand, s.Mesh.Degenerate, s.Mesh.Touching, s.Mesh.Valid())
+		}
+		required(t, s)
+	}
 }

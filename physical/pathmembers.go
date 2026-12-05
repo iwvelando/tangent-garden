@@ -24,13 +24,18 @@ type member struct {
 	kappa  []float64 // curvature at each sample, 1/mm
 	// A polyline's turning angle at each point, and how many of its
 	// corners turn too sharply to sweep (see cornered).
-	turn     []float64
-	corners  int
-	s        []float64 // arc length at each sample
-	length   float64
-	err      float64
-	holonomy float64 // the sweep's transported frame's return angle
-	base     bool
+	turn    []float64
+	corners int
+	// How many corners turn too sharply in themselves; the shortest chord
+	// too short for the turns at its ends, and those turns' rings' reach
+	// along it, in mm, the reach 0 when there is none.
+	sharp                  int
+	shortChord, shortReach float64
+	s                      []float64 // arc length at each sample
+	length                 float64
+	err                    float64
+	holonomy               float64 // the sweep's transported frame's return angle
+	base                   bool
 }
 
 // worldPath is a member before sampling: an exact circle, an evaluator or
@@ -469,11 +474,41 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 // swept perpendicular to the mean tangent reach only r. A corner whose
 // shortfall r(1/cos(θ/2) − 1) passes the path error eps is a bend no swept
 // tube can follow: its curvature becomes infinite.
+//
+// A gentler turn folds the sweep too beside a chord too short for it. The
+// ring at a point turning by θ, perpendicular to the mean tangent, reaches
+// r·sin(θ/2) along each of its chords, so the rings at a chord's two ends
+// cross unless the chord is longer than their two reaches together. Each
+// turning end of such a chord is a corner as well, and the shortest such
+// chord and its reach are kept for the bend check to name.
 func (m *member) cornered(r, eps float64) {
-	for i, t := range m.turn {
-		if t > 0 && r*(1/math.Cos(t/2)-1) > eps {
+	mark := func(i int) {
+		if !math.IsInf(m.kappa[i], 1) {
 			m.kappa[i] = math.Inf(1)
 			m.corners++
+		}
+	}
+	for i, t := range m.turn {
+		if t > 0 && r*(1/math.Cos(t/2)-1) > eps {
+			mark(i)
+			m.sharp++
+		}
+	}
+	if len(m.turn) == 0 {
+		return
+	}
+	for i := range m.segments() {
+		j := (i + 1) % len(m.p)
+		reach := r * (math.Sin(m.turn[i]/2) + math.Sin(m.turn[j]/2))
+		if chord := m.p[j].sub(m.p[i]).norm(); reach > 0 && chord <= reach {
+			for _, k := range []int{i, j} {
+				if m.turn[k] > 0 {
+					mark(k)
+				}
+			}
+			if m.shortReach == 0 || chord < m.shortChord {
+				m.shortChord, m.shortReach = chord, reach
+			}
 		}
 	}
 }

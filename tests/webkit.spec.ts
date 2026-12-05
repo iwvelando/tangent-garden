@@ -1540,11 +1540,24 @@ test("an open spatial curve closes by click and by keyboard in WebKit", async ({
   const adopt = page.getByRole("button", { name: "Adopt fitted study" });
   // Safari does not focus a clicked button: the click still closes, and
   // Escape still leaves for the entry.
+  // The closed fit, or the reason the dialog shows for having none: once it
+  // settled with no fit, and the wait could not say why (#634).
+  const closedFit = () =>
+    expect
+      .poll(
+        async () =>
+          /"joined"/.test((await dialog.getAttribute("data-fit")) ?? "")
+            ? "fitted"
+            : (await dialog.getByRole("alert").allTextContents()).join(" ") ||
+              "no fit yet",
+        { message: "the closed outline's fit" },
+      )
+      .toBe("fitted");
   await entry.click();
   await expect(dialog).toHaveAttribute("data-open", "true");
   await expect(adopt).toBeDisabled();
   await close.click();
-  await expect(dialog).toHaveAttribute("data-fit", /"joined"/);
+  await closedFit();
   await expect(adopt).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -1554,7 +1567,7 @@ test("an open spatial curve closes by click and by keyboard in WebKit", async ({
   await expect(dialog).toHaveAttribute("data-open", "true");
   await close.focus();
   await page.keyboard.press("Enter");
-  await expect(dialog).toHaveAttribute("data-fit", /"joined"/);
+  await closedFit();
   await expect(close).toBeFocused();
   await expect(close).toHaveAttribute("aria-disabled", "true");
 });
@@ -1723,6 +1736,61 @@ test.describe("on an iPhone", () => {
           expect(boxes[i].top - boxes[i - 1].bottom).toBeGreaterThanOrEqual(44);
       }
     }
+  });
+});
+
+// After a preset, focus is back on the Examples button below the drawing.
+// When the study's views arrive after a tap on Drawing, WebKit's scroll
+// anchoring held that button in place and carried the drawing out of view
+// (#632). Drawing keeps the page where it put it until the reader moves.
+test.describe("on an iPhone, a study arriving after Drawing", () => {
+  test.use(iPhone);
+  test("leaves the page at the drawing", async ({ page }) => {
+    await page.addInitScript(() => {
+      const send = Worker.prototype.postMessage;
+      const held: [Worker, unknown[]][] = [];
+      let holding = false;
+      (window as any).holdWorker = () => (holding = true);
+      (window as any).releaseWorker = () => {
+        holding = false;
+        for (const [worker, args] of held.splice(0))
+          send.apply(worker, args as Parameters<typeof send>);
+      };
+      Worker.prototype.postMessage = function (...args: unknown[]) {
+        if (holding) held.push([this, args]);
+        else send.apply(this, args as Parameters<typeof send>);
+      };
+    });
+    await page.goto("/?study=3d");
+    const stage = page.locator(".app:visible .spatial-stage");
+    await expect(stage).toHaveAttribute("aria-busy", "false");
+    await page.evaluate(() => (window as any).holdWorker());
+    await choosePreset(page, {
+      label: "A rippling rose's mirror images, face on",
+    });
+    await expect(stage).toHaveAttribute("aria-busy", "true");
+    const nav = page.getByRole("navigation", { name: "Notebook sections" });
+    await nav.getByRole("button", { name: "Drawing", exact: true }).tap();
+    const at = await page.evaluate(() => scrollY);
+    const drawings = page.locator(
+      ".app:visible :is(#spatial-artwork, .plane-view)",
+    );
+    await page.evaluate(() => (window as any).releaseWorker());
+    await expect.poll(() => drawings.count()).toBeGreaterThan(1);
+    await expect(stage).toHaveAttribute("aria-busy", "false");
+    await page.evaluate(
+      () =>
+        new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+    );
+    expect(await page.evaluate(() => scrollY)).toBe(at);
+    await expect(drawings.first()).toBeInViewport();
+    // The reader's next touch gives the page back to the browser's
+    // anchoring.
+    await expect(
+      page.locator(".app:visible main[data-hold-drawing]"),
+    ).toHaveCount(1);
+    await page.locator(".app:visible aside").tap({ position: { x: 4, y: 4 } });
+    await expect(page.locator("main[data-hold-drawing]")).toHaveCount(0);
   });
 });
 
