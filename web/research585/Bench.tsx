@@ -315,7 +315,11 @@ export default function Bench() {
         >
           Stop after this sample
         </button>
-        <button type="button" onClick={copy} disabled={!outcomes.length}>
+        <button
+          type="button"
+          onClick={copy}
+          disabled={running || !outcomes.length}
+        >
           Copy results
         </button>
         <span role="status">{copied || status}</span>
@@ -369,7 +373,9 @@ export default function Bench() {
           </tbody>
         </table>
       </div>
-      {outcomes.length > 0 && <textarea readOnly value={markdown()} rows={8} />}
+      {outcomes.length > 0 && !running && (
+        <textarea readOnly value={markdown()} rows={8} />
+      )}
     </main>
   );
 }

@@ -28,6 +28,10 @@ test("the bench runs a ladder through the real worker and renderer", async ({
     .check();
   await page.getByRole("combobox").selectOption("6");
   await page.getByRole("button", { name: "Run selected" }).click();
+  // A partial table cannot be copied while the run continues.
+  await expect(
+    page.getByRole("button", { name: "Copy results" }),
+  ).toBeDisabled();
   await expect(page.getByRole("status")).toHaveText("Done.", {
     timeout: 120_000,
   });
@@ -39,6 +43,9 @@ test("the bench runs a ladder through the real worker and renderer", async ({
   // The last run is drawn by the lace's own still.
   const art = page.locator(".bench-art svg");
   await expect(art).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Copy results" }),
+  ).toBeEnabled();
   const copy = await page.locator("textarea").inputValue();
   expect(copy).toContain("| {3,7} stars at depth 11 | 2000 tiles |");
 });
