@@ -22,6 +22,8 @@ When agreed scope changes, refresh the implementation issue and affected parent/
 
 Finish an assignment by linking its merged result, durable documentation, verification record and follow-up issues, and refresh affected downstream issues with the capabilities actually delivered. Until merge, report a PR handoff rather than completion. Do not drop required scope or close a parent feature merely because its existing children are closed; follow the acceptance and scope-change rules in Project delivery. The implementer's final stage ends at the reviewer handoff: local final verification, then push, open the PR, reconcile the issues and leave the handoff, without waiting for or acting on remote CI. Stop implementation there and transfer revision-specific verification and remaining obligations; the reviewer owns subsequent assessment, fixes and CI, including reading its results, reruns, timing corrections and duration refreshes. Creating a PR or naming a reviewer does not authorize merging it or deploying it.
 
+At research acceptance and downstream implementation handoff, follow [Remote branch cleanup](docs/contributing.md#remote-branch-cleanup). Retire the assignment’s superseded remote branches once the next agent can recover the required work and evidence. Identify any branch still needed and the issue responsible for retiring it.
+
 ## Procedures for particular changes
 
 Before making one of these changes, read its section of `docs/contributing.md`. Each section lists the files the change touches and the tests it needs:
