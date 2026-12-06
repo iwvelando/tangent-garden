@@ -108,6 +108,7 @@ export function useMotionExport(
     setQuality,
     layout,
     resolutionNote,
+    initialScale: initial,
   };
 }
 export function MotionExportSettings({
@@ -223,7 +224,9 @@ export function MotionExportSettings({
         className="text-button export-reset"
         disabled={scale === resetScale && quality === defaultQuality[chosen]}
         onClick={() => {
-          setScale(resetScale);
+          // The full default choice, kept for a view with more room; the
+          // device's limit applies meanwhile.
+          setScale(state.initialScale);
           setQuality(defaultQuality[chosen]);
         }}
       >
