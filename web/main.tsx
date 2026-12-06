@@ -3852,7 +3852,7 @@ const LacePreview = lazy(() =>
 const ShortenPreview = lazy(() =>
   import("./shorten/Preview").then((m) => ({ default: m.ShortenPreview })),
 );
-// #558 research: the Mandelbrot and Julia preview, only with ?research=558.
+// The Mandelbrot and Julia sets, loaded when an example or link opens them.
 const EscapePreview = lazy(() =>
   import("./escape/Preview").then((m) => ({ default: m.EscapePreview })),
 );

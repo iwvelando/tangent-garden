@@ -982,7 +982,9 @@ export function EscapePreview({
     theme: theme.dark ? "dark" : "light",
   });
   // A still freezes the plane's view, parameter and colors when it starts;
-  // a change to any of them, Cancel or Return discards it.
+  // a change to any of them, Cancel or Return discards it. A movie freezes
+  // them too, but only Cancel or Return discards it, as in the other
+  // studies: moving a pane while it is computed leaves it to finish.
   const drawn = JSON.stringify([
     cameras,
     c,
@@ -992,6 +994,7 @@ export function EscapePreview({
     theme.dark,
   ]);
   useEffect(() => {
+    if (exporting === "movie") return;
     exportGeneration.current++;
     if (exporting === "still") cancelExport();
   }, [drawn]);

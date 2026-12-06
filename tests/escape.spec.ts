@@ -732,6 +732,58 @@ test("the movie's first and last frames show the motion's ends", async ({
   await expect(d.getByRole("button", { name: "Play motion" })).toBeEnabled();
 });
 
+// A still shows the view it was asked for: moving the pane while it is
+// computed discards it, with no file.
+test("a pane moved during a still discards it", async ({ page }) => {
+  await open(page);
+  const d = dialog(page);
+  let saved = false;
+  page.on("download", () => (saved = true));
+  await d.getByRole("button", { name: "Export image" }).click();
+  await page.getByRole("menuitemradio", { name: "4000 × 3040" }).click();
+  await page.getByRole("menuitem", { name: /PNG · Mandelbrot plane/ }).click();
+  await expect(d.locator(".escape-clock")).toContainText(/Exporting/);
+  await figure(page, "parameter").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(d.locator(".escape-clock")).not.toContainText(/Exporting/);
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeEnabled();
+  await page.waitForTimeout(500);
+  expect(saved).toBe(false);
+});
+
+// A movie keeps the view, parameter and colors it started with: moving a
+// pane while it is computed changes neither the file nor whether it is
+// saved. Only Cancel or Return discards it, as in the other studies.
+test("a pane moved during a movie export leaves the movie to finish", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await open(page, "The unit disk");
+  const d = dialog(page);
+  await d.getByLabel("Duration", { exact: true }).fill("3");
+  const settings = d.locator("#escape-export-settings");
+  if (!(await settings.evaluate((e) => (e as HTMLDetailsElement).open)))
+    await settings.locator("summary").click();
+  await d.getByLabel("Export format", { exact: true }).selectOption("mp4");
+  await d.getByRole("slider", { name: "Export resolution" }).fill("0.5");
+  await d.getByLabel("Export frame rate", { exact: true }).selectOption("15");
+  const camera = await json(page, "dynamical", "camera");
+  const download = page.waitForEvent("download", { timeout: 90_000 });
+  await d.getByRole("button", { name: /^Export MP4 video/ }).click();
+  await expect(d.locator(".escape-clock")).toContainText(/Exporting/);
+  await figure(page, "dynamical").focus();
+  await page.keyboard.press("ArrowLeft");
+  // The pan landed while the movie was still being computed.
+  await expect(d.locator(".escape-clock")).toContainText(/Exporting/);
+  expect((await json(page, "dynamical", "camera")).center.x).toBeLessThan(
+    camera.center.x,
+  );
+  const bytes = await readFile((await (await download).path())!);
+  // Its record holds the view it started with.
+  const view = `"view":{"center":${JSON.stringify(camera.center)}`;
+  expect(bytes.includes(Buffer.from(view))).toBe(true);
+});
+
 // Each example's card shows its current picture, one per theme, wide like
 // a pair of planes, and names the family.
 test("every example's card shows its current picture in either theme", async ({

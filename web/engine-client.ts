@@ -336,7 +336,7 @@ export class EngineClient {
     return (await this.request({ action: "threeBodySpatialCorpus" })).result
       .cases;
   }
-  // One step of an escape-time view (#558 research, engine/escape.Step),
+  // One step of an escape-time view (engine/escape.Step),
   // its per-sample fields as typed arrays, with the worker's time.
   async escapeStep(q: import("./escape/model").StepRequest): Promise<{
     step: import("./escape/model").Step;
