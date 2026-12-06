@@ -29,6 +29,7 @@ func main() {
 	registerSectionSolid()
 	registerPlanarSolid()
 	registerThreeBody()
+	registerResearch585()
 	hyper := js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
 			return `{"error":"expected one tesseract JSON request"}`

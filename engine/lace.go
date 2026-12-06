@@ -42,8 +42,6 @@ const (
 	// LaceMaxDepthTriangles bounds.
 	LaceMaxDepth          = 8
 	LaceMaxDepthTriangles = 11
-	LaceMaxTiles          = 1000
-	LaceMaxCandidates     = 10000
 	// LaceStrokes is the motif's geodesic segments in each {7,3} tile;
 	// a {p,q} tile has 2p.
 	LaceStrokes = 14
@@ -56,6 +54,14 @@ const (
 	LaceMaxTurns  = 3
 	// LaceMaxLoopStrokes caps the loop motif's strokes in one reply.
 	LaceMaxLoopStrokes = 160000
+)
+
+// The tile and candidate ceilings. Variables only so #585's research bench
+// (?research=585, research585.go) can try candidates on its own worker;
+// production never changes them.
+var (
+	LaceMaxTiles      = 1000
+	LaceMaxCandidates = 10000
 )
 
 // laceLoopStrokes is the cap in force, lowered only by tests.

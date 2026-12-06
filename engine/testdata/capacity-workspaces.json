@@ -1,0 +1,3923 @@
+{
+ "lace": [
+  {
+   "title": "Seven-pointed stars receding to the rim",
+   "request": {
+    "tiling": "7,3",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3
+   }
+  },
+  {
+   "title": "One tile and its path of reflections",
+   "request": {
+    "tiling": "7,3",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3
+   }
+  },
+  {
+   "title": "A tile glides to the center and back",
+   "request": {
+    "tiling": "7,3",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3,
+    "isometry": {
+     "offset": 0,
+     "direction": -0.2243994752564138,
+     "rotation": 0
+    }
+   }
+  },
+  {
+   "title": "Pentagonal flowers, four at every corner",
+   "request": {
+    "tiling": "5,4",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3
+   }
+  },
+  {
+   "title": "A pentagon glides to the center and back",
+   "request": {
+    "tiling": "5,4",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3,
+    "isometry": {
+     "offset": 0,
+     "direction": 1.5707963267948966,
+     "rotation": 0
+    }
+   }
+  },
+  {
+   "title": "Square stars, five at every corner",
+   "request": {
+    "tiling": "4,5",
+    "depth": 6,
+    "maxTiles": 1000,
+    "starPoint": 0.3
+   }
+  },
+  {
+   "title": "A square glides to the center and back",
+   "request": {
+    "tiling": "4,5",
+    "depth": 6,
+    "maxTiles": 1000,
+    "starPoint": 0.3,
+    "isometry": {
+     "offset": 0,
+     "direction": 2.356194490192345,
+     "rotation": 0
+    }
+   }
+  },
+  {
+   "title": "Pentagons whose strands draw the squares",
+   "request": {
+    "tiling": "5,4",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0
+   }
+  },
+  {
+   "title": "Triangles, seven at every corner",
+   "request": {
+    "tiling": "3,7",
+    "depth": 10,
+    "maxTiles": 1000,
+    "starPoint": 0.3
+   }
+  },
+  {
+   "title": "Petals, a flower in every heptagon",
+   "request": {
+    "tiling": "7,3",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3,
+    "motif": "petals",
+    "size": 1
+   }
+  },
+  {
+   "title": "Leaves joined across every side",
+   "request": {
+    "tiling": "5,4",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3,
+    "motif": "leaves",
+    "size": 1
+   }
+  },
+  {
+   "title": "Circles that touch at every side",
+   "request": {
+    "tiling": "4,5",
+    "depth": 6,
+    "maxTiles": 1000,
+    "starPoint": 0.3,
+    "motif": "rings",
+    "size": 1
+   }
+  },
+  {
+   "title": "Rings glide to the center and back",
+   "request": {
+    "tiling": "5,4",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3,
+    "motif": "rings",
+    "size": 1,
+    "isometry": {
+     "offset": 0,
+     "direction": 1.5707963267948966,
+     "rotation": 0
+    }
+   }
+  },
+  {
+   "title": "A drawn leaf in every triangle",
+   "request": {
+    "tiling": "7,3",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.3,
+    "motif": "loop",
+    "size": 1,
+    "loop": [
+     {
+      "frequency": 0,
+      "radius": 0.07380196413782487,
+      "phase": 2.0118362730533916
+     },
+     {
+      "frequency": -1,
+      "radius": 1.419723912035244,
+      "phase": -2.54812186120912
+     },
+     {
+      "frequency": 1,
+      "radius": 0.44569943540349205,
+      "phase": -2.5979464811593407
+     },
+     {
+      "frequency": 3,
+      "radius": 0.11405156588444013,
+      "phase": -2.118376046160493
+     },
+     {
+      "frequency": -3,
+      "radius": 0.10770905363261428,
+      "phase": -2.3105380227028074
+     },
+     {
+      "frequency": 2,
+      "radius": 0.0539559922425223,
+      "phase": -2.915645709915259
+     },
+     {
+      "frequency": 5,
+      "radius": 0.05395375123749766,
+      "phase": -1.8127548668539546
+     },
+     {
+      "frequency": -5,
+      "radius": 0.04547927263327711,
+      "phase": -2.284355839723539
+     }
+    ]
+   }
+  },
+  {
+   "title": "Seven-armed snowflakes, an ornament to print",
+   "request": {
+    "tiling": "7,3",
+    "depth": 5,
+    "maxTiles": 1000,
+    "starPoint": 0.2
+   }
+  }
+ ],
+ "garden": [
+  {
+   "title": "A rose window made only of circles",
+   "request": {
+    "seed": "-1,2,2,3",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000
+   }
+  },
+  {
+   "title": "One circle and the three that made it",
+   "request": {
+    "seed": "-1,2,2,3",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000
+   }
+  },
+  {
+   "title": "Finer circles in one gap",
+   "request": {
+    "seed": "-1,2,2,3",
+    "depth": 12,
+    "minRadius": 0.00008838834764831844,
+    "maxCircles": 5000,
+    "window": {
+     "xMin": 0.2209708691207961,
+     "xMax": 0.4419417382415922,
+     "yMin": 0.37880720420707903,
+     "yMax": 0.5682108063106186
+    }
+   }
+  },
+  {
+   "title": "Six circles around a seventh",
+   "request": {
+    "seed": "-1,3,3,3,3,3,3,3",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000
+   }
+  },
+  {
+   "title": "A three-fold rose window",
+   "request": {
+    "seed": "3-2r3,1,1,1",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000
+   }
+  },
+  {
+   "title": "A window with one mirror",
+   "request": {
+    "seed": "-2,3,6,7",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000
+   }
+  },
+  {
+   "title": "A five and two eights",
+   "request": {
+    "seed": "-3,5,8,8",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000
+   }
+  },
+  {
+   "title": "A window with no symmetry",
+   "request": {
+    "seed": "-6,11,14,15",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000
+   }
+  },
+  {
+   "title": "Finer circles in a three-fold gap",
+   "request": {
+    "seed": "3-2r3,1,1,1",
+    "depth": 12,
+    "minRadius": 0.00008838834764831844,
+    "maxCircles": 5000,
+    "window": {
+     "xMin": -0.09470180105176976,
+     "xMax": 0.09470180105176976,
+     "yMin": -0.03156726701725659,
+     "yMax": 0.15783633508628295
+    }
+   }
+  },
+  {
+   "title": "Pearls in a crescent",
+   "request": {
+    "seed": "split",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000,
+    "split": [
+     1,
+     4
+    ]
+   }
+  },
+  {
+   "title": "A rose window unrolled into a strip",
+   "request": {
+    "seed": "-1,2,2,3",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000,
+    "inversion": {
+     "x": 0,
+     "y": 1,
+     "radius": 1
+    },
+    "glide": {
+     "x": 0,
+     "y": 1.4
+    },
+    "window": {
+     "xMin": -2.142857142857143,
+     "xMax": 2.142857142857143,
+     "yMin": -2.142857142857143,
+     "yMax": 2.142857142857143
+    }
+   }
+  },
+  {
+   "title": "A window inside its left circle",
+   "request": {
+    "seed": "-1,2,2,3",
+    "depth": 12,
+    "minRadius": 0.002,
+    "maxCircles": 5000,
+    "inversion": {
+     "x": -0.5,
+     "y": 0,
+     "radius": 0.5
+    },
+    "window": {
+     "xMin": -2.142857142857143,
+     "xMax": 1.4285714285714286,
+     "yMin": -1.4285714285714286,
+     "yMax": 1.4285714285714286
+    }
+   }
+  }
+ ],
+ "loom": [
+  {
+   "title": "Circles opening into a rosette",
+   "request": {
+    "map": "square",
+    "source": {
+     "kind": "rosette",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 6.283185307179586
+   }
+  },
+  {
+   "title": "A square grid, curved",
+   "request": {
+    "map": "square",
+    "source": {
+     "kind": "grid",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 2
+   }
+  },
+  {
+   "title": "Concentric circles",
+   "request": {
+    "map": "square",
+    "source": {
+     "kind": "concentric",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 6.283185307179586
+   }
+  },
+  {
+   "title": "Circles through infinity",
+   "request": {
+    "map": "mobius",
+    "mapParameter": -0.65,
+    "exclusionRadius": 0.06,
+    "source": {
+     "kind": "concentric",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 2.4,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 5,
+    "parameter": 0
+   }
+  },
+  {
+   "title": "Circles folded into ellipses",
+   "request": {
+    "map": "joukowski",
+    "mapParameter": 1,
+    "exclusionRadius": 0.06,
+    "source": {
+     "kind": "concentric",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 2.4,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 5,
+    "parameter": 0
+   }
+  },
+  {
+   "title": "A quintic rosette",
+   "request": {
+    "map": "power",
+    "degree": 5,
+    "source": {
+     "kind": "rosette",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 6.283185307179586
+   }
+  },
+  {
+   "title": "A grid cubed into a star",
+   "request": {
+    "map": "power",
+    "degree": 3,
+    "source": {
+     "kind": "grid",
+     "count": 12,
+     "xCount": 9,
+     "yCount": 9,
+     "xMin": -1,
+     "xMax": 1,
+     "yMin": -1,
+     "yMax": 1,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 5,
+    "parameter": 1
+   }
+  },
+  {
+   "title": "A strip wrapped into rings",
+   "request": {
+    "map": "exp",
+    "source": {
+     "kind": "grid",
+     "count": 12,
+     "xCount": 15,
+     "yCount": 25,
+     "xMin": -3,
+     "xMax": 0.5,
+     "yMin": -3.141592653589793,
+     "yMax": 3.141592653589793,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 12,
+    "parameter": 3.141592653589793
+   }
+  },
+  {
+   "title": "Circles curled into a nautilus",
+   "request": {
+    "map": "exp",
+    "source": {
+     "kind": "concentric",
+     "count": 32,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 6,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 31,
+    "parameter": 6.283185307179586
+   }
+  },
+  {
+   "title": "Circles whirled between two fixed points",
+   "request": {
+    "map": "fractional",
+    "coefficients": {
+     "a": {
+      "x": 1,
+      "y": 2
+     },
+     "b": {
+      "x": 1,
+      "y": -2
+     },
+     "c": {
+      "x": 1,
+      "y": -2
+     },
+     "d": {
+      "x": 1,
+      "y": 2
+     }
+    },
+    "mapParameter": 1,
+    "exclusionRadius": 0.04,
+    "source": {
+     "kind": "concentric",
+     "count": 24,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 2.4,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 5,
+    "parameter": 0
+   }
+  },
+  {
+   "title": "A star's offset raised to the fourth power",
+   "request": {
+    "map": "power",
+    "degree": 4,
+    "source": {
+     "kind": "curve",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "offset",
+     "curve": {
+      "a": 1,
+      "format": "polar",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(5*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0.25
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 6.283185307179586
+   }
+  },
+  {
+   "title": "A hypocycloid's evolute squared into a star",
+   "request": {
+    "map": "square",
+    "source": {
+     "kind": "curve",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "evolute",
+     "curve": {
+      "a": 1,
+      "format": "roulette",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0.6283185307179586,
+      "max": 6.911503837897545,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 1,
+       "arm": 1,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 6.911503837897545
+   }
+  },
+  {
+   "title": "A star's offset folded into lace",
+   "request": {
+    "map": "joukowski",
+    "mapParameter": 0,
+    "exclusionRadius": 0.04,
+    "source": {
+     "kind": "curve",
+     "count": 12,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "offset",
+     "curve": {
+      "a": 1,
+      "format": "polar",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(5*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0.25
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 0
+   }
+  },
+  {
+   "title": "A grid turned about two fixed points",
+   "request": {
+    "map": "fractional",
+    "coefficients": {
+     "a": {
+      "x": 1,
+      "y": 0
+     },
+     "b": {
+      "x": 1,
+      "y": 0
+     },
+     "c": {
+      "x": -1,
+      "y": 0
+     },
+     "d": {
+      "x": 1,
+      "y": 0
+     }
+    },
+    "mapParameter": 1,
+    "exclusionRadius": 0.04,
+    "source": {
+     "kind": "grid",
+     "count": 12,
+     "xCount": 17,
+     "yCount": 17,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 12,
+    "parameter": -2
+   }
+  },
+  {
+   "title": "A quintic rosette wrapped into a shell",
+   "request": {
+    "map": "exp-power",
+    "degree": 5,
+    "source": {
+     "kind": "rosette",
+     "count": 24,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 0.6,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 6.283185307179586
+   }
+  },
+  {
+   "title": "A squared grid wrapped into a web",
+   "request": {
+    "map": "exp-power",
+    "degree": 2,
+    "source": {
+     "kind": "grid",
+     "count": 12,
+     "xCount": 17,
+     "yCount": 17,
+     "xMin": -1.25,
+     "xMax": 1.25,
+     "yMin": -1.25,
+     "yMax": 1.25,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 16,
+    "parameter": 1.25
+   }
+  },
+  {
+   "title": "A quintic rosette grown into a shell",
+   "request": {
+    "map": "exp-power",
+    "degree": 5,
+    "wrap": 1,
+    "source": {
+     "kind": "rosette",
+     "count": 24,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 0.6,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 0,
+    "parameter": 0
+   }
+  },
+  {
+   "title": "A squared grid grown into a web",
+   "request": {
+    "map": "exp-power",
+    "degree": 2,
+    "wrap": 1,
+    "source": {
+     "kind": "grid",
+     "count": 12,
+     "xCount": 17,
+     "yCount": 17,
+     "xMin": -1.25,
+     "xMax": 1.25,
+     "yMin": -1.25,
+     "yMax": 1.25,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 16,
+    "parameter": -1.25
+   }
+  },
+  {
+   "title": "A strip curled into rings",
+   "request": {
+    "map": "exp",
+    "wrap": 1,
+    "source": {
+     "kind": "grid",
+     "count": 12,
+     "xCount": 15,
+     "yCount": 25,
+     "xMin": -3,
+     "xMax": 1.2,
+     "yMin": -3.141592653589793,
+     "yMax": 3.141592653589793,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 10,
+    "parameter": -3.141592653589793
+   }
+  },
+  {
+   "title": "Circles folded into a flower",
+   "request": {
+    "map": "power",
+    "degree": 6,
+    "fold": 1,
+    "source": {
+     "kind": "concentric",
+     "count": 20,
+     "xCount": 13,
+     "yCount": 13,
+     "xMin": -2,
+     "xMax": 2,
+     "yMin": -2,
+     "yMax": 2,
+     "radius": 1,
+     "input": "curve",
+     "curve": {
+      "a": 1,
+      "format": "parametric",
+      "x": "2*cos(t)",
+      "y": "3*sin(t)",
+      "r": "1+0.3*cos(3*t)",
+      "min": 0,
+      "max": 6.283185307179586,
+      "roulette": {
+       "roll": "inside",
+       "fixedRadius": 5,
+       "radius": 2,
+       "arm": 3,
+       "phase": 0
+      },
+      "lissajous": {
+       "amplitudeX": 1,
+       "amplitudeY": 1,
+       "frequencyX": 3,
+       "frequencyY": 2,
+       "phase": 1.5707963267948966
+      },
+      "terms": [
+       {
+        "frequency": 1,
+        "radius": 1,
+        "phase": 0
+       },
+       {
+        "frequency": -4,
+        "radius": 0.45,
+        "phase": 0
+       },
+       {
+        "frequency": 6,
+        "radius": 0.2,
+        "phase": 0
+       }
+      ],
+      "pursuit": {
+       "pursuers": [
+        {
+         "x": 1,
+         "y": 0,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587336,
+         "y": 0.7818314824680298,
+         "speed": 1
+        },
+        {
+         "x": -0.22252093395631434,
+         "y": 0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": -0.900968867902419,
+         "y": 0.43388373911755823,
+         "speed": 1
+        },
+        {
+         "x": -0.9009688679024191,
+         "y": -0.433883739117558,
+         "speed": 1
+        },
+        {
+         "x": -0.2225209339563146,
+         "y": -0.9749279121818236,
+         "speed": 1
+        },
+        {
+         "x": 0.6234898018587334,
+         "y": -0.7818314824680299,
+         "speed": 1
+        }
+       ],
+       "capture": 0.001
+      },
+      "field": {
+       "x": "y",
+       "y": "a*(1-x^2)*y-x",
+       "seeds": [
+        {
+         "x": 0.1,
+         "y": 0
+        },
+        {
+         "x": 3,
+         "y": 3
+        }
+       ],
+       "escape": 10
+      },
+      "implicit": {
+       "f": "((x-a)^2+y^2)*((x+a)^2+y^2)",
+       "level": 1,
+       "family": {
+        "enabled": true,
+        "from": 0.2,
+        "to": 2.6,
+        "count": 9
+       },
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.5,
+        "yMax": 1.5
+       },
+       "cells": 160
+      },
+      "attractor": {
+       "map": "clifford",
+       "a": -1.4,
+       "b": 1.6,
+       "c": 1,
+       "d": 0.7,
+       "start": {
+        "x": 0.1,
+        "y": 0.1
+       },
+       "discard": 1000,
+       "iterates": 800000,
+       "fit": true,
+       "window": {
+        "xMin": -2,
+        "xMax": 2,
+        "yMin": -1.7,
+        "yMax": 1.7
+       },
+       "cells": 600
+      }
+     },
+     "pole": {
+      "x": 0,
+      "y": 0
+     },
+     "distance": 0
+    },
+    "samples": 32,
+    "tolerance": 0.0005,
+    "selected": 15,
+    "parameter": 0
+   }
+  }
+ ],
+ "shorten": [
+  {
+   "title": "A flower remembering a circle",
+   "contours": 24,
+   "spacing": "early",
+   "request": {
+    "bloom": {
+     "seed": {
+      "radius": 1,
+      "petals": 5,
+      "depth": 0.3,
+      "ruffles": 0,
+      "ruffle": 0,
+      "phase": 0,
+      "centerX": 0,
+      "centerY": 0
+     },
+     "nodes": 512,
+     "tau": 0.0025,
+     "horizon": 0.999
+    },
+    "times": []
+   }
+  },
+  {
+   "title": "A trefoil folding into a circle",
+   "contours": 24,
+   "spacing": "early",
+   "request": {
+    "bloom": {
+     "seed": {
+      "radius": 1,
+      "petals": 3,
+      "depth": 0.5,
+      "ruffles": 0,
+      "ruffle": 0,
+      "phase": 0,
+      "centerX": 0,
+      "centerY": 0
+     },
+     "nodes": 512,
+     "tau": 0.0025,
+     "horizon": 0.999
+    },
+    "times": []
+   }
+  },
+  {
+   "title": "Six petals, a nest that grows",
+   "contours": 24,
+   "spacing": "early",
+   "request": {
+    "bloom": {
+     "seed": {
+      "radius": 1,
+      "petals": 6,
+      "depth": 0.3,
+      "ruffles": 0,
+      "ruffle": 0,
+      "phase": 0,
+      "centerX": 0,
+      "centerY": 0
+     },
+     "nodes": 512,
+     "tau": 0.0025,
+     "horizon": 0.999
+    },
+    "times": []
+   }
+  },
+  {
+   "title": "Eight petals and their faint future",
+   "contours": 24,
+   "spacing": "early",
+   "request": {
+    "bloom": {
+     "seed": {
+      "radius": 1,
+      "petals": 8,
+      "depth": 0.15,
+      "ruffles": 32,
+      "ruffle": 0.01,
+      "phase": 0.4,
+      "centerX": 0,
+      "centerY": 0
+     },
+     "nodes": 512,
+     "tau": 0.0025,
+     "horizon": 0.999
+    },
+    "times": []
+   }
+  },
+  {
+   "title": "A leaf melting into a circle",
+   "contours": 24,
+   "spacing": "early",
+   "request": {
+    "loop": {
+     "loop": {
+      "points": [
+       {
+        "x": -1.9,
+        "y": -1.35
+       },
+       {
+        "x": -1.65,
+        "y": -0.65
+       },
+       {
+        "x": -1.7,
+        "y": -0.3
+       },
+       {
+        "x": -1.35,
+        "y": -0.18
+       },
+       {
+        "x": -1.4,
+        "y": 0.2
+       },
+       {
+        "x": -0.98,
+        "y": 0.27
+       },
+       {
+        "x": -1.02,
+        "y": 0.65
+       },
+       {
+        "x": -0.57,
+        "y": 0.66
+       },
+       {
+        "x": -0.55,
+        "y": 1.02
+       },
+       {
+        "x": -0.12,
+        "y": 0.97
+       },
+       {
+        "x": 0.05,
+        "y": 1.34
+       },
+       {
+        "x": 0.4,
+        "y": 1.19
+       },
+       {
+        "x": 0.74,
+        "y": 1.49
+       },
+       {
+        "x": 1,
+        "y": 1.3
+       },
+       {
+        "x": 1.8,
+        "y": 1.55
+       },
+       {
+        "x": 1.55,
+        "y": 0.8
+       },
+       {
+        "x": 1.69,
+        "y": 0.5
+       },
+       {
+        "x": 1.37,
+        "y": 0.26
+       },
+       {
+        "x": 1.5,
+        "y": -0.05
+       },
+       {
+        "x": 1.12,
+        "y": -0.18
+       },
+       {
+        "x": 1.16,
+        "y": -0.53
+       },
+       {
+        "x": 0.74,
+        "y": -0.53
+       },
+       {
+        "x": 0.65,
+        "y": -0.87
+       },
+       {
+        "x": 0.22,
+        "y": -0.71
+       },
+       {
+        "x": 0.03,
+        "y": -1.03
+       },
+       {
+        "x": -0.4,
+        "y": -0.81
+       },
+       {
+        "x": -0.62,
+        "y": -1.07
+       },
+       {
+        "x": -1.1,
+        "y": -0.85
+       },
+       {
+        "x": -1.64,
+        "y": -1.48
+       }
+      ]
+     },
+     "horizon": 0.999
+    },
+    "times": []
+   }
+  },
+  {
+   "title": "A fitted leaf smoothing away",
+   "contours": 24,
+   "spacing": "early",
+   "request": {
+    "loop": {
+     "loop": {
+      "terms": [
+       {
+        "frequency": 0,
+        "radius": 0.07380196413782487,
+        "phase": 2.0118362730533916
+       },
+       {
+        "frequency": -1,
+        "radius": 1.419723912035244,
+        "phase": -2.54812186120912
+       },
+       {
+        "frequency": 1,
+        "radius": 0.44569943540349205,
+        "phase": -2.5979464811593407
+       },
+       {
+        "frequency": 3,
+        "radius": 0.11405156588444013,
+        "phase": -2.118376046160493
+       },
+       {
+        "frequency": -3,
+        "radius": 0.10770905363261428,
+        "phase": -2.3105380227028074
+       },
+       {
+        "frequency": 2,
+        "radius": 0.0539559922425223,
+        "phase": -2.915645709915259
+       },
+       {
+        "frequency": 5,
+        "radius": 0.05395375123749766,
+        "phase": -1.8127548668539546
+       },
+       {
+        "frequency": -5,
+        "radius": 0.04547927263327711,
+        "phase": -2.284355839723539
+       }
+      ]
+     },
+     "horizon": 0.999
+    },
+    "times": []
+   }
+  },
+  {
+   "title": "A gently rippled convex loop",
+   "contours": 16,
+   "spacing": "radius",
+   "request": {
+    "convex": {
+     "seed": {
+      "radius": 1,
+      "mode": 3,
+      "epsilon": 0.0625,
+      "centerX": 0,
+      "centerY": 0
+     },
+     "nodes": 256,
+     "tau": 0.005,
+     "horizon": 0.999
+    },
+    "times": []
+   }
+  }
+ ]
+}

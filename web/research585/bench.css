@@ -1,0 +1,56 @@
+/* #585 research bench (?research=585) only. */
+.bench {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px;
+  font-size: 14px;
+}
+.bench fieldset {
+  display: grid;
+  gap: 8px;
+}
+.bench-family {
+  display: grid;
+  gap: 4px;
+}
+.bench-why {
+  color: var(--muted, #777);
+}
+.bench-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+}
+.bench-art {
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 1000 / 760;
+  overflow: hidden;
+  border: 1px solid #8884;
+}
+.bench-art svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.bench-results {
+  overflow-x: auto;
+}
+.bench table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.bench td,
+.bench th {
+  border: 1px solid #8884;
+  padding: 2px 6px;
+  text-align: left;
+}
+.bench textarea {
+  width: 100%;
+  margin-top: 12px;
+  font-family: monospace;
+  font-size: 11px;
+}
