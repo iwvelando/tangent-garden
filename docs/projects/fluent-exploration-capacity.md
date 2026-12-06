@@ -6,6 +6,8 @@ The [garden stems](garden-stems.md) and [new mathematical gardens](physical-dyna
 
 This brief holds lasting intent. GitHub owns assignment scope, readiness, dependencies, experiments and completion. Follow [Project delivery](../contributing.md#project-delivery); put shipped mathematics, interfaces and usage in their permanent guides. The waves are themes, not a requirement to finish every earlier wave before starting them. Native issue blockers name the contracts actually consumed.
 
+[Verification, performance and art in motion](verification-performance-and-art.md#computation-and-exploration-follow-ups) carries the shared flight and Loom control refinements and the two movie experiments assigned to CAP7/CAP8.
+
 ## Wave K — Consistent exploration
 
 [Milestone](https://github.com/iwvelando/tangent-garden/milestone/11) · Parent [UX · #570](https://github.com/iwvelando/tangent-garden/issues/570).

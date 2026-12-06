@@ -6,6 +6,8 @@ The [original expansion](expansion-roadmap.md) and [garden stems](garden-stems.m
 
 This brief preserves the intended experience and boundaries. GitHub issues own the current scope, readiness, research decisions, blockers and delivery evidence. The linked assignments cover the full intended horizon, including later extensions; the first useful release does not complete its parent. Shipped definitions and interfaces belong in the mathematics, architecture and usage guides. Follow [Project delivery](../contributing.md#project-delivery).
 
+[Art in motion and in hand](verification-performance-and-art.md#wave-n--art-in-motion-and-in-hand) uses this workshop for the moiré dial, the finite billiard engraving assessment and the two-shadow sculpture. The separate-trajectory [3MF packaging follow-up](https://github.com/iwvelando/tangent-garden/issues/682) belongs to the existing physical-art parent.
+
 ## Make mathematical art physical
 
 **A lace medallion you can hold.** Start from a hyperbolic lace study and make a circular plaque with raised linework or recessed engraving. Adjust physical size and detail, inspect the actual solid, and export it for slicing. Grow the same workshop into planar reliefs, knots and linked fibers, surface solids and shells, finite fractal structures, orbital sculptures and physical interpretations of selected 4D studies.
