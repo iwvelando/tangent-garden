@@ -200,7 +200,10 @@ test("a polar source opened without its angle draws at the angle shown", async (
 });
 
 // Admission by work (engine/work.go): a costly chain is refused by its
-// samples, before any work, with the most it admits; that many draw.
+// samples, before any work, with the most it admits, down to one sample
+// more than that; fewer draw again. The admitted maximum itself is not
+// drawn here: it spends the whole work limit, which takes a slow machine
+// longer than the client waits. TestWorkRefusesComposedStudies checks it.
 test("a costly composed study is refused under its samples, naming the most it admits", async ({
   page,
 }) => {
@@ -219,13 +222,16 @@ test("a costly composed study is refused under its samples, naming the most it a
   await settled(page);
   const samples = control(page, "Numerical samples");
   await samples.fill("32768");
-  await shownAt(
-    page,
-    "Numerical samples",
-    "this curve, input and construction admit at most 14,635 samples",
-  );
-  await samples.fill("14635");
-  await expect(page.getByRole("alert")).toHaveCount(0, { timeout: 60_000 });
+  const refusal =
+    "this curve, input and construction admit at most 14,635 samples";
+  await shownAt(page, "Numerical samples", refusal);
+  // A range error in between, so the next refusal is this count's own.
+  await samples.fill("32");
+  await expect(fieldOf(page, "Numerical samples")).not.toContainText(refusal);
+  await samples.fill("14636");
+  await shownAt(page, "Numerical samples", refusal);
+  await samples.fill("1024");
   await settled(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(plot(page).locator(".stale-study")).toHaveCount(0);
 });

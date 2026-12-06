@@ -68,9 +68,12 @@ var workInputs = []string{"curve", "evolute", "pedal", "contrapedal", "orthotomi
 // The estimate bounds the evaluations of the base each study's uniform
 // samples make, and is not loose: within twice the count plus its fixed
 // allowance where every sample has a construction (a degenerate input,
-// such as a circle's evolute, skips the construction). Every preset's curve under every input its construction
-// admits, at three sample counts, and the costliest pursuit under every
-// construction and input.
+// such as a circle's evolute, skips the construction). Every preset's curve
+// under every input its construction admits, at 64 and 512 samples, with
+// the first of each construction and curve format at 4,096 too, and the
+// costliest pursuit under every construction and input. More would count
+// the same chains again: under race detection this is already one of the
+// suite's longest tests.
 func TestWorkBoundsEvaluations(t *testing.T) {
 	type study struct {
 		name    string
@@ -81,13 +84,18 @@ func TestWorkBoundsEvaluations(t *testing.T) {
 	chase := workChase(t)
 	// The pursuit under each preset's construction, once per kind of
 	// construction and stack, at fewer samples: each evaluation is costly.
-	kinds := map[string]bool{}
+	kinds, large := map[string]bool{}, map[string]bool{}
 	for _, p := range loadPresets(t) {
 		if p.Config.Curve.Format == "implicit" || p.Config.Curve.Format == "attractor" {
 			continue
 		}
-		corpus = append(corpus, study{p.Title, p.Config, []int{64, 512, 4096}})
 		kind := fmt.Sprint(p.Config.Kind, p.Config.Stack.Enabled, p.Config.Envelope.Mode, p.Config.Rolling.Shape)
+		samples := []int{64, 512}
+		if chain := kind + p.Config.Curve.Format; !large[chain] {
+			large[chain] = true
+			samples = append(samples, 4096)
+		}
+		corpus = append(corpus, study{p.Title, p.Config, samples})
 		if kinds[kind] {
 			continue
 		}
@@ -95,7 +103,7 @@ func TestWorkBoundsEvaluations(t *testing.T) {
 		q := chase
 		q.Kind, q.Source, q.NIncident, q.NTransmitted = p.Config.Kind, p.Config.Source, p.Config.NIncident, p.Config.NTransmitted
 		q.Envelope, q.Rolling, q.Inversion, q.Stack, q.Distance, q.Pole, q.Circles = p.Config.Envelope, p.Config.Rolling, p.Config.Inversion, p.Config.Stack, p.Config.Distance, p.Config.Pole, p.Config.Circles
-		corpus = append(corpus, study{"16 pursuers, " + p.Title + "'s construction", q, []int{64, 512}})
+		corpus = append(corpus, study{"16 pursuers, " + p.Title + "'s construction", q, []int{64, 256}})
 	}
 	checked := 0
 	for _, s := range corpus {
@@ -239,6 +247,23 @@ func TestWorkStopsRefinement(t *testing.T) {
 	}
 	if overrun := 1024 * q.perSample(); r.evaluations < 2_000_000 || r.evaluations > 2_000_000+overrun {
 		t.Errorf("refinement spent %.0f base evaluations, against 2,000,000", r.evaluations)
+	}
+	// Each evaluation of a 16-term Fourier curve counts four, so a quarter
+	// as many spend the same budget.
+	q = workPreset(t, "Through a parabola")
+	q.Input, q.Samples, q.Adaptive = "offset", 512, true
+	q.Curve = Curve{Format: "fourier", Min: 0, Max: 2 * math.Pi, A: 1}
+	for k := range maxTerms {
+		q.Curve.Terms = append(q.Curve.Terms, Term{Frequency: float64(k + 1), Radius: 1 / float64((k+1)*(k+1))})
+	}
+	maxWork = 4_000_000
+	r, err = Compute(q)
+	maxWork = saved
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overrun := 1024 * q.perSample(); !r.Adaptive.Derived.Stopped || r.evaluations < 1_000_000 || r.evaluations > 1_000_000+overrun {
+		t.Errorf("the Fourier curve: stopped %v after %.0f base evaluations, against 1,000,000", r.Adaptive.Derived.Stopped, r.evaluations)
 	}
 	for _, p := range loadPresets(t) {
 		q := p.Config

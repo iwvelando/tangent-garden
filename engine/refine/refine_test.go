@@ -459,7 +459,7 @@ func TestRefineStopsWhenAsked(t *testing.T) {
 		calls := 0
 		counted := func(t float64) *pair { calls++; return at(t) }
 		path, _ := RefineUntil(ps, breaks, counted, plane, 0, 2*math.Pi, 1e-6, Budget, nil, func() bool { return calls >= k })
-		if !path.Stopped || calls > k+4 {
+		if !path.Stopped || path.Exhausted || calls > k+4 {
 			t.Errorf("stopped after %d: %d evaluations, %+v", k, calls, path.Stopped)
 		}
 		for i, p := range ps {

@@ -105,14 +105,15 @@ export function refinementReadout(
   );
   const inserted = total("inserted"),
     breaks = total("breaks"),
-    unresolved = total("unresolved");
+    unresolved = total("unresolved"),
+    stopped = paths.some((p) => p.stopped);
   return [
     `${plural(inserted, "point", "points")} added between samples.`,
     finer >= 2 && `Up to ${count(Math.round(finer))}× finer in view.`,
     breaks > 0 && `${plural(breaks, "break", "breaks")} found between samples.`,
     unresolved > 0 &&
-      `${plural(unresolved, "piece stays", "pieces stay")} coarser than the tolerance${paths.some((p) => p.exhausted) ? `: the budget of ${count(refineBudget)} points ran out` : ", at the finest step"}.`,
-    paths.some((p) => p.stopped) &&
+      `${plural(unresolved, "piece stays", "pieces stay")} coarser than the tolerance${paths.some((p) => p.exhausted) ? `: the budget of ${count(refineBudget)} points ran out` : stopped ? "" : ", at the finest step"}.`,
+    stopped &&
       "Refinement stopped early: this study's evaluations reached the engine's work limit.",
   ]
     .filter(Boolean)

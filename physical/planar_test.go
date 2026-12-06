@@ -574,6 +574,47 @@ func TestPlanarDeclaredError(t *testing.T) {
 	}
 }
 
+// A path whose refinement ended before its curve was resolved is never
+// presented as within its tolerance, however it ended: pieces left at the
+// finest step, the point budget, or the study's work running out
+// (engine, Admission by work), which can stop before a single piece is
+// probed and so count none unresolved.
+func TestPlanarUnfinishedRefinementIsUnresolved(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		path *engine.RefinedPath
+		want bool
+	}{
+		{"resolved", &engine.RefinedPath{Tolerance: 0.1}, false},
+		{"not refined", nil, true},
+		{"finest step", &engine.RefinedPath{Tolerance: 0.1, Unresolved: 1}, true},
+		{"point budget", &engine.RefinedPath{Tolerance: 0.1, Exhausted: true}, true},
+		{"work limit", &engine.RefinedPath{Tolerance: 0.1, Stopped: true}, true},
+	} {
+		if _, unresolved := refinedBound(c.path); unresolved != c.want {
+			t.Errorf("%s: unresolved %v, want %v", c.name, unresolved, c.want)
+		}
+	}
+	// The report's check is then unresolved, and for the work limit it
+	// advises fewer samples, which leave refinement more of the work.
+	s := &PlanarSolid{}
+	for _, c := range []struct {
+		approximation PlanarApproximation
+		status        Status
+		hint          string
+	}{
+		{PlanarApproximation{}, StatusPass, ""},
+		{PlanarApproximation{Unresolved: 1}, StatusUnresolved, "Raise the samples"},
+		{PlanarApproximation{Unresolved: 1, stopped: 1}, StatusUnresolved, "Lower the samples"},
+	} {
+		s.Approximation = c.approximation
+		s.Checks = s.checks(PlanarSolidRequest{Tolerance: 0.05}, engine.GardenResult{})
+		if got := planarCheck(t, s, "approximation"); got.Status != c.status || !strings.HasPrefix(got.Hint, c.hint) {
+			t.Errorf("%+v: %s, %q", c.approximation, got.Status, got.Hint)
+		}
+	}
+}
+
 // The automatic disk frames the drawing as the notebook does, leaving out
 // an asymptote's tail, which is cut at the disk's edge.
 func TestPlanarAutomaticDiskFences(t *testing.T) {
