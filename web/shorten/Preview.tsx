@@ -71,6 +71,7 @@ import {
   linkShorten,
   loopAccuracy,
   loopSource,
+  outlineFits,
   refusedField,
   rippleLimit,
   shortenHelp,
@@ -1158,9 +1159,12 @@ export function ShortenPreview({
                         Fitted, {formatCount(studyLoopTerms(study).length)}{" "}
                         terms
                       </option>
-                      <option value="outline" disabled={!outline}>
+                      <option
+                        value="outline"
+                        disabled={!outline || !outlineFits(outline)}
+                      >
                         {outline
-                          ? `As drawn, ${formatCount(outline.length)} points`
+                          ? `As drawn, ${formatCount(outline.length)} points${outlineFits(outline) ? "" : ` (at most ${formatCount(shortenLimits.loopPoints)})`}`
                           : "As drawn (not kept)"}
                       </option>
                     </select>

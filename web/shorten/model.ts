@@ -168,6 +168,9 @@ export const shortenLimits = {
   // Every film runs to the size floor: the equal-area radius at 1/20 of its
   // start, near extinction.
   horizon: 0.999,
+  // The most outline points a loop evolves as drawn (engine/shorten
+  // loopPoints). An imported outline can hold more; its terms still evolve.
+  loopPoints: 4096,
 } as const;
 // The largest convex ripple for m lobes: |ε|(m² − 1) ≤ ½.
 export const rippleLimit = (lobes: 3 | 6) => 0.5 / (lobes * lobes - 1);
@@ -272,8 +275,15 @@ export const studyLoopTerms = (s: ShortenStudy): readonly Term[] =>
   s.loopTerms ?? exampleLeafTerms;
 export const studyOutline = (s: ShortenStudy): readonly Vec[] | undefined =>
   s.loopTerms ? s.loopPoints : exampleLeafPoints;
-export const loopSource = (s: ShortenStudy): LoopSource =>
-  s.loopSource === "outline" && studyOutline(s) ? "outline" : "terms";
+// An outline beyond the solver's points evolves as its terms instead.
+export const outlineFits = (outline: readonly Vec[]) =>
+  outline.length <= shortenLimits.loopPoints;
+export const loopSource = (s: ShortenStudy): LoopSource => {
+  const outline = studyOutline(s);
+  return s.loopSource === "outline" && outline && outlineFits(outline)
+    ? "outline"
+    : "terms";
+};
 
 // What a link keeps of a study: never the drawn outline, and so the
 // outline as the source only for the example leaf, whose outline is built
@@ -446,7 +456,7 @@ export const shortenHelp = {
   ),
   loopSource: tiered(
     "Evolve the loop's smooth fit, or its outline exactly as drawn.",
-    `The outline keeps every corner and is solved as a polygon, first order in time. A link keeps only the fit's terms, so it reopens the smooth loop. A loop that crosses itself or has a cusp is refused, as is one with a neck or point too fine to follow with ${formatCount(4096)} points.`,
+    `The outline keeps every corner and is solved as a polygon, first order in time. A link keeps only the fit's terms, so it reopens the smooth loop. A loop that crosses itself or has a cusp is refused, as is one with a neck or point too fine to follow with ${formatCount(shortenLimits.loopPoints)} points.`,
   ),
   petals: tiered(
     `Petals around the loop: 0 (none) or 2–${shortenLimits.petals}.`,

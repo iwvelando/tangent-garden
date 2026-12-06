@@ -6,6 +6,11 @@ import { choosePreset } from "./helpers";
 import { settled } from "./gallery-helpers";
 import { leafFit, openFit } from "./fourier-fit-checks";
 import { presets } from "../web/presets";
+import {
+  defaultShorten,
+  loopSource,
+  shortenRequest,
+} from "../web/shorten/model";
 
 const loops = presets.findIndex((p) => p.title === "Loops upon loops");
 const ripples = presets.findIndex(
@@ -265,4 +270,66 @@ test("Follow its roots takes the five terms within its limit", async ({
   expect(
     Math.max(...meta.config.root.terms.map((t: T) => Math.abs(t.frequency))),
   ).toBe(64);
+});
+
+// Shortening evolves an outline of at most 4,096 points; an imported one can
+// hold 16,384. Smoothing a selection within ±64 then offers the outline only
+// when Shortening can take it, and says why when it cannot.
+test("Shortening offers an imported outline only within its own point limit", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto("/");
+  await choosePreset(page, ripples);
+  await settled(page);
+  await page
+    .getByRole("combobox", { name: "Definition", exact: true })
+    .selectOption("polar");
+  // A simple ringed loop, finer than 4,096 points can follow.
+  await page.getByLabel("r(t)", { exact: true }).fill("1 + 0.05*cos(200*t)");
+  await settled(page);
+  const dialog = await openFit(page);
+  await dialog
+    .getByRole("button", { name: "Use current curve", exact: true })
+    .click();
+  await expect(adopt(dialog)).toBeEnabled({ timeout: 30_000 });
+  await expect(dialog.getByText(/4,241 \/ 16,384 points/)).toBeVisible();
+  await terms(dialog).selectOption("2");
+  await expect(adopt(dialog)).toBeEnabled({ timeout: 30_000 });
+  await action(dialog, "Smooth into a circle").click();
+  const smoothing = page.getByRole("dialog", {
+    name: "Curves that smooth themselves",
+  });
+  const loop = smoothing.getByLabel("Your loop", { exact: true });
+  await expect(loop).toHaveValue("terms", { timeout: 30_000 });
+  const drawn = loop.locator("option").last();
+  await expect(drawn).toHaveText("As drawn, 4,241 points (at most 4,096)");
+  await expect(drawn).toBeDisabled();
+});
+
+// A study that chose its outline before a longer one arrived, as when Draw a
+// loop opened from Shortening returns an import, evolves the terms instead.
+test("an outline beyond Shortening's points evolves as its terms", () => {
+  const ring = (n: number) =>
+    Array.from({ length: n }, (_, j) => ({
+      x: Math.cos((2 * Math.PI * j) / n),
+      y: Math.sin((2 * Math.PI * j) / n),
+    }));
+  const loopTerms = [
+    { frequency: 0, radius: 0, phase: 0 },
+    { frequency: 1, radius: 1, phase: 0 },
+  ];
+  const study = (n: number) => ({
+    ...defaultShorten,
+    family: "loop" as const,
+    loopTerms,
+    loopPoints: ring(n),
+    loopSource: "outline" as const,
+  });
+  expect(loopSource(study(4096))).toBe("outline");
+  expect(shortenRequest(study(4096), [0]).loop?.loop.points).toHaveLength(4096);
+  expect(loopSource(study(4097))).toBe("terms");
+  expect(shortenRequest(study(4097), [0]).loop?.loop).toEqual({
+    terms: loopTerms,
+  });
 });
