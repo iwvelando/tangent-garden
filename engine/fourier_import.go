@@ -380,12 +380,13 @@ func MeasureImportFidelity(c Curve, terms []Term, parameter string) (ImportFidel
 // segmentGrid finds the distance from a point to a closed polyline, its
 // segments indexed by the cells their bounding boxes cover.
 type segmentGrid struct {
-	points     []Vec
-	low        Vec
-	cell       float64
-	size       int
-	cells      [][]int32
-	maxSegment int
+	points []Vec
+	low    Vec
+	cell   float64
+	size   int
+	cells  [][]int32
+	// visits counts the cells distance has considered, for its work bound.
+	visits int
 }
 
 func newSegmentGrid(points []Vec) *segmentGrid {
@@ -418,19 +419,48 @@ func (g *segmentGrid) index(p Vec) (int, int) {
 
 func (g *segmentGrid) distance(p Vec) float64 {
 	cx, cy := g.index(p)
-	// A point outside the grid is at least its distance to the box away
-	// from every cell; the ring search below still visits them all.
 	best := math.Inf(1)
-	for ring := 0; ring < 2*g.size; ring++ {
-		for x := cx - ring; x <= cx+ring; x++ {
-			for y := cy - ring; y <= cy+ring; y++ {
-				if x < 0 || y < 0 || x >= g.size || y >= g.size || max(abs(x-cx), abs(y-cy)) != ring {
-					continue
-				}
-				for _, j := range g.cells[y*g.size+x] {
-					a, b := g.points[j], g.points[(int(j)+1)%len(g.points)]
-					best = math.Min(best, plane.Distance(p, a, b))
-				}
+	visit := func(x, y int) {
+		g.visits++
+		cell := g.cells[y*g.size+x]
+		if len(cell) == 0 {
+			return
+		}
+		// A cell wholly farther than the nearest segment yet can hold none
+		// nearer: any part of a segment within it is no nearer than that.
+		// The slack keeps rounding of the cell's edges from skipping one.
+		dx := max(0, g.low.X+float64(x)*g.cell-p.X, p.X-g.low.X-float64(x+1)*g.cell)
+		dy := max(0, g.low.Y+float64(y)*g.cell-p.Y, p.Y-g.low.Y-float64(y+1)*g.cell)
+		if reach := best + 1e-9*g.cell; dx*dx+dy*dy > reach*reach {
+			return
+		}
+		for _, j := range cell {
+			a, b := g.points[j], g.points[(int(j)+1)%len(g.points)]
+			best = math.Min(best, plane.Distance(p, a, b))
+		}
+	}
+	// Ring r is the edge of the square of cells within r of p's cell, clipped
+	// to the grid; a point outside the grid starts from the nearest cell.
+	for ring := 0; ring < g.size; ring++ {
+		x0, x1 := max(0, cx-ring), min(g.size-1, cx+ring)
+		y0, y1 := max(0, cy-ring), min(g.size-1, cy+ring)
+		if ring == 0 {
+			visit(cx, cy)
+		}
+		for x := x0; ring > 0 && x <= x1; x++ {
+			if cy-ring >= 0 {
+				visit(x, cy-ring)
+			}
+			if cy+ring < g.size {
+				visit(x, cy+ring)
+			}
+		}
+		for y := max(y0, cy-ring+1); ring > 0 && y <= min(y1, cy+ring-1); y++ {
+			if cx-ring >= 0 {
+				visit(cx-ring, y)
+			}
+			if cx+ring < g.size {
+				visit(cx+ring, y)
 			}
 		}
 		// Cells beyond this ring are at least ring whole cells from p's cell.
@@ -439,11 +469,4 @@ func (g *segmentGrid) distance(p Vec) float64 {
 		}
 	}
 	return best
-}
-
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

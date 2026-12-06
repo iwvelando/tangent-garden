@@ -392,6 +392,46 @@ func TestArcLengthCheckIsATwoSidedDistance(t *testing.T) {
 	}
 }
 
+// The check's distance search widens ring by ring around the point's cell
+// and stops once no farther cell can hold a nearer segment. It is exact, and
+// each query considers only the cells of the rings it reached: a fit far from
+// a dense reference, as with few terms, must not cost the whole square of
+// every ring it passes.
+func TestFitCheckDistanceIsExactAndBounded(t *testing.T) {
+	var flower []Vec
+	for j := 0; j < 4096; j++ {
+		s := 2 * math.Pi * float64(j) / 4096
+		r := 1 + .9*math.Cos(12*s)
+		flower = append(flower, Vec{r * math.Cos(s), r * math.Sin(s)})
+	}
+	g := newSegmentGrid(flower)
+	brute := func(p Vec) float64 {
+		best := math.Inf(1)
+		for j := range flower {
+			best = math.Min(best, plane.Distance(p, flower[j], flower[(j+1)%len(flower)]))
+		}
+		return best
+	}
+	rings := 0
+	for j := 0; j < 400; j++ {
+		// Inside, across and beyond the reference's box, the center included.
+		a, r := 2*math.Pi*float64(j)*.618034, 3*float64(j)/400
+		p := Vec{r * math.Cos(a), r * math.Sin(a)}
+		d := g.distance(p)
+		if d != brute(p) {
+			t.Fatalf("distance at %v: %g, brute force %g", p, d, brute(p))
+		}
+		// The search ends on the first ring whose inner edge is beyond d.
+		reach := int(math.Ceil(d/g.cell)) + 1
+		rings += (2*reach + 1) * (2*reach + 1)
+	}
+	// Every query's last ring is within reach. Observed: 0.43 of this bound,
+	// against 9.2 when each ring scanned its whole square.
+	if g.visits > rings {
+		t.Fatalf("the search considered %d cells, more than the %d of the rings it reached", g.visits, rings)
+	}
+}
+
 func TestSourceParameterTermsAreRankedAndNoiseFree(t *testing.T) {
 	im, _ := importSelect(t, loopsExpression, ImportSource, 2)
 	terms := im.Fit.terms[1:]
