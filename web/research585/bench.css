@@ -1,5 +1,7 @@
 /* #585 research bench (?research=585) only. */
 .bench {
+  color-scheme: light dark;
+  color: #1d2a2e;
   max-width: 1100px;
   margin: 0 auto;
   padding: 16px;
@@ -53,4 +55,13 @@
   margin-top: 12px;
   font-family: monospace;
   font-size: 11px;
+}
+@media (prefers-color-scheme: dark) {
+  .bench,
+  .bench textarea {
+    color: #e3ecee;
+  }
+  .bench-why {
+    color: #a9b8bc;
+  }
 }
