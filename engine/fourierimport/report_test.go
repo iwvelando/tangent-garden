@@ -32,7 +32,7 @@ func expression(x, y string, min, max float64) engine.Curve {
 	return engine.Curve{Format: "parametric", X: x, Y: y, Min: min, Max: max}
 }
 
-var loops = []engine.Term{{1, 1, 0}, {4, .35, 0}, {16, .1225, 0}, {64, .042875, 0}, {256, .01500625, 0}}
+var loops = []engine.Term{{Frequency: 1, Radius: 1}, {Frequency: 4, Radius: .35}, {Frequency: 16, Radius: .1225}, {Frequency: 64, Radius: .042875}, {Frequency: 256, Radius: .01500625}}
 
 var corpus = []corpusCase{
 	{"Loops upon loops", fourier(twoPi, loops...)},
@@ -40,8 +40,8 @@ var corpus = []corpusCase{
 		"cos(t) + 0.35*cos(4*t) + 0.1225*cos(16*t) + 0.042875*cos(64*t) + 0.01500625*cos(256*t)",
 		"sin(t) + 0.35*sin(4*t) + 0.1225*sin(16*t) + 0.042875*sin(64*t) + 0.01500625*sin(256*t)", 0, twoPi)},
 	{"Ripples between samples", expression("cos(t) + 0.03*cos(233*t)", "sin(t) + 0.03*sin(233*t)", 0, twoPi)},
-	{"Ripples as Fourier terms", fourier(twoPi, engine.Term{1, 1, 0}, engine.Term{233, .03, 0})},
-	{"Low: default Fourier", fourier(twoPi, engine.Term{1, 1, 0}, engine.Term{-4, .45, 0}, engine.Term{6, .2, 0})},
+	{"Ripples as Fourier terms", fourier(twoPi, engine.Term{Frequency: 1, Radius: 1, Phase: 0}, engine.Term{Frequency: 233, Radius: .03, Phase: 0})},
+	{"Low: default Fourier", fourier(twoPi, engine.Term{Frequency: 1, Radius: 1, Phase: 0}, engine.Term{Frequency: -4, Radius: .45, Phase: 0}, engine.Term{Frequency: 6, Radius: .2, Phase: 0})},
 	{"Low: ellipse", expression("2*cos(t)", "3*sin(t)", 0, twoPi)},
 	{"Corners: astroid", expression("cos(t)^3", "sin(t)^3", 0, twoPi)},
 	{"Corners: square", expression("abs(cos(t))*cos(t)", "abs(sin(t))*sin(t)", 0, twoPi)},
@@ -52,8 +52,8 @@ var corpus = []corpusCase{
 	{"Gap: 1/cos", expression("1/cos(t)", "sin(t)", 0, twoPi)},
 	{"Jump: two steps", expression("cos(t) + 0.1*(abs(t-2)/(t-2) - abs(t-4)/(t-4))", "sin(t)", 0, twoPi)},
 	{"Edited: Ripples 0.05 at 377", expression("cos(t) + 0.05*cos(377*t)", "sin(t) + 0.05*sin(377*t)", 0, twoPi)},
-	{"Edited: Loops ×5 to 625", fourier(twoPi, engine.Term{1, 1, 0}, engine.Term{-5, .3, 0}, engine.Term{25, .09, 0}, engine.Term{-125, .027, 0}, engine.Term{625, .0081, 0})},
-	{"Edge: frequency 1000", fourier(twoPi, engine.Term{1, 1, 0}, engine.Term{1000, .002, 0})},
+	{"Edited: Loops ×5 to 625", fourier(twoPi, engine.Term{Frequency: 1, Radius: 1, Phase: 0}, engine.Term{Frequency: -5, Radius: .3, Phase: 0}, engine.Term{Frequency: 25, Radius: .09, Phase: 0}, engine.Term{Frequency: -125, Radius: .027, Phase: 0}, engine.Term{Frequency: 625, Radius: .0081, Phase: 0})},
+	{"Edge: frequency 1000", fourier(twoPi, engine.Term{Frequency: 1, Radius: 1, Phase: 0}, engine.Term{Frequency: 1000, Radius: .002, Phase: 0})},
 }
 
 type policy struct {
