@@ -63,7 +63,7 @@ const { instance } = await WebAssembly.instantiate(
   go.importObject,
 );
 void go.run(instance);
-checkFourierFit();
+checkFourierFit(hyperResult);
 // A harmonic study's chain at every sample is a separate, typed, on-demand
 // reply, in the bits of the study's own positions.
 {

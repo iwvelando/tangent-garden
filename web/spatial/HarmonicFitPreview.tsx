@@ -284,6 +284,11 @@ export default function HarmonicFitPreview({
               {fit?.continuousBound
                 ? ` Between samples, proved within ${formatNumber(fit.continuousBound)} of the ${fit.joined ? "closed-up" : "source's"} polygon.`
                 : ""}
+              {fit &&
+              fit.parameter === "source" &&
+              (fit.betweenSamples ?? 0) > 1e-11 * fit.extent
+                ? ` Between samples, up to ${formatNumber(fit.betweenSamples!)} at the outline's points.`
+                : ""}
             </SteadyNote>
             <fieldset className="harmonic-fit-parameter">
               <legend>

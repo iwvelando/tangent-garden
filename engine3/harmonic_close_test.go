@@ -255,7 +255,7 @@ func TestCloseHarmonicSourceEvaluatesOnlyTheSource(t *testing.T) {
 	}
 }
 
-// The closed-up outline keeps the 4,096-point limit with its added point: an
+// The closed-up outline keeps the 16,384-point limit with its added point: an
 // open source's refinement leaves room for it. Bisecting a local wiggle's
 // width finds the widest source still admitted, wherever rounding puts it,
 // which is the one that fills the limit.
@@ -263,11 +263,11 @@ func TestCloseHarmonicSourceKeepsThePointLimit(t *testing.T) {
 	coil := func(w float64) Request {
 		return expressionStudy("2*cos(t)", "2*sin(t)", fmt.Sprintf("t/40+0.05*sin(90*t)*exp(-((t-30)/%v)^2)", w), 0, 60)
 	}
-	lo, hi := 2.0, 2.5
+	lo, hi := 15.0, 20.0
 	if _, err := CloseHarmonicSource(coil(lo), HarmonicFitArcLength); err != nil {
 		t.Fatalf("the narrow wiggle is refused: %v", err)
 	}
-	if _, err := CloseHarmonicSource(coil(hi), HarmonicFitArcLength); err == nil || !strings.Contains(err.Error(), "4096") {
+	if _, err := CloseHarmonicSource(coil(hi), HarmonicFitArcLength); err == nil || !strings.Contains(err.Error(), "16384") {
 		t.Fatalf("the wide wiggle is not refused at the limit: %v", err)
 	}
 	for range 40 {
@@ -312,5 +312,15 @@ func TestCloseHarmonicSourceBetweenSampleBound(t *testing.T) {
 				t.Errorf("count %d: dense error %g, bound %g", count, worst, r.ContinuousBound)
 			}
 		}
+	}
+}
+
+// On a closed-up source the outline's points map into the source's share of
+// the samples, so between them the fit misses by what its corners leave, as
+// the samples show, and no more.
+func TestCloseHarmonicSourceReportsBetweenSamplesOnTheSource(t *testing.T) {
+	got := selected(t, closedUp(t, halfCircle, HarmonicFitSource), 8)
+	if got.BetweenSamples == 0 || got.BetweenSamples > 1.5*got.MaxResidual {
+		t.Errorf("between samples %g, samples %g", got.BetweenSamples, got.MaxResidual)
 	}
 }

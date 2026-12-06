@@ -39,7 +39,12 @@ declare const tangentGardenGardenFrame: (
 declare const tangentGardenLaceFrame: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
-declare const tangentGardenFit: (json: string) => string;
+// A Fourier fit (cmd/wasm/fit.go): a polygon passes as x, y pairs in one
+// Float64Array, and the reply's outline and polygons arrive lifted.
+declare const tangentGardenFit: (
+  json: string,
+  points?: Float64Array,
+) => string | { json: string; lifted: import("./lifted").Lifted };
 // A plaque from a lace study (physical.BuildLaceSolid): its report as
 // JSON beside the solid and its 3MF package on one buffer.
 declare const tangentGardenPlanarSolid: (json: string) =>
@@ -237,6 +242,8 @@ self.onmessage = async ({
   closed?: boolean;
   count?: number;
   correction?: import("./fourier-fit").FourierCorrection;
+  // How Use current curve fits a source: its own parameter or arc length.
+  parameter?: import("./fourier-fit").FitParameter;
   spatialFit?: import("./spatial/harmonic-fit").HarmonicFitRequest;
   scan?: import("./spatial/scan").ScanMessage;
   close?: boolean;
@@ -837,16 +844,17 @@ self.onmessage = async ({
       return;
     }
     if (data.action === "fourier-fit") {
-      // JSON would turn a nonfinite coordinate into zero-valued null in Go.
+      // engine.FourierFitMaxPoints: a closed drawing, an imported outline or
+      // a correction of either. Go refuses a nonfinite coordinate too.
       if (
         data.points &&
         (!Array.isArray(data.points) ||
-          data.points.length > 4096 ||
+          data.points.length > 16384 ||
           !data.points.every(
             (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y),
           ))
       )
-        throw new Error("Use at most 4096 points with finite coordinates.");
+        throw new Error("Use at most 16,384 points with finite coordinates.");
       if (
         data.correction &&
         (!Number.isFinite(data.correction.target?.x) ||
@@ -876,18 +884,29 @@ self.onmessage = async ({
           throw new Error("Source parameters must be finite.");
         source = { curve: config.curve, input: config.input };
       }
-      const fit = JSON.parse(
+      let points: Float64Array | undefined;
+      if (data.points) {
+        points = new Float64Array(2 * data.points.length);
+        data.points.forEach((p, i) => {
+          points![2 * i] = p.x;
+          points![2 * i + 1] = p.y;
+        });
+      }
+      const start = performance.now();
+      postLifted(
+        data.id,
         tangentGardenFit(
           JSON.stringify({
             count: data.count,
-            ...(data.points && { points: data.points, closed: data.closed }),
-            ...(source && { source }),
+            ...(points && { closed: data.closed }),
+            ...(source && { source, parameter: data.parameter }),
             ...(data.correction && { correction: data.correction }),
             ...(data.close && { close: data.close }),
           }),
+          points,
         ),
+        start,
       );
-      self.postMessage({ id: data.id, ...(fit.error ? fit : { fit }) });
       return;
     }
     const scalar = (expressions: string[]): number[] => {

@@ -225,6 +225,10 @@
 .fit-adopt-copy span {
   color: var(--muted);
 }
+/* What keeps an onward action waiting is read before what adoption does. */
+.fit-adopt-copy .fit-limit-note {
+  color: inherit;
+}
 .fit-footer button {
   min-height: 44px;
   font-weight: 600;
@@ -458,13 +462,15 @@
   margin: 8px 0 0;
 }
 /* The info button follows the words it explains, as beside a label. */
-.fit-outline-view-note {
+.fit-outline-view-note,
+.fit-error-note {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-top: 8px;
 }
-.fit-outline-view-note .note {
+.fit-outline-view-note .note,
+.fit-error-note .note {
   flex: 0 1 auto;
   margin: 0;
 }

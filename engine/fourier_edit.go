@@ -19,7 +19,7 @@ type FourierCorrection struct {
 // an explicit repeated endpoint aliases vertex zero. The input is never mutated.
 func CorrectFourierOutline(points []Vec, q FourierCorrection) ([]Vec, error) {
 	if len(points) < 3 || len(points) > FourierFitMaxPoints {
-		return nil, fmt.Errorf("correction needs 3–4096 outline points")
+		return nil, fmt.Errorf("correction needs 3–%d outline points", FourierFitMaxPoints)
 	}
 	if q.Index < 0 || q.Index >= len(points) {
 		return nil, fmt.Errorf("select an outline point to correct")

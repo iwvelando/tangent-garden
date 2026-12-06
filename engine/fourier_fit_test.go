@@ -106,7 +106,7 @@ func TestFourierCurveOutlineRefusals(t *testing.T) {
 		{"point", Curve{Format: "parametric", X: "1", Y: "2", Max: 2 * math.Pi}, "curve", "length"},
 		{"tiny", Curve{Format: "parametric", X: "1e-9*cos(t)", Y: "1e-9*sin(t)", Max: 2 * math.Pi}, "curve", "length"},
 		{"magnitude", Curve{Format: "parametric", X: "100001*cos(t)", Y: "sin(t)", Max: 2 * math.Pi}, "curve", "100000"},
-		{"work", Curve{Format: "parametric", X: "cos(999*t)", Y: "sin(999*t)", Max: 2 * math.Pi}, "curve", "4096 outline points"},
+		{"work", Curve{Format: "parametric", X: "cos(999*t)", Y: "sin(999*t)", Max: 2 * math.Pi}, "curve", "16384 outline points"},
 		{"derived", base, "evolute", "base"},
 	}
 	for _, format := range []string{"implicit", "field", "pursuit", "attractor", "cartesian"} {
@@ -286,10 +286,10 @@ func TestCloseFourierOutlineLeavesWhatItCannotDivide(t *testing.T) {
 		return out
 	}
 	// The point budget caps the division rather than refusing it.
-	if got := len(CloseFourierOutline(arc(4090))); got != 4096 {
+	if got := len(CloseFourierOutline(arc(FourierFitMaxPoints - 6))); got != FourierFitMaxPoints {
 		t.Fatalf("near the cap: %d points", got)
 	}
-	full := arc(4096)
+	full := arc(FourierFitMaxPoints)
 	if got := CloseFourierOutline(full); !reflect.DeepEqual(got, full) {
 		t.Fatal("divided a full outline")
 	}
@@ -485,7 +485,7 @@ func TestFourierFitValidationAndBounds(t *testing.T) {
 	}{
 		{triangle, false, "Close"}, {nil, true, "three distinct"}, {[]Vec{{0, 0}, {1, 0}, {0, 0}}, true, "three distinct"},
 		{[]Vec{{0, 0}, {math.NaN(), 0}, {0, 1}}, true, "finite"}, {[]Vec{{0, 0}, {1, math.Inf(1)}, {0, 1}}, true, "finite"},
-		{[]Vec{{0, 0}, {100001, 0}, {0, 1}}, true, "100000"}, {make([]Vec, 4097), true, "4096"},
+		{[]Vec{{0, 0}, {100001, 0}, {0, 1}}, true, "100000"}, {make([]Vec, FourierFitMaxPoints+1), true, "16384"},
 		{[]Vec{{0, 0}, {1e-20, 0}, {0, 1e-20}}, true, "length"},
 	} {
 		if _, err := FitFourier(tc.p, tc.closed); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -493,10 +493,10 @@ func TestFourierFitValidationAndBounds(t *testing.T) {
 		}
 	}
 	// Self-crossings, collinear traversal, and the maximum input are valid.
-	for _, p := range [][]Vec{{{-1, -1}, {1, 1}, {-1, 1}, {1, -1}}, {{0, 0}, {1, 0}, {2, 0}}, make([]Vec, 4096)} {
-		if len(p) == 4096 {
+	for _, p := range [][]Vec{{{-1, -1}, {1, 1}, {-1, 1}, {1, -1}}, {{0, 0}, {1, 0}, {2, 0}}, make([]Vec, FourierFitMaxPoints)} {
+		if len(p) == FourierFitMaxPoints {
 			for j := range p {
-				a := 2 * math.Pi * float64(j) / 4096
+				a := 2 * math.Pi * float64(j) / FourierFitMaxPoints
 				p[j] = Vec{math.Cos(a), math.Sin(a)}
 			}
 		}
@@ -798,16 +798,17 @@ func TestFourierOutlineCorrectionHelpsFlawedDrawing(t *testing.T) {
 
 func TestFourierOutlineCorrectionAtPointCap(t *testing.T) {
 	points := make([]Vec, FourierFitMaxPoints)
+	half := FourierFitMaxPoints / 2
 	for i := range points {
 		a := 2 * math.Pi * float64(i) / float64(len(points))
 		points[i] = Vec{math.Cos(a), math.Sin(a)}
 	}
 	for _, reach := range []float64{.05, .1, .2} {
-		out, err := CorrectFourierOutline(points, FourierCorrection{Index: 2048, Target: Vec{-1.2, -.1}, Reach: reach})
+		out, err := CorrectFourierOutline(points, FourierCorrection{Index: half, Target: Vec{-1.2, -.1}, Reach: reach})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(out) != FourierFitMaxPoints || out[0] != points[0] || out[2048] != (Vec{-1.2, -.1}) {
+		if len(out) != FourierFitMaxPoints || out[0] != points[0] || out[half] != (Vec{-1.2, -.1}) {
 			t.Fatal("lost cap, locality or exact target")
 		}
 		f, err := FitFourier(out, true)

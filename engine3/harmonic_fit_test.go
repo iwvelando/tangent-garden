@@ -116,7 +116,7 @@ func TestHarmonicFitRecoversAHarmonicStudyOverWholePeriods(t *testing.T) {
 }
 
 // A finite sum comes back whole up to frequency 256, half the samples' Nyquist
-// limit, so nothing the outline can resolve aliases into the band unnoticed.
+// limit; nothing below 768 aliases into the band.
 func TestHarmonicFitBandRecoversAFineTerm(t *testing.T) {
 	fine := HarmonicTerm{Frequency: 100, Cosine: Vec3{0, 0.01, 0}, Sine: Vec3{0, 0, 0.01}}
 	study := Request{Format: "harmonic", Harmonic: HarmonicCurve{Min: 0, Max: 2 * math.Pi, Terms: []HarmonicTerm{
@@ -130,6 +130,57 @@ func TestHarmonicFitBandRecoversAFineTerm(t *testing.T) {
 	}
 	if g, ok := termAt(got, 100); !ok || !fitNear(g.Cosine, fine.Cosine, 1e-12) || !fitNear(g.Sine, fine.Sine, 1e-12) {
 		t.Errorf("fine term %+v", got.Curve.Terms)
+	}
+}
+
+// The two reported planar sources need 7,145 and 8,193 outline points, so
+// the 16,384-point outline admits them lifted into space, and the source's
+// own parameter recovers their terms whole.
+func TestHarmonicFitAdmitsTheReportedSources(t *testing.T) {
+	loops := expressionStudy(
+		"cos(t) + 0.35*cos(4*t) + 0.1225*cos(16*t) + 0.042875*cos(64*t) + 0.01500625*cos(256*t)",
+		"sin(t) + 0.35*sin(4*t) + 0.1225*sin(16*t) + 0.042875*sin(64*t) + 0.01500625*sin(256*t)", "0", 0, 2*math.Pi)
+	ripples := expressionStudy("cos(t) + 0.03*cos(233*t)", "sin(t) + 0.03*sin(233*t)", "0", 0, 2*math.Pi)
+	for _, c := range []struct {
+		study Request
+		terms int
+	}{{loops, 5}, {ripples, 2}} {
+		f := fitted(t, c.study, HarmonicFitSource)
+		got := selected(t, f, 8)
+		if f.Available() != c.terms || got.MaxResidual > 1e-12*got.Extent || len(f.outline.Points) > HarmonicFitMaxPoints {
+			t.Errorf("%s: %d terms, residual %g, %d points", c.study.Curve.X, f.Available(), got.MaxResidual, len(f.outline.Points))
+		}
+	}
+}
+
+// With 1,024 samples a frequency k above 768 returns as 1024 − k, inside
+// the band, where the samples fit it exactly. The outline's own points lie
+// between the samples and see it, as they see a bump narrower than a sample
+// step, so the source's own parameter reports the error there. Detail
+// between 256 and 768 is dropped, not aliased, and the samples show it too.
+func TestHarmonicFitReportsWhatItsSamplesMiss(t *testing.T) {
+	for _, k := range []int{800, 1000} {
+		got := selected(t, fitted(t, expressionStudy("cos(t)", "sin(t)", fmt.Sprintf("0.02*sin(%d*t)", k), 0, 2*math.Pi), HarmonicFitSource), 8)
+		if got.MaxResidual > 1e-12 || got.BetweenSamples < 0.02 {
+			t.Errorf("frequency %d: samples %g, between them %g", k, got.MaxResidual, got.BetweenSamples)
+		}
+	}
+	bump := selected(t, fitted(t, expressionStudy("cos(t)", "sin(t)", ".04*exp(-((t-1.2345)/.001)^2)", 0, 2*math.Pi), HarmonicFitSource), 8)
+	if bump.BetweenSamples < .039 || bump.MaxResidual > .01 {
+		t.Errorf("a bump between samples: samples %g, between them %g", bump.MaxResidual, bump.BetweenSamples)
+	}
+	dropped := selected(t, fitted(t, expressionStudy("cos(t)", "sin(t)", "0.02*sin(300*t)", 0, 2*math.Pi), HarmonicFitSource), 8)
+	if math.Abs(dropped.MaxResidual-0.02) > 1e-6 || math.Abs(dropped.BetweenSamples-0.02) > 1e-4 {
+		t.Errorf("frequency 300 is dropped where both see it: %g, %g", dropped.MaxResidual, dropped.BetweenSamples)
+	}
+	// An exact fit is exact between the samples too, and arc length has
+	// its own bound instead.
+	knot := fitted(t, torusStudy(2, 3, 2, 0.75), HarmonicFitSource)
+	if got := selected(t, knot, 8); got.BetweenSamples > 1e-12*got.Extent {
+		t.Errorf("torus knot between samples: %g", got.BetweenSamples)
+	}
+	if got := selected(t, fitted(t, torusStudy(2, 3, 2, 0.75), HarmonicFitArcLength), 8); got.BetweenSamples != 0 || got.ContinuousBound == 0 {
+		t.Errorf("arc length: %+v", got)
 	}
 }
 
@@ -499,8 +550,9 @@ func TestHarmonicFitRefusals(t *testing.T) {
 		{"coil input", func() Request { c := torusStudy(2, 3, 2, 0.75); c.Input = "coil"; return c }(), "base"},
 		{"tiny", expressionStudy("1e-9*cos(t)", "1e-9*sin(t)", "0", 0, 2*math.Pi), "zero"},
 		{"probe gap", expressionStudy("cos(t)", "sin(t)", "0*sqrt((t-.006)^2-.000001)", 0, 2*math.Pi), "gap"},
-		{"evaluation cap", expressionStudy("cos(t)", "sin(t)", "tanh(sin(255*t)/3e-5)/30", 0, 2*math.Pi), "32768"},
-		{"fine coil", expressionStudy("sin(t)+2*sin(2*t)+0.1*cos(233*t)", "cos(t)-2*cos(2*t)+0.1*sin(233*t)", "-sin(3*t)", 0, 2*math.Pi), "4096 outline points"},
+		// Each kept point costs about seven evaluations, so the point limit
+		// is reached before the evaluation limit; the preset sweep asserts both.
+		{"fine coil", expressionStudy("sin(t)+2*sin(2*t)+0.1*cos(600*t)", "cos(t)-2*cos(2*t)+0.1*sin(600*t)", "-sin(3*t)", 0, 2*math.Pi), "16384 outline points"},
 	}
 	for _, q := range cases {
 		for _, parameter := range []string{HarmonicFitArcLength, HarmonicFitSource} {

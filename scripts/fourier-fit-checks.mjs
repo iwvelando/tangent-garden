@@ -17,9 +17,20 @@ function assertBoundsHoldChain(box, terms) {
   }
 }
 
-export function checkFourierFit() {
-  const fit = (request) =>
-    JSON.parse(globalThis.tangentGardenFit(JSON.stringify(request)));
+// decode turns a bridge reply into the result the page reads: a refusal is
+// JSON alone, a result arrives lifted (cmd/wasm/lift).
+export function checkFourierFit(decode) {
+  // A polygon crosses as one Float64Array of x, y pairs, never as JSON.
+  const fit = ({ points, ...request }) => {
+    if (!points)
+      return decode(globalThis.tangentGardenFit(JSON.stringify(request)));
+    const xy = new Float64Array(2 * points.length);
+    points.forEach((p, i) => {
+      xy[2 * i] = p.x;
+      xy[2 * i + 1] = p.y;
+    });
+    return decode(globalThis.tangentGardenFit(JSON.stringify(request), xy));
+  };
   assert.match(fit({ count: 8 }).error, /outline/i);
   const points = Array.from({ length: 128 }, (_, j) => {
     const a = (2 * Math.PI * j) / 128;
@@ -33,13 +44,24 @@ export function checkFourierFit() {
   assert.ok(Math.abs(two.terms[0].radius - Math.sqrt(10)) < 1e-12);
   assert.ok(Math.abs(two.terms[1].radius - 2) < 0.001);
   assert.equal(two.sampleCount, 1024);
+  assert.equal(two.parameter, "arc-length");
+  assert.equal(two.withinLoopLimit, 16);
+  // The drawn circle against its own polygon, between the samples.
+  assert.ok(two.check.samples === 16381 && two.check.maxError < 1e-3);
   const eight = fit({ count: 8 });
   assert.deepEqual(eight.terms.slice(0, 2), two.terms);
   assert.ok(eight.rms <= two.rms + 1e-12);
   assert.match(
-    fit({ points: Array(4097).fill(points[0]), closed: true, count: 8 }).error,
-    /4096/,
+    fit({ points: Array(16385).fill(points[0]), closed: true, count: 8 }).error,
+    /16384/,
   );
+  // Only a Float64Array of whole points is a polygon; Go refuses a
+  // nonfinite coordinate itself.
+  const raw = (xy) =>
+    decode(globalThis.tangentGardenFit('{"closed":true,"count":8}', xy));
+  assert.match(raw([0, 0, 1, 0, 0, 1]).error, /Float64Array/);
+  assert.match(raw(new Float64Array(7)).error, /x and a y/);
+  assert.match(raw(new Float64Array([0, 0, 1, 0, 0, NaN])).error, /finite/);
   // A failed replacement must release the previous cached stroke.
   assert.match(fit({ count: 8 }).error, /outline/i);
   assert.match(globalThis.tangentGardenFit(" ".repeat(524289)), /large/);
@@ -55,10 +77,20 @@ export function checkFourierFit() {
       max: 2 * Math.PI,
     },
   };
-  const imported = fit({ source, count: 8 });
+  assert.match(fit({ source, count: 8 }).error, /parameter/);
+  const imported = fit({ source, parameter: "arc-length", count: 8 });
   assert.ok(imported.outline?.points.length > 256, JSON.stringify(imported));
-  assert.ok(imported.outline.points.length <= 4096);
-  assert.ok(imported.outline.evaluations <= 32768);
+  assert.ok(imported.outline.points.length <= 16384);
+  assert.ok(imported.outline.evaluations <= 131072);
+  assert.equal(imported.parameter, "arc-length");
+  // In its own parameter, the circle is its own two terms.
+  const own = fit({ source, parameter: "source", count: 8 });
+  assert.equal(own.parameter, "source");
+  assert.equal(own.terms.length, 2);
+  assert.ok(Math.abs(own.terms[1].radius - 3) < 1e-12);
+  assert.ok(own.check.maxError < 1e-12 * own.check.extent);
+  const again = fit({ source, parameter: "arc-length", count: 8 });
+  assert.deepEqual(again.terms, imported.terms);
   // The bounds reach the page unchanged by the term count, and hold every
   // circle of the chain and the source's own circle, close to its far edge.
   const whole = fit({ count: 16 });
@@ -74,6 +106,7 @@ export function checkFourierFit() {
   // points then fit as an explicitly closed outline, chord included.
   const open = fit({
     source: { ...source, curve: { ...source.curve, max: Math.PI } },
+    parameter: "source",
     count: 8,
   });
   assert.equal(open.outline?.open, true, JSON.stringify(open).slice(0, 200));
@@ -112,7 +145,10 @@ export function checkFourierFit() {
     /close/i,
   );
   assert.equal(imported.outline.open, undefined);
-  assert.match(fit({ source, points, closed: true, count: 8 }).error, /one/);
+  assert.match(
+    fit({ source, parameter: "source", points, closed: true, count: 8 }).error,
+    /one/,
+  );
   const corrected = fit({
     points,
     closed: true,

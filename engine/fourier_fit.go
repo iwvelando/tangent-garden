@@ -6,24 +6,48 @@ import (
 	"sort"
 )
 
-const FourierFitMaxPoints = 4096
+// FourierFitMaxPoints bounds a fitted polygon: a closed drawing, an imported
+// outline and every correction of either. Capture of a drawing stops sooner,
+// at 4,096 points, in the page.
+const FourierFitMaxPoints = 16384
 const fourierFitSamples = 1024
 
-// FourierFit retains only one closed, uniformly arc-length sampled outline
-// and its ranked projection. Selection never changes that vector-chain order.
+// FourierFit retains one closed, uniformly sampled outline, its ranked
+// projection and the reference its selections are checked against.
+// Selection never changes that vector-chain order.
 type FourierFit struct {
 	samples []Vec
 	terms   []Term
 	length  float64
 	scale   float64
+	// band is the projection's frequency limit: 64 by arc length, 1000 in a
+	// source's own parameter, which keeps only terms above rounding.
+	band int
+	// parameter is ImportArcLength or ImportSource; exact marks a source's
+	// own terms.
+	parameter string
+	exact     bool
+	check     *fitCheck
 }
 
+// Available is how many terms a selection can take, translation included.
+func (f *FourierFit) Available() int { return len(f.terms) }
+
+// FourierFitResult is one selection. RMS and MaxResidual describe only the
+// fitting samples; Check is the independent error, off those samples.
 type FourierFitResult struct {
-	Terms       []Term  `json:"terms"`
-	RMS         float64 `json:"rms"`
-	MaxResidual float64 `json:"maxResidual"`
-	SampleCount int     `json:"sampleCount"`
-	Length      float64 `json:"length"`
+	Terms       []Term         `json:"terms"`
+	RMS         float64        `json:"rms"`
+	MaxResidual float64        `json:"maxResidual"`
+	SampleCount int            `json:"sampleCount"`
+	Length      float64        `json:"length"`
+	Parameter   string         `json:"parameter"`
+	Exact       bool           `json:"exact,omitempty"`
+	Check       ImportFidelity `json:"check"`
+	// WithinLoopLimit is the largest total term count, 2–16, whose
+	// frequencies all lie within ±LoopFrequencyLimit, or 0 when the first
+	// moving term is already beyond it.
+	WithinLoopLimit int `json:"withinLoopLimit"`
 }
 
 // Bounds is an axis-aligned box in model coordinates.
@@ -39,7 +63,7 @@ type Bounds struct {
 // circle is centered on the origin; every later circle stays within the sum of
 // the remaining radii of the translation's far end.
 func (f *FourierFit) PreviewBounds() Bounds {
-	terms := f.terms[:maxTerms]
+	terms := f.terms[:min(maxTerms, len(f.terms))]
 	first := terms[0]
 	c := Vec{first.Radius * math.Cos(first.Phase), first.Radius * math.Sin(first.Phase)}
 	reach := f.previewReach() - first.Radius
@@ -53,7 +77,7 @@ func (f *FourierFit) PreviewBounds() Bounds {
 
 func (f *FourierFit) previewReach() float64 {
 	var r float64
-	for _, t := range f.terms[:maxTerms] {
+	for _, t := range f.terms[:min(maxTerms, len(f.terms))] {
 		r += t.Radius
 	}
 	return r
@@ -67,7 +91,7 @@ func FitFourier(points []Vec, closed bool) (*FourierFit, error) {
 		return nil, fmt.Errorf("Close the outline before fitting")
 	}
 	if len(points) > FourierFitMaxPoints {
-		return nil, fmt.Errorf("an outline accepts at most 4096 points")
+		return nil, fmt.Errorf("an outline accepts at most %d points", FourierFitMaxPoints)
 	}
 	for _, p := range points {
 		if !p.Valid() {
@@ -122,6 +146,7 @@ func FitFourier(points []Vec, closed bool) (*FourierFit, error) {
 	}
 	f := fitFourierSamples(samples)
 	f.length = total
+	f.parameter, f.check = ImportArcLength, polygonCheck(clean)
 	return f, nil
 }
 
@@ -129,7 +154,7 @@ func FitFourier(points []Vec, closed bool) (*FourierFit, error) {
 // first point before accumulation protects small outlines far from the origin;
 // translation is restored only to c_0. The public path supplies 1024 samples.
 func fitFourierSamples(samples []Vec) *FourierFit {
-	f := &FourierFit{samples: samples}
+	f := &FourierFit{samples: samples, band: 64}
 	origin := samples[0]
 	for _, p := range samples {
 		f.scale = math.Max(f.scale, p.Sub(origin).Norm())
@@ -178,23 +203,35 @@ func rankFourierTerms(terms []Term) {
 	})
 }
 
-// Select includes translation in the 2–16 term budget. Errors describe only
-// the declared samples, never the deviation between them or a smooth intent.
+// Select includes translation in the 2–16 term budget. RMS and MaxResidual
+// describe only the declared samples; Check measures the selection against
+// the fit's reference, between them.
 func (f *FourierFit) Select(count int) (FourierFitResult, error) {
 	if count < 2 || count > maxTerms {
 		return FourierFitResult{}, fmt.Errorf("choose 2–16 total terms, including translation")
 	}
-	terms := append([]Term(nil), f.terms[:count]...)
+	terms := append([]Term(nil), f.terms[:min(count, len(f.terms))]...)
 	// A coefficient comes from the outline, not from a term the reader entered:
 	// only its radius can leave an ordinary term's limits, here for an outline
 	// whose coordinates are in range but whose center or size is not.
 	if err := validateTerms(terms); err != nil {
 		return FourierFitResult{}, fmt.Errorf("a fitted radius exceeds 100000; move the outline nearer the origin or make it smaller")
 	}
-	if terms[1].Radius <= 1e-12*f.scale {
-		return FourierFitResult{}, fmt.Errorf("the fitted outline has no usable moving term within frequencies ±64")
+	if len(terms) < 2 || terms[1].Radius <= 1e-12*f.scale {
+		return FourierFitResult{}, fmt.Errorf("the fitted outline has no usable moving term within frequencies ±%d", f.band)
 	}
-	r := FourierFitResult{Terms: terms, SampleCount: len(f.samples), Length: f.length}
+	r := FourierFitResult{Terms: terms, SampleCount: len(f.samples), Length: f.length, Parameter: f.parameter, Exact: f.exact}
+	for n, t := range f.terms[:min(maxTerms, len(f.terms))] {
+		if math.Abs(t.Frequency) > LoopFrequencyLimit {
+			break
+		}
+		if n >= 1 {
+			r.WithinLoopLimit = n + 1
+		}
+	}
+	if f.check != nil {
+		r.Check = f.check.measure(terms)
+	}
 	var sum float64
 	for j, p := range f.samples {
 		e := fourierAt(terms, 2*math.Pi*float64(j)/float64(len(f.samples))).Sub(p).Norm()
