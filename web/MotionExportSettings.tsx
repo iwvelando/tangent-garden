@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Field } from "./Field";
 import { FrameRateField } from "./FrameRateField";
 import { useDisclosure } from "./useDisclosure";
+import type { Help } from "./help";
 import {
   defaultScale,
   exportEncoding,
@@ -24,10 +25,16 @@ export type MotionExport = {
   settings: ExportSettings;
   loop: boolean;
 };
-export function useMotionExport(layout?: ExportLayout) {
+// A study may hold its frames below 200% (the escape-time study's frames
+// are computed sample by sample) and open at a smaller resolution.
+export function useMotionExport(
+  layout?: ExportLayout,
+  limits: { top?: number; initial?: number; help?: Help<string> } = {},
+) {
+  const initial = limits.initial ?? defaultScale;
   const [format, setFormat] = useState<ExportFormat>("mp4"),
     [fps, setFPS] = useState(30),
-    [scaleChoice, setScale] = useState(defaultScale),
+    [scaleChoice, setScale] = useState(initial),
     [qualities, setQualities] = useState({ ...defaultQuality }),
     [loop, setLoop] = useState(false),
     [formats, setFormats] = useState<Formats | null>(null),
@@ -37,9 +44,18 @@ export function useMotionExport(layout?: ExportLayout) {
     // finger. Exports still wait for `formats`.
     [found, setFound] = useState<Formats | null>(null);
   // Only resolutions this device draws are offered; a larger choice waits.
-  const topScale = useMemo(() => largestScale(canvasFits, layout), [layout]),
+  const topScale = useMemo(
+      () => Math.min(limits.top ?? Infinity, largestScale(canvasFits, layout)),
+      [layout, limits.top],
+    ),
     scale = Math.min(scaleChoice, topScale),
-    resetScale = Math.min(defaultScale, topScale);
+    resetScale = Math.min(initial, topScale),
+    // The study's own ceiling explains itself; a device's lower one is
+    // named by the shared help.
+    resolutionNote =
+      limits.help && limits.top !== undefined && topScale >= limits.top
+        ? limits.help
+        : resolutionHelp(topScale, layout);
   useEffect(() => {
     let live = true;
     setFormats(null);
@@ -91,6 +107,8 @@ export function useMotionExport(layout?: ExportLayout) {
     defaultSize,
     setQuality,
     layout,
+    resolutionNote,
+    initialScale: initial,
   };
 }
 export function MotionExportSettings({
@@ -126,6 +144,7 @@ export function MotionExportSettings({
     defaultSize,
     setQuality,
     layout,
+    resolutionNote,
   } = state;
   return (
     <details id={id} className="subsection" {...disclosure}>
@@ -154,7 +173,7 @@ export function MotionExportSettings({
       <Field
         label="Export resolution"
         value={`${size.width} × ${size.height}`}
-        help={resolutionHelp(topScale, layout)}
+        help={resolutionNote}
       >
         <input
           aria-label="Export resolution"
@@ -205,7 +224,9 @@ export function MotionExportSettings({
         className="text-button export-reset"
         disabled={scale === resetScale && quality === defaultQuality[chosen]}
         onClick={() => {
-          setScale(defaultScale);
+          // The full default choice, kept for a view with more room; the
+          // device's limit applies meanwhile.
+          setScale(state.initialScale);
           setQuality(defaultQuality[chosen]);
         }}
       >

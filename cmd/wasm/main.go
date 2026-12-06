@@ -23,6 +23,7 @@ func main() {
 	registerShorten()
 	registerScan()
 	registerPhysical()
+	registerEscape()
 	registerPathSolid()
 	registerSurfaceSolid()
 	registerSectionSolid()

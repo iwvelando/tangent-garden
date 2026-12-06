@@ -35,6 +35,8 @@ import {
   type ReliefPhysical,
 } from "./relief/model";
 import { presetThreeBody } from "./threebody/model";
+import { EscapeContext, type EscapeEntry } from "./escape/Context";
+import { presetEscape } from "./escape/study";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
 
@@ -108,6 +110,7 @@ import {
   laceExamples,
   shortenExamples,
   threeBodyExamples,
+  escapeExamples,
   loomExamples,
   planarExamples,
   planarThumbnail,
@@ -412,6 +415,7 @@ function App({
   const laceOwner = useContext(LaceContext);
   const shortenOwner = useContext(ShortenContext);
   const threeBodyOwner = useContext(ThreeBodyContext);
+  const escapeOwner = useContext(EscapeContext);
   const loomHelp = useHelp();
   // An entry waiting for the study's inputs to settle: the study's own curve
   // from the loom button, or an authored family from the gallery.
@@ -1970,7 +1974,8 @@ function App({
         !incoming.garden &&
         !incoming.lace &&
         !incoming.shorten &&
-        !incoming.threeBody
+        !incoming.threeBody &&
+        !incoming.escape
       )
         openPhysical(incoming, "keyboard");
       if (incoming.loom)
@@ -2010,9 +2015,19 @@ function App({
               .querySelector<HTMLButtonElement>(".example-trigger")
               ?.focus({ preventScroll: true }),
         });
-      // And three bodies, last.
+      // And three bodies.
       else if (incoming.threeBody)
         threeBodyOwner.begin({
+          study: incoming,
+          via: "keyboard",
+          restoreFocus: () =>
+            document
+              .querySelector<HTMLButtonElement>(".example-trigger")
+              ?.focus({ preventScroll: true }),
+        });
+      // And the Mandelbrot and Julia sets, last.
+      else if (incoming.escape)
+        escapeOwner.begin({
           study: incoming,
           via: "keyboard",
           restoreFocus: () =>
@@ -2451,6 +2466,19 @@ function App({
                       study: {
                         ...structuredClone(snapshot()),
                         threeBody: presetThreeBody(preset),
+                      },
+                      via,
+                      restoreFocus,
+                    }),
+                }}
+                // Nor do the Mandelbrot and Julia sets.
+                escapes={{
+                  examples: escapeExamples,
+                  open: (preset, restoreFocus, via) =>
+                    escapeOwner.begin({
+                      study: {
+                        ...structuredClone(snapshot()),
+                        escape: presetEscape(preset),
                       },
                       via,
                       restoreFocus,
@@ -3824,6 +3852,10 @@ const LacePreview = lazy(() =>
 const ShortenPreview = lazy(() =>
   import("./shorten/Preview").then((m) => ({ default: m.ShortenPreview })),
 );
+// The Mandelbrot and Julia sets, loaded when an example or link opens them.
+const EscapePreview = lazy(() =>
+  import("./escape/Preview").then((m) => ({ default: m.EscapePreview })),
+);
 const ThreeBodyPreview = lazy(() =>
   import("./threebody/Preview").then((m) => ({ default: m.ThreeBodyPreview })),
 );
@@ -3875,6 +3907,7 @@ function Notebook() {
   const [garden, setGarden] = useState<GardenEntry | null>(null);
   const [lace, setLace] = useState<LaceEntry | null>(null);
   const [shorten, setShorten] = useState<ShortenEntry | null>(null);
+  const [escape, setEscape] = useState<EscapeEntry | null>(null);
   const [threeBody, setThreeBody] = useState<ThreeBodyEntry | null>(null);
   const [spaceThreeBody, setSpaceThreeBody] =
     useState<SpaceThreeBodyEntry | null>(null);
@@ -3904,7 +3937,8 @@ function Notebook() {
     !!loom ||
     !!garden ||
     !!lace ||
-    !!shorten;
+    !!shorten ||
+    !!escape;
   const [adoptions, setAdoptions] = useState<
     Partial<Record<NotebookKind, AdoptedJourney>>
   >({});
@@ -3940,6 +3974,7 @@ function Notebook() {
     lace,
     shorten,
     threeBody,
+    escape,
     spaceThreeBody,
     pathWorkshop,
     reliefWorkshop,
@@ -3969,6 +4004,7 @@ function Notebook() {
     setLace(null);
     setShorten(null);
     setThreeBody(null);
+    setEscape(null);
     setSpaceThreeBody(null);
     setPathWorkshop(null);
     setReliefWorkshop(null);
@@ -4006,6 +4042,7 @@ function Notebook() {
       setLace(null);
       setShorten(null);
       setThreeBody(null);
+      setEscape(null);
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
@@ -4037,6 +4074,7 @@ function Notebook() {
       setLace(null);
       setShorten(null);
       setThreeBody(null);
+      setEscape(null);
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
@@ -4254,6 +4292,29 @@ function Notebook() {
                           restoreFocus.current = () =>
                             reliefWorkshop.restoreFocus(via);
                         setReliefWorkshop(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {escape && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the Mandelbrot and Julia sets…
+                      </div>
+                    }
+                  >
+                    <EscapePreview
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={escape}
+                      onReturn={(via) => {
+                        restoreFocus.current = () => escape.restoreFocus(via);
+                        setEscape(null);
                       }}
                     />
                   </Suspense>
@@ -4754,12 +4815,16 @@ function Notebook() {
                           <ThreeBodyContext.Provider
                             value={{ begin: setThreeBody }}
                           >
-                            <App
-                              active={mode === "2d"}
-                              shared={shared["2d"]}
-                              adoption={adoptions["2d"]}
-                              sourceSnapshot={sourceSnapshot}
-                            />
+                            <EscapeContext.Provider
+                              value={{ begin: setEscape }}
+                            >
+                              <App
+                                active={mode === "2d"}
+                                shared={shared["2d"]}
+                                adoption={adoptions["2d"]}
+                                sourceSnapshot={sourceSnapshot}
+                              />
+                            </EscapeContext.Provider>
                           </ThreeBodyContext.Provider>
                         </ShortenContext.Provider>
                       </LaceContext.Provider>

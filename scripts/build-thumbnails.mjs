@@ -1,7 +1,8 @@
 // Draws the example gallery's thumbnails from the built site: each 2D example
 // as its plot's own SVG (a complex loom example as its source and image
 // planes side by side, an Apollonian garden or hyperbolic lace as its
-// drawing), and each 3D example as a small WebP per theme (three bodies in
+// drawing, the Mandelbrot and Julia sets as a WebP per theme of both
+// planes), and each 3D example as a small WebP per theme (three bodies in
 // space, an SVG drawing, as its SVG like a 2D one), just as the
 // example first appears (or, for a loom example that names one, at another
 // map parameter of its motion). Run `make thumbnails` after adding or changing a
@@ -249,6 +250,59 @@ try {
         console.log(`${notebook} ${name}`);
       }
     }
+    // The Mandelbrot and Julia sets' authored studies open over the 2D
+    // study; each thumbnail is both planes side by side, a WebP per theme,
+    // since the drawing is made of pixels.
+    if (notebook === "2d") {
+      await button.click();
+      const escapes = await gallery
+        .locator("[data-escape-example]")
+        .evaluateAll((cards) =>
+          cards
+            .map((c) => ({ ...c.dataset, index: +c.dataset.escapeExample }))
+            .sort((a, b) => a.index - b.index),
+        );
+      await page.keyboard.press("Escape");
+      for (const example of escapes) {
+        await button.click();
+        await gallery
+          .locator(`[data-escape-example="${example.index}"]`)
+          .click();
+        await gallery.waitFor({ state: "hidden" });
+        const dialog = page.getByRole("dialog", {
+          name: "Mandelbrot and Julia sets",
+        });
+        const name = example.exampleSlug;
+        if (name in recorded[notebook])
+          throw new Error(`Two examples are named ${name}.`);
+        recorded[notebook][name] = example.fingerprint;
+        for (const theme of ["light", "dark"]) {
+          await page.emulateMedia({ colorScheme: theme });
+          for (const plane of ["parameter", "dynamical"])
+            await dialog
+              .locator(`[data-pane="${plane}"][data-status="final"]`)
+              .waitFor({ timeout: 120_000 });
+          // Two frames for the theme's colors to reach the canvases.
+          await page.evaluate(
+            () =>
+              new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)),
+              ),
+          );
+          const data = await page.evaluate(escapeThumbnail);
+          writeFileSync(
+            `${out}/2d/${name}-${theme}.webp`,
+            Buffer.from(data.split(",")[1], "base64"),
+          );
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await dialog
+          .getByRole("button", { name: "Return to study", exact: true })
+          .click();
+        await dialog.waitFor({ state: "hidden" });
+        console.log(`2d ${name}`);
+      }
+    }
     await page.close();
   }
 } finally {
@@ -436,6 +490,23 @@ async function planarThumbnail({ name, stroke, roles, selector = "#artwork" }) {
     .serializeToString(art)
     .replace(/ xmlns="[^"]*"/g, "")
     .replace(/>\s+</g, "><");
+}
+
+// Runs in the page: the Mandelbrot and Julia planes side by side, each in
+// its own 480 × 365 frame of a 968 × 365 picture, with a quiet gap.
+function escapeThumbnail() {
+  const [w, h, gap] = [480, 365, 8];
+  const canvas = Object.assign(document.createElement("canvas"), {
+    width: 2 * w + gap,
+    height: h,
+  });
+  const context = canvas.getContext("2d");
+  context.imageSmoothingQuality = "high";
+  ["parameter", "dynamical"].forEach((plane, k) => {
+    const source = document.querySelector(`[data-pane="${plane}"] canvas`);
+    context.drawImage(source, k * (w + gap), 0, w, h);
+  });
+  return canvas.toDataURL("image/webp", 0.8);
 }
 
 // Runs in the page: the 3D canvas, cropped to the gallery's frame.

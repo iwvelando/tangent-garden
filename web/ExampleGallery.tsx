@@ -78,7 +78,8 @@ type Overlay = {
     via: "keyboard" | "pointer",
   ) => void;
 };
-type EntryKind = "curve" | "loom" | "garden" | "lace" | "shorten" | "threebody";
+type EntryKind =
+  "curve" | "loom" | "garden" | "lace" | "shorten" | "threebody" | "escape";
 
 export function ExampleGallery({
   examples,
@@ -93,6 +94,7 @@ export function ExampleGallery({
   laces,
   shortens,
   threeBodies,
+  escapes,
 }: {
   examples: Example[];
   // null while the study is the reader's own.
@@ -118,6 +120,8 @@ export function ExampleGallery({
   shortens?: Overlay;
   // Examples that open three bodies, likewise.
   threeBodies?: Overlay;
+  // Examples that open the Mandelbrot and Julia sets, likewise.
+  escapes?: Overlay;
 }) {
   const { scheme } = useTheme();
   const wrap = useRef<HTMLDivElement>(null);
@@ -163,6 +167,11 @@ export function ExampleGallery({
         index,
         kind: "threebody" as EntryKind,
       })),
+      ...(escapes?.examples ?? []).map((example, index) => ({
+        example,
+        index,
+        kind: "escape" as EntryKind,
+      })),
     ],
     [
       examples,
@@ -171,6 +180,7 @@ export function ExampleGallery({
       laces?.examples,
       shortens?.examples,
       threeBodies?.examples,
+      escapes?.examples,
     ],
   );
   const families = useMemo(
@@ -252,6 +262,7 @@ export function ExampleGallery({
         lace: laces,
         shorten: shortens,
         threebody: threeBodies,
+        escape: escapes,
       }) as const
     )[kind as Exclude<EntryKind, "curve">]?.open(
       index,
@@ -516,6 +527,9 @@ export function ExampleGallery({
                         }
                         data-threebody-example={
                           kind === "threebody" ? index : undefined
+                        }
+                        data-escape-example={
+                          kind === "escape" ? index : undefined
                         }
                         data-example-title={example.title}
                         data-example-slug={slug(example.title)}

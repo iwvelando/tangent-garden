@@ -40,6 +40,58 @@ export async function exportSvgAnimation<T>(
     draw: (view: T, scale: number) => string;
   },
 ): Promise<Blob> {
+  return encodeAnimation({
+    ...options,
+    paint: async (view, context, encoding) => {
+      const svg = options.draw(view, encoding.scale);
+      const url = URL.createObjectURL(
+        new Blob([svg], { type: "image/svg+xml" }),
+      );
+      try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        options.signal.throwIfAborted();
+        context.drawImage(image, 0, 0, encoding.width, encoding.height);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    },
+  });
+}
+
+// A study drawn as pixels rather than vectors: each frame is an image of
+// the encoding's own size, computed at that resolution, never scaled.
+export async function exportRasterAnimation(
+  options: Omit<
+    Options,
+    "sample" | "dark" | "scheme" | "layers" | "weight" | "lookahead"
+  > & {
+    frame: (
+      time: number,
+      size: { width: number; height: number },
+    ) => Promise<ImageData>;
+  },
+): Promise<Blob> {
+  const encoding = exportEncoding(options.settings);
+  return encodeAnimation({
+    ...options,
+    lookahead: 1,
+    sample: (time) => options.frame(time, encoding),
+    paint: async (image, context) => context.putImageData(image, 0, 0),
+  });
+}
+
+async function encodeAnimation<T>(
+  options: Omit<Options, "sample" | "dark" | "scheme" | "layers" | "weight"> & {
+    sample: (time: number) => Promise<T>;
+    paint: (
+      view: T,
+      context: CanvasRenderingContext2D,
+      encoding: ReturnType<typeof exportEncoding>,
+    ) => Promise<void>;
+  },
+): Promise<Blob> {
   const { signal, sample, onProgress } = options;
   const timing = exportTiming(options.duration, options.fps, options.cyclic);
   const canvas = document.createElement("canvas");
@@ -65,19 +117,8 @@ export async function exportSvgAnimation<T>(
     for await (const view of views) {
       const frame = timing[i];
       signal.throwIfAborted();
-      const svg = options.draw(view, encoding.scale);
-      const url = URL.createObjectURL(
-        new Blob([svg], { type: "image/svg+xml" }),
-      );
-      try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        signal.throwIfAborted();
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+      await options.paint(view, context, encoding);
+      signal.throwIfAborted();
       await sink.add(canvas, frame.duration, i);
       signal.throwIfAborted();
       onProgress(++i, timing.length);

@@ -1455,6 +1455,57 @@ The inclined triple trades inclination for eccentricity and back within 100: the
 
 **Drawing.** The study draws a history's samples through the 3D notebook's orthographic turntable ([the manual camera](#the-manual-camera-in-perspective) without a lens): a position `r` at a moment is drawn at page `(500 + (right·d + panX)·u, 380 − (up·d + panY)·u)` with `d = r − o − c`, `right = (cos ψ, 0, sin ψ)`, `up = (sin φ sin ψ, cos φ, −sin φ cos ψ)` for yaw ψ and pitch φ, and `u = zoom·760/(2.32 ρ)` page units per length. The frame's center `c` and radius `ρ`, half the diagonal of the box it fits, are fixed per history: the whole history fits every sample and the terminal state; the close dance the samples at which every body is within 2 of the center of mass (all of them, if none is); and the pair frame bodies 1 and 2 measured from their own center of mass. The origin `o` is that center of mass, `(m₁r₁ + m₂r₂)/(m₁ + m₂)` at the same moment, in the pair frame, and 0 otherwise. Orbiting, the camera's yaw at progress `p` is `ψ + 2πp`; nothing else about the camera, and nothing about the history, depends on the motion. The plane's disc has the history's plane normal and passes through the shown moment's center of mass, with radius `ρ`; in the pair frame it is normal to `(r₁ − r₂) × (v₁ − v₂)` at the start, through `o`. A trail keeps each sample at least half a page unit from the last kept one and always the shown one, so it lies within about half a page unit of the polyline through every sample.
 
+## Mandelbrot and Julia sets
+
+The quadratic family is `f_c(z) = z² + c` for complex `z` and `c`, iterated in float64 (`engine/escape`). Two planes share it:
+
+- **The parameter plane** (the Mandelbrot plane): each sample is a parameter `c`, and its orbit starts at `z₀ = 0`, the critical point.
+- **The dynamical plane** (the Julia plane): `c` is fixed and each sample is a start `z₀`.
+
+The filled Julia set `K_c` is the set of starts whose orbits stay bounded; the Julia set `J_c = ∂K_c` is its boundary; the Mandelbrot set `M` is the set of `c` whose orbit of 0 stays bounded. `J_c` is connected exactly when `c ∈ M`, and a Cantor set otherwise. An escape-time picture is none of these sets: it colors the results of finite computations, which the classes below keep honest.
+
+### Views and samples
+
+A view is a center, a span (its width in plane units) and `W × H` square samples of side `d = span/W`. Sample `(i, j)` is its pixel center, `x + (2i + 1 − W)/2 · d` and `y − (2j + 1 − H)/2 · d`: column 0 at the left, row 0 at the top, so the imaginary part decreases down the rows. Coordinates come from global indices, never from a tile's origin, so a view centered on the real axis is conjugation-symmetric bit for bit and the fields never depend on how the work was split.
+
+Views are admitted with centers within ±4, spans above 0 and at most 16, at most 4,096 samples a side and, for a view computed in levels, at most 1920 × 1080 samples. The parameter is at most 4 from 0. The spacing must be at least `2¹⁰ · ulp(max(m, 1))`, where `m` bounds the view's coordinate magnitudes: there adjacent centers are distinct and evenly spaced to `2⁻¹⁰ d`. For magnitudes up to 2 this is `2.27·10⁻¹³`; a finer view is refused, and zoom stops there. No deeper zoom is promised.
+
+### Escape, interior and what stays unknown
+
+**Bailout.** With `R_c = max(2, |c|)`, any `|z| > R_c` gives `|f(z)| ≥ |z|² − |c| > |z|(|z| − 1) > |z|`, so the orbit diverges. Radius 2 alone fails for `|c| > 2`: at `c = −3` the repelling fixed point `(1 + √13)/2 ≈ 2.30` lies in `J_c`.
+
+**Forward error.** The computed orbit `ẑₙ` carries a bound `eₙ ≥ |ẑₙ − zₙ|` on its distance from the exact orbit of the exact float64 start: `eₙ₊₁ = ((2|ẑₙ| + eₙ)eₙ + 8u(|ẑₙ|² + |c|))(1 + 2⁻⁴⁸)` with `u = 2⁻⁵³`, which covers one step's rounding of at most `6u|ẑ|² + 2u|c|`. Fused multiply-adds only lower the true error, so the bound holds on every platform.
+
+**Classes.** Each sample is exactly one of:
+
+- **escaped** when `|ẑₙ| − eₙ > R_c`: the exact orbit has left too; the escape iterate is `n`.
+- **interior** when membership is certified, by a shortcut or a trap disk (below).
+- **undecided** when the cap on attempts ran out first. Nothing is claimed.
+- **precision** (unresolved) when `eₙ > ⅛` before any decision: rounding could have moved the orbit too far to say. Nothing is claimed.
+- **pending** when not computed, or cut short by a view's budget.
+
+**Shortcuts.** In the parameter plane the main cardioid, `q(q + x − ¼) < y²/4` with `q = (x − ¼)² + y²`, and the period-2 disk, `(x + 1)² + y² < 1/16`, are interior at once, each with a rounding margin of `16u` of its terms.
+
+**Trap disks.** A disk `D` is a trap when the padded enclosure of `f^p(D)` lies strictly inside it; every orbit that enters a trap stays bounded. One step maps `D(m, ρ)` into `D(m² + c, (2|m|ρ + ρ² + 8u(|m|² + |c|))(1 + 2⁻⁴⁸))`. In the parameter plane, Brent's cycle detection proposes a center and period from a close return, and radii 4, 32, 256 and 2,048 times `max(return distance, eₙ, 2⁻⁴⁵(1 + |ẑₙ|))` are tried; the sample is interior only if `eₙ` is below the radius. In the dynamical plane the trap is found once per `c`, from its critical orbit (up to 2,048 steps whatever the cap, then widened while it still passes); a start is interior when `|ẑₙ − center| + eₙ < radius`. A smaller cap only truncates a larger one's runs, so raising the cap never changes a decision.
+
+**Period.** A quadratic has at most one attracting cycle, so a trap verified with period `q` proves the cycle's period divides `q`. The label is the smallest period verified by trying the proper divisors of `q`, with the same disk and with one about Newton's fixed point of `f^q`; the cycle's period divides it, and usually equals it.
+
+Parabolic and Siegel parameters have no attracting cycle, so their interiors stay undecided: `c = ¼` itself is undecided at every cap. A dendrite such as `c = i` has no interior at all.
+
+### Smoothing and the distance estimate
+
+After certified escape, iteration continues within the cap until `|ẑₘ| > 2¹⁰`; then the smoothed escape is `ν = m − log₂(ln|ẑₘ| / ln 2¹⁰)`. For `c = 0` this is exactly `log₂ ln 2¹⁰ − log₂ ln|z₀|`. The distance estimate is `E = |ẑₘ|/|ẑ′ₘ| · ln|ẑₘ|`, with the derivative taken in `z₀` (dynamical) or `c` (parameter). It is an estimate: near the set the exact distance lies within about a factor of 2 of it; for `c = 0`, `E = |z₀| ln|z₀|` against the exact `|z₀| − 1`. If the cap ends smoothing first, neither is given and the escape still stands.
+
+### Budgets, levels and partial views
+
+One attempt is a step `z → z² + c`, a smoothing step, a disk step of a trap test or of period reduction, or a Newton step. The cap bounds each sample's attempts (the engine admits 1 to 2,048; the study offers 64, 256, 1,024 or 2,048); a view's budget bounds its total (1,000 M by default; 50 M to 2,000 M). A view is computed in interlaced levels of strides 8, 4, 2 and 1, each sample once at full quality, rows visited in a golden-section spread order so a budget cut thins the whole view. A view still refining, or stopped by its budget, is drawn from its finest complete level with the pixels between interpolated bilinearly; the share of samples computed is stated beside it.
+
+A still is computed in row bands at the cap alone, with no aggregate budget, so every sample is final. A movie frame is a whole view at the budget, drawn like a stopped view if the budget stops it. Neither depends on render speed.
+
+### The motion
+
+The motion moves the parameter along the straight segment from `c₀` to `c₁`: at progress `p` the Julia plane shows `c(p) = c₀ + p(c₁ − c₀)`, exact at both ends. Both ends lie within `|c| ≤ 4`, so the whole segment does. The motion runs once; nothing claims it loops.
+
 ## Orbital sculptures and space-time braids
 
 Make physical prints a three-body history's bodies over an interval of its physical time, `[t₀, t₁]` with `0 ≤ t₀ < t₁ ≤ t_end`, where `t_end` is the terminal's time (`engine/threebody`, `History.Paths`). An interval past `t_end` is refused. Body `i` is the member `body/i`, counting from 1, and each body stays its own piece. Nothing is closed, joined, separated, perturbed or extrapolated. The paths print through [printable spatial paths](#printable-spatial-paths) as a polyline source.
