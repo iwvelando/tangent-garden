@@ -874,19 +874,20 @@ test("motion production measurements: one frame at a time, bounded replies, and 
   expect(signature.peak).toBe(1);
   expect(signature.frames.length).toBeGreaterThan(5);
   for (const r of signature.frames) expect(r.tiles).toBe(617);
-  // The largest admitted patch, 1,000 tiles: seeks across the motion.
+  // The largest admitted patch, 2,000 tiles: seeks across the motion.
   await d.getByRole("button", { name: "Stop motion" }).click();
   await d.getByLabel("Depth", { exact: true }).fill("8");
-  await expect(d.locator(".lace-summary")).toContainText("1,000-tile limit");
+  await d.getByLabel("Tile limit", { exact: true }).fill("2000");
+  await expect(d.locator(".lace-summary")).toContainText("2,000-tile limit");
   await ready(d);
   await take();
   for (const t of ["0.1", "0.3", "0.5", "0.7", "0.9"]) await seek(d, t);
   const largest = await take();
   expect(largest.peak).toBe(1);
   for (const r of largest.frames) {
-    expect(r.tiles).toBe(1000);
-    // The frame carries geometry alone, under the full patch's 1.3 MB.
-    expect(r.bytes).toBeLessThan(1_100_000);
+    expect(r.tiles).toBe(2000);
+    // The frame carries geometry alone, under the full patch's 2.6 MB.
+    expect(r.bytes).toBeLessThan(2_200_000);
   }
   await d.getByRole("button", { name: "Resume motion" }).click();
   await page.waitForTimeout(2000);

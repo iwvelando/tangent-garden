@@ -32,8 +32,10 @@ const (
 	// model units: at the 100× zoom limit, about a third of a page unit.
 	LaceMinRadius = 1e-5
 	// LaceMaxViewTiles bounds a window's patch: the cutoffs' patch, at
-	// most LaceMaxTiles, and the view's tiles beyond it.
-	LaceMaxViewTiles = 2000
+	// most LaceMaxTiles, and the view's tiles beyond it, with room for
+	// 1,000 more. The densest windows hold 2,054 tiles over 2,000-tile
+	// cutoffs (TestLaceDetailBudget).
+	LaceMaxViewTiles = LaceMaxTiles + 1000
 )
 
 // A tile is in view when its circumscribed circle, the hyperbolic circle

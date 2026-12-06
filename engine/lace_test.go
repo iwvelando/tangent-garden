@@ -198,7 +198,7 @@ func TestLaceSeedPolygon(t *testing.T) {
 // hyperbolic sides and angles measured from the returned edge geodesics.
 func TestLaceTilesAreRegular(t *testing.T) {
 	eachTiling(t, func(t *testing.T, p, q int) {
-		for _, req := range []LaceRequest{lace(5, 1000, 0.3), lace(top(), 1000, 0.3)} {
+		for _, req := range []LaceRequest{lace(5, 1000, 0.3), lace(top(), LaceMaxTiles, 0.3)} {
 			r := mustLace(t, req)
 			s := r.SideLength
 			worstSide, worstAngle := 0.0, 0.0
@@ -230,7 +230,7 @@ func TestLaceTilesAreRegular(t *testing.T) {
 // carries an edge: none is straight.
 func TestLaceEdgesAreGeodesics(t *testing.T) {
 	eachTiling(t, func(t *testing.T, p, q int) {
-		r := mustLace(t, lace(top(), 1000, 0.3))
+		r := mustLace(t, lace(top(), LaceMaxTiles, 0.3))
 		straight := map[int]bool{}
 		for e := range r.EdgeA {
 			if r.EdgeStraight[e] {
@@ -282,25 +282,26 @@ func TestLaceEdgesAreGeodesics(t *testing.T) {
 // interior pairs.
 func TestLaceReflectionsAndAdjacency(t *testing.T) {
 	eachTiling(t, func(t *testing.T, p, q int) {
-		r := mustLace(t, lace(top(), 1000, 0.3))
+		r := mustLace(t, lace(top(), LaceMaxTiles, 0.3))
 		for i := 1; i < len(r.Center); i++ {
-			p, j := int(r.Parent[i]), int(r.Via[i])
-			if r.Depth[i] != r.Depth[p]+1 || r.Reversed[i] == r.Reversed[p] {
-				t.Fatalf("tile %d at depth %v (reversed %v) from parent %d at %v (%v)", i, r.Depth[i], r.Reversed[i], p, r.Depth[p], r.Reversed[p])
+			// The parent, apart from p, the tiling's sides.
+			up, j := int(r.Parent[i]), int(r.Via[i])
+			if r.Depth[i] != r.Depth[up]+1 || r.Reversed[i] == r.Reversed[up] {
+				t.Fatalf("tile %d at depth %v (reversed %v) from parent %d at %v (%v)", i, r.Depth[i], r.Reversed[i], up, r.Depth[up], r.Reversed[up])
 			}
-			e := sideOf(r, p, j)
+			e := sideOf(r, up, j)
 			if sideOf(r, i, j) != e {
 				t.Errorf("tile %d's side %d is edge %d, its parent's is %d", i, j, sideOf(r, i, j), e)
 			}
 			c, rho := cz(r.EdgeCenter[e]), r.EdgeRadius[e]
 			for k := range p {
-				got, want := corner(r, i, k), invert(corner(r, p, k), c, rho)
+				got, want := corner(r, i, k), invert(corner(r, up, k), c, rho)
 				if d := dist(got, want); d > laceBudget {
 					t.Errorf("tile %d corner %d is %v from its parent's reflected corner", i, k, d)
 				}
 			}
 			for _, k := range []int{j, j + 1} {
-				v := corner(r, p, k)
+				v := corner(r, up, k)
 				if d := dist(invert(v, c, rho), v); d > laceBudget {
 					t.Errorf("edge %d's reflection moves its corner by %v", e, d)
 				}
@@ -308,10 +309,10 @@ func TestLaceReflectionsAndAdjacency(t *testing.T) {
 			// Points of the parent and the reflection's own neighborhood: its
 			// center, its corners, and a third of the way from each corner to
 			// the center along the chord.
-			probes := []complex128{cz(r.Center[p])}
+			probes := []complex128{cz(r.Center[up])}
 			for k := range p {
-				v := corner(r, p, k)
-				probes = append(probes, v, v+(cz(r.Center[p])-v)/3)
+				v := corner(r, up, k)
+				probes = append(probes, v, v+(cz(r.Center[up])-v)/3)
 			}
 			for a, z := range probes {
 				if d := dist(invert(invert(z, c, rho), c, rho), z); d > laceBudget {
@@ -434,7 +435,7 @@ func TestLaceVertexCompleteness(t *testing.T) {
 // least a side apart, hyperbolically; each edge joins a distinct pair.
 func TestLaceNoDuplicates(t *testing.T) {
 	eachTiling(t, func(t *testing.T, p, q int) {
-		r := mustLace(t, lace(top(), 1000, 0.3))
+		r := mustLace(t, lace(top(), LaceMaxTiles, 0.3))
 		for i := range r.Center {
 			for j := range i {
 				if d := dist(cz(r.Center[i]), cz(r.Center[j])); d < 2*r.Apothem-laceBudget {
@@ -695,11 +696,11 @@ func TestLaceMotifIsSeamless(t *testing.T) {
 // incomplete and the breadth-first prefix kept; the candidate ceiling
 // does the same. Each reports the tiles left unexpanded.
 func TestLaceCeilings(t *testing.T) {
-	full := mustLace(t, lace(8, 1000, 0.3))
-	if full.Stopped != "count" || len(full.Center) != 1000 || full.Pending == 0 {
+	full := mustLace(t, lace(8, 2000, 0.3))
+	if full.Stopped != "count" || len(full.Center) != 2000 || full.Pending == 0 {
 		t.Fatalf("depth 8 stopped %q at %d tiles with %d pending", full.Stopped, len(full.Center), full.Pending)
 	}
-	for _, n := range []int{1, 8, 100, 617} {
+	for _, n := range []int{1, 8, 100, 617, 1000} {
 		r := mustLace(t, lace(8, n, 0.3))
 		if len(r.Center) != n || r.Stopped != "count" || r.Pending == 0 {
 			t.Errorf("limit %d: %d tiles, stopped %q, pending %d", n, len(r.Center), r.Stopped, r.Pending)
@@ -713,14 +714,22 @@ func TestLaceCeilings(t *testing.T) {
 	if r := mustLace(t, lace(5, 617, 0.3)); r.Stopped != "" || r.Omitted.Depth != 1008 {
 		t.Errorf("depth 5 with exactly its 617 tiles stopped %q, omitting %+v", r.Stopped, r.Omitted)
 	}
-	r := computeLace(lace(8, 1000, 0.3), laceLimits{8, 300, lacePolicy})
+	r := computeLace(lace(8, 2000, 0.3), laceLimits{8, 300, lacePolicy})
 	if r.Stopped != "candidates" || r.Processed != 300 || r.Pending == 0 {
 		t.Errorf("candidate ceiling: stopped %q after %d with %d pending", r.Stopped, r.Processed, r.Pending)
 	}
 	// With the production ceilings, the tile count binds first: each
 	// admitted tile examines at most seven neighbors.
 	if full.Processed > 7*LaceMaxTiles || full.Processed >= LaceMaxCandidates {
-		t.Errorf("1,000 tiles examined %d candidates", full.Processed)
+		t.Errorf("2,000 tiles examined %d candidates", full.Processed)
+	}
+	// The ceilings themselves: 2,000 tiles and 20,000 candidates, with
+	// the default tile limit at half the ceiling.
+	if LaceMaxTiles != 2000 || LaceMaxCandidates != 20000 {
+		t.Errorf("ceilings %d tiles, %d candidates; want 2,000 and 20,000", LaceMaxTiles, LaceMaxCandidates)
+	}
+	if _, err := ComputeLace(lace(8, 2000, 0.3)); err != nil {
+		t.Errorf("2,000 tiles refused: %v", err)
 	}
 }
 
@@ -729,19 +738,19 @@ func TestLaceCeilings(t *testing.T) {
 // are stable across cutoffs.
 func TestLaceDeterministicPrefix(t *testing.T) {
 	eachTiling(t, func(t *testing.T, p, q int) {
-		a, b := mustLace(t, lace(top(), 1000, 0.3)), mustLace(t, lace(top(), 1000, 0.3))
+		a, b := mustLace(t, lace(top(), LaceMaxTiles, 0.3)), mustLace(t, lace(top(), LaceMaxTiles, 0.3))
 		if !reflect.DeepEqual(a, b) {
 			t.Fatal("two identical requests differ")
 		}
 		for d := 0; d < 5; d++ {
-			small := mustLace(t, lace(d, 1000, 0.3))
+			small := mustLace(t, lace(d, LaceMaxTiles, 0.3))
 			n := len(small.Center)
 			if !reflect.DeepEqual(small.Center, a.Center[:n]) || !reflect.DeepEqual(small.Parent, a.Parent[:n]) || !reflect.DeepEqual(small.Via, a.Via[:n]) {
 				t.Errorf("depth %d is not a prefix of depth %d", d, top())
 			}
 		}
 		// The star point changes only the motif.
-		other := mustLace(t, lace(top(), 1000, 0.6))
+		other := mustLace(t, lace(top(), LaceMaxTiles, 0.6))
 		if !reflect.DeepEqual(other.Center, a.Center) || !reflect.DeepEqual(other.Vertex, a.Vertex) || reflect.DeepEqual(other.ArcStart, a.ArcStart) {
 			t.Error("the star point changed the tiles, or left the motif unchanged")
 		}
@@ -754,7 +763,7 @@ func TestLaceDeterministicPrefix(t *testing.T) {
 // largest patch's deepest corners lie well inside the floor.
 func TestLacePrecisionNearTheAdmittedRim(t *testing.T) {
 	eachTiling(t, func(t *testing.T, p, q int) {
-		r := mustLace(t, lace(top(), 1000, 0.3))
+		r := mustLace(t, lace(top(), LaceMaxTiles, 0.3))
 		seed := newLaceSeed(LaceRequest{Tiling: laceID, StarPoint: 0.3})
 		worst, gap := 0.0, 1.0
 		for i, m := range r.Transform {
@@ -774,7 +783,7 @@ func TestLacePrecisionNearTheAdmittedRim(t *testing.T) {
 		if worst > lacePolicy.agreement || gap < 100*lacePolicy.floor {
 			t.Errorf("corners agree within %v (agreement %v); smallest 1 − |z|² is %v (floor %v)", worst, lacePolicy.agreement, gap, lacePolicy.floor)
 		}
-		t.Logf("1,000 tiles: corners agree within %.1e; smallest 1 − |z|² %.2e", worst, gap)
+		t.Logf("%d tiles: corners agree within %.1e; smallest 1 − |z|² %.2e", len(r.Center), worst, gap)
 	})
 }
 
@@ -858,7 +867,7 @@ func TestLaceRefusals(t *testing.T) {
 		{"depth", tiling("4,5", 9, 10, 0.3)},
 		{"depth", tiling("3,7", 12, 10, 0.3)},
 		{"maxTiles", lace(2, 0, 0.3)},
-		{"maxTiles", lace(2, 1001, 0.3)},
+		{"maxTiles", lace(2, 2001, 0.3)},
 		{"starPoint", lace(2, 10, -0.01)},
 		{"starPoint", lace(2, 10, 1.01)},
 		{"starPoint", lace(2, 10, math.NaN())},
@@ -870,7 +879,7 @@ func TestLaceRefusals(t *testing.T) {
 			t.Errorf("%+v: got %v, want a %s error", c.q, err, c.field)
 		}
 	}
-	for _, q := range []LaceRequest{lace(0, 1, 0), lace(8, 1000, 1), tiling("5,4", 8, 1000, 1), tiling("4,5", 8, 1000, 1), tiling("3,7", 11, 1000, 1)} {
+	for _, q := range []LaceRequest{lace(0, 1, 0), lace(8, 2000, 1), tiling("5,4", 8, 2000, 1), tiling("4,5", 8, 2000, 1), tiling("3,7", 11, 2000, 1)} {
 		if _, err := ComputeLace(q); err != nil {
 			t.Errorf("%+v refused: %v", q, err)
 		}

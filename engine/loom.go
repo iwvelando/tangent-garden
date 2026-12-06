@@ -132,12 +132,12 @@ func (c loomCurve) cost() int {
 }
 
 // point evaluates the curve at t, with a derived node's base and tangent.
-func (c loomCurve) point(t float64) (*Vec, loomAux) {
+func (c loomCurve) point(t float64) (*Vec, *loomAux) {
 	if c.derived != nil {
 		g, aux := c.derived.at(t)
-		return point(g), aux
+		return point(g), &aux
 	}
-	return point(c.at(t)), loomAux{}
+	return point(c.at(t)), nil
 }
 
 func (q LoomRequest) sources() ([]loomCurve, error) {
@@ -293,25 +293,31 @@ func ComputeLoom(q LoomRequest) (LoomResult, error) {
 // nil where the source is undefined or its square is not finite. A missing
 // node was never evaluated because the evaluation budget ran out.
 type loomNode struct {
-	t       float64
-	p, w    *Vec
-	missing bool
+	t    float64
+	p, w *Vec
+	// A derived source's own facts at the node, nil for every other
+	// source, so the segments every level keeps stay small.
+	aux     *loomAux
 	reason  string
-	aux     loomAux
+	missing bool
 }
 
-// A segment of one member awaits judgment at its depth; mid, when set, is
-// its midpoint already evaluated as a quarter probe of its parent.
+// A segment of one member awaits judgment at its depth; mid, when hasMid,
+// is its midpoint already evaluated as a quarter probe of its parent, kept
+// by value so the probes of a bisection stay off the heap.
 type loomSegment struct {
 	member int
 	a, b   loomNode
-	mid    *loomNode
+	mid    loomNode
+	hasMid bool
 	depth  int
 }
 
-// A settled segment is drawn as its chord (reason "") or broken.
+// A settled segment from parameter at to its end node b is drawn as its
+// chord (reason "") or broken; only b's position in both panes is kept.
 type loomSettled struct {
-	a, b   loomNode
+	at, bt float64
+	bp, bw *Vec
 	reason string
 }
 
@@ -449,7 +455,7 @@ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
 		if reason == "" {
 			reserved -= 2
 		}
-		settled[s.member] = append(settled[s.member], loomSettled{s.a, s.b, reason})
+		settled[s.member] = append(settled[s.member], loomSettled{s.a.t, s.b.t, s.b.p, s.b.w, reason})
 	}
 	// afford reports whether bisecting a segment fits the budget; otherwise
 	// it settles the segment as exhausted.
@@ -472,8 +478,11 @@ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
 		}
 		return "invalid"
 	}
+	// Each level's segments go to the other of two buffers, which the
+	// next level reuses.
+	var next []loomSegment
 	for len(pending) > 0 {
-		var next []loomSegment
+		next = next[:0]
 		for _, s := range pending {
 			c := cs[s.member]
 			mid := (s.a.t + s.b.t) / 2
@@ -490,17 +499,16 @@ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
 					continue
 				}
 				m := s.mid
-				if m == nil {
+				if !s.hasMid {
 					if !afford(s, 1) {
 						continue
 					}
-					n := eval(c, mid)
-					m = &n
+					m = eval(c, mid)
 				} else if !afford(s, 0) {
 					continue
 				}
 				reserved += 4
-				next = append(next, loomSegment{s.member, s.a, *m, nil, s.depth + 1}, loomSegment{s.member, *m, s.b, nil, s.depth + 1})
+				next = append(next, loomSegment{member: s.member, a: s.a, b: m, depth: s.depth + 1}, loomSegment{member: s.member, a: m, b: s.b, depth: s.depth + 1})
 			case !defined(s.a) || !defined(s.b):
 				// Localize where the source stops, toward the undefined end.
 				if !split {
@@ -508,20 +516,19 @@ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
 					continue
 				}
 				m := s.mid
-				if m == nil {
+				if !s.hasMid {
 					if !afford(s, 1) {
 						continue
 					}
-					n := eval(c, mid)
-					m = &n
+					m = eval(c, mid)
 				} else if !afford(s, 0) {
 					continue
 				}
 				reserved += 4
-				next = append(next, loomSegment{s.member, s.a, *m, nil, s.depth + 1}, loomSegment{s.member, *m, s.b, nil, s.depth + 1})
+				next = append(next, loomSegment{member: s.member, a: s.a, b: m, depth: s.depth + 1}, loomSegment{member: s.member, a: m, b: s.b, depth: s.depth + 1})
 			default:
 				need := 3
-				if s.mid != nil {
+				if s.hasMid {
 					need = 2
 				}
 				if r.Evaluations+need*c.cost() > limits.evaluations {
@@ -530,8 +537,8 @@ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
 					continue
 				}
 				probes := [3]loomNode{eval(c, (s.a.t+mid)/2), {}, eval(c, (mid+s.b.t)/2)}
-				if s.mid != nil {
-					probes[1] = *s.mid
+				if s.hasMid {
+					probes[1] = s.mid
 				} else {
 					probes[1] = eval(c, mid)
 				}
@@ -569,11 +576,11 @@ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
 					settle(s, "unresolved")
 				case afford(s, 0):
 					reserved += 4
-					next = append(next, loomSegment{s.member, s.a, probes[1], &probes[0], s.depth + 1}, loomSegment{s.member, probes[1], s.b, &probes[2], s.depth + 1})
+					next = append(next, loomSegment{s.member, s.a, probes[1], probes[0], true, s.depth + 1}, loomSegment{s.member, probes[1], s.b, probes[2], true, s.depth + 1})
 				}
 			}
 		}
-		pending = next
+		pending, next = next, pending
 	}
 	for id, c := range cs {
 		m := LoomMember{ID: id, Name: c.name, Min: c.min, Max: c.max, Intervals: []LoomInterval{}}
@@ -601,21 +608,22 @@ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
 			r.Points += size
 		}
 		segments := settled[id]
-		slices.SortFunc(segments, func(x, y loomSettled) int { return cmp.Compare(x.a.t, y.a.t) })
+		slices.SortFunc(segments, func(x, y loomSettled) int { return cmp.Compare(x.at, y.at) })
 		emit(first[id])
 		for _, s := range segments {
+			b := loomNode{t: s.bt, p: s.bp, w: s.bw}
 			if s.reason == "" {
-				emit(s.b)
+				emit(b)
 				continue
 			}
-			if k := len(m.Intervals) - 1; k >= 0 && m.Intervals[k].Reason == s.reason && m.Intervals[k].To == s.a.t {
-				m.Intervals[k].To = s.b.t
+			if k := len(m.Intervals) - 1; k >= 0 && m.Intervals[k].Reason == s.reason && m.Intervals[k].To == s.at {
+				m.Intervals[k].To = s.bt
 			} else {
-				m.Intervals = append(m.Intervals, LoomInterval{s.a.t, s.b.t, s.reason})
+				m.Intervals = append(m.Intervals, LoomInterval{s.at, s.bt, s.reason})
 			}
-			emit(loomNode{t: (s.a.t + s.b.t) / 2})
-			if s.b.p != nil || s.b.w != nil {
-				emit(s.b)
+			emit(loomNode{t: (s.at + s.bt) / 2})
+			if s.bp != nil || s.bw != nil {
+				emit(b)
 			}
 		}
 		if c.reference {

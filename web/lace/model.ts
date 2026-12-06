@@ -33,8 +33,11 @@ import {
 // each one's depth bound.
 export const laceTiling = "7,3" as const;
 export const laceLimits = {
-  tiles: 1000,
-  candidates: 10000,
+  // The tile limit's ceiling and the candidates examined
+  // (engine.LaceMaxTiles, engine.LaceMaxCandidates); a study opens at
+  // defaultLace's 1,000.
+  tiles: 2000,
+  candidates: 20000,
   // The isometry's offset |a|, its angles in radians, and the motion's
   // whole orbits and turns either way (engine.LaceMaxOffset and so on).
   offset: 0.8,
@@ -253,7 +256,7 @@ export const laceRequest = (
 };
 
 // The window's tile limit (engine.LaceMaxViewTiles).
-export const laceViewTiles = 2000;
+export const laceViewTiles = 3000;
 // The longest address a detailed view's link may select: far deeper than
 // any view reaches at the 100× zoom limit (about 13 reflections for
 // {7,3}, 25 for {3,7}).
@@ -752,13 +755,13 @@ export const drawnShare = (r: LaceResult, i: number) =>
   reach(r, i) / r.vertexRadius;
 
 // Frozen ranges for a moving tile's facts. Disk coordinates lie within
-// the rim. Hyperbolic distances stay below 10: a supported patch's tile
-// centers lie within 7.5 of the center tile ({4,5}'s farthest, at 1,000
-// tiles, is 7.43 away), and the isometry adds at most 2 artanh 0.8 ≈ 2.2.
+// the rim. Hyperbolic distances stay below 12: a supported patch's tile
+// centers lie within 8.5 of the center tile ({4,5}'s farthest, at 2,000
+// tiles, is 8.49 away), and the isometry adds at most 2 artanh 0.8 ≈ 2.2.
 // Drawn sizes are shares of a tile's size at the disk's center.
 const liveRanges = {
   disk: [-1, 1],
-  distance: [0, 10],
+  distance: [0, 12],
   share: [0, 100],
 } as const;
 // A detailed view's tiles lie deeper: about 25 from the center at the
@@ -868,7 +871,7 @@ export function tilingHelp(t: LaceTilingInfo) {
   return {
     depth: tiered(
       `Reflections from the center tile: 0–${t.maxDepth}.`,
-      `Each depth reflects the previous ring of tiles across their outer sides. Depth ${t.depth} holds ${formatCount(held)} tiles; deeper rings exceed the tile limit, which then stops the last ring partway.`,
+      `Each depth reflects the previous ring of tiles across their outer sides. Depth ${t.depth} holds ${formatCount(held)} tiles, the deepest within the default tile limit; deeper, the limit can stop the last ring partway.`,
     ),
     starPoint: motifOf("star").help(t),
     detail: tiered(
@@ -880,7 +883,7 @@ export function tilingHelp(t: LaceTilingInfo) {
 export const laceHelp = {
   maxTiles: tiered(
     `Most tiles kept: 1–${formatCount(laceLimits.tiles)}.`,
-    `Tiles are added ring by ring. Reaching this count stops generation, leaving the last ring incomplete; the summary says so. Generation also stops after examining ${formatCount(laceLimits.candidates)} candidate tiles.`,
+    `Tiles are added ring by ring. Reaching this count stops generation, leaving the last ring incomplete; the summary says so. Generation also stops after examining ${formatCount(laceLimits.candidates)} candidate tiles. Above the default ${formatCount(defaultLace.maxTiles)}, motion takes longer to draw.`,
   ),
   tiling: tiered(
     "Which regular tiling {p,q}: p-sided tiles meeting q at each corner.",

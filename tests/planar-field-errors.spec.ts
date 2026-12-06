@@ -198,3 +198,34 @@ test("a polar source opened without its angle draws at the angle shown", async (
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.locator("#artwork")).toBeVisible();
 });
+
+// Admission by work (engine/work.go): a costly chain is refused by its
+// samples, before any work, with the most it admits; that many draw.
+test("a costly composed study is refused under its samples, naming the most it admits", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/");
+  await choosePreset(page, preset("Seven pursuers & an evolute"));
+  await settled(page);
+  await page
+    .getByRole("group", { name: "Construction" })
+    .getByRole("button", { name: "Catacaustic" })
+    .click();
+  await settled(page);
+  await page
+    .getByRole("combobox", { name: "Construct on", exact: true })
+    .selectOption("pedal");
+  await settled(page);
+  const samples = control(page, "Numerical samples");
+  await samples.fill("32768");
+  await shownAt(
+    page,
+    "Numerical samples",
+    "this curve, input and construction admit at most 14,635 samples",
+  );
+  await samples.fill("14635");
+  await expect(page.getByRole("alert")).toHaveCount(0, { timeout: 60_000 });
+  await settled(page);
+  await expect(plot(page).locator(".stale-study")).toHaveCount(0);
+});

@@ -232,7 +232,7 @@ func TestLaceWindowIsPathIndependent(t *testing.T) {
 // candidate limit the search, each reported as for any patch; the tile
 // limit bounds only the cutoffs' part.
 func TestLaceWindowCeilings(t *testing.T) {
-	w, least := lacePageWindow(0, 1.2, 0.5)
+	w, least := lacePageWindow(0, 1.2, 0.25)
 	q := laceWindowed(lace(5, 300, 0.3), w, least)
 	r, err := generateLace(q, laceLimits{5, 1 << 30, lacePolicy}).result(LaceIsometry{})
 	if err != nil {
@@ -428,14 +428,17 @@ func TestLaceWindowKeepsThePatch(t *testing.T) {
 // in radius at each level (web/lace/tilings.ts, detailRadius), with
 // windows the view snapped out to quarter-view cells plus one. A sweep of
 // views at every level found the most tiles in windows covering the whole
-// disk at 1.4× and 2×; those stay within both limits without stopping,
-// from the opening cutoffs and the densest, as does a deep view at the
-// rim in a window 2.5 views wide.
+// disk at 1.4× and 2×: 1,615 over the default 1,000-tile cutoffs, and
+// 2,054 ({5,4}) over the 2,000-tile ceiling, whose patch all meets such a
+// window. Those stay within both limits without stopping, from the opening
+// cutoffs and the largest, so the view's tiles beyond the cutoffs' patch
+// are kept, as does a deep view at the rim in a window 2.5 views wide.
 func TestLaceDetailBudget(t *testing.T) {
 	units := map[string]float64{"7,3": 3, "5,4": 3, "4,5": 3, "3,7": 4}
 	opening := map[string]int{"7,3": 5, "5,4": 5, "4,5": 6, "3,7": 10}
 	for _, id := range researchTilings {
-		for _, depth := range []int{opening[id], deepest[id]} {
+		for _, cut := range [][2]int{{opening[id], laceDefaultTiles}, {deepest[id], laceDefaultTiles}, {deepest[id], LaceMaxTiles}} {
+			depth, tiles := cut[0], cut[1]
 			for _, c := range []struct {
 				name   string
 				w      LaceWindow
@@ -445,9 +448,9 @@ func TestLaceDetailBudget(t *testing.T) {
 				{"whole disk at 2×", LaceWindow{XMin: -1.2, XMax: 1.2, YMin: -1.2, YMax: 1.2}, 2},
 				{"rim at 90×", LaceWindow{XMin: 0.6 - 0.04, XMax: 0.6 + 0.04, YMin: 0.8 - 0.03, YMax: 0.8 + 0.03}, math.Pow(2, 6.5)},
 			} {
-				r := mustLace(t, laceWindowed(tiling(id, depth, 1000, 0.3), c.w, units[id]/(350*c.factor)))
-				if r.Stopped != "" || len(r.Center) > 1700 || r.Processed > 8000 {
-					t.Errorf("%s depth %d, %s: %d tiles, %d candidates, stopped %q", id, depth, c.name, len(r.Center), r.Processed, r.Stopped)
+				r := mustLace(t, laceWindowed(tiling(id, depth, tiles, 0.3), c.w, units[id]/(350*c.factor)))
+				if r.Stopped != "" || len(r.Center) > tiles+700 || r.Processed > 8000 {
+					t.Errorf("%s depth %d, %d tiles, %s: %d tiles, %d candidates, stopped %q", id, depth, tiles, c.name, len(r.Center), r.Processed, r.Stopped)
 				}
 			}
 		}

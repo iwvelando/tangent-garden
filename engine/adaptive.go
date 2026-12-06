@@ -26,7 +26,10 @@ type RefinedPath struct {
 	Breaks     int       `json:"breaks"`
 	Unresolved int       `json:"unresolved"`
 	Exhausted  bool      `json:"exhausted"`
-	Virtual    []bool    `json:"virtual,omitempty"`
+	// Stopped is whether refinement stopped early, when the study's work
+	// ran out (docs/mathematics.md, Admission by work).
+	Stopped bool   `json:"stopped,omitempty"`
+	Virtual []bool `json:"virtual,omitempty"`
 	// View is the tolerance of the pieces that meet the view, when a view
 	// finer than the study's tolerance was given.
 	View float64 `json:"view,omitempty"`
@@ -240,7 +243,7 @@ func (v View) valid() bool {
 // path's own robust radius, measured as its rounding r allows, and more
 // finely where it meets the view, when there is one. It returns the
 // intervals refinement broke.
-func refinePath(points []*Vec, broken map[int]bool, at func(float64) *Vec, lo, hi float64, view *View, r pathRounding) (*RefinedPath, []int) {
+func refinePath(points []*Vec, broken map[int]bool, at func(float64) *Vec, lo, hi float64, view *View, r pathRounding, stop func() bool) (*RefinedPath, []int) {
 	breaks := make([]bool, len(points))
 	for i := range broken {
 		breaks[i+1] = true
@@ -250,10 +253,10 @@ func refinePath(points []*Vec, broken map[int]bool, at func(float64) *Vec, lo, h
 	var found []int
 	var focused float64
 	if view == nil {
-		path, found = refine.Refine(points, breaks, at, plane, lo, hi, tolerance, refine.Budget)
+		path, found = refine.RefineUntil(points, breaks, at, plane, lo, hi, tolerance, refine.Budget, nil, stop)
 	} else {
 		focus := view.focus()
-		path, found = refine.RefineFocused(points, breaks, at, plane, lo, hi, tolerance, refine.Budget, focus)
+		path, found = refine.RefineUntil(points, breaks, at, plane, lo, hi, tolerance, refine.Budget, &focus, stop)
 		if focus.Tolerance < tolerance {
 			focused = focus.Tolerance
 		}
@@ -267,6 +270,7 @@ func refinePath(points []*Vec, broken map[int]bool, at func(float64) *Vec, lo, h
 		Breaks:     path.Breaks,
 		Unresolved: path.Unresolved,
 		Exhausted:  path.Exhausted,
+		Stopped:    path.Stopped,
 	}, found
 }
 
@@ -292,7 +296,7 @@ func (q Request) adapt(out *Result, f, g curveFunc) {
 			// The passage test's breaks give way to refinement's.
 			out.Inversion.Breaks = []int{}
 		}
-		a.Derived, found = refinePath(out.Derived, broken, derived, lo, hi, q.View, derivedRounding)
+		a.Derived, found = refinePath(out.Derived, broken, derived, lo, hi, q.View, derivedRounding, q.stop)
 		note(found)
 		if at := q.virtualAt(f, g, out); at != nil {
 			n := float64(q.Samples - 1)
@@ -306,7 +310,7 @@ func (q Request) adapt(out *Result, f, g curveFunc) {
 	stations := q.sharedStations(f, g)
 	for _, member := range out.Family {
 		if at := q.memberAlong(stations, out, member); at != nil {
-			path, _ := refinePath(member.Points, broken, at, lo, hi, q.View, derivedRounding)
+			path, _ := refinePath(member.Points, broken, at, lo, hi, q.View, derivedRounding, q.stop)
 			a.Family = append(a.Family, path)
 		}
 	}
@@ -335,10 +339,10 @@ func (q Request) adaptCurves(out *Result, f, g curveFunc) (*AdaptiveResult, map[
 	}
 	a := &AdaptiveResult{}
 	var found []int
-	a.Base, found = refinePath(out.Base, nil, position(f), lo, hi, q.View, pathRounding{})
+	a.Base, found = refinePath(out.Base, nil, position(f), lo, hi, q.View, pathRounding{}, q.stop)
 	note(found)
 	if out.Input != nil {
-		a.Input, found = refinePath(out.Input, broken, position(g), lo, hi, q.View, baseRounding(out.Base, inputOrder(q.Input)))
+		a.Input, found = refinePath(out.Input, broken, position(g), lo, hi, q.View, baseRounding(out.Base, inputOrder(q.Input)), q.stop)
 		note(found)
 	}
 	return a, broken

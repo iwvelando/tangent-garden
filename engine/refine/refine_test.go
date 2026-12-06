@@ -2,6 +2,8 @@ package refine
 
 import (
 	"math"
+	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -314,7 +316,7 @@ func TestRefineScanLeavesResolvedCurvesAlone(t *testing.T) {
 	}{{ps, at}, {coiled, coil}} {
 		tolerance := Epsilon * Radius(c.ps, coords)
 		with, _ := Refine(c.ps, make([]bool, len(c.ps)), c.at, plane, 0, 2*math.Pi, tolerance, Budget)
-		without, _ := refine(c.ps, make([]bool, len(c.ps)), c.at, plane, 0, 2*math.Pi, tolerance, Budget, 0, nil)
+		without, _ := refine(c.ps, make([]bool, len(c.ps)), c.at, plane, 0, 2*math.Pi, tolerance, Budget, 0, nil, nil)
 		if with.Inserted == 0 || len(with.At) != len(without.At) {
 			t.Fatalf("%d points with the scan, %d without", len(with.At), len(without.At))
 		}
@@ -437,6 +439,43 @@ func TestRefineScanIsBounded(t *testing.T) {
 		if path.Inserted != 0 || calls != 3*c.n+c.scanned || c.scanned > Scan {
 			t.Fatalf("%d intervals: %d evaluations, want %d", c.n, calls, 3*c.n+c.scanned)
 		}
+	}
+}
+
+// A caller's stop ends refinement where it is asked to, between pieces:
+// before any interval's probes, a bisection or a scanned piece. Stopped
+// after k evaluations, refinement makes at most a piece's worth more
+// (four for a bisection, three for an interval, a scanned piece's level),
+// keeps the uniform samples, and says it was stopped. Never stopped, it is
+// Refine exactly.
+func TestRefineStopsWhenAsked(t *testing.T) {
+	ps, breaks, at := circle(64)
+	whole, _ := Refine(ps, breaks, at, plane, 0, 2*math.Pi, 1e-6, Budget)
+	never, _ := RefineUntil(ps, breaks, at, plane, 0, 2*math.Pi, 1e-6, Budget, nil, func() bool { return false })
+	if !reflect.DeepEqual(whole, never) || whole.Stopped {
+		t.Fatalf("never stopped: %+v, against %+v", never, whole)
+	}
+	for _, k := range []int{0, 100, 191, 192, 500, 2000} {
+		calls := 0
+		counted := func(t float64) *pair { calls++; return at(t) }
+		path, _ := RefineUntil(ps, breaks, counted, plane, 0, 2*math.Pi, 1e-6, Budget, nil, func() bool { return calls >= k })
+		if !path.Stopped || calls > k+4 {
+			t.Errorf("stopped after %d: %d evaluations, %+v", k, calls, path.Stopped)
+		}
+		for i, p := range ps {
+			if j := slices.Index(path.At, float64(i)); j < 0 || *path.Points[j] != *p {
+				t.Fatalf("stopped after %d: sample %d lost", k, i)
+			}
+		}
+	}
+	// The scan stops between pieces too: a line with nothing to find,
+	// stopped partway through its scan.
+	ls, lb, lat := line(64, func(float64) (float64, bool) { return 0, true })
+	calls := 0
+	counted := func(t float64) *pair { calls++; return lat(t) }
+	path, _ := RefineUntil(ls, lb, counted, plane, 0, 1, Epsilon*Radius(ls, coords), Budget, nil, func() bool { return calls >= 3*64+1000 })
+	if !path.Stopped || calls > 3*64+1000+64 {
+		t.Errorf("scan stopped after %d evaluations, %v", calls, path.Stopped)
 	}
 }
 
