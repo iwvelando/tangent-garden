@@ -16,7 +16,13 @@ type FourierFit struct {
 	terms   []Term
 	length  float64
 	scale   float64
+	// band is the projection's frequency limit, 64 in production. A #583
+	// research fit keeps only terms above rounding, so it can hold fewer.
+	band int
 }
+
+// Available is how many terms a selection can take, translation included.
+func (f *FourierFit) Available() int { return len(f.terms) }
 
 type FourierFitResult struct {
 	Terms       []Term  `json:"terms"`
@@ -39,7 +45,7 @@ type Bounds struct {
 // circle is centered on the origin; every later circle stays within the sum of
 // the remaining radii of the translation's far end.
 func (f *FourierFit) PreviewBounds() Bounds {
-	terms := f.terms[:maxTerms]
+	terms := f.terms[:min(maxTerms, len(f.terms))]
 	first := terms[0]
 	c := Vec{first.Radius * math.Cos(first.Phase), first.Radius * math.Sin(first.Phase)}
 	reach := f.previewReach() - first.Radius
@@ -53,7 +59,7 @@ func (f *FourierFit) PreviewBounds() Bounds {
 
 func (f *FourierFit) previewReach() float64 {
 	var r float64
-	for _, t := range f.terms[:maxTerms] {
+	for _, t := range f.terms[:min(maxTerms, len(f.terms))] {
 		r += t.Radius
 	}
 	return r
@@ -63,11 +69,18 @@ func (f *FourierFit) previewReach() float64 {
 // It preserves the first point and traversal, including the straight closing
 // edge, and removes consecutive duplicates before arc-length resampling.
 func FitFourier(points []Vec, closed bool) (*FourierFit, error) {
+	return fitFourierPolygon(points, closed, FourierFitMaxPoints, fourierFitSamples, 64)
+}
+
+// fitFourierPolygon is FitFourier with the #583 experiment's point cap,
+// arc-length sample count and band. The production triple keeps the
+// production kernel, bit for bit.
+func fitFourierPolygon(points []Vec, closed bool, maxPoints, sampleCount, band int) (*FourierFit, error) {
 	if !closed {
 		return nil, fmt.Errorf("Close the outline before fitting")
 	}
-	if len(points) > FourierFitMaxPoints {
-		return nil, fmt.Errorf("an outline accepts at most 4096 points")
+	if len(points) > maxPoints {
+		return nil, fmt.Errorf("an outline accepts at most %d points", maxPoints)
 	}
 	for _, p := range points {
 		if !p.Valid() {
@@ -109,10 +122,10 @@ func FitFourier(points []Vec, closed bool) (*FourierFit, error) {
 	if total < 1e-6 {
 		return nil, fmt.Errorf("outline total length must be at least 0.000001")
 	}
-	samples := make([]Vec, fourierFitSamples)
+	samples := make([]Vec, sampleCount)
 	edge := 0
 	for j := range samples {
-		s := total * float64(j) / fourierFitSamples
+		s := total * float64(j) / float64(sampleCount)
 		for edge < len(clean)-1 && lengths[edge+1] <= s {
 			edge++
 		}
@@ -120,7 +133,12 @@ func FitFourier(points []Vec, closed bool) (*FourierFit, error) {
 		u := (s - lengths[edge]) / (lengths[edge+1] - lengths[edge])
 		samples[j] = a.Add(b.Sub(a).Mul(u))
 	}
-	f := fitFourierSamples(samples)
+	var f *FourierFit
+	if sampleCount == fourierFitSamples && band == 64 {
+		f = fitFourierSamples(samples)
+	} else {
+		f = fitFourierBand(samples, band)
+	}
 	f.length = total
 	return f, nil
 }
@@ -184,15 +202,19 @@ func (f *FourierFit) Select(count int) (FourierFitResult, error) {
 	if count < 2 || count > maxTerms {
 		return FourierFitResult{}, fmt.Errorf("choose 2–16 total terms, including translation")
 	}
-	terms := append([]Term(nil), f.terms[:count]...)
+	terms := append([]Term(nil), f.terms[:min(count, len(f.terms))]...)
 	// A coefficient comes from the outline, not from a term the reader entered:
 	// only its radius can leave an ordinary term's limits, here for an outline
 	// whose coordinates are in range but whose center or size is not.
 	if err := validateTerms(terms); err != nil {
 		return FourierFitResult{}, fmt.Errorf("a fitted radius exceeds 100000; move the outline nearer the origin or make it smaller")
 	}
-	if terms[1].Radius <= 1e-12*f.scale {
-		return FourierFitResult{}, fmt.Errorf("the fitted outline has no usable moving term within frequencies ±64")
+	band := f.band
+	if band == 0 {
+		band = 64
+	}
+	if len(terms) < 2 || terms[1].Radius <= 1e-12*f.scale {
+		return FourierFitResult{}, fmt.Errorf("the fitted outline has no usable moving term within frequencies ±%d", band)
 	}
 	r := FourierFitResult{Terms: terms, SampleCount: len(f.samples), Length: f.length}
 	var sum float64

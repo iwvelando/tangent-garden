@@ -22,8 +22,15 @@ import {
   maxStrokePoints,
   sampleLeaf,
   strokeWindow,
+  researchImport,
   type FitState,
+  type ImportPolicy,
 } from "./fourier-fit";
+import {
+  ImportResearchPanel,
+  ImportResearchReadout,
+  researchDefault,
+} from "./FourierImportResearch";
 import type { FourierFitRequest } from "./FourierFitContext";
 import type { JourneyVia } from "./JourneyContext";
 import {
@@ -187,8 +194,22 @@ export function FourierFitPreview({
   const flight = useFitFlight();
   const clock = useRef({ time: 0, progress: 0 });
   const ending = useRef(false);
+  // #583 research: the import policy, and when the latest state was
+  // published, so the readout can time its drawing to the next paint.
+  const [policy, setPolicy] = useState<ImportPolicy>(researchDefault);
+  const published = useRef(0);
+  const [drawMs, setDrawMs] = useState<number>();
   useEffect(() => {
-    engine.current = new FourierFitSession(() => new EngineClient(), setState);
+    engine.current = new FourierFitSession(
+      () => new EngineClient(),
+      researchImport
+        ? (s) => {
+            published.current = performance.now();
+            setState(s);
+          }
+        : setState,
+    );
+    if (researchImport) engine.current.research = researchDefault;
     if (request.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
     quiet.quiet();
@@ -218,6 +239,19 @@ export function FourierFitPreview({
     setProgress(1);
     // A new fit returns the panes to their own views.
     flight.setActive(false);
+  }, [state.frame]);
+  useEffect(() => {
+    if (!researchImport || !state.frame) return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() =>
+        setDrawMs(performance.now() - published.current),
+      );
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
   }, [state.frame]);
   // The chain at every sample, so that played or scrubbed it turns with the
   // curve's head. Until it arrives, it turns between representative samples.
@@ -884,6 +918,22 @@ export function FourierFitPreview({
                   <HelpToggle topic="current curve" help={sourceHelp} />
                 </div>
                 <HelpText help={sourceHelp}>{fitSourceHelp}</HelpText>
+                {researchImport && (
+                  <ImportResearchPanel
+                    policy={policy}
+                    disabled={drawing || !sourceAvailable}
+                    onChange={(next) => {
+                      setPolicy(next);
+                      if (!engine.current) return;
+                      engine.current.research = next;
+                      if (imported) {
+                        reset();
+                        setImported(true);
+                        engine.current.useCurve(request.study);
+                      }
+                    }}
+                  />
+                )}
                 {state.errorFrom === "source" && (
                   <FitError message={state.error!} />
                 )}
@@ -987,7 +1037,8 @@ export function FourierFitPreview({
               <HelpText help={outlineViewHelp}>{fitOutlineViewHelp}</HelpText>
             </div>
             <p className="note">
-              {formatCount(visiblePoints.length)} / 4,096 points ·{" "}
+              {formatCount(visiblePoints.length)} /{" "}
+              {formatCount(researchImport ? policy.caps.points : 4096)} points ·{" "}
               {imported
                 ? state.outline?.joined
                   ? "Closed by a straight segment · original model units"
@@ -1006,9 +1057,12 @@ export function FourierFitPreview({
               <p className="note" data-testid="source-sampling">
                 Original sampled chord tolerance{" "}
                 {formatNumber(state.outline.tolerance)} model units ·{" "}
-                {formatCount(state.outline.evaluations)} evaluations. Arc-length
-                fitting reparameterizes the source; sampling is an
-                approximation, separate from the fit residuals.
+                {formatCount(state.outline.evaluations)} evaluations.{" "}
+                {researchImport &&
+                state.research &&
+                state.research.representation !== "arc-length"
+                  ? "The fit keeps the source's own parameter; the outline admits the source and is the reference to correct."
+                  : "Arc-length fitting reparameterizes the source; sampling is an approximation, separate from the fit residuals."}
                 {state.editing?.changed &&
                   " Corrections edit the polygon; this tolerance applies only to the original."}
               </p>
@@ -1041,11 +1095,27 @@ export function FourierFitPreview({
               Show target outline in preview
             </label>
             {flightSettings}
+            {researchImport && (
+              <ImportResearchReadout
+                research={state.research}
+                drawMs={drawMs}
+                topFrequency={
+                  state.fit
+                    ? Math.max(
+                        ...state.fit.terms.map((t) => Math.abs(t.frequency)),
+                      )
+                    : undefined
+                }
+              />
+            )}
             {state.fit && (
               <p className="note" data-testid="fit-residuals">
                 Sample RMS {formatNumber(state.fit.rms)} · maximum{" "}
-                {formatNumber(state.fit.maxResidual)} model units, at 1,024
-                arc-length samples
+                {formatNumber(state.fit.maxResidual)} model units, at{" "}
+                {researchImport
+                  ? `${formatCount(state.fit.sampleCount)} ${state.research?.representation === "arc-length" ? "arc-length" : "source-parameter"}`
+                  : "1,024 arc-length"}{" "}
+                samples
                 {state.fitEdited ? " of the edited outline" : ""}.
               </p>
             )}

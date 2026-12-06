@@ -110,17 +110,21 @@ type HarmonicFitResult struct {
 // cusps are admitted; it never joins a gap or closes an open path, refusing
 // one with HarmonicOpenError.
 func FitHarmonicSource(c Request, parameter string) (*HarmonicFit, error) {
-	return fitHarmonicSource(c, parameter, false)
+	return fitHarmonicSource(c, parameter, false, harmonicCaps{HarmonicFitMaxPoints, HarmonicFitMaxEvaluations})
 }
+
+// harmonicCaps bounds a source outline's points and evaluations; #583's
+// research report alone passes anything but the production pair.
+type harmonicCaps struct{ points, evaluations int }
 
 // CloseHarmonicSource fits a source as FitHarmonicSource does, except that an
 // open one is closed explicitly by the straight segment from its last point to
 // its first. A source whose ends meet gains nothing and fits identically.
 func CloseHarmonicSource(c Request, parameter string) (*HarmonicFit, error) {
-	return fitHarmonicSource(c, parameter, true)
+	return fitHarmonicSource(c, parameter, true, harmonicCaps{HarmonicFitMaxPoints, HarmonicFitMaxEvaluations})
 }
 
-func fitHarmonicSource(c Request, parameter string, close bool) (*HarmonicFit, error) {
+func fitHarmonicSource(c Request, parameter string, close bool, caps harmonicCaps) (*HarmonicFit, error) {
 	if parameter != HarmonicFitArcLength && parameter != HarmonicFitSource {
 		return nil, fmt.Errorf("choose arc-length or source parameterization")
 	}
@@ -137,7 +141,7 @@ func fitHarmonicSource(c Request, parameter string, close bool) (*HarmonicFit, e
 		return nil, err
 	}
 	at := c.position(base)
-	outline, eval, failure, err := harmonicOutline(at, lo, hi)
+	outline, eval, failure, err := harmonicOutline(at, lo, hi, caps)
 	if err != nil {
 		return nil, err
 	}
@@ -187,15 +191,15 @@ func fitHarmonicSource(c Request, parameter string, close bool) (*HarmonicFit, e
 // harmonicOutline samples a source by the planar procedure, on the same
 // bounds: seeds, endpoint closure, refinement, a continuity sweep for what a
 // chord cannot see, and an off-grid audit.
-func harmonicOutline(at func(float64) Vec3, lo, hi float64) (HarmonicOutline, func(float64) *Vec3, *error, error) {
+func harmonicOutline(at func(float64) Vec3, lo, hi float64, caps harmonicCaps) (HarmonicOutline, func(float64) *Vec3, *error, error) {
 	out := HarmonicOutline{}
 	failure := new(error)
 	eval := func(t float64) *Vec3 {
 		if *failure != nil {
 			return nil
 		}
-		if out.Evaluations == HarmonicFitMaxEvaluations {
-			*failure = fmt.Errorf("source approximation could not be resolved within 32768 evaluations")
+		if out.Evaluations == caps.evaluations {
+			*failure = fmt.Errorf("source approximation could not be resolved within %d evaluations", caps.evaluations)
 			return nil
 		}
 		out.Evaluations++
@@ -248,7 +252,7 @@ func harmonicOutline(at func(float64) Vec3, lo, hi float64) (HarmonicOutline, fu
 	// An open source is admitted like a closed one, leaving room for the
 	// point an explicit close adds; joining is the caller's decision.
 	out.Open = points[0].sub(*points[intervals]).norm() > out.ClosureTolerance
-	room := HarmonicFitMaxPoints - len(points)
+	room := caps.points - len(points)
 	if out.Open {
 		room--
 	}
@@ -262,7 +266,7 @@ func harmonicOutline(at func(float64) Vec3, lo, hi float64) (HarmonicOutline, fu
 		return stop(*failure)
 	}
 	if path.Exhausted {
-		return stop(fmt.Errorf("source approximation could not be resolved within 4096 outline points; simplify the curve or shorten its domain"))
+		return stop(fmt.Errorf("source approximation could not be resolved within %d outline points; simplify the curve or shorten its domain", caps.points))
 	}
 	if path.Unresolved > 0 || path.Breaks > 0 {
 		return stop(fmt.Errorf(harmonicFitDiscontinuity))

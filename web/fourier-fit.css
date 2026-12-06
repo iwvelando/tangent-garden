@@ -473,3 +473,36 @@
   opacity: 0.45;
   cursor: default;
 }
+
+/* #583 research (?research=583): the import policy and its measurements. */
+.fit-research {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+.fit-research label {
+  display: grid;
+  gap: 0.15rem;
+}
+.fit-research select {
+  width: 100%;
+}
+.fit-research-readout {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.15rem 0.6rem;
+  margin: 0.5rem 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.fit-research-readout dt {
+  opacity: 0.75;
+}
+.fit-research-readout dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

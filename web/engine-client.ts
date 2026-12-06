@@ -368,6 +368,7 @@ export class EngineClient {
     source?: Pick<import("./planar-link").PlanarStudy, "config" | "bounds">,
     correction?: import("./fourier-fit").FourierCorrection,
     close?: boolean,
+    research?: import("./fourier-fit").ImportPolicy,
   ): Promise<import("./fourier-fit").FourierFitResult> {
     return (
       await this.request({
@@ -377,6 +378,7 @@ export class EngineClient {
         ...(source && { source }),
         ...(correction && { correction }),
         ...(close && { close }),
+        ...(research && { research }),
       })
     ).fit;
   }

@@ -40,6 +40,9 @@ declare const tangentGardenLaceFrame: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
 declare const tangentGardenFit: (json: string) => string;
+// The engine's linear memory, for #583's research readout: it grows and
+// never shrinks, so it is the worker's retained high-water mark.
+let wasmMemory: WebAssembly.Memory | undefined;
 // A plaque from a lace study (physical.BuildLaceSolid): its report as
 // JSON beside the solid and its 3MF package on one buffer.
 declare const tangentGardenPlanarSolid: (json: string) =>
@@ -173,6 +176,7 @@ async function init(base: string) {
     await response.arrayBuffer(),
     go.importObject,
   );
+  wasmMemory = instance.exports.mem as WebAssembly.Memory;
   void go.run(instance);
 }
 self.onmessage = async ({
@@ -240,6 +244,7 @@ self.onmessage = async ({
   spatialFit?: import("./spatial/harmonic-fit").HarmonicFitRequest;
   scan?: import("./spatial/scan").ScanMessage;
   close?: boolean;
+  research?: import("./fourier-fit").ImportPolicy;
   tesseract?: import("./tesseract/types").Config;
   spatial?: import("./spatial/types").SpatialConfig;
   // Asks Go for the base curve's diagnostics (see engine.Diagnostics and
@@ -837,16 +842,24 @@ self.onmessage = async ({
       return;
     }
     if (data.action === "fourier-fit") {
+      // #583 research: a listed policy may raise the point cap; Go checks
+      // the policy itself.
+      const pointCap =
+        data.research && [8192, 16384].includes(data.research.caps?.points)
+          ? data.research.caps.points
+          : 4096;
       // JSON would turn a nonfinite coordinate into zero-valued null in Go.
       if (
         data.points &&
         (!Array.isArray(data.points) ||
-          data.points.length > 4096 ||
+          data.points.length > pointCap ||
           !data.points.every(
             (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y),
           ))
       )
-        throw new Error("Use at most 4096 points with finite coordinates.");
+        throw new Error(
+          `Use at most ${pointCap} points with finite coordinates.`,
+        );
       if (
         data.correction &&
         (!Number.isFinite(data.correction.target?.x) ||
@@ -876,17 +889,26 @@ self.onmessage = async ({
           throw new Error("Source parameters must be finite.");
         source = { curve: config.curve, input: config.input };
       }
-      const fit = JSON.parse(
-        tangentGardenFit(
-          JSON.stringify({
-            count: data.count,
-            ...(data.points && { points: data.points, closed: data.closed }),
-            ...(source && { source }),
-            ...(data.correction && { correction: data.correction }),
-            ...(data.close && { close: data.close }),
-          }),
-        ),
+      const started = performance.now();
+      const reply = tangentGardenFit(
+        JSON.stringify({
+          count: data.count,
+          ...(data.points && { points: data.points, closed: data.closed }),
+          ...(source && { source }),
+          ...(data.correction && { correction: data.correction }),
+          ...(data.close && { close: data.close }),
+          ...(data.research && { research: data.research }),
+        }),
       );
+      const called = performance.now();
+      const fit = JSON.parse(reply);
+      if (fit.research)
+        Object.assign(fit.research, {
+          workerMs: called - started,
+          parseMs: performance.now() - called,
+          replyBytes: reply.length,
+          memoryBytes: wasmMemory?.buffer.byteLength ?? 0,
+        });
       self.postMessage({ id: data.id, ...(fit.error ? fit : { fit }) });
       return;
     }

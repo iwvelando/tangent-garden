@@ -50,6 +50,54 @@ export type FourierFitResult = {
   editedPoints?: Vec[];
   closedPoints?: Vec[];
   previewBounds?: Box;
+  research?: FitResearch;
+};
+
+// #583 research (?research=583): how a source is imported. Only the listed
+// values are admitted (engine/fourier_import.go).
+export type ImportRepresentation = "arc-length" | "source" | "analytic";
+export type ImportPolicy = {
+  representation: ImportRepresentation;
+  caps: { points: number; evaluations: number };
+  samples: number;
+  band: number;
+};
+export const productionPolicy: ImportPolicy = {
+  representation: "arc-length",
+  caps: { points: 4096, evaluations: 32768 },
+  samples: 1024,
+  band: 64,
+};
+export const researchImport =
+  typeof location !== "undefined" &&
+  new URLSearchParams(location.search).get("research") === "583";
+// What one reply measured: Go's own preparation, selection and check, the
+// worker's call and parse, and what the page waited for.
+export type FitResearch = {
+  representation: ImportRepresentation;
+  edited?: boolean;
+  available: number;
+  prepareMs: number;
+  selectMs: number;
+  sampleEvaluations?: number;
+  fidelity?: {
+    maxError: number;
+    rmsError: number;
+    extent: number;
+    samples: number;
+  };
+  fidelityMs?: number;
+  heapBytes: number;
+  sysBytes: number;
+  workerMs?: number;
+  parseMs?: number;
+  replyBytes?: number;
+  memoryBytes?: number;
+  // Page side: the request's round trip, the fitted frame's computation,
+  // and what started them.
+  roundTripMs?: number;
+  frameMs?: number;
+  action?: string;
 };
 export type FourierOutline = {
   points: Vec[];
@@ -95,6 +143,7 @@ function outlineOffset(outline?: FourierOutline) {
 export function fittedStudy(
   terms: Term[],
   distance = fittedOffset,
+  research = false,
 ): PlanarStudy {
   const study = presetStudy(0);
   study.config = {
@@ -112,7 +161,7 @@ export function fittedStudy(
       terms: structuredClone(terms),
     },
     inversion: { center: { x: 0, y: 0 }, radius: 2 },
-    samples: 1025,
+    samples: research ? researchSamples(terms) : 1025,
     lines: 48,
     adaptive: true,
     adaptiveView: false,
@@ -122,6 +171,13 @@ export function fittedStudy(
   study.animation = { ...structuredClone(defaultAnimation), duration: 10 };
   delete study.family;
   return study;
+}
+
+// #583 research: about 32 samples a turn of the fastest term, as Loops upon
+// loops opens with, within the engine's 32,768.
+export function researchSamples(terms: Term[]) {
+  const top = Math.max(0, ...terms.map((t) => Math.abs(t.frequency)));
+  return Math.min(32768, Math.max(1025, 32 * Math.ceil(top) + 1));
 }
 
 export type FourierCorrection = { index: number; target: Vec; reach: number };
@@ -146,6 +202,7 @@ export type FitState = {
   editing?: OutlineEditing;
   fitEdited?: boolean;
   fitPoints?: Vec[];
+  research?: FitResearch;
 };
 // An engine without tracks plays the circles at representative samples.
 type FitEngine = Pick<EngineClient, "fitFourier" | "compute" | "dispose"> &
@@ -168,12 +225,19 @@ export class FourierFitSession {
   private wanted = 8;
   private state: FitState = { count: 8, pending: false };
   private running = false;
+  // #583 research: the policy every request names, the source an import
+  // came from (undo to the unchanged original imports it again), and what
+  // started the current request.
+  research?: ImportPolicy;
+  private origin?: Pick<PlanarStudy, "config" | "bounds">;
+  private action = "";
   constructor(
     private factory: () => FitEngine,
     private publish: (state: FitState) => void,
   ) {}
   close(points: Vec[]) {
     this.cancel();
+    this.action = "close";
     this.client = this.factory();
     this.stroke = structuredClone(points);
     this.closing = true;
@@ -183,11 +247,13 @@ export class FourierFitSession {
   }
   useCurve(study: PlanarStudy) {
     this.cancel();
+    this.action = "import";
     this.client = this.factory();
     this.source = structuredClone({
       config: study.config,
       bounds: study.bounds,
     });
+    if (this.research) this.origin = structuredClone(this.source);
     this.state = { count: this.wanted, pending: true };
     this.publish(this.state);
     void this.run();
@@ -234,6 +300,12 @@ export class FourierFitSession {
     this.source = undefined;
     this.stroke = structuredClone(points);
     this.correction = correction && structuredClone(correction);
+    // Research: the unchanged original is the source's own import, in its
+    // representation, never an arc-length fit of its outline.
+    if (this.research && this.origin && !correction && !this.changed()) {
+      this.source = structuredClone(this.origin);
+      this.stroke = undefined;
+    }
     this.state = {
       ...this.state,
       count: this.wanted,
@@ -248,25 +320,30 @@ export class FourierFitSession {
   }
   correct(correction: FourierCorrection) {
     if (!this.history.length || this.state.pending) return;
+    this.action = "correction";
     this.refit(this.history[this.cursor], correction);
   }
   undo() {
     if (!this.history.length) return;
+    this.action = "undo";
     if (!this.correction && this.cursor > 0) this.cursor--;
     this.refit(this.history[this.cursor]);
   }
   redo() {
     if (this.cursor >= this.history.length - 1) return;
+    this.action = "redo";
     this.refit(this.history[++this.cursor]);
   }
   restoreOriginal() {
     if (!this.history.length) return;
+    this.action = "restore";
     this.remember(this.history[0]);
     this.refit(this.history[this.cursor]);
   }
   select(count: number) {
     if (!Number.isInteger(count) || count < 2 || count > 16) return;
     this.wanted = count;
+    this.action = "terms";
     // Keep the last fitted drawing and its residuals together while the
     // replacement computes. candidate() still refuses pending adoption.
     this.state = {
@@ -290,13 +367,20 @@ export class FourierFitSession {
         try {
           const input = this.stroke;
           const correction = this.correction;
+          const sent = performance.now();
           const fit = await client.fitFourier(
             count,
             input,
             this.source,
             correction,
             this.closing,
+            this.research,
           );
+          if (fit.research)
+            Object.assign(fit.research, {
+              roundTripMs: performance.now() - sent,
+              action: this.action,
+            });
           if (generation !== this.generation) return;
           // Nothing to fit until an explicit close, which starts a new worker.
           if (fit.outline?.open) {
@@ -308,6 +392,7 @@ export class FourierFitSession {
               count: this.wanted,
               pending: false,
               outline: this.outline,
+              research: fit.research,
             };
             this.publish(this.state);
             return;
@@ -327,8 +412,15 @@ export class FourierFitSession {
           this.source = undefined;
           this.outline ??= fit.outline;
           if (count !== this.wanted) continue;
-          const study = fittedStudy(fit.terms, outlineOffset(this.outline));
+          const study = fittedStudy(
+            fit.terms,
+            outlineOffset(this.outline),
+            !!this.research,
+          );
+          const computing = performance.now();
           const frame = await client.compute(study.config, study.bounds);
+          if (fit.research)
+            fit.research.frameMs = performance.now() - computing;
           if (generation !== this.generation) return;
           if (count !== this.wanted) continue;
           this.state = {
@@ -342,6 +434,7 @@ export class FourierFitSession {
             fitPoints: this.history.length
               ? structuredClone(this.history[this.cursor])
               : undefined,
+            research: fit.research,
           };
           this.publish(this.state);
           return;
@@ -399,7 +492,11 @@ export class FourierFitSession {
       this.state.frame &&
       this.state.fit &&
       !this.state.error
-      ? fittedStudy(this.state.fit.terms, outlineOffset(this.outline))
+      ? fittedStudy(
+          this.state.fit.terms,
+          outlineOffset(this.outline),
+          !!this.research,
+        )
       : null;
   }
   cancel() {
@@ -414,6 +511,7 @@ export class FourierFitSession {
     this.correction = undefined;
     this.closing = false;
     this.running = false;
+    this.origin = undefined;
     this.state = { count: this.wanted, pending: false };
     this.publish(this.state);
   }
