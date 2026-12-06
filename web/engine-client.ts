@@ -368,19 +368,18 @@ export class EngineClient {
     source?: Pick<import("./planar-link").PlanarStudy, "config" | "bounds">,
     correction?: import("./fourier-fit").FourierCorrection,
     close?: boolean,
-    research?: import("./fourier-fit").ImportPolicy,
+    parameter?: import("./fourier-fit").FitParameter,
   ): Promise<import("./fourier-fit").FourierFitResult> {
     return (
       await this.request({
         action: "fourier-fit",
         count,
         ...(points && { points, closed: true }),
-        ...(source && { source }),
+        ...(source && { source, parameter }),
         ...(correction && { correction }),
         ...(close && { close }),
-        ...(research && { research }),
       })
-    ).fit;
+    ).result;
   }
   // The 2D probe alone at one parameter of a study, for a probe moved over
   // a study already drawn.

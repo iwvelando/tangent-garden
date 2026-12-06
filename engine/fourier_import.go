@@ -6,36 +6,25 @@ import (
 	"math/cmplx"
 )
 
-// #583 research: three named ways to import a direct base curve into Draw a
-// loop, each with the parameter it gives the loop's terms. None stands in for
-// another; a representation the source cannot take is refused with its reason.
+// Use current curve fits a closed source in one of two named parameters.
+// Neither stands in for the other.
 //
-//   - ImportArcLength: the production method. The outline is resampled at
-//     equal arc length, so a term's frequency counts turns per perimeter.
-//   - ImportSource: uniform samples of the source's own parameter, mapped
-//     linearly so its entered start is s = 0 and its end s = 2π.
-//   - ImportAnalytic: a Fourier, Lissajous or roulette source's exact terms
-//     under the same mapping, refused unless every frequency is whole.
+//   - ImportSource, the default: the source's own parameter, mapped linearly
+//     so its entered start is s = 0 and its end s = 2π. A Fourier, Lissajous
+//     or roulette source whose terms map to whole frequencies within ±1000,
+//     at most 15 of them moving, keeps those terms exactly. Any other source
+//     is sampled importSamples times and projected onto ±importBand.
+//   - ImportArcLength: the outline resampled at equal arc length, as a drawn
+//     outline is (FitFourier), so a term's frequency counts turns per
+//     perimeter.
 const (
-	ImportArcLength = "arc-length"
 	ImportSource    = "source"
-	ImportAnalytic  = "analytic"
+	ImportArcLength = "arc-length"
 )
 
-// ImportPolicy is one experiment setting. Only the listed values are
-// admitted, so every request's work and storage are bounded in advance.
-type ImportPolicy struct {
-	Representation string      `json:"representation"`
-	Caps           OutlineCaps `json:"caps"`
-	Samples        int         `json:"samples"`
-	Band           int         `json:"band"`
-}
-
-var (
-	importPoints      = []int{4096, 8192, 16384}
-	importEvaluations = []int{32768, 65536, 131072}
-	importSamples     = []int{1024, 4096, 16384}
-	importBands       = []int{64, 256, 1000}
+const (
+	importSamples = 4096
+	importBand    = maxFrequency
 )
 
 // importNoise is rounding beside a fit's scale. A coefficient this small is
@@ -43,84 +32,56 @@ var (
 // whose admission depends on frequency.
 const importNoise = 1e-12
 
-func listed(v int, values []int) bool {
-	for _, w := range values {
-		if v == w {
-			return true
-		}
-	}
-	return false
-}
-
-func (p ImportPolicy) validate() error {
-	switch {
-	case p.Representation != ImportArcLength && p.Representation != ImportSource && p.Representation != ImportAnalytic:
-		return fmt.Errorf("choose arc-length, source-parameter or analytic import")
-	case !listed(p.Caps.Points, importPoints):
-		return fmt.Errorf("outline cap must be 4096, 8192 or 16384 points")
-	case !listed(p.Caps.Evaluations, importEvaluations):
-		return fmt.Errorf("evaluation cap must be 32768, 65536 or 131072")
-	case !listed(p.Samples, importSamples):
-		return fmt.Errorf("fitting samples must be 1024, 4096 or 16384")
-	case !listed(p.Band, importBands):
-		return fmt.Errorf("frequency band must be 64, 256 or 1000")
-	case 2*p.Band >= p.Samples:
-		return fmt.Errorf("a band of ±%d needs more than %d samples", p.Band, 2*p.Band)
-	}
-	return nil
-}
+// LoopFrequencyLimit is the fastest term Lace, Shortening and the root
+// journey admit. Each still applies its own admission; a selection reports
+// how many of its leading terms stay within it.
+const LoopFrequencyLimit = 64
 
 // FourierImport is one admitted source. Fit is nil while an open source waits
 // for an explicit close.
 type FourierImport struct {
-	Outline        FourierOutline
-	Fit            *FourierFit
-	Representation string
-	// SampleEvaluations are the source evaluations the fit took beyond the
-	// outline's; together they stay within the policy's evaluation cap.
-	SampleEvaluations int
+	Outline FourierOutline
+	Fit     *FourierFit
+	// Exact reports the source's own terms, rewritten on the fitted
+	// parameter, rather than sampled ones.
+	Exact bool
 }
 
-// ImportFourierSource admits a source through the outline procedure at the
-// policy's caps, then fits it in the policy's representation.
-func ImportFourierSource(c Curve, input string, p ImportPolicy) (*FourierImport, error) {
-	if err := p.validate(); err != nil {
-		return nil, err
+// ImportFourierSource admits a source through the outline procedure, then
+// fits it in the named parameter.
+func ImportFourierSource(c Curve, input, parameter string) (*FourierImport, error) {
+	if parameter != ImportSource && parameter != ImportArcLength {
+		return nil, fmt.Errorf("choose the source's own parameter or arc length")
 	}
-	var analytic []Term
-	if p.Representation == ImportAnalytic {
-		if input != "curve" && input != "" {
-			return nil, fmt.Errorf("Use a direct base curve, not a derived input")
-		}
-		var err error
-		if analytic, err = analyticTerms(c); err != nil {
-			return nil, err
-		}
-	}
-	o, err := fourierCurveOutline(c, input, p.Caps)
+	o, err := FourierCurveOutline(c, input)
 	if err != nil {
 		return nil, err
 	}
-	im := &FourierImport{Outline: o, Representation: p.Representation}
+	im := &FourierImport{Outline: o}
 	if o.Open {
 		return im, nil
 	}
-	switch p.Representation {
-	case ImportArcLength:
-		im.Fit, err = fitFourierPolygon(o.Points, true, p.Caps.Points, p.Samples, p.Band)
-		return im, err
-	}
-	samples, err := sourceSamples(c, p.Samples, p.Caps.Evaluations-o.Evaluations)
+	check, err := sourceCheck(c, parameter)
 	if err != nil {
 		return nil, err
 	}
-	im.SampleEvaluations = len(samples)
-	if p.Representation == ImportSource {
-		im.Fit = fitFourierBand(samples, p.Band)
-	} else {
-		im.Fit = analyticFit(analytic, samples)
+	if parameter == ImportArcLength {
+		if im.Fit, err = FitFourier(o.Points, true); err != nil {
+			return nil, err
+		}
+		im.Fit.check = check
+		return im, nil
 	}
-	im.Fit.length = o.length()
+	samples, err := sourceSamples(c, importSamples, FourierOutlineMaxEvaluations-o.Evaluations)
+	if err != nil {
+		return nil, err
+	}
+	if exact, err := analyticTerms(c); err == nil {
+		im.Fit, im.Exact = analyticFit(exact, samples), true
+	} else {
+		im.Fit = fitFourierBand(samples, importBand)
+	}
+	im.Fit.parameter, im.Fit.check, im.Fit.length = ImportSource, check, o.length()
 	return im, nil
 }
 
@@ -133,15 +94,6 @@ func compileTraversal(c Curve) (curveFunc, error) {
 	return compile(c)
 }
 
-// FitFourierResearch fits a closed polygon, such as an edited import, by arc
-// length under a research policy's point cap, samples and band.
-func FitFourierResearch(points []Vec, closed bool, p ImportPolicy) (*FourierFit, error) {
-	if err := p.validate(); err != nil {
-		return nil, err
-	}
-	return fitFourierPolygon(points, closed, p.Caps.Points, p.Samples, p.Band)
-}
-
 func (o FourierOutline) length() float64 {
 	var l float64
 	for j := 1; j < len(o.Points); j++ {
@@ -151,10 +103,11 @@ func (o FourierOutline) length() float64 {
 }
 
 // sourceSamples evaluates the source at sⱼ = 2πj/n, its entered start first,
-// with the outline's own coordinate checks.
+// with the outline's own coordinate checks, within the evaluations the
+// outline left.
 func sourceSamples(c Curve, n, budget int) ([]Vec, error) {
 	if n > budget {
-		return nil, fmt.Errorf("source approximation could not be resolved within the evaluation cap: %d samples remain after the outline's evaluations", budget)
+		return nil, fmt.Errorf("source approximation could not be resolved within %d evaluations", FourierOutlineMaxEvaluations)
 	}
 	at, err := compileTraversal(c)
 	if err != nil {
@@ -165,7 +118,7 @@ func sourceSamples(c Curve, n, budget int) ([]Vec, error) {
 		u := float64(j) / float64(n)
 		p := at(c.Min*(1-u) + c.Max*u)
 		if !p.Valid() {
-			return nil, fmt.Errorf("source contains a gap or nonfinite interval; choose a continuous curve")
+			return nil, fmt.Errorf(fourierOutlineDiscontinuity)
 		}
 		if math.Abs(p.X) > 1e5 || math.Abs(p.Y) > 1e5 {
 			return nil, fmt.Errorf("source coordinates must be within ±100000")
@@ -177,7 +130,7 @@ func sourceSamples(c Curve, n, budget int) ([]Vec, error) {
 
 // fitFourierBand projects equally spaced samples onto frequencies within
 // ±band by one FFT, then keeps translation first and the terms above
-// rounding, ranked as production ranks them.
+// rounding, ranked as FitFourier ranks them.
 func fitFourierBand(samples []Vec, band int) *FourierFit {
 	n := len(samples)
 	f := &FourierFit{samples: samples, band: band}
@@ -212,7 +165,7 @@ func fitFourierBand(samples []Vec, band int) *FourierFit {
 
 // analyticFit holds exact terms; its samples serve only Select's residuals.
 func analyticFit(terms []Term, samples []Vec) *FourierFit {
-	f := &FourierFit{samples: samples, terms: terms, band: 1000}
+	f := &FourierFit{samples: samples, terms: terms, band: importBand, exact: true}
 	for _, p := range samples {
 		f.scale = math.Max(f.scale, p.Sub(samples[0]).Norm())
 	}
@@ -250,10 +203,10 @@ func analyticTerms(c Curve) ([]Term, error) {
 			k := g.FixedRadius + g.Radius
 			raw = []Term{{1, k, 0}, {k / g.Radius, g.Arm, math.Pi + g.Phase}}
 		default:
-			return nil, fmt.Errorf("analytic terms need a closed roulette; one rolling along a line never returns")
+			return nil, fmt.Errorf("exact terms need a closed roulette; one rolling along a line never returns")
 		}
 	default:
-		return nil, fmt.Errorf("analytic terms need a Fourier, Lissajous or roulette source; use source-parameter or arc-length import")
+		return nil, fmt.Errorf("exact terms need a Fourier, Lissajous or roulette source")
 	}
 	scale := (c.Max - c.Min) / (2 * math.Pi)
 	type merged struct {
@@ -267,10 +220,10 @@ func analyticTerms(c Curve) ([]Term, error) {
 		f := t.Frequency * scale
 		w := math.Round(f)
 		if math.Abs(f-w) > 1e-9*math.Max(1, math.Abs(f)) {
-			return nil, fmt.Errorf("analytic terms need whole frequencies over the domain: term %d turns %.6g times", k+1, f)
+			return nil, fmt.Errorf("exact terms need whole frequencies over the domain: term %d turns %.6g times", k+1, f)
 		}
 		if math.Abs(w) > maxFrequency {
-			return nil, fmt.Errorf("analytic terms need frequencies within ±1000 over the domain: term %d turns %g times", k+1, w)
+			return nil, fmt.Errorf("exact terms need frequencies within ±1000 over the domain: term %d turns %g times", k+1, w)
 		}
 		phase := t.Phase
 		if c.Min != 0 {
@@ -304,18 +257,18 @@ func analyticTerms(c Curve) ([]Term, error) {
 		}
 	}
 	if len(moving) == 0 {
-		return nil, fmt.Errorf("analytic terms need a source that moves")
+		return nil, fmt.Errorf("exact terms need a source that moves")
 	}
 	if len(moving)+1 > maxTerms {
-		return nil, fmt.Errorf("analytic terms need at most 15 moving terms beside translation; this source has %d", len(moving))
+		return nil, fmt.Errorf("exact terms need at most 15 moving terms beside translation; this source has %d", len(moving))
 	}
 	rankFourierTerms(moving)
 	return append([]Term{dc}, moving...), nil
 }
 
-// ImportFidelity compares an import with its source, evaluated afresh and
-// off every sampling grid. Errors are in model units; Extent is the source's
-// bounding-box diagonal.
+// ImportFidelity compares a selection with what it was fitted to, evaluated
+// afresh and off every fitting grid. Errors are in model units; Extent is the
+// reference's bounding-box diagonal.
 type ImportFidelity struct {
 	MaxError float64 `json:"maxError"`
 	RMSError float64 `json:"rmsError"`
@@ -323,56 +276,105 @@ type ImportFidelity struct {
 	Samples  int     `json:"samples"`
 }
 
-const fidelitySamples = 16381
+// fidelitySamples is prime, so its grid meets no power-of-two fitting grid
+// but at zero, and the source-parameter check is offset from that too.
+const (
+	fidelitySamples = 16381
+	fidelityOffset  = .3819660112501051
+)
 
-// MeasureImportFidelity is the independent check. Source-parameter and
-// analytic terms share the source's parameter, so it compares points at equal
-// parameters. Arc-length terms share none, so it measures the distance from
-// each curve to the other, dense polylines both ways.
-func MeasureImportFidelity(c Curve, terms []Term, representation string) (ImportFidelity, error) {
+// fitCheck is a fit's reference, evaluated once when the fit is made. Terms
+// fitted in the source's own parameter are compared at equal parameters.
+// Arc-length terms share no parameter with what they fit, so they are
+// compared by distance, from each curve to the other.
+type fitCheck struct {
+	points []Vec
+	extent float64
+	// grid holds the reference for distances; nil compares parameters.
+	grid *segmentGrid
+}
+
+// sourceCheck evaluates the source at the check's parameters.
+func sourceCheck(c Curve, parameter string) (*fitCheck, error) {
 	at, err := compileTraversal(c)
 	if err != nil {
-		return ImportFidelity{}, err
+		return nil, err
 	}
-	n := fidelitySamples
-	source, fit := make([]Vec, n), make([]Vec, n)
-	var low, high Vec
-	for j := range source {
-		u := (float64(j) + .3819660112501051) / float64(n)
-		if representation == ImportArcLength {
-			u = float64(j) / float64(n)
-		}
-		p := at(c.Min*(1-u) + c.Max*u)
+	points := make([]Vec, fidelitySamples)
+	for j := range points {
+		p := at(c.Min*(1-checkAt(j, parameter)) + c.Max*checkAt(j, parameter))
 		if !p.Valid() {
-			return ImportFidelity{}, fmt.Errorf("source is not finite at a check sample")
+			return nil, fmt.Errorf(fourierOutlineDiscontinuity)
 		}
-		source[j], fit[j] = p, fourierAt(terms, 2*math.Pi*u)
-		if j == 0 {
-			low, high = p, p
-		}
+		points[j] = p
+	}
+	return newFitCheck(points, parameter == ImportArcLength), nil
+}
+
+// polygonCheck is a closed polygon's own reference, fitted by arc length.
+func polygonCheck(points []Vec) *fitCheck {
+	return newFitCheck(points, true)
+}
+
+func newFitCheck(points []Vec, distance bool) *fitCheck {
+	low, high := points[0], points[0]
+	for _, p := range points {
 		low = Vec{math.Min(low.X, p.X), math.Min(low.Y, p.Y)}
 		high = Vec{math.Max(high.X, p.X), math.Max(high.Y, p.Y)}
 	}
-	q := ImportFidelity{Extent: high.Sub(low).Norm(), Samples: n}
+	q := &fitCheck{points: points, extent: high.Sub(low).Norm()}
+	if distance {
+		q.grid = newSegmentGrid(points)
+	}
+	return q
+}
+
+// checkAt is the normalized parameter of check point j.
+func checkAt(j int, parameter string) float64 {
+	if parameter == ImportArcLength {
+		return float64(j) / fidelitySamples
+	}
+	return (float64(j) + fidelityOffset) / fidelitySamples
+}
+
+func (q *fitCheck) measure(terms []Term) ImportFidelity {
+	n := fidelitySamples
+	r := ImportFidelity{Extent: q.extent, Samples: n}
 	var sum float64
 	add := func(e float64) {
-		q.MaxError = math.Max(q.MaxError, e)
+		r.MaxError = math.Max(r.MaxError, e)
 		sum += e * e
 	}
-	if representation != ImportArcLength {
-		for j := range source {
-			add(fit[j].Sub(source[j]).Norm())
+	if q.grid == nil {
+		for j, p := range q.points {
+			add(fourierAt(terms, 2*math.Pi*checkAt(j, ImportSource)).Sub(p).Norm())
 		}
-		q.RMSError = math.Sqrt(sum / float64(n))
-		return q, nil
+		r.RMSError = math.Sqrt(sum / float64(len(q.points)))
+		return r
 	}
-	toFit, toSource := newSegmentGrid(fit), newSegmentGrid(source)
-	for j := range source {
-		add(toFit.distance(source[j]))
-		add(toSource.distance(fit[j]))
+	fit := make([]Vec, n)
+	for j := range fit {
+		fit[j] = fourierAt(terms, 2*math.Pi*checkAt(j, ImportArcLength))
 	}
-	q.RMSError = math.Sqrt(sum / float64(2*n))
-	return q, nil
+	toFit := newSegmentGrid(fit)
+	for _, p := range q.points {
+		add(toFit.distance(p))
+	}
+	for _, p := range fit {
+		add(q.grid.distance(p))
+	}
+	r.RMSError = math.Sqrt(sum / float64(len(q.points)+n))
+	return r
+}
+
+// MeasureImportFidelity is the independent check of terms imported from a
+// source in the named parameter.
+func MeasureImportFidelity(c Curve, terms []Term, parameter string) (ImportFidelity, error) {
+	q, err := sourceCheck(c, parameter)
+	if err != nil {
+		return ImportFidelity{}, err
+	}
+	return q.measure(terms), nil
 }
 
 // segmentGrid finds the distance from a point to a closed polyline, its

@@ -9,7 +9,7 @@ import (
 // FourierOutlineMaxEvaluations bounds all source evaluations, including probes
 // discarded by refinement. Expression parsing retains its ordinary size/depth
 // bounds. No construction derivatives or integrated solvers run on this path.
-const FourierOutlineMaxEvaluations = 32768
+const FourierOutlineMaxEvaluations = 131072
 
 const (
 	// fourierOutlineSweep is the number of uniform parameter steps of the
@@ -40,18 +40,6 @@ type FourierOutline struct {
 // construction tangent: continuous corners and cusps are valid here. An open
 // source is admitted and reported as Open, never silently closed.
 func FourierCurveOutline(c Curve, input string) (FourierOutline, error) {
-	return fourierCurveOutline(c, input, OutlineCaps{FourierFitMaxPoints, FourierOutlineMaxEvaluations})
-}
-
-// OutlineCaps bounds one source outline: its retained points and every source
-// evaluation, including probes refinement discards. Production uses
-// FourierFitMaxPoints and FourierOutlineMaxEvaluations.
-type OutlineCaps struct {
-	Points      int `json:"points"`
-	Evaluations int `json:"evaluations"`
-}
-
-func fourierCurveOutline(c Curve, input string, caps OutlineCaps) (FourierOutline, error) {
 	out := FourierOutline{}
 	if input != "curve" && input != "" {
 		return out, fmt.Errorf("Use a direct base curve, not a derived input")
@@ -76,8 +64,8 @@ func fourierCurveOutline(c Curve, input string, caps OutlineCaps) (FourierOutlin
 		if failure != nil {
 			return nil
 		}
-		if out.Evaluations == caps.Evaluations {
-			failure = fmt.Errorf("source approximation could not be resolved within %d evaluations", caps.Evaluations)
+		if out.Evaluations == FourierOutlineMaxEvaluations {
+			failure = fmt.Errorf("source approximation could not be resolved within %d evaluations", FourierOutlineMaxEvaluations)
 			return nil
 		}
 		out.Evaluations++
@@ -130,7 +118,7 @@ func fourierCurveOutline(c Curve, input string, caps OutlineCaps) (FourierOutlin
 		return out, fmt.Errorf("source has zero or near-zero length; use an outline at least 0.000001 long")
 	}
 	out.Tolerance = 1e-4 * extent
-	path, _ := refine.RefineFocused(points, make([]bool, len(points)), eval, plane, start, end, out.Tolerance, caps.Points-len(points), refine.Focus[Vec]{
+	path, _ := refine.RefineFocused(points, make([]bool, len(points)), eval, plane, start, end, out.Tolerance, FourierFitMaxPoints-len(points), refine.Focus[Vec]{
 		Tolerance: out.Tolerance / 2, Chord: extent / 32,
 		Meets: func([]*Vec, float64) bool { return true },
 	})
@@ -138,7 +126,7 @@ func fourierCurveOutline(c Curve, input string, caps OutlineCaps) (FourierOutlin
 		return out, failure
 	}
 	if path.Exhausted {
-		return out, fmt.Errorf("source approximation could not be resolved within %d outline points; simplify the curve or shorten its domain", caps.Points)
+		return out, fmt.Errorf("source approximation could not be resolved within %d outline points; simplify the curve or shorten its domain", FourierFitMaxPoints)
 	}
 	if path.Unresolved > 0 || path.Breaks > 0 {
 		return out, fmt.Errorf(fourierOutlineDiscontinuity)
@@ -203,8 +191,8 @@ func fourierCurveOutline(c Curve, input string, caps OutlineCaps) (FourierOutlin
 	for _, p := range path.Points {
 		out.Points = append(out.Points, *p)
 	}
-	if len(out.Points) > caps.Points {
-		return FourierOutline{}, fmt.Errorf("source approximation could not be resolved within %d outline points", caps.Points)
+	if len(out.Points) > FourierFitMaxPoints {
+		return FourierOutline{}, fmt.Errorf("source approximation could not be resolved within %d outline points", FourierFitMaxPoints)
 	}
 	// Only rounding-sized endpoint disagreement is snapped, retaining the start.
 	if !out.Open {

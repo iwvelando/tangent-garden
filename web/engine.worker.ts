@@ -39,10 +39,12 @@ declare const tangentGardenGardenFrame: (
 declare const tangentGardenLaceFrame: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
-declare const tangentGardenFit: (json: string) => string;
-// The engine's linear memory, for #583's research readout: it grows and
-// never shrinks, so it is the worker's retained high-water mark.
-let wasmMemory: WebAssembly.Memory | undefined;
+// A Fourier fit (cmd/wasm/fit.go): a polygon passes as x, y pairs in one
+// Float64Array, and the reply's outline and polygons arrive lifted.
+declare const tangentGardenFit: (
+  json: string,
+  points?: Float64Array,
+) => string | { json: string; lifted: import("./lifted").Lifted };
 // A plaque from a lace study (physical.BuildLaceSolid): its report as
 // JSON beside the solid and its 3MF package on one buffer.
 declare const tangentGardenPlanarSolid: (json: string) =>
@@ -176,7 +178,6 @@ async function init(base: string) {
     await response.arrayBuffer(),
     go.importObject,
   );
-  wasmMemory = instance.exports.mem as WebAssembly.Memory;
   void go.run(instance);
 }
 self.onmessage = async ({
@@ -241,10 +242,11 @@ self.onmessage = async ({
   closed?: boolean;
   count?: number;
   correction?: import("./fourier-fit").FourierCorrection;
+  // How Use current curve fits a source: its own parameter or arc length.
+  parameter?: import("./fourier-fit").FitParameter;
   spatialFit?: import("./spatial/harmonic-fit").HarmonicFitRequest;
   scan?: import("./spatial/scan").ScanMessage;
   close?: boolean;
-  research?: import("./fourier-fit").ImportPolicy;
   tesseract?: import("./tesseract/types").Config;
   spatial?: import("./spatial/types").SpatialConfig;
   // Asks Go for the base curve's diagnostics (see engine.Diagnostics and
@@ -842,24 +844,17 @@ self.onmessage = async ({
       return;
     }
     if (data.action === "fourier-fit") {
-      // #583 research: a listed policy may raise the point cap; Go checks
-      // the policy itself.
-      const pointCap =
-        data.research && [8192, 16384].includes(data.research.caps?.points)
-          ? data.research.caps.points
-          : 4096;
-      // JSON would turn a nonfinite coordinate into zero-valued null in Go.
+      // engine.FourierFitMaxPoints: a closed drawing, an imported outline or
+      // a correction of either. Go refuses a nonfinite coordinate too.
       if (
         data.points &&
         (!Array.isArray(data.points) ||
-          data.points.length > pointCap ||
+          data.points.length > 16384 ||
           !data.points.every(
             (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y),
           ))
       )
-        throw new Error(
-          `Use at most ${pointCap} points with finite coordinates.`,
-        );
+        throw new Error("Use at most 16,384 points with finite coordinates.");
       if (
         data.correction &&
         (!Number.isFinite(data.correction.target?.x) ||
@@ -889,27 +884,29 @@ self.onmessage = async ({
           throw new Error("Source parameters must be finite.");
         source = { curve: config.curve, input: config.input };
       }
-      const started = performance.now();
-      const reply = tangentGardenFit(
-        JSON.stringify({
-          count: data.count,
-          ...(data.points && { points: data.points, closed: data.closed }),
-          ...(source && { source }),
-          ...(data.correction && { correction: data.correction }),
-          ...(data.close && { close: data.close }),
-          ...(data.research && { research: data.research }),
-        }),
-      );
-      const called = performance.now();
-      const fit = JSON.parse(reply);
-      if (fit.research)
-        Object.assign(fit.research, {
-          workerMs: called - started,
-          parseMs: performance.now() - called,
-          replyBytes: reply.length,
-          memoryBytes: wasmMemory?.buffer.byteLength ?? 0,
+      let points: Float64Array | undefined;
+      if (data.points) {
+        points = new Float64Array(2 * data.points.length);
+        data.points.forEach((p, i) => {
+          points![2 * i] = p.x;
+          points![2 * i + 1] = p.y;
         });
-      self.postMessage({ id: data.id, ...(fit.error ? fit : { fit }) });
+      }
+      const start = performance.now();
+      postLifted(
+        data.id,
+        tangentGardenFit(
+          JSON.stringify({
+            count: data.count,
+            ...(points && { closed: data.closed }),
+            ...(source && { source, parameter: data.parameter }),
+            ...(data.correction && { correction: data.correction }),
+            ...(data.close && { close: data.close }),
+          }),
+          points,
+        ),
+        start,
+      );
       return;
     }
     const scalar = (expressions: string[]): number[] => {

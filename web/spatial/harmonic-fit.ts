@@ -20,11 +20,11 @@ import type {
 
 export const harmonicFitEntryHelp = tiered(
   "Fit a torus knot, expression or harmonic curve with turning vectors, then compare.",
-  "The study must build on the base curve. An open one is fitted only after Close outline joins its ends with a straight segment. Sampling permits 4,096 points and 32,768 evaluations, coordinates and fitted vectors within ±100,000, and length at least 0.000001. Gaps, jumps and unresolved detail are refused. Back keeps your study; adoption replaces it.",
+  "The study must build on the base curve. An open one is fitted only after Close outline joins its ends with a straight segment. Sampling permits 16,384 points and 131,072 evaluations, coordinates and fitted vectors within ±100,000, and length at least 0.000001. Gaps, jumps and unresolved detail are refused. Back keeps your study; adoption replaces it.",
 );
 export const harmonicFitTermsHelp = tiered(
   "Choose 1–8 turning vectors, largest first; adding one never reorders the rest.",
-  "The center is separate and free. Terms rank by |A|² + |B|², frequencies 1–256. A source with fewer terms offers only those. Sample error counts 1,024 positions; only even pace states a bound between them, and a small error never guarantees the same knot: a fit can pass through itself.",
+  "The center is separate and free. Terms rank by |A|² + |B|², frequencies 1–256. A source with fewer terms offers only those. Sample error counts 1,024 positions. Between them, source parameter checks the outline's points and even pace states a bound. A small error never guarantees the same knot: a fit can pass through itself.",
 );
 export const harmonicFitParameterHelp = tiered(
   "Source parameter can recover a finite sum exactly; even pace ignores how the source was timed.",
@@ -57,6 +57,9 @@ export type HarmonicFitResult = {
   rms: number;
   maxResidual: number;
   continuousBound?: number;
+  // Source parameter: the largest miss at the outline's points, between
+  // the samples (engine3.HarmonicFitResult.BetweenSamples).
+  betweenSamples?: number;
   length: number;
   extent: number;
   tolerance: number;

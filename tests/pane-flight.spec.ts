@@ -596,7 +596,7 @@ test("Draw a loop flies both panes beside the circles, never moving the outline 
   const outline = await f
     .locator("[data-testid=stroke-reference] polygon")
     .getAttribute("points");
-  const residuals = await f.getByTestId("fit-residuals").textContent();
+  const residuals = await f.getByTestId("fit-error").textContent();
   // Mid-flight, pause and check the panes wait for Stop.
   await button(f, "Play circles").click();
   await button(f, "Pause circles").click();
@@ -629,7 +629,7 @@ test("Draw a loop flies both panes beside the circles, never moving the outline 
       .locator("[data-testid=stroke-reference] polygon")
       .getAttribute("points"),
   ).toBe(outline);
-  await expect(f.getByTestId("fit-residuals")).toHaveText(residuals!);
+  await expect(f.getByTestId("fit-error")).toHaveText(residuals!);
   // Show sets the panes that fly; with the preview alone, the outline
   // keeps its own view.
   await f.getByLabel("Panes", { exact: true }).selectOption("preview");

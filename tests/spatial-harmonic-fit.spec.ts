@@ -203,6 +203,23 @@ test("a source no fit can honestly use is refused with its reason", async ({
   ).toBeDisabled();
 });
 
+// Frequency 800 returns from 1,024 samples as 224, which they fit exactly;
+// the outline's points between them see the miss, and the readout says so
+// rather than reading as exact.
+test("detail faster than the samples resolve shows between them", async ({
+  page,
+}) => {
+  await ready(page);
+  await expressions(page, "cos(t)", "sin(t)", "0.001*sin(800*t)");
+  await open(page);
+  const f = await fit(page);
+  expect(f.maxResidual).toBeLessThan(1e-12);
+  expect(f.betweenSamples).toBeGreaterThan(0.0019);
+  await expect(dialog(page).getByTestId("fit-error")).toContainText(
+    /Between samples, up to 0\.00(19|2)\d* at the outline's points\./,
+  );
+});
+
 // An open helix, z rising by π/2 over the default domain 0..2π, so its ends
 // lie straight above one another.
 async function openHelix(page: Page) {

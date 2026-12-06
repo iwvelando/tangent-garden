@@ -17,17 +17,27 @@ export const fitEntryHelp = tiered(
 
 export const fitSourceHelp = tiered(
   "Import a direct base curve without changing its model coordinates.",
-  "Needs a parametric, polar, roulette, Lissajous or Fourier curve, with Construct on set to The curve itself. Open curves wait for Close outline. Sampling permits 4,096 points and 32,768 evaluations, coordinates within ±100,000 and fitted radii up to 100,000. Gaps, jumps, lengths below 0.000001 and unresolved approximations are refused. Arc-length parameterization preserves start and direction, but generally changes Fourier coefficients.",
+  "Needs a parametric, polar, roulette, Lissajous or Fourier curve, with Construct on set to The curve itself. Open curves wait for Close outline. The outline permits 16,384 points and 131,072 evaluations, coordinates within ±100,000 and fitted radii up to 100,000. Gaps, jumps, lengths below 0.000001 and unresolved approximations are refused.",
+);
+
+export const fitParameterHelp = tiered(
+  "The curve's own parameter keeps its terms; arc length evens out its pace.",
+  "Own parameter: a Fourier, Lissajous or closed roulette curve keeps its exact terms when they turn a whole number of times, at most 1,000, with at most 15 moving; any other curve is sampled 4,096 times, frequencies within ±1,000. Arc length: 1,024 samples, frequencies within ±64. An edited outline is always fitted by arc length.",
 );
 
 export const fitTermsHelp = tiered(
   "Choose 2–16 terms, including the fixed translation.",
-  "More terms recover finer detail. The first point fixes the phase origin; drawing direction is preserved. Samples are evenly spaced along the closed outline, so drawing slowly does not add weight.",
+  "More terms recover finer detail. The first point fixes the phase origin; drawing direction is preserved. A drawing is sampled evenly along the closed outline, so drawing slowly does not add weight.",
 );
 
 export const fitCorrectionHelp = tiered(
   "Drag near a closed outline to move a point and its nearby arc, then refit.",
-  "A tap selects without moving. Arrows move the point 1% of the frame span, [ and ] step 1% of the points; Shift is finer. Reach: 5%, 10% or 20% per direction. Keep 3–4,096 points (three distinct), length ≥0.000001, coordinates within ±100,000 and fitted radii ≤100,000. Undo retains the original and 32 edits, dropping oldest intermediate edits.",
+  "A tap selects without moving. Arrows move the point 1% of the frame span, [ and ] step 1% of the points; Shift is finer. Reach: 5%, 10% or 20% per direction. Keep 3–16,384 points (three distinct), length ≥0.000001, coordinates within ±100,000 and fitted radii ≤100,000. Undo retains the original and 32 edits, dropping oldest intermediate edits.",
+);
+
+export const fitErrorHelp = tiered(
+  "How far the fit strays from what it fits, checked between its samples.",
+  "Own parameter: the fit against the source at 16,381 parameters off its samples. Arc length: the distance from each curve to the other, both ways. Both are relative to the extent, the diagonal of what is fitted.",
 );
 
 export const fitOutlineViewHelp = tiered(
@@ -36,69 +46,42 @@ export const fitOutlineViewHelp = tiered(
 );
 
 export const maxStrokePoints = 4096;
+// engine.FourierFitMaxPoints: a closed or imported outline, and its edits.
+export const maxOutlinePoints = 16384;
 // Equal scale in the 1000 × 760 input rectangle; x right, y up.
 export const strokeWindow = { width: 6, height: 4.56 };
 // An authored single outline, available without a pointing device.
 export const sampleLeaf: readonly Vec[] = exampleLeafPoints;
+// How Use current curve fits a source (engine.ImportSource,
+// engine.ImportArcLength). A drawing or an edited outline is always fitted
+// by arc length.
+export type FitParameter = "source" | "arc-length";
+// The fit compared with what it fits, off its samples (engine.ImportFidelity).
+export type FitCheck = {
+  maxError: number;
+  rmsError: number;
+  extent: number;
+  samples: number;
+};
 export type FourierFitResult = {
   terms: Term[];
   rms: number;
   maxResidual: number;
   sampleCount: number;
   length: number;
+  parameter: FitParameter;
+  // The source's own terms, rewritten on the fitted parameter.
+  exact?: boolean;
+  check: FitCheck;
+  // The most terms Lace, Shortening and Follow its roots can take: every
+  // frequency within ±64 (engine.LoopFrequencyLimit); 0 for none.
+  withinLoopLimit: number;
   outline?: FourierOutline;
   editedPoints?: Vec[];
   closedPoints?: Vec[];
   previewBounds?: Box;
-  research?: FitResearch;
 };
-
-// #583 research (?research=583): how a source is imported. Only the listed
-// values are admitted (engine/fourier_import.go).
-export type ImportRepresentation = "arc-length" | "source" | "analytic";
-export type ImportPolicy = {
-  representation: ImportRepresentation;
-  caps: { points: number; evaluations: number };
-  samples: number;
-  band: number;
-};
-export const productionPolicy: ImportPolicy = {
-  representation: "arc-length",
-  caps: { points: 4096, evaluations: 32768 },
-  samples: 1024,
-  band: 64,
-};
-export const researchImport =
-  typeof location !== "undefined" &&
-  new URLSearchParams(location.search).get("research") === "583";
-// What one reply measured: Go's own preparation, selection and check, the
-// worker's call and parse, and what the page waited for.
-export type FitResearch = {
-  representation: ImportRepresentation;
-  edited?: boolean;
-  available: number;
-  prepareMs: number;
-  selectMs: number;
-  sampleEvaluations?: number;
-  fidelity?: {
-    maxError: number;
-    rmsError: number;
-    extent: number;
-    samples: number;
-  };
-  fidelityMs?: number;
-  heapBytes: number;
-  sysBytes: number;
-  workerMs?: number;
-  parseMs?: number;
-  replyBytes?: number;
-  memoryBytes?: number;
-  // Page side: the request's round trip, the fitted frame's computation,
-  // and what started them.
-  roundTripMs?: number;
-  frameMs?: number;
-  action?: string;
-};
+export const loopFrequencyLimit = 64;
 export type FourierOutline = {
   points: Vec[];
   tolerance: number;
@@ -143,7 +126,6 @@ function outlineOffset(outline?: FourierOutline) {
 export function fittedStudy(
   terms: Term[],
   distance = fittedOffset,
-  research = false,
 ): PlanarStudy {
   const study = presetStudy(0);
   study.config = {
@@ -161,7 +143,7 @@ export function fittedStudy(
       terms: structuredClone(terms),
     },
     inversion: { center: { x: 0, y: 0 }, radius: 2 },
-    samples: research ? researchSamples(terms) : 1025,
+    samples: fittedSamples(terms),
     lines: 48,
     adaptive: true,
     adaptiveView: false,
@@ -173,9 +155,9 @@ export function fittedStudy(
   return study;
 }
 
-// #583 research: about 32 samples a turn of the fastest term, as Loops upon
-// loops opens with, within the engine's 32,768.
-export function researchSamples(terms: Term[]) {
+// About 32 samples a turn of the fastest term, as Loops upon loops opens
+// with, and never fewer than 1,025, within the engine's 32,768.
+export function fittedSamples(terms: Term[]) {
   const top = Math.max(0, ...terms.map((t) => Math.abs(t.frequency)));
   return Math.min(32768, Math.max(1025, 32 * Math.ceil(top) + 1));
 }
@@ -202,7 +184,10 @@ export type FitState = {
   editing?: OutlineEditing;
   fitEdited?: boolean;
   fitPoints?: Vec[];
-  research?: FitResearch;
+  // How an imported closed source is fitted, while its unchanged original
+  // can be fitted again; absent for a drawing or a source closed by a
+  // segment, which are polygons fitted by arc length.
+  parameter?: FitParameter;
 };
 // An engine without tracks plays the circles at representative samples.
 type FitEngine = Pick<EngineClient, "fitFourier" | "compute" | "dispose"> &
@@ -225,19 +210,16 @@ export class FourierFitSession {
   private wanted = 8;
   private state: FitState = { count: 8, pending: false };
   private running = false;
-  // #583 research: the policy every request names, the source an import
-  // came from (undo to the unchanged original imports it again), and what
-  // started the current request.
-  research?: ImportPolicy;
+  // The closed source an import came from: Undo or Restore to the
+  // unchanged original imports it again, in the chosen parameter.
   private origin?: Pick<PlanarStudy, "config" | "bounds">;
-  private action = "";
+  private parameter: FitParameter = "source";
   constructor(
     private factory: () => FitEngine,
     private publish: (state: FitState) => void,
   ) {}
   close(points: Vec[]) {
     this.cancel();
-    this.action = "close";
     this.client = this.factory();
     this.stroke = structuredClone(points);
     this.closing = true;
@@ -247,20 +229,24 @@ export class FourierFitSession {
   }
   useCurve(study: PlanarStudy) {
     this.cancel();
-    this.action = "import";
     this.client = this.factory();
     this.source = structuredClone({
       config: study.config,
       bounds: study.bounds,
     });
-    if (this.research) this.origin = structuredClone(this.source);
-    this.state = { count: this.wanted, pending: true };
+    this.origin = structuredClone(this.source);
+    this.state = {
+      count: this.wanted,
+      pending: true,
+      parameter: this.parameter,
+    };
     this.publish(this.state);
     void this.run();
   }
   // An open source's only way forward: its ends joined by a straight segment.
   closeSource() {
     if (!this.outline?.open) return;
+    this.origin = undefined;
     this.outline = { ...this.outline, open: false, joined: true };
     this.closing = true;
     this.refit(this.outline.points);
@@ -300,9 +286,9 @@ export class FourierFitSession {
     this.source = undefined;
     this.stroke = structuredClone(points);
     this.correction = correction && structuredClone(correction);
-    // Research: the unchanged original is the source's own import, in its
-    // representation, never an arc-length fit of its outline.
-    if (this.research && this.origin && !correction && !this.changed()) {
+    // The unchanged original is the source's own import, in its chosen
+    // parameter, never an arc-length fit of its outline.
+    if (this.origin && !correction && !this.changed()) {
       this.source = structuredClone(this.origin);
       this.stroke = undefined;
     }
@@ -314,36 +300,57 @@ export class FourierFitSession {
       errorFrom: undefined,
       outline: this.outline,
       editing: this.editing(),
+      parameter: this.origin && this.parameter,
+    };
+    this.publish(this.state);
+    void this.run();
+  }
+  // Fits the unchanged original source again in the other parameter.
+  // Nothing else has one: a drawing, an edit and a joined source are
+  // polygons, fitted by arc length.
+  reparameterize(parameter: FitParameter) {
+    if (parameter === this.parameter) return;
+    this.parameter = parameter;
+    if (!this.origin || this.changed()) return;
+    if (this.history.length) {
+      this.refit(this.history[this.cursor]);
+      return;
+    }
+    // A source refused in one parameter may be admitted in the other.
+    this.generation++;
+    this.client?.dispose();
+    this.client = this.factory();
+    this.running = false;
+    this.source = structuredClone(this.origin);
+    this.state = {
+      count: this.wanted,
+      pending: true,
+      parameter: this.parameter,
     };
     this.publish(this.state);
     void this.run();
   }
   correct(correction: FourierCorrection) {
     if (!this.history.length || this.state.pending) return;
-    this.action = "correction";
     this.refit(this.history[this.cursor], correction);
   }
   undo() {
     if (!this.history.length) return;
-    this.action = "undo";
     if (!this.correction && this.cursor > 0) this.cursor--;
     this.refit(this.history[this.cursor]);
   }
   redo() {
     if (this.cursor >= this.history.length - 1) return;
-    this.action = "redo";
     this.refit(this.history[++this.cursor]);
   }
   restoreOriginal() {
     if (!this.history.length) return;
-    this.action = "restore";
     this.remember(this.history[0]);
     this.refit(this.history[this.cursor]);
   }
   select(count: number) {
     if (!Number.isInteger(count) || count < 2 || count > 16) return;
     this.wanted = count;
-    this.action = "terms";
     // Keep the last fitted drawing and its residuals together while the
     // replacement computes. candidate() still refuses pending adoption.
     this.state = {
@@ -367,20 +374,14 @@ export class FourierFitSession {
         try {
           const input = this.stroke;
           const correction = this.correction;
-          const sent = performance.now();
           const fit = await client.fitFourier(
             count,
             input,
             this.source,
             correction,
             this.closing,
-            this.research,
+            this.parameter,
           );
-          if (fit.research)
-            Object.assign(fit.research, {
-              roundTripMs: performance.now() - sent,
-              action: this.action,
-            });
           if (generation !== this.generation) return;
           // Nothing to fit until an explicit close, which starts a new worker.
           if (fit.outline?.open) {
@@ -392,7 +393,6 @@ export class FourierFitSession {
               count: this.wanted,
               pending: false,
               outline: this.outline,
-              research: fit.research,
             };
             this.publish(this.state);
             return;
@@ -412,15 +412,8 @@ export class FourierFitSession {
           this.source = undefined;
           this.outline ??= fit.outline;
           if (count !== this.wanted) continue;
-          const study = fittedStudy(
-            fit.terms,
-            outlineOffset(this.outline),
-            !!this.research,
-          );
-          const computing = performance.now();
+          const study = fittedStudy(fit.terms, outlineOffset(this.outline));
           const frame = await client.compute(study.config, study.bounds);
-          if (fit.research)
-            fit.research.frameMs = performance.now() - computing;
           if (generation !== this.generation) return;
           if (count !== this.wanted) continue;
           this.state = {
@@ -434,7 +427,7 @@ export class FourierFitSession {
             fitPoints: this.history.length
               ? structuredClone(this.history[this.cursor])
               : undefined,
-            research: fit.research,
+            parameter: this.origin && this.parameter,
           };
           this.publish(this.state);
           return;
@@ -492,11 +485,7 @@ export class FourierFitSession {
       this.state.frame &&
       this.state.fit &&
       !this.state.error
-      ? fittedStudy(
-          this.state.fit.terms,
-          outlineOffset(this.outline),
-          !!this.research,
-        )
+      ? fittedStudy(this.state.fit.terms, outlineOffset(this.outline))
       : null;
   }
   cancel() {

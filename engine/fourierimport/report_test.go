@@ -1,6 +1,7 @@
-// Package fourierimport holds #583's evidence report: the corpus imported
-// under each research policy, checked independently and offered to every
-// onward consumer through its own admission. It ships no code.
+// Package fourierimport checks Use current curve against a corpus of
+// difficult sources: each imported in both parameters through the production
+// import, checked independently, and offered to every onward consumer
+// through its own admission. It ships no code.
 package fourierimport
 
 import (
@@ -56,29 +57,6 @@ var corpus = []corpusCase{
 	{"Edge: frequency 1000", fourier(twoPi, engine.Term{Frequency: 1, Radius: 1, Phase: 0}, engine.Term{Frequency: 1000, Radius: .002, Phase: 0})},
 }
 
-type policy struct {
-	name string
-	p    engine.ImportPolicy
-}
-
-func caps(points, evaluations int) engine.OutlineCaps {
-	return engine.OutlineCaps{Points: points, Evaluations: evaluations}
-}
-
-var (
-	small, middle, large = caps(4096, 32768), caps(8192, 65536), caps(16384, 131072)
-)
-
-var policies = []policy{
-	{"production", engine.ImportPolicy{Representation: engine.ImportArcLength, Caps: small, Samples: 1024, Band: 64}},
-	{"arc, caps only", engine.ImportPolicy{Representation: engine.ImportArcLength, Caps: large, Samples: 1024, Band: 64}},
-	{"arc 4096 ±1000", engine.ImportPolicy{Representation: engine.ImportArcLength, Caps: large, Samples: 4096, Band: 1000}},
-	{"arc 16384 ±1000", engine.ImportPolicy{Representation: engine.ImportArcLength, Caps: large, Samples: 16384, Band: 1000}},
-	{"source 1024 ±256", engine.ImportPolicy{Representation: engine.ImportSource, Caps: large, Samples: 1024, Band: 256}},
-	{"source 4096 ±1000", engine.ImportPolicy{Representation: engine.ImportSource, Caps: large, Samples: 4096, Band: 1000}},
-	{"analytic", engine.ImportPolicy{Representation: engine.ImportAnalytic, Caps: large, Samples: 4096, Band: 1000}},
-}
-
 // consumers offers the selected terms to each onward action through its own
 // admission: "ok", or the field and reason it refuses.
 func consumers(terms []engine.Term) (lace, smooth, roots string) {
@@ -89,9 +67,6 @@ func consumers(terms []engine.Term) (lace, smooth, roots string) {
 		s := err.Error()
 		if f, ok := err.(*engine.FieldError); ok {
 			s = f.Field + ": " + f.Message
-		}
-		if len(s) > 48 {
-			s = s[:48] + "…"
 		}
 		return s
 	}
@@ -110,6 +85,139 @@ func consumers(terms []engine.Term) (lace, smooth, roots string) {
 	return
 }
 
+// outcome is what a case's import should give at 16 terms: refused naming
+// refused, open, or admitted, exact or not, with an independent error at
+// most below and at least above, relative to the extent.
+type outcome struct {
+	refused      string
+	open         bool
+	exact        bool
+	below, above float64
+}
+
+var rounding = outcome{below: 1e-13}
+
+func exact() outcome { o := rounding; o.exact = true; return o }
+
+// Each case's outcome by source parameter, then by arc length. Arc length is
+// not faithful to either reported source at 16 terms; the source's own
+// parameter recovers every trigonometric source to rounding.
+var expected = map[string][2]outcome{
+	"Loops upon loops":            {exact(), {below: .02, above: 5e-3}},
+	"Loops as an expression":      {rounding, {below: .02, above: 5e-3}},
+	"Ripples between samples":     {rounding, {below: .02, above: 5e-3}},
+	"Ripples as Fourier terms":    {exact(), {below: .02, above: 5e-3}},
+	"Low: default Fourier":        {exact(), {below: 1e-2}},
+	"Low: ellipse":                {rounding, {below: 1e-4}},
+	"Corners: astroid":            {rounding, {below: 1e-2}},
+	"Corners: square":             {{below: 3e-4, above: 1e-4}, {below: 1e-2}},
+	"Open: half circle":           {{open: true}, {open: true}},
+	"Reversed: Loops 2π→0":        {exact(), {below: .02}},
+	"Doubled: Ripples 0→4π":       {{refused: "16384 outline points"}, {refused: "16384 outline points"}},
+	"Shifted: Ripples 1→1+2π":     {rounding, {below: .02}},
+	"Gap: 1/cos":                  {{refused: "within ±100000"}, {refused: "within ±100000"}},
+	"Jump: two steps":             {{refused: "discontinuity"}, {refused: "discontinuity"}},
+	"Edited: Ripples 0.05 at 377": {{refused: "16384 outline points"}, {refused: "16384 outline points"}},
+	"Edited: Loops ×5 to 625":     {exact(), {below: .02}},
+	"Edge: frequency 1000":        {exact(), {below: 1e-2}},
+}
+
+func TestImportCorpus(t *testing.T) {
+	for _, cc := range corpus {
+		want, ok := expected[cc.name]
+		if !ok {
+			t.Fatalf("%s has no expected outcome", cc.name)
+		}
+		for i, parameter := range []string{engine.ImportSource, engine.ImportArcLength} {
+			w := want[i]
+			im, err := engine.ImportFourierSource(cc.c, "curve", parameter)
+			if w.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), w.refused) {
+					t.Errorf("%s by %s: %v, want a refusal naming %q", cc.name, parameter, err, w.refused)
+				}
+				continue
+			}
+			if err != nil {
+				t.Errorf("%s by %s: %v", cc.name, parameter, err)
+				continue
+			}
+			if w.open != (im.Fit == nil) || w.open != im.Outline.Open {
+				t.Errorf("%s by %s: open %v, fit %v", cc.name, parameter, im.Outline.Open, im.Fit != nil)
+				continue
+			}
+			if w.open {
+				continue
+			}
+			r, err := im.Fit.Select(16)
+			if err != nil {
+				t.Fatalf("%s by %s: %v", cc.name, parameter, err)
+			}
+			rel := r.Check.MaxError / r.Check.Extent
+			if r.Exact != w.exact || rel > w.below || rel < w.above || r.Parameter != parameter {
+				t.Errorf("%s by %s: exact %v, relative error %.3g, want exact %v within [%g, %g]", cc.name, parameter, r.Exact, rel, w.exact, w.above, w.below)
+			}
+		}
+	}
+}
+
+// Every consumer takes a loop whose fastest term is 64 and refuses one at
+// 65, so the limit the workspace states is each one's own.
+func TestConsumersShareTheLoopLimit(t *testing.T) {
+	for _, k := range []float64{engine.LoopFrequencyLimit, engine.LoopFrequencyLimit + 1} {
+		terms := []engine.Term{{}, {Frequency: 1, Radius: 1}, {Frequency: k, Radius: .001}}
+		lace, smooth, roots := consumers(terms)
+		within := k <= engine.LoopFrequencyLimit
+		for name, got := range map[string]string{"lace": lace, "shortening": smooth, "roots": roots} {
+			if (got == "ok") != within {
+				t.Errorf("%s with frequency %g: %s", name, k, got)
+			}
+		}
+	}
+}
+
+// The reported sources through every consumer: refused whole, admitted at
+// the count the selection names, except where a consumer's own admission
+// refuses the loop for another reason.
+func TestReportedSourcesThroughTheConsumers(t *testing.T) {
+	loops, err := engine.ImportFourierSource(corpus[0].c, "curve", engine.ImportSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, _ := loops.Fit.Select(16)
+	if all.WithinLoopLimit != 5 {
+		t.Fatalf("Loops within ±64 at %d terms", all.WithinLoopLimit)
+	}
+	for name, got := range consumerMap(all.Terms) {
+		if !strings.Contains(got, "64") {
+			t.Errorf("Loops, every term, %s: %s", name, got)
+		}
+	}
+	five, _ := loops.Fit.Select(all.WithinLoopLimit)
+	got := consumerMap(five.Terms)
+	if got["lace"] != "ok" || got["roots"] != "ok" || !strings.Contains(got["shortening"], "cross") {
+		t.Errorf("Loops at five terms: %v", got)
+	}
+	ripples, err := engine.ImportFourierSource(corpus[2].c, "curve", engine.ImportSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, _ := ripples.Fit.Select(16)
+	if two.WithinLoopLimit != 2 {
+		t.Fatalf("Ripples within ±64 at %d terms", two.WithinLoopLimit)
+	}
+	circle, _ := ripples.Fit.Select(2)
+	for name, got := range consumerMap(circle.Terms) {
+		if got != "ok" {
+			t.Errorf("Ripples' circle, %s: %s", name, got)
+		}
+	}
+}
+
+func consumerMap(terms []engine.Term) map[string]string {
+	lace, smooth, roots := consumers(terms)
+	return map[string]string{"lace": lace, "shortening": smooth, "roots": roots}
+}
+
 func median(f func() error) (float64, error) {
 	var times []float64
 	var err error
@@ -122,26 +230,25 @@ func median(f func() error) (float64, error) {
 	return times[1], err
 }
 
-// TestImportReport prints, for each corpus case and policy: the outline's
-// points and all evaluations, the native preparation time (median of three),
-// the terms available, the sample residual and the independent error of a
-// 16-term selection relative to the extent, its top frequency, and what
-// Lace, Shortening and Follow its roots say of it.
+// TestImportReport prints, for each corpus case and parameter: the
+// outline's points and evaluations, the native import time (median of
+// three), the terms available, the independent error of 16 terms relative
+// to the extent, the fastest term, and what each consumer says of it.
 func TestImportReport(t *testing.T) {
 	if os.Getenv("IMPORT_REPORT") == "" {
 		t.Skip("set IMPORT_REPORT=1")
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n%-28s %-18s %6s %7s %8s %4s %9s %9s %5s | %s\n", "case", "policy", "points", "evals", "native", "terms", "sample", "indep.", "top", "lace · shortening · roots")
+	fmt.Fprintf(&b, "\n%-28s %-10s %6s %7s %8s %5s %9s %5s | %s\n", "case", "parameter", "points", "evals", "native", "terms", "error", "top", "lace · shortening · roots")
 	for _, cc := range corpus {
-		for _, pp := range policies {
+		for _, parameter := range []string{engine.ImportSource, engine.ImportArcLength} {
 			var im *engine.FourierImport
 			ms, err := median(func() error {
 				var e error
-				im, e = engine.ImportFourierSource(cc.c, "curve", pp.p)
+				im, e = engine.ImportFourierSource(cc.c, "curve", parameter)
 				return e
 			})
-			row := fmt.Sprintf("%-28s %-18s", cc.name, pp.name)
+			row := fmt.Sprintf("%-28s %-10s", cc.name, parameter)
 			if err != nil {
 				fmt.Fprintf(&b, "%s refused: %s\n", row, err)
 				continue
@@ -155,84 +262,21 @@ func TestImportReport(t *testing.T) {
 				fmt.Fprintf(&b, "%s select refused: %s\n", row, err)
 				continue
 			}
-			q, err := engine.MeasureImportFidelity(cc.c, r.Terms, pp.p.Representation)
-			if err != nil {
-				t.Fatal(err)
-			}
 			top := 0.0
 			for _, term := range r.Terms {
 				top = math.Max(top, math.Abs(term.Frequency))
 			}
 			lace, smooth, roots := consumers(r.Terms)
-			fmt.Fprintf(&b, "%s %6d %7d %6.1fms %4d %9.2e %9.2e %5g | %s · %s · %s\n", row,
-				len(im.Outline.Points), im.Outline.Evaluations+im.SampleEvaluations, ms,
-				im.Fit.Available(), r.MaxResidual/q.Extent, q.MaxError/q.Extent, top, lace, smooth, roots)
-		}
-	}
-	t.Log(b.String())
-}
-
-// TestImportTermLadder shows how the independent error of the two reported
-// sources falls with the number of terms in each representation: the source
-// parameter needs their own few, arc length many more than 16.
-func TestImportTermLadder(t *testing.T) {
-	if os.Getenv("IMPORT_REPORT") == "" {
-		t.Skip("set IMPORT_REPORT=1")
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "\n%-24s %-18s %s\n", "case", "policy", "independent error / extent at 2, 4, 6, 8, 12, 16 terms")
-	for _, cc := range corpus[:4] {
-		for _, pp := range policies[2:] {
-			im, err := engine.ImportFourierSource(cc.c, "curve", pp.p)
-			if err != nil {
-				fmt.Fprintf(&b, "%-24s %-18s refused: %s\n", cc.name, pp.name, err)
-				continue
-			}
-			fmt.Fprintf(&b, "%-24s %-18s", cc.name, pp.name)
-			for _, n := range []int{2, 4, 6, 8, 12, 16} {
-				r, err := im.Fit.Select(n)
-				if err != nil {
-					t.Fatal(err)
+			cut := func(s string) string {
+				if r := []rune(s); len(r) > 48 {
+					return string(r[:48]) + "…"
 				}
-				q, err := engine.MeasureImportFidelity(cc.c, r.Terms, pp.p.Representation)
-				if err != nil {
-					t.Fatal(err)
-				}
-				fmt.Fprintf(&b, " %9.2e", q.MaxError/q.Extent)
+				return s
 			}
-			b.WriteString("\n")
+			lace, smooth, roots = cut(lace), cut(smooth), cut(roots)
+			fmt.Fprintf(&b, "%s %6d %7d %6.1fms %5d %9.2e %5g | %s · %s · %s\n", row,
+				len(im.Outline.Points), im.Outline.Evaluations, ms, im.Fit.Available(), r.Check.MaxError/r.Check.Extent, top, lace, smooth, roots)
 		}
-	}
-	t.Log(b.String())
-}
-
-// TestImportCapLadder finds the least listed cap pair at which each corpus
-// case's outline is admitted.
-func TestImportCapLadder(t *testing.T) {
-	if os.Getenv("IMPORT_REPORT") == "" {
-		t.Skip("set IMPORT_REPORT=1")
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "\n%-28s %s\n", "case", "4096/32768 · 8192/65536 · 16384/131072: points/evaluations, ms")
-	for _, cc := range corpus {
-		fmt.Fprintf(&b, "%-28s", cc.name)
-		for _, c := range []engine.OutlineCaps{small, middle, large} {
-			var im *engine.FourierImport
-			ms, err := median(func() error {
-				var e error
-				im, e = engine.ImportFourierSource(cc.c, "curve", engine.ImportPolicy{Representation: engine.ImportArcLength, Caps: c, Samples: 1024, Band: 64})
-				return e
-			})
-			switch {
-			case err != nil && (strings.Contains(err.Error(), "outline points") || strings.Contains(err.Error(), "evaluations")):
-				fmt.Fprintf(&b, " %-22s", "exhausted")
-			case err != nil:
-				fmt.Fprintf(&b, " %-22s", "refused")
-			default:
-				fmt.Fprintf(&b, " %-22s", fmt.Sprintf("%d/%d %.1fms", len(im.Outline.Points), im.Outline.Evaluations, ms))
-			}
-		}
-		b.WriteString("\n")
 	}
 	t.Log(b.String())
 }

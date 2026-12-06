@@ -380,7 +380,7 @@ export async function checkCurrentCurveReturn(page: Page) {
     .getByRole("button", { name: "About current curve", exact: true })
     .click();
   await d.getByRole("button", { name: "Show more", exact: true }).click();
-  await expect(d.getByText(/32,768 evaluations/)).toBeVisible();
+  await expect(d.getByText(/131,072 evaluations/)).toBeVisible();
   await d.getByLabel("Show target outline in preview", { exact: true }).check();
   await expect(d.getByTestId("fit-reference")).toBeVisible();
   await d.getByRole("button", { name: "Cancel drawing", exact: true }).click();
@@ -530,11 +530,11 @@ export async function checkOutlineCorrection(page: Page) {
     .first()
     .getAttribute("points");
   const art = await d.locator("#fit-artwork").innerHTML();
-  const residual = await d.getByTestId("fit-residuals").textContent();
+  const residual = await d.getByTestId("fit-error").textContent();
   await capture.focus();
   await capture.press("ArrowRight");
   await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
-  await expect(d.getByTestId("fit-residuals")).toContainText("edited outline");
+  await expect(d.getByTestId("fit-error")).toContainText("edited outline");
   await expect(
     d.getByRole("heading", { name: "1. Edited outline", exact: true }),
   ).toBeVisible();
@@ -544,7 +544,7 @@ export async function checkOutlineCorrection(page: Page) {
     .getAttribute("points");
   expect(changed).not.toBe(original);
   expect(changed!.split(" ")).toHaveLength(original!.split(" ").length);
-  expect(await d.getByTestId("fit-residuals").textContent()).not.toBe(residual);
+  expect(await d.getByTestId("fit-error").textContent()).not.toBe(residual);
   expect(await d.locator("#fit-artwork").innerHTML()).not.toBe(art);
   await d.getByLabel("Show target outline in preview", { exact: true }).check();
   expect(
@@ -634,7 +634,7 @@ export async function checkCorrectionStability(page: Page) {
   await capture.press("ArrowRight");
   await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
   const status = await d.getByRole("status").textContent();
-  const residual = await d.getByTestId("fit-residuals").textContent();
+  const residual = await d.getByTestId("fit-error").textContent();
   const artwork = await d.locator("#fit-artwork").innerHTML();
   const position = d.getByLabel("Correction reach", { exact: true });
   const play = d.getByRole("button", { name: "Play circles", exact: true });
@@ -664,7 +664,7 @@ export async function checkCorrectionStability(page: Page) {
   await expect(play).toBeEnabled();
   await expect(restore).toBeEnabled();
   expect(await d.getByRole("status").textContent()).toBe(status);
-  expect(await d.getByTestId("fit-residuals").textContent()).toBe(residual);
+  expect(await d.getByTestId("fit-error").textContent()).toBe(residual);
   expect(await d.locator("#fit-artwork").innerHTML()).toBe(artwork);
   // Choosing another point while a fit is pending is kept, and starts nothing.
   await capture.focus();
@@ -674,7 +674,7 @@ export async function checkCorrectionStability(page: Page) {
   await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
   await expect(capture).toHaveAttribute("data-selected-point", "3");
   expect(await d.getByRole("status").textContent()).toBe(status);
-  expect(await d.getByTestId("fit-residuals").textContent()).not.toBe(residual);
+  expect(await d.getByTestId("fit-error").textContent()).not.toBe(residual);
   // Keep Shift down across successive repeat-like micro adjustments.
   await page.keyboard.down("Shift");
   for (let i = 0; i < 3; i++) {
@@ -703,9 +703,7 @@ export async function checkCorrectionStability(page: Page) {
   await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "true");
   await restore.click();
   await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
-  await expect(d.getByTestId("fit-residuals")).not.toContainText(
-    "edited outline",
-  );
+  await expect(d.getByTestId("fit-error")).not.toContainText("edited outline");
   await page.evaluate(() => (window as any).releaseFit());
   await expect(
     d.getByRole("button", { name: "Redo correction", exact: true }),
@@ -845,7 +843,7 @@ export async function checkOutlineOpenSpacePan(page: Page) {
   await svg.scrollIntoViewIfNeeded();
   const original = await svg.locator("polygon").first().getAttribute("points");
   const preview = await d.locator("#fit-artwork").innerHTML();
-  const residual = await d.getByTestId("fit-residuals").textContent();
+  const residual = await d.getByTestId("fit-error").textContent();
   const view = await svg.getAttribute("viewBox");
   const box = (await svg.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -861,7 +859,7 @@ export async function checkOutlineOpenSpacePan(page: Page) {
     original,
   );
   expect(await d.locator("#fit-artwork").innerHTML()).toBe(preview);
-  expect(await d.getByTestId("fit-residuals").textContent()).toBe(residual);
+  expect(await d.getByTestId("fit-error").textContent()).toBe(residual);
   await expect(svg).toHaveAttribute("data-selected-point", "0");
   await expect(
     d.getByRole("button", { name: "Undo correction", exact: true }),
@@ -1029,7 +1027,7 @@ async function checkClosingSegmentBends(
   expect(bent[middle]).not.toBe(original[middle]);
   expect(bent[0]).toBe(original[0]);
   expect(bent[arcPoints - 1]).toBe(original[arcPoints - 1]);
-  await expect(d.getByTestId("fit-residuals")).toContainText("edited outline");
+  await expect(d.getByTestId("fit-error")).toContainText("edited outline");
   await fitButton(d, "Undo correction").click();
   await fitSettled(d);
   expect(await points()).toEqual(original);
@@ -1276,7 +1274,7 @@ export async function checkOpenCurveImport(page: Page) {
   await capture.focus();
   await capture.press("ArrowRight");
   await fitSettled(d);
-  await expect(d.getByTestId("fit-residuals")).toContainText("edited outline");
+  await expect(d.getByTestId("fit-error")).toContainText("edited outline");
   expect((await closed.getAttribute("points"))!.split(" ")).not.toEqual(
     vertices,
   );

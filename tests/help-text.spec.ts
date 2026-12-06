@@ -48,6 +48,8 @@ import {
   fitEntryHelp,
   fitTermsHelp,
   fitSourceHelp,
+  fitParameterHelp,
+  fitErrorHelp,
   fitCorrectionHelp,
   fitOutlineViewHelp,
 } from "../web/fourier-fit";
@@ -286,6 +288,8 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("drawn Fourier terms", fitTermsHelp);
   add("drawn Fourier entry", fitEntryHelp);
   add("current-curve Fourier input", fitSourceHelp);
+  add("current-curve fit parameter", fitParameterHelp);
+  add("Fourier fit error", fitErrorHelp);
   add("Fourier outline correction", fitCorrectionHelp);
   add("Fourier outline view", fitOutlineViewHelp);
   // Key-view flights over paired panes: the loom's and Draw a loop's.

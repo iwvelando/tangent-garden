@@ -17,20 +17,19 @@ import {
   fittedStudy,
   fitTermsHelp,
   fitSourceHelp,
+  fitParameterHelp,
+  fitErrorHelp,
+  loopFrequencyLimit,
   fitCorrectionHelp,
   fitOutlineViewHelp,
   maxStrokePoints,
+  maxOutlinePoints,
   sampleLeaf,
   strokeWindow,
-  researchImport,
+  type FitParameter,
   type FitState,
-  type ImportPolicy,
+  type FourierFitResult,
 } from "./fourier-fit";
-import {
-  ImportResearchPanel,
-  ImportResearchReadout,
-  researchDefault,
-} from "./FourierImportResearch";
 import type { FourierFitRequest } from "./FourierFitContext";
 import type { JourneyVia } from "./JourneyContext";
 import {
@@ -63,6 +62,16 @@ import {
 } from "./fit-flight";
 import { flies } from "./pane-flight";
 import "./fourier-fit.css";
+
+// What a fit's terms are: the source's own, sampled in its parameter, or
+// fitted by arc length to a polygon.
+function fitKind(fit: FourierFitResult, edited?: boolean) {
+  if (fit.parameter === "source")
+    return fit.exact
+      ? "The curve's own terms, exact"
+      : "Sampled in the curve's own parameter";
+  return edited ? "Arc length of the edited outline" : "Fitted by arc length";
+}
 
 // A press that makes its own button unavailable must not drop the keyboard's
 // place, as `disabled` would: this one stays focusable, dimmed and inert.
@@ -155,7 +164,8 @@ export function FourierFitPreview({
   const theme = useTheme(),
     title = useId();
   const sourceHelp = useHelp(),
-    outlineViewHelp = useHelp();
+    outlineViewHelp = useHelp(),
+    errorHelp = useHelp();
   const dialog = useRef<HTMLDialogElement>(null),
     back = useRef<HTMLButtonElement>(null),
     capture = useRef<SVGSVGElement>(null),
@@ -194,22 +204,8 @@ export function FourierFitPreview({
   const flight = useFitFlight();
   const clock = useRef({ time: 0, progress: 0 });
   const ending = useRef(false);
-  // #583 research: the import policy, and when the latest state was
-  // published, so the readout can time its drawing to the next paint.
-  const [policy, setPolicy] = useState<ImportPolicy>(researchDefault);
-  const published = useRef(0);
-  const [drawMs, setDrawMs] = useState<number>();
   useEffect(() => {
-    engine.current = new FourierFitSession(
-      () => new EngineClient(),
-      researchImport
-        ? (s) => {
-            published.current = performance.now();
-            setState(s);
-          }
-        : setState,
-    );
-    if (researchImport) engine.current.research = researchDefault;
+    engine.current = new FourierFitSession(() => new EngineClient(), setState);
     if (request.via === "pointer") quiet.onPointerDown();
     dialog.current!.showModal();
     quiet.quiet();
@@ -239,19 +235,6 @@ export function FourierFitPreview({
     setProgress(1);
     // A new fit returns the panes to their own views.
     flight.setActive(false);
-  }, [state.frame]);
-  useEffect(() => {
-    if (!researchImport || !state.frame) return;
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() =>
-        setDrawMs(performance.now() - published.current),
-      );
-    });
-    return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
-    };
   }, [state.frame]);
   // The chain at every sample, so that played or scrubbed it turns with the
   // curve's head. Until it arrives, it turns between representative samples.
@@ -362,6 +345,26 @@ export function FourierFitPreview({
   const fromLace = !!request.lace;
   const fromShorten = !!request.shorten;
   const fromRoot = !!request.root;
+  // Lace, Shortening and the root journey take frequencies within ±64.
+  // Beyond it, their actions wait and say so, rather than open to refuse.
+  const fastest = state.fit
+    ? Math.max(...state.fit.terms.map((t) => Math.abs(t.frequency)))
+    : 0;
+  const beyond = fastest > loopFrequencyLimit;
+  // In the footer's order, by what each button does.
+  const consumers = [
+    onShorten && "smoothing",
+    onWeave && "weaving",
+    onRoots && "following its roots",
+  ].filter(Boolean) as string[];
+  const named =
+    consumers.length > 1
+      ? `${consumers.slice(0, -1).join(", ")} and ${consumers[consumers.length - 1]}`
+      : consumers[0];
+  const limitNote =
+    beyond && state.fit && named
+      ? `${named[0].toUpperCase()}${named.slice(1)} ${consumers.length > 1 ? "take" : "takes"} frequencies within ±${loopFrequencyLimit}: ${state.fit.withinLoopLimit >= 2 ? `choose ${formatCount(state.fit.withinLoopLimit)} terms or fewer.` : "fit by arc length."}`
+      : "";
   const viewHint = useMemo(
     () =>
       matchMedia("(pointer: coarse)").matches
@@ -918,22 +921,6 @@ export function FourierFitPreview({
                   <HelpToggle topic="current curve" help={sourceHelp} />
                 </div>
                 <HelpText help={sourceHelp}>{fitSourceHelp}</HelpText>
-                {researchImport && (
-                  <ImportResearchPanel
-                    policy={policy}
-                    disabled={drawing || !sourceAvailable}
-                    onChange={(next) => {
-                      setPolicy(next);
-                      if (!engine.current) return;
-                      engine.current.research = next;
-                      if (imported) {
-                        reset();
-                        setImported(true);
-                        engine.current.useCurve(request.study);
-                      }
-                    }}
-                  />
-                )}
                 {state.errorFrom === "source" && (
                   <FitError message={state.error!} />
                 )}
@@ -1038,7 +1025,10 @@ export function FourierFitPreview({
             </div>
             <p className="note">
               {formatCount(visiblePoints.length)} /{" "}
-              {formatCount(researchImport ? policy.caps.points : 4096)} points ·{" "}
+              {formatCount(
+                isClosed || imported ? maxOutlinePoints : maxStrokePoints,
+              )}{" "}
+              points ·{" "}
               {imported
                 ? state.outline?.joined
                   ? "Closed by a straight segment · original model units"
@@ -1057,12 +1047,9 @@ export function FourierFitPreview({
               <p className="note" data-testid="source-sampling">
                 Original sampled chord tolerance{" "}
                 {formatNumber(state.outline.tolerance)} model units ·{" "}
-                {formatCount(state.outline.evaluations)} evaluations.{" "}
-                {researchImport &&
-                state.research &&
-                state.research.representation !== "arc-length"
-                  ? "The fit keeps the source's own parameter; the outline admits the source and is the reference to correct."
-                  : "Arc-length fitting reparameterizes the source; sampling is an approximation, separate from the fit residuals."}
+                {formatCount(state.outline.evaluations)} evaluations: the
+                outline admits the source and is the reference to correct,
+                separate from the fit's error.
                 {state.editing?.changed &&
                   " Corrections edit the polygon; this tolerance applies only to the original."}
               </p>
@@ -1086,6 +1073,26 @@ export function FourierFitPreview({
               </select>
             </Field>
             {state.errorFrom === "terms" && <FitError message={state.error!} />}
+            {state.parameter && (
+              <Field label="Fit parameter" help={fitParameterHelp}>
+                <select
+                  value={
+                    state.editing?.changed ? "arc-length" : state.parameter
+                  }
+                  disabled={!!state.editing?.changed}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setProgress(1);
+                    engine.current?.reparameterize(
+                      e.target.value as FitParameter,
+                    );
+                  }}
+                >
+                  <option value="source">The curve's own</option>
+                  <option value="arc-length">Arc length</option>
+                </select>
+              </Field>
+            )}
             <label className="fit-reference-choice">
               <input
                 type="checkbox"
@@ -1095,33 +1102,20 @@ export function FourierFitPreview({
               Show target outline in preview
             </label>
             {flightSettings}
-            {researchImport && (
-              <ImportResearchReadout
-                research={state.research}
-                drawMs={drawMs}
-                topFrequency={
-                  state.fit
-                    ? Math.max(
-                        ...state.fit.terms.map((t) => Math.abs(t.frequency)),
-                      )
-                    : undefined
-                }
-              />
-            )}
             {state.fit && (
-              <p className="note" data-testid="fit-residuals">
-                Sample RMS {formatNumber(state.fit.rms)} · maximum{" "}
-                {formatNumber(state.fit.maxResidual)} model units, at{" "}
-                {researchImport
-                  ? `${formatCount(state.fit.sampleCount)} ${state.research?.representation === "arc-length" ? "arc-length" : "source-parameter"}`
-                  : "1,024 arc-length"}{" "}
-                samples
-                {state.fitEdited ? " of the edited outline" : ""}.
-              </p>
+              <div className="fit-error-note">
+                <p className="note" data-testid="fit-error">
+                  {fitKind(state.fit, state.fitEdited)} ·{" "}
+                  {state.fit.check.maxError === 0
+                    ? "no error where checked."
+                    : `error at most ${formatNumber(state.fit.check.maxError / state.fit.check.extent)} of the extent, RMS ${formatNumber(state.fit.check.rmsError / state.fit.check.extent)}.`}
+                </p>
+                <HelpToggle topic="fit error" help={errorHelp} />
+              </div>
             )}
+            <HelpText help={errorHelp}>{fitErrorHelp}</HelpText>
             <p className="note">
-              Finite sums smooth corners and can overshoot. Sample errors do not
-              bound the gaps between samples or your intended smooth curve.
+              Finite sums smooth corners and can overshoot.
             </p>
           </div>
           <p className="fit-feedback" role="status">
@@ -1129,7 +1123,7 @@ export function FourierFitPreview({
               (openSource
                 ? "Close the outline to fit this open curve."
                 : state.fit
-                  ? "Preview and sample residuals show the last completed fit."
+                  ? "Preview and error show the last completed fit."
                   : state.pending
                     ? "Fitting the closed outline…"
                     : "Draw your own shape or use the example leaf.")}
@@ -1374,6 +1368,11 @@ export function FourierFitPreview({
         >
           <p className="fit-adopt-copy">
             <strong>Use the fitted loop</strong>
+            {limitNote && (
+              <span id={`${title}-limit-note`} className="fit-limit-note">
+                {limitNote}
+              </span>
+            )}
             <span id={`${title}-adopt-note`}>
               {!onAdopt
                 ? "Replaces the root journey’s source path."
@@ -1387,10 +1386,18 @@ export function FourierFitPreview({
               <button
                 type="button"
                 className="fit-shorten"
-                aria-describedby={`${title}-adopt-note`}
+                aria-describedby={
+                  beyond
+                    ? `${title}-limit-note ${title}-adopt-note`
+                    : `${title}-adopt-note`
+                }
                 aria-busy={state.pending && !!state.frame}
                 disabled={
-                  !state.frame || state.pending || !!state.error || drawing
+                  !state.frame ||
+                  state.pending ||
+                  !!state.error ||
+                  drawing ||
+                  beyond
                 }
                 onClick={() => finish("shorten")}
               >
@@ -1401,10 +1408,18 @@ export function FourierFitPreview({
               <button
                 type="button"
                 className="fit-weave"
-                aria-describedby={`${title}-adopt-note`}
+                aria-describedby={
+                  beyond
+                    ? `${title}-limit-note ${title}-adopt-note`
+                    : `${title}-adopt-note`
+                }
                 aria-busy={state.pending && !!state.frame}
                 disabled={
-                  !state.frame || state.pending || !!state.error || drawing
+                  !state.frame ||
+                  state.pending ||
+                  !!state.error ||
+                  drawing ||
+                  beyond
                 }
                 onClick={() => finish("weave")}
               >
@@ -1415,10 +1430,18 @@ export function FourierFitPreview({
               <button
                 type="button"
                 className={onAdopt ? "fit-roots" : undefined}
-                aria-describedby={`${title}-adopt-note`}
+                aria-describedby={
+                  beyond
+                    ? `${title}-limit-note ${title}-adopt-note`
+                    : `${title}-adopt-note`
+                }
                 aria-busy={state.pending && !!state.frame}
                 disabled={
-                  !state.frame || state.pending || !!state.error || drawing
+                  !state.frame ||
+                  state.pending ||
+                  !!state.error ||
+                  drawing ||
+                  beyond
                 }
                 onClick={() => finish("roots")}
               >

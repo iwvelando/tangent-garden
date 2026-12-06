@@ -214,7 +214,7 @@ for (const input of [
         "aria-busy",
         "false",
       );
-      await expect(dialog.getByTestId("fit-residuals")).toContainText(
+      await expect(dialog.getByTestId("fit-error")).toContainText(
         "edited outline",
       );
     }
@@ -728,7 +728,7 @@ test("drawn Fourier term edits retain geometry and residual layout while fitting
   });
   await page.goto("/");
   const d = await leafFit(page);
-  const residual = d.getByTestId("fit-residuals"),
+  const residual = d.getByTestId("fit-error"),
     checkbox = d.getByLabel("Show target outline in preview", {
       exact: true,
     });
@@ -2591,9 +2591,7 @@ test("a large imported outline keeps its original through correction and palette
     );
     ready.push(Date.now() - start);
     await expect(surface).toHaveAttribute("data-point-count", String(n));
-    await expect(d.getByTestId("fit-residuals")).toContainText(
-      "edited outline",
-    );
+    await expect(d.getByTestId("fit-error")).toContainText("edited outline");
   }
   await d.getByLabel("Show target outline in preview", { exact: true }).check();
   expect(

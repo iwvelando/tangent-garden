@@ -10,12 +10,14 @@ import (
 
 // The source bounds mirror planar fitting (engine.FourierCurveOutline). A spatial
 // term has no planar sign: frequency k holds both turning directions in one
-// ellipse. The band reaches half the samples' Nyquist limit, so a finite sum the
-// outline can resolve comes back whole and no frequency below 768 aliases into it.
+// ellipse. The band reaches half the samples' Nyquist limit, so a finite sum
+// within it comes back whole and no frequency below 768 aliases into it. The
+// outline can resolve faster detail: a source-parameter fit reports it at the
+// outline's points, between the samples (HarmonicFitResult.BetweenSamples).
 const (
 	HarmonicFitSamples        = 1024
-	HarmonicFitMaxPoints      = 4096
-	HarmonicFitMaxEvaluations = 32768
+	HarmonicFitMaxPoints      = 16384
+	HarmonicFitMaxEvaluations = 131072
 	harmonicFitBand           = 256
 	harmonicFitSweep          = 8192
 	harmonicFitBisections     = 16
@@ -50,6 +52,9 @@ type HarmonicOutline struct {
 	Extent           float64 `json:"extent"`
 	Open             bool    `json:"open,omitempty"`
 	Closing          int     `json:"closing,omitempty"`
+	// at is each point's place in the domain, 0 at its start and 1 at its
+	// end, for the points on the source.
+	at []float64
 }
 
 // HarmonicOpenError refuses an open source that was not explicitly closed. It
@@ -71,6 +76,8 @@ type HarmonicFit struct {
 	terms     []HarmonicTerm // Ranked and nonzero.
 	scale     float64
 	joined    float64 // The closing segment's length, if any.
+	// span is the sampled domain: 1, plus a closing segment's share.
+	span float64
 }
 
 // HarmonicEllipse is what one term actually traces about its joint: a turning
@@ -98,11 +105,17 @@ type HarmonicFitResult struct {
 	RMS             float64           `json:"rms"`
 	MaxResidual     float64           `json:"maxResidual"`
 	ContinuousBound float64           `json:"continuousBound,omitempty"`
-	Length          float64           `json:"length"`
-	Extent          float64           `json:"extent"`
-	Tolerance       float64           `json:"tolerance"`
-	Evaluations     int               `json:"evaluations"`
-	Joined          float64           `json:"joined,omitempty"`
+	// BetweenSamples, for a fit in the source's own parameter, is the largest
+	// distance from the fit to the source at the outline's own points, which
+	// lie between the samples, at the same parameter. Detail the samples
+	// cannot see shows here: a frequency k above 768 returns from 1024
+	// samples as 1024 − k, which they fit exactly.
+	BetweenSamples float64 `json:"betweenSamples,omitempty"`
+	Length         float64 `json:"length"`
+	Extent         float64 `json:"extent"`
+	Tolerance      float64 `json:"tolerance"`
+	Evaluations    int     `json:"evaluations"`
+	Joined         float64 `json:"joined,omitempty"`
 }
 
 // FitHarmonicSource fits one direct closed base curve: a torus knot, an
@@ -110,21 +123,17 @@ type HarmonicFitResult struct {
 // cusps are admitted; it never joins a gap or closes an open path, refusing
 // one with HarmonicOpenError.
 func FitHarmonicSource(c Request, parameter string) (*HarmonicFit, error) {
-	return fitHarmonicSource(c, parameter, false, harmonicCaps{HarmonicFitMaxPoints, HarmonicFitMaxEvaluations})
+	return fitHarmonicSource(c, parameter, false)
 }
-
-// harmonicCaps bounds a source outline's points and evaluations; #583's
-// research report alone passes anything but the production pair.
-type harmonicCaps struct{ points, evaluations int }
 
 // CloseHarmonicSource fits a source as FitHarmonicSource does, except that an
 // open one is closed explicitly by the straight segment from its last point to
 // its first. A source whose ends meet gains nothing and fits identically.
 func CloseHarmonicSource(c Request, parameter string) (*HarmonicFit, error) {
-	return fitHarmonicSource(c, parameter, true, harmonicCaps{HarmonicFitMaxPoints, HarmonicFitMaxEvaluations})
+	return fitHarmonicSource(c, parameter, true)
 }
 
-func fitHarmonicSource(c Request, parameter string, close bool, caps harmonicCaps) (*HarmonicFit, error) {
+func fitHarmonicSource(c Request, parameter string, close bool) (*HarmonicFit, error) {
 	if parameter != HarmonicFitArcLength && parameter != HarmonicFitSource {
 		return nil, fmt.Errorf("choose arc-length or source parameterization")
 	}
@@ -141,7 +150,7 @@ func fitHarmonicSource(c Request, parameter string, close bool, caps harmonicCap
 		return nil, err
 	}
 	at := c.position(base)
-	outline, eval, failure, err := harmonicOutline(at, lo, hi, caps)
+	outline, eval, failure, err := harmonicOutline(at, lo, hi)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +193,7 @@ func fitHarmonicSource(c Request, parameter string, close bool, caps harmonicCap
 	if err != nil {
 		return nil, err
 	}
+	f.span = 1 + share
 	f.joined = joined
 	return f, nil
 }
@@ -191,15 +201,15 @@ func fitHarmonicSource(c Request, parameter string, close bool, caps harmonicCap
 // harmonicOutline samples a source by the planar procedure, on the same
 // bounds: seeds, endpoint closure, refinement, a continuity sweep for what a
 // chord cannot see, and an off-grid audit.
-func harmonicOutline(at func(float64) Vec3, lo, hi float64, caps harmonicCaps) (HarmonicOutline, func(float64) *Vec3, *error, error) {
+func harmonicOutline(at func(float64) Vec3, lo, hi float64) (HarmonicOutline, func(float64) *Vec3, *error, error) {
 	out := HarmonicOutline{}
 	failure := new(error)
 	eval := func(t float64) *Vec3 {
 		if *failure != nil {
 			return nil
 		}
-		if out.Evaluations == caps.evaluations {
-			*failure = fmt.Errorf("source approximation could not be resolved within %d evaluations", caps.evaluations)
+		if out.Evaluations == HarmonicFitMaxEvaluations {
+			*failure = fmt.Errorf("source approximation could not be resolved within %d evaluations", HarmonicFitMaxEvaluations)
 			return nil
 		}
 		out.Evaluations++
@@ -252,7 +262,7 @@ func harmonicOutline(at func(float64) Vec3, lo, hi float64, caps harmonicCaps) (
 	// An open source is admitted like a closed one, leaving room for the
 	// point an explicit close adds; joining is the caller's decision.
 	out.Open = points[0].sub(*points[intervals]).norm() > out.ClosureTolerance
-	room := caps.points - len(points)
+	room := HarmonicFitMaxPoints - len(points)
 	if out.Open {
 		room--
 	}
@@ -266,7 +276,7 @@ func harmonicOutline(at func(float64) Vec3, lo, hi float64, caps harmonicCaps) (
 		return stop(*failure)
 	}
 	if path.Exhausted {
-		return stop(fmt.Errorf("source approximation could not be resolved within %d outline points; simplify the curve or shorten its domain", caps.points))
+		return stop(fmt.Errorf("source approximation could not be resolved within %d outline points; simplify the curve or shorten its domain", HarmonicFitMaxPoints))
 	}
 	if path.Unresolved > 0 || path.Breaks > 0 {
 		return stop(fmt.Errorf(harmonicFitDiscontinuity))
@@ -326,8 +336,9 @@ func harmonicOutline(at func(float64) Vec3, lo, hi float64, caps harmonicCaps) (
 		}
 	}
 	out.Points = make([]Vec3, len(path.Points))
+	out.at = make([]float64, len(path.Points))
 	for j, p := range path.Points {
-		out.Points[j] = *p
+		out.Points[j], out.at[j] = *p, path.At[j]/intervals
 	}
 	// Only rounding-sized endpoint disagreement reaches here closed.
 	if !out.Open {
@@ -512,6 +523,17 @@ func (f *HarmonicFit) Select(count int) (HarmonicFitResult, error) {
 	for _, term := range terms {
 		reach += math.Abs(term.Frequency) * (term.Cosine.norm() + term.Sine.norm())
 		r.Ellipses = append(r.Ellipses, harmonicEllipse(term))
+	}
+	if f.parameter == HarmonicFitSource {
+		// Only points on the source have a place in its domain; a closing
+		// segment's are the samples' own straight line.
+		for j, u := range f.outline.at {
+			at := curve.Center
+			for _, term := range terms {
+				at = at.add(term.at(2 * math.Pi * u / f.span))
+			}
+			r.BetweenSamples = math.Max(r.BetweenSamples, at.sub(f.outline.Points[j]).norm())
+		}
 	}
 	if f.parameter == HarmonicFitArcLength {
 		// Between neighboring samples the fit moves at most |Δt| Σ|ω|(|A|+|B|)

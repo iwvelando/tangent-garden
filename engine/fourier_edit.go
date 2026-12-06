@@ -18,14 +18,8 @@ type FourierCorrection struct {
 // cyclic arc distance from Index. Storage, start and traversal are preserved;
 // an explicit repeated endpoint aliases vertex zero. The input is never mutated.
 func CorrectFourierOutline(points []Vec, q FourierCorrection) ([]Vec, error) {
-	return CorrectFourierOutlineCapped(points, q, FourierFitMaxPoints)
-}
-
-// CorrectFourierOutlineCapped is CorrectFourierOutline under a #583
-// research point cap.
-func CorrectFourierOutlineCapped(points []Vec, q FourierCorrection, maxPoints int) ([]Vec, error) {
-	if len(points) < 3 || len(points) > maxPoints {
-		return nil, fmt.Errorf("correction needs 3–%d outline points", maxPoints)
+	if len(points) < 3 || len(points) > FourierFitMaxPoints {
+		return nil, fmt.Errorf("correction needs 3–%d outline points", FourierFitMaxPoints)
 	}
 	if q.Index < 0 || q.Index >= len(points) {
 		return nil, fmt.Errorf("select an outline point to correct")
@@ -81,14 +75,8 @@ func CorrectFourierOutlineCapped(points []Vec, q FourierCorrection, maxPoints in
 // is its fit. It stops at the point limit, and leaves unchanged anything
 // FitFourier refuses: chord points must not supply missing distinct points.
 func CloseFourierOutline(points []Vec) []Vec {
-	return CloseFourierOutlineCapped(points, FourierFitMaxPoints)
-}
-
-// CloseFourierOutlineCapped is CloseFourierOutline under a #583 research
-// point cap.
-func CloseFourierOutlineCapped(points []Vec, maxPoints int) []Vec {
 	out := append([]Vec(nil), points...)
-	if len(points) < 3 || len(points) >= maxPoints {
+	if len(points) < 3 || len(points) >= FourierFitMaxPoints {
 		return out
 	}
 	distinct := make([]Vec, 0, 3)
@@ -110,7 +98,7 @@ func CloseFourierOutlineCapped(points []Vec, maxPoints int) []Vec {
 	}
 	from, to := points[len(points)-1], points[0]
 	inner := int(math.Ceil(to.Sub(from).Norm()*float64(edges)/length)) - 1
-	inner = min(inner, maxPoints-len(points))
+	inner = min(inner, FourierFitMaxPoints-len(points))
 	for j := 1; j <= inner; j++ {
 		u := float64(j) / float64(inner+1)
 		out = append(out, Vec{from.X + (to.X-from.X)*u, from.Y + (to.Y-from.Y)*u})
