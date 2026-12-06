@@ -46,7 +46,8 @@ const (
 // curve at the finest step, or when the budget ran out (Exhausted), is
 // counted in Unresolved. Under a focus with a Scale, Finest is the finest
 // tolerance a piece meeting the view was refined to, or 0 if none was finer
-// than Tolerance.
+// than Tolerance. Stopped is whether the caller's stop ended refinement
+// early (see RefineUntil).
 type Path[P any] struct {
 	Points     []*P
 	At         []float64
@@ -56,6 +57,7 @@ type Path[P any] struct {
 	Unresolved int
 	Exhausted  bool
 	Finest     float64
+	Stopped    bool
 }
 
 // Focus is a view to refine more finely than the rest of a path: a segment
@@ -149,7 +151,21 @@ func (s *segments[P]) Pop() any {
 // and Unseen times as far as its quarter points, is refined as before. It
 // returns the intervals refinement broke, in order.
 func Refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P], lo, hi, tolerance float64, budget int) (*Path[P], []int) {
-	return refine(points, breaks, at, m, lo, hi, tolerance, budget, Scan, nil)
+	return refine(points, breaks, at, m, lo, hi, tolerance, budget, Scan, nil, nil)
+}
+
+// RefineUntil is Refine, or RefineFocused with a focus, that also ends
+// when stop reports true. Stop is asked before each interval's first
+// probes, each bisection and each scanned piece, so refinement evaluates at
+// most a piece's worth after it first reports true: three probes, four, or
+// a scanned piece's level. Pieces not yet refined keep their uniform
+// samples, and the path is Stopped. A stop that never reports true changes
+// nothing.
+func RefineUntil[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P], lo, hi, tolerance float64, budget int, focus *Focus[P], stop func() bool) (*Path[P], []int) {
+	if focus != nil && focus.Scale == nil && !(focus.Tolerance < tolerance) {
+		focus = nil
+	}
+	return refine(points, breaks, at, m, lo, hi, tolerance, budget, Scan, focus, stop)
 }
 
 // RefineFocused is Refine with a view refined more finely, first (see
@@ -160,12 +176,12 @@ func RefineFocused[P any](points []*P, breaks []bool, at func(float64) *P, m Met
 	if focus.Scale == nil && !(focus.Tolerance < tolerance) {
 		return Refine(points, breaks, at, m, lo, hi, tolerance, budget)
 	}
-	return refine(points, breaks, at, m, lo, hi, tolerance, budget, Scan, &focus)
+	return refine(points, breaks, at, m, lo, hi, tolerance, budget, Scan, &focus, nil)
 }
 
-// refine is Refine with at most scan probes for the scan, and an optional
-// focus.
-func refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P], lo, hi, tolerance float64, budget, scan int, focus *Focus[P]) (*Path[P], []int) {
+// refine is Refine with at most scan probes for the scan, an optional
+// focus and an optional stop.
+func refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P], lo, hi, tolerance float64, budget, scan int, focus *Focus[P], stop func() bool) (*Path[P], []int) {
 	n := len(points) - 1
 	// The finest tolerance of a segment that met the view, under a Scale.
 	finest := 0.0
@@ -272,8 +288,15 @@ func refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P],
 		score(s)
 		return s
 	}
+	path := &Path[P]{Tolerance: tolerance}
+	stopped := func() bool {
+		if stop != nil && !path.Stopped && stop() {
+			path.Stopped = true
+		}
+		return path.Stopped
+	}
 	queue := segments[P]{}
-	for i := 0; i < n; i++ {
+	for i := 0; i < n && !stopped(); i++ {
 		if points[i] != nil && points[i+1] != nil && !breaks[i+1] {
 			queue = append(queue, newSegment(float64(i), float64(i+1), points[i], points[i+1], nil, 0))
 		}
@@ -285,7 +308,6 @@ func refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P],
 	}
 	var inserted []vertex
 	brokenAt := map[int]bool{}
-	path := &Path[P]{Tolerance: tolerance}
 	// within holds the segments left within tolerance.
 	var within []*segment[P]
 	// refineQueue bisects the queue's segments worst first until all are
@@ -314,8 +336,8 @@ func refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P],
 				}
 				continue
 			}
-			if path.Inserted == budget {
-				path.Exhausted = true
+			if path.Inserted == budget || stopped() {
+				path.Exhausted = !path.Stopped
 				if s.pa != nil && s.pb != nil {
 					path.Unresolved++
 				}
@@ -353,7 +375,7 @@ func refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P],
 	// The scan: each level probes every segment within tolerance at a
 	// spacing of 2^−level sample steps, if the whole level fits in what is
 	// left of the scan's probes.
-	for level := 3; level <= Depth && !path.Exhausted; level++ {
+	for level := 3; level <= Depth && !path.Exhausted && !path.Stopped; level++ {
 		cost := 0
 		for _, s := range within {
 			if s.depth+s.level < level {
@@ -369,10 +391,14 @@ func refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P],
 		// avoids sort.Slice's reflected swaps, which are slow on WASM.
 		slices.SortFunc(within, func(x, y *segment[P]) int { return cmp.Compare(x.a, y.a) })
 		kept := within[:0]
-		for _, s := range within {
+		for k, s := range within {
 			if s.depth+s.level >= level {
 				kept = append(kept, s)
 				continue
+			}
+			if stopped() {
+				kept = append(kept, within[k:]...)
+				break
 			}
 			for s.depth+s.level < level {
 				w := (s.b - s.a) / float64(int(1)<<(s.level+1))

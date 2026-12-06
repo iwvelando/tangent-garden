@@ -240,6 +240,8 @@ type PlanarApproximation struct {
 	Simplify   float64 `json:"simplify"`
 	Bound      float64 `json:"bound"`
 	Unresolved int     `json:"unresolved"`
+	// stopped is the unresolved paths the study's work limit ended.
+	stopped int
 }
 
 // PlanarSolid is a prepared planar relief.
@@ -294,9 +296,11 @@ type planarPath struct {
 	center          complex128
 	radius          float64
 	// err bounds the points' distance from the source, in source units;
-	// unresolved marks a refinement that could not reach it.
+	// unresolved marks a refinement that could not reach it, and stopped
+	// one the study's work limit ended (engine, Admission by work).
 	err        float64
 	unresolved bool
+	stopped    bool
 	// index is a garden circle's index in the packing.
 	index int
 }
@@ -515,6 +519,20 @@ func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 	return out, nil
 }
 
+// refinedBound is how far a refined path's chords may lie from its curve,
+// in source units, and whether refinement left some of it unresolved, so
+// that the bound does not hold everywhere.
+func refinedBound(p *engine.RefinedPath) (float64, bool) {
+	if p == nil {
+		return math.Inf(1), true
+	}
+	t := p.Tolerance
+	if p.View > 0 && p.View < t {
+		t = p.View
+	}
+	return t, p.Unresolved > 0 || p.Exhausted || p.Stopped
+}
+
 // studyPaths evaluates one study with the notebook's own engine, refined
 // between samples (focused on view when given), and returns its admitted
 // paths in source units, the virtual points left out, and the uniform
@@ -532,28 +550,18 @@ func studyPaths(q engine.Request, member int, roles map[string]bool, lines bool,
 	if a == nil {
 		a = &engine.AdaptiveResult{}
 	}
-	bound := func(p *engine.RefinedPath) (float64, bool) {
-		if p == nil {
-			return math.Inf(1), true
-		}
-		t := p.Tolerance
-		if p.View > 0 && p.View < t {
-			t = p.View
-		}
-		return t, p.Unresolved > 0 || p.Exhausted
-	}
 	add := func(role, prefix string, uniform []*engine.Vec, uniformVirtual []bool, refined *engine.RefinedPath) {
 		pts, virt := uniform, uniformVirtual
 		if refined != nil {
 			pts, virt = refined.Points, refined.Virtual
 		}
-		e, unresolved := bound(refined)
+		e, unresolved := refinedBound(refined)
 		var line []complex128
 		k := 0
 		flush := func() {
 			if len(line) >= 2 {
 				paths = append(paths, planarPath{id: fmt.Sprintf("%s/%d", prefix, k), role: role, member: member,
-					points: line, err: e, unresolved: unresolved})
+					points: line, err: e, unresolved: unresolved, stopped: refined != nil && refined.Stopped})
 				k++
 			}
 			line = nil
@@ -1335,6 +1343,9 @@ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 		if p.unresolved {
 			s.Approximation.Unresolved++
 		}
+		if p.stopped {
+			s.Approximation.stopped++
+		}
 		s.Approximation.Source = math.Max(s.Approximation.Source, p.err*S)
 		s.Approximation.Simplify = math.Max(s.Approximation.Simplify, dev)
 		pieces, cut := clipLine(simple, rho)
@@ -1785,6 +1796,10 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 		approx.Status = StatusUnresolved
 		approx.Detail = fmt.Sprintf("%d paths not refined to the tolerance between samples", ap.Unresolved)
 		approx.Hint = "Raise the samples, or the tolerance."
+		if ap.stopped > 0 {
+			// More samples would leave refinement less of the work.
+			approx.Hint = "Lower the samples: the study reached the engine's work limit before it was refined."
+		}
 	default:
 		approx.Status = pass(ap.Bound <= q.Tolerance)
 	}

@@ -93,7 +93,7 @@ func AnchoredInvolutes(q Request, f func(float64) Vec, anchor float64, strings [
 				}
 				return Involute(p, d, dd, s, offset)
 			})
-			path, _ := refinePath(out.Members[k], broken, at, lo, hi, q.View, r)
+			path, _ := refinePath(out.Members[k], broken, at, lo, hi, q.View, r, nil)
 			out.Refined = append(out.Refined, path)
 		}
 	}

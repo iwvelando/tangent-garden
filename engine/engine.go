@@ -61,6 +61,9 @@ type Request struct {
 	// tracking records the moving constructions at every sample (see
 	// Track).
 	tracking bool
+	// stop, when set, ends refinement once the study's work is spent (see
+	// counted).
+	stop func() bool
 }
 
 // View is a rectangle of the plane, from (X0, Y0) to (X1, Y1). Radius,
@@ -147,6 +150,9 @@ type Result struct {
 	diagnostic   *diagnosticCurve
 	// track is the moving constructions at every sample, when tracking.
 	track *ConstructionTrack
+	// evaluations is the base's evaluations through refinement, counted
+	// when refining (see counted).
+	evaluations float64
 }
 
 func Compute(q Request) (Result, error) {
@@ -256,12 +262,20 @@ func Compute(q Request) (Result, error) {
 	if q.Kind == "diacaustic" && !index(q.NTransmitted) {
 		return out, fieldErr("nTransmitted", "medium indices must be 0.01–10")
 	}
+	if err := q.admitWork(); err != nil {
+		return out, err
+	}
 	f, err := q.compiled()
 	if err != nil {
 		return out, within("curve", err)
 	}
 	if err := q.checkProbe(); err != nil {
 		return out, err
+	}
+	var evaluations *float64
+	if q.Adaptive && refines(q.Curve.Format) {
+		// Refinement spends what the study's work leaves.
+		f, q.stop, evaluations = q.counted(f)
 	}
 	// The construction acts on g, the base or a curve derived from it.
 	g := q.derivedInput(f)
@@ -655,6 +669,7 @@ func Compute(q Request) (Result, error) {
 		if q.AdaptiveFrame {
 			q.reach(&out, f, g)
 		}
+		out.evaluations = *evaluations
 	}
 	if q.Diagnostics || q.Probe != nil {
 		out.diagnostic = q.localDiagnostics(out.Base)

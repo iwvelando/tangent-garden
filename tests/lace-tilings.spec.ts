@@ -293,7 +293,7 @@ test("the help follows the chosen tiling", async () => {
   expect(helpText(squares.starPoint)).toContain("dual pentagons");
   const heptagons = tilingHelp(tilingOf("7,3"));
   expect(helpText(heptagons.depth)).toBe(
-    "Reflections from the center tile: 0–8. Each depth reflects the previous ring of tiles across their outer sides. Depth 5 holds 617 tiles; deeper rings exceed the tile limit, which then stops the last ring partway.",
+    "Reflections from the center tile: 0–8. Each depth reflects the previous ring of tiles across their outer sides. Depth 5 holds 617 tiles, the deepest within the default tile limit; deeper, the limit can stop the last ring partway.",
   );
   expect(helpText(heptagons.starPoint)).toBe(
     "Where each strand turns, from tile center (0) to corner (1). Measured in the disk's hyperbolic distance. At 0 the strands meet at the center and draw the dual triangles; small values give seven-pointed stars, larger ones strapwork that hugs the tile's sides.",

@@ -4,6 +4,7 @@ import { deflateRawSync } from "node:zlib";
 import { choosePreset, exportImage, openAnimation } from "./helpers";
 import { reveal } from "../web/animation";
 import { presets } from "../web/presets";
+import { refinementReadout, type RefinedPath } from "../web/refinement";
 import type { Result, Vec } from "../web/types";
 
 // Refinement between samples in the 2D notebook: Go inserts points between
@@ -25,6 +26,36 @@ const definition = async (page: Page) =>
 // The vertices of a drawn path: one per M or L command.
 const vertices = (d: string | null) => (d?.match(/[ML]/g) ?? []).length;
 const base = (page: Page) => art(page).getByTestId("base-curve");
+
+test("the readout gives why pieces stay coarse: the finest step, the budget, or the work limit", () => {
+  const path = (more: Partial<RefinedPath<Vec>>): RefinedPath<Vec> => ({
+    points: [],
+    at: [],
+    tolerance: 1e-3,
+    inserted: 12,
+    breaks: 0,
+    unresolved: 3,
+    exhausted: false,
+    ...more,
+  });
+  const coarse =
+    "12 points added between samples. 3 pieces stay coarser than the tolerance";
+  expect(refinementReadout([path({})])).toBe(`${coarse}, at the finest step.`);
+  expect(refinementReadout([path({ exhausted: true })])).toBe(
+    `${coarse}: the budget of 16,384 points ran out.`,
+  );
+  // Stopped by the study's work (engine/work.go), a piece is coarse because
+  // refinement ended, not because it reached the finest step.
+  const stopped =
+    "Refinement stopped early: this study's evaluations reached the engine's work limit.";
+  expect(refinementReadout([path({ stopped: true })])).toBe(
+    `${coarse}. ${stopped}`,
+  );
+  // Stopped before any piece was probed.
+  expect(refinementReadout([path({ stopped: true, unresolved: 0 })])).toBe(
+    `12 points added between samples. ${stopped}`,
+  );
+});
 
 test("reveal shows refined points up to the last revealed sample", () => {
   const p = (x: number): Vec => ({ x, y: 0 });

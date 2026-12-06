@@ -21,6 +21,9 @@ export type RefinedPath<P> = {
   breaks: number;
   unresolved: number;
   exhausted: boolean;
+  // Refinement stopped early, when the study's work ran out (engine
+  // Admission by work); absent otherwise.
+  stopped?: boolean;
   // The tolerance of the pieces in view, when a drawing is refined to a
   // view finer than the study: in 3D, the finest, at the nearest depth.
   view?: number;
@@ -102,13 +105,16 @@ export function refinementReadout(
   );
   const inserted = total("inserted"),
     breaks = total("breaks"),
-    unresolved = total("unresolved");
+    unresolved = total("unresolved"),
+    stopped = paths.some((p) => p.stopped);
   return [
     `${plural(inserted, "point", "points")} added between samples.`,
     finer >= 2 && `Up to ${count(Math.round(finer))}× finer in view.`,
     breaks > 0 && `${plural(breaks, "break", "breaks")} found between samples.`,
     unresolved > 0 &&
-      `${plural(unresolved, "piece stays", "pieces stay")} coarser than the tolerance${paths.some((p) => p.exhausted) ? `: the budget of ${count(refineBudget)} points ran out` : ", at the finest step"}.`,
+      `${plural(unresolved, "piece stays", "pieces stay")} coarser than the tolerance${paths.some((p) => p.exhausted) ? `: the budget of ${count(refineBudget)} points ran out` : stopped ? "" : ", at the finest step"}.`,
+    stopped &&
+      "Refinement stopped early: this study's evaluations reached the engine's work limit.",
   ]
     .filter(Boolean)
     .join(" ");

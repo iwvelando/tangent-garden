@@ -601,7 +601,7 @@ test("cutoffs at their bounds are accepted, and invalid ones are refused under t
   expect(await tileCount(d)).toBe(1);
   await expect(summary(d)).toContainText("7 tiles beyond depth 0");
   await limit.fill("0");
-  await expect(error(limit)).toContainText("1–1000");
+  await expect(error(limit)).toContainText("1–2000");
   await limit.fill("1");
   await depth.fill("8");
   await ready(d);
@@ -609,13 +609,16 @@ test("cutoffs at their bounds are accepted, and invalid ones are refused under t
   await expect(d.locator(".garden-stopped")).toHaveText(
     /^Stopped at the 1-tile limit.*incomplete\.$/,
   );
-  // The largest admitted patch: the count, not the depth, ends it.
-  await limit.fill("1000");
+  // The largest admitted patch: the count, not the depth, ends it, one
+  // ring deeper than the default limit's.
+  await limit.fill("2001");
+  await expect(error(limit)).toContainText("1–2000");
+  await limit.fill("2000");
   await ready(d);
-  expect(await tileCount(d)).toBe(1000);
-  await expect(summary(d)).toContainText("Stopped at the 1,000-tile limit");
-  await expect(summary(d)).toContainText("depth 6 is incomplete");
-  expect(segments(await runs(art), "motif")).toHaveLength(14 * 1000);
+  expect(await tileCount(d)).toBe(2000);
+  await expect(summary(d)).toContainText("Stopped at the 2,000-tile limit");
+  await expect(summary(d)).toContainText("depth 7 is incomplete");
+  expect(segments(await runs(art), "motif")).toHaveLength(14 * 2000);
   await expect(share).toBeEnabled();
   await expect(d.getByRole("alert")).toHaveCount(0);
 });

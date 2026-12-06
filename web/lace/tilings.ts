@@ -15,10 +15,11 @@ export type LaceTilingInfo = {
   dual: string;
   label: string;
   // The depth the tiling opens at: its deepest ring that completes within
-  // the 1,000-tile limit.
+  // the default 1,000-tile limit.
   depth: number;
   // The deepest depth the engine accepts: 8, or 11 for {3,7}, whose slow
-  // rings need it to reach the tile limit (engine.LaceMaxDepthTriangles).
+  // rings need it to reach the default tile limit; 2,000 tiles hold its
+  // whole depth 11 (engine.LaceMaxDepthTriangles).
   maxDepth: number;
   // The rings' sizes from depth 0 to maxDepth, for help (from
   // engine/lace_tilings_test.go).

@@ -102,13 +102,15 @@ func (c *chase) at(t float64) ([]Vec, bool) {
 }
 
 // pursuer returns the path of pursuer i, which is a gap outside the chase.
+// It reads that pursuer from the chase's state, allocating nothing: a
+// composed study evaluates it millions of times.
 func (c *chase) pursuer(i int) curveFunc {
 	return func(t float64) Vec {
-		ps, ok := c.at(t)
+		y, ok := c.State(t)
 		if !ok {
 			return Vec{math.NaN(), math.NaN()}
 		}
-		return ps[i]
+		return Vec{y[2*i], y[2*i+1]}
 	}
 }
 

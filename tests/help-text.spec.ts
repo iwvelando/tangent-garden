@@ -663,8 +663,8 @@ test("hyperbolic lace help fits both tiers and states the engine's limits", asyn
   const text = entries.map((e) => `${e.brief} ${e.more}`).join(" ");
   for (const limit of [
     "0–8",
-    "1–1,000",
-    "10,000",
+    "1–2,000",
+    "20,000",
     "(0)",
     "(1)",
     "617",
@@ -677,7 +677,7 @@ test("hyperbolic lace help fits both tiers and states the engine's limits", asyn
     // Zoom detail (laceDetailFor, engine.LaceMaxViewTiles).
     "past 1.4×",
     "3 drawing units",
-    "2,000 tiles",
+    "3,000 tiles",
   ])
     expect(text).toContain(limit);
   // Each tiling's help fits too, and names its own depth bound and the

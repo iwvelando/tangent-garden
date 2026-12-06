@@ -326,8 +326,8 @@ func (s *LaceSource) coverage(r *LaceResult, vertices []complex128) LaceCoverage
 // copy of Euclidean radius about σρ₀ and gets 2^⌈log₂(4σρ₀/m)⌉ arcs within
 // 2 and the loop's top, m being the window's minimum radius, or
 // laceLoopDetail without one. While the strokes exceed the cap, every
-// count above 2 halves; at 2 each, 2,000 tiles hold 56,000 strokes, well
-// within it.
+// count above 2 halves; at 2 each, a view's 3,000 tiles hold 84,000
+// strokes, well within it.
 func (s *LaceSource) loopCounts(g []mobius) []int {
 	l := s.seed.loop
 	least := laceLoopDetail

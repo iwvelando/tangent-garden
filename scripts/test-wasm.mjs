@@ -730,12 +730,13 @@ checkFourierFit(hyperResult);
 }
 // Hyperbolic lace uses the same lifted transport.
 {
-  const q = { tiling: "7,3", depth: 8, maxTiles: 1000, starPoint: 0.3 };
+  // The largest admitted patch (engine.LaceMaxTiles).
+  const q = { tiling: "7,3", depth: 8, maxTiles: 2000, starPoint: 0.3 };
   const raw = globalThis.tangentGardenLace(JSON.stringify(q));
   assert.equal(typeof raw, "object", "lace geometry must use typed transport");
   const r = lifted(raw);
   const n = r.center.length;
-  assert.equal(n, 1000);
+  assert.equal(n, 2000);
   assert.equal(r.stopped, "count");
   for (const k of ["depth", "parent", "via", "reversed", "transform"])
     assert.equal(r[k].length, n, k);
@@ -768,7 +769,7 @@ checkFourierFit(hyperResult);
   for (const [field, request] of [
     ["depth", { ...q, depth: 9 }],
     ["depth", { ...q, tiling: "3,7", depth: 12 }],
-    ["maxTiles", { ...q, maxTiles: 1001 }],
+    ["maxTiles", { ...q, maxTiles: 2001 }],
     ["starPoint", { ...q, starPoint: 2 }],
     ["tiling", { ...q, tiling: "8,3" }],
   ])
@@ -776,8 +777,9 @@ checkFourierFit(hyperResult);
       JSON.parse(globalThis.tangentGardenLace(JSON.stringify(request))).field,
       field,
     );
-  // {3,7}'s own depth bound: at depth 11 the tile limit ends its patch,
-  // three corners and six strokes per triangle.
+  // {3,7}'s own depth bound: at depth 11 the default 1,000-tile limit
+  // ends its patch, three corners and six strokes per triangle, and the
+  // ceiling holds the whole depth, 1,162 triangles.
   const triangles = lifted(
     globalThis.tangentGardenLace(
       JSON.stringify({ ...q, tiling: "3,7", depth: 11, maxTiles: 1000 }),
@@ -788,6 +790,13 @@ checkFourierFit(hyperResult);
   assert.equal(triangles.stopped, "count");
   assert.equal(triangles.corners.length, 3000);
   assert.equal(triangles.arcStart.length, 6000);
+  const whole = lifted(
+    globalThis.tangentGardenLace(
+      JSON.stringify({ ...q, tiling: "3,7", depth: 11 }),
+    ),
+  );
+  assert.equal(whole.center.length, 1162);
+  assert.equal(whole.stopped, "");
   // A moved patch and the frames of a motion cross the same transport. The
   // frame at a motion's start is the static moved patch exactly, the frame
   // reply carries geometry alone, and its isometry is the path's.

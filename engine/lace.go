@@ -42,8 +42,12 @@ const (
 	// LaceMaxDepthTriangles bounds.
 	LaceMaxDepth          = 8
 	LaceMaxDepthTriangles = 11
-	LaceMaxTiles          = 1000
-	LaceMaxCandidates     = 10000
+	// LaceMaxTiles bounds the tile limit: at the depth bounds, 2,000 tiles
+	// complete one more ring than the page's default 1,000, and all of
+	// {3,7}'s depth 11. Each admitted tile examines at most p candidates,
+	// so LaceMaxCandidates, ten per tile, binds only a smaller ceiling.
+	LaceMaxTiles      = 2000
+	LaceMaxCandidates = 20000
 	// LaceStrokes is the motif's geodesic segments in each {7,3} tile;
 	// a {p,q} tile has 2p.
 	LaceStrokes = 14

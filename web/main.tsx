@@ -562,12 +562,17 @@ function App({
   const refinable = refinesBetweenSamples(config.curve.format);
   const samplesBrief =
     "Whole numbers from 64 to 32,768. More samples draw the curve more finely but take longer.";
+  // Admission by work (engine/work.go): the error names the most samples
+  // a costly study admits, and refinement stops when its work runs out.
   const samplesHelp = refinable
     ? tiered(
         samplesBrief,
-        `Between samples, an interval is halved up to ${refineDepth} times where the curve strays from its chord, adding at most ${formatCount(refineBudget)} points per curve. Derived curves are refined too; construction lines and circles stay on the even samples. A feature narrower than a sample can still be missed.`,
+        `Between samples, an interval is halved up to ${refineDepth} times where the curve strays from its chord, adding at most ${formatCount(refineBudget)} points per curve, derived curves included; construction lines and circles stay on the even samples. A feature narrower than a sample can still be missed. Costly studies admit fewer samples, named in the error, and may refine less.`,
       )
-    : samplesBrief;
+    : tiered(
+        samplesBrief,
+        "Costly studies admit fewer: an integrated curve under a derived input or a caustic evaluates the curve many times per sample. The error names the most allowed.",
+      );
   const client = useRef<EngineClient | null>(null);
   const scalarJobs = useRef(new Set<Promise<void>>());
   const scalarGeneration = useRef(0);

@@ -15,10 +15,15 @@ import (
 var researchTilings = []string{"7,3", "5,4", "4,5", "3,7"}
 
 // deepest is the depth limit the tiling's patches admit: 8, or 11 for
-// {3,7}, whose rings grow so slowly that only depth 11 lets the tile
+// {3,7}, whose rings grow so slowly that only depth 11 lets the default tile
 // limit, not the depth, end its patch. Written out here, independent of
 // the generator's table.
 var deepest = map[string]int{"7,3": 8, "5,4": 8, "4,5": 8, "3,7": 11}
+
+// laceDefaultTiles is the page's default tile limit (web/lace/model.ts,
+// defaultLace.maxTiles), half the ceiling; each tiling opens at its deepest
+// ring complete within it.
+const laceDefaultTiles = 1000
 
 func tilingPQ(t testing.TB, id string) (int, int) {
 	t.Helper()
@@ -46,9 +51,9 @@ func tiling(id string, depth, maxTiles int, starPoint float64) LaceRequest {
 func TestLaceAgreesWithExactGenerator(t *testing.T) {
 	for _, id := range researchTilings {
 		p, q := tilingPQ(t, id)
-		cuts := [][2]int{{0, 1}, {1, 1000}, {2, 3}, {3, 50}, {4, 1000}, {5, 400}, {6, 1000}, {8, 1000}, {8, 777}}
+		cuts := [][2]int{{0, 1}, {1, 1000}, {2, 3}, {3, 50}, {4, 1000}, {5, 400}, {6, 1000}, {8, 1000}, {8, 777}, {8, LaceMaxTiles}}
 		if d := deepest[id]; d > 8 {
-			cuts = append(cuts, [2]int{d - 1, 1000}, [2]int{d, 1000}, [2]int{d, 999})
+			cuts = append(cuts, [2]int{d - 1, 1000}, [2]int{d, 1000}, [2]int{d, 999}, [2]int{d, LaceMaxTiles})
 		}
 		for _, cut := range cuts {
 			r := mustLace(t, tiling(id, cut[0], cut[1], 0.3))
@@ -158,17 +163,22 @@ func TestLaceTilingRings(t *testing.T) {
 				t.Errorf("%s depth %d omits %+v, stopped %q; want %d beyond depth", id, d, r.Omitted, r.Stopped, ring[d+1])
 			}
 		}
-		// The deepest supported depth is the first at which the tile limit
-		// ends the patch, or deeper.
+		// The deepest supported depth is the first at which the default
+		// tile limit ends the patch, or deeper. At the ceiling the limit
+		// still ends the others' deepest patches, and {3,7}'s whole depth
+		// 11 fits.
 		total := 0
 		for n := 0; n < deepest[id]; n++ {
 			total += ring[n]
 		}
-		if total+ring[deepest[id]] <= LaceMaxTiles {
-			t.Errorf("%s: depth %d holds every tile within the %d-tile limit", id, deepest[id], LaceMaxTiles)
+		if total+ring[deepest[id]] <= laceDefaultTiles {
+			t.Errorf("%s: depth %d holds every tile within the default %d-tile limit", id, deepest[id], laceDefaultTiles)
 		}
-		if id == "3,7" && total > LaceMaxTiles {
-			t.Errorf("%s: depth %d already exceeds the tile limit, so the bound is deeper than needed", id, deepest[id]-1)
+		if id == "3,7" && total > laceDefaultTiles {
+			t.Errorf("%s: depth %d already exceeds the default tile limit, so the bound is deeper than needed", id, deepest[id]-1)
+		}
+		if whole := total + ring[deepest[id]]; (id == "3,7") != (whole <= LaceMaxTiles) {
+			t.Errorf("%s: depth %d holds %d tiles against the %d-tile ceiling", id, deepest[id], whole, LaceMaxTiles)
 		}
 		t.Logf("%s rings %v", id, ring)
 	}
@@ -180,8 +190,8 @@ func TestLaceTilingRings(t *testing.T) {
 func TestLaceTilingLimitPrefix(t *testing.T) {
 	for _, id := range researchTilings {
 		p, _ := tilingPQ(t, id)
-		full := mustLace(t, tiling(id, deepest[id], 1000, 0.3))
-		for _, n := range []int{1, 2, 9, 100, 333} {
+		full := mustLace(t, tiling(id, deepest[id], LaceMaxTiles, 0.3))
+		for _, n := range []int{1, 2, 9, 100, 333, 1000} {
 			if n > len(full.Center) {
 				continue
 			}
