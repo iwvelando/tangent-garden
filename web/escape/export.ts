@@ -16,7 +16,16 @@ import type { MotionExport } from "../MotionExportSettings";
 import type { Vec } from "../types";
 import type { Plane, View } from "./model";
 import { paint, type PaletteName } from "./palette";
-import { computeBands, Progressive, type Pool, type PaneState } from "./render";
+import {
+  computeBands,
+  fieldBytes,
+  newFields,
+  Progressive,
+  type Fields,
+  type Pool,
+  type PaneState,
+} from "./render";
+import { note, variant } from "../research587/probe";
 
 type Drawn = {
   plane: Plane;
@@ -96,6 +105,8 @@ export function escapeFrame(
   drawn: Drawn,
   budget: number,
   signal: AbortSignal,
+  // #587's trial: fields and an image the export owns, reused each frame.
+  owned?: { fields: Fields; image: ImageData },
 ): Promise<{ image: ImageData; state: PaneState }> {
   return new Promise((resolve, reject) => {
     const abort = () => {
@@ -110,7 +121,8 @@ export function escapeFrame(
       if (state.status === "refused")
         return reject(new Error(state.error ?? "The frame was refused."));
       const { view } = drawn;
-      const image = new ImageData(view.width, view.height);
+      const painting = performance.now();
+      const image = owned?.image ?? new ImageData(view.width, view.height);
       paint(
         image,
         state.fields,
@@ -122,11 +134,19 @@ export function escapeFrame(
         drawn.dark,
         state.status === "final" ? 1 : state.complete || 8,
       );
+      const n = view.width * view.height;
+      note(
+        {
+          draw: performance.now() - painting,
+          allocated: owned ? 0 : fieldBytes(n) + 4 * n,
+        },
+        "wait",
+      );
       resolve({ image, state: { ...state, fields: emptyFields } });
     });
     if (signal.aborted) return reject(signal.reason);
     signal.addEventListener("abort", abort);
-    renderer.start({ ...drawn, budget });
+    renderer.start({ ...drawn, budget }, owned?.fields);
   });
 }
 
@@ -153,6 +173,10 @@ export async function escapeMovie(o: {
   signal: AbortSignal;
   progress: (share: number) => void;
 }): Promise<Blob> {
+  // #587's trial: one set of fields and one image for every frame. The
+  // encoder takes each frame's pixels before the next frame starts
+  // (lookahead 1), so nothing it holds is overwritten.
+  let owned: { fields: Fields; image: ImageData } | undefined;
   const blob = await exportRasterAnimation({
     ...o.options,
     duration: o.duration,
@@ -160,6 +184,20 @@ export async function escapeMovie(o: {
     signal: o.signal,
     frame: async (progress, size) => {
       const p = Math.min(1, Math.max(0, progress));
+      if (variant("julia-reuse") && !owned) {
+        owned = {
+          fields: newFields(size.width * size.height),
+          image: new ImageData(size.width, size.height),
+        };
+        note(
+          {
+            allocated:
+              fieldBytes(size.width * size.height) +
+              4 * size.width * size.height,
+          },
+          "wait",
+        );
+      }
       const { image } = await escapeFrame(
         o.pool,
         {
@@ -175,6 +213,7 @@ export async function escapeMovie(o: {
         },
         o.budget,
         o.signal,
+        owned,
       );
       return image;
     },

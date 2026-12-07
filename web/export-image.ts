@@ -1,7 +1,11 @@
 // Still-image exports of the drawing as currently shown, including manual
 // pan/zoom and a paused animation frame. Everything stays in the browser.
 
+import { keep } from "./research587/probe";
+
 export function saveFile(blob: Blob, name: string) {
+  // #587's bench keeps the file rather than downloading it.
+  if (keep(blob)) return;
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

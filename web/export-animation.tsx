@@ -11,6 +11,7 @@ import {
 } from "./export-quality";
 import { type ExportFormat } from "./export-formats";
 import { inOrder } from "./lookahead";
+import * as probe from "./research587/probe";
 
 type Options = {
   format: ExportFormat;
@@ -43,7 +44,9 @@ export async function exportSvgAnimation<T>(
   return encodeAnimation({
     ...options,
     paint: async (view, context, encoding) => {
+      const drawn = performance.now();
       const svg = options.draw(view, encoding.scale);
+      probe.note({ draw: performance.now() - drawn, markup: svg.length });
       const url = URL.createObjectURL(
         new Blob([svg], { type: "image/svg+xml" }),
       );
@@ -105,6 +108,7 @@ async function encodeAnimation<T>(
     options.format === "mp4"
       ? mp4Sink(encoding, options.fps)
       : webpSink(encoding, options.loop);
+  const record = probe.begin(encoding.width, encoding.height);
   try {
     // Calculations for later frames overlap drawing and encoding this one.
     const views = inOrder(
@@ -114,20 +118,36 @@ async function encodeAnimation<T>(
       signal,
     );
     let i = 0;
+    let asked = performance.now();
     for await (const view of views) {
+      const wait = performance.now() - asked;
       const frame = timing[i];
       signal.throwIfAborted();
+      const painting = performance.now();
       await options.paint(view, context, encoding);
+      const painted = performance.now();
       signal.throwIfAborted();
       await sink.add(canvas, frame.duration, i);
+      const encoded = performance.now();
       signal.throwIfAborted();
+      probe.frame(
+        record,
+        { wait, paint: painted - painting, encode: encoded - painted },
+        canvas,
+        context,
+      );
       onProgress(++i, timing.length);
       // Yield even when computations hit cached endpoints, so Cancel stays usable.
       await new Promise((resolve) => setTimeout(resolve, 0));
+      asked = performance.now();
     }
     const blob = await sink.finish();
     signal.throwIfAborted();
+    probe.end(record, "done");
     return blob;
+  } catch (error) {
+    probe.end(record, signal.aborted ? "aborted" : "error", error);
+    throw error;
   } finally {
     sink.close();
     canvas.width = canvas.height = 0;

@@ -5,7 +5,12 @@ import { precompressedPreview } from "./scripts/precompressed-preview.mjs";
 
 // Production sends this policy from CloudFront; preview sends it too so the browser
 // tests run under it. See tests/csp.spec.ts.
-const csp = readFileSync("deploy/content-security-policy.txt", "utf8").trim();
+// #587 research only (nothing from this branch merges): the bench frames
+// the notebook from its own origin, so this preview allows same-origin
+// framing, which production refuses.
+const csp = readFileSync("deploy/content-security-policy.txt", "utf8")
+  .trim()
+  .replace("frame-ancestors 'none'", "frame-ancestors 'self'");
 
 export default defineConfig(({ mode }) => ({
   base: "./",

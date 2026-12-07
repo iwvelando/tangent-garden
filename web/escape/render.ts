@@ -117,14 +117,16 @@ export class Progressive {
     this.generation++;
   }
 
-  // Starts a view, superseding the one in progress.
-  start(job: Job) {
+  // Starts a view, superseding the one in progress. #587's trial passes
+  // fields its export owns, cleared here to what newFields gives.
+  start(job: Job, owned?: Fields) {
     const generation = ++this.generation;
     const n = job.view.width * job.view.height;
     const state: PaneState = {
       generation,
       job,
-      fields: newFields(n),
+      fields:
+        owned && owned.class.length === n ? clearFields(owned) : newFields(n),
       computed: 0,
       total: n,
       level: LEVELS[0],
@@ -288,7 +290,16 @@ export class Progressive {
   }
 }
 
-const newFields = (n: number): Fields => ({
+export const clearFields = (f: Fields): Fields => {
+  f.class.fill(0);
+  f.iterate.fill(0);
+  f.period.fill(0);
+  f.smooth.fill(NaN);
+  f.distance.fill(NaN);
+  return f;
+};
+
+export const newFields = (n: number): Fields => ({
   class: new Uint8Array(n),
   iterate: new Int32Array(n),
   period: new Int32Array(n),

@@ -9,6 +9,7 @@ import { roundedGenerated } from "./atlas";
 import { EngineError, type EngineClient } from "./engine-client";
 import type { PlotCamera, PlanarStudy } from "./planar-link";
 import { refineBudget } from "./refinement";
+import { research, variant } from "./research587/probe";
 import { usesPole, type Config, type Frame, type ViewRect } from "./types";
 
 export type FamilyTarget =
@@ -364,9 +365,20 @@ export class PlanarFamily {
   }
   generate(study: PlanarStudy, settings: FamilySettings, view?: ViewRect) {
     this.cancel();
-    const error =
-      this.failed ??
-      familyBudget(study.config, settings, study.probe.enabled).error;
+    const budget = familyBudget(study.config, settings, study.probe.enabled);
+    // #587's trial measures what a family the estimate refuses costs: it
+    // skips only the aggregate estimate, never a field's own refusal, Go's
+    // per-member admission or the retained-geometry guard below.
+    const measured =
+      variant("family-measure") && !budget.field && budget.error !== undefined;
+    const error = this.failed ?? (measured ? undefined : budget.error);
+    if (research)
+      research.family = {
+        started: performance.now(),
+        estimate: budget,
+        members: [],
+        ...(measured && { overEstimate: budget.error }),
+      };
     if (error) {
       this.state = { ...this.state, error };
       this.emit();
@@ -391,6 +403,7 @@ export class PlanarFamily {
     if (this.working || !this.source || !this.settings) return;
     const index = this.remaining.shift();
     if (index === undefined) {
+      if (research?.family) research.family.finished = performance.now();
       this.state = { ...this.state, pending: false };
       this.emit();
       return;
@@ -415,6 +428,7 @@ export class PlanarFamily {
         ),
       };
     };
+    const asked = performance.now();
     void this.engine
       .compute(config, study.bounds, {
         diagnostics: study.probe.enabled,
@@ -424,6 +438,10 @@ export class PlanarFamily {
         (frame) => {
           if (!current()) return;
           const count = numericEntries(frame.result);
+          research?.family?.members.push({
+            ms: performance.now() - asked,
+            numbers: count,
+          });
           if (this.state.retained + count > 4000000) {
             refuse("Family retained geometry limit reached.");
             return;

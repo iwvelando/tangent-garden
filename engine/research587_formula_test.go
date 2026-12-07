@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -293,5 +294,31 @@ func TestResearch587FormulaPresets(t *testing.T) {
 		for _, s := range refusedMax {
 			fmt.Println("  ", s)
 		}
+	}
+}
+
+// Each preset's per-study work estimate (work.go), as a share of MaxWork,
+// as it opens and refined, written as JSON for the browser-side family
+// and atlas utilization report (tests/research587-utilization.spec.ts).
+//
+//	CAPACITY_REPORT=1 RESEARCH587_WORK=<file> go test ./engine -run TestResearch587PresetWork
+func TestResearch587PresetWork(t *testing.T) {
+	out := os.Getenv("RESEARCH587_WORK")
+	if os.Getenv("CAPACITY_REPORT") == "" || out == "" {
+		t.Skip("set CAPACITY_REPORT=1 and RESEARCH587_WORK")
+	}
+	rows := map[string][2]float64{}
+	for _, p := range loadPresets(t) {
+		q := p.Config
+		r := q
+		r.Adaptive = true
+		rows[p.Title] = [2]float64{q.work() / maxWork, r.work() / maxWork}
+	}
+	data, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, data, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

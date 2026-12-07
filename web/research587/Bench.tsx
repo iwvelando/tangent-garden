@@ -1,0 +1,552 @@
+// #587 research bench (?research=587). Runs each fixture through the real
+// notebook, worker, transport, renderer and encoder, and reports what the
+// owner's devices do with it. Nothing here is reachable without the
+// parameter, and nothing from this branch merges.
+import { useRef, useState } from "react";
+import { useTheme } from "../useTheme";
+import {
+  familyFixtures,
+  familyHref,
+  type FamilyFixture,
+  fixtureHref,
+  movieFixtures,
+  type MovieFixture,
+  type Variant,
+} from "./fixtures";
+import type { ExportRecord, FamilyRecord, FrameRecord } from "./probe";
+import { otherFixtures, type Row } from "./other";
+import "./bench.css";
+
+// Abort ceilings, set before any run (#587 plan).
+export const ceilings = {
+  exportMs: 120_000,
+  requestMs: 10_000,
+  wasm: 768 * 2 ** 20,
+  reply: 64 * 2 ** 20,
+  buffers: 512 * 2 ** 20,
+};
+
+const now = () => performance.now();
+export const quantile = (xs: number[], q: number) => {
+  if (!xs.length) return NaN;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)];
+};
+export const ms = (x: number) => (Number.isFinite(x) ? x.toFixed(0) : "—");
+export const ms1 = (x: number) => (Number.isFinite(x) ? x.toFixed(1) : "—");
+export const mb = (x: number | undefined) =>
+  x !== undefined && Number.isFinite(x) ? (x / 2 ** 20).toFixed(1) : "—";
+
+type Run = {
+  fixture: MovieFixture;
+  variant: Variant;
+  pass: "frames" | "timing";
+  records: ExportRecord[];
+  error?: string;
+  aborted?: string;
+  // Wall-clock bounds, for matching a desktop heap trace taken outside.
+  startedAt?: number;
+  endedAt?: number;
+};
+
+const wait = (t: number) => new Promise((r) => setTimeout(r, t));
+async function until<T>(
+  f: () => T | undefined | null | false,
+  limit: number,
+  what: string,
+): Promise<T> {
+  const start = now();
+  for (;;) {
+    const v = f();
+    if (v) return v;
+    if (now() - start > limit) throw new Error(`timed out: ${what}`);
+    await wait(50);
+  }
+}
+
+function byLabel(root: ParentNode, text: string) {
+  const label = [...root.querySelectorAll("label")].find(
+    (l) => l.textContent?.trim() === text,
+  );
+  return (label?.control ?? root.querySelector(`[aria-label="${text}"]`)) as
+    HTMLInputElement | HTMLSelectElement | null;
+}
+const named = (b: Element) =>
+  (b.getAttribute("aria-label") ?? b.textContent ?? "").trim();
+const buttonNamed = (root: ParentNode, re: RegExp) =>
+  [...root.querySelectorAll("button")].find((b) => re.test(named(b))) as
+    HTMLButtonElement | undefined;
+function setValue(el: HTMLInputElement | HTMLSelectElement, value: string) {
+  Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(el),
+    "value",
+  )!.set!.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+// Opens href in the frame, from a blank page so a link differing only in
+// its fragment still loads afresh; resolves once href's document loaded.
+async function load(frame: HTMLIFrameElement, href: string) {
+  frame.src = "about:blank";
+  await until(
+    () => frame.contentWindow?.location.href === "about:blank",
+    10_000,
+    "a blank frame",
+  );
+  const loaded = new Promise<void>((resolve) => {
+    frame.onload = () => {
+      if (frame.contentWindow?.location.href !== "about:blank") resolve();
+    };
+  });
+  frame.src = href;
+  await loaded;
+  return frame.contentWindow!;
+}
+
+type Probe = { exports: ExportRecord[]; hashing: boolean };
+
+async function runMovie(
+  frame: HTMLIFrameElement,
+  f: MovieFixture,
+  v: Variant,
+  hashing: boolean,
+  status: (s: string) => void,
+): Promise<Run> {
+  const run: Run = {
+    fixture: f,
+    variant: v,
+    pass: hashing ? "frames" : "timing",
+    records: [],
+    startedAt: Date.now(),
+  };
+  try {
+    if (f.budget)
+      localStorage.setItem("tangent-garden.escape-budget", String(f.budget));
+    const w = await load(frame, await fixtureHref(f, v));
+    const doc = w.document;
+    const probe = await until(
+      () => (w as unknown as { __r587?: Probe }).__r587,
+      20_000,
+      "probe",
+    );
+    probe.hashing = hashing;
+    const dialog = (
+      await until(
+        () =>
+          doc.querySelector<HTMLElement>(
+            f.kind === "loom"
+              ? '.loom-panes[aria-busy="false"]'
+              : '[data-pane="dynamical"][data-status="final"], [data-pane="dynamical"][data-status="stopped"]',
+          ),
+        60_000,
+        "the study to open",
+      )
+    ).closest('dialog, [role="dialog"]')!;
+    const settings = dialog.querySelector<HTMLDetailsElement>(
+      f.kind === "loom" ? "#loom-export-settings" : "#escape-export-settings",
+    )!;
+    if (!settings.open) settings.querySelector("summary")!.click();
+    await wait(100);
+    const format = byLabel(dialog, "Export format") as HTMLSelectElement | null;
+    if (format) {
+      const offered = [...format.options].map((o) => o.value);
+      setValue(format, offered.includes(f.format) ? f.format : offered[0]);
+      await wait(50);
+    }
+    const fps = byLabel(dialog, "Export frame rate");
+    if (fps) setValue(fps, String(f.fps));
+    const resolution = byLabel(dialog, "Export resolution") as HTMLInputElement;
+    setValue(
+      resolution,
+      String(Math.min(f.scale, Number(resolution.max || f.scale))),
+    );
+    await wait(100);
+    const start = async () => {
+      const button = await until(
+        () => {
+          const b = buttonNamed(dialog, /^Export (MP4 video|animated WebP)/);
+          return b && !b.disabled && b;
+        },
+        30_000,
+        "the movie button",
+      );
+      const before = probe.exports.length;
+      button.click();
+      return until(() => probe.exports[before], 30_000, "the export to begin");
+    };
+    let record = await start();
+    status(`${f.title} · ${v.label} · ${run.pass}`);
+    if (f.restart) {
+      await until(
+        () =>
+          record.frames.length >= Math.round(f.restart! * f.fps * 2) ||
+          record.outcome,
+        ceilings.exportMs,
+        "the cancel point",
+      );
+      buttonNamed(dialog, /^Cancel export$/)?.click();
+      await until(() => record.outcome, 30_000, "the cancel");
+      await wait(200);
+      record = await start();
+    }
+    const started = now();
+    while (!(record.outcome && (record.outcome !== "done" || record.file))) {
+      if (now() - started > ceilings.exportMs) {
+        buttonNamed(dialog, /^Cancel export$/)?.click();
+        run.aborted = `an export passed ${ceilings.exportMs / 1000} s`;
+        break;
+      }
+      status(
+        `${f.title} · ${v.label} · ${run.pass} · frame ${record.frames.length}`,
+      );
+      await wait(250);
+    }
+    await wait(200);
+    // Copy each file into this page's realm while the frame still holds it:
+    // a frame's blobs cannot be read once it navigates away.
+    run.records = await Promise.all(
+      probe.exports.map(async (r) =>
+        r.file ? { ...r, file: new Blob([await r.file.arrayBuffer()]) } : r,
+      ),
+    );
+    if (record.outcome === "error") run.error = record.error;
+  } catch (e) {
+    run.error = e instanceof Error ? e.message : String(e);
+  }
+  run.endedAt = Date.now();
+  return run;
+}
+
+type FamilyRun = {
+  fixture: FamilyFixture;
+  shares: string;
+  refusedBy?: string;
+  total?: number;
+  slowest?: number;
+  numbers?: number;
+  paint?: number;
+  failed?: number;
+  error?: string;
+};
+
+// Opens the engraving, then times its members and its paint.
+async function runFamily(
+  frame: HTMLIFrameElement,
+  f: FamilyFixture,
+): Promise<FamilyRun> {
+  const { href, budget } = await familyHref(f);
+  const implicit = budget.grid > 0;
+  const shares = [
+    `points ${((100 * budget.points) / (implicit ? 1048576 : 500000)).toFixed(0)}%`,
+    `work ${((100 * budget.work) / (implicit ? 8e8 : 8e7)).toFixed(0)}%`,
+    `numbers ${((100 * budget.numbers) / 4e6).toFixed(0)}%`,
+  ].join(", ");
+  const run: FamilyRun = { fixture: f, shares, refusedBy: budget.error };
+  try {
+    const w = await load(frame, href);
+    const probe = await until(
+      () => (w as unknown as { __r587?: { family?: FamilyRecord } }).__r587,
+      20_000,
+      "probe",
+    );
+    const record = await until(
+      () => probe.family?.finished !== undefined && probe.family,
+      ceilings.exportMs,
+      "the engraving",
+    );
+    const doc = w.document;
+    const done = performance.now();
+    await until(
+      () =>
+        doc.querySelector('.plot-wrap[aria-busy="false"] #artwork') &&
+        doc.querySelectorAll("#artwork [data-family-member]").length > 0,
+      ceilings.exportMs,
+      "the engraving's paint",
+    );
+    await new Promise((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(r)),
+    );
+    run.paint = performance.now() - done;
+    run.total = record.finished! - record.started;
+    run.slowest = Math.max(...record.members.map((m) => m.ms));
+    run.numbers = record.members.reduce((a, m) => a + m.numbers, 0);
+    run.failed = f.count - record.members.length;
+  } catch (e) {
+    run.error = e instanceof Error ? e.message : String(e);
+  }
+  return run;
+}
+
+// The frames' stage times across a variant's timing runs.
+function summarize(runs: Run[]) {
+  const frames: FrameRecord[] = [];
+  const records: ExportRecord[] = [];
+  for (const r of runs)
+    for (const x of r.records)
+      if (x.outcome === "done") {
+        records.push(x);
+        frames.push(...x.frames);
+      }
+  const pick = (k: keyof FrameRecord) =>
+    frames.map((f) => (f[k] as number) ?? NaN);
+  const total = records.map((r) => (r.finished ?? NaN) - r.started);
+  return {
+    count: records.length,
+    frames: frames.length,
+    size: records[0] ? `${records[0].width} × ${records[0].height}` : "—",
+    total: quantile(total, 0.5),
+    totalMax: Math.max(...total),
+    perFrame: frames.length
+      ? quantile(total, 0.5) / (frames.length / records.length)
+      : NaN,
+    wait: [quantile(pick("wait"), 0.5), quantile(pick("wait"), 0.95)],
+    draw: [quantile(pick("draw"), 0.5), quantile(pick("draw"), 0.95)],
+    paint: [quantile(pick("paint"), 0.5), quantile(pick("paint"), 0.95)],
+    encode: [quantile(pick("encode"), 0.5), quantile(pick("encode"), 0.95)],
+    markup: quantile(pick("markup"), 0.5),
+    allocated: records.length
+      ? records
+          .map((r) => r.frames.reduce((a, f) => a + (f.allocated ?? 0), 0))
+          .reduce((a, b) => Math.max(a, b), 0)
+      : NaN,
+    heapPeak: records.length
+      ? Math.max(
+          ...records.map((r) => (r.heapPeak ?? NaN) - (r.heapStart ?? NaN)),
+        )
+      : NaN,
+    file: records[0]?.file?.size,
+  };
+}
+
+(window as unknown as { __hrefs587: object }).__hrefs587 = (
+  id: string,
+  k: number,
+) => {
+  const f = movieFixtures.find((x) => x.id === id)!;
+  return fixtureHref(f, f.variants[k]);
+};
+
+export default function Bench() {
+  useTheme();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [selected, setSelected] = useState(
+    () =>
+      new Set([
+        ...familyFixtures.map((f) => f.id),
+        ...movieFixtures.map((f) => f.id),
+        ...otherFixtures.map((f) => f.id),
+      ]),
+  );
+  const [repeats, setRepeats] = useState(2);
+  const [checkFrames, setCheckFrames] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState("");
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [families, setFamilies] = useState<FamilyRun[]>([]);
+  const [other, setOther] = useState<Row[]>([]);
+  const [copied, setCopied] = useState("");
+  const stop = useRef(false);
+
+  async function run() {
+    stop.current = false;
+    setRunning(true);
+    setRuns([]);
+    setOther([]);
+    setCopied("");
+    const all: Run[] = [];
+    const rows: Row[] = [];
+    const fams: FamilyRun[] = [];
+    setFamilies([]);
+    for (const f of otherFixtures) {
+      if (stop.current || !selected.has(f.id)) continue;
+      setStatus(f.title);
+      try {
+        rows.push(...(await f.run(setStatus, () => stop.current)));
+      } catch (e) {
+        rows.push({
+          group: f.title,
+          case: "—",
+          result: `error: ${e instanceof Error ? e.message : String(e)}`,
+        });
+      }
+      setOther([...rows]);
+    }
+    for (const f of familyFixtures) {
+      if (stop.current || !selected.has(f.id)) continue;
+      for (let k = 0; k < repeats; k++) {
+        setStatus(`${f.title} · run ${k + 1}`);
+        const r = await runFamily(frame.current!, f);
+        fams.push(r);
+        setFamilies([...fams]);
+        if (r.error) break;
+      }
+    }
+    for (const f of movieFixtures) {
+      if (!selected.has(f.id)) continue;
+      for (const v of f.variants) {
+        for (let k = 0; k < repeats + (checkFrames ? 1 : 0); k++) {
+          if (stop.current) break;
+          const r = await runMovie(
+            frame.current!,
+            f,
+            v,
+            checkFrames && k === 0,
+            setStatus,
+          );
+          all.push(r);
+          setRuns([...all]);
+          (window as unknown as { __bench587: object }).__bench587 = {
+            runs: all,
+          };
+          if (r.error || r.aborted) break;
+        }
+      }
+    }
+    if (frame.current) frame.current.src = "about:blank";
+    localStorage.removeItem("tangent-garden.escape-budget");
+    setStatus(stop.current ? "Stopped." : "Done.");
+    setRunning(false);
+  }
+
+  const table = movieFixtures.flatMap((f) =>
+    f.variants.map((v) => {
+      const mine = runs.filter((r) => r.fixture === f && r.variant === v);
+      const timing = mine.filter((r) => r.pass === "timing");
+      const s = summarize(timing.length ? timing : mine);
+      const hashes = mine
+        .find((r) => r.pass === "frames")
+        ?.records.filter((r) => r.outcome === "done")
+        .at(-1)
+        ?.frames.map((x) => x.hash)
+        .join("");
+      const problem = mine.find((r) => r.error || r.aborted);
+      return { f, v, s, hashes, problem, ran: mine.length > 0 };
+    }),
+  );
+  const identity = (f: MovieFixture) => {
+    const rows = table.filter((t) => t.f === f && t.hashes);
+    if (rows.some((r) => !r.hashes!.length)) return "—";
+    if (rows.length < 2) return "—";
+    return rows.every((r) => r.hashes === rows[0].hashes)
+      ? "identical frames"
+      : "frames differ";
+  };
+
+  const markdown = () =>
+    [
+      `#587 bench · ${navigator.userAgent} · ${new Date().toISOString()} · ${repeats} timing runs per variant${checkFrames ? " after one frame-check run" : ""}`,
+      "",
+      "| Group | Case | Result |",
+      "| --- | --- | --- |",
+      ...other.map((r) => `| ${r.group} | ${r.case} | ${r.result} |`),
+      "",
+      "Engravings opened with the browser's estimate skipped: Go still admits each member, and the retained-geometry guard (4,000,000 numbers) still applies. Total: from generation to the last member; paint: from then to the drawing settled.",
+      "",
+      "| Engraving | Estimate (share of each limit) | Main refuses | Total ms | Slowest member ms | Retained numbers | Members refused | Paint ms | Outcome |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      ...families.map(
+        (r) =>
+          `| ${r.fixture.title} | ${r.shares} | ${r.refusedBy ? "yes" : "no"} | ${ms(r.total ?? NaN)} | ${ms(r.slowest ?? NaN)} | ${r.numbers?.toLocaleString("en-US") ?? "—"} | ${r.failed ?? "—"} | ${ms(r.paint ?? NaN)} | ${r.error ? `error: ${r.error}` : "ok"} |`,
+      ),
+      "",
+      "Movie stages: medians and p95 over every frame of the timing runs (ms). Allocated: fields and pixels allocated over one export. Heap is not measured here: Safari offers none and Chromium's is coarse; a desktop trace measures it.",
+      "",
+      "| Fixture | Variant | Size | Runs / frames | Export p50 (max) | Per frame | Wait p50 / p95 | Draw p50 / p95 | Paint p50 / p95 | Encode p50 / p95 | Markup MB | Allocated MB | File MB | Frames | Outcome |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      ...table
+        .filter((t) => t.ran)
+        .map(
+          ({ f, v, s, problem }) =>
+            `| ${f.title} | ${v.label} | ${s.size} | ${s.count} / ${s.frames} | ${ms(s.total)} (${ms(s.totalMax)}) | ${ms1(s.perFrame)} | ${ms1(s.wait[0])} / ${ms1(s.wait[1])} | ${ms1(s.draw[0])} / ${ms1(s.draw[1])} | ${ms1(s.paint[0])} / ${ms1(s.paint[1])} | ${ms1(s.encode[0])} / ${ms1(s.encode[1])} | ${mb(s.markup * 2)} | ${mb(s.allocated)} | ${mb(s.file)} | ${identity(f)} | ${problem ? (problem.aborted ? `aborted: ${problem.aborted}` : `error: ${problem.error}`) : "ok"} |`,
+        ),
+    ].join("\n");
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(markdown());
+      setCopied("Copied.");
+    } catch {
+      setCopied("Copy failed: select the text below.");
+    }
+  };
+
+  return (
+    <main className="bench587">
+      <h1>#587 composition, link and export bench</h1>
+      <p>
+        Each movie fixture opens a study link in the real notebook below and
+        exports it through its own controls, once per variant. The first run of
+        each variant checks every frame's pixels; the timing runs do not. Abort
+        ceilings: an export past {ceilings.exportMs / 1000} s, an engine request
+        past {ceilings.requestMs / 1000} s.
+      </p>
+      <fieldset disabled={running}>
+        <legend>Fixtures</legend>
+        {[...otherFixtures, ...familyFixtures, ...movieFixtures].map((f) => (
+          <label key={f.id} className="check">
+            <input
+              type="checkbox"
+              checked={selected.has(f.id)}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setSelected((selected) => {
+                  const next = new Set(selected);
+                  if (on) next.add(f.id);
+                  else next.delete(f.id);
+                  return next;
+                });
+              }}
+            />
+            {f.title}
+          </label>
+        ))}
+        <label>
+          Timing runs per variant{" "}
+          <input
+            type="number"
+            min={1}
+            max={10}
+            value={repeats}
+            onChange={(e) =>
+              setRepeats(Math.max(1, Math.min(10, +e.target.value)))
+            }
+          />
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={checkFrames}
+            onChange={(e) => setCheckFrames(e.target.checked)}
+          />
+          Check every frame's pixels first
+        </label>
+      </fieldset>
+      <div className="bench587-actions">
+        <button onClick={run} disabled={running}>
+          Run
+        </button>
+        <button onClick={() => (stop.current = true)} disabled={!running}>
+          Stop
+        </button>
+        <button
+          onClick={copy}
+          disabled={
+            running || (!runs.length && !other.length && !families.length)
+          }
+        >
+          Copy results
+        </button>
+        <span role="status">
+          {status} {copied}
+        </span>
+      </div>
+      <pre className="bench587-results">{markdown()}</pre>
+      <iframe
+        ref={frame}
+        title="Notebook under test"
+        className="bench587-frame"
+      />
+    </main>
+  );
+}

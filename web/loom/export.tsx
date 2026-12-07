@@ -11,6 +11,7 @@ import {
 } from "../export-image";
 import type { MotionExport } from "../MotionExportSettings";
 import { loomReveal } from "./reveal";
+import { variant } from "../research587/probe";
 
 import type { PlotCamera } from "../planar-link";
 import {
@@ -123,32 +124,48 @@ export async function loomMovie(o: {
         o.study.showExclusion ?? true,
         result ?? o.source.result,
       );
-      return new XMLSerializer().serializeToString(
-        pairedSVG(
-          {
-            ...o.source,
-            ...geometry,
-            exclusion,
-            marker,
-            ...(selected !== undefined && { selected }),
-            ...(cameras && { camera: cameras.source }),
-          },
-          {
-            ...o.image,
-            ...geometry,
-            marker,
-            ...(selected !== undefined && { selected }),
-            ...(cameras && { camera: cameras.image }),
-          },
-          {
-            ...(o.metadata as object),
-            ...(progress !== undefined && { progress }),
-            parameter: marker.parameter,
-            mapParameter: request.mapParameter,
-            ...(request.wrap !== undefined && { wrap: request.wrap }),
-            ...(request.fold !== undefined && { fold: request.fold }),
-          },
-        ),
+      // #587's trial: the markup itself, without parsing it into a DOM and
+      // serializing it back.
+      const paired = (
+        source: DrawingProps,
+        image: DrawingProps,
+        metadata: unknown,
+      ) =>
+        variant("loom-direct")
+          ? renderToStaticMarkup(
+              <PairedDrawing
+                source={source}
+                image={image}
+                metadata={metadata}
+              />,
+            )
+          : new XMLSerializer().serializeToString(
+              pairedSVG(source, image, metadata),
+            );
+      return paired(
+        {
+          ...o.source,
+          ...geometry,
+          exclusion,
+          marker,
+          ...(selected !== undefined && { selected }),
+          ...(cameras && { camera: cameras.source }),
+        },
+        {
+          ...o.image,
+          ...geometry,
+          marker,
+          ...(selected !== undefined && { selected }),
+          ...(cameras && { camera: cameras.image }),
+        },
+        {
+          ...(o.metadata as object),
+          ...(progress !== undefined && { progress }),
+          parameter: marker.parameter,
+          mapParameter: request.mapParameter,
+          ...(request.wrap !== undefined && { wrap: request.wrap }),
+          ...(request.fold !== undefined && { fold: request.fold }),
+        },
       );
     },
     onProgress: (n, total) => o.progress(n / total),

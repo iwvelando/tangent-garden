@@ -4903,4 +4903,17 @@ function Notebook() {
     </NotebookContext.Provider>
   );
 }
-createRoot(document.getElementById("root")!).render(<Notebook />);
+// #587's research probe, inert without ?r587= (research587/probe.ts).
+import "./research587/probe";
+// #587's research bench replaces the app only with ?research=587; it is
+// loaded on demand, so the app is unchanged without it.
+const Bench587 = lazy(() => import("./research587/Bench"));
+createRoot(document.getElementById("root")!).render(
+  new URLSearchParams(location.search).get("research") === "587" ? (
+    <Suspense fallback={null}>
+      <Bench587 />
+    </Suspense>
+  ) : (
+    <Notebook />
+  ),
+);
