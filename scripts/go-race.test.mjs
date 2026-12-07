@@ -208,9 +208,22 @@ func BenchmarkHello(b *testing.B) {
 import (
 	"os"
 	"testing"
+	"time"
 )
 
 func TestShared(t *testing.T) {}
+
+// Go's Elapsed for a test leaves out the time it waits for its parallel
+// subtests, so the recorded duration has to come from the test's own span.
+func TestParallelChildren(t *testing.T) {
+	for _, name := range []string{"one", "two"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			time.Sleep(600 * time.Millisecond)
+		})
+	}
+}
+
 func TestB(t *testing.T) {
 	if os.Getenv("SCRATCH_FAIL") != "" {
 		t.Fatal("failing on request")
@@ -226,6 +239,7 @@ const everyTarget = [
   "scratch/a TestAB",
   "scratch/a TestShared",
   "scratch/b TestB",
+  "scratch/b TestParallelChildren",
   "scratch/b TestShared",
 ];
 const script = fileURLToPath(new URL("./go-race.mjs", import.meta.url));
@@ -279,9 +293,14 @@ test("with real Go discovery, the shards together run every target exactly once"
       }
       assert.deepEqual(ran.sort(), everyTarget, `${n} shards`);
     }
-    const first = runShard(dir, "1/3").ran;
-    assert.ok(first.includes("scratch/a TestShared"));
-    assert.ok(!first.includes("scratch/b TestShared"));
+    const first = runShard(dir, "1/3");
+    assert.ok(first.ran.includes("scratch/a TestShared"));
+    assert.ok(!first.ran.includes("scratch/b TestShared"));
+
+    // A test counts the time its parallel subtests take.
+    const whole = runShard(dir, "1/1");
+    const seconds = whole.record.packages["scratch/b"].tests;
+    assert.ok(seconds.TestParallelChildren >= 0.5, JSON.stringify(seconds));
 
     // A failing test fails its shard, and its output reaches the log.
     const failing = runShard(dir, "1/1", { SCRATCH_FAIL: "1" });

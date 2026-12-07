@@ -133,6 +133,8 @@ jobs:
           path: race-timings.json
           if-no-files-found: ignore
           retention-days: 30
+          # A rerun's record replaces the earlier attempt's.
+          overwrite: true
 
   # The Chromium suite, split across runners. Each shard builds its own copy of
   # the production app, which takes seconds, rather than waiting on `check`.

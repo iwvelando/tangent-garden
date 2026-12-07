@@ -158,6 +158,9 @@ export function checkRan(planned, ran) {
 }
 
 const round = (s) => Math.round(s * 100) / 100;
+// The seconds a test has run by `now` (ms), less the time it was paused.
+const active = ({ start, paused, since }, now) =>
+  (now - start - paused - (since === null ? 0 : now - since)) / 1000;
 const top = (test) => test.split("/")[0];
 
 // Runs one package's share and prints what `go test` would without -v: the
@@ -198,11 +201,21 @@ function runPackage({ pkg, names }, entry, children) {
       if (["pass", "fail", "skip"].includes(action))
         entry.seconds = event.Elapsed;
     } else if (!test.includes("/")) {
+      // A test's seconds run from its start to its end, less any time it
+      // spent paused as a parallel test. Go's Elapsed would leave out the
+      // time a test waits for its own parallel subtests.
+      const at = Date.parse(event.Time);
+      const span = entry.running.get(test);
       if (action === "run") {
         ran.add(test);
-        entry.running.set(test, performance.now());
+        entry.running.set(test, { start: at, paused: 0, since: null });
+      } else if (!span) return;
+      else if (action === "pause") span.since = at;
+      else if (action === "cont" && span.since !== null) {
+        span.paused += at - span.since;
+        span.since = null;
       } else if (["pass", "fail", "skip"].includes(action)) {
-        entry.tests[test] = round(event.Elapsed ?? 0);
+        entry.tests[test] = round(active(span, at));
         entry.running.delete(test);
         if (action === "fail") failed.add(test);
       }
@@ -290,7 +303,10 @@ async function main() {
     const packages = Object.fromEntries(
       Object.entries(record.packages).map(([pkg, { running, ...entry }]) => {
         const unfinished = Object.fromEntries(
-          [...running].map(([name, t]) => [name, round((now - t) / 1000)]),
+          [...running].map(([name, span]) => [
+            name,
+            round(active(span, Date.now())),
+          ]),
         );
         return [
           pkg,
