@@ -126,8 +126,11 @@ test("the #587 bench", async ({ page }) => {
           }
         ).__bench587?.runs ?? [];
       const out = [];
+      const seen = new Set<string>();
       for (const r of runs) {
-        if (r.pass !== "frames") continue;
+        const key = `${r.fixture.id}|${r.variant.r587}|${r.pass}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
         const file = r.records.filter((x) => x.outcome === "done").at(-1)?.file;
         if (!file) continue;
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -136,7 +139,7 @@ test("the #587 bench", async ({ page }) => {
           binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         out.push({
           fixture: r.fixture.id,
-          variant: r.variant.r587,
+          variant: r.variant.r587 + (r.pass === "frames" ? "" : "-run2"),
           data: btoa(binary),
         });
       }
@@ -206,35 +209,45 @@ test("the #587 bench", async ({ page }) => {
     "| --- | --- | --- |",
   );
   for (const id of [...new Set(files.map((f) => f.fixture))]) {
-    const pair = files.filter((f) => f.fixture === id);
-    if (pair.length < 2) continue;
-    const [a, b] = pair.map((f) => `${out}/${f.fixture}-${f.variant}.mp4`);
-    const report = execFileSync(
-      "ffmpeg",
-      [
-        "-v",
-        "info",
-        "-i",
-        a,
-        "-i",
-        b,
-        "-lavfi",
-        "psnr=stats_file=-",
-        "-f",
-        "null",
-        "-",
-      ],
-      { maxBuffer: 64 * 2 ** 20, stdio: ["ignore", "pipe", "pipe"] },
-    ).toString();
-    const per = [...report.matchAll(/psnr_avg:(\S+)/g)].map((m) =>
-      m[1] === "inf" ? Infinity : Number(m[1]),
+    const mine = files.filter((f) => f.fixture === id);
+    const main = mine.find((f) => f.variant === "probe");
+    const trial = mine.find(
+      (f) => f.variant !== "probe" && !f.variant.endsWith("-run2"),
     );
-    const mean = per.length
-      ? per.reduce((x, y) => x + Math.min(y, 100), 0) / per.length
-      : NaN;
-    lines.push(
-      `| ${id} | ${pair.map((f) => f.variant).join(" vs ")} | ${per.every((x) => x === Infinity) ? "identical (∞)" : `${mean.toFixed(1)} (${Math.min(...per).toFixed(1)})`} |`,
-    );
+    const again = mine.find((f) => f.variant === "probe-run2");
+    for (const pair of [
+      [main, trial],
+      [main, again],
+    ]) {
+      if (!pair[0] || !pair[1]) continue;
+      const [a, b] = pair.map((f) => `${out}/${f!.fixture}-${f!.variant}.mp4`);
+      const report = execFileSync(
+        "ffmpeg",
+        [
+          "-v",
+          "info",
+          "-i",
+          a,
+          "-i",
+          b,
+          "-lavfi",
+          "psnr=stats_file=-",
+          "-f",
+          "null",
+          "-",
+        ],
+        { maxBuffer: 64 * 2 ** 20, stdio: ["ignore", "pipe", "pipe"] },
+      ).toString();
+      const per = [...report.matchAll(/psnr_avg:(\S+)/g)].map((m) =>
+        m[1] === "inf" ? Infinity : Number(m[1]),
+      );
+      const mean = per.length
+        ? per.reduce((x, y) => x + Math.min(y, 100), 0) / per.length
+        : NaN;
+      lines.push(
+        `| ${id} | ${pair.map((f) => f!.variant).join(" vs ")} | ${per.every((x) => x === Infinity) ? "identical (∞)" : `${mean.toFixed(1)} (${Math.min(...per).toFixed(1)})`} |`,
+      );
+    }
   }
   writeFileSync(`${out}/decoded.md`, lines.join("\n"));
   console.log(lines.join("\n"));

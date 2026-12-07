@@ -1,4 +1,5 @@
 import { availableTargets, subscript, termLabels } from "./animation";
+import { variant } from "./research587/probe";
 import type { EngineClient } from "./engine-client";
 import {
   AtlasQueue,
@@ -495,7 +496,8 @@ export function atlasBudget(
     totals.grid > 2000000;
   const error = !atlasPairs(config, facts).length
     ? "This study has no curated parameter pair. Your study is kept."
-    : !over
+    : // #587's trial measures what a grid the estimate refuses costs.
+      !over || variant("atlas-measure")
       ? undefined
       : size === 5 && !atlasBudget(config, 3, facts).error
         ? "This study exceeds the 5 × 5 atlas work limit. Choose 3 × 3, or reduce samples, lines, family members, trajectories, pursuers, or refinement in your study."

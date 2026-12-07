@@ -5,6 +5,9 @@
 import { useRef, useState } from "react";
 import { useTheme } from "../useTheme";
 import {
+  atlasFixtures,
+  atlasHref,
+  type AtlasFixture,
   familyFixtures,
   familyHref,
   type FamilyFixture,
@@ -278,6 +281,91 @@ async function runFamily(
   return run;
 }
 
+type AtlasRun = {
+  fixture: AtlasFixture;
+  shares: string;
+  refusedBy?: string;
+  grid?: number;
+  valid?: number;
+  inspect?: number;
+  error?: string;
+};
+
+// Opens the atlas from the notebook's own button, times the grid's every
+// cell, then one full-quality inspection.
+async function runAtlas(
+  frame: HTMLIFrameElement,
+  f: AtlasFixture,
+): Promise<AtlasRun> {
+  const { href, budget } = await atlasHref(f);
+  const shares = [
+    `points ${((100 * budget.points) / 5e5).toFixed(0)}%`,
+    `work ${((100 * budget.work) / 8e7).toFixed(0)}%`,
+    `iterations ${((100 * budget.iterations) / 2e7).toFixed(0)}%`,
+    `density ${((100 * budget.density) / 2e6).toFixed(0)}%`,
+  ].join(", ");
+  const run: AtlasRun = { fixture: f, shares, refusedBy: budget.error };
+  try {
+    localStorage.setItem("tangent-garden.atlas-size", String(f.size));
+    const w = await load(frame, href);
+    const doc = w.document;
+    const open = await until(
+      () => {
+        const b = buttonNamed(doc, /^Explore parameter atlas$/);
+        return (
+          b &&
+          !b.disabled &&
+          doc.querySelector('.plot-wrap[aria-busy="false"]') &&
+          b
+        );
+      },
+      60_000,
+      "the atlas button",
+    );
+    const start = performance.now();
+    open.click();
+    const cells = await until(
+      () => {
+        const all = doc.querySelectorAll(".atlas-cell");
+        return (
+          all.length === f.size * f.size &&
+          ![...all].some((c) => c.getAttribute("data-state") === "pending") &&
+          all
+        );
+      },
+      ceilings.exportMs,
+      "the atlas grid",
+    );
+    run.grid = performance.now() - start;
+    run.valid = [...cells].filter(
+      (c) => c.getAttribute("data-state") === "valid",
+    ).length;
+    const middle = Math.ceil(f.size / 2);
+    const cell = buttonNamed(
+      doc,
+      new RegExp(`^Inspect row ${middle}, column ${middle}$`),
+    );
+    if (cell && !cell.disabled) {
+      const t = performance.now();
+      cell.click();
+      await until(
+        () => {
+          const b = buttonNamed(doc, /^Adopt variant$/);
+          return b && !b.disabled;
+        },
+        ceilings.exportMs,
+        "the inspection",
+      );
+      run.inspect = performance.now() - t;
+    }
+  } catch (e) {
+    run.error = e instanceof Error ? e.message : String(e);
+  } finally {
+    localStorage.removeItem("tangent-garden.atlas-size");
+  }
+  return run;
+}
+
 // The frames' stage times across a variant's timing runs.
 function summarize(runs: Run[]) {
   const frames: FrameRecord[] = [];
@@ -334,6 +422,7 @@ export default function Bench() {
     () =>
       new Set([
         ...familyFixtures.map((f) => f.id),
+        ...atlasFixtures.map((f) => f.id),
         ...movieFixtures.map((f) => f.id),
         ...otherFixtures.map((f) => f.id),
       ]),
@@ -344,6 +433,7 @@ export default function Bench() {
   const [status, setStatus] = useState("");
   const [runs, setRuns] = useState<Run[]>([]);
   const [families, setFamilies] = useState<FamilyRun[]>([]);
+  const [atlases, setAtlases] = useState<AtlasRun[]>([]);
   const [other, setOther] = useState<Row[]>([]);
   const [copied, setCopied] = useState("");
   const stop = useRef(false);
@@ -358,6 +448,8 @@ export default function Bench() {
     const rows: Row[] = [];
     const fams: FamilyRun[] = [];
     setFamilies([]);
+    const atls: AtlasRun[] = [];
+    setAtlases([]);
     for (const f of otherFixtures) {
       if (stop.current || !selected.has(f.id)) continue;
       setStatus(f.title);
@@ -379,6 +471,16 @@ export default function Bench() {
         const r = await runFamily(frame.current!, f);
         fams.push(r);
         setFamilies([...fams]);
+        if (r.error) break;
+      }
+    }
+    for (const f of atlasFixtures) {
+      if (stop.current || !selected.has(f.id)) continue;
+      for (let k = 0; k < repeats; k++) {
+        setStatus(`${f.title} · run ${k + 1}`);
+        const r = await runAtlas(frame.current!, f);
+        atls.push(r);
+        setAtlases([...atls]);
         if (r.error) break;
       }
     }
@@ -450,6 +552,15 @@ export default function Bench() {
           `| ${r.fixture.title} | ${r.shares} | ${r.refusedBy ? "yes" : "no"} | ${ms(r.total ?? NaN)} | ${ms(r.slowest ?? NaN)} | ${r.numbers?.toLocaleString("en-US") ?? "—"} | ${r.failed ?? "—"} | ${ms(r.paint ?? NaN)} | ${r.error ? `error: ${r.error}` : "ok"} |`,
       ),
       "",
+      "Atlases opened from the notebook's button, with the estimate skipped where it refuses. Grid: from the click to every cell drawn or refused; inspection: a middle cell at full quality.",
+      "",
+      "| Atlas | Estimate (share of each limit) | Main refuses | Grid ms | Valid cells | Inspection ms | Outcome |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+      ...atlases.map(
+        (r) =>
+          `| ${r.fixture.title} | ${r.shares} | ${r.refusedBy ? "yes" : "no"} | ${ms(r.grid ?? NaN)} | ${r.valid ?? "—"} | ${ms(r.inspect ?? NaN)} | ${r.error ? `error: ${r.error}` : "ok"} |`,
+      ),
+      "",
       "Movie stages: medians and p95 over every frame of the timing runs (ms). Allocated: fields and pixels allocated over one export. Heap is not measured here: Safari offers none and Chromium's is coarse; a desktop trace measures it.",
       "",
       "| Fixture | Variant | Size | Runs / frames | Export p50 (max) | Per frame | Wait p50 / p95 | Draw p50 / p95 | Paint p50 / p95 | Encode p50 / p95 | Markup MB | Allocated MB | File MB | Frames | Outcome |",
@@ -483,7 +594,12 @@ export default function Bench() {
       </p>
       <fieldset disabled={running}>
         <legend>Fixtures</legend>
-        {[...otherFixtures, ...familyFixtures, ...movieFixtures].map((f) => (
+        {[
+          ...otherFixtures,
+          ...familyFixtures,
+          ...atlasFixtures,
+          ...movieFixtures,
+        ].map((f) => (
           <label key={f.id} className="check">
             <input
               type="checkbox"
@@ -532,7 +648,11 @@ export default function Bench() {
         <button
           onClick={copy}
           disabled={
-            running || (!runs.length && !other.length && !families.length)
+            running ||
+            (!runs.length &&
+              !other.length &&
+              !families.length &&
+              !atlases.length)
           }
         >
           Copy results

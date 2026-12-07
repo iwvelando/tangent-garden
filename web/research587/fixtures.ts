@@ -5,6 +5,7 @@
 import { presetStudy } from "../planar-link";
 import { presets } from "../presets";
 import { familyBudget, familyDefaults } from "../planar-family";
+import { atlasBudget } from "../atlas";
 import { loomPresets, presetLoom } from "../loom/model";
 import { presetEscape, escapePresets } from "../escape/study";
 import { writeStudyLink } from "../study-link";
@@ -218,5 +219,40 @@ export async function familyHref(f: FamilyFixture) {
   return {
     href: url.href,
     budget: familyBudget(base.config, family, base.probe.enabled),
+  };
+}
+
+// Parameter atlases, opened with the estimate skipped
+// (?r587=atlas-measure) when it refuses them.
+export type AtlasFixture = {
+  id: string;
+  title: string;
+  preset: string;
+  size: 3 | 5;
+};
+export const atlasFixtures: AtlasFixture[] = (
+  [
+    ["Rolling on an ellipse's pedal", 3],
+    ["Rolling on an ellipse's pedal", 5],
+    ["Four chasers at unequal speeds", 5],
+    ["Clifford attractor", 5],
+  ] as const
+).map(([preset, size]) => ({
+  id: `atlas-${preset}-${size}`,
+  title: `Atlas: ${preset}, ${size} × ${size}`,
+  preset,
+  size,
+}));
+
+export async function atlasHref(f: AtlasFixture) {
+  const index = presets.findIndex((p) => p.title === f.preset);
+  const base = presetStudy(index);
+  const token = await writeStudyLink("2d", base);
+  const url = new URL(location.href);
+  url.search = "?r587=atlas-measure";
+  url.hash = `s=${token}`;
+  return {
+    href: url.href,
+    budget: atlasBudget(base.config, f.size, { usesA: true }),
   };
 }
