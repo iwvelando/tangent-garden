@@ -11,12 +11,20 @@ const durations: Record<string, number> = JSON.parse(
 );
 const webkitOnly = /webkit\.spec\.ts$/;
 
+// The browser job of CI's workflow, and the shard count its matrix runs.
+function browserJob() {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  return workflow.match(/^  browser:[\s\S]*?(?=^  \w)/m)![0];
+}
+const configured = Number(browserJob().match(/total: \[(\d+)\]/)![1]);
+const counts = (...totals: number[]) => [...new Set([...totals, configured])];
+
 test("every Chromium spec file runs in exactly one shard", () => {
   const all = readdirSync("tests")
     .filter((f) => f.endsWith(".spec.ts") && !webkitOnly.test(f))
     .sort();
   expect(specFiles(webkitOnly)).toEqual(all);
-  for (const total of [1, 2, 6, 8, 9, 10]) {
+  for (const total of counts(1, 2, 6, 8, 9, 10, 12)) {
     const shards = Array.from({ length: total }, (_, i) =>
       shardFiles(`${i + 1}/${total}`, webkitOnly),
     );
@@ -52,7 +60,7 @@ test("packing is the same every time, whatever order files are listed in", () =>
 test("the recorded durations pack into shards of about equal length", () => {
   const files = specFiles(webkitOnly).filter((f) => f in durations);
   const total = files.reduce((s, f) => s + durations[f], 0);
-  for (const n of [6, 8, 9, 10]) {
+  for (const n of counts(6, 8, 9, 10, 12)) {
     const loads = packShards(files, durations, n).map((shard) =>
       shard.reduce((s, f) => s + durations[f], 0),
     );
@@ -61,12 +69,10 @@ test("the recorded durations pack into shards of about equal length", () => {
 });
 
 test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
-  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
-  const browser = workflow.match(/^  browser:[\s\S]*?(?=^  \w)/m)![0];
+  const browser = browserJob();
   const shards = browser.match(/shard: \[([^\]]+)\]/)![1].split(",");
-  const total = Number(browser.match(/total: \[(\d+)\]/)![1]);
   expect(shards.map(Number)).toEqual(
-    Array.from({ length: total }, (_, i) => i + 1),
+    Array.from({ length: configured }, (_, i) => i + 1),
   );
   const limit = Number(browser.match(/timeout-minutes: (\d+)/)![1]);
   // Two workers, a minute of setup, and the documented one-third
