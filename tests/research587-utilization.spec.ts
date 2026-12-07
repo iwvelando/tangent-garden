@@ -135,7 +135,9 @@ test("#587 family and atlas utilization", async () => {
         })
       : [];
     const atl = spatialAtlasPairs(p.config, { usesA: true }).length
-      ? ([3, 5] as const).map((size) => spatialAtlasBudget(p.config, size, { usesA: true }))
+      ? ([3, 5] as const).map((size) =>
+          spatialAtlasBudget(p.config, size, { usesA: true }),
+        )
       : [];
     const famText = fam.length
       ? [
