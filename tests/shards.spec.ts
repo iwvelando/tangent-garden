@@ -75,10 +75,10 @@ test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
     Array.from({ length: configured }, (_, i) => i + 1),
   );
   const limit = Number(browser.match(/timeout-minutes: (\d+)/)![1]);
-  // A minute and a half of setup (80 s was the median of 99 archived runs),
-  // the shard's files on two workers in name order, and the documented
-  // one-third slow-runner allowance. New files use the packer's mean
-  // estimate until CI records them.
+  // A minute and a half of setup (the median of 94 archived runs was about
+  // 80 s), the shard's files on two workers in name order, and the
+  // documented one-third slow-runner allowance. New files use the packer's
+  // mean estimate until CI records them.
   const files = specFiles(webkitOnly);
   const known = files.filter((file) => file in durations);
   const average =
@@ -100,18 +100,36 @@ test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
 // one more would leave a lone run queued behind itself (#668).
 test("a pull request run's jobs fit the account's 20 concurrent runners", () => {
   const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
-  const job = (name: string) =>
-    workflow.match(new RegExp(`^  ${name}:[\\s\\S]*?(?=^  \\w)`, "m"))![0];
-  const total = (name: string) =>
-    Number(job(name).match(/total: \[(\d+)\]/)![1]);
-  // `reuse` runs only on main, and `verify` waits for the others.
-  expect(job("reuse")).toMatch(/if: github.event_name != 'pull_request'/);
-  for (const name of ["check", "race", "browser", "webkit"])
-    expect(job(name)).toMatch(/needs: reuse\n/);
-  expect(job("verify")).toMatch(
-    /needs: \[reuse, check, race, browser, webkit\]/,
+  const jobs = new Map(
+    workflow
+      .slice(workflow.search(/^jobs:\n/m))
+      .split(/^(?=  [\w-]+:)/m)
+      .slice(1)
+      .map((job): [string, string] => [job.match(/^  ([\w-]+):/)![1], job]),
   );
-  expect(1 + total("race") + total("browser") + 1).toBeLessThanOrEqual(20);
+  // `reuse` runs only on main. Every other job that waits for nothing else
+  // starts at once, whether or not `verify` requires it.
+  expect(jobs.get("reuse")).toMatch(
+    /^    if: github.event_name != 'pull_request'$/m,
+  );
+  jobs.delete("reuse");
+  expect(jobs.get("verify")).toMatch(
+    /^    needs: \[reuse, check, race, browser, webkit\]$/m,
+  );
+  const first = [...jobs].filter(([, job]) => {
+    const needs = job.match(/^    needs: (.+)$/m)?.[1].match(/[\w-]+/g) ?? [];
+    return needs.every((name) => name === "reuse");
+  });
+  expect(first.map(([name]) => name)).toEqual(
+    expect.arrayContaining(["check", "race", "browser", "webkit"]),
+  );
+  const runners = first.map(([name, job]) => {
+    if (!/^      matrix:/m.test(job)) return 1;
+    const total = job.match(/^        total: \[(\d+)\]$/m);
+    expect(total, `${name}'s matrix needs a total`).not.toBeNull();
+    return Number(total![1]);
+  });
+  expect(runners.reduce((sum, n) => sum + n, 0)).toBeLessThanOrEqual(20);
 });
 
 // Playwright gives a shard's files, in name order, each to the first free
