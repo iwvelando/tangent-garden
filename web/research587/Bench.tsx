@@ -413,6 +413,11 @@ function summarize(runs: Run[]) {
           .map((r) => r.frames.reduce((a, f) => a + (f.allocated ?? 0), 0))
           .reduce((a, b) => Math.max(a, b), 0)
       : NaN,
+    replies: records.length
+      ? records
+          .map((r) => r.frames.reduce((a, f) => a + (f.replies ?? 0), 0))
+          .reduce((a, b) => Math.max(a, b), 0)
+      : NaN,
     heapPeak: records.length
       ? Math.max(
           ...records.map((r) => (r.heapPeak ?? NaN) - (r.heapStart ?? NaN)),
@@ -613,15 +618,15 @@ export default function Bench() {
           `| ${r.fixture.title} | ${r.shares} | ${r.refusedBy ? "yes" : "no"} | ${ms(r.grid ?? NaN)} | ${r.valid ?? "—"} | ${ms(r.inspect ?? NaN)} | ${r.error ? `error: ${r.error}` : "ok"} |`,
       ),
       "",
-      "Movie stages: medians and p95 over every frame of the timing runs (ms). Allocated: fields and pixels allocated over one export. Heap is not measured here: Safari offers none and Chromium's is coarse; a desktop trace measures it.",
+      "Movie stages: medians and p95 over every frame of the timing runs (ms). Allocated: fields and pixels allocated over one export; step replies: the workers' reply buffers received over one export (raster movies). Both are buffer accounting, not heap. Heap is not measured here: Safari offers none and Chromium's is coarse; a desktop trace measures it.",
       "",
-      "| Fixture | Variant | Size | Runs / frames | Export p50 (max) | Per frame | Wait p50 / p95 | Draw p50 / p95 | Paint p50 / p95 | Encode p50 / p95 | Markup MB | Allocated MB | File MB | Frames | Outcome |",
-      "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      "| Fixture | Variant | Size | Runs / frames | Export p50 (max) | Per frame | Wait p50 / p95 | Draw p50 / p95 | Paint p50 / p95 | Encode p50 / p95 | Markup MB | Allocated MB | Step replies MB | File MB | Frames | Outcome |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
       ...table
         .filter((t) => t.ran)
         .map(
           ({ f, v, s, problem, repeat, cancels }) =>
-            `| ${f.title} | ${v.label} | ${s.size} | ${s.count} / ${s.frames} | ${ms(s.total)} (${ms(s.totalMax)}) | ${ms1(s.perFrame)} | ${ms1(s.wait[0])} / ${ms1(s.wait[1])} | ${ms1(s.draw[0])} / ${ms1(s.draw[1])} | ${ms1(s.paint[0])} / ${ms1(s.paint[1])} | ${ms1(s.encode[0])} / ${ms1(s.encode[1])} | ${mb(s.markup * 2)} | ${mb(s.allocated)} | ${mb(s.file)} | ${identity(f)}${repeat} | ${problem ? (problem.aborted ? `aborted: ${problem.aborted}` : `error: ${problem.error}`) : "ok"}${cancels.length ? `; cancel took ${cancels.map(ms).join(", ")} ms` : ""} |`,
+            `| ${f.title} | ${v.label} | ${s.size} | ${s.count} / ${s.frames} | ${ms(s.total)} (${ms(s.totalMax)}) | ${ms1(s.perFrame)} | ${ms1(s.wait[0])} / ${ms1(s.wait[1])} | ${ms1(s.draw[0])} / ${ms1(s.draw[1])} | ${ms1(s.paint[0])} / ${ms1(s.paint[1])} | ${ms1(s.encode[0])} / ${ms1(s.encode[1])} | ${mb(s.markup * 2)} | ${mb(s.allocated)} | ${mb(s.replies)} | ${mb(s.file)} | ${identity(f)}${repeat} | ${problem ? (problem.aborted ? `aborted: ${problem.aborted}` : `error: ${problem.error}`) : "ok"}${cancels.length ? `; cancel took ${cancels.map(ms).join(", ")} ms` : ""} |`,
         ),
     ].join("\n");
 

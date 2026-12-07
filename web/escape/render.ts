@@ -7,6 +7,7 @@
 // newer view supersedes this one between steps: an old view's step is
 // never applied after a newer view has started.
 import type { EngineClient } from "../engine-client";
+import { note } from "../research587/probe";
 import {
   LEVELS,
   MAX_BUDGET,
@@ -268,6 +269,19 @@ export class Progressive {
   private apply(state: PaneState, step: Step) {
     const f = state.fields,
       s = step.fields;
+    // #587: the step's reply buffers, allocated by the transfer.
+    note(
+      {
+        replies:
+          s.index.byteLength +
+          s.class.byteLength +
+          s.iterate.byteLength +
+          s.period.byteLength +
+          s.smooth.byteLength +
+          s.distance.byteLength,
+      },
+      "wait",
+    );
     for (let k = 0; k < step.count; k++) {
       const i = s.index[k];
       f.class[i] = s.class[k];

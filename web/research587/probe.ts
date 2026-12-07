@@ -24,6 +24,8 @@ export type FrameRecord = {
   markup?: number;
   // Bytes this frame allocated for its fields and pixels (raster frames).
   allocated?: number;
+  // Bytes of the workers' step replies this frame received.
+  replies?: number;
   hash?: string;
   // Chromium's JS heap after the frame, where the browser offers it.
   heap?: number;
