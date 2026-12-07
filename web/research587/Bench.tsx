@@ -2,7 +2,7 @@
 // notebook, worker, transport, renderer and encoder, and reports what the
 // owner's devices do with it. Nothing here is reachable without the
 // parameter, and nothing from this branch merges.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../useTheme";
 import {
   atlasFixtures,
@@ -423,7 +423,9 @@ function summarize(runs: Run[]) {
           ...records.map((r) => (r.heapPeak ?? NaN) - (r.heapStart ?? NaN)),
         )
       : NaN,
-    file: records[0]?.file?.size,
+    file:
+      records[0]?.file?.size ??
+      (records[0] as { fileSize?: number } | undefined)?.fileSize,
   };
 }
 
@@ -440,6 +442,88 @@ function summarize(runs: Run[]) {
   const f = movieFixtures.find((x) => x.id === id)!;
   return fixtureHref(f, f.variants[k]);
 };
+
+// Results survive a reload: after each step they are saved here, with the
+// step in progress, so a tab Safari ends for memory shows what it reached.
+const savedKey = "tangent-garden.research587";
+type SavedRun = Omit<Run, "fixture" | "variant" | "records"> & {
+  fixture: string;
+  variant: string;
+  records: (Omit<ExportRecord, "file"> & { fileSize?: number })[];
+};
+type Saved = {
+  startedAt: string;
+  settings: {
+    selected: string[];
+    repeats: number;
+    checkFrames: boolean;
+    checkAll: boolean;
+  };
+  done: string[];
+  current?: { key: string; label: string };
+  other: Row[];
+  runs: SavedRun[];
+  families: (Omit<FamilyRun, "fixture"> & { fixture: string })[];
+  atlases: (Omit<AtlasRun, "fixture"> & { fixture: string })[];
+};
+function persist(s: {
+  startedAt: string;
+  settings: Saved["settings"];
+  done: string[];
+  current?: Saved["current"];
+  other: Row[];
+  runs: Run[];
+  families: FamilyRun[];
+  atlases: AtlasRun[];
+}) {
+  const saved: Saved = {
+    ...s,
+    runs: s.runs.map((r) => ({
+      ...r,
+      fixture: r.fixture.id,
+      variant: r.variant.r587,
+      records: r.records.map(({ file, ...x }) => ({
+        ...x,
+        fileSize: file?.size ?? (x as { fileSize?: number }).fileSize,
+      })),
+    })),
+    families: s.families.map((r) => ({ ...r, fixture: r.fixture.id })),
+    atlases: s.atlases.map((r) => ({ ...r, fixture: r.fixture.id })),
+  };
+  try {
+    localStorage.setItem(savedKey, JSON.stringify(saved));
+  } catch {
+    /* Without storage the run still shows its results here. */
+  }
+}
+function loadSaved(): Saved | undefined {
+  try {
+    const text = localStorage.getItem(savedKey);
+    return text ? (JSON.parse(text) as Saved) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function revive(s: Saved) {
+  const families = [...familyFixtures, ...spatialFamilyFixtures];
+  return {
+    runs: s.runs.flatMap((r) => {
+      const fixture = movieFixtures.find((f) => f.id === r.fixture);
+      const variant = fixture?.variants.find((v) => v.r587 === r.variant);
+      return fixture && variant
+        ? [{ ...r, fixture, variant, records: r.records as ExportRecord[] }]
+        : [];
+    }),
+    families: s.families.flatMap((r) => {
+      const fixture = families.find((f) => f.id === r.fixture);
+      return fixture ? [{ ...r, fixture }] : [];
+    }),
+    atlases: s.atlases.flatMap((r) => {
+      const fixture = atlasFixtures.find((f) => f.id === r.fixture);
+      return fixture ? [{ ...r, fixture }] : [];
+    }),
+  };
+}
 
 export default function Bench() {
   useTheme();
@@ -467,76 +551,153 @@ export default function Bench() {
   const [other, setOther] = useState<Row[]>([]);
   const [copied, setCopied] = useState("");
   const stop = useRef(false);
+  const started = useRef(new Date().toISOString());
+  // A run saved before the page reloaded, restored on opening.
+  const [restored, setRestored] = useState<Saved | undefined>(() => {
+    const saved = loadSaved();
+    if (!saved) return undefined;
+    return saved;
+  });
+  useEffect(() => {
+    if (!restored) return;
+    const r = revive(restored);
+    setRuns(r.runs);
+    setOther(restored.other);
+    setFamilies(r.families);
+    setAtlases(r.atlases);
+    setStatus(
+      restored.current
+        ? `Restored results from a run begun ${restored.startedAt}. It stopped during: ${restored.current.label}.`
+        : `Restored results from a run begun ${restored.startedAt}.`,
+    );
+    // Restoring happens once, on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  async function run() {
+  // Every step of a run, in order, each with a key the saved progress
+  // names: a step whose page reloaded is recorded and skipped on Resume.
+  type Step = { key: string; label: string; act: () => Promise<void> };
+  async function run(resume?: Saved) {
     stop.current = false;
     setRunning(true);
-    setRuns([]);
-    setOther([]);
     setCopied("");
-    const all: Run[] = [];
-    const rows: Row[] = [];
-    const fams: FamilyRun[] = [];
-    setFamilies([]);
-    const atls: AtlasRun[] = [];
-    setAtlases([]);
-    for (const f of otherFixtures) {
-      if (stop.current || !selected.has(f.id)) continue;
-      setStatus(f.title);
-      try {
-        rows.push(...(await f.run(setStatus, () => stop.current)));
-      } catch (e) {
-        rows.push({
-          group: f.title,
-          case: "—",
-          result: `error: ${e instanceof Error ? e.message : String(e)}`,
-        });
-      }
+    const all: Run[] = resume ? revive(resume).runs : [];
+    const rows: Row[] = resume ? [...resume.other] : [];
+    const fams: FamilyRun[] = resume ? revive(resume).families : [];
+    const atls: AtlasRun[] = resume ? revive(resume).atlases : [];
+    const done = new Set(resume?.done ?? []);
+    const settings = resume?.settings ?? {
+      selected: [...selected],
+      repeats,
+      checkFrames,
+      checkAll,
+    };
+    const chosen = new Set(settings.selected);
+    if (resume?.current && !done.has(resume.current.key)) {
+      rows.push({
+        group: "Reloaded",
+        case: resume.current.label,
+        result:
+          "the page reloaded during this step (Safari ends a tab that runs out of memory); skipped on Resume",
+      });
+      done.add(resume.current.key);
+    }
+    const show = () => {
+      setRuns([...all]);
       setOther([...rows]);
-    }
-    for (const f of [...familyFixtures, ...spatialFamilyFixtures]) {
-      if (stop.current || !selected.has(f.id)) continue;
-      for (let k = 0; k < repeats; k++) {
-        setStatus(`${f.title} · run ${k + 1}`);
-        const r = await runFamily(frame.current!, f);
-        fams.push(r);
-        setFamilies([...fams]);
-        if (r.error) break;
-      }
-    }
-    for (const f of atlasFixtures) {
-      if (stop.current || !selected.has(f.id)) continue;
-      for (let k = 0; k < repeats; k++) {
-        setStatus(`${f.title} · run ${k + 1}`);
-        const r = await runAtlas(frame.current!, f);
-        atls.push(r);
-        setAtlases([...atls]);
-        if (r.error) break;
-      }
-    }
-    for (const f of movieFixtures) {
-      if (!selected.has(f.id)) continue;
-      for (const v of f.variants) {
-        for (let k = 0; k < repeats + (checkFrames ? 1 : 0); k++) {
-          if (stop.current) break;
-          const r = await runMovie(
-            frame.current!,
-            f,
-            v,
-            checkFrames && (k === 0 || checkAll),
-            setStatus,
-          );
-          all.push(r);
-          setRuns([...all]);
-          (window as unknown as { __bench587: object }).__bench587 = {
-            runs: all,
-          };
-          if (r.error || r.aborted) break;
-        }
-      }
+      setFamilies([...fams]);
+      setAtlases([...atls]);
+      (window as unknown as { __bench587: object }).__bench587 = {
+        runs: all,
+      };
+    };
+    show();
+    const save = (current?: { key: string; label: string }) =>
+      persist({
+        startedAt: resume?.startedAt ?? started.current,
+        settings,
+        done: [...done],
+        current,
+        other: rows,
+        runs: all,
+        families: fams,
+        atlases: atls,
+      });
+    if (!resume) started.current = new Date().toISOString();
+    const steps: Step[] = [];
+    for (const f of otherFixtures)
+      if (chosen.has(f.id))
+        steps.push({
+          key: `other|${f.id}`,
+          label: f.title,
+          act: async () => {
+            try {
+              rows.push(...(await f.run(setStatus, () => stop.current)));
+            } catch (e) {
+              rows.push({
+                group: f.title,
+                case: "—",
+                result: `error: ${e instanceof Error ? e.message : String(e)}`,
+              });
+            }
+          },
+        });
+    for (const f of [...familyFixtures, ...spatialFamilyFixtures])
+      if (chosen.has(f.id))
+        for (let k = 0; k < settings.repeats; k++)
+          steps.push({
+            key: `family|${f.id}|${k}`,
+            label: `${f.title} · run ${k + 1}`,
+            act: async () => {
+              fams.push(await runFamily(frame.current!, f));
+            },
+          });
+    for (const f of atlasFixtures)
+      if (chosen.has(f.id))
+        for (let k = 0; k < settings.repeats; k++)
+          steps.push({
+            key: `atlas|${f.id}|${k}`,
+            label: `${f.title} · run ${k + 1}`,
+            act: async () => {
+              atls.push(await runAtlas(frame.current!, f));
+            },
+          });
+    for (const f of movieFixtures)
+      if (chosen.has(f.id))
+        for (const v of f.variants)
+          for (
+            let k = 0;
+            k < settings.repeats + (settings.checkFrames ? 1 : 0);
+            k++
+          )
+            steps.push({
+              key: `movie|${f.id}|${v.r587}|${k}`,
+              label: `${f.title} · ${v.label} · run ${k + 1}`,
+              act: async () => {
+                all.push(
+                  await runMovie(
+                    frame.current!,
+                    f,
+                    v,
+                    settings.checkFrames && (k === 0 || settings.checkAll),
+                    setStatus,
+                  ),
+                );
+              },
+            });
+    for (const step of steps) {
+      if (stop.current) break;
+      if (done.has(step.key)) continue;
+      setStatus(step.label);
+      save({ key: step.key, label: step.label });
+      await step.act();
+      done.add(step.key);
+      save();
+      show();
     }
     if (frame.current) frame.current.src = "about:blank";
     localStorage.removeItem("tangent-garden.escape-budget");
+    setRestored(undefined);
     setStatus(stop.current ? "Stopped." : "Done.");
     setRunning(false);
   }
@@ -705,8 +866,27 @@ export default function Bench() {
         </label>
       </fieldset>
       <div className="bench587-actions">
-        <button onClick={run} disabled={running}>
+        <button onClick={() => run()} disabled={running}>
           Run
+        </button>
+        {restored?.current && (
+          <button onClick={() => run(restored)} disabled={running}>
+            Resume
+          </button>
+        )}
+        <button
+          onClick={() => {
+            localStorage.removeItem(savedKey);
+            setRestored(undefined);
+            setRuns([]);
+            setOther([]);
+            setFamilies([]);
+            setAtlases([]);
+            setStatus("");
+          }}
+          disabled={running}
+        >
+          Clear saved results
         </button>
         <button onClick={() => (stop.current = true)} disabled={!running}>
           Stop

@@ -61,6 +61,8 @@ test("the #587 bench", async ({ page }) => {
       await new Promise((r) => setTimeout(r, 100));
     }
   })();
+  if (process.env.R587_NO_FRAMES)
+    await page.getByLabel("Check every frame's pixels first").uncheck();
   if (process.env.R587_CHECK_ALL)
     await page
       .getByLabel("Check pixels on every run (slower; for repeatability)")

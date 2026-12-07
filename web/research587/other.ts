@@ -207,7 +207,7 @@ const output: Fixture = {
       ["a page", { width: 1000, height: 760 }],
       ["paired panes", { width: 2000, height: 760 }],
     ] as const) {
-      const fits = [1, 2, 3, 4, 5, 6, 8].map(
+      const fits = [1, 2, 3, 4].map(
         (k) =>
           `${k}× ${canvasFits({ width: base.width * k, height: base.height * k }) ? "yes" : "no"}`,
       );
@@ -222,13 +222,10 @@ const output: Fixture = {
     )[]) {
       const top = largestScale(canvasFits, layout);
       const size = exportEncoding({ scale: top, quality: 100, layout });
-      // Past the offered 2×, sized as exportEncoding would.
-      const base = exportBaseSize(layout);
-      const beyond = { width: base.width * 3, height: base.height * 3 };
       rows.push({
         group: "Movie canvas",
         case: layout ?? "single page",
-        result: `largest offered ${top}× (${size.width} × ${size.height}) of ${exportScales.at(-1)}×; 3× (${beyond.width} × ${beyond.height}) ${canvasFits(beyond) ? "would fit" : "would not fit"}`,
+        result: `largest offered ${top}× (${size.width} × ${size.height}) of ${exportScales.at(-1)}×`,
       });
     }
     // The app's own encoder configuration at each movie size, 30 fps.

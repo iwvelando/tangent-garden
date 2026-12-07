@@ -164,14 +164,37 @@ export function keep(blob: Blob) {
   return true;
 }
 
-// FNV-1a over the canvas's RGBA bytes: equal frames give equal hashes.
+// FNV-1a over a copy of the canvas's RGBA bytes: equal frames give equal
+// hashes. The export's own canvas is never read back: reading it moves
+// Chrome's canvas off the GPU mid-export, which changes the encoder's
+// stream description and fails the MP4 (export-sinks.ts).
+let copy: { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D };
 function hashCanvas(
   canvas: HTMLCanvasElement,
-  context: CanvasRenderingContext2D,
+  _context: CanvasRenderingContext2D,
 ) {
-  const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
-  const words = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+  if (!copy) {
+    const c = document.createElement("canvas");
+    copy = {
+      canvas: c,
+      context: c.getContext("2d", { willReadFrequently: true })!,
+    };
+  }
+  if (copy.canvas.width !== canvas.width) copy.canvas.width = canvas.width;
+  if (copy.canvas.height !== canvas.height) copy.canvas.height = canvas.height;
+  copy.context.drawImage(canvas, 0, 0);
+  // In strips of rows, so a phone never holds a whole frame's copy.
   let h = 0x811c9dc5;
-  for (let i = 0; i < words.length; i++) h = Math.imul(h ^ words[i], 16777619);
+  for (let y = 0; y < canvas.height; y += 128) {
+    const rows = Math.min(128, canvas.height - y);
+    const data = copy.context.getImageData(0, y, canvas.width, rows).data;
+    const words = new Uint32Array(
+      data.buffer,
+      data.byteOffset,
+      data.length / 4,
+    );
+    for (let i = 0; i < words.length; i++)
+      h = Math.imul(h ^ words[i], 16777619);
+  }
   return (h >>> 0).toString(16).padStart(8, "0");
 }
