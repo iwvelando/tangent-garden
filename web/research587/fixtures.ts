@@ -276,6 +276,7 @@ export const atlasFixtures: AtlasFixture[] = (
     ["Rolling on an ellipse's pedal", 5],
     ["Four chasers at unequal speeds", 5],
     ["Clifford attractor", 5],
+    ["Lissajous √2 : 1, never closing", 3],
   ] as const
 ).map(([preset, size]) => ({
   id: `atlas-${preset}-${size}`,
@@ -293,6 +294,9 @@ export async function atlasHref(f: AtlasFixture) {
   url.hash = `s=${token}`;
   return {
     href: url.href,
-    budget: atlasBudget(base.config, f.size, { usesA: true }),
+    budget: {
+      ...atlasBudget(base.config, f.size, { usesA: true }),
+      samples: base.config.samples,
+    },
   };
 }

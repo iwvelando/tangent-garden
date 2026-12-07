@@ -317,6 +317,7 @@ async function runAtlas(
     `work ${((100 * budget.work) / 8e7).toFixed(0)}%`,
     `iterations ${((100 * budget.iterations) / 2e7).toFixed(0)}%`,
     `density ${((100 * budget.density) / 2e6).toFixed(0)}%`,
+    `source samples ${budget.samples.toLocaleString("en-US")} (cap 8,000)`,
   ].join(", ");
   const run: AtlasRun = { fixture: f, shares, refusedBy: budget.error };
   try {
