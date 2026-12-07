@@ -117,14 +117,17 @@ export class Progressive {
     this.generation++;
   }
 
-  // Starts a view, superseding the one in progress.
-  start(job: Job) {
+  // Starts a view, superseding the one in progress: on fields of its own,
+  // or on a movie export's (owned), cleared to what new fields hold. The
+  // export's encoder takes each frame before the next starts, so a frame
+  // never overwrites one it still needs.
+  start(job: Job, owned?: Fields) {
     const generation = ++this.generation;
     const n = job.view.width * job.view.height;
     const state: PaneState = {
       generation,
       job,
-      fields: newFields(n),
+      fields: owned?.class.length === n ? clearFields(owned) : newFields(n),
       computed: 0,
       total: n,
       level: LEVELS[0],
@@ -288,7 +291,18 @@ export class Progressive {
   }
 }
 
-const newFields = (n: number): Fields => ({
+// Fields to their state before any sample: no class, iterate or period,
+// and no smooth count or distance.
+const clearFields = (f: Fields): Fields => {
+  f.class.fill(0);
+  f.iterate.fill(0);
+  f.period.fill(0);
+  f.smooth.fill(NaN);
+  f.distance.fill(NaN);
+  return f;
+};
+
+export const newFields = (n: number): Fields => ({
   class: new Uint8Array(n),
   iterate: new Int32Array(n),
   period: new Int32Array(n),

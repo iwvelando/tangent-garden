@@ -23,6 +23,7 @@ declare const tangentGardenTrack: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
 declare const tangentGardenProbe: (json: string) => string;
+declare const tangentGardenWork: (json: string) => string;
 declare const tangentGardenLoom: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
@@ -187,8 +188,11 @@ self.onmessage = async ({
   config: import("./types").Config;
   bounds?: import("./types").Bounds;
   expressions?: string[];
+  // A work estimate's studies (action "work").
+  configs?: import("./types").Config[];
   action:
     | "compute"
+    | "work"
     | "scalars"
     | "spatial"
     | "tesseract"
@@ -1946,6 +1950,19 @@ self.onmessage = async ({
         id: data.id,
         ...("error" in result ? result : { result }),
       });
+      return;
+    }
+    if (data.action === "work") {
+      // Several 2D studies' work estimates (engine.Work), each prepared as
+      // compute would send it.
+      const reply = JSON.parse(
+        tangentGardenWork(
+          JSON.stringify(
+            (data.configs ?? []).map((c) => preparedConfig(c, data.bounds)),
+          ),
+        ),
+      );
+      self.postMessage({ id: data.id, ...reply });
       return;
     }
     const config = preparedConfig(data.config, data.bounds);

@@ -6,6 +6,7 @@ import {
   exportImage,
   openExportSettings,
   openAnimation,
+  admitsAll,
 } from "./helpers";
 import {
   gallery,
@@ -657,6 +658,7 @@ test("atlas scheduler bounds work, supersedes stale generations and isolates sna
     maximum = 0;
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: (config: any) => {
         active++;
         maximum = Math.max(maximum, active);
@@ -683,6 +685,9 @@ test("atlas scheduler bounds work, supersedes stale generations and isolates sna
   };
   atlas.generate(study, atlasDefaults(study.config));
   study.config.curve.roulette.phase = 99;
+  // The first cell is requested once Go admits the atlas's work.
+  expect(calls).toHaveLength(0);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   expect(calls).toHaveLength(1);
   expect(atlas.state.cells).toHaveLength(9);
   expect(atlas.state.queued).toBeLessThanOrEqual(9);
@@ -731,9 +736,11 @@ test("atlas scheduler bounds work, supersedes stale generations and isolates sna
   expect(atlas.state.cells).toHaveLength(0);
   expect(atlas.state.selection).toBeNull();
   expect(atlas.state.queued).toBe(0);
-  expect(atlasBudget({ ...original.config, samples: 32768 }).error).toMatch(
-    /atlas.*limit/i,
-  );
+  // Samples have no cap of their own: Go admits the previews' and the
+  // inspection's work together (admission.spec.ts).
+  expect(
+    atlasBudget({ ...original.config, samples: 32768 }).error,
+  ).toBeUndefined();
 });
 
 test("atlas geometry and resolved parameters match ordinary WASM requests in every cell", async ({
@@ -1129,7 +1136,14 @@ test("atlas entry uses tiered compatibility help and disables unsupported or exc
   );
   await choosePreset(page, { label: "Hypotrochoid & its evolute" });
   await expect(entry).toBeEnabled();
+  // Samples alone no longer close the entry: Go admits the atlas's work
+  // when it opens (admission.spec.ts). Lines past the atlas's own still do.
   await page.getByLabel("Numerical samples", { exact: true }).fill("32768");
+  await settled(page);
+  await expect(entry).toBeEnabled();
+  await page
+    .getByRole("spinbutton", { name: "Construction lines", exact: true })
+    .fill("300");
   await settled(page);
   await expect(entry).toBeDisabled();
   await expect(page.locator(".atlas")).toHaveCount(0);
@@ -1137,14 +1151,15 @@ test("atlas entry uses tiered compatibility help and disables unsupported or exc
     1,
   );
   await expect(
-    page.getByLabel("Numerical samples", { exact: true }),
-  ).toHaveValue("32768");
+    page.getByRole("spinbutton", { name: "Construction lines", exact: true }),
+  ).toHaveValue("300");
   // Admission remains defensive even when a caller bypasses the entry button.
   const { ParameterAtlas, atlasDefaults } = await import("../web/atlas");
   const { presetStudy } = await import("../web/planar-link");
   let calls = 0;
   const scheduler = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: async () => {
         calls++;
         throw new Error("unexpected request");
@@ -1261,6 +1276,7 @@ test("atlas engine timeout stops unsent numerical work instead of queuing behind
   let calls = 0;
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: async () => {
         calls++;
         throw new Error(
@@ -1294,6 +1310,7 @@ test("atlas center cell keeps the frozen values exactly when rounding moves the 
     const requested: any[] = [];
     const atlas = new ParameterAtlas(
       {
+        work: admitsAll,
         compute: (config) => {
           requested.push(structuredClone(config));
           return new Promise(() => {});
@@ -1314,7 +1331,7 @@ test("atlas center cell keeps the frozen values exactly when rounding moves the 
   }
   // A range centered elsewhere keeps its own midpoint.
   const offCenter = new ParameterAtlas(
-    { compute: () => new Promise(() => {}) },
+    { work: admitsAll, compute: () => new Promise(() => {}) },
     () => {},
   );
   offCenter.generate(study, { radius: [1.5, 2], arm: [1, 2] });
@@ -1324,6 +1341,7 @@ test("atlas center cell keeps the frozen values exactly when rounding moves the 
   const requested: any[] = [];
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: async (config) => {
         requested.push(structuredClone(config));
         return { config, result: { base: [] } } as any;
@@ -1347,6 +1365,7 @@ test("atlas treats any engine refusal as an unavailable cell, whatever its wordi
   let disposed = 0;
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: async (config) => {
         // Wording a transport failure also uses must not end the atlas.
         if (calls++ === 0)
@@ -1475,6 +1494,7 @@ test("atlas reports a worker failure that arrives after an edit and keeps it thr
   const seen: (string | undefined)[] = [];
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: () =>
         new Promise((_, fail) => {
           reject = fail;
@@ -1483,6 +1503,7 @@ test("atlas reports a worker failure that arrives after an edit and keeps it thr
     (state) => seen.push(state.failed),
   );
   atlas.generate(study, atlasDefaults(study.config));
+  await new Promise((resolve) => setTimeout(resolve, 0));
   // A range edit cancels the generation while its request is still running.
   atlas.cancel();
   reject(
@@ -1507,6 +1528,7 @@ test("atlas stale worker timeout also invalidates a replacement generation", asy
   let reject!: (error: Error) => void;
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: () => {
         calls++;
         return new Promise((_, fail) => {
@@ -1517,6 +1539,7 @@ test("atlas stale worker timeout also invalidates a replacement generation", asy
     () => {},
   );
   atlas.generate(study, atlasDefaults(study.config));
+  await new Promise((resolve) => setTimeout(resolve, 0));
   atlas.generate(study, { radius: [1, 3], arm: [0, 2] });
   reject(
     new Error(
@@ -1541,6 +1564,7 @@ test("atlas owns delivered geometry independently across cells and inspection", 
   let calls = 0;
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: async (config) => {
         shared.config = config;
         shared.result.base[0].x = ++calls;
@@ -1573,6 +1597,7 @@ test("atlas freezes the whole study before later queued cells or adoption read i
   const configs: any[] = [];
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: async (config) => {
         configs.push(structuredClone(config));
         return { config, result: { base: [{ x: 0, y: 1 }] } } as any;
@@ -1700,50 +1725,41 @@ test("atlas entry invalidates a pending still export and never emits its late fi
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("atlas admission reserves capped previews and original-quality hidden families, refinement and composed work", async () => {
+// The storage an atlas reserves before it opens. Its work, refined and
+// composed, is Go's to admit when it generates (admission.spec.ts).
+test("atlas admission reserves capped previews and original-quality hidden families and refinement", async () => {
   const { atlasBudget } = await import("../web/atlas");
   const config = structuredClone(
     presets.find((p) => p.title === "Hypotrochoid & its evolute")!.config,
   );
   expect(atlasBudget(config)).toEqual({
     points: 40000,
-    work: 360000,
     grid: 0,
     iterations: 0,
     density: 0,
     error: undefined,
   });
   expect(
-    atlasBudget({ ...config, samples: 8000, lines: 256 }).error,
+    atlasBudget({ ...config, samples: 32768, lines: 256 }).error,
   ).toBeUndefined();
-  expect(atlasBudget({ ...config, samples: 8001 }).error).toMatch(/limit/);
   expect(atlasBudget({ ...config, lines: 257 }).error).toMatch(/limit/);
   expect(atlasBudget({ ...config, adaptive: true }).error).toBeUndefined();
-  expect(
-    atlasBudget({
-      ...config,
-      samples: 8000,
-      adaptive: true,
-      adaptiveFrame: true,
-      input: "pedal",
-    }).error,
-  ).toMatch(/limit/);
-  expect(
-    atlasBudget({
-      ...config,
-      adaptive: true,
-      adaptiveFrame: true,
-      kind: "rolling",
-    }).error,
-  ).toMatch(/limit/);
+  for (const changed of [
+    { samples: 8000, adaptiveFrame: true, input: "pedal" as const },
+    { adaptiveFrame: true, kind: "rolling" as const },
+  ])
+    expect(
+      atlasBudget({ ...config, adaptive: true, ...changed }).error,
+    ).toBeUndefined();
+  // Sixteen refined offset strands at full quality hold too many points.
   expect(
     atlasBudget({
       ...config,
       adaptive: true,
       kind: "offset",
       stack: { ...config.stack, enabled: true, count: 16 },
-    }).error,
-  ).toMatch(/limit/);
+    }),
+  ).toMatchObject({ points: 654912, error: expect.stringMatching(/limit/) });
   expect(config.samples).toBe(2000);
   expect(config.adaptive).toBeUndefined();
 });
@@ -1757,7 +1773,10 @@ test("atlas refuses delivered geometry beyond its aggregate numeric storage cap"
   // A single unexpected large reply must be rejected before copying or retaining it.
   const large = { base: Array(4000001).fill(0) };
   const atlas = new ParameterAtlas(
-    { compute: async (config) => ({ config, result: large }) as any },
+    {
+      work: admitsAll,
+      compute: async (config) => ({ config, result: large }) as any,
+    },
     () => {},
   );
   atlas.generate(study, atlasDefaults(study.config));
@@ -2052,6 +2071,7 @@ for (const pair of ["roulette", "pole", "light", "clifford", "dejong"] as const)
       const calls: any[] = [];
       const atlas = new ParameterAtlas(
         {
+          work: admitsAll,
           compute: async (config) => {
             calls.push(structuredClone(config));
             return { config, result: { base: [{ x: 1, y: 2 }] } } as any;
@@ -2126,6 +2146,7 @@ test("atlas twenty-five cell queue discards obsolete storage, coalesces inspecti
   const calls: { config: any; resolve: (f: any) => void }[] = [];
   const atlas = new ParameterAtlas(
     {
+      work: admitsAll,
       compute: (config) =>
         new Promise<any>((resolve) => calls.push({ config, resolve })),
     },
@@ -2554,7 +2575,9 @@ test("atlas inspection refines to the full-quality fitted camera before enabling
   expect(views.atlas).toEqual(views.ordinary);
 });
 
-test("atlas pole budgets reserve every integrated trajectory, pursuer and attempted step", async () => {
+// Every trajectory's points are reserved; their integration is work, which
+// Go admits when the atlas generates (admission.spec.ts).
+test("atlas pole budgets reserve every integrated trajectory's points", async () => {
   const { atlasBudget } = await import("../web/atlas");
   const config = structuredClone(
     presets.find((p) => p.title === "Ellipse & its pedal")!.config,
@@ -2568,20 +2591,7 @@ test("atlas pole budgets reserve every integrated trajectory, pursuer and attemp
   expect(atlasBudget(config, 5).points).toBeGreaterThan(500000);
   expect(atlasBudget(config, 5).error).toMatch(/limit/);
   config.samples = 1000;
-  expect(atlasBudget(config, 5).work).toBeGreaterThan(80000000);
-  config.curve.field.seeds = config.curve.field.seeds.slice(0, 2);
-  // Each attempted field step checks its speed, then uses seven RK stages;
-  // both coordinates evaluate the field. Sampling between steps is extra.
-  expect(atlasBudget(config, 5).work).toBeGreaterThan(26 * 2 * 50000 * 8 * 2);
   expect(atlasBudget(config, 5).error).toBeUndefined();
-  config.curve.format = "pursuit";
-  config.curve.pursuit.pursuers = Array.from({ length: 16 }, (_, x) => ({
-    x,
-    y: 0,
-    speed: 1,
-  }));
-  expect(atlasBudget(config, 5).work).toBeGreaterThan(80000000);
-  expect(atlasBudget(config, 5).error).toMatch(/limit/);
 });
 
 test("atlas generated defaults remove endpoint arithmetic tails without rounding the source or entered ranges", async () => {
@@ -2640,6 +2650,7 @@ test("atlas generated defaults remove endpoint arithmetic tails without rounding
       const calls: any[] = [];
       const atlas = new ParameterAtlas(
         {
+          work: admitsAll,
           compute: async (config) => {
             calls.push(structuredClone(config));
             return { config, result: { base: [] } } as any;
@@ -2660,7 +2671,7 @@ test("atlas generated defaults remove endpoint arithmetic tails without rounding
   }
   // A deliberately off-center range is never replaced by the source value.
   const atlas = new ParameterAtlas(
-    { compute: () => new Promise(() => {}) },
+    { work: admitsAll, compute: () => new Promise(() => {}) },
     () => {},
   );
   pedal.config.pole = { x: 1, y: -0.2 };
@@ -2938,7 +2949,7 @@ test("atlas cancellation-aware values match exact decimal arithmetic through two
           );
           if (depth === 0) return;
           const atlas = new ParameterAtlas(
-            { compute: () => new Promise(() => {}) },
+            { work: admitsAll, compute: () => new Promise(() => {}) },
             () => {},
           );
           atlas.generate(study, ranges, { pair, size });
@@ -3097,19 +3108,28 @@ test("atlas admission and inspection ignore refinement where the definition cann
 test("atlas names a 5 × 5 limit when the same study fits 3 × 3", async ({
   page,
 }) => {
-  const { atlasBudget } = await import("../web/atlas");
   const { presetStudy } = await import("../web/planar-link");
+  // The diacaustic of the pedal of a five-term harmonic sum at 32,768
+  // samples: Go admits its 3 × 3 previews beside one inspection, not its
+  // 5 × 5 (admission.spec.ts).
   const study = presetStudy(
-    presets.findIndex((p) => p.title === "Rolling on an ellipse's pedal"),
+    presets.findIndex((p) => p.title === "Ellipse & its pedal"),
   );
-  study.config.samples = 2000;
-  expect(atlasBudget(study.config, 3).error).toBeUndefined();
-  expect(atlasBudget(study.config, 5).error).toMatch(/5 × 5/);
-  expect(atlasBudget(study.config, 5).error).toMatch(/3 × 3/);
-  // A study over both limits keeps the general advice.
-  study.config.samples = 8000;
-  expect(atlasBudget(study.config, 5).error).not.toMatch(/3 × 3/);
-  study.config.samples = 2000;
+  const harmonic = (fn: string, shift: number) =>
+    Array.from(
+      { length: 5 },
+      (_, j) =>
+        `${(1 / (j + 1)).toFixed(3)}*${fn}(${j + 1}*t+${(shift * (j + 1)).toFixed(2)})`,
+    ).join("+");
+  Object.assign(study.config, {
+    kind: "diacaustic",
+    input: "pedal",
+    samples: 32768,
+  });
+  Object.assign(study.config.curve, {
+    x: harmonic("cos", 0.1),
+    y: harmonic("sin", 0.2),
+  });
   await page.addInitScript(() =>
     localStorage.setItem("tangent-garden.atlas-size", "5"),
   );
@@ -3153,6 +3173,7 @@ test("atlas previews request the documented capped quality", async () => {
       const calls: any[] = [];
       const atlas = new ParameterAtlas(
         {
+          work: admitsAll,
           compute: async (config) => {
             calls.push(structuredClone(config));
             return { config, result: { base: [] } } as any;
@@ -3281,16 +3302,26 @@ test("finite engraving sampling, curated applicability and literal aggregate cei
   ).toEqual(Array(5).fill(0.12345678901234567));
   s.config.samples = 7800;
   s.config.lines = 32;
+  // Storage binds at the retained guard's 4,000,000 numbers: 32 members of
+  // two paths carry about three numbers a sample on each and twenty a line
+  // (memberNumbers, calibrated in admission.spec.ts). Work is Go's to admit.
   const admitted = familyBudget(s.config, { ...f, count: 32 });
-  expect(admitted.points).toBe(499200);
-  expect(admitted.work).toBe(4492800);
+  expect(admitted.numbers).toBe(32 * (2 * 7800 * 3 + 32 * 20));
+  expect(admitted).not.toHaveProperty("work");
   expect(admitted.error).toBeUndefined();
-  expect(
-    familyBudget({ ...s.config, samples: 7813 }, { ...f, count: 32 }).error,
-  ).toMatch(/limit/);
-  expect(
-    familyBudget({ ...s.config, adaptive: true }, { ...f, count: 32 }).error,
-  ).toMatch(/limit/);
+  const at = (samples: number, adaptive = false) =>
+    familyBudget({ ...s.config, samples, adaptive }, { ...f, count: 32 });
+  expect(at(20726)).toMatchObject({ numbers: 3999872, error: undefined });
+  expect(at(20727)).toMatchObject({
+    numbers: 4000064,
+    error: expect.stringMatching(/geometry limit/),
+  });
+  // Refinement reserves twice the samples on each path, at three numbers a
+  // point.
+  expect(at(7800, true).numbers).toBe(
+    admitted.numbers + 32 * 2 * 3 * (7800 + 15600),
+  );
+  expect(at(7800, true).error).toMatch(/limit/);
   expect(familyBudget(s.config, { ...f, target: "poleX" }).error).toMatch(
     /supported/,
   );
@@ -3324,6 +3355,7 @@ test("finite engraving scheduler owns full-quality results and retires stale and
   let disposed = false;
   const scheduler = new PlanarFamily(
     {
+      work: admitsAll,
       compute: (config: any, bounds: any, options: any) =>
         new Promise<any>((resolve, reject) =>
           calls.push({ config, bounds, options, resolve, reject }),
@@ -3336,6 +3368,9 @@ test("finite engraving scheduler owns full-quality results and retires stale and
   );
   const tick = () => new Promise((r) => setTimeout(r, 0));
   scheduler.generate(s, f);
+  // The first member is requested once Go admits the family's work.
+  expect(calls).toHaveLength(0);
+  await tick();
   expect(calls).toHaveLength(1);
   expect(scheduler.state.queued).toBe(2);
   expect(calls[0].config.samples).toBe(s.config.samples);
@@ -3372,6 +3407,7 @@ test("finite engraving scheduler owns full-quality results and retires stale and
   scheduler.cancel();
   expect(scheduler.state.members).toEqual([]);
   scheduler.generate(original, f);
+  await tick();
   calls[4].reject(new Error("worker deadline"));
   await tick();
   expect(disposed).toBe(true);
@@ -3756,6 +3792,11 @@ test("finite engraving cancels deferred generations, selection coalesces and not
 }) => {
   await observeAtlasWorkers(page, 200);
   await page.goto("/");
+  // Hold the family worker's replies while its first member is in flight:
+  // the work estimate it sends first absorbs the worker's start-up, so
+  // without the hold the first member's request can be answered, and the
+  // next sent, between two polls.
+  await page.evaluate(() => ((window as any).atlasDelay = 5000));
   await choosePreset(page, { label: "A lamp's lace" });
   await expect
     .poll(() =>
@@ -3768,6 +3809,7 @@ test("finite engraving cancels deferred generations, selection coalesces and not
   await expect
     .poll(() => page.evaluate(() => (window as any).atlasWorkers[1].terminated))
     .toBe(true);
+  await page.evaluate(() => ((window as any).atlasDelay = 200));
   await page.getByLabel("Finite engraving", { exact: true }).check();
   for (const id of [3, 9, 1]) await selectMember(page, id);
   await settled(page);
@@ -3880,33 +3922,33 @@ test("choosing an ordinary preset after the lamp's lace leaves no family behind"
 });
 
 test("finite engraving caps bind independently at their literal limits and the scheduler retires what it refuses", async () => {
-  const { PlanarFamily, familyBudget, familyDefaults, familyValues } =
-    await import("../web/planar-family");
+  const {
+    PlanarFamily,
+    familyBudget,
+    familyDefaults,
+    familyValues,
+    familyWorkLimit,
+  } = await import("../web/planar-family");
   const { presetStudy } = await import("../web/planar-link");
   const { EngineError } = await import("../web/engine-client");
   const s = presetStudy(0);
   s.config.curve.x = "a*cos(t)";
   s.config.lines = 24;
   const f = { ...familyDefaults(s.config, "a"), enabled: true };
-  // Weighted work alone: a refined rolling construction of two members.
-  const rolling = { ...s.config, kind: "rolling" as const, adaptive: true };
-  const work = (samples: number) =>
-    familyBudget({ ...rolling, samples }, { ...f, count: 2 });
-  expect(work(977)).toMatchObject({ points: 69444, work: 79999488 });
-  expect(work(977).error).toBeUndefined();
-  expect(work(978)).toMatchObject({ points: 69448, work: 80004096 });
-  expect(work(978).numbers).toBeLessThan(4000000);
-  expect(work(978).error).toMatch(/limit/);
-  // Retained numbers alone: three members refined to the view.
+  // Retained numbers alone: eight members refined to the view, each path
+  // reserving twice its samples' refined points within Go's 16,384, and as
+  // many again beyond its samples' box.
   const framed = { ...s.config, adaptive: true, adaptiveFrame: true };
   const numbers = (samples: number) =>
-    familyBudget({ ...framed, samples }, { ...f, count: 3 });
-  expect(numbers(25234).numbers).toBe(3999936);
-  expect(numbers(25234).error).toBeUndefined();
-  expect(numbers(25235).numbers).toBe(4000032);
-  expect(numbers(25235).points).toBeLessThan(500000);
-  expect(numbers(25235).work).toBeLessThan(80000000);
-  expect(numbers(25235).error).toMatch(/limit/);
+    familyBudget({ ...framed, samples }, { ...f, count: 8 });
+  expect(numbers(25242)).toMatchObject({
+    numbers: 3999936,
+    error: undefined,
+  });
+  expect(numbers(25243)).toMatchObject({
+    numbers: 4000032,
+    error: expect.stringMatching(/geometry limit/),
+  });
   // Member count, and the field each setting's refusal names.
   expect(familyBudget(s.config, { ...f, count: 32 }).error).toBeUndefined();
   expect(familyBudget(s.config, { ...f, count: 33 })).toMatchObject({
@@ -3925,6 +3967,7 @@ test("finite engraving caps bind independently at their literal limits and the s
   const calls: any[] = [];
   const scheduler = new PlanarFamily(
     {
+      work: admitsAll,
       compute: () =>
         new Promise<any>((resolve, reject) => calls.push({ resolve, reject })),
     },
@@ -3939,6 +3982,7 @@ test("finite engraving caps bind independently at their literal limits and the s
   });
   // A stale member's refusal never reaches its replacement.
   scheduler.generate(s, { ...f, count: 3 });
+  await tick();
   scheduler.generate(s, { ...f, count: 3, from: 5, to: 6 });
   calls[0].reject(new EngineError("stale refusal"));
   await tick();
@@ -3959,6 +4003,7 @@ test("finite engraving caps bind independently at their literal limits and the s
   expect(scheduler.state.pending).toBe(false);
   // Canceling drops the queue: the request in flight is the last one.
   scheduler.generate(s, { ...f, count: 3 });
+  await tick();
   expect(calls).toHaveLength(5);
   expect(scheduler.state.queued).toBe(2);
   scheduler.cancel();
@@ -3967,6 +4012,31 @@ test("finite engraving caps bind independently at their literal limits and the s
   await tick();
   expect(calls).toHaveLength(5);
   expect(scheduler.state.members).toEqual([]);
+
+  // Work: Go's estimates of every member, summed, within one study's limit,
+  // before any member computes; one more is refused whole.
+  for (const [each, refused] of [
+    [40, false],
+    [40.25, true],
+  ] as const) {
+    let requested = 0;
+    const states: (string | undefined)[] = [];
+    const gated = new PlanarFamily(
+      {
+        work: async (configs) => ({ work: configs.map(() => each), max: 160 }),
+        compute: () => {
+          requested++;
+          return new Promise<any>(() => {});
+        },
+      },
+      (state) => states.push(state.error),
+    );
+    gated.generate(s, { ...f, count: 4 });
+    await tick();
+    expect(requested).toBe(refused ? 0 : 1);
+    expect(gated.state.error).toBe(refused ? familyWorkLimit : undefined);
+    expect(gated.state.members).toHaveLength(refused ? 0 : 4);
+  }
 });
 
 test("finite engraving survives clearing the member count before typing a new one", async ({
@@ -4907,7 +4977,7 @@ test("atlas point light applicability follows consumed Cartesian coordinates and
   ]);
 });
 
-test("atlas new pairs use clean scale-aware ranges, exact centers and unchanged literal work limits", async () => {
+test("atlas new pairs use clean scale-aware ranges, exact centers and unchanged literal storage limits", async () => {
   const { atlasDefaults, atlasBudget, ParameterAtlas } =
     await import("../web/atlas");
   const { presetStudy } = await import("../web/planar-link");
@@ -4939,7 +5009,7 @@ test("atlas new pairs use clean scale-aware ranges, exact centers and unchanged 
         );
       for (const size of [3, 5] as const) {
         const atlas = new ParameterAtlas(
-          { compute: () => new Promise(() => {}) },
+          { work: admitsAll, compute: () => new Promise(() => {}) },
           () => {},
         );
         atlas.generate(study, ranges, { pair, size });
@@ -4965,9 +5035,10 @@ test("atlas new pairs use clean scale-aware ranges, exact centers and unchanged 
       });
       expect(atlasBudget(study.config, 3).error).toBeUndefined();
       expect(atlasBudget(study.config, 5).error).toBeUndefined();
-      expect(atlasBudget({ ...study.config, samples: 8001 }, 3).error).toMatch(
-        /limit/,
-      );
+      // Samples have no cap of their own; Go admits their work.
+      expect(
+        atlasBudget({ ...study.config, samples: 32768 }, 3).error,
+      ).toBeUndefined();
       expect(atlasBudget({ ...study.config, lines: 257 }, 5).error).toMatch(
         /limit/,
       );
@@ -5686,6 +5757,9 @@ for (const [pair, title] of [
         .toBeGreaterThan(0);
       await page.evaluate(() => (window as any).atlasDeliveries.shift()());
     };
+    // A curve's atlas first has Go admit its work; a density's is its
+    // iterates.
+    if (pair === "light") await release();
     await release();
     await expect(atlas.locator('.atlas-cell[data-state="valid"]')).toHaveCount(
       1,
@@ -5779,6 +5853,7 @@ for (const [pair, title] of [
       .getByRole("button", { name: "Generate atlas", exact: true })
       .click();
     await expect(atlas.locator(".atlas-art")).toHaveCount(0);
+    if (pair === "light") await release();
     await release();
     await expect(atlas.locator('.atlas-cell[data-state="valid"]')).toHaveCount(
       1,

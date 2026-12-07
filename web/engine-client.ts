@@ -495,6 +495,20 @@ export class EngineClient {
       (await this.request({ action: "tesseract", tesseract: config })).result,
     );
   }
+  // The estimated work of 2D studies drawn together (engine.Work), and the
+  // limit their sum must keep within (engine.MaxWork): an engraving's
+  // members or an atlas's variants are admitted by it before any computes.
+  async work(
+    configs: Config[],
+    bounds?: Bounds,
+  ): Promise<{ work: number[]; max: number }> {
+    const { work, max } = await this.request({
+      action: "work",
+      configs,
+      bounds,
+    });
+    return { work, max };
+  }
   async scalars(expressions: string[]): Promise<number[]> {
     return (await this.request({ action: "scalars", expressions })).values;
   }

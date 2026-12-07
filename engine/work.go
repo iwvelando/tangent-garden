@@ -3,6 +3,8 @@ package engine
 import (
 	"math"
 	"strconv"
+
+	"tangentgarden/engine/expr"
 )
 
 // Admission by work (docs/mathematics.md, Admission by work). A sampled
@@ -80,12 +82,40 @@ func (q Request) evaluations() float64 {
 	return q.perSample() * float64(q.Samples+workOverhead)
 }
 
+// shortClosures is the closures one evaluation of a short expression curve
+// may call and still count as one: #587 measured an evaluation's time
+// growing with its closures, about 2 ns each natively, and set the weight
+// at a twelfth of them, which leaves every preset's curve weighing one
+// short evaluation where it did.
+const shortClosures = 12
+
 // evaluationCost is one evaluation of the base in evaluations of a short
-// expression curve, measured natively: a Fourier curve's terms, a
-// pursuit's Dormand–Prince step over every pursuer (65 ns each), and a
-// field trajectory's step (about 95 ns).
+// expression curve, measured natively: an expression's compiled closures
+// over shortClosures (a polar r twice, as the curve evaluates it twice; a
+// Cartesian curve's y alone), a Fourier curve's terms, a pursuit's
+// Dormand–Prince step over every pursuer (65 ns each), and a field
+// trajectory's step (about 95 ns). An expression the parser refuses counts
+// as one, for compiling to refuse by name.
 func (c Curve) evaluationCost() float64 {
 	switch c.Format {
+	case "parametric", "cartesian", "polar":
+		closures := 0
+		count := func(s string) {
+			if n, err := expr.CurveClosures(s, c.A); err == nil {
+				closures += n
+			}
+		}
+		switch c.Format {
+		case "parametric":
+			count(c.X)
+			count(c.Y)
+		case "cartesian":
+			count(c.Y)
+		case "polar":
+			count(c.R)
+			closures *= 2
+		}
+		return math.Max(1, float64(closures)/shortClosures)
 	case "fourier":
 		return math.Max(1, math.Ceil(float64(len(c.Terms))/4))
 	case "pursuit":
@@ -131,6 +161,16 @@ func (q Request) work() float64 {
 	curve := q.base()
 	each, once := curve.generation()
 	return curve.evaluationCost()*q.evaluations() + each*float64(q.Samples) + once
+}
+
+// Work is q's estimated work, in evaluations of a short expression curve:
+// what admission weighs against MaxWork, before any refinement. A level set
+// or an attractor's density is bounded by its own grid and iterates, and
+// counts nothing. A collection of studies drawn together, an engraving's
+// members or an atlas's variants, is admitted by the sum of its studies'
+// Work within MaxWork (docs/mathematics.md, Admission by work).
+func Work(q Request) float64 {
+	return q.work()
 }
 
 // counted wraps f to count its evaluations, and gives refinement's stop:

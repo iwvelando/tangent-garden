@@ -306,3 +306,10 @@ export const changedPixels = (page: Page, a: string, b: string) =>
     },
     [a, b],
   );
+
+// An engine stand-in's work estimate for a test scheduler (engine.Work):
+// every study admitted, so the scheduler's own behavior is what is tested.
+export const admitsAll = async (configs: unknown[]) => ({
+  work: configs.map(() => 0),
+  max: 1,
+});

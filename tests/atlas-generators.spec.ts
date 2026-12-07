@@ -15,6 +15,7 @@ import {
   exportImage,
   scriptedKeyboard,
   shownAboveKeyboard,
+  admitsAll,
 } from "./helpers";
 import {
   checkSplitAtlas,
@@ -192,7 +193,7 @@ test("atlas whole-number axes take exact evenly spaced values and name the endpo
 
   const study = presetStudy(presetIndex(lissajousTitle));
   const atlas = new ParameterAtlas(
-    { compute: () => new Promise(() => {}) },
+    { work: admitsAll, compute: () => new Promise(() => {}) },
     () => {},
   );
   atlas.generate(
@@ -333,7 +334,6 @@ test("atlas implicit previews cap only the grid and normals, and admission count
 
   expect(atlasBudget(cassini, 5, facts)).toEqual({
     points: 0,
-    work: 0,
     iterations: 0,
     density: 0,
     grid: 25 * 161 ** 2 + 1025 ** 2,
@@ -347,10 +347,11 @@ test("atlas implicit previews cap only the grid and normals, and admission count
   expect(atlasBudget({ ...cassini, lines: 257 }, 3, facts).error).toMatch(
     /limit/,
   );
-  // Ordinary curves are unchanged and reserve no grid.
+  // Ordinary curves reserve no grid. Their samples have no cap of their
+  // own: Go admits their work when the atlas generates (admission.spec.ts).
   const lissajous = config(lissajousTitle);
   expect(atlasBudget(lissajous, 5).grid).toBe(0);
-  expect(atlasBudget({ ...lissajous, samples: 8001 }).error).toMatch(/limit/);
+  expect(atlasBudget({ ...lissajous, samples: 32768 }).error).toBeUndefined();
 });
 
 test("atlas generator candidates change only their two fields, including one Fourier term", async () => {
@@ -366,6 +367,7 @@ test("atlas generator candidates change only their two fields, including one Fou
     const calls: any[] = [];
     const atlas = new ParameterAtlas(
       {
+        work: admitsAll,
         compute: async (config) => {
           calls.push(structuredClone(config));
           return { config, result: { base: [] } } as any;
@@ -407,7 +409,7 @@ test("atlas generator candidates change only their two fields, including one Fou
   // Without the fact, the implicit pair is refused at generation.
   const study = presetStudy(presetIndex(cassiniTitle));
   const atlas = new ParameterAtlas(
-    { compute: async () => ({}) as any },
+    { work: admitsAll, compute: async () => ({}) as any },
     () => {},
   );
   atlas.generate(study, atlasDefaults(study.config, "level"), {

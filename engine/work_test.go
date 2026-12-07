@@ -302,3 +302,97 @@ func TestPursuitBaseAllocatesNothing(t *testing.T) {
 		t.Errorf("an evaluation allocates %v times", n)
 	}
 }
+
+// harmonicSum is a sum of terms one sine or cosine each,
+// 1/k·fn(k·t + k·shift) for k from 1 to terms.
+func harmonicSum(fn string, terms int, shift float64) string {
+	s := ""
+	for k := 1; k <= terms; k++ {
+		if k > 1 {
+			s += "+"
+		}
+		s += fmt.Sprintf("%.3f*%s(%d*t+%.2f)", 1/float64(k), fn, k, shift*float64(k))
+	}
+	return s
+}
+
+// workHarmonic is #587's long formula: the diacaustic of the pedal of a
+// 40-term harmonic sum in each coordinate (1,660 characters), in "Through a
+// parabola"'s light, unrefined.
+func workHarmonic(t *testing.T, samples int) Request {
+	t.Helper()
+	q := workPreset(t, "Through a parabola")
+	q.Curve.X, q.Curve.Y, q.Curve.A = harmonicSum("cos", 40, 0.1), harmonicSum("sin", 40, 0.2), 1
+	q.Input, q.Kind, q.Samples, q.Lines, q.Adaptive, q.View = "pedal", "diacaustic", samples, min(q.Lines, 64), false, nil
+	return q
+}
+
+// A long formula costs its length (#587): an expression curve's evaluation
+// weighs its compiled closures over twelve, at least one. #587 timed this
+// study at 1.5 s natively and 5.2 s on an iPhone at 4,096 samples, and
+// the weight refuses it above 7,791 samples (about 9 s there) where the
+// unweighted estimate admitted 32,768 (about 38 s). Its coordinates
+// compile to 398 closures, a weight of 33⅙. The refusal names the most it
+// admits.
+func TestWorkWeighsFormulaLength(t *testing.T) {
+	if n := len(workHarmonic(t, 64).Curve.X) + len(workHarmonic(t, 64).Curve.Y); n != 1660 {
+		t.Fatalf("the harmonic sum has %d characters, want 1,660", n)
+	}
+	_, err := Compute(workHarmonic(t, 32768))
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "samples" {
+		t.Fatalf("32,768 samples: %v, want a samples error", err)
+	}
+	if m := admitsAtMost.FindStringSubmatch(err.Error()); m == nil || m[1] != "7,791" {
+		t.Errorf("32,768 samples: %q, want it to admit at most 7,791", err)
+	}
+	if err := workHarmonic(t, 7791).admitWork(); err != nil {
+		t.Errorf("7,791 samples refused: %v", err)
+	}
+	if err := workHarmonic(t, 7792).admitWork(); err == nil {
+		t.Error("7,792 samples admitted")
+	}
+	// The weight counts what an evaluation calls: a polar r twice, as the
+	// curve evaluates it twice; a Cartesian curve y alone, where its
+	// parametric twin also evaluates x = t (one closure).
+	long := harmonicSum("cos", 30, 0.1)
+	cost := func(c Curve) float64 { c.A = 1; return c.evaluationCost() }
+	polar, twice := cost(Curve{Format: "polar", R: long}), cost(Curve{Format: "parametric", X: long, Y: long})
+	if polar <= 1 || polar != twice {
+		t.Errorf("polar r costs %v, x = y = r costs %v", polar, twice)
+	}
+	cartesian, parametric := cost(Curve{Format: "cartesian", Y: long}), cost(Curve{Format: "parametric", X: "t", Y: long})
+	if cartesian <= 1 || math.Abs(12*(parametric-cartesian)-1) > 1e-12 {
+		t.Errorf("Cartesian y costs %v, x = t with that y %v", cartesian, parametric)
+	}
+	if c := cost(Curve{Format: "parametric", X: "cos(t)", Y: "sin(t)"}); c != 1 {
+		t.Errorf("the unit circle costs %v", c)
+	}
+	// A formula the parser refuses is left for compiling to name.
+	if c := cost(Curve{Format: "parametric", X: "cos(", Y: "t"}); c != 1 {
+		t.Errorf("an unparsed formula costs %v", c)
+	}
+}
+
+// Every preset's own curve, under every input its construction admits,
+// still admits 32,768 samples, with three times the headroom: at three
+// times its weight, at least closures over four.
+func TestWorkWeightAdmitsPresetFormulas(t *testing.T) {
+	for _, p := range loadPresets(t) {
+		q := p.Config
+		if f := q.Curve.Format; f != "parametric" && f != "polar" && f != "cartesian" {
+			continue
+		}
+		heavier := math.Max(1, 3*q.Curve.evaluationCost())
+		for _, input := range workInputs {
+			r := q
+			r.Input, r.Samples = input, 32768
+			if validateInput(r.Input, r.Kind, r.Pole) != nil {
+				continue
+			}
+			if w := heavier * r.evaluations(); w > MaxWork {
+				t.Errorf("%s on %s at 32,768 samples: %.0f at three times its weight", p.Title, input, w)
+			}
+		}
+	}
+}

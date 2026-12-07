@@ -95,6 +95,17 @@ func ParseSpatialFieldUses(s string, a float64) (SpatialField, Uses, error) {
 	return SpatialField(e.eval), Uses{T: p.used["t"], A: p.used["a"]}, nil
 }
 
+// CurveClosures is how many closures one evaluation of s, a curve
+// expression in t with shape parameter a, calls: what admission by work
+// weighs a formula by (engine/work.go).
+func CurveClosures(s string, a float64) (int, error) {
+	_, e, err := parse(s, curveVariables, &a)
+	if err != nil {
+		return 0, err
+	}
+	return e.calls, nil
+}
+
 // curve parses an expression in its one variable, written t or x.
 func curve(s string, a *float64) (Expr, error) {
 	_, e, err := parse(s, curveVariables, a)

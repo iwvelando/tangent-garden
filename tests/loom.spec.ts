@@ -831,9 +831,27 @@ test("complex loom PNG and decoded traversal movie preserve both panes and endpo
   await loomResolution(d, 0.5);
   await d.getByLabel("Export frame rate", { exact: true }).selectOption("15");
   await d.getByLabel("Export format", { exact: true }).selectOption("mp4");
+  // A movie's frames go to the encoder as the drawing's markup: never parsed
+  // into a document and written back out, which took a fifth of each frame
+  // (#587).
+  await page.evaluate(() => {
+    const w = window as any;
+    w.markupRoundTrips = 0;
+    for (const [type, method] of [
+      [DOMParser, "parseFromString"],
+      [XMLSerializer, "serializeToString"],
+    ] as const) {
+      const original = (type.prototype as any)[method];
+      (type.prototype as any)[method] = function (...args: unknown[]) {
+        w.markupRoundTrips++;
+        return original.apply(this, args);
+      };
+    }
+  });
   const movie = page.waitForEvent("download");
   await loomMovieAction(d).click();
   const moviePath = (await (await movie).path())!;
+  expect(await page.evaluate(() => (window as any).markupRoundTrips)).toBe(0);
   const movieBytes = await readFile(moviePath);
   expect(movieBytes.includes(Buffer.from('"map":"square"'))).toBe(true);
   const decoded = await decodeVideo(page, movieBytes);

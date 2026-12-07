@@ -348,7 +348,7 @@ export const atlasWholeRangeHelp = tiered(
 );
 export const atlasEntryHelp = tiered(
   "Compare nearby parameter choices for supported definitions.",
-  "Supported: roulette radius and arm; whole Lissajous frequencies; a Fourier term's whole frequency and radius; implicit level and a, when F uses a; active pedal pole or Cartesian point light; Clifford or De Jong coefficients. Curves allow 8,000 samples and 256 lines; refinement, families and integration have work limits. Previews cap quality; inspection restores it.",
+  "Supported: roulette radius and arm; whole Lissajous frequencies; a Fourier term's whole frequency and radius; implicit level and a, when F uses a; active pedal pole or Cartesian point light; Clifford or De Jong coefficients. Curves allow 256 lines; the previews and one inspection share one study's work limit. Previews cap quality; inspection restores it.",
 );
 export type AtlasCell = QueueCell<Frame>;
 export type AtlasState = QueueState<Frame>;
@@ -391,17 +391,28 @@ export function atlasPreviewConfig(config: Config, size: AtlasSize): Config {
 // Whether a study is refined between samples; Go ignores the flag elsewhere.
 const refines = (c: Config) =>
   !!c.adaptive && refinesBetweenSamples(c.curve.format);
-// Reserve N capped previews and one original-quality inspection. Bounds are
-// operation/storage counts, not timings; fitted densities traverse iterates twice.
-// An implicit request evaluates F at most at (cells + 1)² grid points; its
-// crossings and refined points are bounded by Go per request.
+// An inspection refined to its view is computed twice: as the study, then
+// refined to the view.
+const inspections = (c: Config) =>
+  c.curve.format !== "attractor" && refines(c) && c.adaptiveView ? 2 : 1;
+export const atlasWorkLimit = {
+  5: "This study exceeds the 5 × 5 atlas work limit. Choose 3 × 3, or reduce samples, lines, family members, trajectories, pursuers, or refinement in your study.",
+  3: "This study exceeds the atlas work limit. Reduce samples, lines, family members, trajectories, pursuers, or refinement in your study, then try again.",
+} as const;
+// Reserve N capped previews and one original-quality inspection: the
+// points, attractor iterations and densities, and level-set grids they
+// retain. These are counts, not timings; fitted densities traverse iterates
+// twice. An implicit request evaluates F at most at (cells + 1)² grid
+// points; its crossings and refined points are bounded by Go per request.
+// A curve's work is admitted by Go when the atlas generates: the previews'
+// and one inspection's estimates (engine.Work), summed, within one study's
+// engine.MaxWork (ParameterAtlas).
 export function atlasBudget(
   config: Config,
   size: AtlasSize = 3,
   facts: AtlasFacts = {},
 ): {
   points: number;
-  work: number;
   iterations: number;
   density: number;
   grid: number;
@@ -415,7 +426,6 @@ export function atlasBudget(
     if (implicit)
       return {
         points: 0,
-        work: 0,
         iterations: 0,
         density: 0,
         grid: (c.curve.implicit.cells + 1) ** 2,
@@ -424,7 +434,6 @@ export function atlasBudget(
       const a = c.curve.attractor;
       return {
         points: c.lines + 1,
-        work: 0,
         iterations: a.discard + a.iterates * (a.fit ? 2 : 1),
         density: a.cells ** 2,
         grid: 0,
@@ -444,52 +453,26 @@ export function atlasBudget(
           ? c.curve.pursuit.pursuers.length
           : 1;
     const paths = 2 + (c.input === "curve" ? 0 : 1) + family + generated - 1;
-    const refined = refines(c);
     const points =
-      paths * (c.samples + (refined ? refineBudget : 0)) +
+      paths * (c.samples + (refines(c) ? refineBudget : 0)) +
       (generated > 1 ? generated * c.lines : 0) +
       (format === "field" ? 21 * 21 : 0);
-    // Seven RK stages per attempted step; fields also evaluate the initial
-    // speed. Sampling between stored steps runs RK again (at most seven
-    // stages, two coordinates), including inside construction stencils.
-    const integration =
-      format === "field"
-        ? generated * 50000 * 8 * 2
-        : format === "pursuit"
-          ? generated * 40000 * 7 * 2
-          : 0;
-    const integrated = c.kind === "rolling" || c.kind === "involute";
-    const sampling = format === "field" || format === "pursuit" ? 14 : 1;
-    const work =
-      integration +
-      points *
-        sampling *
-        (c.input === "curve" ? 9 : 81) *
-        (refined ? 8 : 1) *
-        (integrated ? 16 : 1) *
-        (refined && c.adaptiveFrame ? 2 : 1);
-    return { points, work, iterations: 0, density: 0, grid: 0 };
+    return { points, iterations: 0, density: 0, grid: 0 };
   };
   const full = reserve(config),
     small = reserve(preview);
-  const passes = !density && refines(config) && config.adaptiveView ? 2 : 1;
+  const passes = inspections(config);
   const totals = {
     points: n * small.points + full.points,
-    work: n * small.work + passes * full.work,
     iterations: n * small.iterations + full.iterations,
     density: n * small.density + full.density,
     grid: n * small.grid + full.grid,
   };
   const over =
     (size !== 3 && size !== 5) ||
-    (!density &&
-      !implicit &&
-      (config.samples > 8000 ||
-        n * preview.samples + passes * config.samples > 80000)) ||
     config.lines > 256 ||
     n * preview.lines + passes * config.lines > 2560 ||
     totals.points > 500000 ||
-    totals.work > 80000000 ||
     totals.iterations > 20000000 ||
     totals.density > 2000000 ||
     totals.grid > 2000000;
@@ -498,8 +481,8 @@ export function atlasBudget(
     : !over
       ? undefined
       : size === 5 && !atlasBudget(config, 3, facts).error
-        ? "This study exceeds the 5 × 5 atlas work limit. Choose 3 × 3, or reduce samples, lines, family members, trajectories, pursuers, or refinement in your study."
-        : "This study exceeds the atlas work limit. Reduce samples, lines, family members, trajectories, pursuers, or refinement in your study, then try again.";
+        ? atlasWorkLimit[5]
+        : atlasWorkLimit[3];
   return { ...totals, error };
 }
 export function atlasRangeError(
@@ -513,7 +496,7 @@ export function atlasRangeError(
 /** The planar atlas: the shared queue (atlas-queue.ts) over PlanarStudy. */
 export class ParameterAtlas extends AtlasQueue<PlanarStudy, Frame, ViewRect> {
   constructor(
-    private engine: Pick<EngineClient, "compute"> &
+    private engine: Pick<EngineClient, "compute" | "work"> &
       Partial<Pick<EngineClient, "dispose">>,
     changed: (state: AtlasState) => void,
   ) {
@@ -546,6 +529,44 @@ export class ParameterAtlas extends AtlasQueue<PlanarStudy, Frame, ViewRect> {
   }
   protected geometry(frame: Frame) {
     return frame.result;
+  }
+  // Go estimates every variant's preview and full-quality inspection
+  // (engine.Work); the previews' sum and the costliest inspection, twice when
+  // refined to its view, must keep within one study's engine.MaxWork. A
+  // refused 5 × 5 grid names 3 × 3 when its variants, the 5 × 5 grid's
+  // every other row and column, would fit. A level set's or a density's
+  // work is its grid or iterates (atlasBudget).
+  protected admit(study: PlanarStudy, cells: readonly AtlasCell[]) {
+    const format = study.config.curve.format;
+    if (format === "implicit" || format === "attractor") return undefined;
+    const size = this.size;
+    const variants = cells.map((_, i) => this.variant(i).config);
+    // The 3 × 3 grid's variants: the 5 × 5 grid's even rows and columns.
+    const inSmaller = (_: unknown, i: number) =>
+      (i % 5) % 2 === 0 && Math.floor(i / 5) % 2 === 0;
+    const smaller = size === 5 ? variants.filter(inSmaller) : [];
+    const n = variants.length;
+    return this.engine
+      .work(
+        [
+          ...variants.map((c) => atlasPreviewConfig(c, size)),
+          ...variants,
+          ...smaller.map((c) => atlasPreviewConfig(c, 3)),
+        ],
+        study.bounds,
+      )
+      .then(({ work, max }) => {
+        const passes = inspections(study.config);
+        const total = (previews: number[], full: number[]) =>
+          previews.reduce((a, b) => a + b, 0) + passes * Math.max(...full);
+        if (total(work.slice(0, n), work.slice(n, 2 * n)) <= max)
+          return undefined;
+        const fits =
+          size === 5 &&
+          total(work.slice(2 * n), work.slice(n, 2 * n).filter(inSmaller)) <=
+            max;
+        return atlasWorkLimit[fits ? 5 : 3];
+      });
   }
   protected request(
     study: PlanarStudy,
