@@ -35,8 +35,8 @@ test("each test takes its mean over the runs that recorded it, by package", () =
     record("1/2", { a: { tests: { TestShared: 20, TestOnlyA: 2 } } }),
   ];
   assert.deepEqual(averageRuns([first, second]), {
-    a: { TestOnlyA: 1.5, TestShared: 15 },
-    b: { TestShared: 30 },
+    serial: { a: { TestOnlyA: 1.5, TestShared: 15 }, b: { TestShared: 30 } },
+    parallel: {},
   });
 });
 
@@ -48,15 +48,37 @@ test("a test cut off before it finished counts at least as long as it had run", 
     }),
   ];
   assert.deepEqual(averageRuns([first, second]), {
-    a: { TestB: 3, TestNew: 50, TestSlow: 300 },
+    serial: { a: { TestB: 3, TestNew: 50, TestSlow: 300 } },
+    parallel: {},
   });
-  assert.deepEqual(averageRuns([first]), { a: { TestB: 2, TestSlow: 100 } });
+  assert.deepEqual(averageRuns([first]), {
+    serial: { a: { TestB: 2, TestSlow: 100 } },
+    parallel: {},
+  });
 });
 
 test("durations are rounded to hundredths, and names no run recorded are dropped", () => {
   const run = [record("1/1", { a: { tests: { TestTiny: 0.0042, T: 1.236 } } })];
-  assert.deepEqual(averageRuns([run]), { a: { T: 1.24, TestTiny: 0 } });
-  assert.deepEqual(averageRuns([]), {});
+  assert.deepEqual(averageRuns([run]), {
+    serial: { a: { T: 1.24, TestTiny: 0 } },
+    parallel: {},
+  });
+  assert.deepEqual(averageRuns([]), { serial: {}, parallel: {} });
+});
+
+test("a test any run marked parallel is recorded as parallel", () => {
+  const first = [
+    record("1/1", {
+      a: { tests: { TestP: 10, TestS: 1 }, parallel: ["TestP"] },
+    }),
+  ];
+  const second = [
+    record("1/1", { a: { unfinished: { TestQ: 5 }, parallel: ["TestQ"] } }),
+  ];
+  assert.deepEqual(averageRuns([first, second]), {
+    serial: { a: { TestS: 1 } },
+    parallel: { a: { TestP: 10, TestQ: 5 } },
+  });
 });
 
 test("the command averages run directories into the durations file", () => {
@@ -81,7 +103,8 @@ test("the command averages run directories into the durations file", () => {
     );
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(readFileSync(out, "utf8")), {
-      a: { TestA: 15 },
+      serial: { a: { TestA: 15 } },
+      parallel: {},
     });
     assert.match(result.stdout, /1 test in 1 package from 2 runs/);
   } finally {

@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   checkRan,
-  durationOf,
+  estimator,
   inventory,
   packShards,
   packageRuns,
@@ -52,7 +52,9 @@ test("the inventory names each test, example and fuzz target with its package, i
 
 test("the shards together plan every target exactly once, whatever the order it was listed in", () => {
   const all = inventory(listing);
-  const durations = { "tangentgarden/engine": { TestA: 5, TestB: 2 } };
+  const durations = {
+    serial: { "tangentgarden/engine": { TestA: 5, TestB: 2 } },
+  };
   for (const n of [1, 2, 3, 6, 7]) {
     const shards = packShards(all, durations, n);
     assert.equal(shards.length, n);
@@ -66,8 +68,7 @@ test("the shards together plan every target exactly once, whatever the order it 
 test("a package's tests are packed longest first, each into the shard where that package's chain is shortest", () => {
   // engine's chain: 10 → shard 1, 9 → shard 2, 8 → shard 2 (9 < 10), 1 → shard 1.
   const durations = {
-    a: { T10: 10, T9: 9, T8: 8, T1: 1 },
-    b: { U6: 6, U5: 5 },
+    serial: { a: { T10: 10, T9: 9, T8: 8, T1: 1 }, b: { U6: 6, U5: 5 } },
   };
   const all = [
     ...targets("a", "T1", "T8", "T9", "T10"),
@@ -83,9 +84,9 @@ test("a package's tests are packed longest first, each into the shard where that
       ["a T8", "a T9", "b U5"],
     ],
   );
-  const time = durationOf(all, durations);
-  assert.equal(shardSeconds(shards[0], time, 4), 11);
-  assert.equal(shardSeconds(shards[1], time, 4), 17);
+  const estimate = estimator(all, durations);
+  assert.equal(shardSeconds(shards[0], estimate, 4), 11);
+  assert.equal(shardSeconds(shards[1], estimate, 4), 17);
 });
 
 test("equal durations break ties by shard total, then by the lowest shard", () => {
@@ -96,8 +97,11 @@ test("equal durations break ties by shard total, then by the lowest shard", () =
 
 test("an unseen test counts as its package's mean, and a new package as the overall mean", () => {
   const durations = {
-    old: { TestSlow: 100, TestFast: 20, TestRemoved: 1000 },
-    other: { TestOther: 3 },
+    serial: {
+      old: { TestSlow: 100, TestRemoved: 1000 },
+      other: { TestOther: 3 },
+    },
+    parallel: { old: { TestFast: 20 } },
   };
   const all = [
     ...targets("old", "TestFast", "TestNew", "TestSlow"),
@@ -105,37 +109,73 @@ test("an unseen test counts as its package's mean, and a new package as the over
     ...targets("fresh", "TestBrandNew"),
   ];
   // TestRemoved no longer exists, so it counts toward no mean.
-  const time = durationOf(all, durations);
+  const { time, parallel } = estimator(all, durations);
   assert.equal(time({ pkg: "old", name: "TestNew" }), 60);
   assert.equal(time({ pkg: "fresh", name: "TestBrandNew" }), 41);
   assert.equal(time({ pkg: "old", name: "TestSlow" }), 100);
+  assert.equal(time({ pkg: "old", name: "TestFast" }), 20);
+  // An unseen test is taken to run in turn.
+  assert.equal(parallel({ pkg: "old", name: "TestFast" }), true);
+  assert.equal(parallel({ pkg: "old", name: "TestNew" }), false);
   // With no durations at all every target counts the same.
-  assert.equal(shardSeconds(all, durationOf(all, {}), 1), 5);
+  assert.equal(shardSeconds(all, estimator(all, {}), 1), 5);
 });
 
 test("a shard's time schedules its packages' chains, longest first, on the runner's cores", () => {
-  const durations = { a: { T: 10 }, b: { T: 6 }, c: { T: 5 }, d: { T: 4 } };
+  const durations = {
+    serial: { a: { T: 10 }, b: { T: 6 }, c: { T: 5 }, d: { T: 4 } },
+  };
   const all = ["a", "b", "c", "d"].flatMap((p) => targets(p, "T"));
-  const time = durationOf(all, durations);
-  assert.equal(shardSeconds(all, time, 4), 10);
+  const estimate = estimator(all, durations);
+  assert.equal(shardSeconds(all, estimate, 4), 10);
   // Two cores: a=10 | b=6, then c joins b (11), then d joins a (14).
-  assert.equal(shardSeconds(all, time, 2), 14);
-  assert.equal(shardSeconds(all, time, 1), 25);
-  assert.equal(shardSeconds([], time, 4), 0);
+  assert.equal(shardSeconds(all, estimate, 2), 14);
+  assert.equal(shardSeconds(all, estimate, 1), 25);
+  assert.equal(shardSeconds([], estimate, 4), 0);
+});
+
+test("a package's parallel tests overlap: they add their longest or their share of CI's cores, whichever is more", () => {
+  // Go runs a package's tests in turn, then its parallel tests together.
+  const durations = {
+    serial: { a: { S: 10 } },
+    parallel: { a: { P1: 8, P2: 8 } },
+  };
+  const all = targets("a", "P1", "P2", "S");
+  // In turn, P2 would follow S (10 + 8 = 18 against 16). Overlapping, P1 and
+  // P2 together take 8, so both go to shard 2.
+  const shards = packShards(all, durations, 2);
+  assert.deepEqual(
+    shards.map((s) => s.map(key)),
+    [["a S"], ["a P1", "a P2"]],
+  );
+  const estimate = estimator(all, durations);
+  assert.equal(shardSeconds(shards[1], estimate, 4), 8);
+  assert.equal(shardSeconds(all, estimate, 4), 18);
+  // Five parallel tests of 4 s on four cores take at least 20 / 4 = 5 s.
+  const five = targets("b", "Q1", "Q2", "Q3", "Q4", "Q5");
+  const fours = {
+    parallel: { b: Object.fromEntries(five.map(({ name }) => [name, 4])) },
+  };
+  assert.equal(shardSeconds(five, estimator(five, fours), 4), 5);
+  // The plan uses CI's four cores whatever runs it, so it is the same on
+  // every machine; only the estimate shown follows the cores given.
+  assert.equal(shardSeconds(five, estimator(five, fours), 2), 10);
 });
 
 test("a shard runs only the packages it was given, longest chain first, each with its own names", () => {
-  const durations = { a: { TestA: 1, TestAB: 1 }, b: { TestShared: 9 } };
+  const durations = {
+    serial: { a: { TestA: 1, TestAB: 1 }, b: { TestShared: 9 } },
+  };
   const shard = [
     ...targets("a", "TestA", "TestAB"),
     ...targets("b", "TestShared"),
   ];
-  const time = durationOf(shard, durations);
-  assert.deepEqual(packageRuns(shard, time), [
+  const estimate = estimator(shard, durations);
+  assert.deepEqual(packageRuns(shard, estimate), [
     { pkg: "b", names: ["TestShared"] },
     { pkg: "a", names: ["TestA", "TestAB"] },
   ]);
-  assert.deepEqual(packageRuns([], time), []);
+  assert.deepEqual(packageRuns([], estimate), []);
 });
 
 test("a run pattern is anchored and never empty", () => {
@@ -224,6 +264,10 @@ func TestParallelChildren(t *testing.T) {
 	}
 }
 
+func TestTopParallel(t *testing.T) {
+	t.Parallel()
+}
+
 func TestB(t *testing.T) {
 	if os.Getenv("SCRATCH_FAIL") != "" {
 		t.Fatal("failing on request")
@@ -241,6 +285,7 @@ const everyTarget = [
   "scratch/b TestB",
   "scratch/b TestParallelChildren",
   "scratch/b TestShared",
+  "scratch/b TestTopParallel",
 ];
 const script = fileURLToPath(new URL("./go-race.mjs", import.meta.url));
 
@@ -275,11 +320,13 @@ test("with real Go discovery, the shards together run every target exactly once"
     writeFileSync(
       join(dir, "durations.json"),
       JSON.stringify({
-        "scratch/a": { TestShared: 10, TestA: 1 },
-        "scratch/b": { TestShared: 10, TestB: 1 },
+        serial: {
+          "scratch/a": { TestShared: 10, TestA: 1 },
+          "scratch/b": { TestShared: 10, TestB: 1 },
+        },
       }),
     );
-    for (const n of [3, 9]) {
+    for (const n of [3, 12]) {
       const ran = [];
       for (let k = 1; k <= n; k++) {
         const shard = runShard(dir, `${k}/${n}`);
@@ -297,10 +344,11 @@ test("with real Go discovery, the shards together run every target exactly once"
     assert.ok(first.ran.includes("scratch/a TestShared"));
     assert.ok(!first.ran.includes("scratch/b TestShared"));
 
-    // A test counts the time its parallel subtests take.
-    const whole = runShard(dir, "1/1");
-    const seconds = whole.record.packages["scratch/b"].tests;
-    assert.ok(seconds.TestParallelChildren >= 0.5, JSON.stringify(seconds));
+    // A test counts the time its parallel subtests take, and a parallel
+    // test is marked as one.
+    const whole = runShard(dir, "1/1").record.packages["scratch/b"];
+    assert.ok(whole.tests.TestParallelChildren >= 0.5, JSON.stringify(whole));
+    assert.deepEqual(whole.parallel, ["TestTopParallel"]);
 
     // A failing test fails its shard, and its output reaches the log.
     const failing = runShard(dir, "1/1", { SCRATCH_FAIL: "1" });

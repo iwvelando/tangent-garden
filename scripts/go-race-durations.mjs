@@ -11,13 +11,22 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { durationsFile } from "./go-race.mjs";
 
-// The averaged seconds, { package: { test: seconds } } in name order.
+// The averaged seconds, { serial: { package: { test: seconds } },
+// parallel: { ... } } in name order. A test is parallel if any record
+// marked it so (it paused for the package's tests that run in turn).
 export function averageRuns(runs) {
   const tests = new Map();
   const entry = (pkg, name) => {
     const key = `${pkg} ${name}`;
     if (!tests.has(key))
-      tests.set(key, { pkg, name, total: 0, runs: 0, atLeast: 0 });
+      tests.set(key, {
+        pkg,
+        name,
+        total: 0,
+        runs: 0,
+        atLeast: 0,
+        parallel: false,
+      });
     return tests.get(key);
   };
   for (const run of runs) {
@@ -32,13 +41,14 @@ export function averageRuns(runs) {
           const e = entry(pkg, name);
           e.atLeast = Math.max(e.atLeast, s);
         }
+        for (const name of p.parallel ?? []) entry(pkg, name).parallel = true;
       }
     for (const [e, s] of finished) {
       e.total += s;
       e.runs++;
     }
   }
-  const out = {};
+  const out = { serial: {}, parallel: {} };
   const sorted = [...tests.values()].sort(
     (a, b) =>
       (a.pkg < b.pkg ? -1 : a.pkg > b.pkg ? 1 : 0) ||
@@ -46,7 +56,7 @@ export function averageRuns(runs) {
   );
   for (const e of sorted) {
     const mean = e.runs ? e.total / e.runs : 0;
-    (out[e.pkg] ??= {})[e.name] =
+    (out[e.parallel ? "parallel" : "serial"][e.pkg] ??= {})[e.name] =
       Math.round(Math.max(mean, e.atLeast) * 100) / 100;
   }
   return out;
@@ -89,14 +99,20 @@ function main(args) {
   }
   const durations = averageRuns(runs);
   writeFileSync(out, JSON.stringify(durations, null, 2) + "\n");
-  const packages = Object.values(durations);
-  const count = packages.reduce((s, p) => s + Object.keys(p).length, 0);
-  const seconds = packages.reduce(
-    (s, p) => s + Object.values(p).reduce((a, b) => a + b, 0),
+  const tests = [durations.serial, durations.parallel].flatMap((group) =>
+    Object.entries(group).flatMap(([pkg, t]) =>
+      Object.values(t).map((s) => [pkg, s]),
+    ),
+  );
+  const packages = new Set(tests.map(([pkg]) => pkg)).size;
+  const seconds = tests.reduce((sum, [, s]) => sum + s, 0);
+  const parallel = Object.values(durations.parallel).reduce(
+    (sum, t) => sum + Object.keys(t).length,
     0,
   );
   console.log(
-    `${plural(count, "test")} in ${plural(packages.length, "package")} from ${plural(runs.length, "run")}, ${Math.round(seconds)} s`,
+    `${plural(tests.length, "test")} in ${plural(packages, "package")} from ${plural(runs.length, "run")}, ${Math.round(seconds)} s` +
+      (parallel ? `; ${parallel} parallel` : ""),
   );
 }
 

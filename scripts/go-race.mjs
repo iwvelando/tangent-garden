@@ -61,14 +61,24 @@ export function inventory(listing) {
   return [...found.values()].sort(byTarget);
 }
 
-// Each target's estimated seconds: its recorded duration, or else the mean
-// of its package's recorded targets, or of all recorded targets for a
-// package with none. Durations of names Go no longer lists count for none.
-export function durationOf(all, durations) {
-  const recorded = ({ pkg, name }) =>
-    Object.hasOwn(durations, pkg) && Object.hasOwn(durations[pkg], name)
-      ? durations[pkg][name]
+// The cores of CI's runners. Plans use this whatever machine computes them,
+// so a shard reproduced locally runs the tests it runs on CI.
+export const ciCores = 4;
+
+// Each target's estimated seconds and whether it runs in parallel. A
+// target's seconds are its recorded duration, or else the mean of its
+// package's recorded targets, or of all recorded targets for a package with
+// none; an unrecorded target runs in turn. The durations file holds
+// { serial: { package: { test: seconds } }, parallel: { ... } }. Durations
+// of names Go no longer lists count for none.
+export function estimator(all, durations) {
+  const find = (group, { pkg, name }) => {
+    const packages = durations[group] ?? {};
+    return Object.hasOwn(packages, pkg) && Object.hasOwn(packages[pkg], name)
+      ? packages[pkg][name]
       : undefined;
+  };
+  const recorded = (t) => find("serial", t) ?? find("parallel", t);
   const sum = new Map();
   const count = new Map();
   let total = 0;
@@ -82,63 +92,104 @@ export function durationOf(all, durations) {
     known++;
   }
   const overall = known ? total / known : 1;
-  return (t) =>
-    recorded(t) ??
-    (count.has(t.pkg) ? sum.get(t.pkg) / count.get(t.pkg) : overall);
+  return {
+    time: (t) =>
+      recorded(t) ??
+      (count.has(t.pkg) ? sum.get(t.pkg) / count.get(t.pkg) : overall),
+    parallel: (t) => find("parallel", t) !== undefined,
+  };
+}
+
+// A package's share of a shard. Go runs its tests in turn, then its
+// parallel tests together, as many at once as there are cores: together
+// they take their longest or their total over the cores, whichever is more.
+const emptyChain = { serial: 0, longest: 0, sum: 0 };
+const extend = (chain, seconds, parallel) =>
+  parallel
+    ? {
+        ...chain,
+        longest: Math.max(chain.longest, seconds),
+        sum: chain.sum + seconds,
+      }
+    : { ...chain, serial: chain.serial + seconds };
+const chainSeconds = ({ serial, longest, sum }, cores) =>
+  serial + Math.max(longest, sum / cores);
+
+function chains(targets, { time, parallel }) {
+  const byPackage = new Map();
+  for (const t of targets)
+    byPackage.set(
+      t.pkg,
+      extend(byPackage.get(t.pkg) ?? emptyChain, time(t), parallel(t)),
+    );
+  return byPackage;
 }
 
 // The targets split into n shards. Longest first (ties by package and
-// name), each goes to the shard where its package's chain is shortest,
-// then the shard with the least time in all, then the lowest shard.
+// name), each goes to the shard where its package's share would end
+// soonest, then the shard with the least time in all, then the lowest one.
 export function packShards(all, durations, n) {
-  const time = durationOf(all, durations);
+  const estimate = estimator(all, durations);
+  const { time, parallel } = estimate;
   const shards = Array.from({ length: n }, () => ({
     total: 0,
-    chain: new Map(),
+    chains: new Map(),
     targets: [],
   }));
   const longest = [...all].sort((a, b) => time(b) - time(a) || byTarget(a, b));
   for (const t of longest) {
-    let best = shards[0];
+    let best;
+    let bestEnd;
     for (const s of shards) {
-      const c = s.chain.get(t.pkg) ?? 0;
-      const b = best.chain.get(t.pkg) ?? 0;
-      if (c < b || (c === b && s.total < best.total)) best = s;
+      const chain = extend(
+        s.chains.get(t.pkg) ?? emptyChain,
+        time(t),
+        parallel(t),
+      );
+      const end = chainSeconds(chain, ciCores);
+      if (!best || end < bestEnd || (end === bestEnd && s.total < best.total)) {
+        best = s;
+        bestEnd = end;
+      }
     }
-    best.chain.set(t.pkg, (best.chain.get(t.pkg) ?? 0) + time(t));
+    best.chains.set(
+      t.pkg,
+      extend(best.chains.get(t.pkg) ?? emptyChain, time(t), parallel(t)),
+    );
     best.total += time(t);
     best.targets.push(t);
   }
   return shards.map((s) => s.targets.sort(byTarget));
 }
 
-// A shard's packages with their names, longest chain first (the order the
+// A shard's packages with their names, longest share first (the order the
 // shard starts them in), ties by package.
-export function packageRuns(targets, time) {
-  const runs = new Map();
-  for (const t of targets) {
-    const run = runs.get(t.pkg) ?? { pkg: t.pkg, names: [], seconds: 0 };
-    run.names.push(t.name);
-    run.seconds += time(t);
-    runs.set(t.pkg, run);
-  }
-  return [...runs.values()]
+export function packageRuns(targets, estimate) {
+  return [...chains(targets, estimate)]
+    .map(([pkg, chain]) => ({ pkg, seconds: chainSeconds(chain, ciCores) }))
     .sort((a, b) => b.seconds - a.seconds || order(a.pkg, b.pkg))
-    .map(({ pkg, names }) => ({ pkg, names: names.sort() }));
+    .map(({ pkg }) => ({
+      pkg,
+      names: targets
+        .filter((t) => t.pkg === pkg)
+        .map((t) => t.name)
+        .sort(),
+    }));
 }
 
-// A shard's estimated seconds: its packages' chains, longest first, each
-// started on the first free one of `slots` cores, as the shard runs them.
-export function shardSeconds(targets, time, slots) {
-  const chains = new Map();
-  for (const t of targets)
-    chains.set(t.pkg, (chains.get(t.pkg) ?? 0) + time(t));
-  const cores = new Array(slots).fill(0);
-  for (const seconds of [...chains.values()].sort((a, b) => b - a)) {
-    const free = cores.indexOf(Math.min(...cores));
-    cores[free] += seconds;
+// A shard's estimated seconds on `cores` cores: its packages' shares,
+// longest first, each started on the first free core, as the shard runs
+// them.
+export function shardSeconds(targets, estimate, cores) {
+  const slots = new Array(cores).fill(0);
+  const shares = [...chains(targets, estimate).values()]
+    .map((chain) => chainSeconds(chain, cores))
+    .sort((a, b) => b - a);
+  for (const seconds of shares) {
+    const free = slots.indexOf(Math.min(...slots));
+    slots[free] += seconds;
   }
-  return Math.max(0, ...cores);
+  return Math.max(0, ...slots);
 }
 
 // An anchored -run pattern. An empty one would run every test.
@@ -210,8 +261,10 @@ function runPackage({ pkg, names }, entry, children) {
         ran.add(test);
         entry.running.set(test, { start: at, paused: 0, since: null });
       } else if (!span) return;
-      else if (action === "pause") span.since = at;
-      else if (action === "cont" && span.since !== null) {
+      else if (action === "pause") {
+        span.since = at;
+        entry.parallel.add(test);
+      } else if (action === "cont" && span.since !== null) {
         span.paused += at - span.since;
         span.since = null;
       } else if (["pass", "fail", "skip"].includes(action)) {
@@ -266,13 +319,15 @@ async function main() {
   const listSeconds = (performance.now() - started) / 1000;
   const all = inventory(listing);
   if (!all.length) throw new Error("go test -list found no tests");
-  const time = durationOf(all, durations);
+  const estimate = estimator(all, durations);
   const mine = packShards(all, durations, n)[k - 1];
-  const runs = packageRuns(mine, time);
+  const runs = packageRuns(mine, estimate);
   const slots = availableParallelism();
-  const predicted = shardSeconds(mine, time, slots);
+  const predicted = shardSeconds(mine, estimate, slots);
   const unseen = mine.filter(
-    ({ pkg, name }) => durations[pkg]?.[name] === undefined,
+    ({ pkg, name }) =>
+      durations.serial?.[pkg]?.[name] === undefined &&
+      durations.parallel?.[pkg]?.[name] === undefined,
   ).length;
   console.log(
     `Race shard ${k}/${n}: ${mine.length} of ${all.length} tests in ${runs.length} packages, ` +
@@ -301,7 +356,9 @@ async function main() {
     record.runSeconds = round((now - runStart) / 1000);
     if (!timings) return;
     const packages = Object.fromEntries(
-      Object.entries(record.packages).map(([pkg, { running, ...entry }]) => {
+      Object.entries(record.packages).map(([pkg, e]) => {
+        const { running, parallel, ...entry } = e;
+        if (parallel.size) entry.parallel = [...parallel].sort();
         const unfinished = Object.fromEntries(
           [...running].map(([name, span]) => [
             name,
@@ -335,6 +392,7 @@ async function main() {
       const entry = (record.packages[run.pkg] = {
         tests: {},
         running: new Map(),
+        parallel: new Set(),
       });
       if (!(await runPackage(run, entry, children))) ok = false;
       save();
