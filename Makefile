@@ -11,8 +11,9 @@ wasm:
 # of n, packed by recorded test durations (scripts/go-race.mjs), and
 # SKIP_RACE=1 leaves it out of `check`.
 test-go: $(if $(SKIP_RACE),,test-go-race) test-go-cover
+# The unsharded physical corpus can take over 20 minutes per package.
 test-go-race:
-	$(if $(RACE_SHARD),node scripts/go-race.mjs $(RACE_SHARD),go test -race -timeout 20m ./...)
+	$(if $(RACE_SHARD),node scripts/go-race.mjs $(RACE_SHARD),go test -race -timeout 30m ./...)
 test-go-cover:
 	go test -cover -timeout 20m ./...
 test-wasm: wasm
