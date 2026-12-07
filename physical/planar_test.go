@@ -460,6 +460,23 @@ func TestPlanarRefusals(t *testing.T) {
 	q = planarRequest(t, PlanarPolylineKind)
 	q.Source.Polylines = []PlanarPolyline{{ID: "a", Points: [][2]float64{{0, 0}, {1, 0}}}, {ID: "a", Points: [][2]float64{{0, 1}, {1, 1}}}}
 	field("duplicate", q, "source.polylines.1.id")
+	// An engraving's members are admitted together, as the notebook
+	// admits them: their work, summed, within one study's (engine.Work).
+	// A 40-term harmonic sum in each coordinate weighs 33 short formulas.
+	harmonic := func(fn string, shift float64) string {
+		s := ""
+		for k := 1; k <= 40; k++ {
+			s += fmt.Sprintf("+%.3f*%s(%d*t+%.2f)", 1/float64(k), fn, k, shift*float64(k))
+		}
+		return s[1:]
+	}
+	heavy := study(harmonic("cos", 0.1), harmonic("sin", 0.2), 0, 2*math.Pi)
+	heavy.Input, heavy.Pole, heavy.Samples = "pedal", engine.Vec{X: 0.5}, 32768
+	if w := engine.Work(heavy); 2*w <= engine.MaxWork || w > engine.MaxWork {
+		t.Fatalf("a member estimates %.0f", w)
+	}
+	q = planarRequest(t, PlanarEngraving, heavy, heavy)
+	field("summed work", q, "source.studies")
 	bad := good()
 	bad.Source.Studies[0] = json.RawMessage(`{"kind":"evolute","curve":{"format":"parametric","x":"cos(t)","y":"sin(t)","min":0,"max":6},"samples":10,"lines":5}`)
 	field("engine refusal", bad, "source.studies.0.samples")

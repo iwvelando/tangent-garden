@@ -504,9 +504,12 @@ func validatePolylines(src *PlanarSource) error {
 var planarFormats = map[string]bool{"": true, "parametric": true, "cartesian": true, "polar": true, "roulette": true, "lissajous": true, "fourier": true}
 
 // decodeStudies reads each study as the notebook's compute does, refusing
-// a format a relief does not admit by its path.
+// a format a relief does not admit by its path, and studies whose work,
+// summed, exceeds one study's (engine.Work, engine.MaxWork), as the
+// notebook admits an engraving's members together.
 func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 	out := make([]engine.Request, len(raws))
+	work := 0.0
 	for i, r := range raws {
 		if err := json.Unmarshal(r, &out[i]); err != nil {
 			return nil, &FieldError{fmt.Sprintf("source.studies.%d", i), "The study cannot be read: " + err.Error()}
@@ -515,6 +518,10 @@ func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 			return nil, &FieldError{fmt.Sprintf("source.studies.%d.curve.format", i),
 				"A relief draws curves with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. Level sets, iterated maps, pursuits and fields are not admitted."}
 		}
+		work += engine.Work(out[i])
+	}
+	if work > engine.MaxWork {
+		return nil, &FieldError{"source.studies", "These members' work, together, exceeds one study's limit. Reduce members or samples in the engraving."}
 	}
 	return out, nil
 }

@@ -150,9 +150,28 @@ export function spatialFamilyBudget(
   const points = surface
     ? nodes * 4
     : f.count * paths * (c.samples + 1 + (c.adaptive ? refineBudget : 0));
+  // The numbers members carry, calibrated against every preset's members as
+  // they open, and refined and framed for curves (tests/admission.spec.ts):
+  // at most 23.3 per surface node, over every sheet a kind draws, and for a
+  // curve eight per sample on each path, forty per line, and four per
+  // refined point (its position and parameter). A preset inserts at most
+  // 7.3 times its samples and keeps 3.6 times them beyond its samples' box,
+  // so refinement reserves eight and four times the samples, within Go's
+  // ceiling. Retaining a member that carries more is still refused
+  // (SpatialFamily).
+  const inserted = Math.min(refineBudget, 8 * c.samples);
+  const reach = Math.min(refineBudget, 4 * c.samples);
   const numbers = surface
-    ? nodes * 40 + f.count * (c.surface.curves ** 2 * 8 + 128)
-    : points * 8 + f.count * (c.lines * 40 + 64);
+    ? nodes * 25 + f.count * (c.surface.curves ** 2 * 8 + 128)
+    : f.count *
+      (paths * (c.samples + 1) * 8 +
+        c.lines * 40 +
+        64 +
+        (c.adaptive
+          ? paths * 4 * (c.samples + 1 + inserted) +
+            (c.adaptiveFrame ? paths * 4 * reach : 0)
+          : 0));
+  // The weighted work score; spatial admission by work is CAP6's (#589).
   const work = surface
     ? nodes * 256 + f.count * c.surface.curves ** 2 * 16
     : points * (c.adaptive ? 32 : 9) * (c.adaptiveFrame ? 2 : 1);

@@ -9,7 +9,13 @@ import { roundedGenerated } from "./atlas";
 import { EngineError, type EngineClient } from "./engine-client";
 import type { PlotCamera, PlanarStudy } from "./planar-link";
 import { refineBudget } from "./refinement";
-import { usesPole, type Config, type Frame, type ViewRect } from "./types";
+import {
+  refinesBetweenSamples,
+  usesPole,
+  type Config,
+  type Frame,
+  type ViewRect,
+} from "./types";
 
 export type FamilyTarget =
   | "sourceTheta"
@@ -219,27 +225,46 @@ export function familyValues(
       : roundedGenerated(value, scale);
   });
 }
+// The numbers one member's result carries, calibrated against every
+// preset's members as they open, refined and framed, with and without
+// diagnostics (tests/admission.spec.ts): about two per sample on each drawn
+// path, nine per construction line, three per refined point (its position
+// and parameter), and eight per sample of diagnostics. A preset inserts at
+// most 1.8 times its samples between them, so refinement reserves twice the
+// samples, within Go's ceiling, on every path, and as many again for points
+// a framed study keeps beyond its samples' box. Retaining a member that
+// carries more is still refused (PlanarFamily).
+export function memberNumbers(c: Config, diagnostics = false) {
+  const paths = 2 + (c.input === "curve" ? 0 : 1);
+  const refined = !!c.adaptive && refinesBetweenSamples(c.curve.format);
+  const inserted = Math.min(refineBudget, 2 * c.samples);
+  return (
+    paths * c.samples * 3 +
+    c.lines *
+      (20 + (c.curve.format === "fourier" ? c.curve.terms.length * 8 : 0)) +
+    (refined
+      ? paths * 3 * (c.samples + inserted) +
+        (c.adaptiveFrame ? paths * 3 * inserted : 0)
+      : 0) +
+    (diagnostics ? c.samples * 9 : 0)
+  );
+}
+// The retained numbers a family may hold (PlanarFamily refuses a member past
+// them).
+export const familyNumbers = 4000000;
+// A family's admission before any member computes: its settings, the numbers
+// its members are estimated to carry, and for contours their reserved grid,
+// points and work. A curve family's work is admitted by Go afterwards: the
+// sum of its members' estimates (engine.Work) within one study's
+// engine.MaxWork (PlanarFamily.generate).
 export function familyBudget(
   c: Config,
   f: FamilySettings,
   diagnostics = false,
 ) {
-  const refined = !!c.adaptive;
-  const paths = 2 + (c.input === "curve" ? 0 : 1);
-  let points = f.count * paths * (c.samples + (refined ? refineBudget : 0));
-  let work =
-    points *
-    (c.input === "curve" ? 9 : 81) *
-    (refined ? 8 : 1) *
-    (["rolling", "involute"].includes(c.kind) ? 16 : 1) *
-    (refined && c.adaptiveFrame ? 2 : 1);
-  // Reserve sampled diagnostics, representative geometry (including Fourier
-  // guides and rolling placements), refinement parameters/flags and reach.
-  let numbers =
-    points * (refined && c.adaptiveFrame ? 16 : 7) +
-    f.count *
-      ((diagnostics ? c.samples * 12 : 0) +
-        c.lines * (40 + c.curve.terms.length * 8));
+  let points = 0;
+  let work: number | undefined;
+  let numbers = f.count * memberNumbers(c, diagnostics);
   const implicit = c.curve.format === "implicit";
   const grid = implicit ? f.count * (c.curve.implicit.cells + 1) ** 2 : 0;
   if (implicit) {
@@ -287,17 +312,17 @@ export function familyBudget(
                 "Family members must include the selected member.",
               ]
             : grid > 2000000 ||
-                points > (implicit ? 1048576 : 500000) ||
-                numbers > 4000000 ||
-                work > (implicit ? 800000000 : 80000000)
+                points > 1048576 ||
+                numbers > familyNumbers ||
+                (work ?? 0) > 800000000
               ? [
                   undefined,
                   implicit
                     ? "This contour family exceeds the work or geometry limit. Reduce members, grid cells or normals. Your source study is kept."
-                    : "This family exceeds the work or geometry limit. Reduce members, samples, lines or refinement. Your source study is kept.",
+                    : "This family exceeds the geometry limit. Reduce members, samples, lines or refinement. Your source study is kept.",
                 ]
               : [undefined, undefined];
-  return { points, work, numbers, grid, error, field };
+  return { points, ...(implicit && { work }), numbers, grid, error, field };
 }
 export type FamilyMember = {
   id: number;
@@ -330,17 +355,22 @@ export function numericEntries(value: unknown): number {
 // Full-quality frames are retained exactly once. Selection never recomputes
 // or duplicates geometry. One active computation and at most 31 unsent indices;
 // replacement may wait for that single obsolete request, never queue behind it.
+// The refusal of a family whose members' work, summed, exceeds one study's.
+export const familyWorkLimit =
+  "This family exceeds the work limit. Reduce members or samples. Your source study is kept.";
 export class PlanarFamily {
   state = emptyFamily();
   private generation = 0;
   private working = false;
+  // Whether Go has admitted the current family's work (generate).
+  private admitted = false;
   private source: PlanarStudy | null = null;
   private settings: FamilySettings | null = null;
   private view?: ViewRect;
   private remaining: number[] = [];
   private failed?: string;
   constructor(
-    private engine: Pick<EngineClient, "compute"> &
+    private engine: Pick<EngineClient, "compute" | "work"> &
       Partial<Pick<EngineClient, "dispose">>,
     private changed: (state: FamilyState) => void,
   ) {}
@@ -385,10 +415,85 @@ export class PlanarFamily {
     };
     this.remaining = this.state.members.map((m) => m.id);
     this.emit();
-    this.pump();
+    this.admit();
+  }
+  // A member's study: the source with the target at the member's value.
+  private memberConfig(index: number) {
+    const study = this.source!;
+    return applyTracks(
+      study.config,
+      [
+        {
+          target: this.settings!.target,
+          from: this.state.members[index].value,
+          to: this.state.members[index].value,
+        },
+      ],
+      0,
+      study.length,
+    ).config;
+  }
+  // Before any member computes, Go estimates every member's work
+  // (engine.Work); a family whose sum exceeds one study's limit
+  // (engine.MaxWork) is refused whole. A contour's work is its own
+  // reservation (familyBudget). A member Go itself refuses reports so.
+  private admit() {
+    this.admitted = false;
+    if (this.source!.config.curve.format === "implicit") {
+      this.admitted = true;
+      this.pump();
+      return;
+    }
+    const generation = this.generation;
+    const current = () => generation === this.generation;
+    const bounds = this.source!.bounds;
+    void this.engine
+      .work(
+        this.state.members.map((_, i) => this.memberConfig(i)),
+        bounds,
+      )
+      .then(
+        ({ work, max }) => {
+          if (!current()) return;
+          if (work.reduce((a, b) => a + b, 0) > max) {
+            this.remaining = [];
+            this.source = null;
+            this.state = {
+              ...emptyFamily(),
+              error: familyWorkLimit,
+            };
+            this.emit();
+            return;
+          }
+          this.admitted = true;
+          this.pump();
+        },
+        (error: Error) => {
+          if (!(error instanceof EngineError)) this.fail(error);
+          else if (current()) {
+            this.admitted = true;
+            this.pump();
+          }
+        },
+      );
+  }
+  // The engine failing, rather than refusing: nothing more is sent to it.
+  private fail(error: Error) {
+    this.failed = `The family’s numerical engine stopped: ${error.message} Disable and re-enable the family to retry.`;
+    this.remaining = [];
+    this.source = null;
+    this.state = {
+      ...this.state,
+      pending: false,
+      error: this.failed,
+      failed: this.failed,
+    };
+    this.engine.dispose?.();
+    this.emit();
   }
   private pump() {
-    if (this.working || !this.source || !this.settings) return;
+    if (this.working || !this.source || !this.settings || !this.admitted)
+      return;
     const index = this.remaining.shift();
     if (index === undefined) {
       this.state = { ...this.state, pending: false };
@@ -397,13 +502,7 @@ export class PlanarFamily {
     }
     const generation = this.generation;
     const study = this.source;
-    const member = this.state.members[index];
-    const config = applyTracks(
-      study.config,
-      [{ target: this.settings.target, from: member.value, to: member.value }],
-      0,
-      study.length,
-    ).config;
+    const config = this.memberConfig(index);
     this.working = true;
     this.emit();
     const current = () => generation === this.generation;
@@ -424,7 +523,7 @@ export class PlanarFamily {
         (frame) => {
           if (!current()) return;
           const count = numericEntries(frame.result);
-          if (this.state.retained + count > 4000000) {
+          if (this.state.retained + count > familyNumbers) {
             refuse("Family retained geometry limit reached.");
             return;
           }
@@ -451,19 +550,8 @@ export class PlanarFamily {
           };
         },
         (error: Error) => {
-          if (!(error instanceof EngineError)) {
-            this.failed = `The family’s numerical engine stopped: ${error.message} Disable and re-enable the family to retry.`;
-            this.remaining = [];
-            this.source = null;
-            this.state = {
-              ...this.state,
-              pending: false,
-              error: this.failed,
-              failed: this.failed,
-            };
-            this.engine.dispose?.();
-            this.emit();
-          } else if (current()) refuse(error.message);
+          if (!(error instanceof EngineError)) this.fail(error);
+          else if (current()) refuse(error.message);
         },
       )
       .finally(() => {

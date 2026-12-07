@@ -123,32 +123,35 @@ export async function loomMovie(o: {
         o.study.showExclusion ?? true,
         result ?? o.source.result,
       );
-      return new XMLSerializer().serializeToString(
-        pairedSVG(
-          {
+      // The markup itself, as a still's pairedSVG renders it, without
+      // parsing it into a document and writing it back out: the encoder
+      // draws the same frame either way (#587).
+      return renderToStaticMarkup(
+        <PairedDrawing
+          source={{
             ...o.source,
             ...geometry,
             exclusion,
             marker,
             ...(selected !== undefined && { selected }),
             ...(cameras && { camera: cameras.source }),
-          },
-          {
+          }}
+          image={{
             ...o.image,
             ...geometry,
             marker,
             ...(selected !== undefined && { selected }),
             ...(cameras && { camera: cameras.image }),
-          },
-          {
+          }}
+          metadata={{
             ...(o.metadata as object),
             ...(progress !== undefined && { progress }),
             parameter: marker.parameter,
             mapParameter: request.mapParameter,
             ...(request.wrap !== undefined && { wrap: request.wrap }),
             ...(request.fold !== undefined && { fold: request.fold }),
-          },
-        ),
+          }}
+        />,
       );
     },
     onProgress: (n, total) => o.progress(n / total),

@@ -16,7 +16,14 @@ import type { MotionExport } from "../MotionExportSettings";
 import type { Vec } from "../types";
 import type { Plane, View } from "./model";
 import { paint, type PaletteName } from "./palette";
-import { computeBands, Progressive, type Pool, type PaneState } from "./render";
+import {
+  computeBands,
+  newFields,
+  Progressive,
+  type Fields,
+  type Pool,
+  type PaneState,
+} from "./render";
 
 type Drawn = {
   plane: Plane;
@@ -90,12 +97,14 @@ export async function escapeStill(o: {
 
 // One view of a plane, computed to its end at its budget, painted. Its
 // fields are dropped once painted: nothing of the frame outlives it, not
-// even through the export's abort signal.
+// even through the export's abort signal. A movie passes the fields and
+// image it owns, which the frame clears and repaints.
 export function escapeFrame(
   pool: Pool,
   drawn: Drawn,
   budget: number,
   signal: AbortSignal,
+  owned?: { fields: Fields; image: ImageData },
 ): Promise<{ image: ImageData; state: PaneState }> {
   return new Promise((resolve, reject) => {
     const abort = () => {
@@ -110,7 +119,10 @@ export function escapeFrame(
       if (state.status === "refused")
         return reject(new Error(state.error ?? "The frame was refused."));
       const { view } = drawn;
-      const image = new ImageData(view.width, view.height);
+      const image =
+        owned?.image.width === view.width && owned.image.height === view.height
+          ? owned.image
+          : new ImageData(view.width, view.height);
       paint(
         image,
         state.fields,
@@ -126,7 +138,7 @@ export function escapeFrame(
     });
     if (signal.aborted) return reject(signal.reason);
     signal.addEventListener("abort", abort);
-    renderer.start({ ...drawn, budget });
+    renderer.start({ ...drawn, budget }, owned?.fields);
   });
 }
 
@@ -153,6 +165,11 @@ export async function escapeMovie(o: {
   signal: AbortSignal;
   progress: (share: number) => void;
 }): Promise<Blob> {
+  // One set of fields and one image for every frame, about 25 bytes and 4
+  // bytes a pixel, where each frame once allocated its own (#587): the
+  // encoder takes a frame's pixels before the next frame starts (lookahead
+  // 1), so nothing it holds is overwritten.
+  let owned: { fields: Fields; image: ImageData } | undefined;
   const blob = await exportRasterAnimation({
     ...o.options,
     duration: o.duration,
@@ -160,6 +177,10 @@ export async function escapeMovie(o: {
     signal: o.signal,
     frame: async (progress, size) => {
       const p = Math.min(1, Math.max(0, progress));
+      owned ??= {
+        fields: newFields(size.width * size.height),
+        image: new ImageData(size.width, size.height),
+      };
       const { image } = await escapeFrame(
         o.pool,
         {
@@ -175,6 +196,7 @@ export async function escapeMovie(o: {
         },
         o.budget,
         o.signal,
+        owned,
       );
       return image;
     },

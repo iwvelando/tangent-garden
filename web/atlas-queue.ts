@@ -173,6 +173,8 @@ export abstract class AtlasQueue<
   private generation = 0;
   private choice = 0;
   private working = false;
+  // Whether the generation's admission (admit) has let its cells compute.
+  private admitted = true;
   private failed?: string;
   private remaining: number[] = [];
   private wanted: { index: number; choice: number; view?: V } | null = null;
@@ -190,6 +192,14 @@ export abstract class AtlasQueue<
   ): Promise<F>;
   // The geometry of a delivered frame, which the retained-number limit counts.
   protected abstract geometry(frame: F): unknown;
+  // An admission the engine decides before any cell computes: the refusal,
+  // or nothing. A queue without one starts at once.
+  protected admit(
+    _study: S,
+    _cells: readonly AtlasCell<F>[],
+  ): Promise<string | undefined> | undefined {
+    return undefined;
+  }
   private emit() {
     this.state = {
       ...this.state,
@@ -250,7 +260,41 @@ export abstract class AtlasQueue<
     };
     this.remaining = this.state.cells.map((_, i) => i);
     this.emit();
-    this.pump();
+    const gate = this.admit(this.source, this.state.cells);
+    if (!gate) {
+      this.admitted = true;
+      this.pump();
+      return;
+    }
+    this.admitted = false;
+    const generation = this.generation;
+    gate.then(
+      (refusal) => {
+        if (generation !== this.generation) return;
+        if (refusal) {
+          this.remaining = [];
+          this.source = null;
+          this.state = {
+            cells: [],
+            selection: null,
+            queued: 0,
+            error: refusal,
+          };
+          this.emit();
+          return;
+        }
+        this.admitted = true;
+        this.pump();
+      },
+      (error: Error) => {
+        if (!(error instanceof EngineError)) this.fail(error);
+        else if (generation === this.generation) {
+          // Each cell then reports Go's own refusal.
+          this.admitted = true;
+          this.pump();
+        }
+      },
+    );
   }
   inspect(index: number, view?: V) {
     const cell = this.state.cells[index];
@@ -279,8 +323,26 @@ export abstract class AtlasQueue<
     );
     return study;
   }
+  // The worker failing, rather than refusing: a request deadline does not
+  // stop synchronous Go work, so never send another cell behind that
+  // computation, even after regeneration.
+  private fail(error: Error) {
+    this.failed = `The atlas’s numerical engine stopped: ${error.message} Close the atlas and reopen it to continue.`;
+    this.remaining = [];
+    this.wanted = null;
+    this.source = null;
+    // Reported even when an edit already canceled this generation.
+    this.state = {
+      ...this.state,
+      selection: null,
+      error: this.failed,
+      failed: this.failed,
+    };
+    this.emit();
+    this.worker.dispose?.();
+  }
   private pump() {
-    if (this.working || !this.source) return;
+    if (this.working || !this.source || !this.admitted) return;
     const selection = this.wanted;
     const index = selection?.index ?? this.remaining.shift();
     if (index === undefined) return;
@@ -331,24 +393,10 @@ export abstract class AtlasQueue<
             };
         },
         (error: Error) => {
-          // Go refuses a cell with an EngineError. Anything else is the worker
-          // failing: a request deadline does not stop synchronous Go work, so
-          // never send another cell behind that computation, even after
-          // regeneration.
+          // Go refuses a cell with an EngineError. Anything else is the
+          // worker failing.
           if (!(error instanceof EngineError)) {
-            this.failed = `The atlas’s numerical engine stopped: ${error.message} Close the atlas and reopen it to continue.`;
-            this.remaining = [];
-            this.wanted = null;
-            this.source = null;
-            // Reported even when an edit already canceled this generation.
-            this.state = {
-              ...this.state,
-              selection: null,
-              error: this.failed,
-              failed: this.failed,
-            };
-            this.emit();
-            this.worker.dispose?.();
+            this.fail(error);
             return;
           }
           if (current()) refuse(error.message);

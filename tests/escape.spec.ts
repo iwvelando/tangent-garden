@@ -694,9 +694,23 @@ test("the movie's first and last frames show the motion's ends", async ({
   await d.getByLabel("Export format", { exact: true }).selectOption("mp4");
   await d.getByRole("slider", { name: "Export resolution" }).fill("0.5");
   await d.getByLabel("Export frame rate", { exact: true }).selectOption("15");
+  // The export owns one image and one set of fields, repainted and cleared
+  // for every frame, where each frame once allocated its own (#587).
+  await page.evaluate(() => {
+    const w = window as any;
+    w.frameImages = 0;
+    const Base = ImageData;
+    w.ImageData = class extends Base {
+      constructor(...args: any[]) {
+        super(...(args as [number, number]));
+        if (this.width === 500 && this.height === 380) w.frameImages++;
+      }
+    };
+  });
   const download = page.waitForEvent("download");
   await d.getByRole("button", { name: /^Export MP4 video/ }).click();
   const path = (await (await download).path())!;
+  expect(await page.evaluate(() => (window as any).frameImages)).toBe(1);
   const bytes = await readFile(path);
   expect(bytes.includes(Buffer.from('"study":"escape"'))).toBe(true);
   const timing = probe(path);
@@ -835,6 +849,35 @@ test("the motion starts and ends exactly on its parameters", async () => {
 // A movie's frames are computed one after another: each frame's fields
 // are dropped once it is painted, so memory stays flat however long the
 // movie (it once grew by a whole frame's fields every frame).
+// A movie's frames share fields the export owns: each frame starts from
+// them cleared to what fresh fields hold, and a set of the wrong size is
+// never used.
+test("a frame started on an export's fields starts from them cleared", async () => {
+  const { Pool, Progressive, newFields } = await import("../web/escape/render");
+  const renderer = new Progressive(new Pool([]), () => {});
+  const job = {
+    plane: "dynamical" as const,
+    view: { center: { x: 0, y: 0 }, span: 4, width: 4, height: 3 },
+    c: { x: 0, y: 0 },
+    iterations: 64,
+    budget: 1e6,
+  };
+  const owned = newFields(12);
+  owned.class.fill(3);
+  owned.iterate.fill(7);
+  owned.period.fill(2);
+  owned.smooth.fill(1.5);
+  owned.distance.fill(0.25);
+  renderer.start(job, owned);
+  const fields = renderer.state!.fields;
+  expect(fields.class).toBe(owned.class);
+  expect(fields).toEqual(newFields(12));
+  renderer.start(job, newFields(10));
+  expect(renderer.state!.fields.class).not.toBe(owned.class);
+  expect(renderer.state!.fields).toEqual(newFields(12));
+  renderer.dispose();
+});
+
 test("a movie export retains no earlier frame's fields", async ({ page }) => {
   test.setTimeout(180_000);
   await open(page, "The unit disk");
