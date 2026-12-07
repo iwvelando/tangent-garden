@@ -13,6 +13,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   checkRan,
+  ciCores,
+  durationsFile,
   estimator,
   inventory,
   packShards,
@@ -93,6 +95,13 @@ test("equal durations break ties by shard total, then by the lowest shard", () =
   const all = targets("p", "TestA", "TestB", "TestC", "TestD");
   const shards = packShards(all, {}, 3).map((s) => s.map(key));
   assert.deepEqual(shards, [["p TestA", "p TestD"], ["p TestB"], ["p TestC"]]);
+  // b's test would end as soon in either shard; shard 2 has less in all.
+  const two = [...targets("a", "T10"), ...targets("b", "U6")];
+  const durations = { serial: { a: { T10: 10 }, b: { U6: 6 } } };
+  assert.deepEqual(
+    packShards(two, durations, 2).map((s) => s.map(key)),
+    [["a T10"], ["b U6"]],
+  );
 });
 
 test("an unseen test counts as its package's mean, and a new package as the overall mean", () => {
@@ -138,15 +147,15 @@ test("a package's parallel tests overlap: they add their longest or their share 
   // Go runs a package's tests in turn, then its parallel tests together.
   const durations = {
     serial: { a: { S: 10 } },
-    parallel: { a: { P1: 8, P2: 8 } },
+    parallel: { a: { P1: 8, P2: 8, P3: 8 } },
   };
-  const all = targets("a", "P1", "P2", "S");
-  // In turn, P2 would follow S (10 + 8 = 18 against 16). Overlapping, P1 and
-  // P2 together take 8, so both go to shard 2.
+  const all = targets("a", "P1", "P2", "P3", "S");
+  // In turn, P3 would follow S (10 + 8 = 18 against 24). Overlapping, P1 to
+  // P3 together take 8, so all three go to shard 2.
   const shards = packShards(all, durations, 2);
   assert.deepEqual(
     shards.map((s) => s.map(key)),
-    [["a S"], ["a P1", "a P2"]],
+    [["a S"], ["a P1", "a P2", "a P3"]],
   );
   const estimate = estimator(all, durations);
   assert.equal(shardSeconds(shards[1], estimate, 4), 8);
@@ -206,6 +215,48 @@ test("a shard is k/n with 1 ≤ k ≤ n", () => {
     assert.throws(() => parseShard(bad), /k\/n/);
 });
 
+// What a race job spends beside its tests: checkout and toolchains (15 to 20
+// s), and listing, which compiles the race test binaries (26 to 52 s over
+// 13 runs).
+const setupSeconds = 20;
+const listingSeconds = 60;
+// One runner took 1.65 times as long as another over the same tests.
+const slowRunner = 1.7;
+
+test("the recorded durations pack into CI's race shards inside the step's limit on a slow runner", () => {
+  const workflow = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
+    "utf8",
+  );
+  const job = /\n  race:\n([\s\S]*?)\n  [a-z]+:\n/.exec(workflow)[1];
+  const total = Number(/total: \[(\d+)\]/.exec(job)[1]);
+  const stepLimit = Number(
+    /run: make test-go-race[^\n]*\n\s+timeout-minutes: (\d+)/.exec(job)[1],
+  );
+  const jobLimit = Number(/\n    timeout-minutes: (\d+)/.exec(job)[1]);
+  assert.ok(
+    stepLimit < jobLimit,
+    "the step stops before the job, so it uploads",
+  );
+  const durations = JSON.parse(readFileSync(durationsFile, "utf8"));
+  const all = ["serial", "parallel"].flatMap((group) =>
+    Object.entries(durations[group]).flatMap(([pkg, t]) =>
+      Object.keys(t).map((name) => ({ pkg, name })),
+    ),
+  );
+  const estimate = estimator(all, durations);
+  const slowest = Math.max(
+    ...packShards(all, durations, total).map((s) =>
+      shardSeconds(s, estimate, ciCores),
+    ),
+  );
+  const predicted = setupSeconds + listingSeconds + slowest * slowRunner;
+  assert.ok(
+    predicted <= stepLimit * 60,
+    `${total} shards: slowest ${Math.round(slowest)} s, ${(predicted / 60).toFixed(1)} min on a slow runner`,
+  );
+});
+
 // A scratch module for real Go discovery: one test name in two packages,
 // names that prefix each other, examples with and without output (Go lists
 // and runs only the first), a fuzz target with seeds, a benchmark, a
@@ -253,6 +304,11 @@ import (
 
 func TestShared(t *testing.T) {}
 
+// Paused while the package's other tests run in turn.
+func TestTopParallel(t *testing.T) {
+	t.Parallel()
+}
+
 // Go's Elapsed for a test leaves out the time it waits for its parallel
 // subtests, so the recorded duration has to come from the test's own span.
 func TestParallelChildren(t *testing.T) {
@@ -262,10 +318,6 @@ func TestParallelChildren(t *testing.T) {
 			time.Sleep(600 * time.Millisecond)
 		})
 	}
-}
-
-func TestTopParallel(t *testing.T) {
-	t.Parallel()
 }
 
 func TestB(t *testing.T) {
@@ -349,6 +401,8 @@ test("with real Go discovery, the shards together run every target exactly once"
     const whole = runShard(dir, "1/1").record.packages["scratch/b"];
     assert.ok(whole.tests.TestParallelChildren >= 0.5, JSON.stringify(whole));
     assert.deepEqual(whole.parallel, ["TestTopParallel"]);
+    // Its time paused, waiting for TestParallelChildren, does not count.
+    assert.ok(whole.tests.TestTopParallel < 0.3, JSON.stringify(whole));
 
     // A failing test fails its shard, and its output reaches the log.
     const failing = runShard(dir, "1/1", { SCRATCH_FAIL: "1" });
