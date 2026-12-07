@@ -96,8 +96,10 @@ jobs:
   # long as its longest package's share. scripts/go-race.mjs packs each
   # package's tests by their recorded durations (scripts/go-race-durations.json)
   # so every shard gets about a sixth of each; together the shards run every
-  # test once. Dealing out every nth name instead left shards 6 to 20 minutes
-  # long, as added names moved slow tests together (#610, #616, #670).
+  # test once. Each shard is predicted at about 9 minutes of tests, and 14.4
+  # minutes in all on a slow runner (scripts/go-race.test.mjs). Dealing out
+  # every nth name instead left shards 6 to 20 minutes long, as added names
+  # moved slow tests together (#610, #616, #670).
   race:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
