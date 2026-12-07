@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
-import { packShards, shardFiles, specFiles } from "./shards";
+import { packShards, shardFiles, shardSeconds, specFiles } from "./shards";
 
 // CI's Chromium shards are packed by each spec file's recorded duration
 // (tests/test-durations.json), not by test count: every spec file runs in
@@ -11,12 +11,20 @@ const durations: Record<string, number> = JSON.parse(
 );
 const webkitOnly = /webkit\.spec\.ts$/;
 
+// The browser job of CI's workflow, and the shard count its matrix runs.
+function browserJob() {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  return workflow.match(/^  browser:[\s\S]*?(?=^  \w)/m)![0];
+}
+const configured = Number(browserJob().match(/total: \[(\d+)\]/)![1]);
+const counts = (...totals: number[]) => [...new Set([...totals, configured])];
+
 test("every Chromium spec file runs in exactly one shard", () => {
   const all = readdirSync("tests")
     .filter((f) => f.endsWith(".spec.ts") && !webkitOnly.test(f))
     .sort();
   expect(specFiles(webkitOnly)).toEqual(all);
-  for (const total of [1, 2, 6, 8, 9, 10]) {
+  for (const total of counts(1, 2, 6, 8, 9, 10, 12)) {
     const shards = Array.from({ length: total }, (_, i) =>
       shardFiles(`${i + 1}/${total}`, webkitOnly),
     );
@@ -52,7 +60,7 @@ test("packing is the same every time, whatever order files are listed in", () =>
 test("the recorded durations pack into shards of about equal length", () => {
   const files = specFiles(webkitOnly).filter((f) => f in durations);
   const total = files.reduce((s, f) => s + durations[f], 0);
-  for (const n of [6, 8, 9, 10]) {
+  for (const n of counts(6, 8, 9, 10, 12)) {
     const loads = packShards(files, durations, n).map((shard) =>
       shard.reduce((s, f) => s + durations[f], 0),
     );
@@ -61,29 +69,86 @@ test("the recorded durations pack into shards of about equal length", () => {
 });
 
 test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
-  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
-  const browser = workflow.match(/^  browser:[\s\S]*?(?=^  \w)/m)![0];
+  const browser = browserJob();
   const shards = browser.match(/shard: \[([^\]]+)\]/)![1].split(",");
-  const total = Number(browser.match(/total: \[(\d+)\]/)![1]);
   expect(shards.map(Number)).toEqual(
-    Array.from({ length: total }, (_, i) => i + 1),
+    Array.from({ length: configured }, (_, i) => i + 1),
   );
   const limit = Number(browser.match(/timeout-minutes: (\d+)/)![1]);
-  // Two workers, a minute of setup, and the documented one-third
-  // slow-runner allowance. New files use the packer's mean estimate until
-  // CI records them; a single serial file is also a lower bound.
+  // A minute and a half of setup (the median of 94 archived runs was about
+  // 80 s), the shard's files on two workers in name order, and the
+  // documented one-third slow-runner allowance. New files use the packer's
+  // mean estimate until CI records them.
   const files = specFiles(webkitOnly);
   const known = files.filter((file) => file in durations);
   const average =
     known.reduce((sum, file) => sum + durations[file], 0) / known.length;
-  const seconds = (file: string) => durations[file] ?? average;
-  const loads = packShards(files, durations, shards.length).map((files) =>
-    files.reduce((sum, file) => sum + seconds(file), 0),
+  const estimate = Object.fromEntries(
+    files.map((file) => [file, durations[file] ?? average]),
   );
-  const predicted =
-    1 +
-    (Math.max(Math.max(...loads) / 2, ...files.map(seconds)) / 60) * (4 / 3);
+  const slowest = Math.max(
+    ...packShards(files, durations, shards.length).map((shard) =>
+      shardSeconds(shard, estimate),
+    ),
+  );
+  const predicted = 1.5 + (slowest / 60) * (4 / 3);
   expect(predicted).toBeLessThanOrEqual(limit - 5);
+});
+
+// The account runs at most 20 jobs at once, macOS included. A pull request
+// run starts `check`, `webkit` and every race and Chromium shard together, so
+// one more would leave a lone run queued behind itself (#668).
+test("a pull request run's jobs fit the account's 20 concurrent runners", () => {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  const jobs = new Map(
+    workflow
+      .slice(workflow.search(/^jobs:\n/m))
+      .split(/^(?=  [\w-]+:)/m)
+      .slice(1)
+      .map((job): [string, string] => [job.match(/^  ([\w-]+):/)![1], job]),
+  );
+  // `reuse` runs only on main. Every other job that waits for nothing else
+  // starts at once, whether or not `verify` requires it.
+  expect(jobs.get("reuse")).toMatch(
+    /^    if: github.event_name != 'pull_request'$/m,
+  );
+  jobs.delete("reuse");
+  expect(jobs.get("verify")).toMatch(
+    /^    needs: \[reuse, check, race, browser, webkit\]$/m,
+  );
+  const first = [...jobs].filter(([, job]) => {
+    const needs = job.match(/^    needs: (.+)$/m)?.[1].match(/[\w-]+/g) ?? [];
+    return needs.every((name) => name === "reuse");
+  });
+  expect(first.map(([name]) => name)).toEqual(
+    expect.arrayContaining(["check", "race", "browser", "webkit"]),
+  );
+  const runners = first.map(([name, job]) => {
+    if (!/^      matrix:/m.test(job)) return 1;
+    const total = job.match(/^        total: \[(\d+)\]$/m);
+    expect(total, `${name}'s matrix needs a total`).not.toBeNull();
+    return Number(total![1]);
+  });
+  expect(runners.reduce((sum, n) => sum + n, 0)).toBeLessThanOrEqual(20);
+});
+
+// Playwright gives a shard's files, in name order, each to the first free
+// worker, so a long file that starts late outlasts half the shard's load.
+test("a shard's time follows its two workers, files in name order", () => {
+  const seconds = { "a.spec.ts": 10, "b.spec.ts": 10, "z.spec.ts": 30 };
+  // a and b start together; z follows a on the first worker.
+  expect(shardSeconds(["z.spec.ts", "b.spec.ts", "a.spec.ts"], seconds)).toBe(
+    40,
+  );
+  // Started first, the long file runs beside the others.
+  expect(
+    shardSeconds(["a.spec.ts", "b.spec.ts", "c.spec.ts"], {
+      "a.spec.ts": 30,
+      "b.spec.ts": 10,
+      "c.spec.ts": 10,
+    }),
+  ).toBe(30);
+  expect(shardSeconds([], seconds)).toBe(0);
 });
 
 test("a malformed shard is refused", () => {
