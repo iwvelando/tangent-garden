@@ -8,9 +8,10 @@ import (
 	"tangentgarden/engine"
 )
 
-// A work estimate's requests: an atlas's 25 previews and 25 inspections at
-// most, or an engraving's 32 members. The text's length (UTF-16 units) is
-// checked before Go copies it.
+// A work estimate's requests: at most an atlas's 25 previews, its 25
+// inspections and its 3 × 3 grid's 9 previews, or an engraving's 32
+// members. syscall/js cannot read a string's length without copying it, so
+// the text's length in bytes is checked once copied, before it is parsed.
 const workRequests, workRequestBytes = 64, 64 << 20
 
 // tangentGardenWork estimates the work of several 2D studies drawn together

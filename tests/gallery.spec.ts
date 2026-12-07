@@ -3792,6 +3792,11 @@ test("finite engraving cancels deferred generations, selection coalesces and not
 }) => {
   await observeAtlasWorkers(page, 200);
   await page.goto("/");
+  // Hold the family worker's replies while its first member is in flight:
+  // the work estimate it sends first absorbs the worker's start-up, so
+  // without the hold the first member's request can be answered, and the
+  // next sent, between two polls.
+  await page.evaluate(() => ((window as any).atlasDelay = 5000));
   await choosePreset(page, { label: "A lamp's lace" });
   await expect
     .poll(() =>
@@ -3804,6 +3809,7 @@ test("finite engraving cancels deferred generations, selection coalesces and not
   await expect
     .poll(() => page.evaluate(() => (window as any).atlasWorkers[1].terminated))
     .toBe(true);
+  await page.evaluate(() => ((window as any).atlasDelay = 200));
   await page.getByLabel("Finite engraving", { exact: true }).check();
   for (const id of [3, 9, 1]) await selectMember(page, id);
   await settled(page);
