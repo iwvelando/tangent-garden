@@ -91,14 +91,13 @@ jobs:
           overwrite: true
 
   # The native race pass, split across runners: on its own, one engine3
-  # package took 15 of the 20 minutes `check` allows. Each shard runs every
-  # nth test by name (scripts/go-race.mjs); together they run every test.
-  # engine3's share sets a shard's length: 750-910 s of three shards' 13-16
-  # minutes, and a slow runner passed 20 (#517), so there were four. At four,
-  # shard 1 passed 20 minutes twice in a row on #610, as its new test names
-  # moved slow tests together, so there were five. At five, one added name
-  # put more of engine3 in shard 4, which reached 20 minutes on a runner of
-  # ordinary speed (#616), so there are six.
+  # package took 15 of the 20 minutes `check` allows. Packages run side by
+  # side and a package's tests one after another, so a shard lasts about as
+  # long as its longest package's share. scripts/go-race.mjs packs each
+  # package's tests by their recorded durations (scripts/go-race-durations.json)
+  # so every shard gets about a sixth of each; together the shards run every
+  # test once. Dealing out every nth name instead left shards 6 to 20 minutes
+  # long, as added names moved slow tests together (#610, #616, #670).
   race:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
@@ -119,7 +118,21 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+      # The step's limit is inside the job's, so a shard that reaches it still
+      # uploads what it measured. RACE_TIMINGS records the listing (which
+      # compiles the race binaries) apart from the run, and each test's
+      # seconds, for `make race-durations RUN="<run id>..."`.
       - run: make test-go-race RACE_SHARD=${{ matrix.shard }}/${{ matrix.total }}
+        timeout-minutes: 18
+        env:
+          RACE_TIMINGS: race-timings.json
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: race-test-timings-${{ matrix.shard }}
+          path: race-timings.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   # The Chromium suite, split across runners. Each shard builds its own copy of
   # the production app, which takes seconds, rather than waiting on `check`.

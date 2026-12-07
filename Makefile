@@ -1,4 +1,4 @@
-.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
+.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
 
 install:
 	npm ci
@@ -8,7 +8,8 @@ wasm:
 # accesses under -race makes the numerical suites much slower than
 # running race detection and coverage separately. Both passes run every test.
 # CI runs the race pass in shards beside `check`: RACE_SHARD=k/n runs the kth
-# of n (scripts/go-race.mjs), and SKIP_RACE=1 leaves it out of `check`.
+# of n, packed by recorded test durations (scripts/go-race.mjs), and
+# SKIP_RACE=1 leaves it out of `check`.
 test-go: $(if $(SKIP_RACE),,test-go-race) test-go-cover
 test-go-race:
 	$(if $(RACE_SHARD),node scripts/go-race.mjs $(RACE_SHARD),go test -race -timeout 20m ./...)
@@ -20,7 +21,7 @@ test-wasm: wasm
 	node scripts/test-dev-worker.mjs
 # Tests of the project scripts that need no engine.
 test-scripts:
-	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs
+	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs
 # Times large implicit surfaces and curve meshes; ARGS="--compare <site or directory>" adds another engine.
 bench: wasm
 	node scripts/bench-spatial.mjs $(ARGS)
@@ -56,6 +57,13 @@ test-durations:
 	@dir=$$(mktemp -d) && for run in $(RUN); do \
 		gh run download $$run -p 'chromium-test-timings-*' -D "$$dir/$$run" || { rm -rf "$$dir"; exit 1; }; \
 	done && node scripts/test-durations.mjs $(addprefix "$$dir"/,$(RUN)); status=$$?; rm -rf "$$dir"; exit $$status
+# Records each Go test's mean race-pass duration over CI runs' timing
+# records, which CI's race shards are packed by (scripts/go-race.mjs).
+race-durations:
+	@test -n "$(RUN)" || { echo 'usage: make race-durations RUN="<CI run id>..."'; exit 2; }
+	@dir=$$(mktemp -d) && for run in $(RUN); do \
+		gh run download $$run -p 'race-test-timings-*' -D "$$dir/$$run" || { rm -rf "$$dir"; exit 1; }; \
+	done && node scripts/go-race-durations.mjs $(addprefix "$$dir"/,$(RUN)); status=$$?; rm -rf "$$dir"; exit $$status
 build:
 	npm run build
 share-card: build

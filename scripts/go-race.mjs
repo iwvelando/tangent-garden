@@ -1,13 +1,32 @@
 // Runs one shard of the native race pass, so CI can spread it across
-// runners: `node scripts/go-race.mjs 2/3` runs the second of three shards.
-// Go lists every test, example and fuzz target in every package; sorted by
-// name, every nth one goes to the same shard, which spreads neighboring
-// names (often one family of slow tests) across the shards. A name in two
-// packages runs in the same shard for both, so the shards together run
-// every test exactly once. `make test-go` runs the whole pass unsharded.
-import { execFileSync, spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+// runners: `node scripts/go-race.mjs 2/6` runs the second of six shards.
+// `make test-go` runs the whole pass unsharded.
+//
+// Go lists every test, example and fuzz target of every package, and each
+// is packed by its recorded duration (go-race-durations.json) into one
+// shard. Packages run side by side but a package's tests run one after
+// another, so a shard lasts about as long as its longest package's share:
+// each target goes, longest first, to the shard where its own package has
+// run least so far. A target without a recorded duration counts as its
+// package's mean. Every shard computes the same plan from the same listing,
+// so together they run each target exactly once, and a shard checks that
+// the tests Go actually ran are the ones it planned.
+//
+// RACE_TIMINGS=<file> records the listing time, the run time and each
+// test's seconds there (CI uploads it; scripts/go-race-durations.mjs
+// averages runs into the durations file). RACE_DURATIONS=<file> reads
+// durations from another file.
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+
+export const durationsFile = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "go-race-durations.json",
+);
 
 export function parseShard(spec) {
   const match = /^(\d+)\/(\d+)$/.exec(spec ?? "");
@@ -17,52 +36,313 @@ export function parseShard(spec) {
   return [k, n];
 }
 
-// `go test -list .` prints each package's names and then its status line.
-// Benchmarks are left out: -run never starts them.
-export function testNames(listing) {
-  const names = listing
-    .split("\n")
-    .filter((line) => /^(Test|Example|Fuzz)\w*$/.test(line));
-  return [...new Set(names)].sort();
+const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const byTarget = (a, b) => order(a.pkg, b.pkg) || order(a.name, b.name);
+
+// `go test -list .` prints each package's names and then its status line
+// (ok, ?, or FAIL and the package). Benchmarks are left out: -run never
+// starts them. Go lists only the examples it runs, those with output.
+export function inventory(listing) {
+  const found = new Map();
+  let pending = [];
+  for (const line of listing.split("\n")) {
+    if (/^(Test|Example|Fuzz)\w*$/.test(line)) {
+      pending.push(line);
+      continue;
+    }
+    const status = /^(?:ok|\?|FAIL)\s+(\S+)/.exec(line);
+    if (!status) continue;
+    for (const name of pending)
+      found.set(`${status[1]} ${name}`, { pkg: status[1], name });
+    pending = [];
+  }
+  if (pending.length)
+    throw new Error(`go test -list printed ${pending[0]} under no package`);
+  return [...found.values()].sort(byTarget);
 }
 
-// An anchored pattern for the kth of n shards; ^$ matches no test.
-export function shardPattern(names, k, n) {
-  const mine = names.filter((_, i) => i % n === k - 1);
-  return mine.length ? `^(${mine.join("|")})$` : "^$";
+// Each target's estimated seconds: its recorded duration, or else the mean
+// of its package's recorded targets, or of all recorded targets for a
+// package with none. Durations of names Go no longer lists count for none.
+export function durationOf(all, durations) {
+  const recorded = ({ pkg, name }) =>
+    Object.hasOwn(durations, pkg) && Object.hasOwn(durations[pkg], name)
+      ? durations[pkg][name]
+      : undefined;
+  const sum = new Map();
+  const count = new Map();
+  let total = 0;
+  let known = 0;
+  for (const t of all) {
+    const s = recorded(t);
+    if (s === undefined) continue;
+    sum.set(t.pkg, (sum.get(t.pkg) ?? 0) + s);
+    count.set(t.pkg, (count.get(t.pkg) ?? 0) + 1);
+    total += s;
+    known++;
+  }
+  const overall = known ? total / known : 1;
+  return (t) =>
+    recorded(t) ??
+    (count.has(t.pkg) ? sum.get(t.pkg) / count.get(t.pkg) : overall);
 }
 
-function main() {
+// The targets split into n shards. Longest first (ties by package and
+// name), each goes to the shard where its package's chain is shortest,
+// then the shard with the least time in all, then the lowest shard.
+export function packShards(all, durations, n) {
+  const time = durationOf(all, durations);
+  const shards = Array.from({ length: n }, () => ({
+    total: 0,
+    chain: new Map(),
+    targets: [],
+  }));
+  const longest = [...all].sort((a, b) => time(b) - time(a) || byTarget(a, b));
+  for (const t of longest) {
+    let best = shards[0];
+    for (const s of shards) {
+      const c = s.chain.get(t.pkg) ?? 0;
+      const b = best.chain.get(t.pkg) ?? 0;
+      if (c < b || (c === b && s.total < best.total)) best = s;
+    }
+    best.chain.set(t.pkg, (best.chain.get(t.pkg) ?? 0) + time(t));
+    best.total += time(t);
+    best.targets.push(t);
+  }
+  return shards.map((s) => s.targets.sort(byTarget));
+}
+
+// A shard's packages with their names, longest chain first (the order the
+// shard starts them in), ties by package.
+export function packageRuns(targets, time) {
+  const runs = new Map();
+  for (const t of targets) {
+    const run = runs.get(t.pkg) ?? { pkg: t.pkg, names: [], seconds: 0 };
+    run.names.push(t.name);
+    run.seconds += time(t);
+    runs.set(t.pkg, run);
+  }
+  return [...runs.values()]
+    .sort((a, b) => b.seconds - a.seconds || order(a.pkg, b.pkg))
+    .map(({ pkg, names }) => ({ pkg, names: names.sort() }));
+}
+
+// A shard's estimated seconds: its packages' chains, longest first, each
+// started on the first free one of `slots` cores, as the shard runs them.
+export function shardSeconds(targets, time, slots) {
+  const chains = new Map();
+  for (const t of targets)
+    chains.set(t.pkg, (chains.get(t.pkg) ?? 0) + time(t));
+  const cores = new Array(slots).fill(0);
+  for (const seconds of [...chains.values()].sort((a, b) => b - a)) {
+    const free = cores.indexOf(Math.min(...cores));
+    cores[free] += seconds;
+  }
+  return Math.max(0, ...cores);
+}
+
+// An anchored -run pattern. An empty one would run every test.
+export function runPattern(names) {
+  if (!names.length)
+    throw new Error("A run pattern needs names: no names would run every test");
+  return `^(${names.join("|")})$`;
+}
+
+export function checkRan(planned, ran) {
+  const p = new Set(planned);
+  const r = new Set(ran);
+  return {
+    missing: [...p].filter((name) => !r.has(name)).sort(),
+    extra: [...r].filter((name) => !p.has(name)).sort(),
+  };
+}
+
+const round = (s) => Math.round(s * 100) / 100;
+const top = (test) => test.split("/")[0];
+
+// Runs one package's share and prints what `go test` would without -v: the
+// package's result line, and the output of each failing test. Its tests'
+// seconds go into `entry` as they finish.
+function runPackage({ pkg, names }, entry, children) {
+  const child = spawn(
+    "go",
+    [
+      "test",
+      "-race",
+      "-json",
+      "-timeout",
+      "20m",
+      "-run",
+      runPattern(names),
+      pkg,
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  children.add(child);
+  const lines = [];
+  const failed = new Set();
+  const ran = new Set();
+  entry.running = new Map();
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      lines.push({ text: `${line}\n` });
+      return;
+    }
+    const { Action: action, Test: test } = event;
+    if (action === "output" || action === "build-output")
+      lines.push({ test, text: event.Output });
+    else if (!test) {
+      if (["pass", "fail", "skip"].includes(action))
+        entry.seconds = event.Elapsed;
+    } else if (!test.includes("/")) {
+      if (action === "run") {
+        ran.add(test);
+        entry.running.set(test, performance.now());
+      } else if (["pass", "fail", "skip"].includes(action)) {
+        entry.tests[test] = round(event.Elapsed ?? 0);
+        entry.running.delete(test);
+        if (action === "fail") failed.add(test);
+      }
+    }
+  });
+  return new Promise((done) => {
+    child.on("close", (code) => {
+      children.delete(child);
+      entry.running.clear();
+      let ok = code === 0;
+      const shown = lines.filter(({ test, text }) =>
+        ok
+          ? !test && !/^(PASS|=== )/.test(text)
+          : (!test || failed.has(top(test))) && !text.startsWith("=== "),
+      );
+      if (ok) {
+        const { missing, extra } = checkRan(names, ran);
+        if (missing.length || extra.length) {
+          ok = false;
+          shown.push({
+            text:
+              `${pkg}: the tests run differ from the plan` +
+              (missing.length ? `; not run: ${missing.join(" ")}` : "") +
+              (extra.length ? `; not planned: ${extra.join(" ")}` : "") +
+              "\n",
+          });
+        }
+      }
+      process.stdout.write(shown.map(({ text }) => text).join(""));
+      done(ok);
+    });
+  });
+}
+
+async function main() {
   const [k, n] = parseShard(process.argv[2]);
+  const durationsPath = process.env.RACE_DURATIONS ?? durationsFile;
+  const durations = existsSync(durationsPath)
+    ? JSON.parse(readFileSync(durationsPath, "utf8"))
+    : {};
+  const started = performance.now();
   // Listing builds the race-instrumented test binaries the run then reuses.
   const listing = execFileSync("go", ["test", "-race", "-list", ".", "./..."], {
     encoding: "utf8",
     maxBuffer: 1 << 24,
     stdio: ["ignore", "pipe", "inherit"],
   });
-  const names = testNames(listing);
-  if (!names.length) throw new Error("go test -list found no tests");
+  const listSeconds = (performance.now() - started) / 1000;
+  const all = inventory(listing);
+  if (!all.length) throw new Error("go test -list found no tests");
+  const time = durationOf(all, durations);
+  const mine = packShards(all, durations, n)[k - 1];
+  const runs = packageRuns(mine, time);
+  const slots = availableParallelism();
+  const predicted = shardSeconds(mine, time, slots);
+  const unseen = mine.filter(
+    ({ pkg, name }) => durations[pkg]?.[name] === undefined,
+  ).length;
   console.log(
-    `Race shard ${k}/${n}: ${Math.ceil((names.length - k + 1) / n)} of ${names.length} names`,
+    `Race shard ${k}/${n}: ${mine.length} of ${all.length} tests in ${runs.length} packages, ` +
+      `about ${Math.round(predicted)} s on ${slots} cores` +
+      (unseen ? ` (${unseen} with no recorded duration)` : "") +
+      `; listing took ${Math.round(listSeconds)} s`,
   );
-  const run = spawnSync(
-    "go",
-    [
-      "test",
-      "-race",
-      "-timeout",
-      "20m",
-      "-run",
-      shardPattern(names, k, n),
-      "./...",
-    ],
-    { stdio: "inherit" },
+
+  const record = {
+    shard: `${k}/${n}`,
+    go: execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim(),
+    cores: slots,
+    listSeconds: round(listSeconds),
+    predictedSeconds: round(predicted),
+    runSeconds: 0,
+    complete: false,
+    packages: {},
+  };
+  const runStart = performance.now();
+  const timings = process.env.RACE_TIMINGS;
+  // Written as packages finish and every half minute, so a shard stopped at
+  // its time limit still leaves what it measured; a test cut off is
+  // recorded with the seconds it had run.
+  const save = () => {
+    const now = performance.now();
+    record.runSeconds = round((now - runStart) / 1000);
+    if (!timings) return;
+    const packages = Object.fromEntries(
+      Object.entries(record.packages).map(([pkg, { running, ...entry }]) => {
+        const unfinished = Object.fromEntries(
+          [...running].map(([name, t]) => [name, round((now - t) / 1000)]),
+        );
+        return [
+          pkg,
+          Object.keys(unfinished).length ? { ...entry, unfinished } : entry,
+        ];
+      }),
+    );
+    writeFileSync(
+      timings,
+      JSON.stringify({ ...record, packages }, null, 2) + "\n",
+    );
+  };
+  const children = new Set();
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.on(signal, () => {
+      save();
+      for (const child of children) child.kill(signal);
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    });
+  const timer = setInterval(save, 30_000).unref();
+
+  const queue = [...runs];
+  let ok = true;
+  const worker = async () => {
+    for (let run; (run = queue.shift());) {
+      const entry = (record.packages[run.pkg] = {
+        tests: {},
+        running: new Map(),
+      });
+      if (!(await runPackage(run, entry, children))) ok = false;
+      save();
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(slots, runs.length) }, worker),
   );
-  process.exitCode = run.status ?? 1;
+  clearInterval(timer);
+  record.complete = true;
+  save();
+  console.log(
+    runs.length
+      ? `Race shard ${k}/${n} ran in ${Math.round(record.runSeconds)} s`
+      : `Race shard ${k}/${n} has no tests to run`,
+  );
+  if (!ok) process.exitCode = 1;
 }
 
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 )
-  main();
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
