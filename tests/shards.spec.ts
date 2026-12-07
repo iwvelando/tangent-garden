@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
-import { packShards, shardFiles, specFiles } from "./shards";
+import { packShards, shardFiles, shardSeconds, specFiles } from "./shards";
 
 // CI's Chromium shards are packed by each spec file's recorded duration
 // (tests/test-durations.json), not by test count: every spec file runs in
@@ -75,21 +75,43 @@ test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
     Array.from({ length: configured }, (_, i) => i + 1),
   );
   const limit = Number(browser.match(/timeout-minutes: (\d+)/)![1]);
-  // Two workers, a minute of setup, and the documented one-third
-  // slow-runner allowance. New files use the packer's mean estimate until
-  // CI records them; a single serial file is also a lower bound.
+  // A minute and a half of setup (80 s was the median of 99 archived runs),
+  // the shard's files on two workers in name order, and the documented
+  // one-third slow-runner allowance. New files use the packer's mean
+  // estimate until CI records them.
   const files = specFiles(webkitOnly);
   const known = files.filter((file) => file in durations);
   const average =
     known.reduce((sum, file) => sum + durations[file], 0) / known.length;
-  const seconds = (file: string) => durations[file] ?? average;
-  const loads = packShards(files, durations, shards.length).map((files) =>
-    files.reduce((sum, file) => sum + seconds(file), 0),
+  const estimate = Object.fromEntries(
+    files.map((file) => [file, durations[file] ?? average]),
   );
-  const predicted =
-    1 +
-    (Math.max(Math.max(...loads) / 2, ...files.map(seconds)) / 60) * (4 / 3);
+  const slowest = Math.max(
+    ...packShards(files, durations, shards.length).map((shard) =>
+      shardSeconds(shard, estimate),
+    ),
+  );
+  const predicted = 1.5 + (slowest / 60) * (4 / 3);
   expect(predicted).toBeLessThanOrEqual(limit - 5);
+});
+
+// Playwright gives a shard's files, in name order, each to the first free
+// worker, so a long file that starts late outlasts half the shard's load.
+test("a shard's time follows its two workers, files in name order", () => {
+  const seconds = { "a.spec.ts": 10, "b.spec.ts": 10, "z.spec.ts": 30 };
+  // a and b start together; z follows a on the first worker.
+  expect(shardSeconds(["z.spec.ts", "b.spec.ts", "a.spec.ts"], seconds)).toBe(
+    40,
+  );
+  // Started first, the long file runs beside the others.
+  expect(
+    shardSeconds(["a.spec.ts", "b.spec.ts", "c.spec.ts"], {
+      "a.spec.ts": 30,
+      "b.spec.ts": 10,
+      "c.spec.ts": 10,
+    }),
+  ).toBe(30);
+  expect(shardSeconds([], seconds)).toBe(0);
 });
 
 test("a malformed shard is refused", () => {

@@ -47,6 +47,22 @@ export function packShards(
   return shards.map((s) => s.files.sort());
 }
 
+// How long a shard's tests take on CI's two workers. Playwright gives the
+// files, in name order, each to the first free worker, so a long file that
+// starts late runs past half the shard's load: replaying archived runs' own
+// file times this way reproduced every shard's test time within 1% (#668).
+export function shardSeconds(
+  files: string[],
+  durations: Record<string, number>,
+): number {
+  const workers = [0, 0];
+  for (const f of [...files].sort()) {
+    const free = workers[0] <= workers[1] ? 0 : 1;
+    workers[free] += durations[f];
+  }
+  return Math.max(...workers);
+}
+
 // The files of one shard, given as "current/total" (TEST_SHARD).
 export function shardFiles(shard: string, ignore: RegExp): string[] {
   const m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(shard);
