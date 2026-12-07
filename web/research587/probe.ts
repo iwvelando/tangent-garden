@@ -48,7 +48,8 @@ export type FamilyRecord = {
   finished?: number;
   estimate: object;
   overEstimate?: string;
-  members: { ms: number; numbers: number }[];
+  // kept: false when the retained-geometry guard refused the member.
+  members: { ms: number; numbers: number; kept: boolean }[];
 };
 
 type Research = {

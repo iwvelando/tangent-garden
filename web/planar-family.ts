@@ -441,6 +441,7 @@ export class PlanarFamily {
           research?.family?.members.push({
             ms: performance.now() - asked,
             numbers: count,
+            kept: this.state.retained + count <= 4000000,
           });
           if (this.state.retained + count > 4000000) {
             refuse("Family retained geometry limit reached.");

@@ -1,4 +1,5 @@
 import { surfaceShape, surfaceFamilyRange } from "./surface";
+import { research, variant } from "../research587/probe";
 import { roundedGenerated } from "../atlas";
 import { refineBudget } from "../refinement";
 import { conform, LinkError, type SchemaOf } from "../study-link";
@@ -247,6 +248,8 @@ export function spatialFamilyLink(
   const check = spatialFamilyBudget(c, f);
   if (
     check.error &&
+    // #587's trial opens a family past its aggregate estimate.
+    !(variant("family-measure") && check.field === undefined) &&
     (f.enabled ||
       (check.field !== undefined && check.field !== "Family parameter"))
   )
@@ -335,7 +338,19 @@ export class SpatialFamily {
     view?: RefinementView,
   ) {
     this.cancel();
-    const error = this.failed ?? spatialFamilyBudget(config, f).error;
+    const budget = spatialFamilyBudget(config, f);
+    // #587's trial measures what a family the estimate refuses costs: only
+    // the aggregate estimate is skipped (see planar-family.ts).
+    const measured =
+      variant("family-measure") && !budget.field && budget.error !== undefined;
+    const error = this.failed ?? (measured ? undefined : budget.error);
+    if (research)
+      research.family = {
+        started: performance.now(),
+        estimate: budget,
+        members: [],
+        ...(measured && { overEstimate: budget.error }),
+      };
     if (error) {
       this.state = { ...this.state, error };
       this.emit();
@@ -358,6 +373,7 @@ export class SpatialFamily {
     if (this.working || !this.config) return;
     const id = this.remaining.shift();
     if (id === undefined) {
+      if (research?.family) research.family.finished = performance.now();
       this.state = { ...this.state, pending: false };
       this.emit();
       return;
@@ -397,6 +413,7 @@ export class SpatialFamily {
         ),
       };
     };
+    const asked = performance.now();
     void this.engine
       .computeSpatial(config, this.view ? { view: this.view } : {})
       .then(
@@ -433,6 +450,11 @@ export class SpatialFamily {
             return;
           }
           const entries = spatialFamilyNumbers(frame.result);
+          research?.family?.members.push({
+            ms: performance.now() - asked,
+            numbers: entries,
+            kept: this.state.retained + entries <= 4000000,
+          });
           if (this.state.retained + entries > 4000000) {
             refuse("Family retained geometry limit reached.");
             return;

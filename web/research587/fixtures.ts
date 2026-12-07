@@ -6,6 +6,9 @@ import { presetStudy } from "../planar-link";
 import { presets } from "../presets";
 import { familyBudget, familyDefaults } from "../planar-family";
 import { atlasBudget } from "../atlas";
+import { spatialPresets } from "../spatial/presets";
+import { presetStudy as presetSpatialStudy } from "../spatial/link";
+import { spatialFamilyBudget, spatialFamilyDefaults } from "../spatial/family";
 import { loomPresets, presetLoom } from "../loom/model";
 import { presetEscape, escapePresets } from "../escape/study";
 import { writeStudyLink } from "../study-link";
@@ -188,6 +191,7 @@ export type FamilyFixture = {
   title: string;
   preset: string;
   count: number;
+  notebook?: "3d";
 };
 export const familyFixtures: FamilyFixture[] = [
   ["Rolling on an ellipse's pedal", 16],
@@ -204,7 +208,42 @@ export const familyFixtures: FamilyFixture[] = [
   count: count as number,
 }));
 
+export const spatialFamilyFixtures: FamilyFixture[] = (
+  [
+    ["The focal sheets of an ellipsoid", 8],
+    ["The focal sheets of an ellipsoid", 16],
+    ["A helicoid staircase", 12],
+    ["A rose that misses the center", 16],
+  ] as const
+).map(([preset, count]) => ({
+  id: `family3-${preset}-${count}`,
+  title: `3D engraving: ${preset}, ${count} members`,
+  preset,
+  count,
+  notebook: "3d",
+}));
+
 export async function familyHref(f: FamilyFixture) {
+  if (f.notebook === "3d") {
+    const index = spatialPresets.findIndex((p) => p.name === f.preset);
+    const base = presetSpatialStudy(index);
+    const defaults = spatialFamilyDefaults(base.config);
+    const family = {
+      ...defaults,
+      enabled: true,
+      count: f.count,
+      width: Math.min(defaults.width, f.count),
+    };
+    const token = await writeStudyLink("3d", { ...base, family });
+    const url = new URL(location.href);
+    url.search = "?study=3d&r587=family-measure";
+    url.hash = `s=${token}`;
+    return {
+      href: url.href,
+      budget: { ...spatialFamilyBudget(base.config, family), grid: 0 },
+      defaults: defaults.count,
+    };
+  }
   const index = presets.findIndex((p) => p.title === f.preset);
   const base = presetStudy(index);
   const family = {
@@ -219,6 +258,7 @@ export async function familyHref(f: FamilyFixture) {
   return {
     href: url.href,
     budget: familyBudget(base.config, family, base.probe.enabled),
+    defaults: familyDefaults(base.config).count,
   };
 }
 

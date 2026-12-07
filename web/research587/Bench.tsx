@@ -10,6 +10,7 @@ import {
   type AtlasFixture,
   familyFixtures,
   familyHref,
+  spatialFamilyFixtures,
   type FamilyFixture,
   fixtureHref,
   movieFixtures,
@@ -50,6 +51,8 @@ type Run = {
   // Wall-clock bounds, for matching a desktop heap trace taken outside.
   startedAt?: number;
   endedAt?: number;
+  // From Cancel export's click to the export's stop, for a restart fixture.
+  cancel?: number;
 };
 
 const wait = (t: number) => new Promise((r) => setTimeout(r, t));
@@ -188,8 +191,10 @@ async function runMovie(
         ceilings.exportMs,
         "the cancel point",
       );
+      const clicked = performance.now();
       buttonNamed(dialog, /^Cancel export$/)?.click();
       await until(() => record.outcome, 30_000, "the cancel");
+      run.cancel = performance.now() - clicked;
       await wait(200);
       record = await start();
     }
@@ -238,12 +243,17 @@ async function runFamily(
   frame: HTMLIFrameElement,
   f: FamilyFixture,
 ): Promise<FamilyRun> {
-  const { href, budget } = await familyHref(f);
+  const { href, budget, defaults } = await familyHref(f);
   const implicit = budget.grid > 0;
+  const triangles = (budget as { triangles?: number }).triangles;
   const shares = [
+    `default ${defaults} members`,
     `points ${((100 * budget.points) / (implicit ? 1048576 : 500000)).toFixed(0)}%`,
     `work ${((100 * budget.work) / (implicit ? 8e8 : 8e7)).toFixed(0)}%`,
     `numbers ${((100 * budget.numbers) / 4e6).toFixed(0)}%`,
+    ...(triangles
+      ? [`triangles ${((100 * triangles) / 5e5).toFixed(0)}%`]
+      : []),
   ].join(", ");
   const run: FamilyRun = { fixture: f, shares, refusedBy: budget.error };
   try {
@@ -262,8 +272,10 @@ async function runFamily(
     const done = performance.now();
     await until(
       () =>
-        doc.querySelector('.plot-wrap[aria-busy="false"] #artwork') &&
-        doc.querySelectorAll("#artwork [data-family-member]").length > 0,
+        f.notebook === "3d"
+          ? doc.querySelector('.spatial-stage[aria-busy="false"]')
+          : doc.querySelector('.plot-wrap[aria-busy="false"] #artwork') &&
+            doc.querySelectorAll("#artwork [data-family-member]").length > 0,
       ceilings.exportMs,
       "the engraving's paint",
     );
@@ -273,8 +285,10 @@ async function runFamily(
     run.paint = performance.now() - done;
     run.total = record.finished! - record.started;
     run.slowest = Math.max(...record.members.map((m) => m.ms));
-    run.numbers = record.members.reduce((a, m) => a + m.numbers, 0);
-    run.failed = f.count - record.members.length;
+    run.numbers = record.members
+      .filter((m) => m.kept)
+      .reduce((a, m) => a + m.numbers, 0);
+    run.failed = f.count - record.members.filter((m) => m.kept).length;
   } catch (e) {
     run.error = e instanceof Error ? e.message : String(e);
   }
@@ -407,6 +421,12 @@ function summarize(runs: Run[]) {
   };
 }
 
+(window as unknown as { __familyHref587: object }).__familyHref587 = (
+  id: string,
+) =>
+  familyHref(
+    [...familyFixtures, ...spatialFamilyFixtures].find((f) => f.id === id)!,
+  );
 (window as unknown as { __hrefs587: object }).__hrefs587 = (
   id: string,
   k: number,
@@ -422,6 +442,7 @@ export default function Bench() {
     () =>
       new Set([
         ...familyFixtures.map((f) => f.id),
+        ...spatialFamilyFixtures.map((f) => f.id),
         ...atlasFixtures.map((f) => f.id),
         ...movieFixtures.map((f) => f.id),
         ...otherFixtures.map((f) => f.id),
@@ -429,6 +450,9 @@ export default function Bench() {
   );
   const [repeats, setRepeats] = useState(2);
   const [checkFrames, setCheckFrames] = useState(true);
+  // Hash every run's frames, to tell a variant's own repeatability from a
+  // difference between variants.
+  const [checkAll, setCheckAll] = useState(false);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState("");
   const [runs, setRuns] = useState<Run[]>([]);
@@ -464,7 +488,7 @@ export default function Bench() {
       }
       setOther([...rows]);
     }
-    for (const f of familyFixtures) {
+    for (const f of [...familyFixtures, ...spatialFamilyFixtures]) {
       if (stop.current || !selected.has(f.id)) continue;
       for (let k = 0; k < repeats; k++) {
         setStatus(`${f.title} · run ${k + 1}`);
@@ -493,7 +517,7 @@ export default function Bench() {
             frame.current!,
             f,
             v,
-            checkFrames && k === 0,
+            checkFrames && (k === 0 || checkAll),
             setStatus,
           );
           all.push(r);
@@ -516,6 +540,21 @@ export default function Bench() {
       const mine = runs.filter((r) => r.fixture === f && r.variant === v);
       const timing = mine.filter((r) => r.pass === "timing");
       const s = summarize(timing.length ? timing : mine);
+      const all = mine
+        .filter((r) => r.pass === "frames")
+        .map((r) =>
+          r.records
+            .filter((x) => x.outcome === "done")
+            .at(-1)
+            ?.frames.map((x) => x.hash)
+            .join(""),
+        );
+      const repeat =
+        all.length < 2
+          ? ""
+          : all.every((h) => h === all[0])
+            ? `, repeats itself over ${all.length} runs`
+            : `, differs from itself over ${all.length} runs`;
       const hashes = mine
         .find((r) => r.pass === "frames")
         ?.records.filter((r) => r.outcome === "done")
@@ -523,7 +562,19 @@ export default function Bench() {
         ?.frames.map((x) => x.hash)
         .join("");
       const problem = mine.find((r) => r.error || r.aborted);
-      return { f, v, s, hashes, problem, ran: mine.length > 0 };
+      const cancels = mine
+        .map((r) => r.cancel)
+        .filter((x): x is number => x !== undefined);
+      return {
+        f,
+        v,
+        s,
+        hashes,
+        repeat,
+        problem,
+        cancels,
+        ran: mine.length > 0,
+      };
     }),
   );
   const identity = (f: MovieFixture) => {
@@ -568,8 +619,8 @@ export default function Bench() {
       ...table
         .filter((t) => t.ran)
         .map(
-          ({ f, v, s, problem }) =>
-            `| ${f.title} | ${v.label} | ${s.size} | ${s.count} / ${s.frames} | ${ms(s.total)} (${ms(s.totalMax)}) | ${ms1(s.perFrame)} | ${ms1(s.wait[0])} / ${ms1(s.wait[1])} | ${ms1(s.draw[0])} / ${ms1(s.draw[1])} | ${ms1(s.paint[0])} / ${ms1(s.paint[1])} | ${ms1(s.encode[0])} / ${ms1(s.encode[1])} | ${mb(s.markup * 2)} | ${mb(s.allocated)} | ${mb(s.file)} | ${identity(f)} | ${problem ? (problem.aborted ? `aborted: ${problem.aborted}` : `error: ${problem.error}`) : "ok"} |`,
+          ({ f, v, s, problem, repeat, cancels }) =>
+            `| ${f.title} | ${v.label} | ${s.size} | ${s.count} / ${s.frames} | ${ms(s.total)} (${ms(s.totalMax)}) | ${ms1(s.perFrame)} | ${ms1(s.wait[0])} / ${ms1(s.wait[1])} | ${ms1(s.draw[0])} / ${ms1(s.draw[1])} | ${ms1(s.paint[0])} / ${ms1(s.paint[1])} | ${ms1(s.encode[0])} / ${ms1(s.encode[1])} | ${mb(s.markup * 2)} | ${mb(s.allocated)} | ${mb(s.file)} | ${identity(f)}${repeat} | ${problem ? (problem.aborted ? `aborted: ${problem.aborted}` : `error: ${problem.error}`) : "ok"}${cancels.length ? `; cancel took ${cancels.map(ms).join(", ")} ms` : ""} |`,
         ),
     ].join("\n");
 
@@ -597,6 +648,7 @@ export default function Bench() {
         {[
           ...otherFixtures,
           ...familyFixtures,
+          ...spatialFamilyFixtures,
           ...atlasFixtures,
           ...movieFixtures,
         ].map((f) => (
@@ -636,6 +688,14 @@ export default function Bench() {
             onChange={(e) => setCheckFrames(e.target.checked)}
           />
           Check every frame's pixels first
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={checkAll}
+            onChange={(e) => setCheckAll(e.target.checked)}
+          />
+          Check pixels on every run (slower; for repeatability)
         </label>
       </fieldset>
       <div className="bench587-actions">
