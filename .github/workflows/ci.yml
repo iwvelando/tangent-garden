@@ -125,21 +125,23 @@ jobs:
   # the production app, which takes seconds, rather than waiting on `check`.
   # Shards get whole spec files, and one worker runs each file. Keep the
   # predicted slowest shard at least 5 minutes inside the limit, counting
-  # runner variance (docs/contributing.md, CI shards); setup is about a minute.
+  # runner variance (docs/contributing.md, CI shards); setup is about a minute
+  # and a half. Twelve shards make a pull request run's 20 jobs, the account's
+  # concurrent limit; ten were slower and saved nothing (#668).
   browser:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
     name: chromium (${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
-    # The slowest shard is predicted at about 18.6 minutes, and 24.3 on a slow
-    # runner (tests/shards.spec.ts).
-    # A shard that reaches the limit uploads no timings.
-    timeout-minutes: 30
+    # The slowest shard is predicted at about 17 minutes, and 22.2 on a slow
+    # runner (tests/shards.spec.ts). A shard that reaches the limit uploads no
+    # timings.
+    timeout-minutes: 28
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        total: [10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        total: [12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

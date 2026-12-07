@@ -95,6 +95,25 @@ test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
   expect(predicted).toBeLessThanOrEqual(limit - 5);
 });
 
+// The account runs at most 20 jobs at once, macOS included. A pull request
+// run starts `check`, `webkit` and every race and Chromium shard together, so
+// one more would leave a lone run queued behind itself (#668).
+test("a pull request run's jobs fit the account's 20 concurrent runners", () => {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  const job = (name: string) =>
+    workflow.match(new RegExp(`^  ${name}:[\\s\\S]*?(?=^  \\w)`, "m"))![0];
+  const total = (name: string) =>
+    Number(job(name).match(/total: \[(\d+)\]/)![1]);
+  // `reuse` runs only on main, and `verify` waits for the others.
+  expect(job("reuse")).toMatch(/if: github.event_name != 'pull_request'/);
+  for (const name of ["check", "race", "browser", "webkit"])
+    expect(job(name)).toMatch(/needs: reuse\n/);
+  expect(job("verify")).toMatch(
+    /needs: \[reuse, check, race, browser, webkit\]/,
+  );
+  expect(1 + total("race") + total("browser") + 1).toBeLessThanOrEqual(20);
+});
+
 // Playwright gives a shard's files, in name order, each to the first free
 // worker, so a long file that starts late outlasts half the shard's load.
 test("a shard's time follows its two workers, files in name order", () => {
