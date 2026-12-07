@@ -101,6 +101,11 @@ function evaluate(expression: string, context: Record<string, unknown>) {
   const tokens = expression.match(
     /'(?:[^']|'')*'|&&|\|\||[=!]=|[()]|[^\s()=!&|']+/g,
   )!;
+  // `match` skips what it cannot read, such as a `!` that inverts the rest.
+  const bare = (text: string) => text.replace(/\s+/g, "");
+  expect(bare(tokens.join("")), `unreadable: ${expression}`).toBe(
+    bare(expression),
+  );
   let at = 0;
   const truthy = (v: Value) => v !== null && v !== false && v !== 0 && v !== "";
   const equal = (a: Value, b: Value) =>
