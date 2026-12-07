@@ -215,13 +215,15 @@ test("a shard is k/n with 1 ≤ k ≤ n", () => {
     assert.throws(() => parseShard(bad), /k\/n/);
 });
 
-// What a race job spends beside its tests: checkout and toolchains (15 to 20
-// s), and listing, which compiles the race test binaries (26 to 52 s over
-// 13 runs).
+// What a race job spends beside its tests: checkout and toolchains (about
+// 15 s), and listing, which compiles the race test binaries (26 to 52 s
+// over 13 runs).
 const setupSeconds = 20;
 const listingSeconds = 60;
-// One runner took 1.65 times as long as another over the same tests.
-const slowRunner = 1.7;
+// The recorded durations are means over runs. Against them, the slowest of
+// 18 shard runs (three runs of six) took 1.43 times as long, and the
+// fastest 0.77 times (#670).
+const slowRunner = 1.5;
 
 test("the recorded durations pack into CI's race shards inside the step's limit on a slow runner", () => {
   const workflow = readFileSync(
