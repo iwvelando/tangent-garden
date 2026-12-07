@@ -90,3 +90,166 @@ test("a malformed shard is refused", () => {
   for (const shard of ["", "3", "0/6", "7/6", "2/0", "a/b", "1.5/6"])
     expect(() => shardFiles(shard, webkitOnly)).toThrow(/TEST_SHARD/);
 });
+
+// Evaluates the subset of GitHub's expression syntax the workflow's
+// concurrency settings use: context paths, string and number literals,
+// parentheses, `==`, `!=`, `&&` and `||`. As in Actions, a missing property is
+// null, `&&` and `||` return an operand, strings compare ignoring case, and
+// null interpolates as an empty string.
+type Value = string | number | boolean | null | object;
+function evaluate(expression: string, context: Record<string, unknown>) {
+  const tokens = expression.match(
+    /'(?:[^']|'')*'|&&|\|\||[=!]=|[()]|[^\s()=!&|']+/g,
+  )!;
+  // `match` skips what it cannot read, such as a `!` that inverts the rest.
+  const bare = (text: string) => text.replace(/\s+/g, "");
+  expect(bare(tokens.join("")), `unreadable: ${expression}`).toBe(
+    bare(expression),
+  );
+  let at = 0;
+  const truthy = (v: Value) => v !== null && v !== false && v !== 0 && v !== "";
+  const equal = (a: Value, b: Value) =>
+    typeof a === "string" && typeof b === "string"
+      ? a.toLowerCase() === b.toLowerCase()
+      : a === b;
+  const operand = (): Value => {
+    const token = tokens[at++];
+    if (token === "(") {
+      const value = or();
+      expect(tokens[at++]).toBe(")");
+      return value;
+    }
+    if (token.startsWith("'")) return token.slice(1, -1).replace(/''/g, "'");
+    if (/^\d+$/.test(token)) return Number(token);
+    if (token === "true" || token === "false") return token === "true";
+    let value: unknown = context;
+    for (const key of token.split("."))
+      value = (value as Record<string, unknown> | null)?.[key] ?? null;
+    return value as Value;
+  };
+  const comparison = (): Value => {
+    const left = operand();
+    if (tokens[at] !== "==" && tokens[at] !== "!=") return left;
+    const negate = tokens[at++] === "!=";
+    return equal(left, operand()) !== negate;
+  };
+  const and = (): Value => {
+    let value = comparison();
+    while (tokens[at] === "&&") {
+      at++;
+      const right = comparison();
+      value = truthy(value) ? right : value;
+    }
+    return value;
+  };
+  const or = (): Value => {
+    let value = and();
+    while (tokens[at] === "||") {
+      at++;
+      const right = and();
+      value = truthy(value) ? value : right;
+    }
+    return value;
+  };
+  const value = or();
+  expect(at, `unparsed: ${tokens.slice(at).join(" ")}`).toBe(tokens.length);
+  return value;
+}
+function interpolate(text: string, context: Record<string, unknown>) {
+  const inner = text.trim().replace(/^"(.*)"$/, "$1");
+  return inner.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) => {
+    const value = evaluate(expression, context);
+    return value === null ? "" : String(value);
+  });
+}
+
+test("a newer head cancels only its own pull request's older run", () => {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  const block = workflow.match(/^concurrency:\n((?:[ \t]+.*\n)+)/m);
+  expect(
+    block,
+    "ci.yml needs a workflow-level concurrency group",
+  ).not.toBeNull();
+  const group = block![1].match(/^\s+group:\s*(.+)$/m)![1];
+  const cancel = block![1].match(/^\s+cancel-in-progress:\s*(.+)$/m)![1];
+
+  let runs = 0;
+  const trigger = (
+    event: string,
+    extra: { pr?: number; fork?: boolean; branch?: string } = {},
+  ) => {
+    const run = String(48000000000 + ++runs);
+    const context = {
+      github: {
+        workflow: "Verify",
+        event_name: event,
+        run_id: run,
+        repository: "iwvelando/tangent-garden",
+        ref:
+          extra.pr === undefined
+            ? "refs/heads/main"
+            : `refs/pull/${extra.pr}/merge`,
+        head_ref: extra.pr === undefined ? "" : (extra.branch ?? "topic"),
+        event:
+          extra.pr === undefined
+            ? {}
+            : {
+                pull_request: {
+                  number: extra.pr,
+                  head: {
+                    ref: extra.branch ?? "topic",
+                    repo: {
+                      full_name: extra.fork
+                        ? "someone/tangent-garden"
+                        : "iwvelando/tangent-garden",
+                    },
+                  },
+                },
+              },
+      },
+    };
+    const cancels = interpolate(cancel, context);
+    expect(["true", "false"]).toContain(cancels);
+    return { group: interpolate(group, context), cancels: cancels === "true" };
+  };
+
+  // Successive heads of one pull request share a group, and the newer run
+  // cancels the older; a fork's pull request is identified the same way.
+  const first = trigger("pull_request", { pr: 667 });
+  const second = trigger("pull_request", { pr: 667 });
+  expect(second).toEqual(first);
+  expect(first.cancels).toBe(true);
+  const fork = trigger("pull_request", { pr: 668, fork: true, branch: "main" });
+  expect(
+    trigger("pull_request", { pr: 668, fork: true, branch: "main" }),
+  ).toEqual(fork);
+
+  // Distinct pull requests proceed independently, even when a fork's branch
+  // has the same name as another pull request's.
+  const other = trigger("pull_request", { pr: 669, branch: "main" });
+  expect(new Set([first.group, fork.group, other.group]).size).toBe(3);
+
+  // Every push to main and every manual run has its own group, and cancels
+  // nothing, so neither a pull request nor a later push stops a deployment,
+  // its smoke test or a requested run, or replaces it while it is pending.
+  const pushes = [trigger("push"), trigger("push")];
+  const manual = [trigger("workflow_dispatch"), trigger("workflow_dispatch")];
+  for (const run of [...pushes, ...manual]) expect(run.cancels).toBe(false);
+  const groups = [first, fork, other, ...pushes, ...manual].map((r) => r.group);
+  expect(new Set(groups).size).toBe(groups.length);
+  for (const g of groups) expect(g).toMatch(/^Verify-/);
+
+  // A main run whose run ID equals a pull request's number keeps its own group.
+  const push = trigger("push");
+  const sameNumber = 48000000000 + runs;
+  expect(push.group).toContain(String(sameNumber));
+  expect(push.group).not.toBe(
+    trigger("pull_request", { pr: sameNumber }).group,
+  );
+
+  // Deployments still queue behind each other rather than canceling.
+  const deploy = workflow.match(/^  deploy:[\s\S]*?(?=^  \w)/m)![0];
+  expect(deploy).toMatch(
+    /concurrency:\n\s+group: deploy\n\s+cancel-in-progress: false\n/,
+  );
+});
