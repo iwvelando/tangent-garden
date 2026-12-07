@@ -110,9 +110,11 @@ export class HarmonicFitSession {
     this.state = { ...this.state, ...change };
     this.publish(this.state);
   }
-  private fresh() {
-    this.client?.dispose();
-    this.client = this.make();
+  private fresh(reuseIdle = false) {
+    if (!reuseIdle || this.running || !this.client) {
+      this.client?.dispose();
+      this.client = this.make();
+    }
     this.generation++;
     this.running = false;
     this.needsSource = true;
@@ -184,7 +186,9 @@ export class HarmonicFitSession {
   close() {
     if (!this.state.open || this.state.closed) return;
     this.state = { ...this.state, closed: true };
-    this.fresh();
+    // The worker that admitted the open outline can take another complete
+    // source request. Avoid a second engine startup just to join its ends.
+    this.fresh(true);
   }
   cancel() {
     this.generation++;

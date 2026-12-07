@@ -410,6 +410,28 @@ test("every surface shape target reaches its ordinary evaluator without changing
 });
 
 import { copiedStudy } from "./gallery-helpers";
+
+test("a slow actionable Copy link copies the current surface study once", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await load(page, { ...source(), family: settings() });
+  const button = page.getByRole("button", { name: "Copy link", exact: true });
+  await expect(button).toBeEnabled();
+  const clicks = await button.evaluateHandle((b: HTMLButtonElement) => {
+    const counter = { count: 0 };
+    b.addEventListener("click", () => counter.count++);
+    // Model a drawing that settles after the click has started waiting.
+    b.disabled = true;
+    setTimeout(() => (b.disabled = false), 1700);
+    return counter;
+  });
+  expect((await copiedStudy(page)).study.family).toMatchObject(settings());
+  expect((await clicks.jsonValue()).count).toBe(1);
+  await clicks.dispose();
+});
+
 import { choosePreset, chooseColorScheme } from "./helpers";
 import { pngStill, pngMetadata } from "./spatial-family-helpers";
 

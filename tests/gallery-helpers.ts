@@ -40,15 +40,21 @@ export async function settled(page: Page) {
 export async function copiedStudy(page: Page) {
   const button = page.getByRole("button", { name: "Copy link", exact: true });
   await expect(async () => {
-    const reached = button.evaluate(
-      (b) =>
-        new Promise<boolean>((resolve) => {
-          b.addEventListener("click", () => resolve(true), { once: true });
-          setTimeout(() => resolve(false), 1000);
-        }),
-    );
-    await button.click();
-    expect(await reached).toBe(true);
+    // Actionability can take longer than a second. Read delivery after the
+    // click completes, including when the button was disabled mid-click.
+    const delivered = await button.evaluateHandle((b) => {
+      const receipt = { clicked: false };
+      b.addEventListener("click", () => (receipt.clicked = true), {
+        once: true,
+      });
+      return receipt;
+    });
+    try {
+      await button.click();
+      expect((await delivered.jsonValue()).clicked).toBe(true);
+    } finally {
+      await delivered.dispose();
+    }
   }).toPass();
   await expect(page.getByText("Link copied", { exact: true })).toBeVisible();
   const url = await page.evaluate(() => navigator.clipboard.readText());

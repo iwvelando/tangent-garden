@@ -520,6 +520,40 @@ test("a 60 fps MP4 decodes with exact timing", async ({ page }) => {
   expect(await decodeVideo(page, bytes)).toEqual(decoded);
 });
 
+test("WebKit decodes exact MP4 endpoints without paused presentation notifications", async ({
+  page,
+}) => {
+  // Six 64 × 32 solid grays at 15 fps, encoded independently with ffmpeg.
+  // Only the first is black and only the last is white.
+  const bytes = await readFile("tests/fixtures/six-grays.mp4");
+  await page.context().addInitScript(() => {
+    const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+      return request.call(this, (now, frame) => {
+        if (!this.paused) callback(now, frame);
+      });
+    };
+    // loadeddata can precede the first drawable frame. A blank draw is
+    // transparent, including when the actual first picture is black.
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    let waiting = true;
+    CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+      if (waiting && args[0] instanceof HTMLVideoElement) {
+        waiting = false;
+        return;
+      }
+      return Reflect.apply(draw, this, args);
+    };
+  });
+  const result = await decodeVideo(page, bytes);
+  expect([result.width, result.height]).toEqual([64, 32]);
+  expect(result.duration).toBeCloseTo(0.4, 3);
+  expect(result.first.background[3]).toBe(255);
+  expect(Math.max(...result.first.background.slice(0, 3))).toBeLessThan(16);
+  expect(result.last.background[3]).toBe(255);
+  expect(Math.min(...result.last.background.slice(0, 3))).toBeGreaterThan(239);
+});
+
 test("PNG export works in WebKit", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#artwork")).toBeVisible();

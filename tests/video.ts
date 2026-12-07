@@ -71,7 +71,7 @@ export function probe(path: string): Probe | null {
   };
 }
 
-// Chromium's own demuxer and decoder, through an ordinary <video> element. The
+// The browser's own demuxer and decoder, through an ordinary <video>. The
 // app never plays media, so its policy blocks blob: video; use a blank page.
 export async function decodeVideo(app: Page, bytes: Buffer) {
   const page = await app.context().newPage();
@@ -81,110 +81,135 @@ export async function decodeVideo(app: Page, bytes: Buffer) {
     await page.close();
   }
 }
-function decode(page: Page, bytes: Buffer) {
-  return page.evaluate(async (input) => {
-    const url = URL.createObjectURL(
-      new Blob([new Uint8Array(input)], { type: "video/mp4" }),
-    );
-    const video = document.createElement("video");
-    // Hold the video for the whole decode (#429). It is not in the document,
-    // and this function's suspended state is reachable only through the
-    // video's own listeners and frame callback. Chromium can collect a paused,
-    // loaded video after "seeked" and before the seek's frame is presented,
-    // and then this wait never settles.
-    (globalThis as any).decodingVideo = video;
-    video.muted = true;
-    video.preload = "auto";
-    const event = (name: string) =>
-      new Promise<void>((resolve, reject) => {
-        video.addEventListener(name, () => resolve(), { once: true });
-        video.addEventListener(
-          "error",
-          () => reject(new Error(`Video error ${video.error?.code}`)),
-          { once: true },
-        );
-      });
-    const loaded = event("loadeddata");
-    video.src = url;
-    await loaded;
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-    const capture = () => {
+async function loadVideo({
+  input,
+  playThrough,
+}: {
+  input: Uint8Array;
+  playThrough: boolean;
+}) {
+  const url = URL.createObjectURL(new Blob([input], { type: "video/mp4" }));
+  const video = document.createElement("video");
+  // Keep Chromium's off-document video alive even while loading (#429).
+  // Its own event listeners and pending frame callback do not root it.
+  (globalThis as any).decodingVideo = video;
+  video.muted = true;
+  video.preload = "auto";
+  if (playThrough) document.body.append(video);
+  const event = (name: string) =>
+    new Promise<void>((resolve, reject) => {
+      video.addEventListener(name, () => resolve(), { once: true });
+      video.addEventListener(
+        "error",
+        () => reject(new Error(`Video error ${video.error?.code}`)),
+        { once: true },
+      );
+    });
+  const loaded = event("loadeddata");
+  video.src = url;
+  await loaded;
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const capture = async () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(video, 0, 0);
+    // H.264 is opaque. Even after loadeddata, WebKit can draw transparent
+    // pixels until the first picture is available. Check one pixel before
+    // measuring the whole stationary frame, including an actual black one.
+    while (playThrough && ctx.getImageData(0, 0, 1, 1).data[3] !== 255) {
+      if (video.error) throw new Error(`Video error ${video.error.code}`);
+      await new Promise(requestAnimationFrame);
       ctx.drawImage(video, 0, 0);
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      let hash = 0;
-      for (let j = 0; j < pixels.length; j += 4)
-        hash = (Math.imul(hash, 31) + (pixels[j] >> 3)) | 0;
-      // The most common color is the background, wherever lines fall.
-      const counts = new Map<number, number>();
-      for (let j = 0; j < pixels.length; j += 4) {
-        const key = (pixels[j] << 16) | (pixels[j + 1] << 8) | pixels[j + 2];
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-      const [common] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
-      const background = [
-        common >> 16,
-        (common >> 8) & 255,
-        common & 255,
-        pixels[3],
-      ];
-      // Pixels clearly off the background: how much the frame draws, which
-      // codec rounding moves only slightly, unlike its hash.
-      let ink = 0;
-      for (let j = 0; j < pixels.length; j += 4)
-        if (
-          Math.max(
-            Math.abs(pixels[j] - background[0]),
-            Math.abs(pixels[j + 1] - background[1]),
-            Math.abs(pixels[j + 2] - background[2]),
-          ) > 24
-        )
-          ink++;
-      return { hash, background, ink };
-    };
-    // Neither "loadeddata" nor "seeked" means a frame can be drawn yet:
-    // under load, Chromium on Linux drew nothing for the first frame (every
-    // channel zero) and the previous frame after a seek. Seek, wait until
-    // that frame is presented, then capture. Two orderings present nothing
-    // after a seek (#334). A seek to the frame already shown presents no new
-    // frame, and WebKit may show the first frame before "loadeddata" is
-    // handled. And WebKit drops a seek made before it has presented the
-    // first frame: it presents the first frame instead, once, and keeps
-    // showing it. So first seek to the middle and accept whatever is
-    // presented, then to the last frame and back to the first: each of those
-    // changes the frame shown, and only a frame from the seek's half of the
-    // file counts. That needs at least three frames (the shortest export
-    // here has three). The seek to the end lands inside the last frame
-    // rather than at the very end of the file.
-    const at = async (time: number, shows: (t: number) => boolean) => {
-      const presented = new Promise<void>((resolve) => {
-        const next = () =>
-          video.requestVideoFrameCallback((_, frame) =>
-            shows(frame.mediaTime) ? resolve() : next(),
-          );
-        next();
-      });
-      const seeked = event("seeked");
-      video.currentTime = time;
-      await Promise.all([seeked, presented]);
-    };
-    const half = video.duration / 2;
-    await at(half, () => true);
-    await at(Math.max(0, video.duration - 0.005), (t) => t > half);
-    const last = capture();
-    await at(0, (t) => t < half);
-    const first = capture();
-    URL.revokeObjectURL(url);
+    }
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let hash = 0;
+    for (let j = 0; j < pixels.length; j += 4)
+      hash = (Math.imul(hash, 31) + (pixels[j] >> 3)) | 0;
+    // The most common color is the background, wherever lines fall.
+    const counts = new Map<number, number>();
+    for (let j = 0; j < pixels.length; j += 4) {
+      const key = (pixels[j] << 16) | (pixels[j + 1] << 8) | pixels[j + 2];
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const [common] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
+    const background = [
+      common >> 16,
+      (common >> 8) & 255,
+      common & 255,
+      pixels[3],
+    ];
+    // Pixels clearly off the background: how much the frame draws, which
+    // codec rounding moves only slightly, unlike its hash.
+    let ink = 0;
+    for (let j = 0; j < pixels.length; j += 4)
+      if (
+        Math.max(
+          Math.abs(pixels[j] - background[0]),
+          Math.abs(pixels[j + 1] - background[1]),
+          Math.abs(pixels[j + 2] - background[2]),
+        ) > 24
+      )
+        ink++;
+    return { hash, background, ink };
+  };
+  // Chromium may have presented the first frame already, and a paused
+  // seek to the frame on screen presents nothing. Each endpoint seek must
+  // change the shown frame and wait for its presentation (#334).
+  const at = async (time: number, shows: (t: number) => boolean) => {
+    const presented = new Promise<void>((resolve) => {
+      const next = () =>
+        video.requestVideoFrameCallback((_, frame) =>
+          shows(frame.mediaTime) ? resolve() : next(),
+        );
+      next();
+    });
+    const seeked = event("seeked");
+    video.currentTime = time;
+    await Promise.all([seeked, presented]);
+  };
+  return { video, event, capture, at };
+}
+
+async function decode(page: Page, bytes: Buffer) {
+  const playThrough =
+    page.context().browser()?.browserType().name() === "webkit";
+  const decoder = await page.evaluateHandle(loadVideo, {
+    input: pageBytes(bytes),
+    playThrough,
+  });
+  let first, last;
+  if (playThrough) {
+    // Read at the two stationary ends of normal playback. A paused seek in
+    // WebKit can settle without another presentation notification (#429).
+    const readEndpoint = () => decoder.evaluate(({ capture }) => capture());
+    first = await readEndpoint();
+    await decoder.evaluate(async ({ video, event }) => {
+      await Promise.all([event("ended"), video.play()]);
+    });
+    last = await readEndpoint();
+  } else {
+    ({ first, last } = await decoder.evaluate(
+      async ({ video, at, capture }) => {
+        const half = video.duration / 2;
+        await at(half, () => true);
+        await at(Math.max(0, video.duration - 0.005), (t) => t > half);
+        const last = await capture();
+        await at(0, (t) => t < half);
+        return { first: await capture(), last };
+      },
+    ));
+  }
+  const metadata = await decoder.evaluate(({ video }) => {
+    URL.revokeObjectURL(video.src);
     return {
       duration: video.duration,
       width: video.videoWidth,
       height: video.videoHeight,
-      first,
-      last,
     };
-  }, pageBytes(bytes));
+  });
+  return { ...metadata, first, last };
 }
 
 // The ordering behind CI's decoder hangs (#334), made certain: every video

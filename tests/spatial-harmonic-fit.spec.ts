@@ -284,6 +284,20 @@ test("an open curve appears as it is, and is fitted only once closed", async ({
   expect(await pixels(art)).not.toBe(open);
 });
 
+test("closing an admitted outline still works when a new engine cannot start", async ({
+  page,
+}) => {
+  await openHelix(page);
+  // The fit engine has already sampled this outline. Fail any subsequent
+  // worker-script loads while that same excursion closes it.
+  await page.route("**/engine.worker-*.js", (route) => route.abort());
+  await closeOutline(page).click();
+  await expect(closeOutline(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(dialog(page)).toHaveAttribute("data-pending", "false");
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+  expect((await fit(page)).joined).toBeCloseTo(Math.PI / 2, 12);
+});
+
 test("a sampling choice waits for the close, and the close outlasts it", async ({
   page,
 }) => {
