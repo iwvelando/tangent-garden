@@ -332,6 +332,22 @@ test("every preset round-trips through a link unchanged", async () => {
   }
 });
 
+// What choosing a 3D example opens is what its copied link carries
+// (preset-study.ts compares the two in the browser), so each example's
+// own layers, flight, probe, cut, sight, story and workshop settings
+// must reopen unchanged: read back by the app, and by the independent
+// decoder that preset-study.ts reads the browser's links with.
+test("every 3D example's opening study round-trips through a link unchanged", async () => {
+  for (const [i, { name }] of spatialPresets.entries()) {
+    const study = spatialPreset(i),
+      token = await writeStudyLink("3d", study);
+    expect(wireStudy(token), name).toEqual(JSON.parse(JSON.stringify(study)));
+    const read = await readStudyLink(token);
+    assert.equal(read.notebook, "3d");
+    expect(spatialStudy(read.study), name).toEqual(study);
+  }
+});
+
 test("a 2D link carries a probe between samples; older ones snap it", async () => {
   const study = planar();
   study.probe = { enabled: true, position: 0.123456, between: true };

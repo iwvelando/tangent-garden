@@ -38,6 +38,7 @@ Before making one of these changes, read its section of `docs/contributing.md`. 
 - changing the WASM transport, a result's arrays, or anything whose speed matters;
 - adding, splitting or removing a spec file (CI shards);
 - running a mutation pass;
+- choosing whether a regression test needs the browser, or retiring a repeated browser check (choosing a test's layer);
 - changing focus, menus or form inputs, which Safari and iOS treat differently;
 - adding side-by-side fields;
 - updating behavior described in help, definitions or limits (documentation and indirect behavior);
