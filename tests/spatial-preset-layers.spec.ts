@@ -20,14 +20,22 @@ async function settled(page: Page) {
     timeout: 30_000,
   });
 }
-// The layers an SVG export records, which are the layers it was drawn with.
+// What an SVG export records: the layers it was drawn with, and the
+// configuration of the frame it drew, which is the previous study's when
+// the drawing is stale.
 async function exported(page: Page) {
   await page.getByRole("button", { name: "Export image", exact: true }).click();
   const downloading = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: /^SVG/ }).click();
   const svg = await readFile((await (await downloading).path())!, "utf8");
-  return JSON.parse(svg.match(/<desc>(.*?)<\/desc>/s)![1]).layers;
+  const { layers, config } = JSON.parse(svg.match(/<desc>(.*?)<\/desc>/s)![1]);
+  return { layers, config };
 }
+// Example i's export as it opens: its own layers over the defaults.
+const opening = (i: number) => ({
+  layers: { ...defaultLayers, ...spatialPresets[i].layers },
+  config: spatialPresets[i].config,
+});
 const layered = spatialPresets.flatMap((p, i) => (p.layers ? [i] : []));
 const cinquefoil = spatialPresets.findIndex(
   (p) => p.name === "Cinquefoil · (2, 5)",
@@ -35,6 +43,13 @@ const cinquefoil = spatialPresets.findIndex(
 const focal = spatialPresets.findIndex(
   (p) => p.name === "The whole focal surface of an ellipsoid",
 );
+// Phrases whose phases show and hide layers: the drawing follows a phase's
+// layers while one plays, so these open through a separate path.
+const phrased = layered.find((i) =>
+  spatialPresets[i].flight?.phrase?.phases.some((p) => p.layers),
+)!;
+// A family drawn as an engraving shows the family's frame, not the study's.
+const engraved = layered.find((i) => spatialPresets[i].family?.enabled)!;
 
 test("the Go similarity fixture covers every current spatial preset", async () => {
   const fixture = JSON.parse(
@@ -58,6 +73,34 @@ test("presets that set layers hide only layers their study draws", () => {
   }
 });
 
+// Every example's layers are its own study's: the default for each layer
+// it does not name. Choosing it opens this study (presetStudy), so the
+// browser tests below check the wiring once per path, not each example.
+test("every example opens with its own layers over the defaults", () => {
+  const names = Object.keys(defaultLayers).sort();
+  for (const [i, preset] of spatialPresets.entries()) {
+    const layers = presetStudy(i).layers;
+    expect(Object.keys(layers).sort(), preset.name).toEqual(names);
+    for (const key of names) {
+      const own = preset.layers?.[key as keyof typeof defaultLayers];
+      expect(layers[key as keyof typeof layers], `${preset.name}: ${key}`).toBe(
+        own ?? defaultLayers[key as keyof typeof defaultLayers],
+      );
+    }
+  }
+  // The examples the browser tests open exist.
+  expect([focal, cinquefoil, phrased, engraved]).not.toContain(-1);
+  expect([phrased, engraved]).not.toContain(undefined);
+  // The focal surface hides its ellipsoid and the curves on it, and shows
+  // both sheets.
+  expect(presetStudy(focal).layers).toMatchObject({
+    surface: false,
+    curves: false,
+    focal1: true,
+    focal2: true,
+  });
+});
+
 test("a preset opens with its own layers, and one without shows every layer", async ({
   page,
 }) => {
@@ -65,13 +108,13 @@ test("a preset opens with its own layers, and one without shows every layer", as
   await ready(page);
   // Your own layers on the opening trefoil.
   await layer(page, "Tangent rulings").uncheck();
-  expect((await exported(page)).rulings).toBe(false);
+  expect((await exported(page)).layers.rulings).toBe(false);
   // A preset without layers draws as its picture, every layer shown.
   await choosePreset(page, cinquefoil);
   await settled(page);
   await expect(layer(page, "Tangent rulings")).toBeChecked();
   await expect(stage(page)).not.toHaveAttribute("data-layers", /./);
-  expect(await exported(page)).toEqual(defaultLayers);
+  expect(await exported(page)).toEqual(opening(cinquefoil));
   // From one preset with layers straight to another, the second's own.
   const other = layered.find((i) => i !== focal)!;
   await choosePreset(page, other);
@@ -84,15 +127,12 @@ test("a preset opens with its own layers, and one without shows every layer", as
   // checkboxes say so and still work.
   await choosePreset(page, focal);
   await settled(page);
-  expect(await exported(page)).toEqual({
-    ...defaultLayers,
-    ...spatialPresets[focal].layers,
-  });
+  expect(await exported(page)).toEqual(opening(focal));
   await expect(layer(page, "Surface patch")).not.toBeChecked();
   await expect(layer(page, "Focal sheet 1 · κ₁")).toBeChecked();
   await expect(layer(page, "Focal sheet 2 · κ₂")).toBeChecked();
   await layer(page, "Surface patch").check();
-  expect((await exported(page)).surface).toBe(true);
+  expect((await exported(page)).layers.surface).toBe(true);
   // The preset's own layers stay its fingerprint while you edit them.
   await expect(stage(page)).toHaveAttribute(
     "data-layers",
@@ -102,12 +142,13 @@ test("a preset opens with its own layers, and one without shows every layer", as
   await layer(page, "Surface patch").uncheck();
   await choosePreset(page, cinquefoil);
   await settled(page);
-  expect(await exported(page)).toEqual(defaultLayers);
+  expect(await exported(page)).toEqual(opening(cinquefoil));
 });
 
-// Each preset with layers opens with them, in the drawing and its export.
-// One test each, so no test sweeps every heavy preset on a slow runner.
-for (const i of layered)
+// The examples whose drawing takes another path open with their own
+// layers too, chosen first on a fresh page. Every other example's layers
+// are checked above without a browser.
+for (const i of [phrased, engraved])
   test(`${spatialPresets[i].name} opens with its own layers`, async ({
     page,
   }) => {
@@ -118,10 +159,7 @@ for (const i of layered)
       "data-layers",
       JSON.stringify(spatialPresets[i].layers),
     );
-    expect(await exported(page)).toEqual({
-      ...defaultLayers,
-      ...spatialPresets[i].layers,
-    });
+    expect(await exported(page)).toEqual(opening(i));
   });
 
 // These are deliberate opening choices: presetStudy is also what choosing
