@@ -414,6 +414,14 @@ When a shard fails on a wait for a study to settle (`aria-busy` = "false") or on
 - If the same wait fails again, compare its test's duration with main's from the same day's runs, using the `chromium-test-timings-<shard>` reports (`startTime`, `duration` and `file:line` also show what ran beside it), before blaming the branch.
 - A test that reads the drawing between a result's arrival and its redraw can see the previous study's state for a few milliseconds. To reproduce it, delay `Worker.prototype.postMessage` in an init script and record `aria-busy` with a `MutationObserver`; effects that redraw a result should be layout effects.
 
+### Superseded pull request runs
+
+A pull request's `Verify` runs share one concurrency group, named for the workflow, the event and the PR number (`.github/workflows/ci.yml`). Pushing a new head cancels the run for the older head, and its jobs give up their runners to the new run. A PR run asks for 20 jobs, so two overlapping heads used to queue the newer one's shards behind the older. Distinct pull requests, forks included, never cancel each other. Every push to `main` and every manual run has a group of its own, so neither a pull request nor a later push cancels a deployment, its smoke test or a requested run. `tests/shards.spec.ts` evaluates the group for each trigger.
+
+- A canceled run shows as canceled, not failed, and opens no "Production deploy failed" issue. Read the newest head's run for results.
+- A canceled run's `check` job may already have uploaded `dist-<tree>`. `reuse` deploys only from a pull request run that succeeded, so a canceled or failed run never supplies the production build.
+- A rerun can join its pull request's group and cancel the newest head's run in progress, so rerun failed shards only on the newest run. To compare an older head's results, let its run finish before pushing.
+
 ## Mutation testing
 
 Use targeted mutations to refine tests of numerical logic, sampling, validation, state restoration and cancellation.
