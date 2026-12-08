@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import {
   openAnimation,
+  playAndPause,
   exportImage,
   choosePreset,
   stalePause,
@@ -2999,10 +3000,7 @@ for (const [width, height] of [
       page,
       String(presets.findIndex((p) => p.title === "Light inside a circle")),
     );
-    await page
-      .getByRole("button", { name: "Play animation", exact: true })
-      .click();
-    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await playAndPause(page);
     const ordinary = (await page.locator("#artwork").boundingBox())!;
     // A small phone held sideways keeps page to swipe below the drawing:
     // its height is the screen below the navigation less a 64px strip.
@@ -3019,10 +3017,11 @@ for (const [width, height] of [
           ) - 1,
     );
     await choosePreset(page, { label: "A circle's caustic, opened" });
-    await page
-      .getByRole("button", { name: "Play animation", exact: true })
-      .click();
-    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(page.locator(".plot-wrap")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    await playAndPause(page);
     await page
       .getByRole("slider", { name: "Animation progress", exact: true })
       .fill("0.56");
