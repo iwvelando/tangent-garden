@@ -32,13 +32,13 @@ Excluded:
 ## Design constraints
 
 <!-- Mathematical definitions, invariants, state/compatibility semantics and work bounds.
-     Label suggested approaches separately from mandatory constraints.
-     List limits inherited from research or another study as undecided
-     (docs/contributing.md, Choosing a limit). -->
+     Label suggested approaches separately from mandatory constraints. -->
 
 ## Acceptance criteria
 
-<!-- Observable behavior and independent assertions, including difficult cases and regressions. -->
+<!-- Observable behavior and independent assertions, including difficult cases and regressions.
+     Each limit carried over from research or another study is confirmed or changed
+     (docs/contributing.md, Choosing a limit). -->
 
 ## Early product checkpoint and performance
 

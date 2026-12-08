@@ -22,7 +22,7 @@ Load guidance by the behavior touched; there is no need to read every topic for 
 | Shared evaluators, parser transformations, caches, repeated requests | [Shared paths and state](contributing.md#shared-paths-and-state) and the relevant architecture section |
 | Hot paths, nested evaluations, allocation, transport | [Transport and performance](contributing.md#transport-and-performance) |
 | Weak assertions, unexplored thresholds or suspiciously easy passes | [Meaningful regression assertions](contributing.md#meaningful-regression-assertions) and [Mutation testing](contributing.md#mutation-testing) |
-| New, changed or inherited limits, budgets and estimates | [Choosing a limit](contributing.md#choosing-a-limit): the PR shows what fails past each one. Try one request well past it |
+| New, changed or inherited limits, budgets and estimates | [Choosing a limit](contributing.md#choosing-a-limit): the PR shows what fails past each one. Lift one in a scratch copy and try a request well past it |
 | Settings, controls, defaults, help or changed limits | [Documentation and indirect behavior](contributing.md#documentation-and-indirect-behavior); the applicable preset, field, link and layout procedures |
 | Asynchronous controls, playback tests or flaky CI | [Running the tests](contributing.md#running-the-tests), [CI shards](contributing.md#ci-shards), and [Safari and iOS](contributing.md#safari-and-ios) when applicable |
 
