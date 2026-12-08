@@ -13,7 +13,7 @@ import (
 // at tⱼ = Tj/n, so nothing downstream branches on the path's name.
 type spherePath struct {
 	name   string  // correspondence.path; empty for the latitude
-	noun   string  // as in "use 1–32 fibers on the <noun>"
+	noun   string  // as in "use 1–64 fibers on the <noun>"
 	kind   string  // section kind of a nonconstant path other than the latitude
 	level  float64 // section level: α for the latitude and flower
 	period float64 // the exact closing parameter T, p(t + T) = p(t)

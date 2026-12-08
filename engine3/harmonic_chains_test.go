@@ -180,7 +180,7 @@ func TestHarmonicChainsClosedLastSampleIsTheFirst(t *testing.T) {
 }
 
 func TestHarmonicChainsLargestTrack(t *testing.T) {
-	c := chainStudy(2400, 240, 0, 2*math.Pi)
+	c := chainStudy(maxCurveSamples, 240, 0, 2*math.Pi)
 	for len(c.Harmonic.Terms) < 8 {
 		c.Harmonic.Terms = append(c.Harmonic.Terms, HarmonicTerm{Frequency: float64(len(c.Harmonic.Terms) + 6), Cosine: Vec3{0.01, 0, 0}})
 	}
@@ -188,8 +188,8 @@ func TestHarmonicChainsLargestTrack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(track.Points) != 2401*9 {
-		t.Errorf("%d points, want %d", len(track.Points), 2401*9)
+	if len(track.Points) != 4801*9 {
+		t.Errorf("%d points, want %d", len(track.Points), 4801*9)
 	}
 }
 

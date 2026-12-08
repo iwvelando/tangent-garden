@@ -307,6 +307,29 @@ test("canceling and editing an export discard output", async ({ page }) => {
   expect(downloads).toEqual([]);
 });
 
+test("a samples track ends at twice the study's samples, at most the 4,800 ceiling", async ({
+  page,
+}) => {
+  await ready(page);
+  await page.getByText("Sampling & definition", { exact: true }).click();
+  await animation(page);
+  await page.getByLabel("Animate", { exact: true }).selectOption("parameters");
+  const parameter = page.getByLabel("Parameter 1", { exact: true });
+  for (const [samples, end] of [
+    ["2300", "4600"],
+    ["3000", "4800"],
+  ]) {
+    await parameter.selectOption("lines");
+    await page.getByLabel("Curve samples", { exact: true }).fill(samples);
+    await expect(page.getByRole("status")).toContainText(
+      `${Number(samples).toLocaleString("en-US")} samples`,
+    );
+    await parameter.selectOption("samples");
+    await expect(page.getByLabel("Track 1 from")).toHaveValue(samples);
+    await expect(page.getByLabel("Track 1 to")).toHaveValue(end);
+  }
+});
+
 test("late frame clocks, multiple count tracks, scrub coalescing and edits stay bounded", async ({
   page,
 }) => {

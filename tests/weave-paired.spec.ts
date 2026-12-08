@@ -925,6 +925,7 @@ for (const preset of [name, flower])
         preset === flower ? "Fibers on the flower" : "Fibers on the latitude",
       exact: true,
     });
+    await expect(fibers).toHaveAttribute("max", "64");
     await fibers.fill("64");
     await settle(page);
     const elapsed = Date.now() - start;

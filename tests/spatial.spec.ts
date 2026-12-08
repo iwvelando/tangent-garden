@@ -100,6 +100,9 @@ test("counts, invalid input, pending scalar replacement and desktop scrolling", 
   await page.getByLabel("Curve samples", { exact: true }).fill("240.5");
   await expect(page.getByRole("alert")).toContainText("whole numbers");
   // The ceiling: 4,800 samples are drawn, one more is refused by field.
+  await expect(
+    page.getByLabel("Curve samples", { exact: true }),
+  ).toHaveAttribute("max", "4800");
   await page.getByLabel("Curve samples", { exact: true }).fill("4800");
   await expect(page.getByRole("status")).toHaveText(
     "4,800 samples · 117 tangents",

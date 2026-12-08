@@ -572,7 +572,8 @@ func TestEarlierPathsOmitThePeriod(t *testing.T) {
 	}
 }
 
-// The longest admitted base curve: m = (8, 7), 32 fibers, 256 arc samples.
+// The longest admitted base curve: m = (8, 7), with 32 fibers at 256 arc
+// samples.
 func BenchmarkSpherePathLargest(b *testing.B) {
 	q := lissajousRequest(8, 7, 32, 7)
 	q.Samples, q.Clip, q.Weave.Trace = 256, 12, .0137

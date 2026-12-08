@@ -129,8 +129,9 @@ export class TesseractAtlas extends AtlasQueue<TesseractStudy, TesseractFrame> {
   // costliest variant at source quality for the inspection, within the
   // 1,000,000 points. A refused 5 × 5 grid names 3 × 3 when its variants,
   // the 5 × 5 grid's every other row and column, would fit. The count does
-  // not depend on the 4D rotation, so variants that differ only in their
-  // angles share one plan.
+  // not depend on the 4D rotation, so each plan is asked unrotated: variants
+  // that differ only in their angles share one, and an angle Go refuses is
+  // that cell's refusal alone.
   protected admit(study: TesseractStudy, cells: readonly unknown[]) {
     if (!objects[study.config.object].atlas?.planned) return undefined;
     const size = this.size;
@@ -139,8 +140,9 @@ export class TesseractAtlas extends AtlasQueue<TesseractStudy, TesseractFrame> {
       (i % 5) % 2 === 0 && Math.floor(i / 5) % 2 === 0;
     const plans = new Map<string, Promise<number>>();
     const plan = (c: Config) => {
-      const key = JSON.stringify({ ...c, angles: undefined });
-      if (!plans.has(key)) plans.set(key, this.engine.tesseractPlan(c));
+      const unrotated: Config = { ...c, angles: [0, 0, 0, 0, 0, 0] };
+      const key = JSON.stringify(unrotated);
+      if (!plans.has(key)) plans.set(key, this.engine.tesseractPlan(unrotated));
       return plans.get(key)!;
     };
     const total = (previews: Config[], size: AtlasSize) =>

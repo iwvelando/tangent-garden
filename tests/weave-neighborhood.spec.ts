@@ -94,12 +94,12 @@ async function expectCells(page: Page, m1: number, m2: number) {
 // An atlas reserves at least the engine's own count before evaluation
 // (engine4 neighborhoodPoints): k cells and the moving fiber, the window
 // and globe guides, the base curve with its corners, the path's n points
-// and the stretch. The largest is k = n = 32 at 256 arc samples on a
-// 12-vertex polygon, 10,658 points.
+// and the stretch. The largest is k = 32 fibers around n = 64 points at
+// 256 arc samples on a 12-vertex polygon, 10,690 points.
 test("an atlas reserves a neighborhood's counted points", () => {
   const c = objects.weave.defaults({} as any);
   c.mode = "paired";
-  c.curves = 32;
+  c.curves = 64;
   c.samples = 256;
   c.weave = {
     ...c.weave!,
@@ -120,12 +120,12 @@ test("an atlas reserves a neighborhood's counted points", () => {
     m +
     n +
     (B + m + 2);
-  expect(counted(32, 32, 256, 256, 11)).toBe(10658);
-  expect(weaveAtlasPoints(c)).toBeGreaterThanOrEqual(10658);
+  expect(counted(32, 64, 256, 256, 11)).toBe(10690);
+  expect(weaveAtlasPoints(c)).toBeGreaterThanOrEqual(10690);
   for (const [k, n, N] of [
-    [1, 32, 8],
+    [1, 64, 8],
     [32, 1, 8],
-    [25, 32, 128],
+    [25, 64, 128],
   ]) {
     c.weave.nearby = k;
     c.curves = n;

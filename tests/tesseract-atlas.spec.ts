@@ -697,6 +697,56 @@ test("4D root atlas reserves the points Go plans before drawing", async () => {
   });
 });
 
+// A rotation the engine refuses (beyond ±1,000,000 radians) is one cell's
+// refusal, never the plan's: the other cells still reserve their points.
+test("4D root atlas reserves its points whatever rotations its ranges enter", async () => {
+  const { TesseractAtlas } = await import("../web/tesseract/atlas");
+  const { EngineError } = await import("../web/engine-client");
+  const refuse = (c: Config) => {
+    const i = c.angles.findIndex((a) => Math.abs(a) > 1e6);
+    if (i >= 0) throw new EngineError("rotation angles", `angles.${i}`);
+  };
+  let published: any;
+  let drawn = 0;
+  const atlas = new TesseractAtlas(
+    {
+      tesseractPlan: async (c: Config) => {
+        refuse(c);
+        return 50000;
+      },
+      tesseract: async (c: Config) => {
+        drawn++;
+        refuse(c);
+        return {
+          radius: 3,
+          paths: [],
+          companion: { radius: 1, paths: [] },
+        } as any;
+      },
+    },
+    (s) => {
+      published = s;
+    },
+  );
+  atlas.generate(
+    study("Twelve ripples"),
+    { xw: [-2e6, 0], yw: [-0.5, 0.5] },
+    { pair: "rotation", size: 5 },
+  );
+  await expect
+    .poll(
+      () =>
+        published.error ??
+        (published.cells.length > 0 &&
+          published.cells.every((c: any) => c.frame || c.error)),
+    )
+    .toBeTruthy();
+  expect(published.error).toBe(
+    "This study exceeds the 5 × 5 atlas work limit. Choose 3 × 3, or reduce the source quality.",
+  );
+  expect(drawn).toBe(0);
+});
+
 test("4D queue publishes unsupported admission and counts companion provenance in geometry cap", async () => {
   const { TesseractAtlas, tesseractAtlasDefaults } =
     await import("../web/tesseract/atlas");

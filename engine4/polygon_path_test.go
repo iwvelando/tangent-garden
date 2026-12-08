@@ -497,8 +497,8 @@ func TestGeodesicPolygonCornerAndPoleSnapDistance(t *testing.T) {
 	}
 }
 
-// The largest admitted polygon study: twelve vertices, each corner
-// inserted, 32 fibers and 256 arc samples.
+// The longest admitted polygon, twelve vertices with each corner inserted,
+// at 32 fibers and 256 arc samples.
 func BenchmarkGeodesicPolygonLargest(b *testing.B) {
 	vs := make([]PolygonVertex, 12)
 	for k := range vs {
