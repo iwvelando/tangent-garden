@@ -6,6 +6,13 @@ import (
 	"math"
 )
 
+// A curve's sample ceiling, shared by every curve format and harmonic
+// chains. Integrated paths (fields, pursuits) cannot be refined between
+// samples, so samples are their only detail.
+const maxCurveSamples = 4800
+
+var sampleRange = fmt.Sprintf("use 240–%d samples and 12–240 rulings", maxCurveSamples)
+
 type Vec3 struct {
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
@@ -338,11 +345,11 @@ func compute(c Request) (Result, error) {
 	if err := c.validateViews(); err != nil {
 		return Result{}, err
 	}
-	if c.Samples < 240 || c.Samples > 2400 {
-		return Result{}, fieldErr("samples", "use 240–2400 samples and 12–240 rulings")
+	if c.Samples < 240 || c.Samples > maxCurveSamples {
+		return Result{}, fieldErr("samples", "%s", sampleRange)
 	}
 	if c.Lines < 12 || c.Lines > 240 {
-		return Result{}, fieldErr("lines", "use 240–2400 samples and 12–240 rulings")
+		return Result{}, fieldErr("lines", "%s", sampleRange)
 	}
 	involute := c.Construction == "involute"
 	projection := c.Construction == "tangent-foot" || c.Construction == "orthotomic"

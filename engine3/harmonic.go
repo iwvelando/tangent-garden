@@ -193,7 +193,7 @@ func harmonicGeometry(c Request, lo, hi float64) (*HarmonicResult, [][]*Vec3) {
 // HarmonicChainTrack is the chain at every sample of a harmonic study, for a
 // reveal to draw at each sample it reaches: sample i's Terms joints and then
 // its point start at Points[i*(Terms+1)]. It is separate from the study's
-// result, which it leaves as it was, and has at most 2401 × 9 points.
+// result, which it leaves as it was, and has at most 4801 × 9 points.
 type HarmonicChainTrack struct {
 	Samples int    `json:"samples"`
 	Terms   int    `json:"terms"`
@@ -206,8 +206,8 @@ func HarmonicChains(c Request) (HarmonicChainTrack, error) {
 	if c.Format != "harmonic" {
 		return HarmonicChainTrack{}, fmt.Errorf("chains belong to a harmonic curve")
 	}
-	if c.Samples < 240 || c.Samples > 2400 {
-		return HarmonicChainTrack{}, fieldErr("samples", "use 240–2400 samples and 12–240 rulings")
+	if c.Samples < 240 || c.Samples > maxCurveSamples {
+		return HarmonicChainTrack{}, fieldErr("samples", "%s", sampleRange)
 	}
 	_, lo, hi, closed, err := compile(c, nil)
 	if err != nil {

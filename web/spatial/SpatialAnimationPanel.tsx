@@ -810,7 +810,7 @@ export function SpatialAnimationPanel({
     const from = frame ? targetValue(frame.config, target, length) : 1;
     const to =
       target === "samples"
-        ? Math.min(2400, from * 2)
+        ? Math.min(4800, from * 2)
         : target === "lines"
           ? Math.min(240, from + 20)
           : target === "count"

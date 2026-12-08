@@ -285,9 +285,10 @@ test("expanded geodesic journey matches the ordinary maximum-length study and re
           if (!request) return;
           this.requests.delete(event.data.id);
           const elapsed = performance.now() - request.start;
-          // EngineClient restores the typed geometry synchronously in its
-          // onmessage handler, before this microtask reads the returned fan.
-          queueMicrotask(async () => {
+          // EngineClient restores the typed geometry in its onmessage
+          // handler, which runs after this listener and before the next
+          // task; a microtask would read a lifted fan's points as null.
+          setTimeout(async () => {
             const g = event.data.result?.surface?.geodesics;
             if (!g) return;
             const hash = await crypto.subtle.digest(
@@ -311,7 +312,7 @@ test("expanded geodesic journey matches the ordinary maximum-length study and re
               exhausted: g.threads.filter((t: any) => t.reason === "exhausted")
                 .length,
             });
-          });
+          }, 0);
         });
       }
       postMessage(q: any, transfer?: any) {
@@ -344,7 +345,8 @@ test("expanded geodesic journey matches the ordinary maximum-length study and re
   expect(preview.threads).toBe(32);
   expect(preview.points).toBeGreaterThan(32);
   expect(preview.points).toBeLessThanOrEqual(32 * 1501);
-  expect(preview.steps).toBeLessThanOrEqual(200000);
+  // The fan's 400,000-step budget (engine3 geodesicStepBudget).
+  expect(preview.steps).toBeLessThanOrEqual(400000);
   expect(preview.exhausted).toBeGreaterThan(0);
   const canceledAt = Date.now();
   await page.keyboard.press("Escape");

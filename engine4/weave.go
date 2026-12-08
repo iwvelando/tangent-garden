@@ -403,6 +403,12 @@ func latitudePoint(alpha, delta float64) Vec3 {
 	return Vec3{s2 * c, s2 * s, c2}
 }
 
+// The paired view's fibers on its base path, or its selectable points
+// under a neighborhood, whose own fibers stay within 1–32. Every fiber is
+// an exact circle, so the count sets density, not accuracy; at 64 and 256
+// arc samples a study counts 18,634 of the 65,536 points.
+const maxPairedFibers = 64
+
 // pairedWeavePoints counts a correspondence's points before evaluation:
 // n sample fibers and the moving fiber, each at most samples + 2 points, the
 // three window guides, then the base latitude, three globe guides and n + 1
@@ -459,12 +465,12 @@ func pairedWeave(q Request, r Result) (Result, error) {
 	if err != nil {
 		return r, err
 	}
-	if q.Curves < 1 || q.Curves > 32 {
+	if q.Curves < 1 || q.Curves > maxPairedFibers {
 		// Under a neighborhood the path's samples are its selectable points.
 		if hood != nil {
-			return r, fieldErr("curves", "use 1–32 points on the %s", newSpherePath(w, 0).noun)
+			return r, fieldErr("curves", "use 1–%d points on the %s", maxPairedFibers, newSpherePath(w, 0).noun)
 		}
-		return r, fieldErr("curves", "use 1–32 fibers on the %s", newSpherePath(w, 0).noun)
+		return r, fieldErr("curves", "use 1–%d fibers on the %s", maxPairedFibers, newSpherePath(w, 0).noun)
 	}
 	if q.Samples < 8 || q.Samples > 256 {
 		return r, fieldErr("samples", "use 8–256 arc samples")

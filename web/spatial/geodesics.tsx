@@ -5,6 +5,7 @@ import { Field } from "../Field";
 import { tiered, type Help } from "../help";
 import {
   maxGeodesicSamples,
+  maxGeodesicSteps,
   maxGeodesicThreads,
   maxTransportArrows,
   type GeodesicConfig,
@@ -148,7 +149,7 @@ export const geodesicHelp = {
   selected: "The thread drawn broad and described, counted from 1.",
   length: tiered(
     "Each thread's arc length, above 0 and at most 100000.",
-    "Except on a sphere, the fan, with any arrow carried along a thread, shares 200,000 integration steps; a thread that runs out stops there, marked by a cross. On a cylinder, a paraboloid or the helicoid–catenoid family a thread also stops where it reaches the patch's edge.",
+    `Except on a sphere, the fan, with any arrow carried along a thread, shares ${count(maxGeodesicSteps)} integration steps; a thread that runs out stops there, marked by a cross. On a cylinder, a paraboloid or the helicoid–catenoid family a thread also stops where it reaches the patch's edge.`,
   ),
   samples: tiered(
     `8–${maxGeodesicSamples} per thread, 200,000 points in all.`,
@@ -186,7 +187,7 @@ export function geodesicsNote(
   const unresolved = g.threads.filter((t) => t.reason === "unresolved").length;
   if (exhausted)
     out.push(
-      `${plural(exhausted, "thread", "threads")} ran out of the fan's 200,000 steps before ${exhausted === 1 ? "its" : "their"} length, marked by a cross.`,
+      `${plural(exhausted, "thread", "threads")} ran out of the fan's ${count(maxGeodesicSteps)} steps before ${exhausted === 1 ? "its" : "their"} length, marked by a cross.`,
     );
   if (unresolved)
     out.push(
@@ -605,7 +606,7 @@ export function transportNote(
     );
   else if (tr.reason === "exhausted")
     out.push(
-      `It ran out of its share of the 200,000 steps at ${formatNumber(tr.reached)}.`,
+      `It ran out of its share of the ${count(maxGeodesicSteps)} steps at ${formatNumber(tr.reached)}.`,
     );
   else if (tr.reason === "unresolved")
     out.push(`It could not be integrated past ${formatNumber(tr.reached)}.`);

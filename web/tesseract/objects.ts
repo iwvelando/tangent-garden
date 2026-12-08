@@ -13,7 +13,6 @@ import {
   latitudePair,
   cubeAtlasPoints,
   weaveAtlasPoints,
-  rootAtlasPoints,
   type TesseractAtlasPair,
 } from "./atlas-pairs";
 import { tiered, withMore, type Help } from "../help";
@@ -167,8 +166,19 @@ export type ObjectDescriptor = {
     pairs: readonly TesseractAtlasPair[];
     samples: Record<3 | 5, number>;
     grid?: Record<3 | 5, number>;
-    points: (c: Config) => number;
-  };
+  } & (
+    | {
+        // The points one request returns, counted here before drawing.
+        points: (c: Config) => number;
+        planned?: never;
+      }
+    | {
+        // Only Go counts them (engine4.Plan): the atlas asks it for each
+        // request before drawing (TesseractAtlas.admit).
+        planned: true;
+        points?: never;
+      }
+  );
   name: string;
   noun: string;
   // What the object is, in plain words for a reader new to the subject:
@@ -1314,7 +1324,7 @@ export const objects: Record<Object4, ObjectDescriptor> = {
     countFields: (c) =>
       c.mode === "paired"
         ? [
-            { key: "curves", label: pathCountLabel(c), min: 1, max: 32 },
+            { key: "curves", label: pathCountLabel(c), min: 1, max: 64 },
             { key: "samples", label: "Arc samples", min: 8, max: 256 },
           ]
         : [
@@ -2147,7 +2157,7 @@ export const objects: Record<Object4, ObjectDescriptor> = {
     atlas: {
       pairs: [rotationPair],
       samples: { 3: 256, 5: 128 },
-      points: rootAtlasPoints,
+      planned: true,
     },
     name: "Root journey",
     noun: "root journey",

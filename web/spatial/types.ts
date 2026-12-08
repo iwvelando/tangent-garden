@@ -241,6 +241,8 @@ export { maxPolygonVertices, minPolygonVertices } from "../sphere-polygon";
 export const maxGeodesicThreads = 32;
 export const maxGeodesicSamples = 20000;
 export const maxGeodesicPoints = 200000;
+// The fan's attempted integration steps (engine3 geodesicStepBudget).
+export const maxGeodesicSteps = 400000;
 export const maxSurfaceCells = 14400;
 export const maxSurfaceCurves = 48;
 // The light on a surface, for one reflection ("reflect", a mirror) or one

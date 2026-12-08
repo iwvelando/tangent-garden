@@ -132,6 +132,9 @@ declare const tangentGardenImplicitScan: (json: string) => string;
 declare const tangentGardenTesseract: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
+// The points a 4D request would return, counted before drawing
+// (engine4.Plan): { points } or a refusal, as plain JSON.
+declare const tangentGardenTesseractPlan: (json: string) => string;
 // A study's meshes arrive beside its JSON, as typed views on one buffer
 // (cmd/wasm/mesh.go): the curve mesh always, an implicit surface's only for
 // an implicit study, with the other large arrays lifted out. A refusal is
@@ -252,6 +255,9 @@ self.onmessage = async ({
   scan?: import("./spatial/scan").ScanMessage;
   close?: boolean;
   tesseract?: import("./tesseract/types").Config;
+  // Counts the 4D request's points instead of drawing it (action
+  // "tesseract").
+  plan?: boolean;
   spatial?: import("./spatial/types").SpatialConfig;
   // Asks Go for the base curve's diagnostics (see engine.Diagnostics and
   // engine3.DiagnosticsResult).
@@ -1652,6 +1658,14 @@ self.onmessage = async ({
                       : {}),
                 }),
       };
+      // The plan reads the request the drawing would.
+      if (data.plan) {
+        self.postMessage({
+          id: data.id,
+          ...JSON.parse(tangentGardenTesseractPlan(JSON.stringify(request))),
+        });
+        return;
+      }
       const reply = tangentGardenTesseract(JSON.stringify(request));
       if (typeof reply !== "string") {
         // Transfer the lifted arrays' buffer rather than copying it.

@@ -46,6 +46,25 @@ func main() {
 		return liftReply(&result, `{"error":"non-finite tesseract result"}`, nil, nil, map[string]map[string]any{})
 	})
 	js.Global().Set("tangentGardenTesseract", hyper)
+	// The points a 4D request would return, counted before drawing
+	// (engine4.Plan), as plain JSON: the atlas reserves them.
+	plan := js.FuncOf(func(this js.Value, args []js.Value) any {
+		if len(args) != 1 {
+			return `{"error":"expected one tesseract JSON request"}`
+		}
+		var q engine4.Request
+		err := json.Unmarshal([]byte(args[0].String()), &q)
+		points := 0
+		if err == nil {
+			points, err = engine4.Plan(q)
+		}
+		if err != nil {
+			return refusal(err)
+		}
+		b, _ := json.Marshal(map[string]int{"points": points})
+		return string(b)
+	})
+	js.Global().Set("tangentGardenTesseractPlan", plan)
 
 	var spatialEngine engine3.Engine
 	spatial := js.FuncOf(func(this js.Value, args []js.Value) any {

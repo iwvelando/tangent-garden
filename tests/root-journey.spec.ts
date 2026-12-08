@@ -1,5 +1,4 @@
 import { readout as formatNumber } from "../web/number-format";
-import { rootAtlasPoints } from "../web/tesseract/atlas-pairs";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import {
@@ -829,41 +828,74 @@ test("the other root's loop takes the guide ink in drawing, legend and export", 
   expect(svg).not.toMatch(/<text|<foreignObject/);
 });
 
-// The atlas reserves each cell's points before asking the engine, so the
-// reservation must cover the refined grid near the branch point.
-test("the atlas reservation covers every refined journey's returned points", async ({
+// The atlas reserves the points Go counts for each preview and the
+// inspection before any cell draws (engine4.Plan), so every path preset,
+// which the former whole-budget reservation refused at 5 × 5, draws there.
+// A cube root of twelve backward ripples counts 39,587 points at 128
+// intervals: its 5 × 5 previews exceed 1,000,000 and are refused before
+// any draws, and its 3 × 3 grid draws.
+test("root journeys draw 5 × 5 atlases within the points Go plans", async ({
   page,
 }) => {
   test.slow();
-  await open(page, enclosing);
-  for (const degree of ["2", "3", "6"])
-    for (const [offset, samples] of [
-      ["0.95", "4096"],
-      ["1.05", "4096"],
-      ["0.6", "64"],
-      ["3", "1000"],
-      ["0", "4096"],
-    ]) {
-      await page
-        .getByRole("combobox", { name: "Degree n", exact: true })
-        .selectOption(degree);
-      await page
-        .getByRole("textbox", { name: "Center offset", exact: true })
-        .fill(offset);
-      await page
-        .getByRole("spinbutton", { name: "Path intervals" })
-        .fill(samples);
-      await settle(page);
-      const m = await meta(page);
-      expect(m.config.root.degree ?? 2).toBe(Number(degree));
-      expect(m.config.root.offset).toBe(Number(offset));
-      expect(m.config.samples).toBe(Number(samples));
-      expect(m.emittedPoints).toBeGreaterThan(0);
-      expect(
-        m.emittedPoints,
-        `degree ${degree}, ${offset} at ${samples}`,
-      ).toBeLessThanOrEqual(rootAtlasPoints(m.config));
-    }
+  const atlas = page.getByRole("dialog", {
+    name: "A field of possible worlds",
+    exact: true,
+  });
+  const drawn = atlas.locator('.atlas-cell[data-state="valid"]');
+  const generate = async (size: "3" | "5") => {
+    await atlas.getByLabel("Grid size", { exact: true }).selectOption(size);
+    await atlas
+      .getByRole("button", { name: "Generate atlas", exact: true })
+      .click();
+  };
+  const enter = async () => {
+    await page
+      .getByRole("button", { name: "Explore parameter atlas", exact: true })
+      .click();
+    await expect(atlas).toBeVisible();
+  };
+  for (const label of [
+    "Twice around zero",
+    "Roots in star order",
+    "Twelve ripples",
+    "A ripple that grazes zero",
+    "A drawn leaf around zero",
+  ]) {
+    await open(page, label);
+    await enter();
+    await generate("5");
+    await expect(drawn, label).toHaveCount(25);
+    await expect(atlas.getByRole("alert")).toHaveCount(0);
+    await atlas
+      .getByRole("button", { name: "Cancel atlas", exact: true })
+      .click();
+    await expect(atlas).toBeHidden();
+  }
+  await open(page, "Twelve ripples");
+  for (const [name, value] of [
+    ["Center offset", "0"],
+    ["Ripple a", "2"],
+    ["Frequency m", "-12"],
+  ])
+    await page.getByLabel(name, { exact: true }).fill(value);
+  await page.getByRole("spinbutton", { name: "Path intervals" }).fill("128");
+  await settle(page);
+  expect((await meta(page)).config.root).toMatchObject({
+    offset: 0,
+    ripple: 2,
+    frequency: -12,
+    degree: 3,
+  });
+  await enter();
+  await generate("5");
+  await expect(atlas.getByRole("alert")).toHaveText(
+    "This study exceeds the 5 × 5 atlas work limit. Choose 3 × 3, or reduce the source quality.",
+  );
+  await expect(drawn).toHaveCount(0);
+  await generate("3");
+  await expect(drawn).toHaveCount(9);
+  await expect(atlas.getByRole("alert")).toHaveCount(0);
 });
 
 // Roots of degree n: w⁵ = z over five circuits, 0 ≤ t ≤ 10π.

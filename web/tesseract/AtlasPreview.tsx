@@ -124,6 +124,14 @@ export default function TesseractAtlasPreview({
             slot.working--;
           }
         },
+        tesseractPlan: async (c) => {
+          slot.working++;
+          try {
+            return await engine.tesseractPlan(c);
+          } finally {
+            slot.working--;
+          }
+        },
       },
       (next) => {
         if (numerical.current === slot) setState(next);

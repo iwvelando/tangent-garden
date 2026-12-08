@@ -419,7 +419,7 @@ func TestPairedWeaveValidation(t *testing.T) {
 		change      func(*Request)
 	}{
 		{"too few fibers", "curves", func(q *Request) { q.Curves = 0 }},
-		{"too many fibers", "curves", func(q *Request) { q.Curves = 33 }},
+		{"too many fibers", "curves", func(q *Request) { q.Curves = 65 }},
 		{"negative selection", "weave.selected", func(q *Request) { q.Weave.Selected = -1 }},
 		{"selection past the fibers", "weave.selected", func(q *Request) { q.Weave.Selected = 12 }},
 		{"latitude", "weave.alpha", func(q *Request) { q.Weave.Alpha = 1.6 }},
@@ -457,17 +457,17 @@ func TestPairedWeaveValidation(t *testing.T) {
 }
 
 // Points are decided from the counts before evaluation. The largest
-// admitted correspondence, 32 fibers and 256 arc samples with every circle
+// admitted correspondence, 64 fibers and 256 arc samples with every circle
 // complete, emits exactly the counted points, well inside the ceiling.
 func TestPairedWeaveLargestStudyWithinBudget(t *testing.T) {
-	q := pairedRequest(.72, 32, 7)
+	q := pairedRequest(.72, 64, 7)
 	q.Samples, q.Weave.Trace = 256, .01
-	if n := pairedWeavePoints(32, 256); n != 33*258+3*257+257+3*257+33 || n > maxPoints {
+	if n := pairedWeavePoints(64, 256); n != 65*258+3*257+257+3*257+65 || n > maxPoints {
 		t.Fatalf("budget %d", n)
 	}
 	r := weaveCompute(t, q)
-	want := 33*257 + 3*257 + 257 + 3*257 + 33
-	if r.Weave.CompleteCircles != 33 || r.EmittedPoints != want || r.Evaluations != want || r.Companion.EmittedPoints != 257+3*257+33 {
+	want := 65*257 + 3*257 + 257 + 3*257 + 65
+	if r.Weave.CompleteCircles != 65 || r.EmittedPoints != want || r.Evaluations != want || r.Companion.EmittedPoints != 257+3*257+65 {
 		t.Fatalf("%d points, %d evaluations, companion %d, %+v", r.EmittedPoints, r.Evaluations, r.Companion.EmittedPoints, r.Weave)
 	}
 }

@@ -99,7 +99,7 @@ func TestValidationNamesItsField(t *testing.T) {
 		{"central latitude", "weave.alpha", func() Request { q := weaving(); q.Weave.Alpha = 1.4; return q }},
 		{"latitude start", "weave.alphaFrom", func() Request { q := weaving(); q.Weave.AlphaFrom = -.1; return q }},
 		{"latitude end", "weave.alphaTo", func() Request { q := weaving(); q.Weave.AlphaTo = nan; return q }},
-		{"paired fibers", "curves", func() Request { q := paired(); q.Curves = 33; return q }},
+		{"paired fibers", "curves", func() Request { q := paired(); q.Curves = 65; return q }},
 		{"selected fiber", "weave.selected", func() Request { q := paired(); q.Weave.Selected = 12; return q }},
 		{"paired latitude", "weave.alpha", func() Request { q := paired(); q.Weave.Alpha = -.1; return q }},
 		{"paired angle", "angles.5", func() Request { q := paired(); q.Angles[5] = nan; return q }},

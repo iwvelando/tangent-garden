@@ -440,6 +440,45 @@ test("a revealed thread ends at its arc length and is partial until its stop", (
   expect(revealGeodesics(fan, 1, 10)).toBe(fan);
 });
 
+// The fan's step budget, 400,000 attempted steps (engine3
+// geodesicStepBudget), is the one its help and its notes name.
+test("geodesic help and notes name the fan's 400,000-step budget", async () => {
+  const { geodesicHelp, geodesicsNote } =
+    await import("../web/spatial/geodesics");
+  const { helpText } = await import("../web/help");
+  expect(helpText(geodesicHelp.length)).toContain(
+    "shares 400,000 integration steps",
+  );
+  expect(helpText(geodesicHelp.samples)).toContain("200,000 points in all");
+  const thread = {
+    direction: 0,
+    points: [{ x: 0, y: 0, z: 0 }],
+    tangents: [{ x: 1, y: 0, z: 0 }],
+    reason: "exhausted",
+    reached: 3.5,
+    end: { x: 3.5, y: 0, z: 0 },
+    endTangent: { x: 1, y: 0, z: 0 },
+    endU: 0,
+    endV: 0,
+    steps: 400000,
+    return: { position: 0, direction: 0 },
+    closes: false,
+  };
+  const fan = {
+    surface: "torus",
+    length: 10,
+    step: 1,
+    selected: 1,
+    steps: 400000,
+    threads: [thread],
+  } as unknown as GeodesicResult;
+  expect(
+    geodesicsNote(fan, { length: 10, count: 1, selected: 1 } as any, "default"),
+  ).toContain(
+    "1 thread ran out of the fan's 400,000 steps before its length, marked by a cross.",
+  );
+});
+
 // A still PNG's pixels, as RGBA.
 async function still(page: Page) {
   await page.getByRole("button", { name: "Export image", exact: true }).click();

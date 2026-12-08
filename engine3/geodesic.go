@@ -97,8 +97,13 @@ type GeodesicResult struct {
 // among its threads. Variables so tests can refine and exhaust them.
 var (
 	geodesicTolerance = 1e-10
-	maxGeodesicSteps  = 200000
+	maxGeodesicSteps  = geodesicStepBudget
 )
+
+// The fan's step budget: the most points a fan returns, 32 torus threads
+// of 6,249 samples each twenty times the examples' length, run their whole
+// length within it.
+const geodesicStepBudget = 400000
 
 const (
 	maxGeodesicThreads = 32
