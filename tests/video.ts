@@ -218,7 +218,8 @@ async function decode(page: Page, bytes: Buffer) {
 // the first frame on its own, sometimes before that event is handled; in
 // Chromium a seek shows it, after which a seek to the time already shown
 // presents nothing. A test decodes once without this and once with it, and
-// expects the same result.
+// expects the same result. Chromium only: it waits on paused seeks' frames,
+// which WebKit may never report (#429), and WebKit's decoder does not seek.
 export async function presentFirstFrameEarly(context: BrowserContext) {
   await context.addInitScript(() => {
     const add = HTMLMediaElement.prototype.addEventListener;

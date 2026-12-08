@@ -1,4 +1,10 @@
-import { expect, devices, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  devices,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { test } from "./crash-retry";
 import { decodePng } from "./png";
 import {
@@ -100,12 +106,7 @@ import {
   openShapeAnimation,
   scriptedKeyboard,
 } from "./helpers";
-import {
-  decodeVideo,
-  presentFirstFrameEarly,
-  probe,
-  frameCoverage,
-} from "./video";
+import { decodeVideo, probe, frameCoverage } from "./video";
 import { exportTiming } from "../web/export-quality";
 import { namedViews } from "../web/named-views";
 import { deflateRawSync } from "node:zlib";
@@ -514,11 +515,24 @@ test("a 60 fps MP4 decodes with exact timing", async ({ page }) => {
   const decoded = await decodeVideo(page, bytes);
   expect(decoded.duration).toBeCloseTo(1, 3);
   expect(decoded.first.hash).not.toBe(decoded.last.hash);
-  // WebKit presents the first frame on its own, sometimes before the
-  // decoder handles "loadeddata"; its endpoints must not depend on that.
-  await presentFirstFrameEarly(page.context());
+  // A paused seek can settle without a presentation notification (#429).
+  // The real export's endpoints must not depend on one.
+  await withholdPausedFrameCallbacks(page.context());
   expect(await decodeVideo(page, bytes)).toEqual(decoded);
 });
+
+// From now on, every video in this context reports presented frames only
+// while it plays: what CI's stalled WebKit decodes were missing (#429).
+function withholdPausedFrameCallbacks(context: BrowserContext) {
+  return context.addInitScript(() => {
+    const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+      return request.call(this, (now, frame) => {
+        if (!this.paused) callback(now, frame);
+      });
+    };
+  });
+}
 
 test("WebKit decodes exact MP4 endpoints without paused presentation notifications", async ({
   page,
@@ -526,13 +540,8 @@ test("WebKit decodes exact MP4 endpoints without paused presentation notificatio
   // Six 64 × 32 solid grays at 15 fps, encoded independently with ffmpeg.
   // Only the first is black and only the last is white.
   const bytes = await readFile("tests/fixtures/six-grays.mp4");
+  await withholdPausedFrameCallbacks(page.context());
   await page.context().addInitScript(() => {
-    const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
-    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
-      return request.call(this, (now, frame) => {
-        if (!this.paused) callback(now, frame);
-      });
-    };
     // loadeddata can precede the first drawable frame. A blank draw is
     // transparent, including when the actual first picture is black.
     const draw = CanvasRenderingContext2D.prototype.drawImage;
