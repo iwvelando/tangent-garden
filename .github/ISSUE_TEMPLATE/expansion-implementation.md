@@ -36,7 +36,9 @@ Excluded:
 
 ## Acceptance criteria
 
-<!-- Observable behavior and independent assertions, including difficult cases and regressions. -->
+<!-- Observable behavior and independent assertions, including difficult cases and regressions.
+     Each limit carried over from research or another study is confirmed or changed
+     (docs/contributing.md, Choosing a limit). -->
 
 ## Early product checkpoint and performance
 

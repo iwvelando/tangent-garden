@@ -36,6 +36,7 @@ Before making one of these changes, read its section of `docs/contributing.md`. 
 - showing a number in a readout, note, caption, label or help (displayed numbers);
 - adding or renaming a configuration, layer or animation field (study links);
 - changing numerical guards, stencils or regularity decisions (numerical changes);
+- adding, changing or carrying over a limit: anything that refuses, stops early or coarsens what a person asked for (choosing a limit). Each ships with what fails past it and the measurement that shows it; a number kept from research or a sibling study is not yet a reason;
 - changing a shared evaluator, parser transformation or retained state (shared paths and state);
 - changing the WASM transport, a result's arrays, or anything whose speed matters;
 - adding, splitting or removing a spec file (CI shards);
