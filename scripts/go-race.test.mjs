@@ -262,7 +262,8 @@ test("the recorded durations pack into CI's race shards inside the step's limit 
 // A scratch module for real Go discovery: one test name in two packages,
 // names that prefix each other, examples with and without output (Go lists
 // and runs only the first), a fuzz target with seeds, a benchmark, a
-// package without tests and a test that fails on request.
+// package without tests, a test that fails on request, and a package that
+// lists a test but on request runs none.
 const scratch = {
   "go.mod": "module scratch\n\ngo 1.22\n",
   "a/a.go": 'package a\n\nfunc Hello() string { return "hello" }\n',
@@ -329,6 +330,26 @@ func TestB(t *testing.T) {
 }
 `,
   "c/c.go": "package c\n",
+  "d/d_test.go": `package d
+
+import (
+	"flag"
+	"os"
+	"testing"
+)
+
+// Lists TestD, but on request exits without running it, as a package
+// whose run differs from its listing would.
+func TestMain(m *testing.M) {
+	flag.Parse()
+	if os.Getenv("SCRATCH_DROP") != "" && flag.Lookup("test.list").Value.String() == "" {
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func TestD(t *testing.T) {}
+`,
 };
 const everyTarget = [
   "scratch/a ExampleHello",
@@ -340,6 +361,7 @@ const everyTarget = [
   "scratch/b TestParallelChildren",
   "scratch/b TestShared",
   "scratch/b TestTopParallel",
+  "scratch/d TestD",
 ];
 const script = fileURLToPath(new URL("./go-race.mjs", import.meta.url));
 
@@ -413,6 +435,20 @@ test("with real Go discovery, the shards together run every target exactly once"
     assert.match(failing.result.stdout, /failing on request/);
     assert.match(failing.result.stdout, /FAIL\s+scratch\/b/);
     assert.match(failing.result.stdout, /ok\s+scratch\/a/);
+
+    // A package that passes without running a planned test fails its shard.
+    // TestMain reads SCRATCH_DROP before m.Run, where Go's test cache does
+    // not see it, so this run bypasses the cache.
+    const dropped = runShard(dir, "1/1", {
+      SCRATCH_DROP: "1",
+      GOFLAGS: "-count=1",
+    });
+    assert.notEqual(dropped.result.status, 0, dropped.result.stdout);
+    assert.match(
+      dropped.result.stdout,
+      /scratch\/d: the tests run differ from the plan; not run: TestD\n/,
+    );
+    assert.match(dropped.result.stdout, /ok\s+scratch\/a/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
