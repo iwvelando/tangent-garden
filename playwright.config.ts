@@ -1,3 +1,4 @@
+import { cpus } from "node:os";
 import { defineConfig } from "@playwright/test";
 import { shardFiles } from "./tests/shards";
 
@@ -30,6 +31,14 @@ const exact = (file: string) =>
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: false,
+  // An unsharded run starts neighboring spatial specs together. Nine workers
+  // exhausted six unrelated waits in the same burst (#661). Bound the
+  // default locally and retain Playwright's half-CPU default on small hosts.
+  ...(!process.env.CI &&
+    !shard &&
+    !process.env.WEBKIT && {
+      workers: Math.max(1, Math.min(4, Math.floor(cpus().length / 2))),
+    }),
   timeout: 60_000,
   expect: { timeout: 30_000, toPass: { timeout: 30_000 } },
   use: {
