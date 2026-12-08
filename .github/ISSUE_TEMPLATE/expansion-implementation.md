@@ -32,7 +32,9 @@ Excluded:
 ## Design constraints
 
 <!-- Mathematical definitions, invariants, state/compatibility semantics and work bounds.
-     Label suggested approaches separately from mandatory constraints. -->
+     Label suggested approaches separately from mandatory constraints.
+     List limits inherited from research or another study as undecided
+     (docs/contributing.md, Choosing a limit). -->
 
 ## Acceptance criteria
 

@@ -291,6 +291,19 @@ Start a test-driven cycle at the cheapest layer that can see the fault. Run an e
 - **Retire repeated work only against faults.** Before removing a repeated browser check, show that the retained tests kill each fault it covers, by reproducing the fault or with [targeted mutations](#mutation-testing). Keep the check when they miss one. Similar-looking checks can guard different wiring. The 3D walk in `tests/preset-study.ts` stays per example because it compares whole studies after an edited one, and so also covers how the animation panel takes each example's flight.
 - **Predict the CI effect.** Use `shardSeconds` ([CI shards](#ci-shards)) for the prediction, not a file's own saving: a shorter file can repack the shards so that the slowest barely moves. In #669, cutting 54 per-example SVG exports took about 320 s of runner time from each run, and the predicted slowest shard did not change.
 
+## Choosing a limit
+
+Use this procedure when adding, changing or carrying over a limit: a count, range, budget, estimate or deadline that refuses, stops early or coarsens what a person asked for. Do it in the PR that ships the limit, not in a later audit. A mathematical domain, such as a positive mass, is not a limit in this sense.
+
+1. **Name what fails past it:** memory, numerical accuracy, work that never ends, an untrusted link or the device itself. A wait is not a failure ([AGENTS.md](../AGENTS.md#intent)). If nothing fails, leave the limit out.
+2. **Find where it fails.** Lift the limit locally and run the costliest supported study and an edited one at 2 and 10 times the number, under a time and memory stop, until something fails. Set the limit from that. If nothing failed, raise it past anything useful. Leave what only a phone can show to the exploration checkpoint.
+3. **Compare the limits on one path.** Each needs a request that it alone refuses. One that can never refuse goes; one far inside the others needs its own reason. Three-body's duration limit of 100 stopped the figure-eight after 4% of its step budget.
+4. **Check an estimate against what is used**, over every preset, and state the ratio. A worst-case reservation can refuse what would have opened at once: the root-journey atlas reserved 6 to 16 times the points it drew.
+5. **Treat a number from research or a sibling study as provisional.** The delivery issue lists it as undecided, and its PR confirms it by these steps or changes it.
+6. **Say why.** Put the reason beside the constant and in `docs/mathematics.md`, as under [Planar limits and their reasons](mathematics.md#planar-limits-and-their-reasons). At the exploration checkpoint, name each limit the owner might reach, and what lies past it, under **decisions for you**.
+
+A defense nobody meets in ordinary use, such as the parser's nesting depth, needs only step 1. A boundary test shows that a limit is enforced, not that it is the right one. When a change makes a path much cheaper, look again at the limits its cost had justified.
+
 ## Shared paths and state
 
 Before changing a shared evaluator, parser transformation or retained state, identify the production entry point and its affected consumers: sampling, refinement, composed inputs, diagnostics, the worker, drawing and exports as applicable. Read their definitions in [Architecture](architecture.md). Search for an existing helper before adding another; share notebook-independent behavior, parsers, preset loaders and test transformations where their contracts match. Do not merge distinct numerical contracts merely because their formulas look alike.
