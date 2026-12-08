@@ -1,50 +1,455 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { parseShard, shardPattern, testNames } from "./go-race.mjs";
+import { fileURLToPath } from "node:url";
+import {
+  checkRan,
+  ciCores,
+  durationsFile,
+  estimator,
+  inventory,
+  packShards,
+  packageRuns,
+  parseShard,
+  runPattern,
+  shardSeconds,
+} from "./go-race.mjs";
 
+// `go test -list .` prints a package's names and then its status line.
 const listing = `TestB
 TestA
 ExampleParse
 FuzzExpr
 BenchmarkMesh
 ok  	tangentgarden/engine	0.4s
+?   	tangentgarden/cmd/wasm	[no test files]
 TestA
 TestC_underscore
-?   	tangentgarden/cmd/wasm	[no test files]
 ok  	tangentgarden/engine3	0.3s
 `;
 
-test("every test, example and fuzz target is listed once, in a fixed order", () => {
-  assert.deepEqual(testNames(listing), [
-    "ExampleParse",
-    "FuzzExpr",
-    "TestA",
-    "TestB",
-    "TestC_underscore",
+const key = ({ pkg, name }) => `${pkg} ${name}`;
+const targets = (pkg, ...names) => names.map((name) => ({ pkg, name }));
+
+test("the inventory names each test, example and fuzz target with its package, in a fixed order", () => {
+  assert.deepEqual(inventory(listing).map(key), [
+    "tangentgarden/engine ExampleParse",
+    "tangentgarden/engine FuzzExpr",
+    "tangentgarden/engine TestA",
+    "tangentgarden/engine TestB",
+    "tangentgarden/engine3 TestA",
+    "tangentgarden/engine3 TestC_underscore",
   ]);
+  assert.throws(() => inventory("TestOrphan\n"), /no package/);
 });
 
-test("the shards together run every name exactly once", () => {
-  const names = testNames(listing);
-  for (const n of [1, 2, 3, 7]) {
-    const runs = names.map((name) =>
-      Array.from({ length: n }, (_, k) => k + 1).filter((k) =>
-        new RegExp(shardPattern(names, k, n)).test(name),
-      ),
-    );
-    assert.ok(
-      runs.every((shards) => shards.length === 1),
-      `${n} shards`,
-    );
+test("the shards together plan every target exactly once, whatever the order it was listed in", () => {
+  const all = inventory(listing);
+  const durations = {
+    serial: { "tangentgarden/engine": { TestA: 5, TestB: 2 } },
+  };
+  for (const n of [1, 2, 3, 6, 7]) {
+    const shards = packShards(all, durations, n);
+    assert.equal(shards.length, n);
+    const planned = shards.flat().map(key).sort();
+    assert.deepEqual(planned, all.map(key), `${n} shards`);
+    const shuffled = [...all].reverse();
+    assert.deepEqual(packShards(shuffled, durations, n), shards, `${n} again`);
   }
-  // Anchored, so TestA does not also run TestAB.
-  assert.equal(new RegExp(shardPattern(["TestA"], 1, 1)).test("TestAB"), false);
-  // A shard left with no names runs nothing rather than everything.
-  assert.equal(new RegExp(shardPattern(["TestA"], 2, 2)).test("TestA"), false);
+});
+
+test("a package's tests are packed longest first, each into the shard where that package's chain is shortest", () => {
+  // engine's chain: 10 → shard 1, 9 → shard 2, 8 → shard 2 (9 < 10), 1 → shard 1.
+  const durations = {
+    serial: { a: { T10: 10, T9: 9, T8: 8, T1: 1 }, b: { U6: 6, U5: 5 } },
+  };
+  const all = [
+    ...targets("a", "T1", "T8", "T9", "T10"),
+    ...targets("b", "U5", "U6"),
+  ];
+  const shards = packShards(all, durations, 2);
+  // b's chains are both empty when U6 comes, so the shard with less time
+  // in all takes it: shard 1 (10) rather than shard 2 (17).
+  assert.deepEqual(
+    shards.map((s) => s.map(key)),
+    [
+      ["a T1", "a T10", "b U6"],
+      ["a T8", "a T9", "b U5"],
+    ],
+  );
+  const estimate = estimator(all, durations);
+  assert.equal(shardSeconds(shards[0], estimate, 4), 11);
+  assert.equal(shardSeconds(shards[1], estimate, 4), 17);
+});
+
+test("equal durations break ties by shard total, then by the lowest shard", () => {
+  const all = targets("p", "TestA", "TestB", "TestC", "TestD");
+  const shards = packShards(all, {}, 3).map((s) => s.map(key));
+  assert.deepEqual(shards, [["p TestA", "p TestD"], ["p TestB"], ["p TestC"]]);
+  // b's test would end as soon in either shard; shard 2 has less in all.
+  const two = [...targets("a", "T10"), ...targets("b", "U6")];
+  const durations = { serial: { a: { T10: 10 }, b: { U6: 6 } } };
+  assert.deepEqual(
+    packShards(two, durations, 2).map((s) => s.map(key)),
+    [["a T10"], ["b U6"]],
+  );
+});
+
+test("an unseen test counts as its package's mean, and a new package as the overall mean", () => {
+  const durations = {
+    serial: {
+      old: { TestSlow: 100, TestRemoved: 1000 },
+      other: { TestOther: 3 },
+    },
+    parallel: { old: { TestFast: 20 } },
+  };
+  const all = [
+    ...targets("old", "TestFast", "TestNew", "TestSlow"),
+    ...targets("other", "TestOther"),
+    ...targets("fresh", "TestBrandNew"),
+  ];
+  // TestRemoved no longer exists, so it counts toward no mean.
+  const { time, parallel } = estimator(all, durations);
+  assert.equal(time({ pkg: "old", name: "TestNew" }), 60);
+  assert.equal(time({ pkg: "fresh", name: "TestBrandNew" }), 41);
+  assert.equal(time({ pkg: "old", name: "TestSlow" }), 100);
+  assert.equal(time({ pkg: "old", name: "TestFast" }), 20);
+  // An unseen test is taken to run in turn.
+  assert.equal(parallel({ pkg: "old", name: "TestFast" }), true);
+  assert.equal(parallel({ pkg: "old", name: "TestNew" }), false);
+  // With no durations at all every target counts the same.
+  assert.equal(shardSeconds(all, estimator(all, {}), 1), 5);
+});
+
+test("a shard's time schedules its packages' chains, longest first, on the runner's cores", () => {
+  const durations = {
+    serial: { a: { T: 10 }, b: { T: 6 }, c: { T: 5 }, d: { T: 4 } },
+  };
+  const all = ["a", "b", "c", "d"].flatMap((p) => targets(p, "T"));
+  const estimate = estimator(all, durations);
+  assert.equal(shardSeconds(all, estimate, 4), 10);
+  // Two cores: a=10 | b=6, then c joins b (11), then d joins a (14).
+  assert.equal(shardSeconds(all, estimate, 2), 14);
+  assert.equal(shardSeconds(all, estimate, 1), 25);
+  assert.equal(shardSeconds([], estimate, 4), 0);
+});
+
+test("a package's parallel tests overlap: they add their longest or their share of CI's cores, whichever is more", () => {
+  // Go runs a package's tests in turn, then its parallel tests together.
+  const durations = {
+    serial: { a: { S: 10 } },
+    parallel: { a: { P1: 8, P2: 8, P3: 8 } },
+  };
+  const all = targets("a", "P1", "P2", "P3", "S");
+  // In turn, P3 would follow S (10 + 8 = 18 against 24). Overlapping, P1 to
+  // P3 together take 8, so all three go to shard 2.
+  const shards = packShards(all, durations, 2);
+  assert.deepEqual(
+    shards.map((s) => s.map(key)),
+    [["a S"], ["a P1", "a P2", "a P3"]],
+  );
+  const estimate = estimator(all, durations);
+  assert.equal(shardSeconds(shards[1], estimate, 4), 8);
+  assert.equal(shardSeconds(all, estimate, 4), 18);
+  // Five parallel tests of 4 s on four cores take at least 20 / 4 = 5 s.
+  const five = targets("b", "Q1", "Q2", "Q3", "Q4", "Q5");
+  const fours = {
+    parallel: { b: Object.fromEntries(five.map(({ name }) => [name, 4])) },
+  };
+  assert.equal(shardSeconds(five, estimator(five, fours), 4), 5);
+  // The plan uses CI's four cores whatever runs it, so it is the same on
+  // every machine; only the estimate shown follows the cores given.
+  assert.equal(shardSeconds(five, estimator(five, fours), 2), 10);
+});
+
+test("a shard runs only the packages it was given, longest chain first, each with its own names", () => {
+  const durations = {
+    serial: { a: { TestA: 1, TestAB: 1 }, b: { TestShared: 9 } },
+  };
+  const shard = [
+    ...targets("a", "TestA", "TestAB"),
+    ...targets("b", "TestShared"),
+  ];
+  const estimate = estimator(shard, durations);
+  assert.deepEqual(packageRuns(shard, estimate), [
+    { pkg: "b", names: ["TestShared"] },
+    { pkg: "a", names: ["TestA", "TestAB"] },
+  ]);
+  assert.deepEqual(packageRuns([], estimate), []);
+});
+
+test("a run pattern is anchored and never empty", () => {
+  const pattern = new RegExp(runPattern(["TestA", "Example"]));
+  assert.ok(pattern.test("TestA"));
+  assert.ok(pattern.test("Example"));
+  // Anchored, so TestA does not also run TestAB or ExampleParse.
+  assert.equal(pattern.test("TestAB"), false);
+  assert.equal(pattern.test("ExampleParse"), false);
+  // An empty -run would run every test in the package.
+  assert.throws(() => runPattern([]), /no names/);
+});
+
+test("the tests a package actually ran are compared with its plan", () => {
+  assert.deepEqual(checkRan(["TestA", "TestB"], ["TestB", "TestA"]), {
+    missing: [],
+    extra: [],
+  });
+  assert.deepEqual(checkRan(["TestA", "TestB"], ["TestA", "TestAB"]), {
+    missing: ["TestB"],
+    extra: ["TestAB"],
+  });
 });
 
 test("a shard is k/n with 1 ≤ k ≤ n", () => {
   assert.deepEqual(parseShard("2/3"), [2, 3]);
   for (const bad of ["", "3", "0/3", "4/3", "1/0", "a/b", "1.5/3"])
     assert.throws(() => parseShard(bad), /k\/n/);
+});
+
+// What a race job spends beside its tests: checkout and toolchains (about
+// 15 s), and listing, which compiles the race test binaries (26 to 52 s
+// over 13 runs).
+const setupSeconds = 20;
+const listingSeconds = 60;
+// The recorded durations are means over runs. Against them, the slowest of
+// 18 shard runs (three runs of six) took 1.43 times as long, and the
+// fastest 0.77 times (#670).
+const slowRunner = 1.5;
+
+test("the recorded durations pack into CI's race shards inside the step's limit on a slow runner", () => {
+  const workflow = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
+    "utf8",
+  );
+  const job = /\n  race:\n([\s\S]*?)\n  [a-z]+:\n/.exec(workflow)[1];
+  const total = Number(/total: \[(\d+)\]/.exec(job)[1]);
+  const stepLimit = Number(
+    /run: make test-go-race[^\n]*\n\s+timeout-minutes: (\d+)/.exec(job)[1],
+  );
+  const jobLimit = Number(/\n    timeout-minutes: (\d+)/.exec(job)[1]);
+  assert.ok(
+    stepLimit < jobLimit,
+    "the step stops before the job, so it uploads",
+  );
+  const durations = JSON.parse(readFileSync(durationsFile, "utf8"));
+  const all = ["serial", "parallel"].flatMap((group) =>
+    Object.entries(durations[group]).flatMap(([pkg, t]) =>
+      Object.keys(t).map((name) => ({ pkg, name })),
+    ),
+  );
+  const estimate = estimator(all, durations);
+  const slowest = Math.max(
+    ...packShards(all, durations, total).map((s) =>
+      shardSeconds(s, estimate, ciCores),
+    ),
+  );
+  const predicted = setupSeconds + listingSeconds + slowest * slowRunner;
+  assert.ok(
+    predicted <= stepLimit * 60,
+    `${total} shards: slowest ${Math.round(slowest)} s, ${(predicted / 60).toFixed(1)} min on a slow runner`,
+  );
+});
+
+// A scratch module for real Go discovery: one test name in two packages,
+// names that prefix each other, examples with and without output (Go lists
+// and runs only the first), a fuzz target with seeds, a benchmark, a
+// package without tests, a test that fails on request, and a package that
+// lists a test but on request runs none.
+const scratch = {
+  "go.mod": "module scratch\n\ngo 1.22\n",
+  "a/a.go": 'package a\n\nfunc Hello() string { return "hello" }\n',
+  "a/a_test.go": `package a
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestShared(t *testing.T) {}
+func TestA(t *testing.T)      {}
+func TestAB(t *testing.T)     { t.Run("sub", func(t *testing.T) {}) }
+
+func ExampleHello() {
+	fmt.Println(Hello())
+	// Output: hello
+}
+
+func Example_quiet() { _ = Hello() }
+
+func FuzzSeeds(f *testing.F) {
+	f.Add(1)
+	f.Add(2)
+	f.Fuzz(func(t *testing.T, n int) {})
+}
+
+func BenchmarkHello(b *testing.B) {
+	for range b.N {
+		Hello()
+	}
+}
+`,
+  "b/b_test.go": `package b
+
+import (
+	"os"
+	"testing"
+	"time"
+)
+
+func TestShared(t *testing.T) {}
+
+// Paused while the package's other tests run in turn.
+func TestTopParallel(t *testing.T) {
+	t.Parallel()
+}
+
+// Go's Elapsed for a test leaves out the time it waits for its parallel
+// subtests, so the recorded duration has to come from the test's own span.
+func TestParallelChildren(t *testing.T) {
+	for _, name := range []string{"one", "two"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			time.Sleep(600 * time.Millisecond)
+		})
+	}
+}
+
+func TestB(t *testing.T) {
+	if os.Getenv("SCRATCH_FAIL") != "" {
+		t.Fatal("failing on request")
+	}
+}
+`,
+  "c/c.go": "package c\n",
+  "d/d_test.go": `package d
+
+import (
+	"flag"
+	"os"
+	"testing"
+)
+
+// Lists TestD, but on request exits without running it, as a package
+// whose run differs from its listing would.
+func TestMain(m *testing.M) {
+	flag.Parse()
+	if os.Getenv("SCRATCH_DROP") != "" && flag.Lookup("test.list").Value.String() == "" {
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func TestD(t *testing.T) {}
+`,
+};
+const everyTarget = [
+  "scratch/a ExampleHello",
+  "scratch/a FuzzSeeds",
+  "scratch/a TestA",
+  "scratch/a TestAB",
+  "scratch/a TestShared",
+  "scratch/b TestB",
+  "scratch/b TestParallelChildren",
+  "scratch/b TestShared",
+  "scratch/b TestTopParallel",
+  "scratch/d TestD",
+];
+const script = fileURLToPath(new URL("./go-race.mjs", import.meta.url));
+
+function runShard(dir, shard, env = {}) {
+  const timings = join(dir, `timings-${shard.replace("/", "-")}.json`);
+  const result = spawnSync(process.execPath, [script, shard], {
+    cwd: dir,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      RACE_DURATIONS: join(dir, "durations.json"),
+      RACE_TIMINGS: timings,
+      ...env,
+    },
+  });
+  const record = JSON.parse(readFileSync(timings, "utf8"));
+  const ran = Object.entries(record.packages).flatMap(([pkg, p]) =>
+    Object.keys(p.tests).map((name) => `${pkg} ${name}`),
+  );
+  return { result, record, ran };
+}
+
+test("with real Go discovery, the shards together run every target exactly once", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tangent-go-race-"));
+  try {
+    for (const [file, text] of Object.entries(scratch)) {
+      mkdirSync(join(dir, file, ".."), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
+    // Both TestShared lead their packages, so the two go to different
+    // shards: a's to shard 1, then b's to the emptier shard 2.
+    writeFileSync(
+      join(dir, "durations.json"),
+      JSON.stringify({
+        serial: {
+          "scratch/a": { TestShared: 10, TestA: 1 },
+          "scratch/b": { TestShared: 10, TestB: 1 },
+        },
+      }),
+    );
+    for (const n of [3, 12]) {
+      const ran = [];
+      for (let k = 1; k <= n; k++) {
+        const shard = runShard(dir, `${k}/${n}`);
+        assert.equal(shard.result.status, 0, shard.result.stdout);
+        assert.equal(typeof shard.record.listSeconds, "number");
+        assert.equal(typeof shard.record.runSeconds, "number");
+        // A shard given nothing runs nothing rather than everything.
+        if (k > everyTarget.length)
+          assert.deepEqual(shard.ran, [], `${k}/${n}`);
+        ran.push(...shard.ran);
+      }
+      assert.deepEqual(ran.sort(), everyTarget, `${n} shards`);
+    }
+    const first = runShard(dir, "1/3");
+    assert.ok(first.ran.includes("scratch/a TestShared"));
+    assert.ok(!first.ran.includes("scratch/b TestShared"));
+
+    // A test counts the time its parallel subtests take, and a parallel
+    // test is marked as one.
+    const whole = runShard(dir, "1/1").record.packages["scratch/b"];
+    assert.ok(whole.tests.TestParallelChildren >= 0.5, JSON.stringify(whole));
+    assert.deepEqual(whole.parallel, ["TestTopParallel"]);
+    // Its time paused, waiting for TestParallelChildren, does not count.
+    assert.ok(whole.tests.TestTopParallel < 0.3, JSON.stringify(whole));
+
+    // A failing test fails its shard, and its output reaches the log.
+    const failing = runShard(dir, "1/1", { SCRATCH_FAIL: "1" });
+    assert.notEqual(failing.result.status, 0);
+    assert.match(failing.result.stdout, /--- FAIL: TestB/);
+    assert.match(failing.result.stdout, /failing on request/);
+    assert.match(failing.result.stdout, /FAIL\s+scratch\/b/);
+    assert.match(failing.result.stdout, /ok\s+scratch\/a/);
+
+    // A package that passes without running a planned test fails its shard.
+    // TestMain reads SCRATCH_DROP before m.Run, where Go's test cache does
+    // not see it, so this run bypasses the cache.
+    const dropped = runShard(dir, "1/1", {
+      SCRATCH_DROP: "1",
+      GOFLAGS: "-count=1",
+    });
+    assert.notEqual(dropped.result.status, 0, dropped.result.stdout);
+    assert.match(
+      dropped.result.stdout,
+      /scratch\/d: the tests run differ from the plan; not run: TestD\n/,
+    );
+    assert.match(dropped.result.stdout, /ok\s+scratch\/a/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
