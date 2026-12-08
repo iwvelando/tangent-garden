@@ -197,10 +197,14 @@ const (
 	associateV = 4
 )
 
-const (
+// #586 research: variables so the bench can set candidate ceilings.
+var (
 	maxSurfaceSamples = 240
 	maxSurfaceCells   = 14400
-	maxSurfaceCurves  = 48
+)
+
+const (
+	maxSurfaceCurves = 48
 	// Focal points farther than this many surface radii are at infinity.
 	focalReach = 100
 )

@@ -129,8 +129,6 @@ type ImplicitResult struct {
 
 const (
 	minImplicitCells, maxImplicitCells = 4, 128
-	maxImplicitGrid                    = 262144
-	maxSections                        = 24
 	maxSectionCells                    = 256
 	maxImplicitMarks                   = 4096
 	maxImplicitRefine                  = 3
@@ -139,6 +137,9 @@ const (
 // Work bounds: the triangles of the mesh, and the grid edges searched for a
 // crossing, crossed or not.
 var (
+	// #586 research: variables so the bench can set candidate ceilings.
+	maxImplicitGrid      = 262144
+	maxSections          = 24
 	maxImplicitTriangles = 200000
 	maxImplicitCrossings = 400000
 )
@@ -900,7 +901,10 @@ func implicit(q ImplicitRequest) (Result, error) {
 		}
 		x = a.crossings()
 		x.find()
-		if err := a.mesh(x, fail); err != nil {
+		err = a.mesh(x, fail)
+		peak586(&research586.Crossings, len(a.edges)+len(a.points)+len(a.rejected))
+		peak586(&research586.RefinedTetrahedra, len(a.r.tets))
+		if err != nil {
 			return Result{}, err
 		}
 		unresolved -= a.meshedUnresolved(x)
@@ -939,6 +943,7 @@ func implicit(q ImplicitRequest) (Result, error) {
 				}
 			}
 		}
+		peak586(&research586.Crossings, s.entries+len(s.rejected))
 		edges := make([]int, 0, len(s.rejected))
 		for e := range s.rejected {
 			edges = append(edges, e)
@@ -986,6 +991,8 @@ func implicit(q ImplicitRequest) (Result, error) {
 		out.Sections = append(out.Sections, section)
 	}
 	out.Truncated = budget.Truncated
+	peak586(&research586.SectionCrossings, budget.Crossings)
+	peak586(&research586.SectionPoints, budget.Points)
 	// The mesh, the sections and the box fit on their own.
 	var points []*Vec3
 	vertices := make([]Vec3, len(out.Positions)/3)

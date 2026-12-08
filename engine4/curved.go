@@ -8,7 +8,8 @@ import (
 // Curved sections are axis aligned. No rotated-ring approximation is allowed.
 // Counts share a budget across the entire family; reject before allocating.
 const maxCurves = 512
-const maxPoints = 65536
+
+var maxPoints = 65536 // #586 research: a variable
 
 func curved(q Request, r Result) (Result, error) {
 	if q.Mode != "section" {
@@ -52,6 +53,8 @@ func curved(q Request, r Result) (Result, error) {
 	}
 	curves := q.Count * perSection
 	points := curves * (q.Samples + 1)
+	peak586(&research586.Planned, points)
+	peak586(&research586.Curves, curves)
 	if curves > maxCurves || points > maxPoints {
 		return r, fmt.Errorf("section family exceeds budget: at most 512 curves and 65536 points; reduce sections, curves or samples")
 	}

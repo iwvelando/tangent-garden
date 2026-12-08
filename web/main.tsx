@@ -4903,4 +4903,15 @@ function Notebook() {
     </NotebookContext.Provider>
   );
 }
-createRoot(document.getElementById("root")!).render(<Notebook />);
+// #586's research bench replaces the app only with ?research=586; it is
+// loaded on demand, so the app is unchanged without it.
+const Bench586 = lazy(() => import("./research586/Bench"));
+createRoot(document.getElementById("root")!).render(
+  new URLSearchParams(location.search).get("research") === "586" ? (
+    <Suspense fallback={null}>
+      <Bench586 />
+    </Suspense>
+  ) : (
+    <Notebook />
+  ),
+);

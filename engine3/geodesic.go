@@ -100,11 +100,15 @@ var (
 	maxGeodesicSteps  = 200000
 )
 
-const (
+// #586 research: variables so the bench can set candidate ceilings.
+var (
 	maxGeodesicThreads = 32
-	maxGeodesicSamples = 20000
 	// The most points a fan returns, across its threads.
 	maxGeodesicPoints = 200000
+)
+
+const (
+	maxGeodesicSamples = 20000
 	// The narrowest neck, (R − r)/r, a torus's threads are traced on.
 	minGeodesicNeck = 1e-3
 	// Both residuals at most this make a return.

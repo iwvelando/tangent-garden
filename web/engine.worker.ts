@@ -155,7 +155,10 @@ declare const tangentGardenSpatial: (json: string) =>
       >;
     };
 declare const tangentGardenScalars: (json: string) => string;
+declare const tangentGardenResearch586: (json: string) => string;
 let ready: Promise<void> | undefined;
+// The engine's linear memory, read by #586's research bench alone.
+let wasmMemory: WebAssembly.Memory | undefined;
 async function init(base: string) {
   // Classic worker keeps Go's runtime unmodified and works on ordinary static hosts.
   importScripts(`${base}wasm_exec.js`);
@@ -179,6 +182,7 @@ async function init(base: string) {
     await response.arrayBuffer(),
     go.importObject,
   );
+  wasmMemory = instance.exports.mem as WebAssembly.Memory;
   void go.run(instance);
 }
 self.onmessage = async ({
@@ -216,7 +220,14 @@ self.onmessage = async ({
     | "threeBodySpatialCorpus"
     | "threeBodyPaths"
     | "escape"
-    | "implicit-scan";
+    | "implicit-scan"
+    | "research586";
+  // #586's research bench (?research=586) on its own worker: the reply
+  // carries the worker's own time, the engine's memory and what crossed to
+  // the page; research586 sets its candidate ceilings or reads the
+  // engines' peaks (cmd/wasm/research586.go).
+  research586?: { measureJson?: boolean };
+  research586Body?: object;
   loom?: import("./loom/model").LoomRequest;
   garden?: import("./garden/model").GardenRequest;
   gardenFrame?: import("./garden/model").GardenFrameRequest;
@@ -292,11 +303,55 @@ self.onmessage = async ({
   focalDiagnostics?: 1 | 2;
   base: string;
 }>) => {
+  if (data.research586) {
+    const received = performance.now();
+    const measureJson = !!data.research586.measureJson;
+    const post = self.postMessage.bind(self) as (
+      message: unknown,
+      transfer?: Transferable[],
+    ) => void;
+    const own = self as unknown as { postMessage: typeof post };
+    own.postMessage = (message, transfer) => {
+      const m = message as { id?: number; result?: unknown };
+      if (m.id !== data.id) return post(message, transfer);
+      own.postMessage = post;
+      const workerMs = performance.now() - received;
+      // Transferred buffers, and the reply's JSON when asked (once per
+      // variant: stringifying a large reply would slow every sample).
+      let bytes = 0;
+      for (const t of transfer ?? [])
+        bytes += (t as ArrayBuffer).byteLength ?? 0;
+      const json = measureJson
+        ? JSON.stringify(m.result ?? null, (_, v) =>
+            ArrayBuffer.isView(v) ? undefined : v,
+          ).length
+        : NaN;
+      post(
+        {
+          ...m,
+          research: {
+            workerMs,
+            wasmBytes: wasmMemory?.buffer.byteLength ?? NaN,
+            transferred: bytes,
+            json,
+          },
+        },
+        transfer,
+      );
+    };
+  }
   try {
     await (ready ??= init(data.base).catch((error) => {
       ready = undefined;
       throw error;
     }));
+    if (data.action === "research586") {
+      const r = JSON.parse(
+        tangentGardenResearch586(JSON.stringify(data.research586Body ?? {})),
+      );
+      self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+      return;
+    }
     if (data.action === "garden") {
       const q = data.garden;
       if (!q) throw new Error("Enter garden settings.");

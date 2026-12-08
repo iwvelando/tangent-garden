@@ -78,7 +78,7 @@ func (e *Engine) Compute(c Request) (Result, error) {
 // flux, not landing coordinates or bins. Columns are allocated lazily,
 // within 16 MiB, and a change in refinement level drops the previous grid.
 // These conservative charges include each entry's padding and row header.
-const maxReceiverTraceBytes = 16 << 20
+var maxReceiverTraceBytes = 16 << 20 // #586 research: a variable
 
 type receiverRay struct {
 	x, r         Vec3
@@ -162,7 +162,7 @@ func (t *receiverTrace) emission(level, i, j, rows int, evaluate func() receiver
 // Landing coordinates change with the plane. Reuse their private columns
 // only as scratch, clearing them before every frame; at most 8 MiB is
 // retained, independently of the trace budget and of frames visited.
-const maxReceiverLandingBytes = 8 << 20
+var maxReceiverLandingBytes = 8 << 20 // #586 research: a variable
 
 type receiverLanding struct {
 	p                [2]float64

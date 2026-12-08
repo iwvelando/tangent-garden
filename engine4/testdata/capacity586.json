@@ -1,0 +1,948 @@
+{
+ "A cube beyond a cube": {
+  "object": "tesseract",
+  "mode": "perspective",
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "grid": 0,
+  "distance": 4
+ },
+ "Spherical loom": {
+  "object": "tesseract",
+  "mode": "stereo",
+  "angles": [
+   0,
+   0.2,
+   0.15,
+   0.62,
+   0.3,
+   0.18
+  ],
+  "grid": 5,
+  "samples": 64,
+  "clip": 4
+ },
+ "Eight rooms of light": {
+  "object": "tesseract",
+  "mode": "perspective",
+  "angles": [
+   0.2,
+   0.15,
+   0.3,
+   0.55,
+   0.38,
+   0.2
+  ],
+  "grid": 6,
+  "distance": 4
+ },
+ "An octahedron within": {
+  "object": "tesseract",
+  "mode": "section",
+  "angles": [
+   0,
+   0,
+   0,
+   0.7853981633974483,
+   0.6154797086703874,
+   0.5235987755982988
+  ],
+  "count": 1,
+  "slice": 0,
+  "spread": 3.4
+ },
+ "Section garden": {
+  "object": "tesseract",
+  "mode": "section",
+  "angles": [
+   0.12,
+   0.3,
+   0.2,
+   0.66,
+   0.51,
+   0.39
+  ],
+  "count": 17,
+  "slice": 0,
+  "spread": 3.4
+ },
+ "An orthogonal shadow": {
+  "object": "tesseract",
+  "mode": "orthographic",
+  "angles": [
+   0.3,
+   0.2,
+   0.1,
+   0.7,
+   0.5,
+   0.3
+  ],
+  "grid": 2
+ },
+ "A sphere in passing": {
+  "object": "ball",
+  "radius": 2,
+  "tube": 0.65,
+  "curves": 3,
+  "samples": 64,
+  "mode": "section",
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "count": 5,
+  "slice": 0,
+  "spread": 3.2
+ },
+ "A ring in passing": {
+  "object": "tube",
+  "radius": 2,
+  "tube": 0.65,
+  "curves": 4,
+  "samples": 64,
+  "mode": "section",
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "count": 5,
+  "slice": 0,
+  "spread": 1.1
+ },
+ "The missing middle": {
+  "object": "lift",
+  "lift": {
+   "center": [
+    0,
+    0,
+    0
+   ],
+   "support": 2,
+   "height": 0.32,
+   "angle": 0,
+   "from": [
+    -1.5,
+    0,
+    0
+   ],
+   "to": [
+    1.5,
+    0,
+    0
+   ],
+   "radiusFrom": 0.05,
+   "radiusTo": 2
+  },
+  "samples": 64,
+  "mode": "reference",
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "Beside the wall": {
+  "object": "bypass",
+  "bypass": {
+   "inner": 1,
+   "outer": 2,
+   "extent": 0.15,
+   "outside": [
+    3,
+    0,
+    0
+   ],
+   "height": 1.2,
+   "position": 0.5,
+   "obstacle": "embedded",
+   "w1": 0,
+   "w2": 1.2
+  },
+  "samples": 64,
+  "mode": "shadow",
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "Rings from a sphere": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.72,
+   "spread": 0.66,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965
+  },
+  "count": 4,
+  "curves": 10,
+  "samples": 96,
+  "clip": 3.2,
+  "mode": "stereo",
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "Tori between two circles": {
+  "object": "weave",
+  "weave": {
+   "family": "tori",
+   "alpha": 0.7853981633974483,
+   "spread": 1,
+   "alphaFrom": 0.5,
+   "alphaTo": 1.0707963267948966
+  },
+  "count": 3,
+  "curves": 12,
+  "samples": 96,
+  "clip": 5,
+  "mode": "stereo",
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "Hopf circles, flowing forever": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.72,
+   "spread": 0.5,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965
+  },
+  "count": 3,
+  "curves": 12,
+  "samples": 192,
+  "clip": 5,
+  "mode": "stereo",
+  "angles": [
+   0,
+   0.35,
+   0.2,
+   0,
+   0.4,
+   0.25
+  ]
+ },
+ "A circle over every point": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.5,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 0
+  },
+  "count": 1,
+  "curves": 12,
+  "samples": 128,
+  "clip": 3,
+  "mode": "paired",
+  "angles": [
+   0,
+   0.2,
+   0.15,
+   0.3,
+   0.2,
+   0.1
+  ]
+ },
+ "A flower below, a bouquet above": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.7853981633974483,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 0,
+   "path": "flower",
+   "amplitude": 0.39269908169872414,
+   "petals": 5
+  },
+  "count": 1,
+  "curves": 20,
+  "samples": 128,
+  "clip": 3,
+  "mode": "paired",
+  "angles": [
+   0,
+   0.2,
+   0.15,
+   0.3,
+   0.2,
+   0.1
+  ]
+ },
+ "A bouquet answers its path": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.7853981633974483,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 14,
+   "path": "flower",
+   "amplitude": 0.4487989505128276,
+   "petals": 7
+  },
+  "count": 1,
+  "curves": 28,
+  "samples": 128,
+  "clip": 3,
+  "mode": "paired",
+  "angles": [
+   0,
+   0.2,
+   0.15,
+   0.3,
+   0.2,
+   0.1
+  ]
+ },
+ "A great circle, a leaning torus": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.7853981633974483,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 0,
+   "path": "great-circle",
+   "tilt": 2.356194490192345
+  },
+  "count": 1,
+  "curves": 28,
+  "samples": 128,
+  "clip": 3,
+  "mode": "paired",
+  "angles": [
+   0,
+   0.2,
+   0.15,
+   0.3,
+   0.2,
+   0.1
+  ]
+ },
+ "A Lissajous path, a woven bouquet": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.7853981633974483,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 0,
+   "path": "lissajous",
+   "azimuthal": 2,
+   "polar": 1
+  },
+  "count": 1,
+  "curves": 32,
+  "samples": 128,
+  "clip": 3,
+  "mode": "paired",
+  "angles": [
+   0,
+   0.2,
+   0.15,
+   0.3,
+   0.9,
+   1.5707963267948966
+  ]
+ },
+ "A spherical triangle, three stitched tori": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.7853981633974483,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 0,
+   "path": "polygon",
+   "vertices": [
+    {
+     "u": 0,
+     "v": 0.5235987755982988
+    },
+    {
+     "u": 2.0943951023931953,
+     "v": 0.5235987755982988
+    },
+    {
+     "u": 4.1887902047863905,
+     "v": 0.5235987755982988
+    }
+   ]
+  },
+  "count": 1,
+  "curves": 30,
+  "samples": 128,
+  "clip": 3,
+  "mode": "paired",
+  "angles": [
+   0,
+   0.35,
+   0.15,
+   0.15,
+   0.2,
+   0.5
+  ]
+ },
+ "A star on the sphere, a crossing bouquet": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.7853981633974483,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 0,
+   "path": "polygon",
+   "vertices": [
+    {
+     "u": 0,
+     "v": 0.3141592653589793
+    },
+    {
+     "u": 2.5132741228718345,
+     "v": 0.3141592653589793
+    },
+    {
+     "u": 5.026548245743669,
+     "v": 0.3141592653589793
+    },
+    {
+     "u": 7.5398223686155035,
+     "v": 0.3141592653589793
+    },
+    {
+     "u": 10.053096491487338,
+     "v": 0.3141592653589793
+    }
+   ]
+  },
+  "count": 1,
+  "curves": 30,
+  "samples": 128,
+  "clip": 3,
+  "mode": "paired",
+  "angles": [
+   0,
+   0.35,
+   0.15,
+   0.15,
+   0.2,
+   0.5
+  ]
+ },
+ "Eight laps, one turn of phase": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.7853981633974483,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 0,
+   "path": "polygon",
+   "vertices": [
+    {
+     "u": 0,
+     "v": 0
+    },
+    {
+     "u": 1.5707963267948966,
+     "v": 0
+    },
+    {
+     "u": 0,
+     "v": 1.5707963267948966
+    }
+   ],
+   "transport": true,
+   "phase": 3.141592653589793
+  },
+  "count": 1,
+  "curves": 24,
+  "samples": 128,
+  "clip": 2.5,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "A short stretch, an opening fan": {
+  "object": "weave",
+  "weave": {
+   "family": "fibers",
+   "alpha": 0.7853981633974483,
+   "spread": 0,
+   "alphaFrom": 0.33,
+   "alphaTo": 1.2407963267948965,
+   "selected": 10,
+   "path": "lissajous",
+   "azimuthal": 2,
+   "polar": 1,
+   "sampling": "neighborhood",
+   "width": 0.12,
+   "nearby": 25
+  },
+  "count": 1,
+  "curves": 32,
+  "samples": 128,
+  "clip": 3,
+  "mode": "paired",
+  "angles": [
+   0,
+   0.2,
+   0.15,
+   0.3,
+   0.9,
+   1.5707963267948966
+  ]
+ },
+ "The heart of a cell": {
+  "object": "cell24",
+  "cell24": {
+   "selected": 0,
+   "view": "cell"
+  },
+  "mode": "orthographic",
+  "angles": [
+   0.3,
+   0.2,
+   0.1,
+   0.7,
+   0.5,
+   0.3
+  ]
+ },
+ "A crystal and its companion": {
+  "object": "cell24",
+  "cell24": {
+   "selected": 0,
+   "view": "crystal"
+  },
+  "mode": "orthographic",
+  "angles": [
+   0.3,
+   0.2,
+   0.1,
+   0.7,
+   0.5,
+   0.3
+  ]
+ },
+ "Into the crystal": {
+  "object": "cell24",
+  "cell24": {
+   "selected": 11,
+   "view": "crystal"
+  },
+  "mode": "perspective",
+  "angles": [
+   0,
+   0,
+   0,
+   0.25,
+   0,
+   0
+  ],
+  "distance": 2.2
+ },
+ "A crystal meeting its own dual": {
+  "object": "cell24",
+  "cell24": {
+   "selected": 2,
+   "view": "crystal"
+  },
+  "mode": "section",
+  "angles": [
+   0.3,
+   0.2,
+   0.1,
+   0.7,
+   0.5,
+   0.3
+  ],
+  "count": 1,
+  "slice": 0,
+  "spread": 2.4
+ },
+ "Eight cubes, eight centers": {
+  "object": "cell16",
+  "cell16": {
+   "selected": 0,
+   "view": "cell"
+  },
+  "mode": "orthographic",
+  "angles": [
+   0.3,
+   0.2,
+   0.1,
+   0.7,
+   0.5,
+   0.3
+  ]
+ },
+ "Cube within a cube, and its dual": {
+  "object": "cell16",
+  "cell16": {
+   "selected": 3,
+   "view": "crystal"
+  },
+  "mode": "perspective",
+  "angles": [
+   0,
+   0,
+   0,
+   0.25,
+   0,
+   0
+  ],
+  "distance": 2.5
+ },
+ "A tesseract meeting its dual": {
+  "object": "cell16",
+  "cell16": {
+   "selected": 0,
+   "view": "crystal"
+  },
+  "mode": "section",
+  "angles": [
+   0,
+   0,
+   0,
+   0.7853981633974483,
+   0.6154797086703874,
+   0.5235987755982988
+  ],
+  "count": 1,
+  "slice": 0,
+  "spread": 3.4
+ },
+ "The second time around": {
+  "object": "root",
+  "root": {
+   "radius": 1.6,
+   "offset": 0,
+   "direction": 0,
+   "sheet": "plus",
+   "from": 0,
+   "to": 12.566370614359172,
+   "trace": 0
+  },
+  "samples": 1024,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0,
+   0.6
+  ]
+ },
+ "Around an off-center branch point": {
+  "object": "root",
+  "root": {
+   "radius": 1.4,
+   "offset": 0.85,
+   "direction": 0.6,
+   "sheet": "plus",
+   "from": 0,
+   "to": 12.566370614359172,
+   "trace": 0
+  },
+  "samples": 1024,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0,
+   0.6
+  ]
+ },
+ "A loop that misses zero": {
+  "object": "root",
+  "root": {
+   "radius": 1.2,
+   "offset": 1.1,
+   "direction": 2.8,
+   "sheet": "plus",
+   "from": 0,
+   "to": 12.566370614359172,
+   "trace": 0
+  },
+  "samples": 1024,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0.8,
+   0.6
+  ]
+ },
+ "Five roots trading places": {
+  "object": "root",
+  "root": {
+   "radius": 0.6,
+   "offset": 0.85,
+   "direction": 0.4,
+   "sheet": "plus",
+   "degree": 5,
+   "from": 0,
+   "to": 31.41592653589793,
+   "trace": 0
+  },
+  "samples": 2048,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0,
+   0.6
+  ]
+ },
+ "Five petals, one visited": {
+  "object": "root",
+  "root": {
+   "radius": 0.5,
+   "offset": 1.08,
+   "direction": 2.5,
+   "sheet": "plus",
+   "degree": 5,
+   "from": 0,
+   "to": 31.41592653589793,
+   "trace": 0
+  },
+  "samples": 2048,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0.8,
+   0.6
+  ]
+ },
+ "Twice around zero": {
+  "object": "root",
+  "root": {
+   "radius": 0.8,
+   "offset": 0,
+   "direction": 0,
+   "sheet": "plus",
+   "degree": 3,
+   "from": 0,
+   "to": 18.84955592153876,
+   "trace": 0,
+   "path": "ripple",
+   "ripple": 2,
+   "frequency": 2
+  },
+  "samples": 2048,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0,
+   0.6
+  ]
+ },
+ "Roots in star order": {
+  "object": "root",
+  "root": {
+   "radius": 0.7,
+   "offset": 0,
+   "direction": 0.3,
+   "sheet": "plus",
+   "degree": 5,
+   "from": 0,
+   "to": 31.41592653589793,
+   "trace": 0,
+   "path": "ripple",
+   "ripple": 1.4,
+   "frequency": -2
+  },
+  "samples": 2048,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0,
+   0.6
+  ]
+ },
+ "Twelve ripples": {
+  "object": "root",
+  "root": {
+   "radius": 1,
+   "offset": 0.3,
+   "direction": 0,
+   "sheet": "plus",
+   "degree": 3,
+   "from": 0,
+   "to": 18.84955592153876,
+   "trace": 0,
+   "path": "ripple",
+   "ripple": 0.3,
+   "frequency": 12
+  },
+  "samples": 2048,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0,
+   0.6
+  ]
+ },
+ "A ripple that grazes zero": {
+  "object": "root",
+  "root": {
+   "radius": 1,
+   "offset": 0.3,
+   "direction": 0.5,
+   "sheet": "plus",
+   "degree": 3,
+   "from": 0,
+   "to": 18.84955592153876,
+   "trace": 0,
+   "path": "ripple",
+   "ripple": 0.64,
+   "frequency": 6
+  },
+  "samples": 2048,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0,
+   0.6
+  ]
+ },
+ "A drawn leaf around zero": {
+  "object": "root",
+  "root": {
+   "radius": 1,
+   "offset": 0,
+   "direction": 0,
+   "sheet": "plus",
+   "degree": 3,
+   "from": 0,
+   "to": 18.84955592153876,
+   "trace": 0,
+   "path": "fourier",
+   "terms": [
+    {
+     "frequency": 0,
+     "radius": 0.07380196413782487,
+     "phase": 2.0118362730533916
+    },
+    {
+     "frequency": -1,
+     "radius": 1.419723912035244,
+     "phase": -2.54812186120912
+    },
+    {
+     "frequency": 1,
+     "radius": 0.44569943540349205,
+     "phase": -2.5979464811593407
+    },
+    {
+     "frequency": 3,
+     "radius": 0.11405156588444013,
+     "phase": -2.118376046160493
+    },
+    {
+     "frequency": -3,
+     "radius": 0.10770905363261428,
+     "phase": -2.3105380227028074
+    },
+    {
+     "frequency": 2,
+     "radius": 0.0539559922425223,
+     "phase": -2.915645709915259
+    },
+    {
+     "frequency": 5,
+     "radius": 0.05395375123749766,
+     "phase": -1.8127548668539546
+    },
+    {
+     "frequency": -5,
+     "radius": 0.04547927263327711,
+     "phase": -2.284355839723539
+    }
+   ]
+  },
+  "samples": 2048,
+  "mode": "paired",
+  "angles": [
+   0,
+   0,
+   -1,
+   0,
+   0,
+   0.6
+  ]
+ }
+}

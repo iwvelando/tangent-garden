@@ -326,6 +326,7 @@ func (x *crossings) find() {
 			continue
 		}
 		if len(x.plans) >= maxCrossingTetrahedra {
+			peak586(&research586.CrossingTetrahedra, len(x.plans))
 			x.plans, x.exhausted = nil, true
 			x.unresolved = 0
 			return
@@ -354,6 +355,7 @@ func (x *crossings) find() {
 			}
 		}
 	}
+	peak586(&research586.CrossingTetrahedra, len(x.plans))
 	x.merge, x.joined = map[pid]tet{}, map[[3]point]bool{}
 	for key, p := range x.plans {
 		if !p.ok {

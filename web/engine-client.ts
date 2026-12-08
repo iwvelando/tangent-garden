@@ -107,6 +107,16 @@ export class EngineClient {
       });
     });
   }
+  // #586's research bench (?research=586): any worker message, answered
+  // with its whole reply, the worker's time and the engine's memory
+  // included. Used only on the bench's own clients.
+  research586(
+    message: object,
+    measureJson = false,
+    limit: number | null = 30000,
+  ): Promise<any> {
+    return this.request({ ...message, research586: { measureJson } }, limit);
+  }
   // A 2D study, with the base curve's diagnostics for the probe when asked
   // (see engine.Diagnostics), the probe at one parameter (see
   // engine.ProbePoint), and its refined curves refined to a view (see

@@ -5,7 +5,7 @@ package engine3
 // is overwritten before reading; no queue is part of a returned result.
 type receiverCell struct{ i, j, side int }
 
-const maxReceiverQueueBytes = 8 << 20
+var maxReceiverQueueBytes = 8 << 20 // #586 research: a variable
 
 type receiverQueues struct {
 	levels [maxReceiverRefine + 1][]receiverCell

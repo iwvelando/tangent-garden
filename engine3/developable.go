@@ -338,7 +338,7 @@ func compute(c Request) (Result, error) {
 	if err := c.validateViews(); err != nil {
 		return Result{}, err
 	}
-	if c.Samples < 240 || c.Samples > 2400 {
+	if c.Samples < 240 || c.Samples > maxCurveSamples586 {
 		return Result{}, fieldErr("samples", "use 240–2400 samples and 12–240 rulings")
 	}
 	if c.Lines < 12 || c.Lines > 240 {

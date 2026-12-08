@@ -422,6 +422,7 @@ func (q SurfaceRequest) receiveRaster(r RaysRequest, samples [][]mirrorPoint, sc
 		}
 	}
 	out.Outside = landed - out.Received
+	traces.note586()
 	return out
 }
 

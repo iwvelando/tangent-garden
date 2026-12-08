@@ -229,6 +229,7 @@ func weave(q Request, r Result) (Result, error) {
 	}
 	// Decided from the counts alone, so rotation and animation never change
 	// whether a study is accepted.
+	peak586(&research586.Planned, q.Count*perLatitude*(q.Samples+2)+3*(q.Samples+1))
 	if q.Count*perLatitude*(q.Samples+2)+3*(q.Samples+1) > maxPoints {
 		return r, fmt.Errorf("spherical weave exceeds budget: at most 65,536 points; reduce latitudes, curves or samples")
 	}
@@ -459,7 +460,7 @@ func pairedWeave(q Request, r Result) (Result, error) {
 	if err != nil {
 		return r, err
 	}
-	if q.Curves < 1 || q.Curves > 32 {
+	if q.Curves < 1 || q.Curves > maxPairedFibers586 {
 		// Under a neighborhood the path's samples are its selectable points.
 		if hood != nil {
 			return r, fieldErr("curves", "use 1–32 points on the %s", newSpherePath(w, 0).noun)
@@ -501,6 +502,7 @@ func pairedWeave(q Request, r Result) (Result, error) {
 	if w.Transport {
 		budget += transportPoints(path, q.Samples)
 	}
+	peak586(&research586.Planned, budget)
 	if budget > maxPoints {
 		return r, fmt.Errorf("base sphere and fibers exceeds budget: at most 65,536 points; reduce fibers or samples")
 	}

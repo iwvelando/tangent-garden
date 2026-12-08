@@ -481,6 +481,7 @@ func rootJourney(q Request, r Result) (Result, error) {
 		}
 	}
 	points += 2 * unvisited * len(parameters(0, 2*math.Pi))
+	peak586(&research586.Planned, points)
 	if points > maxPoints {
 		if path != nil {
 			return r, fieldErr("samples", "%s", rootBudgetMessage)

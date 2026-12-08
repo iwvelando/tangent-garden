@@ -198,6 +198,7 @@ func (c *rootLoop) certify(intervals int) error {
 			leaves = append(leaves, rootLeaf{a, b, za, zb, lower})
 			return nil
 		}
+		peak586(&research586.Certify, c.evaluations)
 		if depth >= rootCertifyDepth || c.evaluations >= rootCertifyBudget {
 			return fieldErr("root.offset", "Center offset: the path comes so near the clearance r/20 from the branch point z = 0 that it can be neither certified nor refused; move it farther from 0 or across it")
 		}
@@ -231,6 +232,7 @@ func (c *rootLoop) certify(intervals int) error {
 		za = zb
 	}
 
+	peak586(&research586.Certify, c.evaluations)
 	// Parts per certified interval. On it |z| ≥ δ and |z'| ≤ L_l, so z
 	// turns at most L_l/δ per unit t and w at most L_l/(nδ): ⌈L_l h_l/(δ h)⌉ parts keep w's
 	// turn within h/n ≤ 2π/N, the circle's rule with L for r. The chords
@@ -249,7 +251,7 @@ func (c *rootLoop) certify(intervals int) error {
 		m := math.Max(1, math.Ceil(speed*hl/(d*h)-1e-9))
 		m = math.Max(m, math.Ceil(hl*math.Sqrt(c.m/(8*c.tol))))
 		m = math.Max(m, math.Ceil(hl*math.Sqrt(w2/(8*c.tol))))
-		if m*float64(3*c.n) > maxPoints {
+		if m*float64(3*c.n) > float64(maxPoints) {
 			return fieldErr("samples", "%s", rootBudgetMessage)
 		}
 		parts[i] = int(m)
