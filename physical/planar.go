@@ -505,7 +505,7 @@ var planarFormats = map[string]bool{"": true, "parametric": true, "cartesian": t
 
 // decodeStudies reads each study as the notebook's compute does, refusing
 // a format a relief does not admit by its path, and studies whose work,
-// summed, exceeds one study's (engine.Work, engine.MaxWork), as the
+// summed, exceeds an engraving's (engine.Work, engine.MaxFamilyWork), as the
 // notebook admits an engraving's members together.
 func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 	out := make([]engine.Request, len(raws))
@@ -520,8 +520,8 @@ func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 		}
 		work += engine.Work(out[i])
 	}
-	if work > engine.MaxWork {
-		return nil, &FieldError{"source.studies", "These members' work, together, exceeds one study's limit. Reduce members or samples in the engraving."}
+	if work > engine.MaxFamilyWork {
+		return nil, &FieldError{"source.studies", "These members' work, together, exceeds an engraving's limit. Reduce members or samples in the engraving."}
 	}
 	return out, nil
 }

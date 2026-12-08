@@ -292,12 +292,30 @@ func (q Request) adapt(out *Result, f, g curveFunc) {
 	}
 	var found []int
 	if derived := q.derivedAt(f, g, out); derived != nil {
+		var passages []int
 		if out.Inversion != nil {
 			// The passage test's breaks give way to refinement's.
-			out.Inversion.Breaks = []int{}
+			passages, out.Inversion.Breaks = out.Inversion.Breaks, []int{}
 		}
 		a.Derived, found = refinePath(out.Derived, broken, derived, lo, hi, q.View, derivedRounding, q.stop)
 		note(found)
+		if a.Derived.Stopped || a.Derived.Exhausted {
+			// Refinement may have ended before it decided a passage, which then
+			// stays open: one whose interval is still open between the points
+			// drawn there. A near miss already drawn as its loop is joined.
+			v := inverter{q.Inversion, g}
+			var open []int
+			for _, j := range passages {
+				if !broken[j-1] && q.undecided(&v, a.Derived, float64(j-1)) {
+					open = append(open, j-1)
+				}
+			}
+			var removed int
+			a.Derived.Points, a.Derived.At, removed = refine.Reopen(a.Derived.Points, a.Derived.At, open)
+			a.Derived.Inserted -= removed
+			a.Derived.Breaks += len(open)
+			note(open)
+		}
 		if at := q.virtualAt(f, g, out); at != nil {
 			n := float64(q.Samples - 1)
 			// As refine.Refine places its points.
@@ -321,6 +339,22 @@ func (q Request) adapt(out *Result, f, g curveFunc) {
 		sort.Ints(out.Inversion.Breaks)
 	}
 	out.Adaptive = a
+}
+
+// undecided reports whether an inversion's refined image, joined through
+// the uniform interval at i, is open between any two points drawn there
+// (inverter.open).
+func (q Request) undecided(v *inverter, image *RefinedPath, i float64) bool {
+	n := float64(q.Samples - 1)
+	at := func(u float64) float64 { return q.Curve.Min*(1-u/n) + q.Curve.Max*u/n }
+	for k := sort.SearchFloat64s(image.At, i); k+1 < len(image.At) && image.At[k] < i+1; k++ {
+		t0, t1 := at(image.At[k]), at(image.At[k+1])
+		a, b := point(v.g(t0)), point(v.g(t1))
+		if a == nil || b == nil || v.open(t0, t1, *a, *b) {
+			return true
+		}
+	}
+	return false
 }
 
 // adaptCurves refines a computed study's base from f and its derived

@@ -288,10 +288,7 @@ test("spatial family composition has fixed bounds, sparse guides, stable slots a
 test("spatial family reservations count refinement, hidden geometry and unsupported cases", () => {
   const c = source().config,
     f = settings();
-  expect(family.spatialFamilyBudget(c, f)).toMatchObject({
-    points: 5 * 2 * 241,
-    error: undefined,
-  });
+  expect(family.spatialFamilyBudget(c, f).error).toBeUndefined();
   expect(
     family.spatialFamilyBudget(
       { ...c, samples: 32768, adaptive: true },

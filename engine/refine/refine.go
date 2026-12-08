@@ -450,6 +450,35 @@ func refine[P any](points []*P, breaks []bool, at func(float64) *P, m Metric[P],
 	return path, broken
 }
 
+// Reopen breaks a refined path's uniform intervals in open, in order: the
+// points added inside each give way to one nil at its middle. A caller whose
+// own test finds an interval open, and leaves the decision to refinement,
+// reopens it when refinement stopped before deciding. It also returns how
+// many points it removed.
+func Reopen[P any](points []*P, at []float64, open []int) ([]*P, []float64, int) {
+	broken := map[int]bool{}
+	for _, i := range open {
+		broken[i] = true
+	}
+	var kept []*P
+	var where []float64
+	removed := 0
+	for k, u := range at {
+		i := int(math.Floor(u))
+		if u != math.Floor(u) && broken[i] {
+			if points[k] != nil {
+				removed++
+			}
+			continue
+		}
+		kept, where = append(kept, points[k]), append(where, u)
+		if u == math.Floor(u) && broken[i] {
+			kept, where = append(kept, nil), append(where, u+0.5)
+		}
+	}
+	return kept, where, removed
+}
+
 // Radius is the radius a path's tolerance is a fraction of: the largest
 // distance from the center of its points' robust bounding box to a point
 // inside that box, at least 10⁻⁴, or 1 for a path without points. Along each

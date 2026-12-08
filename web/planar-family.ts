@@ -7,6 +7,12 @@ import {
 } from "./animation";
 import { roundedGenerated } from "./atlas";
 import { EngineError, type EngineClient } from "./engine-client";
+import {
+  memberDeadline,
+  noProgress,
+  predictsWait,
+  type EngravingProgress,
+} from "./engraving-progress";
 import type { PlotCamera, PlanarStudy } from "./planar-link";
 import { refineBudget } from "./refinement";
 import {
@@ -255,8 +261,8 @@ export const familyNumbers = 4000000;
 // A family's admission before any member computes: its settings, the numbers
 // its members are estimated to carry, and for contours their reserved grid,
 // points and work. A curve family's work is admitted by Go afterwards: the
-// sum of its members' estimates (engine.Work) within one study's
-// engine.MaxWork (PlanarFamily.generate).
+// sum of its members' estimates (engine.Work) within
+// engine.MaxFamilyWork (PlanarFamily.generate).
 export function familyBudget(
   c: Config,
   f: FamilySettings,
@@ -335,6 +341,7 @@ export type FamilyState = {
   queued: number;
   pending: boolean;
   retained: number;
+  progress: EngravingProgress;
   error?: string;
   failed?: string;
 };
@@ -343,6 +350,7 @@ export const emptyFamily = (): FamilyState => ({
   queued: 0,
   pending: false,
   retained: 0,
+  progress: noProgress,
 });
 export function numericEntries(value: unknown): number {
   if (typeof value === "number") return 1;
@@ -354,25 +362,33 @@ export function numericEntries(value: unknown): number {
 }
 // Full-quality frames are retained exactly once. Selection never recomputes
 // or duplicates geometry. One active computation and at most 31 unsent indices;
-// replacement may wait for that single obsolete request, never queue behind it.
-// The refusal of a family whose members' work, summed, exceeds one study's.
+// a replacement waits at most a second for an obsolete one (release).
+// The refusal of a family whose members' work, summed, exceeds a family's
+// (engine.MaxFamilyWork).
 export const familyWorkLimit =
   "This family exceeds the work limit. Reduce members or samples. Your source study is kept.";
+type FamilyEngine = Pick<EngineClient, "compute" | "work"> &
+  Partial<Pick<EngineClient, "dispose">>;
 export class PlanarFamily {
   state = emptyFamily();
   private generation = 0;
   private working = false;
   // Whether Go has admitted the current family's work (generate).
   private admitted = false;
+  // When the member being calculated was asked for, and the timer that drops
+  // it once its family has been replaced (release).
+  private started = 0;
+  private releasing?: ReturnType<typeof setTimeout>;
   private source: PlanarStudy | null = null;
   private settings: FamilySettings | null = null;
   private view?: ViewRect;
   private remaining: number[] = [];
   private failed?: string;
   constructor(
-    private engine: Pick<EngineClient, "compute" | "work"> &
-      Partial<Pick<EngineClient, "dispose">>,
+    private engine: FamilyEngine,
     private changed: (state: FamilyState) => void,
+    // A new engine, when a long member's is dropped (release).
+    private renew?: () => FamilyEngine,
   ) {}
   setChanged(changed: (state: FamilyState) => void) {
     this.changed = changed;
@@ -381,7 +397,38 @@ export class PlanarFamily {
     this.state = { ...this.state, queued: this.remaining.length };
     this.changed(this.state);
   }
+  // Stops the member being calculated once it has taken a second, by
+  // replacing its engine, so a new family never waits longer for an obsolete
+  // one; a quick one is left to finish, its reply ignored.
+  private release() {
+    clearTimeout(this.releasing);
+    if (!this.working || !this.renew) return;
+    const left = this.started + 1000 - performance.now();
+    if (left <= 0) this.drop(this.renew);
+    else
+      this.releasing = setTimeout(() => {
+        if (!this.renew) return;
+        this.drop(this.renew);
+        if (!this.source) return;
+        // An estimate queued behind the member went with its engine.
+        if (this.admitted) this.pump();
+        else this.admit();
+      }, left);
+  }
+  private drop(renew: () => FamilyEngine) {
+    const engine = this.engine;
+    this.engine = renew();
+    this.working = false;
+    engine.dispose?.();
+  }
+  // Ends the scheduler and its engine.
+  dispose() {
+    this.renew = undefined;
+    this.cancel();
+    this.engine.dispose?.();
+  }
   cancel() {
+    this.release();
     this.generation++;
     this.source = null;
     this.settings = null;
@@ -434,9 +481,9 @@ export class PlanarFamily {
     ).config;
   }
   // Before any member computes, Go estimates every member's work
-  // (engine.Work); a family whose sum exceeds one study's limit
-  // (engine.MaxWork) is refused whole. A contour's work is its own
-  // reservation (familyBudget). A member Go itself refuses reports so.
+  // (engine.Work); a family whose sum exceeds engine.MaxFamilyWork is
+  // refused whole. A contour's work is its own reservation (familyBudget).
+  // A member Go itself refuses reports so.
   private admit() {
     this.admitted = false;
     if (this.source!.config.curve.format === "implicit") {
@@ -446,16 +493,17 @@ export class PlanarFamily {
     }
     const generation = this.generation;
     const current = () => generation === this.generation;
-    const bounds = this.source!.bounds;
-    void this.engine
+    const { config, bounds } = this.source!;
+    const engine = this.engine;
+    void engine
       .work(
         this.state.members.map((_, i) => this.memberConfig(i)),
         bounds,
       )
       .then(
-        ({ work, max }) => {
+        ({ work, max, family }) => {
           if (!current()) return;
-          if (work.reduce((a, b) => a + b, 0) > max) {
+          if (work.reduce((a, b) => a + b, 0) > family) {
             this.remaining = [];
             this.source = null;
             this.state = {
@@ -466,9 +514,23 @@ export class PlanarFamily {
             return;
           }
           this.admitted = true;
+          if (
+            predictsWait(
+              work,
+              max,
+              !!config.adaptive && refinesBetweenSamples(config.curve.format),
+            )
+          ) {
+            this.state = {
+              ...this.state,
+              progress: { ...noProgress, long: true },
+            };
+            this.emit();
+          }
           this.pump();
         },
         (error: Error) => {
+          if (engine !== this.engine) return;
           if (!(error instanceof EngineError)) this.fail(error);
           else if (current()) {
             this.admitted = true;
@@ -503,7 +565,9 @@ export class PlanarFamily {
     const generation = this.generation;
     const study = this.source;
     const config = this.memberConfig(index);
+    const engine = this.engine;
     this.working = true;
+    const started = (this.started = performance.now());
     this.emit();
     const current = () => generation === this.generation;
     const refuse = (error: string) => {
@@ -514,14 +578,27 @@ export class PlanarFamily {
         ),
       };
     };
-    void this.engine
+    const took = () => {
+      const { progress } = this.state;
+      this.state = {
+        ...this.state,
+        progress: {
+          ...progress,
+          computed: progress.computed + 1,
+          seconds: progress.seconds + (performance.now() - started) / 1000,
+        },
+      };
+    };
+    void engine
       .compute(config, study.bounds, {
+        limit: memberDeadline,
         diagnostics: study.probe.enabled,
         ...(this.view && { view: this.view }),
       })
       .then(
         (frame) => {
           if (!current()) return;
+          took();
           const count = numericEntries(frame.result);
           if (this.state.retained + count > familyNumbers) {
             refuse("Family retained geometry limit reached.");
@@ -550,11 +627,17 @@ export class PlanarFamily {
           };
         },
         (error: Error) => {
+          if (engine !== this.engine) return;
           if (!(error instanceof EngineError)) this.fail(error);
-          else if (current()) refuse(error.message);
+          else if (current()) {
+            took();
+            refuse(error.message);
+          }
         },
       )
       .finally(() => {
+        if (engine !== this.engine) return;
+        clearTimeout(this.releasing);
         this.working = false;
         if (current()) this.emit();
         this.pump();

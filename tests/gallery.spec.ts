@@ -3861,7 +3861,7 @@ test("finite engraving worker deadline stops the queue and re-enable starts a fr
     window.setTimeout = ((handler: TimerHandler, ms?: number, ...rest: any[]) =>
       later(
         handler,
-        ms === 30000 && (window as any).blockFamily ? 80 : ms,
+        ms === 300000 && (window as any).blockFamily ? 80 : ms,
         ...rest,
       )) as typeof setTimeout;
   });
@@ -4013,7 +4013,7 @@ test("finite engraving caps bind independently at their literal limits and the s
   expect(calls).toHaveLength(5);
   expect(scheduler.state.members).toEqual([]);
 
-  // Work: Go's estimates of every member, summed, within one study's limit,
+  // Work: Go's estimates of every member, summed, within a family's limit,
   // before any member computes; one more is refused whole.
   for (const [each, refused] of [
     [40, false],
@@ -4023,7 +4023,11 @@ test("finite engraving caps bind independently at their literal limits and the s
     const states: (string | undefined)[] = [];
     const gated = new PlanarFamily(
       {
-        work: async (configs) => ({ work: configs.map(() => each), max: 160 }),
+        work: async (configs) => ({
+          work: configs.map(() => each),
+          max: 20,
+          family: 160,
+        }),
         compute: () => {
           requested++;
           return new Promise<any>(() => {});

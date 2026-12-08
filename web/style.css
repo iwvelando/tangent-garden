@@ -1200,6 +1200,41 @@ h1 {
   border-radius: 5px;
   font-size: 12px;
 }
+/* A calculating engraving's progress, where Computing… stands, or in the
+   middle of a drawing that has nothing to show yet. It waits a moment, so a
+   quick engraving never flashes it. */
+.engraving-progress {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--panel);
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  pointer-events: none;
+  animation: engraving-progress 0.4s step-end;
+}
+.loading ~ .engraving-progress {
+  top: 50%;
+  right: auto;
+  left: 50%;
+  width: max-content;
+  transform: translate(-50%, -50%);
+  font-size: 14px;
+  text-align: center;
+}
+.engraving-progress progress {
+  width: 100%;
+  accent-color: var(--base-ink);
+}
+@keyframes engraving-progress {
+  from {
+    visibility: hidden;
+  }
+}
 .loading,
 .error {
   min-height: 450px;

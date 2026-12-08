@@ -15,9 +15,10 @@ import (
 const workRequests, workRequestBytes = 64, 64 << 20
 
 // tangentGardenWork estimates the work of several 2D studies drawn together
-// (engine.Work), for an engraving or an atlas to admit their sum within
-// engine.MaxWork before computing any of them. The reply is
-// {"work": [...], "max": MaxWork}.
+// (engine.Work), for their sum to be admitted before computing any of them:
+// an atlas's within engine.MaxWork, and an engraving's within
+// engine.MaxFamilyWork. The reply is
+// {"work": [...], "max": MaxWork, "family": MaxFamilyWork}.
 func registerWork() {
 	js.Global().Set("tangentGardenWork", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 || args[0].Type() != js.TypeString {
@@ -38,7 +39,7 @@ func registerWork() {
 		for i, q := range qs {
 			work[i] = engine.Work(q)
 		}
-		b, _ := json.Marshal(map[string]any{"work": work, "max": engine.MaxWork})
+		b, _ := json.Marshal(map[string]any{"work": work, "max": engine.MaxWork, "family": engine.MaxFamilyWork})
 		return string(b)
 	}))
 }

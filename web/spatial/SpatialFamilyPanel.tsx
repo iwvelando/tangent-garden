@@ -21,6 +21,7 @@ import {
 } from "./family";
 import type { RefinementView, SpatialConfig } from "./types";
 import { useEngravingExit } from "../engraving-entry";
+import { EngravingProgressNote } from "../EngravingProgress";
 import { noFamilyTarget } from "../planar-family";
 
 export function useSpatialFamily(
@@ -48,11 +49,14 @@ export function useSpatialFamily(
   const scheduler = useRef<SpatialFamily | null>(null);
   useEffect(() => {
     if (!enabled) return;
-    const engine = new EngineClient();
-    scheduler.current = new SpatialFamily(engine, () => {});
+    const family = new SpatialFamily(
+      new EngineClient(),
+      () => {},
+      () => new EngineClient(),
+    );
+    scheduler.current = family;
     return () => {
-      scheduler.current?.cancel();
-      engine.dispose();
+      family.dispose();
       scheduler.current = null;
     };
   }, [enabled]);
@@ -239,10 +243,13 @@ export function SpatialFamilyPanel({
                 <option value="selected">Selected member · construction</option>
               </select>
             </Field>
-            <p className="note" role="status">
-              {state.pending
-                ? "Calculating family…"
-                : `${state.members.filter((m) => m.frame).length} of ${state.members.length} members available.`}
+            <p className="note">
+              <span role="status">
+                {state.pending
+                  ? "Calculating family…"
+                  : `${state.members.filter((m) => m.frame).length} of ${state.members.length} members available.`}
+              </span>{" "}
+              {state.pending && <EngravingProgressNote {...state} />}
             </p>
             {general && (
               <p className="field-error" role="alert">
@@ -254,12 +261,11 @@ export function SpatialFamilyPanel({
               <p className="note">
                 A finite line overlay, with no surface between members. The
                 selected member alone supplies enabled sheets and guides, while
-                visible during motion. At most 500,000 reserved path points,
-                four million retained numbers and 80 million weighted work
-                units, including hidden geometry. Surface families also reserve
-                at most 100,000 grid nodes and 500,000 triangles across all
-                members. One calculation runs at a time. The probe and
-                source-study excursions wait until engraving is disabled.
+                visible during motion. At most four million retained numbers,
+                including hidden geometry. Surface families also reserve at most
+                100,000 grid nodes and 500,000 triangles across all members. One
+                calculation runs at a time. The probe and source-study
+                excursions wait until engraving is disabled.
               </p>
               <ol>
                 {state.members.map((m, i) => (

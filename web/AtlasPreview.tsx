@@ -422,13 +422,12 @@ export function AtlasPreview({
             <summary>Atlas limits</summary>
             <p className="note">
               At most 25 previews and one inspection, one calculation in flight
-              and 25 unsent requests. Up to 80,000 uniform samples, 2,560
-              construction lines, 500,000 reserved path points and 80 million
-              weighted work units. Map densities reserve at most 20 million
-              evaluated iterations and two million bins. Implicit previews use
-              at most 256 grid cells (160 for 5 × 5), and grids reserve at most
-              two million evaluations of F. Retained geometry is limited to four
-              million numbers.
+              and 25 unsent requests. Up to 2,560 construction lines, 500,000
+              reserved path points and the work one study may take. Map
+              densities reserve at most 20 million evaluated iterations and two
+              million bins. Implicit previews use at most 256 grid cells (160
+              for 5 × 5), and grids reserve at most two million evaluations of
+              F. Retained geometry is limited to four million numbers.
             </p>
           </details>
         </>
