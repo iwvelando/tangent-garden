@@ -115,6 +115,8 @@ function measureOf(f: Fixture, result: any, peaks: any): string {
     const im = result.implicit;
     parts.push(`${(im.triangles.length / 3) | 0} triangles`);
     parts.push(`${peaks.spatial.crossings} edges searched`);
+    if (peaks.spatial.sectionPoints)
+      parts.push(`${peaks.spatial.sectionPoints} section points`);
     if (im.refinement?.exhausted) parts.push("refinement exhausted");
     if (im.truncated) parts.push("sections truncated");
   }
@@ -123,9 +125,7 @@ function measureOf(f: Fixture, result: any, peaks: any): string {
     parts.push(
       `split ${rc.split ?? 0}${rc.exhausted ? ", cells exhausted" : ""}`,
     );
-    parts.push(
-      `traces ${mb(peaks.spatial.traceBytes)} / landings ${mb(peaks.spatial.landingBytes)} / queues ${mb(peaks.spatial.queueBytes)} MiB`,
-    );
+    // The first frame of a family retains nothing (see engine3/session.go).
   }
   const threads = result.surface?.geodesics?.threads;
   if (threads) {
@@ -340,6 +340,17 @@ export default function Bench() {
             return out;
           }
         }
+      }
+      // A receiver keeps its caches once its family repeats, as the
+      // scrub's dragged plane does: what they hold afterward.
+      if (last?.rays?.receiver) {
+        const later = (
+          await client.research586({
+            action: "research586",
+            research586Body: { peaks: true },
+          })
+        ).result.spatial;
+        out.measure += `; after the scrub: traces ${mb(later.traceBytes)} / landings ${mb(later.landingBytes)} / queues ${mb(later.queueBytes)} MiB`;
       }
       // An edit sent 30 ms after the request waits for all of it: the
       // worker cannot stop a call in flight.
