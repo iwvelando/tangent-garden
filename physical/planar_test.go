@@ -461,7 +461,8 @@ func TestPlanarRefusals(t *testing.T) {
 	q.Source.Polylines = []PlanarPolyline{{ID: "a", Points: [][2]float64{{0, 0}, {1, 0}}}, {ID: "a", Points: [][2]float64{{0, 1}, {1, 1}}}}
 	field("duplicate", q, "source.polylines.1.id")
 	// An engraving's members are admitted together, as the notebook
-	// admits them: their work, summed, within one study's (engine.Work).
+	// admits them: their work, summed, within an engraving's (engine.Work,
+	// engine.MaxFamilyWork).
 	// A 40-term harmonic sum in each coordinate weighs 33 short formulas.
 	harmonic := func(fn string, shift float64) string {
 		s := ""
@@ -475,8 +476,15 @@ func TestPlanarRefusals(t *testing.T) {
 	if w := engine.Work(heavy); 2*w <= engine.MaxWork || w > engine.MaxWork {
 		t.Fatalf("a member estimates %.0f", w)
 	}
-	q = planarRequest(t, PlanarEngraving, heavy, heavy)
+	var members []engine.Request
+	for work := 0.0; work <= engine.MaxFamilyWork; work += engine.Work(heavy) {
+		members = append(members, heavy)
+	}
+	q = planarRequest(t, PlanarEngraving, members...)
 	field("summed work", q, "source.studies")
+	if _, err := decodeStudies(q.Source.Studies[1:]); err != nil {
+		t.Errorf("one member fewer, within an engraving's work: %v", err)
+	}
 	bad := good()
 	bad.Source.Studies[0] = json.RawMessage(`{"kind":"evolute","curve":{"format":"parametric","x":"cos(t)","y":"sin(t)","min":0,"max":6},"samples":10,"lines":5}`)
 	field("engine refusal", bad, "source.studies.0.samples")

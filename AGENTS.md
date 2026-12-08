@@ -4,6 +4,8 @@
 
 Tangent Garden is a mathematical art explorer. The curve, derived curve, and representative construction lines are the product. Do not turn it into a scene editor or physical graphics renderer without explicit direction. Start with 2D; preserve clear boundaries for future 3D work.
 
+Presets are quick as well as beautiful: each opens and plays smoothly on a phone. What a person then chooses may be slow. When the engine can finish a costly setting within its memory and numerical limits, allow it, even at a minute or more, rather than refusing it or reducing its quality to save time. In return, show that work is under way and how to stop it, keep the controls responsive, and when the wait can be predicted, say so. A bound is still needed against work that never ends and against untrusted links: set it well past what someone would wait for. `web/engraving-progress.ts` is the precedent.
+
 Read `README.md` and `docs/mathematics.md` before changing numerical behavior.
 
 ## Project assignments

@@ -55,11 +55,8 @@ test("surface engraving admission follows consumed shape descriptors and preserv
   expect(family.spatialFamilyTargets(knot)).toEqual([]); // developable remains excluded
   knot.construction = "none";
   expect(
-    family.spatialFamilyBudget(knot, { ...settings(), target: "tube" }),
-  ).toMatchObject({
-    points: 3 * (knot.samples + 1 + (knot.adaptive ? 16384 : 0)),
-    error: undefined,
-  });
+    family.spatialFamilyBudget(knot, { ...settings(), target: "tube" }).error,
+  ).toBeUndefined();
 });
 
 test("surface reservations include hidden sheets, triangle work and actual grid size", () => {

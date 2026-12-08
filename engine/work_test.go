@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -394,5 +395,60 @@ func TestWorkWeightAdmitsPresetFormulas(t *testing.T) {
 				t.Errorf("%s on %s at 32,768 samples: %.0f at three times its weight", p.Title, input, w)
 			}
 		}
+	}
+}
+
+// An inversion's image runs off to infinity where the curve passes the
+// center between samples. Refinement decides those passages in place of the
+// uniform test; refinement stopped before it reaches one leaves it open, as
+// the unrefined image is, never joined across infinity.
+func TestStoppedInversionStaysOpen(t *testing.T) {
+	q := workPreset(t, "Through a parabola")
+	q.Kind, q.Input, q.Samples, q.Lines, q.Adaptive, q.View = "inversion", "curve", 200, 20, false, nil
+	q.Curve = Curve{Format: "parametric", X: "t", Y: "sin(t)", Min: -10, Max: 10, A: 1}
+	q.Inversion = Inversion{Center: Vec{math.Pi + 1e-9, 0}, Radius: 1}
+	uniform, err := Compute(q)
+	if err != nil || len(uniform.Inversion.Breaks) != 1 {
+		t.Fatalf("uniform: %v, breaks %v", err, uniform.Inversion.Breaks)
+	}
+	at := uniform.Inversion.Breaks[0]
+	q.Adaptive = true
+	free, err := Compute(q)
+	if err != nil || free.Adaptive.Derived.Stopped {
+		t.Fatalf("refined: %v", err)
+	}
+	// Stopped before the passage, after it is decided, and in between.
+	saved, stopped := maxWork, 0
+	defer func() { maxWork = saved }()
+	for k := 0; k < 40; k++ {
+		limit := q.work() + (free.evaluations-q.work())*float64(k)/40
+		for _, framed := range []bool{false, true} {
+			q.AdaptiveFrame, maxWork = framed, limit
+			r, err := Compute(q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Adaptive.Derived.Stopped {
+				stopped++
+			}
+			if !slices.Contains(r.Inversion.Breaks, at) {
+				t.Errorf("limit %v: breaks %v, want %d among them", limit, r.Inversion.Breaks, at)
+			}
+			open := 0
+			for k, u := range r.Adaptive.Derived.At {
+				if u > float64(at-1) && u < float64(at) && r.Adaptive.Derived.Points[k] == nil {
+					open++
+				}
+			}
+			if open == 0 {
+				t.Errorf("limit %v: the refined image is joined across the passage", limit)
+			}
+			if d := r.Adaptive.Derived; d.Breaks != len(r.Inversion.Breaks) || len(d.Points) != len(d.At) || !slices.IsSorted(d.At) {
+				t.Errorf("limit %v: %d breaks, %d in the image, %d points at %d", limit, d.Breaks, len(r.Inversion.Breaks), len(d.Points), len(d.At))
+			}
+		}
+	}
+	if stopped == 0 {
+		t.Error("refinement never stopped")
 	}
 }

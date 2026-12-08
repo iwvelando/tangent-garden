@@ -292,12 +292,28 @@ func (q Request) adapt(out *Result, f, g curveFunc) {
 	}
 	var found []int
 	if derived := q.derivedAt(f, g, out); derived != nil {
+		var passages []int
 		if out.Inversion != nil {
 			// The passage test's breaks give way to refinement's.
-			out.Inversion.Breaks = []int{}
+			passages, out.Inversion.Breaks = out.Inversion.Breaks, []int{}
 		}
 		a.Derived, found = refinePath(out.Derived, broken, derived, lo, hi, q.View, derivedRounding, q.stop)
 		note(found)
+		if a.Derived.Stopped {
+			// Refinement may have stopped before it came to a passage, which
+			// then stays open.
+			var open []int
+			for _, j := range passages {
+				if !broken[j-1] {
+					open = append(open, j-1)
+				}
+			}
+			var removed int
+			a.Derived.Points, a.Derived.At, removed = refine.Reopen(a.Derived.Points, a.Derived.At, open)
+			a.Derived.Inserted -= removed
+			a.Derived.Breaks += len(open)
+			note(open)
+		}
 		if at := q.virtualAt(f, g, out); at != nil {
 			n := float64(q.Samples - 1)
 			// As refine.Refine places its points.

@@ -23,6 +23,7 @@ import {
   refinedPaths,
 } from "./surface-refine";
 import { RefineBetweenSamples } from "../RefineBetweenSamples";
+import { EngravingProgressBar } from "../EngravingProgress";
 import { frameHelp, spatialViewHelp } from "../refinement";
 import { StopAtCaustic } from "../StopAtCaustic";
 import {
@@ -5164,6 +5165,9 @@ export default function SpatialApp({
                   )}
                   {frame && failure && (
                     <span className="stale-study">Previous valid study</span>
+                  )}
+                  {engraving && familyState.pending && (
+                    <EngravingProgressBar {...familyState} />
                   )}
                 </div>
               </figure>

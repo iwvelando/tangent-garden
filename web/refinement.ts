@@ -119,3 +119,19 @@ export function refinementReadout(
     .filter(Boolean)
     .join(" ");
 }
+
+// What an engraving says when some members' refinement stopped early, at
+// their study's work (engine Admission by work).
+export function stoppedNote(
+  members: readonly { frame?: { result: { adaptive?: object } } }[],
+) {
+  const stopped = members.filter((m) =>
+    Object.values(m.frame?.result.adaptive ?? {})
+      .flat()
+      .some((p: Partial<RefinedPath<unknown>> | undefined) => p?.stopped),
+  ).length;
+  return (
+    stopped > 0 &&
+    `Refinement stopped early in ${count(stopped)} of ${count(members.length)} members, at the engine's work limit.`
+  );
+}

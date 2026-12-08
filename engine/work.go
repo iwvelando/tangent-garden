@@ -24,6 +24,12 @@ import (
 // (TestWorkAdmitsOrdinaryStudies).
 const MaxWork = 160_000_000
 
+// MaxFamilyWork bounds an engraving's members' work, summed: eight
+// studies', about two minutes on a desktop or an iPhone. An engraving is a
+// choice to wait for, whose progress is shown and which can be stopped, so
+// it may take far longer than one study, but not without bound.
+const MaxFamilyWork = 8 * MaxWork
+
 // maxWork is MaxWork, lowered by tests.
 var maxWork float64 = MaxWork
 
@@ -166,9 +172,9 @@ func (q Request) work() float64 {
 // Work is q's estimated work, in evaluations of a short expression curve:
 // what admission weighs against MaxWork, before any refinement. A level set
 // or an attractor's density is bounded by its own grid and iterates, and
-// counts nothing. A collection of studies drawn together, an engraving's
-// members or an atlas's variants, is admitted by the sum of its studies'
-// Work within MaxWork (docs/mathematics.md, Admission by work).
+// counts nothing. Studies drawn together are admitted by the sum of their
+// Work: an engraving's members within MaxFamilyWork, and an atlas's
+// variants within MaxWork (docs/mathematics.md, Admission by work).
 func Work(q Request) float64 {
 	return q.work()
 }

@@ -24,6 +24,8 @@ import {
   type FamilyState,
 } from "./planar-family";
 import type { PlanarStudy } from "./planar-link";
+import { EngravingProgressNote } from "./EngravingProgress";
+import { stoppedNote } from "./refinement";
 import type { ViewRect } from "./types";
 import { useEngravingExit } from "./engraving-entry";
 
@@ -54,12 +56,14 @@ export function usePlanarFamily(
   ]);
   useEffect(() => {
     if (!enabled) return;
-    const client = new EngineClient();
-    const family = new PlanarFamily(client, () => {});
+    const family = new PlanarFamily(
+      new EngineClient(),
+      () => {},
+      () => new EngineClient(),
+    );
     scheduler.current = family;
     return () => {
-      family.cancel();
-      client.dispose();
+      family.dispose();
       scheduler.current = null;
     };
   }, [enabled]);
@@ -126,6 +130,7 @@ export function FamilyPanel({
     }));
   const budget = familyBudget(study.config, f, study.probe.enabled);
   const labels = distinctReadouts(state.members.map((m) => m.value));
+  const stopped = stoppedNote(state.members);
   // A rejected constant explains its own field; otherwise a setting's
   // refusal goes under the setting it names.
   const target: FieldErrorTarget =
@@ -289,11 +294,15 @@ export function FamilyPanel({
               }
               help={familyMotionHelp.construction}
             />
-            <p className="note" role="status">
-              {state.pending
-                ? "Calculating family…"
-                : `${state.members.filter((m) => m.frame).length} of ${state.members.length} members available.`}
+            <p className="note">
+              <span role="status">
+                {state.pending
+                  ? "Calculating family…"
+                  : `${state.members.filter((m) => m.frame).length} of ${state.members.length} members available.`}
+              </span>{" "}
+              {state.pending && <EngravingProgressNote {...state} />}
             </p>
+            {stopped && <p className="note">{stopped}</p>}
             {general && (
               <p className="field-error" role="alert">
                 {general}
@@ -309,7 +318,7 @@ export function FamilyPanel({
                 drawing step through members while the selection is drawn.{" "}
                 {study.config.curve.format === "implicit"
                   ? "Contours reserve at most 1,048,576 points, two million grid nodes, four million retained numbers and 800 million weighted work units. Samples and refinement are ignored."
-                  : "At most 500,000 reserved path points, four million retained numbers and 80 million weighted work units."}{" "}
+                  : "At most four million retained numbers, and eight times the work one study may take."}{" "}
                 One calculation runs at a time. Hidden geometry counts too.
               </p>
               <ol>

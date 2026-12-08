@@ -35,7 +35,13 @@ export type SpatialOptions = {
   // flight (engine3.Request.Views).
   view?: RefinementView;
   views?: RefinementView[];
+  // How long to wait for the reply, in ms, in place of 30 s.
+  limit?: number;
 };
+// Studies' estimated work, and the limits their sum must keep within: an
+// atlas's max (engine.MaxWork) and an engraving's family
+// (engine.MaxFamilyWork).
+export type WorkEstimate = { work: number[]; max: number; family: number };
 
 // One worker per app, plus temporary ones during parameter-animation export
 // and 3D parameter playback.
@@ -120,20 +126,25 @@ export class EngineClient {
       probe?: ProbeQuery;
       view?: ViewRect;
       topology?: boolean;
+      // How long to wait for the reply, in ms, in place of 30 s.
+      limit?: number;
     } = {},
   ): Promise<Frame> {
     const topology =
       (options.topology ?? this.levelTopology) &&
       config.curve.format === "implicit";
-    const { result, config: resolved } = await this.request({
-      action: "compute",
-      config,
-      bounds,
-      ...(options.diagnostics ? { diagnostics: true } : {}),
-      ...(options.probe ? { probe: options.probe } : {}),
-      ...(options.view ? { view: options.view } : {}),
-      ...(topology ? { topology: true } : {}),
-    });
+    const { result, config: resolved } = await this.request(
+      {
+        action: "compute",
+        config,
+        bounds,
+        ...(options.diagnostics ? { diagnostics: true } : {}),
+        ...(options.probe ? { probe: options.probe } : {}),
+        ...(options.view ? { view: options.view } : {}),
+        ...(topology ? { topology: true } : {}),
+      },
+      options.limit,
+    );
     return { result, config: resolved };
   }
   // A planar study's moving constructions at every sample (engine.Track),
@@ -434,21 +445,26 @@ export class EngineClient {
     options: SpatialOptions = {},
   ): Promise<SpatialResult> {
     return (
-      await this.request({
-        action: "spatial",
-        spatial: config,
-        ...(options.diagnostics ? { diagnostics: true } : {}),
-        ...(options.surfaceDiagnostics ? { surfaceDiagnostics: true } : {}),
-        ...(options.lightDiagnostics ? { lightDiagnostics: true } : {}),
-        ...(options.offsetDiagnostics ? { offsetDiagnostics: true } : {}),
-        ...(options.focalDiagnostics
-          ? { focalDiagnostics: options.focalDiagnostics }
-          : {}),
-        ...(options.probe ? { probe: options.probe } : {}),
-        ...(options.surfaceProbe ? { surfaceProbe: options.surfaceProbe } : {}),
-        ...(options.view ? { spatialView: options.view } : {}),
-        ...(options.views ? { spatialViews: options.views } : {}),
-      })
+      await this.request(
+        {
+          action: "spatial",
+          spatial: config,
+          ...(options.diagnostics ? { diagnostics: true } : {}),
+          ...(options.surfaceDiagnostics ? { surfaceDiagnostics: true } : {}),
+          ...(options.lightDiagnostics ? { lightDiagnostics: true } : {}),
+          ...(options.offsetDiagnostics ? { offsetDiagnostics: true } : {}),
+          ...(options.focalDiagnostics
+            ? { focalDiagnostics: options.focalDiagnostics }
+            : {}),
+          ...(options.probe ? { probe: options.probe } : {}),
+          ...(options.surfaceProbe
+            ? { surfaceProbe: options.surfaceProbe }
+            : {}),
+          ...(options.view ? { spatialView: options.view } : {}),
+          ...(options.views ? { spatialViews: options.views } : {}),
+        },
+        options.limit,
+      )
     ).result;
   }
   // The spatial curve probe alone at one parameter of a study, for a probe
@@ -504,19 +520,16 @@ export class EngineClient {
       await this.request({ action: "tesseract", tesseract: config, plan: true })
     ).points;
   }
-  // The estimated work of 2D studies drawn together (engine.Work), and the
-  // limit their sum must keep within (engine.MaxWork): an engraving's
-  // members or an atlas's variants are admitted by it before any computes.
-  async work(
-    configs: Config[],
-    bounds?: Bounds,
-  ): Promise<{ work: number[]; max: number }> {
-    const { work, max } = await this.request({
+  // The estimated work of 2D studies drawn together (engine.Work): an
+  // engraving's members or an atlas's variants are admitted by it before
+  // any computes.
+  async work(configs: Config[], bounds?: Bounds): Promise<WorkEstimate> {
+    const { work, max, family } = await this.request({
       action: "work",
       configs,
       bounds,
     });
-    return { work, max };
+    return { work, max, family };
   }
   async scalars(expressions: string[]): Promise<number[]> {
     return (await this.request({ action: "scalars", expressions })).values;

@@ -312,4 +312,5 @@ export const changedPixels = (page: Page, a: string, b: string) =>
 export const admitsAll = async (configs: unknown[]) => ({
   work: configs.map(() => 0),
   max: 1,
+  family: 1,
 });

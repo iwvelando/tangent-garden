@@ -4,6 +4,11 @@ import { refineBudget } from "../refinement";
 import { conform, LinkError, type SchemaOf } from "../study-link";
 import type { SpatialConfig } from "./types";
 import { EngineError, type EngineClient } from "../engine-client";
+import {
+  memberDeadline,
+  noProgress,
+  type EngravingProgress,
+} from "../engraving-progress";
 import { familyValues, noFamilyTarget } from "../planar-family";
 import { sharedBounds } from "./atlas-paint";
 import type { Frame, SpatialResult, RefinementView } from "./types";
@@ -117,22 +122,24 @@ export function spatialFamilyDefaults(
     target,
     from,
     to,
-    count: c.format !== "surface" && c.adaptive ? 8 : 16,
+    count: 16,
     selected: 0,
     presentation: "family",
     motion: "reveal",
     width: 3,
   };
-  if (c.format === "surface") {
-    while (
-      defaults.count > 2 &&
-      spatialFamilyBudget(c, defaults).error?.includes("limit")
-    )
-      defaults.count--;
-    defaults.width = Math.min(defaults.width, defaults.count);
-  }
+  while (
+    defaults.count > 2 &&
+    spatialFamilyBudget(c, defaults).error?.includes("limit")
+  )
+    defaults.count--;
+  defaults.width = Math.min(defaults.width, defaults.count);
   return defaults;
 }
+// A family's admission before any member computes: its settings, and the
+// geometry its members are estimated to carry. Work is not limited again:
+// each member's is its own study's, one is calculated at a time, and a long
+// family shows its progress and can be stopped.
 export function spatialFamilyBudget(
   c: SpatialConfig,
   f: SpatialFamilySettings,
@@ -147,9 +154,6 @@ export function spatialFamilyBudget(
     ? f.count * 4 * 2 * c.surface.uSamples * c.surface.vSamples
     : 0;
   const paths = c.construction === "none" ? 1 : 2;
-  const points = surface
-    ? nodes * 4
-    : f.count * paths * (c.samples + 1 + (c.adaptive ? refineBudget : 0));
   // The numbers members carry, calibrated against every preset's members as
   // they open, and refined and framed for curves (tests/admission.spec.ts):
   // at most 23.3 per surface node, over every sheet a kind draws, and for a
@@ -171,10 +175,6 @@ export function spatialFamilyBudget(
           ? paths * 4 * (c.samples + 1 + inserted) +
             (c.adaptiveFrame ? paths * 4 * reach : 0)
           : 0));
-  // The weighted work score; spatial admission by work is CAP6's (#589).
-  const work = surface
-    ? nodes * 256 + f.count * c.surface.curves ** 2 * 16
-    : points * (c.adaptive ? 32 : 9) * (c.adaptiveFrame ? 2 : 1);
   const targets = spatialFamilyTargets(c);
   const [field, error] =
     !Number.isInteger(f.count) || f.count < 2 || f.count > 32
@@ -205,18 +205,16 @@ export function spatialFamilyBudget(
                       ? "This study does not support the selected family parameter. Disable engraving to return to your source study."
                       : noFamilyTarget,
                   ]
-                : !Number.isFinite(points + numbers + work) ||
+                : !Number.isFinite(numbers) ||
                     nodes > 100000 ||
                     triangles > 500000 ||
-                    points > 500000 ||
-                    numbers > 4000000 ||
-                    work > 80000000
+                    numbers > 4000000
                   ? [
                       undefined,
-                      "This family exceeds the work or geometry limit. Reduce members, samples, grid cells, lines or refinement.",
+                      "This family exceeds the geometry limit. Reduce members, samples, grid cells, lines or refinement.",
                     ]
                   : [undefined, undefined];
-  return { points, numbers, work, nodes, triangles, field, error };
+  return { numbers, nodes, triangles, field, error };
 }
 const schema: SchemaOf<Omit<SpatialFamilySettings, "phrase">> = {
   fields: {
@@ -297,6 +295,7 @@ export type SpatialFamilyState = {
   pending: boolean;
   queued: number;
   retained: number;
+  progress: EngravingProgress;
   error?: string;
 };
 export const emptySpatialFamily = (): SpatialFamilyState => ({
@@ -304,6 +303,7 @@ export const emptySpatialFamily = (): SpatialFamilyState => ({
   pending: false,
   queued: 0,
   retained: 0,
+  progress: noProgress,
 });
 export type SpatialEngraving = {
   settings: SpatialFamilySettings;
@@ -320,6 +320,8 @@ export function spatialFamilyNumbers(value: unknown): number {
   for (const v of Object.values(value)) n += spatialFamilyNumbers(v);
   return n;
 }
+type SpatialFamilyEngine = Pick<EngineClient, "computeSpatial"> &
+  Partial<Pick<EngineClient, "dispose">>;
 export class SpatialFamily {
   state = emptySpatialFamily();
   private epoch = 0;
@@ -329,10 +331,13 @@ export class SpatialFamily {
   private view?: RefinementView;
   private target: SpatialFamilySettings["target"] = "tube";
   private failed?: string;
+  // When the member being calculated was asked for.
+  private started = 0;
   constructor(
-    private engine: Pick<EngineClient, "computeSpatial"> &
-      Partial<Pick<EngineClient, "dispose">>,
+    private engine: SpatialFamilyEngine,
     private changed: (s: SpatialFamilyState) => void,
+    // A new engine, when a long member's is dropped (release).
+    private renew?: () => SpatialFamilyEngine,
   ) {}
   setChanged(changed: (s: SpatialFamilyState) => void) {
     this.changed = changed;
@@ -341,7 +346,25 @@ export class SpatialFamily {
     this.state = { ...this.state, queued: this.remaining.length };
     this.changed(this.state);
   }
+  // Stops the member being calculated when it has taken over a second, by
+  // replacing its engine, so a new family never waits for a long obsolete
+  // one; a quick one is left to finish, its reply ignored.
+  private release() {
+    if (!this.working || !this.renew || performance.now() - this.started < 1000)
+      return;
+    const engine = this.engine;
+    this.engine = this.renew();
+    this.working = false;
+    engine.dispose?.();
+  }
+  // Ends the scheduler and its engine.
+  dispose() {
+    this.renew = undefined;
+    this.cancel();
+    this.engine.dispose?.();
+  }
   cancel() {
+    this.release();
     this.epoch++;
     this.config = null;
     this.remaining = [];
@@ -373,6 +396,25 @@ export class SpatialFamily {
     this.emit();
     this.pump();
   }
+  // A member's study: the source with the target at the member's value.
+  private memberConfig(id: number) {
+    const config = structuredClone(this.config!);
+    const { value } = this.state.members[id];
+    const field = surfaceField(this.target);
+    if (field) config.surface[field] = value;
+    else if (this.target === "a") config.curve.a = value;
+    else config[this.target as "radius" | "tube"] = value;
+    return config;
+  }
+  // The engine failing, rather than refusing: nothing more is sent to it.
+  private fail(error: Error) {
+    this.failed = `The family's numerical engine stopped: ${error.message} Disable and re-enable engraving to retry.`;
+    this.remaining = [];
+    this.config = null;
+    this.state = { ...this.state, pending: false, error: this.failed };
+    this.engine.dispose?.();
+    this.emit();
+  }
   private pump() {
     if (this.working || !this.config) return;
     const id = this.remaining.shift();
@@ -400,13 +442,11 @@ export class SpatialFamily {
       this.pump();
       return;
     }
-    const config = structuredClone(this.config);
-    const field = surfaceField(this.target);
-    if (field) config.surface[field] = member.value;
-    else if (this.target === "a") config.curve.a = member.value;
-    else config[this.target as "radius" | "tube"] = member.value;
-    const token = this.epoch;
+    const config = this.memberConfig(id);
+    const token = this.epoch,
+      engine = this.engine;
     this.working = true;
+    const started = (this.started = performance.now());
     this.emit();
     const refuse = (error: string) => {
       this.state = {
@@ -416,11 +456,26 @@ export class SpatialFamily {
         ),
       };
     };
-    void this.engine
-      .computeSpatial(config, this.view ? { view: this.view } : {})
+    const took = () => {
+      const { progress } = this.state;
+      this.state = {
+        ...this.state,
+        progress: {
+          ...progress,
+          computed: progress.computed + 1,
+          seconds: progress.seconds + (performance.now() - started) / 1000,
+        },
+      };
+    };
+    void engine
+      .computeSpatial(config, {
+        limit: memberDeadline,
+        ...(this.view && { view: this.view }),
+      })
       .then(
         (frame) => {
           if (token !== this.epoch) return;
+          took();
           const path =
             config.construction === "none"
               ? frame.result.base
@@ -465,19 +520,16 @@ export class SpatialFamily {
           };
         },
         (error: Error) => {
-          if (error instanceof EngineError) {
-            if (token === this.epoch) refuse(error.message);
-          } else {
-            this.failed = `The family's numerical engine stopped: ${error.message} Disable and re-enable engraving to retry.`;
-            this.remaining = [];
-            this.config = null;
-            this.state = { ...this.state, pending: false, error: this.failed };
-            this.engine.dispose?.();
-            this.emit();
+          if (engine !== this.engine) return;
+          if (!(error instanceof EngineError)) this.fail(error);
+          else if (token === this.epoch) {
+            took();
+            refuse(error.message);
           }
         },
       )
       .finally(() => {
+        if (engine !== this.engine) return;
         this.working = false;
         if (token === this.epoch) this.emit();
         this.pump();

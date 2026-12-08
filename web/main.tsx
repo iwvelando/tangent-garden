@@ -40,6 +40,7 @@ import { presetEscape } from "./escape/study";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
 
+import { EngravingProgressBar } from "./EngravingProgress";
 import { FamilyPanel, usePlanarFamily } from "./FamilyPanel";
 import { defaultFamilyAnimation } from "./family-motion";
 import { familyTargets, type FamilySettings } from "./planar-family";
@@ -2135,7 +2136,7 @@ function App({
       ? !!familyState.members[family.selected]?.frame
       : familyState.members.some((m) => m.frame));
   // What the drawing shows: the settled family, or while a newer one
-  // computes, the last settled one beneath Computing….
+  // computes, the last settled one beneath its progress.
   const drawnMembers = familyReady ? familyState.members : familyState.held;
   const familyRevision = JSON.stringify([
     familyState.revision,
@@ -3744,7 +3745,7 @@ function App({
             ) : family?.enabled ? (
               <div className="loading">
                 {familyState.pending
-                  ? "Calculating full-quality members…"
+                  ? null
                   : (familyState.members[family.selected]?.error ??
                     familyState.error ??
                     "No family members are available. Your source study is kept.")}
@@ -3783,9 +3784,10 @@ function App({
             {frame && error && (
               <span className="stale-study">Previous valid study</span>
             )}
-            {drawingBusy && (family?.enabled ? familyFrame : result) && (
-              <span className="computing">Computing…</span>
-            )}
+            {family?.enabled
+              ? drawingBusy && <EngravingProgressBar {...familyState} />
+              : drawingBusy &&
+                result && <span className="computing">Computing…</span>}
             {animation?.phrase && !family?.enabled && (
               <PhraseCaption phrase={animation.phrase} />
             )}
