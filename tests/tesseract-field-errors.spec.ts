@@ -358,7 +358,7 @@ const cases: Case[] = [
   [
     "curves",
     object("weave", "paired"),
-    (c) => (c.curves = 33),
+    (c) => (c.curves = 65),
     "Fibers on the latitude",
   ],
   [
@@ -424,7 +424,7 @@ const cases: Case[] = [
     "curves",
     (c) => c.weave?.path === "flower",
     (c) => {
-      c.curves = 33;
+      c.curves = 65;
     },
     "Fibers on the flower",
   ],
@@ -464,7 +464,7 @@ const cases: Case[] = [
   [
     "curves",
     (c) => c.weave?.sampling === "neighborhood",
-    (c) => (c.curves = 33),
+    (c) => (c.curves = 65),
     "Points on the Lissajous curve",
   ],
   // The 24-cell: a fractional cell is refused by the worker, by name, and
