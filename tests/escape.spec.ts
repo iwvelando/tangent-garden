@@ -5,6 +5,7 @@ import { wireStudy } from "./study-link-wire";
 import { decodedFrame, decodeVideo, probe } from "./video";
 import { sampleColor, swatches } from "../web/escape/palette";
 import { CLASS_NAMES, point, type Orbit, type View } from "../web/escape/model";
+import { pageBytes } from "./page-bytes";
 
 // The Mandelbrot and Julia study through the real worker: entry and
 // return, numerics against the orbit evaluator, gestures, links, playback
@@ -661,7 +662,7 @@ test("a still is computed at its target size and agrees with the evaluator", asy
         ctx.getImageData(0, 0, bitmap.width, bitmap.height).data,
       ),
     };
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
   expect([pixels.width, pixels.height]).toEqual([1000, 760]);
   const c = await json(page, "dynamical", "c");
   const wrong: string[] = [];

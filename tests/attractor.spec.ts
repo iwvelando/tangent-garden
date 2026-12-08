@@ -12,6 +12,7 @@ import { fitFrame } from "../web/Plot";
 import { presets } from "../web/presets";
 import type { AttractorResult, Config, Result } from "../web/types";
 import { exportImage, openAnimation, choosePreset } from "./helpers";
+import { pageBytes } from "./page-bytes";
 
 const clifford = "Clifford attractor";
 const dejong = "De Jong attractor";
@@ -433,7 +434,7 @@ test("exports embed the density as a PNG of its cells, under the policy", async 
     for (let i = 0; i < data.length; i += 4)
       if (data[i] !== data[0] || data[i + 1] !== data[1]) shaded++;
     return { size: [bitmap.width, bitmap.height], shaded };
-  }, Array.from(png));
+  }, pageBytes(png));
   expect(raster.size).toEqual([2000, 1520]);
   // Far more of the raster is shaded than lines alone would cover.
   expect(raster.shaded / (2000 * 1520)).toBeGreaterThan(0.1);

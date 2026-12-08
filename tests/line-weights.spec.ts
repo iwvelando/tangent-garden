@@ -10,6 +10,7 @@ import {
 } from "./helpers";
 import { frameCoverage, probe } from "./video";
 import { svgStroke, weightScale } from "../web/line-weight";
+import { pageBytes } from "./page-bytes";
 
 // Line weights in the 2D and 4D notebooks: the 3D notebook's Lines → Weight
 // choices (web/line-weight.ts) applied to their SVG drawings. Regular is the
@@ -71,7 +72,7 @@ async function pngInk(app: Page, bytes: Buffer) {
         )
           ink++;
       return ink / (data.length / 4);
-    }, Array.from(bytes));
+    }, pageBytes(bytes));
   } finally {
     await page.close();
   }

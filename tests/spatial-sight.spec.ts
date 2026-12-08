@@ -32,6 +32,7 @@ import { defaultCut, type Cut } from "../web/spatial/cut";
 import { hex, lineColor, palette } from "../web/spatial/palette";
 import { curveMesh } from "./curve-mesh";
 import { decodePng } from "./png";
+import { pageBytes } from "./page-bytes";
 
 // Seeing through the drawing. Studies drawn with opaque sheets and hidden
 // lines hidden must not change. Their line drawings, computed on the CPU,
@@ -775,7 +776,7 @@ async function decode(page: Page, png: Buffer, points: [number, number][]) {
           ...ctx.getImageData(x, y, 1, 1).data.slice(0, 3),
         ]);
       },
-      [Array.from(png), points] as const,
+      [pageBytes(png), points] as const,
     );
   } finally {
     await other.close();
@@ -976,7 +977,7 @@ async function compare(
   try {
     return await other.evaluate(
       async ([images, L]) => {
-        const read = async (bytes: number[]) => {
+        const read = async (bytes: Uint8Array) => {
           const bitmap = await createImageBitmap(
             new Blob([new Uint8Array(bytes)], { type: "image/png" }),
           );
@@ -1051,7 +1052,7 @@ async function compare(
       },
       [
         Object.fromEntries(
-          Object.entries(images).map(([k, v]) => [k, Array.from(v)]),
+          Object.entries(images).map(([k, v]) => [k, pageBytes(v)]),
         ),
         ink,
       ] as const,
@@ -1139,7 +1140,7 @@ test("the probe behind sheets is drawn its own way over the sheet in front, and 
   try {
     const seen = await other.evaluate(
       async ([images, L, B]) => {
-        const read = async (bytes: number[]) => {
+        const read = async (bytes: Uint8Array) => {
           const bitmap = await createImageBitmap(
             new Blob([new Uint8Array(bytes)], { type: "image/png" }),
           );
@@ -1218,7 +1219,7 @@ test("the probe behind sheets is drawn its own way over the sheet in front, and 
       },
       [
         Object.fromEntries(
-          Object.entries(images).map(([k, v]) => [k, Array.from(v)]),
+          Object.entries(images).map(([k, v]) => [k, pageBytes(v)]),
         ),
         L,
         rgb(palette.background[0]),

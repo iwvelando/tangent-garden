@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { deflateRawSync } from "node:zlib";
 import { choosePreset, open as openDetails, openAnimation } from "./helpers";
 import { presets } from "../web/presets";
+import { pageBytes } from "./page-bytes";
 
 // Seamless loops, back and forth, and easing in the 2D notebook, through
 // the real notebook, worker, engine and exporter. A loop plays only when
@@ -239,7 +240,7 @@ const decode = (page: Page, bytes: Buffer) =>
       );
     }
     return out;
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
 const difference = (a: number[], b: number[]) =>
   a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
 

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { choosePreset } from "./helpers";
+import { pageBytes } from "./page-bytes";
 
 // The 3D notebook's vector linework export, through the real menu, worker
 // and engine: the file is compared with the PNG of the same view, and the
@@ -124,7 +125,7 @@ async function inkAgreement(app: Page, image: Buffer, svg: Buffer) {
   try {
     return await page.evaluate(
       async ([image, svg]) => {
-        const ink = async (bytes: number[], type: string) => {
+        const ink = async (bytes: Uint8Array, type: string) => {
           const blob = new Blob([new Uint8Array(bytes)], { type });
           const source =
             type === "image/png"
@@ -178,7 +179,7 @@ async function inkAgreement(app: Page, image: Buffer, svg: Buffer) {
           svgInk: near(b.out, a.out),
         };
       },
-      [Array.from(image), Array.from(svg)] as const,
+      [pageBytes(image), pageBytes(svg)] as const,
     );
   } finally {
     await page.close();

@@ -25,6 +25,7 @@ import { presetStudy } from "../web/spatial/link";
 import { hex, lineColor } from "../web/spatial/palette";
 import type { SpatialResult, Vec3 } from "../web/spatial/types";
 import { curveMesh } from "./curve-mesh";
+import { pageBytes } from "./page-bytes";
 
 // The cutaway plane. Studies drawn without a cut must not change: these
 // line drawings were recorded before the cut existed.
@@ -739,7 +740,7 @@ async function decode(page: Page, png: Buffer, points: [number, number][]) {
         ctx.drawImage(bitmap, 0, 0);
         return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
       },
-      [Array.from(png), points] as const,
+      [pageBytes(png), points] as const,
     );
   } finally {
     await other.close();

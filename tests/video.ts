@@ -1,5 +1,6 @@
 import { test, type BrowserContext, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { pageBytes } from "./page-bytes";
 
 // ffprobe is an independent demuxer and decoder. CI installs it; local runs
 // without it skip only the ffprobe assertions, and say so.
@@ -183,7 +184,7 @@ function decode(page: Page, bytes: Buffer) {
       first,
       last,
     };
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
 }
 
 // The ordering behind CI's decoder hangs (#334), made certain: every video

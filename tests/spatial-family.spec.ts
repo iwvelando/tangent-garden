@@ -968,7 +968,7 @@ for (const [surface, format] of [
             decoder.close();
             return Array.from(ctx.getImageData(0, 0, 1000, 760).data);
           },
-          { input: Array.from(bytes), index },
+          { input: pageBytes(bytes), index },
         );
         const d = pixelDifference(pixels, 4, 1000, 760, refs[k]);
         expect(d.meanDifference).toBeLessThan(3);
@@ -1393,6 +1393,7 @@ test("an invalid spatial band width stays editable and names its own field", asy
 });
 
 import { decodedFrame } from "./video";
+import { pageBytes } from "./page-bytes";
 test("a partial spatial movie keeps an unavailable first slot blank without losing duration", async ({
   page,
 }) => {

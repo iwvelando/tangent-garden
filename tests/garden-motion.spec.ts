@@ -146,6 +146,7 @@ test("detail maps the view to a finer cutoff and a snapped window, and is off by
 import type { Page, Locator } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { decodeVideo, frameDifference, probe } from "./video";
+import { pageBytes } from "./page-bytes";
 
 const rose = "A rose window made only of circles";
 async function openGarden(page: Page, title = rose) {
@@ -841,7 +842,7 @@ test("the SVG still and decoded movie frames show the drawing's circles at each 
       decoder.close();
       return { count, duration, size, difference };
     },
-    { input: Array.from(webp.bytes) },
+    { input: pageBytes(webp.bytes) },
   );
   expect(decoded.count).toBe(3);
   expect(decoded.duration).toBe(200000);

@@ -9,6 +9,7 @@ import { defaultLayers } from "../web/spatial/renderer";
 import type { CameraPath } from "../web/spatial/path";
 import { drawingGap, sameCamera } from "../web/spatial/loop";
 import type { Batch, View } from "../web/spatial/scene";
+import { pageBytes } from "./page-bytes";
 
 // Seamless loops, back and forth, and easing in the 3D notebook, through
 // the real notebook, worker, engine and exporter. A loop plays only when
@@ -575,7 +576,7 @@ test("a repeating WebP loops forever whatever the loop box said, with every fram
     let d = 0;
     for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]);
     return { n, d: d / a.length };
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
   expect(distinct.n).toBe(6);
   expect(distinct.d).toBeGreaterThan(0.05);
 });

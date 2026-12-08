@@ -20,6 +20,7 @@ import { readFile } from "node:fs/promises";
 import { deflateRawSync } from "node:zlib";
 import type { SpatialResult, Vec3 } from "../web/spatial/types";
 import { curveMesh } from "./curve-mesh";
+import { pageBytes } from "./page-bytes";
 
 // A cut of several planes. Hidden beyond every plane, it removes the
 // intersection of their far sides (a notch: a wedge or a corner); hidden
@@ -575,7 +576,7 @@ async function decode(page: Page, png: Buffer, points: [number, number][]) {
         ctx.drawImage(bitmap, 0, 0);
         return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
       },
-      [Array.from(png), points] as const,
+      [pageBytes(png), points] as const,
     );
   } finally {
     await other.close();
