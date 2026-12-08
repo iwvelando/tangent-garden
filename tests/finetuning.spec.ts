@@ -8,6 +8,7 @@ import type { Result } from "../web/types";
 import { exportEncoding } from "../web/export-quality";
 import { videoBitrate } from "../web/mp4-video";
 import { decodeVideo, probe } from "./video";
+import { pageBytes } from "./page-bytes";
 
 test("offset involute fits both curves throughout reveal, with fixed follow zoom", () => {
   const config = structuredClone(presets[1].config);
@@ -179,7 +180,7 @@ for (const [scale, quality, width, height] of [
       }
       decoder.close();
       return { count, dimensions, durations };
-    }, Array.from(bytes));
+    }, pageBytes(bytes));
     expect(decoded.count).toBe(3);
     expect(decoded.dimensions).toEqual(Array(3).fill([width, height]));
     expect(decoded.durations.reduce((sum, duration) => sum + duration, 0)).toBe(

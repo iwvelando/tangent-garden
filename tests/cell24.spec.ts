@@ -38,6 +38,7 @@ import {
   signature,
   stage,
 } from "./cell24-helpers";
+import { pageBytes } from "./page-bytes";
 
 // The 24-cell and its polar dual (docs/tesseracts.md): one selected
 // octahedral cell, its center (a dual vertex), and both whole crystals.
@@ -844,7 +845,7 @@ for (const format of ["mp4", "webp"] as const)
               .getImageData(0, 0, 1000, 760).data;
             return Array.from(rgba);
           },
-          { input: Array.from(bytes), index },
+          { input: pageBytes(bytes), index },
         );
     }
     const stride = format === "mp4" ? 3 : 4;

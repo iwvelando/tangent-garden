@@ -8,6 +8,7 @@ import {
 } from "./helpers";
 import { readFile } from "node:fs/promises";
 import { probe, decodeVideo, frameDifference } from "./video";
+import { pageBytes } from "./page-bytes";
 const settle = (p: Page) =>
   expect(p.locator(".tesseract-stage")).toHaveAttribute("aria-busy", "false");
 const meta = async (p: Page) =>
@@ -421,7 +422,7 @@ for (const layout of ["columns", "rows"] as const)
             decoder.close();
             return { count, durations, differences, overlaps };
           },
-          { input: Array.from(bytes), references, width, height },
+          { input: pageBytes(bytes), references, width, height },
         );
         expect(decoded.count).toBe(15);
         expect(decoded.durations.reduce((a, b) => a + b, 0)).toBe(1000000);

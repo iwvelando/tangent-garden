@@ -8,6 +8,7 @@ import {
   openShapeExport,
 } from "./helpers";
 import { probe, decodeVideo } from "./video";
+import { pageBytes } from "./page-bytes";
 const stage = (p: Page) => p.locator(".tesseract-stage");
 const settle = (p: Page) =>
   expect(stage(p)).toHaveAttribute("aria-busy", "false");
@@ -395,7 +396,7 @@ for (const format of ["mp4", "webp"] as const)
         }
         decoder.close();
         return { count, durations, hashes };
-      }, Array.from(bytes));
+      }, pageBytes(bytes));
       expect(decoded.count).toBe(fps);
       expect(decoded.durations.reduce((a, b) => a + b, 0)).toBe(1000000);
       expect(new Set(decoded.hashes).size).toBeGreaterThan(10);

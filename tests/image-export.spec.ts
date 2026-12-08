@@ -7,6 +7,7 @@ import {
   openAnimation,
 } from "./helpers";
 import { decodePng } from "./png";
+import { pageBytes } from "./page-bytes";
 
 async function ready(page: Page) {
   await page.goto("/");
@@ -30,7 +31,7 @@ async function compare(app: Page, png: Buffer, svg: Buffer) {
   try {
     return await page.evaluate(
       async ([png, svg]) => {
-        const pixels = async (bytes: number[], type: string) => {
+        const pixels = async (bytes: Uint8Array, type: string) => {
           const blob = new Blob([new Uint8Array(bytes)], { type });
           let source: CanvasImageSource;
           if (type === "image/png") source = await createImageBitmap(blob);
@@ -72,7 +73,7 @@ async function compare(app: Page, png: Buffer, svg: Buffer) {
           hash,
         };
       },
-      [Array.from(png), Array.from(svg)] as const,
+      [pageBytes(png), pageBytes(svg)] as const,
     );
   } finally {
     await page.close();

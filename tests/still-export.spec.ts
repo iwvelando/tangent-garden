@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { choosePreset, imageButton } from "./helpers";
 import { decodePng } from "./png";
+import { pageBytes } from "./page-bytes";
 
 // Still exports at a chosen size and with a transparent background, in all
 // three notebooks, decoded independently of the browser (tests/png.ts).
@@ -275,7 +276,7 @@ async function againstVector(
   try {
     return await page.evaluate(
       async ([png, small, svg]) => {
-        const blob = (bytes: number[], type: string) =>
+        const blob = (bytes: Uint8Array, type: string) =>
           new Blob([new Uint8Array(bytes)], { type });
         const big = await createImageBitmap(blob(png, "image/png"));
         const { width, height } = big;
@@ -303,7 +304,7 @@ async function againstVector(
         const n = (reference.length / 4) * 3;
         return { width, height, drawn: a / n, enlarged: b / n };
       },
-      [Array.from(png), Array.from(small), Array.from(svg)] as const,
+      [pageBytes(png), pageBytes(small), pageBytes(svg)] as const,
     );
   } finally {
     await page.close();

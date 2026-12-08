@@ -27,6 +27,7 @@ import { defaultLayers } from "../web/spatial/renderer";
 import { spatialPresets } from "../web/spatial/presets";
 import type { SpatialResult, Vec3 } from "../web/spatial/types";
 import { curveMesh } from "./curve-mesh";
+import { pageBytes } from "./page-bytes";
 
 // Dashes behind sheets measured on the page: one period every 1% of the
 // page's shorter side along the line as drawn, whatever its depth or tilt,
@@ -379,7 +380,7 @@ async function band(p: Page, bytes: Buffer, rows: number) {
         ...g.getImageData(0, c.height / 2 - rows, c.width, 2 * rows).data,
       ];
     },
-    [Array.from(bytes), rows] as const,
+    [pageBytes(bytes), rows] as const,
   );
 }
 // The columns where a dashed drawing differs from the same drawing with

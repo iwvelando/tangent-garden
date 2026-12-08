@@ -21,6 +21,7 @@ import { spatialPresets } from "../web/spatial/presets";
 import { lineColor, palette } from "../web/spatial/palette";
 import { defaultCut, type Cut } from "../web/spatial/cut";
 import { decodePng } from "./png";
+import { pageBytes } from "./page-bytes";
 
 // Line weights: strokes drawn as screen-space quads whose width is a share
 // of the page, as the 2D notebook's strokes are, or hairlines one device
@@ -275,7 +276,7 @@ async function pngRow(page: Page, bytes: Buffer, y?: number) {
           ...g.getImageData(0, y ?? Math.floor(c.height / 2), c.width, 1).data,
         ];
       },
-      [Array.from(bytes), y ?? null] as const,
+      [pageBytes(bytes), y ?? null] as const,
     );
   } finally {
     await other.close();
@@ -488,7 +489,7 @@ async function inkMask(page: Page, a: Buffer, b: Buffer, threshold = 10) {
   try {
     return await other.evaluate(
       async ([a, b, ground, threshold]) => {
-        const read = async (bytes: number[]) => {
+        const read = async (bytes: Uint8Array) => {
           const bitmap = await createImageBitmap(
             new Blob([new Uint8Array(bytes)], { type: "image/png" }),
           );
@@ -519,7 +520,7 @@ async function inkMask(page: Page, a: Buffer, b: Buffer, threshold = 10) {
         }
         return { ink, sheet };
       },
-      [Array.from(a), Array.from(b), ground, threshold] as const,
+      [pageBytes(a), pageBytes(b), ground, threshold] as const,
     );
   } finally {
     await other.close();
@@ -1030,7 +1031,7 @@ test("strokes behind sheets never pass their opacity where segments meet", async
   const seen = await other
     .evaluate(
       async ([shots, L]) => {
-        const read = async (bytes: number[]) => {
+        const read = async (bytes: Uint8Array) => {
           const bitmap = await createImageBitmap(
             new Blob([new Uint8Array(bytes)], { type: "image/png" }),
           );
@@ -1097,7 +1098,7 @@ test("strokes behind sheets never pass their opacity where segments meet", async
       },
       [
         Object.fromEntries(
-          Object.entries(shots).map(([k, v]) => [k, Array.from(v)]),
+          Object.entries(shots).map(([k, v]) => [k, pageBytes(v)]),
         ),
         L,
       ] as const,
@@ -1151,7 +1152,7 @@ test("thin strokes crossing in front leave the strokes behind them whole", async
   const seen = await other
     .evaluate(
       async ([a, b, ground]) => {
-        const read = async (bytes: number[]) => {
+        const read = async (bytes: Uint8Array) => {
           const bitmap = await createImageBitmap(
             new Blob([new Uint8Array(bytes)], { type: "image/png" }),
           );
@@ -1180,7 +1181,7 @@ test("thin strokes crossing in front leave the strokes behind them whole", async
         }
         return { inked, lost };
       },
-      [Array.from(bare), Array.from(strung), ground] as const,
+      [pageBytes(bare), pageBytes(strung), ground] as const,
     )
     .finally(() => other.close());
   console.log("Strokes behind thin strokes", seen);
@@ -1294,7 +1295,7 @@ test("strokes turning sharper than 120° are joined round, neither parting nor d
               g.drawImage(bitmap, 0, 0);
               return [...g.getImageData(x0, y0, n, n).data];
             },
-            [Array.from(still), x0, y0, n] as const,
+            [pageBytes(still), x0, y0, n] as const,
           );
         } finally {
           await other.close();

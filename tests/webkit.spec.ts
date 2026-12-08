@@ -139,6 +139,7 @@ import {
   checkCorrectionStability,
   leafFit,
 } from "./fourier-fit-checks";
+import { pageBytes } from "./page-bytes";
 
 for (const title of ["A square grid, curved", "Circles through infinity"])
   test(`loom drawings update during uninterrupted scrubbing in WebKit: ${title}`, async ({
@@ -1026,7 +1027,7 @@ test("PNG export keeps an iterated map's embedded density in WebKit", async ({
     for (let i = 0; i < data.length; i += 4)
       if (data[i] !== data[0] || data[i + 1] !== data[1]) n++;
     return n / (data.length / 4);
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
   expect(shaded).toBeGreaterThan(0.1);
 });
 

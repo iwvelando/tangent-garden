@@ -22,6 +22,7 @@ import { spatialPresets } from "../web/spatial/presets";
 import { lineColor, palette } from "../web/spatial/palette";
 import type { SpatialResult, Vec3 } from "../web/spatial/types";
 import { curveMesh } from "./curve-mesh";
+import { pageBytes } from "./page-bytes";
 
 // Strokes that taper with depth: through a perspective lens a stroke is its
 // weight's width where it crosses the plane through the view's target, and
@@ -262,7 +263,7 @@ async function pngRow(page: Page, bytes: Buffer) {
     const g = c.getContext("2d", { willReadFrequently: true })!;
     g.drawImage(bitmap, 0, 0);
     return [...g.getImageData(0, Math.floor(c.height / 2), c.width, 1).data];
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
 }
 async function liveRow(page: Page) {
   return page.locator("#spatial-artwork").evaluate((c: HTMLCanvasElement) => {
@@ -393,7 +394,7 @@ test("a tapered stroke's width follows 1/distance along a line, held at four tim
     const g = c.getContext("2d", { willReadFrequently: true })!;
     g.drawImage(bitmap, 0, 0);
     return [...g.getImageData(0, c.height / 2 - 40, c.width, 80).data];
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
   const ground = palette.background[0].map((v) => v * 255),
     ink = lineColor(2, 0, false).map((v) => v * 255);
   const d = [0, 1, 2].map((k) => ink[k] - ground[k]);

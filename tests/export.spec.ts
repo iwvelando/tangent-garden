@@ -3,6 +3,7 @@ import { openExportSettings, choosePreset } from "./helpers";
 import { readFile } from "node:fs/promises";
 import { AnimatedWebP } from "../web/animated-webp";
 import { exportEncoding, exportTiming } from "../web/export-quality";
+import { pageBytes } from "./page-bytes";
 
 test("export settings reject nonfinite and out-of-range values before encoding", () => {
   for (const scale of [NaN, Infinity, 0, 0.49, 2.01])
@@ -199,7 +200,7 @@ for (const study of [
       }
       decoder.close();
       return { count, durations, fingerprints, background };
-    }, Array.from(bytes));
+    }, pageBytes(bytes));
     expect(decoded.count).toBe(6);
     expect(decoded.durations.reduce((a, b) => a + b, 0)).toBe(400000);
     expect(new Set(decoded.fingerprints).size).toBe(6);

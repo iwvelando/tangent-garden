@@ -8,6 +8,7 @@ import { decodeVideo, probe as videoProbe } from "./video";
 import { choosePreset, scriptedKeyboard } from "./helpers";
 import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 import { checkLoomPortraitPlayer, checkLoomLiveScrub } from "./loom-playback";
+import { pageBytes } from "./page-bytes";
 
 for (const title of ["A square grid, curved", "Circles through infinity"])
   test(`loom drawings update during an uninterrupted scrub: ${title}`, async ({
@@ -929,7 +930,7 @@ test("complex loom PNG and decoded traversal movie preserve both panes and endpo
     }
     decoder.close();
     return { count, duration };
-  }, Array.from(webpBytes));
+  }, pageBytes(webpBytes));
   expect(webpTiming).toEqual({ count: 3, duration: 200000 });
   await d.getByRole("button", { name: "Play traversal", exact: true }).click();
   await expect(

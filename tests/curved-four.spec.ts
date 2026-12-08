@@ -7,6 +7,7 @@ import {
   openShapeExport,
 } from "./helpers";
 import { probe, decodeVideo, frameCoverage, frameDifference } from "./video";
+import { pageBytes } from "./page-bytes";
 const stage = (p: Page) => p.locator(".tesseract-stage");
 const settle = (p: Page) =>
   expect(stage(p)).toHaveAttribute("aria-busy", "false");
@@ -319,7 +320,7 @@ for (const format of ["mp4", "webp"] as const)
           d.close();
           return { count, hashes, durations, difference };
         },
-        { input: Array.from(bytes), reference },
+        { input: pageBytes(bytes), reference },
       );
       expect(decoded.difference).toBeLessThan(3);
       expect(decoded.count).toBe(15);

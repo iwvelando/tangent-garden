@@ -6,6 +6,7 @@ import { tesseractPresets } from "../web/tesseract/presets";
 import { initialView } from "../web/tesseract/types";
 import { motions } from "../web/tesseract/types";
 import { defaultTesseractPhrase } from "../web/tesseract/phrase";
+import { pageBytes } from "./page-bytes";
 
 // Seamless loops, back and forth, and easing in the 4D notebook, through
 // the real notebook, worker, engine and exporter. Whole turns and slice
@@ -240,7 +241,7 @@ const decode = (page: Page, bytes: Buffer) =>
       );
     }
     return out;
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
 const difference = (a: number[], b: number[]) =>
   a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
 

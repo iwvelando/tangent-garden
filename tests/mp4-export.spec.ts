@@ -13,6 +13,7 @@ import { readFile } from "node:fs/promises";
 import { presets } from "../web/presets";
 import { watchEngines, engines } from "./engines";
 import { exportTiming } from "../web/export-quality";
+import { pageBytes } from "./page-bytes";
 
 // Safari and every iOS browser return PNG when asked for a WebP canvas image.
 const withoutWebP = () => {
@@ -264,7 +265,7 @@ test("a 60 fps WebP has exact frame timing, and Chromium decodes it at that timi
       image.close();
     }
     return out;
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
   expect(decoded).toEqual(durations);
 });
 
@@ -309,6 +310,36 @@ test("the decoder's video survives garbage collection until it has finished (#42
   // window that ordering sometimes closes, so give it several chances.
   for (let attempt = 0; attempt < 5; attempt++)
     expect(await decodeVideo(page, bytes)).toEqual(decoded);
+});
+
+test("a file's bytes reach a page exactly, as a Uint8Array (#433)", async ({
+  page,
+}) => {
+  // Every byte value, each base64 padding length, and an export-sized file.
+  let seed = 433;
+  const large = Buffer.alloc(1_100_000);
+  for (let i = 0; i < large.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+    large[i] = seed >>> 24;
+  }
+  const files = [
+    Buffer.from(Array.from({ length: 256 }, (_, i) => i)),
+    Buffer.alloc(0),
+    Buffer.from([255]),
+    Buffer.from([0, 128]),
+    Buffer.from([1, 2, 3]),
+    large,
+    // A view into a larger buffer, as Node's pooled Buffers are.
+    large.subarray(1000, 1999),
+  ];
+  for (const file of files) {
+    const received = await page.evaluate(
+      (bytes) => ({ typed: bytes instanceof Uint8Array, bytes: [...bytes] }),
+      pageBytes(file),
+    );
+    expect(received.typed).toBe(true);
+    expect(Buffer.from(received.bytes).equals(file)).toBe(true);
+  }
 });
 
 test("without canvas WebP, as on iOS, MP4 is the only format and exports", async ({

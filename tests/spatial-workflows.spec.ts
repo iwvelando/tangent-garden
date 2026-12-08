@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { choosePreset, stalePause } from "./helpers";
 import { readFile } from "node:fs/promises";
 import { probe, decodeVideo } from "./video";
+import { pageBytes } from "./page-bytes";
 const stage = (page: Page) => page.locator(".spatial-stage");
 async function ready(page: Page) {
   await page.goto("/?study=3d");
@@ -187,7 +188,7 @@ test("PNG and SVG render the current manual view at export resolution", async ({
   );
   const identical = await page.evaluate(
     async (inputs) => {
-      const pixels = async (input: number[]) => {
+      const pixels = async (input: Uint8Array) => {
         const bitmap = await createImageBitmap(
           new Blob([new Uint8Array(input)], { type: "image/png" }),
         );
@@ -202,7 +203,7 @@ test("PNG and SVG render the current manual view at export resolution", async ({
       const [a, b] = await Promise.all(inputs.map(pixels));
       return a.length === b.length && a.every((v, i) => v === b[i]);
     },
-    [Array.from(png), Array.from(embedded)],
+    [pageBytes(png), pageBytes(embedded)],
   );
   expect(identical).toBe(true);
 });
@@ -272,7 +273,7 @@ for (const format of ["mp4", "webp"])
         }
         d.close();
         return { count, durations, hashes };
-      }, Array.from(bytes));
+      }, pageBytes(bytes));
       expect(data.count).toBe(6);
       expect(data.durations.reduce((a, b) => a + b, 0)).toBe(400000);
       expect(new Set(data.hashes).size).toBe(6);

@@ -22,6 +22,7 @@ import {
   playAndPause,
 } from "./helpers";
 import { wireStudy } from "./study-link-wire";
+import { pageBytes } from "./page-bytes";
 
 const cassini = "Cassini ovals & the lemniscate";
 const circles = "Circles through two points";
@@ -422,7 +423,7 @@ test("a full-period nodal WebP decodes with exact duration and matching endpoint
     }
     decoder.close();
     return out;
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
   expect(frames).toHaveLength(6);
   expect(frames.reduce((s, f) => s + f.duration, 0)).toBe(400);
   const difference = (a: number[], b: number[]) =>
@@ -1457,7 +1458,7 @@ for (const [index, title] of diskMixStudies.entries())
           separation: difference(first, last),
         };
       },
-      { bytes: Array.from(bytes), opening, ending },
+      { bytes: pageBytes(bytes), opening, ending },
     );
     expect(decoded.frameCount).toBe(6);
     expect(decoded.duration).toBe(400);
@@ -1716,7 +1717,7 @@ test("a decoded rectangle movie keeps the opening scale and reaches both aspect 
     }
     decoder.close();
     return { duration, bounds };
-  }, Array.from(bytes));
+  }, pageBytes(bytes));
   expect(decoded.duration).toBe(400);
   expect(decoded.bounds).toHaveLength(6);
   for (const [i, b] of decoded.bounds.entries()) {
