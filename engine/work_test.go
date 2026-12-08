@@ -452,3 +452,74 @@ func TestStoppedInversionStaysOpen(t *testing.T) {
 		t.Error("refinement never stopped")
 	}
 }
+
+// A near miss of the center is a loop, which the uniform test opens and
+// refinement joins. Refinement stopped after drawing the loop, while it
+// checks the rest, keeps it.
+func TestStoppedInversionKeepsAResolvedNearMiss(t *testing.T) {
+	q := inversionRequest("t", "0.02", -3, 3, Vec{}, 1)
+	q.Samples = 64
+	if u := compute(t, q); len(u.Inversion.Breaks) == 0 {
+		t.Fatal("the uniform test joins the near miss")
+	}
+	q.Adaptive = true
+	free := compute(t, q)
+	saved, kept := maxWork, 0
+	defer func() { maxWork = saved }()
+	for k := 0; k < 40; k++ {
+		maxWork = q.work() + (free.evaluations-q.work())*float64(k)/40
+		r := compute(t, q)
+		d := r.Adaptive.Derived
+		// Before the first probes, nothing is unresolved either.
+		if !d.Stopped || d.Unresolved > 0 || k < 4 {
+			continue
+		}
+		kept++
+		if len(r.Inversion.Breaks) != 0 || d.Breaks != 0 || d.Inserted != free.Adaptive.Derived.Inserted {
+			t.Errorf("stopped at %d of 40: breaks %v, %d of %d points", k, r.Inversion.Breaks, d.Inserted, free.Adaptive.Derived.Inserted)
+		}
+	}
+	if kept == 0 {
+		t.Error("refinement never stopped with the loop drawn")
+	}
+}
+
+// The same where the point budget runs out first: a rose whose image passes
+// through infinity 1,799 times, more than refinement's points can decide.
+func TestExhaustedInversionStaysOpen(t *testing.T) {
+	q := workPreset(t, "Through a parabola")
+	q.Kind, q.Input, q.Samples, q.Lines, q.Adaptive, q.View = "inversion", "curve", 8001, 20, false, nil
+	q.Curve = Curve{Format: "parametric", X: "cos(900*t)*cos(t)", Y: "cos(900*t)*sin(t)", Min: 0, Max: 6.28, A: 1}
+	q.Inversion = Inversion{Center: Vec{}, Radius: 1}
+	uniform, err := Compute(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Adaptive = true
+	r, err := Compute(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := r.Adaptive.Derived
+	if !d.Exhausted || d.Stopped {
+		t.Fatalf("exhausted %v, stopped %v", d.Exhausted, d.Stopped)
+	}
+	open := map[int]bool{}
+	for k, u := range d.At {
+		if d.Points[k] == nil {
+			open[int(math.Floor(u))] = true
+		}
+	}
+	joined := 0
+	for _, j := range uniform.Inversion.Breaks {
+		if !open[j-1] || !slices.Contains(r.Inversion.Breaks, j) {
+			joined++
+		}
+	}
+	if joined > 0 || len(uniform.Inversion.Breaks) < 1700 {
+		t.Errorf("%d of %d passages joined across infinity", joined, len(uniform.Inversion.Breaks))
+	}
+	if d.Breaks != len(r.Inversion.Breaks) || len(d.Points) != len(d.At) || !slices.IsSorted(d.At) {
+		t.Errorf("%d breaks, %d in the image, %d points at %d", d.Breaks, len(r.Inversion.Breaks), len(d.Points), len(d.At))
+	}
+}

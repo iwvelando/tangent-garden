@@ -331,8 +331,10 @@ export class SpatialFamily {
   private view?: RefinementView;
   private target: SpatialFamilySettings["target"] = "tube";
   private failed?: string;
-  // When the member being calculated was asked for.
+  // When the member being calculated was asked for, and the timer that drops
+  // it once its family has been replaced (release).
   private started = 0;
+  private releasing?: ReturnType<typeof setTimeout>;
   constructor(
     private engine: SpatialFamilyEngine,
     private changed: (s: SpatialFamilyState) => void,
@@ -346,14 +348,24 @@ export class SpatialFamily {
     this.state = { ...this.state, queued: this.remaining.length };
     this.changed(this.state);
   }
-  // Stops the member being calculated when it has taken over a second, by
-  // replacing its engine, so a new family never waits for a long obsolete
+  // Stops the member being calculated once it has taken a second, by
+  // replacing its engine, so a new family never waits longer for an obsolete
   // one; a quick one is left to finish, its reply ignored.
   private release() {
-    if (!this.working || !this.renew || performance.now() - this.started < 1000)
-      return;
+    clearTimeout(this.releasing);
+    if (!this.working || !this.renew) return;
+    const left = this.started + 1000 - performance.now();
+    if (left <= 0) this.drop(this.renew);
+    else
+      this.releasing = setTimeout(() => {
+        if (!this.renew) return;
+        this.drop(this.renew);
+        this.pump();
+      }, left);
+  }
+  private drop(renew: () => SpatialFamilyEngine) {
     const engine = this.engine;
-    this.engine = this.renew();
+    this.engine = renew();
     this.working = false;
     engine.dispose?.();
   }
@@ -530,6 +542,7 @@ export class SpatialFamily {
       )
       .finally(() => {
         if (engine !== this.engine) return;
+        clearTimeout(this.releasing);
         this.working = false;
         if (token === this.epoch) this.emit();
         this.pump();

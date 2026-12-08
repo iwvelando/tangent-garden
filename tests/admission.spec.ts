@@ -1,8 +1,9 @@
 // Admission of studies drawn together (#590, from #587): an engraving's
 // members are admitted by Go's work estimates (engine.Work),
 // summed within engine.MaxFamilyWork, and an atlas's variants within one
-// study's engine.MaxWork; a long engraving shows its progress; and their storage by estimates calibrated against what every preset's members
-// actually carry. The engine is the real WebAssembly one, run in Node, and
+// study's engine.MaxWork; their storage by estimates calibrated against what
+// every preset's members actually carry. A long engraving shows its
+// progress. The engine is the real WebAssembly one, run in Node, and
 // the schedulers are the notebooks' own.
 import { expect, test, type Page } from "@playwright/test";
 import { deflateRawSync } from "node:zlib";
@@ -247,7 +248,7 @@ test("a 3D engraving's storage estimate covers what every preset's members carry
 // #587's engravings the old estimate refused, though the phone computed
 // them in at most 1.5 s, now open whole; and every preset's engraving at
 // 32 members keeps a quarter of one study's work in reserve.
-test("engravings open within one study's work, and over it are refused whole", async () => {
+test("engravings open within a family's work, and over it are refused whole", async () => {
   test.slow();
   for (const [title, count] of [
     ["Rolling on an ellipse's pedal", 16],
@@ -530,18 +531,32 @@ for (const notebook of ["2D", "3D"] as const)
     const made: {
       asked: { resolve: (v: any) => void; reject: (e: Error) => void }[];
       options: any[];
+      settled: Promise<any>[];
       disposed: boolean;
     }[] = [];
     const make = () => {
-      const e = { asked: [], options: [], disposed: false } as (typeof made)[0];
+      const e = {
+        asked: [],
+        options: [],
+        settled: [],
+        disposed: false,
+      } as (typeof made)[0];
       made.push(e);
-      const ask = (options: any) =>
-        new Promise<any>((resolve, reject) => {
+      const ask = (options: any) => {
+        const reply = new Promise<any>((resolve, reject) => {
           e.options.push(options);
           e.asked.push({ resolve, reject });
         });
+        e.settled.push(reply);
+        return reply;
+      };
       return {
-        work: admitsAll,
+        // As the worker answers, after what it was asked before.
+        work: async (configs: unknown[]) => {
+          await Promise.allSettled(e.settled);
+          if (e.disposed) throw new Error("engine closed");
+          return admitsAll(configs);
+        },
         compute: (_c: any, _b: any, options: any) => ask(options),
         computeSpatial: (_c: any, options: any) => ask(options),
         dispose: () => {
@@ -598,12 +613,27 @@ for (const notebook of ["2D", "3D"] as const)
     expect(family.state.progress.computed).toBe(0);
     expect(family.state.pending).toBe(true);
     expect(states.some((s) => s.error)).toBe(false);
-    // Ended, it starts no more.
-    await new Promise((r) => setTimeout(r, 1100));
-    family.dispose();
+    // Replaced within its first second, a member still going at a second is
+    // dropped then, and the new family starts without another edit.
+    generate();
     await tick();
     expect(made).toHaveLength(2);
+    await expect.poll(() => made.length, { timeout: 5000 }).toBe(3);
+    await expect.poll(() => made[2].asked.length).toBe(1);
     expect(made[1].disposed).toBe(true);
+    expect(family.state.pending).toBe(true);
+    expect(states.some((s) => s.error)).toBe(false);
+    // A current member is left to run.
+    await new Promise((r) => setTimeout(r, 1300));
+    expect(made).toHaveLength(3);
+    // Ended, it starts no more.
+    generate();
+    await tick();
+    expect(made).toHaveLength(4);
+    family.dispose();
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(made).toHaveLength(4);
+    expect(made[3].disposed).toBe(true);
   });
 
 const openStudy = (page: Page, notebook: "2d" | "3d", study: unknown) =>
