@@ -201,8 +201,8 @@ func TestHarmonicChainsRefusals(t *testing.T) {
 		want   string
 	}{
 		{"another format", func(c *Request) { c.Format = "torus" }, "harmonic"},
-		{"too few samples", func(c *Request) { c.Samples = 239 }, "240–2400"},
-		{"too many samples", func(c *Request) { c.Samples = 2401 }, "240–2400"},
+		{"too few samples", func(c *Request) { c.Samples = 239 }, "240–4800"},
+		{"too many samples", func(c *Request) { c.Samples = 4801 }, "240–4800"},
 		{"no terms", func(c *Request) { c.Harmonic.Terms = nil }, "1–8"},
 		{"a nonfinite vector", func(c *Request) { c.Harmonic.Terms = []HarmonicTerm{{Frequency: 1, Cosine: Vec3{math.Inf(1), 0, 0}}} }, "finite"},
 		{"an empty domain", func(c *Request) { c.Harmonic.Max = c.Harmonic.Min }, ""},

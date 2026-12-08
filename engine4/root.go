@@ -262,6 +262,13 @@ func (c rootCircle) grid(intervals int) []float64 {
 }
 
 func rootJourney(q Request, r Result) (Result, error) {
+	return planRootJourney(q, r, nil)
+}
+
+// planRootJourney is the root journey. Given planned, it stops once the
+// journey is admitted, with the count of points it would return there,
+// before evaluating any.
+func planRootJourney(q Request, r Result, planned *int) (Result, error) {
 	if q.Mode != "paired" {
 		return r, fieldErr("mode", "choose Source, value and lift for the root journey")
 	}
@@ -486,6 +493,10 @@ func rootJourney(q Request, r Result) (Result, error) {
 			return r, fieldErr("samples", "%s", rootBudgetMessage)
 		}
 		return r, fmt.Errorf("root journey exceeds budget: at most 65,536 points")
+	}
+	if planned != nil {
+		*planned = points
+		return r, nil
 	}
 
 	// One parameter interval within a circuit, in all three views.

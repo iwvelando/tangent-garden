@@ -97,6 +97,31 @@ const recorded: Record<string, string> = {
     "8654adbeaf6abe349c7524cb54b11e86e23f8df6ec13b7537a8913525516fc99",
 };
 
+// The curve sample ceiling, 4,800, with the most rulings: the developable's
+// mesh is the largest a curve draws, and its visible lines are still
+// found within the line drawing's visibility work, hiding some of every
+// line.
+test("a developable at 4,800 samples exports its visible lines within the work limit", async ({
+  page,
+}) => {
+  test.slow();
+  await ready(page);
+  await page.getByText("Sampling & definition", { exact: true }).click();
+  await page.getByLabel("Curve samples", { exact: true }).fill("4800");
+  await page.getByLabel("Tangent lines", { exact: true }).fill("240");
+  await expect(page.getByRole("status")).toHaveText(
+    "4,800 samples · 240 tangents",
+  );
+  await settled(page);
+  const segments = (svg: Buffer) =>
+    [...svg.toString().matchAll(/[ML]-?[\d.]+ -?[\d.]+/g)].length;
+  const visible = await download(page, shown);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const every = await download(page, "Lines (SVG) · every line");
+  expect(segments(visible)).toBeGreaterThan(1000);
+  expect(segments(visible)).toBeLessThan(segments(every));
+});
+
 test("studies drawn opaque with hidden lines hidden are unchanged", async ({
   page,
 }) => {

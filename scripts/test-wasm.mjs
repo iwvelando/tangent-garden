@@ -103,7 +103,7 @@ checkFourierFit(hyperResult);
       JSON.stringify({ ...study, samples: 12 }),
     ),
   );
-  assert.match(refused.error, /240–2400/);
+  assert.match(refused.error, /240–4800/);
   assert.match(
     globalThis.tangentGardenHarmonicChains("not json"),
     /error/,
@@ -5051,7 +5051,7 @@ console.log("Curved sections WASM contract passed");
   );
   const largest = {
     ...request,
-    curves: 32,
+    curves: 64,
     samples: 256,
     angles: [0, 0, 0, 0, 0, 0],
     clip: 12,
@@ -5059,8 +5059,8 @@ console.log("Curved sections WASM contract passed");
   const start = performance.now();
   const json = tangentGardenTesseract(JSON.stringify(largest));
   const max = hyperResult(json);
-  assert.equal(max.weave.completeCircles, 33);
-  assert.equal(max.emittedPoints, 33 * 257 + 3 * 257 + 257 + 3 * 257 + 33);
+  assert.equal(max.weave.completeCircles, 65);
+  assert.equal(max.emittedPoints, 65 * 257 + 3 * 257 + 257 + 3 * 257 + 65);
   console.log(
     `Base sphere and fibers WASM: ${max.emittedPoints} points, ${max.evaluations} evaluations; ${(performance.now() - start).toFixed(1)} ms including parse; ${replyBytes(json)} bytes sent`,
   );
@@ -5101,6 +5101,16 @@ console.log("Curved sections WASM contract passed");
   );
   assert.equal(result.emittedPoints, counted);
   assert.ok(counted <= (9 * 4096) / 2 + 64);
+  // The atlas reserves the points Go counts before drawing (engine4.Plan):
+  // the drawn result's, as plain JSON; a refusal names its field, and other
+  // objects have no plan.
+  const plan = (q) => JSON.parse(tangentGardenTesseractPlan(JSON.stringify(q)));
+  assert.deepEqual(plan(request), { points: result.emittedPoints });
+  assert.deepEqual(plan({ ...request, samples: 63 }), {
+    error: "use 64–4,096 parameter intervals",
+    field: "samples",
+  });
+  assert.equal(plan({ ...request, object: "weave" }).field, "object");
   times.sort((a, b) => a - b);
   console.log(
     `Square-root journey WASM at 4,096 intervals: ${result.emittedPoints} points in three views; median ${times[2].toFixed(1)} ms including parse; ${replyBytes(reply)} bytes sent`,

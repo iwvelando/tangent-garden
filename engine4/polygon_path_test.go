@@ -392,8 +392,8 @@ func TestGeodesicPolygonValidation(t *testing.T) {
 	} {
 		weaveCompute(t, polygonRequest(vs, 12, 0))
 	}
-	q := polygonRequest(octantTriangle, 33, 0)
-	if _, err := Compute(q); err == nil || err.(*FieldError).Message != "use 1–32 fibers on the polygon" {
+	q := polygonRequest(octantTriangle, 65, 0)
+	if _, err := Compute(q); err == nil || err.(*FieldError).Message != "use 1–64 fibers on the polygon" {
 		t.Errorf("polygon fiber count: %v", err)
 	}
 	q = pairedRequest(.6, 12, 0)

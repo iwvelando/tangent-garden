@@ -206,8 +206,8 @@ func HarmonicChains(c Request) (HarmonicChainTrack, error) {
 	if c.Format != "harmonic" {
 		return HarmonicChainTrack{}, fmt.Errorf("chains belong to a harmonic curve")
 	}
-	if c.Samples < 240 || c.Samples > 2400 {
-		return HarmonicChainTrack{}, fieldErr("samples", "use 240–2400 samples and 12–240 rulings")
+	if c.Samples < 240 || c.Samples > maxCurveSamples {
+		return HarmonicChainTrack{}, fieldErr("samples", "%s", sampleRange)
 	}
 	_, lo, hi, closed, err := compile(c, nil)
 	if err != nil {

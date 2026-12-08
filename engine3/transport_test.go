@@ -427,7 +427,7 @@ func TestTransportStops(t *testing.T) {
 	}
 	tangentUnit(t, "exhausted", tr, func(p Vec3) Vec3 { return torusNormal(2, 0.8, p) }, 1e-9)
 	// A tolerance no step can meet leaves the arrow unresolved at its start.
-	maxGeodesicSteps = 200000
+	maxGeodesicSteps = geodesicStepBudget
 	geodesicTolerance = 1e-40
 	tr = transported(t, carry(launch(torusPatch(2, 0.8, 24, 24), 0.4, -0.3, 23, 0, 1, 80, 400), "thread", 10, 0))
 	if tr.Reason != "unresolved" || tr.Reached != 0 || len(tr.Samples.Points) != 1 || tr.Returns {

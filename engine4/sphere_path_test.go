@@ -470,7 +470,7 @@ func TestSpherePathValidationAndInactiveFields(t *testing.T) {
 		{lissajousRequest(9, 2, 12, 0), "weave.azimuthal"},
 		{lissajousRequest(3, 0, 12, 0), "weave.polar"},
 		{lissajousRequest(3, 9, 12, 0), "weave.polar"},
-		{greatCircleRequest(1, 33, 0), "curves"},
+		{greatCircleRequest(1, 65, 0), "curves"},
 		{lissajousRequest(3, 2, 12, 12), "weave.selected"},
 	} {
 		_, err := Compute(tc.q)
@@ -479,11 +479,11 @@ func TestSpherePathValidationAndInactiveFields(t *testing.T) {
 		}
 	}
 	_, err := Compute(greatCircleRequest(1, 0, 0))
-	if fe, ok := err.(*FieldError); !ok || fe.Message != "use 1–32 fibers on the great circle" {
+	if fe, ok := err.(*FieldError); !ok || fe.Message != "use 1–64 fibers on the great circle" {
 		t.Errorf("great circle fiber count: %v", err)
 	}
 	q := lissajousRequest(3, 2, 0, 0)
-	if _, err := Compute(q); err == nil || err.(*FieldError).Message != "use 1–32 fibers on the Lissajous curve" {
+	if _, err := Compute(q); err == nil || err.(*FieldError).Message != "use 1–64 fibers on the Lissajous curve" {
 		t.Errorf("Lissajous fiber count: %v", err)
 	}
 	q = pairedRequest(.6, 12, 0)

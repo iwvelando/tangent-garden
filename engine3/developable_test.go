@@ -110,7 +110,7 @@ func TestInvalidAndBounded(t *testing.T) {
 		func(c *Request) { c.Radius = math.NaN() }, func(c *Request) { c.Tube = math.Inf(1) }, func(c *Request) { c.Length = math.Inf(-1) },
 		func(c *Request) { c.Radius = 0 }, func(c *Request) { c.Radius = 21 }, func(c *Request) { c.Tube = c.Radius }, func(c *Request) { c.Tube = 0 },
 		func(c *Request) { c.Length = 0 }, func(c *Request) { c.Length = 21 }, func(c *Request) { c.P = 0 }, func(c *Request) { c.Q = 10 },
-		func(c *Request) { c.P = 4; c.Q = 6 }, func(c *Request) { c.Samples = 239 }, func(c *Request) { c.Samples = 2401 }, func(c *Request) { c.Lines = 11 }, func(c *Request) { c.Lines = 241 },
+		func(c *Request) { c.P = 4; c.Q = 6 }, func(c *Request) { c.Samples = 239 }, func(c *Request) { c.Samples = maxCurveSamples + 1 }, func(c *Request) { c.Lines = 11 }, func(c *Request) { c.Lines = 241 },
 	}
 	for i, change := range cases {
 		c := study()

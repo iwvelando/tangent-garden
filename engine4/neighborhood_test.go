@@ -614,8 +614,8 @@ func TestNeighborhoodValidationAndInactiveFields(t *testing.T) {
 		{"too many fibers", "weave.nearby", func(q *Request) { k := 33; q.Weave.Nearby = &k }},
 	}
 	// The path's count names its points, which the neighborhood centers on.
-	q := withNeighborhood(lissajousRequest(2, 1, 33, 3), .2, 9)
-	if _, err := Compute(q); err == nil || err.(*FieldError).Field != "curves" || !strings.Contains(err.Error(), "points on the Lissajous curve") {
+	q := withNeighborhood(lissajousRequest(2, 1, 65, 3), .2, 9)
+	if _, err := Compute(q); err == nil || err.(*FieldError).Field != "curves" || err.Error() != "use 1–64 points on the Lissajous curve" {
 		t.Errorf("count error %v", err)
 	}
 	for _, c := range cases {
@@ -671,18 +671,19 @@ func TestNeighborhoodCompleteFibersLinkOnce(t *testing.T) {
 	}
 }
 
-// The largest admitted neighborhood, k = n = 32 at 256 arc samples on a
-// 12-vertex polygon whose every corner is inserted, stays within its
+// The largest admitted neighborhood, k = 32 fibers around n = 64 points
+// at 256 arc samples on a 12-vertex polygon whose every corner is
+// inserted, stays within its
 // counted bound, which is well inside the ceiling.
 func TestNeighborhoodLargestStudyWithinBudget(t *testing.T) {
 	vs := make([]PolygonVertex, 12)
 	for i := range vs {
 		vs[i] = PolygonVertex{U: 2 * math.Pi * (float64(i) + .37) / 12, V: .5 + .2*math.Cos(float64(i))}
 	}
-	q := withNeighborhood(polygonRequest(vs, 32, 7), .9, 32)
+	q := withNeighborhood(polygonRequest(vs, maxPairedFibers, 7), .9, 32)
 	q.Samples, q.Weave.Trace = 256, .013
-	bound := neighborhoodPoints(32, 32, 256, 256, 11)
-	if bound != 10658 || bound > maxPoints {
+	bound := neighborhoodPoints(maxPairedFibers, 32, 256, 256, 11)
+	if bound != 10690 || bound > maxPoints {
 		t.Fatalf("bound %d", bound)
 	}
 	r := weaveCompute(t, q)

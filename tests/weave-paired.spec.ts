@@ -881,7 +881,7 @@ test("flower cancellation discards exports and late worker frames without losing
   );
 });
 
-// The largest admitted correspondence, 32 fibers at 256 arc samples, every
+// The largest admitted correspondence, 64 fibers at 256 arc samples, every
 // circle complete, through the worker, transport and both panes; a trace
 // over it, stopped, keeps nothing of the motion. Times and heap are
 // observations; the bounds are generous ceilings.
@@ -920,24 +920,24 @@ for (const preset of [name, flower])
     await page
       .getByRole("spinbutton", { name: "Arc samples", exact: true })
       .fill("256");
-    await page
-      .getByRole("spinbutton", {
-        name:
-          preset === flower ? "Fibers on the flower" : "Fibers on the latitude",
-        exact: true,
-      })
-      .fill("32");
+    const fibers = page.getByRole("spinbutton", {
+      name:
+        preset === flower ? "Fibers on the flower" : "Fibers on the latitude",
+      exact: true,
+    });
+    await fibers.fill("64");
     await settle(page);
     const elapsed = Date.now() - start;
     const m = await meta(page);
-    const points = 32 * 257 + 3 * 257 + 257 + 3 * 257 + 32;
+    const points = 64 * 257 + 3 * 257 + 257 + 3 * 257 + 64;
     expect(m.emittedPoints).toBe(points);
     expect(m.evaluations).toBe(points);
-    expect((await desc(page, "stereo")).weave.completeCircles).toBe(32);
+    expect((await desc(page, "stereo")).weave.completeCircles).toBe(64);
     await expect(
       panel(page, "stereo").locator("path[data-sample]"),
-    ).toHaveCount(32);
-    await expect(panel(page, "base").locator("g[data-sample]")).toHaveCount(32);
+    ).toHaveCount(64);
+    await expect(panel(page, "base").locator("g[data-sample]")).toHaveCount(64);
+    await expect(page.getByRole("alert")).toHaveCount(0);
     expect(elapsed).toBeLessThan(10_000);
     // Trace, then stop: the entered study returns, with no moving fiber.
     await page
@@ -957,6 +957,11 @@ for (const preset of [name, flower])
       `${preset} maximum: ${elapsed} ms control-to-drawing; stop to entered study ${stopped} ms; ${((after.usedSize - before.usedSize) / 1024).toFixed(0)} KB retained main-page heap`,
     );
     expect(after.usedSize - before.usedSize).toBeLessThan(32 * 1024 * 1024);
+    // One more fiber is refused under the count.
+    await fibers.fill("65");
+    await expect(page.getByRole("alert")).toHaveText(
+      `use 1–64 fibers on the ${preset === flower ? "flower" : "latitude"}`,
+    );
   });
 
 // A quick scrub, faster than the engine, keeps redrawing as playback does,

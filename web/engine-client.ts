@@ -495,6 +495,15 @@ export class EngineClient {
       (await this.request({ action: "tesseract", tesseract: config })).result,
     );
   }
+  // The points a 4D study would return, counted by Go before drawing it
+  // (engine4.Plan), from the request the drawing sends.
+  async tesseractPlan(
+    config: import("./tesseract/types").Config,
+  ): Promise<number> {
+    return (
+      await this.request({ action: "tesseract", tesseract: config, plan: true })
+    ).points;
+  }
   // The estimated work of 2D studies drawn together (engine.Work), and the
   // limit their sum must keep within (engine.MaxWork): an engraving's
   // members or an atlas's variants are admitted by it before any computes.

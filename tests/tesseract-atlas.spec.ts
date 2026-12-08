@@ -614,6 +614,89 @@ test("4D atlas range edits terminate in-flight work and reject stale inspection"
   expect((await metadata(page)).config).toEqual(study().config);
 });
 
+// Only Go counts a root journey's refined points (engine4.Plan): the atlas
+// reserves its count for every preview and the costliest inspection before
+// any cell draws, asking once per request that differs in more than its
+// rotation, and refuses over 1,000,000 points with the shared messages,
+// naming 3 × 3 when that grid's previews would fit.
+test("4D root atlas reserves the points Go plans before drawing", async () => {
+  const { TesseractAtlas, tesseractAtlasDefaults, tesseractAtlasBudget } =
+    await import("../web/tesseract/atlas");
+  const source = study("Twelve ripples");
+  expect(source.config.samples).toBe(2048);
+  expect(tesseractAtlasBudget(source.config, 5)).toEqual({ points: 0 });
+  const run = async (size: 3 | 5, counts: Record<number, number>) => {
+    const planned: Config[] = [];
+    let drawn = 0;
+    let published: any;
+    const atlas = new TesseractAtlas(
+      {
+        tesseractPlan: async (c: Config) => {
+          planned.push(structuredClone(c));
+          return counts[c.samples];
+        },
+        tesseract: async () => {
+          drawn++;
+          return {
+            radius: 3,
+            paths: [{ points: [[1, 2, 3]], source: "root/0" }],
+            companion: { radius: 1, paths: [] },
+          } as any;
+        },
+      },
+      (s) => {
+        published = s;
+      },
+    );
+    atlas.generate(source, tesseractAtlasDefaults(source.config), { size });
+    await expect
+      .poll(
+        () =>
+          published.error ??
+          (published.cells.length > 0 &&
+            published.cells.every((c: any) => c.frame || c.error)),
+      )
+      .toBeTruthy();
+    return {
+      error: published.error,
+      drawn,
+      planned: planned.map((c) => c.samples),
+      angles: new Set(planned.map((c) => JSON.stringify(c.angles))).size,
+    };
+  };
+  // Exactly the limit: 25 previews at 128 intervals and the inspection at
+  // the source's 2,048. The rotation turns every variant; one plan each.
+  expect(await run(5, { 128: 38000, 2048: 50000 })).toEqual({
+    error: undefined,
+    drawn: 25,
+    planned: [128, 2048],
+    angles: 1,
+  });
+  // One point over at 5 × 5; the 3 × 3 previews at 256 intervals fit.
+  expect(await run(5, { 128: 38001, 256: 50000, 2048: 50000 })).toEqual({
+    error:
+      "This study exceeds the 5 × 5 atlas work limit. Choose 3 × 3, or reduce the source quality.",
+    drawn: 0,
+    planned: [128, 2048, 256],
+    angles: 1,
+  });
+  expect(await run(5, { 128: 38001, 256: 105556, 2048: 50000 })).toMatchObject({
+    error:
+      "This study exceeds the atlas work limit of 1,000,000 reserved points. Reduce the source quality.",
+    drawn: 0,
+  });
+  expect(await run(3, { 256: 105556, 2048: 50000 })).toMatchObject({
+    error:
+      "This study exceeds the atlas work limit of 1,000,000 reserved points. Reduce the source quality.",
+    drawn: 0,
+    planned: [256, 2048],
+  });
+  expect(await run(3, { 256: 105555, 2048: 50000 })).toMatchObject({
+    error: undefined,
+    drawn: 9,
+  });
+});
+
 test("4D queue publishes unsupported admission and counts companion provenance in geometry cap", async () => {
   const { TesseractAtlas, tesseractAtlasDefaults } =
     await import("../web/tesseract/atlas");

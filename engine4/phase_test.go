@@ -613,7 +613,7 @@ func TestTransportLargestStudyWithinBudget(t *testing.T) {
 	// The largest admitted base curves: the Lissajous (8, 7), the fastest
 	// flower, and a 12-vertex polygon of long sides.
 	k := 8
-	flower := pairedRequest(math.Pi/4, 32, 0)
+	flower := pairedRequest(math.Pi/4, maxPairedFibers, 0)
 	flower.Weave.Path, flower.Weave.Amplitude, flower.Weave.Petals = "flower", math.Pi/4, &k
 	vs := make([]PolygonVertex, 12)
 	for i := range vs {
@@ -622,8 +622,8 @@ func TestTransportLargestStudyWithinBudget(t *testing.T) {
 			vs[i].V = 1e-3
 		}
 	}
-	for name, q := range map[string]Request{"lissajous": lissajousRequest(8, 7, 32, 0), "flower": flower,
-		"polygon": polygonRequest(vs, 32, 0)} {
+	for name, q := range map[string]Request{"lissajous": lissajousRequest(8, 7, maxPairedFibers, 0), "flower": flower,
+		"polygon": polygonRequest(vs, maxPairedFibers, 0)} {
 		q.Samples = 256
 		q = withTransport(q, 0)
 		q.Weave.Trace = .5
@@ -639,7 +639,7 @@ func TestTransportLargestStudyWithinBudget(t *testing.T) {
 		}
 		points += len(r.Markers) + len(r.Companion.Markers)
 		// The documented largest: the fastest flower adds 1,534 points.
-		if name == "flower" && (transportPoints(path, 256) != 1534 || limit != 11880) {
+		if name == "flower" && (transportPoints(path, 256) != 1534 || limit != 20168) {
 			t.Fatalf("the fastest flower adds %d points, %d in all", transportPoints(path, 256), limit)
 		}
 		if points > limit || limit > maxPoints {

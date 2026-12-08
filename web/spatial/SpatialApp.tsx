@@ -4742,7 +4742,7 @@ export default function SpatialApp({
                     <input
                       type="number"
                       min="240"
-                      max="2400"
+                      max="4800"
                       step="1"
                       value={Number.isNaN(config.samples) ? "" : config.samples}
                       onChange={(e) =>

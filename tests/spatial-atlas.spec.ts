@@ -168,7 +168,7 @@ test("spatial atlas reservations bound knot points, sheet cells and geodesic poi
   expect(spatialAtlasBudget(knot, 5)).toMatchObject({ points: 13920 });
   expect(spatialAtlasBudget(knot, 5).error).toBeUndefined();
   // An upper bound on every knot: 28 paths (24 involutes on a derived input
-  // with a shadow) at 2,400 samples, refined in the inspection, still fits.
+  // with a shadow) at 4,800 samples, refined in the inspection, still fits.
   // The engine itself refuses so many involute points.
   const worst: SpatialConfig = {
     ...knot,
@@ -179,14 +179,18 @@ test("spatial atlas reservations bound knot points, sheet cells and geodesic poi
       family: { enabled: true, from: -2, to: 2, count: 24 },
     },
     shadow: { plane: "z", at: -3 },
-    samples: 2400,
+    samples: 4800,
     adaptive: true,
   };
-  expect(spatialAtlasBudget(worst, 5)).toMatchObject({ points: 693952 });
+  expect(spatialAtlasBudget(worst, 5)).toMatchObject({
+    points: 25 * 28 * 240 + 28 * (4800 + 16384),
+  });
+  expect(spatialAtlasBudget(worst, 5)).toMatchObject({ points: 761152 });
   expect(spatialAtlasBudget(worst, 5).error).toBeUndefined();
   expect(spatialAtlasBudget(worst, 3)).toMatchObject({
-    points: 9 * 28 * 480 + 28 * (2400 + 16384),
+    points: 9 * 28 * 480 + 28 * (4800 + 16384),
   });
+  expect(spatialAtlasBudget(worst, 3).error).toBeUndefined();
 
   const ellipsoid = config(focal);
   // Patch and two focal sheets: 3 sheets.
