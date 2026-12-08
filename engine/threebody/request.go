@@ -68,19 +68,27 @@ var axes = [3]string{"x", "y", "z"}
 // within ±10, every velocity component finite and the speed at most 20, no
 // two bodies starting closer than 0.01, and the duration and samples.
 func validate(d int, bodies []admitted, duration float64, samples int) error {
+	return admitWithin(admission{minMass, maxCoordinate, maxSpeed, minStart}, d, bodies, duration, samples)
+}
+
+// admission is the limits on a starting state (#704 research lifts them
+// for a long history).
+type admission struct{ mass, coordinate, speed, start float64 }
+
+func admitWithin(a admission, d int, bodies []admitted, duration float64, samples int) error {
 	if len(bodies) != 3 {
 		return fieldErr("bodies", "a three-body study has exactly three bodies")
 	}
 	total := 0.0
 	for i, b := range bodies {
 		path := fmt.Sprintf("bodies.%d", i)
-		if !finite(b.mass) || b.mass < minMass || b.mass > 1 {
-			return fieldErr(path+".mass", "body %d: the mass must be at least 0.001 and at most 1", i+1)
+		if !finite(b.mass) || b.mass < a.mass || b.mass > 1 {
+			return fieldErr(path+".mass", "body %d: the mass must be at least %g and at most 1", i+1, a.mass)
 		}
 		total += b.mass
 		for c := 0; c < d; c++ {
-			if v := b.pos[c]; !finite(v) || math.Abs(v) > maxCoordinate {
-				return fieldErr(path+".position."+axes[c], "body %d: the position must be finite and within ±10", i+1)
+			if v := b.pos[c]; !finite(v) || math.Abs(v) > a.coordinate {
+				return fieldErr(path+".position."+axes[c], "body %d: the position must be finite and within ±%g", i+1, a.coordinate)
 			}
 		}
 		for c := 0; c < d; c++ {
@@ -88,8 +96,8 @@ func validate(d int, bodies []admitted, duration float64, samples int) error {
 				return fieldErr(path+".velocity."+axes[c], "body %d: the velocity must be finite", i+1)
 			}
 		}
-		if speed := norm(d, b.vel[0], b.vel[1], b.vel[2]); speed > maxSpeed {
-			return fieldErr(path+".velocity", "body %d: the speed must be at most 20; it is %.6g", i+1, speed)
+		if speed := norm(d, b.vel[0], b.vel[1], b.vel[2]); speed > a.speed {
+			return fieldErr(path+".velocity", "body %d: the speed must be at most %g; it is %.6g", i+1, a.speed, speed)
 		}
 	}
 	if math.Abs(total-1) > 1e-12 {
@@ -97,9 +105,9 @@ func validate(d int, bodies []admitted, duration float64, samples int) error {
 	}
 	for j := 1; j < 3; j++ {
 		for i := 0; i < j; i++ {
-			a, b := bodies[i].pos, bodies[j].pos
-			if norm(d, b[0]-a[0], b[1]-a[1], b[2]-a[2]) < minStart {
-				return fieldErr(fmt.Sprintf("bodies.%d.position", j), "bodies %d and %d must start at least 0.01 apart", i+1, j+1)
+			p, q := bodies[i].pos, bodies[j].pos
+			if norm(d, q[0]-p[0], q[1]-p[1], q[2]-p[2]) < a.start {
+				return fieldErr(fmt.Sprintf("bodies.%d.position", j), "bodies %d and %d must start at least %g apart", i+1, j+1, a.start)
 			}
 		}
 	}

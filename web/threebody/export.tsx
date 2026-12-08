@@ -67,14 +67,13 @@ export async function threeBodyMovie(o: {
   current: () => boolean;
   progress: (p: number) => void;
 }) {
-  const geometry = geometryOf(
-    o.drawing.history,
-    o.drawing.frame,
-    o.drawing.camera.zoom,
-  );
+  const geometry = o.drawing.history.kept
+    ? undefined
+    : geometryOf(o.drawing.history, o.drawing.frame, o.drawing.camera.zoom);
   const twinGeometry =
-    o.drawing.twin &&
-    geometryOf(o.drawing.twin, o.drawing.frame, o.drawing.camera.zoom);
+    o.drawing.twin && !o.drawing.twin.kept
+      ? geometryOf(o.drawing.twin, o.drawing.frame, o.drawing.camera.zoom)
+      : undefined;
   const blob = await exportSvgAnimation({
     ...o.options,
     duration: o.duration,

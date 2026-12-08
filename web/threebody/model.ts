@@ -7,6 +7,8 @@ import { count as formatCount, readout } from "../number-format";
 import type { LineWeight } from "../line-weight";
 import type { PlotCamera } from "../planar-link";
 import type { Vec } from "../types";
+import { research704 } from "../research704/flag";
+import { nodeAt, nodesOf } from "../research704/nodes";
 import {
   threeBodyConfigurations,
   type ThreeBodyName,
@@ -50,6 +52,8 @@ export type ThreeBodyTerminal = {
   separation: number;
 };
 export type ThreeBodyPrepared = {
+  // #704 research: a long history's kept steps, in place of samples.
+  kept?: Float64Array;
   times: number[];
   available: number;
   paths: { positions: Vec[]; velocities: Vec[] }[];
@@ -126,17 +130,17 @@ export type ThreeBodyStudy = {
 
 // The engine's admission limits and stopping policy (engine/threebody).
 export const threeBodyLimits = {
-  minMass: 0.001,
+  minMass: research704 ? 1e-9 : 0.001,
   massTotal: 1,
   // The engine accepts a total within this of 1.
   massSlack: 1e-12,
-  coordinate: 10,
-  speed: 20,
-  start: 0.01,
-  duration: 100,
+  coordinate: research704 ? 100 : 10,
+  speed: research704 ? 100 : 20,
+  start: research704 ? 0.001 : 0.01,
+  duration: research704 ? 10000 : 100,
   samples: 20000,
   floor: 1e-4,
-  attempts: 200000,
+  attempts: research704 ? 20_000_000 : 200000,
   rejections: 32,
   drift: 1e-6,
   tolerance: 1e-12,
@@ -144,7 +148,7 @@ export const threeBodyLimits = {
   // The largest twin perturbation, in length or velocity units.
   twin: 0.1,
   speeds: [0.01, 100] as [number, number],
-  windows: [0.01, 100] as [number, number],
+  windows: [0.01, research704 ? 10000 : 100] as [number, number],
 } as const;
 // Every history is sampled at the most samples the engine allows, evenly
 // in physical time, so motion stays smooth at any speed and duration.
@@ -276,9 +280,12 @@ export const massesTotalOne = (bodies: readonly ThreeBodyBody[]) =>
 // The sample at or before physical time t: playback, seeking and export
 // select samples and never interpolate, so nothing reaches past the end.
 export function sampleAt(
-  p: Pick<ThreeBodyPrepared, "times" | "available">,
+  p: Pick<ThreeBodyPrepared, "times" | "available" | "kept"> & {
+    space?: boolean;
+  },
   t: number,
 ): number {
+  if (p.kept) return nodeAt(nodesOf(p), t);
   if (p.available < 1) return -1;
   const span = p.times[p.times.length - 1] - p.times[0];
   const step = span / (p.times.length - 1);
@@ -290,7 +297,7 @@ export function sampleAt(
 export const endOf = (p: ThreeBodyPrepared) => p.final.time;
 // Whether the terminal state lies beyond the last sample.
 export const pastSamples = (p: ThreeBodyPrepared) =>
-  p.available > 0 && p.final.time > p.times[p.available - 1];
+  !p.kept && p.available > 0 && p.final.time > p.times[p.available - 1];
 
 // The study fields an engine refusal names, by the request's paths.
 export function refusedField(path: string) {

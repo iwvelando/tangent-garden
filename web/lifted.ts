@@ -123,7 +123,10 @@ export function restore<T>(result: T, lifted: Lifted | undefined): T {
   const { floats } = lifted;
   for (const p of JSON.parse(lifted.places) as Place[]) {
     let value: unknown;
-    if (p.rows) {
+    // #704 research: a long history's kept steps stay the floats they are.
+    if (p.path[p.path.length - 1] === "kept")
+      value = floats.slice(p.offset, p.offset + (p.count ?? 0));
+    else if (p.rows) {
       let at = p.offset;
       value = p.rows.map((n) => {
         if (n < 0) return null;

@@ -31,6 +31,9 @@ export type SpatialCase = {
   agreement?: Agreement[];
 };
 export type SpatialPrepared = {
+  // #704 research: a long history's kept steps, in place of samples.
+  kept?: Float64Array;
+  space?: boolean;
   times: number[];
   available: number;
   paths: { positions: Vec3[]; velocities: Vec3[] }[];

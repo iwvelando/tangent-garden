@@ -87,6 +87,8 @@ import {
   type ThreeBodyTwin,
   type Trail,
 } from "./model";
+import { research704, shippedDuration } from "../research704/flag";
+import { FollowingProgress, type Following } from "../research704/Progress";
 import "../garden/garden.css";
 import "./threebody.css";
 
@@ -108,6 +110,8 @@ type Shown = {
   history: ThreeBodyPrepared;
   request: ThreeBodyRequest;
   prepare: number;
+  // #704 research: the study it was prepared for.
+  study: ThreeBodyStudy;
   // The twin as asked for and as prepared, when comparing.
   twin?: {
     asked: ThreeBodyTwin;
@@ -183,6 +187,10 @@ export function ThreeBodyPreview({
   }>({ message: "" });
   const [scalars, setScalars] = useState<Record<string, ScalarState>>({});
   const [attempt, setAttempt] = useState(0);
+  // #704 research: a long history being integrated, and whether it was
+  // stopped.
+  const [following, setFollowing] = useState<Following>();
+  const interrupted = useRef(false);
   // The mass last changed, which a total other than 1 is refused under.
   const [lastMass, setLastMass] = useState(2);
   const [unitsMore, setUnitsMore] = useState(false);
@@ -301,9 +309,16 @@ export function ThreeBodyPreview({
     session.current = new LatestSession(
       () => new EngineClient(),
       async (client, q: Asked) =>
-        q.twin
-          ? client.threeBodyPair(q.request, q.twin)
-          : client.threeBody(q.request),
+        research704 && q.request.duration > shippedDuration
+          ? (client.threeBodyLong({ request: q.request, twin: q.twin }, (p) =>
+              setFollowing((f) => f && { ...f, ...p }),
+            ) as Promise<{
+              result: ThreeBodyPrepared | ThreeBodyPair;
+              prepare: number;
+            }>)
+          : q.twin
+            ? client.threeBodyPair(q.request, q.twin)
+            : client.threeBody(q.request),
     );
     scalarClient.current = new EngineClient();
     let live = true;
@@ -337,17 +352,36 @@ export function ThreeBodyPreview({
   useEffect(() => {
     if (!asked || current || massError || scalarError || scalarPending) return;
     const q = asked;
+    const long = research704 && q.request.duration > shippedDuration;
+    const follow = () => {
+      interrupted.current = false;
+      setFollowing(
+        long
+          ? {
+              done: false,
+              fraction: 0,
+              attempts: 0,
+              nodes: 0,
+              began: performance.now(),
+              duration: q.request.duration,
+            }
+          : undefined,
+      );
+    };
     const timer = setTimeout(
-      () =>
+      () => {
+        follow();
         session.current!.update(
           q,
           (r) => {
+            setFollowing(undefined);
             const pair = q.twin ? (r.result as ThreeBodyPair) : undefined;
             setShown({
               key,
               history: pair ? pair.reference : (r.result as ThreeBodyPrepared),
               request: q.request,
               prepare: r.prepare,
+              study: structuredClone(study),
               ...(pair && {
                 twin: {
                   asked: q.twin!,
@@ -359,7 +393,9 @@ export function ThreeBodyPreview({
             });
             setError({ message: "" });
           },
-          (e) =>
+          (e) => {
+            setFollowing(undefined);
+            if (interrupted.current) return;
             setError({
               message: e.message,
               field:
@@ -367,16 +403,42 @@ export function ThreeBodyPreview({
                   ? (topicOf(e.field) ?? e.field)
                   : undefined,
               key,
-            }),
-        ),
+            });
+          },
+        );
+      },
       history ? 120 : 0,
     );
     return () => {
       clearTimeout(timer);
-      session.current?.invalidate();
+      setFollowing(undefined);
+      // An edit never waits for a long history it replaced.
+      if (long) session.current?.interrupt();
+      else session.current?.invalidate();
     };
   }, [key, !!massError, !!scalarError, scalarPending, attempt]);
 
+  // Stopping returns to the history shown, when there is one.
+  const stopFollowing = () => {
+    interrupted.current = true;
+    session.current?.interrupt();
+    setFollowing(undefined);
+    if (shown) {
+      generation.current++;
+      const was = shown.study;
+      setStudy((s) => ({
+        ...s,
+        configuration: was.configuration,
+        bodies: was.bodies,
+        duration: was.duration,
+        twin: was.twin,
+      }));
+    } else
+      setError({
+        message: "Stopped before the history was ready.",
+        key,
+      });
+  };
   const pause = () => {
     stopClock.current();
     stopClock.current = () => {};
@@ -830,9 +892,11 @@ export function ThreeBodyPreview({
         <dd>
           {formatCount(h.accepted)} accepted, {formatCount(h.rejected)} rejected
         </dd>
-        <dt>Samples</dt>
+        <dt>{h.kept ? "Kept" : "Samples"}</dt>
         <dd>
-          {formatCount(h.available)} of {formatCount(h.times.length)}
+          {h.kept
+            ? `${formatCount(h.available)} steps`
+            : `${formatCount(h.available)} of ${formatCount(h.times.length)}`}
         </dd>
         <dt>Energy error</dt>
         <dd>{readout(q.energyError, 2)}, relative</dd>
@@ -910,6 +974,9 @@ export function ThreeBodyPreview({
         <p className="garden-placeholder" role="status">
           {message || "Integrating the history…"}
         </p>
+      )}
+      {following && (
+        <FollowingProgress following={following} onStop={stopFollowing} />
       )}
     </div>
   );

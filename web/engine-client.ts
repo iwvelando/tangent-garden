@@ -61,12 +61,17 @@ export class EngineClient {
       resolve: (value: any) => void;
       reject: (reason: Error) => void;
       timer?: ReturnType<typeof setTimeout>;
+      progress?: (p: import("./research704/client").LongProgress) => void;
     }
   >();
   constructor() {
     this.worker.onmessage = ({ data }) => {
       const task = this.pending.get(data.id);
       if (!task) return;
+      if (data.progress) {
+        task.progress?.(data.progress);
+        return;
+      }
       clearTimeout(task.timer);
       this.pending.delete(data.id);
       if (data.error)
@@ -89,7 +94,11 @@ export class EngineClient {
   // engine's ceilings (physical.DefaultLimits, DefaultPathLimits), its job
   // has a client of its own, and Cancel disposes it, so a slow device is
   // left to finish an admitted solid (#613).
-  private request(message: object, limit: number | null = 30000): Promise<any> {
+  private request(
+    message: object,
+    limit: number | null = 30000,
+    progress?: (p: import("./research704/client").LongProgress) => void,
+  ): Promise<any> {
     if (this.closed)
       return Promise.reject(new Error("Numerical engine is closed."));
     return new Promise((resolve, reject) => {
@@ -105,7 +114,7 @@ export class EngineClient {
                 ),
               );
             }, limit);
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, { resolve, reject, timer, progress });
       this.worker.postMessage({
         id,
         ...message,
@@ -302,6 +311,28 @@ export class EngineClient {
     });
     return {
       result: reply.result,
+      prepare: reply.timings?.prepare ?? NaN,
+      bytes: reply.timings?.bytes ?? NaN,
+    };
+  }
+  // #704 research: a long history, with its progress and no time limit;
+  // disposing this client stops it.
+  async threeBodyLong(
+    q: import("./research704/client").LongRequest,
+    progress?: (p: import("./research704/client").LongProgress) => void,
+  ): Promise<{
+    result: import("./research704/client").LongResult;
+    prepare: number;
+    bytes: number;
+  }> {
+    const { conformLong } = await import("./research704/client");
+    const reply = await this.request(
+      { action: "threeBodyLong", threeBodyLong: q },
+      null,
+      progress,
+    );
+    return {
+      result: conformLong(reply.result, !!q.spatial),
       prepare: reply.timings?.prepare ?? NaN,
       bytes: reply.timings?.bytes ?? NaN,
     };

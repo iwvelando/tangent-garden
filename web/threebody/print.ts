@@ -6,6 +6,7 @@
 // Go's JSON; the points arrive as arrays.
 import { tiered } from "../help";
 import { conform, type SchemaOf } from "../study-link";
+import { research704 } from "../research704/flag";
 import {
   defaultBase,
   defaultPathPhysical,
@@ -296,8 +297,8 @@ export const historyHelp = {
 
 const historySchema: SchemaOf<HistoryPrint> = {
   fields: {
-    start: { range: [0, 100] },
-    end: { range: [0, 100] },
+    start: { range: [0, research704 ? 10000 : 100] },
+    end: { range: [0, research704 ? 10000 : 100] },
     lift: { optional: { range: [0, maxLift] } },
   },
 };

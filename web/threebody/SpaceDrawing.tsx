@@ -15,6 +15,16 @@ import { bodyInks, closeRadius, markerRadius } from "./Drawing";
 import { pastSamples, sampleAt, threeBodyPage, type Trail } from "./model";
 import { spaceLimits, type SpaceFraming, type SpaceView } from "./space-model";
 import type { SpatialPrepared } from "./spatial";
+import {
+  nodesOf,
+  pageAt,
+  spanText,
+  stateAt,
+  vectorsAt,
+} from "../research704/nodes";
+import { spatialMap } from "../research704/space-map";
+import { Trails } from "../research704/Trails";
+import { trails as trailStyle } from "../research704/flag";
 
 const { width, height } = threeBodyPage;
 
@@ -31,7 +41,15 @@ const distance = (a: Vec3, b: Vec3) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 // The positions at sample k, or the final state's for k < 0.
 const positionsAt = (h: SpatialPrepared, k: number) =>
-  k < 0 ? h.final.positions : h.paths.map((p) => p.positions[k]);
+  h.kept && k >= 0
+    ? [0, 1, 2].map((i) => {
+        const { data, stride } = nodesOf(h),
+          o = k * stride + 1 + 3 * i;
+        return { x: data[o], y: data[o + 1], z: data[o + 2] };
+      })
+    : k < 0
+      ? h.final.positions
+      : h.paths.map((p) => p.positions[k]);
 function centerOf(rs: readonly Vec3[], masses: readonly number[], n = 3) {
   let m = 0;
   const c = { x: 0, y: 0, z: 0 };
@@ -130,6 +148,7 @@ export function spaceGeometryOf(
   f: SpaceFrame,
   v: SpaceView,
 ): SpaceGeometry {
+  if (h.kept) return { xy: [], depth: [], kept: [], final: [] };
   const k = spaceCamera(f, v),
     n = h.available;
   const origins = f.follow
@@ -199,6 +218,17 @@ function pathBetween(
 // The state drawn at physical time t: the sample at or before it, or the
 // terminal state once t reaches a terminal that lies past the last sample.
 export function spaceShownState(h: SpatialPrepared, t: number) {
+  if (h.kept) {
+    const at = Math.min(t, h.final.time);
+    return {
+      time: at,
+      sample: sampleAt(h, at) as number | "final",
+      ...(vectorsAt(nodesOf(h), at) as {
+        positions: Vec3[];
+        velocities: Vec3[];
+      }),
+    };
+  }
   if (pastSamples(h) && t >= h.final.time)
     return {
       time: h.final.time,
@@ -227,7 +257,14 @@ export function planeDisc(
 ): { center: Vec3; normal: Vec3; radius: number } | undefined {
   let normal: Vec3, center: Vec3;
   if (f.follow) {
-    const [a, b] = h.paths;
+    const s = h.kept && stateAt(nodesOf(h), 0);
+    const v3 = (o: number) => ({ x: s![o], y: s![o + 1], z: s![o + 2] });
+    const [a, b] = s
+      ? [0, 1].map((i) => ({
+          positions: [v3(3 * i)],
+          velocities: [v3(9 + 3 * i)],
+        }))
+      : h.paths;
     const r = {
         x: a.positions[0].x - b.positions[0].x,
         y: a.positions[0].y - b.positions[0].y,
@@ -299,6 +336,9 @@ export type SpaceDrawingProps = {
   dark: boolean;
   scheme: ColorScheme;
   weight: LineWeight;
+  // #704 research: a long history's trails are on canvases beneath, and
+  // which part of the drawing this is.
+  part?: "under" | "over";
   // The projected paths for the frame and view; computed when absent.
   geometry?: SpaceGeometry;
 };
@@ -313,6 +353,7 @@ function Art(p: SpaceDrawingProps & { clip?: string }) {
     stroke = svgStroke(p.weight),
     inks = bodyInks(palette);
   const h = p.history;
+  if (h.kept) return <LongArt {...p} />;
   const g = p.geometry ?? spaceGeometryOf(h, p.masses, p.frame, p.view);
   const k = spaceCamera(p.frame, p.view);
   const s = sampleAt(h, p.time);
@@ -405,6 +446,112 @@ function Art(p: SpaceDrawingProps & { clip?: string }) {
             strokeWidth={1.5}
           />
         ))}
+      </g>
+    </>
+  );
+}
+
+// #704 research: the same for a long history, its trails the cubics between
+// its kept steps.
+function LongArt(p: SpaceDrawingProps & { clip?: string }) {
+  const palette = plotPalette(p.dark, p.scheme),
+    stroke = svgStroke(p.weight),
+    inks = bodyInks(palette);
+  const h = p.history,
+    nodes = nodesOf(h),
+    k = spaceCamera(p.frame, p.view),
+    map = spatialMap(p.frame, p.view, p.masses);
+  const t = Math.min(p.time, h.final.time);
+  const from = p.trail === "whole" ? 0 : Math.max(0, p.time - p.window);
+  const disc =
+    p.part !== "over" && p.plane && planeDisc(h, p.masses, p.frame, p.time);
+  const shown = vectorsAt(nodes, t).positions;
+  const origin = p.frame.follow
+    ? centerOf(shown, p.masses, 2)
+    : { x: 0, y: 0, z: 0 };
+  const heads = shown.map((r, i) => ({
+    ...pageAt(nodes, map, i, t),
+    depth: onSpacePage(k, r, origin).depth,
+  }));
+  const order = [0, 1, 2].sort((a, b) => heads[b].depth - heads[a].depth);
+  return (
+    <>
+      {p.clip && (
+        <defs>
+          <clipPath id={p.clip}>
+            <rect width={width} height={height} />
+          </clipPath>
+        </defs>
+      )}
+      {p.part !== "over" && (
+        <rect width={width} height={height} fill={palette.bg} />
+      )}
+      <g
+        clipPath={p.clip ? `url(#${p.clip})` : undefined}
+        fill="none"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      >
+        {disc && (
+          <polygon
+            data-role="plane"
+            points={discOutline(k, disc)}
+            fill={palette.line}
+            fillOpacity={0.06}
+            stroke={palette.line}
+            strokeOpacity={0.25}
+            {...stroke(1)}
+          />
+        )}
+        {!p.part &&
+          p.ghost &&
+          heads.map((_, i) => (
+            <path
+              key={`ghost-${i}`}
+              data-role="ghost"
+              data-body={i + 1}
+              d={spanText(nodes, map, i, 0, h.final.time)}
+              stroke={inks[i]}
+              strokeOpacity={0.22}
+              {...stroke(1)}
+            />
+          ))}
+        {!p.part &&
+          t > from &&
+          heads.map((_, i) => (
+            <path
+              key={`trail-${i}`}
+              data-role="trail"
+              data-body={i + 1}
+              d={spanText(nodes, map, i, from, t)}
+              stroke={inks[i]}
+              strokeOpacity={0.85}
+              {...stroke(1.6)}
+            />
+          ))}
+        {p.part !== "under" && p.triangle && (
+          <polygon
+            data-role="triangle"
+            points={heads.map((q) => pt(q.x, q.y)).join(" ")}
+            stroke={palette.line}
+            strokeDasharray="5 4"
+            {...stroke(1)}
+          />
+        )}
+        {p.part !== "under" &&
+          order.map((i) => (
+            <circle
+              key={`body-${i}`}
+              data-role="body"
+              data-body={i + 1}
+              cx={fixed(heads[i].x)}
+              cy={fixed(heads[i].y)}
+              r={markerRadius(p.masses[i])}
+              fill={inks[i]}
+              stroke={palette.bg}
+              strokeWidth={1.5}
+            />
+          ))}
       </g>
     </>
   );
@@ -558,13 +705,15 @@ export function SpaceDrawing(
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
-  return (
+  const beneath = !!p.history.kept && !trailStyle.svg;
+  const palette = plotPalette(p.dark, p.scheme);
+  const art = (
     <svg
       ref={svg}
       id="threebody-space-artwork"
       tabIndex={0}
       overflow="hidden"
-      style={{ background: plotPalette(p.dark, p.scheme).bg }}
+      style={{ background: beneath ? "transparent" : palette.bg }}
       className="garden-drawing threebody-drawing"
       viewBox={`0 0 ${width} ${height}`}
       role="img"
@@ -623,7 +772,33 @@ export function SpaceDrawing(
         e.preventDefault();
       }}
     >
-      <Art {...p} geometry={geometry} />
+      <Art {...p} part={beneath ? "over" : undefined} geometry={geometry} />
     </svg>
+  );
+  if (!beneath) return art;
+  return (
+    <div className="research704-stack" style={{ background: palette.bg }}>
+      {p.plane && (
+        <svg
+          className="research704-canvas"
+          viewBox={`0 0 ${width} ${height}`}
+          aria-hidden="true"
+        >
+          <Art {...p} part="under" />
+        </svg>
+      )}
+      <Trails
+        nodes={nodesOf(p.history)}
+        map={spatialMap(p.frame, p.view, p.masses)}
+        inks={bodyInks(palette)}
+        weight={p.weight}
+        ghost={p.ghost}
+        whole={p.trail === "whole"}
+        from={p.trail === "whole" ? 0 : Math.max(0, p.time - p.window)}
+        time={Math.min(p.time, p.history.final.time)}
+        end={p.history.final.time}
+      />
+      {art}
+    </div>
   );
 }

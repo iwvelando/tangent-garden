@@ -62,6 +62,12 @@ export class LatestSession<Q, R> {
     this.revision++;
     this.next = undefined;
   }
+  // #704 research: ends the request in hand at once. The next starts a
+  // fresh worker.
+  interrupt() {
+    this.invalidate();
+    if (this.busy) this.client.dispose();
+  }
   cancel() {
     this.closed = true;
     this.invalidate();

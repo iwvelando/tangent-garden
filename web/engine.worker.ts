@@ -218,6 +218,7 @@ self.onmessage = async ({
     | "threeBodySpatial"
     | "threeBodySpatialCorpus"
     | "threeBodyPaths"
+    | "threeBodyLong"
     | "escape"
     | "implicit-scan";
   loom?: import("./loom/model").LoomRequest;
@@ -236,6 +237,8 @@ self.onmessage = async ({
   twin?: import("./threebody/model").ThreeBodyTwin;
   // A spatial three-body history.
   spatialThreeBody?: import("./threebody/spatial").SpatialRequest;
+  // A long history (#704 research).
+  threeBodyLong?: import("./research704/client").LongRequest;
   // A planar or spatial history's bodies as polylines over a plan.
   threeBodyPaths?: import("./threebody/print").HistoryPathsRequest;
   // An escape-time step or orbit (engine/escape).
@@ -330,6 +333,39 @@ self.onmessage = async ({
     }
     if (data.action === "threeBodySpatialCorpus") {
       postLifted(data.id, tangentGardenThreeBody('{"spatialCorpus":true}'), 0);
+      return;
+    }
+    if (data.action === "threeBodyLong") {
+      // #704 research: in slices, so the page hears how far it has come.
+      const start = performance.now();
+      const call = (q: object): string =>
+        tangentGardenThreeBody(JSON.stringify(q)) as unknown as string;
+      let steps = 4000,
+        last = start,
+        reply = JSON.parse(call({ begin: data.threeBodyLong }));
+      while (!reply.error && !reply.done) {
+        const began = performance.now();
+        reply = JSON.parse(call({ advance: steps }));
+        const now = performance.now();
+        // Slices of about 50 ms.
+        steps = Math.max(
+          500,
+          Math.min(200000, Math.round((steps * 50) / Math.max(5, now - began))),
+        );
+        if (now - last > 100) {
+          last = now;
+          self.postMessage({ id: data.id, progress: reply });
+        }
+      }
+      if (reply.error) {
+        self.postMessage({ id: data.id, ...reply });
+        return;
+      }
+      postLifted(
+        data.id,
+        tangentGardenThreeBody(JSON.stringify({ finish: true })),
+        start,
+      );
       return;
     }
     if (data.action === "threeBodyPaths") {

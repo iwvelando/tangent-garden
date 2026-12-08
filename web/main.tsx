@@ -40,6 +40,7 @@ import { presetEscape } from "./escape/study";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
 
+import { research704 } from "./research704/flag";
 import { EngravingProgressBar } from "./EngravingProgress";
 import { FamilyPanel, usePlanarFamily } from "./FamilyPanel";
 import { defaultFamilyAnimation } from "./family-motion";
@@ -4905,4 +4906,15 @@ function Notebook() {
     </NotebookContext.Provider>
   );
 }
-createRoot(document.getElementById("root")!).render(<Notebook />);
+// #704's research page replaces the app only with ?research=704 and no
+// &app; it is loaded on demand, so the app is unchanged without it.
+const Bench704 = lazy(() => import("./research704/Bench"));
+createRoot(document.getElementById("root")!).render(
+  research704 && !new URLSearchParams(location.search).has("app") ? (
+    <Suspense fallback={null}>
+      <Bench704 />
+    </Suspense>
+  ) : (
+    <Notebook />
+  ),
+);
