@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { choosePreset, examplesButton } from "./helpers";
+import { wireStudy } from "./study-link-wire";
 
 // Every numeric curve and construction parameter is a constant expression
 // resolved by the Go parser, like the domain bounds: pi, e, phi, arithmetic,
@@ -2261,6 +2262,71 @@ test("three-body masses, starting state and duration share scalar parsing and pr
     .selectOption("hierarchical");
   await settle();
   await expect(of(1, "Position x")).toHaveValue("-0.35");
+  await expect(d.locator(".field-error")).toHaveCount(0);
+});
+
+test("Newton roots and their motion ends share scalar parsing and preserve overlapping edits", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    });
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (q: any, ...rest: any[]) {
+      if (q.action === "scalars")
+        setTimeout(() => send.call(this, q, ...rest), 200);
+      else return send.call(this, q, ...rest);
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-newton-example="0"]').click();
+  const d = page.getByRole("dialog", { name: "Newton basins" });
+  const field = (label: string) => d.getByLabel(label, { exact: true });
+  // Typed one after another while each evaluation is still out: every
+  // value lands, none overwrites another.
+  const entries = [
+    [field("Re r₁"), "1/phi", 1 / phi],
+    [field("Im r₂"), "sqrt(3)/2", Math.sqrt(3) / 2],
+    [field("Re r₃"), "-pi/6", -Math.PI / 6],
+    [field("End Re r₂"), "-e/2", -Math.E / 2],
+    [field("End Im r₃"), "-1/3", -1 / 3],
+  ] as const;
+  for (const [input, text] of entries) await input.fill(text);
+  await expect(d.locator('[data-pane="newton"]')).toHaveAttribute(
+    "data-status",
+    /final|stopped/,
+    { timeout: 30_000 },
+  );
+  await expect(d.locator(".field-error")).toHaveCount(0);
+  await d.getByRole("button", { name: "Copy link", exact: true }).click();
+  await expect(d.getByText("Link copied", { exact: true })).toBeVisible();
+  const link: string = await page.evaluate(() => (window as any).copied);
+  const roots = wireStudy(new URL(link).hash.slice(3)).newton.roots;
+  expect(roots[0].at.x).toBe(1 / phi);
+  expect(roots[1].at.y).toBe(Math.sqrt(3) / 2);
+  expect(roots[2].at.x).toBe(-Math.PI / 6);
+  expect(roots[1].to.x).toBe(-Math.E / 2);
+  expect(roots[2].to.y).toBe(-1 / 3);
+  // Variables and nonfinite values are refused under their field.
+  for (const [input] of entries)
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input.fill(bad);
+      await expect(d.locator(".field-error")).toHaveCount(1);
+    }
+  // Choosing an example drops an evaluation still out and takes all of
+  // its own values.
+  await field("Re r₁").fill("pi/9");
+  await d.getByLabel("Example", { exact: true }).selectOption("1");
+  await expect(field("Re r₁")).toHaveValue("-1");
+  await page.waitForTimeout(400);
+  await expect(field("Re r₁")).toHaveValue("-1");
   await expect(d.locator(".field-error")).toHaveCount(0);
 });
 

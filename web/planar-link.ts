@@ -41,6 +41,7 @@ import { threeBodyLimits, type ThreeBodyStudy } from "./threebody/model";
 import { reliefLink, type ReliefPhysical } from "./relief/model";
 import { threeBodyNames } from "./threebody/configurations";
 import { defaultEscape, escapeLimits, type EscapeStudy } from "./escape/study";
+import { defaultNewton, newtonLimits, type NewtonStudy } from "./newton/study";
 import {
   gardenLimits,
   gardenSeed,
@@ -162,6 +163,8 @@ export type PlanarStudy = {
   // The Mandelbrot and Julia sets open over this study; absent in older
   // links.
   escape?: EscapeStudy;
+  // Newton basins open over this study; absent in older links.
+  newton?: NewtonStudy;
   // Make physical's settings for this study's curves, and whether the
   // workshop is open; absent in older links.
   physical?: ReliefPhysical;
@@ -636,6 +639,7 @@ export function planarStudy(value: unknown): PlanarStudy {
         "shorten",
         "threeBody",
         "escape",
+        "newton",
         "story",
         "physical",
       ].includes(key)
@@ -984,6 +988,7 @@ export function planarStudy(value: unknown): PlanarStudy {
   const threeBody =
     raw.threeBody === undefined ? undefined : threeBodyStudy(raw.threeBody);
   const escape = raw.escape === undefined ? undefined : escapeStudy(raw.escape);
+  const newton = raw.newton === undefined ? undefined : newtonStudy(raw.newton);
   const physical =
     raw.physical === undefined
       ? undefined
@@ -1013,6 +1018,7 @@ export function planarStudy(value: unknown): PlanarStudy {
     ...(shorten && { shorten }),
     ...(threeBody && { threeBody }),
     ...(escape && { escape }),
+    ...(newton && { newton }),
     ...(story && { story }),
     ...(physical && { physical }),
   };
@@ -1578,6 +1584,73 @@ function escapeStudy(value: unknown): EscapeStudy {
         `escape.${plane}.span`,
         `escape.${plane}.span must be above 0.`,
       );
+  return out;
+}
+
+// Newton basins: engine/newton's admission limits. A field the link leaves
+// out takes the opening study's value; the roots, when given, are given
+// whole, each with its own ID from 1 to 8. A span below the pane's
+// precision floor is raised when the pane's size is known.
+function newtonStudy(value: unknown): NewtonStudy {
+  const L = newtonLimits;
+  const within = (r: number) => ({ range: [-r, r] as [number, number] });
+  const point = (r: number) => ({ fields: { x: within(r), y: within(r) } });
+  const out = conform<NewtonStudy>(
+    value,
+    {
+      fields: {
+        roots: {
+          list: {
+            fields: {
+              id: { range: [1, L.roots[1]] },
+              at: point(L.coordinate),
+              to: point(L.coordinate),
+            },
+          },
+          max: L.roots[1],
+        },
+        start: point(L.start),
+        iterations: { range: [L.iterations[0], L.iterations.at(-1)!] },
+        palette: { options: { shaded: true, bands: true } },
+        orbit: "boolean",
+        camera: {
+          fields: {
+            x: within(L.center),
+            y: within(L.center),
+            span: { range: [0, L.span] as [number, number] },
+          },
+        },
+        duration: { range: [...L.duration] },
+      },
+    },
+    defaultNewton,
+    "newton",
+  );
+  if (out.roots.length < L.roots[0])
+    throw new LinkError(
+      "newton.roots",
+      `newton.roots must hold from ${L.roots[0]} to ${L.roots[1]} roots.`,
+    );
+  out.roots.forEach((r, i) => {
+    if (
+      !Number.isInteger(r.id) ||
+      out.roots.findIndex((o) => o.id === r.id) !== i
+    )
+      throw new LinkError(
+        `newton.roots[${i}].id`,
+        `newton.roots[${i}].id must be a whole number from 1 to ${L.roots[1]}, each root its own.`,
+      );
+  });
+  if (!L.iterations.includes(out.iterations))
+    throw new LinkError(
+      "newton.iterations",
+      `newton.iterations must be one of ${L.iterations.join(", ")}.`,
+    );
+  if (!(out.camera.span > 0))
+    throw new LinkError(
+      "newton.camera.span",
+      "newton.camera.span must be above 0.",
+    );
   return out;
 }
 

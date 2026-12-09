@@ -73,6 +73,10 @@ func ulp(m float64) float64 {
 // Validate refuses a view outside the admission limits, naming the field.
 func (v View) Validate() error { return v.validate(MaxSamples) }
 
+// ValidateBand refuses a view computed in row bands outside the admission
+// limits: up to 4,096 samples a side, whatever its total.
+func (v View) ValidateBand() error { return v.validate(maxSide * maxSide) }
+
 // validate admits at most the given number of samples.
 func (v View) validate(most int) error {
 	if !finite(v.Center.X) || math.Abs(v.Center.X) > maxCenter {

@@ -402,6 +402,27 @@ export class EngineClient {
     return (await this.request({ action: "escape", escape: { orbit: q } }))
       .result;
   }
+  // One step of a Newton-basin view (engine/newton.Step), its per-sample
+  // fields as typed arrays, with the worker's time.
+  async newtonStep(q: import("./newton/model").NewtonStepRequest): Promise<{
+    step: import("./escape/model").Step;
+    prepare: number;
+    bytes: number;
+  }> {
+    const reply = await this.request({ action: "newton", newton: { step: q } });
+    return {
+      step: { ...reply.result, fields: reply.fields },
+      prepare: reply.timings?.prepare ?? NaN,
+      bytes: reply.timings?.bytes ?? NaN,
+    };
+  }
+  // One start's orbit through the field evaluator (engine/newton.Orbit).
+  async newtonOrbit(
+    q: import("./newton/model").NewtonOrbitRequest,
+  ): Promise<import("./newton/model").NewtonOrbit> {
+    return (await this.request({ action: "newton", newton: { orbit: q } }))
+      .result;
+  }
   async threeBodyCorpus(): Promise<
     import("./threebody/model").ThreeBodyCase[]
   > {

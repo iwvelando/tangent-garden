@@ -79,7 +79,14 @@ type Overlay = {
   ) => void;
 };
 type EntryKind =
-  "curve" | "loom" | "garden" | "lace" | "shorten" | "threebody" | "escape";
+  | "curve"
+  | "loom"
+  | "garden"
+  | "lace"
+  | "shorten"
+  | "threebody"
+  | "escape"
+  | "newton";
 
 export function ExampleGallery({
   examples,
@@ -95,6 +102,7 @@ export function ExampleGallery({
   shortens,
   threeBodies,
   escapes,
+  newtons,
 }: {
   examples: Example[];
   // null while the study is the reader's own.
@@ -122,6 +130,8 @@ export function ExampleGallery({
   threeBodies?: Overlay;
   // Examples that open the Mandelbrot and Julia sets, likewise.
   escapes?: Overlay;
+  // Examples that open Newton basins, likewise.
+  newtons?: Overlay;
 }) {
   const { scheme } = useTheme();
   const wrap = useRef<HTMLDivElement>(null);
@@ -172,6 +182,11 @@ export function ExampleGallery({
         index,
         kind: "escape" as EntryKind,
       })),
+      ...(newtons?.examples ?? []).map((example, index) => ({
+        example,
+        index,
+        kind: "newton" as EntryKind,
+      })),
     ],
     [
       examples,
@@ -181,6 +196,7 @@ export function ExampleGallery({
       shortens?.examples,
       threeBodies?.examples,
       escapes?.examples,
+      newtons?.examples,
     ],
   );
   const families = useMemo(
@@ -263,6 +279,7 @@ export function ExampleGallery({
         shorten: shortens,
         threebody: threeBodies,
         escape: escapes,
+        newton: newtons,
       }) as const
     )[kind as Exclude<EntryKind, "curve">]?.open(
       index,
@@ -530,6 +547,9 @@ export function ExampleGallery({
                         }
                         data-escape-example={
                           kind === "escape" ? index : undefined
+                        }
+                        data-newton-example={
+                          kind === "newton" ? index : undefined
                         }
                         data-example-title={example.title}
                         data-example-slug={slug(example.title)}

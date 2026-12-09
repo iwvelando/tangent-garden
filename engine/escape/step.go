@@ -110,7 +110,7 @@ func (q Request) Validate() error {
 		if err := q.View.Validate(); err != nil {
 			return err
 		}
-	} else if err := q.View.validate(maxSide * maxSide); err != nil {
+	} else if err := q.View.ValidateBand(); err != nil {
 		return err
 	}
 	if q.Plane == Dynamical {

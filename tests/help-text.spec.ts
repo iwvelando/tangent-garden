@@ -1027,6 +1027,64 @@ test("Mandelbrot and Julia help fits both tiers and states the engine's limits",
     expect(text).toContain(limit);
 });
 
+test("Newton basin help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-newton-example="0"]').click();
+  const d = page.getByRole("dialog", { name: "Newton basins" });
+  await expect(d.locator('[data-pane="newton"]')).toHaveAttribute(
+    "data-status",
+    /final|stopped/,
+  );
+  const entries = await d.evaluate((root) =>
+    Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+      const h = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+      const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+        HTMLElement | undefined;
+      brief?.querySelector(".help-more")?.remove();
+      return {
+        topic: toggle.getAttribute("aria-label"),
+        paired: !!toggle.closest(".pair"),
+        brief: brief?.textContent ?? h.textContent ?? "",
+        more: h.querySelector(".hint-more")?.textContent ?? "",
+      };
+    }),
+  );
+  const roots = [1, 2, 3].flatMap((i) => [
+    `About Re r${"₀₁₂₃"[i]}`,
+    `About Im r${"₀₁₂₃"[i]}`,
+  ]);
+  expect(entries.map((e) => e.topic)).toEqual([
+    ...roots,
+    "About Iterations",
+    "About Palette",
+    "About Show the orbit",
+    ...roots.map((r) => r.replace("About ", "About End ")),
+    "About Duration",
+    "About Export resolution",
+    "About Export quality",
+    "About Budget per view",
+    // The player follows the plane: it is in the stage.
+    "About Animation progress",
+  ]);
+  for (const e of entries) {
+    expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+      e.paired ? pairedBriefWords : 20,
+    );
+    expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+  }
+  const text = entries.map((e) => `${e.brief} ${e.more}`).join(" ");
+  for (const limit of [
+    "within ±4",
+    "from 1 to 60 seconds",
+    "at most 1500 × 1140",
+    "1,000 M",
+  ])
+    expect(text).toContain(limit);
+});
+
 test("spatial three-body help fits both tiers and states the engine's limits", async ({
   page,
 }) => {
