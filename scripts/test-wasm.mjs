@@ -5576,12 +5576,15 @@ for (const offset of [1.05, 0.95]) {
       "inclined-triple",
       "twisted-eight",
       "spatial-pythagorean",
+      "woven-shell",
+      "polar-shell",
+      "earth-moon-sun",
       "figure-eight-in-plane",
     ],
   );
   const eight = JSON.parse(tb('{"corpus":true}')).cases[0];
   assert.equal(eight.name, "figure-eight");
-  const embedded = cases[3];
+  const embedded = cases.at(-1);
   assert.equal(embedded.embedded, true);
   assert.equal(embedded.planar, "figure-eight");
   assert.equal(embedded.duration, eight.duration);
@@ -5638,7 +5641,7 @@ for (const offset of [1.05, 0.95]) {
       JSON.stringify({
         spatial: {
           bodies: triple.bodies.map((b, i) =>
-            i === 1 ? { ...b, position: { ...b.position, z: 11 } } : b,
+            i === 1 ? { ...b, position: { ...b.position, z: 101 } } : b,
           ),
           duration: 10,
           samples: 10,
@@ -5647,6 +5650,70 @@ for (const offset of [1.05, 0.95]) {
     ),
   );
   assert.equal(refused.field, "bodies.1.position.z");
+}
+
+// A long history over several calls: begun, advanced with its progress and
+// finished, its kept steps lifted whole. However it is sliced it is the one
+// history, which starts as the sampled one does.
+{
+  const tb = globalThis.tangentGardenThreeBody;
+  const json = (q) => JSON.parse(tb(JSON.stringify(q)));
+  assert.match(json({ advance: 10 }).error, /no three-body history/);
+  assert.match(json({ finish: true }).error, /no three-body history/);
+  const eight = json({ corpus: true }).cases[0];
+  const request = { bodies: eight.bodies, duration: 150, samples: 20000 };
+  const follow = (asked, steps) => {
+    assert.deepEqual(json({ ...asked, follow: true }), {
+      done: false,
+      fraction: 0,
+      attempts: 0,
+    });
+    assert.match(json({ finish: true }).error, /still being followed/);
+    let progress,
+      last = 0;
+    do {
+      progress = json({ advance: steps });
+      assert.ok(progress.fraction >= last && progress.fraction <= 1);
+      last = progress.fraction;
+    } while (!progress.done);
+    assert.equal(last, 1);
+    return tb('{"finish":true}');
+  };
+  const reply = follow({ request }, 1000);
+  assert.ok(Buffer.byteLength(reply.json) < 5000);
+  const history = lifted(reply);
+  assert.equal(history.terminal.reason, "end");
+  assert.equal(history.final.time, 150);
+  assert.equal(history.kept.length, 13 * history.available);
+  assert.equal(history.times.length + history.paths.length, 0);
+  assert.deepEqual(lifted(follow({ request }, 37777)), history);
+  const start = eight.bodies.flatMap((b) => [b.position.x, b.position.y]);
+  assert.deepEqual(Array.from(history.kept.slice(0, 7)), [0, ...start]);
+  const twin = {
+    body: 0,
+    kind: "velocity",
+    axis: "x",
+    size: 0,
+    conserve: true,
+  };
+  const pair = lifted(follow({ request, twin }, 5000));
+  assert.equal(pair.comparison.largest, 0);
+  assert.equal(pair.comparison.end, 150);
+  assert.deepEqual(pair.reference.kept, pair.twin.kept);
+  const spatial = {
+    ...request,
+    bodies: json({ spatialCorpus: true }).cases.at(-1).bodies,
+  };
+  const inSpace = lifted(follow({ spatial }, 5000));
+  assert.equal(inSpace.attempts, history.attempts);
+  assert.equal(inSpace.kept.length, 19 * inSpace.available);
+  // A request refused leaves nothing to advance.
+  const refused = json({
+    request: { ...request, duration: 1e5 },
+    follow: true,
+  });
+  assert.equal(refused.field, "duration");
+  assert.match(json({ advance: 10 }).error, /no three-body history/);
 }
 
 // Printing a history: its bodies' paths travel lifted, each point the

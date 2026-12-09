@@ -793,13 +793,21 @@ export function ThreeBodyPreview({
   const inks = bodyInks(palette);
   const progress = film?.progress ?? (finished ? 1 : 0);
   const t = history?.terminal;
+  // Whether a study's bodies differ from its configuration's.
+  const editedFrom = (s: Pick<typeof study, "bodies">, c?: typeof chosen) =>
+    !!c &&
+    s.bodies !== undefined &&
+    JSON.stringify(s.bodies) !== JSON.stringify(c.bodies);
+  // The history shown, which a new one may be replacing, as compared with
+  // the reference.
+  const shownCase = corpus?.find((c) => c.name === shown?.study.configuration);
+  const compared =
+    shown && !editedFrom(shown.study, shownCase)
+      ? shownCase?.agreement
+      : undefined;
   const d = history?.diagnostics;
   const description = threeBodyConfigurations[study.configuration];
-  // Whether the bodies, or anything, differs from the configuration's.
-  const moved =
-    !!chosen &&
-    study.bodies !== undefined &&
-    JSON.stringify(study.bodies) !== JSON.stringify(chosen.bodies);
+  const moved = editedFrom(study, chosen);
   const changed =
     moved ||
     (!!chosen &&
@@ -1507,10 +1515,7 @@ export function ThreeBodyPreview({
                       </p>
                       {history.kept && (
                         <p className="note threebody-reference">
-                          {referenceNote(
-                            moved ? undefined : chosen?.agreement,
-                            history.final.time,
-                          )}
+                          {referenceNote(compared, history.final.time)}
                         </p>
                       )}
                     </div>

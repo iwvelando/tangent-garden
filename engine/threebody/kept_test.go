@@ -198,6 +198,16 @@ func TestLongDiagnostics(t *testing.T) {
 	} {
 		near(t, "diagnostic", x[1], x[0], x[2])
 	}
+	// Burrau's close passes keep far more steps than the calm between them,
+	// so the plane follows time and not their count.
+	burrau := SpatialRequest{Bodies: spatialCaseNamed("spatial-pythagorean").Bodies, Duration: 20, Samples: 20000}
+	p, _ := burrau.Prepare()
+	g, _ := burrau.follow(maxRetained)
+	k := g.wait().(*SpatialPrepared)
+	n, m := p.Diagnostics.Plane.Normal, k.Diagnostics.Plane.Normal
+	if c := math.Abs(n.X*m.X + n.Y*m.Y + n.Z*m.Z); c < 0.99999 {
+		t.Errorf("sampled normal %v, kept %v (cosine %.7f)", n, m, c)
+	}
 	if db.StepError <= 0 || db.StepError > 1 {
 		t.Errorf("step error %g", db.StepError)
 	}
@@ -317,6 +327,10 @@ func TestLongPaths(t *testing.T) {
 			}
 		}
 	}
+	// Its states start from the kept steps the interval crosses.
+	if p.Samples < 20 || p.Samples > 200 {
+		t.Errorf("%d kept steps", p.Samples)
+	}
 	// The history goes on past the interval, so nothing is known of its end.
 	if p.Final || p.Terminal.Reason != "" {
 		t.Errorf("an interval inside the history reports its end: %+v", p.Terminal)
@@ -340,6 +354,10 @@ func TestLongPaths(t *testing.T) {
 		t.Errorf("a backward interval: %v", err)
 	}
 	// An interval whose steps do not fit the memory allowed is refused.
+	plan.Start, plan.End = 380, 391
+	if _, err = q.paths(plan, 112*1000); err != nil {
+		t.Errorf("a late interval that fits: %v", err)
+	}
 	if _, err = q.paths(PathPlan{Start: 0, End: 400, Lift: 1, Tolerance: 1e-3}, 112*1000); fieldOf(err) != "plan.end" {
 		t.Errorf("past the memory: %v", err)
 	}

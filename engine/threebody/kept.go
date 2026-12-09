@@ -460,20 +460,12 @@ func longPaths(d int, m, y0 []float64, duration float64, plan PathPlan, budget i
 		}
 	}
 	// A history that ends where the interval does has yet to find out.
-	if l.r.h.End == plan.End {
-		l.advance(1)
+	for l.r.h.End == plan.End && !l.advance(1) {
 	}
-	h.End = l.r.h.End
-	if l.r.done {
-		h.Terminal = l.r.h.Terminal
-	}
+	h.End, h.Terminal = l.r.h.End, l.r.h.Terminal
 	var times []float64
 	for _, n := range l.nodes {
 		times = append(times, n.t)
 	}
-	out, err := h.pathsThrough(times, plan)
-	if err == nil && !l.r.done {
-		out.Final = false
-	}
-	return out, err
+	return h.pathsThrough(times, plan)
 }

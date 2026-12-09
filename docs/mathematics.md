@@ -1412,35 +1412,38 @@ The file's `tg:source` holds the framework's report: its source joints with thei
 
 Three point masses in the plane attract one another by Newton's law with `G = 1`: `r̈ᵢ = Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ)/|rⱼ − rᵢ|³`. The masses are coupled into one system of twelve state components, positions then velocities, body by body; each unordered pair `(1,2)`, `(1,3)`, `(2,3)` contributes equal and opposite accelerations. `engine/threebody` integrates it; the definitions below are its contract. There is no softening, collision response or merger, and nothing relativistic.
 
-**Units.** The masses total 1 (within 10⁻¹²), each at least 10⁻³, and `G = 1`, so the time unit is `√(L³/GM)` for the length unit `L`. Nothing is rescaled, recentered or boosted: an entered state keeps its center of mass and its momentum, and the center of mass is checked against its straight line `c₀ + P₀t`. The reference configurations put the body farthest from the center of mass at distance 1. Published data `(m, r, v, t)` with `G = 1` maps to `m/M`, `r/λ`, `v√(λ/M)` and `t√(M/λ³)`, with `λ` that farthest distance in the published units; this is a symmetry of Newton's equations, so the published orbit is the configuration's scaled.
+**Units.** The masses total 1 (within 10⁻¹²), each at least 10⁻⁹, and `G = 1`, so the time unit is `√(L³/GM)` for the length unit `L`. Nothing is rescaled, recentered or boosted: an entered state keeps its center of mass and its momentum, and the center of mass is checked against its straight line `c₀ + P₀t`. The published configurations put the body farthest from the center of mass at distance 1, and those built here within 1.5. Published data `(m, r, v, t)` with `G = 1` maps to `m/M`, `r/λ`, `v√(λ/M)` and `t√(M/λ³)`, with `λ` that farthest distance in the published units; this is a symmetry of Newton's equations, so the published orbit is the configuration's scaled.
 
-**Admission.** A request has exactly three bodies, positions within ±10, speeds at most 20, no two bodies closer than 0.01, a duration in `(0, 100]` and 2–20,000 samples. Each refusal is a `FieldError` on its path: `bodies.N.mass` (the total too, on the last mass), `bodies.N.position.x` or `.y`, `bodies.N.velocity.x` or `.y`, `bodies.N.velocity` for the speed and `bodies.N.position` for a close start. These bound the work and storage; they are not accuracy claims.
+**Admission.** A request has exactly three bodies, positions within ±100, speeds at most 100, no two bodies closer than 0.001, a duration in `(0, 10,000]` and 2–20,000 samples, which only a history of 100 or less uses. Each refusal is a `FieldError` on its path: `bodies.N.mass` (the total too, on the last mass), `bodies.N.position.x` or `.y`, `bodies.N.velocity.x` or `.y`, `bodies.N.velocity` for the speed and `bodies.N.position` for a close start. These bound the work and storage; they are not accuracy claims ([reasons](#three-body-limits-and-their-reasons)).
 
 **Integration.** Dormand–Prince 5(4) through the shared `ode.Stages` kernel, at tolerance 10⁻¹² in the norm `max |eᵢ|/(tol·(1 + max|yᵢ|))`. A step is also limited to `h ≤ 0.25·min over pairs of (r/|Δv|, √(r³/(mᵢ + mⱼ)))`, a pair's crossing time and free-fall time, so a close approach is never stepped over. Global error falls in proportion to the tolerance from 10⁻⁸ to 10⁻¹³. A float64 Taylor-series method costs 3–5 times less on regular cases but tracks close approaches worse, so it is not used.
 
-**Stopping.** A history ends with one terminal: `end` (the duration reached); `encounter`, when a pair comes within the floor 10⁻⁴, found at a step end or inside a step by a sign change of the pair's radial velocity on the dense solution, then bisected to the last moment at or above the floor, which ends the history; `unresolved`, when a step falls below 10⁻¹² of the duration or 32 steps in a row are rejected; `exhausted`, after 200,000 attempted steps, accepted and rejected alike; `drift`, at the last step whose relative energy error is within 10⁻⁶; and `nonfinite`, when the starting forces are not finite. A pericenter of 10⁻⁴ costs about 4·10⁻⁹ of relative energy, and 10⁻⁵ about 3·10⁻⁸; at 10⁻⁶ the step collapses. Nothing is continued, interpolated or drawn past a terminal.
+**Stopping.** A history ends with one terminal: `end` (the duration reached); `encounter`, when a pair comes within the floor 10⁻⁴, found at a step end or inside a step by a sign change of the pair's radial velocity on the dense solution, then bisected to the last moment at or above the floor, which ends the history; `unresolved`, when a step falls below 10⁻¹² of the duration (of 100, past it) or 32 steps in a row are rejected; `exhausted`, after 200,000 attempted steps, accepted and rejected alike, or 20,000,000 past 100 time units; `memory`, when a [long history](#long-three-body-histories) has filled the memory allowed; `drift`, at the last step whose relative energy error is within 10⁻⁶; and `nonfinite`, when the starting forces are not finite. A pericenter of 10⁻⁴ costs about 4·10⁻⁹ of relative energy, and 10⁻⁵ about 3·10⁻⁸; at 10⁻⁶ the step collapses. Nothing is continued, interpolated or drawn past a terminal.
 
-**One immutable history.** The integration keeps copies of its accepted steps; a state at any time within it is one fresh step from the step's start (dense output). It is sampled once at `n` evenly spaced physical times `t_k = duration·k/(n − 1)`, the last exactly the duration; the study always takes 20,000. Samples after a terminal are not available; the terminal state is returned separately. The output plan never changes the integration: shared times give bit-identical samples, whatever the count. Each sample carries the error estimate of the step that holds it, as a fraction of the tolerance.
+**One immutable history.** To 100 time units, the integration keeps copies of its accepted steps; a state at any time within it is one fresh step from the step's start (dense output). It is sampled once at `n` evenly spaced physical times `t_k = duration·k/(n − 1)`, the last exactly the duration; the study always takes 20,000. Samples after a terminal are not available; the terminal state is returned separately. The output plan never changes the integration: shared times give bit-identical samples, whatever the count. Each sample carries the error estimate of the step that holds it, as a fraction of the tolerance.
 
-**Playback and exports.** The study's clock is physical time. Progress `p` through the motion shows `t = p·t_end`, where `t_end` is the terminal's time, and the drawn moment is the sample at or before `t`, never an interpolation; at `t_end` beyond the last sample it is the terminal state. The motion lasts `t_end/speed` seconds and runs once. A trail joins a body's samples from its window's start to the shown sample, simplified on the page (Douglas–Peucker within 0.05 page units at the current zoom) so the full path's corners are kept. A frame is fixed per history: the whole history fits every sample and the terminal state; the close dance fits the samples at which every body is within 2 of that moment's center of mass, or the whole history if there are none.
+**Playback and exports.** The study's clock is physical time. Progress `p` through the motion shows `t = p·t_end`, where `t_end` is the terminal's time, and the drawn moment of a sampled history is the sample at or before `t`, never an interpolation; at `t_end` beyond the last sample it is the terminal state. The motion lasts `t_end/speed` seconds and runs once. A trail joins a body's samples from its window's start to the shown sample, simplified on the page (Douglas–Peucker within 0.05 page units at the current zoom) so the full path's corners are kept. A frame is fixed per history: the whole history fits every sample and the terminal state; the close dance fits the samples at which every body is within 2 of that moment's center of mass, or the whole history if there are none.
 
 **Conservation and evidence.** Each history reports its relative energy error, momentum change, angular momentum change (relative to `Σ m|r||v|` at the start), the center of mass's distance from its line, the closest approach at an accepted step and the largest step error. Conservation is necessary but not sufficient. The reference is an independent Taylor-series integrator in double-double arithmetic, order 30 at 10⁻²⁸, using the recurrence for `s^{−3/2}` and the Jorba–Zou step rule; its products are written `float64(a*b)`, because arm64 otherwise fuses them into multiply-adds and breaks the error-free arithmetic. It agrees with an order-36, 10⁻³¹ run within 10⁻¹⁹–10⁻²⁴ on regular cases. The study's history, from the WASM build, agrees with it as follows (`engine/threebody`'s report test, `THREEBODY_REPORT=1`, which runs natively; see **Platforms**):
 
 | Configuration | Periodicity | Stability | Within 10⁻⁶ (10⁻³) of the reference until |
 | --- | --- | --- | --- |
-| Figure-eight (Chenciner–Montgomery; Simó's data) | periodic choreography, period 10.9568044 | linearly stable; numerically KAM stable | the whole 100 (worst 5·10⁻⁹) |
+| Figure-eight (Chenciner–Montgomery; Simó's data) | periodic choreography, period 10.9568044 | linearly stable; numerically KAM stable | 1,588 (10,000); worst 5·10⁻⁹ over 100 |
 | Lagrange's triangle, equal masses | rigid rotation, period 14.326 | linearly unstable: Routh's value 27(m₁m₂+m₁m₃+m₂m₃)/M² is 9 | 73.0 (95.2): rounding alone breaks it |
-| Lagrange's triangle, masses 0.97, 0.025, 0.005 | rigid rotation, period 6.450 | linearly stable: Routh's value 0.79 | the whole 100 |
-| Hierarchical triple: binary 0.4 + 0.4 at 0.2, companion 0.2 at 1.25 | not known periodic | regular by the empirical Mardling–Aarseth criterion, not proven | the whole 100 (1.1·10⁻⁷) |
+| Lagrange's triangle, masses 0.97, 0.025, 0.005 | rigid rotation, period 6.450 | linearly stable: Routh's value 0.79 | 1,650 (10,000) |
+| Hierarchical triple: binary 0.4 + 0.4 at 0.2, companion 0.2 at 1.25 | not known periodic | regular by the empirical Mardling–Aarseth criterion, not proven | 314 (9,898); worst 1.1·10⁻⁷ over 100 |
 | Burrau's problem: masses 3, 4, 5 at rest | not periodic: body 1 ejected, bodies 2–3 bound | unstable | 23.1 (30.6); the outcome survives perturbations of 10⁻¹³ |
-| Broken triangle: equal triangle, body 1 out by 10⁻⁶ | not periodic | perturbs an unstable equilibrium | 77.2 (beyond 100) |
+| Broken triangle: equal triangle, body 1 out by 10⁻⁶ | not periodic | perturbs an unstable equilibrium | 77.2 (178) |
+| Turning figure-eight: the figure-eight, body 1 given 0.02 more velocity along x, the others 0.01 less | not known periodic | perturbs a stable orbit | 1,398 (10,000) |
+| Breaking figure-eight: the same with 0.025 | not periodic: body 1 ejected near t = 465 | unstable | 465 (1,729) |
+| Woven band: a pair 0.48 + 0.48 at 0.3, circular; a body of 0.04 about it, semimajor axis 1.2, eccentricity 0.3 | not known periodic | inside the Mardling–Aarseth criterion, yet regular over 10,000 | 401 (10,000) |
 | Head-on: bodies 1 and 2 at rest 0.5 apart | collision orbit | — | ends at the floor at t = 0.4126 |
 
 The figure-eight's labeled positions and velocities return within 6·10⁻¹⁰ after one period; at a third of a period the bodies have only traded places. A displacement of 10⁻⁸ grows linearly over 100 time units for the figure-eight, Routh's triangle and the hierarchical triple, exponentially (e-folding time near 3.4) for the equal triangle, and 10⁴-fold across Burrau's close approaches near t ≈ 25. No result claims proven chaos.
 
 **Twins.** A comparison integrates a second history, the *twin*, from the first history's initial state with one declared component moved: body `i`'s position or velocity along x or y, by `δ` with `|δ| ≤ 0.1` (length units for a position, velocity units for a velocity; `δ = 0` is allowed). With **Keep the center of mass and momentum**, the other two bodies `j` move together the opposite way, each by `−mᵢδ/(mⱼ + mₖ)` along the same component, so `Σ m Δr = 0` for a position and `Σ m Δv = 0` for a velocity. Without it, a position twin moves the center of mass by `mᵢδ` and a velocity twin changes the momentum by `mᵢδ`. Nothing else changes: the masses, the other components and the duration are the first history's, and nothing is rescaled, recentered or aligned afterward. The twin's energy and angular momentum differ from the history's, and each history reports its own conservation. A twin outside the admission limits is refused on its size. Both histories use the same sampling plan, so they share their sample times exactly; the history is the single one bit for bit, and a zero twin is the history bit for bit.
 
-The separation at a shared sample `k` is `s_k = maxᵢ |rᵢ′(t_k) − rᵢ(t_k)|`, the farthest any body is from its own twin, body against body by index in the integration's coordinates; the same for velocities gives the speed separation. It is measured only at the samples both histories have. If one stops first, the comparison ends at its last sample and is never extrapolated; that history is drawn at its terminal state while the other runs on. The summary is the largest separation and its time, and the first sample times at which `s_k ≥ 10⁻³` and `s_k ≥ 10⁻¹`. The pair shares one clock, `t = p·max(t_end, t_end′)`, and one frame fitting both histories by the framing's rule. Each history keeps its own budget of 200,000 attempted steps; the pair's retained bytes, both histories and the separations together, are refused above 64 MiB. No Lyapunov exponent is estimated: a separation's growth over one comparison is an observation, not a rate.
+The separation at a shared sample `k` is `s_k = maxᵢ |rᵢ′(t_k) − rᵢ(t_k)|`, the farthest any body is from its own twin, body against body by index in the integration's coordinates; the same for velocities gives the speed separation. It is measured only at the samples both histories have. If one stops first, the comparison ends at its last sample and is never extrapolated; that history is drawn at its terminal state while the other runs on. The summary is the largest separation and its time, and the first sample times at which `s_k ≥ 10⁻³` and `s_k ≥ 10⁻¹`. The pair shares one clock, `t = p·max(t_end, t_end′)`, and one frame fitting both histories by the framing's rule. Each history keeps its own budget of attempted steps; the pair's retained bytes, both histories and the separations together, are refused above 64 MiB. No Lyapunov exponent is estimated: a separation's growth over one comparison is an observation, not a rate.
 
 The two examples' twins are checked against the double-double reference run from both starting states (`engine/threebody`'s `TestExampleTwinsAgainstTheReference`; WASM values):
 
@@ -1451,11 +1454,49 @@ The two examples' twins are checked against the double-double reference run from
 
 **Platforms.** Native arm64 code fuses multiply-adds and WASM does not, and Go's amd64 `math.Exp` and `math.Log`, which the step controller's `math.Pow` uses, take a fused path only on processors with AVX and FMA. Sensitive cases therefore step differently by platform (Burrau over its 43.1: 38,900 steps on arm64 against 40,241 in WASM), and their horizons move with it: Burrau's 10⁻⁶ horizon is 23.1 in WASM and on an amd64 processor with FMA, 27.9 on arm64 and 28.1 on amd64 without FMA; the broken triangle's is 77.2 in WASM, 77.0 on amd64 without FMA and 83.8 on arm64, and the equal triangle's 72.5–73.0. The regular cases agree to the digits above on every platform measured. The table and the study's evidence give WASM's values, which are the same in every browser. Tests compare sensitive cases by agreement horizons, never bit for bit across platforms, with bounds below every platform's.
 
+### Long three-body histories
+
+A history past 100 time units is the same integration, taken in slices so that it can report its progress. Even samples would be too few: over 1,000 time units, 20,000 of them draw the hierarchical triple up to 1.1 page units from its path. Keeping every step would take up to 1.7 GiB. So it keeps only the steps its drawing needs.
+
+**Kept steps.** Between two kept steps, at `t_a` and `t_b`, each body follows the cubic with their positions and velocities. With `h = t_b − t_a` and `s = (t − t_a)/h`:
+
+`r(t) = (1 + 2s)(1 − s)² r_a + s(1 − s)² h v_a + s²(3 − 2s) r_b + s²(s − 1) h v_b`
+
+A step is kept when the cubic past it would stray. The test compares the steps the cubic would replace, at their quarters, and allows no coordinate to be off by more than the lesser of 10⁻⁵ and 10⁻⁴ of the closest pair's separation. One cubic replaces at most 512 steps, and the first and last steps are always kept. The figure-eight keeps about 5 steps per time unit, and a history 15–45 times fewer than it takes.
+
+**Drawing.** The moment at `t` is the cubics' at `t`, so it is the same at any speed. A trail is those cubics as Bézier curves, so it has no corners at any zoom. Each body's path leaves out kept steps that the page cannot show, within 0.05 page units at the next doubling of the scale. Nothing is drawn past the first or last kept step.
+
+**Memory.** Each kept step counts its time, error estimate and state: 112 bytes in the plane, 160 in space. A history that reaches 64 MiB ends there, with the terminal `memory`, at the same moment however it was sliced.
+
+**Diagnostics.** The closest approach and the largest step error are measured at every accepted step, and the conserved quantities at the kept ones. In space, the plane's second moment weighs each kept step by the time about it, as even samples do.
+
+**Twins.** Both histories are integrated again to their states at either one's kept times. Their separation is therefore the integration's, and it can be far smaller than the cubics' tolerance. Each may keep 139,810 steps, so that the two always fit 64 MiB together.
+
+**Accuracy.** The tables give how long each configuration stays near the reference (`engine/threebody`'s `TestLongReport`). Regular histories stay within 10⁻³ for thousands of time units, and sensitive ones leave it within 200. Under the drawing, the study says how far its history has been compared, and that a sensitive one is not reproducible past that. An edited state has not been compared.
+
+### Three-body limits and their reasons
+
+| Limit | Value | What lies past it |
+| --- | --- | --- |
+| Duration | 10,000 | Memory. Burrau's problem in space, the heaviest measured, fills 64 MiB at about 10,000 |
+| Samples | 20,000, to 100 time units | Drawn error; past 100, kept steps replace them |
+| Attempted steps | 200,000 to 100; 20,000,000 past it | Work without end. A circular pair 0.01 apart spends 20,000,000 at t = 333; at 0.02, memory stops it first. The first value is kept so that existing histories end where they did |
+| Memory | 64 MiB | What a phone must hold: an iPhone followed and played a history that fills it |
+| Step floor | 10⁻¹² of the duration, or of 100 | A longer history would give up sooner at a close approach |
+| Least mass | 10⁻⁹ | Nothing measured. At 0 the energy check means nothing |
+| Positions, speed | ±100, 100 | Nothing measured at 10 times either; far past what these units call for |
+| Starting distance | 0.001 | Only the step budget, spent on the pair; 10 times the encounter floor |
+| Encounter floor | 10⁻⁴ | Accuracy: below it the energy error grows, then the step collapses |
+| Tolerance, energy budget | 10⁻¹², 10⁻⁶ | Accuracy |
+| Twin | ±0.1 | Not measured: a larger change is another history, which the editor sets |
+| Playback speed | 0.01–100 | Nothing: 10,000 time units play in 100 seconds |
+| Movie | 1 hour, 7,200 frames | The exporter's own limits |
+
 ## Three bodies in space
 
 The same problem in three dimensions: `r̈ᵢ = Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ)/|rⱼ − rᵢ|³` with `G = 1`, eighteen state components (positions `r₁…r₃` with x, y and z each, then velocities), the same pair table, units, integration, step limit (with spatial lengths and speeds), events, budgets and sampling as [the plane](#three-bodies). Nothing is softened, rescaled, recentered or boosted. `engine/threebody` integrates both with one driver whose dimension is 2 or 3; spatial requests have their own types (`SpatialRequest`, `SpatialPrepared`), never planar ones with a dummy coordinate.
 
-**Admission.** Each coordinate within ±10, the speed `|v| ≤ 20` and the closest start 0.01 measured in space, and the planar masses, duration in `(0, 100]` and 2–20,000 samples. Refusals name `bodies.N.position.z` and `bodies.N.velocity.z` as well as the planar paths.
+**Admission.** Each coordinate within ±100, the speed `|v| ≤ 100` and the closest start 0.001 measured in space, and the planar masses, duration in `(0, 10,000]` and 2–20,000 samples. Refusals name `bodies.N.position.z` and `bodies.N.velocity.z` as well as the planar paths.
 
 **Planar reduction.** A planar configuration placed at `z = 0` is the planar history bit for bit on the same build (every z term is added after the planar expression, so a zero adds nothing, and `hypot(h, 0) = h`), and its z coordinates and velocities stay exactly 0. Turned off every coordinate plane by a rigid rotation, translated and boosted, a regular planar orbit agrees with the turned planar history within 5·10⁻⁹ over 100 time units; a sensitive one only to an agreement horizon. A turned planar orbit is not a spatial result.
 
@@ -1465,13 +1506,18 @@ The same problem in three dimensions: `r̈ᵢ = Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ)
 
 | Configuration | Start | Periodicity / stability | Within 10⁻⁶ (10⁻³) of the reference until | Thickness |
 | --- | --- | --- | --- | --- |
-| Inclined triple | binary 0.3 + 0.3 at 0.5, circular; a third body 0.4 on a circular orbit of radius 1/0.6 about it, inclined 60° | not known periodic / regular by the Mardling–Aarseth criterion with its inclination factor (3.33 against 3.09), not proven | the whole 100 (worst 2.3·10⁻⁸) | 0.376 |
-| Twisted figure-eight | the figure-eight, bodies 1 and 2 given vertical velocities ±0.03 | not known periodic / unknown: planar stability says nothing about a twist | the whole 100 (worst 4.3·10⁻⁹) | 0.574 |
+| Inclined triple | binary 0.3 + 0.3 at 0.5, circular; a third body 0.4 on a circular orbit of radius 1/0.6 about it, inclined 60° | not known periodic / regular by the Mardling–Aarseth criterion with its inclination factor (3.33 against 3.09), not proven | 713 (1,401); worst 2.3·10⁻⁸ over 100 | 0.376 over 100 |
+| Twisted figure-eight | the figure-eight, bodies 1 and 2 given vertical velocities ±0.03 | not known periodic / unknown: planar stability says nothing about a twist | 1,485 (10,000); worst 4.3·10⁻⁹ over 100 | 0.574 over 100 |
 | Burrau's problem, lifted | Burrau's problem, body 1 given a vertical velocity 0.1 and bodies 2 and 3 the opposite momentum | not periodic / unstable | 21.6 (35.8) | 0.627 over 43.1 |
+| Woven shell | a pair 0.48 + 0.48 at 0.35, circular; a body of 0.04 about it, semimajor axis 1.2, eccentricity 0.1, inclined 1.2 radians | not known periodic / regular by the Mardling–Aarseth criterion (3.1 against 2.7), not proven | 471 (10,000) | 1.03 over 600 |
+| Shell over the poles | a pair 0.495 + 0.495, semimajor axis 0.35, eccentricity 0.5; a body of 0.01 on a circle of 1.3 at right angles | not known periodic / regular by the Mardling–Aarseth criterion (3.7 against 2.4), not proven | 656 (10,000) | 1.33 over 900 |
+| The Earth, the Moon and the Sun | mean masses and distances; the Moon's eccentricity 0.0549, inclined 5.145° | not known periodic / regular over the times integrated | 236 (2,000, the longest compared) | 2.3·10⁻⁴ over 240 |
 
 The corpus also holds the planar figure-eight placed at `z = 0` unchanged, its state, duration and classifications the planar case's: the planar reference, whose history is the planar history bit for bit and has thickness exactly 0.
 
 The inclined triple trades inclination for eccentricity and back within 100: the inner binary's eccentricity rises from 0 to 0.70 at t = 78.5 while the mutual inclination falls from 60° to 48°, and at 100 it is 0.36 at 60.5°. Kozai–Lidov theory describes this exchange for strongly hierarchical triples, predicting a largest eccentricity of 0.76 at 60° with `√(1 − e²) cos i` conserved; this triple is not strongly hierarchical, so the theory is only qualitative here (`√(1 − e²) cos i` stays within 0.45–0.55 of its 0.5). The twisted figure-eight keeps its eight while its plane tips: |z| reaches 0.17 within the first 10 time units and 1.04 in the last 10. A displacement of 10⁻⁸ grows linearly over 100 time units for both. The lifted Burrau problem's displacement grows 10⁴-fold by t = 20, and its outcome is not reproducible: under perturbations of 10⁻¹³ the reference has body 1 gone by t = 100 in five of nine runs and no body gone in the others. No result claims proven stability or chaos.
+
+The light body's orbit about a close pair turns in its plane and tips about the pair's axis, because a pair does not pull as one point does: that weaves the band and the shells. The Moon shows the same exchange with the Sun's pull. In 240 time units, or 38 years, its ellipse turns forward once in 9.0 years and its nodes backward once in 18.8, against the real Moon's 8.9 and 18.6.
 
 **Platforms.** As in the plane, the regular cases agree to the digits above on arm64, amd64 and WASM. The lifted Burrau problem's horizons are 21.6 and 35.8 in WASM, 20.1 and 34.1 on arm64 and 21.7 and 37.5 on amd64 without FMA; tests bound them by agreement horizons below every platform's, never bit for bit across platforms. The table gives WASM's values.
 
@@ -1545,7 +1591,7 @@ Make physical prints a three-body history's bodies over an interval of its physi
 **Centerlines.** A body's polyline is chosen among its own dense states, the integration's dense output that the samples are taken from:
 
 - the state at `t₀`;
-- every sample time strictly inside the interval, so a point at a sample time is the study's sample bit for bit;
+- every sample time strictly inside the interval, so a point at a sample time is the study's sample bit for bit; or a [long history's](#long-three-body-histories) kept steps there;
 - the state at `t₁`, which is the final state when `t₁ = t_end`.
 
 Refinement and simplification follow:
@@ -1560,7 +1606,7 @@ The tolerance is `τ = q·s`, where `q` is the requested fraction and `s` is the
 - **The margin.** Skipping a state moves each face of the box inward by at most the distance allowed, so the factor `1 − 2q` keeps every distance within `τ` of the kept points' own extent.
 - **Bodies left out** are sampled to the same tolerance, but only kept bodies set `s`.
 - **The extremes are not forced.** Simplification does not insist on keeping each axis's extreme states. Forcing them leaves very short chords beside turns, where swept rings fold into one another.
-- **A bound on the work.** A print may make at most 1,000,000 dense evaluations; one that needs more is refused under the path error.
+- **A bound on the work.** A print may make at most 1,000,000 dense evaluations; one that needs more is refused under the path error. A long history is integrated to the interval's end holding only the steps the interval crosses, and an interval that needs more than 64 MiB of them is refused under its end.
 
 **Errors, separately.** Each is reported in millimeters, `k` being the solid's millimeters per length.
 
