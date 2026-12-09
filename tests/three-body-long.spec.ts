@@ -468,6 +468,13 @@ for (const viewport of [
     const stop = following(d).getByRole("button", { name: "Stop" });
     await expect(stop).toBeInViewport({ ratio: 1 });
     await expect(duration(d)).toBeInViewport({ ratio: 1 });
+    // Split, it lies over the drawing.
+    if (viewport.width > viewport.height) {
+      const box = (await following(d).boundingBox())!,
+        view = (await artOf(d).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(view.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(view.x + view.width);
+    }
     await stop.click();
     await expect(following(d)).toHaveCount(0);
   });
