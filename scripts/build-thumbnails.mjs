@@ -372,6 +372,15 @@ async function planarThumbnail({ name, stroke, roles, selector = "#artwork" }) {
     if (kept.length) e.setAttribute("d", kept.join(""));
     else e.remove();
   }
+  // A three-body trail drawn to its history's end covers the faint whole
+  // path beneath it: leave that out rather than draw a long one twice.
+  for (const e of art.querySelectorAll("path[data-role=ghost]"))
+    if (
+      [...art.querySelectorAll("path[data-role=trail]")].some(
+        (t) => t.getAttribute("d") === e.getAttribute("d"),
+      )
+    )
+      e.remove();
   const round = (v) => {
     const n = Math.round(+v);
     return Object.is(n, -0) ? "0" : String(n);
@@ -399,7 +408,46 @@ async function planarThumbnail({ name, stroke, roles, selector = "#artwork" }) {
       simplify(points, index, to, keep);
     }
   };
+  // A long three-body path, cubics alone, goes over itself hundreds of
+  // times: each cubic that touches only places the path has been, in cells
+  // half a thumbnail pixel across, is left out.
+  const inkedOnce = (d) => {
+    const values = (d.match(numbers) ?? []).map(Number);
+    const been = new Set();
+    let [x, y] = values;
+    let out = `M${round(x)} ${round(y)}`;
+    let gap = false;
+    for (let i = 2; i + 5 < values.length; i += 6) {
+      const c = values.slice(i, i + 6);
+      const steps = Math.ceil(
+        Math.hypot(c[0] - x, c[1] - y) +
+          Math.hypot(c[2] - c[0], c[3] - c[1]) +
+          Math.hypot(c[4] - c[2], c[5] - c[3]),
+      );
+      let fresh = false;
+      for (let k = 0; k <= steps; k++) {
+        const s = k / Math.max(1, steps);
+        const r = 1 - s;
+        const at = (q, from) =>
+          r ** 3 * from +
+          3 * r * r * s * c[q] +
+          3 * r * s * s * c[q + 2] +
+          s ** 3 * c[q + 4];
+        const cell = `${Math.floor(at(0, x) / 2)} ${Math.floor(at(1, y) / 2)}`;
+        if (!been.has(cell)) fresh = true;
+        been.add(cell);
+      }
+      if (fresh) {
+        if (gap) out += `M${round(x)} ${round(y)}`;
+        out += `C${c.map(round).join(" ")}`;
+      }
+      gap = !fresh;
+      [x, y] = [c[4], c[5]];
+    }
+    return out;
+  };
   const path = (d) => {
+    if (/^M[^MC]*C[^MA-BD-Za-df-z]*$/.test(d)) return inkedOnce(d);
     if (/[^ML\d\s,.eE+-]/.test(d)) return d.replace(numbers, round);
     return (d.match(/M[^M]*/g) ?? [])
       .map((run) => {
