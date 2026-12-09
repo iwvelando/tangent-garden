@@ -134,15 +134,31 @@
   pointer-events: auto;
   font-variant-numeric: tabular-nums;
 }
+.threebody-following button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+/* Stacked, the settings that start a long history are far below the
+   drawing: its progress stays at the foot of the screen. */
+@media (max-width: 700px) and (orientation: portrait), (max-width: 599px) {
+  .workspace-figure > .workspace-view > .threebody-following {
+    position: fixed;
+    z-index: 2;
+    top: auto;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    border: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .threebody-following button {
+    font-size: 14px;
+    padding: 8px 14px;
+  }
+}
 .threebody-following-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.threebody-following button {
-  font-size: 12px;
-  padding: 5px 8px;
 }
 /* A very long history's canvases, beneath its drawing (Trails.tsx). */
 .threebody-stack {

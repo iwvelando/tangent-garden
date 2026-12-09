@@ -450,6 +450,28 @@ test("a long history shows its progress, stops, and never holds up an edit", asy
   await ready(d);
 });
 
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+])
+  test(`its progress stays in view beside the duration being edited (${viewport.width} wide)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const d = await openExample(
+      page,
+      "3d",
+      "Burrau's problem, lifted into space",
+    );
+    await duration(d).scrollIntoViewIfNeeded();
+    await duration(d).fill("10000");
+    const stop = following(d).getByRole("button", { name: "Stop" });
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await expect(duration(d)).toBeInViewport({ ratio: 1 });
+    await stop.click();
+    await expect(following(d)).toHaveCount(0);
+  });
+
 test("a long history stopped before its first drawing offers to try again", async ({
   page,
 }) => {
