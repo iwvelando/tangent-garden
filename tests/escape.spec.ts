@@ -6,6 +6,7 @@ import { decodedFrame, decodeVideo, probe } from "./video";
 import { sampleColor, swatches } from "../web/escape/palette";
 import { CLASS_NAMES, point, type Orbit, type View } from "../web/escape/model";
 import { pageBytes } from "./page-bytes";
+import { poolSize } from "../web/escape/render";
 
 // The Mandelbrot and Julia study through the real worker: entry and
 // return, numerics against the orbit evaluator, gestures, links, playback
@@ -93,6 +94,46 @@ test("fields agree with orbits at the pixel centers", async ({ page }) => {
     return out;
   });
   expect(mismatches).toEqual([]);
+});
+
+// The class counts are kept as steps arrive, not recounted on every
+// render: through a superseded view and a played motion they still equal a
+// count of the fields themselves.
+test("the class counts follow the fields through supersession and playback", async ({
+  page,
+}) => {
+  await open(page, "The basilica");
+  const d = dialog(page);
+  const agree = () =>
+    page.evaluate(() => {
+      const hook = (window as any).__escape;
+      return ["parameter", "dynamical"].map((plane) => {
+        const s = hook.state(plane);
+        const recount = [0, 0, 0, 0, 0, 0];
+        for (const c of s.fields.class) recount[c]++;
+        return { plane, kept: hook.counts(plane), recount };
+      });
+    });
+  for (const { kept, recount } of await agree()) expect(kept).toEqual(recount);
+  // A view superseded mid-way, then the one after it.
+  await figure(page, "dynamical").focus();
+  await page.keyboard.press("+");
+  await page.keyboard.press("+");
+  await settled(page, "dynamical");
+  for (const { kept, recount } of await agree()) expect(kept).toEqual(recount);
+  await d.getByLabel("Duration", { exact: true }).fill("1");
+  await d.getByRole("button", { name: "Play motion" }).click();
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeVisible({
+    timeout: 15_000,
+  });
+  for (const { kept, recount } of await agree()) expect(kept).toEqual(recount);
+  await settled(page, "dynamical");
+  for (const { kept, recount } of await agree()) expect(kept).toEqual(recount);
+  // The table shows them.
+  const julia = (await agree())[1].kept;
+  await expect(d.locator('tr[data-class="escaped"] td').nth(1)).toHaveText(
+    julia[1].toLocaleString("en-US"),
+  );
 });
 
 test("a palette repaints without touching the fields", async ({ page }) => {
@@ -599,6 +640,305 @@ test("the motion moves c along its segment, and scrubbing keeps every control st
   await expect(d.locator("[data-shown-c]")).toHaveCount(0);
 });
 
+// While c moves, each Julia frame replaces the last only once it reaches
+// its stride, so the picture never sharpens through a frame's coarser
+// levels; and the Julia quality line holds one text, so nothing beneath
+// moves.
+test("moving frames show at one steady resolution and the quality line holds still", async ({
+  page,
+}) => {
+  await open(page, "The basilica");
+  const d = dialog(page);
+  await d.getByLabel("Duration", { exact: true }).fill("3");
+  await page.evaluate(() => {
+    const texts = new Set<string>();
+    (window as any).qualityTexts = texts;
+    const q = document.querySelector('[data-quality="dynamical"]')!;
+    new MutationObserver(() => texts.add(q.textContent ?? "")).observe(q, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    (window as any).__escape.drawn.length = 0;
+    (window as any).__escape.painted.length = 0;
+  });
+  await d.getByRole("button", { name: "Play motion" }).click();
+  await expect(d.getByRole("button", { name: "Pause motion" })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeVisible({
+    timeout: 15_000,
+  });
+  const drawn: { gen: number; finest?: number; status: string }[] =
+    await page.evaluate(() => (window as any).__escape.drawn);
+  const frames = drawn.filter((f) => f.finest !== undefined);
+  expect(new Set(frames.map((f) => f.gen)).size).toBeGreaterThan(5);
+  expect(frames.filter((f) => f.status === "refining")).toEqual([]);
+  // Each is painted once, when complete, not level by level.
+  const painted: number[] = await page.evaluate(
+    () => (window as any).__escape.painted,
+  );
+  for (const gen of new Set(frames.map((f) => f.gen)))
+    expect(
+      painted.filter((g) => g === gen),
+      `frame ${gen}`,
+    ).toHaveLength(1);
+  const texts: string[] = await page.evaluate(() => [
+    ...(window as any).qualityTexts,
+  ]);
+  const during = texts.filter((t) => t.includes("Following c"));
+  expect(new Set(during).size).toBe(1);
+});
+
+// A scrub draws its frame at once, at the stride, and refines it once the
+// slider rests.
+test("a scrubbed frame is drawn at once and refines when the slider rests", async ({
+  page,
+}) => {
+  await open(page, "The unit disk");
+  const d = dialog(page);
+  const slider = d.getByRole("slider", { name: "Animation progress" });
+  await slider.focus();
+  const gen = Number(
+    await pane(page, "dynamical").getAttribute("data-generation"),
+  );
+  await page.keyboard.press("ArrowRight");
+  // The frame started with the key, not after a delay.
+  const started = await page.evaluate(() => {
+    const s = (window as any).__escape.state("dynamical");
+    return { gen: s.generation, finest: s.job.finest };
+  });
+  expect(started.gen).toBeGreaterThan(gen);
+  expect(started.finest).toBeGreaterThanOrEqual(1);
+  await expect(
+    d.locator('[data-quality="dynamical"] [role="status"]'),
+  ).toHaveText("Following c");
+  await expect(pane(page, "dynamical")).toHaveAttribute(
+    "data-status",
+    "final",
+    { timeout: 30_000 },
+  );
+  expect(
+    await page.evaluate(
+      () => (window as any).__escape.state("dynamical").job.finest,
+    ),
+  ).toBeUndefined();
+  const p = Number(await slider.inputValue());
+  expect(p).toBeGreaterThan(0);
+  expect((await json(page, "dynamical", "c")).x).toBeCloseTo(0.3 * p, 12);
+});
+
+// Play pressed just after a seek, before the slider has rested, plays to
+// the end: the scrub's rest leaves playback's own frame awaited.
+test("playback started just after a seek runs to its end", async ({ page }) => {
+  await open(page, "The unit disk");
+  const d = dialog(page);
+  await d.getByLabel("Duration", { exact: true }).fill("2");
+  await page.evaluate(async () => {
+    const slider = document.querySelector(
+      'dialog.escape input[aria-label="Animation progress"]',
+    ) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(slider, "0.3");
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    (
+      document.querySelector(
+        "#escape-playback .animation-buttons button",
+      ) as HTMLButtonElement
+    ).click();
+  });
+  await expect(d.getByRole("button", { name: "Pause motion" })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(
+    d.getByRole("slider", { name: "Animation progress" }),
+  ).toHaveValue("1");
+});
+
+// A slider dragged slowly and continuously, never resting, keeps drawing
+// frames of the parameters it passes, though each move comes while a frame
+// is still being computed (each worker reply is held back here, as on a
+// slower device).
+test("a slider dragged without resting keeps drawing new frames", async ({
+  page,
+}) => {
+  await open(page, "The unit disk");
+  const d = dialog(page);
+  await page.evaluate(() => {
+    (window as any).__escape.drawn.length = 0;
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (q: any, ...rest: any[]) {
+      if (q?.action === "escape" && q.escape?.step)
+        setTimeout(() => send.call(this, q, ...rest), 15);
+      else return send.call(this, q, ...rest);
+    };
+  });
+  const slider = d.getByRole("slider", { name: "Animation progress" });
+  const box = (await slider.boundingBox())!;
+  await page.mouse.move(box.x + 4, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let k = 1; k <= 60; k++) {
+    await page.mouse.move(
+      box.x + 4 + (box.width * 0.6 * k) / 60,
+      box.y + box.height / 2,
+    );
+    await page.waitForTimeout(40);
+  }
+  const frames = await page.evaluate(
+    () =>
+      new Set(
+        (window as any).__escape.drawn
+          .filter((f: { finest?: number }) => f.finest !== undefined)
+          .map((f: { gen: number }) => f.gen),
+      ).size,
+  );
+  await page.mouse.up();
+  expect(frames).toBeGreaterThan(3);
+});
+
+// When a scrub rests, the frame refines beneath the one drawn: the Julia
+// plane never shows a coarser picture of the same parameter and view than
+// it already had, which reads as a flash at each pause of a slow scrub.
+test("a frame refining after a scrub never shows coarser than the scrubbed frame", async ({
+  page,
+}) => {
+  await open(page, "The unit disk");
+  const d = dialog(page);
+  const slider = d.getByRole("slider", { name: "Animation progress" });
+  await slider.focus();
+  type Shown = { gen: number; finest?: number; status: string; stride: number };
+  const shown = (): Promise<Shown[]> =>
+    page.evaluate(() => (window as any).__escape.drawn);
+  const julia = pane(page, "dynamical");
+  for (const _ of [1, 2, 3]) {
+    await page.evaluate(() => ((window as any).__escape.drawn.length = 0));
+    const was = Number(await julia.getAttribute("data-generation"));
+    await page.keyboard.press("ArrowRight");
+    // Until the refined view of this scrub is drawn: the status left from
+    // the view before the key is not this one's.
+    await expect
+      .poll(
+        async () => {
+          const gen = Number(await julia.getAttribute("data-generation"));
+          const last = (await shown()).at(-1);
+          return (
+            gen > was &&
+            (await julia.getAttribute("data-status")) === "final" &&
+            last?.gen === gen &&
+            last.status === "final"
+          );
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    // From the key on, each picture drawn is of the scrubbed parameter, and
+    // none is coarser than one before it: the scrubbed frame at its stride,
+    // then its refinement. A slow worker can see the refinement supersede
+    // the scrubbed frame before it is drawn; it then sharpens from its
+    // first level, as any edit does.
+    const after = (await shown()).filter((f) => f.gen > was);
+    expect(after.length).toBeGreaterThan(0);
+    after.forEach((f, k) =>
+      expect(f.stride, JSON.stringify(after)).toBeLessThanOrEqual(
+        after[Math.max(0, k - 1)].stride,
+      ),
+    );
+  }
+});
+
+// A frame finished and then set aside for the next before any draw keeps
+// its pixels: the Julia plane never draws an empty layer, a frame of blank
+// plane while scrubbing slowly.
+test("a frame set aside before it was drawn still holds its picture", async ({
+  page,
+}) => {
+  await open(page, "The unit disk");
+  const blank = await page.evaluate(async () => {
+    const hook = (window as any).__escape;
+    const state = () => hook.state("dynamical");
+    const slider = document.querySelector(
+      'dialog.escape input[aria-label="Animation progress"]',
+    ) as HTMLInputElement;
+    const seek = (v: number) => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(slider, String(v));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    // Hold every draw back.
+    const held: FrameRequestCallback[] = [];
+    const raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => (held.push(cb), 0);
+    const settle = async (gen: number) => {
+      while (state().generation <= gen || state().status === "refining")
+        await new Promise((r) => setTimeout(r, 5));
+    };
+    let gen = state().generation;
+    seek(0.2);
+    await settle(gen);
+    gen = state().generation;
+    // Replies come slowly now, so the next frame is still computing when
+    // its first step sets the finished one aside, undrawn.
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (q: any, ...rest: any[]) {
+      if (q?.action === "escape" && q.escape?.step)
+        setTimeout(() => send.call(this, q, ...rest), 40);
+      else return send.call(this, q, ...rest);
+    };
+    seek(0.21);
+    while (!hook.applied.dynamical.some((g: number) => g > gen))
+      await new Promise((r) => setTimeout(r, 1));
+    if (state().status !== "refining") return "the next frame finished";
+    window.requestAnimationFrame = raf;
+    for (const cb of held.splice(0)) cb(performance.now());
+    const c = document.querySelector(
+      "#escape-dynamical canvas",
+    ) as HTMLCanvasElement;
+    const row = c
+      .getContext("2d")!
+      .getImageData(0, c.height >> 1, c.width, 1).data;
+    for (let i = 4; i < row.length; i += 4)
+      if (row[i] !== row[0] || row[i + 1] !== row[1] || row[i + 2] !== row[2])
+        return false;
+    return true;
+  });
+  expect(blank).toBe(false);
+});
+
+// The progress help says that playback and scrubbing draw coarser frames
+// than a movie, and its link opens the movie's export settings, brings them
+// into view and focuses them, while the drawing stays where it is.
+test("the progress help links playback's coarser frames to the movie export", async ({
+  page,
+}) => {
+  await open(page);
+  const d = dialog(page);
+  const drawing = figure(page, "dynamical");
+  await d.getByRole("button", { name: "About Animation progress" }).click();
+  const help = d.locator(".playback .hint");
+  await expect(help).toBeVisible();
+  const before = (await drawing.boundingBox())!;
+  await expect(help.locator(".hint-brief")).toContainText(
+    "Playback and scrubbing draw coarser frames; an exported movie has full detail.",
+  );
+  const settings = d.locator("#escape-export-settings");
+  await expect(settings).not.toHaveAttribute("open", "");
+  await help.getByRole("button", { name: "exported movie" }).click();
+  await expect(settings).toHaveAttribute("open", "");
+  await expect(settings.locator("summary")).toBeFocused();
+  await expect(settings.locator("summary")).toBeInViewport();
+  expect(await drawing.boundingBox()).toEqual(before);
+  // The section stays open next time, as when its summary is clicked.
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("tangent-garden.sections") ?? "{}"),
+    ),
+  ).toMatchObject({ "escape-export": true });
+});
+
 test("choosing an example drops an evaluation still out and takes its own values", async ({
   page,
 }) => {
@@ -964,4 +1304,21 @@ test("the orbit can be hidden and shown again", async ({ page }) => {
   await expect(d.locator("[data-trap]")).toHaveCount(0);
   await d.getByRole("checkbox", { name: "Show the orbit" }).check();
   await expect(d.locator("[data-orbit]")).toHaveCount(1);
+});
+
+// Both planes' views share one fewer worker than the cores, leaving one for
+// the page, and at most twelve (docs/mathematics.md, "The worker pool").
+test("the worker pool leaves a core for the page and stops at twelve", async ({
+  page,
+}) => {
+  expect([1, 2, 3, 7, 8, 12, 13, 14, 18, 64].map((n) => poolSize(n))).toEqual([
+    1, 1, 2, 6, 7, 11, 12, 12, 12, 12,
+  ]);
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "hardwareConcurrency", {
+      get: () => 20,
+    }),
+  );
+  await open(page);
+  expect(await page.evaluate(() => (window as any).__escape.workers)).toBe(12);
 });

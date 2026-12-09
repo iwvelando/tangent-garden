@@ -17,6 +17,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import { EngineClient } from "../engine-client";
 import { ExportImageMenu } from "../ExportImageMenu";
@@ -44,9 +45,12 @@ import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import type { Vec } from "../types";
 import { BUDGETS, INTERACTIVE_SAMPLES, type View } from "../escape/model";
 import { pendingColor, rgbCss } from "../escape/palette";
+import { Layers, Moving, type Painter } from "../escape/frames";
 import {
   Pool,
   Progressive,
+  classCounts,
+  poolSize,
   precisionFloor,
   type Change,
   type Job,
@@ -61,7 +65,6 @@ import {
 import type { NewtonEntry } from "./Context";
 import { newtonMovie, newtonStill } from "./export";
 import {
-  CONVERGED,
   CRITICAL,
   CYCLE,
   MAX_COORDINATE,
@@ -96,31 +99,12 @@ import {
   type StudyRoot,
 } from "./study";
 import { saveFile } from "../escape/export";
+import { ExportLink } from "../escape/ExportLink";
 import "../garden/garden.css";
 import "../escape/escape.css";
 import "./newton.css";
 
 type Camera = { center: Vec; span: number };
-// A drawn view, with the stride it was painted at: 1 when every sample
-// is its own, else the finest complete level, interpolated between.
-type Layer = {
-  canvas: HTMLCanvasElement;
-  view: View;
-  key: string;
-  stride: number;
-};
-type Live = Layer & {
-  image: ImageData;
-  gen: number;
-  shown: boolean;
-  dirty: boolean;
-  // The stride the view stops at, and its status when last painted.
-  finest?: number;
-  status: string;
-  // It is drawn once at least this fine: the stride of the finest view of
-  // the same roots and pixels already drawn beneath it.
-  need: number;
-};
 type Size = { css: { w: number; h: number }; width: number; height: number };
 // A root handle being dragged: the root, which end, and the pointer.
 type Drag = { id: number; end: "at" | "to"; pointer: number };
@@ -197,10 +181,6 @@ export const newtonHelp = {
     "Draw the Newton steps of the start you tapped.",
     "The ring is the start; each step is joined to the next. A dashed circle is the disk that proved where the orbit goes: a root's, inside which Newton's method draws every point to it, or a cycle's trap.",
   ),
-  progress: tiered(
-    "How far along their segments the roots have moved.",
-    "The plane shows the basins of the roots at this point; a paused or sought frame refines completely.",
-  ),
 };
 
 export function NewtonPreview({
@@ -257,8 +237,8 @@ export function NewtonPreview({
     [study.roots, film?.progress],
   );
 
-  // A pool of workers, one fewer than the cores (at most six), shared by the
-  // plane and every export; and one for orbits and the scalar fields.
+  // A pool of workers (poolSize, web/escape/render.ts) shared by the plane
+  // and every export; and one for orbits and the scalar fields.
   const pool = useRef<Pool | null>(null);
   const orbitClient = useRef<EngineClient | null>(null);
   const renderer = useRef<Progressive | null>(null);
@@ -267,16 +247,11 @@ export function NewtonPreview({
   const figure = useRef<HTMLDivElement | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const playback = useRef<HTMLDivElement>(null);
-  // The plane draws layers under its camera: a wide, coarse context image,
-  // the last few finished views, then the view refining, once its
-  // coarsest level is complete. Only layers of the same roots and cap are
-  // drawn, so old basins never show under new roots, except while the
-  // roots move (playback or a drag), when the last frame shown stays until
-  // the next.
-  const live = useRef<Live | null>(null);
-  const previous = useRef<Layer | null>(null);
-  const cache = useRef<Layer[]>([]);
-  const context = useRef<Layer | null>(null);
+  // The plane's layers (web/escape/frames.ts), keyed by the roots shown
+  // and the cap, so old basins never show under new roots, except while
+  // the roots move (playback, a scrub or a drag), when the last frame
+  // shown stays until the next.
+  const [layers] = useState(() => new Layers());
   const camNow = useRef(cam);
   camNow.current = cam;
   const sizeNow = useRef(size);
@@ -303,17 +278,9 @@ export function NewtonPreview({
   );
   const contextRef = useRef<(state: PaneState) => void>(() => {});
   const applied = useMemo(() => [] as number[], []);
-  const shownFrames = useMemo(
-    () =>
-      [] as { gen: number; finest?: number; status: string; stride: number }[],
-    [],
-  );
 
   useEffect(() => {
-    const n = Math.max(
-      1,
-      Math.min(6, (navigator.hardwareConcurrency || 2) - 1),
-    );
+    const n = poolSize();
     const workers = new Pool(
       Array.from({ length: n }, () => new EngineClient()),
     );
@@ -331,12 +298,15 @@ export function NewtonPreview({
     (window as any).__newton = {
       state: () => renderer.current?.state,
       applied,
-      drawn: shownFrames,
+      counts: () => renderer.current?.state && counts(renderer.current.state),
+      drawn: layers.drawn,
+      painted: layers.painted,
       workers: n,
       orbit: (q: import("./model").NewtonOrbitRequest) => orbits.newtonOrbit(q),
     };
     return () => {
       stopClock.current();
+      clearTimeout(scrubRest.current);
       exportAbort.current?.abort();
       renderer.current?.dispose();
       contextRenderer.current?.dispose();
@@ -429,30 +399,10 @@ export function NewtonPreview({
         ctx.fillStyle = rgbCss(pendingColor(theme.dark));
         ctx.fillRect(0, 0, W, H);
         const view = camNow.current;
-        const key = keyNow.current();
-        const l = live.current;
-        if (l?.dirty && l.shown) {
-          l.canvas.getContext("2d")!.putImageData(l.image, 0, 0);
-          l.dirty = false;
-        }
-        const keyed = (x: Layer | null | undefined): x is Layer =>
-          !!x && x.key === key;
-        const layers = [context.current, ...cache.current].filter(keyed);
-        if (moving.current && previous.current) layers.push(previous.current);
-        if (l?.shown && (moving.current || l.key === key)) {
-          layers.push(l);
-          // For the browser tests: each view drawn on top, as painted.
-          shownFrames.push({
-            gen: l.gen,
-            finest: l.finest,
-            status: l.status,
-            stride: l.stride,
-          });
-        }
         const scale = W / view.span;
         const left = view.center.x - view.span / 2,
           top = view.center.y + (view.span * H) / W / 2;
-        for (const layer of layers) {
+        for (const layer of layers.layers(keyNow.current(), moving.current)) {
           const v = layer.view;
           const h = (v.span * v.height) / v.width;
           ctx.drawImage(
@@ -471,67 +421,12 @@ export function NewtonPreview({
       });
   };
 
-  // A playback or drag frame waits for its view's level at the stride.
-  const frameWait = useRef<{
-    generation: number;
-    stride: number;
-    resolve: () => void;
-  } | null>(null);
-  updateRef.current = (state, change) => {
-    applied.push(state.generation);
+  // Paints the fields: one step's samples, or the whole view at a stride.
+  const paint: Painter = (image, state, change, stride) => {
     const { view } = state.job;
-    let l = live.current;
-    if (!l || l.gen !== state.generation) {
-      if (l?.shown) {
-        // Its pixels reach its canvas at the next draw; one set aside
-        // before that draw would be drawn empty, a frame of blank plane.
-        if (l.dirty) {
-          l.canvas.getContext("2d")!.putImageData(l.image, 0, 0);
-          l.dirty = false;
-        }
-        const layer = {
-          canvas: l.canvas,
-          view: l.view,
-          key: l.key,
-          stride: l.stride,
-        };
-        cache.current.push(layer);
-        if (cache.current.length > 4) cache.current.shift();
-        previous.current = layer;
-      }
-      const c = document.createElement("canvas");
-      c.width = view.width;
-      c.height = view.height;
-      const key = keyOf(state.job);
-      const same = JSON.stringify(view);
-      const beneath = [previous.current, ...cache.current].filter(
-        (x): x is Layer =>
-          !!x && x.key === key && JSON.stringify(x.view) === same,
-      );
-      l = {
-        canvas: c,
-        view,
-        key,
-        stride: 8,
-        need: Math.min(Infinity, ...beneath.map((x) => x.stride)),
-        image: new ImageData(view.width, view.height),
-        gen: state.generation,
-        shown: false,
-        dirty: false,
-        finest: state.job.finest,
-        status: state.status,
-      };
-      live.current = l;
-    }
-    // A frame of moving roots (playback, a scrub or a drag) is painted once,
-    // when it reaches its stride, and only then replaces the frame shown:
-    // the picture keeps one steady resolution rather than sharpening
-    // through each frame's coarser levels.
-    const moved = state.job.finest !== undefined;
-    if (moved && state.status === "refining") return;
     if (change.kind === "step")
       paintNewtonStep(
-        l.image,
+        image,
         state.fields,
         change.index,
         change.level,
@@ -542,61 +437,22 @@ export function NewtonPreview({
       );
     else
       paintNewton(
-        l.image,
+        image,
         state.fields,
         view.width,
         view.height,
         palette,
         theme.dark,
-        state.status === "final" ? 1 : state.complete || 8,
+        stride,
       );
-    l.stride =
-      state.status === "final" ? 1 : state.complete || (moved ? l.stride : 8);
-    // The newest view shows once its coarsest level is complete, or a
-    // moving frame once it is done; but never coarser than the view of the
-    // same roots and pixels already drawn beneath it.
-    if (
-      state.status !== "refining" ||
-      (!moved && state.complete > 0 && state.complete <= l.need)
-    )
-      l.shown = true;
-    l.dirty = true;
-    l.status = state.status;
-    compose();
-    const wait = frameWait.current;
-    if (
-      wait?.generation === state.generation &&
-      change.kind !== "step" &&
-      ((state.complete > 0 && state.complete <= wait.stride) ||
-        state.status !== "refining")
-    ) {
-      frameWait.current = null;
-      wait.resolve();
-    }
   };
-
+  updateRef.current = (state, change) => {
+    applied.push(state.generation);
+    if (layers.update(state, change, keyOf(state.job), paint)) compose();
+    motionFrames.update(state, change);
+  };
   contextRef.current = (state) => {
-    const { view } = state.job;
-    const c = document.createElement("canvas");
-    c.width = view.width;
-    c.height = view.height;
-    const image = new ImageData(view.width, view.height);
-    paintNewton(
-      image,
-      state.fields,
-      view.width,
-      view.height,
-      palette,
-      theme.dark,
-      state.status === "final" ? 1 : state.complete || 8,
-    );
-    c.getContext("2d")!.putImageData(image, 0, 0);
-    context.current = {
-      canvas: c,
-      view,
-      key: keyOf(state.job),
-      stride: state.status === "final" ? 1 : state.complete || 8,
-    };
+    layers.setContext(state, keyOf(state.job), paint);
     compose();
   };
 
@@ -604,8 +460,7 @@ export function NewtonPreview({
   // the fields themselves are untouched. Finished images of other views
   // hold the old colors and are dropped.
   useEffect(() => {
-    cache.current = [];
-    previous.current = null;
+    layers.drop();
     const state = renderer.current?.state;
     if (state) updateRef.current(state, { kind: "end" });
     const wide = contextRenderer.current?.state;
@@ -643,57 +498,18 @@ export function NewtonPreview({
   const planeKey = JSON.stringify(
     validShown ? [cam, size, shown, iterations, budget] : null,
   );
-  // A drag's frames: each at the stride that keeps pace, as playback's.
-  const stride = useRef(2);
-  const pace = useRef({ slow: 0, quick: 0 });
-  const paced = (began: number) => {
-    const took = performance.now() - began;
-    const q = pace.current;
-    q.slow = took > 70 ? q.slow + 1 : 0;
-    q.quick = took < 20 ? q.quick + 1 : 0;
-    if (q.slow >= 2 && stride.current < 8) {
-      stride.current *= 2;
-      q.slow = 0;
-    } else if (q.quick >= 8 && stride.current > 1) {
-      stride.current /= 2;
-      q.quick = 0;
-    }
-  };
-  const dragFrame = useRef<{ busy: boolean; again: boolean; gen?: number }>({
-    busy: false,
-    again: false,
-  });
-  // The newest frame of moving roots, at the stride, one at a time: a drag
-  // at the roots where they stand, a scrub at the progress sought.
+  // The frames of moving roots (web/escape/frames.ts): playback's, and the
+  // newest of a drag or scrub, one at a time: a drag at the roots where
+  // they stand, a scrub at the progress sought.
+  const [motionFrames] = useState(() => new Moving());
   const scrubAt = useRef<number | null>(null);
   const runDragFrame = () => {
     const r = renderer.current;
-    const at = jobOf(rootsAt(studyNow.current, scrubAt.current ?? 0));
-    if (!r || !at || !at.roots!.every((x) => withinRoot(x.at))) return;
-    const d = dragFrame.current;
-    // A frame still awaited: the newest position follows it. One whose wait
-    // was dropped (a pause, an edit) no longer holds the next back.
-    if (d.busy && frameWait.current?.generation === d.gen) {
-      d.again = true;
-      return;
-    }
-    d.busy = true;
-    d.again = false;
-    const began = performance.now();
-    r.start({ ...at, finest: stride.current });
-    d.gen = r.state!.generation;
-    frameWait.current = {
-      generation: r.state!.generation,
-      stride: stride.current,
-      resolve: () => {
-        paced(began);
-        d.busy = false;
-        if (d.again) {
-          d.again = false;
-          runDragFrame();
-        }
-      },
-    };
+    if (!r) return;
+    motionFrames.follow(r, () => {
+      const at = jobOf(rootsAt(studyNow.current, scrubAt.current ?? 0));
+      return at && at.roots!.every((x) => withinRoot(x.at)) ? at : undefined;
+    });
   };
   useEffect(() => {
     // While the motion plays, a root is dragged or the slider is scrubbed,
@@ -776,7 +592,7 @@ export function NewtonPreview({
   const pause = () => {
     stopClock.current();
     stopClock.current = () => {};
-    frameWait.current = null;
+    motionFrames.drop();
     setPlaying(false);
   };
   // Stop and any edit to the roots or the motion end it and return to the
@@ -797,6 +613,7 @@ export function NewtonPreview({
   const canPlay = ready && durationValid && canMove && !exporting;
   const start = () => {
     if (!canPlay) return;
+    endScrub();
     const from =
       finished || (film?.progress ?? 0) >= 1 ? 0 : (film?.progress ?? 0);
     setFilm({ progress: from });
@@ -812,30 +629,23 @@ export function NewtonPreview({
             const r = renderer.current;
             const at = jobOf(rootsAt(studyNow.current, p));
             if (!r || !at) return resolve(p);
-            const began = performance.now();
-            r.start({ ...at, finest: stride.current });
-            frameWait.current = {
-              generation: r.state!.generation,
-              stride: stride.current,
-              resolve: () => {
-                paced(began);
-                const state = r.state;
-                if (state) {
-                  const c = counts(state);
-                  const computed = state.total - c.classes[PENDING];
-                  frameShares.current = c.classes.map((n) =>
+            motionFrames.frame(r, at, () => {
+              const state = r.state;
+              if (state) {
+                const c = counts(state);
+                const computed = state.total - c.classes[PENDING];
+                frameShares.current = c.classes.map((n) =>
+                  computed ? n / computed : 0,
+                );
+                frameRoots.current = new Map(
+                  [...c.roots].map(([id, n]) => [
+                    id,
                     computed ? n / computed : 0,
-                  );
-                  frameRoots.current = new Map(
-                    [...c.roots].map(([id, n]) => [
-                      id,
-                      computed ? n / computed : 0,
-                    ]),
-                  );
-                }
-                resolve(p);
-              },
-            };
+                  ]),
+                );
+              }
+              resolve(p);
+            });
           }),
       ],
       show: (p) => setFilm({ progress: p }),
@@ -861,12 +671,15 @@ export function NewtonPreview({
     setScrubbing(true);
     runDragFrame();
     clearTimeout(scrubRest.current);
-    scrubRest.current = setTimeout(() => {
-      scrubAt.current = null;
-      dragFrame.current = { busy: false, again: false };
-      frameWait.current = null;
-      setScrubbing(false);
-    }, 200);
+    scrubRest.current = setTimeout(endScrub, 200);
+  };
+  // The slider has rested, or playback starts: the scrub's frames are no
+  // longer followed, and the frame shown refines.
+  const endScrub = () => {
+    clearTimeout(scrubRest.current);
+    scrubAt.current = null;
+    motionFrames.rest();
+    setScrubbing(false);
   };
   // Changes to the roots, their ends, the start or the cap end a motion
   // first.
@@ -1011,8 +824,7 @@ export function NewtonPreview({
     return () => el?.removeEventListener("wheel", wheel);
   });
   const endDrag = () => {
-    dragFrame.current = { busy: false, again: false };
-    frameWait.current = null;
+    motionFrames.rest();
     setDrag(null);
   };
   const pointer = {
@@ -1565,7 +1377,17 @@ export function NewtonPreview({
       <div className="timeline">
         <Field
           label="Animation progress"
-          help={newtonHelp.progress}
+          help={tiered<ReactNode>(
+            <>
+              How far the roots have moved. Playback and scrubbing draw coarser
+              frames; an{" "}
+              <ExportLink target="newton-export-settings" quiet={quiet}>
+                exported movie
+              </ExportLink>{" "}
+              has full detail.
+            </>,
+            "Each root moves along its segment; the plane shows the basins of the roots at this point. A paused or sought frame refines completely; each exported frame is computed in full, up to the view budget.",
+          )}
           helpBeforeControl
         >
           <ProgressSlider
@@ -2012,17 +1834,13 @@ const NEWTON_ROW: Record<number, string> = {
 };
 
 // Counts of each class among computed samples and the pending rest, and of
-// converged samples by root ID.
+// converged samples by root ID, as the view keeps them.
 function counts(state: PaneState) {
-  const classes = [0, 0, 0, 0, 0, 0];
   const roots = new Map<number, number>();
-  const c = state.fields.class;
-  const r = state.fields.root;
-  for (let i = 0; i < c.length; i++) {
-    classes[c[i]]++;
-    if (c[i] === CONVERGED && r) roots.set(r[i], (roots.get(r[i]) ?? 0) + 1);
-  }
-  return { classes, roots };
+  state.roots?.forEach((n, id) => {
+    if (n > 0) roots.set(id, n);
+  });
+  return { classes: classCounts(state), roots };
 }
 
 function orbitResult(o: NewtonOrbit) {

@@ -5015,3 +5015,35 @@ test("Newton basins: removing a root by click moves focus to Add root without a 
     page.getByRole("button", { name: "Browse notebook examples" }),
   ).toBeFocused();
 });
+
+// Opened by a click, the Mandelbrot and Julia sets give the way back focus
+// without a ring, as iOS Safari would otherwise draw after a tap; opened
+// from the keyboard, the ring shows.
+test("Mandelbrot and Julia sets: a click entry focuses Return to study without a ring, as does the progress help's export link", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-escape-example="0"]').click();
+  const d = page.getByRole("dialog", { name: "Mandelbrot and Julia sets" });
+  const back = d.getByRole("button", { name: "Return to study", exact: true });
+  await expect(back).toBeFocused();
+  await expect(d).toHaveAttribute("data-quiet", "");
+  // The progress help's link focuses the export settings, quiet after a
+  // click, though Safari does not focus the clicked link itself.
+  await d.getByRole("button", { name: "About Animation progress" }).click();
+  await d.getByRole("button", { name: "exported movie" }).click();
+  await expect(d.locator("#escape-export-settings summary")).toBeFocused();
+  await expect(d).toHaveAttribute("data-quiet", "");
+  await back.click();
+  await expect(d).toHaveCount(0);
+  // From the keyboard, the way back is focused with its ring.
+  const browse = page.getByRole("button", { name: "Browse notebook examples" });
+  await browse.focus();
+  await page.keyboard.press("Enter");
+  const card = page.locator('[data-escape-example="0"]');
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(back).toBeFocused();
+  await expect(d).not.toHaveAttribute("data-quiet", "");
+});

@@ -17,6 +17,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import { EngineClient } from "../engine-client";
 import { ExportImageMenu } from "../ExportImageMenu";
@@ -45,6 +46,7 @@ import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import type { Vec } from "../types";
 import type { EscapeEntry } from "./Context";
 import { escapeMovie, escapeStill, saveFile } from "./export";
+import { ExportLink } from "./ExportLink";
 import {
   BUDGETS,
   CLASS_NAMES,
@@ -67,9 +69,11 @@ import {
   swatches,
   type PaletteName,
 } from "./palette";
+import { Layers, Moving, type Painter } from "./frames";
 import {
   Pool,
   Progressive,
+  poolSize,
   classCounts,
   precisionFloor,
   type Change,
@@ -96,13 +100,6 @@ import "../garden/garden.css";
 import "./escape.css";
 
 type Camera = { center: Vec; span: number };
-type Layer = { canvas: HTMLCanvasElement; view: View; key: string };
-type Live = Layer & {
-  image: ImageData;
-  gen: number;
-  shown: boolean;
-  dirty: boolean;
-};
 type Size = { css: { w: number; h: number }; width: number; height: number };
 
 const planes = ["parameter", "dynamical"] as const;
@@ -177,10 +174,6 @@ export const escapeHelp = {
     "Draw the orbit of the start you tapped on the Julia plane.",
     "The ring is the start z₀; each dot is a later step, and the first steps are joined in order. A dashed circle is the disk that proved the orbit stays: once inside, it never leaves.",
   ),
-  progress: tiered(
-    "How far along the segment c has moved.",
-    "The Julia plane shows the parameter at this point; a paused or sought frame refines completely.",
-  ),
 };
 
 export function EscapePreview({
@@ -229,13 +222,18 @@ export function EscapePreview({
   const exportAbort = useRef<AbortController | null>(null);
   const exportGeneration = useRef(0);
   const stopClock = useRef<() => void>(() => {});
+  // A seek draws its frame at once, at the playback stride; once the slider
+  // rests for a moment, the frame refines completely.
+  const [scrubbing, setScrubbing] = useState(false);
+  const scrubRest = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const scrubAt = useRef<number | null>(null);
   const motion = useRef(false);
   motion.current = film !== undefined;
   const shownC = film ? motionC(study, film.progress) : c;
 
-  // A pool of workers shared by both planes and every export, one fewer
-  // than the cores (at most six), so a view refines in parallel; and one
-  // for orbits and the scalar fields.
+  // A pool of workers shared by both planes and every export (poolSize,
+  // render.ts), so a view refines in parallel; and one for orbits and the
+  // scalar fields.
   const pool = useRef<Pool | null>(null);
   const orbitClient = useRef<EngineClient | null>(null);
   const renderers = useRef<Partial<Record<Plane, Progressive>>>({});
@@ -244,18 +242,15 @@ export function EscapePreview({
   const figures = useRef<Partial<Record<Plane, HTMLDivElement | null>>>({});
   const stage = useRef<HTMLDivElement>(null);
   const playback = useRef<HTMLDivElement>(null);
-  // Each plane draws layers under its camera: a wide, coarse context
-  // image, the last few finished views, then the view refining, once its
-  // coarsest level is complete. Only layers of the same parameter and cap
-  // are drawn, so an old Julia set never shows under a new c, except
-  // during the motion, when the last frame shown stays until the next.
-  const live = useRef<Partial<Record<Plane, Live>>>({});
-  const previous = useRef<Partial<Record<Plane, Layer>>>({});
-  const cache = useRef<Record<Plane, Layer[]>>({
-    parameter: [],
-    dynamical: [],
-  });
-  const context = useRef<Partial<Record<Plane, Layer>>>({});
+  // Each plane's layers (frames.ts), keyed by the parameter and cap, so an
+  // old Julia set never shows under a new c, except during the motion,
+  // when the last frame shown stays until the next.
+  const [layers] = useState(() => ({
+    parameter: new Layers(),
+    dynamical: new Layers(),
+  }));
+  // The Julia plane's moving frames: playback's, and the newest of a scrub.
+  const [motionFrames] = useState(() => new Moving());
   const cameraNow = useRef(cameras);
   cameraNow.current = cameras;
   const sizeNow = useRef(sizes);
@@ -287,10 +282,7 @@ export function EscapePreview({
   );
 
   useEffect(() => {
-    const size = Math.max(
-      1,
-      Math.min(6, (navigator.hardwareConcurrency || 2) - 1),
-    );
+    const size = poolSize();
     const workers = new Pool(
       Array.from({ length: size }, () => new EngineClient()),
     );
@@ -310,11 +302,18 @@ export function EscapePreview({
     (window as any).__escape = {
       state: (plane: Plane) => renderers.current[plane]?.state,
       applied,
+      counts: (plane: Plane) => {
+        const s = renderers.current[plane]?.state;
+        return s && classCounts(s);
+      },
+      drawn: layers.dynamical.drawn,
+      painted: layers.dynamical.painted,
       workers: size,
       orbit: (q: import("./model").OrbitRequest) => orbits.escapeOrbit(q),
     };
     return () => {
       stopClock.current();
+      clearTimeout(scrubRest.current);
       exportAbort.current?.abort();
       for (const plane of planes) {
         renderers.current[plane]?.dispose();
@@ -328,6 +327,8 @@ export function EscapePreview({
   useWorkspaceViewport(dialog);
   useLayoutEffect(() => {
     dialog.current!.showModal();
+    // Opened by a tap or click, the way back takes focus without a ring.
+    if (entry.via === "pointer") quiet.onPointerDown();
     quiet.quiet();
     back.current!.focus();
   }, []);
@@ -420,26 +421,15 @@ export function EscapePreview({
         ctx.fillStyle = rgbCss(pendingColor(theme.dark));
         ctx.fillRect(0, 0, W, H);
         const cam = cameraNow.current[plane];
-        const key = keyNow.current(plane);
-        const l = live.current[plane];
-        if (l?.dirty && l.shown) {
-          l.canvas.getContext("2d")!.putImageData(l.image, 0, 0);
-          l.dirty = false;
-        }
-        const moving = plane === "dynamical" && motion.current;
-        const keyed = (x: Layer | undefined): x is Layer =>
-          !!x && x.key === key;
-        const layers = [context.current[plane], ...cache.current[plane]].filter(
-          keyed,
-        );
         // During the motion the last frame shown stays under the next.
-        if (moving && previous.current[plane])
-          layers.push(previous.current[plane]!);
-        if (l?.shown && (moving || l.key === key)) layers.push(l);
+        const drawn = layers[plane].layers(
+          keyNow.current(plane),
+          plane === "dynamical" && motion.current,
+        );
         const scale = W / cam.span;
         const left = cam.center.x - cam.span / 2,
           top = cam.center.y + (cam.span * H) / W / 2;
-        for (const layer of layers) {
+        for (const layer of drawn) {
           const v = layer.view;
           const h = (v.span * v.height) / v.width;
           ctx.drawImage(
@@ -458,42 +448,14 @@ export function EscapePreview({
       });
   };
 
-  // A playback frame waits for its view's level at the playback stride.
-  const frameWait = useRef<{
-    generation: number;
-    stride: number;
-    resolve: () => void;
-  } | null>(null);
-  updateRef.current = (plane, state, change) => {
-    applied[plane].push(state.generation);
+  // Paints a plane's fields: one step's samples, or the whole view at a
+  // stride.
+  const painter: Painter = (image, state, change, stride) => {
     const { view } = state.job;
-    let l = live.current[plane];
-    if (!l || l.gen !== state.generation) {
-      if (l?.shown) {
-        const kept = cache.current[plane];
-        const layer = { canvas: l.canvas, view: l.view, key: l.key };
-        kept.push(layer);
-        if (kept.length > 4) kept.shift();
-        previous.current[plane] = layer;
-      }
-      const canvas = document.createElement("canvas");
-      canvas.width = view.width;
-      canvas.height = view.height;
-      l = {
-        canvas,
-        view,
-        key: keyOf(plane, state.job),
-        image: new ImageData(view.width, view.height),
-        gen: state.generation,
-        shown: false,
-        dirty: false,
-      };
-      live.current[plane] = l;
-    }
     const spacing = view.span / view.width;
     if (change.kind === "step")
       paintStep(
-        l.image,
+        image,
         state.fields,
         change.index,
         change.level,
@@ -506,7 +468,7 @@ export function EscapePreview({
       );
     else
       paint(
-        l.image,
+        image,
         state.fields,
         view.width,
         view.height,
@@ -514,44 +476,17 @@ export function EscapePreview({
         spacing,
         palette,
         theme.dark,
-        state.status === "final" ? 1 : state.complete || 8,
+        stride,
       );
-    // The newest view shows once its coarsest level is complete.
-    if (state.complete > 0 || state.status !== "refining") l.shown = true;
-    l.dirty = true;
-    compose(plane);
-    const wait = frameWait.current;
-    if (
-      plane === "dynamical" &&
-      wait?.generation === state.generation &&
-      change.kind !== "step" &&
-      ((state.complete > 0 && state.complete <= wait.stride) ||
-        state.status !== "refining")
-    ) {
-      frameWait.current = null;
-      wait.resolve();
-    }
   };
-
+  updateRef.current = (plane, state, change) => {
+    applied[plane].push(state.generation);
+    if (layers[plane].update(state, change, keyOf(plane, state.job), painter))
+      compose(plane);
+    if (plane === "dynamical") motionFrames.update(state, change);
+  };
   contextRef.current = (plane, state) => {
-    const { view } = state.job;
-    const canvas = document.createElement("canvas");
-    canvas.width = view.width;
-    canvas.height = view.height;
-    const image = new ImageData(view.width, view.height);
-    paint(
-      image,
-      state.fields,
-      view.width,
-      view.height,
-      state.job.plane,
-      view.span / view.width,
-      palette,
-      theme.dark,
-      state.status === "final" ? 1 : state.complete || 8,
-    );
-    canvas.getContext("2d")!.putImageData(image, 0, 0);
-    context.current[plane] = { canvas, view, key: keyOf(plane, state.job) };
+    layers[plane].setContext(state, keyOf(plane, state.job), painter);
     compose(plane);
   };
 
@@ -560,8 +495,7 @@ export function EscapePreview({
   // hold the old colors and are dropped.
   useEffect(() => {
     for (const plane of planes) {
-      cache.current[plane] = [];
-      previous.current[plane] = undefined;
+      layers[plane].drop();
       const state = renderers.current[plane]?.state;
       if (state) updateRef.current(plane, state, { kind: "end" });
       const wide = contexts.current[plane]?.state;
@@ -614,8 +548,9 @@ export function EscapePreview({
     return () => clearTimeout(t);
   }, [parameterKey]);
   useEffect(() => {
-    // While the motion plays, its frames drive this pane.
-    if (playing || !validShown) return;
+    // While the motion plays or the slider is scrubbed, their frames drive
+    // this pane.
+    if (playing || scrubbing || !validShown) return;
     const job = jobOf("dynamical", shownC);
     if (!job) return;
     const r = renderers.current.dynamical;
@@ -628,7 +563,7 @@ export function EscapePreview({
       return;
     const t = setTimeout(() => r?.start(job), 60);
     return () => clearTimeout(t);
-  }, [dynamicalKey, playing]);
+  }, [dynamicalKey, playing, scrubbing]);
 
   // The wide context each plane draws under its views: four times its home
   // framing, coarse, at the same cap.
@@ -704,19 +639,14 @@ export function EscapePreview({
 
   // ——— The motion ———
   // Playback asks for each frame of the Julia plane at the coarsest
-  // stride that keeps pace; the stride adapts to how long frames take.
-  // The stride steps coarser only after two slow frames in a row and finer
-  // only after eight quick ones, so the picture's resolution holds steady
-  // rather than flickering between two strides. Each frame stops at its
-  // stride: nothing refines between frames.
-  const stride = useRef(2);
-  const pace = useRef({ slow: 0, quick: 0 });
+  // stride that keeps pace (Moving, frames.ts); nothing refines between
+  // frames.
   // The classes of the last frame shown, as shares of its computed samples.
   const frameShares = useRef<number[] | null>(null);
   const pause = () => {
     stopClock.current();
     stopClock.current = () => {};
-    frameWait.current = null;
+    motionFrames.drop();
     setPlaying(false);
   };
   // Stop and any edit to c or the motion end it and return to the start.
@@ -735,6 +665,7 @@ export function EscapePreview({
   const canPlay = ready && durationValid && !exporting;
   const start = () => {
     if (!canPlay) return;
+    endScrub();
     const from =
       finished || (film?.progress ?? 0) >= 1 ? 0 : (film?.progress ?? 0);
     setFilm({ progress: from });
@@ -750,35 +681,17 @@ export function EscapePreview({
             const r = renderers.current.dynamical;
             const at = jobOf("dynamical", motionC(studyNow.current, p));
             if (!r || !at) return resolve(p);
-            const job = { ...at, finest: stride.current };
-            const began = performance.now();
-            r.start(job);
-            frameWait.current = {
-              generation: r.state!.generation,
-              stride: stride.current,
-              resolve: () => {
-                const took = performance.now() - began;
-                const q = pace.current;
-                q.slow = took > 70 ? q.slow + 1 : 0;
-                q.quick = took < 20 ? q.quick + 1 : 0;
-                if (q.slow >= 2 && stride.current < 8) {
-                  stride.current *= 2;
-                  q.slow = 0;
-                } else if (q.quick >= 8 && stride.current > 1) {
-                  stride.current /= 2;
-                  q.quick = 0;
-                }
-                const state = r.state;
-                if (state) {
-                  const counts = classCounts(state);
-                  const computed = state.total - counts[PENDING];
-                  frameShares.current = counts.map((n) =>
-                    computed ? n / computed : 0,
-                  );
-                }
-                resolve(p);
-              },
-            };
+            motionFrames.frame(r, at, () => {
+              const state = r.state;
+              if (state) {
+                const counts = classCounts(state);
+                const computed = state.total - counts[PENDING];
+                frameShares.current = counts.map((n) =>
+                  computed ? n / computed : 0,
+                );
+              }
+              resolve(p);
+            });
           }),
       ],
       show: (p) => setFilm({ progress: p }),
@@ -790,11 +703,35 @@ export function EscapePreview({
       fail: () => endFilm(),
     });
   };
+  // A seek draws its frame at once, at the stride, the newest after the one
+  // in flight; once the slider rests for a moment, the frame refines
+  // completely.
   const seek = (progress: number) => {
     if (!ready || exporting) return;
-    pause();
+    // Only playback is stopped: a scrub's own frame in flight carries on,
+    // and the next starts when it is done.
+    if (playing) pause();
     setFinished(false);
     setFilm({ progress });
+    scrubAt.current = progress;
+    setScrubbing(true);
+    const r = renderers.current.dynamical;
+    if (r)
+      motionFrames.follow(r, () => {
+        if (scrubAt.current === null) return;
+        const at = motionC(studyNow.current, scrubAt.current);
+        return withinC(at) ? jobOf("dynamical", at) : undefined;
+      });
+    clearTimeout(scrubRest.current);
+    scrubRest.current = setTimeout(endScrub, 200);
+  };
+  // The slider has rested, or playback starts: the scrub's frames are no
+  // longer followed, and the frame shown refines.
+  const endScrub = () => {
+    clearTimeout(scrubRest.current);
+    scrubAt.current = null;
+    motionFrames.rest();
+    setScrubbing(false);
   };
   // Changes to c, its start, the motion or the cap end a motion first.
   const edit = (change: (s: EscapeStudy) => EscapeStudy) => {
@@ -1305,19 +1242,27 @@ export function EscapePreview({
 
   // A short status, announced when it changes; the details beside it are
   // not announced.
-  const summary = (state: PaneState | null) =>
-    !state
-      ? "Waiting"
-      : state.status === "final"
-        ? "Final"
-        : state.status === "stopped"
-          ? "Stopped by the budget"
-          : state.status === "coarse"
-            ? "Drawn coarser to keep pace"
-            : state.status === "refused"
-              ? "Refused"
-              : "Refining";
-  const detail = (state: PaneState | null) => {
+  const following = playing || scrubbing;
+  const summary = (plane: Plane, state: PaneState | null) =>
+    plane === "dynamical" && following
+      ? "Following c"
+      : !state
+        ? "Waiting"
+        : state.status === "final"
+          ? "Final"
+          : state.status === "stopped"
+            ? "Stopped by the budget"
+            : state.status === "coarse"
+              ? "Drawn coarser to keep pace"
+              : state.status === "refused"
+                ? "Refused"
+                : "Refining";
+  const detail = (plane: Plane, state: PaneState | null) => {
+    // While c moves, one steady line: the frames change too fast for their
+    // counts to be read, and their changing length would move the controls
+    // beneath.
+    if (plane === "dynamical" && following)
+      return "Each frame is drawn at one steady stride, coarser only when it must keep pace; it refines once c stops.";
     if (!state) return "";
     const used = `${count(Math.round(state.attempts / 1e6))} M of ${count(state.job.budget / 1e6)} M steps`;
     const share = percent(state.computed / state.total);
@@ -1399,7 +1344,17 @@ export function EscapePreview({
       <div className="timeline">
         <Field
           label="Animation progress"
-          help={escapeHelp.progress}
+          help={tiered<ReactNode>(
+            <>
+              How far along the segment c has moved. Playback and scrubbing draw
+              coarser frames; an{" "}
+              <ExportLink target="escape-export-settings" quiet={quiet}>
+                exported movie
+              </ExportLink>{" "}
+              has full detail.
+            </>,
+            "The Julia plane shows the parameter at this point. A paused or sought frame refines completely; each exported frame is computed in full, up to the view budget.",
+          )}
           helpBeforeControl
         >
           <ProgressSlider
@@ -1736,8 +1691,8 @@ export function EscapePreview({
                   >
                     <p>
                       <strong>{planeTitle[plane]}</strong>{" "}
-                      <span role="status">{summary(state)}</span>.{" "}
-                      <span>{detail(state)}</span>
+                      <span role="status">{summary(plane, state)}</span>.{" "}
+                      <span>{detail(plane, state)}</span>
                     </p>
                     {size && (
                       <p className="note">

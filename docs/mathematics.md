@@ -1572,6 +1572,16 @@ One attempt is a step `z → z² + c`, a smoothing step, a disk step of a trap t
 
 A still is computed in row bands at the cap alone, with no aggregate budget, so every sample is final. A movie frame is a whole view at the budget, drawn like a stopped view if the budget stops it. Neither depends on render speed.
 
+### The worker pool
+
+A view's steps run on a pool of workers, one fewer than the cores so the page keeps one, and at most twelve; Newton basins use the same pool. The pool decides no sample, only how soon a view is done, and so the stride playback keeps pace at. Each worker is its own WebAssembly instance, about 50 MB. Measured in headless Chromium on one Apple MacBook Pro at device scale 2 (Newton basins' five-fold star and the seahorse valley; observations, not benchmarks):
+
+- From 6 to 12 workers, a full view took 700–820 ms against 535–670 ms, and a five-root stride-2 frame about 112 ms against 42–43 ms. At 6 playback keeps pace only at stride 4; at 12 it usually holds stride 2.
+- Past 12 nothing measured got faster: at 17 a full view took 540–660 ms, and at 60 (ten times the old cap of 6) 630–740 ms. The page's own thread, which applies and paints every step, was busy for 54–83% of playback from 12 workers on, and the study opened more slowly as the workers started (1.0–1.3 s at 12, 2.4 s for Newton basins at 60).
+- The study's memory grew by about 50 MB a worker: over the page, Newton basins took about 650 MB at 6, 910 MB at 12 and 2.9 GB at 60, the Mandelbrot and Julia sets about 100 MB more, and playback's peak 0.4–0.7 GB more. Nothing failed, even at 60.
+
+A phone's pool is one fewer than the cores its browser reports, under the cap.
+
 ### The motion
 
 The motion moves the parameter along the straight segment from `c₀` to `c₁`: at progress `p` the Julia plane shows `c(p) = c₀ + p(c₁ − c₀)`, exact at both ends. Both ends lie within `|c| ≤ 4`, so the whole segment does. The motion runs once; nothing claims it loops.

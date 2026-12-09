@@ -9,7 +9,7 @@
 // (web/newton) runs through the same levels, pool and budget with its
 // roots in place of a plane's parameter.
 import type { EngineClient } from "../engine-client";
-import { NEWTON_MAX_SETUP, type NewtonRoot } from "../newton/model";
+import { CONVERGED, NEWTON_MAX_SETUP, type NewtonRoot } from "../newton/model";
 import {
   LEVELS,
   MAX_BUDGET,
@@ -90,6 +90,10 @@ export type PaneState = {
   level: number;
   complete: number;
   attempts: number;
+  // The samples of each class, and of a Newton view's converged samples
+  // each root's, kept as steps arrive so that nothing recounts the view.
+  classes: number[];
+  roots?: number[];
   status: Status;
   error?: string;
   trap: Trap | null;
@@ -109,6 +113,16 @@ export type Change =
   | { kind: "step"; level: number; index: Int32Array }
   | { kind: "level" }
   | { kind: "end" };
+
+// The workers a study's views share: one fewer than the cores, leaving one
+// for the page, and at most twelve. Past about twelve nothing measured got
+// faster, since the page's own thread, which applies and paints every step,
+// becomes the limit; each worker still holds its own WebAssembly instance
+// (about 50 MB) and adds to the study's opening. A phone's pool is its cores
+// less one. See docs/mathematics.md, "The worker pool".
+export const POOL_CAP = 12;
+export const poolSize = (cores = navigator.hardwareConcurrency || 2) =>
+  Math.max(1, Math.min(POOL_CAP, cores - 1));
 
 // Workers shared by every view: a step takes one, and gives it back.
 export class Pool {
@@ -171,6 +185,9 @@ export class Progressive {
       level: LEVELS[0],
       complete: 0,
       attempts: 0,
+      // Every sample starts pending.
+      classes: [n, 0, 0, 0, 0, 0],
+      ...(roots && { roots: new Array<number>(256).fill(0) }),
       status: "refining",
       trap: null,
       radius: NaN,
@@ -309,6 +326,7 @@ export class Progressive {
   }
 
   private apply(state: PaneState, step: Step) {
+    tally(state, step);
     copyStep(state.fields, step, 0);
     state.computed += step.count;
     state.attempts += step.attempts;
@@ -321,6 +339,27 @@ export class Progressive {
   private finish(state: PaneState) {
     state.finished = performance.now();
     this.onUpdate(state, { kind: "end" });
+  }
+}
+
+// Moves each of a step's samples from the class its field holds to the
+// class the step gives it, and a converged sample from its root's count to
+// its new root's.
+function tally(state: PaneState, step: Step) {
+  const f = state.fields,
+    s = step.fields,
+    classes = state.classes,
+    roots = state.roots;
+  for (let k = 0; k < step.count; k++) {
+    const i = s.index[k];
+    const was = f.class[i],
+      now = s.class[k];
+    classes[was]--;
+    classes[now]++;
+    if (roots && f.root && s.root) {
+      if (was === CONVERGED) roots[f.root[i]]--;
+      if (now === CONVERGED) roots[s.root[k]]++;
+    }
   }
 }
 
@@ -424,12 +463,7 @@ export async function computeBands(o: {
 }
 
 // Counts of each class among computed samples, and the pending rest.
-export function classCounts(state: PaneState) {
-  const counts = [0, 0, 0, 0, 0, 0];
-  const c = state.fields.class;
-  for (let i = 0; i < c.length; i++) counts[c[i]]++;
-  return counts;
-}
+export const classCounts = (state: PaneState) => [...state.classes];
 
 // The least pixel spacing a view admits: 2¹⁰ units in the last place of
 // the larger of its coordinate magnitude and 1 (engine/escape.View.Floor).
