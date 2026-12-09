@@ -535,6 +535,36 @@ func TestRootIdentity(t *testing.T) {
 	}
 }
 
+// The trap search depends on the roots' positions, not their order either:
+// these seven roots have a 7-cycle, and listing them in any order finds the
+// same trap, bit for bit, with the same setup, so the samples around it
+// agree.
+func TestTrapsIndependentOfRootOrder(t *testing.T) {
+	rs := rootsAt(-0.500059+0.37832i, -0.878409+1.815148i, -0.203097-1.199522i,
+		0.962591-1.184225i, 1.823373-1.780334i, -1.104889+1.366756i, 1.661175+0.722879i)
+	a := evaluator(t, rs, 256)
+	if len(a.Traps()) != 1 || a.Traps()[0].Cycle != 7 {
+		t.Fatalf("traps %+v: want one of period 7", a.Traps())
+	}
+	tr := a.Traps()[0]
+	rng := rand.New(rand.NewPCG(21, 22))
+	for range 40 {
+		shuffled := append([]Root(nil), rs...)
+		rng.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+		b := evaluator(t, shuffled, 256)
+		if len(b.Traps()) != 1 || b.Traps()[0] != tr || b.Setup() != a.Setup() {
+			t.Fatalf("order %v: traps %+v setup %d, want %+v setup %d", shuffled, b.Traps(), b.Setup(), tr, a.Setup())
+		}
+		for range 50 {
+			x := tr.Center.X + (rng.Float64()*2-1)*tr.Radius*3
+			y := tr.Center.Y + (rng.Float64()*2-1)*tr.Radius*3
+			if s, p := a.Sample(x, y, 256), b.Sample(x, y, 256); !sameSample(s, p) {
+				t.Fatalf("(%v, %v): %+v, reordered %+v", x, y, s, p)
+			}
+		}
+	}
+}
+
 func sameSample(a, b Sample) bool {
 	same := func(x, y float64) bool { return x == y || math.IsNaN(x) && math.IsNaN(y) }
 	return a.Class == b.Class && a.Iterate == b.Iterate && a.Root == b.Root && a.Period == b.Period &&

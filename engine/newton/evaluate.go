@@ -60,7 +60,7 @@ func NewEvaluator(roots []Root, cap int) *Evaluator {
 		for _, d := range e.disks {
 			e.scale = math.Max(e.scale, math.Hypot(d.Center.X-mx, d.Center.Y-my))
 		}
-		e.findTraps(roots)
+		e.findTraps()
 	}
 	return e
 }
@@ -409,9 +409,17 @@ func (e *Evaluator) smooth(s *Sample, z complex128, j, n, attempts, limit int, r
 // p″ (every attracting cycle attracts one), looking for a close return by
 // Brent's method; a proposed center and period are verified as a trap
 // disk N^p(D) ⊂ D holding no root, then the period is reduced and the disk
-// widened.
-func (e *Evaluator) findTraps(roots []Root) {
-	for _, c := range criticalPoints(roots) {
+// widened. The critical points come from the distinct roots in position
+// order, each repeated by its multiplicity, so the traps do not depend on
+// how the roots are listed.
+func (e *Evaluator) findTraps() {
+	var ordered []complex128
+	for _, d := range e.disks {
+		for range d.Multiplicity {
+			ordered = append(ordered, complex(d.Center.X, d.Center.Y))
+		}
+	}
+	for _, c := range criticalPoints(ordered) {
 		spent := 0
 		z := c
 		saved := z
@@ -535,15 +543,14 @@ func (e *Evaluator) widen(t *Trap, limit int) int {
 // Newton's map, by the Durand–Kerner iteration from fixed starts. They
 // need not be exact: they only seed the search, and only a verified trap
 // certifies.
-func criticalPoints(roots []Root) []complex128 {
+func criticalPoints(roots []complex128) []complex128 {
 	n := len(roots)
 	if n < 3 {
 		return nil
 	}
 	// p's coefficients, highest first, then p″'s, made monic.
 	coef := []complex128{1}
-	for _, r := range roots {
-		w := complex(r.At.X, r.At.Y)
+	for _, w := range roots {
 		next := make([]complex128, len(coef)+1)
 		for k, c := range coef {
 			next[k] += c
