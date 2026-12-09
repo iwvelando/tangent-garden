@@ -491,11 +491,13 @@ test("a long history stopped before its first drawing offers to try again", asyn
   };
   const d = await openLink(page, "3d", study, false);
   await following(d).getByRole("button", { name: "Stop" }).click();
-  await expect(d.locator(".garden-placeholder")).toHaveText(
-    "Stopped before the history was ready.",
-  );
+  const waiting = d.locator(".garden-placeholder");
+  await expect(waiting).toContainText("Stopped before the history was ready.");
   await expect(following(d)).toHaveCount(0);
-  await d.getByRole("button", { name: "Try again" }).click();
+  await expect(d.locator(".study-error")).toHaveCount(0);
+  const again = waiting.getByRole("button", { name: "Try again" });
+  await expect(again).toBeFocused();
+  await again.click();
   await expect(following(d)).toBeVisible();
   // Another configuration answers at once.
   await d
@@ -546,7 +548,8 @@ test("a very long whole trail is drawn as it grows, as a whole one would be", as
     weight: "fine",
   });
   const canvases = d.locator(".threebody-canvas");
-  await expect(canvases).toHaveCount(2);
+  // The faint paths', and one for each body's trail.
+  await expect(canvases).toHaveCount(4);
   expect(await trails(d)).toEqual([]);
   const ink = () =>
     canvases.last().evaluate((c: HTMLCanvasElement) => {

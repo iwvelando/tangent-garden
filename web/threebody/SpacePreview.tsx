@@ -171,6 +171,8 @@ export function SpacePreview({
     message: string;
     field?: string;
     key?: string;
+    // A long history stopped before anything was drawn.
+    stopped?: boolean;
   }>({ message: "" });
   const [scalars, setScalars] = useState<Record<string, ScalarState>>({});
   const [attempt, setAttempt] = useState(0);
@@ -358,14 +360,22 @@ export function SpacePreview({
     setFollowing(undefined);
     quiet.quiet();
     if (!shown) {
-      setError({ message: "Stopped before the history was ready.", key });
-      back.current?.focus();
+      setError({
+        message: "Stopped before the history was ready.",
+        key,
+        stopped: true,
+      });
       return;
     }
     generation.current++;
     const was = structuredClone(shown.study);
     setStudy((s) => resumedSpace(s, was));
     view.current?.querySelector("svg")?.focus();
+  };
+  const halted = !!error.stopped && error.key === key && !shown;
+  const again = () => {
+    setError({ message: "" });
+    setAttempt((n) => n + 1);
   };
   const pause = () => {
     stopClock.current();
@@ -867,9 +877,14 @@ export function SpacePreview({
           onHome={home}
         />
       ) : (
-        <p className="garden-placeholder" role="status">
-          {message || "Integrating the history…"}
-        </p>
+        <div className="garden-placeholder" role="status">
+          <p>{message || "Integrating the history…"}</p>
+          {halted && (
+            <button type="button" autoFocus onClick={again}>
+              Try again
+            </button>
+          )}
+        </div>
       )}
       {following && (
         <FollowingProgress following={following} onStop={stopFollowing} />
@@ -1223,20 +1238,14 @@ export function SpacePreview({
                 value={study.weight}
                 onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
               />
-              {!claimed && message && (
+              {!claimed && !halted && message && (
                 <div className="study-error" role="alert">
                   <p>
                     {title ? `${title}: ` : ""}
                     {message}
                   </p>
                   {!title && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError({ message: "" });
-                        setAttempt((n) => n + 1);
-                      }}
-                    >
+                    <button type="button" onClick={again}>
                       Try again
                     </button>
                   )}

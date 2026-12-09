@@ -119,6 +119,14 @@
 .threebody .pair.trio .field-label {
   flex-wrap: wrap;
 }
+/* What waits for a drawing, and how to try again for one. */
+.threebody .garden-placeholder {
+  align-content: center;
+  gap: 12px;
+}
+.threebody .garden-placeholder p {
+  margin: 0;
+}
 /* A long history's progress, centered near the top of the drawing, whose
    view can be wider than it is. */
 .threebody .garden-view {

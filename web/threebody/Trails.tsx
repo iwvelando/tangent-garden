@@ -2,13 +2,15 @@
 // the drawing's SVG. A whole trail only grows as the motion plays, so a
 // frame strokes what is new instead of writing the path out again: at
 // 10,000 time units an SVG's path text runs to tens of megabytes a frame.
-// Stills and movies draw every history as SVG.
+// Each body's trail has a canvas of its own, so they overlap as an SVG's
+// paths do however they grew. Stills and movies draw every history as SVG.
 import { useLayoutEffect, useRef, useState } from "react";
 import { svgStroke, type LineWeight } from "../line-weight";
 import { trace, type PageMap, type Steps } from "./kept";
 import { threeBodyPage } from "./model";
 
 const { width, height } = threeBodyPage;
+const bodies = [0, 1, 2];
 
 // The most kept steps drawn live as SVG: an iPhone played 14,031 of them,
 // whole, at 59 frames a second, and a desktop falls below 30 at 20,000.
@@ -29,10 +31,10 @@ export function Trails(p: {
   dashes?: { ghost: string; trail: string };
 }) {
   const ghost = useRef<HTMLCanvasElement>(null),
-    trail = useRef<HTMLCanvasElement>(null);
+    trails = useRef<HTMLCanvasElement[]>([]);
   const [box, setBox] = useState({ w: 0, h: 0, dpr: 1 });
   useLayoutEffect(() => {
-    const el = trail.current!;
+    const el = ghost.current!;
     const measure = () =>
       setBox((b) => {
         const dpr = Math.min(3, devicePixelRatio || 1),
@@ -47,6 +49,7 @@ export function Trails(p: {
   }, []);
   const stroke = (
     el: HTMLCanvasElement,
+    i: number,
     regular: number,
     dash: string | undefined,
     from: number,
@@ -59,12 +62,10 @@ export function Trails(p: {
     ctx.lineWidth = s.vectorEffect ? box.dpr / k : s.strokeWidth;
     ctx.lineJoin = ctx.lineCap = "round";
     ctx.setLineDash(dash ? dash.split(" ").map(Number) : []);
-    p.inks.forEach((ink, i) => {
-      ctx.strokeStyle = ink;
-      ctx.beginPath();
-      trace(p.steps, p.map, i, from, to, ctx);
-      ctx.stroke();
-    });
+    ctx.strokeStyle = p.inks[i];
+    ctx.beginPath();
+    trace(p.steps, p.map, i, from, to, ctx);
+    ctx.stroke();
   };
   const clear = (el: HTMLCanvasElement) => {
     // Setting a size clears too.
@@ -75,9 +76,11 @@ export function Trails(p: {
   useLayoutEffect(() => {
     if (!box.w) return;
     clear(ghost.current!);
-    if (p.ghost) stroke(ghost.current!, 1, p.dashes?.ghost, 0, p.end);
+    if (p.ghost)
+      for (const i of bodies)
+        stroke(ghost.current!, i, 1, p.dashes?.ghost, 0, p.end);
   }, [p.steps, where, p.ghost, p.end]);
-  // What the trail's canvas holds: a whole trail to a time.
+  // What the trails' canvases hold: whole trails to a time.
   const held = useRef<{ where: string; steps: Steps; to: number } | null>(null);
   useLayoutEffect(() => {
     if (!box.w) return;
@@ -89,10 +92,11 @@ export function Trails(p: {
       h.where === where &&
       h.steps === p.steps &&
       p.time >= h.to;
-    if (!grows) clear(trail.current!);
+    if (!grows) trails.current.forEach(clear);
     const from = grows ? h.to : p.from;
     if (p.time > from)
-      stroke(trail.current!, 1.6, p.dashes?.trail, from, p.time);
+      for (const i of bodies)
+        stroke(trails.current[i], i, 1.6, p.dashes?.trail, from, p.time);
     held.current = p.whole ? { where, steps: p.steps, to: p.time } : null;
   }, [p.steps, where, p.from, p.time, p.whole]);
   return (
@@ -103,12 +107,18 @@ export function Trails(p: {
         style={{ opacity: 0.22 }}
         aria-hidden="true"
       />
-      <canvas
-        ref={trail}
-        className="threebody-canvas"
-        style={{ opacity: 0.85 }}
-        aria-hidden="true"
-      />
+      {bodies.map((i) => (
+        <canvas
+          key={i}
+          ref={(el) => {
+            if (el) trails.current[i] = el;
+          }}
+          data-body={i + 1}
+          className="threebody-canvas"
+          style={{ opacity: 0.85 }}
+          aria-hidden="true"
+        />
+      ))}
     </>
   );
 }
