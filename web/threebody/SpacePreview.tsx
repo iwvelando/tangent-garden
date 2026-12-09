@@ -843,8 +843,10 @@ export function SpacePreview({
         </dd>
         <dt>Prepared</dt>
         <dd>
-          {readout(shown!.prepare, 3)} ms in the worker;{" "}
-          {mebibytes(q.retainedBytes)} retained
+          {h.kept
+            ? `${readout(shown!.prepare / 1000, 3)} s`
+            : `${readout(shown!.prepare, 3)} ms`}{" "}
+          in the worker; {mebibytes(q.retainedBytes)} retained
         </dd>
       </dl>
     );

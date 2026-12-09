@@ -1478,7 +1478,7 @@ A step is kept when the cubic past it would stray. The test compares the steps t
 
 | Limit | Value | What lies past it |
 | --- | --- | --- |
-| Duration | 10,000 | Memory. Burrau's problem in space, the heaviest measured, fills 64 MiB at about 10,000 |
+| Duration | 10,000 | Memory. Burrau's problem in space, the heaviest measured, fills 64 MiB at t = 8,278; most histories reach 10,000 |
 | Samples | 20,000, to 100 time units | Drawn error; past 100, kept steps replace them |
 | Attempted steps | 200,000 to 100; 20,000,000 past it | Work without end. A circular pair 0.01 apart spends 20,000,000 at t = 333; at 0.02, memory stops it first. The first value is kept so that existing histories end where they did |
 | Memory | 64 MiB | What a phone must hold: an iPhone followed and played a history that fills it |

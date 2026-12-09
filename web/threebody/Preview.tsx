@@ -927,7 +927,10 @@ export function ThreeBodyPreview({
           <>
             <dt>Prepared</dt>
             <dd>
-              {readout(shown!.prepare, 3)} ms in the worker;{" "}
+              {h.kept
+                ? `${readout(shown!.prepare / 1000, 3)} s`
+                : `${readout(shown!.prepare, 3)} ms`}{" "}
+              in the worker;{" "}
               {twin
                 ? `${mebibytes(twin.comparison.retainedBytes)} retained for both`
                 : `${mebibytes(q.retainedBytes)} retained`}

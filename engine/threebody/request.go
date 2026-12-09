@@ -11,8 +11,8 @@ import (
 // They bound the work and storage of a history; they are not accuracy
 // claims.
 const (
-	// Where the heaviest history measured, Burrau's problem in space, fills
-	// the memory allowed.
+	// About where the heaviest history measured, Burrau's problem in space,
+	// fills the memory allowed (t = 8,278 in WASM).
 	maxDuration = 10000
 	// The longest history sampled evenly. Past it, where even samples would
 	// draw visible polygons, the integration's own steps are kept instead.
