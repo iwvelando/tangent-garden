@@ -1428,15 +1428,15 @@ Three point masses in the plane attract one another by Newton's law with `G = 1`
 
 | Configuration | Periodicity | Stability | Within 10⁻⁶ (10⁻³) of the reference until |
 | --- | --- | --- | --- |
-| Figure-eight (Chenciner–Montgomery; Simó's data) | periodic choreography, period 10.9568044 | linearly stable; numerically KAM stable | 1,588 (10,000); worst 5·10⁻⁹ over 100 |
+| Figure-eight (Chenciner–Montgomery; Simó's data) | periodic choreography, period 10.9568044 | linearly stable; numerically KAM stable | 1,582 (10,000); worst 5·10⁻⁹ over 100 |
 | Lagrange's triangle, equal masses | rigid rotation, period 14.326 | linearly unstable: Routh's value 27(m₁m₂+m₁m₃+m₂m₃)/M² is 9 | 73.0 (95.2): rounding alone breaks it |
-| Lagrange's triangle, masses 0.97, 0.025, 0.005 | rigid rotation, period 6.450 | linearly stable: Routh's value 0.79 | 1,650 (10,000) |
-| Hierarchical triple: binary 0.4 + 0.4 at 0.2, companion 0.2 at 1.25 | not known periodic | regular by the empirical Mardling–Aarseth criterion, not proven | 314 (9,898); worst 1.1·10⁻⁷ over 100 |
+| Lagrange's triangle, masses 0.97, 0.025, 0.005 | rigid rotation, period 6.450 | linearly stable: Routh's value 0.79 | 1,648 (10,000) |
+| Hierarchical triple: binary 0.4 + 0.4 at 0.2, companion 0.2 at 1.25 | not known periodic | regular by the empirical Mardling–Aarseth criterion, not proven | 313 (9,873); worst 1.1·10⁻⁷ over 100 |
 | Burrau's problem: masses 3, 4, 5 at rest | not periodic: body 1 ejected, bodies 2–3 bound | unstable | 23.1 (30.6); the outcome survives perturbations of 10⁻¹³ |
 | Broken triangle: equal triangle, body 1 out by 10⁻⁶ | not periodic | perturbs an unstable equilibrium | 77.2 (178) |
-| Turning figure-eight: the figure-eight, body 1 given 0.02 more velocity along x, the others 0.01 less | not known periodic | perturbs a stable orbit | 1,398 (10,000) |
-| Breaking figure-eight: the same with 0.025 | not periodic: body 1 ejected near t = 465 | unstable | 465 (1,729) |
-| Woven band: a pair 0.48 + 0.48 at 0.3, circular; a body of 0.04 about it, semimajor axis 1.2, eccentricity 0.3 | not known periodic | inside the Mardling–Aarseth criterion, yet regular over 10,000 | 401 (10,000) |
+| Turning figure-eight: the figure-eight, body 1 given 0.02 more velocity along x, the others 0.01 less | not known periodic | perturbs a stable orbit | 1,350 (10,000) |
+| Breaking figure-eight: the same with 0.025 | not periodic: body 1 ejected near t = 465 | unstable | 465 (1,712) |
+| Woven band: a pair 0.48 + 0.48 at 0.3, circular; a body of 0.04 about it, semimajor axis 1.2, eccentricity 0.3 | not known periodic | inside the Mardling–Aarseth criterion, yet regular over 10,000 | 397 (10,000) |
 | Head-on: bodies 1 and 2 at rest 0.5 apart | collision orbit | — | ends at the floor at t = 0.4126 |
 
 The figure-eight's labeled positions and velocities return within 6·10⁻¹⁰ after one period; at a third of a period the bodies have only traded places. A displacement of 10⁻⁸ grows linearly over 100 time units for the figure-eight, Routh's triangle and the hierarchical triple, exponentially (e-folding time near 3.4) for the equal triangle, and 10⁴-fold across Burrau's close approaches near t ≈ 25. No result claims proven chaos.
@@ -1509,8 +1509,8 @@ The same problem in three dimensions: `r̈ᵢ = Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ)
 | Inclined triple | binary 0.3 + 0.3 at 0.5, circular; a third body 0.4 on a circular orbit of radius 1/0.6 about it, inclined 60° | not known periodic / regular by the Mardling–Aarseth criterion with its inclination factor (3.33 against 3.09), not proven | 713 (1,401); worst 2.3·10⁻⁸ over 100 | 0.376 over 100 |
 | Twisted figure-eight | the figure-eight, bodies 1 and 2 given vertical velocities ±0.03 | not known periodic / unknown: planar stability says nothing about a twist | 1,485 (10,000); worst 4.3·10⁻⁹ over 100 | 0.574 over 100 |
 | Burrau's problem, lifted | Burrau's problem, body 1 given a vertical velocity 0.1 and bodies 2 and 3 the opposite momentum | not periodic / unstable | 21.6 (35.8) | 0.627 over 43.1 |
-| Woven shell | a pair 0.48 + 0.48 at 0.35, circular; a body of 0.04 about it, semimajor axis 1.2, eccentricity 0.1, inclined 1.2 radians | not known periodic / regular by the Mardling–Aarseth criterion (3.1 against 2.7), not proven | 471 (10,000) | 1.03 over 600 |
-| Shell over the poles | a pair 0.495 + 0.495, semimajor axis 0.35, eccentricity 0.5; a body of 0.01 on a circle of 1.3 at right angles | not known periodic / regular by the Mardling–Aarseth criterion (3.7 against 2.4), not proven | 656 (10,000) | 1.33 over 900 |
+| Woven shell | a pair 0.48 + 0.48 at 0.35, circular; a body of 0.04 about it, semimajor axis 1.2, eccentricity 0.1, inclined 1.2 radians | not known periodic / regular by the Mardling–Aarseth criterion (3.1 against 2.7), not proven | 455 (10,000) | 1.03 over 600 |
+| Shell over the poles | a pair 0.495 + 0.495, semimajor axis 0.35, eccentricity 0.5; a body of 0.01 on a circle of 1.3 at right angles | not known periodic / regular by the Mardling–Aarseth criterion (3.7 against 2.4), not proven | 649 (10,000) | 1.33 over 900 |
 | The Earth, the Moon and the Sun | mean masses and distances; the Moon's eccentricity 0.0549, inclined 5.145° | not known periodic / regular over the times integrated | 236 (2,000, the longest compared) | 2.3·10⁻⁴ over 240 |
 
 The corpus also holds the planar figure-eight placed at `z = 0` unchanged, its state, duration and classifications the planar case's: the planar reference, whose history is the planar history bit for bit and has thickness exactly 0.

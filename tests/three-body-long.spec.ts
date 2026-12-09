@@ -450,6 +450,81 @@ test("a long history shows its progress, stops, and never holds up an edit", asy
   await ready(d);
 });
 
+test("stopping returns to the drawing, though its paths are on canvases over its plane", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { spaceConfigurationStudy } =
+    await import("../web/threebody/space-model");
+  const d = await openLink(page, "3d", {
+    ...spaceConfigurationStudy("spatial-pythagorean"),
+    duration: 600,
+    plane: true,
+  });
+  // The plane lies under the canvases, in a drawing of its own.
+  await expect(d.locator("svg.threebody-canvas")).toHaveCount(1);
+  await expect(d.locator("canvas.threebody-canvas")).toHaveCount(4);
+  await duration(d).fill("10000");
+  await following(d).getByRole("button", { name: "Stop" }).click();
+  await expect(duration(d)).toHaveValue("600");
+  await expect(artOf(d)).toBeFocused();
+});
+
+test("stopping returns to an example as it opens", async ({ page }) => {
+  const d = await openExample(page, "2d", rosette);
+  const drawn = await trails(d);
+  await duration(d).fill("10000");
+  await following(d).getByRole("button", { name: "Stop" }).click();
+  await expect(duration(d)).toHaveValue("500");
+  await ready(d);
+  await expect(slider(d)).toHaveValue("1");
+  expect(await trails(d)).toEqual(drawn);
+});
+
+for (const [notebook, at] of [
+  ["2d", "figure-eight"],
+  ["3d", "figure-eight-in-plane"],
+] as const)
+  test(`a drawing still zooms by the wheel as a history grows very long and short again (${notebook})`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const { configurationStudy } = await import("../web/threebody/model");
+    const { spaceConfigurationStudy } =
+      await import("../web/threebody/space-model");
+    const d = await openLink(
+      page,
+      notebook,
+      at === "figure-eight"
+        ? configurationStudy(at)
+        : spaceConfigurationStudy(at),
+    );
+    const span = async () => {
+      const [a, b] = await heads(d);
+      return Math.hypot(a[0] - b[0], a[1] - b[1]);
+    };
+    const zooms = async () => {
+      const before = await span();
+      const box = (await artOf(d).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, -240);
+      await expect.poll(span).toBeGreaterThan(1.05 * before);
+    };
+    await zooms();
+    for (const [time, canvases] of [
+      ["4000", 4],
+      ["30", 0],
+    ] as const) {
+      await duration(d).fill(time);
+      await expect(status(d)).toContainText(`reached the end at t = ${time}`, {
+        timeout: 60_000,
+      });
+      await ready(d);
+      await expect(d.locator("canvas.threebody-canvas")).toHaveCount(canvases);
+      await zooms();
+    }
+  });
+
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 844, height: 390 },
@@ -650,7 +725,7 @@ test("a print is cut from late in a long history", async ({ page }) => {
     w.getByRole("list", { name: "From the history to the solid" }),
   ).toContainText("kept steps");
   await expect(w.getByText("The history runs from t = 0 to t = 500")) //
-    .toContainText("within 1e−6 of an independent reference until t = 1398.");
+    .toContainText("within 1e−6 of an independent reference until t = 1350.");
   const download = page.waitForEvent("download");
   await w.getByRole("button", { name: /^Save 3MF/ }).click();
   const bytes = await readFile((await (await download).path())!);
@@ -659,7 +734,7 @@ test("a print is cut from late in a long history", async ({ page }) => {
     duration: 500,
     interval: { start: 480, end: 490.96, final: false },
     terminal: { reason: "end", time: 500 },
-    reference: { within: 1e-6, until: 1398 },
+    reference: { within: 1e-6, until: 1350 },
   });
   expect(record.samples).toBeUndefined();
   expect(record.kept.within).toBeGreaterThan(20);

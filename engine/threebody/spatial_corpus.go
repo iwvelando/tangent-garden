@@ -82,7 +82,7 @@ func SpatialCorpus() []SpatialCase {
 		Periodicity: "not known to be periodic",
 		Stability:   "unknown: the figure-eight's planar stability says nothing about perturbations out of its plane",
 		Observed:    "over 100 time units the history stays within 5·10⁻⁹ of an independent high-precision reference, and within 10⁻³ until 10,000; the dance keeps its eight while its plane tips, the bodies reaching 1.03 from the starting plane by then",
-		Agreement:   []Agreement{{5e-9, 100}, {4e-7, 1000}, {1e-6, 1485}, {1e-3, 10000}},
+		Agreement:   []Agreement{{5e-9, 100}, {5e-7, 1000}, {1e-6, 1485}, {1e-3, 10000}},
 	})
 
 	burrau := embed(caseNamed("pythagorean").Bodies)
@@ -116,8 +116,8 @@ func SpatialCorpus() []SpatialCase {
 		Duration:    600,
 		Periodicity: "not known to be periodic",
 		Stability:   "regular by the empirical Mardling–Aarseth criterion with its inclination factor (nearest outer to inner separation 3.1 against 2.7), not proven",
-		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 471, within 10⁻⁵ until 1,000 and within 10⁻³ until 10,000",
-		Agreement:   []Agreement{{1e-6, 471}, {1e-5, 1000}, {1e-3, 10000}},
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 455, within 10⁻⁵ until 1,000 and within 10⁻³ until 10,000",
+		Agreement:   []Agreement{{1e-6, 455}, {1e-5, 1000}, {1e-3, 10000}},
 	})
 	cases = append(cases, SpatialCase{
 		Name: "polar-shell", Title: "A shell over the poles",
@@ -130,8 +130,8 @@ func SpatialCorpus() []SpatialCase {
 		Duration:    900,
 		Periodicity: "not known to be periodic",
 		Stability:   "regular by the empirical Mardling–Aarseth criterion with its inclination factor (outer to inner separation 3.7 against 2.4), not proven",
-		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 656, within 10⁻⁵ until 1,000 and within 10⁻³ until 10,000",
-		Agreement:   []Agreement{{1e-6, 656}, {1e-5, 1000}, {1e-3, 10000}},
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 649, within 10⁻⁵ until 1,000 and within 10⁻³ until 10,000",
+		Agreement:   []Agreement{{1e-6, 649}, {1e-5, 1000}, {1e-3, 10000}},
 	})
 	cases = append(cases, SpatialCase{
 		Name: "earth-moon-sun", Title: "The Earth, the Moon and the Sun",
@@ -144,8 +144,8 @@ func SpatialCorpus() []SpatialCase {
 		Duration:    240,
 		Periodicity: "not known to be periodic",
 		Stability:   "regular over the times integrated, not proven",
-		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 236 (37 years), within 10⁻⁵ until 745 and within 10⁻³ until 2,000, the longest compared; its ellipse turns all the way around in 9.0 years and its tilt in 18.8, as the real Moon's do in 8.9 and 18.6",
-		Agreement:   []Agreement{{1e-6, 236}, {1e-5, 745}, {1e-3, 2000}},
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 236 (37 years), within 10⁻⁵ until 735 and within 10⁻³ until 2,000, the longest compared; its ellipse turns all the way around in 9.0 years and its tilt in 18.8, as the real Moon's do in 8.9 and 18.6",
+		Agreement:   []Agreement{{1e-6, 236}, {1e-5, 735}, {1e-3, 2000}},
 	})
 
 	planar := caseNamed("figure-eight")

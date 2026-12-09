@@ -406,8 +406,8 @@ export function ThreeBodyPreview({
     };
   }, [key, !!massError, !!scalarError, scalarPending, attempt]);
 
-  // Stopping a long history returns to the one shown, so the drawing and
-  // its settings agree again; with none, it offers to try again.
+  // Stopping a long history returns to the one shown, as it opened, so the
+  // drawing and its settings agree again; with none, it offers to try again.
   const stopFollowing = () => {
     session.current?.interrupt();
     setFollowing(undefined);
@@ -423,7 +423,8 @@ export function ThreeBodyPreview({
     generation.current++;
     const was = structuredClone(shown.study);
     setStudy((s) => resumed(s, was));
-    view.current?.querySelector("svg")?.focus();
+    setFinished(was.opens === "end");
+    view.current?.querySelector<SVGElement>(".garden-drawing")?.focus();
   };
   const halted = !!error.stopped && error.key === key && !shown;
   const again = () => {

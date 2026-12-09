@@ -37,7 +37,9 @@ func TestLongReport(t *testing.T) {
 		l := newKeeping(d, m, y0, T, maxRetained)
 		for !l.advance(math.MaxInt) {
 		}
-		times := Times(T, int(4*T)+1)
+		// The error swings with the orbits, so a coarse plan steps over its
+		// first crossing: 32 times a unit, as far as WASM's memory goes.
+		times := Times(T, int(math.Min(32*T, 160000))+1)
 		for len(times) > 0 && times[len(times)-1] > l.r.h.End {
 			times = times[:len(times)-1]
 		}

@@ -467,7 +467,6 @@ export function ThreeBodyDrawing(
       <Art {...p} over={over} geometry={geometry} twinGeometry={twinGeometry} />
     </svg>
   );
-  if (!over) return svg;
   const trails = (h: ThreeBodyPrepared, style: Style) => {
     const { from, to } = trailSpan(h, p);
     return (
@@ -486,10 +485,12 @@ export function ThreeBodyDrawing(
       />
     );
   };
+  // One element, however long the history grows: its wheel listener, focus
+  // and gestures stay with it.
   return (
     <div className="threebody-stack" style={{ background: palette.bg }}>
-      {p.twin && trails(p.twin, "twin")}
-      {trails(p.history, "reference")}
+      {over && p.twin && trails(p.twin, "twin")}
+      {over && trails(p.history, "reference")}
       {svg}
     </div>
   );

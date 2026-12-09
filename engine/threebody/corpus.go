@@ -125,7 +125,7 @@ func Corpus() []Case {
 		Periodicity: "periodic: a choreography, each body on the same curve a third of a period apart",
 		Stability:   "linearly stable (Roberts 2007) and, numerically, KAM stable (Simó)",
 		Observed:    "over 100 time units the history stays within 5·10⁻⁹ of an independent high-precision reference, and within 10⁻³ until 10,000; the labeled positions and velocities return within 6·10⁻¹⁰ after one period",
-		Agreement:   []Agreement{{5e-9, 100}, {4e-7, 1000}, {1e-6, 1588}, {1e-3, 10000}},
+		Agreement:   []Agreement{{5e-9, 100}, {5e-7, 1000}, {1e-6, 1582}, {1e-3, 10000}},
 	})
 
 	equal := []float64{1.0 / 3, 1.0 / 3, 1.0 / 3}
@@ -149,7 +149,7 @@ func Corpus() []Case {
 		Periodicity: "periodic: a rigid rotation",
 		Stability:   "linearly stable: Routh's value 27(m₁m₂+m₁m₃+m₂m₃)/M² is 0.79, below 1",
 		Observed:    "over 100 time units the history stays within 4·10⁻⁹ of an independent high-precision reference, and within 10⁻³ until 10,000",
-		Agreement:   []Agreement{{4e-9, 100}, {4e-7, 1000}, {1e-6, 1650}, {1e-3, 10000}},
+		Agreement:   []Agreement{{4e-9, 100}, {4e-7, 1000}, {1e-6, 1648}, {1e-3, 10000}},
 	})
 
 	// An inner circular binary (0.4, 0.4; separation 0.2) and a third body
@@ -166,8 +166,8 @@ func Corpus() []Case {
 		Duration:    20,
 		Periodicity: "not known to be periodic",
 		Stability:   "regular by the empirical Mardling–Aarseth criterion (outer to inner separation 6.25 against about 3.1), not proven",
-		Observed:    "over 100 time units the history stays within 1.1·10⁻⁷ of an independent high-precision reference, and within 10⁻³ until 9,898",
-		Agreement:   []Agreement{{1.1e-7, 100}, {1e-6, 314}, {1e-5, 1000}, {1e-3, 9898}},
+		Observed:    "over 100 time units the history stays within 1.1·10⁻⁷ of an independent high-precision reference, and within 10⁻³ until 9,873",
+		Agreement:   []Agreement{{1.1e-7, 100}, {1e-6, 313}, {1e-5, 990}, {1e-3, 9873}},
 	})
 
 	// Burrau's problem: masses 3, 4, 5 at rest at the corners of a 3-4-5
@@ -208,8 +208,8 @@ func Corpus() []Case {
 		Duration:    500,
 		Periodicity: "not known to be periodic",
 		Stability:   "a perturbation of the figure-eight, which is numerically KAM stable (Simó); its own is not established",
-		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 1,398 and within 10⁻³ until 10,000; the eight keeps its shape while it turns",
-		Agreement:   []Agreement{{1e-6, 1398}, {1e-3, 10000}},
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 1,350 and within 10⁻³ until 10,000; the eight keeps its shape while it turns",
+		Agreement:   []Agreement{{1e-6, 1350}, {1e-3, 10000}},
 	})
 	cases = append(cases, Case{
 		Name: "breaking-eight", Title: "A figure-eight that breaks",
@@ -217,8 +217,8 @@ func Corpus() []Case {
 		Duration:    520,
 		Periodicity: "not periodic: it ends with a body thrown out",
 		Stability:   "unstable: it disintegrates",
-		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 465, just after the eight comes apart, and within 10⁻³ until 1,729",
-		Agreement:   []Agreement{{1e-6, 465}, {1e-3, 1729}},
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 465, just after the eight comes apart, and within 10⁻³ until 1,712",
+		Agreement:   []Agreement{{1e-6, 465}, {1e-3, 1712}},
 	})
 	// A circular pair (0.48, 0.48; separation 0.3) and a light body (0.04)
 	// about it with semimajor axis 1.2 and eccentricity 0.3, starting
@@ -234,8 +234,8 @@ func Corpus() []Case {
 		Duration:    500,
 		Periodicity: "not known to be periodic",
 		Stability:   "not established: it starts inside the empirical Mardling–Aarseth criterion (nearest outer to inner separation 2.8 against about 3.4), though the history stays regular",
-		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 401, within 10⁻⁵ until 1,000 and within 10⁻³ until 10,000; the ellipse turns steadily, as the pair is not a point",
-		Agreement:   []Agreement{{1e-6, 401}, {1e-5, 1000}, {1e-3, 10000}},
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 397, within 10⁻⁵ until 1,000 and within 10⁻³ until 10,000; the ellipse turns steadily, as the pair is not a point",
+		Agreement:   []Agreement{{1e-6, 397}, {1e-5, 1000}, {1e-3, 10000}},
 	})
 
 	// Two bodies falling together from rest, the third above them: a

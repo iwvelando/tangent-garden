@@ -362,23 +362,23 @@ func TestReverseTimeReturns(t *testing.T) {
 // duration allowed. A case with no reference comparison has none.
 func TestAgreementRestatesTheObservation(t *testing.T) {
 	want := map[string][]Agreement{
-		"figure-eight":          {{5e-9, 100}, {4e-7, 1000}, {1e-6, 1588}, {1e-3, 10000}},
+		"figure-eight":          {{5e-9, 100}, {5e-7, 1000}, {1e-6, 1582}, {1e-3, 10000}},
 		"lagrange-equal":        {{1e-6, 73.0}, {1e-3, 95}},
-		"lagrange-routh":        {{4e-9, 100}, {4e-7, 1000}, {1e-6, 1650}, {1e-3, 10000}},
-		"hierarchical":          {{1.1e-7, 100}, {1e-6, 314}, {1e-5, 1000}, {1e-3, 9898}},
+		"lagrange-routh":        {{4e-9, 100}, {4e-7, 1000}, {1e-6, 1648}, {1e-3, 10000}},
+		"hierarchical":          {{1.1e-7, 100}, {1e-6, 313}, {1e-5, 990}, {1e-3, 9873}},
 		"pythagorean":           {{1e-6, 23.1}, {1e-3, 30.6}},
 		"broken-triangle":       {{1e-6, 77.2}, {1e-3, 178}},
 		"head-on":               nil,
-		"turning-eight":         {{1e-6, 1398}, {1e-3, 10000}},
-		"breaking-eight":        {{1e-6, 465}, {1e-3, 1729}},
-		"woven-band":            {{1e-6, 401}, {1e-5, 1000}, {1e-3, 10000}},
+		"turning-eight":         {{1e-6, 1350}, {1e-3, 10000}},
+		"breaking-eight":        {{1e-6, 465}, {1e-3, 1712}},
+		"woven-band":            {{1e-6, 397}, {1e-5, 1000}, {1e-3, 10000}},
 		"inclined-triple":       {{3e-8, 100}, {1e-6, 713}, {3e-5, 1000}, {1e-3, 1401}},
-		"twisted-eight":         {{5e-9, 100}, {4e-7, 1000}, {1e-6, 1485}, {1e-3, 10000}},
-		"woven-shell":           {{1e-6, 471}, {1e-5, 1000}, {1e-3, 10000}},
-		"polar-shell":           {{1e-6, 656}, {1e-5, 1000}, {1e-3, 10000}},
-		"earth-moon-sun":        {{1e-6, 236}, {1e-5, 745}, {1e-3, 2000}},
+		"twisted-eight":         {{5e-9, 100}, {5e-7, 1000}, {1e-6, 1485}, {1e-3, 10000}},
+		"woven-shell":           {{1e-6, 455}, {1e-5, 1000}, {1e-3, 10000}},
+		"polar-shell":           {{1e-6, 649}, {1e-5, 1000}, {1e-3, 10000}},
+		"earth-moon-sun":        {{1e-6, 236}, {1e-5, 735}, {1e-3, 2000}},
 		"spatial-pythagorean":   {{1e-6, 21.6}, {1e-3, 35.8}},
-		"figure-eight-in-plane": {{5e-9, 100}, {4e-7, 1000}, {1e-6, 1588}, {1e-3, 10000}},
+		"figure-eight-in-plane": {{5e-9, 100}, {5e-7, 1000}, {1e-6, 1582}, {1e-3, 10000}},
 	}
 	got := map[string][]Agreement{}
 	for _, c := range Corpus() {

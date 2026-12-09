@@ -711,11 +711,12 @@ export function SpaceDrawing(
       <Art {...p} part={layered ? "over" : undefined} geometry={geometry} />
     </svg>
   );
-  if (!layered) return art;
   const { from, to } = trailSpan(p);
+  // One element, however long the history grows: its wheel listener, focus
+  // and gestures stay with it.
   return (
     <div className="threebody-stack" style={{ background: palette.bg }}>
-      {p.plane && (
+      {layered && p.plane && (
         <svg
           className="threebody-canvas"
           viewBox={`0 0 ${width} ${height}`}
@@ -724,22 +725,24 @@ export function SpaceDrawing(
           <Art {...p} part="under" />
         </svg>
       )}
-      <Trails
-        steps={stepsOf(p.history)}
-        map={pageMap(
-          spaceCamera(p.frame, p.view),
-          p.frame,
-          p.view.zoom,
-          p.masses,
-        )}
-        inks={bodyInks(palette)}
-        weight={p.weight}
-        ghost={p.ghost}
-        whole={p.trail === "whole"}
-        from={from}
-        time={to}
-        end={p.history.final.time}
-      />
+      {layered && (
+        <Trails
+          steps={stepsOf(p.history)}
+          map={pageMap(
+            spaceCamera(p.frame, p.view),
+            p.frame,
+            p.view.zoom,
+            p.masses,
+          )}
+          inks={bodyInks(palette)}
+          weight={p.weight}
+          ghost={p.ghost}
+          whole={p.trail === "whole"}
+          from={from}
+          time={to}
+          end={p.history.final.time}
+        />
+      )}
       {art}
     </div>
   );
