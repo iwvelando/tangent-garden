@@ -6,8 +6,10 @@
 import { tiered } from "../help";
 import type { LineWeight } from "../line-weight";
 import { pitchLimit } from "../named-views";
+import { readout } from "../number-format";
 import {
   spaceConfigurations,
+  turned,
   type SpaceCameraMode,
   type SpaceFraming,
   type SpaceName,
@@ -48,6 +50,9 @@ export type SpaceStudy = {
   camera: SpaceCameraMode;
   view: SpaceView;
   weight: LineWeight;
+  // Opening on the history's last moment, for a path that is the artwork;
+  // absent, on its first.
+  opens?: "end";
   // Make physical's settings for this history, and whether the workshop
   // is open (web/threebody/print.ts).
   physical?: HistoryPhysical;
@@ -61,12 +66,12 @@ export const spaceLimits = {
 } as const;
 
 // A configuration's study: its own playback, presentation and camera, at
-// regular weight.
+// regular weight unless it asks for another.
 export function spaceConfigurationStudy(name: SpaceName): SpaceStudy {
   return {
     configuration: name,
-    ...structuredClone(spaceConfigurations[name].defaults),
     weight: "regular",
+    ...structuredClone(spaceConfigurations[name].defaults),
   };
 }
 export const defaultSpaceStudy = spaceConfigurationStudy("inclined-triple");
@@ -97,6 +102,35 @@ export const spacePresets: {
     title: "Burrau's problem, lifted into space",
     note: "The 3 : 4 : 5 problem with the lightest body given an upward speed: the close passes leave every plane",
     study: spaceConfigurationStudy("spatial-pythagorean"),
+  },
+  // Three times as long, the twisted eight's tipping plane comes around.
+  {
+    title: "A twisted eight opens into a flower",
+    note: "The twisted figure-eight for 300 time units: its plane tips all the way over and around, petal by petal",
+    study: {
+      ...spaceConfigurationStudy("twisted-eight"),
+      duration: 300,
+      speed: 10,
+      trail: "whole",
+      weight: "fine",
+      opens: "end",
+      view: turned(2.1, 0.9, 2),
+    },
+  },
+  {
+    title: "A woven shell",
+    note: "A light body on a tilted orbit about a pair: its plane keeps turning, and 600 time units weave a shell",
+    study: spaceConfigurationStudy("woven-shell"),
+  },
+  {
+    title: "A shell woven over the poles",
+    note: "A light body crosses the poles of a stretched pair's orbit for 900 time units, weaving a globe",
+    study: spaceConfigurationStudy("polar-shell"),
+  },
+  {
+    title: "The Earth, the Moon and the Sun",
+    note: "Thirty-eight years beside the Earth: the Sun turns the Moon's ellipse and tips its orbit",
+    study: spaceConfigurationStudy("earth-moon-sun"),
   },
   {
     title: "The figure-eight, seen in space",
@@ -139,6 +173,27 @@ export function switchSpaceConfiguration(
   };
 }
 
+// The study that stopping a long history leaves, as the planar study's
+// resumed.
+export function resumedSpace(s: SpaceStudy, was: SpaceStudy): SpaceStudy {
+  const { bodies, duration, physical, ...now } = s;
+  if (s.configuration !== was.configuration)
+    return {
+      ...was,
+      trail: s.trail,
+      window: s.window,
+      ghost: s.ghost,
+      triangle: s.triangle,
+      weight: s.weight,
+    };
+  return {
+    ...now,
+    ...(was.bodies && { bodies: was.bodies }),
+    ...(was.duration !== undefined && { duration: was.duration }),
+    ...(was.physical && { physical: was.physical }),
+  };
+}
+
 export const spaceMassTotal = (bodies: readonly SpatialBody[]) =>
   bodies.reduce((t, b) => t + b.mass, 0);
 export const spaceMassesTotalOne = (bodies: readonly SpatialBody[]) =>
@@ -172,7 +227,7 @@ export const spaceHelp = {
   ),
   units: tiered(
     "G = 1 and the masses total 1; nothing you enter is rescaled or recentered.",
-    `Each mass is ${L.minMass}–1. Every coordinate lies within ±${L.coordinate}, speeds are at most ${L.speed}, and no two bodies start closer than ${L.start}, all measured in space. A time unit is √(L³/GM) for the unit length L.`,
+    `Each mass is at least ${readout(L.minMass)}. Every coordinate lies within ±${L.coordinate}, speeds are at most ${L.speed}, and no two bodies start closer than ${L.start}, all measured in space. A time unit is √(L³/GM) for the unit length L.`,
   ),
   position: `Starting coordinate, within ±${L.coordinate}.`,
   velocity: `Starting velocity component; the speed in space is at most ${L.speed}.`,

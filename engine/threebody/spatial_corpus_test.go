@@ -54,7 +54,9 @@ func angularOf(bs []SpatialBody) [3]float64 {
 func TestSpatialCorpusIsNonplanar(t *testing.T) {
 	// Measured thickness over each default duration: inclined triple 0.38,
 	// twisted eight 0.57, lifted Burrau 0.65 (arm64).
-	least := map[string]float64{"inclined-triple": 0.3, "twisted-eight": 0.45, "spatial-pythagorean": 0.4}
+	// The shells reach 1.2 and 1.3, the farthest the light body starts from
+	// the pair's plane, and the Moon 2.3·10⁻⁴, the tilt of its orbit.
+	least := map[string]float64{"inclined-triple": 0.3, "twisted-eight": 0.45, "spatial-pythagorean": 0.4, "woven-shell": 1, "polar-shell": 1, "earth-moon-sun": 2e-4}
 	for _, c := range SpatialCorpus() {
 		if c.Embedded {
 			continue
@@ -67,11 +69,16 @@ func TestSpatialCorpusIsNonplanar(t *testing.T) {
 			t.Errorf("%s is not classified, evidenced and sourced", c.Name)
 		}
 		r, v := centered(c.Bodies)
-		if s := span(append(r, v...)); s < 1e-6 {
+		// The Moon's orbit is small beside the Earth's, and both are light.
+		small := 1.0
+		if c.Name == "earth-moon-sun" {
+			small = 1e-3
+		}
+		if s := span(append(r, v...)); s < 1e-6*small*small {
 			t.Errorf("%s: the start spans %.3g of space: it lies in a plane", c.Name, s)
 		}
 		l := angularOf(c.Bodies)
-		if math.Sqrt(l[0]*l[0]+l[1]*l[1]+l[2]*l[2]) < 1e-3 {
+		if math.Sqrt(l[0]*l[0]+l[1]*l[1]+l[2]*l[2]) < 1e-3*small {
 			t.Errorf("%s: angular momentum %v", c.Name, l)
 		}
 		p, err := q.Prepare()

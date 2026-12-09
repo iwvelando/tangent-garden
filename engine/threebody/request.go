@@ -7,17 +7,31 @@ import (
 	"tangentgarden/engine"
 )
 
-// Admission limits. They bound the work and storage of a history; they are
-// not accuracy claims.
+// Admission limits (docs/mathematics.md#three-body-limits-and-their-reasons).
+// They bound the work and storage of a history; they are not accuracy
+// claims.
 const (
-	maxDuration   = 100
-	maxSamples    = 20000
-	minMass       = 1e-3
-	maxCoordinate = 10
-	maxSpeed      = 20
-	// The closest two bodies may start, a hundred times the encounter floor.
-	minStart = 1e-2
-	// The retained integration data allowed: accepted steps and samples.
+	// Where the heaviest history measured, Burrau's problem in space, fills
+	// the memory allowed.
+	maxDuration = 10000
+	// The longest history sampled evenly. Past it, where even samples would
+	// draw visible polygons, the integration's own steps are kept instead.
+	sampledDuration = 100
+	maxSamples      = 20000
+	// A history's starting limits. Nothing measured fails at the first
+	// three: a mass of 0 would leave the energy check meaningless, and the
+	// others are ten times anything the study's units call for.
+	minMass       = 1e-9
+	maxCoordinate = 100
+	maxSpeed      = 100
+	// The closest two bodies may start, ten times the encounter floor.
+	// Closer pairs only spend the step budget.
+	minStart = 1e-3
+	// The steps a long history may attempt: a bound on work, a minute and
+	// more of it.
+	longAttempts = 20_000_000
+	// The retained integration data allowed: accepted or kept steps and
+	// samples. A bound on what a phone must hold.
 	maxRetained = 64 << 20
 )
 
@@ -29,8 +43,10 @@ type Body struct {
 	Velocity engine.Vec `json:"velocity"`
 }
 
-// Request is three bodies followed for Duration from time 0, sampled at
-// Samples evenly spaced physical times from 0 to Duration inclusive.
+// Request is three bodies followed for Duration from time 0. Up to 100 the
+// history is sampled at Samples evenly spaced physical times from 0 to
+// Duration inclusive; past it Samples is not used, and the history keeps
+// the integration's own steps (Prepared.Kept).
 type Request struct {
 	Bodies   []Body  `json:"bodies"`
 	Duration float64 `json:"duration"`
@@ -64,9 +80,9 @@ type admitted struct {
 var axes = [3]string{"x", "y", "z"}
 
 // validate applies the admission limits in d dimensions: three bodies,
-// each mass in [0.001, 1] and the total 1, every coordinate finite and
-// within ±10, every velocity component finite and the speed at most 20, no
-// two bodies starting closer than 0.01, and the duration and samples.
+// each mass in [10⁻⁹, 1] and the total 1, every coordinate finite and
+// within ±100, every velocity component finite and the speed at most 100,
+// no two bodies starting closer than 0.001, and the duration and samples.
 func validate(d int, bodies []admitted, duration float64, samples int) error {
 	if len(bodies) != 3 {
 		return fieldErr("bodies", "a three-body study has exactly three bodies")
@@ -75,12 +91,12 @@ func validate(d int, bodies []admitted, duration float64, samples int) error {
 	for i, b := range bodies {
 		path := fmt.Sprintf("bodies.%d", i)
 		if !finite(b.mass) || b.mass < minMass || b.mass > 1 {
-			return fieldErr(path+".mass", "body %d: the mass must be at least 0.001 and at most 1", i+1)
+			return fieldErr(path+".mass", "body %d: the mass must be at least 10⁻⁹ and at most 1", i+1)
 		}
 		total += b.mass
 		for c := 0; c < d; c++ {
 			if v := b.pos[c]; !finite(v) || math.Abs(v) > maxCoordinate {
-				return fieldErr(path+".position."+axes[c], "body %d: the position must be finite and within ±10", i+1)
+				return fieldErr(path+".position."+axes[c], "body %d: the position must be finite and within ±100", i+1)
 			}
 		}
 		for c := 0; c < d; c++ {
@@ -89,7 +105,7 @@ func validate(d int, bodies []admitted, duration float64, samples int) error {
 			}
 		}
 		if speed := norm(d, b.vel[0], b.vel[1], b.vel[2]); speed > maxSpeed {
-			return fieldErr(path+".velocity", "body %d: the speed must be at most 20; it is %.6g", i+1, speed)
+			return fieldErr(path+".velocity", "body %d: the speed must be at most 100; it is %.6g", i+1, speed)
 		}
 	}
 	if math.Abs(total-1) > 1e-12 {
@@ -99,12 +115,12 @@ func validate(d int, bodies []admitted, duration float64, samples int) error {
 		for i := 0; i < j; i++ {
 			a, b := bodies[i].pos, bodies[j].pos
 			if norm(d, b[0]-a[0], b[1]-a[1], b[2]-a[2]) < minStart {
-				return fieldErr(fmt.Sprintf("bodies.%d.position", j), "bodies %d and %d must start at least 0.01 apart", i+1, j+1)
+				return fieldErr(fmt.Sprintf("bodies.%d.position", j), "bodies %d and %d must start at least 0.001 apart", i+1, j+1)
 			}
 		}
 	}
 	if !finite(duration) || duration <= 0 || duration > maxDuration {
-		return fieldErr("duration", "the duration must be positive and at most 100")
+		return fieldErr("duration", "the duration must be positive and at most 10,000")
 	}
 	if samples < 2 || samples > maxSamples {
 		return fieldErr("samples", "the samples must be 2–20000")
@@ -159,7 +175,8 @@ type Final struct {
 
 // Diagnostics measure the history against the conserved quantities and its
 // own budgets. Errors are the largest over the available samples and the
-// final state: relative energy error; linear momentum change; angular
+// final state (the kept steps, of a long history): relative energy error;
+// linear momentum change; angular
 // momentum change relative to Σ m|r||v| at the start (or 1 if that is 0);
 // and the center of mass's distance from its straight line c₀ + P₀t.
 // Closest is the smallest separation at an accepted step.
@@ -181,11 +198,18 @@ type Diagnostics struct {
 // to the end (Available of them), each sample's step error as a fraction of
 // the tolerance, the final state, and why the history ended. Samples never
 // reach past the end; the final state is the only state after the last.
+//
+// A history longer than 100 has no even samples: Times, Paths and
+// StepErrors are empty, and Kept holds the Available steps it keeps, one
+// after the other, each its time, the bodies' positions and their
+// velocities. Between two of them each body follows the cubic those define
+// (see keeping).
 type Prepared struct {
 	Times       []float64   `json:"times"`
 	Available   int         `json:"available"`
 	Paths       []Path      `json:"paths"`
 	StepErrors  []float64   `json:"stepErrors"`
+	Kept        []float64   `json:"kept,omitempty"`
 	Final       Final       `json:"final"`
 	Terminal    Terminal    `json:"terminal"`
 	Accepted    int         `json:"accepted"`
@@ -208,8 +232,15 @@ func Times(duration float64, n int) []float64 {
 // states.
 func (h *History) Retained() int { return len(h.ts) * (2 + len(h.ys[0])) * 8 }
 
-// Prepare integrates and samples a request.
+// Prepare integrates and samples a request, or follows a long one.
 func (q Request) Prepare() (*Prepared, error) {
+	if q.Duration > sampledDuration {
+		f, err := q.Follow()
+		if err != nil {
+			return nil, err
+		}
+		return f.wait().(*Prepared), nil
+	}
 	h, err := q.Integrate()
 	if err != nil {
 		return nil, err

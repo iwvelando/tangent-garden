@@ -1,4 +1,5 @@
 import { restore } from "./lifted";
+import { conformKept, isLong, type FollowProgress } from "./threebody/long";
 import { expandPolytope } from "./tesseract/polytope";
 import type {
   RefinementView,
@@ -61,12 +62,17 @@ export class EngineClient {
       resolve: (value: any) => void;
       reject: (reason: Error) => void;
       timer?: ReturnType<typeof setTimeout>;
+      progress?: (p: FollowProgress) => void;
     }
   >();
   constructor() {
     this.worker.onmessage = ({ data }) => {
       const task = this.pending.get(data.id);
       if (!task) return;
+      if (data.progress) {
+        task.progress?.(data.progress);
+        return;
+      }
       clearTimeout(task.timer);
       this.pending.delete(data.id);
       if (data.error)
@@ -88,8 +94,13 @@ export class EngineClient {
   // timed out. A printable solid passes null: its work is bounded by the
   // engine's ceilings (physical.DefaultLimits, DefaultPathLimits), its job
   // has a client of its own, and Cancel disposes it, so a slow device is
-  // left to finish an admitted solid (#613).
-  private request(message: object, limit: number | null = 30000): Promise<any> {
+  // left to finish an admitted solid (#613). So does a long three-body
+  // history, which reports its progress on the way.
+  private request(
+    message: object,
+    limit: number | null = 30000,
+    progress?: (p: FollowProgress) => void,
+  ): Promise<any> {
     if (this.closed)
       return Promise.reject(new Error("Numerical engine is closed."));
     return new Promise((resolve, reject) => {
@@ -105,7 +116,7 @@ export class EngineClient {
                 ),
               );
             }, limit);
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, { resolve, reject, timer, progress });
       this.worker.postMessage({
         id,
         ...message,
@@ -270,17 +281,35 @@ export class EngineClient {
     const reply = await this.request({ action: "shorten", shorten: q });
     return { result: reply.result, prepare: reply.timings?.prepare ?? NaN };
   }
-  // A three-body history sampled once at its physical times
-  // (engine/threebody.Prepared), with the worker's preparation time and
-  // the reply's size, and the reference corpus.
-  async threeBody(q: import("./threebody/model").ThreeBodyRequest): Promise<{
+  // A three-body request: a long history's reports its progress and has no
+  // time limit, since it can be watched and disposing this client stops it.
+  private threeBodyRequest(
+    message: object,
+    q: { duration: number },
+    progress?: (p: FollowProgress) => void,
+  ) {
+    return isLong(q)
+      ? this.request({ ...message, follow: true }, null, progress)
+      : this.request(message);
+  }
+  // A three-body history sampled once at its physical times, or a long
+  // one's kept steps (engine/threebody.Prepared), with the worker's
+  // preparation time and the reply's size, and the reference corpus.
+  async threeBody(
+    q: import("./threebody/model").ThreeBodyRequest,
+    progress?: (p: FollowProgress) => void,
+  ): Promise<{
     result: import("./threebody/model").ThreeBodyPrepared;
     prepare: number;
     bytes: number;
   }> {
-    const reply = await this.request({ action: "threeBody", threeBody: q });
+    const reply = await this.threeBodyRequest(
+      { action: "threeBody", threeBody: q },
+      q,
+      progress,
+    );
     return {
-      result: reply.result,
+      result: conformKept(reply.result),
       prepare: reply.timings?.prepare ?? NaN,
       bytes: reply.timings?.bytes ?? NaN,
     };
@@ -290,37 +319,42 @@ export class EngineClient {
   async threeBodyPair(
     q: import("./threebody/model").ThreeBodyRequest,
     twin: import("./threebody/model").ThreeBodyTwin,
+    progress?: (p: FollowProgress) => void,
   ): Promise<{
     result: import("./threebody/model").ThreeBodyPair;
     prepare: number;
     bytes: number;
   }> {
-    const reply = await this.request({
-      action: "threeBody",
-      threeBody: q,
-      twin,
-    });
+    const reply = await this.threeBodyRequest(
+      { action: "threeBody", threeBody: q, twin },
+      q,
+      progress,
+    );
+    conformKept(reply.result.reference);
+    conformKept(reply.result.twin);
     return {
       result: reply.result,
       prepare: reply.timings?.prepare ?? NaN,
       bytes: reply.timings?.bytes ?? NaN,
     };
   }
-  // A spatial history (engine/threebody.SpatialPrepared), sampled once
-  // like a planar one.
+  // A spatial history (engine/threebody.SpatialPrepared), sampled once or
+  // followed like a planar one.
   async threeBodySpatial(
     q: import("./threebody/spatial").SpatialRequest,
+    progress?: (p: FollowProgress) => void,
   ): Promise<{
     result: import("./threebody/spatial").SpatialPrepared;
     prepare: number;
     bytes: number;
   }> {
-    const reply = await this.request({
-      action: "threeBodySpatial",
-      spatialThreeBody: q,
-    });
+    const reply = await this.threeBodyRequest(
+      { action: "threeBodySpatial", spatialThreeBody: q },
+      q,
+      progress,
+    );
     return {
-      result: reply.result,
+      result: conformKept(reply.result),
       prepare: reply.timings?.prepare ?? NaN,
       bytes: reply.timings?.bytes ?? NaN,
     };

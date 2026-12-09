@@ -5,6 +5,8 @@ import { svgStroke, type LineWeight } from "../line-weight";
 import { usePageGestures } from "../page-gestures";
 import type { PlotCamera } from "../planar-link";
 import type { Vec } from "../types";
+import { mostLiveSteps, Trails } from "./Trails";
+import { heads, pathText, stepsOf, vectorsAt, type PageMap } from "./kept";
 import {
   pastSamples,
   sampleAt,
@@ -31,6 +33,13 @@ export type Frame = { cx: number; cy: number; k: number };
 // the rest; with no such sample it fits the whole history. A twin shares
 // the frame, which fits both histories by the same rule.
 export const closeRadius = 2;
+// The positions at sample or kept step k.
+function positionsAt(h: ThreeBodyPrepared, k: number): Vec[] {
+  if (!h.kept) return h.paths.map((path) => path.positions[k]);
+  const { data, stride } = stepsOf(h),
+    o = k * stride + 1;
+  return [0, 2, 4].map((q) => ({ x: data[o + q], y: data[o + q + 1] }));
+}
 export function frameOf(
   p: ThreeBodyPrepared,
   masses: readonly number[],
@@ -48,27 +57,24 @@ export function frameOf(
     y0 = Math.min(y0, v.y);
     y1 = Math.max(y1, v.y);
   };
-  const close = (h: ThreeBodyPrepared, k: number) => {
+  const close = (rs: readonly Vec[]) => {
     let cx = 0,
       cy = 0;
-    h.paths.forEach((path, i) => {
-      cx += masses[i] * path.positions[k].x;
-      cy += masses[i] * path.positions[k].y;
+    rs.forEach((r, i) => {
+      cx += masses[i] * r.x;
+      cy += masses[i] * r.y;
     });
-    return h.paths.every(
-      (path) =>
-        Math.hypot(path.positions[k].x - cx, path.positions[k].y - cy) <=
-        closeRadius,
-    );
+    return rs.every((r) => Math.hypot(r.x - cx, r.y - cy) <= closeRadius);
   };
   if (framing === "close")
     for (const h of histories)
-      for (let k = 0; k < h.available; k++)
-        if (close(h, k)) for (const path of h.paths) take(path.positions[k]);
+      for (let k = 0; k < h.available; k++) {
+        const rs = positionsAt(h, k);
+        if (close(rs)) rs.forEach(take);
+      }
   if (!(x1 >= x0))
     for (const h of histories) {
-      for (let k = 0; k < h.available; k++)
-        for (const path of h.paths) take(path.positions[k]);
+      for (let k = 0; k < h.available; k++) positionsAt(h, k).forEach(take);
       h.final.positions.forEach(take);
     }
   const w = Math.max(x1 - x0, 1e-6),
@@ -143,6 +149,9 @@ export function geometryOf(
   );
   return g;
 }
+// The same for a drawing to keep; a long history keeps its own.
+export const drawnOnce = (p: ThreeBodyPrepared, f: Frame, zoom: number) =>
+  p.kept ? undefined : geometryOf(p, f, zoom);
 // The segment from a body's last sample to its terminal state, when the
 // history ends between samples.
 const tailOf = (g: Geometry, p: ThreeBodyPrepared, i: number) =>
@@ -176,9 +185,54 @@ function pathBetween(
   return d;
 }
 
+// The frame's map to the page at a zoom and pan.
+const pageMap = (
+  f: Frame,
+  zoom: number,
+  pan: { x: number; y: number } = { x: 0, y: 0 },
+): PageMap => {
+  const k = f.k * zoom;
+  return {
+    m: [k, 0, 0, 0, -k, 0],
+    x: width / 2 - f.cx * k + pan.x,
+    y: height / 2 + f.cy * k + pan.y,
+    scale: k,
+  };
+};
+// The span of a long history's trail.
+function trailSpan(h: ThreeBodyPrepared, p: ThreeBodyDrawingProps) {
+  const to = Math.min(p.time, h.final.time);
+  return {
+    from:
+      p.trail === "whole" ? 0 : Math.min(to, Math.max(0, p.time - p.window)),
+    to,
+  };
+}
+// What a long history draws: its whole path, faintly when asked for; its
+// trail; and where its bodies are.
+function longArt(h: ThreeBodyPrepared, p: ThreeBodyDrawingProps) {
+  const steps = stepsOf(h),
+    map = pageMap(p.frame, p.camera.zoom),
+    { from, to } = trailSpan(h, p);
+  return {
+    whole: (i: number) => pathText(steps, map, i, 0, h.final.time),
+    trail: (i: number) => pathText(steps, map, i, from, to),
+    heads: heads(steps, map, to).map((q) => `${fixed(q.x)} ${fixed(q.y)}`),
+  };
+}
+
 // The state drawn at physical time t: the sample at or before it, or the
 // terminal state once t reaches a terminal that lies past the last sample.
+// A long history's is its state at t itself, or its last.
 export function shownState(h: ThreeBodyPrepared, t: number) {
+  if (h.kept) {
+    const time = Math.min(t, h.final.time);
+    return {
+      time,
+      sample: sampleAt(h, time),
+      ...vectorsAt<Vec>(stepsOf(h), time),
+    };
+  }
   if (pastSamples(h) && t >= h.final.time)
     return {
       time: h.final.time,
@@ -215,6 +269,8 @@ export type ThreeBodyDrawingProps = {
   // The twin, drawn on the same clock and frame, and its simplified paths.
   twin?: ThreeBodyPrepared;
   twinGeometry?: Geometry;
+  // Only what is drawn over canvases that hold the paths (Trails.tsx).
+  over?: boolean;
 };
 
 // How a history is drawn: the reference solid with filled markers, its
@@ -226,62 +282,79 @@ const dashes = { trail: "7 5", ghost: "5 5", triangle: "2 4" };
 // moment and its marker, sized by mass, in its own ink, and the optional
 // triangle joining the three; a twin's the same, dashed and hollow, beneath
 // the reference's. Samples are chosen by physical time and never
-// interpolated; past a history's last sample only its terminal state is
-// drawn. No text.
+// interpolated, and past a history's last sample only its terminal state is
+// drawn; a long history is drawn by its cubics. No text.
 function Art(p: ThreeBodyDrawingProps & { clip?: string }) {
   const palette = plotPalette(p.dark, p.scheme),
     stroke = svgStroke(p.weight),
     inks = bodyInks(palette);
-  const layer = (h: ThreeBodyPrepared, g: Geometry, style: Style) => {
-    const twin = style === "twin",
-      role = (r: string) => (twin ? `twin-${r}` : r);
+  // A sampled history's whole path, trail and bodies on the page.
+  const sampledArt = (h: ThreeBodyPrepared, g: Geometry) => {
     const k = sampleAt(h, p.time);
     const shown = shownState(h, p.time);
     const past = shown.sample === "final";
     const from =
       p.trail === "whole" ? 0 : Math.max(0, sampleAt(h, p.time - p.window));
-    const heads = shown.positions;
+    return {
+      whole: (i: number) => g.whole[i],
+      trail: (i: number) =>
+        pathBetween(g, h, i, from, k) + (past ? tailOf(g, h, i) : ""),
+      heads: shown.positions.map(g.point),
+    };
+  };
+  const layer = (
+    h: ThreeBodyPrepared,
+    geometry: Geometry | undefined,
+    style: Style,
+  ) => {
+    const twin = style === "twin",
+      role = (r: string) => (twin ? `twin-${r}` : r);
+    const art = h.kept
+      ? longArt(h, p)
+      : sampledArt(h, geometry ?? geometryOf(h, p.frame, p.camera.zoom));
     // The reference's elements sit directly in the drawing, as they do
     // without a twin; the twin's are grouped.
     const Group = twin ? "g" : Fragment;
     return (
       <Group key={style} {...(twin && { "data-history": "twin" })}>
         {p.ghost &&
-          h.paths.map((_, i) => (
+          !p.over &&
+          art.heads.map((_, i) => (
             <path
               key={`ghost-${i}`}
               data-role={role("ghost")}
               data-body={i + 1}
-              d={g.whole[i]}
+              d={art.whole(i)}
               stroke={inks[i]}
               strokeOpacity={0.22}
               strokeDasharray={twin ? dashes.ghost : undefined}
               {...stroke(1)}
             />
           ))}
-        {h.paths.map((_, i) => (
-          <path
-            key={`trail-${i}`}
-            data-role={role("trail")}
-            data-body={i + 1}
-            d={pathBetween(g, h, i, from, k) + (past ? tailOf(g, h, i) : "")}
-            stroke={inks[i]}
-            strokeOpacity={0.85}
-            strokeDasharray={twin ? dashes.trail : undefined}
-            {...stroke(1.6)}
-          />
-        ))}
+        {!p.over &&
+          art.heads.map((_, i) => (
+            <path
+              key={`trail-${i}`}
+              data-role={role("trail")}
+              data-body={i + 1}
+              d={art.trail(i)}
+              stroke={inks[i]}
+              strokeOpacity={0.85}
+              strokeDasharray={twin ? dashes.trail : undefined}
+              {...stroke(1.6)}
+            />
+          ))}
         {p.triangle && (
           <polygon
             data-role={role("triangle")}
-            points={heads.map(g.point).join(" ")}
+            points={art.heads.join(" ")}
             stroke={palette.line}
             strokeDasharray={twin ? dashes.triangle : "5 4"}
             {...stroke(1)}
           />
         )}
-        {heads.map((v, i) => {
-          const [x, y] = g.point(v).split(" ");
+        {art.heads.map((q, i) => {
+          const [x, y] = q.split(" ");
           return (
             <circle
               key={`body-${i}`}
@@ -299,7 +372,6 @@ function Art(p: ThreeBodyDrawingProps & { clip?: string }) {
       </Group>
     );
   };
-  const g = p.geometry ?? geometryOf(p.history, p.frame, p.camera.zoom);
   return (
     <>
       {p.clip && (
@@ -309,7 +381,7 @@ function Art(p: ThreeBodyDrawingProps & { clip?: string }) {
           </clipPath>
         </defs>
       )}
-      <rect width={width} height={height} fill={palette.bg} />
+      {!p.over && <rect width={width} height={height} fill={palette.bg} />}
       <g clipPath={p.clip ? `url(#${p.clip})` : undefined}>
         <g
           transform={`translate(${p.camera.x} ${p.camera.y})`}
@@ -317,13 +389,8 @@ function Art(p: ThreeBodyDrawingProps & { clip?: string }) {
           strokeLinejoin="round"
           strokeLinecap="round"
         >
-          {p.twin &&
-            layer(
-              p.twin,
-              p.twinGeometry ?? geometryOf(p.twin, p.frame, p.camera.zoom),
-              "twin",
-            )}
-          {layer(p.history, g, "reference")}
+          {p.twin && layer(p.twin, p.twinGeometry, "twin")}
+          {layer(p.history, p.geometry, "reference")}
         </g>
       </g>
     </>
@@ -365,19 +432,24 @@ export function ThreeBodyDrawing(
     onCamera: p.onCamera,
   });
   const geometry = useMemo(
-    () => geometryOf(p.history, p.frame, p.camera.zoom),
+    () => drawnOnce(p.history, p.frame, p.camera.zoom),
     [p.history, p.frame, p.camera.zoom],
   );
   const twinGeometry = useMemo(
-    () => p.twin && geometryOf(p.twin, p.frame, p.camera.zoom),
+    () => p.twin && drawnOnce(p.twin, p.frame, p.camera.zoom),
     [p.twin, p.frame, p.camera.zoom],
   );
-  return (
+  // A very long history's paths are on canvases beneath.
+  const over = [p.history, p.twin].some(
+    (h) => h?.kept && h.available > mostLiveSteps,
+  );
+  const palette = plotPalette(p.dark, p.scheme);
+  const svg = (
     <svg
       {...gestures}
       id="threebody-artwork"
       overflow="hidden"
-      style={{ background: plotPalette(p.dark, p.scheme).bg }}
+      style={{ background: over ? "transparent" : palette.bg }}
       className="garden-drawing"
       viewBox={`0 0 ${width} ${height}`}
       role="img"
@@ -392,7 +464,33 @@ export function ThreeBodyDrawing(
       data-time={p.time}
       data-sample={sampleAt(p.history, p.time)}
     >
-      <Art {...p} geometry={geometry} twinGeometry={twinGeometry} />
+      <Art {...p} over={over} geometry={geometry} twinGeometry={twinGeometry} />
     </svg>
+  );
+  if (!over) return svg;
+  const trails = (h: ThreeBodyPrepared, style: Style) => {
+    const { from, to } = trailSpan(h, p);
+    return (
+      <Trails
+        key={style}
+        steps={stepsOf(h)}
+        map={pageMap(p.frame, p.camera.zoom, p.camera)}
+        inks={bodyInks(palette)}
+        weight={p.weight}
+        ghost={p.ghost}
+        whole={p.trail === "whole"}
+        from={from}
+        time={to}
+        end={h.final.time}
+        dashes={style === "twin" ? dashes : undefined}
+      />
+    );
+  };
+  return (
+    <div className="threebody-stack" style={{ background: palette.bg }}>
+      {p.twin && trails(p.twin, "twin")}
+      {trails(p.history, "reference")}
+      {svg}
+    </div>
   );
 }

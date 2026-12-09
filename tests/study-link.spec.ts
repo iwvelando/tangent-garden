@@ -3937,8 +3937,9 @@ test("three-body links conform the configuration, an edited state and the presen
           "weight",
           "window",
           ...Object.keys(extra),
-          // A twin example's comparison.
+          // A twin example's comparison, and a long one's opening.
           ...("twin" in threeBody ? ["twin"] : []),
+          ...("opens" in threeBody ? ["opens"] : []),
         ].sort(),
       );
     }
@@ -3946,12 +3947,13 @@ test("three-body links conform the configuration, an edited state and the presen
   // Bounds are accepted.
   for (const patch of [
     { duration: 100 },
+    { duration: 10000 },
     { duration: Number.MIN_VALUE },
     { speed: 0.01 },
     { speed: 100 },
     { window: 0.01 },
-    { window: 100 },
-    { bodies: [body(0.001, -10), body(0.499, 10), body(0.5, 0)] },
+    { window: 10000 },
+    { bodies: [body(1e-9, -100), body(0.499999999, 100), body(0.5, 0)] },
     {
       twin: {
         body: 2,
@@ -3979,19 +3981,20 @@ test("three-body links conform the configuration, an edited state and the presen
   for (const [patch, field] of [
     [{ configuration: "four-body" }, "threeBody.configuration"],
     [{ duration: 0 }, "threeBody.duration"],
-    [{ duration: 100.5 }, "threeBody.duration"],
+    [{ duration: 10000.5 }, "threeBody.duration"],
     [{ speed: 0.001 }, "threeBody.speed"],
-    [{ window: 101 }, "threeBody.window"],
+    [{ window: 10001 }, "threeBody.window"],
+    [{ opens: "middle" }, "threeBody.opens"],
     [{ trail: "comet" }, "threeBody.trail"],
     [{ framing: "follow" }, "threeBody.framing"],
     [{ ghost: 1 }, "threeBody.ghost"],
     [{ bodies: edited.bodies.slice(0, 2) }, "threeBody.bodies"],
     [
-      { bodies: [body(0.0005, 0), ...edited.bodies.slice(1)] },
+      { bodies: [body(5e-10, 0), ...edited.bodies.slice(1)] },
       "threeBody.bodies[0].mass",
     ],
     [
-      { bodies: [...edited.bodies.slice(0, 2), body(0.25, 10.5)] },
+      { bodies: [...edited.bodies.slice(0, 2), body(0.25, 100.5)] },
       "threeBody.bodies[2].position.x",
     ],
     [{ samples: 20 }, "threeBody.samples"],
@@ -4154,6 +4157,10 @@ test("spatial three-body links conform the configuration, an edited state, the c
           "weight",
           "window",
           ...Object.keys(extra),
+          // A long example's opening and, for one, its duration.
+          ...["opens", "duration"].filter(
+            (k) => k in threeBody && !(k in extra),
+          ),
         ].sort(),
       );
     }
@@ -4161,10 +4168,11 @@ test("spatial three-body links conform the configuration, an edited state, the c
   // Bounds are accepted.
   for (const patch of [
     { duration: 100 },
+    { duration: 10000 },
     { speed: 0.01 },
     { speed: 100 },
-    { window: 100 },
-    { bodies: [body(0.001, -10), body(0.499, 10), body(0.5, 0)] },
+    { window: 10000 },
+    { bodies: [body(1e-9, -100), body(0.499999999, 100), body(0.5, 0)] },
     { view: { ...view, pitch: 1.5, zoom: 0.2 } },
     { view: { ...view, pitch: -1.5, zoom: 100 } },
     { framing: "pair" },
@@ -4178,9 +4186,10 @@ test("spatial three-body links conform the configuration, an edited state, the c
   for (const [patch, field] of [
     [{ configuration: "figure-eight" }, "threeBody.configuration"],
     [{ duration: 0 }, "threeBody.duration"],
-    [{ duration: 100.5 }, "threeBody.duration"],
+    [{ duration: 10000.5 }, "threeBody.duration"],
     [{ speed: 0.001 }, "threeBody.speed"],
-    [{ window: 101 }, "threeBody.window"],
+    [{ window: 10001 }, "threeBody.window"],
+    [{ opens: "middle" }, "threeBody.opens"],
     [{ trail: "comet" }, "threeBody.trail"],
     [{ framing: "follow" }, "threeBody.framing"],
     [{ camera: "fly" }, "threeBody.camera"],
@@ -4194,7 +4203,7 @@ test("spatial three-body links conform the configuration, an edited state, the c
       {
         bodies: [
           ...edited.bodies.slice(0, 2),
-          { ...body(0.25, 0), velocity: { x: 0, y: 0, z: 20.5 } },
+          { ...body(0.25, 0), velocity: { x: 0, y: 0, z: 100.5 } },
         ],
       },
       "threeBody.bodies[2].velocity.z",
@@ -6022,7 +6031,7 @@ test("three-body links carry Make physical's print, open or closed, and older li
       "threeBody.physical.history.start",
     ],
     [
-      { history: { start: 0, end: 100.5, lift: 1 } },
+      { history: { start: 0, end: 10000.5, lift: 1 } },
       "threeBody.physical.history.end",
     ],
     [

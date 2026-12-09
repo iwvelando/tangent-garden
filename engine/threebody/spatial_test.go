@@ -56,20 +56,20 @@ func TestSpatialRefusalsNameTheirField(t *testing.T) {
 		q           SpatialRequest
 	}{
 		{"nonfinite z", "bodies.0.position.z", edit(func(q *SpatialRequest) { q.Bodies[0].Position.Z = math.NaN() })},
-		{"z beyond 10", "bodies.1.position.z", edit(func(q *SpatialRequest) { q.Bodies[1].Position.Z = -10.5 })},
+		{"z beyond 100", "bodies.1.position.z", edit(func(q *SpatialRequest) { q.Bodies[1].Position.Z = -100.5 })},
 		{"nonfinite velocity z", "bodies.2.velocity.z", edit(func(q *SpatialRequest) { q.Bodies[2].Velocity.Z = math.Inf(1) })},
-		// 20.1 along z alone: a planar speed would read 0.
-		{"spatial speed", "bodies.0.velocity", edit(func(q *SpatialRequest) { q.Bodies[0].Velocity = engine3.Vec3{Z: 20.1} })},
-		{"speed across all three", "bodies.0.velocity", edit(func(q *SpatialRequest) { q.Bodies[0].Velocity = engine3.Vec3{X: 12, Y: 12, Z: 12} })},
-		// Bodies 1 and 3 at the same x and y, 0.005 apart in z.
+		// 100.1 along z alone: a planar speed would read 0.
+		{"spatial speed", "bodies.0.velocity", edit(func(q *SpatialRequest) { q.Bodies[0].Velocity = engine3.Vec3{Z: 100.1} })},
+		{"speed across all three", "bodies.0.velocity", edit(func(q *SpatialRequest) { q.Bodies[0].Velocity = engine3.Vec3{X: 60, Y: 60, Z: 60} })},
+		// Bodies 1 and 3 at the same x and y, 0.0005 apart in z.
 		{"close in z", "bodies.2.position", edit(func(q *SpatialRequest) {
 			q.Bodies[2].Position = q.Bodies[0].Position
-			q.Bodies[2].Position.Z = 0.005
+			q.Bodies[2].Position.Z = 0.0005
 		})},
 		{"mass", "bodies.1.mass", edit(func(q *SpatialRequest) { q.Bodies[1].Mass = 0 })},
 		{"total", "bodies.2.mass", edit(func(q *SpatialRequest) { q.Bodies[2].Mass += 0.01 })},
 		{"two bodies", "bodies", edit(func(q *SpatialRequest) { q.Bodies = q.Bodies[:2] })},
-		{"duration", "duration", edit(func(q *SpatialRequest) { q.Duration = 100.5 })},
+		{"duration", "duration", edit(func(q *SpatialRequest) { q.Duration = 10000.5 })},
 		{"samples", "samples", edit(func(q *SpatialRequest) { q.Samples = 20001 })},
 	} {
 		err := c.q.Validate()
@@ -79,11 +79,11 @@ func TestSpatialRefusalsNameTheirField(t *testing.T) {
 		}
 	}
 	// Bodies at the same x and y but 1 apart in z are well separated, and
-	// 11.5 in a planar speed's terms is admitted when z carries the rest.
+	// 57.5 in a planar speed's terms is admitted when z carries the rest.
 	q := edit(func(q *SpatialRequest) {
 		q.Bodies[2].Position = q.Bodies[0].Position
 		q.Bodies[2].Position.Z = 1
-		q.Bodies[1].Velocity = engine3.Vec3{X: 11.5, Z: 16}
+		q.Bodies[1].Velocity = engine3.Vec3{X: 57.5, Z: 80}
 	})
 	if err := q.Validate(); err != nil {
 		t.Errorf("a well-separated spatial start is refused: %v", err)
@@ -131,9 +131,10 @@ func TestSpatialAccelerationsMatchPairwiseCases(t *testing.T) {
 
 // The declared equivalence policy: a planar configuration placed at z = 0
 // is the planar history bit for bit, on the same build, and never leaves
-// z = 0. Every corpus case, through its terminal.
+// z = 0. Every corpus case, through its terminal or to 100.
 func TestPlanarEmbeddingIsThePlanarHistory(t *testing.T) {
 	for _, c := range Corpus() {
+		c.Duration = math.Min(c.Duration, sampledDuration)
 		pq := Request{Bodies: c.Bodies, Duration: c.Duration, Samples: 4000}
 		p, err := pq.Prepare()
 		if err != nil {

@@ -119,3 +119,44 @@
 .threebody .pair.trio .field-label {
   flex-wrap: wrap;
 }
+/* A long history's progress, centered near the top of the drawing, whose
+   view can be wider than it is. */
+.threebody .garden-view {
+  position: relative;
+}
+.workspace-figure > .workspace-view > .threebody-following {
+  right: auto;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  font-variant-numeric: tabular-nums;
+}
+.threebody-following-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.threebody-following button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+/* A very long history's canvases, beneath its drawing (Trails.tsx). */
+.threebody-stack {
+  position: relative;
+  border-radius: 8px;
+}
+.threebody-stack > .garden-drawing {
+  position: relative;
+}
+.threebody-canvas {
+  position: absolute;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  border-radius: 7px;
+  pointer-events: none;
+}

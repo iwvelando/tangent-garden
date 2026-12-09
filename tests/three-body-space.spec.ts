@@ -112,6 +112,10 @@ test("refusals, the orbit and the camera's moves follow their rules", async () =
     "inclined-triple",
     "twisted-eight",
     "spatial-pythagorean",
+    "twisted-eight",
+    "woven-shell",
+    "polar-shell",
+    "earth-moon-sun",
     "figure-eight-in-plane",
   ]);
   // A drag orbits by 0.008 radians a pixel and stops short of overhead.
@@ -443,12 +447,21 @@ test("the 3D gallery offers every spatial three-body study with a current thumbn
   await page.getByRole("button", { name: "Browse notebook examples" }).click();
   const gallery = page.getByRole("dialog", { name: "Notebook examples" });
   const cards = gallery.locator("[data-threebody-example]");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(8);
   expect(
     await cards.evaluateAll((c) =>
       c.map((e) => e.getAttribute("data-example-title")),
     ),
-  ).toEqual([triple, twisted, lifted, flat]);
+  ).toEqual([
+    triple,
+    twisted,
+    lifted,
+    "A twisted eight opens into a flower",
+    "A woven shell",
+    "A shell woven over the poles",
+    "The Earth, the Moon and the Sun",
+    flat,
+  ]);
   for (const card of await cards.all()) {
     await card.scrollIntoViewIfNeeded();
     await expect(card.locator(".example-thumb")).toHaveAttribute(
@@ -701,8 +714,8 @@ test("edits change one value at a time, z included, are refused by field, and Re
   }
   // A coordinate out of range is refused under its own field, z too, and
   // the drawing stays.
-  await bodyField(d, 2, "Position z").fill("11");
-  await expect(refusal(d, /within ±10/)).toBeVisible();
+  await bodyField(d, 2, "Position z").fill("101");
+  await expect(refusal(d, /within ±100/)).toBeVisible();
   await expect(bodyField(d, 2, "Position z")).toHaveAttribute(
     "aria-invalid",
     "true",
@@ -895,7 +908,7 @@ test("links save the study over the 3D study, older links open without it, and m
     ["configuration", "figure-eight", "threeBody.configuration"],
     ["bodies", saved.threeBody.bodies.slice(0, 2), "threeBody.bodies"],
     ["duration", 0, "threeBody.duration"],
-    ["duration", 101, "threeBody.duration"],
+    ["duration", 10001, "threeBody.duration"],
     ["speed", 0, "threeBody.speed"],
     ["framing", "follow", "threeBody.framing"],
     ["camera", "fly", "threeBody.camera"],
@@ -909,7 +922,7 @@ test("links save the study over the 3D study, older links open without it, and m
       }),
     ).toThrow(path);
   const outside = structuredClone(saved.threeBody);
-  outside.bodies[1].position.z = 10.5;
+  outside.bodies[1].position.z = 100.5;
   expect(() => spatialStudy({ ...presetStudy(0), threeBody: outside })).toThrow(
     "threeBody.bodies[1].position.z",
   );

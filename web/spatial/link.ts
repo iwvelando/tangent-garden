@@ -1065,6 +1065,7 @@ function spaceThreeBodyStudyFields(
             panY: "number",
           },
         },
+        opens: { optional: { options: { end: true } } },
         weight: lineWeightSchema,
       },
     },

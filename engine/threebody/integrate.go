@@ -31,12 +31,20 @@ func DefaultSettings() Settings {
 	return Settings{Tolerance: 1e-12, Floor: 1e-4, MaxAttempts: 200000, MaxRejections: 32, DriftBudget: 1e-6, Eta: 0.25}
 }
 
+// longSettings are a long history's: the same, with attempts for its
+// duration.
+func longSettings() Settings {
+	set := DefaultSettings()
+	set.MaxAttempts = longAttempts
+	return set
+}
+
 // Terminal is why and where a history ends. Reason is "end" at the horizon,
 // "encounter" where a pair comes within the floor, "unresolved" where the
 // step size collapses or too many steps in a row are rejected, "exhausted"
 // where the attempt budget runs out, "drift" where the energy error leaves
-// its budget, or "nonfinite" where the starting accelerations are not
-// finite. Check names the test that stopped it; Pair (bodies numbered from
+// its budget, "memory" where a long history's kept steps fill the memory
+// allowed, or "nonfinite" where the starting accelerations are not finite. Check names the test that stopped it; Pair (bodies numbered from
 // 1) and Separation describe an encounter.
 type Terminal struct {
 	Reason     string  `json:"reason"`
@@ -66,51 +74,100 @@ type History struct {
 
 // integrate follows y0 from t0 for duration, by Dormand–Prince 5(4).
 func integrate(s *system, t0 float64, y0 []float64, duration float64, set Settings) *History {
-	h := &History{sys: s, t0: t0, hi: t0 + duration, End: t0, settings: set}
-	y := append([]float64{}, y0...)
-	a := make([]float64, s.d*s.n)
-	if !s.accel(y, a) || !finiteAll(y) {
-		h.Terminal = Terminal{Reason: "nonfinite", Check: "initial state", Time: t0}
-		return h
+	r := begin(s, t0, y0, duration, set, nil)
+	for !r.advance(math.MaxInt) {
 	}
-	h.ts, h.ys, h.sizes = []float64{t0}, [][]float64{y}, []float64{0}
-	finite := true
-	f := func(t float64, y, out []float64) {
+	return r.h
+}
+
+// run is an integration that can be taken in slices: the same steps,
+// however many at a time. It hands each accepted step to keep, which by
+// default adds it to the history; a history whose keep does otherwise has
+// no steps of its own, only its end, terminal and counts. A keep that
+// ends the history sets its terminal and done.
+type run struct {
+	h       *History
+	keep    func(t float64, y []float64, size float64)
+	f       func(t float64, y, out []float64)
+	finite  bool
+	w       ode.Stages
+	y, e    []float64
+	e0      float64
+	t, step float64
+	// Rejections in a row, and the shortest step.
+	streak int
+	floor  float64
+	done   bool
+}
+
+func begin(s *system, t0 float64, y0 []float64, duration float64, set Settings, keep func(t float64, y []float64, size float64)) *run {
+	h := &History{sys: s, t0: t0, hi: t0 + duration, End: t0, settings: set}
+	if keep == nil {
+		keep = func(t float64, y []float64, size float64) {
+			h.ts, h.ys, h.sizes = append(h.ts, t), append(h.ys, y), append(h.sizes, size)
+		}
+	}
+	r := &run{h: h, keep: keep, y: append([]float64{}, y0...), t: t0, step: duration}
+	// Relative to the duration up to 100 and held there, so that a longer
+	// history does not give up sooner at a close approach.
+	r.floor = 1e-12 * math.Min(duration, sampledDuration)
+	a := make([]float64, s.d*s.n)
+	if !s.accel(r.y, a) || !finiteAll(r.y) {
+		h.Terminal = Terminal{Reason: "nonfinite", Check: "initial state", Time: t0}
+		r.done = true
+		return r
+	}
+	keep(t0, r.y, 0)
+	r.f = func(t float64, y, out []float64) {
 		s.deriv(t, y, out)
 		if !finiteAll(out) || !finiteAll(y) {
-			finite = false
+			r.finite = false
 		}
 	}
-	var w ode.Stages
-	e := make([]float64, len(y))
-	e0 := s.energy(y)
-	t, step, run := t0, duration, 0
-	for {
+	r.e = make([]float64, len(r.y))
+	r.e0 = s.energy(r.y)
+	return r
+}
+
+// advance takes at most n attempted steps and reports whether the history
+// has ended.
+func (r *run) advance(n int) bool {
+	if r.done {
+		return true
+	}
+	h, s, set := r.h, r.h.sys, r.h.settings
+	t, y, step, e, w := r.t, r.y, r.step, r.e, &r.w
+	stop := func(reason, check string) {
+		h.Terminal = Terminal{Reason: reason, Check: check, Time: t}
+		r.done = true
+	}
+	for taken := 0; taken < n; {
 		if t >= h.hi {
-			h.Terminal = Terminal{Reason: "end", Check: "horizon", Time: t}
+			stop("end", "horizon")
 			break
 		}
-		if run >= set.MaxRejections {
-			h.Terminal = Terminal{Reason: "unresolved", Check: "rejections", Time: t}
+		if r.streak >= set.MaxRejections {
+			stop("unresolved", "rejections")
 			break
 		}
 		if h.Attempts >= set.MaxAttempts {
-			h.Terminal = Terminal{Reason: "exhausted", Check: "attempts", Time: t}
+			stop("exhausted", "attempts")
 			break
 		}
 		step = math.Min(step, set.Eta*s.stepLimit(y))
 		last := t+step >= h.hi
 		if last {
 			step = h.hi - t
-		} else if step < 1e-12*duration {
-			h.Terminal = Terminal{Reason: "unresolved", Check: "step size", Time: t}
+		} else if step < r.floor {
+			stop("unresolved", "step size")
 			break
 		}
 		h.Attempts++
-		finite = true
-		next := w.Step(f, t, y, step, true)
+		taken++
+		r.finite = true
+		next := w.Step(r.f, t, y, step, true)
 		size := math.Inf(1)
-		if finite {
+		if r.finite {
 			w.Estimate(step, e)
 			size = 0
 			for q := range e {
@@ -122,7 +179,7 @@ func integrate(s *system, t0 float64, y0 []float64, duration float64, set Settin
 		}
 		if size > 1 {
 			h.Rejected++
-			run++
+			r.streak++
 			if math.IsInf(size, 1) {
 				step *= .25
 			} else {
@@ -130,35 +187,41 @@ func integrate(s *system, t0 float64, y0 []float64, duration float64, set Settin
 			}
 			continue
 		}
-		run = 0
+		r.streak = 0
 		next = append([]float64{}, next...)
 		if d, pair, check, ok := h.encounter(t, y, step, next); ok {
 			at := h.dense(t, y, d)
 			h.Accepted++
-			h.ts, h.ys, h.sizes = append(h.ts, t+d), append(h.ys, at), append(h.sizes, size)
+			r.keep(t+d, at, size)
 			p := s.pairs[pair]
 			sep := s.separation(at, p[0], p[1])
 			t += d
 			h.Terminal = Terminal{Reason: "encounter", Check: check, Time: t, Pair: [2]int{p[0] + 1, p[1] + 1}, Separation: sep}
+			r.done = true
 			break
 		}
-		if set.DriftBudget > 0 && math.Abs(s.energy(next)-e0) > set.DriftBudget*math.Abs(e0) {
-			h.Terminal = Terminal{Reason: "drift", Check: "energy", Time: t}
+		if set.DriftBudget > 0 && math.Abs(s.energy(next)-r.e0) > set.DriftBudget*math.Abs(r.e0) {
+			stop("drift", "energy")
 			break
 		}
 		h.Accepted++
 		if t += step; last {
 			t = h.hi
 		}
-		h.ts, h.ys, h.sizes, y = append(h.ts, t), append(h.ys, next), append(h.sizes, size), next
+		y = next
+		r.keep(t, next, size)
+		if r.done {
+			break
+		}
 		if size == 0 {
 			step *= 5
 		} else {
 			step *= math.Min(5, .9*math.Pow(size, -.2))
 		}
 	}
+	r.t, r.y, r.step = t, y, step
 	h.End = t
-	return h
+	return r.done
 }
 
 func finiteAll(v []float64) bool {

@@ -184,6 +184,38 @@ async function init(base: string) {
   );
   void go.run(instance);
 }
+// A long three-body history, followed in slices of about 50 ms so that the
+// page hears how far it has come, ten times a second. Terminating the
+// worker stops it.
+function followThreeBody(id: number, asked: object, start: number) {
+  const call = (q: object) => {
+    const raw = tangentGardenThreeBody(JSON.stringify(q));
+    return JSON.parse(raw as string) as {
+      error?: string;
+    } & import("./threebody/long").FollowProgress;
+  };
+  let steps = 4000,
+    told = start,
+    reply = call({ ...asked, follow: true });
+  while (!reply.error && !reply.done) {
+    const began = performance.now();
+    reply = call({ advance: steps });
+    const now = performance.now();
+    steps = Math.round((steps * 50) / Math.max(5, now - began));
+    steps = Math.max(500, Math.min(200000, steps));
+    if (now - told > 100) {
+      told = now;
+      self.postMessage({ id, progress: reply });
+    }
+  }
+  if (reply.error) self.postMessage({ id, ...reply });
+  else
+    postLifted(
+      id,
+      tangentGardenThreeBody(JSON.stringify({ finish: true })),
+      start,
+    );
+}
 self.onmessage = async ({
   data,
 }: MessageEvent<{
@@ -236,6 +268,8 @@ self.onmessage = async ({
   twin?: import("./threebody/model").ThreeBodyTwin;
   // A spatial three-body history.
   spatialThreeBody?: import("./threebody/spatial").SpatialRequest;
+  // Whether a three-body history is long, and followed in slices.
+  follow?: boolean;
   // A planar or spatial history's bodies as polylines over a plan.
   threeBodyPaths?: import("./threebody/print").HistoryPathsRequest;
   // An escape-time step or orbit (engine/escape).
@@ -398,11 +432,13 @@ self.onmessage = async ({
         if (typeof v !== "number" || !Number.isFinite(v))
           throw fieldError(path, "Enter a finite number.");
       const start = performance.now();
-      postLifted(
-        data.id,
-        tangentGardenThreeBody(JSON.stringify({ spatial: q })),
-        start,
-      );
+      if (data.follow) followThreeBody(data.id, { spatial: q }, start);
+      else
+        postLifted(
+          data.id,
+          tangentGardenThreeBody(JSON.stringify({ spatial: q })),
+          start,
+        );
       return;
     }
     if (data.action === "escape") {
@@ -492,10 +528,14 @@ self.onmessage = async ({
         if (typeof v !== "number" || !Number.isFinite(v))
           throw fieldError(path, "Enter a finite number.");
       const start = performance.now();
-      const raw = tangentGardenThreeBody(
-        JSON.stringify({ request: q, ...(data.twin && { twin: data.twin }) }),
-      );
-      postLifted(data.id, raw, start);
+      const asked = { request: q, ...(data.twin && { twin: data.twin }) };
+      if (data.follow) followThreeBody(data.id, asked, start);
+      else
+        postLifted(
+          data.id,
+          tangentGardenThreeBody(JSON.stringify(asked)),
+          start,
+        );
       return;
     }
     if (data.action === "shorten") {

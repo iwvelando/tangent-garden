@@ -2,8 +2,8 @@
 // three dimensions, as a study over the 3D notebook. It keeps the planar
 // study's ownership (Preview.tsx): one request prepares a finite, immutable
 // history in the worker, and playback, seeking, stills and movies select
-// its samples by physical time; nothing reintegrates or interpolates, and
-// nothing is drawn past the terminal state. The camera is the 3D
+// its samples by physical time or follow a long history's cubics (kept.ts);
+// nothing reintegrates, and nothing is drawn past the terminal state. The camera is the 3D
 // notebook's orthographic turntable and only chooses how the samples are
 // projected. The descriptor (space-configurations.ts) and the Go spatial
 // corpus supply every case's text and defaults.
@@ -45,7 +45,7 @@ import { Orientation } from "../Orientation";
 import { turnTo, turntableBasis } from "../named-views";
 import type { SpaceThreeBodyEntry } from "./Context";
 import { PathWorkshopContext } from "../paths/Context";
-import { defaultHistoryPhysical } from "./print";
+import { defaultHistoryPhysical, referenceNote } from "./print";
 import { bodyInks } from "./Drawing";
 import {
   SpaceDrawing,
@@ -63,6 +63,7 @@ import {
   defaultSpaceStudy,
   openingView,
   refusedSpaceField,
+  resumedSpace,
   shownView,
   spaceBodies,
   spaceDuration,
@@ -91,6 +92,14 @@ import type {
   SpatialPrepared,
   SpatialRequest,
 } from "./spatial";
+import {
+  beginFollowing,
+  followed,
+  FollowingProgress,
+  type Following,
+} from "./Following";
+import { keptRecord } from "./kept";
+import { isLong } from "./long";
 import "../garden/garden.css";
 import "./threebody.css";
 
@@ -112,6 +121,8 @@ type Shown = {
   history: SpatialPrepared;
   request: SpatialRequest;
   prepare: number;
+  // The study it was prepared for, which stopping another returns to.
+  study: SpaceStudy;
 };
 type Axis = "x" | "y" | "z";
 const axes: Axis[] = ["x", "y", "z"];
@@ -163,6 +174,8 @@ export function SpacePreview({
   }>({ message: "" });
   const [scalars, setScalars] = useState<Record<string, ScalarState>>({});
   const [attempt, setAttempt] = useState(0);
+  // The long history being followed, when one is.
+  const [following, setFollowing] = useState<Following>();
   const [lastMass, setLastMass] = useState(2);
   const [unitsMore, setUnitsMore] = useState(false);
   const scalarClient = useRef<EngineClient | null>(null),
@@ -176,7 +189,8 @@ export function SpacePreview({
   // plays, is paused or has been sought; absent, the opening moment.
   const [film, setFilm] = useState<{ progress: number }>();
   const [playing, setPlaying] = useState(false);
-  const [finished, setFinished] = useState(false);
+  // A study that opens on its last moment opens as a motion that has played.
+  const [finished, setFinished] = useState(study.opens === "end");
   const [exporting, setExporting] = useState(false),
     [exportProgress, setExportProgress] = useState(0);
   const stopClock = useRef<() => void>(() => {}),
@@ -228,7 +242,7 @@ export function SpacePreview({
     study.window <= windows[1];
   const windowError =
     study.trail === "window" && !windowValid
-      ? `Trail length must be ${windows[0]}–${windows[1]} time units.`
+      ? `Trail length must be ${windows[0]}–${formatCount(windows[1])} time units.`
       : "";
   const [drawnWindow, setDrawnWindow] = useState(study.window);
   if (windowValid && drawnWindow !== study.window) setDrawnWindow(study.window);
@@ -263,7 +277,8 @@ export function SpacePreview({
   useEffect(() => {
     session.current = new LatestSession(
       () => new EngineClient(),
-      async (client, q: SpatialRequest) => client.threeBodySpatial(q),
+      async (client, q: SpatialRequest) =>
+        client.threeBodySpatial(q, (p) => setFollowing((f) => followed(f, p))),
     );
     scalarClient.current = new EngineClient();
     let live = true;
@@ -297,19 +312,23 @@ export function SpacePreview({
       return;
     const q = request;
     const timer = setTimeout(
-      () =>
+      () => {
+        setFollowing(beginFollowing(q));
         session.current!.update(
           q,
           (r) => {
+            setFollowing(undefined);
             setShown({
               key,
               history: r.result,
               request: q,
               prepare: r.prepare,
+              study: structuredClone(study),
             });
             setError({ message: "" });
           },
-          (e) =>
+          (e) => {
+            setFollowing(undefined);
             setError({
               message: e.message,
               field:
@@ -317,16 +336,37 @@ export function SpacePreview({
                   ? (topicOf(e.field) ?? e.field)
                   : undefined,
               key,
-            }),
-        ),
+            });
+          },
+        );
+      },
       history ? 120 : 0,
     );
     return () => {
       clearTimeout(timer);
-      session.current?.invalidate();
+      setFollowing(undefined);
+      // An edit never waits for a long history it replaced.
+      if (isLong(q)) session.current?.interrupt();
+      else session.current?.invalidate();
     };
   }, [key, !!massError, !!scalarError, scalarPending, attempt]);
 
+  // Stopping a long history returns to the one shown, so the drawing and
+  // its settings agree again; with none, it offers to try again.
+  const stopFollowing = () => {
+    session.current?.interrupt();
+    setFollowing(undefined);
+    quiet.quiet();
+    if (!shown) {
+      setError({ message: "Stopped before the history was ready.", key });
+      back.current?.focus();
+      return;
+    }
+    generation.current++;
+    const was = structuredClone(shown.study);
+    setStudy((s) => resumedSpace(s, was));
+    view.current?.querySelector("svg")?.focus();
+  };
   const pause = () => {
     stopClock.current();
     stopClock.current = () => {};
@@ -509,15 +549,19 @@ export function SpacePreview({
         integrator: "Dormand–Prince 5(4)",
         tolerance: h.diagnostics.tolerance,
         floor: h.diagnostics.floor,
-        attempts: spaceLimits.attempts,
+        attempts: h.kept ? spaceLimits.longAttempts : spaceLimits.attempts,
         rejections: spaceLimits.rejections,
         drift: spaceLimits.drift,
       },
-      samples: {
-        count: q.samples,
-        available: h.available,
-        end: h.times.at(-1),
-      },
+      ...(h.kept
+        ? { kept: { steps: h.available, between: keptRecord } }
+        : {
+            samples: {
+              count: q.samples,
+              available: h.available,
+              end: h.times.at(-1),
+            },
+          }),
       terminal: h.terminal,
       final: h.final,
       quality: quality(h),
@@ -664,11 +708,16 @@ export function SpacePreview({
   const t = history?.terminal;
   const d = history?.diagnostics;
   const description = spaceConfigurations[study.configuration];
-  const changed =
+  // Whether the bodies, or anything, differs from the configuration's.
+  const moved =
     !!chosen &&
-    ((study.bodies !== undefined &&
-      JSON.stringify(study.bodies) !== JSON.stringify(chosen.bodies)) ||
-      (study.duration !== undefined && study.duration !== chosen.duration));
+    study.bodies !== undefined &&
+    JSON.stringify(study.bodies) !== JSON.stringify(chosen.bodies);
+  const changed =
+    moved ||
+    (!!chosen &&
+      study.duration !== undefined &&
+      study.duration !== chosen.duration);
 
   const scalar = (
     topic: string,
@@ -748,10 +797,19 @@ export function SpacePreview({
         <dd>
           {formatCount(h.accepted)} accepted, {formatCount(h.rejected)} rejected
         </dd>
-        <dt>Samples</dt>
-        <dd>
-          {formatCount(h.available)} of {formatCount(h.times.length)}
-        </dd>
+        {h.kept ? (
+          <>
+            <dt>Steps kept</dt>
+            <dd>{formatCount(h.available)}</dd>
+          </>
+        ) : (
+          <>
+            <dt>Samples</dt>
+            <dd>
+              {formatCount(h.available)} of {formatCount(h.times.length)}
+            </dd>
+          </>
+        )}
         <dt>Energy error</dt>
         <dd>{readout(q.energyError, 2)}, relative</dd>
         <dt>Momentum change</dt>
@@ -802,6 +860,9 @@ export function SpacePreview({
         <p className="garden-placeholder" role="status">
           {message || "Integrating the history…"}
         </p>
+      )}
+      {following && (
+        <FollowingProgress following={following} onStop={stopFollowing} />
       )}
     </div>
   );
@@ -928,9 +989,8 @@ export function SpacePreview({
             <aside className="workspace-panel">
               <p className="garden-intro">
                 Three point masses pull on one another in three dimensions.
-                Their history is integrated once; playback, the slider, the
-                camera and every export choose among its samples by physical
-                time.
+                Their history is integrated once; playback, the slider and every
+                export show it by its physical time.
               </p>
               <p className="note garden-gestures">
                 Drag to orbit · shift-drag to pan · scroll or pinch to zoom ·
@@ -946,7 +1006,12 @@ export function SpacePreview({
                       n,
                       corpus.find((c) => c.name === n)?.title ?? n,
                     ]),
-                    (name) => replace((s) => switchSpaceConfiguration(s, name)),
+                    (name) => {
+                      replace((s) => switchSpaceConfiguration(s, name));
+                      setFinished(
+                        spaceConfigurations[name].defaults.opens === "end",
+                      );
+                    },
                     spaceHelp.configuration,
                   )}
                   {changed && (
@@ -1125,7 +1190,7 @@ export function SpacePreview({
               <h3 className="garden-section">About this configuration</h3>
               {corpus && chosen && bodies && (
                 <div className="threebody-about">
-                  {changed && (
+                  {moved && (
                     <p className="note">
                       These statements are about {chosen.title} as published,
                       not about your edited state.
@@ -1209,6 +1274,14 @@ export function SpacePreview({
                           : ""}
                         .
                       </p>
+                      {history.kept && (
+                        <p className="note threebody-reference">
+                          {referenceNote(
+                            moved ? undefined : chosen?.agreement,
+                            history.final.time,
+                          )}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

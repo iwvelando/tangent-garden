@@ -13,6 +13,9 @@ export const threeBodyNames = [
   "hierarchical",
   "pythagorean",
   "broken-triangle",
+  "turning-eight",
+  "breaking-eight",
+  "woven-band",
   "head-on",
 ] as const;
 export type ThreeBodyName = (typeof threeBodyNames)[number];
@@ -34,6 +37,8 @@ type Defaults = {
   ghost: boolean;
   triangle: boolean;
   framing: "whole" | "close";
+  weight?: "fine";
+  opens?: "end";
 };
 // Each configuration's twin is the one a comparison starts from, when it
 // is turned on or the configuration is chosen while comparing. A twin the
@@ -174,6 +179,71 @@ export const threeBodyConfigurations: Record<
       framing: "whole",
     },
     twin: { body: 0, kind: "position", axis: "x", size: 1e-6, conserve: false },
+  },
+  // Long histories, drawn fine, opening where they end: their artwork is
+  // the whole path.
+  "turning-eight": {
+    explanation:
+      "The figure-eight with one body nudged. It keeps its shape but no longer closes: the whole eight turns a little with each dance, and 500 time units draw a rosette.",
+    print: {
+      start: 0,
+      end: 10.96,
+      lift: 0.4,
+      size: 120,
+      diameter: 4,
+      base: true,
+    },
+    defaults: {
+      speed: 12.5,
+      trail: "whole",
+      window: 12,
+      ghost: true,
+      triangle: false,
+      framing: "whole",
+      weight: "fine",
+      opens: "end",
+    },
+    twin: { body: 0, kind: "velocity", axis: "x", size: 0.001, conserve: true },
+  },
+  // The dance, with the moment it breaks: the thrown body leaves the frame.
+  "breaking-eight": {
+    explanation:
+      "The figure-eight nudged a little harder. It turns and wavers for more than forty dances, and then, near t = 460, a close pass throws one body out for good.",
+    print: {
+      start: 0,
+      end: 10.96,
+      lift: 0.4,
+      size: 120,
+      diameter: 4,
+      base: true,
+    },
+    defaults: {
+      speed: 13,
+      trail: "whole",
+      window: 12,
+      ghost: true,
+      triangle: false,
+      framing: "close",
+      weight: "fine",
+      opens: "end",
+    },
+    twin: { body: 0, kind: "velocity", axis: "x", size: 1e-4, conserve: true },
+  },
+  "woven-band": {
+    explanation:
+      "A light body circles a close pair on an ellipse. A pair does not pull quite as one point would, so the ellipse turns, and orbit after orbit weaves a band.",
+    print: { start: 0, end: 5, lift: 0.5, size: 120, diameter: 3, base: true },
+    defaults: {
+      speed: 12.5,
+      trail: "whole",
+      window: 12,
+      ghost: true,
+      triangle: false,
+      framing: "whole",
+      weight: "fine",
+      opens: "end",
+    },
+    twin: { body: 2, kind: "velocity", axis: "x", size: 0.01, conserve: true },
   },
   "head-on": {
     explanation:

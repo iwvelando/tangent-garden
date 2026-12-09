@@ -2,7 +2,7 @@
 // three dimensions, G = 1 (engine/threebody's SpatialRequest and
 // SpatialPrepared; see docs/mathematics.md#three-bodies-in-space). The
 // same driver integrates the plane, so the planar study's terminal reasons,
-// budgets and sample plan mean the same here.
+// budgets, sample plan and kept steps mean the same here.
 import type { Vec3 } from "../spatial/types";
 import type { ThreeBodyTerminal } from "./model";
 import type { Agreement } from "./print";
@@ -31,6 +31,8 @@ export type SpatialCase = {
   agreement?: Agreement[];
 };
 export type SpatialPrepared = {
+  // A long history's kept steps, in place of samples (model.ts).
+  kept?: Float64Array;
   times: number[];
   available: number;
   paths: { positions: Vec3[]; velocities: Vec3[] }[];

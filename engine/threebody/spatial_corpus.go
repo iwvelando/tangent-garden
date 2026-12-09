@@ -67,8 +67,8 @@ func SpatialCorpus() []SpatialCase {
 		Duration:    100,
 		Periodicity: "not known to be periodic",
 		Stability:   "regular by the empirical Mardling–Aarseth criterion with its inclination factor (outer to inner separation 3.33 against 3.09), not proven",
-		Observed:    "over 100 time units the history stays within 3·10⁻⁸ of an independent high-precision reference; the inner binary's eccentricity rises from 0 to 0.70 while the mutual inclination falls from 60° to 48°, then both return, the exchange Kozai–Lidov theory describes for strongly hierarchical triples (this one is not, so the theory is qualitative here)",
-		Agreement:   []Agreement{{3e-8, 100}},
+		Observed:    "over 100 time units the history stays within 3·10⁻⁸ of an independent high-precision reference, and within 10⁻³ until 1,401; the inner binary's eccentricity rises from 0 to 0.70 while the mutual inclination falls from 60° to 48°, then both return, the exchange Kozai–Lidov theory describes for strongly hierarchical triples (this one is not, so the theory is qualitative here)",
+		Agreement:   []Agreement{{3e-8, 100}, {1e-6, 713}, {3e-5, 1000}, {1e-3, 1401}},
 	})
 
 	eight := embed(caseNamed("figure-eight").Bodies)
@@ -81,8 +81,8 @@ func SpatialCorpus() []SpatialCase {
 		Duration:    100,
 		Periodicity: "not known to be periodic",
 		Stability:   "unknown: the figure-eight's planar stability says nothing about perturbations out of its plane",
-		Observed:    "over 100 time units the history stays within 5·10⁻⁹ of an independent high-precision reference; the dance keeps its eight while its plane tips, the bodies reaching 1.03 from the starting plane",
-		Agreement:   []Agreement{{5e-9, 100}},
+		Observed:    "over 100 time units the history stays within 5·10⁻⁹ of an independent high-precision reference, and within 10⁻³ until 10,000; the dance keeps its eight while its plane tips, the bodies reaching 1.03 from the starting plane by then",
+		Agreement:   []Agreement{{5e-9, 100}, {4e-7, 1000}, {1e-6, 1485}, {1e-3, 10000}},
 	})
 
 	burrau := embed(caseNamed("pythagorean").Bodies)
@@ -100,6 +100,52 @@ func SpatialCorpus() []SpatialCase {
 		Stability:   "unstable: it disintegrates",
 		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 21.6 and within 10⁻³ until t = 35.8, and leaves every plane by 0.63 within the first 17; unlike the planar problem, its outcome is not reproducible: under perturbations of 10⁻¹³ the reference has body 1 gone by t = 100 in five of nine runs and no body gone in the others",
 		Agreement:   []Agreement{{1e-6, 21.6}, {1e-3, 35.8}},
+	})
+
+	// Long histories, which show what 100 time units do not: a circular or
+	// eccentric pair and a light body on an orbit tilted across its plane,
+	// and the Earth, the Moon and the Sun.
+	cases = append(cases, SpatialCase{
+		Name: "woven-shell", Title: "A woven shell",
+		Source: "constructed: a light body about a circular pair, its orbit tilted by 1.2 radians",
+		Bodies: []SpatialBody{
+			{Mass: 0.48, Position: engine3.Vec3{X: -0.175, Y: -0.019132, Z: -0.049212}, Velocity: engine3.Vec3{X: 0.033029, Y: -0.828079}},
+			{Mass: 0.48, Position: engine3.Vec3{X: 0.175, Y: -0.019132, Z: -0.049212}, Velocity: engine3.Vec3{X: 0.033029, Y: 0.828079}},
+			{Mass: 0.04, Position: engine3.Vec3{Y: 0.45918, Z: 1.18108}, Velocity: engine3.Vec3{X: -0.792694}},
+		},
+		Duration:    600,
+		Periodicity: "not known to be periodic",
+		Stability:   "regular by the empirical Mardling–Aarseth criterion with its inclination factor (nearest outer to inner separation 3.1 against 2.7), not proven",
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 471, within 10⁻⁵ until 1,000 and within 10⁻³ until 10,000",
+		Agreement:   []Agreement{{1e-6, 471}, {1e-5, 1000}, {1e-3, 10000}},
+	})
+	cases = append(cases, SpatialCase{
+		Name: "polar-shell", Title: "A shell over the poles",
+		Source: "constructed: a light body crossing over the poles of an eccentric pair",
+		Bodies: []SpatialBody{
+			{Mass: 0.495, Position: engine3.Vec3{X: -0.2625, Z: -0.013}, Velocity: engine3.Vec3{X: 0.008771, Y: -0.485504}},
+			{Mass: 0.495, Position: engine3.Vec3{X: 0.2625, Z: -0.013}, Velocity: engine3.Vec3{X: 0.008771, Y: 0.485504}},
+			{Mass: 0.01, Position: engine3.Vec3{Z: 1.287}, Velocity: engine3.Vec3{X: -0.868287}},
+		},
+		Duration:    900,
+		Periodicity: "not known to be periodic",
+		Stability:   "regular by the empirical Mardling–Aarseth criterion with its inclination factor (outer to inner separation 3.7 against 2.4), not proven",
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 656, within 10⁻⁵ until 1,000 and within 10⁻³ until 10,000",
+		Agreement:   []Agreement{{1e-6, 656}, {1e-5, 1000}, {1e-3, 10000}},
+	})
+	cases = append(cases, SpatialCase{
+		Name: "earth-moon-sun", Title: "The Earth, the Moon and the Sun",
+		Source: "the Earth (body 1) on a circle of radius 1 about the Sun (body 3) and the Moon (body 2) about the Earth, at their mean mass ratios, distance, eccentricity (0.0549) and inclination (5.145°); a year is 2π",
+		Bodies: []SpatialBody{
+			{Mass: 3e-6, Position: engine3.Vec3{X: 0.999967371}, Velocity: engine3.Vec3{Y: 0.99955628, Z: -3.9679e-5}},
+			{Mass: 3.7e-8, Position: engine3.Vec3{X: 1.002396278}, Velocity: engine3.Vec3{Y: 1.035728009, Z: 0.0032172}},
+			{Mass: 0.999996963, Position: engine3.Vec3{X: -3.037e-6}, Velocity: engine3.Vec3{Y: -3.037e-6}},
+		},
+		Duration:    240,
+		Periodicity: "not known to be periodic",
+		Stability:   "regular over the times integrated, not proven",
+		Observed:    "the history stays within 10⁻⁶ of an independent high-precision reference until t = 236 (37 years), within 10⁻⁵ until 745 and within 10⁻³ until 2,000, the longest compared; its ellipse turns all the way around in 9.0 years and its tilt in 18.8, as the real Moon's do in 8.9 and 18.6",
+		Agreement:   []Agreement{{1e-6, 236}, {1e-5, 745}, {1e-3, 2000}},
 	})
 
 	planar := caseNamed("figure-eight")

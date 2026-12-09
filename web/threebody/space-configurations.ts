@@ -11,6 +11,9 @@ export const spaceNames = [
   "inclined-triple",
   "twisted-eight",
   "spatial-pythagorean",
+  "woven-shell",
+  "polar-shell",
+  "earth-moon-sun",
   "figure-eight-in-plane",
 ] as const;
 export type SpaceName = (typeof spaceNames)[number];
@@ -42,8 +45,10 @@ type Defaults = {
   framing: SpaceFraming;
   camera: SpaceCameraMode;
   view: SpaceView;
+  weight?: "fine";
+  opens?: "end";
 };
-const turned = (yaw: number, pitch: number, zoom = 1): SpaceView => ({
+export const turned = (yaw: number, pitch: number, zoom = 1): SpaceView => ({
   yaw,
   pitch,
   zoom,
@@ -124,6 +129,92 @@ export const spaceConfigurations: Record<
       framing: "close",
       camera: "orbit",
       view: turned(0.5, 0.35),
+    },
+  },
+  // Long histories, drawn fine, opening where they end: their artwork is
+  // the whole path. The pair's two bodies share a path, so a print keeps
+  // the light body's, whose turns never quite meet.
+  "woven-shell": {
+    explanation:
+      "A light body circles a close pair on a steeply tilted orbit. The pair's pull turns the orbit's plane about its axis, so the path never repeats: over 600 time units it weaves a shell.",
+    print: {
+      start: 0,
+      end: 8,
+      size: 150,
+      diameter: 2,
+      base: false,
+      omit: ["body/1", "body/2"],
+    },
+    coincident:
+      "Bodies 1 and 2 circle on nearly one path, so printed together their tubes overlap: the print opens with one orbit of body 3.",
+    defaults: {
+      speed: 15,
+      trail: "whole",
+      window: 12,
+      ghost: true,
+      triangle: false,
+      plane: false,
+      framing: "whole",
+      camera: "hold",
+      view: turned(0.25, 0.6, 1.9),
+      weight: "fine",
+      opens: "end",
+    },
+  },
+  "polar-shell": {
+    explanation:
+      "A light body crosses over the poles of a close pair on stretched orbits. The tilt sways and the plane turns by itself, weaving a globe over 900 time units.",
+    print: {
+      start: 0,
+      end: 9,
+      size: 150,
+      diameter: 2,
+      base: false,
+      omit: ["body/1", "body/2"],
+    },
+    coincident:
+      "Bodies 1 and 2 pass over the same ground again and again, so their tubes overlap: the print opens with one orbit of body 3.",
+    defaults: {
+      speed: 20,
+      trail: "whole",
+      window: 12,
+      ghost: true,
+      triangle: false,
+      plane: false,
+      framing: "whole",
+      camera: "hold",
+      view: turned(0.2, 0.25, 1.9),
+      weight: "fine",
+      opens: "end",
+    },
+  },
+  // The Moon about the Earth, the frame moving with them. The trail is the
+  // nine years its ellipse takes to turn, seen nearly along its plane.
+  "earth-moon-sun": {
+    explanation:
+      "The Earth (body 1), the Moon (2) and the Sun (3) at their real masses and distances, for 38 years. The frame moves with the Earth and the Moon: the Sun's pull turns the Moon's ellipse forward and tips its orbit's plane backward.",
+    print: {
+      start: 0,
+      end: 6,
+      size: 150,
+      diameter: 2,
+      base: false,
+      omit: ["body/2", "body/3"],
+    },
+    coincident:
+      "Beside their path around the Sun, the Moon stays within a tube's width of the Earth: the print opens with the Earth's year alone.",
+    defaults: {
+      speed: 2,
+      trail: "window",
+      window: 56,
+      ghost: false,
+      triangle: false,
+      plane: false,
+      framing: "pair",
+      camera: "hold",
+      view: turned(0.3, 1.3, 1.9),
+      weight: "fine",
+      opens: "end",
     },
   },
   "figure-eight-in-plane": {
