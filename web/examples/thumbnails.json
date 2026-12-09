@@ -147,6 +147,9 @@
     "a-light-pair-beside-a-heavy-body": "e18e7945",
     "burrau-s-three-four-five-problem": "c72fd2e6",
     "a-triangle-broken-by-a-millionth": "723c232b",
+    "a-figure-eight-turns-into-a-rosette": "d037bde0",
+    "a-distant-companion-weaves-a-band": "b371d68a",
+    "a-figure-eight-that-breaks-at-last": "301b6b41",
     "a-figure-eight-and-its-twin": "2704d6e9",
     "burrau-s-problem-and-a-twin": "dc42779c",
     "douady-s-rabbit": "26a063df",
@@ -157,10 +160,7 @@
     "a-dendrite": "fe327ddc",
     "seahorse-spirals": "67a9ccea",
     "cantor-dust": "7f7174aa",
-    "seahorse-valley": "209d9a8a",
-    "a-figure-eight-turns-into-a-rosette": "d037bde0",
-    "a-distant-companion-weaves-a-band": "b371d68a",
-    "a-figure-eight-that-breaks-at-last": "301b6b41"
+    "seahorse-valley": "209d9a8a"
   },
   "3d": {
     "trefoil-2-3": "1b597f55",
@@ -337,11 +337,11 @@
     "a-pair-tipped-by-a-distant-third": "6a2fd301",
     "a-figure-eight-twisted-out-of-its-plane": "beffa89b",
     "burrau-s-problem-lifted-into-space": "0992a750",
-    "the-figure-eight-seen-in-space": "a4a84b80",
     "a-twisted-eight-opens-into-a-flower": "1f3a4c9d",
     "a-woven-shell": "b3d25e53",
     "a-shell-woven-over-the-poles": "6ac1f894",
-    "the-earth-the-moon-and-the-sun": "09772391"
+    "the-earth-the-moon-and-the-sun": "09772391",
+    "the-figure-eight-seen-in-space": "a4a84b80"
   },
   "4d": {
     "a-cube-beyond-a-cube": "60473fe5",
