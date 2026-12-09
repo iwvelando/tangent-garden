@@ -116,3 +116,9 @@
     margin-top: 12px;
   }
 }
+
+/* A link inside a help: the help's own type and color. */
+.hint .export-link {
+  font: inherit;
+  color: inherit;
+}

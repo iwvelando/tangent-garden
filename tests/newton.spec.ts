@@ -132,6 +132,51 @@ test("fields agree with orbits at the pixel centers", async ({ page }) => {
   );
 });
 
+// The class and root counts are kept as steps arrive, not recounted on
+// every render: through a superseded view and a played motion they still
+// equal a count of the fields themselves.
+test("the class and root counts follow the fields through supersession and playback", async ({
+  page,
+}) => {
+  await open(page, "Five-fold star");
+  const d = dialog(page);
+  const agree = () =>
+    page.evaluate(() => {
+      const hook = (window as any).__newton;
+      const s = hook.state();
+      const classes = [0, 0, 0, 0, 0, 0];
+      const roots: Record<number, number> = {};
+      for (let i = 0; i < s.fields.class.length; i++) {
+        classes[s.fields.class[i]]++;
+        if (s.fields.class[i] === 1)
+          roots[s.fields.root[i]] = (roots[s.fields.root[i]] ?? 0) + 1;
+      }
+      const kept = hook.counts();
+      return {
+        kept: { classes: kept.classes, roots: Object.fromEntries(kept.roots) },
+        recount: { classes, roots },
+      };
+    });
+  const check = async () => {
+    const { kept, recount } = await agree();
+    expect(kept).toEqual(recount);
+  };
+  await check();
+  await figure(page).focus();
+  await page.keyboard.press("+");
+  await page.keyboard.press("+");
+  await settled(page);
+  await check();
+  await d.getByLabel("Duration", { exact: true }).fill("1");
+  await d.getByRole("button", { name: "Play motion" }).click();
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await check();
+  await settled(page);
+  await check();
+});
+
 test("a palette repaints without touching the fields", async ({ page }) => {
   await open(page);
   const fingerprint = () =>
@@ -485,6 +530,7 @@ test("moving frames show at one steady resolution and the quality line holds sti
       characterData: true,
     });
     (window as any).__newton.drawn.length = 0;
+    (window as any).__newton.painted.length = 0;
   });
   await d.getByRole("button", { name: "Play motion" }).click();
   await expect(d.getByRole("button", { name: "Pause motion" })).toBeVisible();
@@ -496,6 +542,15 @@ test("moving frames show at one steady resolution and the quality line holds sti
   const frames = drawn.filter((f) => f.finest !== undefined);
   expect(new Set(frames.map((f) => f.gen)).size).toBeGreaterThan(5);
   expect(frames.filter((f) => f.status === "refining")).toEqual([]);
+  // Each is painted once, when complete, not level by level.
+  const painted: number[] = await page.evaluate(
+    () => (window as any).__newton.painted,
+  );
+  for (const gen of new Set(frames.map((f) => f.gen)))
+    expect(
+      painted.filter((g) => g === gen),
+      `frame ${gen}`,
+    ).toHaveLength(1);
   const texts: string[] = await page.evaluate(() => [
     ...(window as any).qualityTexts,
   ]);
@@ -536,6 +591,37 @@ test("a scrubbed frame is drawn at once and refines when the slider rests", asyn
     1 + (0.25 - 1) * p,
     12,
   );
+});
+
+// Play pressed just after a seek, before the slider has rested, plays to
+// the end: the scrub's rest leaves playback's own frame awaited.
+test("playback started just after a seek runs to its end", async ({ page }) => {
+  await open(page);
+  const d = dialog(page);
+  await d.getByLabel("Duration", { exact: true }).fill("2");
+  await page.evaluate(async () => {
+    const slider = document.querySelector(
+      'dialog.newton input[aria-label="Animation progress"]',
+    ) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(slider, "0.3");
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    (
+      document.querySelector(
+        "#newton-playback .animation-buttons button",
+      ) as HTMLButtonElement
+    ).click();
+  });
+  await expect(d.getByRole("button", { name: "Pause motion" })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Play motion" })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(
+    d.getByRole("slider", { name: "Animation progress" }),
+  ).toHaveValue("1");
 });
 
 // A slider dragged slowly and continuously, never resting, keeps drawing
@@ -688,6 +774,37 @@ test("a frame set aside before it was drawn still holds its picture", async ({
     return true;
   });
   expect(blank).toBe(false);
+});
+
+// The progress help says that playback and scrubbing draw coarser frames
+// than a movie, and its link opens the movie's export settings, brings them
+// into view and focuses them, while the drawing stays where it is.
+test("the progress help links playback's coarser frames to the movie export", async ({
+  page,
+}) => {
+  await open(page);
+  const d = dialog(page);
+  const drawing = figure(page);
+  await d.getByRole("button", { name: "About Animation progress" }).click();
+  const help = d.locator(".playback .hint");
+  await expect(help).toBeVisible();
+  const before = (await drawing.boundingBox())!;
+  await expect(help.locator(".hint-brief")).toContainText(
+    "Playback and scrubbing draw coarser frames; an exported movie has full detail.",
+  );
+  const settings = d.locator("#newton-export-settings");
+  await expect(settings).not.toHaveAttribute("open", "");
+  await help.getByRole("button", { name: "exported movie" }).click();
+  await expect(settings).toHaveAttribute("open", "");
+  await expect(settings.locator("summary")).toBeFocused();
+  await expect(settings.locator("summary")).toBeInViewport();
+  expect(await drawing.boundingBox()).toEqual(before);
+  // The section stays open next time, as when its summary is clicked.
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("tangent-garden.sections") ?? "{}"),
+    ),
+  ).toMatchObject({ "newton-export": true });
 });
 
 test("choosing an example drops an evaluation still out and takes its own values", async ({
@@ -999,4 +1116,17 @@ test("a dragged root lands on a short decimal", async () => {
   expect(snap(-0.00001, 0.004)).toBe(0);
   expect(Object.is(snap(-0.00001, 0.004), -0)).toBe(false);
   expect(snap(123.4, 200)).toBe(120);
+});
+
+// The plane's views share the Mandelbrot and Julia sets' pool size.
+test("the worker pool is the Mandelbrot and Julia sets' size", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "hardwareConcurrency", {
+      get: () => 20,
+    }),
+  );
+  await open(page);
+  expect(await page.evaluate(() => (window as any).__newton.workers)).toBe(12);
 });
