@@ -1,0 +1,32 @@
+/* Newton basins: one plane at a drawing page's proportions (1000 × 760), as
+   a single workspace drawing (web/workspace.css), with each root's fields
+   under its color. */
+.newton-view {
+  --view-aspect: 1000 / 760;
+}
+.newton-root {
+  margin-top: 10px;
+}
+.newton-root-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.newton-root-heading .swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.newton-remove {
+  margin-left: auto;
+  font-size: 12px;
+  padding: 3px 8px;
+}
+.newton-add {
+  margin-top: 10px;
+}
+.newton-steps td {
+  white-space: nowrap;
+}

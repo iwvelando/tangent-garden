@@ -24,6 +24,7 @@ func main() {
 	registerScan()
 	registerPhysical()
 	registerEscape()
+	registerNewton()
 	registerPathSolid()
 	registerSurfaceSolid()
 	registerSectionSolid()

@@ -16,6 +16,7 @@ import { lacePresets } from "../lace/model";
 import { shortenPresets } from "../shorten/model";
 import { threeBodyPresets } from "../threebody/model";
 import { escapePresets } from "../escape/study";
+import { newtonPresets } from "../newton/study";
 import { spacePresets } from "../threebody/space-model";
 import { spatialPresets } from "../spatial/presets";
 import { defaultSight, isPlain } from "../spatial/sight";
@@ -167,6 +168,17 @@ export const escapeExamples: Example[] = escapePresets.map((p) => ({
     "mandelbrot julia set fractal escape time complex quadratic z squared plus c iteration orbit filled julia rabbit basilica dendrite cantor dust seahorse",
   fingerprint: fingerprint(p.study),
   wide: true,
+}));
+
+// Newton basins likewise open over the study, with thumbnails of the
+// basins as they open, one picture per theme.
+export const newtonExamples: Example[] = newtonPresets.map((p) => ({
+  title: p.title,
+  caption: p.note,
+  family: "Newton basins",
+  keywords:
+    "newton method basins of attraction roots polynomial fractal root finding cayley convergence cycle iteration complex",
+  fingerprint: fingerprint(p.study),
 }));
 
 // Three bodies in space open over the 3D study in the same way. Their

@@ -58,6 +58,9 @@ export type StepRequest = {
 
 export type Trap = { center: Vec; radius: number; period: number };
 
+// A step's per-sample fields. An escape-time step carries the distance
+// estimate; a Newton-basin step (web/newton) carries each converged
+// sample's root ID instead.
 export type StepFields = {
   index: Int32Array;
   class: Int32Array;
@@ -65,7 +68,8 @@ export type StepFields = {
   period: Int32Array;
   attempts: Int32Array;
   smooth: Float64Array;
-  distance: Float64Array;
+  distance?: Float64Array;
+  root?: Int32Array;
 };
 
 export type Step = {

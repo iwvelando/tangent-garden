@@ -303,6 +303,56 @@ try {
         console.log(`2d ${name}`);
       }
     }
+    // Newton basins open over the 2D study likewise; each thumbnail is the
+    // basins as they open, without the roots' handles or the orbit, a WebP
+    // per theme.
+    if (notebook === "2d") {
+      await button.click();
+      const newtons = await gallery
+        .locator("[data-newton-example]")
+        .evaluateAll((cards) =>
+          cards
+            .map((c) => ({ ...c.dataset, index: +c.dataset.newtonExample }))
+            .sort((a, b) => a.index - b.index),
+        );
+      await page.keyboard.press("Escape");
+      for (const example of newtons) {
+        await button.click();
+        await gallery
+          .locator(`[data-newton-example="${example.index}"]`)
+          .click();
+        await gallery.waitFor({ state: "hidden" });
+        const dialog = page.getByRole("dialog", { name: "Newton basins" });
+        const name = example.exampleSlug;
+        if (name in recorded[notebook])
+          throw new Error(`Two examples are named ${name}.`);
+        recorded[notebook][name] = example.fingerprint;
+        for (const theme of ["light", "dark"]) {
+          await page.emulateMedia({ colorScheme: theme });
+          await dialog
+            .locator('[data-pane="newton"][data-status="final"]')
+            .waitFor({ timeout: 120_000 });
+          // Two frames for the theme's colors to reach the canvas.
+          await page.evaluate(
+            () =>
+              new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)),
+              ),
+          );
+          const data = await page.evaluate(newtonThumbnail);
+          writeFileSync(
+            `${out}/2d/${name}-${theme}.webp`,
+            Buffer.from(data.split(",")[1], "base64"),
+          );
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await dialog
+          .getByRole("button", { name: "Return to study", exact: true })
+          .click();
+        await dialog.waitFor({ state: "hidden" });
+        console.log(`2d ${name}`);
+      }
+    }
     await page.close();
   }
 } finally {
@@ -554,6 +604,24 @@ function escapeThumbnail() {
     const source = document.querySelector(`[data-pane="${plane}"] canvas`);
     context.drawImage(source, k * (w + gap), 0, w, h);
   });
+  return canvas.toDataURL("image/webp", 0.8);
+}
+
+// Runs in the page: the Newton basins' plane in a 480 × 365 frame.
+function newtonThumbnail() {
+  const canvas = Object.assign(document.createElement("canvas"), {
+    width: 480,
+    height: 365,
+  });
+  const context = canvas.getContext("2d");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(
+    document.querySelector('[data-pane="newton"] canvas'),
+    0,
+    0,
+    480,
+    365,
+  );
   return canvas.toDataURL("image/webp", 0.8);
 }
 

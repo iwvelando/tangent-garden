@@ -11,9 +11,9 @@ import {
 import type { Fields } from "./render";
 
 export type PaletteName = "ink" | "bands";
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 
-const mix = (a: RGB, b: RGB, t: number): RGB => [
+export const mix = (a: RGB, b: RGB, t: number): RGB => [
   a[0] + (b[0] - a[0]) * t,
   a[1] + (b[1] - a[1]) * t,
   a[2] + (b[2] - a[2]) * t,
@@ -26,7 +26,7 @@ function cyclic(stops: RGB[], t: number): RGB {
   return mix(stops[k], stops[(k + 1) % stops.length], x - k);
 }
 
-const hue = (h: number, s: number, l: number): RGB => {
+export const hue = (h: number, s: number, l: number): RGB => {
   const a = s * Math.min(l, 1 - l);
   const f = (n: number) => {
     const k = (n + h * 12) % 12;
@@ -143,17 +143,29 @@ export function paint(
   finest: number,
 ) {
   const sw = swatches(name, dark);
+  paintWith(image, f, width, height, finest, pendingColor(dark), (k) =>
+    sampleColor(f, k, plane, spacing, name, dark, sw),
+  );
+}
+
+// paint, with each computed sample's color from `color`: shared with the
+// Newton basins (web/newton/palette.ts).
+export function paintWith(
+  image: ImageData,
+  f: Fields,
+  width: number,
+  height: number,
+  finest: number,
+  blank: RGB,
+  color: (k: number) => RGB,
+) {
   const px = image.data;
   const s = Math.max(1, finest);
-  const blank = pendingColor(dark);
   // The grid's colors first.
   for (let j = 0; j < height; j += s)
     for (let i = 0; i < width; i += s) {
       const k = j * width + i;
-      const rgb =
-        f.class[k] === PENDING
-          ? blank
-          : sampleColor(f, k, plane, spacing, name, dark, sw);
+      const rgb = f.class[k] === PENDING ? blank : color(k);
       const o = 4 * k;
       px[o] = rgb[0];
       px[o + 1] = rgb[1];
@@ -203,13 +215,27 @@ export function paintStep(
   dark: boolean,
 ) {
   const sw = swatches(name, dark);
+  paintStepWith(image, index, level, width, height, (k) =>
+    sampleColor(f, k, plane, spacing, name, dark, sw),
+  );
+}
+
+// paintStep, with each sample's color from `color`.
+export function paintStepWith(
+  image: ImageData,
+  index: Int32Array,
+  level: number,
+  width: number,
+  height: number,
+  color: (k: number) => RGB,
+) {
   const px = image.data;
   const block = level === 8 ? 8 : 1;
   for (let n = 0; n < index.length; n++) {
     const k = index[n];
     const i = k % width,
       j = (k - i) / width;
-    const rgb = sampleColor(f, k, plane, spacing, name, dark, sw);
+    const rgb = color(k);
     for (let y = j; y < Math.min(height, j + block); y++)
       for (let x = i; x < Math.min(width, i + block); x++) {
         const o = 4 * (y * width + x);

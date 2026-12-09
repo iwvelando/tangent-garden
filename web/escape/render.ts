@@ -5,8 +5,11 @@
 // for the whole of this one. Each step reserves its share of the view's
 // budget before it starts, so the view never spends beyond its budget. A
 // newer view supersedes this one between steps: an old view's step is
-// never applied after a newer view has started.
+// never applied after a newer view has started. A Newton-basin job
+// (web/newton) runs through the same levels, pool and budget with its
+// roots in place of a plane's parameter.
 import type { EngineClient } from "../engine-client";
+import { NEWTON_MAX_SETUP, type NewtonRoot } from "../newton/model";
 import {
   LEVELS,
   MAX_BUDGET,
@@ -28,20 +31,51 @@ export type Job = {
   // The finest stride to compute, for a playback frame; absent, every
   // level down to 1.
   finest?: number;
+  // A Newton-basin job's roots (engine/newton); its plane and c are then
+  // unused.
+  roots?: NewtonRoot[];
 };
+
+// One step of a job, through the evaluator its job names.
+function evaluate(
+  client: EngineClient,
+  job: Omit<Job, "budget">,
+  q: {
+    view: View;
+    level: number;
+    start: number;
+    end: number;
+    allowance: number;
+    remaining: number;
+    band?: { start: number; end: number };
+  },
+) {
+  return job.roots
+    ? client.newtonStep({ ...q, roots: job.roots, iterations: job.iterations })
+    : client.escapeStep({
+        ...q,
+        plane: job.plane,
+        c: job.c,
+        iterations: job.iterations,
+      });
+}
 
 // The retained numerical fields of one view, by sample index (row-major).
 // 25 bytes a sample: 25 MiB for a pane's 1,048,576 samples, about 41 MiB
-// for the largest movie frame (1500 × 1140).
+// for the largest movie frame (1500 × 1140). A Newton-basin view adds each
+// converged sample's root ID, one byte more; it has no distance estimate,
+// which stays NaN.
 export type Fields = {
   class: Uint8Array;
   iterate: Int32Array;
   period: Int32Array;
   smooth: Float64Array;
   distance: Float64Array;
+  root?: Uint8Array;
 };
 
-export const fieldBytes = (n: number) => n * (1 + 4 + 4 + 8 + 8);
+export const fieldBytes = (n: number, roots = false) =>
+  n * (1 + 4 + 4 + 8 + 8 + (roots ? 1 : 0));
 
 // A coarse view ended at the finest stride it asked for.
 export type Status = "refining" | "final" | "coarse" | "stopped" | "refused";
@@ -124,10 +158,14 @@ export class Progressive {
   start(job: Job, owned?: Fields) {
     const generation = ++this.generation;
     const n = job.view.width * job.view.height;
+    const roots = !!job.roots;
     const state: PaneState = {
       generation,
       job,
-      fields: owned?.class.length === n ? clearFields(owned) : newFields(n),
+      fields:
+        owned?.class.length === n && !!owned.root === roots
+          ? clearFields(owned)
+          : newFields(n, roots),
       computed: 0,
       total: n,
       level: LEVELS[0],
@@ -148,8 +186,13 @@ export class Progressive {
   private async run(state: PaneState) {
     const stale = () => state.generation !== this.generation;
     const { job } = state;
-    // A dynamical step finds its trap first, and reserves for that too.
-    const setup = job.plane === "dynamical" ? MAX_SETUP : 0;
+    // A dynamical step finds its trap first, and a Newton step its traps,
+    // and reserves for that too.
+    const setup = job.roots
+      ? NEWTON_MAX_SETUP
+      : job.plane === "dynamical"
+        ? MAX_SETUP
+        : 0;
     let available = job.budget;
     let inFlight = 0;
     let wakers: (() => void)[] = [];
@@ -199,9 +242,8 @@ export class Progressive {
           try {
             if (!stale()) {
               const asked = performance.now();
-              reply = await client.escapeStep({
-                ...{ plane: job.plane, view: job.view, c: job.c },
-                iterations: job.iterations,
+              reply = await evaluate(client, job, {
+                view: job.view,
                 level,
                 start: task[0],
                 end: task[1],
@@ -267,16 +309,7 @@ export class Progressive {
   }
 
   private apply(state: PaneState, step: Step) {
-    const f = state.fields,
-      s = step.fields;
-    for (let k = 0; k < step.count; k++) {
-      const i = s.index[k];
-      f.class[i] = s.class[k];
-      f.iterate[i] = s.iterate[k];
-      f.period[i] = s.period[k];
-      f.smooth[i] = s.smooth[k];
-      f.distance[i] = s.distance[k];
-    }
+    copyStep(state.fields, step, 0);
     state.computed += step.count;
     state.attempts += step.attempts;
     state.steps++;
@@ -291,23 +324,39 @@ export class Progressive {
   }
 }
 
-// Fields to their state before any sample: no class, iterate or period,
-// and no smooth count or distance.
+// One step's samples into fields whose first sample is index `offset`.
+function copyStep(f: Fields, step: Step, offset: number) {
+  const s = step.fields;
+  for (let k = 0; k < step.count; k++) {
+    const i = s.index[k] - offset;
+    f.class[i] = s.class[k];
+    f.iterate[i] = s.iterate[k];
+    f.period[i] = s.period[k];
+    f.smooth[i] = s.smooth[k];
+    if (s.distance) f.distance[i] = s.distance[k];
+    if (f.root && s.root) f.root[i] = s.root[k];
+  }
+}
+
+// Fields to their state before any sample: no class, iterate, period or
+// root, and no smooth count or distance.
 const clearFields = (f: Fields): Fields => {
   f.class.fill(0);
   f.iterate.fill(0);
   f.period.fill(0);
   f.smooth.fill(NaN);
   f.distance.fill(NaN);
+  f.root?.fill(0);
   return f;
 };
 
-export const newFields = (n: number): Fields => ({
+export const newFields = (n: number, roots = false): Fields => ({
   class: new Uint8Array(n),
   iterate: new Int32Array(n),
   period: new Int32Array(n),
   smooth: new Float64Array(n).fill(NaN),
   distance: new Float64Array(n).fill(NaN),
+  ...(roots && { root: new Uint8Array(n) }),
 });
 
 // Rows per band of a still: about a quarter of a million samples, so a
@@ -334,7 +383,7 @@ export async function computeBands(o: {
     o.signal.throwIfAborted();
     const band = { start: top, end: Math.min(view.height, top + rows) };
     const n = (band.end - band.start) * view.width;
-    const fields = newFields(n);
+    const fields = newFields(n, !!o.job.roots);
     const chunk = Math.max(256, Math.ceil(n / (o.pool.size * 4)));
     const tasks: [number, number][] = [];
     for (let a = 0; a < n; a += chunk) tasks.push([a, Math.min(n, a + chunk)]);
@@ -348,11 +397,8 @@ export async function computeBands(o: {
           let step: Step;
           try {
             o.signal.throwIfAborted();
-            ({ step } = await client.escapeStep({
-              plane: o.job.plane,
+            ({ step } = await evaluate(client, o.job, {
               view,
-              c: o.job.c,
-              iterations: o.job.iterations,
               level: 1,
               start,
               end: task[1],
@@ -363,15 +409,7 @@ export async function computeBands(o: {
           } finally {
             o.pool.release(client);
           }
-          const s = step.fields;
-          for (let k = 0; k < step.count; k++) {
-            const i = s.index[k] - offset;
-            fields.class[i] = s.class[k];
-            fields.iterate[i] = s.iterate[k];
-            fields.period[i] = s.period[k];
-            fields.smooth[i] = s.smooth[k];
-            fields.distance[i] = s.distance[k];
-          }
+          copyStep(fields, step, offset);
           attempts += step.attempts;
           start = step.next;
         }
@@ -387,7 +425,7 @@ export async function computeBands(o: {
 
 // Counts of each class among computed samples, and the pending rest.
 export function classCounts(state: PaneState) {
-  const counts = [0, 0, 0, 0, 0];
+  const counts = [0, 0, 0, 0, 0, 0];
   const c = state.fields.class;
   for (let i = 0; i < c.length; i++) counts[c[i]]++;
   return counts;

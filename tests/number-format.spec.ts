@@ -191,6 +191,10 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
     "escape/Preview.tsx": [
       ".map((p) => `M${sx(p).toFixed(1)} ${sy(p).toFixed(1)}h0`)",
     ],
+    // The Newton orbit's dots likewise.
+    "newton/Preview.tsx": [
+      ".map((p) => `M${sx(p).toFixed(1)} ${sy(p).toFixed(1)}h0`)",
+    ],
     "spatial/palette.ts": [
       '`vec3(${c.map((n) => (Number.isInteger(n) ? n.toFixed(1) : String(n))).join(",")})`;',
     ],

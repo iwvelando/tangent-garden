@@ -4976,3 +4976,42 @@ test("the export sliders stay put while their formats are checked again", async 
   expect(seen.length).toBeGreaterThan(0);
   for (const y of seen) expect(Math.abs(y - top)).toBeLessThan(0.5);
 });
+
+test("Newton basins: removing a root by click moves focus to Add root without a ring, and a root field keeps its text on blur", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-newton-example="3"]').click();
+  const d = page.getByRole("dialog", { name: "Newton basins" });
+  const plane = d.locator('[data-pane="newton"]');
+  await expect(plane).toHaveAttribute("data-status", /final|stopped/, {
+    timeout: 30_000,
+  });
+  // Opened by a click, the way back has focus without a ring.
+  await expect(
+    d.getByRole("button", { name: "Return to study", exact: true }),
+  ).toBeFocused();
+  await expect(d).toHaveAttribute("data-quiet", "");
+  // Safari does not focus a clicked button; the removed one's focus goes
+  // to Add root, quiet after the pointer.
+  await d.getByRole("button", { name: "Remove root 2" }).click();
+  await expect(d.locator("[data-root-row]")).toHaveCount(3);
+  await expect(d.getByRole("button", { name: "Add root" })).toBeFocused();
+  await expect(d).toHaveAttribute("data-quiet", "");
+  // A root's text survives blur, and its value reaches the plane.
+  const re = d.getByRole("textbox", { name: "Re r₁", exact: true });
+  await re.fill("1/2");
+  await d.getByRole("heading", { name: "Roots" }).click();
+  await expect(re).toHaveValue("1/2");
+  await expect
+    .poll(
+      async () => JSON.parse((await plane.getAttribute("data-roots"))!)[0].at.x,
+    )
+    .toBe(0.5);
+  await d.getByRole("button", { name: "Return to study" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Browse notebook examples" }),
+  ).toBeFocused();
+});

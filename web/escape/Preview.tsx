@@ -1454,6 +1454,7 @@ export function EscapePreview({
               lace: _a,
               shorten: _s,
               threeBody: _t,
+              newton: _n,
               ...base
             } = entry.study;
             return { ...base, escape: studyNow.current };

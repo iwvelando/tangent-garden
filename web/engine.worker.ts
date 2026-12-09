@@ -124,6 +124,15 @@ declare const tangentGardenEscape: (json: string) =>
       lifted: import("./lifted").Lifted;
       fields?: Record<string, Int32Array | Float64Array>;
     };
+// One step of a Newton-basin view, its fields as typed views, or one
+// start's orbit, lifted (engine/newton).
+declare const tangentGardenNewton: (json: string) =>
+  | string
+  | {
+      json: string;
+      lifted: import("./lifted").Lifted;
+      fields?: Record<string, Int32Array | Float64Array>;
+    };
 // Scan for changes (engine3/scan.go): readings only, as plain JSON.
 declare const tangentGardenImplicitScan: (json: string) => string;
 // A result's large numeric arrays arrive beside its JSON, on one buffer
@@ -251,6 +260,7 @@ self.onmessage = async ({
     | "threeBodySpatialCorpus"
     | "threeBodyPaths"
     | "escape"
+    | "newton"
     | "implicit-scan";
   loom?: import("./loom/model").LoomRequest;
   garden?: import("./garden/model").GardenRequest;
@@ -276,6 +286,11 @@ self.onmessage = async ({
   escape?: {
     step?: import("./escape/model").StepRequest;
     orbit?: import("./escape/model").OrbitRequest;
+  };
+  // A Newton-basin step or orbit (engine/newton).
+  newton?: {
+    step?: import("./newton/model").NewtonStepRequest;
+    orbit?: import("./newton/model").NewtonOrbitRequest;
   };
   pointOnly?: boolean;
   points?: import("./types").Vec[];
@@ -481,25 +496,56 @@ self.onmessage = async ({
         if (typeof v !== "number" || !Number.isFinite(v))
           throw fieldError(path, "Enter a finite number.");
       const start = performance.now();
-      const raw = tangentGardenEscape(JSON.stringify(q));
-      if (typeof raw === "string" || !raw.fields) {
-        postLifted(data.id, raw, start);
-        return;
-      }
-      const prepared = performance.now();
-      self.postMessage(
-        {
-          id: data.id,
-          result: JSON.parse(raw.json),
-          lifted: raw.lifted,
-          fields: raw.fields,
-          timings: {
-            prepare: prepared - start,
-            bytes: raw.lifted.floats.buffer.byteLength,
-          },
-        },
-        [raw.lifted.floats.buffer],
-      );
+      postFields(data.id, tangentGardenEscape(JSON.stringify(q)), start);
+      return;
+    }
+    if (data.action === "newton") {
+      const q = data.newton;
+      // JSON would turn NaN or infinity into null, which Go reads as zero.
+      const roots = (rs: unknown): [string, unknown][] =>
+        Array.isArray(rs)
+          ? rs.flatMap((r, i): [string, unknown][] => [
+              [`roots.${i}.id`, r?.id],
+              [`roots.${i}.at.x`, r?.at?.x],
+              [`roots.${i}.at.y`, r?.at?.y],
+            ])
+          : [["roots", rs]];
+      const numbers: [string, unknown][] = q?.step
+        ? [
+            ["view.center.x", q.step.view?.center?.x],
+            ["view.center.y", q.step.view?.center?.y],
+            ["view.span", q.step.view?.span],
+            ["view.width", q.step.view?.width],
+            ["view.height", q.step.view?.height],
+            ...roots(q.step.roots),
+            ["iterations", q.step.iterations],
+            ["level", q.step.level],
+            ["start", q.step.start],
+            ["end", q.step.end],
+            ["allowance", q.step.allowance],
+            ["remaining", q.step.remaining],
+            ...(q.step.band
+              ? ([
+                  ["band.start", q.step.band.start],
+                  ["band.end", q.step.band.end],
+                ] as [string, unknown][])
+              : []),
+          ]
+        : q?.orbit
+          ? [
+              ...roots(q.orbit.roots),
+              ["start.x", q.orbit.start?.x],
+              ["start.y", q.orbit.start?.y],
+              ["iterations", q.orbit.iterations],
+            ]
+          : [];
+      if (!numbers.length)
+        throw fieldError("roots", "Ask for a step or an orbit.");
+      for (const [path, v] of numbers)
+        if (typeof v !== "number" || !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+      const start = performance.now();
+      postFields(data.id, tangentGardenNewton(JSON.stringify(q)), start);
       return;
     }
     if (data.action === "threeBody") {
@@ -2203,6 +2249,40 @@ const allFinite = (v: unknown): boolean =>
       : v && typeof v === "object"
         ? Object.values(v).every(allFinite)
         : true;
+
+// An iteration-field reply (engine/escape, engine/newton): a step's
+// per-sample fields as typed views beside its JSON, or a lifted orbit or
+// refusal as postLifted sends it.
+function postFields(
+  id: number,
+  raw:
+    | string
+    | {
+        json: string;
+        lifted: import("./lifted").Lifted;
+        fields?: Record<string, Int32Array | Float64Array>;
+      },
+  start: number,
+) {
+  if (typeof raw === "string" || !raw.fields) {
+    postLifted(id, raw, start);
+    return;
+  }
+  const prepared = performance.now();
+  self.postMessage(
+    {
+      id,
+      result: JSON.parse(raw.json),
+      lifted: raw.lifted,
+      fields: raw.fields,
+      timings: {
+        prepare: prepared - start,
+        bytes: raw.lifted.floats.buffer.byteLength,
+      },
+    },
+    [raw.lifted.floats.buffer],
+  );
+}
 
 function postLifted(
   id: number,

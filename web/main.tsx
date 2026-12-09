@@ -37,6 +37,8 @@ import {
 import { presetThreeBody } from "./threebody/model";
 import { EscapeContext, type EscapeEntry } from "./escape/Context";
 import { presetEscape } from "./escape/study";
+import { NewtonContext, type NewtonEntry } from "./newton/Context";
+import { presetNewton } from "./newton/study";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
 
@@ -112,6 +114,7 @@ import {
   shortenExamples,
   threeBodyExamples,
   escapeExamples,
+  newtonExamples,
   loomExamples,
   planarExamples,
   planarThumbnail,
@@ -417,6 +420,7 @@ function App({
   const shortenOwner = useContext(ShortenContext);
   const threeBodyOwner = useContext(ThreeBodyContext);
   const escapeOwner = useContext(EscapeContext);
+  const newtonOwner = useContext(NewtonContext);
   const loomHelp = useHelp();
   // An entry waiting for the study's inputs to settle: the study's own curve
   // from the loom button, or an authored family from the gallery.
@@ -1981,7 +1985,8 @@ function App({
         !incoming.lace &&
         !incoming.shorten &&
         !incoming.threeBody &&
-        !incoming.escape
+        !incoming.escape &&
+        !incoming.newton
       )
         openPhysical(incoming, "keyboard");
       if (incoming.loom)
@@ -2031,9 +2036,19 @@ function App({
               .querySelector<HTMLButtonElement>(".example-trigger")
               ?.focus({ preventScroll: true }),
         });
-      // And the Mandelbrot and Julia sets, last.
+      // And the Mandelbrot and Julia sets.
       else if (incoming.escape)
         escapeOwner.begin({
+          study: incoming,
+          via: "keyboard",
+          restoreFocus: () =>
+            document
+              .querySelector<HTMLButtonElement>(".example-trigger")
+              ?.focus({ preventScroll: true }),
+        });
+      // And Newton basins, last.
+      else if (incoming.newton)
+        newtonOwner.begin({
           study: incoming,
           via: "keyboard",
           restoreFocus: () =>
@@ -2485,6 +2500,19 @@ function App({
                       study: {
                         ...structuredClone(snapshot()),
                         escape: presetEscape(preset),
+                      },
+                      via,
+                      restoreFocus,
+                    }),
+                }}
+                // Nor do Newton basins.
+                newtons={{
+                  examples: newtonExamples,
+                  open: (preset, restoreFocus, via) =>
+                    newtonOwner.begin({
+                      study: {
+                        ...structuredClone(snapshot()),
+                        newton: presetNewton(preset),
                       },
                       via,
                       restoreFocus,
@@ -3863,6 +3891,10 @@ const ShortenPreview = lazy(() =>
 const EscapePreview = lazy(() =>
   import("./escape/Preview").then((m) => ({ default: m.EscapePreview })),
 );
+// Newton basins, likewise.
+const NewtonPreview = lazy(() =>
+  import("./newton/Preview").then((m) => ({ default: m.NewtonPreview })),
+);
 const ThreeBodyPreview = lazy(() =>
   import("./threebody/Preview").then((m) => ({ default: m.ThreeBodyPreview })),
 );
@@ -3915,6 +3947,7 @@ function Notebook() {
   const [lace, setLace] = useState<LaceEntry | null>(null);
   const [shorten, setShorten] = useState<ShortenEntry | null>(null);
   const [escape, setEscape] = useState<EscapeEntry | null>(null);
+  const [newton, setNewton] = useState<NewtonEntry | null>(null);
   const [threeBody, setThreeBody] = useState<ThreeBodyEntry | null>(null);
   const [spaceThreeBody, setSpaceThreeBody] =
     useState<SpaceThreeBodyEntry | null>(null);
@@ -3945,7 +3978,8 @@ function Notebook() {
     !!garden ||
     !!lace ||
     !!shorten ||
-    !!escape;
+    !!escape ||
+    !!newton;
   const [adoptions, setAdoptions] = useState<
     Partial<Record<NotebookKind, AdoptedJourney>>
   >({});
@@ -3982,6 +4016,7 @@ function Notebook() {
     shorten,
     threeBody,
     escape,
+    newton,
     spaceThreeBody,
     pathWorkshop,
     reliefWorkshop,
@@ -4012,6 +4047,7 @@ function Notebook() {
     setShorten(null);
     setThreeBody(null);
     setEscape(null);
+    setNewton(null);
     setSpaceThreeBody(null);
     setPathWorkshop(null);
     setReliefWorkshop(null);
@@ -4050,6 +4086,7 @@ function Notebook() {
       setShorten(null);
       setThreeBody(null);
       setEscape(null);
+      setNewton(null);
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
@@ -4082,6 +4119,7 @@ function Notebook() {
       setShorten(null);
       setThreeBody(null);
       setEscape(null);
+      setNewton(null);
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
@@ -4322,6 +4360,29 @@ function Notebook() {
                       onReturn={(via) => {
                         restoreFocus.current = () => escape.restoreFocus(via);
                         setEscape(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {newton && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening Newton basins…
+                      </div>
+                    }
+                  >
+                    <NewtonPreview
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={newton}
+                      onReturn={(via) => {
+                        restoreFocus.current = () => newton.restoreFocus(via);
+                        setNewton(null);
                       }}
                     />
                   </Suspense>
@@ -4825,12 +4886,16 @@ function Notebook() {
                             <EscapeContext.Provider
                               value={{ begin: setEscape }}
                             >
-                              <App
-                                active={mode === "2d"}
-                                shared={shared["2d"]}
-                                adoption={adoptions["2d"]}
-                                sourceSnapshot={sourceSnapshot}
-                              />
+                              <NewtonContext.Provider
+                                value={{ begin: setNewton }}
+                              >
+                                <App
+                                  active={mode === "2d"}
+                                  shared={shared["2d"]}
+                                  adoption={adoptions["2d"]}
+                                  sourceSnapshot={sourceSnapshot}
+                                />
+                              </NewtonContext.Provider>
                             </EscapeContext.Provider>
                           </ThreeBodyContext.Provider>
                         </ShortenContext.Provider>

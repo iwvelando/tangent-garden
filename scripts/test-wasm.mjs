@@ -660,6 +660,94 @@ checkFourierFit(hyperResult);
     `Loom: typed paired geometry, correspondence and point-only bridge passed (${replyBytes(raw)} bytes)`,
   );
 }
+// Newton basins: a step's per-sample fields arrive as typed views beside
+// its accounting, an orbit's points, bounds and residuals lifted, and a
+// refusal names its field (engine/newton).
+{
+  const roots = [
+    { id: 1, at: { x: -1, y: 0 } },
+    { id: 2, at: { x: 1, y: 0 } },
+  ];
+  const step = {
+    view: { center: { x: 0, y: 0 }, span: 4, width: 9, height: 7 },
+    roots,
+    iterations: 64,
+    level: 1,
+    start: 0,
+    end: 0,
+    allowance: 1e6,
+    remaining: 1e8,
+    band: { start: 0, end: 7 },
+  };
+  const raw = globalThis.tangentGardenNewton(JSON.stringify({ step }));
+  assert.equal(typeof raw, "object", "newton steps must use typed transport");
+  const r = JSON.parse(raw.json);
+  assert.equal(r.count, 63);
+  assert.equal(r.version, "newton/1");
+  for (const k of ["index", "class", "iterate", "root", "period", "attempts"])
+    assert.ok(
+      raw.fields[k] instanceof Int32Array && raw.fields[k].length === 63,
+      k,
+    );
+  assert.ok(raw.fields.smooth instanceof Float64Array);
+  // Cayley: the left half converges to root 1, the right to root 2, and
+  // the middle column, Re z = 0, never converges.
+  for (let k = 0; k < r.count; k++) {
+    const i = raw.fields.index[k] % 9;
+    const want = i < 4 ? 1 : i > 4 ? 2 : 0;
+    assert.equal(raw.fields.root[k], want, `sample ${raw.fields.index[k]}`);
+  }
+  assert.equal(r.disks.length, 2);
+  assert.ok(r.disks[0].radius > 0.49 && r.disks[0].radius <= 0.5);
+  // An orbit thrown far keeps its residuals; every root coincident gives an
+  // infinite disk, which travels as null.
+  const orbit = lifted(
+    globalThis.tangentGardenNewton(
+      JSON.stringify({
+        orbit: { roots, start: { x: 2, y: 0 }, iterations: 64 },
+      }),
+    ),
+  );
+  assert.deepEqual(
+    [orbit.sample.class, orbit.sample.root, orbit.sample.iterate],
+    ["converged", 2, 1],
+  );
+  assert.deepEqual(orbit.points[1], { x: 1.25, y: 0 });
+  assert.equal(orbit.residuals[0], 3);
+  assert.equal(orbit.disk.id, 2);
+  const same = lifted(
+    globalThis.tangentGardenNewton(
+      JSON.stringify({
+        orbit: {
+          roots: [
+            { id: 1, at: { x: 0.5, y: 0 } },
+            { id: 2, at: { x: 0.5, y: 0 } },
+          ],
+          start: { x: 3, y: 1 },
+          iterations: 8,
+        },
+      }),
+    ),
+  );
+  assert.equal(same.disk.radius, null);
+  assert.deepEqual(same.disk.members, [1, 2]);
+  for (const [field, request] of [
+    ["roots", { step: { ...step, roots: roots.slice(0, 1) } }],
+    [
+      "roots.1.at.x",
+      { step: { ...step, roots: [roots[0], { id: 2, at: { x: 5, y: 0 } }] } },
+    ],
+    ["iterations", { step: { ...step, iterations: 0 } }],
+    ["start.x", { orbit: { roots, start: { x: 13, y: 0 }, iterations: 8 } }],
+  ])
+    assert.equal(
+      JSON.parse(globalThis.tangentGardenNewton(JSON.stringify(request))).field,
+      field,
+    );
+  console.log(
+    `Newton basins: typed fields, lifted orbits and refusals passed (${replyBytes(raw)} bytes)`,
+  );
+}
 // The Apollonian garden uses the same lifted transport.
 {
   const q = { seed: "-1,2,2,3", depth: 12, minRadius: 0.002, maxCircles: 5000 };

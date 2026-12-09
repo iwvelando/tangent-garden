@@ -1576,6 +1576,65 @@ A still is computed in row bands at the cap alone, with no aggregate budget, so 
 
 The motion moves the parameter along the straight segment from `c₀` to `c₁`: at progress `p` the Julia plane shows `c(p) = c₀ + p(c₁ − c₀)`, exact at both ends. Both ends lie within `|c| ≤ 4`, so the whole segment does. The motion runs once; nothing claims it loops.
 
+## Newton basins
+
+Newton's method for a polynomial `p` given by its roots iterates `N(z) = z − p(z)/p′(z)` from a start `z₀` (`engine/newton`, in float64). The polynomial is monic, `p(z) = ∏(z − r_k)` over 2 to 8 roots, each with an ID from 1 to 8. A leading coefficient `a` would leave `N` unchanged, so the engine has none: scaling `p` cannot change a classification, and no coefficient is entered or executed. Roots at exactly the same point are one *distinct root* of multiplicity `m`, identified by the lowest ID among them. With the distinct roots `r_j` and multiplicities `m_j`, the engine computes
+
+`S(z) = p′(z)/p(z) = Σ m_j/(z − r_j)`, and `N(z) = z − 1/S(z)`.
+
+Views, levels, row bands and the float64 precision floor are the [Mandelbrot and Julia sets'](#views-and-samples): each sample is the start at its pixel center.
+
+### What a sample's class claims
+
+Each sample is exactly one of these, and every claim is about the exact orbit of the sample's float64 start:
+
+- **converged to root k** when the orbit's error disk lies inside root `k`'s *contraction disk*, at the iterate reported;
+- **a cycle** when the orbit's error disk lies inside a verified *trap* of a cycle that is not a root;
+- **derivative failure** when `p′` vanishes, to within rounding, at the computed iterate itself, so the step is undefined;
+- **undecided** when the cap on steps ran out first;
+- **unresolved by float64** when the error bound grew too large to decide first: its disk came within half its radius of a root, or may hold a zero of `p′`, or a value overflowed;
+- **not computed** when a view's budget left it out.
+
+A small step or a small residual alone never decides. The orbit inspector lists each step's residual `|p(zₙ)|` for the monic `p`, as a diagnostic only.
+
+**The contraction disk.** For a distinct root `r` of multiplicity `m` at distance `δ` from the nearest other distinct root, let `ρ = δ/(3(n − m) + 1)`, with `n` the number of roots. Write `w = z − r` and `S = m/w + E`, where `E` sums the other roots' terms. For `|w| ≤ ρ`, `|E| ≤ (n − m)/(δ − ρ)`, so `t = |w||E| ≤ ⅓`, and
+
+`N(z) − r = w(m − 1 + wE)/(m + wE)`, so `|N(z) − r| ≤ |w|(m − 1 + t)/(m − t) ≤ q|w|`, with `q = (3m − 2)/(3m − 1) < 1`.
+
+So `N` maps the disk into itself, and every orbit inside converges to `r`: quadratically at a simple root, linearly at rate `(m − 1)/m` at a multiple one. When every root coincides, `N(z) − r = (1 − 1/n)(z − r)` everywhere, the disk is the whole plane, and every start is decided at once.
+
+**Repeated and near-colliding roots.** Coincident roots are one root: their basin is colored and counted as the lowest ID's, and no sample claims another member, so distinct basins are never drawn for one root. Distinct roots close together are admitted. Their disks shrink with their separation, so at a few units in the last place float64 can no longer certify the samples near them, which stay unresolved or undecided rather than being assigned to the nearer root.
+
+**The forward error bound.** The computed orbit `ẑₙ` carries a bound `eₙ ≥ |ẑₙ − zₙ|` from the exact orbit `zₙ` of the exact float64 start. One step encloses `N` over the disk `D(ẑ, e)`:
+
+- Each reciprocal lies in a disk: `|1/w − 1/a| ≤ e/(|a|(|a| − e))` for `|w − a| ≤ e`, which needs `e < |a|/2` for every root; the computed `1/a` is within `16u|1/a|` of the exact one, `u = 2⁻⁵³`. Moduli are square roots of sums of squares, within `2u`, falling back to `hypot` where the squares could overflow or underflow.
+- So `S` lies in `D(s, σ)`. If `σ₀`, its radius from rounding alone, reaches `|s|`, `p′` vanishes to within rounding at `ẑ`: a derivative failure. If only the radius with `e` reaches `|s|`, the sample is unresolved.
+- The exact `N(ẑ)` lies within `κ = σ₀/(|s|(|s| − σ₀)) + 8u/|s| + 2u|N̂(ẑ)|` of the computed one.
+- By the mean value theorem along a segment, `N` moves at most `L·e` over the disk, where `L` bounds `|N′| = |S² + S′|/|S|² = |P|/|S|²` with `P = Σ m_j(m_j − 1)t_j² + 2Σ_{j<k} m_j m_k t_j t_k`, `t_j = 1/(z − r_j)`. `P` is formed without cancellation and enclosed by disk products, so near a simple root `L` is small and the bound contracts as the orbit does.
+- While `L·e` stays below `2⁻⁴⁰` of `|ẑ|` plus the roots' scale, the rougher `L = 1 + Σ m_j(|t_j| + γ_j)²/(|s| − σ)²`, from `|N′| = |1 + S′/S²|`, serves instead: it costs one sum rather than the pairs, and its slack only doubles an error still at rounding's scale.
+- Then `eₙ₊₁ = (κ + L·eₙ)(1 + 2⁻⁴⁸)`. Fused multiply-adds only lower the true error.
+
+A sample converges at iterate `n` when `(|ẑₙ − r|(1 + 4u) + eₙ)(1 + 2⁻⁴⁸) < ρ(1 − 2⁻⁴⁸)`; the radii themselves are rounded down.
+
+**Cycles that are not roots.** Every attracting cycle of a rational map attracts a critical point. Newton's map's critical points are the roots and the zeros of `p″` that are not roots, its *free critical points*. The evaluator finds approximate zeros of `p″` (the Durand–Kerner iteration from fixed starts, 500 sweeps) and follows each with `N` for at most 2,048 steps, whatever the cap. A close return by Brent's method, within `2⁻¹⁰` of the roots' scale (their largest distance from their mean) and then a sixteenth of each closer return, proposes a center `c` and a period `p`. Disks about `c` of radii 4, 32, 256 and 2,048 times the return distance (at least `2⁻⁴⁰` of `|c|` plus the scale) are tried. A disk is a *trap* when it holds no root and the enclosure of `N^p` over it, the step above applied `p` times with its center and bound, lies strictly inside it. By the Earle–Hamilton theorem `N^p` then has one fixed point in the disk, attracting all of it, and it is not a root: every orbit entering the disk falls into a cycle that is not a root. The period is labeled by the smallest proper divisor whose `N^q` passes the same test, and the disk is doubled while it still passes; the two share 2,048 further disk steps. A cycle the search does not verify is not claimed: its samples stay undecided. A quadratic has no free critical point and so no such cycle. The roots of `z³ − 2z + 2` have one of period 2 near `{0, 1}`.
+
+**Divergence.** Far from the roots `S(z) ≈ n/z`, so `N(z) ≈ (1 − 1/n)z`: infinity repels Newton's map of a polynomial of degree 2 or more, and no exact orbit diverges. An orbit thrown far by a small derivative is followed back within the cap; a step that overflows float64 is unresolved. There is therefore no divergence class.
+
+**Smoothing.** A converged sample's orbit continues within the cap until its distance `d` to the root falls below `τ = 2⁻⁴ρ` (or to 0). With `d_{m−1} ≥ τ > d_m`, the smoothed count is `ν = (m − 1) + (ln d_{m−1} − ln τ)/(ln d_{m−1} − ln d_m)`: the step at which the log distance crosses `τ`, interpolated linearly, continuous as the start moves for quadratic and linear convergence alike. It shades the basins only; if the cap ends first it is absent, and when every root coincides there is no scale to measure it against.
+
+**Invariances the tests check.** Scaling every root and start by 2 is exact in float64 and leaves the map conjugate, so every class, iterate, root and period is the same; renumbering or reordering the roots changes only the IDs reported; roots symmetric about the real axis give conjugate decisions; Cayley's quadratic, whose map is conjugate to squaring by `(z − 1)/(z + 1)`, gives the half-planes and the step of certification from the closed form; each claimed root and cycle holds for a 512-bit reference orbit computed from the product rule; and the bound holds at every step against it.
+
+### The motion
+
+Each root moves along its own straight segment from where it stands to its end: at progress `p` root `k` is at `r_k + p(e_k − r_k)`, exact at both ends, with its ID and color throughout. The motion runs once. Where roots meet during it, they are one repeated root for that frame.
+
+### Newton basin limits and their reasons
+
+- **2 to 8 roots.** Past eight, root colors and handles stop staying distinct on the page, so two basins could read as one; one root has no basins at all. The arithmetic has no such limit, and a step costs a few hundred operations at eight roots.
+- **Coordinates within ±4**, as the views' centers are: a root lies where a view can be centered.
+- **The cap**, 64 to 2,048 steps, the views, their precision floor and the view budget are the Mandelbrot and Julia sets' (the budget is the same device setting). Most samples decide within a few dozen steps; the cap matters near boundaries and for orbits thrown far.
+- **The trap search**, 2,048 steps and 2,048 disk steps for each of at most six free critical points (24,576 in all), is reserved by every step of a view. It is a defense: a cycle not found within it stays undecided, never assigned. Along the examples' motions a search spends at most 2,048 (the stolen cycle, as its cycle stops attracting) and usually a few dozen, so the reserve overstates it 12 to several thousand times; it is at most 0.05% of the smallest view budget, so it never refuses a view.
+
 ## Orbital sculptures and space-time braids
 
 Make physical prints a three-body history's bodies over an interval of its physical time, `[t₀, t₁]` with `0 ≤ t₀ < t₁ ≤ t_end`, where `t_end` is the terminal's time (`engine/threebody`, `History.Paths`). An interval past `t_end` is refused. Body `i` is the member `body/i`, counting from 1, and each body stays its own piece. Nothing is closed, joined, separated, perturbed or extrapolated. The paths print through [printable spatial paths](#printable-spatial-paths) as a polyline source.

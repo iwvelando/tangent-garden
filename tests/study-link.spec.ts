@@ -4118,6 +4118,102 @@ test("Mandelbrot and Julia links conform the parameter, cameras and motion, neve
     );
 });
 
+test("Newton basin links conform the roots, their identities, the camera and the motion, never the budget", async () => {
+  const { presetNewton, newtonPresets } = await import("../web/newton/study");
+  const ordinary = planarPreset(0);
+  // Absent: an older link opens exactly as before.
+  assert.equal("newton" in planarStudy(ordinary), false);
+  for (let i = 0; i < newtonPresets.length; i++) {
+    const newton = {
+      ...presetNewton(i),
+      start: { x: -0.25, y: 0.5 },
+      palette: "shaded" as const,
+      orbit: false,
+      camera: { x: 0.1, y: -0.2, span: 1e-6 },
+    };
+    const saved = planarStudy({ ...ordinary, newton });
+    assert.deepEqual(saved.newton, newton);
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    assert.deepEqual(planarStudy(decoded.study).newton, newton);
+    assert.deepEqual(Object.keys(planarStudy(decoded.study).newton!).sort(), [
+      "camera",
+      "duration",
+      "iterations",
+      "orbit",
+      "palette",
+      "roots",
+      "start",
+    ]);
+  }
+  const newton = presetNewton(0);
+  // A field the link leaves out takes the opening study's.
+  const { palette: _, ...partial } = newton;
+  assert.equal(
+    planarStudy({ ...ordinary, newton: partial }).newton!.palette,
+    "bands",
+  );
+  const root = (id: number, x: number, y = 0, to = { x, y }) => ({
+    id,
+    at: { x, y },
+    to,
+  });
+  // Bounds are accepted, and so are coincident roots and any IDs from 1 to
+  // 8 in any order.
+  for (const patch of [
+    { roots: [root(1, -4, 4), root(2, 4, -4, { x: -4, y: -4 })] },
+    { roots: [root(8, 0.5), root(3, 0.5), root(5, -1)] },
+    { roots: [1, 2, 3, 4, 5, 6, 7, 8].map((id) => root(id, id / 4)) },
+    { start: { x: 12, y: -12 } },
+    { iterations: 64 },
+    { iterations: 2048 },
+    { camera: { x: 4, y: -4, span: 16 } },
+    { duration: 1 },
+    { duration: 60 },
+  ])
+    assert.deepEqual(
+      planarStudy({ ...ordinary, newton: { ...newton, ...patch } }).newton,
+      { ...newton, ...patch },
+    );
+  for (const [patch, field] of [
+    [{ roots: [root(1, 0)] }, "newton.roots"],
+    [
+      { roots: [1, 2, 3, 4, 5, 6, 7, 8, 1].map((id) => root(id, id / 4)) },
+      "newton.roots",
+    ],
+    [{ roots: [root(1, 0), root(1, 1)] }, "newton.roots[1].id"],
+    [{ roots: [root(0, 0), root(1, 1)] }, "newton.roots[0].id"],
+    [{ roots: [root(9, 0), root(1, 1)] }, "newton.roots[0].id"],
+    [{ roots: [root(1.5, 0), root(1, 1)] }, "newton.roots[0].id"],
+    [{ roots: [root(1, 4.5), root(2, 1)] }, "newton.roots[0].at.x"],
+    [
+      { roots: [root(1, 0), root(2, 1, 0, { x: 0, y: -4.5 })] },
+      "newton.roots[1].to.y",
+    ],
+    [{ start: { x: 0, y: 12.5 } }, "newton.start.y"],
+    [{ iterations: 100 }, "newton.iterations"],
+    [{ iterations: 4096 }, "newton.iterations"],
+    [{ palette: "rainbow" }, "newton.palette"],
+    [{ orbit: "yes" }, "newton.orbit"],
+    [{ camera: { x: 0, y: 0, span: 0 } }, "newton.camera.span"],
+    [{ camera: { x: 0, y: 0, span: 17 } }, "newton.camera.span"],
+    [{ camera: { x: 5, y: 0, span: 1 } }, "newton.camera.x"],
+    [{ duration: 0.5 }, "newton.duration"],
+    [{ duration: 61 }, "newton.duration"],
+    // The budget is the device's, and playback is transient.
+    [{ budget: 50e6 }, "newton.budget"],
+    [{ progress: 0.5 }, "newton.progress"],
+  ] as const)
+    assert.throws(
+      () =>
+        planarStudy({
+          ...ordinary,
+          newton: { ...newton, ...(patch as object) },
+        }),
+      (e: LinkError) => e.field === field,
+      field,
+    );
+});
+
 test("spatial three-body links conform the configuration, an edited state, the camera and the presentation, never the history", async () => {
   const { presetSpace, spacePresets } =
     await import("../web/threebody/space-model");
