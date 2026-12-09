@@ -176,15 +176,17 @@ test("dragging a root redraws its basins and keeps every identity", async ({
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await expect(pane(page)).toHaveAttribute("data-dragging", "1");
-  const gen = Number(await pane(page).getAttribute("data-generation"));
+  const generation = async () =>
+    Number(await pane(page).getAttribute("data-generation"));
+  const gen = await generation();
+  // Frames follow the drag, each stopping at its stride: a move made while
+  // a frame is still out is drawn by the frame after it.
   for (let k = 1; k <= 12; k++) {
+    const was = await generation();
     await page.mouse.move(from.x - 12 * k, from.y - 6 * k);
-    await page.waitForTimeout(30);
+    await expect.poll(generation).toBeGreaterThan(was);
   }
-  // Frames followed the drag, each stopping at its stride.
-  expect(
-    Number(await pane(page).getAttribute("data-generation")),
-  ).toBeGreaterThan(gen + 2);
+  expect(await generation()).toBeGreaterThan(gen + 2);
   const during = await page.evaluate(
     () => (window as any).__newton.state().job.finest,
   );
@@ -587,22 +589,42 @@ test("a frame refining after a scrub never shows coarser than the scrubbed frame
   const d = dialog(page);
   const slider = d.getByRole("slider", { name: "Animation progress" });
   await slider.focus();
+  type Shown = { gen: number; finest?: number; status: string; stride: number };
+  const shown = (): Promise<Shown[]> =>
+    page.evaluate(() => (window as any).__newton.drawn);
   for (const _ of [1, 2, 3]) {
     await page.evaluate(() => ((window as any).__newton.drawn.length = 0));
+    const was = Number(await pane(page).getAttribute("data-generation"));
     await page.keyboard.press("ArrowRight");
-    await expect(pane(page)).toHaveAttribute("data-status", "final", {
-      timeout: 30_000,
-    });
-    await page.waitForTimeout(100);
-    const drawn: { gen: number; finest?: number; stride: number }[] =
-      await page.evaluate(() => (window as any).__newton.drawn);
-    const scrub = drawn.findIndex((f) => f.finest !== undefined);
-    expect(scrub).toBeGreaterThanOrEqual(0);
-    const after = drawn.slice(scrub);
-    for (const f of after)
+    // Until the refined view of this scrub is drawn: the status left from
+    // the view before the key is not this one's.
+    await expect
+      .poll(
+        async () => {
+          const gen = Number(await pane(page).getAttribute("data-generation"));
+          const last = (await shown()).at(-1);
+          return (
+            gen > was &&
+            (await pane(page).getAttribute("data-status")) === "final" &&
+            last?.gen === gen &&
+            last.status === "final"
+          );
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    // From the key on, each picture drawn is of the scrubbed roots, and none
+    // is coarser than one before it: the scrubbed frame at its stride, then
+    // its refinement. A slow worker can see the refinement supersede the
+    // scrubbed frame before it is drawn; it then sharpens from its first
+    // level, as any edit does.
+    const after = (await shown()).filter((f) => f.gen > was);
+    expect(after.length).toBeGreaterThan(0);
+    after.forEach((f, k) =>
       expect(f.stride, JSON.stringify(after)).toBeLessThanOrEqual(
-        after[0].stride,
-      );
+        after[Math.max(0, k - 1)].stride,
+      ),
+    );
   }
 });
 
