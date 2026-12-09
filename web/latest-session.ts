@@ -62,6 +62,12 @@ export class LatestSession<Q, R> {
     this.revision++;
     this.next = undefined;
   }
+  // Drops the request in hand at once, however long it would have taken:
+  // its worker ends with it, and the next request starts another.
+  interrupt() {
+    this.invalidate();
+    if (this.busy) this.client.dispose();
+  }
   cancel() {
     this.closed = true;
     this.invalidate();

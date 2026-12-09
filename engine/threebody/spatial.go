@@ -16,8 +16,7 @@ type SpatialBody struct {
 }
 
 // SpatialRequest is three bodies in space followed for Duration from time
-// 0, sampled at Samples evenly spaced physical times from 0 to Duration
-// inclusive: the planar request's plan, limits and events, with eighteen
+// 0, sampled or keeping its steps as a planar request is: the planar request's plan, limits and events, with eighteen
 // state components.
 type SpatialRequest struct {
 	Bodies   []SpatialBody `json:"bodies"`
@@ -26,8 +25,8 @@ type SpatialRequest struct {
 }
 
 // Validate refuses a request outside the admission limits, naming the
-// field: each coordinate within ±10, the speed |v| ≤ 20 and the closest
-// start 0.01 measured in space, and the planar request's masses, duration
+// field: each coordinate within ±100, the speed |v| ≤ 100 and the closest
+// start 0.001 measured in space, and the planar request's masses, duration
 // and samples.
 func (q SpatialRequest) Validate() error {
 	bodies := make([]admitted, len(q.Bodies))
@@ -67,8 +66,15 @@ func (q SpatialRequest) integrate(set Settings) (*History, error) {
 	return integrate(newSystemIn(3, q.masses()), 0, q.initial(), q.Duration, set), nil
 }
 
-// Prepare integrates and samples a request.
+// Prepare integrates and samples a request, or follows a long one.
 func (q SpatialRequest) Prepare() (*SpatialPrepared, error) {
+	if q.Duration > sampledDuration {
+		f, err := q.Follow()
+		if err != nil {
+			return nil, err
+		}
+		return f.wait().(*SpatialPrepared), nil
+	}
 	h, err := q.Integrate()
 	if err != nil {
 		return nil, err
@@ -93,7 +99,8 @@ type SpatialFinal struct {
 // the starting center of mass and moves with it, and its normal is the
 // least principal axis of the mass-weighted second moment
 // Σ m (r − c)(r − c)ᵀ of every body about the moving center of mass c, at
-// every sample and the final state. It is a property of the whole sampled
+// every sample and the final state, or over a long history's kept steps,
+// each weighted by the time about it. It is a property of the whole sampled
 // history, not of the start: a planar motion lies in it to rounding, in
 // whatever plane, and so does a motion with zero angular momentum, which
 // three bodies keep in one plane.
@@ -125,6 +132,7 @@ type SpatialPrepared struct {
 	Available   int                `json:"available"`
 	Paths       []SpatialPath      `json:"paths"`
 	StepErrors  []float64          `json:"stepErrors"`
+	Kept        []float64          `json:"kept,omitempty"`
 	Final       SpatialFinal       `json:"final"`
 	Terminal    Terminal           `json:"terminal"`
 	Accepted    int                `json:"accepted"`

@@ -1,12 +1,15 @@
 // Three bodies: the planar Newtonian problem of three point masses, G = 1,
 // integrated in Go (engine/threebody; see docs/mathematics.md#three-bodies)
-// into one finite, immutable history sampled at fixed physical times.
+// into one finite, immutable history sampled at fixed physical times, or,
+// past 100 time units, known by the steps it keeps (kept.ts).
 // Types mirror engine/threebody's request, corpus and Prepared reply.
 import { tiered } from "../help";
-import { count as formatCount, readout } from "../number-format";
+import { count as formatCount, mebibytes, readout } from "../number-format";
 import type { LineWeight } from "../line-weight";
 import type { PlotCamera } from "../planar-link";
 import type { Vec } from "../types";
+import { stepAt, stepsOf, type Kept } from "./kept";
+import { sampledDuration } from "./long";
 import {
   threeBodyConfigurations,
   type ThreeBodyName,
@@ -43,13 +46,22 @@ export type ThreeBodyCase = {
 };
 export type ThreeBodyTerminal = {
   reason:
-    "end" | "encounter" | "unresolved" | "exhausted" | "drift" | "nonfinite";
+    | "end"
+    | "encounter"
+    | "unresolved"
+    | "exhausted"
+    | "drift"
+    | "memory"
+    | "nonfinite";
   check: string;
   time: number;
   pair: [number, number];
   separation: number;
 };
 export type ThreeBodyPrepared = {
+  // A long history's kept steps, available of them, in place of samples:
+  // then the times, paths and step errors are empty.
+  kept?: Float64Array;
   times: number[];
   available: number;
   paths: { positions: Vec[]; velocities: Vec[] }[];
@@ -117,6 +129,9 @@ export type ThreeBodyStudy = {
   framing: ThreeBodyFraming;
   view: PlotCamera;
   weight: LineWeight;
+  // Opening on the history's last moment, for a path that is the artwork;
+  // absent, on its first.
+  opens?: "end";
   // The twin compared with the history, when comparing.
   twin?: ThreeBodyTwin;
   // Make physical's braid settings for this history, and whether the
@@ -126,41 +141,46 @@ export type ThreeBodyStudy = {
 
 // The engine's admission limits and stopping policy (engine/threebody).
 export const threeBodyLimits = {
-  minMass: 0.001,
+  minMass: 1e-9,
   massTotal: 1,
   // The engine accepts a total within this of 1.
   massSlack: 1e-12,
-  coordinate: 10,
-  speed: 20,
-  start: 0.01,
-  duration: 100,
+  coordinate: 100,
+  speed: 100,
+  start: 0.001,
+  duration: 10000,
   samples: 20000,
   floor: 1e-4,
   attempts: 200000,
+  // A long history's attempts.
+  longAttempts: 20_000_000,
+  retained: 64 * 2 ** 20,
   rejections: 32,
   drift: 1e-6,
   tolerance: 1e-12,
-  // The study's own playback speeds and trail lengths.
   // The largest twin perturbation, in length or velocity units.
   twin: 0.1,
+  // The study's own playback speeds and trail lengths.
   speeds: [0.01, 100] as [number, number],
-  windows: [0.01, 100] as [number, number],
+  windows: [0.01, 10000] as [number, number],
 } as const;
-// Every history is sampled at the most samples the engine allows, evenly
-// in physical time, so motion stays smooth at any speed and duration.
+// Up to 100 time units a history is sampled at the most samples the engine
+// allows, evenly in physical time. Past that, where so few would draw
+// visible polygons, it keeps the integration's own steps.
 export const threeBodySamples = threeBodyLimits.samples;
 
 export const threeBodyPage = { width: 1000, height: 760 };
 export const threeBodyZoom: [number, number] = [0.1, 100];
 
 // A configuration's study: its own playback and presentation defaults
-// (configurations.ts), the drawing unpanned at regular weight.
+// (configurations.ts), the drawing unpanned, at regular weight unless the
+// configuration asks for another.
 export function configurationStudy(name: ThreeBodyName): ThreeBodyStudy {
   return {
     configuration: name,
-    ...structuredClone(threeBodyConfigurations[name].defaults),
     view: { x: 0, y: 0, zoom: 1 },
     weight: "regular",
+    ...structuredClone(threeBodyConfigurations[name].defaults),
   };
 }
 export const defaultThreeBody = configurationStudy("figure-eight");
@@ -207,6 +227,21 @@ export const threeBodyPresets: {
     note: "Lagrange's equal-mass triangle, nudged by 10⁻⁶, turns as one for a while, then comes apart",
     study: configurationStudy("broken-triangle"),
   },
+  {
+    title: "A figure-eight turns into a rosette",
+    note: "Nudged off its orbit, the figure-eight keeps its shape but turns, and 500 time units draw a rosette",
+    study: configurationStudy("turning-eight"),
+  },
+  {
+    title: "A distant companion weaves a band",
+    note: "A light body's ellipse turns about a close pair, orbit after orbit, for 500 time units",
+    study: configurationStudy("woven-band"),
+  },
+  {
+    title: "A figure-eight that breaks at last",
+    note: "Nudged a little harder, the dance wavers for 460 time units, then throws a body out",
+    study: configurationStudy("breaking-eight"),
+  },
   // A stable neighborhood: the twin's separation grows about linearly.
   {
     title: "A figure-eight and its twin",
@@ -247,8 +282,8 @@ export function threeBodyRequest(
 }
 
 // The study a configuration switch leaves: the new configuration's state,
-// duration, framing, speed and an unpanned view; the trails, faint path,
-// triangle and weight as they were.
+// duration, framing, speed, opening moment and an unpanned view; the
+// trails, faint path, triangle and weight as they were.
 // A comparison continues with the new configuration's twin.
 export function switchConfiguration(
   s: ThreeBodyStudy,
@@ -266,6 +301,30 @@ export function switchConfiguration(
   };
 }
 
+// The study that stopping a long history leaves: the state, duration and
+// twin of the study shown, was, and the presentation as it is now. Another
+// configuration's presentation came with it and goes too, except for what
+// choosing one keeps.
+export function resumed(s: ThreeBodyStudy, was: ThreeBodyStudy) {
+  const { bodies, duration, twin, physical, ...now } = s;
+  if (s.configuration !== was.configuration)
+    return {
+      ...was,
+      trail: s.trail,
+      window: s.window,
+      ghost: s.ghost,
+      triangle: s.triangle,
+      weight: s.weight,
+    };
+  return {
+    ...now,
+    ...(was.bodies && { bodies: was.bodies }),
+    ...(was.duration !== undefined && { duration: was.duration }),
+    ...(was.twin && { twin: was.twin }),
+    ...(was.physical && { physical: was.physical }),
+  };
+}
+
 // The masses' total, refused unless it is 1, as the engine refuses it.
 export function massTotal(bodies: readonly ThreeBodyBody[]) {
   return bodies.reduce((t, b) => t + b.mass, 0);
@@ -273,12 +332,15 @@ export function massTotal(bodies: readonly ThreeBodyBody[]) {
 export const massesTotalOne = (bodies: readonly ThreeBodyBody[]) =>
   Math.abs(massTotal(bodies) - 1) <= threeBodyLimits.massSlack;
 
-// The sample at or before physical time t: playback, seeking and export
-// select samples and never interpolate, so nothing reaches past the end.
+// The sample, or a long history's kept step, at or before physical time t.
+// Playback, seeking and export select samples and never interpolate
+// between them; a long history's moment is the cubic's between its kept
+// steps (kept.ts). Nothing reaches past the end.
 export function sampleAt(
-  p: Pick<ThreeBodyPrepared, "times" | "available">,
+  p: Pick<ThreeBodyPrepared, "times" | "available"> & Kept,
   t: number,
 ): number {
+  if (p.kept) return stepAt(stepsOf(p), t);
   if (p.available < 1) return -1;
   const span = p.times[p.times.length - 1] - p.times[0];
   const step = span / (p.times.length - 1);
@@ -289,8 +351,11 @@ export function sampleAt(
 // spent budget puts before the duration.
 export const endOf = (p: ThreeBodyPrepared) => p.final.time;
 // Whether the terminal state lies beyond the last sample.
-export const pastSamples = (p: ThreeBodyPrepared) =>
-  p.available > 0 && p.final.time > p.times[p.available - 1];
+export const pastSamples = (
+  p: Pick<ThreeBodyPrepared, "times" | "available" | "kept"> & {
+    final: { time: number };
+  },
+) => !p.kept && p.available > 0 && p.final.time > p.times[p.available - 1];
 
 // The study fields an engine refusal names, by the request's paths.
 export function refusedField(path: string) {
@@ -319,6 +384,7 @@ export const terminalText: Record<ThreeBodyTerminal["reason"], string> = {
   encounter: "stopped at a close encounter",
   unresolved: "stopped: the step could not be resolved",
   exhausted: "stopped: the step budget ran out",
+  memory: "stopped: its steps filled the memory allowed",
   drift: "stopped: the energy error left its budget",
   nonfinite: "refused: the starting forces are not finite",
 };
@@ -327,21 +393,21 @@ const L = threeBodyLimits;
 export const threeBodyHelp = {
   configuration: tiered(
     "A sourced reference configuration; choosing one restores its whole initial state.",
-    "Each is in the study's units: total mass 1 and G = 1, with the body farthest from the center of mass at distance 1. Periodicity, stability and what the integration observed are stated separately below.",
+    "Each is in the study's units: total mass 1 and G = 1, with the body farthest from the center of mass at about distance 1. Periodicity, stability and what the integration observed are stated separately below.",
   ),
   units: tiered(
     "G = 1 and the masses total 1; nothing you enter is rescaled or recentered.",
-    `Each mass is ${L.minMass}–1. Positions lie within ±${L.coordinate}, speeds are at most ${L.speed}, and no two bodies start closer than ${L.start}. A time unit is √(L³/GM) for the unit length L.`,
+    `Each mass is at least ${readout(L.minMass)}. Positions lie within ±${L.coordinate}, speeds are at most ${L.speed}, and no two bodies start closer than ${L.start}. A time unit is √(L³/GM) for the unit length L.`,
   ),
   mass: tiered(
-    `A fraction of the total mass, ${L.minMass}–1; the three must total 1.`,
+    `A fraction of the total mass, at least ${readout(L.minMass)}; the three must total 1.`,
     "Changing one mass changes no other: a total other than 1 is refused under the mass just changed.",
   ),
   position: `Starting coordinate, within ±${L.coordinate}.`,
   velocity: `Starting velocity component; the speed is at most ${L.speed}.`,
   duration: tiered(
-    `Physical time to integrate, up to ${L.duration} time units.`,
-    `The history stops earlier if two bodies come within ${readout(L.floor)} of each other, if a step cannot be resolved, after ${formatCount(L.attempts)} attempted steps, or if the relative energy error passes ${readout(L.drift)}. Nothing continues past that.`,
+    `Physical time to integrate, up to ${formatCount(L.duration)} time units.`,
+    `It stops earlier if two bodies come within ${readout(L.floor)} of each other, a step cannot be resolved, the relative energy error passes ${readout(L.drift)}, or after ${formatCount(L.attempts)} attempted steps. Past ${sampledDuration} time units that is ${formatCount(L.longAttempts)}, or ${mebibytes(L.retained)} of kept steps.`,
   ),
   speed: tiered(
     `Time units per second of playback and of the movie: ${L.speeds[0]}–${L.speeds[1]}.`,
@@ -349,9 +415,9 @@ export const threeBodyHelp = {
   ),
   trail: tiered(
     "Each body's path so far, whole or over a moving window.",
-    "Trails are drawn through the history's samples and end at the shown moment.",
+    "Trails follow the history and end at the shown moment.",
   ),
-  window: `Trail length in time units: ${L.windows[0]}–${L.windows[1]}.`,
+  window: `Trail length in time units: ${L.windows[0]}–${formatCount(L.windows[1])}.`,
   ghost: "Draws each body's whole history faintly behind its trail.",
   triangle: "Joins the three bodies at the shown moment.",
   framing: tiered(
@@ -359,7 +425,7 @@ export const threeBodyHelp = {
     "The close dance fits the moments when every body is within 2 of the center of mass, so a body thrown far out leaves the frame instead of shrinking the rest. Either frame is fixed for the whole history.",
   ),
   progress:
-    "Seek the motion by its physical time; the same time always shows the same sample.",
+    "Seek the motion by its physical time; the same time always shows the same moment.",
   twin: tiered(
     "Integrates a twin with one starting value moved, and draws both on one clock and frame.",
     "The twin is dashed, with hollow markers, in its body's ink. Its separation is the farthest any body is from its twin, compared only while both histories last.",

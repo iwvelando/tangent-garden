@@ -21,7 +21,10 @@ func TestCorpusIsInFixtureUnits(t *testing.T) {
 		for i := range c.Bodies {
 			far = math.Max(far, math.Hypot(y[2*i]-center[0], y[2*i+1]-center[1]))
 		}
-		near(t, c.Name+" farthest body", far, 1, 1e-6)
+		// Published data is scaled to 1; what is built here is near it.
+		if far < 1-1e-6 || far > 1.5 || c.Length != 1 && math.Abs(far-1) > 1e-6 {
+			t.Errorf("%s: the farthest body starts at %g", c.Name, far)
+		}
 		if c.Periodicity == "" || c.Stability == "" || c.Observed == "" || c.Source == "" {
 			t.Errorf("%s is not classified, evidenced and sourced", c.Name)
 		}
@@ -356,20 +359,26 @@ func TestReverseTimeReturns(t *testing.T) {
 
 // Each case's agreement with the reference restates its Observed numbers:
 // tighter bounds first, each holding until a later time, within the
-// admission's 100 time units. A case with no reference comparison has none.
+// duration allowed. A case with no reference comparison has none.
 func TestAgreementRestatesTheObservation(t *testing.T) {
 	want := map[string][]Agreement{
-		"figure-eight":          {{5e-9, 100}},
-		"lagrange-equal":        {{1e-6, 73.0}},
-		"lagrange-routh":        {{4e-9, 100}},
-		"hierarchical":          {{1.1e-7, 100}},
+		"figure-eight":          {{5e-9, 100}, {5e-7, 1000}, {1e-6, 1582}, {1e-3, 10000}},
+		"lagrange-equal":        {{1e-6, 73.0}, {1e-3, 95}},
+		"lagrange-routh":        {{4e-9, 100}, {4e-7, 1000}, {1e-6, 1648}, {1e-3, 10000}},
+		"hierarchical":          {{1.1e-7, 100}, {1e-6, 313}, {1e-5, 990}, {1e-3, 9873}},
 		"pythagorean":           {{1e-6, 23.1}, {1e-3, 30.6}},
-		"broken-triangle":       {{1e-6, 77.2}},
+		"broken-triangle":       {{1e-6, 77.2}, {1e-3, 178}},
 		"head-on":               nil,
-		"inclined-triple":       {{3e-8, 100}},
-		"twisted-eight":         {{5e-9, 100}},
+		"turning-eight":         {{1e-6, 1350}, {1e-3, 10000}},
+		"breaking-eight":        {{1e-6, 465}, {1e-3, 1712}},
+		"woven-band":            {{1e-6, 397}, {1e-5, 1000}, {1e-3, 10000}},
+		"inclined-triple":       {{3e-8, 100}, {1e-6, 713}, {3e-5, 1000}, {1e-3, 1401}},
+		"twisted-eight":         {{5e-9, 100}, {5e-7, 1000}, {1e-6, 1485}, {1e-3, 10000}},
+		"woven-shell":           {{1e-6, 455}, {1e-5, 1000}, {1e-3, 10000}},
+		"polar-shell":           {{1e-6, 649}, {1e-5, 1000}, {1e-3, 10000}},
+		"earth-moon-sun":        {{1e-6, 236}, {1e-5, 735}, {1e-3, 2000}},
 		"spatial-pythagorean":   {{1e-6, 21.6}, {1e-3, 35.8}},
-		"figure-eight-in-plane": {{5e-9, 100}},
+		"figure-eight-in-plane": {{5e-9, 100}, {5e-7, 1000}, {1e-6, 1582}, {1e-3, 10000}},
 	}
 	got := map[string][]Agreement{}
 	for _, c := range Corpus() {

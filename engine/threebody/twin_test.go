@@ -98,15 +98,15 @@ func TestTwinRefusalsNameTheirField(t *testing.T) {
 		{"large negative", "twin.size", edit(func(q *PairRequest) { q.Twin.Size = -0.2 })},
 		// A twin outside the admission limits is refused on its size.
 		{"twin out of range", "twin.size", edit(func(q *PairRequest) {
-			q.Request.Bodies[0].Position.X = 9.95
+			q.Request.Bodies[0].Position.X = 99.95
 			q.Twin = Twin{Body: 0, Kind: "position", Axis: "x", Size: 0.1}
 		})},
 		{"twin too close", "twin.size", edit(func(q *PairRequest) {
-			q.Request.Bodies[1].Position = q.Request.Bodies[0].Position.Add(engine.Vec{X: 0.011})
-			q.Twin = Twin{Body: 1, Kind: "position", Axis: "x", Size: -0.002}
+			q.Request.Bodies[1].Position = q.Request.Bodies[0].Position.Add(engine.Vec{X: 0.0011})
+			q.Twin = Twin{Body: 1, Kind: "position", Axis: "x", Size: -0.0002}
 		})},
 		// The reference's own refusals keep their paths.
-		{"reference mass", "bodies.1.mass", edit(func(q *PairRequest) { q.Request.Bodies[1].Mass = 5e-4 })},
+		{"reference mass", "bodies.1.mass", edit(func(q *PairRequest) { q.Request.Bodies[1].Mass = 5e-10 })},
 		{"reference duration", "duration", edit(func(q *PairRequest) { q.Request.Duration = 0 })},
 	} {
 		_, err := c.q.Prepare()

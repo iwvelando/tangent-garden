@@ -131,7 +131,10 @@ export function restore<T>(result: T, lifted: Lifted | undefined): T {
         at += p.kind === "flags" ? Math.ceil(n / 32) : width[p.kind] * n;
         return row;
       });
-    } else value = items(floats, p.kind, p.offset, p.count ?? 0);
+    } else if (p.path[p.path.length - 1] === "kept")
+      // A long three-body history's kept steps stay the floats they are.
+      value = floats.subarray(p.offset, p.offset + (p.count ?? 0));
+    else value = items(floats, p.kind, p.offset, p.count ?? 0);
     let parent: any = result;
     for (const key of p.path.slice(0, -1)) parent = parent[key];
     parent[p.path[p.path.length - 1]] = value;

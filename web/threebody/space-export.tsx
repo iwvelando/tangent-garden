@@ -13,7 +13,7 @@ import { exportSvgAnimation } from "../export-animation";
 import type { MotionExport } from "../MotionExportSettings";
 import { threeBodyPage } from "./model";
 import {
-  spaceGeometryOf,
+  spaceDrawnOnce,
   SpaceStill,
   type SpaceDrawingProps,
 } from "./SpaceDrawing";
@@ -73,7 +73,7 @@ export async function spaceMovie(o: {
   // A held camera projects the history once.
   const held =
     o.mode === "hold"
-      ? spaceGeometryOf(d.history, d.masses, d.frame, o.manual)
+      ? spaceDrawnOnce(d.history, d.masses, d.frame, o.manual)
       : undefined;
   const blob = await exportSvgAnimation({
     ...o.options,

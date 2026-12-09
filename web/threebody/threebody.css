@@ -119,3 +119,76 @@
 .threebody .pair.trio .field-label {
   flex-wrap: wrap;
 }
+/* What waits for a drawing, and how to try again for one. */
+.threebody .garden-placeholder {
+  align-content: center;
+  gap: 12px;
+}
+.threebody .garden-placeholder p {
+  margin: 0;
+}
+/* A long history's progress, centered near the top of the drawing, whose
+   view can be wider than it is. */
+.threebody .garden-view {
+  position: relative;
+}
+.workspace-figure > .workspace-view > .threebody-following {
+  right: auto;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  font-variant-numeric: tabular-nums;
+}
+.threebody-following button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+/* Beside its notes, the drawing meets the view's end. */
+@container workspace-stage (min-aspect-ratio: 13 / 10) {
+  .workspace-figure > .workspace-view > .threebody-following {
+    right: 12px;
+    left: auto;
+    transform: none;
+  }
+}
+/* Stacked, the settings that start a long history are far below the
+   drawing: its progress stays at the foot of the screen. */
+@media (max-width: 700px) and (orientation: portrait), (max-width: 599px) {
+  .workspace-figure > .workspace-view > .threebody-following {
+    position: fixed;
+    z-index: 2;
+    top: auto;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    border: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .threebody-following button {
+    font-size: 14px;
+    padding: 8px 14px;
+  }
+}
+.threebody-following-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* A very long history's canvases, beneath its drawing (Trails.tsx). */
+.threebody-stack {
+  position: relative;
+  border-radius: 8px;
+}
+.threebody-stack > .garden-drawing {
+  position: relative;
+}
+.threebody-canvas {
+  position: absolute;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  border-radius: 7px;
+  pointer-events: none;
+}

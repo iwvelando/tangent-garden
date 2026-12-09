@@ -28,7 +28,7 @@ export const predictsWait = (work: number[], max: number, refined: boolean) =>
   work.reduce((a, b) => a + b, 0) > max / (refined ? 16 : 4);
 
 // A wait in words, to the nearest five seconds above or minute.
-const wait = (seconds: number) =>
+export const wait = (seconds: number) =>
   seconds <= 55
     ? `${count(5 * Math.ceil(seconds / 5))} s`
     : `${count(Math.max(1, Math.round(seconds / 60)))} min`;

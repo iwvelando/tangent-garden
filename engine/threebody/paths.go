@@ -65,7 +65,7 @@ type BodyPath struct {
 
 // HistoryPaths is a history's bodies over a plan's interval: the plan, the
 // terminal and whether the interval reaches it (Final), the plan's samples
-// within the interval, the dense states added between them and the dense
+// (or a long history's kept steps) within the interval, the dense states added between them and the dense
 // evaluations made, the largest step error of the steps the interval
 // crosses (as a fraction of the integration's tolerance), the kept paths'
 // largest extent, the tolerance in lengths, and each body's path.
@@ -87,6 +87,16 @@ type HistoryPaths struct {
 // Paths integrates the request and returns its bodies' paths over the
 // plan, sampled at the request's plan.
 func (q Request) Paths(plan PathPlan) (*HistoryPaths, error) {
+	return q.paths(plan, maxRetained)
+}
+
+func (q Request) paths(plan PathPlan, budget int) (*HistoryPaths, error) {
+	if q.Duration > sampledDuration {
+		if err := q.Validate(); err != nil {
+			return nil, err
+		}
+		return longPaths(2, q.masses(), q.initial(), q.Duration, plan, budget)
+	}
 	h, err := q.Integrate()
 	if err != nil {
 		return nil, err
@@ -96,6 +106,12 @@ func (q Request) Paths(plan PathPlan) (*HistoryPaths, error) {
 
 // Paths integrates the spatial request and returns its bodies' paths.
 func (q SpatialRequest) Paths(plan PathPlan) (*HistoryPaths, error) {
+	if q.Duration > sampledDuration {
+		if err := q.Validate(); err != nil {
+			return nil, err
+		}
+		return longPaths(3, q.masses(), q.initial(), q.Duration, plan, maxRetained)
+	}
 	h, err := q.Integrate()
 	if err != nil {
 		return nil, err
@@ -116,14 +132,13 @@ func ended(t Terminal) string {
 		return "its step budget"
 	case "drift":
 		return "its energy budget"
+	case "memory":
+		return "the memory allowed"
 	}
 	return "a state that is not finite"
 }
 
-func (h *History) checkPlan(samples int, plan PathPlan) (map[int]bool, error) {
-	if samples < 2 || samples > maxSamples {
-		return nil, fieldErr("samples", "the samples must be 2–20000")
-	}
+func (h *History) checkPlan(plan PathPlan) (map[int]bool, error) {
 	if len(h.ys) == 0 {
 		return nil, fieldErr("plan.start", "The history has no states to print.")
 	}
@@ -190,7 +205,19 @@ func dot3(a, b [3]float64) float64    { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
 // it skips. The tolerance is a fraction of the kept bodies' points' own
 // extent, which a reader such as the path solid scales by.
 func (h *History) Paths(samples int, plan PathPlan) (*HistoryPaths, error) {
-	kept, err := h.checkPlan(samples, plan)
+	if samples < 2 || samples > maxSamples {
+		return nil, fieldErr("samples", "the samples must be 2–20000")
+	}
+	times := Times(h.hi-h.t0, samples)
+	for k := range times {
+		times[k] += h.t0
+	}
+	return h.pathsThrough(times, plan)
+}
+
+// pathsThrough is Paths from the states at the given sample times.
+func (h *History) pathsThrough(samples []float64, plan PathPlan) (*HistoryPaths, error) {
+	kept, err := h.checkPlan(plan)
 	if err != nil {
 		return nil, err
 	}
@@ -232,10 +259,8 @@ func (h *History) Paths(samples int, plan PathPlan) (*HistoryPaths, error) {
 	}
 
 	// The states at the start, the sample times inside and the end.
-	plans := Times(h.hi-h.t0, samples)
 	ts := []float64{plan.Start}
-	for _, t := range plans {
-		t += h.t0
+	for _, t := range samples {
 		if t >= plan.Start && t <= plan.End {
 			out.Samples++
 		}

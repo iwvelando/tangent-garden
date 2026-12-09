@@ -12,7 +12,7 @@ import { loomMetadata } from "../loom/metadata";
 import { exportSvgAnimation } from "../export-animation";
 import type { MotionExport } from "../MotionExportSettings";
 import {
-  geometryOf,
+  drawnOnce,
   ThreeBodyStill,
   type ThreeBodyDrawingProps,
 } from "./Drawing";
@@ -67,14 +67,14 @@ export async function threeBodyMovie(o: {
   current: () => boolean;
   progress: (p: number) => void;
 }) {
-  const geometry = geometryOf(
+  const geometry = drawnOnce(
     o.drawing.history,
     o.drawing.frame,
     o.drawing.camera.zoom,
   );
   const twinGeometry =
     o.drawing.twin &&
-    geometryOf(o.drawing.twin, o.drawing.frame, o.drawing.camera.zoom);
+    drawnOnce(o.drawing.twin, o.drawing.frame, o.drawing.camera.zoom);
   const blob = await exportSvgAnimation({
     ...o.options,
     duration: o.duration,

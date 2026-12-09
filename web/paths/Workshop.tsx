@@ -58,6 +58,7 @@ import {
 import { createMeshViewer, turnBasis, type Turn } from "./viewer";
 import {
   agreementOver,
+  agreementTo,
   bodyId,
   bodyLabel,
   historyHelp,
@@ -69,6 +70,7 @@ import {
   type HistoryPhysical,
   type HistoryPrint,
 } from "../threebody/print";
+import { isLong } from "../threebody/long";
 import type { ThreeBodyTerminal } from "../threebody/model";
 import type {
   FrameworkMembers,
@@ -120,7 +122,9 @@ const endedText = (t: ThreeBodyTerminal) =>
         ? "where its energy error leaves its budget"
         : t.reason === "exhausted"
           ? "where its step budget runs out"
-          : "where a step could not be resolved";
+          : t.reason === "memory"
+            ? "where its steps fill the memory allowed"
+            : "where a step could not be resolved";
 
 export function PathWorkshop({
   entry,
@@ -624,15 +628,18 @@ export function PathWorkshop({
                     )}
                   <p className="note">
                     The history runs from t = 0 to t ={" "}
-                    {readout(history.terminal.time, 4)},{" "}
+                    {readout(history.terminal.time, 6)},{" "}
                     {endedText(history.terminal)}.{" "}
                     {history.edited
                       ? "Its state is edited, so it was not compared with the reference."
                       : history.agreement?.length
-                        ? `It stays within ${history.agreement
+                        ? `It stays within ${agreementTo(
+                            history.agreement,
+                            history.terminal.time,
+                          )
                             .map(
                               (a) =>
-                                `${readout(a.within, 2)} of an independent reference until t = ${readout(a.until, 4)}`,
+                                `${readout(a.within, 2)} of an independent reference until t = ${readout(a.until, 6)}`,
                             )
                             .join(", and within ")}.`
                         : "It was not compared with the reference."}
@@ -1117,6 +1124,9 @@ export function PathWorkshop({
                           : agreementOver(history.agreement, prepared.paths.end)
                       }
                       edited={history.edited}
+                      states={
+                        isLong(history.request) ? "kept steps" : "samples"
+                      }
                     />
                   )}
                   {framework && solid.framework && (
@@ -1447,11 +1457,13 @@ function HistoryReport({
   solid,
   agreement,
   edited,
+  states,
 }: {
   paths: HistoryPaths;
   solid: PathSolid;
   agreement: ReturnType<typeof agreementOver>;
   edited: boolean;
+  states: "samples" | "kept steps";
 }) {
   const k = solid.scale;
   const kept = paths.bodies.filter((b) => b.kept);
@@ -1469,14 +1481,14 @@ function HistoryReport({
         <li>
           <strong>Scale</strong>: 1 length unit is {readout(k, 4)} mm
           {paths.lift > 0
-            ? `; the time axis rises ${readout(paths.lift * k, 4)} mm per time unit, so t = ${readout(paths.start, 4)}–${readout(paths.end, 4)} is ${readout(paths.lift * (paths.end - paths.start) * k, 4)} mm tall`
+            ? `; the time axis rises ${readout(paths.lift * k, 4)} mm per time unit, so t = ${readout(paths.start, 6)}–${readout(paths.end, 6)} is ${readout(paths.lift * (paths.end - paths.start) * k, 4)} mm tall`
             : ""}
           .
         </li>
         <li>
           <strong>Integration</strong>:{" "}
           {agreement
-            ? `within ${readout(agreement.within * k, 2)} mm (${readout(agreement.within, 2)} lengths) of an independent reference until t = ${readout(agreement.until, 4)}${agreement.beyond !== undefined ? `; past t = ${readout(agreement.beyond, 4)} it is one possible history, not a reproducible one` : ""}`
+            ? `within ${readout(agreement.within * k, 2)} mm (${readout(agreement.within, 2)} lengths) of an independent reference until t = ${readout(agreement.until, 6)}${agreement.beyond !== undefined ? `; past t = ${readout(agreement.beyond, 6)} it is one possible history, not a reproducible one` : ""}`
             : edited
               ? "an edited state, not compared with a reference"
               : "not compared with a reference"}
@@ -1485,9 +1497,9 @@ function HistoryReport({
         </li>
         <li>
           <strong>Path</strong>: within {readout(between * k, 2)} mm of the
-          dense solution between samples ({count(paths.added)}{" "}
+          dense solution between {states} ({count(paths.added)}{" "}
           {paths.added === 1 ? "state" : "states"} added among{" "}
-          {count(paths.samples)} samples), and simplified to {count(points)}{" "}
+          {count(paths.samples)} {states}), and simplified to {count(points)}{" "}
           points within {readout(error * k, 2)} mm of every state evaluated.
         </li>
         <li>

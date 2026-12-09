@@ -4726,7 +4726,11 @@ test("three bodies in space: entry, a z value's blur, named views, restore, phon
     name: "Browse notebook examples",
   });
   await trigger.click();
-  await page.locator('[data-threebody-example="3"]').click();
+  await page
+    .locator(
+      '[data-threebody-example][data-example-title="The figure-eight, seen in space"]',
+    )
+    .click();
   const d = page.getByRole("dialog", { name: "Three bodies in space" });
   await expect(d).toHaveAttribute("data-quiet", "");
   await expect(

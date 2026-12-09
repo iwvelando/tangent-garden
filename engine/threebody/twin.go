@@ -100,7 +100,7 @@ type Crossing struct {
 }
 
 // Comparison measures a twin against its reference at their shared
-// samples: the first Common of them, which both histories have, ending at
+// samples, or at a long pair's kept steps: the first Common of them, which both histories have, ending at
 // End. Separation is the farthest any body is from its own twin, body i
 // against body i in the integration's coordinates, never aligned, rotated
 // or rescaled; SpeedSeparation is the same for velocities. RetainedBytes
@@ -127,23 +127,41 @@ type Pair struct {
 }
 
 // Prepare integrates and samples the reference and its twin, one after the
-// other, and compares them.
-func (q PairRequest) Prepare() (*Pair, error) { return q.prepare(maxRetained) }
+// other, or follows a long pair, and compares them.
+func (q PairRequest) Prepare() (*Pair, error) {
+	if q.Request.Duration > sampledDuration {
+		f, err := q.Follow()
+		if err != nil {
+			return nil, err
+		}
+		return f.wait().(*Pair), nil
+	}
+	return q.prepare(maxRetained)
+}
 
-func (q PairRequest) prepare(budget int) (*Pair, error) {
+// twin validates the pair and returns the twin as a request.
+func (q PairRequest) twin() (Request, error) {
+	twin := q.Request
 	if err := q.Request.Validate(); err != nil {
-		return nil, err
+		return twin, err
 	}
 	if err := q.Twin.Validate(); err != nil {
-		return nil, err
+		return twin, err
 	}
-	twin := q.Request
 	twin.Bodies = q.Twin.Apply(q.Request.Bodies)
 	if err := twin.Validate(); err != nil {
 		var named *engine.FieldError
 		if errors.As(err, &named) {
-			return nil, fieldErr("twin.size", "the twin's starting state is refused: %s", named.Message)
+			return twin, fieldErr("twin.size", "the twin's starting state is refused: %s", named.Message)
 		}
+		return twin, err
+	}
+	return twin, nil
+}
+
+func (q PairRequest) prepare(budget int) (*Pair, error) {
+	twin, err := q.twin()
+	if err != nil {
 		return nil, err
 	}
 	ref, err := q.Request.Prepare()
@@ -154,34 +172,41 @@ func (q PairRequest) prepare(budget int) (*Pair, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := Comparison{Common: min(ref.Available, other.Available)}
+	c := compare(min(ref.Available, other.Available), func(k int) (at, d, v float64) {
+		for i := range ref.Paths {
+			d = math.Max(d, other.Paths[i].Positions[k].Sub(ref.Paths[i].Positions[k]).Norm())
+			v = math.Max(v, other.Paths[i].Velocities[k].Sub(ref.Paths[i].Velocities[k]).Norm())
+		}
+		return ref.Times[k], d, v
+	})
+	c.RetainedBytes = ref.Diagnostics.RetainedBytes + other.Diagnostics.RetainedBytes + 2*c.Common*8
+	if c.RetainedBytes > budget {
+		return nil, fmt.Errorf("the pair needs %d bytes, more than the 64 MiB allowed", c.RetainedBytes)
+	}
+	return &Pair{Reference: ref, Twin: other, Bodies: twin.Bodies, Comparison: c}, nil
+}
+
+// compare measures the first common shared states, given each one's time
+// and largest position and velocity separations.
+func compare(common int, at func(k int) (t, d, v float64)) Comparison {
+	c := Comparison{Common: common}
 	c.Separation = make([]float64, c.Common)
 	c.SpeedSeparation = make([]float64, c.Common)
 	for _, th := range crossingThresholds {
 		c.Crossings = append(c.Crossings, Crossing{Threshold: th})
 	}
 	for k := 0; k < c.Common; k++ {
-		d, v := 0.0, 0.0
-		for i := range ref.Paths {
-			d = math.Max(d, other.Paths[i].Positions[k].Sub(ref.Paths[i].Positions[k]).Norm())
-			v = math.Max(v, other.Paths[i].Velocities[k].Sub(ref.Paths[i].Velocities[k]).Norm())
-		}
+		t, d, v := at(k)
 		c.Separation[k], c.SpeedSeparation[k] = d, v
 		if d > c.Largest {
-			c.Largest, c.LargestTime = d, ref.Times[k]
+			c.Largest, c.LargestTime = d, t
 		}
 		for j := range c.Crossings {
 			if x := &c.Crossings[j]; !x.Reached && d >= x.Threshold {
-				x.Reached, x.Time = true, ref.Times[k]
+				x.Reached, x.Time = true, t
 			}
 		}
+		c.End = t
 	}
-	if c.Common > 0 {
-		c.End = ref.Times[c.Common-1]
-	}
-	c.RetainedBytes = ref.Diagnostics.RetainedBytes + other.Diagnostics.RetainedBytes + 2*c.Common*8
-	if c.RetainedBytes > budget {
-		return nil, fmt.Errorf("the pair needs %d bytes, more than the 64 MiB allowed", c.RetainedBytes)
-	}
-	return &Pair{Reference: ref, Twin: other, Bodies: twin.Bodies, Comparison: c}, nil
+	return c
 }

@@ -455,24 +455,24 @@ test("edits change one value at a time, are refused by field, and Restore brings
   );
   await expect(under.locator(".field-label")).toHaveText(/^Position x/);
   await expect(under.locator(".field-error")).toHaveText(
-    /bodies 1 and 2 must start at least 0\.01 apart/,
+    /bodies 1 and 2 must start at least 0\.001 apart/,
   );
   await bodyField(d, 2, "Position x").fill("0.5");
-  await bodyField(d, 3, "Position y").fill("11");
+  await bodyField(d, 3, "Position y").fill("101");
   await expect(
-    refusal(d, "body 3: the position must be finite and within ±10"),
+    refusal(d, "body 3: the position must be finite and within ±100"),
   ).toBeVisible();
   await bodyField(d, 3, "Position y").fill("0");
-  await bodyField(d, 1, "Velocity y").fill("25");
+  await bodyField(d, 1, "Velocity y").fill("125");
   await expect(
-    refusal(d, /body 1: the speed must be at most 20; it is 25/),
+    refusal(d, /body 1: the speed must be at most 100; it is 125/),
   ).toBeVisible();
   await bodyField(d, 1, "Velocity y").fill("1/0");
   await expect(d.locator(".field-error")).toHaveCount(1);
   await bodyField(d, 1, "Velocity y").fill("0.1");
-  await d.getByLabel("Duration", { exact: true }).fill("150");
+  await d.getByLabel("Duration", { exact: true }).fill("10001");
   await expect(
-    refusal(d, "the duration must be positive and at most 100"),
+    refusal(d, "the duration must be positive and at most 10,000"),
   ).toBeVisible();
   await d.getByLabel("Duration", { exact: true }).fill("pi");
   await ready(d);
@@ -599,7 +599,7 @@ test("links save the study over the study it came from, older links open without
     ["configuration", "four-body", "threeBody.configuration"],
     ["bodies", saved.threeBody.bodies.slice(0, 2), "threeBody.bodies"],
     ["duration", 0, "threeBody.duration"],
-    ["duration", 101, "threeBody.duration"],
+    ["duration", 10001, "threeBody.duration"],
     ["speed", 0, "threeBody.speed"],
     ["trail", "comet", "threeBody.trail"],
     ["framing", "follow", "threeBody.framing"],
@@ -896,10 +896,10 @@ test("a refused speed or trail length keeps the drawing and holds back the link 
   await expect(image).toBeEnabled();
   await expect(movie).toBeEnabled();
   const length = d.getByLabel("Trail length", { exact: true });
-  for (const value of ["", "0", "500"]) {
+  for (const value of ["", "0", "10001"]) {
     await length.fill(value);
     await expect(
-      refusal(d, "Trail length must be 0.01–100 time units."),
+      refusal(d, "Trail length must be 0.01–10,000 time units."),
     ).toBeVisible();
     expect((await picture(d)).trailPaths).toEqual(drawn.trailPaths);
     await expect(link).toBeDisabled();
@@ -1093,7 +1093,7 @@ test("a twin is refused by its own field, ends a motion, and follows a configura
   await expect(refusal(d, "within ±0.1")).toBeVisible();
   await expect(d.locator(".study-error")).toHaveCount(0);
   // A twin whose starting state the engine refuses is refused on its size.
-  await bodyField(d, 1, "Position x").fill("9.95");
+  await bodyField(d, 1, "Position x").fill("99.95");
   await d.getByLabel("Component", { exact: true }).selectOption("position-x");
   await d
     .getByRole("checkbox", { name: "Keep the center of mass and momentum" })

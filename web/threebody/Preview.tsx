@@ -1,8 +1,9 @@
 // Three bodies: the planar Newtonian problem as a study over the notebook.
 // One request prepares a finite, immutable history in the worker; playback,
-// seeking, stills and movies select its samples by physical time. Nothing
-// reintegrates or interpolates, and nothing is drawn past the terminal
-// state. A comparison prepares a twin with the history in the same request
+// seeking, stills and movies select its samples by physical time, or follow
+// a long history's cubics (kept.ts). Nothing reintegrates, and nothing is
+// drawn past the terminal state. A long history shows its progress as it is
+// integrated. A comparison prepares a twin with the history in the same request
 // and draws both on one clock and frame. The configuration descriptor
 // (configurations.ts) and the Go corpus supply every case's text and
 // defaults.
@@ -26,7 +27,7 @@ import {
 } from "react";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { PathWorkshopContext } from "../paths/Context";
-import { defaultHistoryPhysical } from "./print";
+import { defaultHistoryPhysical, referenceNote } from "./print";
 import { ExportImageMenu } from "../ExportImageMenu";
 import type { Still } from "../export-image";
 import { EngineClient, EngineError } from "../engine-client";
@@ -54,6 +55,14 @@ import {
 } from "./Drawing";
 import { threeBodyMovie, threeBodyStill } from "./export";
 import {
+  beginFollowing,
+  followed,
+  FollowingProgress,
+  type Following,
+} from "./Following";
+import { keptRecord } from "./kept";
+import { isLong, type FollowProgress } from "./long";
+import {
   threeBodyConfigurations,
   threeBodyNames,
   type ThreeBodyName,
@@ -67,6 +76,7 @@ import {
   massesTotalOne,
   massTotal,
   refusedField,
+  resumed,
   studyBodies,
   studyDuration,
   switchConfiguration,
@@ -108,6 +118,8 @@ type Shown = {
   history: ThreeBodyPrepared;
   request: ThreeBodyRequest;
   prepare: number;
+  // The study it was prepared for, which stopping another returns to.
+  study: ThreeBodyStudy;
   // The twin as asked for and as prepared, when comparing.
   twin?: {
     asked: ThreeBodyTwin;
@@ -180,9 +192,13 @@ export function ThreeBodyPreview({
     message: string;
     field?: string;
     key?: string;
+    // A long history stopped before anything was drawn.
+    stopped?: boolean;
   }>({ message: "" });
   const [scalars, setScalars] = useState<Record<string, ScalarState>>({});
   const [attempt, setAttempt] = useState(0);
+  // The long history being followed, when one is.
+  const [following, setFollowing] = useState<Following>();
   // The mass last changed, which a total other than 1 is refused under.
   const [lastMass, setLastMass] = useState(2);
   const [unitsMore, setUnitsMore] = useState(false);
@@ -200,7 +216,8 @@ export function ThreeBodyPreview({
   // plays, is paused or has been sought; absent, the opening moment.
   const [film, setFilm] = useState<{ progress: number }>();
   const [playing, setPlaying] = useState(false);
-  const [finished, setFinished] = useState(false);
+  // A study that opens on its last moment opens as a motion that has played.
+  const [finished, setFinished] = useState(study.opens === "end");
   const [exporting, setExporting] = useState(false),
     [exportProgress, setExportProgress] = useState(0);
   const stopClock = useRef<() => void>(() => {}),
@@ -260,7 +277,7 @@ export function ThreeBodyPreview({
     study.window <= windows[1];
   const windowError =
     study.trail === "window" && !windowValid
-      ? `Trail length must be ${windows[0]}–${windows[1]} time units.`
+      ? `Trail length must be ${windows[0]}–${formatCount(windows[1])} time units.`
       : "";
   // The trail length drawn: the last one admitted, so a value being
   // retyped, emptied or out of range never reaches the drawing. Whole
@@ -300,10 +317,13 @@ export function ThreeBodyPreview({
   useEffect(() => {
     session.current = new LatestSession(
       () => new EngineClient(),
-      async (client, q: Asked) =>
-        q.twin
-          ? client.threeBodyPair(q.request, q.twin)
-          : client.threeBody(q.request),
+      async (client, q: Asked) => {
+        const progress = (p: FollowProgress) =>
+          setFollowing((f) => followed(f, p));
+        return q.twin
+          ? client.threeBodyPair(q.request, q.twin, progress)
+          : client.threeBody(q.request, progress);
+      },
     );
     scalarClient.current = new EngineClient();
     let live = true;
@@ -338,16 +358,19 @@ export function ThreeBodyPreview({
     if (!asked || current || massError || scalarError || scalarPending) return;
     const q = asked;
     const timer = setTimeout(
-      () =>
+      () => {
+        setFollowing(beginFollowing(q.request));
         session.current!.update(
           q,
           (r) => {
+            setFollowing(undefined);
             const pair = q.twin ? (r.result as ThreeBodyPair) : undefined;
             setShown({
               key,
               history: pair ? pair.reference : (r.result as ThreeBodyPrepared),
               request: q.request,
               prepare: r.prepare,
+              study: structuredClone(study),
               ...(pair && {
                 twin: {
                   asked: q.twin!,
@@ -359,7 +382,8 @@ export function ThreeBodyPreview({
             });
             setError({ message: "" });
           },
-          (e) =>
+          (e) => {
+            setFollowing(undefined);
             setError({
               message: e.message,
               field:
@@ -367,16 +391,46 @@ export function ThreeBodyPreview({
                   ? (topicOf(e.field) ?? e.field)
                   : undefined,
               key,
-            }),
-        ),
+            });
+          },
+        );
+      },
       history ? 120 : 0,
     );
     return () => {
       clearTimeout(timer);
-      session.current?.invalidate();
+      setFollowing(undefined);
+      // An edit never waits for a long history it replaced.
+      if (isLong(q.request)) session.current?.interrupt();
+      else session.current?.invalidate();
     };
   }, [key, !!massError, !!scalarError, scalarPending, attempt]);
 
+  // Stopping a long history returns to the one shown, as it opened, so the
+  // drawing and its settings agree again; with none, it offers to try again.
+  const stopFollowing = () => {
+    session.current?.interrupt();
+    setFollowing(undefined);
+    quiet.quiet();
+    if (!shown) {
+      setError({
+        message: "Stopped before the history was ready.",
+        key,
+        stopped: true,
+      });
+      return;
+    }
+    generation.current++;
+    const was = structuredClone(shown.study);
+    setStudy((s) => resumed(s, was));
+    setFinished(was.opens === "end");
+    view.current?.querySelector<SVGElement>(".garden-drawing")?.focus();
+  };
+  const halted = !!error.stopped && error.key === key && !shown;
+  const again = () => {
+    setError({ message: "" });
+    setAttempt((n) => n + 1);
+  };
   const pause = () => {
     stopClock.current();
     stopClock.current = () => {};
@@ -578,15 +632,21 @@ export function ThreeBodyPreview({
         integrator: "Dormand–Prince 5(4)",
         tolerance: h.diagnostics.tolerance,
         floor: h.diagnostics.floor,
-        attempts: threeBodyLimits.attempts,
+        attempts: h.kept
+          ? threeBodyLimits.longAttempts
+          : threeBodyLimits.attempts,
         rejections: threeBodyLimits.rejections,
         drift: threeBodyLimits.drift,
       },
-      samples: {
-        count: q.samples,
-        available: h.available,
-        end: h.times.at(-1),
-      },
+      ...(h.kept
+        ? { kept: { steps: h.available, between: keptRecord } }
+        : {
+            samples: {
+              count: q.samples,
+              available: h.available,
+              end: h.times.at(-1),
+            },
+          }),
       terminal: h.terminal,
       final: h.final,
       quality: quality(h),
@@ -618,11 +678,13 @@ export function ThreeBodyPreview({
       bodies: w.bodies,
       terminal: w.history.terminal,
       final: w.history.final,
-      samples: { available: w.history.available },
+      ...(w.history.kept
+        ? { kept: { steps: w.history.available } }
+        : { samples: { available: w.history.available } }),
       quality: quality(w.history),
       comparison: {
         metric:
-          "the largest |rᵢ′ − rᵢ| over bodies i at each shared sample, in the integration's coordinates, never aligned",
+          "the largest |rᵢ′ − rᵢ| over bodies i at each shared sample or kept step, in the integration's coordinates, never aligned",
         common: c.common,
         end: c.end,
         largest: c.largest,
@@ -742,13 +804,26 @@ export function ThreeBodyPreview({
   const inks = bodyInks(palette);
   const progress = film?.progress ?? (finished ? 1 : 0);
   const t = history?.terminal;
+  // Whether a study's bodies differ from its configuration's.
+  const editedFrom = (s: Pick<typeof study, "bodies">, c?: typeof chosen) =>
+    !!c &&
+    s.bodies !== undefined &&
+    JSON.stringify(s.bodies) !== JSON.stringify(c.bodies);
+  // The history shown, which a new one may be replacing, as compared with
+  // the reference.
+  const shownCase = corpus?.find((c) => c.name === shown?.study.configuration);
+  const compared =
+    shown && !editedFrom(shown.study, shownCase)
+      ? shownCase?.agreement
+      : undefined;
   const d = history?.diagnostics;
   const description = threeBodyConfigurations[study.configuration];
+  const moved = editedFrom(study, chosen);
   const changed =
-    !!chosen &&
-    ((study.bodies !== undefined &&
-      JSON.stringify(study.bodies) !== JSON.stringify(chosen.bodies)) ||
-      (study.duration !== undefined && study.duration !== chosen.duration));
+    moved ||
+    (!!chosen &&
+      study.duration !== undefined &&
+      study.duration !== chosen.duration);
 
   const scalar = (
     topic: string,
@@ -830,10 +905,19 @@ export function ThreeBodyPreview({
         <dd>
           {formatCount(h.accepted)} accepted, {formatCount(h.rejected)} rejected
         </dd>
-        <dt>Samples</dt>
-        <dd>
-          {formatCount(h.available)} of {formatCount(h.times.length)}
-        </dd>
+        {h.kept ? (
+          <>
+            <dt>Steps kept</dt>
+            <dd>{formatCount(h.available)}</dd>
+          </>
+        ) : (
+          <>
+            <dt>Samples</dt>
+            <dd>
+              {formatCount(h.available)} of {formatCount(h.times.length)}
+            </dd>
+          </>
+        )}
         <dt>Energy error</dt>
         <dd>{readout(q.energyError, 2)}, relative</dd>
         <dt>Momentum change</dt>
@@ -854,7 +938,10 @@ export function ThreeBodyPreview({
           <>
             <dt>Prepared</dt>
             <dd>
-              {readout(shown!.prepare, 3)} ms in the worker;{" "}
+              {h.kept
+                ? `${readout(shown!.prepare / 1000, 3)} s`
+                : `${readout(shown!.prepare, 3)} ms`}{" "}
+              in the worker;{" "}
               {twin
                 ? `${mebibytes(twin.comparison.retainedBytes)} retained for both`
                 : `${mebibytes(q.retainedBytes)} retained`}
@@ -891,7 +978,8 @@ export function ThreeBodyPreview({
   const apart =
     comparison &&
     typeof shownSample === "number" &&
-    shownSample < comparison.common
+    shownSample < comparison.common &&
+    !(history?.kept && time > comparison.end)
       ? comparison.separation[shownSample]
       : undefined;
   const stopped =
@@ -907,9 +995,17 @@ export function ThreeBodyPreview({
       {props ? (
         <ThreeBodyDrawing {...props} busy={!ready} onCamera={manual} />
       ) : (
-        <p className="garden-placeholder" role="status">
-          {message || "Integrating the history…"}
-        </p>
+        <div className="garden-placeholder" role="status">
+          <p>{message || "Integrating the history…"}</p>
+          {halted && (
+            <button type="button" autoFocus onClick={again}>
+              Try again
+            </button>
+          )}
+        </div>
+      )}
+      {following && (
+        <FollowingProgress following={following} onStop={stopFollowing} />
       )}
     </div>
   );
@@ -1040,8 +1136,8 @@ export function ThreeBodyPreview({
             <aside className="workspace-panel">
               <p className="garden-intro">
                 Three point masses pull on one another. Their history is
-                integrated once; playback, the slider and every export choose
-                among its samples by physical time.
+                integrated once; playback, the slider and every export show it
+                by its physical time.
               </p>
               <p className="note garden-gestures">
                 Drag to pan; scroll or pinch to zoom. Keys: arrows, + / −, Home.
@@ -1059,6 +1155,9 @@ export function ThreeBodyPreview({
                     (name) => {
                       lastTwin.current = undefined;
                       replace((s) => switchConfiguration(s, name));
+                      setFinished(
+                        threeBodyConfigurations[name].defaults.opens === "end",
+                      );
                     },
                     threeBodyHelp.configuration,
                   )}
@@ -1156,8 +1255,8 @@ export function ThreeBodyPreview({
                   <dt>Compared</dt>
                   <dd>
                     {comparison.common > 0
-                      ? `t = 0 to ${readout(comparison.end, 6)}, ${formatCount(comparison.common)} shared samples`
-                      : "no shared samples"}
+                      ? `t = 0 to ${readout(comparison.end, 6)}, ${formatCount(comparison.common)} shared ${history?.kept ? "steps" : "samples"}`
+                      : `no shared ${history?.kept ? "steps" : "samples"}`}
                     {stopped ? `; ${stopped} stopped first` : ""}
                   </dd>
                   <dt>Largest separation</dt>
@@ -1324,7 +1423,7 @@ export function ThreeBodyPreview({
               {corpus && chosen && bodies && (
                 <>
                   <div className="threebody-about">
-                    {changed && (
+                    {moved && (
                       <p className="note">
                         These statements are about {chosen.title} as published,
                         not about your edited state.
@@ -1353,20 +1452,14 @@ export function ThreeBodyPreview({
                 value={study.weight}
                 onChange={(weight) => setStudy((s) => ({ ...s, weight }))}
               />
-              {!claimed && message && (
+              {!claimed && !halted && message && (
                 <div className="study-error" role="alert">
                   <p>
                     {title ? `${title}: ` : ""}
                     {message}
                   </p>
                   {!title && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError({ message: "" });
-                        setAttempt((n) => n + 1);
-                      }}
-                    >
+                    <button type="button" onClick={again}>
                       Try again
                     </button>
                   )}
@@ -1433,6 +1526,11 @@ export function ThreeBodyPreview({
                               : ""
                           }.`}
                       </p>
+                      {history.kept && (
+                        <p className="note threebody-reference">
+                          {referenceNote(compared, history.final.time)}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

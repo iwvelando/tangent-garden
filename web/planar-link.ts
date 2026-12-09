@@ -1493,6 +1493,7 @@ function threeBodyStudyFields(
         view: {
           fields: { x: "number", y: "number", zoom: { range: [0.1, 100] } },
         },
+        opens: { optional: { options: { end: true } } },
         weight: lineWeightSchema,
         twin: {
           optional: {

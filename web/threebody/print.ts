@@ -5,6 +5,7 @@
 // rises along a time axis, z = λt, into a space-time braid. Types mirror
 // Go's JSON; the points arrive as arrays.
 import { tiered } from "../help";
+import { readout } from "../number-format";
 import { conform, type SchemaOf } from "../study-link";
 import {
   defaultBase,
@@ -15,6 +16,7 @@ import {
   type PathSeparate,
   type PathSource,
 } from "../paths/model";
+import { isLong } from "./long";
 import type { ThreeBodyRequest, ThreeBodyTerminal } from "./model";
 import type { SpatialRequest } from "./spatial";
 
@@ -168,6 +170,26 @@ export function agreementOver(
   return { ...last, beyond: last.until };
 }
 
+// The agreement that bears on a history ending at end: each bound up to the
+// first that holds throughout.
+export function agreementTo(agreement: Agreement[], end: number) {
+  const hold = agreement.findIndex((a) => end <= a.until);
+  return hold < 0 ? agreement : agreement.slice(0, hold + 1);
+}
+
+// What a long history's readout says of its accuracy: how far it has been
+// compared with the reference, when its state is a configuration's own, and
+// that past that a sensitive history is only one of many.
+export function referenceNote(agreement: Agreement[] | undefined, end: number) {
+  const over = agreementOver(agreement, end);
+  if (!over)
+    return "This state has not been compared with a reference. If it is sensitive to its start, its later positions are one possible history, not a reproducible one.";
+  const within = `Within ${readout(over.within)} of a high-precision reference`;
+  return over.beyond === undefined
+    ? `${within} to the end.`
+    : `${within} until t = ${readout(over.until, 6)}. Past that nothing confirms it, and a sensitive history is not reproducible.`;
+}
+
 // The record a print carries into the 3MF (kind "three-body-print"): the
 // model and units, the configuration and whether its state was edited,
 // the initial state and duration, the method, the sample plan, the
@@ -183,9 +205,10 @@ export function historyRecord(h: HistoryEntry, paths: HistoryPaths) {
     edited: h.edited,
     bodies: structuredClone(h.request.bodies),
     duration: h.request.duration,
-    method:
-      "Dormand–Prince 5(4) at tolerance 1e-12, encounter floor 1e-4, 200,000 attempted steps",
-    samples: { count: h.request.samples, within: paths.samples },
+    method: `Dormand–Prince 5(4) at tolerance 1e-12, encounter floor 1e-4, ${isLong(h.request) ? "20,000,000" : "200,000"} attempted steps`,
+    ...(isLong(h.request)
+      ? { kept: { within: paths.samples } }
+      : { samples: { count: h.request.samples, within: paths.samples } }),
     interval: { start: paths.start, end: paths.end, final: paths.final },
     construction:
       h.dimension === 3
@@ -196,7 +219,9 @@ export function historyRecord(h: HistoryEntry, paths: HistoryPaths) {
             detail:
               "each body's planar position (x, y) at time t raised to (x, y, lift·t): height is time, not a motion in space",
           },
-    terminal: paths.terminal,
+    // A long history's paths stop at the interval's end; how it ended is
+    // the study's to say.
+    terminal: h.terminal,
     stepError: paths.stepError,
     reference: over
       ? {
@@ -296,8 +321,8 @@ export const historyHelp = {
 
 const historySchema: SchemaOf<HistoryPrint> = {
   fields: {
-    start: { range: [0, 100] },
-    end: { range: [0, 100] },
+    start: { range: [0, 10000] },
+    end: { range: [0, 10000] },
     lift: { optional: { range: [0, maxLift] } },
   },
 };
