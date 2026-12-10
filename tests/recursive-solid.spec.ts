@@ -195,6 +195,10 @@ test.describe("picking", () => {
           expect(table[side]).toBe(1);
         }
     }
+    // The shares ease in and out, e(u) = 3u² − 2u³: a quarter of the way
+    // through generation 1, its tunnels are 0.15625 of their full width.
+    const quarter = axisTable(1, sharesAt(0.25, 1));
+    expect(quarter[1]).toBeCloseTo((1 - 0.15625 / 3) / 2, 6);
     // Generation 2 at t = 1: in each of generation 1's cells the middle
     // line pair coincides, a tunnel of no width, and the side cells halve
     // it, so every face lies where generation 1's does.
@@ -315,6 +319,30 @@ const hex = (s: string) =>
   [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 const hueGap = (a: number, b: number) =>
   Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+
+// Where the center of the cube's face nearest the viewer falls, as
+// fractions of a drawing's width and height: generation 1's tunnel opens
+// there.
+function faceCenter(view: MengerView, width: number, height: number) {
+  const b = mengerBasis(view);
+  const face = [0, 1, 2]
+    .flatMap((axis) =>
+      [-1, 1].map((s) => {
+        const p = [0, 0, 0];
+        p[axis] = s * 0.5;
+        return p;
+      }),
+    )
+    .sort(
+      (p, q) =>
+        q.reduce((m, v, k) => m + v * b.back[k], 0) -
+        p.reduce((m, v, k) => m + v * b.back[k], 0),
+    )[0];
+  const [sx, sy] = clipScale(view, width, height);
+  const x = (face.reduce((m, v, k) => m + v * b.right[k], 0) - view.panX) * sx,
+    y = (face.reduce((m, v, k) => m + v * b.up[k], 0) - view.panY) * sy;
+  return { fx: (x + 1) / 2, fy: (1 - y) / 2 };
+}
 
 // A tap selects the cube the brute-force cast names, says which generation
 // exposed the face tapped, and that face is drawn in that generation's
@@ -479,6 +507,18 @@ test("the carving plays and scrubs with every control steady", async ({
   const box = (await slider.boundingBox())!;
   const status = d.locator(".garden-reveal-status");
   const opening = JSON.parse((await art(page).getAttribute("data-view"))!);
+  // Just past the start the whole cube is drawn: the face's center is the
+  // cube's own ink, where at the end generation 1's tunnel opens.
+  await slider.fill("0.001");
+  const canvasBox = (await art(page).boundingBox())!;
+  const center = faceCenter(opening, canvasBox.width, canvasBox.height);
+  const base = hue(hex(generationInks(false, "default")[0]));
+  expect(Number(await art(page).getAttribute("data-carving"))).toBeLessThan(
+    0.05,
+  );
+  expect(
+    hueGap(hue(await pixel(page, center.fx, center.fy)), base),
+  ).toBeLessThan(20);
   await page.mouse.move(box.x + 2, box.y + box.height / 2);
   await page.mouse.down();
   for (let k = 1; k <= 12; k++) {
@@ -514,6 +554,9 @@ test("the carving plays and scrubs with every control steady", async ({
   expect(JSON.parse((await art(page).getAttribute("data-view"))!)).toEqual(
     opening,
   );
+  expect(
+    hueGap(hue(await pixel(page, center.fx, center.fy)), base),
+  ).toBeGreaterThan(20);
   // An edit ends a paused motion.
   await d.getByRole("button", { name: "Play generations" }).click();
   await d.getByRole("button", { name: "Pause generations" }).click();
@@ -707,25 +750,9 @@ test("the movie carves the cube into the generation", async ({ page }) => {
   expect((await decodeVideo(page, bytes)).duration).toBeCloseTo(1, 2);
   // The center of the cube's face toward the viewer, on the page: the
   // middle of a generation-1 tunnel.
-  const b = mengerBasis(openingView);
-  const face = [0, 1, 2]
-    .flatMap((axis) =>
-      [-1, 1].map((s) => {
-        const p = [0, 0, 0];
-        p[axis] = s * 0.5;
-        return p;
-      }),
-    )
-    .sort(
-      (p, q) =>
-        q.reduce((m, v, k) => m + v * b.back[k], 0) -
-        p.reduce((m, v, k) => m + v * b.back[k], 0),
-    )[0];
-  const [sx, sy] = clipScale(openingView, 500, 380);
-  const cx = face.reduce((m, v, k) => m + v * b.right[k], 0) * sx,
-    cy = face.reduce((m, v, k) => m + v * b.up[k], 0) * sy;
-  const i = Math.round(((cx + 1) / 2) * 500),
-    j = Math.round(((1 - cy) / 2) * 380);
+  const { fx, fy } = faceCenter(openingView, 500, 380);
+  const i = Math.round(fx * 500),
+    j = Math.round(fy * 380);
   const base = hue(hex(generationInks(false, "default")[0]));
   const first = decodedFrame(path, 500, 380, 0),
     last = decodedFrame(path, 500, 380, 14);
