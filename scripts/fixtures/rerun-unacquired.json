@@ -1,0 +1,2953 @@
+{
+  "48591462015 attempt 1: webkit not acquired": {
+    "repos/iwvelando/tangent-garden/actions/runs/48591462015": {
+      "id": 48591462015,
+      "workflow_id": 366550321,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "head_branch": "claude/565-recursive-solids",
+      "head_sha": "32f09fdfd5dbf904b76f49f22500caef26bb0c68",
+      "head_repository": { "full_name": "iwvelando/tangent-garden" },
+      "html_url": "https://github.com/iwvelando/tangent-garden/actions/runs/48591462015"
+    },
+    "repos/iwvelando/tangent-garden/actions/runs/48591462015/attempts/1/jobs?per_page=100": {
+      "total_count": 25,
+      "jobs": [
+        {
+          "id": 149312228790,
+          "name": "reuse",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149312247990,
+          "name": "webkit",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "steps": []
+        },
+        {
+          "id": 149312248192,
+          "name": "check",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014692",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 14 },
+            { "number": 15 },
+            { "number": 16 },
+            { "number": 17 }
+          ]
+        },
+        {
+          "id": 149312248246,
+          "name": "go race (6/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014677",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149312248272,
+          "name": "go race (1/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014675",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149312248286,
+          "name": "chromium (8/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014689",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248307,
+          "name": "chromium (6/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014687",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248337,
+          "name": "go race (5/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014676",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149312248380,
+          "name": "chromium (2/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014684",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248390,
+          "name": "chromium (10/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014686",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248395,
+          "name": "go race (3/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014674",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149312248404,
+          "name": "go race (4/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014678",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149312248424,
+          "name": "chromium (7/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014691",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248428,
+          "name": "chromium (5/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014690",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248446,
+          "name": "chromium (9/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014681",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248485,
+          "name": "chromium (1/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014680",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248504,
+          "name": "chromium (3/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014683",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248517,
+          "name": "go race (2/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014679",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149312248564,
+          "name": "chromium (4/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014688",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248592,
+          "name": "chromium (11/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014682",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149312248614,
+          "name": "chromium (12/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014685",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149326496600,
+          "name": "verify",
+          "status": "completed",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 1000014696",
+          "steps": [{ "number": 1 }, { "number": 2 }, { "number": 3 }]
+        },
+        {
+          "id": 149326555775,
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149326558596,
+          "name": "smoke",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149326559065,
+          "name": "alert",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        }
+      ]
+    },
+    "repos/iwvelando/tangent-garden/check-runs/149312247990/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+      },
+      {
+        "annotation_level": "notice",
+        "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/149326496600/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Process completed with exit code 1."
+      },
+      {
+        "annotation_level": "failure",
+        "message": "A test job finished with: abandoned"
+      }
+    ],
+    "repos/iwvelando/tangent-garden/actions/workflows/366550321/runs?event=pull_request&branch=claude%2F565-recursive-solids&per_page=100": {
+      "total_count": 3,
+      "workflow_runs": [
+        {
+          "id": 48591462015,
+          "head_sha": "32f09fdfd5dbf904b76f49f22500caef26bb0c68",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T16:20:18Z"
+        },
+        {
+          "id": 48585416372,
+          "head_sha": "20f64c0e366e778af39833dac313864a5fd74fcf",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T15:51:52Z"
+        },
+        {
+          "id": 48571831616,
+          "head_sha": "9a78444d57d48580fa2f74f2dc6ffa8652fa5871",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T14:46:06Z"
+        }
+      ]
+    }
+  },
+  "48591462015 attempt 2: webkit not acquired again": {
+    "repos/iwvelando/tangent-garden/actions/runs/48591462015": {
+      "id": 48591462015,
+      "workflow_id": 366550321,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 2,
+      "head_branch": "claude/565-recursive-solids",
+      "head_sha": "32f09fdfd5dbf904b76f49f22500caef26bb0c68",
+      "head_repository": { "full_name": "iwvelando/tangent-garden" },
+      "html_url": "https://github.com/iwvelando/tangent-garden/actions/runs/48591462015"
+    },
+    "repos/iwvelando/tangent-garden/actions/runs/48591462015/attempts/2/jobs?per_page=100": {
+      "total_count": 25,
+      "jobs": [
+        {
+          "id": 149331967326,
+          "name": "webkit",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "steps": []
+        },
+        {
+          "id": 149331969997,
+          "name": "reuse",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149331971004,
+          "name": "chromium (1/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014680",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331971469,
+          "name": "chromium (2/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014684",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331972071,
+          "name": "chromium (5/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014690",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331972713,
+          "name": "chromium (3/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014683",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331972899,
+          "name": "chromium (8/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014689",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331973149,
+          "name": "chromium (7/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014691",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331973489,
+          "name": "chromium (9/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014681",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331974123,
+          "name": "chromium (12/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014685",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331974202,
+          "name": "chromium (10/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014686",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149331974699,
+          "name": "chromium (11/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014682",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149332037515,
+          "name": "go race (1/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014675",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149332040659,
+          "name": "go race (5/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014676",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149332046204,
+          "name": "go race (3/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014674",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149332062478,
+          "name": "chromium (4/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014688",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149332065764,
+          "name": "go race (4/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014678",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149332071053,
+          "name": "chromium (6/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014687",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149332073249,
+          "name": "go race (2/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014679",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149332077036,
+          "name": "go race (6/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014677",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149332081162,
+          "name": "check",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014692",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 14 },
+            { "number": 15 },
+            { "number": 16 },
+            { "number": 17 }
+          ]
+        },
+        {
+          "id": 149343294926,
+          "name": "verify",
+          "status": "completed",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 1000014700",
+          "steps": [{ "number": 1 }, { "number": 2 }, { "number": 3 }]
+        },
+        {
+          "id": 149343388884,
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149343389741,
+          "name": "alert",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149343389853,
+          "name": "smoke",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        }
+      ]
+    },
+    "repos/iwvelando/tangent-garden/check-runs/149331967326/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+      },
+      {
+        "annotation_level": "notice",
+        "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/149343294926/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Process completed with exit code 1."
+      },
+      {
+        "annotation_level": "failure",
+        "message": "A test job finished with: abandoned"
+      }
+    ],
+    "repos/iwvelando/tangent-garden/actions/workflows/366550321/runs?event=pull_request&branch=claude%2F565-recursive-solids&per_page=100": {
+      "total_count": 3,
+      "workflow_runs": [
+        {
+          "id": 48591462015,
+          "head_sha": "32f09fdfd5dbf904b76f49f22500caef26bb0c68",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T16:20:18Z"
+        },
+        {
+          "id": 48585416372,
+          "head_sha": "20f64c0e366e778af39833dac313864a5fd74fcf",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T15:51:52Z"
+        },
+        {
+          "id": 48571831616,
+          "head_sha": "9a78444d57d48580fa2f74f2dc6ffa8652fa5871",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T14:46:06Z"
+        }
+      ]
+    }
+  },
+  "48379533544 attempt 1: a Chromium test failed": {
+    "repos/iwvelando/tangent-garden/actions/runs/48379533544": {
+      "id": 48379533544,
+      "workflow_id": 366550321,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "head_branch": "claude/560-newton-basins",
+      "head_sha": "c41b560fdb2ee892eb052993aaac3d352e064f96",
+      "head_repository": { "full_name": "iwvelando/tangent-garden" },
+      "html_url": "https://github.com/iwvelando/tangent-garden/actions/runs/48379533544"
+    },
+    "repos/iwvelando/tangent-garden/actions/runs/48379533544/attempts/1/jobs?per_page=100": {
+      "total_count": 25,
+      "jobs": [
+        {
+          "id": 148573428178,
+          "name": "check",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014433",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 14 },
+            { "number": 15 },
+            { "number": 16 },
+            { "number": 17 }
+          ]
+        },
+        {
+          "id": 148573428753,
+          "name": "go race (6/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014436",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 148573428818,
+          "name": "go race (5/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014434",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 148573428834,
+          "name": "webkit",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014453",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 18 },
+            { "number": 19 },
+            { "number": 20 },
+            { "number": 21 }
+          ]
+        },
+        {
+          "id": 148573428866,
+          "name": "go race (1/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014435",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 148573428874,
+          "name": "go race (4/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014437",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 148573428943,
+          "name": "chromium (7/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014438",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573428951,
+          "name": "go race (3/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014439",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 148573428969,
+          "name": "go race (2/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014450",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 148573429015,
+          "name": "chromium (4/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014451",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429174,
+          "name": "chromium (1/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014442",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429230,
+          "name": "chromium (3/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014444",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429253,
+          "name": "chromium (5/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014443",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429387,
+          "name": "chromium (2/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014446",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429443,
+          "name": "chromium (11/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014452",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429473,
+          "name": "chromium (10/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014447",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429474,
+          "name": "chromium (6/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014448",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429511,
+          "name": "chromium (8/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014441",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429527,
+          "name": "chromium (12/12)",
+          "status": "completed",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 1000014445",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573429617,
+          "name": "chromium (9/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014449",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 148573430996,
+          "name": "reuse",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 148587599743,
+          "name": "verify",
+          "status": "completed",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 1000014454",
+          "steps": [{ "number": 1 }, { "number": 2 }, { "number": 3 }]
+        },
+        {
+          "id": 148587668075,
+          "name": "smoke",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 148587668214,
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 148587670838,
+          "name": "alert",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        }
+      ]
+    },
+    "repos/iwvelando/tangent-garden/check-runs/148573429527/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Process completed with exit code 1."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/148587599743/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Process completed with exit code 1."
+      },
+      {
+        "annotation_level": "failure",
+        "message": "A test job finished with: failure"
+      }
+    ],
+    "repos/iwvelando/tangent-garden/actions/workflows/366550321/runs?event=pull_request&branch=claude%2F560-newton-basins&per_page=100": {
+      "total_count": 3,
+      "workflow_runs": [
+        {
+          "id": 48386277522,
+          "head_sha": "785fbd7a0604ab6ed00fd3e6939d6bbf6d1685c0",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-09T19:28:20Z"
+        },
+        {
+          "id": 48379533544,
+          "head_sha": "c41b560fdb2ee892eb052993aaac3d352e064f96",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-09T18:54:43Z"
+        },
+        {
+          "id": 48367667661,
+          "head_sha": "c05395a9a249ede7ed91638617449a3a3bd904c4",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-09T17:56:03Z"
+        }
+      ]
+    }
+  },
+  "48585416372 attempt 1: webkit not acquired, superseded by a newer head": {
+    "repos/iwvelando/tangent-garden/actions/runs/48585416372": {
+      "id": 48585416372,
+      "workflow_id": 366550321,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "head_branch": "claude/565-recursive-solids",
+      "head_sha": "20f64c0e366e778af39833dac313864a5fd74fcf",
+      "head_repository": { "full_name": "iwvelando/tangent-garden" },
+      "html_url": "https://github.com/iwvelando/tangent-garden/actions/runs/48585416372"
+    },
+    "repos/iwvelando/tangent-garden/actions/runs/48585416372/attempts/1/jobs?per_page=100": {
+      "total_count": 25,
+      "jobs": [
+        {
+          "id": 149290356197,
+          "name": "check",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014651",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 14 },
+            { "number": 15 },
+            { "number": 16 },
+            { "number": 17 }
+          ]
+        },
+        {
+          "id": 149290357133,
+          "name": "go race (4/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014659",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149290357151,
+          "name": "chromium (1/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014652",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290357162,
+          "name": "webkit",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "steps": []
+        },
+        {
+          "id": 149290357200,
+          "name": "go race (1/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014653",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149290357288,
+          "name": "go race (3/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014656",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149290357527,
+          "name": "go race (6/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014654",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149290357541,
+          "name": "go race (5/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014660",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149290357637,
+          "name": "go race (2/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014655",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 149290357754,
+          "name": "chromium (4/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014657",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290357876,
+          "name": "chromium (6/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014662",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290357925,
+          "name": "chromium (7/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014665",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290357936,
+          "name": "chromium (2/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014663",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290358008,
+          "name": "chromium (5/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014667",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290358033,
+          "name": "chromium (11/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014661",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290358150,
+          "name": "chromium (12/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014668",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290358157,
+          "name": "chromium (3/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014666",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290358202,
+          "name": "chromium (9/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014664",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290358336,
+          "name": "chromium (10/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014670",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290358579,
+          "name": "chromium (8/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000014669",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 149290684524,
+          "name": "reuse",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149306364462,
+          "name": "verify",
+          "status": "completed",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 1000014673",
+          "steps": [{ "number": 1 }, { "number": 2 }, { "number": 3 }]
+        },
+        {
+          "id": 149306446643,
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149306448379,
+          "name": "alert",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 149306448736,
+          "name": "smoke",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        }
+      ]
+    },
+    "repos/iwvelando/tangent-garden/check-runs/149290357162/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+      },
+      {
+        "annotation_level": "notice",
+        "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/149306364462/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Process completed with exit code 1."
+      },
+      {
+        "annotation_level": "failure",
+        "message": "A test job finished with: abandoned"
+      }
+    ],
+    "repos/iwvelando/tangent-garden/actions/workflows/366550321/runs?event=pull_request&branch=claude%2F565-recursive-solids&per_page=100": {
+      "total_count": 3,
+      "workflow_runs": [
+        {
+          "id": 48591462015,
+          "head_sha": "32f09fdfd5dbf904b76f49f22500caef26bb0c68",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T16:20:18Z"
+        },
+        {
+          "id": 48585416372,
+          "head_sha": "20f64c0e366e778af39833dac313864a5fd74fcf",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T15:51:52Z"
+        },
+        {
+          "id": 48571831616,
+          "head_sha": "9a78444d57d48580fa2f74f2dc6ffa8652fa5871",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-10T14:46:06Z"
+        }
+      ]
+    }
+  },
+  "47941294964 attempt 1: canceled by a newer head": {
+    "repos/iwvelando/tangent-garden/actions/runs/47941294964": {
+      "id": 47941294964,
+      "workflow_id": 366550321,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "head_branch": "claude/670-race-shard-durations",
+      "head_sha": "8a7c3ce9c7a9a020445c6be787a411371c5d9ff0",
+      "head_repository": { "full_name": "iwvelando/tangent-garden" },
+      "html_url": "https://github.com/iwvelando/tangent-garden/actions/runs/47941294964"
+    },
+    "repos/iwvelando/tangent-garden/actions/runs/47941294964/attempts/1/jobs?per_page=100": {
+      "total_count": 25,
+      "jobs": [
+        {
+          "id": 147055339641,
+          "name": "webkit",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "GitHub Actions 1000013912",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 18 },
+            { "number": 19 },
+            { "number": 20 },
+            { "number": 21 }
+          ]
+        },
+        {
+          "id": 147055340155,
+          "name": "chromium (8/12)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "GitHub Actions 1000013914",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340158,
+          "name": "check",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013917",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 14 },
+            { "number": 15 },
+            { "number": 16 },
+            { "number": 17 }
+          ]
+        },
+        {
+          "id": 147055340292,
+          "name": "go race (2/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013919",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 147055340321,
+          "name": "chromium (4/12)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "GitHub Actions 1000013913",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340335,
+          "name": "go race (1/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013916",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 147055340359,
+          "name": "go race (4/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013925",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 147055340376,
+          "name": "chromium (7/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013923",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340379,
+          "name": "chromium (2/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013927",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340389,
+          "name": "chromium (5/12)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "GitHub Actions 1000013920",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340399,
+          "name": "chromium (11/12)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "GitHub Actions 1000013918",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340407,
+          "name": "chromium (1/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013915",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340456,
+          "name": "chromium (12/12)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "GitHub Actions 1000013922",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340510,
+          "name": "chromium (3/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013926",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340515,
+          "name": "chromium (9/12)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "GitHub Actions 1000013921",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340518,
+          "name": "chromium (10/12)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013928",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340585,
+          "name": "go race (3/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013931",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 147055340608,
+          "name": "chromium (6/12)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": "GitHub Actions 1000013929",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 7 },
+            { "number": 8 },
+            { "number": 9 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 },
+            { "number": 23 },
+            { "number": 24 },
+            { "number": 25 },
+            { "number": 26 },
+            { "number": 27 }
+          ]
+        },
+        {
+          "id": 147055340648,
+          "name": "go race (6/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013924",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 147055340799,
+          "name": "go race (5/6)",
+          "status": "completed",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 1000013930",
+          "steps": [
+            { "number": 1 },
+            { "number": 2 },
+            { "number": 3 },
+            { "number": 4 },
+            { "number": 5 },
+            { "number": 6 },
+            { "number": 10 },
+            { "number": 11 },
+            { "number": 12 },
+            { "number": 13 }
+          ]
+        },
+        {
+          "id": 147055412606,
+          "name": "reuse",
+          "status": "completed",
+          "conclusion": "skipped",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 147063944855,
+          "name": "deploy",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 147063945050,
+          "name": "smoke",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 147063945174,
+          "name": "verify",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": null,
+          "steps": []
+        },
+        {
+          "id": 147063945605,
+          "name": "alert",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runner_name": null,
+          "steps": []
+        }
+      ]
+    },
+    "repos/iwvelando/tangent-garden/check-runs/147055339641/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Canceling since a higher priority waiting request for Verify-pull_request-698 exists"
+      },
+      {
+        "annotation_level": "failure",
+        "message": "The operation was canceled."
+      },
+      {
+        "annotation_level": "notice",
+        "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/147055340155/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Canceling since a higher priority waiting request for Verify-pull_request-698 exists"
+      },
+      {
+        "annotation_level": "failure",
+        "message": "The operation was canceled."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/147055340321/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Canceling since a higher priority waiting request for Verify-pull_request-698 exists"
+      },
+      {
+        "annotation_level": "failure",
+        "message": "The operation was canceled."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/147055340389/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Canceling since a higher priority waiting request for Verify-pull_request-698 exists"
+      },
+      {
+        "annotation_level": "failure",
+        "message": "The operation was canceled."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/147055340399/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Canceling since a higher priority waiting request for Verify-pull_request-698 exists"
+      },
+      {
+        "annotation_level": "failure",
+        "message": "The operation was canceled."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/147055340456/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Canceling since a higher priority waiting request for Verify-pull_request-698 exists"
+      },
+      {
+        "annotation_level": "failure",
+        "message": "The operation was canceled."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/147055340515/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Canceling since a higher priority waiting request for Verify-pull_request-698 exists"
+      },
+      {
+        "annotation_level": "failure",
+        "message": "The operation was canceled."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/147055340608/annotations": [
+      {
+        "annotation_level": "failure",
+        "message": "Canceling since a higher priority waiting request for Verify-pull_request-698 exists"
+      },
+      {
+        "annotation_level": "failure",
+        "message": "The operation was canceled."
+      }
+    ],
+    "repos/iwvelando/tangent-garden/check-runs/147063944855/annotations": [],
+    "repos/iwvelando/tangent-garden/check-runs/147063945050/annotations": [],
+    "repos/iwvelando/tangent-garden/check-runs/147063945174/annotations": [],
+    "repos/iwvelando/tangent-garden/check-runs/147063945605/annotations": [],
+    "repos/iwvelando/tangent-garden/actions/workflows/366550321/runs?event=pull_request&branch=claude%2F670-race-shard-durations&per_page=100": {
+      "total_count": 7,
+      "workflow_runs": [
+        {
+          "id": 47955621154,
+          "head_sha": "0092aeb7ea9ef95540acc8d3db2a68be12c99723",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-08T00:38:57Z"
+        },
+        {
+          "id": 47946118891,
+          "head_sha": "e8c5adbdcbde9d2b24d5c07ea290b7f2c4ac3d24",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-07T23:37:12Z"
+        },
+        {
+          "id": 47943748682,
+          "head_sha": "d889fdd796c6c9b44eb8f787ad05c64e2aaaf3a6",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-07T23:22:37Z"
+        },
+        {
+          "id": 47941294964,
+          "head_sha": "8a7c3ce9c7a9a020445c6be787a411371c5d9ff0",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-07T23:08:06Z"
+        },
+        {
+          "id": 47938101631,
+          "head_sha": "dc5981edd4c2661cd83a16de7c7b23ae620e4414",
+          "head_repository": { "full_name": "iwvelando/tangent-garden" },
+          "created_at": "2026-12-07T22:49:22Z"
+        }
+      ]
+    }
+  }
+}

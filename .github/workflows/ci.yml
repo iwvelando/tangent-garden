@@ -226,12 +226,56 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  # Whether the change could affect what `webkit` tests. Its macOS runners are
+  # the one runner class whose availability often fails this workflow, so it is
+  # skipped when every changed path is skip-listed in scripts/webkit-relevance.mjs:
+  # Markdown documentation, shard durations, Chromium-only spec files and Go
+  # tests. Anything else runs it. A pull request is judged by its whole change
+  # (the merge commit against main), a push by main's previous tip, and a
+  # manual run, or anything the script cannot read, runs it. A pull request
+  # also skips it when WebKit passed on an earlier head (the `webkit-passed-*`
+  # artifact below) and only skip-listed paths changed since, on the head or
+  # on main. History is fetched without file contents, which a diff of names
+  # does not need.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Earlier runs' artifacts, for WebKit's last pass.
+      actions: read
+      contents: read
+    outputs:
+      webkit: ${{ steps.decide.outputs.webkit }}
+      base: ${{ steps.decide.outputs.base }}
+      head: ${{ steps.decide.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: scripts
+          persist-credentials: false
+      - id: decide
+        run: node scripts/webkit-relevance.mjs
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          RUN_ID: ${{ github.run_id }}
+
   # Safari's engine, which every iOS browser also uses: no canvas WebP, and its
   # own H.264 encoder and VideoFrame behavior. Standard macOS runners are free
-  # for public repositories. Runs WebKit and shared mobile-input checks.
+  # for public repositories. Runs WebKit and shared mobile-input checks, unless
+  # `changes` found nothing they could see; it waits for that rather than
+  # taking a runner first.
   webkit:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    needs: [reuse, changes]
+    if: >-
+      !cancelled() && needs.reuse.outputs.run-id == '' &&
+      needs.changes.outputs.webkit != 'false'
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -252,6 +296,17 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
       - run: make test-webkit
+      # Names the commits this pull request run's merge joined, so a later
+      # head whose change since is skip-listed can skip this job (`changes`).
+      - if: needs.changes.outputs.base != ''
+        run: echo "WebKit passed on this merge." > webkit-passed.txt
+      - if: needs.changes.outputs.base != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webkit-passed-${{ needs.changes.outputs.base }}-${{ needs.changes.outputs.head }}
+          path: webkit-passed.txt
+          retention-days: 30
+          overwrite: true
       # A "Page crashed" failure leaves no trace in the log. macOS writes the
       # WebContent crash or jetsam (memory) report here, which tells an engine
       # crash from memory pressure on the runner. A test that lost its page or
@@ -280,22 +335,28 @@ jobs:
           retention-days: 7
 
   # The one required status check. Every test job must pass, except on main when
-  # `reuse` found a passing run of this exact tree and the tests were skipped.
+  # `reuse` found a passing run of this exact tree and the tests were skipped,
+  # and `webkit` when `changes` found the change could not affect it.
   verify:
-    needs: [reuse, check, race, browser, webkit]
+    needs: [reuse, changes, check, race, browser, webkit]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           REUSED: ${{ needs.reuse.outputs.run-id }}
-          RESULTS: ${{ needs.check.result }} ${{ needs.race.result }} ${{ needs.browser.result }} ${{ needs.webkit.result }}
+          CHANGES: ${{ needs.changes.result }}
+          WEBKIT_RELEVANT: ${{ needs.changes.outputs.webkit }}
+          RESULTS: ${{ needs.check.result }} ${{ needs.race.result }} ${{ needs.browser.result }}
+          WEBKIT: ${{ needs.webkit.result }}
         run: |
-          for result in $RESULTS; do
+          test "$CHANGES" = success || { echo "::error::changes finished with: $CHANGES"; exit 1; }
+          for result in $RESULTS webkit:$WEBKIT; do
             case "$result" in
-              success) ;;
+              success | webkit:success) ;;
+              webkit:skipped) test -n "$REUSED" || test "$WEBKIT_RELEVANT" = false || { echo "::error::webkit was skipped."; exit 1; } ;;
               skipped) test -n "$REUSED" || { echo "::error::A test job was skipped."; exit 1; } ;;
-              *) echo "::error::A test job finished with: $result"; exit 1 ;;
+              *) echo "::error::A test job finished with: ${result#webkit:}"; exit 1 ;;
             esac
           done
 

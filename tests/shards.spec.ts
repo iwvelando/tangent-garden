@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { packShards, shardFiles, shardSeconds, specFiles } from "./shards";
 
@@ -96,8 +97,9 @@ test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
 });
 
 // The account runs at most 20 jobs at once, macOS included. A pull request
-// run starts `check`, `webkit` and every race and Chromium shard together, so
-// one more would leave a lone run queued behind itself (#668).
+// run starts `changes`, `check` and every race and Chromium shard together,
+// and `webkit` takes the runner `changes` leaves, so one more would leave a
+// lone run queued behind itself (#668).
 test("a pull request run's jobs fit the account's 20 concurrent runners", () => {
   const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
   const jobs = new Map(
@@ -114,14 +116,17 @@ test("a pull request run's jobs fit the account's 20 concurrent runners", () => 
   );
   jobs.delete("reuse");
   expect(jobs.get("verify")).toMatch(
-    /^    needs: \[reuse, check, race, browser, webkit\]$/m,
+    /^    needs: \[reuse, changes, check, race, browser, webkit\]$/m,
   );
+  // `changes` is the only job `webkit` waits for, and it waits for nothing.
+  expect(jobs.get("webkit")).toMatch(/^    needs: \[reuse, changes\]$/m);
+  expect(jobs.get("changes")).not.toMatch(/^    needs:/m);
   const first = [...jobs].filter(([, job]) => {
     const needs = job.match(/^    needs: (.+)$/m)?.[1].match(/[\w-]+/g) ?? [];
     return needs.every((name) => name === "reuse");
   });
   expect(first.map(([name]) => name)).toEqual(
-    expect.arrayContaining(["check", "race", "browser", "webkit"]),
+    expect.arrayContaining(["changes", "check", "race", "browser"]),
   );
   const runners = first.map(([name, job]) => {
     if (!/^      matrix:/m.test(job)) return 1;
@@ -130,6 +135,54 @@ test("a pull request run's jobs fit the account's 20 concurrent runners", () => 
     return Number(total![1]);
   });
   expect(runners.reduce((sum, n) => sum + n, 0)).toBeLessThanOrEqual(20);
+});
+
+// `verify` is the one required check, so it must fail whenever a test job
+// did not pass, and excuse a skipped one only for the reason it was skipped.
+test("verify excuses a skipped webkit only when changes found it irrelevant", () => {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  const verify = workflow.match(/^  verify:[\s\S]*?(?=^  \w)/m)![0];
+  const script = verify
+    .match(/^        run: \|\n((?:          .*\n|\n)+)/m)![1]
+    .replace(/^ {10}/gm, "");
+  const passes = (env: Record<string, string>) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      env: {
+        PATH: process.env.PATH,
+        REUSED: "",
+        CHANGES: "success",
+        WEBKIT_RELEVANT: "true",
+        RESULTS: "success success success",
+        WEBKIT: "success",
+        ...env,
+      },
+    }).status === 0;
+
+  expect(passes({})).toBe(true);
+  expect(passes({ WEBKIT: "skipped", WEBKIT_RELEVANT: "false" })).toBe(true);
+  // A test job skipped for any other reason, or failed, fails verify.
+  expect(passes({ WEBKIT: "skipped" })).toBe(false);
+  expect(passes({ WEBKIT: "skipped", WEBKIT_RELEVANT: "" })).toBe(false);
+  expect(passes({ RESULTS: "success skipped success" })).toBe(false);
+  expect(
+    passes({ RESULTS: "success skipped success", WEBKIT_RELEVANT: "false" }),
+  ).toBe(false);
+  for (const result of ["failure", "cancelled", "abandoned"]) {
+    expect(passes({ WEBKIT: result })).toBe(false);
+    expect(passes({ WEBKIT: result, WEBKIT_RELEVANT: "false" })).toBe(false);
+    expect(passes({ RESULTS: `success ${result} success` })).toBe(false);
+  }
+  // `changes` must itself pass, so a broken decision never goes unnoticed.
+  expect(passes({ CHANGES: "failure" })).toBe(false);
+  expect(passes({ CHANGES: "skipped", REUSED: "48605614623" })).toBe(false);
+  // On main, `reuse` found a passing run of this tree and skipped every test.
+  expect(
+    passes({
+      REUSED: "48591462015",
+      RESULTS: "skipped skipped skipped",
+      WEBKIT: "skipped",
+    }),
+  ).toBe(true);
 });
 
 // Playwright gives a shard's files, in name order, each to the first free
