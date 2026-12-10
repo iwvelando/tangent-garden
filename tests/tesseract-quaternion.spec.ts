@@ -316,7 +316,8 @@ test("playback computes on more engines for small grids, fewer for large", async
   page,
 }) => {
   test.setTimeout(120_000);
-  // Six cores, as a phone has, and a count of live workers.
+  // Six cores, as a phone has, so five engines at most, and a count of
+  // live workers.
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 6 });
     const W = window.Worker;
@@ -338,7 +339,7 @@ test("playback computes on more engines for small grids, fewer for large", async
       () => (window as unknown as { live: { count: number } }).live.count,
     );
   for (const [cells, helpers] of [
-    [64, 3],
+    [64, 4],
     [128, 1],
     [192, 0],
   ] as const) {
@@ -352,4 +353,24 @@ test("playback computes on more engines for small grids, fewer for large", async
     await button(page, "Pause").click();
     await expect.poll(live).toBe(before);
   }
+});
+
+test("playback that waits for a slow frame says so, and Pause clears it", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // A 192-cell grid computes each frame for seconds, on one engine.
+  const study = studyOf("A cardioid's Julia body");
+  study.config.quaternion!.cells = 192;
+  await openStudy(page, study);
+  await openShapeAnimation(page);
+  await button(page, "Play animation").click();
+  const waiting = stage(page).locator(".computing[data-waiting]");
+  await expect(waiting).toContainText("Computing the next frame", {
+    timeout: 10_000,
+  });
+  // The controls that stop it stay available.
+  await expect(button(page, "Pause")).toBeEnabled();
+  await button(page, "Pause").click();
+  await expect(waiting).toHaveCount(0);
 });

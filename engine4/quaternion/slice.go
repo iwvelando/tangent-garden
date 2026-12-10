@@ -535,11 +535,17 @@ func (m *mesher) extract(sections int) *engine3.ImplicitResult {
 		for j := 0; j < n; j++ {
 			for i := 0; i < n; i++ {
 				p := m.index(i, j, k)
-				defined := true
+				defined, above := true, 0
 				for c := range 8 {
-					defined = defined && !math.IsNaN(m.values[m.corner(p, c)])
+					v := m.values[m.corner(p, c)]
+					defined = defined && !math.IsNaN(v)
+					if v-m.level >= 0 {
+						above++
+					}
 				}
-				if !defined {
+				// A cube whose corners all lie on one side holds no
+				// triangle: none of its tetrahedra is crossed.
+				if !defined || above == 0 || above == 8 {
 					continue
 				}
 				for _, tet := range kuhn {

@@ -1,4 +1,4 @@
-import { distinctReadouts } from "../number-format";
+import { distinctReadouts, count as formatCount } from "../number-format";
 import { focusPlayWhenReady } from "../atlas-dialog";
 import { Icon } from "../icons";
 import { AtlasContext } from "../AtlasContext";
@@ -282,6 +282,10 @@ export default function TesseractApp({
     epoch = useRef(0),
     jobs = useRef(new Set<Promise<void>>());
   const [preview, setPreview] = useState(false);
+  // Whole seconds playback has waited for its next frame, once past one:
+  // a slow study's frames take seconds, and the drawing alone would not
+  // show that work is under way.
+  const [stalled, setStalled] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
   const [ready, setReady] = useState(false),
     [settled, setSettled] = useState(""),
@@ -474,6 +478,12 @@ export default function TesseractApp({
     };
     // Each engine holds at most one calculation; slow devices skip
     // intermediate times instead of queuing work.
+    let last = performance.now();
+    const waiting = setInterval(() => {
+      const waited = performance.now() - last;
+      if (waited >= 1000 && ticket === epoch.current)
+        setStalled(Math.floor(waited / 1000));
+    }, 250);
     const halt = playFrames({
       from: progress,
       duration: (phrased?.compiled.duration ?? duration) * 1000,
@@ -484,6 +494,8 @@ export default function TesseractApp({
       ),
       show: (next, p) => {
         if (ticket !== epoch.current) return;
+        last = performance.now();
+        setStalled(null);
         setFrame(next);
         setSettled(JSON.stringify(next.config));
         setShownDefinition(played);
@@ -506,6 +518,8 @@ export default function TesseractApp({
     return () => {
       epoch.current++;
       halt();
+      clearInterval(waiting);
+      setStalled(null);
       helpers.forEach((h) => h.dispose());
     };
   }, [playing, ready, active]);
@@ -2195,6 +2209,11 @@ export default function TesseractApp({
                 <span className="stale-study">Previous valid study</span>
               )}
               {busy && frame && <span className="computing">Computing…</span>}
+              {playing && stalled !== null && (
+                <span className="computing" data-waiting={stalled}>
+                  Computing the next frame · {formatCount(stalled)} s
+                </span>
+              )}
             </div>
             <div
               className={`plot-meta ${indexed ? "section-meta" : descriptor.legend === "threads" ? "thread-meta" : ""}`}

@@ -2639,12 +2639,12 @@ export const objects: Record<Object4, ObjectDescriptor> = {
     },
     rotations: true,
     controls: "quaternion",
-    // Each engine holds its own grid: about 25 MiB of WebAssembly at 64
-    // cells a side, 82 MiB at 128 and 451 MiB at 256 (docs/mathematics.md,
+    // Each engine holds its own grid: about 20 MiB of WebAssembly at 64
+    // cells a side, 73 MiB at 128 and 414 MiB at 256 (docs/mathematics.md,
     // quaternion limits), so larger grids play on fewer.
     playbackLanes: (c) => {
       const cells = c.quaternion?.cells ?? 64;
-      return cells <= 64 ? 4 : cells <= 128 ? 2 : 1;
+      return cells <= 64 ? 6 : cells <= 128 ? 2 : 1;
     },
     singleSlice: true,
     imageFormats: ["png"],

@@ -1690,7 +1690,7 @@ There is no distance estimate: `q ↦ q²` is not conformal (its derivative stre
 - **Iterations per sample 4–2,048** (`MaxIterations`), with the level 1 to the cap less 3. Nothing fails past it: at 4,096 and 20,480 the cost only grew (the parabolic `c = ¼` at 64 cells took 0.6 s, 1.2 s and 6.0 s natively, the same 36,789 samples undecided). But nothing drawn changes either: the shell needs `N + 3` iterations, and the cap only classifies the inside, which 2,048 already decides wherever a trap or escape will. It is escape/1's cap, past anything useful for a drawing.
 - **1,000,000,000 attempts in all**, grid and vertices, a guard on the wait for an untrusted link, escape/1's default view budget. It bounds the work at every level: before the vertices shared it, a 64-cell frame at level 20,477 spent 5,049 M attempts solving.
 - **|c| ≤ 4**, window half-width 0.01–8, slice offset within ±8, angles within ±10⁶ radians, 0–25 sections, and the circle's radius 0–1: domains of the drawing, the window being the reach's largest box. The engine's 8 solving steps a vertex are its own, not the study's.
-- **Engines.** Playback and movies compute frames on up to four engines for grids to 64 cells, two to 128 and one beyond, never more than the cores less one: an engine at 64 cells holds about 20 MiB, at 128 about 73 MiB.
+- **Engines.** Playback and movies compute frames on up to six engines for grids to 64 cells, two to 128 and one beyond, never more than the cores less one: an engine at 64 cells holds about 20 MiB, at 128 about 73 MiB.
 
 ## Recursive geometry
 

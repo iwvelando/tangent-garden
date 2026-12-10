@@ -223,6 +223,10 @@ func (e *Evaluator) run(q Quat, limit int, record func(Quat, float64)) (Sample, 
 	}
 }
 
+// lnSmooth is ln 1024, computed once: math.Log is not folded as a
+// constant, and every escaped sample divides by it.
+var lnSmooth = math.Log(SmoothRadius)
+
 // below reports that |q| is certainly at most SmoothRadius, so magnitude
 // would say so too: the square norm, within 3u of its exact value, is a
 // billionth below SmoothRadius², far beyond magnitude's rounding. Only an
@@ -251,7 +255,7 @@ func (e *Evaluator) smooth(s *Sample, q Quat, n, attempts, limit int, record fun
 		}
 	}
 	s.Attempts = int32(attempts)
-	s.Smooth = float64(m) - math.Log2(math.Log(magnitude(q))/math.Log(SmoothRadius))
+	s.Smooth = float64(m) - math.Log2(math.Log(magnitude(q))/lnSmooth)
 	return true
 }
 
