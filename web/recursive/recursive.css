@@ -1,0 +1,42 @@
+/* Recursive geometry shares the garden family's workspace rules
+   (web/garden/garden.css); these are its own. */
+.recursive-drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000/760;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  touch-action: none;
+  cursor: grab;
+}
+.recursive-ancestry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.recursive-ancestry button {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.legend .recursive-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 2px;
+}
+/* Each legend name stays on one line; on a narrow screen the entries wrap
+   as wholes instead. */
+.recursive .garden-legend {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.recursive .garden-legend .legend-entry {
+  white-space: nowrap;
+}
+/* The step buttons own the space between them and Follow selection
+   below (docs/contributing.md, Side-by-side fields: one owner per gap). */
+.recursive-selection .garden-step {
+  margin-bottom: 12px;
+}

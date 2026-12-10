@@ -39,6 +39,8 @@ import { EscapeContext, type EscapeEntry } from "./escape/Context";
 import { presetEscape } from "./escape/study";
 import { NewtonContext, type NewtonEntry } from "./newton/Context";
 import { presetNewton } from "./newton/study";
+import { RecursiveContext, type RecursiveEntry } from "./recursive/Context";
+import { presetRecursive } from "./recursive/model";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
 
@@ -115,6 +117,7 @@ import {
   threeBodyExamples,
   escapeExamples,
   newtonExamples,
+  recursiveExamples,
   loomExamples,
   planarExamples,
   planarThumbnail,
@@ -421,6 +424,7 @@ function App({
   const threeBodyOwner = useContext(ThreeBodyContext);
   const escapeOwner = useContext(EscapeContext);
   const newtonOwner = useContext(NewtonContext);
+  const recursiveOwner = useContext(RecursiveContext);
   const loomHelp = useHelp();
   // An entry waiting for the study's inputs to settle: the study's own curve
   // from the loom button, or an authored family from the gallery.
@@ -1986,7 +1990,8 @@ function App({
         !incoming.shorten &&
         !incoming.threeBody &&
         !incoming.escape &&
-        !incoming.newton
+        !incoming.newton &&
+        !incoming.recursive
       )
         openPhysical(incoming, "keyboard");
       if (incoming.loom)
@@ -2046,9 +2051,19 @@ function App({
               .querySelector<HTMLButtonElement>(".example-trigger")
               ?.focus({ preventScroll: true }),
         });
-      // And Newton basins, last.
+      // And Newton basins.
       else if (incoming.newton)
         newtonOwner.begin({
+          study: incoming,
+          via: "keyboard",
+          restoreFocus: () =>
+            document
+              .querySelector<HTMLButtonElement>(".example-trigger")
+              ?.focus({ preventScroll: true }),
+        });
+      // And recursive geometry, last.
+      else if (incoming.recursive)
+        recursiveOwner.begin({
           study: incoming,
           via: "keyboard",
           restoreFocus: () =>
@@ -2513,6 +2528,19 @@ function App({
                       study: {
                         ...structuredClone(snapshot()),
                         newton: presetNewton(preset),
+                      },
+                      via,
+                      restoreFocus,
+                    }),
+                }}
+                // Nor does recursive geometry.
+                recursives={{
+                  examples: recursiveExamples,
+                  open: (preset, restoreFocus, via) =>
+                    recursiveOwner.begin({
+                      study: {
+                        ...structuredClone(snapshot()),
+                        recursive: presetRecursive(preset),
                       },
                       via,
                       restoreFocus,
@@ -3895,6 +3923,10 @@ const EscapePreview = lazy(() =>
 const NewtonPreview = lazy(() =>
   import("./newton/Preview").then((m) => ({ default: m.NewtonPreview })),
 );
+// Recursive geometry, likewise.
+const RecursivePreview = lazy(() =>
+  import("./recursive/Preview").then((m) => ({ default: m.RecursivePreview })),
+);
 const ThreeBodyPreview = lazy(() =>
   import("./threebody/Preview").then((m) => ({ default: m.ThreeBodyPreview })),
 );
@@ -3948,6 +3980,7 @@ function Notebook() {
   const [shorten, setShorten] = useState<ShortenEntry | null>(null);
   const [escape, setEscape] = useState<EscapeEntry | null>(null);
   const [newton, setNewton] = useState<NewtonEntry | null>(null);
+  const [recursive, setRecursive] = useState<RecursiveEntry | null>(null);
   const [threeBody, setThreeBody] = useState<ThreeBodyEntry | null>(null);
   const [spaceThreeBody, setSpaceThreeBody] =
     useState<SpaceThreeBodyEntry | null>(null);
@@ -3979,7 +4012,8 @@ function Notebook() {
     !!lace ||
     !!shorten ||
     !!escape ||
-    !!newton;
+    !!newton ||
+    !!recursive;
   const [adoptions, setAdoptions] = useState<
     Partial<Record<NotebookKind, AdoptedJourney>>
   >({});
@@ -4017,6 +4051,7 @@ function Notebook() {
     threeBody,
     escape,
     newton,
+    recursive,
     spaceThreeBody,
     pathWorkshop,
     reliefWorkshop,
@@ -4048,6 +4083,7 @@ function Notebook() {
     setThreeBody(null);
     setEscape(null);
     setNewton(null);
+    setRecursive(null);
     setSpaceThreeBody(null);
     setPathWorkshop(null);
     setReliefWorkshop(null);
@@ -4087,6 +4123,7 @@ function Notebook() {
       setThreeBody(null);
       setEscape(null);
       setNewton(null);
+      setRecursive(null);
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
@@ -4120,6 +4157,7 @@ function Notebook() {
       setThreeBody(null);
       setEscape(null);
       setNewton(null);
+      setRecursive(null);
       setSpaceThreeBody(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
@@ -4383,6 +4421,30 @@ function Notebook() {
                       onReturn={(via) => {
                         restoreFocus.current = () => newton.restoreFocus(via);
                         setNewton(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {recursive && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening recursive geometry…
+                      </div>
+                    }
+                  >
+                    <RecursivePreview
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={recursive}
+                      onReturn={(via) => {
+                        restoreFocus.current = () =>
+                          recursive.restoreFocus(via);
+                        setRecursive(null);
                       }}
                     />
                   </Suspense>
@@ -4889,12 +4951,16 @@ function Notebook() {
                               <NewtonContext.Provider
                                 value={{ begin: setNewton }}
                               >
-                                <App
-                                  active={mode === "2d"}
-                                  shared={shared["2d"]}
-                                  adoption={adoptions["2d"]}
-                                  sourceSnapshot={sourceSnapshot}
-                                />
+                                <RecursiveContext.Provider
+                                  value={{ begin: setRecursive }}
+                                >
+                                  <App
+                                    active={mode === "2d"}
+                                    shared={shared["2d"]}
+                                    adoption={adoptions["2d"]}
+                                    sourceSnapshot={sourceSnapshot}
+                                  />
+                                </RecursiveContext.Provider>
                               </NewtonContext.Provider>
                             </EscapeContext.Provider>
                           </ThreeBodyContext.Provider>

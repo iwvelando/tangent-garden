@@ -423,6 +423,14 @@ export class EngineClient {
     return (await this.request({ action: "newton", newton: { orbit: q } }))
       .result;
   }
+  // A finite recursive generation (engine/recursive.Result), its per-node
+  // arrays as typed views.
+  async recursive(
+    q: import("./recursive/model").RecursiveRequest,
+  ): Promise<import("./recursive/model").RecursiveResult> {
+    const reply = await this.request({ action: "recursive", recursive: q });
+    return { ...reply.result, ...reply.fields };
+  }
   async threeBodyCorpus(): Promise<
     import("./threebody/model").ThreeBodyCase[]
   > {

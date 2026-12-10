@@ -43,6 +43,12 @@ import { threeBodyNames } from "./threebody/configurations";
 import { defaultEscape, escapeLimits, type EscapeStudy } from "./escape/study";
 import { defaultNewton, newtonLimits, type NewtonStudy } from "./newton/study";
 import {
+  defaultRecursive,
+  recursiveFamilies,
+  recursiveLimits,
+  type RecursiveStudy,
+} from "./recursive/model";
+import {
   gardenLimits,
   gardenSeed,
   gardenView,
@@ -165,6 +171,8 @@ export type PlanarStudy = {
   escape?: EscapeStudy;
   // Newton basins open over this study; absent in older links.
   newton?: NewtonStudy;
+  // Recursive geometry opens over this study; absent in older links.
+  recursive?: RecursiveStudy;
   // Make physical's settings for this study's curves, and whether the
   // workshop is open; absent in older links.
   physical?: ReliefPhysical;
@@ -640,6 +648,7 @@ export function planarStudy(value: unknown): PlanarStudy {
         "threeBody",
         "escape",
         "newton",
+        "recursive",
         "story",
         "physical",
       ].includes(key)
@@ -989,6 +998,8 @@ export function planarStudy(value: unknown): PlanarStudy {
     raw.threeBody === undefined ? undefined : threeBodyStudy(raw.threeBody);
   const escape = raw.escape === undefined ? undefined : escapeStudy(raw.escape);
   const newton = raw.newton === undefined ? undefined : newtonStudy(raw.newton);
+  const recursive =
+    raw.recursive === undefined ? undefined : recursiveStudy(raw.recursive);
   const physical =
     raw.physical === undefined
       ? undefined
@@ -1019,6 +1030,7 @@ export function planarStudy(value: unknown): PlanarStudy {
     ...(threeBody && { threeBody }),
     ...(escape && { escape }),
     ...(newton && { newton }),
+    ...(recursive && { recursive }),
     ...(story && { story }),
     ...(physical && { physical }),
   };
@@ -1650,6 +1662,63 @@ function newtonStudy(value: unknown): NewtonStudy {
     throw new LinkError(
       "newton.camera.span",
       "newton.camera.span must be above 0.",
+    );
+  return out;
+}
+
+// Recursive geometry: engine/recursive's admission limits. A field the
+// link leaves out takes the opening study's value. The selection is an
+// address, each entry a whole map index; one the figure's maps cannot
+// follow is refused, while one past the generation is kept and reported.
+function recursiveStudy(value: unknown): RecursiveStudy {
+  const L = recursiveLimits;
+  const out = conform<RecursiveStudy>(
+    value,
+    {
+      fields: {
+        family: { options: { sierpinski: true, koch: true } },
+        generation: { range: [0, recursiveFamilies.sierpinski.maxGeneration] },
+        ratio: { range: L.ratio },
+        selected: { optional: { list: { range: [0, 3] }, max: L.address } },
+        view: { fields: { x: "number", y: "number", zoom: { range: L.zoom } } },
+        follow: { optional: "boolean" },
+        viewBeforeFollow: {
+          optional: {
+            fields: { x: "number", y: "number", zoom: { range: L.zoom } },
+          },
+        },
+        motion: {
+          fields: {
+            duration: { range: L.duration },
+            repeat: {
+              options: { once: true, loop: true, "back-and-forth": true },
+            },
+          },
+        },
+        weight: lineWeightSchema,
+      },
+    },
+    defaultRecursive,
+    "recursive",
+  );
+  const f = recursiveFamilies[out.family];
+  if (!Number.isInteger(out.generation) || out.generation > f.maxGeneration)
+    throw new LinkError(
+      "recursive.generation",
+      `recursive.generation must be a whole number from 0 to ${f.maxGeneration} for the ${f.label}.`,
+    );
+  out.selected?.forEach((s, i) => {
+    const limit = out.family === "koch" && i === 0 ? f.seeds : f.branching;
+    if (!Number.isInteger(s) || s >= limit)
+      throw new LinkError(
+        `recursive.selected[${i}]`,
+        `recursive.selected[${i}] must be a whole number from 0 to ${limit - 1}.`,
+      );
+  });
+  if (out.family === "koch" && out.selected?.length === 0)
+    throw new LinkError(
+      "recursive.selected",
+      "recursive.selected must name a seed segment first.",
     );
   return out;
 }

@@ -86,7 +86,8 @@ type EntryKind =
   | "shorten"
   | "threebody"
   | "escape"
-  | "newton";
+  | "newton"
+  | "recursive";
 
 export function ExampleGallery({
   examples,
@@ -103,6 +104,7 @@ export function ExampleGallery({
   threeBodies,
   escapes,
   newtons,
+  recursives,
 }: {
   examples: Example[];
   // null while the study is the reader's own.
@@ -132,6 +134,8 @@ export function ExampleGallery({
   escapes?: Overlay;
   // Examples that open Newton basins, likewise.
   newtons?: Overlay;
+  // Examples that open recursive geometry, likewise.
+  recursives?: Overlay;
 }) {
   const { scheme } = useTheme();
   const wrap = useRef<HTMLDivElement>(null);
@@ -187,6 +191,11 @@ export function ExampleGallery({
         index,
         kind: "newton" as EntryKind,
       })),
+      ...(recursives?.examples ?? []).map((example, index) => ({
+        example,
+        index,
+        kind: "recursive" as EntryKind,
+      })),
     ],
     [
       examples,
@@ -197,6 +206,7 @@ export function ExampleGallery({
       threeBodies?.examples,
       escapes?.examples,
       newtons?.examples,
+      recursives?.examples,
     ],
   );
   const families = useMemo(
@@ -280,6 +290,7 @@ export function ExampleGallery({
         threebody: threeBodies,
         escape: escapes,
         newton: newtons,
+        recursive: recursives,
       }) as const
     )[kind as Exclude<EntryKind, "curve">]?.open(
       index,
@@ -550,6 +561,9 @@ export function ExampleGallery({
                         }
                         data-newton-example={
                           kind === "newton" ? index : undefined
+                        }
+                        data-recursive-example={
+                          kind === "recursive" ? index : undefined
                         }
                         data-example-title={example.title}
                         data-example-slug={slug(example.title)}

@@ -133,6 +133,15 @@ declare const tangentGardenNewton: (json: string) =>
       lifted: import("./lifted").Lifted;
       fields?: Record<string, Int32Array | Float64Array>;
     };
+// A finite recursive generation, its per-node arrays as typed views
+// (engine/recursive).
+declare const tangentGardenRecursive: (json: string) =>
+  | string
+  | {
+      json: string;
+      lifted: import("./lifted").Lifted;
+      fields?: Record<string, Int32Array | Float64Array>;
+    };
 // Scan for changes (engine3/scan.go): readings only, as plain JSON.
 declare const tangentGardenImplicitScan: (json: string) => string;
 // A result's large numeric arrays arrive beside its JSON, on one buffer
@@ -261,6 +270,7 @@ self.onmessage = async ({
     | "threeBodyPaths"
     | "escape"
     | "newton"
+    | "recursive"
     | "implicit-scan";
   loom?: import("./loom/model").LoomRequest;
   garden?: import("./garden/model").GardenRequest;
@@ -292,6 +302,8 @@ self.onmessage = async ({
     step?: import("./newton/model").NewtonStepRequest;
     orbit?: import("./newton/model").NewtonOrbitRequest;
   };
+  // A finite recursive generation (engine/recursive).
+  recursive?: import("./recursive/model").RecursiveRequest;
   pointOnly?: boolean;
   points?: import("./types").Vec[];
   source?: Pick<import("./planar-link").PlanarStudy, "config" | "bounds">;
@@ -546,6 +558,29 @@ self.onmessage = async ({
           throw fieldError(path, "Enter a finite number.");
       const start = performance.now();
       postFields(data.id, tangentGardenNewton(JSON.stringify(q)), start);
+      return;
+    }
+    if (data.action === "recursive") {
+      const q = data.recursive;
+      if (!q) throw fieldError("family", "Choose a figure.");
+      // JSON would turn NaN or infinity into null, which Go reads as zero.
+      const numbers: [string, unknown][] = [["generation", q.generation]];
+      if (q.ratio !== undefined) numbers.push(["ratio", q.ratio]);
+      for (const [path, v] of numbers)
+        if (typeof v !== "number" || !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+      const start = performance.now();
+      postFields(
+        data.id,
+        tangentGardenRecursive(
+          JSON.stringify({
+            family: q.family,
+            generation: q.generation,
+            ratio: q.ratio,
+          }),
+        ),
+        start,
+      );
       return;
     }
     if (data.action === "threeBody") {

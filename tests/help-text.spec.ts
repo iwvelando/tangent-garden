@@ -1085,6 +1085,76 @@ test("Newton basin help fits both tiers and states the engine's limits", async (
     expect(text).toContain(limit);
 });
 
+test("recursive geometry help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-recursive-example="0"]').click();
+  // The dialog is named for its figure.
+  const d = page.getByRole("dialog", {
+    name: /The (Sierpiński triangle|Koch snowflake)/,
+  });
+  await expect(d.locator("#recursive-artwork")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const read = () =>
+    d.evaluate((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    );
+  const triangle = await read();
+  expect(triangle.map((e) => e.topic)).toEqual([
+    "About following the selection",
+    "About Figure",
+    "About Generation",
+    "About Ratio",
+    "About Duration",
+    "About Repeat",
+    "About Export resolution",
+    "About Export quality",
+    "About Line weight",
+    "About Animation progress",
+  ]);
+  // The snowflake's generation has its own range, and no ratio.
+  await d.getByLabel("Figure", { exact: true }).selectOption("koch");
+  const snowflake = (await read()).filter(
+    (e) => e.topic === "About Generation",
+  );
+  for (const e of [...triangle, ...snowflake]) {
+    expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+      e.paired ? pairedBriefWords : 20,
+    );
+    expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+  }
+  const text = [...triangle, ...snowflake]
+    .map((e) => `${e.brief} ${e.more}`)
+    .join(" ");
+  for (const limit of [
+    "0 to 13",
+    "0 to 10",
+    "from 1/4 to 1/2",
+    "0.1 to 3,600 seconds",
+    "1,594,323 at 13",
+    "3,145,728 at 10",
+    "256 MiB",
+  ])
+    expect(text).toContain(limit);
+});
+
 test("spatial three-body help fits both tiers and states the engine's limits", async ({
   page,
 }) => {

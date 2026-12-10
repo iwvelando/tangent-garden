@@ -748,6 +748,61 @@ checkFourierFit(hyperResult);
     `Newton basins: typed fields, lifted orbits and refusals passed (${replyBytes(raw)} bytes)`,
   );
 }
+// Recursive geometry: every node's points, parent, map and generation
+// arrive as typed views beside the counts, levels and maps, and a refusal
+// names its field (engine/recursive).
+{
+  const raw = globalThis.tangentGardenRecursive(
+    JSON.stringify({ family: "koch", generation: 7 }),
+  );
+  assert.equal(
+    typeof raw,
+    "object",
+    "recursive nodes must use typed transport",
+  );
+  const r = JSON.parse(raw.json);
+  assert.equal(r.version, "recursive/1");
+  assert.deepEqual([r.primitives, r.nodes, r.arity], [49152, 65535, 2]);
+  assert.equal(r.levels.at(-1), r.nodes);
+  assert.ok(
+    raw.fields.points instanceof Float64Array &&
+      raw.fields.points.length === 4 * r.nodes,
+  );
+  for (const k of ["parent", "map", "generation"])
+    assert.ok(
+      raw.fields[k] instanceof Int32Array && raw.fields[k].length === r.nodes,
+      k,
+    );
+  assert.equal(r.bytes, 8 * 4 * r.nodes + 12 * r.nodes);
+  // The last node is the closing segment's last piece, ending at the top
+  // vertex, the third of its parent.
+  const last = r.nodes - 1;
+  assert.deepEqual(
+    [raw.fields.points[4 * last + 2], raw.fields.points[4 * last + 3]],
+    [0, 1],
+  );
+  assert.equal(raw.fields.map[last], 3);
+  assert.equal(raw.fields.generation[last], 7);
+  const s = globalThis.tangentGardenRecursive(
+    JSON.stringify({ family: "sierpinski", generation: 1, ratio: 0.5 }),
+  );
+  assert.deepEqual(Array.from(s.fields.parent), [-1, 0, 0, 0]);
+  assert.equal(JSON.parse(s.json).maps[2].b[0], Math.sqrt(3) / 4);
+  for (const [field, request] of [
+    ["family", { family: "fern", generation: 1 }],
+    ["generation", { family: "sierpinski", generation: 14, ratio: 0.5 }],
+    ["generation", { family: "koch", generation: 11 }],
+    ["ratio", { family: "sierpinski", generation: 2, ratio: 0.6 }],
+  ])
+    assert.equal(
+      JSON.parse(globalThis.tangentGardenRecursive(JSON.stringify(request)))
+        .field,
+      field,
+    );
+  console.log(
+    `Recursive geometry: typed nodes, maps and refusals passed (${replyBytes(raw)} bytes)`,
+  );
+}
 // The Apollonian garden uses the same lifted transport.
 {
   const q = { seed: "-1,2,2,3", depth: 12, minRadius: 0.002, maxCircles: 5000 };

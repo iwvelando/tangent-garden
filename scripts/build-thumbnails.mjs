@@ -195,9 +195,10 @@ try {
         console.log(`2d ${name}`);
       }
     }
-    // The Apollonian garden's, hyperbolic lace's, curve shortening's and
-    // three bodies' authored studies open over the 2D study, and three
-    // bodies in space over the 3D study; each thumbnail is its SVG drawing.
+    // The Apollonian garden's, hyperbolic lace's, curve shortening's, three
+    // bodies' and recursive geometry's authored studies open over the 2D
+    // study, and three bodies in space over the 3D study; each thumbnail is
+    // its SVG drawing.
     const overlays =
       {
         "2d": [
@@ -205,6 +206,12 @@ try {
           ["lace", "Hyperbolic lace", "#lace-artwork"],
           ["shorten", "Curves that smooth themselves", "#shorten-artwork"],
           ["threebody", "Three bodies", "#threebody-artwork"],
+          // Its dialog is named for the figure it opens with.
+          [
+            "recursive",
+            /^The (Sierpiński triangle|Koch snowflake)$/,
+            "#recursive-artwork",
+          ],
         ],
         "3d": [
           ["threebody", "Three bodies in space", "#threebody-space-artwork"],

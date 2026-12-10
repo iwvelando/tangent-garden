@@ -1645,6 +1645,57 @@ Each root moves along its own straight segment from where it stands to its end: 
 - **The cap**, 64 to 2,048 steps, the views, their precision floor and the view budget are the Mandelbrot and Julia sets' (the budget is the same device setting). Most samples decide within a few dozen steps; the cap matters near boundaries and for orbits thrown far.
 - **The trap search**, 2,048 steps and 2,048 disk steps for each of at most six free critical points (24,576 in all), is reserved by every step of a view. It is a defense: a cycle not found within it stays undecided, never assigned. Along the examples' motions a search spends at most 2,048 (the stolen cycle, as its cycle stops attracting) and usually a few dozen, so the reserve overstates it 12 to several thousand times; it is at most 0.05% of the smallest view budget, so it never refuses a view.
 
+## Recursive geometry
+
+Two self-similar figures are built as finite generations of explicit geometry (`engine/recursive`, in float64), each node keeping the map that made it. A generation is exact finite geometry: it is never the infinite limit set, and nothing is sampled or rasterized to make it.
+
+Both start from the **seed triangle**, equilateral with circumradius 1 about the origin and its vertices, counterclockwise, `v₁ = (0, 1)`, `v₂ = (−√3/2, −1/2)` and `v₃ = (√3/2, −1/2)`: side `√3`, area `A₀ = 3√3/4`. Addresses and map names count from 1 on the page; the engine and links count from 0.
+
+**The Sierpiński triangle.** Three similarities shrink the plane toward the vertices, `fᵢ(z) = vᵢ + r(z − vᵢ)`, with a common ratio `r` from 1/4 to 1/2. Generation `n` is the `3ⁿ` filled triangles `f_{a₁} ∘ … ∘ f_{aₙ}(T₀)`, one for each address `a₁…aₙ`; generation 0 is the seed. A piece's children are its images under the maps applied first: since every composite `F = f_{a₁} ∘ … ∘ f_{aₖ}` is a similarity without rotation carrying `vᵢ` to the piece's own vertex `i`, child `i` is the piece scaled by `r` about that vertex, and the engine builds it so, as `qⱼ = pᵢ + r(pⱼ − pᵢ)`. So:
+
+- a generation-`k` piece has side `√3 rᵏ`, and the composite `z ↦ rᵏz + t` is a scaling by `rᵏ` about its fixed point `t/(1 − rᵏ)`, which the page names;
+- every piece lies inside its parent, and generation `n`'s total area is `(3r²)ⁿ A₀`;
+- below `r = 1/2` a piece's three children are apart, with gaps of `(1 − 2r)` of its side; at 1/2 they meet only at shared vertices; above it they would overlap, so a point would no longer have one ancestry, and the engine admits no ratio past 1/2.
+
+Every point of the limit set lies in one piece of each generation, and each piece holds points of it, so generation `n` is within `√3 rⁿ` of the limit set (in Hausdorff distance).
+
+**The Koch snowflake.** The seed triangle's three sides, traversed counterclockwise, are the seed segments: `Sₑ(t) = Pₑ + (Qₑ − Pₑ)t` carries the unit segment `[0, 1]` onto side `e`. Each segment is replaced by four, the images of `[0, 1]` under
+
+`φ₁(z) = z/3`, `φ₂(z) = 1/3 + ωz/3`, `φ₃(z) = 1/3 + ω/3 + ω̄z/3`, `φ₄(z) = 2/3 + z/3`, with `ω = e^{−iπ/3}`:
+
+the first and last thirds, and the two sides of an equilateral bump on the middle third, turned to the right of travel, which on a counterclockwise boundary is outward. Generation `n` is the `3·4ⁿ` segments `Sₑ ∘ φ_{j₁} ∘ … ∘ φ_{jₙ}([0, 1])`, each `√3·3⁻ⁿ` long. The engine replaces each parent `P → Q` by `P → A → B → C → Q`, computing `A`, `B` and `C` once, so in address order the segments form one closed counterclockwise polyline whose shared endpoints are the same float64 values. Its perimeter is `3√3 (4/3)ⁿ` and its area `A₀(8/5 − (3/5)(4/9)ⁿ)`: the boundary grows without limit while the area tends to `8A₀/5`, so no finite generation is the snowflake. Every descendant of a segment lies within `√3/6` of its length from it, so generations `n` and `n + 1` are within `3⁻ⁿ/2` of each other.
+
+**Ancestry.** Every node records its parent and the index of the map that made it (for a seed segment, its side). Following parents gives its address, and the address's composite map applied to the seed gives the node: the page's explanation of a selected piece reads the map from the parent and composes the engine's reported maps from the seed.
+
+**Playing the generations.** At progress `p` the drawing shows generation `min(n, ⌊p(n + 1)⌋)`: each holds for an equal share of the time and cuts to the next, since a finite generation has no in-between shape. Nothing is interpolated. The generation before is drawn faintly beneath while it plays.
+
+### How recursive geometry is checked
+
+`engine/recursive`'s tests build every expectation from these definitions, independently of the generator's child-from-parent construction:
+
+- exact generation-0 and generation-1 coordinates, worked by hand, at both ratio endpoints, and the snowflake's first generation, the hexagram;
+- counts, levels and the tree: `3ⁿ` or `3·4ⁿ` pieces, each parent's children consecutive and in map order;
+- composition: every node equals its address's composite map, composed in the test as complex affine maps, applied to the seed, at the ratio's ends and inside them;
+- contraction: every node's sides or length are the seed's scaled by `rᵏ` or `3⁻ᵏ`, and the reported maps contract by exactly that;
+- nesting and the gaps between siblings; the Sierpiński total area and orientation; the Koch boundary's continuity, closure, orientation, area, perimeter and bump heights;
+- three-fold symmetry: turning by 120° carries the piece at address `a₁…aₙ` onto the one at `σ(a₁)…σ(aₙ)`, `σ(i) = i + 1 mod 3`;
+- refusals naming their field, and the ceiling refusing from the counts alone, before anything is allocated, naming the largest generation that fits.
+
+The page's drawing is checked against the real engine (`tests/recursive.spec.ts`): clipped segments and triangles hold exactly their points in the window, a deep view draws exactly the pieces whose boxes meet it with page-sized numbers, the snowflake's clipped region contains the same page points as its whole boundary, and sub-pixel triangles are drawn at the first generation under a pixel with the coverage above.
+
+### Drawing finite detail
+
+The engine always builds the whole generation; the page decides how much of it a pixel can show (`web/recursive/paths.ts`). It walks the tree from the seeds, leaving out every subtree whose bound misses a window a margin beyond the page (a triangle's descendants lie inside it, a segment's within `√3/6` of its length of it), and stops at the first generation whose pieces are under a device pixel. Below that, a triangle is drawn as its ancestor at that generation, its fill shaded to the share of it the asked generation covers, `(3r²)^(g − d)`, which is what the sub-pixel pieces' coverage averages to; a segment is drawn as its ancestor, from which its descendants differ by less than half a pixel. A note under the drawing says when this happens. Zooming in, or Follow selection, brings the pieces back. PNG stills and movie frames apply the same rule at their own pixel size; an SVG still holds every piece of the generation in view.
+
+Coordinates are drawn relative to an anchor near the view, and each piece is clipped to the window (Sutherland–Hodgman for triangles, Liang–Barsky for segments), so the numbers drawn stay within the page's scale at any zoom. The snowflake's region replaces each left-out run by its ends clamped to the window: the run and its replacement lie in the same half-plane beyond one of the window's sides, so the region inside the window is unchanged.
+
+### Recursive geometry limits and their reasons
+
+- **256 MiB of result buffers** (every node's coordinates and three indices, ancestors included), checked from the counts before anything is built. Memory is what fails past it: the engine holds the result, copies it into the reply, and the page keeps it, and a phone's tab must hold all three. The generations past it, the triangle's 14 (430 MB) and the snowflake's 11 (738 MB), were built and drawn on a desktop, but are more than a phone can be expected to hold.
+- **Generations 0–13 for the triangle and 0–10 for the snowflake** are that ceiling's consequence (143 MB and 185 MB at most), repeated by the page and links. Go builds them in about 25 ms and 15 ms natively. Drawn with the detail rule above, the costliest whole view holds at most about 7.6 MB of path data, and a zoom step takes about 0.1 s in desktop Chromium at about one device pixel per page unit; without it, the triangle's generation 14 drew 205 MB of path data and took 2 s a step.
+- **The ratio, 1/4 to 1/2.** Past 1/2 the copies overlap (above). Below 1/4 nothing fails; the range is the figure's accepted design.
+- **Zoom from 0.5 to 10⁸**, deep enough for Follow selection to frame the smallest piece, a generation-13 triangle at ratio 1/4 (about `2.6 × 10⁻⁸` across). Positions in float64 stay exact to a small fraction of a pixel there.
+
 ## Orbital sculptures and space-time braids
 
 Make physical prints a three-body history's bodies over an interval of its physical time, `[t₀, t₁]` with `0 ≤ t₀ < t₁ ≤ t_end`, where `t_end` is the terminal's time (`engine/threebody`, `History.Paths`). An interval past `t_end` is refused. Body `i` is the member `body/i`, counting from 1, and each body stays its own piece. Nothing is closed, joined, separated, perturbed or extrapolated. The paths print through [printable spatial paths](#printable-spatial-paths) as a polyline source.
