@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { EngineClient, EngineError } from "../engine-client";
 import { count, readout } from "../number-format";
+import { namedViews, type NamedView } from "../named-views";
 import { useQuietFocus } from "../quiet-focus";
 import { createRenderer, defaultLayers } from "../spatial/renderer";
 import type { View } from "../spatial/scene";
@@ -31,47 +32,63 @@ export const presets: {
   slice?: number;
   level: number;
   window: number;
+  // The passage's reach E, a little past where the shell ends.
+  reach: number;
+  motion: Motion;
 }[] = [
   {
     name: "Cardioid, c = −0.2 + 0.6i",
     c: [-0.2, 0.6, 0, 0],
-    level: 8,
+    level: 12,
     window: 1.6,
+    reach: 0.85,
+    motion: "xw",
   },
   {
     name: "Rabbit, c = −0.1226 + 0.7449i",
     c: [-0.122561, 0.744862, 0, 0],
-    level: 8,
+    level: 12,
     window: 1.6,
+    reach: 0.85,
+    motion: "xw",
   },
   {
     name: "Four components, c = −0.291 − 0.399i + 0.339j + 0.437k",
     c: [-0.291, -0.399, 0.339, 0.437],
-    level: 9,
+    level: 12,
     window: 1.6,
+    reach: 0.95,
+    motion: "yw",
   },
   {
     name: "Dendrite, c = i",
     c: [0, 1, 0, 0],
-    level: 9,
+    level: 12,
     window: 1.6,
+    reach: 0.9,
+    motion: "passage",
   },
   {
     name: "Real, c = −1 (basilica turned)",
     c: [-1, 0, 0, 0],
-    level: 9,
+    level: 12,
     window: 1.8,
+    reach: 0.8,
+    motion: "passage",
   },
   {
     name: "Tilted, c = −0.8 + 0.156i",
     c: [-0.8, 0.156, 0, 0],
     angles: [0, 0, 0, 0.6, 0, 0],
-    level: 8,
+    level: 12,
     window: 1.8,
+    reach: 0.9,
+    motion: "xw",
   },
 ];
 
 type Settings = {
+  reach: string;
   c: string[];
   angles: string[];
   slice: string;
@@ -85,12 +102,13 @@ type Settings = {
 };
 
 const fromPreset = (p: (typeof presets)[number]): Settings => ({
+  reach: String(p.reach),
   c: p.c.map(String),
   angles: (p.angles ?? [0, 0, 0, 0, 0, 0]).map(String),
   slice: String(p.slice ?? 0),
   window: String(p.window),
   level: String(p.level),
-  cells: 48,
+  cells: 64,
   cap: 256,
   sections: 7,
   budget: 20_000_000,
@@ -122,15 +140,19 @@ function parse(s: Settings): SliceRequest | string {
 }
 
 // The request at motion progress p in [0, 1]: the slice offset from −E to
-// E (E the escape radius, past which the slice holds none of the set), a
+// E (E the passage's reach), a
 // whole turn added to xw or yw, or c carried once round a small circle in
 // the plane of its real part and its imaginary direction.
-function frameAt(q: SliceRequest, motion: Motion, p: number): SliceRequest {
+function frameAt(
+  q: SliceRequest,
+  motion: Motion,
+  p: number,
+  reach: number,
+): SliceRequest {
   const angles = [...q.angles] as Angles;
   switch (motion) {
     case "passage": {
-      const e = 1.025 * escapeRadius(q.c);
-      return { ...q, slice: -e + 2 * e * p };
+      return { ...q, slice: -reach + 2 * reach * p };
     }
     case "xw":
       angles[3] += 2 * Math.PI * p;
@@ -158,8 +180,6 @@ function frameAt(q: SliceRequest, motion: Motion, p: number): SliceRequest {
   }
 }
 
-const escapeRadius = (c: Quat) => Math.max(2, Math.hypot(...c));
-
 type Shown = { reply: SliceReply; key: string; progress?: number };
 
 export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
@@ -179,10 +199,12 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
   const [view, setView] = useState({ yaw: 0.35, pitch: 0.45, zoom: 1.15 });
   const [showSections, setShowSections] = useState(true);
   const [showSurface, setShowSurface] = useState(true);
-  const [motion, setMotion] = useState<Motion>("passage");
+  const [motion, setMotion] = useState<Motion>(presets[0].motion);
   const [seconds, setSeconds] = useState(12);
   const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
+  // Where the motion stands once played or scrubbed; null shows the
+  // entered slice. Edits recompute the frame shown.
+  const [progress, setProgress] = useState<number | null>(null);
   const [rate, setRate] = useState<number>();
   const pool = useRef<EngineClient[]>([]);
   const idle = useRef<boolean[]>([]);
@@ -225,6 +247,7 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
   }, [theme.scheme]);
 
   const request = useMemo(() => parse(settings), [settings]);
+  const reachValue = Number(settings.reach) || 1;
   const key = typeof request === "string" ? "" : JSON.stringify(request);
 
   // One still request at a time on the first engine, and one waiting:
@@ -263,9 +286,16 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
   }
   useEffect(() => {
     if (typeof request === "string" || playing) return;
-    const t = setTimeout(() => still(request, key), 120);
+    const q =
+      progress === null
+        ? request
+        : frameAt(request, motion, progress, reachValue);
+    const t = setTimeout(
+      () => still(q, JSON.stringify(q), progress ?? undefined),
+      120,
+    );
     return () => clearTimeout(t);
-  }, [key, playing]);
+  }, [key, playing, progress, motion, reachValue]);
 
   // Playback: every idle engine takes the next frame ahead of the clock;
   // a frame is drawn when it arrives, unless a later one already has.
@@ -273,7 +303,7 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
     if (!playing || typeof request === "string") return;
     const fps = 30;
     const frames = Math.max(2, Math.round(seconds * fps));
-    const start = performance.now() - progress * seconds * 1000;
+    const start = performance.now() - (progress ?? 0) * seconds * 1000;
     let drawn = -1,
       asked = -1,
       stopped = false,
@@ -291,7 +321,7 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
         asked = next;
         const index = next % frames;
         idle.current[w] = false;
-        const q = frameAt(request, motion, index / (frames - 1));
+        const q = frameAt(request, motion, index / (frames - 1), reachValue);
         client
           .quaternion(q)
           .then((reply) => {
@@ -322,7 +352,7 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
       stopped = true;
       cancelAnimationFrame(raf);
     };
-  }, [playing, key, motion, seconds]);
+  }, [playing, key, motion, seconds, reachValue]);
 
   // Draw on every reply, camera change and layer change.
   useEffect(() => {
@@ -424,7 +454,8 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
                   const i = Number(e.currentTarget.value);
                   setPreset(i);
                   setPlaying(false);
-                  setProgress(0);
+                  setProgress(null);
+                  setMotion(presets[i].motion);
                   setSettings((s) => ({
                     ...fromPreset(presets[i]),
                     cells: s.cells,
@@ -617,10 +648,10 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
                   value={motion}
                   onChange={(e) => {
                     setMotion(e.currentTarget.value as Motion);
-                    setProgress(0);
+                    setProgress(null);
                   }}
                 >
-                  <option value="passage">Slice passage, h from −R to R</option>
+                  <option value="passage">Slice passage, h from −E to E</option>
                   <option value="xw">A whole turn in xw</option>
                   <option value="yw">A whole turn in yw</option>
                   <option value="orbit">c once round a circle</option>
@@ -640,12 +671,28 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
                 </select>
               </label>
             </div>
+            {motion === "passage" &&
+              numberField(
+                "Passage reach E",
+                settings.reach,
+                (t) => set((s) => ({ ...s, reach: t })),
+                "reach",
+              )}
             <div className="animation-buttons">
               <button
                 onClick={() => setPlaying((p) => !p)}
                 disabled={typeof request === "string"}
               >
                 {playing ? "Pause" : "Play"}
+              </button>
+              <button
+                onClick={() => {
+                  setPlaying(false);
+                  setProgress(null);
+                }}
+                disabled={progress === null}
+              >
+                Back to study
               </button>
             </div>
             <label className="field">
@@ -655,16 +702,11 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
                 min={0}
                 max={1}
                 step={0.001}
-                value={progress}
+                value={progress ?? 0}
                 aria-label="Motion progress"
                 onChange={(e) => {
-                  const p = Number(e.currentTarget.value);
                   setPlaying(false);
-                  setProgress(p);
-                  if (typeof request !== "string") {
-                    const q = frameAt(request, motion, p);
-                    still(q, JSON.stringify(q), p);
-                  }
+                  setProgress(Number(e.currentTarget.value));
                 }}
               />
             </label>
@@ -731,6 +773,23 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
               </div>
             </div>
             <div className="workspace-notes">
+              <div className="animation-buttons" aria-label="Named views">
+                {(Object.keys(namedViews) as NamedView[]).map((name) => (
+                  <button
+                    key={name}
+                    title={namedViews[name].help}
+                    onClick={() =>
+                      setView((v) => ({
+                        ...v,
+                        yaw: namedViews[name].yaw,
+                        pitch: namedViews[name].pitch,
+                      }))
+                    }
+                  >
+                    {namedViews[name].label}
+                  </button>
+                ))}
+              </div>
               {s && shell && (
                 <div className="note surfaces-facts" data-testid="q-readout">
                   <p>
