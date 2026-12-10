@@ -38,6 +38,10 @@ export function AnimationPanel(p: {
   exporting: string;
   error: string;
   disabled: boolean;
+  // Play's loop check is computing both ends, which Stop ends; and how
+  // long a frame takes, said near Play when it is a second or more.
+  checking?: boolean;
+  waitNote?: string;
   onMotion: (motion: Motion) => void;
   onDuration: (n: number) => void;
   onRepeat: (r: Repeat) => void;
@@ -84,7 +88,7 @@ export function AnimationPanel(p: {
     defaultSize,
     setQuality,
   } = exportState;
-  const active = p.preview || !!p.exporting,
+  const active = p.preview || !!p.exporting || !!p.checking,
     running = p.playing || !!p.exporting;
   const valid =
     Number.isFinite(p.duration) && p.duration >= 0.1 && p.duration <= 3600;
@@ -185,6 +189,7 @@ export function AnimationPanel(p: {
                 : (objects[p.config.object].animationFramingHelp?.(p.config) ??
                   "Animation holds your current view. Drag, pan, or zoom before playback to choose the framing.")}
           </p>
+          {p.waitNote && <p className="hint">{p.waitNote}</p>}
           <MotionExportSettings
             state={exportState}
             id="shape-export-settings"

@@ -1,4 +1,8 @@
-import { distinctReadouts, count as formatCount } from "../number-format";
+import {
+  distinctReadouts,
+  count as formatCount,
+  readout as formatNumber,
+} from "../number-format";
 import { focusPlayWhenReady } from "../atlas-dialog";
 import { Icon } from "../icons";
 import { AtlasContext } from "../AtlasContext";
@@ -286,6 +290,10 @@ export default function TesseractApp({
   // a slow study's frames take seconds, and the drawing alone would not
   // show that work is under way.
   const [stalled, setStalled] = useState<number | null>(null);
+  // Whole seconds Play has waited for its loop check, once past one, and
+  // the seconds the study's own drawing last took to compute.
+  const [checking, setChecking] = useState<number | null>(null),
+    [frameCost, setFrameCost] = useState(0);
   const [revision, setRevision] = useState(0);
   const [ready, setReady] = useState(false),
     [settled, setSettled] = useState(""),
@@ -408,14 +416,17 @@ export default function TesseractApp({
     // sampler holds at most one waiting request.
     const timer = setTimeout(
       () => {
+        const began = performance.now();
         void sampler
           .current!.request(request)
           .then((result) => {
             if (ticket !== epoch.current || !result || order < shown.current)
               return;
             shown.current = order;
-            if (!preview)
+            if (!preview) {
               remembered.current[request.object] = structuredClone(request);
+              setFrameCost((performance.now() - began) / 1000);
+            }
             setFrame({ config: request, result });
             setSettled(key);
             setShownDefinition(definition);
@@ -1000,6 +1011,13 @@ export default function TesseractApp({
     // A loop joins the end to the start, so they must be the same drawing.
     if (repeat === "loop") {
       const ticket = ++checks.current;
+      // A check that computes both ends says so, and Stop ends it.
+      const began = performance.now();
+      const waiting = setInterval(() => {
+        const waited = performance.now() - began;
+        if (waited >= 1000 && ticket === checks.current)
+          setChecking(Math.floor(waited / 1000));
+      }, 250);
       try {
         const { tesseractLoopGap } = await import("./loop");
         const gap = await tesseractLoopGap({
@@ -1021,6 +1039,9 @@ export default function TesseractApp({
       } catch (e) {
         if (ticket === checks.current) setLoopError((e as Error).message);
         return;
+      } finally {
+        clearInterval(waiting);
+        setChecking(null);
       }
     }
     if (complete) setProgress(0);
@@ -2004,6 +2025,12 @@ export default function TesseractApp({
               }}
               duration={timelineDuration}
               complete={!exporting && complete}
+              checking={checking !== null}
+              waitNote={
+                frameCost >= 1
+                  ? `Each frame of this study took about ${formatNumber(frameCost, 2)} s to compute here, so playback draws one every few seconds.`
+                  : undefined
+              }
               phraseEditor={
                 phraseMode && phraseDraft ? (
                   <TesseractPhraseEditor
@@ -2209,6 +2236,11 @@ export default function TesseractApp({
                 <span className="stale-study">Previous valid study</span>
               )}
               {busy && frame && <span className="computing">Computing…</span>}
+              {checking !== null && (
+                <span className="computing" data-checking={checking}>
+                  Checking that the loop closes · {formatCount(checking)} s
+                </span>
+              )}
               {playing && stalled !== null && (
                 <span className="computing" data-waiting={stalled}>
                   Computing the next frame · {formatCount(stalled)} s

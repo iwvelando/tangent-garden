@@ -37,6 +37,17 @@ export async function tesseractLoopGap(o: {
   flight?: { path: TesseractPath; cyclic: boolean };
   still?: { config: Config; result: Result };
 }): Promise<string | null> {
+  // The same study at both ends draws the same frame: the engine is
+  // deterministic, so nothing needs computing (a whole turn or circle of a
+  // study that samples its end as its start).
+  if (
+    !o.phrase &&
+    !o.flight &&
+    !o.still &&
+    JSON.stringify(sample(o.config, o.motion, 0)) ===
+      JSON.stringify(sample(o.config, o.motion, 1))
+  )
+    return null;
   const size = exportBaseSize(o.layout);
   const phrased = o.phrase
     ? createTesseractPhraseSampler({

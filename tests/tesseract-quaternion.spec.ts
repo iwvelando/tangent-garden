@@ -374,3 +374,43 @@ test("playback that waits for a slow frame says so, and Pause clears it", async 
   await button(page, "Pause").click();
   await expect(waiting).toHaveCount(0);
 });
+
+test("a looping turn plays at once; a passage's loop check says so and Stop ends it", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // A turn samples its end as its start, so its loop needs no frames
+  // computed before playback begins, however slow they are.
+  const turn = studyOf("A cardioid's Julia body");
+  turn.config.quaternion!.cells = 192;
+  await openStudy(page, turn);
+  await openShapeAnimation(page);
+  await expect(
+    page.getByText(
+      /Each frame of this study took about [\d.]+ s to compute here/,
+    ),
+  ).toBeVisible();
+  await button(page, "Play animation").click();
+  await expect(button(page, "Pause")).toBeVisible({ timeout: 2_000 });
+  await button(page, "Pause").click();
+  // A passage's ends are different studies: the check computes both.
+  const passage = studyOf("A dendrite in passing");
+  passage.config.quaternion!.cells = 192;
+  await openStudy(page, passage);
+  await openShapeAnimation(page);
+  await button(page, "Play animation").click();
+  const checking = stage(page).locator(".computing[data-checking]");
+  await expect(checking).toContainText("Checking that the loop closes", {
+    timeout: 10_000,
+  });
+  await button(page, "Stop").click();
+  await expect(checking).toHaveCount(0);
+  await expect(button(page, "Play animation")).toBeVisible();
+  await expect(button(page, "Pause")).toHaveCount(0);
+});
+
+test("a quick study adds no note about its frames' time", async ({ page }) => {
+  await openStudy(page, studyOf("The basilica, turned"));
+  await openShapeAnimation(page);
+  await expect(page.getByText(/Each frame of this study took/)).toHaveCount(0);
+});
