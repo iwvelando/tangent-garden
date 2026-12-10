@@ -2,8 +2,8 @@ package quaternion
 
 import (
 	"os"
-	"strconv"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 )

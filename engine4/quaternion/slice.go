@@ -260,9 +260,9 @@ func Compute(q Request) (*Slice, error) {
 // crossing at a grid point is one vertex. Normals interpolate ∇g, by
 // central differences of the samples, which points out of the shell.
 type mesher struct {
-	n         int
-	window    float64
-	level     float64
+	n      int
+	window float64
+	level  float64
 	// solve, when set, places a vertex on the field itself between grid
 	// points a and b (values ga ≥ 0 > gb), as the fraction of the way from
 	// a; normal gives the field's exact outward normal at a point, or
