@@ -6,6 +6,8 @@ These waves extend the [physical workshop and dynamics studies](physical-dynamic
 
 ## Wave O — Inside the sponge
 
+[Wave O milestone](https://github.com/iwvelando/tangent-garden/milestone/15) · [Star triptych #715](https://github.com/iwvelando/tangent-garden/issues/715) · [Seven-cell cross #716](https://github.com/iwvelando/tangent-garden/issues/716) · [Actual-size detail #717](https://github.com/iwvelando/tangent-garden/issues/717)
+
 ### The Menger star triptych
 
 Move a plane through a finite Menger sponge perpendicular to its body diagonal. At the center, a hexagon opens onto six-pointed stars at successive scales. Let the explorer see where the plane meets the sponge, scrub in either direction, and pin three cuts side by side at one scale. A still of the triptych should let the eye follow a hole as it opens and closes. Lafayette College’s modular origami project shows the diagonal cut in a physical sponge. [The diagonal slice](https://galleries.lafayette.edu/2015/08/01/level-3-menger-sponge-project/)
@@ -24,6 +26,8 @@ Select a star point, a lace rim or a mating feature and print just enough of it 
 
 ## Wave P — Topology on the shelf
 
+[Wave P milestone](https://github.com/iwvelando/tangent-garden/milestone/16) · [Trefoil surface #722](https://github.com/iwvelando/tangent-garden/issues/722) · [Tesseract set #723](https://github.com/iwvelando/tangent-garden/issues/723)
+
 ### A knot you can trace with your finger
 
 Watch two oriented disks join by three half-twisted bands. Follow a bright mark once around their single edge to discover a trefoil. Mirror the piece and compare the handedness from the same view. Give the printed surface a rounded tactile rim and leave its passages open. The rim should guide a fingertip through the whole knot. The surface before thickening has genus one and one boundary component. [Rasmussen’s notes on Seifert surfaces](https://www.rasmusj.web.illinois.edu/PCMINotes.pdf#page=21)
@@ -33,6 +37,8 @@ Watch two oriented disks join by three half-twisted bands. Follow a bright mark 
 Pass a plane through a tesseract vertex first. A tetrahedron grows, its tips change into triangular facets, and an octahedron fills the central section. The second half of the sweep answers the first in reverse. Pin five specimens on a shared scale and seat them on a keyed plinth in sweep order. Someone lifting the middle piece should be holding the same solid they saw when they stopped the sweep.
 
 ## Wave Q — Art you set in motion
+
+[Wave Q milestone](https://github.com/iwvelando/tangent-garden/milestone/17) · [Rolling oloid #729](https://github.com/iwvelando/tangent-garden/issues/729) · [Figure-eight zoetrope #730](https://github.com/iwvelando/tangent-garden/issues/730)
 
 ### The oloid and its footprint
 

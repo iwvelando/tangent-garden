@@ -2,6 +2,8 @@
 
 Tangent Garden should make a mathematical relationship visible, keep it responsive enough to explore, and give a physical object the same relationship as the drawing. This project adds two waves and a few follow-ups to the [capacity and exploration brief](fluent-exploration-capacity.md) and the [physical-art workshop](physical-dynamics-fractals.md). The waves can proceed independently. GitHub issues hold assignments, measurements, decisions and verification. Follow [Project delivery](../contributing.md#project-delivery).
 
+The next [three waves of printable sculpture](sculpture-sections-and-motion.md) explore Menger sections, tactile topology and mathematical objects set in motion by hand.
+
 ## Wave M — Verification that scales
 
 A new study should still land with tests that demonstrate its mathematics, its interaction and its exported artwork. Place an exhaustive check at the least expensive layer that can reproduce the failure. Keep browser tests for the faults that require a browser, including incorrect control wiring, stale results, Safari behavior and files that differ from the live art. Require a replacement test to detect the fault before retiring repeated work.
