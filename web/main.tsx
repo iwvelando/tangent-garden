@@ -3949,6 +3949,13 @@ const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
 const TesseractAtlasPreview = lazy(() => import("./tesseract/AtlasPreview"));
 const TesseractApp = lazy(() => import("./tesseract/App"));
+// The finite recursive solid research preview (#564), only behind
+// ?research=564.
+const RecursiveResearch = lazy(() =>
+  import("./recursive-solid/Research").then((m) => ({
+    default: m.RecursiveResearch,
+  })),
+);
 const SectionWorkshop = lazy(() =>
   import("./sections/Workshop").then((m) => ({ default: m.SectionWorkshop })),
 );
@@ -3993,6 +4000,9 @@ function Notebook() {
     useState<SurfaceWorkshopEntry | null>(null);
   const [sectionWorkshop, setSectionWorkshop] =
     useState<SectionWorkshopEntry | null>(null);
+  const [recursiveResearch, setRecursiveResearch] = useState(
+    () => new URLSearchParams(location.search).get("research") === "564",
+  );
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
     !!sectionWorkshop ||
@@ -4262,6 +4272,24 @@ function Notebook() {
                         }}
                       />
                     </PathWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {recursiveResearch && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the research preview…
+                      </div>
+                    }
+                  >
+                    <RecursiveResearch
+                      onReturn={() => setRecursiveResearch(false)}
+                    />
                   </Suspense>
                 </div>
               )}

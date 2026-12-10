@@ -87,6 +87,17 @@ declare const tangentGardenSurfaceSolid: (json: string) =>
       parts: Int32Array;
       package: Uint8Array;
     };
+// A finite recursive generation printed as a solid
+// (physical.BuildRecursiveSolid), parts holding each triangle's generation.
+declare const tangentGardenRecursiveSolid: (json: string) =>
+  | string
+  | {
+      json: string;
+      vertices: Float64Array;
+      triangles: Int32Array;
+      parts: Int32Array;
+      package: Uint8Array;
+    };
 // A 4D dual pair's true section printed as a solid
 // (physical.BuildSectionSolid), parts holding each triangle's facet.
 declare const tangentGardenSectionSolid: (json: string) =>
@@ -262,6 +273,7 @@ self.onmessage = async ({
     | "pathSolid"
     | "surfaceSolid"
     | "sectionSolid"
+    | "recursiveSolid"
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"
@@ -282,6 +294,7 @@ self.onmessage = async ({
   pathSolid?: import("./paths/model").PathSolidRequest;
   surfaceSolid?: import("./surfaces/model").SurfaceSolidRequest;
   sectionSolid?: import("./sections/model").SectionSolidRequest;
+  recursiveSolid?: import("./recursive-solid/model").RecursiveSolidRequest;
   shorten?: import("./shorten/model").ShortenRequest;
   threeBody?: import("./threebody/model").ThreeBodyRequest;
   // With a twin, the history and its twin are prepared together.
@@ -800,6 +813,48 @@ self.onmessage = async ({
         throw new Error("Section settings are too large.");
       const start = performance.now();
       const raw = tangentGardenSectionSolid(json);
+      const prepared = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(raw.json);
+      result.vertices = raw.vertices;
+      result.triangles = raw.triangles;
+      result.parts = raw.parts;
+      result.package = raw.package;
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: prepared - start,
+            bytes: raw.vertices.buffer.byteLength + raw.json.length,
+          },
+        },
+        [raw.vertices.buffer],
+      );
+      return;
+    }
+    if (data.action === "recursiveSolid") {
+      const q = data.recursiveSolid;
+      if (!q) throw new Error("Enter recursive solid settings.");
+      const check = (v: unknown, path: string) => {
+        if (typeof v === "number" && !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+        if (Array.isArray(v)) v.forEach((x, i) => check(x, `${path}.${i}`));
+        else if (typeof v === "object" && v !== null)
+          for (const [k, x] of Object.entries(v))
+            check(x, path ? `${path}.${k}` : k);
+      };
+      check(q, "");
+      const json = JSON.stringify(q);
+      // physical.MaxRecursiveRequestBytes.
+      if (json.length > 64 << 10)
+        throw new Error("Recursive solid settings are too large.");
+      const start = performance.now();
+      const raw = tangentGardenRecursiveSolid(json);
       const prepared = performance.now();
       if (typeof raw === "string") {
         const r = JSON.parse(raw);
