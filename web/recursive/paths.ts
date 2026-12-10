@@ -256,9 +256,10 @@ export type PiecePaths = {
 // curve's order, that leaves out every subtree whose bound misses the
 // window and stops at the drawn depth. A triangle's descendants lie inside
 // it; a segment's lie within √3/6 of its length of it. The snowflake's
-// region replaces a left-out run by its ends clamped to the window: the run
-// and its replacement lie in the same half-plane beyond one of the
-// window's sides, so the region inside the window is unchanged.
+// region replaces a left-out run by a path from its start through its ends
+// clamped to the window: the run and its replacement lie in the same closed
+// half-plane beyond one of the window's sides, so the region inside the
+// window is unchanged.
 export function piecePaths(
   r: RecursiveResult,
   g: number,
@@ -291,10 +292,19 @@ export function piecePaths(
     const e = reach * Math.hypot(p[2] - p[0], p[3] - p[1]);
     const lane = branch + 1;
     if (bx1 + e < x0 || bx0 - e > x1 || by1 + e < y0 || by0 - e > y1) {
-      // Left out: a break in the strokes, clamped ends in the region.
+      // Left out: a break in the strokes, and in the region the run's start
+      // and then its ends clamped. The start itself keeps the piece drawn
+      // before it whole; its clamped copy alone would cut across the page.
       last[lane] = "";
       if (!regions)
-        region.push(clampX(p[0]), clampY(p[1]), clampX(p[2]), clampY(p[3]));
+        region.push(
+          p[0],
+          p[1],
+          clampX(p[0]),
+          clampY(p[1]),
+          clampX(p[2]),
+          clampY(p[3]),
+        );
       return;
     }
     if (k === depth) {

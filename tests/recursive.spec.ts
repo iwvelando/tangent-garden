@@ -855,6 +855,58 @@ test.describe("drawn paths", () => {
     }
   });
 
+  // Zoomed into an early generation, a long segment can reach the page and
+  // end beyond the window beside a run that is left out. Its region keeps
+  // that segment whole: the fill agrees with the boundary everywhere on the
+  // page, but for the path data's rounding to 0.01 units.
+  test("the snowflake's region keeps a long segment beside a left-out run", () => {
+    const f = familyOf("koch").frame;
+    for (const [g, zoom, cx, cy] of [
+      [1, 13.18, 0.577, -0.002],
+      [1, 8.38, -0.789, -0.047],
+      [2, 9.5, 0.62, 0.36],
+    ]) {
+      const r = result({ family: "koch", generation: g });
+      const view = drawnView({
+        x: -cx * f.scale * zoom,
+        y: (cy - f.cy) * f.scale * zoom,
+        zoom,
+      });
+      const [region] = runs(piecePaths(r, g, view, undefined).region);
+      const whole: [number, number][] = [];
+      for (let i = r.levels[g]; i < r.levels[g + 1]; i++) {
+        const p = toScreen(r.points[4 * i], r.points[4 * i + 1], f, zoom);
+        whole.push([p.x + view.ax, p.y + view.ay]);
+      }
+      const faults: string[] = [];
+      for (let x = 5; x < 1000; x += 10)
+        for (let y = 5; y < 760; y += 10) {
+          const [px, py] = [x - view.dx, y - view.dy];
+          if (inside(region?.points ?? [], px, py) === inside(whole, px, py))
+            continue;
+          let d = Infinity;
+          for (let i = 0; i < whole.length; i++) {
+            const [ax, ay] = whole[i],
+              [bx, by] = whole[(i + 1) % whole.length];
+            const t = Math.max(
+              0,
+              Math.min(
+                1,
+                ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) /
+                  ((bx - ax) ** 2 + (by - ay) ** 2),
+              ),
+            );
+            d = Math.min(
+              d,
+              Math.hypot(px - ax - t * (bx - ax), py - ay - t * (by - ay)),
+            );
+          }
+          if (d > 0.01) faults.push(`${x}, ${y}`);
+        }
+      expect(faults, `generation ${g} at zoom ${zoom}`).toEqual([]);
+    }
+  });
+
   // At the whole view, triangles under a device pixel are drawn as their
   // ancestors at the first generation under one, shaded to the share of
   // each that the asked generation covers, (3r²)^(g − d).
