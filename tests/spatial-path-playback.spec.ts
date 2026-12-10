@@ -651,13 +651,18 @@ test("long view names wrap in full at phone width", async ({ page }) => {
   await name.press("Enter");
   await expect(name).toHaveValue(long);
   // The fields beneath move down to make room rather than lie under it.
-  const below = async () => {
-    const [n, t] = await Promise.all([
-      name.boundingBox(),
-      page.getByLabel("View 2 turns", { exact: true }).boundingBox(),
-    ]);
-    return t!.y - (n!.y + n!.height);
-  };
+  // Both boxes are read in one layout: read separately, the sidebar can
+  // scroll between them as it shrinks, and their gap is then meaningless.
+  const below = () =>
+    page.evaluate(() => {
+      const box = (label: string) =>
+        document
+          .querySelector(`[aria-label="${label}"]`)!
+          .getBoundingClientRect();
+      const n = box("View 2 name"),
+        t = box("View 2 turns");
+      return t.y - (n.y + n.height);
+    });
   const gap = await below();
   expect(gap).toBeGreaterThan(0);
   await name.fill("Short");

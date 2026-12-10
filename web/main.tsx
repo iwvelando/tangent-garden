@@ -40,6 +40,12 @@ import { presetEscape } from "./escape/study";
 import { NewtonContext, type NewtonEntry } from "./newton/Context";
 import { presetNewton } from "./newton/study";
 import { RecursiveContext, type RecursiveEntry } from "./recursive/Context";
+import {
+  RecursiveSolidContext,
+  RecursiveWorkshopContext,
+  type RecursiveSolidEntry,
+  type RecursiveWorkshopEntry,
+} from "./recursive-solid/Context";
 import { presetRecursive } from "./recursive/model";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
@@ -3949,6 +3955,16 @@ const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
 const TesseractAtlasPreview = lazy(() => import("./tesseract/AtlasPreview"));
 const TesseractApp = lazy(() => import("./tesseract/App"));
+const RecursiveSolidPreview = lazy(() =>
+  import("./recursive-solid/Preview").then((m) => ({
+    default: m.RecursiveSolidPreview,
+  })),
+);
+const RecursiveWorkshop = lazy(() =>
+  import("./recursive-solid/Workshop").then((m) => ({
+    default: m.RecursiveWorkshop,
+  })),
+);
 const SectionWorkshop = lazy(() =>
   import("./sections/Workshop").then((m) => ({ default: m.SectionWorkshop })),
 );
@@ -3993,8 +4009,14 @@ function Notebook() {
     useState<SurfaceWorkshopEntry | null>(null);
   const [sectionWorkshop, setSectionWorkshop] =
     useState<SectionWorkshopEntry | null>(null);
+  const [recursiveSolid, setRecursiveSolid] =
+    useState<RecursiveSolidEntry | null>(null);
+  const [recursiveWorkshop, setRecursiveWorkshop] =
+    useState<RecursiveWorkshopEntry | null>(null);
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!recursiveWorkshop ||
+    !!recursiveSolid ||
     !!sectionWorkshop ||
     !!surfaceWorkshop ||
     !!reliefWorkshop ||
@@ -4025,12 +4047,17 @@ function Notebook() {
   // which stays open beneath it.
   const restoreBeneath = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    if (!pathWorkshop && !reliefWorkshop && restoreBeneath.current) {
+    if (
+      !pathWorkshop &&
+      !reliefWorkshop &&
+      !recursiveWorkshop &&
+      restoreBeneath.current
+    ) {
       const focus = restoreBeneath.current;
       restoreBeneath.current = null;
       focus();
     }
-  }, [pathWorkshop, reliefWorkshop]);
+  }, [pathWorkshop, reliefWorkshop, recursiveWorkshop]);
   useLayoutEffect(() => {
     if (!overlay && restoreFocus.current) {
       const focus = restoreFocus.current;
@@ -4053,6 +4080,8 @@ function Notebook() {
     newton,
     recursive,
     spaceThreeBody,
+    recursiveSolid,
+    recursiveWorkshop,
     pathWorkshop,
     reliefWorkshop,
     surfaceWorkshop,
@@ -4085,6 +4114,8 @@ function Notebook() {
     setNewton(null);
     setRecursive(null);
     setSpaceThreeBody(null);
+    setRecursiveSolid(null);
+    setRecursiveWorkshop(null);
     setPathWorkshop(null);
     setReliefWorkshop(null);
     setSurfaceWorkshop(null);
@@ -4125,6 +4156,8 @@ function Notebook() {
       setNewton(null);
       setRecursive(null);
       setSpaceThreeBody(null);
+      setRecursiveSolid(null);
+      setRecursiveWorkshop(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
@@ -4159,6 +4192,8 @@ function Notebook() {
       setNewton(null);
       setRecursive(null);
       setSpaceThreeBody(null);
+      setRecursiveSolid(null);
+      setRecursiveWorkshop(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
@@ -4262,6 +4297,61 @@ function Notebook() {
                         }}
                       />
                     </PathWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {recursiveSolid && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the Menger construction…
+                      </div>
+                    }
+                  >
+                    <RecursiveWorkshopContext.Provider
+                      value={{ begin: setRecursiveWorkshop }}
+                    >
+                      <RecursiveSolidPreview
+                        key={shared["3d"]?.id ?? "local"}
+                        entry={recursiveSolid}
+                        onReturn={(via) => {
+                          restoreFocus.current = () =>
+                            recursiveSolid.restoreFocus(via);
+                          setRecursiveSolid(null);
+                        }}
+                      />
+                    </RecursiveWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {recursiveWorkshop && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening Make physical…
+                      </div>
+                    }
+                  >
+                    <RecursiveWorkshop
+                      key={shared["3d"]?.id ?? "local"}
+                      entry={recursiveWorkshop}
+                      onReturn={(settings, via) => {
+                        recursiveWorkshop.keep(settings);
+                        // Focus returns to the study beneath as soon as the
+                        // workshop closes.
+                        restoreBeneath.current = () =>
+                          recursiveWorkshop.restoreFocus(via);
+                        setRecursiveWorkshop(null);
+                      }}
+                    />
                   </Suspense>
                 </div>
               )}
@@ -4985,19 +5075,23 @@ function Notebook() {
                       <SpaceThreeBodyContext.Provider
                         value={{ begin: setSpaceThreeBody }}
                       >
-                        <PathWorkshopContext.Provider
-                          value={{ begin: setPathWorkshop }}
+                        <RecursiveSolidContext.Provider
+                          value={{ begin: setRecursiveSolid }}
                         >
-                          <SurfaceWorkshopContext.Provider
-                            value={{ begin: setSurfaceWorkshop }}
+                          <PathWorkshopContext.Provider
+                            value={{ begin: setPathWorkshop }}
                           >
-                            <SpatialApp
-                              active={mode === "3d"}
-                              shared={shared["3d"]}
-                              adoption={adoptions["3d"]}
-                            />
-                          </SurfaceWorkshopContext.Provider>
-                        </PathWorkshopContext.Provider>
+                            <SurfaceWorkshopContext.Provider
+                              value={{ begin: setSurfaceWorkshop }}
+                            >
+                              <SpatialApp
+                                active={mode === "3d"}
+                                shared={shared["3d"]}
+                                adoption={adoptions["3d"]}
+                              />
+                            </SurfaceWorkshopContext.Provider>
+                          </PathWorkshopContext.Provider>
+                        </RecursiveSolidContext.Provider>
                       </SpaceThreeBodyContext.Provider>
                     </HarmonicFitContext.Provider>
                   </Suspense>

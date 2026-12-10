@@ -75,6 +75,7 @@ import { maxPhases, maxPhraseTracks, phraseDuration } from "../phrase-timeline";
 import { storyIds, type StoryId } from "./story";
 import { pathPhysicalLink, type PathPhysical } from "../paths/model";
 import { surfacePhysicalLink, type SurfacePhysical } from "../surfaces/model";
+import { mengerStudyLink, type MengerStudy } from "../recursive-solid/model";
 
 // The manual camera: orbit angles in radians, zoom, and pan, about the
 // bounds the study itself determines.
@@ -137,6 +138,9 @@ export type SpatialStudy = {
   // Three bodies in space, open over this study; absent from every other
   // study and from links made before it.
   threeBody?: SpaceStudy;
+  // The Menger study, open over this study (web/recursive-solid); absent
+  // from every other study and from links made before it.
+  recursiveSolid?: MengerStudy;
   // Make physical's settings for the study's curve, and whether the
   // workshop is open over it; absent until it is first opened, and from
   // links made before it.
@@ -774,6 +778,7 @@ export function spatialStudy(value: unknown): SpatialStudy {
         "story",
         "family",
         "threeBody",
+        "recursiveSolid",
         "physical",
         "surfacePhysical",
       ].includes(key)
@@ -970,6 +975,9 @@ export function spatialStudy(value: unknown): SpatialStudy {
     lensAngle: wholeAngle(raw.lensAngle),
     ...(raw.threeBody !== undefined && {
       threeBody: spaceThreeBodyStudy(raw.threeBody),
+    }),
+    ...(raw.recursiveSolid !== undefined && {
+      recursiveSolid: mengerStudyLink(raw.recursiveSolid, "recursiveSolid"),
     }),
     ...(raw.physical !== undefined && {
       physical: pathPhysicalLink(raw.physical, "physical"),

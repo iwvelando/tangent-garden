@@ -20,6 +20,7 @@ export type Section =
   | "escape-export"
   | "newton-export"
   | "recursive-export"
+  | "recursive-solid-export"
   | "lace-export";
 
 function read(): Partial<Record<Section, boolean>> {

@@ -121,10 +121,13 @@ import { spatialPresets } from "./presets";
 import { ExampleGallery } from "../ExampleGallery";
 import {
   spaceThreeBodyExamples,
+  recursiveSolidExamples,
   spatialExamples,
   spatialThumbnail,
 } from "../examples";
 import { SpaceThreeBodyContext } from "../threebody/Context";
+import { RecursiveSolidContext } from "../recursive-solid/Context";
+import { presetMenger } from "../recursive-solid/model";
 import { presetSpace } from "../threebody/space-model";
 import {
   animationCamera,
@@ -538,6 +541,7 @@ export default function SpatialApp({
   // study as the atlas is, with the notebook held mounted beneath it.
   const fitOwner = useContext(HarmonicFitContext);
   const threeBodyOwner = useContext(SpaceThreeBodyContext);
+  const solidOwner = useContext(RecursiveSolidContext);
   const pathWorkshop = useContext(PathWorkshopContext);
   const surfaceWorkshop = useContext(SurfaceWorkshopContext);
   const physicalEntry = useRef<HTMLButtonElement>(null),
@@ -713,6 +717,18 @@ export default function SpatialApp({
         openSurface(incoming, "keyboard");
       else if (incoming.threeBody)
         threeBodyOwner.begin({
+          study: incoming,
+          via: "keyboard",
+          restoreFocus: () =>
+            document
+              .querySelector<HTMLButtonElement>(
+                ".spatial-controls .example-trigger",
+              )
+              ?.focus({ preventScroll: true }),
+        });
+      // A Menger study's link likewise opens it over the study beneath.
+      else if (incoming.recursiveSolid)
+        solidOwner.begin({
           study: incoming,
           via: "keyboard",
           restoreFocus: () =>
@@ -3777,6 +3793,19 @@ export default function SpatialApp({
                   study: {
                     ...structuredClone(snapshot()),
                     threeBody: presetSpace(preset),
+                  },
+                  via,
+                  restoreFocus,
+                }),
+            }}
+            // Nor does the Menger construction.
+            solids={{
+              examples: recursiveSolidExamples,
+              open: (preset, restoreFocus, via) =>
+                solidOwner.begin({
+                  study: {
+                    ...structuredClone(snapshot()),
+                    recursiveSolid: presetMenger(preset),
                   },
                   via,
                   restoreFocus,

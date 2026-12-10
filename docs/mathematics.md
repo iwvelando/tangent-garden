@@ -1696,6 +1696,89 @@ Coordinates are drawn relative to an anchor near the view, and each piece is cli
 - **The ratio, 1/4 to 1/2.** Past 1/2 the copies overlap (above). Below 1/4 nothing fails; the range is the figure's accepted design.
 - **Zoom from 0.5 to 10⁸**, deep enough for Follow selection to frame the smallest piece, a generation-13 triangle at ratio 1/4 (about `2.6 × 10⁻⁸` across). Positions in float64 stay exact to a small fraction of a pixel there.
 
+## Finite recursive solids
+
+The Menger construction is built as finite generations of explicit cubes (`engine3/recursive`, `recursive3/1`), in integers. A generation is an exact finite union of cubes: it is never the infinite sponge, and nothing is sampled to make it.
+
+**The construction.** A cube is cut into 27 equal cubes, and the center and the six face centers are removed; each of the 20 cubes kept is cut the same way. Generation `n` keeps `20ⁿ` cells of edge `3⁻ⁿ` on the `3ⁿ` lattice of the unit cube.
+
+- **The digit rule.** Write a cell's lattice coordinates `(x, y, z)` in base 3 with `n` digits each. It is kept exactly when no digit position holds two or more 1s among the three coordinates. Digit position `g` (from the most significant, counting from 1) is generation `g`'s cut.
+- **Slots and addresses.** The 20 kept offsets in `{0, 1, 2}³` are listed lexicographically (`recursive.Slots`): 8 corners, with no coordinate 1, and 12 edges, with one. A cell's address is its slot at each generation, so cell `i` of generation `n` is slot `i mod 20` of cell `⌊i/20⌋` of generation `n − 1`, and its ancestor at generation `g` is its coordinates divided by `3^(n−g)`, rounded down.
+- **The boundary** is every face between a kept cell and a removed cell or the outside, as unit squares of the lattice, two triangles each, counterclockwise seen from outside. Each square is tagged with its **exposing generation**: 0 when the cell beyond it lies outside the cube, otherwise the first digit position at which that cell has two or more 1s. No square is split, so the surface has no T-junctions.
+
+**Counts, exactly.**
+
+- `2·20ⁿ + 4·8ⁿ` squares: generation 0's six faces are `6·8ⁿ` of them, and generation `g` exposes `24·20^(g−1)·8^(n−g)`.
+- The volume is `20ⁿ s³` for a cell of edge `s`.
+- The genus is `gₙ = (21·20ⁿ + 38·8ⁿ − 59)/133`: 0, 5, 81, 1,409, 26,433. The solid's Euler characteristic satisfies `χ₀ = 1` and `χₙ₊₁ = 20χₙ − 24fₙ`, where `fₙ = (8 − 8ⁿ)/7` is a face's (a Sierpiński carpet with `(8ⁿ − 1)/7` holes). This follows from additivity of the compactly supported Euler characteristic over the open cells of the first subdivision: 20 open cubes, 96 open faces, 144 open edges and 64 vertices. The genus is `1 − χₙ`.
+- The boundary has `squares + 2 − 2gₙ` vertices.
+- No two kept cells meet only along an edge or at a point. In every 2 × 2 × 2 block of cells, the kept cells and the removed cells are each connected through faces. So the union is a manifold with boundary, and its boundary is a closed orientable surface.
+
+**Carving the generations.** The study's motion opens each generation's tunnels in turn. It is drawing only, and it moves lattice lines, never geometry.
+
+- **Shares.** At time `t` from 0 to `n`, generation `g`'s tunnels are open by the share `σ_g = e(t − (g − 1))`, clamped to 0–1, where `e(u) = 3u² − 2u³`.
+- **Lattice lines.** Each axis is cut as the construction cuts it, but generation `g` divides a cell into a side of `(1 − r)/2`, a middle of `r` and a side of `(1 − r)/2` of its width, with `r = σ_g/3`. Lattice line `k` of generation `n` then lies at the sum, over `k`'s ternary digits `d₁…dₙ`, of each digit's offset (0, `(1 − r)/2` or `(1 + r)/2`) times the width its earlier digits leave. Line `3ⁿ` lies at 1.
+- **Whole generations.** At every share 1 that is `k/3ⁿ`, the solid's own lattice, so a whole generation is drawn from exactly the triangles the print holds.
+- **A share of 0.** Every face of a generation-`g` tunnel has a side of width `r` and so no area, and the cells around it draw exactly generation `g − 1`.
+- **Labels.** Between whole generations the drawing is labeled as carving the next one, never as a generation.
+
+**Selecting.** A click or tap walks the lattice along the ray from the viewer (Amanatides and Woo). It starts where the ray enters the cube or, with the near half cut away, where it crosses into the half kept. The first kept cell it reaches is selected, and the face it crossed names its exposing generation. A ray that crosses into the kept half inside the solid sees through it to the wall where the solid ends, as the drawing shows. The selection is the cell's address; its ancestors select the blocks of `20^(n−g)` cells that hold it.
+
+### Printing a finite recursive solid
+
+`physical.BuildRecursiveSolid` prints a generation as the union of its cells: the boundary's unit squares scaled to the cube's edge `a`, with a cell `s = a/3ⁿ`.
+
+- **On a face**, as constructed, z up. The tunnels' ceilings face straight down, the widest a bridge of `a/3`.
+- **On a corner.** The rows `(1, −1, 0)/√2`, `(1, 1, −2)/√6` and `(1, 1, 1)/√3` turn the body diagonal upright. Every face then leans 54.7° from the horizontal, so nothing overhangs past 45°.
+  - The solid is `a√2 × 2a√(2/3) × a√3`.
+  - Sunk into its base by `h`, the corner's section is an equilateral triangle of side `h√6` and circumradius `h√2`.
+  - No cell starts in the air: every kept cell but the corner's has a kept neighbor below it along −x, −y or −z.
+
+**Checks.**
+
+- **Required:**
+  - `construction`, the counts above;
+  - `solid`, the shared mesh check (closed, oriented, no nonmanifold edges or vertices, no self-intersection);
+  - `volume`, the mesh's against `20ⁿ s³` to a relative 10⁻⁹;
+  - `web` and `channel`. The thinnest web and the narrowest channel are both one cell, so `s` must reach the profile's wall need and gap need, the larger of the requested and finest values. The cutoff is exact: a cube a step below `3ⁿ` times the need fails.
+  - `contact`. A corner needs a disk covering its sunk section.
+  - `bases`, the shared bases' checks;
+  - `envelope`, the bed.
+- **A note:** `overhang`. It gives the share of the surface facing down past 45° and the widest bridge on a face, and on a corner the cells that would start in the air (none).
+
+**The file.** The 3MF holds the solid and its base, each a part of one object, and the construction's record as `tg:source`: family, generator, depth, cells, squares, vertices, genus and cell size.
+
+**The opening print.** Every generation opens standing on its corner on a disk 4 mm thick, sunk 3 mm and reaching 10 mm past the contact, on the first printer. Up to generation 3 the cube is 81 mm, 3 mm cells at generation 3. On its corner a cube of edge `a` stands `a√3` above the corner, which sinks to 1 mm above the bed, so the 250 mm build height holds at most a 143.8 mm cube, whose generation-4 cells are 1.78 mm: under the 2 mm requested wall, so no corner size passes it. Generation 4 opens at 141 mm, its cells 1.74 mm and its top 245 mm above the bed, with the requested wall at 1.5 mm, the wall it was sliced at, above the printer's finest 0.84 mm.
+
+### How finite recursive solids are checked
+
+- **Go.** `engine3/recursive`'s tests build every expectation from the digit rule, written independently of the generator. They cover:
+  - the cells and their ancestry;
+  - every boundary square as a kept cell's face toward a removed one, with its exposing generation;
+  - the per-generation counts;
+  - the Euler characteristic of the boundary against the closed cubical complex's (`χ(∂) = 2χ`);
+  - the absence of edge and point contacts;
+  - the genus's closed form.
+- **The print.** `physical`'s tests check:
+  - the closed forms through the print, and both stances' dimensions and contacts;
+  - the exact web and channel cutoff;
+  - a volume one cell short;
+  - a base too small;
+  - the refusals;
+  - generation 4's ceilings, and generation 5's refusal before anything is built.
+- **WebAssembly.** `scripts/test-wasm.mjs` checks the study's surface against the digit rule, and the opening print in WebAssembly.
+- **The browser.**
+  - `tests/recursive-solid.spec.ts` checks the drawing's counts, and the lattice walk against a brute-force ray cast over every boundary square. It also checks the tapped face's ink against its exposing generation in the drawn pixels, and the carving's lattice.
+  - `tests/recursive-solid-physical.spec.ts` reads the saved file back and measures its volume.
+- **Independent tools.** Every evidence package (`RECURSIVE_OUT` in `physical/recursivereport_test.go`) reads back in lib3mf's strict reader with volume `20ⁿ s³`. Each slices in Bambu Studio with every layer's outer walls equal to its components and holes.
+
+### Finite recursive solid limits and their reasons
+
+- **Generations 0–4**, for the drawing and the print (`recursive.MaxDepth`). Memory is what fails at generation 5, twenty times generation 4. Its print ran out of WebAssembly's 4 GiB at 3.7 GB in use while checking 13,062,144 triangles. Its drawing alone is a 312 MiB reply from a worker that grew to about 420–530 MiB, and a vertex buffer as large on the page. In desktop Chromium it took 7.4 s to appear, the page unresponsive while the buffer was built, against 0.4 s for generation 4. Generation 4's surface takes 31–46 ms in WebAssembly and a 16 MiB reply. Its print checks 8.1 million triangle pairs in 6.1–6.8 s in a desktop browser's worker, peaking at 212–221 MiB. The depth also bounds an untrusted link.
+- **A cube edge above 0 and at most 2,000 mm**, the largest build volume a profile admits; past it no printer fits it.
+- **The bases'** thickness 0.4–20 mm, sink 0.1–10 mm and margin 0–50 mm, the shared surface bases' limits.
+- **Zoom from 0.5 to 40.** At 40 a generation-4 cell spans half the drawing's height, past which only flat faces fill it; at 0.5 the cube is half its opening size. The pan stays within 2 cube edges of the center, where at the lowest zoom the cube is still in view. **Motion duration 0.1–3,600 seconds**, the notebooks' motion bound, far past any wait.
+
 ## Orbital sculptures and space-time braids
 
 Make physical prints a three-body history's bodies over an interval of its physical time, `[t₀, t₁]` with `0 ≤ t₀ < t₁ ≤ t_end`, where `t_end` is the terminal's time (`engine/threebody`, `History.Paths`). An interval past `t_end` is refused. Body `i` is the member `body/i`, counting from 1, and each body stays its own piece. Nothing is closed, joined, separated, perturbed or extrapolated. The paths print through [printable spatial paths](#printable-spatial-paths) as a polyline source.
