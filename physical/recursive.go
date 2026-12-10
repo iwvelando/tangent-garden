@@ -92,13 +92,16 @@ type RecursiveConstruction struct {
 // resting on the bed (0 on a corner), Overhang the area of faces facing
 // down within 45° of vertical above it, Share its part of the surface,
 // and Bridge the longest span a horizontal ceiling crosses unsupported
-// (the first tunnel's width standing on a face, 0 on a corner).
+// (the first tunnel's width standing on a face, 0 on a corner). On a
+// corner, Unrested counts the cells with no kept cell below them, which
+// would start in the air.
 type RecursiveOrientation struct {
 	Kind     string  `json:"kind"`
 	Contact  float64 `json:"contact"`
 	Overhang float64 `json:"overhang"`
 	Share    float64 `json:"share"`
 	Bridge   float64 `json:"bridge"`
+	Unrested int     `json:"unrested"`
 }
 
 // RecursiveStats count the work done.
@@ -227,6 +230,10 @@ func BuildRecursiveSolid(q RecursiveSolidRequest, lim RecursiveLimits) (*Recursi
 		return nil, err
 	}
 	nc := len(cells.Cells)
+	unrested := 0
+	if q.Orientation == OrientCorner {
+		unrested = cells.Unrested()
+	}
 	cells = nil
 	s := q.Size / float64(int(math.Pow(3, float64(n))))
 	if n == 0 {
@@ -306,7 +313,7 @@ func BuildRecursiveSolid(q RecursiveSolidRequest, lim RecursiveLimits) (*Recursi
 
 	// The stance: the area on the bed, the overhang above it, the longest
 	// bridge.
-	o := RecursiveOrientation{Kind: q.Orientation}
+	o := RecursiveOrientation{Kind: q.Orientation, Unrested: unrested}
 	var total float64
 	o.Overhang, total = overhang(m, vec3{0, 0, -1}, 0)
 	o.Share = o.Overhang / total
@@ -320,9 +327,9 @@ func BuildRecursiveSolid(q RecursiveSolidRequest, lim RecursiveLimits) (*Recursi
 		o.Bridge = q.Size / 3
 	}
 	out.Orientation = o
-	add(CheckItem{ID: "overhang", Label: "Overhang", Evidence: Exact, Status: map[bool]Status{true: StatusPass, false: StatusWarn}[o.Share < 0.05], Value: o.Share,
+	add(CheckItem{ID: "overhang", Label: "Overhang", Evidence: Exact, Status: map[bool]Status{true: StatusPass, false: StatusWarn}[o.Share < 0.05 && o.Unrested == 0], Value: o.Share,
 		Detail: map[bool]string{true: fmt.Sprintf("standing on a face, %.0f%% of the surface faces down: the tunnels' ceilings, the widest bridging %s mm", 100*o.Share, mm(o.Bridge)),
-			false: fmt.Sprintf("standing on a corner, every face leans 54.7° from the horizontal: %.0f%% faces down past 45°", 100*o.Share)}[q.Orientation == OrientFace],
+			false: fmt.Sprintf("standing on a corner, every face leans 54.7° from the horizontal: %.0f%% faces down past 45°, and %s cells start with no cell below", 100*o.Share, grouped(float64(o.Unrested)))}[q.Orientation == OrientFace],
 		Hint: hintIf(o.Share >= 0.05, "Stand it on a corner, with a base, to print without supports in the tunnels.")})
 
 	var parts []*Mesh

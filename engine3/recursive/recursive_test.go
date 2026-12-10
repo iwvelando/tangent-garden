@@ -486,3 +486,34 @@ func ExampleGenerate() {
 	fmt.Println(len(c.Cells), "cells,", len(s.T)/3, "triangles, genus", Genus(2))
 	// Output: 400 cells, 2112 triangles, genus 81
 }
+
+// Standing on its first corner, the solid has no islands: every kept cell
+// but the corner's own rests on a kept face neighbor toward that corner,
+// by the digit rule. A fault that drops one supporting cell shows.
+func TestRestingOnTheCorner(t *testing.T) {
+	for n := 0; n <= MaxDepth; n++ {
+		c := mustGenerate(t, n)
+		want := 0
+		for _, a := range c.Cells {
+			x, y, z := int(a[0]), int(a[1]), int(a[2])
+			if x+y+z > 0 && !kept(x-1, y, z, n) && !kept(x, y-1, z, n) && !kept(x, y, z-1, n) {
+				want++
+			}
+		}
+		if got := c.Unrested(); got != want || got != 0 {
+			t.Errorf("depth %d: %d cells without a kept cell below, the digit rule finds %d", n, got, want)
+		}
+	}
+	// Without the edge cell (1, 0, 0), the corner cell (2, 0, 0) floats.
+	c := mustGenerate(t, 1)
+	var cells [][3]int32
+	for _, a := range c.Cells {
+		if a != [3]int32{1, 0, 0} {
+			cells = append(cells, a)
+		}
+	}
+	c.Cells = cells
+	if got := c.Unrested(); got != 1 {
+		t.Errorf("%d floating cells, want (2, 0, 0)", got)
+	}
+}

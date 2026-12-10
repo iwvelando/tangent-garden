@@ -143,8 +143,8 @@ func TestRecursiveSolidOnACorner(t *testing.T) {
 	q := mengerRequest(2, 60)
 	q.Orientation = OrientCorner
 	s := mustRecursive(t, q)
-	if s.Orientation.Overhang != 0 {
-		t.Errorf("overhang %v on a corner", s.Orientation.Overhang)
+	if s.Orientation.Overhang != 0 || s.Orientation.Unrested != 0 || recursiveCheck(t, s, "overhang").Status != StatusPass {
+		t.Errorf("on a corner: %+v, %+v", s.Orientation, recursiveCheck(t, s, "overhang"))
 	}
 	if h := s.Dimensions[2]; math.Abs(h-60*math.Sqrt(3)) > 1e-9 {
 		t.Errorf("height %v, want a√3 = %v", h, 60*math.Sqrt(3))
