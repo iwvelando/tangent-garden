@@ -58,7 +58,7 @@ func mustGenerate(t *testing.T, depth int) *Cells {
 
 // The kept cells are exactly the digit rule's, once each: 20ⁿ of them.
 func TestCellsFollowTheDigitRule(t *testing.T) {
-	for n := 0; n <= 4; n++ {
+	for n := 0; n <= MaxDepth; n++ {
 		c := mustGenerate(t, n)
 		side := pow(3, n)
 		if c.Side != side || c.Depth != n || c.Family != Menger {
@@ -162,7 +162,7 @@ func (s *Surface) vertex(i int32) [3]int32 {
 // one: 2·20ⁿ + 4·8ⁿ unit squares, each two triangles facing out of the
 // kept cell it names, with the generation that exposed it.
 func TestBoundaryIsTheKeptCellsExposedFaces(t *testing.T) {
-	for n := 0; n <= 4; n++ {
+	for n := 0; n <= MaxDepth; n++ {
 		c, s := mustBoundary(t, n)
 		squares := 2*pow(20, n) + 4*pow(8, n)
 		if len(s.T) != 3*2*squares || len(s.Cell) != 2*squares || len(s.Exposed) != 2*squares {
@@ -247,7 +247,7 @@ func TestBoundaryIsTheKeptCellsExposedFaces(t *testing.T) {
 // exposes, per parent, 24 tunnel-wall faces of that side, carved by later
 // generations to (8/9) per generation: 24·20^(g−1)·8^(n−g) unit squares.
 func TestExposedGenerationsFollowTheRecurrence(t *testing.T) {
-	for n := 0; n <= 4; n++ {
+	for n := 0; n <= MaxDepth; n++ {
 		_, s := mustBoundary(t, n)
 		got := make([]int, n+1)
 		for _, e := range s.Exposed {
