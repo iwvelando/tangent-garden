@@ -78,6 +78,15 @@ test("the workshop prints the study's generation, standing on its corner", async
   await expect(w.getByRole("list", { name: "The solid" })).toContainText(
     "Exposed by generation 3",
   );
+  // The workshop opens over the study, which stays mounted: no id of the
+  // one may repeat in the other, so each region keeps its own name.
+  expect(
+    await page.evaluate(() => {
+      const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
+      return ids.filter((id, n) => ids.indexOf(id) !== n);
+    }),
+  ).toEqual([]);
+  await expect(w.locator(".paths-controls")).toHaveAccessibleName("The solid");
   await w.getByRole("button", { name: "Return to study" }).click();
   await expect(workshop(page)).toHaveCount(0);
   await expect(study(page)).toBeVisible();

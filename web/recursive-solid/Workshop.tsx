@@ -357,7 +357,7 @@ export function RecursiveWorkshop({
     <dialog
       ref={dialog}
       className="workspace garden paths surfaces"
-      aria-labelledby="recursive-title"
+      aria-labelledby="recursive-workshop-title"
       onCancel={(e) => {
         e.preventDefault();
         leave("keyboard");
@@ -378,7 +378,7 @@ export function RecursiveWorkshop({
           <>Make physical · Menger construction, generation {count(depth)}</>
         }
         title="A finite Menger solid"
-        titleId="recursive-title"
+        titleId="recursive-workshop-title"
       >
         <ShareLink
           notebook="3d"
@@ -404,9 +404,9 @@ export function RecursiveWorkshop({
               </p>
               <section
                 className="paths-controls"
-                aria-labelledby="recursive-solid-title"
+                aria-labelledby="recursive-workshop-solid"
               >
-                <h3 id="recursive-solid-title" className="garden-section">
+                <h3 id="recursive-workshop-solid" className="garden-section">
                   The solid
                 </h3>
                 <p className="note recursive-solid-generation">

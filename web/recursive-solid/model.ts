@@ -595,8 +595,9 @@ const studySchema: SchemaOf<Omit<MengerStudy, "physical">> = {
     },
   },
 };
-// A field the link leaves out takes the opening study's; whole numbers are
-// required where the study counts.
+// Every field but selected and physical is required, since every link
+// carrying the study writes them all; whole numbers are required where the
+// study counts.
 export function mengerStudyLink(value: unknown, path: string): MengerStudy {
   const raw =
     typeof value === "object" && value !== null && !Array.isArray(value)
