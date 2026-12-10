@@ -497,9 +497,12 @@ for (const c of printableCases)
     expect(studies.length).toBeGreaterThan(0);
     expect(studies.length).toBeLessThan(list.length);
     const { spacePresets } = await import("../web/threebody/space-model");
+    const { mengerPresets } = await import("../web/recursive-solid/model");
     const printable = [
       ...studies,
-      ...(c.notebook === "3d" ? spacePresets.map((p) => p.title) : []),
+      ...(c.notebook === "3d"
+        ? [...spacePresets, ...mengerPresets].map((p) => p.title)
+        : []),
     ];
     await page.goto(`/?study=${c.notebook}`);
     await page
