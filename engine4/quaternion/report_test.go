@@ -15,8 +15,8 @@ func TestReport(t *testing.T) {
 		t.Skip("QUATERNION_REPORT=1 runs the research report")
 	}
 	cases := []struct {
-		name string
-		c    Quat
+		name  string
+		c     Quat
 		level float64
 	}{
 		{"cardioid -0.2+0.6i", Quat{-0.2, 0.6, 0, 0}, 8},
