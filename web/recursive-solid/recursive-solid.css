@@ -30,10 +30,17 @@
   flex-wrap: wrap;
   row-gap: 4px;
 }
-/* An entry's name wraps beneath its own text in the narrow column beside
-   the drawing, rather than being cut off. */
-.recursive-solid .garden-legend .legend-entry {
-  align-items: flex-start;
+/* Entries keep their space with the gap, not a margin before each one,
+   so a wrapped row starts flush with the first; each swatch is centered
+   on its name, which may wrap in the narrow column beside the drawing. */
+.recursive-solid .garden-legend {
+  column-gap: 16px;
+}
+.recursive-solid .garden-legend .legend-entry + .legend-entry {
+  margin-left: 0;
+}
+.recursive-solid .legend span.recursive-swatch {
+  flex: none;
 }
 .recursive-solid .recursive-selection .garden-step {
   margin-bottom: 12px;

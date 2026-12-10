@@ -1748,7 +1748,7 @@ The Menger construction is built as finite generations of explicit cubes (`engin
 
 **The file.** The 3MF holds the solid and its base, each a part of one object, and the construction's record as `tg:source`: family, generator, depth, cells, squares, vertices, genus and cell size.
 
-**The opening print.** Up to generation 3, an 81 mm cube standing on its corner on a disk 4 mm thick, sunk 3 mm and reaching 10 mm past the contact. Generation 4's 2 mm cells need a 162 mm cube, which on its corner would stand 281 mm tall, past the first printer's 250 mm, so it opens on a face.
+**The opening print.** Every generation opens standing on its corner on a disk 4 mm thick, sunk 3 mm and reaching 10 mm past the contact, on the first printer. Up to generation 3 the cube is 81 mm, 3 mm cells at generation 3. On its corner a cube of edge `a` stands `a√3` above the corner, which sinks to 1 mm above the bed, so the 250 mm build height holds at most a 143.8 mm cube, whose generation-4 cells are 1.78 mm: under the 2 mm requested wall, so no corner size passes it. Generation 4 opens at 141 mm, its cells 1.74 mm and its top 245 mm above the bed, with the requested wall at 1.5 mm, the wall it was sliced at, above the printer's finest 0.84 mm.
 
 ### How finite recursive solids are checked
 

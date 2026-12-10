@@ -89,10 +89,13 @@ test("cancel ends a deep job; an edit is stale until prepared", async ({
   test.setTimeout(120_000);
   const w = await open(page, 4);
   // The workshop prepares as it opens: generation 4 checks 672,768
-  // triangles, long enough to cancel. It opens on a face at 162 mm, the
-  // smallest cube whose 2 mm cells the printer's wall allows.
-  await expect(field(w, "Stand on")).toHaveValue("face");
-  await expect(field(w, "Cube edge (mm)")).toHaveValue("162");
+  // triangles, long enough to cancel. It opens on its corner at 141 mm,
+  // within the printer's 250 mm height, with a 1.5 mm wall its 1.74 mm
+  // cells pass.
+  await expect(field(w, "Stand on")).toHaveValue("corner");
+  await expect(field(w, "Stand on a disk base")).toBeChecked();
+  await expect(field(w, "Cube edge (mm)")).toHaveValue("141");
+  await expect(field(w, "Minimum wall (mm)")).toHaveValue("1.5");
   await expect(w.getByRole("button", { name: "Cancel" })).toBeEnabled();
   await w.getByRole("button", { name: "Cancel" }).click();
   await expect(w.getByRole("status")).toHaveText(
@@ -111,9 +114,10 @@ test("cancel ends a deep job; an edit is stale until prepared", async ({
   await expect(w.getByRole("status")).toHaveText(
     "Canceled; nothing was prepared. Settings changed: prepare again before saving.",
   );
-  // The solid last prepared, at 162 mm, is still what is drawn.
+  // The solid last prepared, at 141 mm, is still what is drawn, and it
+  // fits the bed standing on its corner.
   await expect(w.getByTestId("recursive-provenance")).toContainText(
-    "160,000 cells of 2 mm",
+    "160,000 cells of 1.741 mm",
   );
 });
 

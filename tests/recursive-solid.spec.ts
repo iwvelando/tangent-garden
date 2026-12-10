@@ -844,6 +844,40 @@ for (const size of splitSizes)
     });
   });
 
+// Held upright, the legend's rows start flush with one another and each
+// swatch is centered on its name.
+test("the legend's entries line up on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const d = await open(page);
+  const entries = await d
+    .locator(".garden-legend .legend-entry:not(.legend-off)")
+    .evaluateAll((es) =>
+      es.map((e) => {
+        const box = e.getBoundingClientRect(),
+          swatch = e
+            .querySelector(".recursive-swatch")!
+            .getBoundingClientRect();
+        return {
+          x: box.x,
+          y: box.y,
+          middle: box.y + box.height / 2,
+          swatch: swatch.y + swatch.height / 2,
+        };
+      }),
+    );
+  expect(entries).toHaveLength(4);
+  const rows = new Set(entries.map((e) => Math.round(e.y)));
+  expect(rows.size).toBeGreaterThan(1);
+  for (const e of entries) {
+    expect(Math.abs(e.swatch - e.middle)).toBeLessThanOrEqual(1);
+    if (
+      Math.round(e.y) !== Math.round(entries[0].y) &&
+      entries.find((f) => Math.round(f.y) === Math.round(e.y)) === e
+    )
+      expect(Math.abs(e.x - entries[0].x)).toBeLessThanOrEqual(1);
+  }
+});
+
 test("stacked on a phone held upright, everything is reachable", async ({
   page,
 }) => {

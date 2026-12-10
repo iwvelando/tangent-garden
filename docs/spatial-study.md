@@ -449,8 +449,8 @@ Over the Menger construction, **Make physical…** prints the study's generation
   - **Stand on** a corner, the body diagonal upright, where every face leans 54.7° from the bed and nothing overhangs past 45°. Or stand it on a face, as constructed, where the tunnels' ceilings face straight down and need bridges or supports.
   - **Stand on a disk base** puts an exact disk under the contact, sunk into it. A corner sinks 3 mm into a disk 4 mm thick that reaches 10 mm past the contact. Switching to a face drops the base, and switching back to a corner restores it.
 - **The opening print.**
-  - Generations 0–3 open as an 81 mm cube on its corner on a disk.
-  - Generation 4's 2 mm cells need a 162 mm cube, which on its corner would stand taller than the first printer's build height, so it opens on a face.
+  - Every generation opens on its corner on a disk, generations 0–3 as an 81 mm cube.
+  - Generation 4 opens at 141 mm, as large as the first printer's build height allows on a corner. Its 1.74 mm cells are under the 2 mm minimum wall, so it opens with the minimum wall at 1.5 mm, the wall it was sliced at.
 - **Printer.** The printer, its minimums and its bed are the plaque workshop's. They set what the checks require, never the shape.
 - **Preparing and saving.**
   - The solid is prepared when the workshop opens. **Prepare solid** builds it again after an edit, and **Cancel** stops it; generation 4 takes several seconds.

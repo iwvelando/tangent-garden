@@ -335,27 +335,24 @@ export const defaultRecursiveBase: RecursiveBase = {
   thickness: 4,
   margin: 10,
 };
-// A generation's opening print on the first printer. Up to generation 3,
-// an 81 mm cube (3 mm cells at generation 3, past the 2 mm wall) standing
-// on its corner on a disk. Generation 4's cells need a 162 mm cube, which
-// stands 162·√3 = 281 mm tall on its corner, past the 250 mm build
-// height, so it opens on a face, as constructed, where its tunnels need
-// supports.
-export const defaultRecursivePhysical = (depth: number): RecursivePhysical =>
-  depth >= 4
-    ? {
-        version: physicalVersion,
-        size: 162,
-        orientation: "face",
-        profile: profileValues(defaultProfiles[0]),
-      }
-    : {
-        version: physicalVersion,
-        size: 81,
-        orientation: "corner",
-        base: { ...defaultRecursiveBase },
-        profile: profileValues(defaultProfiles[0]),
-      };
+// A generation's opening print on the first printer, standing on its
+// corner on a disk. Up to generation 3, an 81 mm cube: generation 3's
+// cells are 3 mm, past the 2 mm wall. On its corner a cube of edge a
+// stands a√3 above the corner, which sinks to 1 mm above the bed, so the
+// 250 mm build height holds at most a 143.8 mm cube, and generation 4's
+// cells there are at most 1.78 mm. So generation 4 opens at 141 mm
+// (1.74 mm cells, 245 mm tall) with the minimum wall it was sliced at,
+// 1.5 mm, above the printer's finest 0.84 mm.
+export const defaultRecursivePhysical = (depth: number): RecursivePhysical => {
+  const profile = profileValues(defaultProfiles[0]);
+  return {
+    version: physicalVersion,
+    size: depth >= 4 ? 141 : 81,
+    orientation: "corner",
+    base: { ...defaultRecursiveBase },
+    profile: depth >= 4 ? { ...profile, wall: 1.5 } : profile,
+  };
+};
 
 export const defaultMotion: MengerMotion = {
   duration: 8,
