@@ -285,6 +285,17 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // A finite recursive solid's boundary for its study's drawing
+  // (engine3/recursive), its arrays as typed views.
+  async recursiveSurface(
+    q: import("./recursive-solid/model").MengerRequest,
+  ): Promise<import("./recursive-solid/model").MengerSurface> {
+    const reply = await this.request({
+      action: "recursiveSurface",
+      recursiveSurface: q,
+    });
+    return { ...reply.result, ...reply.fields };
+  }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker
   // retains the latest film, so later times only sample it.

@@ -153,6 +153,15 @@ declare const tangentGardenRecursive: (json: string) =>
       lifted: import("./lifted").Lifted;
       fields?: Record<string, Int32Array | Float64Array>;
     };
+// A finite recursive solid's boundary, for the Menger study's drawing
+// (engine3/recursive): lattice, triangles, exposed and cell as typed views.
+declare const tangentGardenRecursiveSurface: (json: string) =>
+  | string
+  | {
+      json: string;
+      lifted: import("./lifted").Lifted;
+      fields?: Record<string, Int32Array | Float64Array>;
+    };
 // Scan for changes (engine3/scan.go): readings only, as plain JSON.
 declare const tangentGardenImplicitScan: (json: string) => string;
 // A result's large numeric arrays arrive beside its JSON, on one buffer
@@ -274,6 +283,7 @@ self.onmessage = async ({
     | "surfaceSolid"
     | "sectionSolid"
     | "recursiveSolid"
+    | "recursiveSurface"
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"
@@ -295,6 +305,8 @@ self.onmessage = async ({
   surfaceSolid?: import("./surfaces/model").SurfaceSolidRequest;
   sectionSolid?: import("./sections/model").SectionSolidRequest;
   recursiveSolid?: import("./recursive-solid/model").RecursiveSolidRequest;
+  // A finite recursive solid's boundary (engine3/recursive).
+  recursiveSurface?: import("./recursive-solid/model").MengerRequest;
   shorten?: import("./shorten/model").ShortenRequest;
   threeBody?: import("./threebody/model").ThreeBodyRequest;
   // With a twin, the history and its twin are prepared together.
@@ -571,6 +583,22 @@ self.onmessage = async ({
           throw fieldError(path, "Enter a finite number.");
       const start = performance.now();
       postFields(data.id, tangentGardenNewton(JSON.stringify(q)), start);
+      return;
+    }
+    if (data.action === "recursiveSurface") {
+      const q = data.recursiveSurface;
+      if (!q) throw fieldError("family", "Choose a recursive solid.");
+      // JSON would turn NaN or infinity into null, which Go reads as zero.
+      if (typeof q.depth !== "number" || !Number.isFinite(q.depth))
+        throw fieldError("depth", "Enter a finite number.");
+      const start = performance.now();
+      postFields(
+        data.id,
+        tangentGardenRecursiveSurface(
+          JSON.stringify({ family: q.family, depth: q.depth }),
+        ),
+        start,
+      );
       return;
     }
     if (data.action === "recursive") {

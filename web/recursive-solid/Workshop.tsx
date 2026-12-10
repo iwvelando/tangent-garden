@@ -1,10 +1,12 @@
-// Research preview (#564): a finite Menger generation as a printable
-// solid. Opened only by `?research=564`; it changes nothing else. It
-// prepares the solid in its own worker, one job at a time, draws the
-// solid's own triangles standing as they print, each face in the ink of
-// the generation whose removal exposed it, reports every check and the
-// construction, and saves the 3MF package. Its layout and controls follow
-// the 4D section workshop (web/sections/Workshop.tsx).
+// Make physical for the Menger study (docs/spatial-study.md, Make a
+// recursive solid physical): a workshop over the study. It holds the
+// study's generation frozen as it opened, edits the print's settings (a
+// link saves them), prepares the solid in its own worker, one job at a
+// time, draws the solid's own triangles standing as they print, each face
+// in the ink of the generation whose removal exposed it, reports every
+// check and the construction, and saves the 3MF package. Returning leaves
+// the study exactly as it was. Its layout and controls follow the 4D
+// section workshop (web/sections/Workshop.tsx).
 import {
   useCallback,
   useEffect,
@@ -26,7 +28,7 @@ import {
   type ProfileLength,
 } from "../lace/physical";
 import { count, mebibytes, percent, plural, readout } from "../number-format";
-import { axisInks, plotPalette } from "../palette";
+import { plotPalette } from "../palette";
 import { createMeshViewer, type Turn } from "../paths/viewer";
 import { useQuietFocus } from "../quiet-focus";
 import {
@@ -35,11 +37,13 @@ import {
   type ScalarDraft,
   type ScalarState,
 } from "../ScalarInput";
+import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
+import type { RecursiveWorkshopEntry } from "./Context";
 import {
   defaultRecursiveBase,
-  defaultRecursiveSettings,
-  maxDepth,
+  generationInks,
+  generationName,
   recursiveFileName,
   recursiveHelp,
   recursiveLabel,
@@ -47,7 +51,7 @@ import {
   recursiveProblem,
   recursiveRequest,
   type CheckItem,
-  type RecursiveSettings,
+  type RecursivePhysical,
   type RecursiveSolid,
   type Stance,
 } from "./model";
@@ -87,10 +91,13 @@ const paired = (fields: ReactNode[]) =>
       f
     ),
   );
-const generationName = (g: number) =>
-  g === 0 ? "The cube's own faces" : `Exposed by generation ${count(g)}`;
-
-export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
+export function RecursiveWorkshop({
+  entry,
+  onReturn,
+}: {
+  entry: RecursiveWorkshopEntry;
+  onReturn: (settings: RecursivePhysical, via: "keyboard" | "pointer") => void;
+}) {
   const theme = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
   const quiet = useQuietFocus(dialog);
@@ -98,9 +105,11 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const viewer = useRef<ReturnType<typeof createMeshViewer> | null>(null);
-  const [settings, setSettings] = useState<RecursiveSettings>(
-    defaultRecursiveSettings,
-  );
+  const depth = entry.depth;
+  const [settings, setSettings] = useState<RecursivePhysical>(() => {
+    const { open: _, ...s } = structuredClone(entry.settings);
+    return s;
+  });
   const [prepared, setPrepared] = useState<Prepared>();
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState("");
@@ -155,7 +164,7 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
   }, []);
 
   const p = settings;
-  const request = useMemo(() => recursiveRequest(p), [p]);
+  const request = useMemo(() => recursiveRequest(depth, p), [depth, p]);
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
   const problem = recursiveProblem(p);
@@ -248,16 +257,14 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
     if (!s || !current) return;
     saveFile(
       new Blob([s.package as BlobPart], { type: "model/3mf" }),
-      recursiveFileName(p, s.validated),
+      recursiveFileName(depth, p, s.validated),
     );
   }
 
-  // Each generation's ink: the cube's faces in the base ink, then one
-  // ink per generation's tunnels; the base plate in the neutral ink.
+  // Each generation's ink, as the study draws it; the base in the neutral
+  // ink.
   const palette = plotPalette(theme.dark, theme.scheme);
-  const axes = axisInks(theme.dark, theme.scheme);
-  const inks = [palette.base, palette.derived, palette.third, axes[3], axes[1]];
-  const depth = s?.construction.depth ?? 0;
+  const inks = generationInks(theme.dark, theme.scheme);
   useEffect(() => {
     if (!canvas.current) return;
     try {
@@ -295,12 +302,13 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
   const zoomBy = (f: number) =>
     setTurn((t) => ({ ...t, zoom: Math.max(0.3, Math.min(40, t.zoom * f)) }));
 
-  const update = (change: (p: RecursiveSettings) => RecursiveSettings) =>
+  const update = (change: (p: RecursivePhysical) => RecursivePhysical) =>
     setSettings(change);
+  const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
   const length = (
     field: string,
     value: number | undefined,
-    apply: (s: RecursiveSettings, v: number) => RecursiveSettings,
+    apply: (s: RecursivePhysical, v: number) => RecursivePhysical,
     help?: Parameters<typeof Field>[0]["help"],
   ) => {
     const name = label(field)!;
@@ -337,7 +345,7 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
       return { ...s, profile: { ...s.profile, envelope } };
     });
   const printer = defaultProfiles.findIndex((d) => d.id === p.profile.id);
-  const cell = p.size / 3 ** p.depth;
+  const cell = p.size / 3 ** depth;
   const need = Math.max(
     p.profile.wall,
     p.profile.xyDetail,
@@ -352,35 +360,47 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
       aria-labelledby="recursive-title"
       onCancel={(e) => {
         e.preventDefault();
-        onReturn();
+        leave("keyboard");
       }}
       onPointerDown={quiet.onPointerDown}
       onKeyDownCapture={quiet.onKeyDownCapture}
     >
       <WorkspaceHeader
         back={
-          <button ref={back} onClick={onReturn}>
-            Close preview
+          <button
+            ref={back}
+            onClick={(e) => leave(e.detail === 0 ? "keyboard" : "pointer")}
+          >
+            Return to study
           </button>
         }
-        eyebrow={<>Research preview · not a study</>}
-        title="A finite Menger construction"
+        eyebrow={
+          <>Make physical · Menger construction, generation {count(depth)}</>
+        }
+        title="A finite Menger solid"
         titleId="recursive-title"
-      />
+      >
+        <ShareLink
+          notebook="3d"
+          study={() => entry.link({ ...settings, open: true })}
+          disabled={blocked}
+        />
+      </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>
         <FieldErrorContext.Provider value={target ?? null}>
           <div className="workspace-body">
             <aside className="workspace-panel">
               <p className="garden-intro">
-                A cube cut into 27 cells, its center and six face-center cells
-                removed, and each of the 20 cells left cut again: a finite
-                generation, never the infinite sponge. Each face is drawn in the
-                ink of the generation whose removal exposed it. The drawing is
-                the solid the 3MF file holds, standing as it prints.
+                Generation {count(depth)} of the Menger construction as a solid
+                to print: {plural(20 ** depth, "cube")}, a finite union, never
+                the infinite sponge. The drawing is the solid the 3MF file
+                holds, standing as it prints, each face in the ink of the
+                generation that exposed it.
               </p>
               <p className="note garden-gestures">
                 Drag to turn; scroll or pinch to zoom. Keys on the drawing:
-                arrows, + / −, Home.
+                arrows, + / −, Home. Cut away the near half shows the tunnels
+                inside; the file keeps the whole solid.
               </p>
               <section
                 className="paths-controls"
@@ -389,21 +409,10 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
                 <h3 id="recursive-solid-title" className="garden-section">
                   The solid
                 </h3>
-                <Field label="Generation" help={recursiveHelp.depth}>
-                  <select
-                    value={p.depth}
-                    onChange={(e) => {
-                      const depth = Number(e.currentTarget.value);
-                      update((s) => ({ ...s, depth }));
-                    }}
-                  >
-                    {Array.from({ length: maxDepth + 1 }, (_, n) => (
-                      <option key={n} value={n}>
-                        {n} · {plural(20 ** n, "cell")}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                <p className="note recursive-solid-generation">
+                  Generation {count(depth)}, from the study: return to it to
+                  choose another.
+                </p>
                 {length(
                   "size",
                   p.size,
@@ -412,7 +421,7 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
                 )}
                 <p className="note">
                   {Number.isFinite(cell)
-                    ? `One cell is ${readout(cell, 3)} mm; this printer's webs and channels need ${readout(need, 3)} mm, so generation ${count(p.depth)} prints from a ${readout(need * 3 ** p.depth, 4)} mm cube.`
+                    ? `One cell is ${readout(cell, 3)} mm; this printer's webs and channels need ${readout(need, 3)} mm, so generation ${count(depth)} prints from a ${readout(need * 3 ** depth, 4)} mm cube.`
                     : ""}
                 </p>
                 <h3 className="garden-section">On the bed</h3>
@@ -629,7 +638,7 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
                   </div>
                 </div>
                 <div className="workspace-notes">
-                  <div className="workspace-view-row">
+                  <div className="workspace-view-row recursive-view-row">
                     {s && (
                       <ul className="paths-legend" aria-label="The solid">
                         {Array.from({ length: depth + 1 }, (_, g) => (
@@ -652,13 +661,7 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
                         )}
                       </ul>
                     )}
-                    <CheckSetting
-                      label="Cut away the near half"
-                      topic="the cut"
-                      checked={cut}
-                      onChange={setCut}
-                      help="Hides the half nearer the viewer to show the tunnels inside. The drawing only; the file keeps the whole solid."
-                    />
+                    <CutSwitch cut={cut} onCut={setCut} />
                     <button type="button" onClick={() => setTurn(opening)}>
                       Reset view
                     </button>
@@ -670,6 +673,28 @@ export function RecursiveResearch({ onReturn }: { onReturn: () => void }) {
         </FieldErrorContext.Provider>
       </ScalarStatus.Provider>
     </dialog>
+  );
+}
+
+// The cut beside the legend and Reset view, in line with them. Like Reset
+// view it has no help to open, so nothing appears beside it and the row
+// never moves; what it does is in the gesture note.
+export function CutSwitch({
+  cut,
+  onCut,
+}: {
+  cut: boolean;
+  onCut: (on: boolean) => void;
+}) {
+  return (
+    <label className="check recursive-cut">
+      <input
+        type="checkbox"
+        checked={cut}
+        onChange={(e) => onCut(e.target.checked)}
+      />
+      Cut away the near half
+    </label>
   );
 }
 

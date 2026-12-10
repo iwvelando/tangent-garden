@@ -23,7 +23,7 @@ const { fourSource, defaultFramework } = await vite.ssrLoadModule(
 const { sectionRequest, defaultSectionPhysical } = await vite.ssrLoadModule(
   "/web/sections/model.ts",
 );
-const { recursiveRequest, defaultRecursiveSettings } = await vite.ssrLoadModule(
+const { recursiveRequest, defaultRecursivePhysical } = await vite.ssrLoadModule(
   "/web/recursive-solid/model.ts",
 );
 const {
@@ -6034,18 +6034,12 @@ for (const offset of [1.05, 0.95]) {
   );
 }
 
-// The 4D dual pairs' prints, as the workshops ask for them from each
-// preset's study: a one-plane section through the section workshop's
-// request, a shadow as a framework through the path workshop's, each from
-// its own settings or the defaults. Every one validates, a framework's
-// joints are its source's own and any made for printing are listed apart,
-// and the packages' bits are pinned here, in WebAssembly as the browser
-// The finite recursive solid research preview (#564): the request the
-// preview opens with prepares a validated solid with one generation tag per
+// A finite Menger generation's print (#565): the request the workshop
+// opens with prepares a validated solid with one generation tag per
 // triangle and the construction's counts, and a generation past the
 // ceiling is refused by name before anything is built.
 {
-  const q = recursiveRequest(defaultRecursiveSettings());
+  const q = recursiveRequest(3, defaultRecursivePhysical());
   const start = performance.now();
   const raw = globalThis.tangentGardenRecursiveSolid(JSON.stringify(q));
   assert.equal(typeof raw, "object", raw);
@@ -6073,6 +6067,89 @@ for (const offset of [1.05, 0.95]) {
   assert.equal(deep.field, "source.depth");
 }
 
+// The Menger study's drawing (#565): a generation's boundary as lattice
+// vertices, two triangles per unit square, each triangle's exposing
+// generation and kept cell. Checked against the digit rule, written here
+// independently: a cell is kept when no ternary digit position holds two
+// or more 1s among its coordinates.
+{
+  const keptByDigits = (x, y, z, n) => {
+    for (let k = 0; k < n; k++) {
+      const p = 3 ** k;
+      const ones =
+        (Math.floor(x / p) % 3 === 1) +
+        (Math.floor(y / p) % 3 === 1) +
+        (Math.floor(z / p) % 3 === 1);
+      if (ones >= 2) return false;
+    }
+    return true;
+  };
+  for (const n of [0, 1, 2, 3]) {
+    const start = performance.now();
+    const raw = globalThis.tangentGardenRecursiveSurface(
+      JSON.stringify({ family: "menger", depth: n }),
+    );
+    assert.equal(typeof raw, "object", raw);
+    const r = JSON.parse(raw.json);
+    const side = 3 ** n;
+    assert.equal(r.version, "recursive3/1");
+    assert.equal(r.side, side);
+    assert.equal(r.admission.cells, 20 ** n);
+    const squares = 2 * 20 ** n + 4 * 8 ** n;
+    const genus = (21 * 20 ** n + 38 * 8 ** n - 59) / 133;
+    assert.equal(r.admission.squares, squares);
+    assert.equal(r.admission.genus, genus);
+    const { lattice, triangles, exposed, cell } = raw.fields;
+    assert.ok(lattice instanceof Int32Array && triangles instanceof Int32Array);
+    assert.equal(lattice.length, 3 * (squares + 2 - 2 * genus));
+    assert.equal(triangles.length, 6 * squares);
+    assert.equal(exposed.length, 2 * squares);
+    assert.equal(cell.length, 2 * squares);
+    for (const v of lattice) assert.ok(v >= 0 && v <= side);
+    const tags = new Map();
+    for (let t = 0; t < exposed.length; t++) {
+      tags.set(exposed[t], (tags.get(exposed[t]) ?? 0) + 1);
+      const c = cell[t];
+      const [cx, cy, cz] = [
+        Math.floor(c / side / side),
+        Math.floor(c / side) % side,
+        c % side,
+      ];
+      assert.ok(keptByDigits(cx, cy, cz, n), `triangle ${t}'s cell is kept`);
+      // Each corner is a corner of that cell.
+      for (let j = 0; j < 3; j++) {
+        const v = triangles[3 * t + j];
+        for (const [k, o] of [cx, cy, cz].entries()) {
+          const d = lattice[3 * v + k] - o;
+          assert.ok(d === 0 || d === 1, `triangle ${t} lies on its cell`);
+        }
+      }
+    }
+    assert.equal(tags.get(0), 2 * 6 * 8 ** n);
+    for (let g = 1; g <= n; g++)
+      assert.equal(tags.get(g), 2 * 24 * 20 ** (g - 1) * 8 ** (n - g));
+    console.log(
+      `Recursive surface WASM: generation ${n}, ${exposed.length} triangles, ${(performance.now() - start).toFixed(0)} ms`,
+    );
+  }
+  for (const [q, field] of [
+    [{ family: "menger", depth: 5 }, "depth"],
+    [{ family: "menger", depth: -1 }, "depth"],
+    [{ family: "jerusalem", depth: 1 }, "family"],
+  ])
+    assert.equal(
+      JSON.parse(globalThis.tangentGardenRecursiveSurface(JSON.stringify(q)))
+        .field,
+      field,
+    );
+}
+
+// The 4D dual pairs' prints, as the workshops ask for them from each
+// preset's study: a one-plane section through the section workshop's
+// request, a shadow as a framework through the path workshop's, each from
+// its own settings or the defaults. Every one validates, a framework's
+// joints are its source's own and any made for printing are listed apart,
+// and the packages' bits are pinned here, in WebAssembly as the browser
 // runs it. A change that moves any of them changes saved files.
 {
   const { createHash } = await import("node:crypto");

@@ -15,6 +15,7 @@ import { reliefFormats } from "../relief/model";
 import { lacePresets } from "../lace/model";
 import { shortenPresets } from "../shorten/model";
 import { threeBodyPresets } from "../threebody/model";
+import { mengerPresets } from "../recursive-solid/model";
 import { escapePresets } from "../escape/study";
 import { newtonPresets } from "../newton/study";
 import { recursivePresets } from "../recursive/model";
@@ -202,6 +203,19 @@ export const spaceThreeBodyExamples: Example[] = spacePresets.map((p) => ({
   family: "Three bodies",
   keywords:
     "three body problem gravity newton orbit space spatial inclined kozai lidov figure eight twisted burrau pythagorean chaos encounter plane printable 3d print sculpture 3mf",
+  printable: true,
+  fingerprint: fingerprint(p.study),
+}));
+
+// The Menger construction likewise opens over the 3D study. Its thumbnails
+// are the drawing as it opens, one picture per theme, since the drawing is
+// shaded pixels. Make physical prints every generation it offers.
+export const recursiveSolidExamples: Example[] = mengerPresets.map((p) => ({
+  title: p.title,
+  caption: p.note,
+  family: "Recursive solids",
+  keywords:
+    "menger sponge cube fractal recursive self-similar generations carpet sierpinski tunnels genus finite construction printable 3d print sculpture 3mf",
   printable: true,
   fingerprint: fingerprint(p.study),
 }));

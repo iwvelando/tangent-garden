@@ -1,0 +1,55 @@
+/* The Menger study and its workshop share the garden family's workspace
+   rules (web/garden/garden.css); these are their own. */
+.recursive-solid-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000/760;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  touch-action: none;
+  cursor: grab;
+}
+.recursive-solid .recursive-ancestry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.recursive-solid .recursive-ancestry button {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.legend .recursive-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 2px;
+}
+.recursive-solid .garden-legend {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.recursive-solid .garden-legend .legend-entry {
+  white-space: nowrap;
+}
+.recursive-solid .recursive-selection .garden-step {
+  margin-bottom: 12px;
+}
+/* The cut sits in line with the legend and Reset view: a checkbox
+   centered like them, with no margin of its own, its label on one line. */
+.recursive-view-row .recursive-cut {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+/* Faces are areas: each generation's swatch is a square, its name in
+   sentence case. */
+.recursive-solid .legend span.recursive-swatch {
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 2px;
+}
+.recursive-solid .garden-legend {
+  text-transform: none;
+}
