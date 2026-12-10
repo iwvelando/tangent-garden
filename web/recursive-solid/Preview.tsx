@@ -365,7 +365,7 @@ export function RecursiveSolidPreview({
     if (!ready) return;
     endFilm();
     const { open: _, ...settings } =
-      study.physical ?? defaultRecursivePhysical();
+      study.physical ?? defaultRecursivePhysical(study.generation);
     workshop.begin({
       depth: study.generation,
       settings,

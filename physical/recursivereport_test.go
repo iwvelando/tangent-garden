@@ -14,7 +14,8 @@ import (
 // RECURSIVE_REPORT=1 go test ./physical -run RecursiveReport -v, with
 // RECURSIVE_DEPTHS to choose them (default 0–4). It prints each phase's
 // time, the pair tests, the package and the peak of the Go runtime's
-// memory, for the research report (#564).
+// memory: the measurements recursive.MaxDepth rests on
+// (docs/mathematics.md, Finite recursive solids).
 func TestRecursiveReport(t *testing.T) {
 	if os.Getenv("RECURSIVE_REPORT") == "" {
 		t.Skip("set RECURSIVE_REPORT=1")
@@ -47,7 +48,7 @@ func TestRecursiveReport(t *testing.T) {
 	}
 }
 
-// TestRecursiveCorpus writes the research corpus's packages into the
+// TestRecursiveCorpus writes the evidence corpus's packages into the
 // directory RECURSIVE_OUT names, for slicing and independent readback.
 func TestRecursiveCorpus(t *testing.T) {
 	dir := os.Getenv("RECURSIVE_OUT")

@@ -26,15 +26,17 @@ const Version = "recursive3/1"
 // Menger is the canonical Menger construction.
 const Menger = "menger"
 
-// MaxDepth is the deepest generation admitted. What fails past it is
-// memory: generation 5's solid (3,200,000 cells, 13,062,144 boundary
-// triangles) checked and packaged as a print ran out of WebAssembly's
-// 4 GiB at 3.7 GB in use, while generation 4 (160,000 cells, 672,768
-// triangles) peaked at 301 MiB of Go runtime memory. Each generation
-// costs twenty times the last, so there is no ceiling between the two.
-// The depth also bounds an untrusted link, which would otherwise ask for
-// 20ⁿ cells. (Research evidence, #564; F5.2 confirms it on its shipped
-// path.)
+// MaxDepth is the deepest generation admitted, for the study's drawing
+// and its print alike. What fails past it is memory: generation 5's solid
+// (3,200,000 cells, 13,062,144 boundary triangles) checked and packaged
+// as a print ran out of WebAssembly's 4 GiB at 3.7 GB in use, and its
+// drawing alone is a 312 MiB reply and as large a vertex buffer, about a
+// gigabyte between the worker and the page. Generation 4 (160,000 cells,
+// 672,768 triangles) prints in a browser worker peaking near 220 MiB and
+// draws from a 16 MiB reply. Each generation costs twenty times the last,
+// so there is no ceiling between the two. The depth also bounds an
+// untrusted link, which would otherwise ask for 20ⁿ cells. The
+// measurements: docs/mathematics.md, Finite recursive solids.
 const MaxDepth = 4
 
 // Slots are the 20 child offsets of a cell, in the order its children are

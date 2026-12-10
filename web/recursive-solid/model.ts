@@ -335,15 +335,27 @@ export const defaultRecursiveBase: RecursiveBase = {
   thickness: 4,
   margin: 10,
 };
-// 81 mm: generation 3's cells are 3 mm, past the first printer's 2 mm
-// wall; standing on its corner on a disk.
-export const defaultRecursivePhysical = (): RecursivePhysical => ({
-  version: physicalVersion,
-  size: 81,
-  orientation: "corner",
-  base: { ...defaultRecursiveBase },
-  profile: profileValues(defaultProfiles[0]),
-});
+// A generation's opening print on the first printer. Up to generation 3,
+// an 81 mm cube (3 mm cells at generation 3, past the 2 mm wall) standing
+// on its corner on a disk. Generation 4's cells need a 162 mm cube, which
+// stands 162·√3 = 281 mm tall on its corner, past the 250 mm build
+// height, so it opens on a face, as constructed, where its tunnels need
+// supports.
+export const defaultRecursivePhysical = (depth: number): RecursivePhysical =>
+  depth >= 4
+    ? {
+        version: physicalVersion,
+        size: 162,
+        orientation: "face",
+        profile: profileValues(defaultProfiles[0]),
+      }
+    : {
+        version: physicalVersion,
+        size: 81,
+        orientation: "corner",
+        base: { ...defaultRecursiveBase },
+        profile: profileValues(defaultProfiles[0]),
+      };
 
 export const defaultMotion: MengerMotion = {
   duration: 8,

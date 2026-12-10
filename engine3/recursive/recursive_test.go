@@ -476,7 +476,7 @@ func TestRefusals(t *testing.T) {
 		}
 	}
 	if _, err := Generate(Request{Family: Menger, Depth: MaxDepth}); err != nil && testing.Short() {
-		t.Skip("the deepest admitted depth is measured in the research report")
+		t.Skip("the deepest admitted depth is measured by physical.TestRecursiveReport")
 	}
 }
 

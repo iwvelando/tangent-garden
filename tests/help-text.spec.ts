@@ -1155,6 +1155,78 @@ test("recursive geometry help fits both tiers and states the engine's limits", a
     expect(text).toContain(limit);
 });
 
+// The Menger study's help and its workshop's: both tiers within their
+// limits, and the limits the engine enforces stated.
+test("recursive solid help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  await page.goto("/?study=3d");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-solid-example="0"]').click();
+  const d = page.getByRole("dialog", { name: "The Menger construction" });
+  await expect(d.locator("#recursive-solid-artwork")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const read = (root: Locator) =>
+    root.evaluate((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    );
+  const study = await read(d);
+  expect(study.map((e) => e.topic)).toEqual([
+    "About Generation",
+    "About Duration",
+    "About Repeat",
+    "About Camera while playing",
+    "About Export resolution",
+    "About Export quality",
+    "About Animation progress",
+  ]);
+  await d.getByRole("button", { name: "Make physical…" }).click();
+  const w = page.getByRole("dialog", { name: "A finite Menger solid" });
+  await expect(w.locator(".paths-verdict")).toBeVisible({ timeout: 60_000 });
+  const print = await read(w);
+  expect(print.map((e) => e.topic)).toEqual([
+    "About Cube edge (mm)",
+    "About Stand on",
+    "About the disk base",
+    "About Base thickness (mm)",
+    "About Sink into the base (mm)",
+    "About Base margin (mm)",
+    "About Printer",
+  ]);
+  const all = [...study, ...print];
+  for (const e of all) {
+    expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+      e.paired ? pairedBriefWords : 20,
+    );
+    expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+  }
+  const text = all.map((e) => `${e.brief} ${e.more}`).join(" ");
+  for (const limit of [
+    "0–4",
+    "0.1–3,600",
+    "at most 2,000 mm",
+    "0.4–20 mm",
+    "0.1–10 mm",
+    "0–50 mm",
+  ])
+    expect(text).toContain(limit);
+});
+
 test("spatial three-body help fits both tiers and states the engine's limits", async ({
   page,
 }) => {

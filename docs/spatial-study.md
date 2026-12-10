@@ -373,9 +373,35 @@ The examples gallery's **Three bodies** family opens three point masses pulling 
 - **The report** gives, in millimeters and apart from one another, the scale, the history's agreement with the reference, the path's error between samples and after simplification, and the tube's construction. The 3MF records the history: its configuration, state, interval, terminal and sampling.
 - **Links.** **Copy link** in the workshop saves the print over the study, the history's own link keeps it, and choosing another configuration or **Restore** starts from that configuration's print again.
 
+## Recursive solids
+
+The examples gallery's **Recursive solids** family opens the Menger construction over your study, which stays beneath it unchanged; **Return to study** goes back to it. A cube is cut into 27 cubes, its center and six face centers are removed, and each of the 20 left is cut the same way. Every generation is an exact finite union of cubes, never the infinite sponge. Each face is drawn in the ink of the generation that exposed it: the cube's own faces, then each generation's tunnels in an ink of their own, distinct under every color scheme. ([Definitions and checks](mathematics.md#finite-recursive-solids).)
+
+**Examples.**
+
+- **A sponge carved from a cube** is generation 3, its 8,000 cubes carved from the whole cube as it turns.
+- **Through the tunnels** is generation 4 with the near half cut away, where tunnels of four sizes cross.
+- **Balanced on a corner** looks down the body diagonal, as the sponge prints.
+- **One cube and its ancestors** selects a cube of generation 3.
+
+**Generation.** **Generation** chooses 0–4: 1, 20, 400, 8,000 or 160,000 cubes. The note beneath gives the squares bounding it and its surface's genus.
+
+**Turning and cutting.**
+
+- **Gestures.** Drag to turn and shift-drag to pan. Scroll or pinch to zoom about the pointer or between your fingers; a pinch never turns. With the drawing focused, use the arrows, shift-arrows, + and − and Home. **Reset view** and Home return to the view the study opened with.
+- **Cut away the near half** hides the half nearer you, behind a vertical plane through the cube's axis, so the tunnels inside show as you turn. It changes only the drawing.
+
+**Selecting.** Click or tap a cube to select it. The panel names its generation and its place in its parent, a corner or an edge at its offset, and says which generation exposed the face you tapped, or that you tapped its inside through the cut. Each ancestor's button selects the block of cubes it became; everything else recedes. **Clear selection**, or a tap off the cube, clears it.
+
+**Playing the generations.** **Play generations** carves the cube into the study's generation over **Duration** seconds (0.1–3,600). Each generation's tunnels open in turn, from no width to a third of their cube. Between whole generations the drawing is labeled as carving the next one: only a whole generation is drawn as that generation's solid. **Repeat** plays once, loops or goes back and forth. **Camera while playing** orbits once about the vertical, a whole turn by the end, or holds your view; **Stop generations** returns to your view. While paused, the slider seeks.
+
+**Saving.** **Copy link** saves the generation, the view, the cut, the selection and the motion over your notebook's study ([study links](permalinks.md)). **Export image** saves a PNG drawn at its own size through the shown camera, recording the generation, its counts, the selection, the view and whether it was carving. **Export MP4 video** or **Export animated WebP** draws each frame at the encoding's size at its time on the timeline.
+
+**Make physical.** **Make physical…** opens the [workshop](#make-a-recursive-solid-physical) over the study, to print its generation.
+
 ## Make physical
 
-**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [surface or level set](#make-a-surface-physical), and over [three bodies in space](#three-bodies-in-space) for their paths. The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, and over the [Menger construction](#make-a-recursive-solid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
 
 - **The sculpture.**
   - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.
@@ -412,11 +438,34 @@ For a surface patch or a level set, **Make physical…** opens a workshop that p
 - **Preparing and saving.** As for a curve: the solid is prepared when the workshop opens, **Prepare solid** builds it again after an edit, and **Cancel** stops it. A level set can take several seconds. The drawing is the solid's own triangles standing as they print, the bases in a neutral ink, with markers where a check fails. The report lists every check, the overhang as a note, and the work. **Save 3MF** saves exactly what is drawn. Supports are the slicer's: the helicoid staircase's outer treads overhang and need them.
 - **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The notebook's own link keeps the settings without opening it.
 
+### Make a recursive solid physical
+
+Over the Menger construction, **Make physical…** prints the study's generation as a solid: the union of its cubes, exactly, with nothing sampled. The generation is frozen as the workshop opens; return to the study to choose another. ([Definitions and checks](mathematics.md#printing-a-finite-recursive-solid).)
+
+- **The solid.**
+  - **Cube edge** is the cube's side, above 0 and at most 2,000 mm. One cell is the edge divided by 3 for each generation.
+  - The thinnest web and the narrowest channel are both one cell, so the printer's minimum wall and gap set the smallest cube a generation prints at. The note beneath says what it is, and the checks refuse one step below it.
+- **On the bed.**
+  - **Stand on** a corner, the body diagonal upright, where every face leans 54.7° from the bed and nothing overhangs past 45°. Or stand it on a face, as constructed, where the tunnels' ceilings face straight down and need bridges or supports.
+  - **Stand on a disk base** puts an exact disk under the contact, sunk into it. A corner sinks 3 mm into a disk 4 mm thick that reaches 10 mm past the contact. Switching to a face drops the base, and switching back to a corner restores it.
+- **The opening print.**
+  - Generations 0–3 open as an 81 mm cube on its corner on a disk.
+  - Generation 4's 2 mm cells need a 162 mm cube, which on its corner would stand taller than the first printer's build height, so it opens on a face.
+- **Printer.** The printer, its minimums and its bed are the plaque workshop's. They set what the checks require, never the shape.
+- **Preparing and saving.**
+  - The solid is prepared when the workshop opens. **Prepare solid** builds it again after an edit, and **Cancel** stops it; generation 4 takes several seconds.
+  - The drawing is the solid's own triangles standing as they print, each face in its generation's ink and the base in a neutral one. **Cut away the near half** shows the tunnels inside; the file keeps the whole solid.
+  - The report lists every check, the construction's counts and the work. The overhang is a note: on a face, the share facing down and the widest bridge.
+  - **Save 3MF** saves exactly what is drawn, with the construction's counts.
+- **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The study's own link keeps the settings without opening it.
+
 ## Deliberate limits
 
 The notebook offers torus-knot, expression, and harmonic curves, vector-field trajectories, and cyclic pursuits, with tangent developables, involutes, tangent-foot projections, tangent-line orthotomics, sphere inversions, framed ribbons, ruled surfaces, and canal surfaces, or the curve alone, and analytic surface patches with their normals, offsets and focal sheets, the helicoid–catenoid family bending without stretching, geodesic threads on a sphere, ring torus, cylinder or the helicoid–catenoid family, with a tangent arrow carried along one or around a sphere's octant triangle on a sphere or torus, or lit as mirrors or interfaces with their reflected or refracted rays, caustics and receiver planes, and implicit level surfaces with their sections, with no transparency, spectral or physical rendering, lighting editor, or saved-camera links. Up to six cut planes, combined as a notch or as a slab or box, open closed sheets, and they hide the drawing without changing the study. Rendering needs WebGL; the 2D notebook remains independent. After the browser drops the WebGL context, the drawing returns with the camera and study as they then stand once it restores the context, and the page says to reload if it does not. Opaque, double-sided sheets and depth-tested linework make the folds readable. Occlusion hides rear geometry while surfaces are enabled; hiding surfaces exposes the line family. Orthographic projection, the default, avoids perspective scale distortion; **Projection** offers three perspective lenses and a chosen angle for the manual camera and shows the one in use, and the camera that rides a ray draws in perspective and says so in the caption. Both notebooks share one page layout: the same header, sidebar, drawing frame with its heading and legend, and explanation. On desktop the controls scroll independently; narrow screens place the artwork first, followed by the controls and then the explanation.
 
 Three bodies in space are drawn orthographically as line drawings, with no perspective lens, probe, camera flight or twin comparison; the 2D study keeps the twin. Their history is limited as the plane's: three bodies, at most 10,000 time units, and no collision or merger physics.
+
+The Menger construction is the one recursive solid, at generations 0–4: a fifth generation's drawing and print need more memory than the browser holds ([limits](mathematics.md#finite-recursive-solid-limits-and-their-reasons)). It is drawn orthographically and shaded, with no perspective lens, probe or camera flight; its stills are PNG only, since a shaded drawing has no vector reading, and no mesh can be imported in its place.
 
 The engine retains the singular spine and self-intersections, leaves gaps at invalid points and unreliable normals, and closes analytic torus knots exactly. Arbitrary expressions are sampled with bounded numerical derivatives; narrow folds or rapid oscillations may need more samples, a smaller domain, or refining between samples, which judges each chord at three points and can still miss a feature narrower than they are. Refinement draws the curves and involutes more finely, and the surfaces built on them only when asked to, within a vertex budget; other constructions keep the samples. Trajectories are sampled at evenly spaced times, however fast they move, so a fast excursion is drawn with fewer points; construction readouts and probes describe the first trajectory or pursuer, and a spatial field has no direction lattice. A pursuit's connecting polygons share the construction's line count. Surfaces are the six analytic patches only, with no surface expressions, sampled on a uniform grid; the helicoid–catenoid family has its focal sheets only on request, is lit sample by sample with no shadows even where it shades itself, and bends one open patch, never a closed or glued surface; a focal sheet's centers beyond 100 surface radii are treated as at infinity, and a sheet is classified as a whole, not region by region. Geodesic threads run over a sphere or a ring torus whose R exceeds r by at least 0.1% of r, or within the patch of a cylinder or the helicoid–catenoid family, stopping at its edge, within 400,000 integration steps and 200,000 points per fan; a return to the start is judged only at the end of a thread's length, and an arrow is carried only on a sphere or torus. A mirror or interface acts once, with no occlusion, second bounce, reflected share of refracted light, or Fresnel weights; its caustic is a geometric set, not a brightness, and a receiver's irradiance is a bin-averaged flux model on a plane square to an axis or turned about one of its own axes, refined up to three levels within 524,288 cells. The default camera views a receiver obliquely, so a small window can need zooming in. An implicit surface is meshed on a grid of at most 262,144 cells and 200,000 triangles, with vertices exact on the surface. Its topology is only as fine as the grid and up to three levels of refinement where samples disagree with it, within 100,000 tetrahedra; refinement finds what its samples see, and certifies nothing. The mesh is a picture, not a differentiable surface, and feeds no curvature or optics. A tilted section stops within one of its cells of the box. No finite-resolution certification is claimed. See [the mathematical conventions](mathematics.md#spatial-tangent-developable).
 

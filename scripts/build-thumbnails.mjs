@@ -360,6 +360,59 @@ try {
         console.log(`2d ${name}`);
       }
     }
+    // The Menger construction's authored studies open over the 3D study;
+    // each thumbnail is the shaded drawing as it opens, a WebP per theme.
+    if (notebook === "3d") {
+      await button.click();
+      const solids = await gallery
+        .locator("[data-solid-example]")
+        .evaluateAll((cards) =>
+          cards
+            .map((c) => ({ ...c.dataset, index: +c.dataset.solidExample }))
+            .sort((a, b) => a.index - b.index),
+        );
+      await page.keyboard.press("Escape");
+      for (const example of solids) {
+        await button.click();
+        await gallery
+          .locator(`[data-solid-example="${example.index}"]`)
+          .click();
+        await gallery.waitFor({ state: "hidden" });
+        const dialog = page.getByRole("dialog", {
+          name: "The Menger construction",
+        });
+        const name = example.exampleSlug;
+        if (name in recorded[notebook])
+          throw new Error(`Two examples are named ${name}.`);
+        recorded[notebook][name] = example.fingerprint;
+        for (const theme of ["light", "dark"]) {
+          await page.emulateMedia({ colorScheme: theme });
+          await dialog
+            .locator("#recursive-solid-artwork[aria-busy=false]")
+            .waitFor({ timeout: 120_000 });
+          // Two frames for the theme's colors to reach the canvas.
+          await page.evaluate(
+            () =>
+              new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)),
+              ),
+          );
+          const data = await page.evaluate(spatialThumbnail, {
+            id: "recursive-solid-artwork",
+          });
+          writeFileSync(
+            `${out}/3d/${name}-${theme}.webp`,
+            Buffer.from(data.split(",")[1], "base64"),
+          );
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await dialog
+          .getByRole("button", { name: "Return to study", exact: true })
+          .click();
+        await dialog.waitFor({ state: "hidden" });
+        console.log(`3d ${name}`);
+      }
+    }
     await page.close();
   }
 } finally {
@@ -632,9 +685,10 @@ function newtonThumbnail() {
   return canvas.toDataURL("image/webp", 0.8);
 }
 
-// Runs in the page: the 3D canvas, cropped to the gallery's frame.
-function spatialThumbnail() {
-  const source = document.getElementById("spatial-artwork");
+// Runs in the page: a 3D canvas (the notebook's, or the one named),
+// cropped to the gallery's frame.
+function spatialThumbnail({ id = "spatial-artwork" } = {}) {
+  const source = document.getElementById(id);
   const [w, h] = [480, Math.round((480 * 760) / 1000)];
   const scale = Math.max(w / source.width, h / source.height);
   const canvas = Object.assign(document.createElement("canvas"), {

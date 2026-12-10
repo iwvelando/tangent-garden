@@ -6039,7 +6039,7 @@ for (const offset of [1.05, 0.95]) {
 // triangle and the construction's counts, and a generation past the
 // ceiling is refused by name before anything is built.
 {
-  const q = recursiveRequest(3, defaultRecursivePhysical());
+  const q = recursiveRequest(3, defaultRecursivePhysical(3));
   const start = performance.now();
   const raw = globalThis.tangentGardenRecursiveSolid(JSON.stringify(q));
   assert.equal(typeof raw, "object", raw);
