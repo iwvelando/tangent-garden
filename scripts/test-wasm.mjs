@@ -6275,11 +6275,12 @@ for (const offset of [1.05, 0.95]) {
   );
 }
 
-// The quaternion Julia slice research bridge (#566): the shell arrives as
-// an implicit surface's typed arrays, its sections lifted. For c = 0 the
+// The quaternion Julia slice bridge (engine4/quaternion): the shell arrives
+// as an implicit surface's typed arrays, its sections lifted. For c = 0 the
 // shell at level N is the sphere |q| = 1024^(2^−N), checked here from its
 // formula; solved vertices lie on it, and refusals name their fields.
 {
+  const rhoOf = (q) => Math.pow(1024, 2 ** -q.level);
   const base = {
     c: [0, 0, 0, 0],
     angles: [0, 0, 0, 0, 0, 0],
@@ -6294,8 +6295,21 @@ for (const offset of [1.05, 0.95]) {
   };
   const raw = globalThis.tangentGardenQuaternion(JSON.stringify(base));
   assert.equal(typeof raw, "object", raw);
-  const r = JSON.parse(raw.json);
+  // Restored as the page restores it, from the reply's root: the 4D
+  // result holds the slice under quaternion, its sections' points lifted.
+  const r = lifted(raw).quaternion;
   assert.equal(r.slice.version, "quaternion/1");
+  for (const s of r.spatial.implicit.sections)
+    for (const path of s.paths)
+      for (const p of path.points)
+        assert.ok(
+          Math.abs(
+            Math.hypot(p.x, p.y, p.z) -
+              Math.sqrt(rhoOf(base) ** 2 - base.slice ** 2),
+          ) < 1e-6,
+          `section point ${JSON.stringify(p)}`,
+        );
+  assert.ok(r.spatial.implicit.sections.some((s) => s.paths.length));
   const { positions, normals, triangles, cut, open } = raw.implicit;
   assert.ok(
     positions instanceof Float64Array && triangles instanceof Int32Array,
@@ -6303,7 +6317,7 @@ for (const offset of [1.05, 0.95]) {
   assert.ok(triangles.length > 0 && triangles.length % 3 === 0);
   assert.equal(normals.length, positions.length);
   assert.equal(cut.length + open.length, 0);
-  const rho = Math.pow(1024, 2 ** -base.level);
+  const rho = rhoOf(base);
   const radius = Math.sqrt(rho * rho - base.slice * base.slice);
   for (let v = 0; v < positions.length; v += 3) {
     const d = Math.hypot(positions[v], positions[v + 1], positions[v + 2]);
@@ -6332,6 +6346,26 @@ for (const offset of [1.05, 0.95]) {
       ).field,
       field,
     );
+  // A passage frame's slice is the engine's: at either end the shell's
+  // reach, ρ plus its margin here, and nothing is drawn.
+  for (const passage of [0, 1]) {
+    const end = globalThis.tangentGardenQuaternion(
+      JSON.stringify({ ...base, passage }),
+    );
+    assert.equal(typeof end, "object", end);
+    const e = JSON.parse(end.json).quaternion.slice;
+    assert.ok(e.extent.reach > rho && e.extent.reach < rho + 0.2, e.extent);
+    assert.equal(e.request.slice, e.extent.reach * (2 * passage - 1));
+    assert.equal(end.implicit.triangles.length, 0);
+  }
+  assert.match(
+    JSON.parse(
+      globalThis.tangentGardenQuaternion(
+        JSON.stringify({ ...base, passage: 1.5 }),
+      ),
+    ).error,
+    /progress/,
+  );
 }
 
 process.exit(0);

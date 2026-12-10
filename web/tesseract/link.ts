@@ -1,4 +1,5 @@
 // The 4D notebook's study in a portable link (see ../study-link.ts).
+import type { QuaternionJulia } from "./quaternion";
 import { pathPhysicalLink, type PathPhysical } from "../paths/model";
 import { sectionPhysicalLink, type SectionPhysical } from "../sections/model";
 import {
@@ -198,6 +199,21 @@ const cell16 = {
     emphasis: { optional: { range: [0, 0] } },
   },
 } satisfies SchemaOf<DualPair>;
+// A quaternion Julia slice (./quaternion.ts). Go refuses values outside
+// their ranges by name, and the worker fractional counts; the passage's
+// progress is the sampler's alone.
+const quaternion = {
+  fields: {
+    c: { tuple: "number", length: 4 },
+    window: "number",
+    cells: "number",
+    cap: "number",
+    level: "number",
+    sections: "number",
+    orbit: { range: [0, 1] },
+    passage: { optional: { range: [0, 0] } },
+  },
+} satisfies SchemaOf<QuaternionJulia>;
 const config: SchemaOf<Config> = {
   fields: {
     object: {
@@ -229,6 +245,7 @@ const config: SchemaOf<Config> = {
     cell24: { optional: cell24 },
     cell16: { optional: cell16 },
     root: { optional: root },
+    quaternion: { optional: quaternion },
     angles: { tuple: "number", length: 6 },
     distance: "number",
     slice: "number",

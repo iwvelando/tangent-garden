@@ -44,6 +44,7 @@ import { ScalarInput, ScalarStatus, type ScalarState } from "../ScalarInput";
 import {
   EngineClient,
   EngineError,
+  exportEngineCount,
   playbackEngineCount,
 } from "../engine-client";
 import { play as playFrames } from "../playback";
@@ -69,6 +70,8 @@ import { drawnInks, inks, movingInk, sectionInk } from "./Drawing";
 import { paneCaptions } from "./Composition";
 import { LegendEntries } from "../Legend";
 import { Sampler } from "./sampler";
+import { meshPainter } from "./mesh-export";
+import { spatialFits } from "../spatial/limits";
 import { tesseractPresets } from "./presets";
 import {
   motions,
@@ -89,6 +92,7 @@ import {
   modeLabel,
   objectHelp,
   viewHelp,
+  type LegendItem,
 } from "./objects";
 import { axes, fieldLabel, labels } from "./fields";
 import { LinkNotice, ShareLink } from "../ShareLink";
@@ -168,6 +172,8 @@ function sized(
     });
   return copy;
 }
+// The still sizes this device's WebGL draws a shell at, opaque sheets.
+const meshFits = spatialFits(false);
 // Each of the six rotation angles shares one help.
 const angleHelp = tiered(
   "Radians; pi/2 is a quarter turn.",
@@ -441,13 +447,20 @@ export default function TesseractApp({
     // A flight over the still draws the study as Play found it: no frame
     // is calculated.
     const still = stillFrame();
-    // Every other frame is calculated; while one engine calculates, a
-    // helper, alive only while playback runs, can calculate the next.
-    const helper =
-      !still &&
-      (objects[config.object].playbackEngines ?? playbackEngineCount()) > 1
-        ? new EngineClient()
-        : null;
+    // Every other frame is calculated; while one engine calculates,
+    // helpers, alive only while playback runs, can calculate the next: one,
+    // or as many as an export may use for an object whose descriptor
+    // allows more lanes.
+    const lanes = still
+      ? 1
+      : (objects[config.object].playbackEngines ??
+        (objects[config.object].playbackLanes
+          ? Math.min(objects[config.object].playbackLanes!, exportEngineCount())
+          : playbackEngineCount()));
+    const helpers = Array.from(
+      { length: Math.max(0, lanes - 1) },
+      () => new EngineClient(),
+    );
     const frameAt = async (engine: EngineClient, p: number) => {
       if (still) return still;
       if (phrased) {
@@ -467,7 +480,7 @@ export default function TesseractApp({
       duration: (phrased?.compiled.duration ?? duration) * 1000,
       repeat: cycles(repeat),
       redraw: !!still,
-      lanes: [client.current!, ...(helper ? [helper] : [])].map(
+      lanes: [client.current!, ...helpers].map(
         (engine) => (p: number) => frameAt(engine, p),
       ),
       show: (next, p) => {
@@ -478,7 +491,7 @@ export default function TesseractApp({
         setProgress(p);
         setError("");
       },
-      // Ending playback releases the helper with the effect.
+      // Ending playback releases the helpers with the effect.
       end: () => {
         if (ticket === epoch.current) setPlaying(false);
       },
@@ -494,7 +507,7 @@ export default function TesseractApp({
     return () => {
       epoch.current++;
       halt();
-      helper?.dispose();
+      helpers.forEach((h) => h.dispose());
     };
   }, [playing, ready, active]);
   useEffect(() => {
@@ -1124,7 +1137,15 @@ export default function TesseractApp({
         aria-label={row[0].group}
       >
         {row[0].group && <div className="term-heading">{row[0].group}</div>}
-        <div className={row[0].group ? "pair trio" : "pair"}>
+        <div
+          className={
+            row[0].group
+              ? row.length === 4
+                ? "pair quad"
+                : "pair trio"
+              : "pair"
+          }
+        >
           {row.map((f) => {
             const value =
               (f.index === undefined
@@ -1157,7 +1178,7 @@ export default function TesseractApp({
                           <span className="lift-coordinate-context">
                             {f.group}{" "}
                           </span>
-                          {["x", "y", "z"][f.index!]}
+                          {f.part ?? ["x", "y", "z"][f.index!]}
                         </>
                       ),
                       topic: f.label,
@@ -1373,8 +1394,36 @@ export default function TesseractApp({
           kind="tesseract"
           disabled={busy || !!error || !!scalarError || playing || !!exporting}
           base={exportBaseSize(liveLayout)}
+          // A shell drawn by WebGL saves as PNG alone, at sizes this
+          // device's WebGL can draw.
+          {...(descriptor.imageFormats &&
+            !descriptor.imageFormats.includes("svg") && {
+              pngItems: [{ format: "png", label: "PNG image" }],
+              fits: meshFits,
+            })}
           onSave={async (format, still) => {
             const ticket = imageGeneration.current;
+            const mesh = frame?.result.quaternion;
+            if (mesh) {
+              const painter = meshPainter(scheme);
+              try {
+                const blob = await painter.png(
+                  mesh.spatial,
+                  shownView,
+                  layers,
+                  dark,
+                  stillSize(still, exportBaseSize()),
+                  still.transparent,
+                );
+                if (ticket === imageGeneration.current)
+                  saveFile(blob, "tangent-garden-quaternion-julia.png");
+              } catch (error) {
+                if (ticket === imageGeneration.current) throw error;
+              } finally {
+                painter.dispose();
+              }
+              return;
+            }
             try {
               const svg = document.getElementById(
                 "tesseract-artwork",
@@ -1805,18 +1854,26 @@ export default function TesseractApp({
                       (c, slice) => ({ ...c, slice }),
                       descriptor.sliceHelp,
                     )}
-                    <div className="pair">
-                      {count(labels.count, config.count, 1, 25, (c, count) => ({
-                        ...c,
-                        count,
-                      }))}
-                      {scalar(
-                        labels.spread,
-                        config.spread,
-                        (c, spread) => ({ ...c, spread }),
-                        descriptor.spreadHelp,
-                      )}
-                    </div>
+                    {!descriptor.singleSlice && (
+                      <div className="pair">
+                        {count(
+                          labels.count,
+                          config.count,
+                          1,
+                          25,
+                          (c, count) => ({
+                            ...c,
+                            count,
+                          }),
+                        )}
+                        {scalar(
+                          labels.spread,
+                          config.spread,
+                          (c, spread) => ({ ...c, spread }),
+                          descriptor.spreadHelp,
+                        )}
+                      </div>
+                    )}
                     {curved && (
                       <Field
                         label="Selected section"
@@ -2176,36 +2233,38 @@ export default function TesseractApp({
                                 frame?.config ?? config,
                               )
                             : drawnDescriptor.legendItems) ??
-                          inks(dark, scheme).map((_, i) => ({
+                          inks(dark, scheme).map((_, i): LegendItem => ({
                             label: ["x", "y", "z", "w"][i],
                             family: i,
-                            roles: undefined,
-                            ink: undefined,
                           }))
-                        ).map(({ label, family, roles, ink }) => ({
-                          key: label,
-                          shown:
-                            !drawn ||
-                            drawn.some(
-                              (ink) =>
-                                ink.family === family &&
-                                (!roles ||
-                                  roles.some((role) => role === ink.role)),
+                        ).map(
+                          ({ label, family, roles, ink, swatch, shown }) => ({
+                            key: label,
+                            shown: shown
+                              ? !frame || shown(frame.result, layers)
+                              : !drawn ||
+                                drawn.some(
+                                  (ink) =>
+                                    ink.family === family &&
+                                    (!roles ||
+                                      roles.some((role) => role === ink.role)),
+                                ),
+                            content: (
+                              <>
+                                <i
+                                  style={{
+                                    background: swatch
+                                      ? `var(--${swatch}-ink)`
+                                      : ink === undefined
+                                        ? inks(dark, scheme)[family]
+                                        : sectionInk(ink, dark, scheme),
+                                  }}
+                                />
+                                {label}
+                              </>
                             ),
-                          content: (
-                            <>
-                              <i
-                                style={{
-                                  background:
-                                    ink === undefined
-                                      ? inks(dark, scheme)[family]
-                                      : sectionInk(ink, dark, scheme),
-                                }}
-                              />
-                              {label}
-                            </>
-                          ),
-                        }))),
+                          }),
+                        )),
                     ...(movingLegend
                       ? [
                           {

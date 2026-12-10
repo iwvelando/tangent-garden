@@ -41,7 +41,14 @@ import type {
   Root,
   RootTerm,
   TesseractTarget,
+  Layers,
 } from "./types";
+import {
+  frameCap,
+  orbitAt,
+  quaternionLimits,
+  type QuaternionJulia,
+} from "./quaternion";
 export const modes = {
   perspective: "Perspective shadow",
   orthographic: "Orthogonal shadow",
@@ -160,6 +167,11 @@ export type LegendItem = {
   roles?: Result["paths"][number]["role"][];
   // An index ink (sectionInk in ./Drawing.tsx) in place of the family's.
   ink?: number;
+  // The 3D renderer's ink for a shaded surface or its curves (the
+  // theme's --surface-ink and --thread-ink), in place of the family's,
+  // and whether the drawing has it, in place of its paths' inks.
+  swatch?: "surface" | "thread";
+  shown?: (result: Result, layers: Layers) => boolean;
 };
 export type ObjectDescriptor = {
   atlas?: {
@@ -192,7 +204,25 @@ export type ObjectDescriptor = {
   // An object's work budget may allow fewer live engines than the device.
   playbackEngines?: 1;
   controls:
-    "polyhedral" | "curved" | "lift" | "route" | "weave" | "polytope" | "root";
+    | "polyhedral"
+    | "curved"
+    | "lift"
+    | "route"
+    | "weave"
+    | "polytope"
+    | "root"
+    | "quaternion";
+  // An object's work budget may allow more live engines than other
+  // studies use: up to this many, never more than an export may use.
+  playbackLanes?: number;
+  // An object that samples its own motions: the study at progress p, from
+  // a copy of the immutable base (sample in ./types.ts).
+  sample?: (c: Config, motion: Motion, p: number) => Config;
+  // Section views draw one slice, without a count or spread of parallel
+  // sections.
+  singleSlice?: boolean;
+  // The still image formats offered, PNG and both SVGs when absent.
+  imageFormats?: readonly ("png" | "svg")[];
   linkedViews?: boolean;
   motionChoices?: MotionChoice[] | ((c: Config) => MotionChoice[]);
   sectionMotion?: MotionChoice;
@@ -203,14 +233,19 @@ export type ObjectDescriptor = {
   // is shown while the drawing has such geometry (drawnInks in Drawing.tsx).
   // Without them, the legend names the four coordinate directions.
   legendItems?: LegendItem[] | ((c: Config) => LegendItem[]);
-  parameterKey?: "lift" | "bypass" | "weave" | "cell24" | "cell16" | "root";
+  parameterKey?:
+    "lift" | "bypass" | "weave" | "cell24" | "cell16" | "root" | "quaternion";
   numericFields?: {
     key:
       | keyof Lift
       | keyof Omit<Bypass, "obstacle">
       | keyof Omit<Weave, "family" | "path">
-      | keyof Omit<Root, "sheet" | "trace">;
+      | keyof Omit<Root, "sheet" | "trace">
+      | keyof Omit<QuaternionJulia, "passage">;
     index?: number;
+    // A grouped field's own label after the group's name, x, y or z by
+    // its index when absent.
+    part?: string;
     label: string;
     help: Help<string> | ((c: Config) => Help<string>);
     group?: string;
@@ -355,7 +390,7 @@ export type ObjectDescriptor = {
   support: (config: Config) => number;
   familyPassage: boolean;
   passageHelp: string;
-  sliceHelp: string;
+  sliceHelp: Help<string>;
   spreadHelp: Help<string>;
   legend: "directions" | "sections" | "threads" | "latitudes";
   // Number, level and suffix columns of an indexed section or latitude key.
@@ -2590,4 +2625,261 @@ export const objects: Record<Object4, ObjectDescriptor> = {
     ],
     phrase: () => ["root.t", "root.radius", ...phraseRotations],
   },
+  quaternion: {
+    name: "Quaternion Julia set",
+    noun: "quaternion Julia set",
+    about:
+      "Quaternions extend the complex numbers to four real coordinates. Squaring a point and adding c, again and again, sorts space into points whose iterates fly away and points whose iterates stay near: those that stay make a four-dimensional Julia set. We see it one flat three-dimensional slice at a time.",
+    modes: ["section"],
+    modeLabels: { section: "Three-dimensional slice" },
+    viewAbout: {
+      section:
+        "One flat three-dimensional slice of four-dimensional space: the drawn x, y and z, at offset h along the fourth direction after the turns above.",
+    },
+    rotations: true,
+    controls: "quaternion",
+    playbackLanes: 4,
+    singleSlice: true,
+    imageFormats: ["png"],
+    parameterKey: "quaternion",
+    numericFields: [
+      ...(["1", "i", "j", "k"] as const).map((part, index) => ({
+        key: "c" as const,
+        index,
+        part,
+        label: `c, ${part} part`,
+        group: "Parameter c",
+        help: tiered(
+          "One part of c; |c| must be at most 4.",
+          "Turning c's imaginary part about an axis turns the set with it, so a c in the plane of 1 and i shows every shape up to a turn.",
+        ),
+      })),
+      {
+        key: "window",
+        label: "Window half-width",
+        help: tiered(
+          "The drawn box [−w, w]³, from 0.01 to 8.",
+          "The shell is cut where it meets the box's faces: those edges are the drawing's, not the set's.",
+        ),
+      },
+      {
+        key: "level",
+        label: "Shell level N",
+        help: tiered(
+          "The escape count drawn, from 1 to the cap less 3.",
+          "The shell is where the smoothed escape count reaches N. A larger N lies closer to the filled Julia set, with finer detail and more iterations per sample.",
+        ),
+      },
+      {
+        key: "cells",
+        label: "Grid cells per side",
+        whole: quaternionLimits.cells,
+        help: tiered(
+          "An even count from 4 to 256; the work grows with its cube.",
+          "Playback and movies compute every frame at this grid.",
+        ),
+      },
+      {
+        key: "cap",
+        label: "Iterations per sample",
+        whole: quaternionLimits.cap,
+        help: tiered(
+          "From 4 to 2,048; a sample still undecided there lies inside the shell.",
+          "Only the inside's classification needs more than N + 3 iterations, so playback and movies use that many. All samples share 1,000,000,000 attempts; past them the rest are left pending and the shell open beside them.",
+        ),
+      },
+      {
+        key: "sections",
+        label: "Sections",
+        whole: quaternionLimits.sections,
+        help: "Contours of the shell on planes z = constant, from 0 to 25.",
+      },
+      {
+        key: "orbit",
+        label: "Circle radius",
+        endpoint: true,
+        help: tiered(
+          "The radius of the circle c travels round, from 0 to 1.",
+          "The circle passes through c, in the plane of 1 and c's imaginary direction (i for a real c), so a complex c stays complex.",
+        ),
+      },
+    ],
+    motionEndpointsLabel: "c's circle",
+    sample: (q, motion, p) => {
+      const j = q.quaternion!;
+      // A whole turn and the circle end where they begin: the end is
+      // sampled as the start, exactly, so a loop closes.
+      const whole = p >= 1 ? 0 : p;
+      if (motion === "xw" || motion === "yw")
+        q.angles[motion === "xw" ? 3 : 4] += 2 * Math.PI * whole;
+      else if (motion === "orbit") j.c = orbitAt(j, whole);
+      else if (motion === "slice") j.passage = p;
+      j.cap = frameCap(j);
+      return q;
+    },
+    motionChoices: [
+      {
+        value: "xw",
+        label: "Turn in xw",
+        help: tiered(
+          "Turns the slice one revolution in the xw plane; the 3D camera stays.",
+          "Frames sample N + 3 iterations, which draws the same shell as the cap.",
+        ),
+        loops: true,
+      },
+      {
+        value: "yw",
+        label: "Turn in yw",
+        help: tiered(
+          "Turns the slice one revolution in the yw plane; the 3D camera stays.",
+          "Frames sample N + 3 iterations, which draws the same shell as the cap.",
+        ),
+        loops: true,
+      },
+      {
+        value: "slice",
+        label: "Slice passage",
+        help: tiered(
+          "Moves h through the shell's whole reach, empty at both ends.",
+          "The engine finds the reach E, the shell's extent along the slice's normal, with a margin of two cells of its own search grid. The readouts show it.",
+        ),
+        loops: true,
+      },
+      {
+        value: "orbit",
+        label: "Carry c round a circle",
+        help: tiered(
+          "Carries c once round a small circle and back to its start.",
+          "Set its radius under c's circle.",
+        ),
+        loops: true,
+      },
+    ],
+    viewLabel: "View operation",
+    selectorNote: "One flat 3D slice of a 4D set · ordinary 3D orbit",
+    constructionNumber: "03",
+    radiusFields: [],
+    // The passage's reach is the engine's (engine4/quaternion Reach).
+    support: () => 0,
+    familyPassage: false,
+    passageHelp: "",
+    sliceHelp: tiered(
+      "The slice's offset h along the fourth direction, from −8 to 8.",
+      "The slice is w = h after the turns above; past the shell's reach it is empty.",
+    ),
+    spreadHelp: "",
+    legend: "directions",
+    legendItems: [
+      {
+        label: "Shell ν = N",
+        family: 0,
+        swatch: "surface",
+        shown: (r, layers) =>
+          !!layers.faces && !!r.quaternion?.spatial.implicit?.triangles.length,
+      },
+      {
+        label: "Sections",
+        family: 0,
+        swatch: "thread",
+        shown: (r, layers) =>
+          layers.edges &&
+          !!r.quaternion?.spatial.implicit?.sections.some(
+            (s) => s.paths.length,
+          ),
+      },
+    ],
+    layerOptions: () => [
+      { key: "faces", label: "Shaded shell" },
+      { key: "edges", label: "Sections" },
+    ],
+    viewingLabel: () =>
+      "Interactive quaternion Julia slice. Drag to orbit; shift-drag or two fingers to pan; scroll or pinch to zoom. Arrow keys orbit, shift-arrows pan, plus and minus zoom, Home resets.",
+    readouts: (r) => quaternionReadouts(r),
+    sectionDetail: () => "",
+    diagnostics: (r) => quaternionDiagnostics(r),
+    explanation: () => [
+      "A slice of a quaternion Julia set",
+      "Quaternions q = q₀ + q₁i + q₂j + q₃k multiply with i² = j² = k² = ijk = −1, so q ↦ q² + c runs in four real dimensions. A flat 3D slice is sampled on a grid, and each sample's orbit is followed until it provably escapes, enters a verified trap, or reaches the cap. The shell is where the smoothed escape count reaches N; the slice of the filled Julia set lies inside it. Where the slice holds the plane of 1 and c's imaginary direction, it meets the complex Julia set.",
+      "f(q) = q² + c,   ν = m − log₂(ln|qₘ| / ln 1024),   shell ν = N",
+    ],
+    colorNote: () =>
+      "The shell is shaded by its normal, and sections lie on planes z = constant. Its edges at the box's faces are the drawing's; edges beside samples left pending are left open.",
+    title: () => "Tangent Garden — quaternion Julia slice",
+    limitations:
+      "one sampled 3D slice; the shell is an equipotential near the filled Julia set, not its boundary; no distance estimate",
+    defaults: () => ({
+      ...structuredClone(defaultConfig),
+      object: "quaternion",
+      mode: "section",
+      quaternion: {
+        c: [-0.2, 0.6, 0, 0],
+        window: 1.6,
+        cells: 64,
+        cap: 256,
+        level: 12,
+        sections: 7,
+        orbit: 0.08,
+      },
+    }),
+    motion: "xw",
+  },
 };
+
+// A quaternion slice's readouts: where the slice is, what its samples
+// were found to be, and what the shell cost.
+function quaternionReadouts(r: Result): { label: string; value: string }[] {
+  const q = r.quaternion;
+  if (!q) return [];
+  const s = q.slice,
+    n = s.counts,
+    c = s.request.c;
+  const parts = c
+    .map((x, k) => [x, ["", "i", "j", "k"][k]] as const)
+    .filter(([x], k) => k === 0 || x !== 0);
+  return [
+    {
+      label: "c",
+      value: parts
+        .map(([x, unit], k) =>
+          k === 0
+            ? `${formatNumber(x)}${unit}`
+            : `${x < 0 ? " − " : " + "}${formatNumber(Math.abs(x))}${unit}`,
+        )
+        .join(""),
+    },
+    { label: "Slice offset h", value: formatNumber(s.request.slice) },
+    ...(s.extent
+      ? [
+          {
+            label: "Passage reach E",
+            value: `${formatNumber(s.extent.reach)}${s.extent.clipped ? " (shell beyond the largest window)" : ""}`,
+          },
+        ]
+      : []),
+    { label: "Escaped", value: formatCount(n.escaped) },
+    { label: "Inside", value: formatCount(n.interior) },
+    { label: "Undecided", value: formatCount(n.undecided + n.precision) },
+    ...(n.pending ? [{ label: "Pending", value: formatCount(n.pending) }] : []),
+    {
+      label: "Trap",
+      value: s.trap ? `period ${formatCount(s.trap.period)}` : "none",
+    },
+    {
+      label: "Triangles",
+      value: formatCount((q.spatial.implicit?.triangles.length ?? 0) / 3),
+    },
+    { label: "Attempts", value: formatCount(n.attempts + n.solving) },
+  ];
+}
+
+// The slice's state in a short sentence.
+function quaternionDiagnostics(r: Result): string {
+  const q = r.quaternion;
+  if (!q) return "";
+  const pieces = q.spatial.implicit?.components ?? [];
+  if (q.slice.stopped)
+    return `Stopped at ${formatCount(quaternionLimits.budget)} attempts: ${formatCount(q.slice.counts.pending)} samples pending, the shell open beside them.`;
+  if (!pieces.length) return "This slice misses the shell.";
+  const closed = pieces.filter((p) => p.closed).length;
+  return `${formatCount(pieces.length)} ${pieces.length === 1 ? "piece" : "pieces"} of shell, ${closed === pieces.length ? (pieces.length === 1 ? "closed" : "all closed") : `${formatCount(closed)} closed`}.`;
+}

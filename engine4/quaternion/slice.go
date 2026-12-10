@@ -27,6 +27,10 @@ type Request struct {
 	Budget   int        `json:"budget"`
 	Sections int        `json:"sections"`
 	Solve    int        `json:"solve"`
+	// Passage, when present, is a slice passage's progress p in [0, 1]:
+	// the slice is then at h = E(2p − 1), with E the shell's Reach along
+	// the normal, and Slice is ignored.
+	Passage *float64 `json:"passage,omitempty"`
 }
 
 // The admitted ranges. The issue's provisional starting limits were 64
@@ -36,7 +40,7 @@ type Request struct {
 var (
 	MaxCells      = 256
 	MaxIterations = 2048
-	MaxBudget     = 200_000_000
+	MaxBudget     = 1_000_000_000
 )
 
 const (
@@ -171,6 +175,9 @@ type Slice struct {
 	Classes  []int32                 `json:"-"`
 	Values   []float64               `json:"-"`
 	Vertices int                     `json:"vertices"`
+	// A passage frame's extent (Reach), whose slice offset is
+	// Request.Slice.
+	Extent *Extent `json:"extent,omitempty"`
 }
 
 // Compute samples the slice and extracts its shell.
@@ -178,11 +185,30 @@ func Compute(q Request) (*Slice, error) {
 	if err := q.Validate(); err != nil {
 		return nil, err
 	}
+	var extent *Extent
+	if q.Passage != nil {
+		p := *q.Passage
+		if !(p >= 0 && p <= 1) {
+			return nil, fmt.Errorf("a passage's progress must be 0–1")
+		}
+		x, err := Reach(q.C, q.Angles, q.Level, q.Budget)
+		if err != nil {
+			return nil, err
+		}
+		q.Slice, extent = x.Reach*(2*p-1), &x
+	}
 	plane, err := NewPlane(q.Angles, q.Slice)
 	if err != nil {
 		return nil, fieldErr("angles", "%v", err)
 	}
-	e := NewEvaluator(q.C, q.Cap)
+	s := sampleSlice(q, plane, NewEvaluator(q.C, q.Cap))
+	s.Extent = extent
+	return s, nil
+}
+
+// sampleSlice samples the request's grid over plane with e, and extracts
+// its shell.
+func sampleSlice(q Request, plane Plane, e *Evaluator) *Slice {
 	n := q.Cells
 	s := &Slice{Version: Version, Request: q, Plane: plane, Radius: e.Radius(), Trap: e.Trap(), Setup: e.Setup(), Spacing: 2 * q.Window / float64(n)}
 	m := &mesher{n: n, window: q.Window}
@@ -245,7 +271,7 @@ func Compute(q Request) (*Slice, error) {
 	}
 	s.Shell = m.extract(q.Sections)
 	s.Vertices = len(s.Shell.Positions) / 3
-	return s, nil
+	return s
 }
 
 // mesher marches the Kuhn tetrahedra of the grid over g = N − F,

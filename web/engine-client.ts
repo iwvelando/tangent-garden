@@ -296,20 +296,6 @@ export class EngineClient {
     });
     return { ...reply.result, ...reply.fields };
   }
-  // A quaternion Julia slice (engine4/quaternion): its accounting, and its
-  // shell as an implicit-surface result the 3D renderer draws.
-  async quaternion(
-    q: import("./quaternion/model").SliceRequest,
-  ): Promise<import("./quaternion/model").SliceReply> {
-    const reply = await this.request({ action: "quaternion", quaternion: q });
-    // The shell is an implicit surface; the curve mesh it leaves empty.
-    reply.result.spatial.mesh = {
-      vertices: new Float64Array(),
-      triangles: new Int32Array(),
-      sampleIndex: new Int32Array(),
-    };
-    return { ...reply.result, timings: reply.timings };
-  }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker
   // retains the latest film, so later times only sample it.
@@ -609,9 +595,18 @@ export class EngineClient {
     config: import("./tesseract/types").Config,
   ): Promise<import("./tesseract/types").Result> {
     // A 24-cell's paths are drawn from its returned vertex arrays.
-    return expandPolytope(
+    const result = expandPolytope(
       (await this.request({ action: "tesseract", tesseract: config })).result,
     );
+    // A quaternion slice's shell is an implicit surface; the curve mesh
+    // the 3D renderer also reads, it leaves empty.
+    if (result.quaternion)
+      result.quaternion.spatial.mesh = {
+        vertices: new Float64Array(),
+        triangles: new Int32Array(),
+        sampleIndex: new Int32Array(),
+      };
+    return result;
   }
   // The points a 4D study would return, counted by Go before drawing it
   // (engine4.Plan), from the request the drawing sends.

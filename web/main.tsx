@@ -3955,13 +3955,6 @@ const SpatialAtlasPreview = lazy(() => import("./spatial/AtlasPreview"));
 const HarmonicFitPreview = lazy(() => import("./spatial/HarmonicFitPreview"));
 const TesseractAtlasPreview = lazy(() => import("./tesseract/AtlasPreview"));
 const TesseractApp = lazy(() => import("./tesseract/App"));
-// The quaternion Julia slice research preview (#566), only behind
-// ?research=566.
-const QuaternionResearch = lazy(() =>
-  import("./quaternion/Research").then((m) => ({
-    default: m.QuaternionResearch,
-  })),
-);
 const RecursiveSolidPreview = lazy(() =>
   import("./recursive-solid/Preview").then((m) => ({
     default: m.RecursiveSolidPreview,
@@ -4020,12 +4013,8 @@ function Notebook() {
     useState<RecursiveSolidEntry | null>(null);
   const [recursiveWorkshop, setRecursiveWorkshop] =
     useState<RecursiveWorkshopEntry | null>(null);
-  const [quaternionResearch, setQuaternionResearch] = useState(
-    () => new URLSearchParams(location.search).get("research") === "566",
-  );
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
-    quaternionResearch ||
     !!recursiveWorkshop ||
     !!recursiveSolid ||
     !!sectionWorkshop ||
@@ -4362,24 +4351,6 @@ function Notebook() {
                           recursiveWorkshop.restoreFocus(via);
                         setRecursiveWorkshop(null);
                       }}
-                    />
-                  </Suspense>
-                </div>
-              )}
-              {quaternionResearch && (
-                <div
-                  className={theme.dark ? "app dark" : "app"}
-                  style={{ ...theme.style, display: "contents" }}
-                >
-                  <Suspense
-                    fallback={
-                      <div className="loom-loading" role="status">
-                        Opening the research preview…
-                      </div>
-                    }
-                  >
-                    <QuaternionResearch
-                      onReturn={() => setQuaternionResearch(false)}
                     />
                   </Suspense>
                 </div>

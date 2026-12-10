@@ -2,6 +2,7 @@ import { readout as formatNumber } from "../number-format";
 import { tiered, type Help } from "../help";
 import type { LineWeight } from "../line-weight";
 import type { PolygonVertex } from "../sphere-polygon";
+import type { QuaternionJulia, QuaternionResult } from "./quaternion";
 import { flightHelp } from "./path";
 import {
   objects,
@@ -19,7 +20,8 @@ export type Object4 =
   | "weave"
   | "cell24"
   | "cell16"
-  | "root";
+  | "root"
+  | "quaternion";
 // The root journey (engine4/root.go): the circle z = r e^{iφ}(k + e^{it})
 // and its continuously followed n-th root w, wⁿ = z, for 0 ≤ t ≤ 2πn.
 // k = 0 is the origin circle; n = 2, the square root, w = ±√r e^{it/2}.
@@ -141,6 +143,7 @@ export type Config = {
   cell24?: DualPair;
   cell16?: DualPair;
   root?: Root;
+  quaternion?: QuaternionJulia;
   angles: [number, number, number, number, number, number];
   distance: number;
   slice: number;
@@ -152,6 +155,10 @@ export type Config = {
 };
 export type Result = {
   companion?: Result;
+  // A quaternion Julia slice: its accounting, and its shell as the 3D
+  // notebook's implicit surface, which ./MeshPlot.tsx draws in place of
+  // the paths below (all empty).
+  quaternion?: QuaternionResult;
   paths: {
     points: Vec3[];
     family: number;
@@ -431,6 +438,10 @@ export type Layers = {
 export type Motion =
   | "double"
   | "xw"
+  // A whole turn in the yw plane, and c carried round a small circle: the
+  // quaternion Julia slice's own (./quaternion.ts).
+  | "yw"
+  | "orbit"
   | "slice"
   | "drift"
   | "support"
@@ -476,6 +487,9 @@ export function sample(
   // A phrase samples its own compiled timeline (./phrase.ts); a flight
   // moves only the camera (./path.ts).
   if (motion === "phrase" || motion === "path") return q;
+  // An object that samples its own motions.
+  const own = objects[config.object].sample;
+  if (own) return own(q, motion, p);
   if (q.root && motion === "trace") {
     q.root.trace = p;
   } else if (q.weave && motion === "trace") {

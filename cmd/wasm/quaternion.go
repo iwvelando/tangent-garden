@@ -10,15 +10,21 @@ import (
 	"tangentgarden/engine4/quaternion"
 )
 
-// A quaternion Julia slice (engine4/quaternion): its accounting as JSON,
-// slice, and its shell in the 3D notebook's implicit-surface form,
-// spatial, so the 3D renderer draws it as it draws a level set. The
-// shell's positions, normals, triangles and boundary edges return as typed
-// views (implicit), as an implicit surface's do (meshReply); its section
-// paths are lifted. Nothing is retained between requests.
-type quaternionReply struct {
+// A quaternion Julia slice (engine4/quaternion), as the 4D notebook's
+// result holds it under quaternion: its accounting as JSON, slice, and its
+// shell in the 3D notebook's implicit-surface form, spatial, so the 3D
+// renderer draws it as it draws a level set. The shell's positions,
+// normals, triangles and boundary edges return as typed views (implicit),
+// as an implicit surface's do (meshReply); its section paths are lifted,
+// placed from the reply's root. Nothing is retained between requests but
+// the latest passage reach (quaternion.Reach).
+type quaternionParts struct {
 	Slice   *quaternion.Slice `json:"slice"`
 	Spatial *engine3.Result   `json:"spatial"`
+}
+
+type quaternionReply struct {
+	Quaternion quaternionParts `json:"quaternion"`
 }
 
 func registerQuaternion() {
@@ -42,6 +48,6 @@ func registerQuaternion() {
 		is := []ints{{"implicit", "triangles", m.Triangles}, {"implicit", "cut", m.Cut}, {"implicit", "open", m.Open},
 			{"implicit", "crossings", m.Crossings}, {"implicit", "twins", m.Twins}, {"implicit", "onCrossing", m.OnCrossing}}
 		m.Positions, m.Normals, m.Triangles, m.Cut, m.Open, m.Crossings, m.Twins, m.OnCrossing = nil, nil, nil, nil, nil, nil, nil, nil
-		return liftReply(&quaternionReply{s, r}, `{"error":"quaternion slice could not be encoded"}`, fs, is, map[string]map[string]any{"implicit": {}})
+		return liftReply(&quaternionReply{quaternionParts{s, r}}, `{"error":"quaternion slice could not be encoded"}`, fs, is, map[string]map[string]any{"implicit": {}})
 	}))
 }
