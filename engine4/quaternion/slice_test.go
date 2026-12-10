@@ -352,3 +352,36 @@ func TestSolvedVerticesLieOnTheEquipotential(t *testing.T) {
 		t.Fatalf("solving spent %d attempts, beyond %d", s.Counts.Solving, limit)
 	}
 }
+
+// The shell depends only on F = min(ν, N + Clamp): a sample that has not
+// escaped and smoothed by iterate ⌈N + Clamp⌉ + 1 is at the clamp however
+// it is later classified. So a cap of ⌈N⌉ + Clamp + 1 draws the same
+// shell, bit for bit, as the full cap; the full cap only sorts the inside
+// into interior and undecided.
+func TestShellNeedsOnlyTheClampedCount(t *testing.T) {
+	for _, c := range []Quat{{0.25, 0, 0, 0}, {-0.122561, 0.744862, 0, 0}, {-0.291, -0.399, 0.339, 0.437}} {
+		q := request(c, 24)
+		q.Level, q.Solve, q.Sections = 11.5, 8, 3
+		q.Angles = [6]float64{0, 0, 0, 0.4, 0, 0}
+		full := compute(t, q)
+		q.Cap = int(math.Ceil(q.Level)) + Clamp + 1
+		short := compute(t, q)
+		a, b := full.Shell, short.Shell
+		if len(a.Triangles) == 0 || len(a.Positions) != len(b.Positions) || len(a.Triangles) != len(b.Triangles) {
+			t.Fatalf("c = %v: %d and %d triangles", c, len(a.Triangles)/3, len(b.Triangles)/3)
+		}
+		for i := range a.Positions {
+			if a.Positions[i] != b.Positions[i] || a.Normals[i] != b.Normals[i] {
+				t.Fatalf("c = %v: coordinate %d differs: %v, %v", c, i, a.Positions[i], b.Positions[i])
+			}
+		}
+		for i := range a.Triangles {
+			if a.Triangles[i] != b.Triangles[i] {
+				t.Fatalf("c = %v: triangle index %d differs", c, i)
+			}
+		}
+		if short.Counts.Attempts >= full.Counts.Attempts {
+			t.Fatalf("c = %v: the short cap spent %d attempts, the full %d", c, short.Counts.Attempts, full.Counts.Attempts)
+		}
+	}
+}

@@ -34,7 +34,7 @@ type Request struct {
 // to measure what fails past them (see report_test.go). The rest are
 // domains.
 var (
-	MaxCells      = 128
+	MaxCells      = 256
 	MaxIterations = 2048
 	MaxBudget     = 200_000_000
 )

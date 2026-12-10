@@ -321,7 +321,13 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
         asked = next;
         const index = next % frames;
         idle.current[w] = false;
-        const q = frameAt(request, motion, index / (frames - 1), reachValue);
+        // A frame's shell needs only min(ν, N + 2): sampled with the cap
+        // ⌈N⌉ + 3 it is the same, bit for bit, and the inside is left
+        // undecided rather than classified.
+        const q = {
+          ...frameAt(request, motion, index / (frames - 1), reachValue),
+          cap: Math.min(request.cap, Math.ceil(request.level) + 3),
+        };
         client
           .quaternion(q)
           .then((reply) => {
@@ -553,7 +559,7 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
                     set((s) => ({ ...s, cells }));
                   }}
                 >
-                  {[16, 24, 32, 48, 64, 96, 128].map((n) => (
+                  {[16, 24, 32, 48, 64, 96, 128, 192, 256].map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
