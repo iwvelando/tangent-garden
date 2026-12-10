@@ -23,6 +23,9 @@ const { fourSource, defaultFramework } = await vite.ssrLoadModule(
 const { sectionRequest, defaultSectionPhysical } = await vite.ssrLoadModule(
   "/web/sections/model.ts",
 );
+const { recursiveRequest, defaultRecursiveSettings } = await vite.ssrLoadModule(
+  "/web/recursive-solid/model.ts",
+);
 const {
   pathSolidRequest,
   defaultPathPhysical,
@@ -6037,6 +6040,39 @@ for (const offset of [1.05, 0.95]) {
 // its own settings or the defaults. Every one validates, a framework's
 // joints are its source's own and any made for printing are listed apart,
 // and the packages' bits are pinned here, in WebAssembly as the browser
+// The finite recursive solid research preview (#564): the request the
+// preview opens with prepares a validated solid with one generation tag per
+// triangle and the construction's counts, and a generation past the
+// ceiling is refused by name before anything is built.
+{
+  const q = recursiveRequest(defaultRecursiveSettings());
+  const start = performance.now();
+  const raw = globalThis.tangentGardenRecursiveSolid(JSON.stringify(q));
+  assert.equal(typeof raw, "object", raw);
+  const report = JSON.parse(raw.json);
+  assert.equal(report.validated, true, JSON.stringify(report.checks));
+  const n = q.source.depth;
+  assert.equal(report.construction.cells, 20 ** n);
+  assert.equal(report.construction.squares, 2 * 20 ** n + 4 * 8 ** n);
+  assert.equal(raw.parts.length, raw.triangles.length / 3);
+  const tags = new Map();
+  for (const t of raw.parts) tags.set(t, (tags.get(t) ?? 0) + 1);
+  assert.equal(tags.get(0), 2 * 6 * 8 ** n);
+  for (let g = 1; g <= n; g++)
+    assert.equal(tags.get(g), 2 * 24 * 20 ** (g - 1) * 8 ** (n - g));
+  assert.ok(tags.get(n + 1) > 0, "the base's triangles");
+  assert.equal(report.orientation.unrested, 0);
+  console.log(
+    `Recursive solid WASM: generation ${n}, ${report.stats.triangles} triangles, ${(performance.now() - start).toFixed(0)} ms`,
+  );
+  const deep = JSON.parse(
+    globalThis.tangentGardenRecursiveSolid(
+      JSON.stringify({ ...q, source: { ...q.source, depth: 5 } }),
+    ),
+  );
+  assert.equal(deep.field, "source.depth");
+}
+
 // runs it. A change that moves any of them changes saved files.
 {
   const { createHash } = await import("node:crypto");
