@@ -329,3 +329,30 @@ func TestRecursiveSolidPackage(t *testing.T) {
 		t.Error("building from the package's settings gives other bytes")
 	}
 }
+
+// The volume check notices one missing cell of the deepest generation.
+func TestRecursiveVolumeSeesOneCell(t *testing.T) {
+	s := 140.0 / 81
+	cells := ipow(20, 4)
+	if c := recursiveVolume(float64(cells)*s*s*s, cells, s); c.Status != StatusPass {
+		t.Errorf("exact: %+v", c)
+	}
+	if c := recursiveVolume(float64(cells-1)*s*s*s, cells, s); c.Status != StatusFail {
+		t.Errorf("one cell short: %+v", c)
+	}
+}
+
+// A base too narrow for the sunk corner's section fails the contact.
+func TestRecursiveSolidNarrowBase(t *testing.T) {
+	q := mengerRequest(1, 30)
+	q.Orientation = OrientCorner
+	q.Base = &SurfaceBase{Kind: BaseDisk, Thickness: 4, Sink: 3, Margin: 2}
+	s := mustRecursive(t, q)
+	if c := recursiveCheck(t, s, "contact"); c.Status != StatusFail || s.Validated {
+		t.Errorf("a 2 mm margin around a section reaching %v mm: %+v", 3*math.Sqrt2, c)
+	}
+	q.Base.Margin = q.Base.Sink * math.Sqrt2
+	if c := recursiveCheck(t, mustRecursive(t, q), "contact"); c.Status != StatusPass {
+		t.Errorf("a margin just covering the section: %+v", c)
+	}
+}

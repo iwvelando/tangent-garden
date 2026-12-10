@@ -299,9 +299,7 @@ func BuildRecursiveSolid(q RecursiveSolidRequest, lim RecursiveLimits) (*Recursi
 		solid.Status = StatusUnresolved
 	}
 	add(solid)
-	vol := float64(nc) * s * s * s
-	add(CheckItem{ID: "volume", Label: "Volume", Required: true, Evidence: Measured, Status: pass(math.Abs(rep.Volume-vol) <= 1e-9*vol), Value: rep.Volume, Limit: vol,
-		Detail: fmt.Sprintf("%s mm³ enclosed, against the cells' %s mm³", mm(rep.Volume), mm(vol))})
+	add(recursiveVolume(rep.Volume, nc, s))
 
 	wall, gap := WallNeed(q.Profile), GapNeed(q.Profile)
 	add(CheckItem{ID: "web", Label: "Thinnest web", Required: true, Evidence: Exact, Status: pass(s >= wall), Value: s, Limit: wall,
@@ -424,6 +422,15 @@ func BuildRecursiveSolid(q RecursiveSolidRequest, lim RecursiveLimits) (*Recursi
 	}
 	out.Stats.Milliseconds = ms(time.Since(start))
 	return out, nil
+}
+
+// recursiveVolume compares the enclosed volume with the cells': a
+// relative 10⁻⁹ is far inside one cell of generation 4 (1/160,000) and
+// far outside the rounding of a sum over 672,768 triangles.
+func recursiveVolume(measured float64, cells int, s float64) CheckItem {
+	vol := float64(cells) * s * s * s
+	return CheckItem{ID: "volume", Label: "Volume", Required: true, Evidence: Measured, Status: pass(math.Abs(measured-vol) <= 1e-9*vol), Value: measured, Limit: vol,
+		Detail: fmt.Sprintf("%s mm³ enclosed, against the cells' %s mm³", mm(measured), mm(vol))}
 }
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
