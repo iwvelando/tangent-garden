@@ -713,7 +713,33 @@ function spatialThumbnail({ id = "spatial-artwork" } = {}) {
 }
 
 async function tesseractThumbnail() {
-  const svg = document.getElementById("tesseract-artwork").cloneNode(true);
+  const drawn = document.getElementById("tesseract-artwork");
+  // A quaternion slice's shell is a WebGL canvas framed as the SVG page
+  // would be: its middle, at the card's proportions.
+  if (drawn instanceof HTMLCanvasElement) {
+    const [w, h] = [480, 365];
+    const scale = Math.max(w / drawn.width, h / drawn.height);
+    const canvas = Object.assign(document.createElement("canvas"), {
+      width: w,
+      height: h,
+    });
+    const context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    const [sw, sh] = [w / scale, h / scale];
+    context.drawImage(
+      drawn,
+      (drawn.width - sw) / 2,
+      (drawn.height - sh) / 2,
+      sw,
+      sh,
+      0,
+      0,
+      w,
+      h,
+    );
+    return canvas.toDataURL("image/webp", 0.88);
+  }
+  const svg = drawn.cloneNode(true);
   // A paired study's thumbnail shows its result's own panel, which has
   // the card's proportions.
   const panel = svg.querySelector("svg[data-primary-panel]");
