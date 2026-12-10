@@ -236,6 +236,11 @@ func TestBudgetLeavesTheShellOpen(t *testing.T) {
 	if len(s.Shell.Open) == 0 {
 		t.Fatal("a shell cut short by the budget has no open edge")
 	}
+	for i, x := range s.Shell.Positions {
+		if !finite(x) {
+			t.Fatalf("coordinate %d of the shell is %v: a cube beside a pending sample was meshed", i, x)
+		}
+	}
 	for _, c := range s.Shell.Components {
 		if c.Closed && c.Triangles > len(full.Shell.Triangles)/6 {
 			t.Fatalf("a large piece %+v is closed though the budget stopped", c)

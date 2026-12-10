@@ -477,3 +477,21 @@ func TestTrapArithmetic(t *testing.T) {
 		}
 	}
 }
+
+// A start just inside the trap ball's edge, nearer than the cushions on
+// the comparison allow, is not yet certified: membership waits for an
+// iterate the bound places strictly inside. c = 0 has the trap B(0, ½).
+func TestTrapEntryIsCertified(t *testing.T) {
+	e := NewEvaluator(Quat{}, 64)
+	if e.Trap() == nil || e.Trap().Radius != 0.5 {
+		t.Fatalf("trap %+v", e.Trap())
+	}
+	edge := 0.5 * (1 - 0x1p-50)
+	s := e.Sample(Quat{0, 0, edge, 0}, 64)
+	if s.Class != escape.Interior || s.Iterate != 1 {
+		t.Fatalf("a start %v below the trap's radius: %v at %d, want interior at 1", 0.5-edge, s.Class, s.Iterate)
+	}
+	if s := e.Sample(Quat{0, 0, 0.25, 0}, 64); s.Class != escape.Interior || s.Iterate != 0 {
+		t.Fatalf("a start well inside: %v at %d, want interior at 0", s.Class, s.Iterate)
+	}
+}
