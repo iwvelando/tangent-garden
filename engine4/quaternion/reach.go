@@ -38,7 +38,7 @@ const (
 //
 // S is meshed as a slice is, with the cap ⌈level⌉ + 3, whose shell is the
 // full cap's bit for bit: first on a coarse grid over the escape radius
-// (doubling the window while the shell is cut by it), then on a finer grid
+// (doubling the window while the shell reaches out of it), then on a finer grid
 // over the box the coarse shell occupies. The reach is the largest
 // |⟨p, d⟩| over the fine shell's vertices, which lie on the equipotential,
 // plus two cells of the fine grid for the shell between them. The two
@@ -125,6 +125,11 @@ func reach(c Quat, n Quat, level float64, budget int) (Extent, error) {
 		}
 		return s, nil
 	}
+	// The shell reaches out of a window that cuts it, or that lies wholly
+	// inside it, with no vertex and a corner inside (g = N − F < 0).
+	out := func(s *Slice) bool {
+		return len(s.Shell.Cut) > 0 || (len(s.Shell.Positions) == 0 && s.Values[0] < 0)
+	}
 	window := e.Radius()
 	var coarse *Slice
 	for {
@@ -133,12 +138,12 @@ func reach(c Quat, n Quat, level float64, budget int) (Extent, error) {
 			return Extent{}, err
 		}
 		coarse = s
-		if len(s.Shell.Cut) == 0 || window >= maxWindow {
+		if !out(s) || window >= maxWindow {
 			break
 		}
 		window = math.Min(2*window, maxWindow)
 	}
-	clipped := len(coarse.Shell.Cut) > 0
+	clipped := out(coarse)
 	box := 0.0
 	for _, x := range coarse.Shell.Positions {
 		box = math.Max(box, math.Abs(x))

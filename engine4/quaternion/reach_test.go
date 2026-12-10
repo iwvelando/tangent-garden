@@ -140,3 +140,25 @@ func TestReachIsDeterministicAndBounded(t *testing.T) {
 		t.Fatal("a reach within 1,000 attempts was accepted")
 	}
 }
+
+// A low level's shell reaches past the escape radius: the search window
+// doubles until it holds the shell, up to the largest slice offset, and a
+// shell beyond that is reported clipped there. For c = 0 at level 2 the
+// sphere's radius is 1024^¼ ≈ 5.66, at level 1 it is 32.
+func TestReachOfALargeShell(t *testing.T) {
+	e, err := Reach(Quat{}, [6]float64{}, 2, MaxBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rho := math.Pow(1024, 0.25)
+	if e.Clipped || e.Reach < rho || e.Reach > rho+0.6 {
+		t.Fatalf("level 2: %+v, want %v plus the margin", e, rho)
+	}
+	e, err = Reach(Quat{}, [6]float64{}, 1, MaxBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.Clipped || e.Reach != maxSlice {
+		t.Fatalf("level 1: %+v, want clipped at %v", e, maxSlice)
+	}
+}
