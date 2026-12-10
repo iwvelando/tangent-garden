@@ -780,7 +780,11 @@ export function QuaternionResearch({ onReturn }: { onReturn: () => void }) {
               </div>
             </div>
             <div className="workspace-notes">
-              <div className="animation-buttons" aria-label="Named views">
+              <div
+                className="animation-buttons"
+                aria-label="Named views"
+                style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}
+              >
                 {(Object.keys(namedViews) as NamedView[]).map((name) => (
                   <button
                     key={name}
