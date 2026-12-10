@@ -311,3 +311,45 @@ test("the still and the movie draw the shell playback shows, at their own size",
     expect(last.meanDifference).toBeLessThan(2);
   }
 });
+
+test("playback computes on more engines for small grids, fewer for large", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // Six cores, as a phone has, and a count of live workers.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 6 });
+    const W = window.Worker;
+    const live = { count: 0 };
+    (window as unknown as { live: typeof live }).live = live;
+    window.Worker = class extends W {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        live.count++;
+      }
+      terminate() {
+        live.count--;
+        super.terminate();
+      }
+    } as typeof Worker;
+  });
+  const live = () =>
+    page.evaluate(
+      () => (window as unknown as { live: { count: number } }).live.count,
+    );
+  for (const [cells, helpers] of [
+    [64, 3],
+    [128, 1],
+    [192, 0],
+  ] as const) {
+    const study = studyOf("A cardioid's Julia body");
+    study.config.quaternion!.cells = cells;
+    await openStudy(page, study);
+    await openShapeAnimation(page);
+    const before = await live();
+    await button(page, "Play animation").click();
+    await expect.poll(live).toBe(before + helpers);
+    await button(page, "Pause").click();
+    await expect.poll(live).toBe(before);
+  }
+});

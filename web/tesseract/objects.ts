@@ -212,9 +212,10 @@ export type ObjectDescriptor = {
     | "polytope"
     | "root"
     | "quaternion";
-  // An object's work budget may allow more live engines than other
-  // studies use: up to this many, never more than an export may use.
-  playbackLanes?: number;
+  // An object whose frames are worth more engines than other studies use:
+  // up to this many for the study, never more than the device's cores less
+  // one (poolEngineCount in ../engine-client.ts), in playback and movies.
+  playbackLanes?: (c: Config) => number;
   // An object that samples its own motions: the study at progress p, from
   // a copy of the immutable base (sample in ./types.ts).
   sample?: (c: Config, motion: Motion, p: number) => Config;
@@ -2638,7 +2639,13 @@ export const objects: Record<Object4, ObjectDescriptor> = {
     },
     rotations: true,
     controls: "quaternion",
-    playbackLanes: 4,
+    // Each engine holds its own grid: about 25 MiB of WebAssembly at 64
+    // cells a side, 82 MiB at 128 and 451 MiB at 256 (docs/mathematics.md,
+    // quaternion limits), so larger grids play on fewer.
+    playbackLanes: (c) => {
+      const cells = c.quaternion?.cells ?? 64;
+      return cells <= 64 ? 4 : cells <= 128 ? 2 : 1;
+    },
     singleSlice: true,
     imageFormats: ["png"],
     parameterKey: "quaternion",

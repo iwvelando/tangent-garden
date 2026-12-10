@@ -654,6 +654,16 @@ export function exportEngineCount(
   return 1 + Math.max(0, Math.min(touch ? 1 : 3, cores - 2));
 }
 
+// A pool for work that needs no more memory per engine than a phone can
+// hold several times over: up to limit engines, leaving one core to the
+// page, as the quaternion Julia slice's frames use (tesseract/objects.ts).
+export function poolEngineCount(
+  limit: number,
+  cores = navigator.hardwareConcurrency || 2,
+) {
+  return Math.max(1, Math.min(limit, cores - 1));
+}
+
 // Engines used for live playback of calculated frames in every notebook: the
 // app's own plus one helper that calculates the next frame while the current
 // one is drawn, wherever an export could add one.

@@ -44,8 +44,8 @@ import { ScalarInput, ScalarStatus, type ScalarState } from "../ScalarInput";
 import {
   EngineClient,
   EngineError,
-  exportEngineCount,
   playbackEngineCount,
+  poolEngineCount,
 } from "../engine-client";
 import { play as playFrames } from "../playback";
 import { LineWeightField } from "../LineWeightField";
@@ -451,12 +451,11 @@ export default function TesseractApp({
     // helpers, alive only while playback runs, can calculate the next: one,
     // or as many as an export may use for an object whose descriptor
     // allows more lanes.
+    const lanesOf = objects[config.object].playbackLanes;
     const lanes = still
       ? 1
       : (objects[config.object].playbackEngines ??
-        (objects[config.object].playbackLanes
-          ? Math.min(objects[config.object].playbackLanes!, exportEngineCount())
-          : playbackEngineCount()));
+        (lanesOf ? poolEngineCount(lanesOf(config)) : playbackEngineCount()));
     const helpers = Array.from(
       { length: Math.max(0, lanes - 1) },
       () => new EngineClient(),

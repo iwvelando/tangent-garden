@@ -390,3 +390,24 @@ func TestShellNeedsOnlyTheClampedCount(t *testing.T) {
 		}
 	}
 }
+
+// Marching allocates nothing per tetrahedron or section cell: in
+// WebAssembly each allocation costs more than the arithmetic around it. A
+// 48-cell grid marches eight times the tetrahedra of a 24-cell one, about
+// 580,000 more, and allocates only for its larger maps and arrays. Before
+// fixed arrays replaced each tetrahedron's corner lists, polygon and
+// closure, the difference was about 109,000.
+func TestMarchingAllocatesPerGridNotPerTetrahedron(t *testing.T) {
+	allocs := func(cells int) float64 {
+		q := Request{C: Quat{-0.122561, 0.744862}, Angles: [6]float64{0, 0, 0, 0.5, 0, 0}, Window: 1.6, Cells: cells, Cap: 15, Level: 12, Budget: MaxBudget, Sections: 7, Solve: 8}
+		return testing.AllocsPerRun(2, func() {
+			if _, err := Compute(q); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	small, large := allocs(24), allocs(48)
+	if large-small > 2000 {
+		t.Fatalf("a 48-cell frame allocates %v times, a 24-cell one %v", large, small)
+	}
+}

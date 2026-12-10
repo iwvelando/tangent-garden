@@ -1,7 +1,7 @@
 import type { ColorScheme } from "../color-schemes";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composition } from "./Composition";
-import { EngineClient, exportEngineCount } from "../engine-client";
+import { EngineClient, poolEngineCount } from "../engine-client";
 import { objects } from "./objects";
 import { meshPainter } from "./mesh-export";
 import { mp4Sink, webpSink } from "../export-sinks";
@@ -76,15 +76,11 @@ export async function exportMotion(
         ? mp4Sink(encoding, o.fps)
         : webpSink(encoding, o.loop || cycles(o.repeat));
     // An object that allows more playback lanes computes frames ahead on
-    // as many engines as an export may use, each frame's on its own, and
-    // they are drawn in order; others draw each frame as it is computed.
+    // as many engines as playback uses, each frame's on its own, and they
+    // are drawn in order; others draw each frame as it is computed.
+    const lanesOf = objects[o.config.object].playbackLanes;
     const lanes =
-      phrased || o.still || !objects[o.config.object].playbackLanes
-        ? 1
-        : Math.min(
-            objects[o.config.object].playbackLanes!,
-            exportEngineCount(),
-          );
+      phrased || o.still || !lanesOf ? 1 : poolEngineCount(lanesOf(o.config));
     for (let k = 1; k < lanes; k++) helpers.push(new EngineClient());
     const ahead = new Map<number, Promise<Result>>();
     const computed = (i: number) => {

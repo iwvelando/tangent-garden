@@ -436,55 +436,65 @@ func illinois(g func(float64) float64, ga, gb float64, steps int, tol float64) f
 // marchTet adds the triangles of one tetrahedron, wound counterclockwise
 // seen from larger Φ.
 func (m *mesher) marchTet(corners [4]int) {
-	var above, below []int
+	// Fixed arrays, not slices or a closure: a frame marches six
+	// tetrahedra a cube, and in WebAssembly each allocation costs more
+	// than the arithmetic around it.
+	var above, below [4]int
+	na, nb := 0, 0
 	for _, p := range corners {
 		if m.values[p]-m.level >= 0 {
-			above = append(above, p)
+			above[na] = p
+			na++
 		} else {
-			below = append(below, p)
+			below[nb] = p
+			nb++
 		}
 	}
-	var polygon []int32
-	switch len(above) {
+	var polygon [4]int32
+	sides := 3
+	switch na {
 	case 1:
-		polygon = []int32{m.vertex(above[0], below[0]), m.vertex(above[0], below[1]), m.vertex(above[0], below[2])}
+		polygon = [4]int32{m.vertex(above[0], below[0]), m.vertex(above[0], below[1]), m.vertex(above[0], below[2])}
 	case 3:
-		polygon = []int32{m.vertex(above[0], below[0]), m.vertex(above[1], below[0]), m.vertex(above[2], below[0])}
+		polygon = [4]int32{m.vertex(above[0], below[0]), m.vertex(above[1], below[0]), m.vertex(above[2], below[0])}
 	case 2:
-		polygon = []int32{m.vertex(above[0], below[0]), m.vertex(above[0], below[1]), m.vertex(above[1], below[1]), m.vertex(above[1], below[0])}
+		polygon = [4]int32{m.vertex(above[0], below[0]), m.vertex(above[0], below[1]), m.vertex(above[1], below[1]), m.vertex(above[1], below[0])}
+		sides = 4
 	default:
 		return
 	}
 	// Toward larger Φ: from the below corners' centroid to the above ones'.
 	var toward [3]float64
-	for _, p := range above {
+	for _, p := range above[:na] {
 		x := m.at(p)
 		for k := range 3 {
-			toward[k] += x[k] / float64(len(above))
+			toward[k] += x[k] / float64(na)
 		}
 	}
-	for _, p := range below {
+	for _, p := range below[:nb] {
 		x := m.at(p)
 		for k := range 3 {
-			toward[k] -= x[k] / float64(len(below))
+			toward[k] -= x[k] / float64(nb)
 		}
 	}
-	emit := func(a, b, c int32) {
-		if a == b || b == c || a == c {
-			return
-		}
-		pa, pb, pc := m.pos(a), m.pos(b), m.pos(c)
-		e, f := sub(pb, pa), sub(pc, pa)
-		nrm := [3]float64{e[1]*f[2] - e[2]*f[1], e[2]*f[0] - e[0]*f[2], e[0]*f[1] - e[1]*f[0]}
-		if nrm[0]*toward[0]+nrm[1]*toward[1]+nrm[2]*toward[2] < 0 {
-			b, c = c, b
-		}
-		m.triangles = append(m.triangles, a, b, c)
+	m.emit(polygon[0], polygon[1], polygon[2], toward)
+	if sides == 4 {
+		m.emit(polygon[0], polygon[2], polygon[3], toward)
 	}
-	emit(polygon[0], polygon[1], polygon[2])
-	if len(polygon) == 4 {
-		emit(polygon[0], polygon[2], polygon[3])
+}
+
+// emit adds the triangle abc, wound so its normal points toward.
+func (m *mesher) emit(a, b, c int32, toward [3]float64) {
+	if a == b || b == c || a == c {
+		return
 	}
+	pa, pb, pc := m.pos(a), m.pos(b), m.pos(c)
+	e, f := sub(pb, pa), sub(pc, pa)
+	nrm := [3]float64{e[1]*f[2] - e[2]*f[1], e[2]*f[0] - e[0]*f[2], e[0]*f[1] - e[1]*f[0]}
+	if nrm[0]*toward[0]+nrm[1]*toward[1]+nrm[2]*toward[2] < 0 {
+		b, c = c, b
+	}
+	m.triangles = append(m.triangles, a, b, c)
 }
 
 func (m *mesher) pos(v int32) [3]float64 {
@@ -664,15 +674,23 @@ func (m *mesher) section(k int) engine3.ImplicitSection {
 				continue
 			}
 			for _, tri := range [2][3]int{{c[0], c[1], c[3]}, {c[0], c[3], c[2]}} {
-				var above, below []int
+				var corners [3]int
+				na, nb := 0, 0
 				for _, p := range tri {
 					if m.values[p]-m.level >= 0 {
-						above = append(above, p)
+						corners[na] = p
+						na++
 					} else {
-						below = append(below, p)
+						nb++
+						corners[3-nb] = p
 					}
 				}
-				if len(above) == 0 || len(below) == 0 {
+				// The above corners in order, then the below ones in order.
+				above, below := corners[:na], corners[na:]
+				if nb == 2 {
+					below[0], below[1] = below[1], below[0]
+				}
+				if na == 0 || nb == 0 {
 					continue
 				}
 				var ka, kb int

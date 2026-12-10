@@ -223,13 +223,22 @@ func (e *Evaluator) run(q Quat, limit int, record func(Quat, float64)) (Sample, 
 	}
 }
 
+// below reports that |q| is certainly at most SmoothRadius, so magnitude
+// would say so too: the square norm, within 3u of its exact value, is a
+// billionth below SmoothRadius², far beyond magnitude's rounding. Only an
+// iterate near the radius pays for magnitude's three Hypots, and every
+// decision is as magnitude alone would make it.
+func below(q Quat) bool {
+	return q[0]*q[0]+q[1]*q[1]+q[2]*q[2]+q[3]*q[3] < SmoothRadius*SmoothRadius*(1-1e-9)
+}
+
 // smooth continues an escaped orbit from iterate n, within the limit,
 // until |qₘ| > SmoothRadius, then sets ν = m − log₂(ln|qₘ| / ln
 // SmoothRadius). It reports false if the limit came first, leaving ν
 // absent.
 func (e *Evaluator) smooth(s *Sample, q Quat, n, attempts, limit int, record func(Quat, float64)) bool {
 	m := n
-	for magnitude(q) <= SmoothRadius {
+	for below(q) || magnitude(q) <= SmoothRadius {
 		if attempts >= limit {
 			s.Attempts = int32(attempts)
 			return false
@@ -265,7 +274,7 @@ func (e *Evaluator) count(q Quat, ceiling float64) (float64, int) {
 func (e *Evaluator) gradient(q Quat, frame [3]Quat, limit int) ([3]float64, int, bool) {
 	d := frame
 	for n := 0; n <= limit; n++ {
-		if magnitude(q) > SmoothRadius {
+		if !below(q) && magnitude(q) > SmoothRadius {
 			abs2 := q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]
 			scale := -1 / (math.Ln2 * 0.5 * math.Log(abs2) * abs2)
 			var g [3]float64
