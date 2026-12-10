@@ -187,6 +187,8 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
     ],
     "lace/Drawing.tsx": ["const fixed = (v: number) => String(+v.toFixed(3));"],
     "shorten/Drawing.tsx": ["const fixed = (v: number) => v.toFixed(2);"],
+    // A recursive piece's vertices as SVG path data.
+    "recursive/paths.ts": ["const fixed = (v: number) => v.toFixed(2);"],
     // The orbit overlay's dots, a path in the pane's pixels.
     "escape/Preview.tsx": [
       ".map((p) => `M${sx(p).toFixed(1)} ${sy(p).toFixed(1)}h0`)",

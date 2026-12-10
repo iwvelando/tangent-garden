@@ -6371,3 +6371,82 @@ test("4D links carry a section's and a framework's print settings, open or close
     assert.deepEqual(tesseractStudy(p.study), p.study, p.name);
   }
 });
+
+test("recursive geometry links conform the figure, generation, ratio, selection and view, never the geometry", async () => {
+  const { presetRecursive, recursivePresets } =
+    await import("../web/recursive/model");
+  const ordinary = planarPreset(0);
+  // Absent: an older link opens exactly as before.
+  assert.equal("recursive" in planarStudy(ordinary), false);
+  for (let i = 0; i < recursivePresets.length; i++) {
+    const recursive = presetRecursive(i);
+    const saved = planarStudy({ ...ordinary, recursive });
+    assert.deepEqual(saved.recursive, recursive);
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    assert.deepEqual(planarStudy(decoded.study).recursive, recursive);
+  }
+  const recursive = presetRecursive(0);
+  // A field the link leaves out takes the opening study's.
+  const { ratio: _, ...partial } = recursive;
+  assert.equal(
+    planarStudy({ ...ordinary, recursive: partial }).recursive!.ratio,
+    0.5,
+  );
+  // Bounds are accepted; a selection past the generation is kept.
+  for (const patch of [
+    { generation: 0 },
+    { generation: 13 },
+    { family: "koch", generation: 10 },
+    { ratio: 0.25 },
+    { ratio: 1 / 3 },
+    { selected: Array(13).fill(2) },
+    { family: "koch", generation: 2, selected: [2, 3, 3, 0, 1] },
+    { selected: [] },
+    { view: { x: -50, y: 20, zoom: 1e8 } },
+    { follow: true, viewBeforeFollow: { x: 3, y: -4, zoom: 2 } },
+    { view: { x: 0, y: 0, zoom: 0.5 } },
+    { motion: { duration: 0.1, repeat: "loop" } },
+    { motion: { duration: 3600, repeat: "back-and-forth" } },
+    { weight: "hairline" },
+  ])
+    assert.deepEqual(
+      planarStudy({ ...ordinary, recursive: { ...recursive, ...patch } })
+        .recursive,
+      { ...recursive, ...patch },
+    );
+  for (const [patch, field] of [
+    [{ family: "fern" }, "recursive.family"],
+    [{ generation: 14 }, "recursive.generation"],
+    [{ generation: 2.5 }, "recursive.generation"],
+    [{ family: "koch", generation: 11 }, "recursive.generation"],
+    [{ generation: -1 }, "recursive.generation"],
+    [{ ratio: 0.2 }, "recursive.ratio"],
+    [{ ratio: 0.51 }, "recursive.ratio"],
+    [{ selected: [3] }, "recursive.selected[0]"],
+    [{ selected: [0, 1.5] }, "recursive.selected[1]"],
+    [{ selected: Array(14).fill(0) }, "recursive.selected"],
+    [{ family: "koch", selected: [3, 0] }, "recursive.selected[0]"],
+    [{ family: "koch", selected: [0, 3, 4] }, "recursive.selected[2]"],
+    [{ family: "koch", selected: [] }, "recursive.selected"],
+    [{ view: { x: 0, y: 0, zoom: 2e8 } }, "recursive.view.zoom"],
+    [{ follow: "yes" }, "recursive.follow"],
+    [
+      { viewBeforeFollow: { x: 0, y: 0, zoom: 0.1 } },
+      "recursive.viewBeforeFollow.zoom",
+    ],
+    [{ motion: { duration: 0, repeat: "once" } }, "recursive.motion.duration"],
+    [{ motion: { duration: 1, repeat: "bounce" } }, "recursive.motion.repeat"],
+    // The geometry and playback are never part of a link.
+    [{ points: [0, 1] }, "recursive.points"],
+    [{ progress: 0.5 }, "recursive.progress"],
+  ] as const)
+    assert.throws(
+      () =>
+        planarStudy({
+          ...ordinary,
+          recursive: { ...recursive, ...(patch as object) },
+        }),
+      (e: LinkError) => e.field === field,
+      field,
+    );
+});

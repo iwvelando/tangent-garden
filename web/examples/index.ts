@@ -17,6 +17,7 @@ import { shortenPresets } from "../shorten/model";
 import { threeBodyPresets } from "../threebody/model";
 import { escapePresets } from "../escape/study";
 import { newtonPresets } from "../newton/study";
+import { recursivePresets } from "../recursive/model";
 import { spacePresets } from "../threebody/space-model";
 import { spatialPresets } from "../spatial/presets";
 import { defaultSight, isPlain } from "../spatial/sight";
@@ -178,6 +179,17 @@ export const newtonExamples: Example[] = newtonPresets.map((p) => ({
   family: "Newton basins",
   keywords:
     "newton method basins of attraction roots polynomial fractal root finding cayley convergence cycle iteration complex",
+  fingerprint: fingerprint(p.study),
+}));
+
+// Recursive geometry likewise opens over the study. Its thumbnails are the
+// drawing as it opens.
+export const recursiveExamples: Example[] = recursivePresets.map((p) => ({
+  title: p.title,
+  caption: p.note,
+  family: "Recursive geometry",
+  keywords:
+    "fractal recursive self-similar sierpinski triangle gasket koch snowflake curve iterated function system ifs similarity maps generations ancestry address",
   fingerprint: fingerprint(p.study),
 }));
 
