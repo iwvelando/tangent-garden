@@ -391,17 +391,20 @@ export const mengerPresets: readonly {
     study: defaultMenger,
   },
   {
+    // Generation 4 with the near half cut away, a little closer than the
+    // opening view, the camera holding while the tunnels open.
     title: "Through the tunnels",
     note: "Generation 4 with the near half cut away: 160,000 cubes, and tunnels of four sizes crossing inside.",
     study: {
       ...defaultMenger,
       generation: 4,
       cut: true,
-      view: { yaw: 0.25, pitch: 0.32, zoom: 1.6, panX: 0, panY: 0 },
+      view: { ...openingView, zoom: 1.15 },
       motion: { duration: 12, repeat: "once", camera: "hold" },
     },
   },
   {
+    // Generation 3 seen down its body diagonal, as it stands to print.
     title: "Balanced on a corner",
     note: "The body diagonal upright, as the sponge prints: every face leans 54.7° from the bed.",
     study: {
@@ -410,12 +413,14 @@ export const mengerPresets: readonly {
     },
   },
   {
-    title: "One cube and its ancestors",
-    note: "A single cube of generation 3, traced back through the corner and edges that kept it.",
+    // Generation 3 with the corner of the nearest corner selected, zoomed
+    // toward it.
+    title: "A corner of a corner",
+    note: "The second cut's corner of the first cut's corner: its 20 cubes lit, and its ancestor one tap away.",
     study: {
       ...defaultMenger,
-      selected: [19, 8, 4],
-      view: { yaw: 0.62, pitch: 0.5, zoom: 2.2, panX: 0.12, panY: 0.16 },
+      selected: [2, 2],
+      view: { ...openingView, zoom: 1.8, panX: -0.1, panY: 0.09 },
     },
   },
 ];

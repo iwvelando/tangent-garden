@@ -30,8 +30,10 @@
   flex-wrap: wrap;
   row-gap: 4px;
 }
+/* An entry's name wraps beneath its own text in the narrow column beside
+   the drawing, rather than being cut off. */
 .recursive-solid .garden-legend .legend-entry {
-  white-space: nowrap;
+  align-items: flex-start;
 }
 .recursive-solid .recursive-selection .garden-step {
   margin-bottom: 12px;

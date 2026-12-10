@@ -382,7 +382,7 @@ The examples gallery's **Recursive solids** family opens the Menger construction
 - **A sponge carved from a cube** is generation 3, its 8,000 cubes carved from the whole cube as it turns.
 - **Through the tunnels** is generation 4 with the near half cut away, where tunnels of four sizes cross.
 - **Balanced on a corner** looks down the body diagonal, as the sponge prints.
-- **One cube and its ancestors** selects a cube of generation 3.
+- **A corner of a corner** selects the second cut's corner of the first cut's corner, its 20 cubes lit.
 
 **Generation.** **Generation** chooses 0–4: 1, 20, 400, 8,000 or 160,000 cubes. The note beneath gives the squares bounding it and its surface's genus.
 

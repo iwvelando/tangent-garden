@@ -943,6 +943,7 @@ export function RecursiveSolidPreview({
                   aria-busy={!ready}
                   data-depth={surface?.depth}
                   data-carving={carving}
+                  data-cut={study.cut || undefined}
                   data-triangles={surface?.exposed.length}
                   data-view={JSON.stringify(drawnView)}
                   style={{ touchAction: "none" }}

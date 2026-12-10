@@ -247,14 +247,17 @@ test("the study opens over the 3D study and returns to it", async ({
   page,
 }) => {
   await page.goto("/?study=3d");
-  const before = await page.locator(".spatial-controls").innerText();
+  // The notebook's own study, which the Menger study opens over.
+  const current = page.locator(".spatial-controls .example-current");
+  await expect(current).not.toBeEmpty();
+  const before = await current.innerText();
   const d = await open(page);
   await expect(d.locator(".garden-intro")).toContainText(
     "never the infinite sponge",
   );
   await d.getByRole("button", { name: "Return to study" }).click();
   await expect(dialog(page)).toHaveCount(0);
-  expect(await page.locator(".spatial-controls").innerText()).toBe(before);
+  await expect(current).toHaveText(before);
   await expect(
     page.locator(".spatial-controls .example-trigger"),
   ).toBeFocused();
@@ -566,6 +569,28 @@ test("the carving plays and scrubs with every control steady", async ({
   await expect(art(page)).toHaveAttribute("data-carving", "2");
 });
 
+// Through the tunnels opens with the near half cut away and the camera
+// holding: its own motion carves with the cut drawn throughout, from its
+// own view, and ends where it began.
+test("a preset's motion keeps its cut and its view", async ({ page }) => {
+  const d = await open(page, "Through the tunnels");
+  await expect(d.getByLabel("Cut away the near half")).toBeChecked();
+  const view = await art(page).getAttribute("data-view");
+  await d.getByLabel("Duration", { exact: true }).fill("2");
+  await d.getByRole("button", { name: "Play generations" }).click();
+  await expect
+    .poll(async () => Number(await art(page).getAttribute("data-carving")))
+    .toBeLessThan(4);
+  await expect(art(page)).toHaveAttribute("data-cut", "true");
+  await expect(art(page)).toHaveAttribute("data-view", view!);
+  await expect(d.getByRole("button", { name: "Play generations" })).toBeVisible(
+    { timeout: 10_000 },
+  );
+  await expect(art(page)).toHaveAttribute("data-carving", "4");
+  await expect(art(page)).toHaveAttribute("data-cut", "true");
+  await expect(art(page)).toHaveAttribute("data-view", view!);
+});
+
 test("links reopen the generation, view, cut, selection and motion", async ({
   page,
 }) => {
@@ -579,7 +604,7 @@ test("links reopen the generation, view, cut, selection and motion", async ({
       },
     }),
   );
-  const d = await open(page, "One cube and its ancestors");
+  const d = await open(page, "A corner of a corner");
   await d.getByLabel("Generation", { exact: true }).selectOption("4");
   await ready(page);
   await d.getByLabel("Duration", { exact: true }).fill("5");
@@ -603,7 +628,7 @@ test("links reopen the generation, view, cut, selection and motion", async ({
     generation: 4,
     view,
     cut: true,
-    selected: [19, 8, 4],
+    selected: [2, 2],
     motion: { duration: 5, repeat: "back-and-forth", camera: "hold" },
   });
   await page.goto(link);
@@ -612,7 +637,7 @@ test("links reopen the generation, view, cut, selection and motion", async ({
   await expect(art(page)).toHaveAttribute("data-view", JSON.stringify(view));
   await expect(d.getByLabel("Cut away the near half")).toBeChecked();
   await expect(d.locator(".garden-about h3")).toHaveText(
-    "Generation 3 · edge (0, 1, 2)",
+    "Generation 2 · corner (0, 0, 2)",
   );
   await expect(d.getByLabel("Repeat", { exact: true })).toHaveValue(
     "back-and-forth",
@@ -672,7 +697,7 @@ function pngText(bytes: Buffer) {
 test("a still is the drawing at the file's size, with the record", async ({
   page,
 }) => {
-  const d = await open(page, "One cube and its ancestors");
+  const d = await open(page, "A corner of a corner");
   const download = page.waitForEvent("download");
   await d.getByRole("button", { name: "Export image" }).click();
   await page.getByRole("menuitem", { name: /PNG/ }).click();
@@ -688,7 +713,7 @@ test("a still is the drawing at the file's size, with the record", async ({
     cells: 8000,
     squares: squares(3),
     genus: 1409,
-    selected: { address: [19, 8, 4], generation: 3, cell: [21, 19, 20] },
+    selected: { address: [2, 2], generation: 2, cell: [0, 0, 8] },
     representation:
       "raster: the generation's boundary squares, shaded by face, drawn at the file's size",
   });
