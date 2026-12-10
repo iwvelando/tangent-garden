@@ -45,9 +45,9 @@ func finite(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }
 // z·Frame[2], with Normal completing a positively oriented orthonormal
 // basis and Origin = h·Normal.
 type Plane struct {
-	Origin Quat
-	Frame  [3]Quat
-	Normal Quat
+	Origin Quat    `json:"origin"`
+	Frame  [3]Quat `json:"frame"`
+	Normal Quat    `json:"normal"`
 }
 
 // NewPlane is the 4D notebook's section w = h of the rotated space, for

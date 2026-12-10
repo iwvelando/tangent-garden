@@ -245,3 +245,43 @@ func (e *Evaluator) smooth(s *Sample, q Quat, n, attempts, limit int, record fun
 	s.Smooth = float64(m) - math.Log2(math.Log(magnitude(q))/math.Log(SmoothRadius))
 	return true
 }
+
+// count is q's smoothed escape count clamped at ceiling (Sample.Count),
+// from at most ⌈ceiling⌉ + 1 attempts: an orbit not escaped and smoothed
+// by then has ν ≥ ceiling. It returns NaN where a precision loss comes
+// first, and the attempts spent.
+func (e *Evaluator) count(q Quat, ceiling float64) (float64, int) {
+	limit := int(math.Ceil(ceiling)) + 1
+	s, _ := e.run(q, limit, nil)
+	return s.Count(ceiling, limit), int(s.Attempts)
+}
+
+// gradient is ∇ν at q along the three directions of frame, from the
+// orbit's own derivative: d(q² + c) = q dq + dq q, which for
+// dq = (h₀, h) is 2(q₀h₀ − v·h, q₀h + h₀v), carried from dq₀ = frame[k]
+// to the smoothing iterate m, where ν = m − log₂(ln|qₘ| / ln 1024) gives
+// ∂ν = −(qₘ · ∂qₘ) / (ln 2 · ln|qₘ| · |qₘ|²). It reports false where the
+// orbit does not pass 1,024 within limit attempts, and the attempts spent.
+func (e *Evaluator) gradient(q Quat, frame [3]Quat, limit int) ([3]float64, int, bool) {
+	d := frame
+	for n := 0; n <= limit; n++ {
+		if magnitude(q) > SmoothRadius {
+			abs2 := q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]
+			scale := -1 / (math.Ln2 * 0.5 * math.Log(abs2) * abs2)
+			var g [3]float64
+			for k := range 3 {
+				g[k] = scale * (q[0]*d[k][0] + q[1]*d[k][1] + q[2]*d[k][2] + q[3]*d[k][3])
+			}
+			return g, n, finite(g[0]) && finite(g[1]) && finite(g[2])
+		}
+		if n == limit {
+			break
+		}
+		for k := range 3 {
+			h := d[k]
+			d[k] = Quat{2 * (q[0]*h[0] - q[1]*h[1] - q[2]*h[2] - q[3]*h[3]), 2 * (q[0]*h[1] + h[0]*q[1]), 2 * (q[0]*h[2] + h[0]*q[2]), 2 * (q[0]*h[3] + h[0]*q[3])}
+		}
+		q = step(q, e.c)
+	}
+	return [3]float64{}, limit, false
+}

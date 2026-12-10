@@ -162,6 +162,25 @@ declare const tangentGardenRecursiveSurface: (json: string) =>
       lifted: import("./lifted").Lifted;
       fields?: Record<string, Int32Array | Float64Array>;
     };
+// A quaternion Julia slice (engine4/quaternion): its accounting and its
+// shell as an implicit surface, the shell's arrays as typed views.
+declare const tangentGardenQuaternion: (json: string) =>
+  | string
+  | {
+      json: string;
+      lifted: import("./lifted").Lifted;
+      implicit: Pick<
+        import("./spatial/types").ImplicitResult,
+        | "positions"
+        | "normals"
+        | "triangles"
+        | "cut"
+        | "open"
+        | "crossings"
+        | "twins"
+        | "onCrossing"
+      >;
+    };
 // Scan for changes (engine3/scan.go): readings only, as plain JSON.
 declare const tangentGardenImplicitScan: (json: string) => string;
 // A result's large numeric arrays arrive beside its JSON, on one buffer
@@ -284,6 +303,7 @@ self.onmessage = async ({
     | "sectionSolid"
     | "recursiveSolid"
     | "recursiveSurface"
+    | "quaternion"
     | "shorten"
     | "threeBody"
     | "threeBodyCorpus"
@@ -307,6 +327,7 @@ self.onmessage = async ({
   recursiveSolid?: import("./recursive-solid/model").RecursiveSolidRequest;
   // A finite recursive solid's boundary (engine3/recursive).
   recursiveSurface?: import("./recursive-solid/model").MengerRequest;
+  quaternion?: import("./quaternion/model").SliceRequest;
   shorten?: import("./shorten/model").ShortenRequest;
   threeBody?: import("./threebody/model").ThreeBodyRequest;
   // With a twin, the history and its twin are prepared together.
@@ -583,6 +604,48 @@ self.onmessage = async ({
           throw fieldError(path, "Enter a finite number.");
       const start = performance.now();
       postFields(data.id, tangentGardenNewton(JSON.stringify(q)), start);
+      return;
+    }
+    if (data.action === "quaternion") {
+      const q = data.quaternion;
+      if (!q) throw fieldError("c", "Choose a quaternion slice.");
+      // JSON would turn NaN or infinity into null, which Go reads as zero.
+      const numbers: [string, unknown][] = [
+        ...q.c.map((v, k): [string, unknown] => [`c.${k}`, v]),
+        ...q.angles.map((v, k): [string, unknown] => [`angles.${k}`, v]),
+        ["slice", q.slice],
+        ["window", q.window],
+        ["cells", q.cells],
+        ["cap", q.cap],
+        ["level", q.level],
+        ["budget", q.budget],
+        ["sections", q.sections],
+      ];
+      for (const [path, v] of numbers)
+        if (typeof v !== "number" || !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+      const start = performance.now();
+      const reply = tangentGardenQuaternion(JSON.stringify(q));
+      if (typeof reply === "string") {
+        const r = JSON.parse(reply);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(reply.json);
+      Object.assign(result.spatial.implicit, reply.implicit);
+      const prepared = performance.now();
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          lifted: reply.lifted,
+          timings: {
+            prepare: prepared - start,
+            bytes: reply.lifted.floats.buffer.byteLength,
+          },
+        },
+        [reply.lifted.floats.buffer],
+      );
       return;
     }
     if (data.action === "recursiveSurface") {

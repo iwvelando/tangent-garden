@@ -53,7 +53,7 @@ func edgeUse(t *testing.T, m *engine3.ImplicitResult) map[[2]int32]int {
 // closed sphere, every vertex within the interpolation's error of it, and
 // every normal radial.
 func TestUnitSphereShell(t *testing.T) {
-	for _, tc := range []struct{ level, h float64 }{{4, 0}, {4, 0.9}, {6, 0.3}} {
+	for _, tc := range []struct{ level, h float64 }{{4, 0}, {4, 0.9}, {5, 0.3}} {
 		q := request(Quat{}, 48)
 		q.Level, q.Slice = tc.level, tc.h
 		s := compute(t, q)
@@ -64,9 +64,14 @@ func TestUnitSphereShell(t *testing.T) {
 			t.Fatalf("level %v, h %v: pieces %+v, want one closed sphere", tc.level, tc.h, m.Components)
 		}
 		edgeUse(t, m)
-		// Linear interpolation of ln|q| along an edge of length ≤ √3·d
-		// errs by at most a quarter of its second difference.
+		// Linear interpolation of ν along an edge of length L ≤ √3·d
+		// misplaces the root by at most (L²/8)·|∂²ν/∂s²| / |∂ν/∂s|. With
+		// ν = log₂ ln 1024 − log₂ ln r, |ν″/ν′| = (ln r + 1)/(r ln r), and the
+		// radius's own turn along a line adds 1/r; both are largest at the
+		// edge's nearest end, r ≥ ρ − √3·d.
 		d := s.Spacing
+		near := rho - math.Sqrt(3)*d
+		bound := 3 * d * d / 8 * ((math.Log(near)+1)/(near*math.Log(near)) + 1/near)
 		worst := 0.0
 		for v := 0; v < len(m.Positions)/3; v++ {
 			p := [3]float64{m.Positions[3*v], m.Positions[3*v+1], m.Positions[3*v+2]}
@@ -77,7 +82,7 @@ func TestUnitSphereShell(t *testing.T) {
 				t.Fatalf("vertex %v: normal %v is not radial (cos %v)", p, n, dot)
 			}
 		}
-		if worst > 0.75*d*d/r {
+		if !(worst > 0) || worst > bound {
 			t.Fatalf("level %v, h %v: a vertex lies %v from the sphere of radius %v (spacing %v)", tc.level, tc.h, worst, r, d)
 		}
 		if s.Counts.Interior == 0 || s.Counts.Escaped == 0 || s.Counts.Within == 0 {
@@ -101,9 +106,9 @@ func TestEquatorIsTheComplexJuliaSet(t *testing.T) {
 				p := m.index(i, j, k)
 				ref := z.Sample(m.coord(i), m.coord(j), q.Cap)
 				// The independent complex sample, read by the same rule.
-				phi := Sample{Class: ref.Class, Iterate: ref.Iterate, Smooth: ref.Smooth}.Field(q.Level, q.Cap)
-				if s.Classes[p] != int32(ref.Class) || !same(s.Values[p], phi) {
-					t.Fatalf("c = %v at (%v, %v): class %d Φ %v, complex %v Φ %v", c, m.coord(i), m.coord(j), s.Classes[p], s.Values[p], ref.Class, phi)
+				phi := Sample{Class: ref.Class, Iterate: ref.Iterate, Smooth: ref.Smooth}.Count(q.Level+Clamp, q.Cap)
+				if s.Classes[p] != int32(ref.Class) || !same(s.Values[p], q.Level-phi) {
+					t.Fatalf("c = %v at (%v, %v): class %d F %v, complex %v F %v", c, m.coord(i), m.coord(j), s.Classes[p], q.Level-s.Values[p], ref.Class, phi)
 				}
 			}
 		}
@@ -166,11 +171,12 @@ func TestSymmetricSlices(t *testing.T) {
 	s := compute(t, r)
 	z := escape.NewEvaluator(escape.Dynamical, engine.Vec{X: -1}, r.Cap)
 	m := mesher{n: r.Cells, window: r.Window}
-	for p, phi := range s.Values {
+	for p, g := range s.Values {
+		count := r.Level - g
 		c := m.at(p)
 		ref := z.Sample(c[0], math.Hypot(c[1], c[2]), r.Cap)
-		if ref.Class == escape.Escaped && !math.IsNaN(ref.Smooth) && math.Abs(phi-math.Exp2(-ref.Smooth)) > 1e-9 {
-			t.Fatalf("at %v: Φ %v, complex %v", c, phi, math.Exp2(-ref.Smooth))
+		if ref.Class == escape.Escaped && !math.IsNaN(ref.Smooth) && math.Abs(count-math.Min(ref.Smooth, r.Level+Clamp)) > smoothTolerance(ref.Smooth, 2*ref.Bound) {
+			t.Fatalf("at %v: F %v, complex ν %v", c, count, ref.Smooth)
 		}
 	}
 }
@@ -254,7 +260,7 @@ func TestValidation(t *testing.T) {
 		{"cells", func(q *Request) { q.Cells = 15 }},
 		{"cells", func(q *Request) { q.Cells = MaxCells + 2 }},
 		{"cap", func(q *Request) { q.Cap = MaxIterations + 1 }},
-		{"level", func(q *Request) { q.Level = 250 }},
+		{"level", func(q *Request) { q.Level = 254 }},
 		{"level", func(q *Request) { q.Level = 0.5 }},
 		{"budget", func(q *Request) { q.Budget = MaxBudget + 1 }},
 		{"sections", func(q *Request) { q.Sections = 26 }},
@@ -268,28 +274,30 @@ func TestValidation(t *testing.T) {
 	}
 }
 
-// A sample decided without a smoothed escape bounds its own Φ: its exact
-// orbit stayed within R + ¼ (< 1,024) through its decision iterate b, so
-// ν ≥ b and Φ ≤ 2^(−b). Where that bound is 2⁸ below the shell's level
-// the sample counts as 0, inside the shell; otherwise it is undefined.
-func TestFieldOfUndecidedAndPrecisionSamples(t *testing.T) {
-	const level = 8.0
+// The shell is meshed from the smoothed escape count clamped at N + 2,
+// F = min(ν, N + 2). A sample decided without a smoothed escape bounds
+// its own count: its exact orbit stayed within R + ¼ (< 1,024) through
+// iterate b − 1 of its decision iterate b, so ν ≥ b − 1. Where that bound
+// reaches the clamp, F is exactly N + 2; otherwise F is undefined.
+func TestClampedCountOfEverySample(t *testing.T) {
+	const ceiling = 10.0
 	for _, tc := range []struct {
 		s    Sample
 		want float64
 	}{
-		{Sample{Class: escape.Precision, Iterate: 40, Smooth: math.NaN()}, 0},
-		{Sample{Class: escape.Precision, Iterate: 17, Smooth: math.NaN()}, 0},
-		{Sample{Class: escape.Precision, Iterate: 16, Smooth: math.NaN()}, math.NaN()},
+		{Sample{Class: escape.Precision, Iterate: 40, Smooth: math.NaN()}, ceiling},
+		{Sample{Class: escape.Precision, Iterate: 11, Smooth: math.NaN()}, ceiling},
+		{Sample{Class: escape.Precision, Iterate: 10, Smooth: math.NaN()}, math.NaN()},
 		{Sample{Class: escape.Precision, Iterate: 3, Smooth: math.NaN()}, math.NaN()},
-		{Sample{Class: escape.Undecided, Iterate: 256, Smooth: math.NaN()}, 0},
-		{Sample{Class: escape.Escaped, Iterate: 250, Smooth: math.NaN()}, 0},
-		{Sample{Class: escape.Interior, Iterate: 2, Smooth: math.NaN()}, 0},
+		{Sample{Class: escape.Undecided, Iterate: 256, Smooth: math.NaN()}, ceiling},
+		{Sample{Class: escape.Escaped, Iterate: 250, Smooth: math.NaN()}, ceiling},
+		{Sample{Class: escape.Interior, Iterate: 2, Smooth: math.NaN()}, ceiling},
 		{Sample{Class: escape.Pending, Iterate: 0, Smooth: math.NaN()}, math.NaN()},
-		{Sample{Class: escape.Escaped, Iterate: 3, Smooth: 4.5}, math.Exp2(-4.5)},
+		{Sample{Class: escape.Escaped, Iterate: 3, Smooth: 4.5}, 4.5},
+		{Sample{Class: escape.Escaped, Iterate: 9, Smooth: 12.25}, ceiling},
 	} {
-		if got := tc.s.Field(level, 256); !same(got, tc.want) {
-			t.Errorf("%v at %d: Φ %v, want %v", tc.s.Class, tc.s.Iterate, got, tc.want)
+		if got := tc.s.Count(ceiling, 256); !same(got, tc.want) {
+			t.Errorf("%v at %d: F %v, want %v", tc.s.Class, tc.s.Iterate, got, tc.want)
 		}
 	}
 	// The dendrite c = i has no interior; its samples on the Julia set
@@ -299,5 +307,48 @@ func TestFieldOfUndecidedAndPrecisionSamples(t *testing.T) {
 	s := compute(t, q)
 	if s.Counts.Precision == 0 || len(s.Shell.Open) != 0 {
 		t.Fatalf("precision %d, open edges %d", s.Counts.Precision, len(s.Shell.Open)/2)
+	}
+}
+
+// Solving each vertex on the escape count itself puts it on the exact
+// equipotential: for c = 0 the sphere |q| = 1024^(2^−N), to the solver's
+// tolerance, with the exact normal ∇ν, radial, from the orbit's own
+// derivative. Sections stay the shell's own vertices.
+func TestSolvedVerticesLieOnTheEquipotential(t *testing.T) {
+	q := request(Quat{}, 32)
+	q.Level, q.Slice, q.Solve, q.Sections = 4, 0.4, 12, 5
+	s := compute(t, q)
+	rho := math.Pow(1024, math.Exp2(-q.Level))
+	r := math.Sqrt(rho*rho - q.Slice*q.Slice)
+	m := s.Shell
+	vertices := map[[3]float64]bool{}
+	for v := 0; v < len(m.Positions)/3; v++ {
+		p := [3]float64{m.Positions[3*v], m.Positions[3*v+1], m.Positions[3*v+2]}
+		vertices[p] = true
+		radius := math.Sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2])
+		if math.Abs(radius-r) > 1e-5*s.Spacing {
+			t.Fatalf("vertex %v lies %v from the sphere", p, radius-r)
+		}
+		n := [3]float64{m.Normals[3*v], m.Normals[3*v+1], m.Normals[3*v+2]}
+		if dot := (n[0]*p[0] + n[1]*p[1] + n[2]*p[2]) / radius; dot < 1-1e-9 {
+			t.Fatalf("vertex %v: normal %v is not radial (cos %v)", p, n, dot)
+		}
+	}
+	if s.Counts.Solving == 0 {
+		t.Fatal("no solving attempts were counted")
+	}
+	for _, sec := range m.Sections {
+		for _, path := range sec.Paths {
+			for _, p := range path.Points {
+				if !vertices[[3]float64{p.X, p.Y, p.Z}] {
+					t.Fatalf("section point %+v is not a shell vertex", p)
+				}
+			}
+		}
+	}
+	// Each step is bounded: at most Solve evaluations per vertex, each of
+	// at most N + Clamp + 1 attempts, beside the normal's one orbit.
+	if limit := int64(s.Vertices) * int64(q.Solve+1) * int64(q.Level+Clamp+1); s.Counts.Solving > limit {
+		t.Fatalf("solving spent %d attempts, beyond %d", s.Counts.Solving, limit)
 	}
 }

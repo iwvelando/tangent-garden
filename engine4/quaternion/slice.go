@@ -26,15 +26,17 @@ type Request struct {
 	Level    float64    `json:"level"`
 	Budget   int        `json:"budget"`
 	Sections int        `json:"sections"`
+	Solve    int        `json:"solve"`
 }
 
-// The admitted ranges. Cells, MaxIterations and MaxBudget are the issue's
-// provisional starting limits, kept as variables so the research report
-// can lift them (see report_test.go); the rest are domains.
+// The admitted ranges. The issue's provisional starting limits were 64
+// cells, 256 iterations and 20,000,000 attempts; the research lifts them
+// to measure what fails past them (see report_test.go). The rest are
+// domains.
 var (
-	MaxCells      = 64
-	MaxIterations = 256
-	MaxBudget     = 20_000_000
+	MaxCells      = 128
+	MaxIterations = 2048
+	MaxBudget     = 200_000_000
 )
 
 const (
@@ -45,12 +47,19 @@ const (
 	minWindow   = 0.01
 	maxWindow   = 8
 	maxSections = 25
-	// levelMargin keeps the shell at least this many escape counts below
-	// the cap, so a sample counted as 0 (undecided, or escaped too late to
-	// smooth: its exact Φ is below 2^(1 − cap)) moves no shell vertex by
-	// more than 2⁻⁸ of its edge fraction.
-	levelMargin = 9
+	maxSolve    = 16
 )
+
+// solveTolerance ends a vertex's search when its bracket is narrower than
+// this fraction of its grid edge.
+const solveTolerance = 1e-6
+
+// Clamp is how far above the shell's level N the escape count is kept,
+// F = min(ν, N + Clamp): a vertex between an escape before N and a sample
+// at the clamp lies where F would cross N if it rose linearly to N + Clamp
+// there. The cap must exceed N + Clamp, so that a sample undecided at the
+// cap is known to reach the clamp.
+const Clamp = 2
 
 // Validate refuses a request outside the admitted ranges, naming the field.
 func (q Request) Validate() error {
@@ -76,11 +85,11 @@ func (q Request) Validate() error {
 	if q.Cells < minCells || q.Cells > MaxCells || q.Cells%2 != 0 {
 		return fieldErr("cells", "use an even count of %d–%d cells along each side", minCells, MaxCells)
 	}
-	if q.Cap < levelMargin+1 || q.Cap > MaxIterations {
-		return fieldErr("cap", "use %d–%d iterations per sample", levelMargin+1, MaxIterations)
+	if q.Cap < Clamp+2 || q.Cap > MaxIterations {
+		return fieldErr("cap", "use %d–%d iterations per sample", Clamp+2, MaxIterations)
 	}
-	if !finite(q.Level) || q.Level < 1 || q.Level > float64(q.Cap-levelMargin) {
-		return fieldErr("level", "the shell's escape count must be 1–%d, at least %d below the cap", q.Cap-levelMargin, levelMargin)
+	if !finite(q.Level) || q.Level < 1 || q.Level > float64(q.Cap-Clamp-1) {
+		return fieldErr("level", "the shell's escape count must be 1–%d, %d below the cap", q.Cap-Clamp-1, Clamp+1)
 	}
 	if q.Budget < 1 || q.Budget > MaxBudget {
 		return fieldErr("budget", "use 1–%d attempts in all", MaxBudget)
@@ -88,39 +97,43 @@ func (q Request) Validate() error {
 	if q.Sections < 0 || q.Sections > maxSections {
 		return fieldErr("sections", "use 0–%d sections", maxSections)
 	}
+	if q.Solve < 0 || q.Solve > maxSolve {
+		return fieldErr("solve", "use 0–%d solving steps per vertex", maxSolve)
+	}
 	return nil
 }
 
-// Field is Φ = 2^(−ν) for a smoothed escape: the Green's function of the
-// set up to the factor ln 1024 (|q² + c| = |q|² + O(|c|), so 2⁻ᵐ ln|qₘ|
-// converges), continuous across the set's complement and 0 on the set.
+// Count is the sample's smoothed escape count clamped at ceiling,
+// F = min(ν, ceiling), from which the shell is meshed: ν is continuous
+// across the set's complement and grows without bound toward the set (as
+// −log₂ of its Green's function), so near the shell F changes by a few
+// units per cell where Φ = 2^(−ν) would change by orders of magnitude.
 //
-// Interior samples are 0. A sample decided at iterate b without a smoothed
-// escape (undecided at the cap, a precision loss, or an escape the cap
-// stopped before smoothing, b = cap) bounds its own Φ: its exact orbit
-// stayed within R + ¼ < 1,024 through iterate b − 1, since the error bound
-// was below ⅛ and the computed orbit within R + e, so its first iterate
-// beyond 1,024 comes after b, ν ≥ b and Φ ≤ 2^(−b). Where that bound lies
-// levelMargin escape counts inside the shell, b ≥ level + levelMargin, it
-// counts as 0: the shell's vertex then moves by less than 2⁻⁸ of its edge
-// fraction. Otherwise, and for pending samples, of which nothing is known,
-// Φ is undefined (NaN), and the shell is left open beside it.
-func (s Sample) Field(level float64, cap int) float64 {
-	b := float64(s.Iterate)
+// Interior samples are at the ceiling. A sample decided at iterate b
+// without a smoothed escape (undecided at the cap, or a precision loss)
+// bounds its own count: the computed orbit stayed within R + e of the
+// origin with e ≤ ⅛ through iterate b − 1, so the exact one stayed within
+// R + ¼ < 1,024 there and beyond the next step, and ν ≥ b − 1. So does an
+// escape the cap stopped before smoothing, with b = cap. Where the bound
+// reaches the ceiling, F is exactly the ceiling; otherwise, and for
+// pending samples, of which nothing is known, F is undefined (NaN) and the
+// shell is left open beside it.
+func (s Sample) Count(ceiling float64, cap int) float64 {
+	b := float64(s.Iterate) - 1
 	switch s.Class {
 	case escape.Escaped:
 		if !math.IsNaN(s.Smooth) {
-			return math.Exp2(-s.Smooth)
+			return math.Min(s.Smooth, ceiling)
 		}
-		b = float64(cap)
+		b = float64(cap) - 1
 	case escape.Interior:
-		return 0
+		return ceiling
 	case escape.Undecided, escape.Precision:
 	default:
 		return math.NaN()
 	}
-	if b >= level+levelMargin {
-		return 0
+	if b >= ceiling {
+		return ceiling
 	}
 	return math.NaN()
 }
@@ -134,8 +147,11 @@ type Counts struct {
 	Pending   int   `json:"pending"`
 	Attempts  int64 `json:"attempts"`
 	// Within counts the escaped samples inside the shell: certified
-	// outside the set, but later than the shell's level.
+	// outside the set, but at a smoothed count N or more.
 	Within int `json:"within"`
+	// Solving counts the attempts spent placing vertices on the
+	// equipotential and taking their normals, apart from the grid's.
+	Solving int64 `json:"solving"`
 }
 
 // Slice is a computed slice: its plane, its samples' classes and field,
@@ -169,7 +185,7 @@ func Compute(q Request) (*Slice, error) {
 	e := NewEvaluator(q.C, q.Cap)
 	n := q.Cells
 	s := &Slice{Version: Version, Request: q, Plane: plane, Radius: e.Radius(), Trap: e.Trap(), Setup: e.Setup(), Spacing: 2 * q.Window / float64(n)}
-	m := &mesher{n: n, window: q.Window, level: math.Exp2(-q.Level)}
+	m := &mesher{n: n, window: q.Window}
 	points := (n + 1) * (n + 1) * (n + 1)
 	m.values = make([]float64, points)
 	s.Classes = make([]int32, points)
@@ -188,12 +204,12 @@ func Compute(q Request) (*Slice, error) {
 				remaining -= int64(sample.Attempts)
 				s.Counts.Attempts += int64(sample.Attempts)
 				s.Classes[p] = int32(sample.Class)
-				v := sample.Field(q.Level, q.Cap)
-				m.values[p] = v
+				// g = N − F: at or above 0 outside the shell.
+				m.values[p] = q.Level - sample.Count(q.Level+Clamp, q.Cap)
 				switch sample.Class {
 				case escape.Escaped:
 					s.Counts.Escaped++
-					if v < m.level {
+					if !(sample.Smooth < q.Level) {
 						s.Counts.Within++
 					}
 				case escape.Interior:
@@ -210,25 +226,49 @@ func Compute(q Request) (*Slice, error) {
 	}
 	s.Stopped = s.Counts.Pending > 0
 	s.Values = m.values
+	if q.Solve > 0 {
+		ceiling := q.Level + Clamp
+		limit := int(math.Ceil(ceiling)) + 1
+		m.solve = func(a, b [3]float64, ga, gb float64) float64 {
+			return illinois(func(t float64) float64 {
+				c, spent := e.count(plane.At(a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1]), a[2]+t*(b[2]-a[2])), ceiling)
+				s.Counts.Solving += int64(spent)
+				return q.Level - c
+			}, ga, gb, q.Solve, solveTolerance)
+		}
+		m.normal = func(p [3]float64) ([3]float64, bool) {
+			g, spent, ok := e.gradient(plane.At(p[0], p[1], p[2]), plane.Frame, limit)
+			s.Counts.Solving += int64(spent)
+			// Outward is toward smaller ν.
+			return [3]float64{-g[0], -g[1], -g[2]}, ok
+		}
+	}
 	s.Shell = m.extract(q.Sections)
 	s.Vertices = len(s.Shell.Positions) / 3
 	return s, nil
 }
 
-// mesher marches the Kuhn tetrahedra of the grid over g = Φ − 2^(−N),
+// mesher marches the Kuhn tetrahedra of the grid over g = N − F,
 // with the 3D notebook's conventions (engine3/implicit.go): six
 // tetrahedra per cube, the paths from its lowest corner to its highest; a
 // grid point is above the level when g ≥ 0; a tetrahedron with one or
 // three corners above holds a triangle, with two a quadrilateral split in
 // two; a cube touching an undefined sample is left out. A vertex lies on
-// its grid edge where the linear interpolant of Φ crosses the level,
+// its grid edge where the linear interpolant of F crosses N,
 // t = g_a/(g_a − g_b), so the shell is exactly the level set of the
 // piecewise-linear interpolant of the samples over the tetrahedra; a
-// crossing at a grid point is one vertex.
+// crossing at a grid point is one vertex. Normals interpolate ∇g, by
+// central differences of the samples, which points out of the shell.
 type mesher struct {
 	n         int
 	window    float64
 	level     float64
+	// solve, when set, places a vertex on the field itself between grid
+	// points a and b (values ga ≥ 0 > gb), as the fraction of the way from
+	// a; normal gives the field's exact outward normal at a point, or
+	// false where it has none.
+	solve     func(a, b [3]float64, ga, gb float64) float64
+	normal    func(p [3]float64) ([3]float64, bool)
 	values    []float64
 	vertices  map[int]int32
 	positions []float64
@@ -286,26 +326,38 @@ func (m *mesher) vertex(a, b int) int32 {
 	ga, gb := m.values[a]-m.level, m.values[b]-m.level
 	lo, hi := min(a, b), max(a, b)
 	key := 2*(len(m.values)*lo+hi) + 1
-	t := ga / (ga - gb)
 	if ga == 0 {
-		key, t = 2*a, 0
+		key = 2 * a
 	}
 	if v, ok := m.vertices[key]; ok {
 		return v
 	}
 	pa, pb := m.at(a), m.at(b)
+	t := 0.0
+	if ga != 0 {
+		t = ga / (ga - gb)
+		if m.solve != nil {
+			t = m.solve(pa, pb, ga, gb)
+		}
+	}
 	v := int32(len(m.positions) / 3)
+	var p [3]float64
 	for k := range 3 {
-		m.positions = append(m.positions, pa[k]+t*(pb[k]-pa[k]))
+		p[k] = pa[k] + t*(pb[k]-pa[k])
 	}
-	na, nb := m.gradient(a), m.gradient(b)
+	m.positions = append(m.positions, p[:]...)
 	var nv [3]float64
-	l := 0.0
-	for k := range 3 {
-		nv[k] = na[k] + t*(nb[k]-na[k])
-		l += nv[k] * nv[k]
+	ok := false
+	if m.normal != nil {
+		nv, ok = m.normal(p)
 	}
-	l = math.Sqrt(l)
+	if !ok {
+		na, nb := m.gradient(a), m.gradient(b)
+		for k := range 3 {
+			nv[k] = na[k] + t*(nb[k]-na[k])
+		}
+	}
+	l := math.Sqrt(nv[0]*nv[0] + nv[1]*nv[1] + nv[2]*nv[2])
 	for k := range 3 {
 		if l > 0 && finite(l) {
 			nv[k] /= l
@@ -316,6 +368,43 @@ func (m *mesher) vertex(a, b int) int32 {
 	m.normals = append(m.normals, nv[:]...)
 	m.vertices[key] = v
 	return v
+}
+
+// illinois finds g = 0 on [0, 1] from g(0) = ga ≥ 0 > g(1) = gb by the
+// Illinois form of false position, which halves the value kept at an end
+// replaced from the same side twice, so one end cannot stall it. It stops
+// after steps evaluations, when an estimate moves by less than tol, or at
+// an exact root, and returns the last estimate. An undefined value ends
+// the search with the estimate before it.
+func illinois(g func(float64) float64, ga, gb float64, steps int, tol float64) float64 {
+	lo, hi, glo, ghi := 0.0, 1.0, ga, gb
+	side := 0
+	t := lo + (hi-lo)*glo/(glo-ghi)
+	for k := 0; k < steps; k++ {
+		gt := g(t)
+		if math.IsNaN(gt) || gt == 0 {
+			return t
+		}
+		if gt > 0 {
+			lo, glo = t, gt
+			if side > 0 {
+				ghi /= 2
+			}
+			side = 1
+		} else {
+			hi, ghi = t, gt
+			if side < 0 {
+				glo /= 2
+			}
+			side = -1
+		}
+		next := lo + (hi-lo)*glo/(glo-ghi)
+		if math.Abs(next-t) < tol {
+			return next
+		}
+		t = next
+	}
+	return t
 }
 
 // marchTet adds the triangles of one tetrahedron, wound counterclockwise
@@ -529,17 +618,13 @@ func (m *mesher) section(k int) engine3.ImplicitSection {
 		Polygon: []engine3.Vec3{{X: -w, Y: -w, Z: z}, {X: w, Y: -w, Z: z}, {X: w, Y: w, Z: z}, {X: -w, Y: w, Z: z}}}
 	next := map[int]int{}
 	point := map[int][3]float64{}
+	// A segment's end is the shell's own vertex on that grid edge.
 	key := func(a, b int) (int, [3]float64) {
-		ga, gb := m.values[a]-m.level, m.values[b]-m.level
-		if gb >= 0 {
-			a, b, ga, gb = b, a, gb, ga
+		if m.values[b]-m.level >= 0 {
+			a, b = b, a
 		}
-		if ga == 0 {
-			return 2 * a, m.at(a)
-		}
-		t := ga / (ga - gb)
-		pa, pb := m.at(a), m.at(b)
-		return 2*(len(m.values)*min(a, b)+max(a, b)) + 1, [3]float64{pa[0] + t*(pb[0]-pa[0]), pa[1] + t*(pb[1]-pa[1]), pa[2] + t*(pb[2]-pa[2])}
+		v := m.vertex(a, b)
+		return int(v), m.pos(v)
 	}
 	n := m.n
 	for j := 0; j < n; j++ {
