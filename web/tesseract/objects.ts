@@ -2692,7 +2692,7 @@ export const objects: Record<Object4, ObjectDescriptor> = {
         whole: quaternionLimits.cap,
         help: tiered(
           "From 4 to 2,048; samples still undecided lie inside the shell.",
-          "Only the inside's classification needs more than N + 3 iterations, so playback and movies use that many. All samples share 1,000,000,000 attempts; past them the rest are left pending and the shell open beside them.",
+          "Only the inside's classification needs more than N + 3 iterations, so playback and movies use that many. Samples and vertices share 1,000,000,000 attempts: past them, samples are left pending, the shell open beside them, and vertices lie between grid points.",
         ),
       },
       {
@@ -2867,6 +2867,9 @@ function quaternionReadouts(r: Result): { label: string; value: string }[] {
     { label: "Inside", value: formatCount(n.interior) },
     { label: "Undecided", value: formatCount(n.undecided + n.precision) },
     ...(n.pending ? [{ label: "Pending", value: formatCount(n.pending) }] : []),
+    ...(n.unsolved
+      ? [{ label: "Vertices interpolated", value: formatCount(n.unsolved) }]
+      : []),
     {
       label: "Trap",
       value: s.trap ? `period ${formatCount(s.trap.period)}` : "none",
@@ -2887,6 +2890,8 @@ function quaternionDiagnostics(r: Result): string {
   if (q.slice.stopped)
     return `Stopped at ${formatCount(quaternionLimits.budget)} attempts: ${formatCount(q.slice.counts.pending)} samples pending, the shell open beside them.`;
   if (!pieces.length) return "This slice misses the shell.";
+  if (q.slice.counts.unsolved)
+    return `The attempts ran out placing the shell: ${formatCount(q.slice.counts.unsolved)} vertices lie between grid points, not on the equipotential.`;
   const closed = pieces.filter((p) => p.closed).length;
   return `${formatCount(pieces.length)} ${pieces.length === 1 ? "piece" : "pieces"} of shell, ${closed === pieces.length ? (pieces.length === 1 ? "closed" : "all closed") : `${formatCount(closed)} closed`}.`;
 }

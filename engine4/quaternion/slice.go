@@ -154,8 +154,11 @@ type Counts struct {
 	// outside the set, but at a smoothed count N or more.
 	Within int `json:"within"`
 	// Solving counts the attempts spent placing vertices on the
-	// equipotential and taking their normals, apart from the grid's.
-	Solving int64 `json:"solving"`
+	// equipotential and taking their normals, apart from the grid's, from
+	// the same budget; Unsolved counts the vertices placed by the samples'
+	// interpolant, with their normals, once it ran out.
+	Solving  int64 `json:"solving"`
+	Unsolved int   `json:"unsolved"`
 }
 
 // Slice is a computed slice: its plane, its samples' classes and field,
@@ -259,18 +262,22 @@ func sampleSlice(q Request, plane Plane, e *Evaluator) *Slice {
 			return illinois(func(t float64) float64 {
 				c, spent := e.count(plane.At(a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1]), a[2]+t*(b[2]-a[2])), ceiling)
 				s.Counts.Solving += int64(spent)
+				remaining -= int64(spent)
 				return q.Level - c
 			}, ga, gb, q.Solve, solveTolerance)
 		}
 		m.normal = func(p [3]float64) ([3]float64, bool) {
 			g, spent, ok := e.gradient(plane.At(p[0], p[1], p[2]), plane.Frame, limit)
 			s.Counts.Solving += int64(spent)
+			remaining -= int64(spent)
 			// Outward is toward smaller ν.
 			return [3]float64{-g[0], -g[1], -g[2]}, ok
 		}
 	}
+	m.left = func() bool { return remaining > 0 }
 	s.Shell = m.extract(q.Sections)
 	s.Vertices = len(s.Shell.Positions) / 3
+	s.Counts.Unsolved = m.unsolved
 	return s
 }
 
@@ -293,8 +300,12 @@ type mesher struct {
 	// points a and b (values ga ≥ 0 > gb), as the fraction of the way from
 	// a; normal gives the field's exact outward normal at a point, or
 	// false where it has none.
-	solve     func(a, b [3]float64, ga, gb float64) float64
-	normal    func(p [3]float64) ([3]float64, bool)
+	solve  func(a, b [3]float64, ga, gb float64) float64
+	normal func(p [3]float64) ([3]float64, bool)
+	// left reports whether attempts remain for solving; unsolved counts
+	// the vertices placed without, once they ran out.
+	left      func() bool
+	unsolved  int
 	values    []float64
 	vertices  map[int]int32
 	positions []float64
@@ -359,10 +370,16 @@ func (m *mesher) vertex(a, b int) int32 {
 		return v
 	}
 	pa, pb := m.at(a), m.at(b)
+	// A vertex is placed on the field while attempts remain as it begins;
+	// past them, where the samples' interpolant crosses, with their normal.
+	solving := m.solve != nil && m.left()
+	if m.solve != nil && !solving {
+		m.unsolved++
+	}
 	t := 0.0
 	if ga != 0 {
 		t = ga / (ga - gb)
-		if m.solve != nil {
+		if solving {
 			t = m.solve(pa, pb, ga, gb)
 		}
 	}
@@ -374,7 +391,7 @@ func (m *mesher) vertex(a, b int) int32 {
 	m.positions = append(m.positions, p[:]...)
 	var nv [3]float64
 	ok := false
-	if m.normal != nil {
+	if solving {
 		nv, ok = m.normal(p)
 	}
 	if !ok {

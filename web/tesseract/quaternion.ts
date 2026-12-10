@@ -34,6 +34,8 @@ export type QuaternionCounts = {
   attempts: number;
   within: number;
   solving: number;
+  // Vertices placed by the samples' interpolant once the attempts ran out.
+  unsolved: number;
 };
 
 // The slice's accounting (engine4/quaternion.Slice).

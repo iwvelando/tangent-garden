@@ -248,6 +248,48 @@ func TestBudgetLeavesTheShellOpen(t *testing.T) {
 	}
 }
 
+// The budget bounds every attempt, the vertices' as well as the grid's:
+// once it runs out while the shell is placed, the remaining vertices lie
+// where the samples' linear interpolant crosses N, with the samples'
+// normals, and are counted. The grid is whole, so the shell is the
+// closed one, its topology unchanged.
+func TestBudgetBoundsTheVertices(t *testing.T) {
+	q := request(Quat{-0.2, 0.6, 0, 0}, 32)
+	q.Solve = 8
+	full := compute(t, q)
+	if full.Counts.Unsolved != 0 {
+		t.Fatalf("%d vertices unsolved within the whole budget", full.Counts.Unsolved)
+	}
+	q.Budget = int(full.Counts.Attempts + full.Counts.Solving/2)
+	s := compute(t, q)
+	spent := s.Counts.Attempts + s.Counts.Solving
+	if s.Stopped || s.Counts.Unsolved == 0 || s.Counts.Unsolved >= s.Vertices || spent > int64(q.Budget)+int64(q.Cap)*4 {
+		t.Fatalf("stopped %v, counts %+v of %d vertices, budget %d", s.Stopped, s.Counts, s.Vertices, q.Budget)
+	}
+	if len(s.Shell.Triangles) != len(full.Shell.Triangles) || len(s.Shell.Components) != len(full.Shell.Components) {
+		t.Fatalf("%d triangles in %d pieces, want %d in %d", len(s.Shell.Triangles)/3, len(s.Shell.Components), len(full.Shell.Triangles)/3, len(full.Shell.Components))
+	}
+	for i, x := range s.Shell.Positions {
+		if !finite(x) || !finite(s.Shell.Normals[i]) {
+			t.Fatalf("coordinate %d: position %v, normal %v", i, x, s.Shell.Normals[i])
+		}
+	}
+	// With no attempts left at all, every vertex is interpolated, as with
+	// no solving steps.
+	q.Budget = int(full.Counts.Attempts)
+	none := compute(t, q)
+	q.Solve = 0
+	plain := compute(t, q)
+	if none.Counts.Unsolved != none.Vertices || none.Counts.Solving != 0 {
+		t.Fatalf("counts %+v of %d vertices", none.Counts, none.Vertices)
+	}
+	for i, x := range none.Shell.Positions {
+		if x != plain.Shell.Positions[i] {
+			t.Fatalf("coordinate %d: %v, interpolated %v", i, x, plain.Shell.Positions[i])
+		}
+	}
+}
+
 func TestValidation(t *testing.T) {
 	ok := request(Quat{-0.2, 0.6, 0, 0}, 16)
 	if err := ok.Validate(); err != nil {
