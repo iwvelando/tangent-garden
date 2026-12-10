@@ -174,6 +174,26 @@ func (c *Cells) Ancestor(i, g int) [3]int32 {
 	return a
 }
 
+// Unrested counts the cells that would start in the air standing on the
+// first corner, (0, 0, 0) lowest: kept cells other than the corner's own
+// with no kept face neighbor toward it (at −x, −y or −z). With its faces
+// leaning 54.7° from the horizontal, a solid with none prints without
+// support.
+func (c *Cells) Unrested() int {
+	keep := newBits(c.Side)
+	for _, a := range c.Cells {
+		keep.set(int(a[0]), int(a[1]), int(a[2]))
+	}
+	n := 0
+	for _, a := range c.Cells {
+		x, y, z := int(a[0]), int(a[1]), int(a[2])
+		if x+y+z > 0 && !keep.has(x-1, y, z) && !keep.has(x, y-1, z) && !keep.has(x, y, z-1) {
+			n++
+		}
+	}
+	return n
+}
+
 // bits is a set of cells of one generation's lattice.
 type bits struct {
 	side int
