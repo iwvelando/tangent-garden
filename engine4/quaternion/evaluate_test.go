@@ -426,3 +426,54 @@ func TestLimitLeavesPending(t *testing.T) {
 		t.Fatalf("at the cap: %v with %d attempts, want undecided with 256", full.Class, full.Attempts)
 	}
 }
+
+// Starts on the escape sphere itself: the computed |q| can round above R
+// while the exact one is not, so only the bound keeps a decision honest.
+// Every certified escape is an escape of the exact orbit at that iterate.
+func TestEscapeOnTheSphereIsCertified(t *testing.T) {
+	r := rand.New(rand.NewPCG(17, 566))
+	for _, c := range []Quat{{}, {-0.2, 0.6, 0, 0}, {-1, 0, 0, 0}} {
+		e := NewEvaluator(c, 64)
+		radius := EscapeRadius(c)
+		bc := bigOf(c)
+		early := 0
+		for n := 0; n < 4000; n++ {
+			d := randomQuat(r, 1)
+			l := Norm(d)
+			q := Quat{radius * d[0] / l, radius * d[1] / l, radius * d[2] / l, radius * d[3] / l}
+			s := e.Sample(q, 64)
+			if s.Class != escape.Escaped {
+				continue
+			}
+			exact := bigOf(q)
+			for range s.Iterate {
+				exact = exact.step(bc)
+			}
+			if !(exact.norm() > radius) {
+				t.Fatalf("c = %v, q = %v: escaped at %d, but the exact |q| is %v", c, q, s.Iterate, exact.norm())
+			}
+			if s.Iterate > 0 {
+				early++
+			}
+		}
+		if early == 0 {
+			t.Fatalf("c = %v: no start on the sphere waited a step", c)
+		}
+	}
+}
+
+// The ball arithmetic itself, by hand for c = −1 and its 2-cycle {0, −1}:
+// B(−1, r) maps into B(0, 2r + r²), then into B(−1, (2r + r²)²), so the
+// ball is a period-2 trap exactly when (2r + r²)² < r: at r = 0.1, not at
+// r = 0.3.
+func TestTrapArithmetic(t *testing.T) {
+	c := Quat{-1, 0, 0, 0}
+	for _, tc := range []struct {
+		r    float64
+		want bool
+	}{{0.1, true}, {0.3, false}, {0.38, false}} {
+		if got, _ := trapped(Quat{-1, 0, 0, 0}, tc.r, 2, c, 1); got != tc.want {
+			t.Errorf("B(−1, %v): trap %v, want %v", tc.r, got, tc.want)
+		}
+	}
+}
