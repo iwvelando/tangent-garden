@@ -102,6 +102,58 @@ type Case = [
 const object = (o: Config["object"], mode?: Config["mode"]) => (c: Config) =>
   c.object === o && (!mode || c.mode === mode);
 const cases: Case[] = [
+  // A quaternion Julia slice's own fields (engine4/quaternion), with its
+  // whole c's limit shown under the group's first part.
+  [
+    "quaternion.c",
+    object("quaternion"),
+    (c) => (c.quaternion!.c = [3, 3, 0, 0]),
+    "Parameter c 1",
+  ],
+  [
+    "quaternion.window",
+    object("quaternion"),
+    (c) => (c.quaternion!.window = 0),
+    "Window half-width",
+  ],
+  [
+    "quaternion.cells",
+    object("quaternion"),
+    (c) => (c.quaternion!.cells = 15),
+    "Grid cells per side",
+  ],
+  [
+    "quaternion.cells",
+    object("quaternion"),
+    (c) => (c.quaternion!.cells = 64.5),
+    "Grid cells per side",
+  ],
+  [
+    "quaternion.cap",
+    object("quaternion"),
+    (c) => (c.quaternion!.cap = 3000),
+    "Iterations per sample",
+  ],
+  [
+    "quaternion.level",
+    object("quaternion"),
+    (c) => (c.quaternion!.level = 254),
+    "Shell level N",
+  ],
+  [
+    "quaternion.sections",
+    object("quaternion"),
+    (c) => (c.quaternion!.sections = 26),
+    "Sections",
+  ],
+  [
+    "quaternion.orbit",
+    object("quaternion"),
+    (c) => (c.quaternion!.orbit = 2),
+    "Circle radius",
+  ],
+  ["slice", object("quaternion"), (c) => (c.slice = 9), "Slice offset h"],
+  ["angles.3", object("quaternion"), (c) => (c.angles[3] = 2e6), "xw angle"],
   ["root.radius", object("root"), (c) => (c.root!.radius = 5), "Radius r"],
   [
     "root.offset",
@@ -626,6 +678,23 @@ test("every field the engine names has a control", () => {
     expect(fieldLabel(config, path), `${name}: ${path}`).toEqual(
       expect.any(String),
     );
+  }
+});
+
+// Every field the quaternion engine's validation table names has a
+// control, but the attempts in all and the vertex search, which are the
+// engine's own and never the study's.
+test("every field the quaternion engine names has a control", () => {
+  const go = readFileSync("engine4/quaternion/slice_test.go", "utf8");
+  const rows = [...go.matchAll(/^\t\t\{"([^"]+)", func\(q \*Request\)/gm)];
+  expect(rows.length).toBeGreaterThan(10);
+  const config = structuredClone(
+    tesseractPresets.find((p) => p.config.object === "quaternion")!.config,
+  );
+  for (const [, field] of rows) {
+    if (field === "budget" || field === "solve") continue;
+    const path = /^(angles|slice)/.test(field) ? field : `quaternion.${field}`;
+    expect(fieldLabel(config, path), path).toEqual(expect.any(String));
   }
 });
 

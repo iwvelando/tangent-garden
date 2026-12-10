@@ -2675,7 +2675,7 @@ export const objects: Record<Object4, ObjectDescriptor> = {
         label: "Grid cells per side",
         whole: quaternionLimits.cells,
         help: tiered(
-          "An even count from 4 to 256; the work grows with its cube.",
+          "An even count, 4 to 256; the work grows with its cube.",
           "Playback and movies compute every frame at this grid.",
         ),
       },
@@ -2684,7 +2684,7 @@ export const objects: Record<Object4, ObjectDescriptor> = {
         label: "Iterations per sample",
         whole: quaternionLimits.cap,
         help: tiered(
-          "From 4 to 2,048; a sample still undecided there lies inside the shell.",
+          "From 4 to 2,048; samples still undecided lie inside the shell.",
           "Only the inside's classification needs more than N + 3 iterations, so playback and movies use that many. All samples share 1,000,000,000 attempts; past them the rest are left pending and the shell open beside them.",
         ),
       },
@@ -2692,7 +2692,7 @@ export const objects: Record<Object4, ObjectDescriptor> = {
         key: "sections",
         label: "Sections",
         whole: quaternionLimits.sections,
-        help: "Contours of the shell on planes z = constant, from 0 to 25.",
+        help: "Shell contours on planes z = constant, from 0 to 25.",
       },
       {
         key: "orbit",

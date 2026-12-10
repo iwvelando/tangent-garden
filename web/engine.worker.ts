@@ -1431,6 +1431,10 @@ self.onmessage = async ({
         for (const key of ["cells", "cap", "sections"] as const)
           if (!Number.isInteger(j[key]))
             throw fieldError(`quaternion.${key}`, "Enter a whole number.");
+        // Only the circle motion reads it, but every frame of that motion
+        // must stay within |c| ≤ 4's reach of an edit.
+        if (!(j.orbit >= 0 && j.orbit <= 1))
+          throw fieldError("quaternion.orbit", "Use a radius from 0 to 1.");
         const start = performance.now();
         const reply = tangentGardenQuaternion(
           JSON.stringify({

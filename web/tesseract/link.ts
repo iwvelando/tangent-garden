@@ -210,7 +210,7 @@ const quaternion = {
     cap: "number",
     level: "number",
     sections: "number",
-    orbit: { range: [0, 1] },
+    orbit: "number",
     passage: { optional: { range: [0, 0] } },
   },
 } satisfies SchemaOf<QuaternionJulia>;

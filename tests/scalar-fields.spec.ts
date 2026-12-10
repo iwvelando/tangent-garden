@@ -2509,3 +2509,32 @@ test("the surface workshop's lengths share scalar parsing and preserve overlappi
   ).surfacePhysical;
   expect("cells" in again).toBe(false);
 });
+
+test("a quaternion slice's c, window and level take constants and refuse variables", async ({
+  page,
+}) => {
+  await page.goto("/?study=4d");
+  const stage = page.locator(".tesseract-stage");
+  const settle = () =>
+    expect(stage).toHaveAttribute("aria-busy", "false", { timeout: 60_000 });
+  await settle();
+  await choosePreset(page, { label: "A cardioid's Julia body" });
+  await settle();
+  const field = (name: string) =>
+    page.getByRole("textbox", { name, exact: true });
+  await field("Parameter c 1").fill("-1/e");
+  await field("Parameter c j").fill("1/(2*phi)");
+  await field("Window half-width").fill("phi");
+  await field("Shell level N").fill("4*e");
+  await settle();
+  const q = JSON.parse((await stage.getAttribute("data-config"))!).quaternion;
+  expect(q.c).toEqual([-1 / Math.E, 0.6, 1 / (2 * phi), 0]);
+  expect(q.window).toBe(phi);
+  expect(q.level).toBe(4 * Math.E);
+  for (const name of ["Parameter c k", "Window half-width", "Shell level N"])
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await field(name).fill(bad);
+      await expect(page.getByRole("alert")).toBeVisible();
+      await field(name).fill(name === "Parameter c k" ? "0" : "phi");
+    }
+});

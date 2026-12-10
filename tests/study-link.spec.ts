@@ -1022,6 +1022,25 @@ test("3D and 4D fields are refused by name", async () => {
     change(study);
     await refused(() => tesseractStudy(study), field);
   }
+  // A quaternion Julia slice's own fields; its passage progress is the
+  // sampler's alone, so a link may hold none but 0.
+  const quaternion = tesseractPresets.findIndex(
+    (p) => p.config.object === "quaternion",
+  );
+  const quaternionCases: [string, (s: any) => void][] = [
+    ["config.quaternion.c", (s) => (s.config.quaternion.c = [0, 0, 0])],
+    ["config.quaternion.c[3]", (s) => (s.config.quaternion.c[3] = "0")],
+    ["config.quaternion.window", (s) => (s.config.quaternion.window = "1")],
+    ["config.quaternion.cells", (s) => (s.config.quaternion.cells = "64")],
+    ["config.quaternion.orbit", (s) => (s.config.quaternion.orbit = null)],
+    ["config.quaternion.passage", (s) => (s.config.quaternion.passage = 0.5)],
+    ["motion", (s) => (s.motion = "latitude")],
+  ];
+  for (const [field, change] of quaternionCases) {
+    const study = structuredClone(tesseract(quaternion)) as any;
+    change(study);
+    await refused(() => tesseractStudy(study), field);
+  }
 });
 
 test("construction subsets round-trip independently and old links preserve their combined visibility", async () => {
