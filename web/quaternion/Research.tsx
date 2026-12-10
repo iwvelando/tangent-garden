@@ -32,7 +32,8 @@ export const presets: {
   slice?: number;
   level: number;
   window: number;
-  // The passage's reach E, a little past where the shell ends.
+  // The passage's reach E, about 0.05 past where the shell at N = 12
+  // ends on a 64³ grid (measured), so both ends of the passage are empty.
   reach: number;
   motion: Motion;
 }[] = [
@@ -41,7 +42,7 @@ export const presets: {
     c: [-0.2, 0.6, 0, 0],
     level: 12,
     window: 1.6,
-    reach: 0.85,
+    reach: 1.05,
     motion: "xw",
   },
   {
@@ -49,7 +50,7 @@ export const presets: {
     c: [-0.122561, 0.744862, 0, 0],
     level: 12,
     window: 1.6,
-    reach: 0.85,
+    reach: 1.0,
     motion: "xw",
   },
   {
@@ -57,7 +58,7 @@ export const presets: {
     c: [-0.291, -0.399, 0.339, 0.437],
     level: 12,
     window: 1.6,
-    reach: 0.95,
+    reach: 1.05,
     motion: "yw",
   },
   {
@@ -65,7 +66,7 @@ export const presets: {
     c: [0, 1, 0, 0],
     level: 12,
     window: 1.6,
-    reach: 0.9,
+    reach: 1.1,
     motion: "passage",
   },
   {
@@ -73,7 +74,7 @@ export const presets: {
     c: [-1, 0, 0, 0],
     level: 12,
     window: 1.8,
-    reach: 0.8,
+    reach: 0.85,
     motion: "passage",
   },
   {
@@ -82,7 +83,7 @@ export const presets: {
     angles: [0, 0, 0, 0.6, 0, 0],
     level: 12,
     window: 1.8,
-    reach: 0.9,
+    reach: 0.95,
     motion: "xw",
   },
 ];
