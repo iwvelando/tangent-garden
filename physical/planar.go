@@ -129,15 +129,20 @@ type PlanarSolidRequest struct {
 //   - Provenance is the consumer's own record of the source, a JSON object
 //     of at most 64 KiB carried unread into the settings.
 type PlanarSource struct {
-	Kind       string            `json:"kind"`
-	Name       string            `json:"name,omitempty"`
-	Studies    []json.RawMessage `json:"studies,omitempty"`
-	Labels     []string          `json:"labels,omitempty"`
-	Lines      []int             `json:"lines,omitempty"`
-	Garden     json.RawMessage   `json:"garden,omitempty"`
-	Polylines  []PlanarPolyline  `json:"polylines,omitempty"`
-	Circles    []PlanarCircle    `json:"circles,omitempty"`
-	Provenance json.RawMessage   `json:"provenance,omitempty"`
+	Kind      string            `json:"kind"`
+	Name      string            `json:"name,omitempty"`
+	Studies   []json.RawMessage `json:"studies,omitempty"`
+	Labels    []string          `json:"labels,omitempty"`
+	Lines     []int             `json:"lines,omitempty"`
+	Garden    json.RawMessage   `json:"garden,omitempty"`
+	Polylines []PlanarPolyline  `json:"polylines,omitempty"`
+	Circles   []PlanarCircle    `json:"circles,omitempty"`
+	// Disjoint, for polylines, is the consumer's statement that its
+	// lines never meet (a field's level sets, #562 research): incidence
+	// never joins them, so lines that come close stay separate pieces and
+	// must keep the cell need apart.
+	Disjoint   bool            `json:"disjoint,omitempty"`
+	Provenance json.RawMessage `json:"provenance,omitempty"`
 }
 
 // PlanarPolyline is a polyline source's path: its points in order, closed
@@ -357,6 +362,9 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if src.Kind != PlanarGarden && len(src.Garden) > 0 {
 		return bad("source.garden", "Only a garden has garden settings.")
+	}
+	if src.Kind != PlanarPolylineKind && src.Disjoint {
+		return bad("source.disjoint", "Only polylines can be declared disjoint.")
 	}
 	if src.Kind != PlanarPolylineKind && len(src.Polylines)+len(src.Circles) > 0 {
 		return bad("source.polylines", "Only a polyline source has polylines or circles.")
@@ -1426,9 +1434,12 @@ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 				items = append(items, planarItem{a: l.points[k-1], b: l.points[k], piece: int32(li)})
 			}
 		}
-		u, err := incident(items, len(lines), rho, lim.PairTests)
-		if err != nil {
-			return nil, 0, err
+		u := newUnionFind(len(lines))
+		if !q.Source.Disjoint {
+			var err error
+			if u, err = incident(items, len(lines), rho, lim.PairTests); err != nil {
+				return nil, 0, err
+			}
 		}
 		ids := map[int32]int32{}
 		lineIDs := make([]int32, len(lines))

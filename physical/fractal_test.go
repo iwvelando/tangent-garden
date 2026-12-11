@@ -1,0 +1,443 @@
+package physical
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"strconv"
+	"strings"
+	"testing"
+
+	"tangentgarden/engine"
+	escapetime "tangentgarden/engine/escape"
+	"tangentgarden/engine/recursive"
+)
+
+// The research adapters of #562. Every expectation is built independently
+// of the contouring and of the generator's child-from-parent construction:
+// for c = 0 the smoothed escape's level sets are exact circles; the
+// Mandelbrot set is connected, so each of its equipotentials in view is one
+// Jordan curve around it; outside the set, a Julia equipotential's
+// component count follows from the critical point's own level; and a
+// Sierpiński piece is its address's composite map applied to the seed.
+
+// zeroRadius is the exact radius of the level set ν = k for c = 0: there
+// ν = log₂ ln 2¹⁰ − log₂ ln|z|, so ln r = ln 2¹⁰ · 2⁻ᵏ.
+func zeroRadius(k float64) float64 { return math.Exp(10 * math.Ln2 * math.Pow(2, -k)) }
+
+func zeroField(t *testing.T, side int, span float64, cap int, field string) *FieldSamples {
+	t.Helper()
+	f, err := SampleField(FieldSource{Plane: escapetime.Dynamical, View: escapetime.View{Span: span, Width: side, Height: side}, Iterations: cap, Field: field, Levels: []float64{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func signedArea(pts [][2]float64) float64 {
+	a := 0.0
+	for i := range pts {
+		p, q := pts[i], pts[(i+1)%len(pts)]
+		a += p[0]*q[1] - q[0]*p[1]
+	}
+	return a / 2
+}
+
+// For c = 0 each level in view is one counterclockwise loop (the larger ν,
+// inside, on its left) whose points lie on the exact circle within the
+// declared √2·d, and the displacement falls about fourfold per halving of
+// the spacing: the contour converges to the level set, not to a pixel
+// boundary.
+func TestContourExactCircles(t *testing.T) {
+	prevErr := map[float64]float64{}
+	for _, side := range []int{101, 201, 401} {
+		f := zeroField(t, side, 4, 256, FieldSmooth)
+		d := f.View.Spacing()
+		for _, k := range []float64{4, 5, 6} {
+			lc := ContourLevel(f, k)
+			if lc.Loops != 1 || lc.Open != 0 || lc.Unresolved != 0 || lc.Ambiguous != 0 {
+				t.Fatalf("side %d level %g: %+v", side, k, lc)
+			}
+			pts := lc.Pieces[0].Points
+			if signedArea(pts) <= 0 {
+				t.Fatalf("side %d level %g: clockwise", side, k)
+			}
+			r := zeroRadius(k)
+			worst := 0.0
+			for _, p := range pts {
+				worst = math.Max(worst, math.Abs(math.Hypot(p[0], p[1])-r))
+			}
+			if worst > math.Sqrt2*d {
+				t.Fatalf("side %d level %g: displacement %g over the declared %g", side, k, worst, math.Sqrt2*d)
+			}
+			if prev, ok := prevErr[k]; ok && worst > prev/2.5 {
+				t.Errorf("level %g: displacement %g after %g; refinement should cut it about fourfold", k, worst, prev)
+			}
+			prevErr[k] = worst
+		}
+	}
+}
+
+// The distance estimate's level E = δ for c = 0 is the circle |z| ln|z| = δ.
+func TestContourDistanceCircle(t *testing.T) {
+	f := zeroField(t, 301, 4, 256, FieldDistance)
+	for _, delta := range []float64{0.05, 0.2, 0.6} {
+		lc := ContourLevel(f, delta)
+		if lc.Loops != 1 || lc.Open != 0 || lc.Unresolved != 0 {
+			t.Fatalf("level %g: %+v", delta, lc)
+		}
+		lo, hi := 1.0, 3.0
+		for range 200 {
+			m := (lo + hi) / 2
+			if m*math.Log(m) < delta {
+				lo = m
+			} else {
+				hi = m
+			}
+		}
+		for _, p := range lc.Pieces[0].Points {
+			if e := math.Abs(math.Hypot(p[0], p[1]) - lo); e > math.Sqrt2*f.View.Spacing() {
+				t.Fatalf("level %g: point %v is %g from the circle of radius %g", delta, p, e, lo)
+			}
+		}
+	}
+}
+
+// A level whose circle leaves the view is never closed along the view's
+// edge: it stays as open pieces whose ends both name the edge.
+func TestContourStaysOpenAtTheViewEdge(t *testing.T) {
+	f := zeroField(t, 201, 4, 256, FieldSmooth)
+	r := zeroRadius(3)
+	if r < 2 || r > 2*math.Sqrt2 {
+		t.Fatalf("radius %g does not cross the view", r)
+	}
+	lc := ContourLevel(f, 3)
+	if lc.Loops != 0 || lc.Open != 4 || lc.EdgeEnds != 8 {
+		t.Fatalf("%+v", lc)
+	}
+	for _, p := range lc.Pieces {
+		if p.Start != EndEdge || p.End != EndEdge {
+			t.Fatalf("ends %q, %q", p.Start, p.End)
+		}
+		for _, q := range p.Points {
+			if e := math.Abs(math.Hypot(q[0], q[1]) - r); e > math.Sqrt2*f.View.Spacing() {
+				t.Fatalf("point %v off the circle by %g", q, e)
+			}
+		}
+	}
+}
+
+// Where the samples beside the level carry no value (the cap ended them),
+// the level's crossings are unresolved, its pieces end there, and the
+// relief's required check fails rather than close them.
+func TestContourUnresolvedIsNeverClosed(t *testing.T) {
+	f := zeroField(t, 201, 4, 12, FieldSmooth)
+	if f.Classes.Undecided == 0 {
+		t.Fatal("no undecided samples at cap 12")
+	}
+	lc := ContourLevel(f, 10.5)
+	if lc.Unresolved == 0 {
+		t.Fatalf("%+v", lc)
+	}
+	for _, p := range lc.Pieces {
+		if p.Closed {
+			t.Fatalf("a piece closed through unresolved cells: %+v", lc)
+		}
+		if p.Start != EndUnresolved || p.End != EndUnresolved {
+			t.Fatalf("ends %q, %q", p.Start, p.End)
+		}
+	}
+	item := fractalCheck(FractalReport{Contour: &ContourReport{Levels: []LevelContour{lc}}})
+	if item.Status != StatusFail || !item.Required {
+		t.Fatalf("%+v", item)
+	}
+}
+
+// The Mandelbrot set is connected, so each equipotential fully in view is
+// one Jordan curve around it: one closed loop per level, enclosing points
+// of the set, each deeper level inside the one before.
+func TestContourMandelbrotEquipotentials(t *testing.T) {
+	src := FieldSource{Plane: escapetime.Parameter, View: escapetime.View{Center: engine.Vec{X: -0.6}, Span: 4, Width: 401, Height: 401}, Iterations: 256, Field: FieldSmooth, Levels: []float64{5, 6, 7}}
+	f, err := SampleField(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var levels []LevelContour
+	for _, k := range src.Levels {
+		lc := ContourLevel(f, k)
+		if lc.Loops != 1 || lc.Open != 0 || lc.Unresolved != 0 {
+			t.Fatalf("level %g: %+v", k, lc)
+		}
+		for _, c := range [][2]float64{{0, 0}, {-1, 0}, {-1.75, 0}, {0.25, 0}, {-0.1, 0.65}} {
+			if !insidePolygon(lc.Pieces[0].Points, c) {
+				t.Fatalf("level %g leaves out %v, a point of the set", k, c)
+			}
+		}
+		levels = append(levels, lc)
+	}
+	nestLoops(levels)
+	for k, lc := range levels {
+		if lc.Pieces[0].Depth != k {
+			t.Fatalf("level %d depth %d", k, lc.Pieces[0].Depth)
+		}
+	}
+	// Level 8 passes within a pixel of the tip at −2, where the samples
+	// (points of the set, not interior) stay undecided at any cap: it is
+	// left open there, not closed.
+	if lc := ContourLevel(f, 8); lc.Loops != 0 || lc.Unresolved == 0 {
+		t.Fatalf("level 8 at cap 256: %+v", lc)
+	}
+}
+
+// Outside the Mandelbrot set the Julia equipotential ν = k has
+// 2^⌈k − ν₀⌉ components (one above the critical point's ν₀), each inside
+// one component of the level before.
+func TestContourJuliaComponents(t *testing.T) {
+	c := engine.Vec{X: 0.5}
+	nu0 := escapetime.NewEvaluator(escapetime.Dynamical, c, 2048).Sample(0, 0, 2048).Smooth
+	if math.IsNaN(nu0) {
+		t.Fatal("the critical point did not escape")
+	}
+	levels := []float64{nu0 - 0.5, nu0 + 0.5, nu0 + 1.5, nu0 + 2.5}
+	src := FieldSource{Plane: escapetime.Dynamical, C: c, View: escapetime.View{Span: 3.2, Width: 641, Height: 641}, Iterations: 2048, Field: FieldSmooth, Levels: levels}
+	f, err := SampleField(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []LevelContour
+	for _, k := range levels {
+		lc := ContourLevel(f, k)
+		want := 1
+		if k > nu0 {
+			want = 1 << int(math.Ceil(k-nu0))
+		}
+		if lc.Loops != want || lc.Open != 0 || lc.Unresolved != 0 || lc.Ambiguous != 0 {
+			t.Fatalf("level %.3f (ν₀ %.3f): %d loops, want %d: %+v", k, nu0, lc.Loops, want, lc)
+		}
+		got = append(got, lc)
+	}
+	nestLoops(got)
+	for k, lc := range got {
+		for _, p := range lc.Pieces {
+			if p.Depth != k {
+				t.Fatalf("level %d: a loop at depth %d", k, p.Depth)
+			}
+		}
+	}
+}
+
+// At the critical level the equipotential is a figure eight through the
+// critical point: its cell is a saddle, which the relief does not settle.
+// (For a real c the saddle's axes can meet the cell's corners on its
+// asymptotes, where four samples cannot see it; this c is not real.)
+func TestContourSaddleIsAmbiguous(t *testing.T) {
+	c := engine.Vec{X: -0.75, Y: 0.25}
+	nu0 := escapetime.NewEvaluator(escapetime.Dynamical, c, 2048).Sample(0, 0, 2048).Smooth
+	f, err := SampleField(FieldSource{Plane: escapetime.Dynamical, C: c, View: escapetime.View{Span: 3.2, Width: 640, Height: 640}, Iterations: 2048, Field: FieldSmooth, Levels: []float64{nu0}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lc := ContourLevel(f, nu0)
+	if lc.Ambiguous == 0 {
+		t.Fatalf("%+v", lc)
+	}
+	item := fractalCheck(FractalReport{Contour: &ContourReport{Levels: []LevelContour{lc}}})
+	if item.Status != StatusUnresolved {
+		t.Fatalf("%+v", item)
+	}
+}
+
+// Sierpiński outlines are the generation's pieces: each ID's address,
+// applied as composite maps to the seed, gives its points exactly.
+func TestRecursiveOutlines(t *testing.T) {
+	for _, ratio := range []float64{0.25, 0.4, 0.5} {
+		r, err := recursive.Compute(recursive.Request{Family: recursive.Sierpinski, Generation: 4, Ratio: ratio})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := RecursivePolylines(&r)
+		if len(lines) != 81 {
+			t.Fatalf("%d outlines", len(lines))
+		}
+		seed := [3][2]float64{{0, 1}, {-math.Sqrt(3) / 2, -0.5}, {math.Sqrt(3) / 2, -0.5}}
+		ids := map[string]bool{}
+		for _, l := range lines {
+			if !l.Closed || len(l.Points) != 3 || l.Error != 0 || ids[l.ID] {
+				t.Fatalf("%+v", l)
+			}
+			ids[l.ID] = true
+			addr := strings.TrimPrefix(l.ID, "t/")
+			for v := range 3 {
+				p := seed[v]
+				for i := len(addr) - 1; i >= 0; i-- {
+					a, _ := strconv.Atoi(addr[i : i+1])
+					p = [2]float64{seed[a][0] + ratio*(p[0]-seed[a][0]), seed[a][1] + ratio*(p[1]-seed[a][1])}
+				}
+				if math.Hypot(p[0]-l.Points[v][0], p[1]-l.Points[v][1]) > 1e-14 {
+					t.Fatalf("ratio %g %s vertex %d: %v, want %v", ratio, l.ID, v, l.Points[v], p)
+				}
+			}
+		}
+	}
+	k, err := recursive.Compute(recursive.Request{Family: recursive.Koch, Generation: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := RecursivePolylines(&k)
+	if len(lines) != 1 || !lines[0].Closed || len(lines[0].Points) != 3*64 {
+		t.Fatalf("%d lines", len(lines))
+	}
+	a0 := 3 * math.Sqrt(3) / 4
+	if want := a0 * (1.6 - 0.6*math.Pow(4.0/9, 3)); math.Abs(signedArea(lines[0].Points)-want) > 1e-12 {
+		t.Fatalf("area %g, want %g", signedArea(lines[0].Points), want)
+	}
+}
+
+func fractalRequest(src FractalSource) FractalSolidRequest {
+	prof := DefaultProfiles()[0]
+	return FractalSolidRequest{Source: src, Diameter: 120, Design: Design{Treatment: Raised, Line: 2, Floor: 1.6, Relief: 1.2}, Rim: RimFrame, Tolerance: 0.2, Profile: prof}
+}
+
+func sierpinski(n int, r float64) FractalSource {
+	return FractalSource{Kind: FractalRecursive, Recursive: &recursive.Request{Family: recursive.Sierpinski, Generation: n, Ratio: r}}
+}
+
+func buildFractal(t *testing.T, q FractalSolidRequest) *FractalSolid {
+	t.Helper()
+	s, err := BuildFractalSolid(q, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func fractalCheckOf(t *testing.T, s *FractalSolid, id string) CheckItem {
+	t.Helper()
+	return planarCheck(t, s.PlanarSolid, id)
+}
+
+// A Sierpiński generation at ratio 1/2 is one piece (its outlines meet at
+// shared vertices) with holes nested at every scale: each piece's inside,
+// and the triangle removed at each generation. Generation 3 at 120 mm
+// validates; generation 5 is physically undersized and fails its cells.
+func TestFractalSierpinskiRelief(t *testing.T) {
+	s := buildFractal(t, fractalRequest(sierpinski(3, 0.5)))
+	validated(t, s.PlanarSolid)
+	if !s.Validated || s.Source.Pieces != 1 || s.Fractal.Recursive.Primitives != 27 {
+		t.Fatalf("validated %v, pieces %d, %+v", s.Validated, s.Source.Pieces, s.Fractal.Recursive)
+	}
+	// 27 piece insides and 1 + 3 + 9 removed triangles, and the plaque
+	// around the seed.
+	if s.Cells.Count != 27+13+1 {
+		t.Fatalf("%d cells", s.Cells.Count)
+	}
+	small := buildFractal(t, fractalRequest(sierpinski(5, 0.5)))
+	if small.Validated || fractalCheckOf(t, small, "cells").Status != StatusFail {
+		t.Fatalf("generation 5 at 120 mm: %+v", fractalCheckOf(t, small, "cells"))
+	}
+}
+
+// Below ratio 1/2 the siblings are separate pieces; at 0.49 their gaps are
+// physically far narrower than the gap needed, which the relief reports
+// rather than joining them.
+func TestFractalNearTouching(t *testing.T) {
+	apart := buildFractal(t, fractalRequest(sierpinski(2, 0.4)))
+	validated(t, apart.PlanarSolid)
+	if apart.Source.Pieces != 9 {
+		t.Fatalf("pieces %d", apart.Source.Pieces)
+	}
+	near := buildFractal(t, fractalRequest(sierpinski(2, 0.49)))
+	if near.Source.Pieces != 9 || near.Validated || fractalCheckOf(t, near, "separate").Status == StatusPass {
+		t.Fatalf("pieces %d, %+v", near.Source.Pieces, fractalCheckOf(t, near, "separate"))
+	}
+}
+
+func juliaSource(levels ...float64) FractalSource {
+	return FractalSource{Kind: FractalContour, Contour: &FieldSource{Plane: escapetime.Dynamical, C: engine.Vec{X: -0.12, Y: 0.75}, View: escapetime.View{Span: 3.2, Width: 1280, Height: 1280}, Iterations: 256, Field: FieldSmooth, Levels: levels}}
+}
+
+// A contour relief carries its field's definition into the package, and
+// the contour is admitted only with every crossing resolved.
+func TestFractalContourRelief(t *testing.T) {
+	s := buildFractal(t, fractalRequest(juliaSource(3, 4, 5)))
+	validated(t, s.PlanarSolid)
+	c := s.Fractal.Contour
+	if c.Version != escapetime.Version || c.Declared != math.Sqrt2*c.View.Spacing() || len(c.Levels) != 3 {
+		t.Fatalf("%+v", c)
+	}
+	_, info, err := Read3MF(s.Package)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Source struct {
+			Provenance struct {
+				Adapter string        `json:"adapter"`
+				Source  FractalSource `json:"source"`
+				Contour struct {
+					Version string `json:"version"`
+				} `json:"contour"`
+			} `json:"provenance"`
+		} `json:"source"`
+	}
+	if err := json.Unmarshal([]byte(info.Settings), &settings); err != nil {
+		t.Fatal(err)
+	}
+	p := settings.Source.Provenance
+	if p.Adapter != FractalVersion || p.Contour.Version != escapetime.Version || p.Source.Contour == nil || len(p.Source.Contour.Levels) != 3 || p.Source.Contour.Iterations != 256 {
+		t.Fatalf("provenance %+v", p)
+	}
+}
+
+// Near a Cantor Julia set successive equipotentials crowd within a
+// micrometer of each other on the plaque. Level sets never meet, so they
+// stay separate pieces and fail to keep apart, rather than being joined
+// as crossing curves are.
+func TestFractalCrowdedLevelsStaySeparate(t *testing.T) {
+	src := juliaSource(13, 15.5, 16.5)
+	src.Contour.C = engine.Vec{X: -0.75, Y: 0.25}
+	s := buildFractal(t, fractalRequest(src))
+	if s.Source.Pieces != 4 || s.Validated || fractalCheckOf(t, s, "separate").Status != StatusFail {
+		t.Fatalf("pieces %d, %+v", s.Source.Pieces, fractalCheckOf(t, s, "separate"))
+	}
+	if fractalCheckOf(t, s, "fractal").Status != StatusPass {
+		t.Fatalf("%+v", fractalCheckOf(t, s, "fractal"))
+	}
+}
+
+// Refusals name the fractal source's fields.
+func TestFractalRefusals(t *testing.T) {
+	field := func(name string, src FractalSource, want string) {
+		t.Helper()
+		_, err := BuildFractalSolid(fractalRequest(src), DefaultLimits)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != want {
+			t.Errorf("%s: %v, want a refusal of %q", name, err, want)
+		}
+	}
+	field("kind", FractalSource{Kind: "image"}, "source.kind")
+	field("generation", sierpinski(14, 0.5), "source.recursive.generation")
+	field("ratio", sierpinski(2, 0.6), "source.recursive.ratio")
+	q := juliaSource(4)
+	q.Contour.Field = "palette"
+	field("field", q, "source.contour.field")
+	q = juliaSource()
+	field("no levels", q, "source.contour.levels")
+	field("empty level", juliaSource(4, 0.1), "source.contour.levels.1")
+	field("repeated level", juliaSource(4, 4), "source.contour.levels.1")
+	q = juliaSource(4)
+	q.Contour.View.Width = 5000
+	field("width", q, "source.contour.view.width")
+	q = juliaSource(4)
+	q.Contour.Iterations = 4096
+	field("iterations", q, "source.contour.iterations")
+	q = juliaSource(4)
+	q.Contour.Field = FieldDistance
+	q.Contour.Levels = []float64{-0.1}
+	field("distance level", q, "source.contour.levels.0")
+	many := make([]float64, MaxFractalLevels+1)
+	for k := range many {
+		many[k] = float64(k) + 2
+	}
+	field("too many levels", juliaSource(many...), "source.contour.levels")
+}

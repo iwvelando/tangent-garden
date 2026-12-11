@@ -42,7 +42,19 @@ import {
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import type { ReliefWorkshopEntry } from "./Context";
+import { FractalControls } from "./FractalControls";
 import {
+  draftLevels,
+  fractalName,
+  fractalProblem,
+  fractalSourceOf,
+  type FractalDraft,
+} from "./fractal";
+import {
+  fractalRequest,
+  type FractalSolid,
+  type FractalSolidMessage,
+  type PlanarSolidMessage,
   reliefFileName,
   reliefHelp,
   reliefLabel,
@@ -58,7 +70,7 @@ import "./relief.css";
 
 type Prepared = {
   key: string;
-  solid: PlanarSolid;
+  solid: PlanarSolid | FractalSolid;
   wall: number;
   worker?: number;
 };
@@ -105,6 +117,12 @@ export function ReliefWorkshop({
   const viewRef = useRef<HTMLDivElement>(null);
   const source = entry.source;
   const garden = source.kind === "garden";
+  // A finite fractal source (#562 research): its own controls edit the
+  // source, which the plaque's settings never change.
+  const fractal = source.kind === "fractal";
+  const [draft, setDraft] = useState<FractalDraft | undefined>(() =>
+    source.kind === "fractal" ? structuredClone(source.draft) : undefined,
+  );
   const [settings, setSettings] = useState<ReliefPhysical>(() => {
     const { open: _, ...s } = structuredClone(entry.settings);
     return s;
@@ -162,10 +180,19 @@ export function ReliefWorkshop({
   }, []);
 
   const p = settings;
-  const request = useMemo(() => reliefRequest(source, p), [source, p]);
+  // A fractal source's name follows its draft: the generation or levels
+  // as edited here.
+  const name = draft ? fractalName(draft) : source.name;
+  const request = useMemo(
+    () =>
+      source.kind === "fractal"
+        ? fractalRequest(fractalSourceOf(draft!), name, p)
+        : reliefRequest(source, p),
+    [source, p, draft],
+  );
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
-  const problem = reliefProblem(p);
+  const problem = (draft && fractalProblem(draft)) ?? reliefProblem(p);
   const scalarError = Object.values(scalars).find((s) => s.error);
   const scalarPending = Object.values(scalars).some((s) => s.pending);
   const engineError = error?.key === key ? error : undefined;
@@ -183,7 +210,7 @@ export function ReliefWorkshop({
         ? {
             label: label(engineError.field),
             message: engineError.field?.startsWith("source.")
-              ? `${source.name}: ${engineError.message}`
+              ? `${name}: ${engineError.message}`
               : engineError.message,
           }
         : undefined;
@@ -213,7 +240,9 @@ export function ReliefWorkshop({
     setStatus("Preparing the solid…");
     const start = performance.now();
     try {
-      const { result, timings } = await client.planarSolid(q);
+      const { result, timings } = fractal
+        ? await client.fractalSolid(q as FractalSolidMessage)
+        : await client.planarSolid(q as PlanarSolidMessage);
       if (id !== jobId.current) return;
       setPrepared({
         key: k,
@@ -267,7 +296,7 @@ export function ReliefWorkshop({
     if (!s || !current) return;
     saveFile(
       new Blob([s.package as BlobPart], { type: "model/3mf" }),
-      reliefFileName(source.name, p, s.validated),
+      reliefFileName(name, p, s.validated),
     );
   }
   const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
@@ -376,11 +405,15 @@ export function ReliefWorkshop({
     [s],
   );
   const intro =
-    source.kind === "garden"
-      ? "Every circle of the packing becomes a line of the plaque, drawn as the 3MF file holds it; circles too small to print leave whole."
-      : source.kind === "engraving"
-        ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
-        : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
+    draft?.kind === "recursive"
+      ? `Every piece of generation ${draft.generation} becomes a line along its outline, exactly as the generation holds it; it is never the infinite figure.`
+      : draft?.kind === "contour"
+        ? `Each named level of the ${draft.field === "smooth" ? "smoothed escape" : "distance estimate"} becomes a line: a level set of the sampled field, never the set's boundary.`
+        : source.kind === "garden"
+          ? "Every circle of the packing becomes a line of the plaque, drawn as the 3MF file holds it; circles too small to print leave whole."
+          : source.kind === "engraving"
+            ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
+            : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
 
   return (
     <dialog
@@ -403,15 +436,17 @@ export function ReliefWorkshop({
             Return to study
           </button>
         }
-        eyebrow={<>Make physical · {source.name}</>}
+        eyebrow={<>Make physical · {name}</>}
         title="A printable relief"
         titleId="relief-title"
       >
-        <ShareLink
-          notebook="2d"
-          study={() => entry.link({ ...settings, open: true })}
-          disabled={blocked}
-        />
+        {!fractal && (
+          <ShareLink
+            notebook="2d"
+            study={() => entry.link({ ...settings, open: true })}
+            disabled={blocked}
+          />
+        )}
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>
         <FieldErrorContext.Provider value={target ?? null}>
@@ -428,6 +463,13 @@ export function ReliefWorkshop({
                   Make physical
                 </h3>
                 <p className="note">{intro}</p>
+                {draft && (
+                  <FractalControls
+                    draft={draft}
+                    onChange={(change) => setDraft((d) => (d ? change(d) : d))}
+                    retained={retained.current}
+                  />
+                )}
                 <Field label="Treatment" help={reliefHelp.treatment}>
                   <select
                     value={p.treatment}
@@ -490,47 +532,51 @@ export function ReliefWorkshop({
                 </Field>
                 {!garden && (
                   <>
-                    <Field label="Lines" help={reliefHelp.roles}>
-                      <select
-                        value={lines.value}
-                        onChange={(e) => {
-                          const roles = lineChoices.find(
-                            (c) => c.value === e.currentTarget.value,
-                          )?.roles;
-                          update(({ roles: was, ...s }) => {
-                            const next = rolesOf(
-                              roles,
-                              !!was?.includes("construction-lines"),
-                            );
-                            return next ? { ...s, roles: next } : s;
-                          });
-                        }}
-                      >
-                        {lineChoices.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <CheckSetting
-                      label="Construction lines"
-                      topic="Construction lines"
-                      checked={withLines}
-                      onChange={(on) =>
-                        update(({ roles: was, ...s }) => {
-                          const choice = was?.filter(
-                            (r) => r !== "construction-lines",
-                          );
-                          const next = rolesOf(
-                            choice?.length ? choice : undefined,
-                            on,
-                          );
-                          return next ? { ...s, roles: next } : s;
-                        })
-                      }
-                      help={reliefHelp.constructionLines}
-                    />
+                    {!fractal && (
+                      <>
+                        <Field label="Lines" help={reliefHelp.roles}>
+                          <select
+                            value={lines.value}
+                            onChange={(e) => {
+                              const roles = lineChoices.find(
+                                (c) => c.value === e.currentTarget.value,
+                              )?.roles;
+                              update(({ roles: was, ...s }) => {
+                                const next = rolesOf(
+                                  roles,
+                                  !!was?.includes("construction-lines"),
+                                );
+                                return next ? { ...s, roles: next } : s;
+                              });
+                            }}
+                          >
+                            {lineChoices.map((c) => (
+                              <option key={c.value} value={c.value}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <CheckSetting
+                          label="Construction lines"
+                          topic="Construction lines"
+                          checked={withLines}
+                          onChange={(on) =>
+                            update(({ roles: was, ...s }) => {
+                              const choice = was?.filter(
+                                (r) => r !== "construction-lines",
+                              );
+                              const next = rolesOf(
+                                choice?.length ? choice : undefined,
+                                on,
+                              );
+                              return next ? { ...s, roles: next } : s;
+                            })
+                          }
+                          help={reliefHelp.constructionLines}
+                        />
+                      </>
+                    )}
                     <Field label="Rim" help={reliefHelp.rim}>
                       <select
                         value={p.rim ?? "frame"}
@@ -678,7 +724,16 @@ export function ReliefWorkshop({
                 </p>
                 {shown && !claimed && <StudyError message={shown.message} />}
               </section>
-              {s && <Report solid={s} prepared={prepared!} stale={!current} />}
+              {s && (
+                <Report
+                  solid={s as PlanarSolid}
+                  prepared={prepared!}
+                  stale={!current}
+                />
+              )}
+              {s && "fractal" in s && (
+                <FractalReport solid={s} stale={!current} />
+              )}
             </aside>
             <section
               className="workspace-stage lace-workshop-figure"
@@ -692,7 +747,7 @@ export function ReliefWorkshop({
                 >
                   {s ? (
                     <PlaqueTopView
-                      solid={s}
+                      solid={s as PlanarSolid}
                       decorate={leftOutCircles}
                       dark={theme.dark}
                       scheme={theme.scheme}
@@ -709,7 +764,7 @@ export function ReliefWorkshop({
                 <div className="workspace-notes">
                   {s && (
                     <PlaqueLegend
-                      solid={s}
+                      solid={s as PlanarSolid}
                       dark={theme.dark}
                       scheme={theme.scheme}
                       leftOut={!!s.cutoff?.circles?.length}
@@ -803,6 +858,85 @@ function Report({
           .
         </p>
       </details>
+    </section>
+  );
+}
+
+// The fractal source's provenance and what the sampled field could not
+// settle (#562 research).
+function FractalReport({
+  solid: s,
+  stale,
+}: {
+  solid: FractalSolid;
+  stale: boolean;
+}) {
+  const f = s.fractal;
+  const r = f.recursive;
+  const c = f.contour;
+  return (
+    <section
+      className="lace-workshop-report"
+      aria-label="Source report"
+      data-stale={stale || undefined}
+      data-testid="fractal-report"
+    >
+      <h3 className="lace-workshop-heading">The source</h3>
+      {r && (
+        <p className="note">
+          {r.family === "koch" ? "Koch snowflake" : "Sierpiński triangle"}{" "}
+          generation {r.depth}
+          {r.family === "koch"
+            ? ""
+            : `, ratio ${readout(r.ratio ?? 0, 4)}`}:{" "}
+          {plural(r.primitives, "piece")}, {plural(r.paths, "outline")} of{" "}
+          {count(r.points)} exact points ({r.version}). It is not the limit set:
+          within {readout(r.hausdorff, 3)} model units of{" "}
+          {r.family === "koch" ? "the next generation" : "it"}.
+        </p>
+      )}
+      {c && (
+        <>
+          <p className="note">
+            {c.field === "smooth" ? "Smoothed escape ν" : "Distance estimate E"}{" "}
+            in the {c.plane === "parameter" ? "Mandelbrot" : "Julia"} plane
+            {c.c
+              ? ` at c = ${readout(c.c.x, 5)} + ${readout(c.c.y, 5)}i`
+              : ""}, {count(c.view.width)} × {count(c.view.height)} samples of{" "}
+            {readout(c.spacing, 3)}, capped at {count(c.iterations)} (
+            {c.version}). Points lie within {readout(c.declared, 3)} of the
+            sampled field's level set where each cell settles it (
+            {readout(c.declared * s.scale, 3)} mm on the plaque).
+          </p>
+          <p className="note">
+            Samples: {count(c.classes.escaped)} escaped with a value,{" "}
+            {count(c.classes.interior)} interior, {count(c.classes.undecided)}{" "}
+            undecided, {count(c.classes.precision)} unresolved by precision,{" "}
+            {count(c.classes.unsmoothed)} escaped without a value.
+          </p>
+          <ul className="fractal-levels" aria-label="Contour levels">
+            {c.levels.map((l, i) => (
+              <li key={i} data-level={l.level}>
+                {c.field === "smooth" ? "ν" : "E"} = {readout(l.level, 4)}:{" "}
+                {plural(l.loops, "loop")}
+                {l.open
+                  ? `, ${plural(l.open, "open piece")} (${count(l.edgeEnds)} ends at the view's edge)`
+                  : ""}
+                {l.maxDepth ? `, nested ${l.maxDepth} deep` : ""}
+                {l.unresolved
+                  ? `; ${plural(l.unresolved, "crossing")} into samples without a value`
+                  : ""}
+                {l.ambiguous ? `; ${plural(l.ambiguous, "saddle cell")}` : ""}.
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="note">
+        Source work: {count(f.work.samples)} samples, {count(f.work.attempts)}{" "}
+        iterations, {count(f.work.points)} points,{" "}
+        {readout(f.work.millis / 1000, 3)} s.
+      </p>
     </section>
   );
 }

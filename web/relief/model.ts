@@ -69,7 +69,122 @@ export type ReliefSource =
       // The members whose construction lines are drawn; absent, all.
       lines?: number[];
     }
-  | { kind: "garden"; name: string; garden: GardenRequest };
+  | { kind: "garden"; name: string; garden: GardenRequest }
+  | {
+      kind: "fractal";
+      name: string;
+      draft: import("./fractal").FractalDraft;
+    };
+
+// A finite fractal source (physical.FractalSource, #562 research): a
+// recursive generation's outlines, or named level sets of an escape-time
+// field at a view's pixel centers.
+export type FieldView = {
+  center: { x: number; y: number };
+  span: number;
+  width: number;
+  height: number;
+};
+export type FractalSource =
+  | {
+      kind: "recursive";
+      name?: string;
+      recursive: {
+        family: "sierpinski" | "koch";
+        generation: number;
+        ratio: number;
+      };
+    }
+  | {
+      kind: "contour";
+      name?: string;
+      contour: {
+        plane: "parameter" | "dynamical";
+        c: { x: number; y: number };
+        view: FieldView;
+        iterations: number;
+        field: "smooth" | "distance";
+        levels: number[];
+      };
+    };
+
+// The worker's message for a fractal relief: the source and the relief's
+// settings, as a planar relief takes them.
+export type FractalSolidMessage = Omit<
+  PlanarSolidMessage,
+  "source" | "roles"
+> & { source: FractalSource };
+
+// A contour level's report (physical.LevelContour).
+export type LevelReport = {
+  level: number;
+  pieces: {
+    closed: boolean;
+    start?: string;
+    end?: string;
+    depth: number;
+  }[];
+  loops: number;
+  open: number;
+  edgeEnds: number;
+  unresolved: number;
+  ambiguous: number;
+  points: number;
+  maxDepth: number;
+};
+
+// physical.FractalSolid: a planar relief's report and the source's.
+export type FractalSolid = Omit<PlanarSolid, "source"> & {
+  source: Omit<PlanarSolid["source"], "kind"> & { kind: string };
+  fractal: {
+    version: string;
+    kind: "recursive" | "contour";
+    recursive?: {
+      version: string;
+      family: string;
+      depth: number;
+      ratio?: number;
+      primitives: number;
+      paths: number;
+      points: number;
+      hausdorff: number;
+    };
+    contour?: {
+      version: string;
+      plane: string;
+      c?: { x: number; y: number };
+      view: FieldView;
+      iterations: number;
+      field: string;
+      spacing: number;
+      declared: number;
+      classes: {
+        escaped: number;
+        unsmoothed: number;
+        interior: number;
+        undecided: number;
+        precision: number;
+      };
+      levels: LevelReport[];
+    };
+    work: { samples: number; attempts: number; points: number; millis: number };
+  };
+};
+
+// The fractal relief's request: the source as the workshop edits it, and
+// the plaque's settings.
+export function fractalRequest(
+  fractal: FractalSource,
+  name: string,
+  p: ReliefPhysical,
+): FractalSolidMessage {
+  const {
+    source: _,
+    roles: __,
+    ...rest
+  } = reliefRequest({ kind: "curve", name, studies: [] }, p);
+  return { ...rest, source: { ...structuredClone(fractal), name } };
+}
 
 // The worker's message: the request, its studies still to resolve.
 export type PlanarSolidMessage = {
@@ -255,7 +370,7 @@ export const studyRoles = (layers: {
 // A new workshop's settings: a 120 mm raised plaque on the first printer,
 // a study's framed at its edge.
 export const defaultRelief = (
-  kind: ReliefKind,
+  kind: ReliefKind | "fractal",
   roles?: ReliefRole[],
 ): ReliefPhysical => ({
   version: physicalVersion,
@@ -275,7 +390,7 @@ export const defaultRelief = (
 // The request Go builds the relief from: the settings, with the profile's
 // citations when its id names a default.
 export function reliefRequest(
-  source: ReliefSource,
+  source: Exclude<ReliefSource, { kind: "fractal" }>,
   p: ReliefPhysical,
 ): PlanarSolidMessage {
   const garden = source.kind === "garden";
@@ -347,7 +462,17 @@ export function reliefLabel(
     "profile.strut": "Minimum raised line (mm)",
     "profile.floor": "Minimum floor (mm)",
     "profile.gap": "Minimum gap (mm)",
+    "source.recursive.generation": "Generation",
+    "source.recursive.ratio": "Ratio",
+    "source.contour.field": "Field",
+    "source.contour.levels": "Levels",
+    "source.contour.step": "Level step",
+    "source.contour.iterations": "Iterations",
+    "source.contour.view.width": "Samples across",
+    "source.contour.view.height": "Samples across",
+    "source.contour.view.span": "Samples across",
   };
+  if (field.startsWith("source.contour.levels.")) return "First level";
   return labels[field];
 }
 

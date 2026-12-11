@@ -48,6 +48,8 @@ import { useDisclosure } from "../useDisclosure";
 import { useTheme } from "../useTheme";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import type { Vec } from "../types";
+import { FractalReliefEntry } from "../relief/FractalEntry";
+import { escapeRelief } from "../relief/fractal";
 import type { EscapeEntry } from "./Context";
 import { escapeMovie, escapeStill, saveFile } from "./export";
 import {
@@ -1598,6 +1600,10 @@ export function EscapePreview({
             { format: "png-dynamical", label: "PNG · Julia plane" },
           ]}
           onSave={still}
+        />
+        <FractalReliefEntry
+          source={() => escapeRelief(studyNow.current, "Escape-time contours")}
+          disabled={!ready || playing || !!exporting}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

@@ -39,6 +39,8 @@ import { play } from "../playback";
 import { plotPalette } from "../palette";
 import { cycles, progressAt, repeatChoices, type Repeat } from "../timing";
 import { LatestSession } from "../latest-session";
+import { FractalReliefEntry } from "../relief/FractalEntry";
+import { recursiveRelief } from "../relief/fractal";
 import type { RecursiveEntry } from "./Context";
 import { RecursiveDrawing, type RecursiveDrawingProps } from "./Drawing";
 import { recursiveMovie, recursiveStill } from "./export";
@@ -625,6 +627,15 @@ export function RecursivePreview({
           disabled={!ready || playing || exporting}
           base={recursivePage}
           onSave={still}
+        />
+        <FractalReliefEntry
+          source={() =>
+            recursiveRelief(
+              study,
+              `${family.label} generation ${study.generation}`,
+            )
+          }
+          disabled={!valid || !current || playing || !!exporting}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

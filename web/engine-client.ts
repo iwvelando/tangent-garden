@@ -229,6 +229,19 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // A finite fractal relief (physical.BuildFractalSolid, #562 research):
+  // a recursive generation's outlines or a field's named level sets
+  // through the planar relief, on a client of its own per job.
+  async fractalSolid(q: import("./relief/model").FractalSolidMessage): Promise<{
+    result: import("./relief/model").FractalSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request(
+      { action: "fractalSolid", fractalSolid: q },
+      null,
+    );
+    return { result: reply.result, timings: reply.timings };
+  }
   // A printable path prepared by physical.BuildPathSolid, with its arrays
   // and 3MF package. Each job runs on a client of its own: disposing it
   // cancels the job, and no time limit cuts it short.

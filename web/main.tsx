@@ -4455,10 +4455,11 @@ function Notebook() {
                       entry={reliefWorkshop}
                       onReturn={(settings, via) => {
                         reliefWorkshop.keep(settings);
-                        // Over the garden, focus returns to it as soon as the
-                        // workshop closes; over the notebook, once every
-                        // overlay has.
-                        if (garden)
+                        // Over the garden (or, behind ?research=562, the
+                        // recursive or escape-time preview), focus returns
+                        // to it as soon as the workshop closes; over the
+                        // notebook, once every overlay has.
+                        if (garden || recursive || escape)
                           restoreBeneath.current = () =>
                             reliefWorkshop.restoreFocus(via);
                         else
