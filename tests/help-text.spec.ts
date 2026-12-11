@@ -81,6 +81,7 @@ import { pathHelp } from "../web/spatial/path";
 import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { loomFlightHelp } from "../web/loom/flight";
+import { escapeFlightHelp } from "../web/escape/flight";
 import { revealHelp as loomRevealHelp } from "../web/loom/reveal";
 import { fitFlightHelp } from "../web/fit-flight";
 import { flightHelp as viewFlightHelp } from "../web/view-flight";
@@ -297,6 +298,9 @@ test("every help a setting reveals keeps to the same limits", () => {
   // The loom's reveal, shown only once Motion chooses it.
   table("loom reveal", loomRevealHelp);
   table("Draw a loop flight", fitFlightHelp);
+  // The Mandelbrot and Julia planes' flight, shown once Motion or Animation
+  // camera chooses it; the movie plane once it flies the Mandelbrot plane.
+  table("Mandelbrot and Julia flight", escapeFlightHelp);
   // The lace's, the garden's and curve shortening's, each naming what
   // holds still.
   for (const still of [
@@ -1002,8 +1006,10 @@ test("Mandelbrot and Julia help fits both tiers and states the engine's limits",
     "About Iterations",
     "About Palette",
     "About Show the orbit",
+    "About Motion",
     "About End Re c",
     "About End Im c",
+    "About Animation camera",
     "About Duration",
     "About Export resolution",
     "About Export quality",

@@ -4069,6 +4069,7 @@ test("Mandelbrot and Julia links conform the parameter, cameras and motion, neve
     assert.deepEqual(saved.escape, escape);
     const decoded = await readStudyLink(await writeStudyLink("2d", saved));
     assert.deepEqual(planarStudy(decoded.study).escape, escape);
+    // A flight example carries its key views too.
     assert.deepEqual(Object.keys(planarStudy(decoded.study).escape!).sort(), [
       "c",
       "dynamical",
@@ -4077,6 +4078,7 @@ test("Mandelbrot and Julia links conform the parameter, cameras and motion, neve
       "orbit",
       "palette",
       "parameter",
+      ...(escape.path ? ["path"] : []),
       "start",
     ]);
   }

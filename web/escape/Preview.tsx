@@ -40,12 +40,31 @@ import { useQuietFocus } from "../quiet-focus";
 import { revealDrawing } from "../revealDrawing";
 import { ScalarInput, ScalarStatus, type ScalarState } from "../ScalarInput";
 import { ShareLink } from "../ShareLink";
+import { exportTiming } from "../export-quality";
+import { pathLeg } from "../key-views";
+import { flies } from "../pane-flight";
+import { PairedFlightEditor } from "../PairedFlightEditor";
 import { useDisclosure } from "../useDisclosure";
 import { useTheme } from "../useTheme";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import type { Vec } from "../types";
 import type { EscapeEntry } from "./Context";
 import { escapeMovie, escapeStill, saveFile } from "./export";
+import {
+  cMoves,
+  defaultEscapePath,
+  describeCamera,
+  escapeFlightError,
+  escapeFlightHelp,
+  flightCamera,
+  flightOn,
+  flownPlanes,
+  holdCamera,
+  movingPlanes,
+  shownCameras,
+  type EscapeKey,
+  type EscapePath,
+} from "./flight";
 import { ExportLink } from "./ExportLink";
 import {
   BUDGETS,
@@ -118,20 +137,9 @@ const planeTitle = {
 } as const;
 
 // Holds a camera within the admitted centers and spans, and above the
-// precision floor for its pixel count.
-function admit(cam: Camera, size: Size | undefined): Camera {
-  const L = escapeLimits;
-  const center = {
-    x: Math.max(-L.center, Math.min(L.center, cam.center.x)),
-    y: Math.max(-L.center, Math.min(L.center, cam.center.y)),
-  };
-  let span = Math.min(L.span, cam.span);
-  if (size) {
-    const floor = precisionFloor(center, span, size.width, size.height);
-    span = Math.max(span, floor * size.width * (1 + 1e-9));
-  }
-  return { center, span };
-}
+// precision floor for its pixel count (flight.ts).
+const admit = (cam: Camera, size: Size | undefined): Camera =>
+  camera(holdCamera(flat(cam), size).camera);
 const atFloor = (cam: Camera, size: Size | undefined) =>
   !!size &&
   cam.span / size.width <=
@@ -198,7 +206,8 @@ export function EscapePreview({
     setBudgetState(b);
   };
   const { c, iterations, palette } = study;
-  const cameras = useMemo(
+  // Each plane's manual camera; a flight shows its own over it.
+  const manual = useMemo(
     () => ({
       parameter: camera(study.parameter),
       dynamical: camera(study.dynamical),
@@ -227,9 +236,33 @@ export function EscapePreview({
   const [scrubbing, setScrubbing] = useState(false);
   const scrubRest = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scrubAt = useRef<number | null>(null);
-  const motion = useRef(false);
-  motion.current = film !== undefined;
-  const shownC = film ? motionC(study, film.progress) : c;
+  const shownC = film && cMoves(study) ? motionC(study, film.progress) : c;
+  // The key-view flight (flight.ts): from Play until Stop, through pause
+  // and the end, a flown plane shows the flight's camera at the motion's
+  // progress, held above the precision floor for the pane.
+  const flown = flownPlanes(study);
+  const flightError = escapeFlightError(study);
+  const path = study.path ?? defaultEscapePath;
+  const flying = film !== undefined && flown.length > 0 && !flightError;
+  const moving = movingPlanes(study);
+  const flightView = useMemo(() => {
+    if (!flying) return null;
+    const shown = shownCameras(study, film!.progress);
+    const held = { parameter: false, dynamical: false };
+    const cams = { ...manual };
+    for (const plane of flown) {
+      const h = holdCamera(shown[plane], sizes[plane]);
+      cams[plane] = camera(h.camera);
+      held[plane] = h.held;
+    }
+    return { cameras: cams, held };
+  }, [flying, film?.progress, study, sizes, manual]);
+  const cameras = flightView?.cameras ?? manual;
+  // The planes whose picture changes while the motion is under way.
+  const movingNow = useRef<readonly Plane[]>([]);
+  movingNow.current = film !== undefined ? moving : [];
+  const flyingNow = useRef<readonly Plane[]>([]);
+  flyingNow.current = flying ? flown : [];
 
   // A pool of workers shared by both planes and every export (poolSize,
   // render.ts), so a view refines in parallel; and one for orbits and the
@@ -249,8 +282,11 @@ export function EscapePreview({
     parameter: new Layers(),
     dynamical: new Layers(),
   }));
-  // The Julia plane's moving frames: playback's, and the newest of a scrub.
-  const [motionFrames] = useState(() => new Moving());
+  // Each plane's moving frames: playback's, and the newest of a scrub.
+  const [motionFrames] = useState(() => ({
+    parameter: new Moving(),
+    dynamical: new Moving(),
+  }));
   const cameraNow = useRef(cameras);
   cameraNow.current = cameras;
   const sizeNow = useRef(sizes);
@@ -424,7 +460,7 @@ export function EscapePreview({
         // During the motion the last frame shown stays under the next.
         const drawn = layers[plane].layers(
           keyNow.current(plane),
-          plane === "dynamical" && motion.current,
+          movingNow.current.includes(plane),
         );
         const scale = W / cam.span;
         const left = cam.center.x - cam.span / 2,
@@ -483,7 +519,7 @@ export function EscapePreview({
     applied[plane].push(state.generation);
     if (layers[plane].update(state, change, keyOf(plane, state.job), painter))
       compose(plane);
-    if (plane === "dynamical") motionFrames.update(state, change);
+    motionFrames[plane].update(state, change);
   };
   contextRef.current = (plane, state) => {
     layers[plane].setContext(state, keyOf(plane, state.job), painter);
@@ -510,10 +546,13 @@ export function EscapePreview({
 
   // Each pane evaluates its current view shortly after it settles; a newer
   // view supersedes the one refining.
-  const jobOf = (plane: Plane, at: Vec): Job | undefined => {
+  const jobOf = (
+    plane: Plane,
+    at: Vec,
+    cam = cameraNow.current[plane],
+  ): Job | undefined => {
     const size = sizeNow.current[plane];
     if (!size) return;
-    const cam = cameraNow.current[plane];
     return {
       plane,
       view: {
@@ -542,11 +581,22 @@ export function EscapePreview({
       : null,
   );
   useEffect(() => {
+    // While a flight over this plane plays or is scrubbed, its frames drive
+    // the pane.
+    if ((playing || scrubbing) && flyingNow.current.includes("parameter"))
+      return;
     const job = jobOf("parameter", c);
     if (!job) return;
-    const t = setTimeout(() => renderers.current.parameter?.start(job), 60);
+    const r = renderers.current.parameter;
+    if (
+      r?.state &&
+      r.state.status !== "refused" &&
+      JSON.stringify(r.state.job) === JSON.stringify(job)
+    )
+      return;
+    const t = setTimeout(() => r?.start(job), 60);
     return () => clearTimeout(t);
-  }, [parameterKey]);
+  }, [parameterKey, playing, scrubbing]);
   useEffect(() => {
     // While the motion plays or the slider is scrubbed, their frames drive
     // this pane.
@@ -641,12 +691,16 @@ export function EscapePreview({
   // Playback asks for each frame of the Julia plane at the coarsest
   // stride that keeps pace (Moving, frames.ts); nothing refines between
   // frames.
-  // The classes of the last frame shown, as shares of its computed samples.
-  const frameShares = useRef<number[] | null>(null);
+  // The classes of each plane's last frame shown, as shares of its
+  // computed samples.
+  const frameShares = useRef<Record<Plane, number[] | null>>({
+    parameter: null,
+    dynamical: null,
+  });
   const pause = () => {
     stopClock.current();
     stopClock.current = () => {};
-    motionFrames.drop();
+    for (const plane of planes) motionFrames[plane].drop();
     setPlaying(false);
   };
   // Stop and any edit to c or the motion end it and return to the start.
@@ -661,8 +715,26 @@ export function EscapePreview({
     study.motion.duration <= escapeLimits.duration[1];
   const scalarError = Object.values(scalars).find((s) => s.error);
   const scalarPending = Object.values(scalars).some((s) => s.pending);
-  const ready = validC && validTo && !scalarError && !scalarPending;
-  const canPlay = ready && durationValid && !exporting;
+  const ready =
+    validC && (validTo || !cMoves(study)) && !scalarError && !scalarPending;
+  const canSeek = ready && !flightError;
+  const canPlay = canSeek && durationValid && !exporting;
+  // Each plane's camera at progress p for the frame asked of it: the
+  // flight's for a flown plane, held above its pane's floor.
+  const frameCameras = (s: EscapeStudy, p: number) => {
+    const shown = shownCameras(s, p);
+    const out = { ...cameraNow.current };
+    for (const plane of flownPlanes(s))
+      out[plane] = admit(camera(shown[plane]), sizeNow.current[plane]);
+    return out;
+  };
+  // A moving plane's frame at progress p: its camera there, and on the
+  // Julia plane the parameter there.
+  const frameJob = (s: EscapeStudy, plane: Plane, p: number) => {
+    const at = plane === "dynamical" && cMoves(s) ? motionC(s, p) : s.c;
+    if (plane === "dynamical" && !withinC(at)) return;
+    return jobOf(plane, at, frameCameras(s, p)[plane]);
+  };
   const start = () => {
     if (!canPlay) return;
     endScrub();
@@ -676,23 +748,30 @@ export function EscapePreview({
       from,
       duration: study.motion.duration * 1000,
       lanes: [
-        (p) =>
-          new Promise<number>((resolve) => {
-            const r = renderers.current.dynamical;
-            const at = jobOf("dynamical", motionC(studyNow.current, p));
-            if (!r || !at) return resolve(p);
-            motionFrames.frame(r, at, () => {
-              const state = r.state;
-              if (state) {
-                const counts = classCounts(state);
-                const computed = state.total - counts[PENDING];
-                frameShares.current = counts.map((n) =>
-                  computed ? n / computed : 0,
-                );
-              }
-              resolve(p);
-            });
-          }),
+        (p) => {
+          const s = studyNow.current;
+          return Promise.all(
+            movingPlanes(s).map(
+              (plane) =>
+                new Promise<void>((resolve) => {
+                  const r = renderers.current[plane];
+                  const job = frameJob(s, plane, p);
+                  if (!r || !job) return resolve();
+                  motionFrames[plane].frame(r, job, () => {
+                    const state = r.state;
+                    if (state) {
+                      const counts = classCounts(state);
+                      const computed = state.total - counts[PENDING];
+                      frameShares.current[plane] = counts.map((n) =>
+                        computed ? n / computed : 0,
+                      );
+                    }
+                    resolve();
+                  });
+                }),
+            ),
+          ).then(() => p);
+        },
       ],
       show: (p) => setFilm({ progress: p }),
       end: () => {
@@ -707,7 +786,7 @@ export function EscapePreview({
   // in flight; once the slider rests for a moment, the frame refines
   // completely.
   const seek = (progress: number) => {
-    if (!ready || exporting) return;
+    if (!canSeek || exporting) return;
     // Only playback is stopped: a scrub's own frame in flight carries on,
     // and the next starts when it is done.
     if (playing) pause();
@@ -715,13 +794,15 @@ export function EscapePreview({
     setFilm({ progress });
     scrubAt.current = progress;
     setScrubbing(true);
-    const r = renderers.current.dynamical;
-    if (r)
-      motionFrames.follow(r, () => {
-        if (scrubAt.current === null) return;
-        const at = motionC(studyNow.current, scrubAt.current);
-        return withinC(at) ? jobOf("dynamical", at) : undefined;
-      });
+    for (const plane of movingPlanes(studyNow.current)) {
+      const r = renderers.current[plane];
+      if (r)
+        motionFrames[plane].follow(r, () =>
+          scrubAt.current === null
+            ? undefined
+            : frameJob(studyNow.current, plane, scrubAt.current),
+        );
+    }
     clearTimeout(scrubRest.current);
     scrubRest.current = setTimeout(endScrub, 200);
   };
@@ -730,7 +811,7 @@ export function EscapePreview({
   const endScrub = () => {
     clearTimeout(scrubRest.current);
     scrubAt.current = null;
-    motionFrames.rest();
+    for (const plane of planes) motionFrames[plane].rest();
     setScrubbing(false);
   };
   // Changes to c, its start, the motion or the cap end a motion first.
@@ -738,6 +819,24 @@ export function EscapePreview({
     endFilm();
     setStudy(change);
   };
+  // The flight's key views: an edit ends the motion, and Show returns the
+  // planes that fly to that view's cameras, as their manual views.
+  const editPath = (change: (path: EscapePath) => EscapePath) =>
+    edit((s) => ({ ...s, path: change(s.path ?? defaultEscapePath) }));
+  const drawnKey = (): EscapeKey => ({
+    name: "",
+    parameter: flat(cameras.parameter),
+    dynamical: flat(cameras.dynamical),
+  });
+  const showKey = (key: EscapeKey) =>
+    edit((s) => {
+      const p = s.path ?? defaultEscapePath;
+      return {
+        ...s,
+        parameter: flies(p, "parameter") ? key.parameter : s.parameter,
+        dynamical: flies(p, "dynamical") ? key.dynamical : s.dynamical,
+      };
+    });
 
   // ——— Gestures ———
   // Drag pans, a pinch or the wheel zooms about the pointer, a tap selects
@@ -759,7 +858,9 @@ export function EscapePreview({
       y: cam.center.y - ((clientY - r.top) / r.height - 0.5) * hSpan,
     };
   };
+  // A flown plane's pan and zoom wait while the flight shows.
   const moveCamera = (plane: Plane, f: (cam: Camera) => Camera) =>
+    !flyingNow.current.includes(plane) &&
     setStudy((s) => ({
       ...s,
       [plane]: flat(admit(f(camera(s[plane])), sizeNow.current[plane])),
@@ -898,7 +999,9 @@ export function EscapePreview({
       e.preventDefault();
     },
   });
-  const fit = (plane: Plane) =>
+  // Fit returns a flown plane to its manual view, fitted, ending the flight.
+  const fit = (plane: Plane) => {
+    if (flyingNow.current.includes(plane)) endFilm();
     setStudy((s) => ({
       ...s,
       [plane]:
@@ -906,6 +1009,7 @@ export function EscapePreview({
           ? parameterHome
           : dynamicalHome(withinC(s.c) ? s.c : { x: 0, y: 0 }),
     }));
+  };
 
   // ——— Exports ———
   const record = (plane: Plane, view: View, at: Vec) => ({
@@ -1000,16 +1104,55 @@ export function EscapePreview({
     ),
   });
   const frameCount = Math.ceil(study.motion.duration * exportState.fps);
+  // The plane a movie films: the Julia plane, unless the flight flies the
+  // Mandelbrot plane and it is chosen, as it is at first when the Julia
+  // plane holds still.
+  const [moviePlaneChoice, setMoviePlaneChoice] = useState<Plane>();
+  const moviePlane: Plane = flown.includes("parameter")
+    ? (moviePlaneChoice ??
+      (moving.includes("dynamical") ? "dynamical" : "parameter"))
+    : "dynamical";
+  const movieSize = {
+    width: Math.round(escapePage.width * exportState.scale),
+    height: Math.round(escapePage.height * exportState.scale),
+  };
+  // A frame's camera at its own size: a flown plane's flight camera, held
+  // above the precision floor there, as a pane holds it.
+  const movieCamera = (s: EscapeStudy, plane: Plane, p: number) =>
+    flownPlanes(s).includes(plane)
+      ? holdCamera(flightCamera(s.path!, plane, p), movieSize)
+      : { camera: s[plane], held: false };
+  // How many of the movie's frames the floor holds at this size.
+  const heldFrames = useMemo(() => {
+    if (!flown.includes(moviePlane) || flightError) return 0;
+    try {
+      return exportTiming(study.motion.duration, exportState.fps).filter(
+        ({ progress }) => movieCamera(study, moviePlane, progress).held,
+      ).length;
+    } catch {
+      return 0;
+    }
+  }, [
+    study,
+    moviePlane,
+    flightError,
+    exportState.fps,
+    movieSize.width,
+    movieSize.height,
+  ]);
   async function movie() {
     if (!pool.current || !canPlay) return;
-    const encoding = {
-      width: Math.round(escapePage.width * exportState.scale),
-      height: Math.round(escapePage.height * exportState.scale),
-    };
-    const cam = cameras.dynamical;
+    const plane = moviePlane;
+    const encoding = movieSize;
+    const motionStudy = studyNow.current;
+    const flies = flownPlanes(motionStudy).includes(plane);
+    // A held view past the floor at this size is refused; a flight's frames
+    // are held there instead.
+    const cam = manual[plane];
     if (
+      !flies &&
       cam.span / encoding.width <
-      precisionFloor(cam.center, cam.span, encoding.width, encoding.height)
+        precisionFloor(cam.center, cam.span, encoding.width, encoding.height)
     ) {
       setExportError(
         "This view is too deep for a movie this size: choose a lower resolution or zoom out.",
@@ -1023,24 +1166,39 @@ export function EscapePreview({
     setExporting("movie");
     setExportProgress(0);
     setExportError("");
-    const motionStudy = studyNow.current;
+    const first = camera(movieCamera(motionStudy, plane, 0).camera);
+    const moves = cMoves(motionStudy);
     try {
       const blob = await escapeMovie({
         pool: pool.current,
+        plane,
         drawn: { iterations, palette, dark: theme.dark },
-        camera: cam,
-        at: (p) => motionC(motionStudy, p),
+        camera: (p, size) =>
+          camera(
+            flies
+              ? holdCamera(flightCamera(motionStudy.path!, plane, p), size)
+                  .camera
+              : motionStudy[plane],
+          ),
+        at: (p) => (moves ? motionC(motionStudy, p) : motionStudy.c),
         budget,
         metadata: {
           ...record(
-            "dynamical",
-            { center: cam.center, span: cam.span, ...encoding },
-            c,
+            plane,
+            { center: first.center, span: first.span, ...encoding },
+            motionStudy.c,
           ),
-          motion: { from: c, to: study.motion.to },
+          motion: moves
+            ? { from: motionStudy.c, to: motionStudy.motion.to }
+            : { mode: "path" },
+          ...(flightOn(motionStudy) && {
+            ...(motionStudy.camera && { camera: motionStudy.camera }),
+            path: motionStudy.path,
+            heldFrames,
+          }),
           budget,
         },
-        duration: study.motion.duration,
+        duration: motionStudy.motion.duration,
         options: {
           format: exportState.chosen,
           fps: exportState.fps,
@@ -1051,7 +1209,10 @@ export function EscapePreview({
         progress: setExportProgress,
       });
       if (id === exportGeneration.current)
-        saveFile(blob, `julia-motion.${exportState.chosen}`);
+        saveFile(
+          blob,
+          `${plane === "parameter" ? "mandelbrot" : "julia"}-${moves && plane === "dynamical" ? "motion" : "flight"}.${exportState.chosen}`,
+        );
     } catch (e) {
       if (!controller.signal.aborted && id === exportGeneration.current)
         setExportError((e as Error).message);
@@ -1115,7 +1276,8 @@ export function EscapePreview({
     const sy = (p: Vec) => -(p.y - cam.center.y) * scale + h / 2;
     const marks: ReactElement[] = [];
     if (plane === "parameter" && validC) {
-      if (validTo)
+      // c's segment, while c moves.
+      if (validTo && cMoves(study))
         marks.push(
           <line
             key="segment"
@@ -1153,7 +1315,7 @@ export function EscapePreview({
           <circle cx={sx(c)} cy={sy(c)} r={1.8} fill={sw.marker} />
         </g>,
       );
-      if (film && validShown)
+      if (film && validShown && cMoves(study))
         marks.push(
           <circle
             key="shown"
@@ -1242,10 +1404,15 @@ export function EscapePreview({
 
   // A short status, announced when it changes; the details beside it are
   // not announced.
-  const following = playing || scrubbing;
+  // A plane follows the motion while it plays or is scrubbed: c's on the
+  // Julia plane, or the flight's camera.
+  const following = (plane: Plane) =>
+    (playing || scrubbing) && film !== undefined && moving.includes(plane);
   const summary = (plane: Plane, state: PaneState | null) =>
-    plane === "dynamical" && following
-      ? "Following c"
+    following(plane)
+      ? flying && flown.includes(plane)
+        ? "Following the flight"
+        : "Following c"
       : !state
         ? "Waiting"
         : state.status === "final"
@@ -1261,8 +1428,10 @@ export function EscapePreview({
     // While c moves, one steady line: the frames change too fast for their
     // counts to be read, and their changing length would move the controls
     // beneath.
-    if (plane === "dynamical" && following)
-      return "Each frame is drawn at one steady stride, coarser only when it must keep pace; it refines once c stops.";
+    if (following(plane))
+      return flying && flown.includes(plane)
+        ? "Each frame is drawn at one steady stride, coarser only when it must keep pace; it refines once the flight stops."
+        : "Each frame is drawn at one steady stride, coarser only when it must keep pace; it refines once c stops.";
     if (!state) return "";
     const used = `${count(Math.round(state.attempts / 1e6))} M of ${count(state.job.budget / 1e6)} M steps`;
     const share = percent(state.computed / state.total);
@@ -1346,20 +1515,22 @@ export function EscapePreview({
           label="Animation progress"
           help={tiered<ReactNode>(
             <>
-              How far along the segment c has moved. Playback and scrubbing draw
-              coarser frames; an{" "}
+              {cMoves(study)
+                ? "How far along the segment c has moved."
+                : "How far the flight has gone."}{" "}
+              Playback and scrubbing draw coarser frames; an{" "}
               <ExportLink target="escape-export-settings" quiet={quiet}>
                 exported movie
               </ExportLink>{" "}
               has full detail.
             </>,
-            "The Julia plane shows the parameter at this point. A paused or sought frame refines completely; each exported frame is computed in full, up to the view budget.",
+            `${cMoves(study) ? "The Julia plane shows the parameter at this point." : "The planes show the flight's views at this point."} A paused or sought frame refines completely; each exported frame is computed in full, up to the view budget.`,
           )}
           helpBeforeControl
         >
           <ProgressSlider
             progress={progress}
-            disabled={!ready || !!exporting || playing}
+            disabled={!canSeek || !!exporting || playing}
             onSeek={seek}
           />
         </Field>
@@ -1367,7 +1538,7 @@ export function EscapePreview({
           {exporting
             ? `Exporting the ${exporting === "still" ? "PNG" : exportState.text.short}… ${progressPercent(exportProgress)}`
             : durationValid
-              ? `${elapsed(progress * duration, duration)} · c = ${validShown && validTo ? liveComplex(shownC, c, study.motion.to) : "—"}${film && !playing && !finished && film.progress < 1 ? " · Paused" : ""}`
+              ? `${elapsed(progress * duration, duration)}${cMoves(study) ? ` · c = ${validShown && validTo ? liveComplex(shownC, c, study.motion.to) : "—"}` : ""}${flightOn(study) && !flightError ? ` · ${pathLeg(path, progress)}` : ""}${film && !playing && !finished && film.progress < 1 ? " · Paused" : ""}`
               : "—"}
         </p>
       </div>
@@ -1575,26 +1746,34 @@ export function EscapePreview({
                         />
                         {label}
                       </th>
-                      <td>
-                        {counts.parameter ? count(counts.parameter[k]) : "—"}
-                      </td>
-                      <td>
-                        {playing && frameShares.current
-                          ? k === PENDING
-                            ? "—"
-                            : percent(frameShares.current[k])
-                          : counts.dynamical
-                            ? count(counts.dynamical[k])
-                            : "—"}
-                      </td>
+                      {planes.map((plane) => {
+                        const shares = frameShares.current[plane];
+                        const n = counts[plane];
+                        return (
+                          <td key={plane}>
+                            {playing && moving.includes(plane) && shares
+                              ? k === PENDING
+                                ? "—"
+                                : percent(shares[k])
+                              : n
+                                ? count(n[k])
+                                : "—"}
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                 </tbody>
               </table>
               {playing && (
                 <p className="note">
-                  While the motion plays, the Julia column gives each frame's
-                  shares of its computed samples.
+                  While the motion plays, the{" "}
+                  {moving.length > 1
+                    ? "Mandelbrot and Julia columns give"
+                    : moving[0] === "parameter"
+                      ? "Mandelbrot column gives"
+                      : "Julia column gives"}{" "}
+                  each frame's shares of its computed samples.
                 </p>
               )}
               <p className="note">
@@ -1605,28 +1784,102 @@ export function EscapePreview({
               </p>
               <h3 className="garden-section">Motion</h3>
               <fieldset disabled={!!exporting} className="garden-reveal">
-                <div className="pair">
-                  {scalarField(
-                    "End Re c",
-                    study.motion.to.x,
-                    (x) =>
-                      edit((s) => ({
-                        ...s,
-                        motion: { ...s.motion, to: { ...s.motion.to, x } },
-                      })),
-                    escapeHelp.end,
-                  )}
-                  {scalarField(
-                    "End Im c",
-                    study.motion.to.y,
-                    (y) =>
-                      edit((s) => ({
-                        ...s,
-                        motion: { ...s.motion, to: { ...s.motion.to, y } },
-                      })),
-                    escapeHelp.end,
-                  )}
-                </div>
+                <Field label="Motion" help={escapeFlightHelp.motion}>
+                  <select
+                    value={study.motion.mode ?? "c"}
+                    onChange={(e) => {
+                      const mode = e.currentTarget.value;
+                      edit(({ camera: _, ...s }) => {
+                        const { mode: __, ...motion } = s.motion;
+                        // The flight is the camera.
+                        return mode === "path"
+                          ? {
+                              ...s,
+                              motion: { ...motion, mode: "path" },
+                              path: s.path ?? defaultEscapePath,
+                            }
+                          : { ...s, motion };
+                      });
+                    }}
+                  >
+                    <option value="c">Move c along a segment</option>
+                    <option value="path">Fly through key views</option>
+                  </select>
+                </Field>
+                {cMoves(study) && (
+                  <div className="pair">
+                    {scalarField(
+                      "End Re c",
+                      study.motion.to.x,
+                      (x) =>
+                        edit((s) => ({
+                          ...s,
+                          motion: { ...s.motion, to: { ...s.motion.to, x } },
+                        })),
+                      escapeHelp.end,
+                    )}
+                    {scalarField(
+                      "End Im c",
+                      study.motion.to.y,
+                      (y) =>
+                        edit((s) => ({
+                          ...s,
+                          motion: { ...s.motion, to: { ...s.motion.to, y } },
+                        })),
+                      escapeHelp.end,
+                    )}
+                  </div>
+                )}
+                {cMoves(study) && (
+                  <Field
+                    label="Animation camera"
+                    help={escapeFlightHelp.camera}
+                  >
+                    <select
+                      value={study.camera ?? "hold"}
+                      onChange={(e) => {
+                        const camera = e.currentTarget.value;
+                        edit(({ camera: _, ...s }) =>
+                          camera === "path"
+                            ? {
+                                ...s,
+                                camera: "path",
+                                path: s.path ?? defaultEscapePath,
+                              }
+                            : s,
+                        );
+                      }}
+                    >
+                      <option value="hold">Hold views</option>
+                      <option value="path">Fly through key views</option>
+                    </select>
+                  </Field>
+                )}
+                {flightOn(study) && (
+                  <PairedFlightEditor<Plane, EscapeCamera>
+                    path={path}
+                    onChange={editPath}
+                    panes={[
+                      {
+                        value: "parameter",
+                        label: "Mandelbrot plane",
+                        noun: "Mandelbrot",
+                      },
+                      {
+                        value: "dynamical",
+                        label: "Julia plane",
+                        noun: "Julia",
+                      },
+                    ]}
+                    panesHelp={escapeFlightHelp.panes}
+                    drawn={drawnKey}
+                    onShow={showKey}
+                    help={escapeFlightHelp.keys}
+                    problem={flightError}
+                    describeView={describeCamera}
+                    returnLeg
+                  />
+                )}
                 <Field label="Duration" help={escapeHelp.duration}>
                   <input
                     type="number"
@@ -1643,6 +1896,19 @@ export function EscapePreview({
                     }}
                   />
                 </Field>
+                {flown.includes("parameter") && (
+                  <Field label="Movie plane" help={escapeFlightHelp.moviePlane}>
+                    <select
+                      value={moviePlane}
+                      onChange={(e) =>
+                        setMoviePlaneChoice(e.currentTarget.value as Plane)
+                      }
+                    >
+                      <option value="dynamical">Julia plane</option>
+                      <option value="parameter">Mandelbrot plane</option>
+                    </select>
+                  </Field>
+                )}
                 <MotionExportSettings
                   state={exportState}
                   id="escape-export-settings"
@@ -1698,8 +1964,10 @@ export function EscapePreview({
                       <p className="note">
                         {count(size.width)} × {count(size.height)} samples, each{" "}
                         {readout(cameras[plane].span / size.width, 3)} across
-                        {atFloor(cameras[plane], size) &&
-                          ". Zoom stops here: finer samples would pass float64's precision"}
+                        {flightView?.held[plane]
+                          ? ". The flight holds here: finer samples would pass float64's precision"
+                          : atFloor(cameras[plane], size) &&
+                            ". Zoom stops here: finer samples would pass float64's precision"}
                         .
                       </p>
                     )}

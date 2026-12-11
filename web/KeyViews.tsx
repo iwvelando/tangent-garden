@@ -277,32 +277,35 @@ export function KeyViews<K extends KeyBase>({
           </div>
         );
       })}
-      <button
-        disabled={keys.length >= maxKeys}
-        onClick={() => {
-          const view = drawn();
-          if (view)
-            onChange((keys) =>
-              keys.length >= maxKeys ? keys : [...keys, view],
-            );
-        }}
-      >
-        + Add the drawing's view
-      </button>
-      {loop && (
+      {/* One group that wraps, so the two never touch at a wrap. */}
+      <div className="path-view-add">
         <button
-          disabled={keys.length < 2 || keys.length >= maxKeys}
-          onClick={() =>
-            onChange((keys) =>
-              keys.length < 2 || keys.length >= maxKeys
-                ? keys
-                : [...keys, asFirst(keys[0])],
-            )
-          }
+          disabled={keys.length >= maxKeys}
+          onClick={() => {
+            const view = drawn();
+            if (view)
+              onChange((keys) =>
+                keys.length >= maxKeys ? keys : [...keys, view],
+              );
+          }}
         >
-          + Return to view 1
+          + Add the drawing's view
         </button>
-      )}
+        {loop && (
+          <button
+            disabled={keys.length < 2 || keys.length >= maxKeys}
+            onClick={() =>
+              onChange((keys) =>
+                keys.length < 2 || keys.length >= maxKeys
+                  ? keys
+                  : [...keys, asFirst(keys[0])],
+              )
+            }
+          >
+            + Return to view 1
+          </button>
+        )}
+      </div>
     </div>
   );
 }

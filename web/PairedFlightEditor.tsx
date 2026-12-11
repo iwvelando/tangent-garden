@@ -1,6 +1,7 @@
 // The settings of a key-view flight over paired panes, shared by the complex
-// loom and Draw a loop: which panes fly, the path's style and easing, and its
-// key views, each holding both panes. See pane-flight.ts.
+// loom, Draw a loop and the Mandelbrot and Julia planes: which panes fly, the
+// path's style and easing, and its key views, each holding both panes. See
+// pane-flight.ts.
 import { Field } from "./Field";
 import type { Help } from "./help";
 import { KeyViewEasing, KeyViews } from "./KeyViews";
@@ -14,7 +15,7 @@ import {
 import type { PairedKey, PairedPath, PaneKey } from "./pane-flight";
 import { describeKey, planarPathHelp } from "./planar-path";
 
-export function PairedFlightEditor<P extends string>({
+export function PairedFlightEditor<P extends string, V = PaneKey>({
   path,
   onChange,
   panes,
@@ -23,20 +24,27 @@ export function PairedFlightEditor<P extends string>({
   onShow,
   help,
   problem,
+  describeView = (view) => describeKey({ name: "", ...(view as PaneKey) }),
+  returnLeg = false,
 }: {
-  path: PairedPath<P>;
+  path: PairedPath<P, V>;
   // Applied to the latest path, as a functional update.
-  onChange: (change: (path: PairedPath<P>) => PairedPath<P>) => void;
+  onChange: (change: (path: PairedPath<P, V>) => PairedPath<P, V>) => void;
   // Each pane's value and the words for it alone, in drawing order.
   panes: { value: P; label: string; noun: string }[];
   panesHelp: Help;
   // Both panes' views as the drawing shows them, or null while there are
   // none.
-  drawn: () => PairedKey<P> | null;
-  onShow: (key: PairedKey<P>) => void;
+  drawn: () => PairedKey<P, V> | null;
+  onShow: (key: PairedKey<P, V>) => void;
   help: Help;
   // Why the path can't fly, while it can't.
   problem: PathError | null;
+  // One pane's view in words, for a key's hint.
+  describeView?: (view: V) => string;
+  // Whether Return to view 1 is offered: it appends the first view, every
+  // pane of it.
+  returnLeg?: boolean;
 }) {
   const style =
     path.style === "smooth" ? planarPathHelp.smooth : planarPathHelp.steady;
@@ -90,22 +98,19 @@ export function PairedFlightEditor<P extends string>({
           onChange((p) => ({ ...p, easingFactor }))
         }
       />
-      <KeyViews<PairedKey<P>>
+      <KeyViews<PairedKey<P, V>>
         keys={path.keys}
         onChange={(change) => onChange((p) => ({ ...p, keys: change(p.keys) }))}
-        asFirst={({ leg: _, ...key }) => key as PairedKey<P>}
+        asFirst={({ leg: _, ...key }) => key as PairedKey<P, V>}
         describe={(key) =>
           panes
-            .map(
-              (pane) =>
-                `${pane.noun} ${describeKey({ name: "", ...(key[pane.value] as PaneKey) })}`,
-            )
+            .map((pane) => `${pane.noun} ${describeView(key[pane.value] as V)}`)
             .join("; ")
         }
         drawn={drawn}
         onShow={onShow}
         help={help}
-        loop={false}
+        loop={returnLeg}
       />
       {/* Not an alert: Play stays unavailable while it stands. */}
       {problem && (
