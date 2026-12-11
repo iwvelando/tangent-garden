@@ -138,7 +138,7 @@ type PlanarSource struct {
 	Polylines []PlanarPolyline  `json:"polylines,omitempty"`
 	Circles   []PlanarCircle    `json:"circles,omitempty"`
 	// Disjoint, for polylines, is the consumer's statement that its
-	// lines never meet (a field's level sets, #562 research): incidence
+	// lines never meet (a field's level sets): incidence
 	// never joins them, so lines that come close stay separate pieces and
 	// must keep the cell need apart.
 	Disjoint   bool            `json:"disjoint,omitempty"`

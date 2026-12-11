@@ -223,9 +223,13 @@ test("a link saves a fractal relief's settings and reopens the workshop", async 
   await expect(field(w, "Generation")).toHaveValue("2");
   await prepared(w);
   await w.getByRole("button", { name: "Return to study" }).click();
-  await expect(
-    page.getByRole("dialog", { name: /Sierpiński triangle/ }),
-  ).toBeVisible();
+  const triangle = page.getByRole("dialog", { name: /Sierpiński triangle/ });
+  await expect(triangle).toBeVisible();
+  // Open belongs to the link, never the study: the preview's own link
+  // keeps the settings, closed.
+  link = await copiedLink(page, triangle);
+  const { open: _, ...closed } = study.recursive.physical;
+  expect(wireStudy(link.hash.slice(3)).recursive.physical).toEqual(closed);
 
   // Escape time: the contour's settings, with the span they were chosen at.
   await openExample(page, "escape", "Douady's rabbit");
@@ -253,6 +257,20 @@ test("a link saves a fractal relief's settings and reopens the workshop", async 
   await expect(
     w.getByRole("list", { name: "Contour levels" }).getByRole("listitem"),
   ).toHaveCount(2);
+
+  // Kept levels follow the span they were chosen at: once the plane has
+  // zoomed, the levels reopen at that view's opening level.
+  const zoomed = {
+    ...study.escape,
+    dynamical: { ...study.escape.dynamical, span: 1 },
+  };
+  await page.goto(
+    `/#s=${await writeStudyLink("2d", { ...presetStudy(0), escape: zoomed } as never)}`,
+  );
+  w = workshop(page);
+  await expect(field(w, "Levels")).toHaveValue("1");
+  await expect(field(w, "First level")).toHaveValue("0.006");
+  await expect(field(w, "Iterations")).toHaveValue("1024");
 
   // A damaged link names its field; the study beneath still opens.
   const damaged = {

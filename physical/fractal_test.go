@@ -676,7 +676,11 @@ func TestParseFractalSolidRequest(t *testing.T) {
 	if _, err := ParseFractalSolidRequest(good); err != nil {
 		t.Fatal(err)
 	}
-	pad := append(append([]byte(nil), good[:len(good)-1]...), []byte(`,"x":"`+strings.Repeat(" ", MaxFractalRequestBytes)+`"}`)...)
+	// Valid settings padded past the bound are refused for their size alone.
+	pad := append(append([]byte(nil), good...), []byte(strings.Repeat(" ", MaxFractalRequestBytes-len(good)+1))...)
+	if _, err := ParseFractalSolidRequest(pad[:MaxFractalRequestBytes]); err != nil {
+		t.Fatalf("at the bound: %v", err)
+	}
 	for name, data := range map[string][]byte{
 		"too large": pad,
 		"unknown":   []byte(strings.Replace(string(good), `"diameter"`, `"radius":1,"diameter"`, 1)),

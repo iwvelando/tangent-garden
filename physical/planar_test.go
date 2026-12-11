@@ -942,6 +942,13 @@ func TestPlanarSimplifyRefusesLinesItWouldErase(t *testing.T) {
 		!strings.Contains(fe.Message, "minimum gap") {
 		t.Fatalf("grooves under the gap: %v", err)
 	}
+	// Grooves need only the gap: wider than it, though under the wall, they
+	// are kept.
+	q.Design.Line = 1.5
+	if _, err := BuildPlanarSolid(q, DefaultLimits); err != nil {
+		t.Fatalf("grooves over the gap: %v", err)
+	}
+	q.Design.Line = 0.9
 	// Without removing features, the same lines are built and fail their
 	// size check instead; at the minimum they are kept.
 	q.Design.Simplify = false
