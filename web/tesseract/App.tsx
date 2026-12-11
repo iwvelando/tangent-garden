@@ -1,4 +1,8 @@
-import { distinctReadouts } from "../number-format";
+import {
+  distinctReadouts,
+  count as formatCount,
+  readout as formatNumber,
+} from "../number-format";
 import { focusPlayWhenReady } from "../atlas-dialog";
 import { Icon } from "../icons";
 import { AtlasContext } from "../AtlasContext";
@@ -45,6 +49,7 @@ import {
   EngineClient,
   EngineError,
   playbackEngineCount,
+  poolEngineCount,
 } from "../engine-client";
 import { play as playFrames } from "../playback";
 import { LineWeightField } from "../LineWeightField";
@@ -69,6 +74,8 @@ import { drawnInks, inks, movingInk, sectionInk } from "./Drawing";
 import { paneCaptions } from "./Composition";
 import { LegendEntries } from "../Legend";
 import { Sampler } from "./sampler";
+import { meshPainter } from "./mesh-export";
+import { spatialFits } from "../spatial/limits";
 import { tesseractPresets } from "./presets";
 import {
   motions,
@@ -89,6 +96,7 @@ import {
   modeLabel,
   objectHelp,
   viewHelp,
+  type LegendItem,
 } from "./objects";
 import { axes, fieldLabel, labels } from "./fields";
 import { LinkNotice, ShareLink } from "../ShareLink";
@@ -168,6 +176,8 @@ function sized(
     });
   return copy;
 }
+// The still sizes this device's WebGL draws a shell at, opaque sheets.
+const meshFits = spatialFits(false);
 // Each of the six rotation angles shares one help.
 const angleHelp = tiered(
   "Radians; pi/2 is a quarter turn.",
@@ -276,6 +286,14 @@ export default function TesseractApp({
     epoch = useRef(0),
     jobs = useRef(new Set<Promise<void>>());
   const [preview, setPreview] = useState(false);
+  // Whole seconds playback has waited for its next frame, once past one:
+  // a slow study's frames take seconds, and the drawing alone would not
+  // show that work is under way.
+  const [stalled, setStalled] = useState<number | null>(null);
+  // Whole seconds Play has waited for its loop check, once past one, and
+  // the seconds the study's own drawing last took to compute.
+  const [checking, setChecking] = useState<number | null>(null),
+    [frameCost, setFrameCost] = useState(0);
   const [revision, setRevision] = useState(0);
   const [ready, setReady] = useState(false),
     [settled, setSettled] = useState(""),
@@ -398,14 +416,17 @@ export default function TesseractApp({
     // sampler holds at most one waiting request.
     const timer = setTimeout(
       () => {
+        const began = performance.now();
         void sampler
           .current!.request(request)
           .then((result) => {
             if (ticket !== epoch.current || !result || order < shown.current)
               return;
             shown.current = order;
-            if (!preview)
+            if (!preview) {
               remembered.current[request.object] = structuredClone(request);
+              setFrameCost((performance.now() - began) / 1000);
+            }
             setFrame({ config: request, result });
             setSettled(key);
             setShownDefinition(definition);
@@ -441,13 +462,19 @@ export default function TesseractApp({
     // A flight over the still draws the study as Play found it: no frame
     // is calculated.
     const still = stillFrame();
-    // Every other frame is calculated; while one engine calculates, a
-    // helper, alive only while playback runs, can calculate the next.
-    const helper =
-      !still &&
-      (objects[config.object].playbackEngines ?? playbackEngineCount()) > 1
-        ? new EngineClient()
-        : null;
+    // Every other frame is calculated; while one engine calculates,
+    // helpers, alive only while playback runs, can calculate the next: one,
+    // or as many as an export may use for an object whose descriptor
+    // allows more lanes.
+    const lanesOf = objects[config.object].playbackLanes;
+    const lanes = still
+      ? 1
+      : (objects[config.object].playbackEngines ??
+        (lanesOf ? poolEngineCount(lanesOf(config)) : playbackEngineCount()));
+    const helpers = Array.from(
+      { length: Math.max(0, lanes - 1) },
+      () => new EngineClient(),
+    );
     const frameAt = async (engine: EngineClient, p: number) => {
       if (still) return still;
       if (phrased) {
@@ -462,23 +489,31 @@ export default function TesseractApp({
     };
     // Each engine holds at most one calculation; slow devices skip
     // intermediate times instead of queuing work.
+    let last = performance.now();
+    const waiting = setInterval(() => {
+      const waited = performance.now() - last;
+      if (waited >= 1000 && ticket === epoch.current)
+        setStalled(Math.floor(waited / 1000));
+    }, 250);
     const halt = playFrames({
       from: progress,
       duration: (phrased?.compiled.duration ?? duration) * 1000,
       repeat: cycles(repeat),
       redraw: !!still,
-      lanes: [client.current!, ...(helper ? [helper] : [])].map(
+      lanes: [client.current!, ...helpers].map(
         (engine) => (p: number) => frameAt(engine, p),
       ),
       show: (next, p) => {
         if (ticket !== epoch.current) return;
+        last = performance.now();
+        setStalled(null);
         setFrame(next);
         setSettled(JSON.stringify(next.config));
         setShownDefinition(played);
         setProgress(p);
         setError("");
       },
-      // Ending playback releases the helper with the effect.
+      // Ending playback releases the helpers with the effect.
       end: () => {
         if (ticket === epoch.current) setPlaying(false);
       },
@@ -494,7 +529,9 @@ export default function TesseractApp({
     return () => {
       epoch.current++;
       halt();
-      helper?.dispose();
+      clearInterval(waiting);
+      setStalled(null);
+      helpers.forEach((h) => h.dispose());
     };
   }, [playing, ready, active]);
   useEffect(() => {
@@ -974,6 +1011,13 @@ export default function TesseractApp({
     // A loop joins the end to the start, so they must be the same drawing.
     if (repeat === "loop") {
       const ticket = ++checks.current;
+      // A check that computes both ends says so, and Stop ends it.
+      const began = performance.now();
+      const waiting = setInterval(() => {
+        const waited = performance.now() - began;
+        if (waited >= 1000 && ticket === checks.current)
+          setChecking(Math.floor(waited / 1000));
+      }, 250);
       try {
         const { tesseractLoopGap } = await import("./loop");
         const gap = await tesseractLoopGap({
@@ -995,6 +1039,9 @@ export default function TesseractApp({
       } catch (e) {
         if (ticket === checks.current) setLoopError((e as Error).message);
         return;
+      } finally {
+        clearInterval(waiting);
+        setChecking(null);
       }
     }
     if (complete) setProgress(0);
@@ -1124,7 +1171,15 @@ export default function TesseractApp({
         aria-label={row[0].group}
       >
         {row[0].group && <div className="term-heading">{row[0].group}</div>}
-        <div className={row[0].group ? "pair trio" : "pair"}>
+        <div
+          className={
+            row[0].group
+              ? row.length === 4
+                ? "pair quad"
+                : "pair trio"
+              : "pair"
+          }
+        >
           {row.map((f) => {
             const value =
               (f.index === undefined
@@ -1157,7 +1212,7 @@ export default function TesseractApp({
                           <span className="lift-coordinate-context">
                             {f.group}{" "}
                           </span>
-                          {["x", "y", "z"][f.index!]}
+                          {f.part ?? ["x", "y", "z"][f.index!]}
                         </>
                       ),
                       topic: f.label,
@@ -1373,8 +1428,36 @@ export default function TesseractApp({
           kind="tesseract"
           disabled={busy || !!error || !!scalarError || playing || !!exporting}
           base={exportBaseSize(liveLayout)}
+          // A shell drawn by WebGL saves as PNG alone, at sizes this
+          // device's WebGL can draw.
+          {...(descriptor.imageFormats &&
+            !descriptor.imageFormats.includes("svg") && {
+              pngItems: [{ format: "png", label: "PNG image" }],
+              fits: meshFits,
+            })}
           onSave={async (format, still) => {
             const ticket = imageGeneration.current;
+            const mesh = frame?.result.quaternion;
+            if (mesh) {
+              const painter = meshPainter(scheme);
+              try {
+                const blob = await painter.png(
+                  mesh.spatial,
+                  shownView,
+                  layers,
+                  dark,
+                  stillSize(still, exportBaseSize()),
+                  still.transparent,
+                );
+                if (ticket === imageGeneration.current)
+                  saveFile(blob, "tangent-garden-quaternion-julia.png");
+              } catch (error) {
+                if (ticket === imageGeneration.current) throw error;
+              } finally {
+                painter.dispose();
+              }
+              return;
+            }
             try {
               const svg = document.getElementById(
                 "tesseract-artwork",
@@ -1805,18 +1888,26 @@ export default function TesseractApp({
                       (c, slice) => ({ ...c, slice }),
                       descriptor.sliceHelp,
                     )}
-                    <div className="pair">
-                      {count(labels.count, config.count, 1, 25, (c, count) => ({
-                        ...c,
-                        count,
-                      }))}
-                      {scalar(
-                        labels.spread,
-                        config.spread,
-                        (c, spread) => ({ ...c, spread }),
-                        descriptor.spreadHelp,
-                      )}
-                    </div>
+                    {!descriptor.singleSlice && (
+                      <div className="pair">
+                        {count(
+                          labels.count,
+                          config.count,
+                          1,
+                          25,
+                          (c, count) => ({
+                            ...c,
+                            count,
+                          }),
+                        )}
+                        {scalar(
+                          labels.spread,
+                          config.spread,
+                          (c, spread) => ({ ...c, spread }),
+                          descriptor.spreadHelp,
+                        )}
+                      </div>
+                    )}
                     {curved && (
                       <Field
                         label="Selected section"
@@ -1934,6 +2025,12 @@ export default function TesseractApp({
               }}
               duration={timelineDuration}
               complete={!exporting && complete}
+              checking={checking !== null}
+              waitNote={
+                frameCost >= 1
+                  ? `Each frame of this study took about ${formatNumber(frameCost, 2)} s to compute here, so playback draws one every few seconds.`
+                  : undefined
+              }
               phraseEditor={
                 phraseMode && phraseDraft ? (
                   <TesseractPhraseEditor
@@ -2139,6 +2236,16 @@ export default function TesseractApp({
                 <span className="stale-study">Previous valid study</span>
               )}
               {busy && frame && <span className="computing">Computing…</span>}
+              {checking !== null && (
+                <span className="computing" data-checking={checking}>
+                  Checking that the loop closes · {formatCount(checking)} s
+                </span>
+              )}
+              {playing && stalled !== null && (
+                <span className="computing" data-waiting={stalled}>
+                  Computing the next frame · {formatCount(stalled)} s
+                </span>
+              )}
             </div>
             <div
               className={`plot-meta ${indexed ? "section-meta" : descriptor.legend === "threads" ? "thread-meta" : ""}`}
@@ -2176,36 +2283,38 @@ export default function TesseractApp({
                                 frame?.config ?? config,
                               )
                             : drawnDescriptor.legendItems) ??
-                          inks(dark, scheme).map((_, i) => ({
+                          inks(dark, scheme).map((_, i): LegendItem => ({
                             label: ["x", "y", "z", "w"][i],
                             family: i,
-                            roles: undefined,
-                            ink: undefined,
                           }))
-                        ).map(({ label, family, roles, ink }) => ({
-                          key: label,
-                          shown:
-                            !drawn ||
-                            drawn.some(
-                              (ink) =>
-                                ink.family === family &&
-                                (!roles ||
-                                  roles.some((role) => role === ink.role)),
+                        ).map(
+                          ({ label, family, roles, ink, swatch, shown }) => ({
+                            key: label,
+                            shown: shown
+                              ? !frame || shown(frame.result, layers)
+                              : !drawn ||
+                                drawn.some(
+                                  (ink) =>
+                                    ink.family === family &&
+                                    (!roles ||
+                                      roles.some((role) => role === ink.role)),
+                                ),
+                            content: (
+                              <>
+                                <i
+                                  style={{
+                                    background: swatch
+                                      ? `var(--${swatch}-ink)`
+                                      : ink === undefined
+                                        ? inks(dark, scheme)[family]
+                                        : sectionInk(ink, dark, scheme),
+                                  }}
+                                />
+                                {label}
+                              </>
                             ),
-                          content: (
-                            <>
-                              <i
-                                style={{
-                                  background:
-                                    ink === undefined
-                                      ? inks(dark, scheme)[family]
-                                      : sectionInk(ink, dark, scheme),
-                                }}
-                              />
-                              {label}
-                            </>
-                          ),
-                        }))),
+                          }),
+                        )),
                     ...(movingLegend
                       ? [
                           {

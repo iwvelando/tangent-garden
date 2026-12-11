@@ -881,7 +881,69 @@ export const tesseractPresets: {
       degree: 3,
     },
   ),
+  // Quaternion Julia slices (docs/tesseracts.md): a c in the plane of 1
+  // and i with an attracting cycle turns in xw, so the complex set at the
+  // middle opens into its four-dimensional body; a c with every part
+  // turns in yw; the dendrite and a real c pass a slice through.
+  quaternionPreset(
+    "A cardioid's Julia body",
+    "c = −0.2 + 0.6i, in the plane of 1 and i, from the main cardioid. Turning the slice in xw opens the complex Julia set into its four-dimensional body.",
+    { c: [-0.2, 0.6, 0, 0] },
+    "xw",
+  ),
+  quaternionPreset(
+    "The rabbit, turning",
+    "Douady's rabbit, c ≈ −0.1226 + 0.7449i, with an attracting 3-cycle. Its ears become lobes of a solid that turns through the fourth dimension.",
+    { c: [-0.122561, 0.744862, 0, 0] },
+    "xw",
+  ),
+  quaternionPreset(
+    "Four components",
+    "c = −0.291 − 0.399i + 0.339j + 0.437k uses all four parts. Turning about c's own axis changes nothing, so the yw turn shows the set's other faces.",
+    { c: [-0.291, -0.399, 0.339, 0.437] },
+    "yw",
+  ),
+  quaternionPreset(
+    "A dendrite in passing",
+    "c = i has no interior: the shell is a thin tree around a dendrite. A slice passage crosses it from one empty end to the other.",
+    { c: [0, 1, 0, 0] },
+    "slice",
+  ),
+  quaternionPreset(
+    "The basilica, turned",
+    "A real c = −1 turns the complex basilica about the real axis into a solid of revolution. The slice passes through its rings.",
+    { c: [-1, 0, 0, 0], window: 1.8 },
+    "slice",
+  ),
+  quaternionPreset(
+    "A tilted slice",
+    "c = −0.8 + 0.156i, sliced off the complex plane at an xw angle of 0.6, then turned in xw: the slice never holds the complex set whole.",
+    { c: [-0.8, 0.156, 0, 0], window: 1.8 },
+    "xw",
+    [0, 0, 0, 0.6, 0, 0],
+  ),
 ];
+
+function quaternionPreset(
+  name: string,
+  detail: string,
+  quaternion: Partial<NonNullable<Config["quaternion"]>>,
+  motion: Motion,
+  angles: Config["angles"] = [0, 0, 0, 0, 0, 0],
+): (typeof tesseractPresets)[number] {
+  const config = objects.quaternion.defaults(base);
+  return {
+    name,
+    detail,
+    config: {
+      ...config,
+      angles,
+      quaternion: { ...config.quaternion!, ...quaternion },
+    },
+    motion,
+    repeat: "loop",
+  };
+}
 
 function rootPathPreset(
   name: string,

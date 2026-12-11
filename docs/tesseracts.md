@@ -18,11 +18,11 @@ Every angle and geometric scalar accepts constants and arithmetic, including `pi
 
 Drag to orbit the ordinary 3D viewpoint, shift-drag to pan, and scroll to zoom about the pointer; on a touch screen, pinch to zoom about the point between your fingers and move two fingers together to pan. Arrow keys orbit, shift-arrows pan, + and − zoom about the middle of the drawing, and Home resets. **Front**, **Side**, **Top** and **Isometric**, under the drawing, turn that camera to a named view, keeping zoom and pan, and the axis indicator beside them shows which way x, y and z point (see [named views](mathematics.md#named-views-and-the-orientation-indicator)); from the front, the default tesseract is a cube within a cube seen square on. In paired views, the named buttons turn both spatial cameras while preserving each pane's own zoom and pan. A flat coordinate diagram has neither an indicator nor named-view buttons of its own and remains unchanged by a paired named view; in the shell bypass, only the shadow turns. **Rotate view** slowly orbits the three-dimensional camera; **Reset view** restores its default orientation, pan, and zoom. An example may open at its own cameras, one per pane; while its study is open, even after edits, **Reset view** and each pane's Home return to them. Another example or a link replaces them. Scale is equal on all axes. The fixed framing sphere contains every orientation, preventing camera breathing during playback. Stereographic framing uses the explicitly chosen window radius. Pan and zoom apply on top of it and persist during playback.
 
-The **Animation** panel, open by default, offers an **Animate** dropdown adapted to the current construction. Rotation choices are available for tesseract studies; **Slice passage** appears for cross-sections. Animation adds a full turn in xw, or in both xw and yz, to the entered angles. This is a change to those two angles in the stated composition, not an additional global rotation after all six. Tesseract slice passage moves h linearly from −2.05 to 2.05 for one section, and for a family from −(2.05 + spread/2) to 2.05 + spread/2, so its nearest section also passes 2.05 and every section is empty at both ends. Curved passage uses the support and family spread described below. **Repeat** plays once, as a **Loop**, or **Back and forth**, and **Pace** keeps it steady or eases it in and out (see [mathematics](mathematics.md#seamless-loops)). A rotation returns after its whole turn and a slice passage returns when no section cuts the shape at its ends, so those offer a loop; Play compares the drawing at both ends and names what differs. Other motions offer back and forth. **Hopf circles, flowing forever** loops Hopf fibers through a double rotation. Playback can pause/resume or scrub, and a single pass includes both endpoints. A quick scrub draws each frame the engine finishes, as playback does, and settles on the last position; as in the 3D notebook, a frame catching up with the scrubber leaves **Copy link**, **Export image** and the drawing undisturbed. An edit, Play or Stop discards any frame still being computed. Once playback completes, the view is released: orbit, pan, zoom, **Rotate view**, and **Reset view** work on the final frame, except in a phrase or a flight, whose views stay theirs until **Back to study** ([playing a phrase](#playing-a-phrase), [flying through key views](#flying-through-key-views)). **Stop** (or **Back to study** after completion) restores the entered study; edits and notebook switches stop playback. An empty section is a valid result.
+The **Animation** panel, open by default, offers an **Animate** dropdown adapted to the current construction. Rotation choices are available for tesseract studies; **Slice passage** appears for cross-sections. Animation adds a full turn in xw, or in both xw and yz, to the entered angles. This is a change to those two angles in the stated composition, not an additional global rotation after all six. Tesseract slice passage moves h linearly from −2.05 to 2.05 for one section, and for a family from −(2.05 + spread/2) to 2.05 + spread/2, so its nearest section also passes 2.05 and every section is empty at both ends. Curved passage uses the support and family spread described below. **Repeat** plays once, as a **Loop**, or **Back and forth**, and **Pace** keeps it steady or eases it in and out (see [mathematics](mathematics.md#seamless-loops)). A rotation returns after its whole turn and a slice passage returns when no section cuts the shape at its ends, so those offer a loop; Play compares the drawing at both ends and names what differs. Ends that are the same study need no comparison, since the engine draws a study the same way every time; a comparison that takes over a second says so in the drawing, and **Stop** ends it. Other motions offer back and forth. **Hopf circles, flowing forever** loops Hopf fibers through a double rotation. Playback can pause/resume or scrub, and a single pass includes both endpoints. A quick scrub draws each frame the engine finishes, as playback does, and settles on the last position; as in the 3D notebook, a frame catching up with the scrubber leaves **Copy link**, **Export image** and the drawing undisturbed. An edit, Play or Stop discards any frame still being computed. Once playback completes, the view is released: orbit, pan, zoom, **Rotate view**, and **Reset view** work on the final frame, except in a phrase or a flight, whose views stay theirs until **Back to study** ([playing a phrase](#playing-a-phrase), [flying through key views](#flying-through-key-views)). **Stop** (or **Back to study** after completion) restores the entered study; edits and notebook switches stop playback. An empty section is a valid result.
 
-**Line weight**, after the layers, draws every stroke fine, regular (as before), bold, or as a one-pixel hairline, live and in every export, as in the 2D notebook; links carry it inside `layers`, and older links open regular. Playback calculates each frame, and on a computer with spare cores a second engine shares that work while it plays, except in the root journey, which computes one frame at a time.
+**Line weight**, after the layers, draws every stroke fine, regular (as before), bold, or as a one-pixel hairline, live and in every export, as in the 2D notebook; links carry it inside `layers`, and older links open regular. Playback calculates each frame, and on a computer with spare cores a second engine shares that work while it plays, except in the root journey, which computes one frame at a time, and the quaternion Julia set, which uses up to six ([quaternion Julia slices](#quaternion-julia-slices)).
 
-PNG exports render vectors at 2000 × 1520, or at 1, 3 or 4 times the 1000 × 760 page under **Export image → PNG size**; a paired view's page is 2000 × 760 or 1000 × 1520, so its default PNG is 4000 × 1520 or 2000 × 3040. **Transparent background** leaves the background out of the PNG and SVG, the page's and each panel's. SVG exports contain true vector paths and metadata recording the numerical definition, camera, and layers. Their page has the still's size (the PNG size), and its root carries the background, so a viewer shows the drawing and nothing beyond it, as for a 3D export. The root keeps none of the live drawing's overflow, focus or touch settings, so a still larger than the window scrolls when opened on its own; the same holds for every notebook's SVG (`svgFile`). A size other than the default is recorded in the metadata as `image`. Motion exports use the same numerical sampler and vector drawing as playback, as MP4 or animated WebP when the browser supports encoding. **Export settings** offers resolution from 500 × 380 to 2000 × 1520, quality from 1 to 100, and 15, 30 or 60 fps (a 60 fps WebP is about twice the size of 30). Defaults match the other notebooks: 2000 × 1520, 30 fps, quality 60 for MP4 or 85 for WebP. WebP may optionally loop; a repeating animation's WebP always loops and leaves out its last frame, which is its first again. Duration is 0.1–3600 seconds for playback; exports are bounded to 7,200 frames and 256 MiB. The full passage is exported regardless of the current scrub position, with both endpoints and the captured camera, theme, and layers. Cancellation, editing, and switching notebooks discard pending output. Files never leave the browser.
+PNG exports render vectors (a quaternion slice's shell is drawn by WebGL, as PNG alone) at 2000 × 1520, or at 1, 3 or 4 times the 1000 × 760 page under **Export image → PNG size**; a paired view's page is 2000 × 760 or 1000 × 1520, so its default PNG is 4000 × 1520 or 2000 × 3040. **Transparent background** leaves the background out of the PNG and SVG, the page's and each panel's. SVG exports contain true vector paths and metadata recording the numerical definition, camera, and layers. Their page has the still's size (the PNG size), and its root carries the background, so a viewer shows the drawing and nothing beyond it, as for a 3D export. The root keeps none of the live drawing's overflow, focus or touch settings, so a still larger than the window scrolls when opened on its own; the same holds for every notebook's SVG (`svgFile`). A size other than the default is recorded in the metadata as `image`. Motion exports use the same numerical sampler and vector drawing as playback, as MP4 or animated WebP when the browser supports encoding. **Export settings** offers resolution from 500 × 380 to 2000 × 1520, quality from 1 to 100, and 15, 30 or 60 fps (a 60 fps WebP is about twice the size of 30). Defaults match the other notebooks: 2000 × 1520, 30 fps, quality 60 for MP4 or 85 for WebP. WebP may optionally loop; a repeating animation's WebP always loops and leaves out its last frame, which is its first again. Duration is 0.1–3600 seconds for playback; exports are bounded to 7,200 frames and 256 MiB. The full passage is exported regardless of the current scrub position, with both endpoints and the captured camera, theme, and layers. Cancellation, editing, and switching notebooks discard pending output. Files never leave the browser.
 
 ## Playing a phrase
 
@@ -547,6 +547,80 @@ For noncircular paths (`tests/root-paths.spec.ts`):
 ### Root journey performance observations
 
 On the development macOS arm64 desktop (Apple M5 Max), at 4,096 intervals through the real WASM bridge, a reply sent 790,993 bytes in a median 2.9 ms including parsing. Headless Chromium measured 89 ms from editing the interval count to the redrawn study, a seek to a settled frame in about 30 ms, 40 rapid scrubs settled in 309 ms, and 115 ms from Stop to idle. At the preset's 1,024 intervals those were 15 ms, 7 ms, 140 ms and 115 ms. A 2-second, 15 fps, 1000 × 380 looping MP4 encoded in about 0.2 s. On the same desktop, the largest translated journey, **A loop that misses zero** at offset 1.05 and 4,096 intervals (8,368 after refinement, with the other root's loop), sent 2,013,534 bytes in a median 7.2 ms through the bridge; headless Chromium measured about 124 ms from editing the offset to the redrawn study, a seek in about 33 ms, 40 rapid scrubs settled in about 635 ms, and 116 ms from Stop to idle. The same 2-second movie of the example encoded in about 0.3 s. On the same desktop, the largest higher roots, sixth roots at 4,096 intervals of a circle just missing zero (offset 1.05, 8,456 intervals after refinement, with the other five roots' loops) and just enclosing it (offset 0.95), sent 1,947,818 bytes with 43,751 points in a median 9.4 ms and 1,304,239 bytes in 6.8 ms through the bridge. These are observations, not limits.
+
+## Quaternion Julia slices
+
+Choose **Quaternion Julia set** in **4D object**, or one of its examples. The quaternions extend the complex numbers to four real coordinates, and `q ↦ q² + c` sorts them into points whose orbits fly away and points whose orbits stay near. The study draws one flat three-dimensional slice of that four-dimensional set as a shaded shell. The mathematics is in [quaternion Julia slices](mathematics.md#quaternion-julia-slices).
+
+**Examples.**
+
+- **A cardioid's Julia body** (`c = −0.2 + 0.6i`) and **The rabbit, turning** (`c ≈ −0.1226 + 0.7449i`) take `c` in the plane of 1 and i, with an attracting cycle. At the opening slice the shell's middle holds the complex Julia set, and the xw turn opens it into its four-dimensional body.
+- **Four components** uses all four parts of `c` and turns in yw.
+- **A dendrite in passing** (`c = i`) has no interior: the shell is a thin tree, and a slice passage crosses it.
+- **The basilica, turned** (`c = −1`) is the complex basilica turned about the real axis into a solid of revolution, crossed by a passage.
+- **A tilted slice** (`c = −0.8 + 0.156i`) is sliced off the complex plane at an xw angle of 0.6, then turned in xw.
+
+**Drawing.** The 3D notebook's renderer draws the shell where the other objects' SVG drawing is, with the same camera, gestures, keys, named views and **Rotate view**. The shell is shaded by its normal, and **Sections** draws its contours on planes `z = constant`. **Shaded shell** and **Sections** switch them, and **Line weight** applies to the sections. Edges where the window's box cuts the shell are the drawing's; edges beside samples the attempts never reached are left open.
+
+**Controls.**
+
+- **Parameter c**, its parts 1, i, j and k, with `|c|` at most 4.
+- The six angles and **Slice offset h** place the slice, as in every section.
+- **Window half-width**, 0.01 to 8, is the box `[−w, w]³` sampled.
+- **Shell level N**, 1 to the cap less 3, is the smoothed escape count drawn.
+- **Grid cells per side**, an even count from 4 to 256.
+- **Iterations per sample**, 4 to 2,048.
+- **Sections**, 0 to 25.
+- **c's circle** holds **Circle radius**, 0 to 1, for the circle motion. The circle must keep `|c|` at most 4: playback and movies stop with an error at a frame past it.
+
+Constants and arithmetic are accepted in c, the window, the level and h. Errors appear under the field that caused them; an error about all of `c`, such as `|c| > 4`, appears under its first part. The drawing keeps the previous valid slice, marked as such.
+
+**Motion.**
+
+- **Turn in xw** and **Turn in yw** turn the slice one revolution.
+- **Slice passage** moves h from −E to E. The engine finds E, the shell's reach along the slice's normal, so both ends are empty; the readouts show it.
+- **Carry c round a circle** carries `c` once round a small circle through it and back.
+
+Each returns to its start, so each can loop. Frames sample `⌈N⌉ + 3` iterations, which draws the same shell as the full cap; only the inside's classification is left undecided. Scrubbing keeps one frame in flight and draws the latest position as each arrives, so a slow drag redraws as it goes. Playback and movies compute frames on up to six engines for grids to 64 cells, two to 128 and one beyond, never more than the cores less one. A large grid's frames take seconds each. When the study's own drawing took a second or more, a note near **Play** says how long, as measured on your device. While playback waits more than a second for a frame, the drawing says so and counts the seconds, and **Pause** and **Stop** stay available.
+
+**Readouts.** The readouts are:
+
+- `c` and h;
+- a passage's reach;
+- the samples that escaped, those found inside (in a verified trap), those undecided, and any pending;
+- vertices interpolated once the attempts ran out;
+- the trap's period, the triangles and the attempts spent.
+
+The status line names the shell's pieces, or says the slice misses it, or says the attempts ran out.
+
+**Output.** **Export image** saves a PNG, drawn by WebGL at the chosen size, transparent if asked; there is no SVG. Movies draw every frame the same way at their own size, from the same sampler. A link saves `c`, the window, grid, cap, level, sections, the circle's radius, the angles, h and the camera.
+
+**Checks.** The engine's checks are listed with [the mathematics](mathematics.md#quaternion-julia-slices). `tests/tesseract-quaternion.spec.ts` checks:
+
+- the object menu's shell, legend, fields and layers;
+- a refusal under its field, keeping the previous drawing;
+- a passage that is empty at 0 and 1 and loops;
+- a slow scrub drawing frames while it drags, with no control blinking;
+- an edit during a computation drawing only the new slice;
+- a link reopening an edited study;
+- stills at both ends of a turn that are identical, and an MP4 whose first and last frames match them;
+- the engine count by grid.
+
+Field errors, links and scalar fields are in the shared specs.
+
+### Quaternion slice performance observations
+
+These are observations, not limits.
+
+- **WebAssembly in Node** on the development desktop, at 64 cells, level 12 and the frame cap 15, with 7 sections: a frame takes 67–145 ms by example (basilica 67, tilted 74, cardioid 124, dendrite 139, four components 144, rabbit 145). Five changes made frames 45–60% faster, every shell bit for bit the same on arm64 and amd64:
+  - no allocation per tetrahedron;
+  - a square-norm test before the smoothing radius's `Hypot`s;
+  - ln 1024 computed once;
+  - cubes with every corner on one side skipped before marching;
+  - smoothing deferred for samples clearly outside the shell. A 128-cell still takes 1.3 s and a 256-cell one 8.3 s.
+- **The main thread** draws a 64-cell frame in about 2 ms (upload) and 0.4 ms (draw) in desktop Chromium, so engines, not the page, set playback's rate.
+- **The owner's iPhone**: 4–11 frames a second by example on the research preview's four engines at 64 cells; the notebook's first build played faster, though not yet steadily. Smooth movies are the fallback.
+- **Memory** at each grid is in [the limits](mathematics.md#quaternion-slice-limits-and-their-reasons).
 
 ## Scale and translation
 

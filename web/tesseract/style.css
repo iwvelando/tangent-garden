@@ -186,3 +186,18 @@
   outline: 2px solid #74a89a;
   outline-offset: -3px;
 }
+/* A shell's drawing that cannot be drawn says so over the browser's
+   placeholder for its canvas, on its own background (as the 3D
+   notebook's .spatial-render-error). */
+.mesh-render-error {
+  position: absolute;
+  top: 16px;
+  left: 30px;
+  right: 30px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+}

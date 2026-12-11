@@ -162,6 +162,25 @@ declare const tangentGardenRecursiveSurface: (json: string) =>
       lifted: import("./lifted").Lifted;
       fields?: Record<string, Int32Array | Float64Array>;
     };
+// A quaternion Julia slice (engine4/quaternion): its accounting and its
+// shell as an implicit surface, the shell's arrays as typed views.
+declare const tangentGardenQuaternion: (json: string) =>
+  | string
+  | {
+      json: string;
+      lifted: import("./lifted").Lifted;
+      implicit: Pick<
+        import("./spatial/types").ImplicitResult,
+        | "positions"
+        | "normals"
+        | "triangles"
+        | "cut"
+        | "open"
+        | "crossings"
+        | "twins"
+        | "onCrossing"
+      >;
+    };
 // Scan for changes (engine3/scan.go): readings only, as plain JSON.
 declare const tangentGardenImplicitScan: (json: string) => string;
 // A result's large numeric arrays arrive beside its JSON, on one buffer
@@ -1384,6 +1403,96 @@ self.onmessage = async ({
     if (data.action === "tesseract") {
       const q = data.tesseract;
       if (!q) throw new Error("Enter a 4D study definition.");
+      // A quaternion Julia slice (engine4/quaternion) answers as a 4D
+      // result whose quaternion part carries the slice's accounting and
+      // its shell in the 3D notebook's implicit-surface form, the shell's
+      // arrays as typed views; it draws no paths.
+      if (q.object === "quaternion") {
+        const j = q.quaternion;
+        if (!j) throw fieldError("quaternion.c", "Choose a quaternion c.");
+        // JSON would turn NaN or infinity into null, which Go reads as
+        // zero; Go itself refuses values outside their ranges.
+        const numbers: [string, unknown][] = [
+          ...[0, 1, 2, 3].map((k): [string, unknown] => [
+            `quaternion.c.${k}`,
+            j.c?.[k],
+          ]),
+          ...[0, 1, 2, 3, 4, 5].map((k): [string, unknown] => [
+            `angles.${k}`,
+            q.angles?.[k],
+          ]),
+          ["slice", q.slice],
+          ["quaternion.window", j.window],
+          ["quaternion.level", j.level],
+        ];
+        for (const [path, v] of numbers)
+          if (typeof v !== "number" || !Number.isFinite(v))
+            throw fieldError(path, "Enter a finite number.");
+        for (const key of ["cells", "cap", "sections"] as const)
+          if (!Number.isInteger(j[key]))
+            throw fieldError(`quaternion.${key}`, "Enter a whole number.");
+        // Only the circle motion reads it, but every frame of that motion
+        // must stay within |c| ≤ 4's reach of an edit.
+        if (!(j.orbit >= 0 && j.orbit <= 1))
+          throw fieldError("quaternion.orbit", "Use a radius from 0 to 1.");
+        const start = performance.now();
+        const reply = tangentGardenQuaternion(
+          JSON.stringify({
+            c: j.c,
+            angles: q.angles,
+            slice: q.slice,
+            window: j.window,
+            cells: j.cells,
+            cap: j.cap,
+            level: j.level,
+            sections: j.sections,
+            // The wait guard and the vertex search are the engine's, not
+            // the study's (docs/mathematics.md, quaternion limits).
+            budget: quaternionBudget,
+            solve: 8,
+            ...(j.passage === undefined ? {} : { passage: j.passage }),
+          }),
+        );
+        if (typeof reply === "string") {
+          const r = JSON.parse(reply);
+          // The engine names its request's fields; the study's are the
+          // quaternion's, apart from the shared angles and slice.
+          if (r.field && !/^(angles|slice)/.test(r.field))
+            r.field = `quaternion.${r.field}`;
+          self.postMessage({ id: data.id, ...r });
+          return;
+        }
+        // Lifted arrays are placed from the reply's root, which holds the
+        // slice under quaternion, as the 4D result does.
+        const parts = JSON.parse(reply.json);
+        Object.assign(parts.quaternion.spatial.implicit, reply.implicit);
+        const prepared = performance.now();
+        self.postMessage(
+          {
+            id: data.id,
+            result: {
+              object: "quaternion",
+              operation: "section",
+              paths: [],
+              faces: [],
+              points: [],
+              sections: [],
+              clipped: 0,
+              emittedPoints: 0,
+              evaluations: parts.quaternion.slice.counts.attempts,
+              radius: parts.quaternion.spatial.radius,
+              quaternion: parts.quaternion,
+            },
+            lifted: reply.lifted,
+            timings: {
+              prepare: prepared - start,
+              bytes: reply.lifted.floats.buffer.byteLength,
+            },
+          },
+          [reply.lifted.floats.buffer],
+        );
+        return;
+      }
       if (
         q.object !== "lift" &&
         q.object !== "bypass" &&
@@ -2353,6 +2462,9 @@ function laceSettings(q: import("./lace/model").LaceRequest) {
   return out;
 }
 
+// A quaternion slice's attempts in all, a guard on the wait for an
+// untrusted link (engine4/quaternion MaxBudget).
+const quaternionBudget = 1_000_000_000;
 function fieldError(field: string, message: string) {
   return Object.assign(new Error(message), { field });
 }

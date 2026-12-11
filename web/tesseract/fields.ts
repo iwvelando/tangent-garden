@@ -59,7 +59,10 @@ export function fieldLabel(c: Config, path: string): string | undefined {
   // A Fourier path's terms are shown under its choice.
   if (d.parameterKey === "root" && /^root\.terms(\.\d+\.\w+)?$/.test(path))
     return d.choices?.find((f) => f.key === "path")?.label;
-  m = /^(lift|bypass|weave|cell24|cell16|root)\.(\w+)(?:\.(\d))?$/.exec(path);
+  m =
+    /^(lift|bypass|weave|cell24|cell16|root|quaternion)\.(\w+)(?:\.(\d))?$/.exec(
+      path,
+    );
   if (!m || m[1] !== d.parameterKey) return undefined;
   if (m[2] === "selected") return d.selection?.label;
   // The root journey's turn of the initial sheet is shown under its choice.
@@ -68,8 +71,12 @@ export function fieldLabel(c: Config, path: string): string | undefined {
   if (m[2] === "vertices" && d.vertexList)
     return d.choices?.find((f) => f.key === "path")?.label;
   const index = m[3] === undefined ? undefined : +m[3];
-  return (
-    d.numericFields?.find((f) => f.key === m[2] && f.index === index)?.label ??
-    d.choices?.find((f) => f.key === m[2])?.label
-  );
+  // An error about a whole group, such as |c| for a quaternion c, is
+  // shown under the group's first field.
+  const field =
+    d.numericFields?.find((f) => f.key === m![2] && f.index === index) ??
+    (index === undefined
+      ? d.numericFields?.find((f) => f.key === m![2] && f.group)
+      : undefined);
+  return field?.label ?? d.choices?.find((f) => f.key === m[2])?.label;
 }

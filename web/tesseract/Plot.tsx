@@ -1,5 +1,11 @@
 import type { ColorScheme } from "../color-schemes";
-import { useEffect, useRef } from "react";
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
 import { createGesture, zoomAbout } from "../gestures";
 import {
   Composition,
@@ -9,6 +15,7 @@ import {
 import { exportBaseSize } from "../export-quality";
 import { plotPalette } from "../palette";
 import { Drawing, markerShown, projector, sampleOf } from "./Drawing";
+import { MeshPlot } from "./MeshPlot";
 import { objects } from "./objects";
 import {
   initialView,
@@ -36,7 +43,7 @@ function zoomed(view: View, k: number, u = 0, v = 0): View {
 // default meet fitting draws it, or null while it has no size. Nested SVG
 // panels can have zero clientWidth/clientHeight, so their screen rectangle
 // gives the scale.
-function fromMiddle(el: Element, clientX: number, clientY: number) {
+export function fromMiddle(el: Element, clientX: number, clientY: number) {
   const box = el.getBoundingClientRect();
   const scale = Math.min(box.width / 1000, box.height / 760);
   if (!(scale > 0)) return null;
@@ -44,6 +51,165 @@ function fromMiddle(el: Element, clientX: number, clientY: number) {
     scale,
     u: (clientX - (box.left + box.width / 2)) / scale,
     v: (clientY - (box.top + box.height / 2)) / scale,
+  };
+}
+
+// The drawing's camera gestures, shared by the SVG plot and the mesh pane
+// (./MeshPlot.tsx): drag to orbit, shift-drag or two fingers to pan,
+// scroll or pinch to zoom about the point under the pointer, arrow keys,
+// + and −, Home, and [ and ] to step a selection. A press that moves no
+// more than a few pixels, with one pointer, is a tap.
+export function useViewGestures({
+  ref,
+  view,
+  onView,
+  home = initialView,
+  flat,
+  onStep,
+  onTap,
+}: {
+  ref: RefObject<Element | null>;
+  view: View;
+  onView: (v: View) => void;
+  home?: View;
+  flat?: boolean;
+  onStep?: (step: 1 | -1) => void;
+  onTap?: (el: Element, clientX: number, clientY: number) => void;
+}) {
+  const state = useRef({ view, onView });
+  state.current = { view, onView };
+  const tap = useRef<{ x: number; y: number; id: number } | null>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    // The wheel zooms about the point under the pointer.
+    const wheel = (e: Event) => {
+      const w = e as WheelEvent;
+      w.preventDefault();
+      const at = fromMiddle(el, w.clientX, w.clientY);
+      if (!at) return;
+      const next = zoomed(
+        state.current.view,
+        Math.exp(-w.deltaY * 0.001),
+        at.u,
+        at.v,
+      );
+      state.current.view = next;
+      state.current.onView(next);
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+  const gesture = useRef(createGesture()),
+    // Shift held as a mouse drag begins makes it a pan.
+    panning = useRef(false);
+  return {
+    onPointerDown: (e: ReactPointerEvent<Element>) => {
+      // A tap selects; a finger that moves turns the drawing instead.
+      tap.current =
+        gesture.current.count || !e.isPrimary
+          ? null
+          : { x: e.clientX, y: e.clientY, id: e.pointerId };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      if (!gesture.current.count) panning.current = e.shiftKey || !!flat;
+      gesture.current.down(e);
+    },
+    onPointerMove: (e: ReactPointerEvent<Element>) => {
+      if (
+        tap.current &&
+        Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) > 6
+      )
+        tap.current = null;
+      const motion = gesture.current.move(e);
+      if (!motion) return;
+      const at = fromMiddle(
+        e.currentTarget,
+        motion.kind === "pinch" ? motion.mid.x : 0,
+        motion.kind === "pinch" ? motion.mid.y : 0,
+      );
+      if (!at) return;
+      const { scale } = at;
+      // Moves can outpace renders, so each builds on the latest view.
+      const view = state.current.view;
+      const moved = {
+        ...view,
+        panX: view.panX + motion.dx / scale,
+        panY: view.panY + motion.dy / scale,
+      };
+      // Two fingers pan together and pinch about the point between them.
+      const next =
+        motion.kind === "pinch"
+          ? zoomed(moved, motion.scale, at.u, at.v)
+          : panning.current
+            ? moved
+            : {
+                ...view,
+                yaw: view.yaw + motion.dx * 0.008,
+                pitch: Math.max(
+                  -1.5,
+                  Math.min(1.5, view.pitch + motion.dy * 0.008),
+                ),
+              };
+      state.current.view = next;
+      state.current.onView(next);
+    },
+    onPointerUp: (e: ReactPointerEvent<Element>) => {
+      gesture.current.up(e);
+      const t = tap.current;
+      tap.current = null;
+      if (!t || t.id !== e.pointerId || !onTap) return;
+      onTap(e.currentTarget, e.clientX, e.clientY);
+    },
+    onPointerCancel: (e: ReactPointerEvent<Element>) => {
+      tap.current = null;
+      gesture.current.up(e);
+    },
+    onLostPointerCapture: (e: ReactPointerEvent<Element>) =>
+      gesture.current.up(e),
+    // + and − zoom about the middle of the drawing. Keys repeat faster
+    // than renders, so each applies to the latest view.
+    onKeyDown: (e: ReactKeyboardEvent<Element>) => {
+      let v = { ...state.current.view };
+      switch (e.key) {
+        case "ArrowLeft":
+          if (e.shiftKey || flat) v.panX -= 20;
+          else v.yaw -= 0.1;
+          break;
+        case "ArrowRight":
+          if (e.shiftKey || flat) v.panX += 20;
+          else v.yaw += 0.1;
+          break;
+        case "ArrowUp":
+          if (e.shiftKey || flat) v.panY -= 20;
+          else v.pitch = Math.max(-1.5, v.pitch - 0.1);
+          break;
+        case "ArrowDown":
+          if (e.shiftKey || flat) v.panY += 20;
+          else v.pitch = Math.min(1.5, v.pitch + 0.1);
+          break;
+        case "+":
+        case "=":
+          v = zoomed(v, 1.1);
+          break;
+        case "-":
+          v = zoomed(v, 1 / 1.1);
+          break;
+        case "Home":
+          Object.assign(v, home);
+          break;
+        case "[":
+        case "]": {
+          if (!onStep) return;
+          e.preventDefault();
+          onStep(e.key === "]" ? 1 : -1);
+          return;
+        }
+        default:
+          return;
+      }
+      e.preventDefault();
+      state.current.view = v;
+      state.current.onView(v);
+    },
   };
 }
 
@@ -81,39 +247,12 @@ export function Plot({
   // The camera Home returns to.
   home?: View;
 }) {
-  const ref = useRef<SVGSVGElement>(null),
-    state = useRef({ view, onView });
-  state.current = { view, onView };
-  // A press that has not moved more than a few pixels, and only one
-  // pointer, is a tap.
-  const tap = useRef<{ x: number; y: number; id: number } | null>(null);
+  const ref = useRef<SVGSVGElement>(null);
   const flat = objects[config.object].flat?.(config);
-  useEffect(() => {
-    const el = ref.current!;
-    // The wheel zooms about the point under the pointer.
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const at = fromMiddle(el, e.clientX, e.clientY);
-      if (!at) return;
-      const next = zoomed(
-        state.current.view,
-        Math.exp(-e.deltaY * 0.001),
-        at.u,
-        at.v,
-      );
-      state.current.view = next;
-      state.current.onView(next);
-    };
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
-  }, []);
-  const gesture = useRef(createGesture()),
-    // Shift held as a mouse drag begins makes it a pan.
-    panning = useRef(false);
   // The sample whose drawn fiber or base point lies nearest the tap, within
   // a finger's reach (24 screen pixels): distances, not the topmost
   // element, decide between thin or overlapping lines.
-  const nearestSample = (el: SVGSVGElement, cx: number, cy: number) => {
+  const nearestSample = (el: Element, cx: number, cy: number) => {
     const box = el.getBoundingClientRect();
     const scale = Math.min(box.width / 1000, box.height / 760);
     if (!(scale > 0)) return undefined;
@@ -170,6 +309,20 @@ export function Plot({
     }
     return best?.sample;
   };
+  const handlers = useViewGestures({
+    ref,
+    view,
+    onView,
+    home,
+    flat,
+    onStep,
+    onTap: onSelect
+      ? (el, x, y) => {
+          const sample = nearestSample(el, x, y);
+          if (sample !== undefined) onSelect(sample);
+        }
+      : undefined,
+  });
   return (
     <svg
       ref={ref}
@@ -198,113 +351,7 @@ export function Plot({
         ...(viewport ? {} : { background: plotPalette(dark, scheme).bg }),
         touchAction: "none",
       }}
-      onPointerDown={(e) => {
-        // A tap selects; a finger that moves turns the drawing instead.
-        tap.current =
-          gesture.current.count || !e.isPrimary
-            ? null
-            : { x: e.clientX, y: e.clientY, id: e.pointerId };
-        e.currentTarget.setPointerCapture(e.pointerId);
-        if (!gesture.current.count) panning.current = e.shiftKey || !!flat;
-        gesture.current.down(e);
-      }}
-      onPointerMove={(e) => {
-        if (
-          tap.current &&
-          Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) > 6
-        )
-          tap.current = null;
-        const motion = gesture.current.move(e);
-        if (!motion) return;
-        const at = fromMiddle(
-          e.currentTarget,
-          motion.kind === "pinch" ? motion.mid.x : 0,
-          motion.kind === "pinch" ? motion.mid.y : 0,
-        );
-        if (!at) return;
-        const { scale } = at;
-        // Moves can outpace renders, so each builds on the latest view.
-        const view = state.current.view;
-        const moved = {
-          ...view,
-          panX: view.panX + motion.dx / scale,
-          panY: view.panY + motion.dy / scale,
-        };
-        // Two fingers pan together and pinch about the point between them.
-        const next =
-          motion.kind === "pinch"
-            ? zoomed(moved, motion.scale, at.u, at.v)
-            : panning.current
-              ? moved
-              : {
-                  ...view,
-                  yaw: view.yaw + motion.dx * 0.008,
-                  pitch: Math.max(
-                    -1.5,
-                    Math.min(1.5, view.pitch + motion.dy * 0.008),
-                  ),
-                };
-        state.current.view = next;
-        onView(next);
-      }}
-      onPointerUp={(e) => {
-        gesture.current.up(e);
-        const t = tap.current;
-        tap.current = null;
-        if (!t || t.id !== e.pointerId || !onSelect) return;
-        const sample = nearestSample(e.currentTarget, e.clientX, e.clientY);
-        if (sample !== undefined) onSelect(sample);
-      }}
-      onPointerCancel={(e) => {
-        tap.current = null;
-        gesture.current.up(e);
-      }}
-      onLostPointerCapture={(e) => gesture.current.up(e)}
-      // + and − zoom about the middle of the drawing. Keys repeat faster
-      // than renders, so each applies to the latest view.
-      onKeyDown={(e) => {
-        let v = { ...state.current.view };
-        switch (e.key) {
-          case "ArrowLeft":
-            if (e.shiftKey || flat) v.panX -= 20;
-            else v.yaw -= 0.1;
-            break;
-          case "ArrowRight":
-            if (e.shiftKey || flat) v.panX += 20;
-            else v.yaw += 0.1;
-            break;
-          case "ArrowUp":
-            if (e.shiftKey || flat) v.panY -= 20;
-            else v.pitch = Math.max(-1.5, v.pitch - 0.1);
-            break;
-          case "ArrowDown":
-            if (e.shiftKey || flat) v.panY += 20;
-            else v.pitch = Math.min(1.5, v.pitch + 0.1);
-            break;
-          case "+":
-          case "=":
-            v = zoomed(v, 1.1);
-            break;
-          case "-":
-            v = zoomed(v, 1 / 1.1);
-            break;
-          case "Home":
-            Object.assign(v, home);
-            break;
-          case "[":
-          case "]": {
-            if (!onStep) return;
-            e.preventDefault();
-            onStep(e.key === "]" ? 1 : -1);
-            return;
-          }
-          default:
-            return;
-        }
-        e.preventDefault();
-        state.current.view = v;
-        onView(v);
-      }}
+      {...handlers}
     >
       <Drawing {...{ result, config, view, layers, dark, scheme }} />
     </svg>
@@ -323,6 +370,15 @@ export function StudyPlot(
     diagramHome?: View;
   },
 ) {
+  // A quaternion slice's shell is drawn by the 3D renderer.
+  if (p.result.quaternion)
+    return (
+      <MeshPlot
+        {...p}
+        spatial={p.result.quaternion.spatial}
+        id={p.id ?? "tesseract-artwork"}
+      />
+    );
   if (!p.result.companion) return <Plot {...p} />;
   const size = exportBaseSize(p.layout ?? "columns");
   return (

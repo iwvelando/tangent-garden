@@ -595,9 +595,18 @@ export class EngineClient {
     config: import("./tesseract/types").Config,
   ): Promise<import("./tesseract/types").Result> {
     // A 24-cell's paths are drawn from its returned vertex arrays.
-    return expandPolytope(
+    const result = expandPolytope(
       (await this.request({ action: "tesseract", tesseract: config })).result,
     );
+    // A quaternion slice's shell is an implicit surface; the curve mesh
+    // the 3D renderer also reads, it leaves empty.
+    if (result.quaternion)
+      result.quaternion.spatial.mesh = {
+        vertices: new Float64Array(),
+        triangles: new Int32Array(),
+        sampleIndex: new Int32Array(),
+      };
+    return result;
   }
   // The points a 4D study would return, counted by Go before drawing it
   // (engine4.Plan), from the request the drawing sends.
@@ -643,6 +652,16 @@ export function exportEngineCount(
   touch = matchMedia("(pointer: coarse)").matches,
 ) {
   return 1 + Math.max(0, Math.min(touch ? 1 : 3, cores - 2));
+}
+
+// A pool for work that needs no more memory per engine than a phone can
+// hold several times over: up to limit engines, leaving one core to the
+// page, as the quaternion Julia slice's frames use (tesseract/objects.ts).
+export function poolEngineCount(
+  limit: number,
+  cores = navigator.hardwareConcurrency || 2,
+) {
+  return Math.max(1, Math.min(limit, cores - 1));
 }
 
 // Engines used for live playback of calculated frames in every notebook: the
