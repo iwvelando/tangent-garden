@@ -303,24 +303,33 @@ test("a link saves a fractal relief's settings and reopens the workshop", async 
 test("a refusal names its control and leaves the last solid recoverable", async ({
   page,
 }) => {
+  test.setTimeout(150_000);
   await openExample(page, "recursive", "Triangles made of triangles");
-  await page.getByRole("button", { name: "Make physical…" }).click();
+  await page
+    .getByRole("dialog", { name: /Sierpiński triangle/ })
+    .getByRole("button", { name: "Make physical…" })
+    .click();
   const w = workshop(page);
   await field(w, "Generation").selectOption("3");
   await prepareButton(w).click();
   await expect(await prepared(w)).toHaveText(validated);
-  // Generation 13's corners pass what a relief holds in memory: refused
-  // under Generation, at once.
-  await field(w, "Generation").selectOption("13");
+  // Generation 12's pieces at 10 mm lie within the incidence distance of
+  // each other: refused under Generation, with advice that applies.
+  await field(w, "Generation").selectOption("12");
+  await field(w, "Diameter (mm)").fill("10");
   await prepareButton(w).click();
-  await expect(w.getByRole("alert")).toContainText("4,782,969 corners");
+  await expect(w.getByRole("alert")).toContainText("choose a larger plaque", {
+    timeout: 90_000,
+  });
   await expect(field(w, "Generation")).toHaveAttribute("aria-invalid", "true");
   await expect(report(w)).toHaveAttribute("data-stale", "true");
-  // Lines narrower than the minimum wall, with features below the
-  // minimums removed, would all be removed: refused under the line width.
+  // The solid prepared before is still there for its own settings.
   await field(w, "Generation").selectOption("3");
+  await field(w, "Diameter (mm)").fill("120");
   await expect(report(w)).not.toHaveAttribute("data-stale");
   await expect(w.getByRole("button", { name: "Save 3MF ↓" })).toBeEnabled();
+  // Lines narrower than the minimum wall, with features below the
+  // minimums removed, would all be removed: refused under the line width.
   await field(w, "Line width (mm)").fill("1");
   await w.getByLabel("Remove features below the minimums").check();
   await prepareButton(w).click();
@@ -329,10 +338,45 @@ test("a refusal names its control and leaves the last solid recoverable", async 
     "aria-invalid",
     "true",
   );
-  // The solid prepared before is still there for its own settings.
   await field(w, "Line width (mm)").fill("2");
   await w.getByLabel("Remove features below the minimums").uncheck();
   await expect(report(w)).not.toHaveAttribute("data-stale");
+});
+
+test("no relief offers generation 13, which no plaque holds; a study there keeps it", async ({
+  page,
+}) => {
+  const recursive = {
+    ...structuredClone(recursivePresets[0].study),
+    family: "sierpinski",
+    generation: 13,
+  };
+  await page.goto(
+    `/#s=${await writeStudyLink("2d", { ...presetStudy(0), recursive } as never)}`,
+  );
+  const preview = page.getByRole("dialog", { name: /Sierpiński triangle/ });
+  const entry = preview.getByRole("button", { name: "Make physical…" });
+  await entry.click();
+  const w = workshop(page);
+  // Its 4,782,969 corners pass the points a relief holds at any size.
+  await expect(field(w, "Generation")).toHaveValue("12");
+  expect(
+    await field(w, "Generation")
+      .locator("option")
+      .evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value)),
+  ).toEqual(Array.from({ length: 13 }, (_, g) => String(g)));
+  // Its memory note shows, so it waits for Prepare rather than start.
+  await expect(w.locator(".relief-memory")).toContainText("about 1870 MiB");
+  await expect(w.locator(".lace-workshop-verdict")).toHaveCount(0);
+  await expect(w.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  // Returning unchanged leaves the study at 13; a generation chosen here
+  // returns to it.
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await expect(preview.getByText(/generation 13\b/).first()).toBeVisible();
+  await entry.click();
+  await field(w, "Generation").selectOption("11");
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await expect(preview.getByText(/generation 11\b/).first()).toBeVisible();
 });
 
 test("cancel ends source and solid work alike; the last solid stays", async ({

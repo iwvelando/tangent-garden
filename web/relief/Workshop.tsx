@@ -222,6 +222,9 @@ export function ReliefWorkshop({
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
   const problem = (draft && fractalProblem(draft)) ?? reliefProblem(p);
+  // The worker's memory, about, when it is worth saying.
+  const need = draft && fractalMemory(draft, p);
+  const heavy = need !== undefined && need >= fractalMemoryNote;
   const scalarError = Object.values(scalars).find((s) => s.error);
   const scalarPending = Object.values(scalars).some((s) => s.pending);
   const engineError = error?.key === key ? error : undefined;
@@ -330,10 +333,12 @@ export function ReliefWorkshop({
     setStatus("Canceled; nothing was prepared.");
   }
   // The solid is prepared once on opening, so the plaque is there to see;
-  // later edits wait for Prepare. After a preparation closed the page, it
-  // waits too: a link reopening the same settings would close it again.
+  // later edits wait for Prepare. A relief whose memory note shows waits
+  // too, so the note is read before a phone runs out, and so does one
+  // after a preparation closed the page: a link reopening the same
+  // settings would close it again.
   useEffect(() => {
-    if (!blocked && !status) void prepare();
+    if (!blocked && !status && !heavy) void prepare();
   }, []);
   const s = prepared?.solid;
   function save() {
@@ -759,20 +764,15 @@ export function ReliefWorkshop({
                     ? "Save 3MF (not validated) ↓"
                     : "Save 3MF ↓"}
                 </button>
-                {(() => {
+                {heavy && (
                   // As a large bowl's: said before preparing, since a phone
                   // closes the page that runs out of memory without a word.
-                  const need = draft && fractalMemory(draft, p);
-                  return need !== undefined && need >= fractalMemoryNote ? (
-                    <p className="note relief-memory">
-                      This relief needs about{" "}
-                      {mebibytes(
-                        Math.round(need / 2 ** 20 / 10) * 10 * 2 ** 20,
-                      )}{" "}
-                      of memory to prepare; a phone may close the page first.
-                    </p>
-                  ) : null;
-                })()}
+                  <p className="note relief-memory">
+                    This relief needs about{" "}
+                    {mebibytes(Math.round(need! / 2 ** 20 / 10) * 10 * 2 ** 20)}{" "}
+                    of memory to prepare; a phone may close the page first.
+                  </p>
+                )}
                 <p className="note" role="status">
                   {status}
                   {prepared && !current && !running

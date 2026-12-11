@@ -1872,7 +1872,7 @@ test("a fractal relief's help fits both tiers and states the engine's limits", a
   // engine/escape's 4,096 samples a side.
   for (const limit of [
     "0–12 for the triangle, 0–10 for the snowflake",
-    "13 passes the 4,000,000 points",
+    "13th passes the 4,000,000 points",
     "1/4 to 1/2",
     "1–128",
     "up to 16,384",

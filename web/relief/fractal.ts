@@ -39,10 +39,11 @@ export type ContourSettings = {
   span: number;
 };
 
-// Each figure's generations the engine admits (engine/recursive); a
-// relief refuses the triangle's 13th, past the points it holds
-// (physical.MaxPlanarPoints).
-export const recursiveGenerations = { sierpinski: 13, koch: 10 } as const;
+// Each figure's generations a relief offers: engine/recursive's, but for
+// the triangle's 13th, whose 4,782,969 corners pass the points a relief
+// holds at any size (physical.MaxPlanarPoints). A study at 13 opens the
+// workshop at 12, and keeps 13 unless another is chosen there.
+export const recursiveGenerations = { sierpinski: 12, koch: 10 } as const;
 // The samples across a contour's square view: up to engine/escape's
 // MaxContourSide. 4,096 is the most a phone was seen to prepare; past it
 // the memory note says so (fractalMemory).
@@ -68,6 +69,13 @@ function openingLevels(
   return { first, step: first, count: 1, span };
 }
 
+// The generation a study opens the workshop at: its own, or the deepest a
+// relief offers.
+export const openingGeneration = (study: RecursiveStudy) =>
+  Number.isInteger(study.generation)
+    ? Math.min(study.generation, recursiveGenerations[study.family])
+    : study.generation;
+
 // A recursive study's figure, generation and ratio; returning from the
 // workshop gives the generation and ratio back to the study.
 export function recursiveRelief(
@@ -80,7 +88,7 @@ export function recursiveRelief(
     draft: {
       kind: "recursive",
       family: study.family,
-      generation: study.generation,
+      generation: openingGeneration(study),
       ratio: study.ratio,
     },
   };
@@ -226,7 +234,7 @@ export function fractalProblem(
 export const fractalHelp = {
   generation: tiered(
     "The generation printed: 0–12 for the triangle, 0–10 for the snowflake.",
-    "Every piece becomes a line along its outline, exactly. Deeper generations soon merge into the lines; generation 12 takes a minute or more and about 2 GB, and 13 passes the 4,000,000 points a relief holds.",
+    "Every piece becomes a line along its outline, exactly. Deeper generations soon merge into the lines; generation 12 takes a minute or more and about 2 GB. The triangle's 13th passes the 4,000,000 points a relief holds.",
   ),
   ratio: "The triangle's ratio: 1/4 to 1/2; at 1/2 pieces meet at corners.",
   plane: "The parameter (Mandelbrot) or dynamical (Julia) plane, as framed.",

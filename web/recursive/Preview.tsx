@@ -40,7 +40,7 @@ import { plotPalette } from "../palette";
 import { cycles, progressAt, repeatChoices, type Repeat } from "../timing";
 import { LatestSession } from "../latest-session";
 import { FractalReliefEntry } from "../relief/FractalEntry";
-import { recursiveRelief } from "../relief/fractal";
+import { openingGeneration, recursiveRelief } from "../relief/fractal";
 import { defaultRelief, type ReliefSource } from "../relief/model";
 import type { RecursiveEntry } from "./Context";
 import { RecursiveDrawing, type RecursiveDrawingProps } from "./Drawing";
@@ -179,10 +179,13 @@ export function RecursivePreview({
       source.kind === "fractal" && source.draft.kind === "recursive"
         ? source.draft
         : undefined;
+    // A study past the generations a relief offers keeps its own unless
+    // another was chosen there.
     return d
       ? {
           ...s,
-          generation: d.generation,
+          generation:
+            d.generation === openingGeneration(s) ? s.generation : d.generation,
           ...(Number.isFinite(d.ratio) && { ratio: d.ratio }),
         }
       : s;
