@@ -4,8 +4,8 @@
 //
 // A still is computed in row bands at the cap alone, with no aggregate
 // budget, so every sample is final; each band is painted into the image
-// and its fields dropped. A movie frame is a whole view of the Julia
-// plane at the motion's parameter for that frame, at the view's budget:
+// and its fields dropped. A movie frame is a whole view of a plane at the
+// motion's camera and parameter for that frame, at the view's budget:
 // a frame the budget stops is drawn at its finest complete level with
 // the pixels between interpolated, as a pane is. Either way the file
 // depends only on the evaluator, never on render speed.
@@ -150,13 +150,20 @@ const emptyFields = {
   distance: new Float64Array(0),
 };
 
-// The motion as MP4 or animated WebP: frame k shows the Julia plane at
-// the parameter that far along the segment, the first frame the opened
-// study's own. The motion runs once, so the file never promises a loop.
+// The motion as MP4 or animated WebP: frame k shows the plane at the
+// camera and, on the Julia plane, the parameter that far along the motion,
+// the first frame the opened study's own. The motion runs once, so the
+// file never promises a loop.
 export async function escapeMovie(o: {
   pool: Pool;
+  plane: Plane;
   drawn: Omit<Drawn, "plane" | "view" | "c">;
-  camera: { center: Vec; span: number };
+  // The frame's camera at its own size: a flight's is held above the
+  // precision floor there.
+  camera: (
+    progress: number,
+    size: { width: number; height: number },
+  ) => { center: Vec; span: number };
   at: (progress: number) => Vec;
   budget: number;
   metadata: object;
@@ -181,18 +188,19 @@ export async function escapeMovie(o: {
         fields: newFields(size.width * size.height),
         image: new ImageData(size.width, size.height),
       };
+      const camera = o.camera(p, size);
       const { image } = await escapeFrame(
         o.pool,
         {
           ...o.drawn,
-          plane: "dynamical",
+          plane: o.plane,
           view: {
-            center: o.camera.center,
-            span: o.camera.span,
+            center: camera.center,
+            span: camera.span,
             width: size.width,
             height: size.height,
           },
-          c: o.at(p),
+          c: o.plane === "dynamical" ? o.at(p) : { x: 0, y: 0 },
         },
         o.budget,
         o.signal,

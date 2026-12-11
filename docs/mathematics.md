@@ -1586,6 +1586,18 @@ A phone's pool is one fewer than the cores its browser reports, under the cap.
 
 The motion moves the parameter along the straight segment from `c₀` to `c₁`: at progress `p` the Julia plane shows `c(p) = c₀ + p(c₁ − c₀)`, exact at both ends. Both ends lie within `|c| ≤ 4`, so the whole segment does. The motion runs once; nothing claims it loops.
 
+### Key-view flights over the Mandelbrot and Julia planes
+
+A flight moves both planes' cameras through key views k₀, …, kₙ (2 ≤ n + 1 ≤ 12) at one progress `p`, with the leg times, styles and easing of [planar camera paths](#planar-camera-paths), as [paired panes](#key-view-flights-over-paired-panes) do. A key holds each plane's camera as the study keeps it: a center `m` and a span `s`, each within the views' admission limits (centers within ±4, spans above 0 and at most 16).
+
+**Interpolation.** Each plane flies its own keys as a planar camera path with zoom `z = 1/s` about a unit frame. `log s` follows the style, Steady or Smooth, and the center moves linearly in `1/z`, that is in the span: along a leg from `(a, s_a)` to `(b, s_b)`, the center is `a + (b − a)(s_a − s)/(s_a − s_b)`. The place a leg ends on therefore comes straight to the middle while the zoom closes in on it, and a leg zooming out from a deep view keeps that view's point where it stands on the page until the span has grown. At a key's time each plane's camera is the key's own, bit for bit. A plane the path leaves out (**Panes**) holds its manual camera, and every key still records both planes.
+
+**The precision floor.** Every frame is evaluated afresh at its camera, so a view's depth has no bound but the [precision floor](#views-and-samples), and the floor depends on the frame's size and on the magnitude of its coordinates. A frame whose span falls below `2¹⁰ · ulp(max(m, 1)) · W` for its `W` samples is held at that span (times `1 + 10⁻⁹`), its center unchanged. That can happen between two admitted keys, since the floor doubles where a leg's coordinates cross a power of two. It can also happen at a key recorded on a smaller pane than the frame. A held pane's quality line says the flight holds there, and a movie's record counts its held frames. No deep zoom is promised.
+
+**Composition.** **Fly through key views** as the motion holds `c` at the selected parameter and flies the planes; no c segment is drawn. As the **Animation camera** beside c's motion, frame `p` shows the Julia plane at `c(p)` and both planes at the flight's cameras for `p`. A flight runs once. The flight never writes the manual cameras: from Play until Stop, through pause and the end, a flown plane shows the flight's camera; its pan and zoom wait, and **Fit** or **Show** ends the flight. A movie films one plane: the Julia plane, or the Mandelbrot plane while the flight flies it. Each frame is computed afresh at the movie's size, with its camera held at the floor for that size.
+
+**Twin spirals.** The example's `c = −0.77568377 + 0.13646737i` rounds a Misiurewicz point to eight decimals: the orbit of 0 reaches a repelling fixed point, near `−0.51499 + 0.06722i` with multiplier of modulus about 1.04, at step 24. About such a point the Mandelbrot set and the Julia set `J_c` are asymptotically similar (Tan Lei, 1990): zoomed in about `c`, the two planes converge to the same shape up to a complex scale. The example's spans, 0.00025 and 0.00094, draw the two spirals at about one size. The flight zooms out to the whole of each set and back, **Return to view 1** being its last view.
+
 ## Newton basins
 
 Newton's method for a polynomial `p` given by its roots iterates `N(z) = z − p(z)/p′(z)` from a start `z₀` (`engine/newton`, in float64). The polynomial is monic, `p(z) = ∏(z − r_k)` over 2 to 8 roots, each with an ID from 1 to 8. A leading coefficient `a` would leave `N` unchanged, so the engine has none: scaling `p` cannot change a classification, and no coefficient is entered or executed. Roots at exactly the same point are one *distinct root* of multiplicity `m`, identified by the lowest ID among them. With the distinct roots `r_j` and multiplicities `m_j`, the engine computes
@@ -3676,7 +3688,7 @@ A 4D flight moves each pane's turntable camera through key views k₀, …, kₙ
 
 ## Key-view flights over paired panes
 
-The complex loom's source and image planes and Draw a loop's outline and preview are two 2D panes, each framed on its own. A flight over them moves both cameras through key views k₀, …, kₙ (2 ≤ n + 1 ≤ 12) at one progress p, with the leg times, styles and easing of [planar camera paths](#planar-camera-paths).
+The complex loom's source and image planes and Draw a loop's outline and preview are two 2D panes, each framed on its own. The Mandelbrot and Julia planes fly the same way, about spans rather than frames ([their flight](#key-view-flights-over-the-mandelbrot-and-julia-planes)). A flight over them moves both cameras through key views k₀, …, kₙ (2 ≤ n + 1 ≤ 12) at one progress p, with the leg times, styles and easing of [planar camera paths](#planar-camera-paths).
 
 **A pane's view.** A pane draws the plane about a frame F = (c, s): the point c at the page's middle and s page units per unit of the plane. Its camera is an offset (u, v) in page units with zoom z, so the page's middle shows `c + (−u, v)/(s z)` drawn at `s z` page units per unit. A key holds, for every pane, that middle point m and that zoom z, so it names a place in the plane and a scale rather than an offset: `(u, v) = (−(mₓ − cₓ), m_y − c_y)·s z`.
 

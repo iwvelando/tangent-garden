@@ -1148,7 +1148,7 @@ test("every example's card shows its current picture in either theme", async ({
   await page.getByRole("button", { name: "Browse notebook examples" }).click();
   const gallery = page.getByRole("dialog", { name: "Notebook examples" });
   const cards = gallery.locator("[data-escape-example]");
-  await expect(cards).toHaveCount(9);
+  await expect(cards).toHaveCount(10);
   await expect(
     gallery.getByRole("region", { name: "Mandelbrot and Julia sets" }),
   ).toBeVisible();

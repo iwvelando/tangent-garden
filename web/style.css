@@ -117,6 +117,13 @@ fieldset:disabled {
   flex-wrap: wrap;
   gap: 6px 16px;
 }
+/* Add the drawing's view and Return to view 1: one group that wraps with a
+   gap between rows as well as beside. */
+.path-view-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
 /* A view's name wraps rather than scroll out of sight; its height is set to
    fit its lines. */
 .view-name {

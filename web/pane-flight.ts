@@ -19,10 +19,15 @@ import { planarPathView, type PlanarPath } from "./planar-path";
 // A pane's view: the point of its plane at the pane's middle, and its zoom
 // relative to the pane's frame.
 export type PaneKey = { x: number; y: number; zoom: number };
-export type PairedKey<P extends string> = KeyBase & { [pane in P]: PaneKey };
-export type PairedPath<P extends string> = {
+// A key holds every pane's view: by default a PaneKey; a consumer whose
+// panes keep their cameras otherwise (the Mandelbrot and Julia planes' spans)
+// keeps them as its own view type.
+export type PairedKey<P extends string, V = PaneKey> = KeyBase & {
+  [pane in P]: V;
+};
+export type PairedPath<P extends string, V = PaneKey> = {
   style: PathStyle;
-  keys: PairedKey<P>[];
+  keys: PairedKey<P, V>[];
   ease?: boolean;
   easingFactor?: number;
   // The one pane that flies; absent, every pane does.
@@ -35,7 +40,7 @@ export type PaneFrame = { cx: number; cy: number; scale: number };
 // panes, Plot and Draw a loop's panes keep it.
 export type PaneOffset = { x: number; y: number; zoom: number };
 
-export const flies = <P extends string>(path: PairedPath<P>, pane: P) =>
+export const flies = <P extends string>(path: { panes?: P }, pane: P) =>
   path.panes === undefined || path.panes === pane;
 
 export function paneKey(camera: PaneOffset, frame: PaneFrame): PaneKey {

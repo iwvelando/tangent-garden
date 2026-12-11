@@ -4,13 +4,16 @@
 // components read it and never branch on an example's name.
 import type { Vec } from "../types";
 import { BUDGETS, DEFAULT_BUDGET, MAX_C } from "./model";
+import type { EscapePath } from "./flight";
 import type { PaletteName } from "./palette";
 
 // A plane's camera: the center of the pane and its width in plane units.
 export type EscapeCamera = { x: number; y: number; span: number };
 // The parameter moves along the straight segment from the study's c to
-// `to`, in `duration` seconds.
-export type EscapeMotion = { to: Vec; duration: number };
+// `to`, in `duration` seconds; with mode "path", c holds and the planes
+// fly through the study's key views instead (flight.ts), `to` kept for
+// when c moves again.
+export type EscapeMotion = { to: Vec; duration: number; mode?: "path" };
 export type EscapeStudy = {
   // The selected parameter, and the start of the orbit followed in the
   // dynamical plane.
@@ -24,6 +27,9 @@ export type EscapeStudy = {
   parameter: EscapeCamera;
   dynamical: EscapeCamera;
   motion: EscapeMotion;
+  // The key-view flight beside c's motion, and the flight's key views.
+  camera?: "path";
+  path?: EscapePath;
 };
 
 // The ranges a study is held to (engine/escape's admission limits): the
@@ -76,6 +82,10 @@ type Example = {
   parameter?: EscapeCamera;
   dynamical?: EscapeCamera;
   iterations?: number;
+  orbit?: boolean;
+  // A key-view flight as the motion, c held: its views, the first of which
+  // the study opens on, and its duration.
+  flight?: { path: EscapePath; duration: number };
 };
 
 const examples: Example[] = [
@@ -157,7 +167,52 @@ const examples: Example[] = [
     dynamical: { x: -0.74058, y: 0.13431, span: 0.06 },
     iterations: 2048,
   },
+  // A key-view flight: it opens on the twin spirals about c in both
+  // planes, zooms out to the whole of each set, and returns.
+  twinSpirals(),
 ];
+
+// c rounds a Misiurewicz point to eight decimals: the orbit of 0 reaches
+// the repelling fixed point near −0.51499 + 0.06722i at step 24. About such a point the Mandelbrot set
+// and the Julia set of c are asymptotically similar (Tan Lei, 1990): the
+// two planes, zoomed in about c, show the same spiral. Each plane's span
+// is chosen so the spirals are drawn at about one size.
+function twinSpirals(): Example {
+  const c = { x: -0.77568377, y: 0.13646737 };
+  const twins = {
+    name: "Twin spirals",
+    parameter: { ...c, span: 0.00025 },
+    dynamical: { ...c, span: 0.00094 },
+  };
+  return {
+    title: "Twin spirals",
+    note: "A flight about a Misiurewicz point, where the Mandelbrot and Julia sets share one spiral.",
+    explanation:
+      "This c is a Misiurewicz point, to eight decimals: the orbit of 0 lands on a repelling fixed point. Near such a point the Mandelbrot set and the Julia set of c look alike, so zoomed in about c the two planes show the same spiral. The flight zooms out to the whole of each set and back.",
+    c,
+    to: { x: -0.7746, y: 0.1374 },
+    parameter: twins.parameter,
+    dynamical: twins.dynamical,
+    iterations: 2048,
+    orbit: false,
+    flight: {
+      duration: 24,
+      path: {
+        style: "steady",
+        ease: true,
+        keys: [
+          twins,
+          {
+            name: "The whole sets",
+            parameter: parameterHome,
+            dynamical: dynamicalHome(c),
+          },
+          { ...twins },
+        ],
+      },
+    },
+  };
+}
 
 function exampleStudy(e: Example): EscapeStudy {
   return {
@@ -165,10 +220,13 @@ function exampleStudy(e: Example): EscapeStudy {
     start: { x: 0, y: 0 },
     iterations: e.iterations ?? 1024,
     palette: "bands",
-    orbit: true,
+    orbit: e.orbit ?? true,
     parameter: e.parameter ?? parameterHome,
     dynamical: e.dynamical ?? dynamicalHome(e.c),
-    motion: { to: e.to, duration: 12 },
+    motion: e.flight
+      ? { to: e.to, duration: e.flight.duration, mode: "path" }
+      : { to: e.to, duration: 12 },
+    ...(e.flight && { path: e.flight.path }),
   };
 }
 

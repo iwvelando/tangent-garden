@@ -108,7 +108,7 @@ import { lineWeightSchema, type LineWeight } from "./line-weight";
 import { probeMotionSchema, type ProbeMotion } from "./probe";
 import { defaultProbe, probeSupported, type PlanarProbe } from "./planar-probe";
 import { viewZoom } from "./refinement";
-import { legRange, maxKeyName, maxKeys } from "./key-views";
+import { legRange, maxKeyName, maxKeys, type KeyBase } from "./key-views";
 import type { PlanarPath } from "./planar-path";
 import type { PaneKey } from "./pane-flight";
 import { loomZoomRange, type LoomPath } from "./loom/flight";
@@ -1571,6 +1571,31 @@ function escapeStudy(value: unknown): EscapeStudy {
           fields: {
             to: point(L.c),
             duration: { range: [...L.duration] },
+            mode: { optional: { options: { path: true } } },
+          },
+        },
+        camera: { optional: { options: { path: true } } },
+        path: {
+          optional: {
+            fields: {
+              style: { options: { steady: true, smooth: true } },
+              ease: { optional: "boolean" },
+              easingFactor: { optional: { range: [0, 1] } },
+              panes: {
+                optional: { options: { parameter: true, dynamical: true } },
+              },
+              keys: {
+                list: {
+                  fields: {
+                    name: "text",
+                    parameter: camera,
+                    dynamical: camera,
+                    leg: { optional: { range: legRange } },
+                  },
+                },
+                max: maxKeys,
+              },
+            },
           },
         },
       },
@@ -1596,6 +1621,30 @@ function escapeStudy(value: unknown): EscapeStudy {
         `escape.${plane}.span`,
         `escape.${plane}.span must be above 0.`,
       );
+  // The key-view flight (escape/flight.ts): views as the cameras are held,
+  // named and timed as a paired path's, and a flight motion that has its
+  // views and no animation camera.
+  if (out.path) {
+    keyNames(out.path, "escape.path");
+    out.path.keys.forEach((key, k) => {
+      for (const plane of ["parameter", "dynamical"] as const)
+        if (!(key[plane].span > 0))
+          throw new LinkError(
+            `escape.path.keys[${k}].${plane}.span`,
+            `escape.path.keys[${k}].${plane}.span must be above 0.`,
+          );
+    });
+  }
+  if ((out.motion.mode === "path" || out.camera) && !out.path)
+    throw new LinkError(
+      "escape.path",
+      "A flight through key views needs its key views.",
+    );
+  if (out.motion.mode === "path" && out.camera)
+    throw new LinkError(
+      "escape.camera",
+      "A flight through key views is already the camera; it takes no animation camera.",
+    );
   return out;
 }
 
@@ -1747,9 +1796,10 @@ const loomPath: SchemaOf<LoomPath> = {
     },
   },
 };
-function loomKeyNames(path: LoomPath) {
+// A paired path's names and first leg, which a schema cannot bound.
+function keyNames(path: { keys: KeyBase[] }, at: string) {
   path.keys.forEach((key, k) => {
-    const field = `loom.path.keys[${k}]`;
+    const field = `${at}.keys[${k}]`;
     if (key.name.length > maxKeyName)
       throw new LinkError(
         `${field}.name`,
@@ -1878,7 +1928,7 @@ function loomStudy(value: unknown): LoomStudy {
       "loom.motion",
       "Map motion needs both endpoints, from and to.",
     );
-  if (out.path) loomKeyNames(out.path);
+  if (out.path) keyNames(out.path, "loom.path");
   if (out.motion?.mode === "path" && !out.path)
     throw new LinkError(
       "loom.path",
