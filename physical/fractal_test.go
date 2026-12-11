@@ -247,6 +247,46 @@ func TestContourSaddleIsAmbiguous(t *testing.T) {
 	}
 }
 
+// The bilinear decider settles a saddle cell: with the interpolant's
+// saddle value below the level the above corners stay apart, each cut off
+// by its own piece; above it they join and the below corners are cut off.
+func TestContourSaddleDecider(t *testing.T) {
+	cell := func(a [4]float64) LevelContour {
+		// p0 top-left, p1 top-right, p2 bottom-right, p3 bottom-left.
+		f := &FieldSamples{View: escapetime.View{Span: 2, Width: 2, Height: 2}, Values: []float64{a[0], a[1], a[3], a[2]}}
+		return ContourLevel(f, 0.5)
+	}
+	corner := func(lc LevelContour) []int {
+		var out []int
+		v := escapetime.View{Span: 2, Width: 2, Height: 2}
+		for _, p := range lc.Pieces {
+			m := [2]float64{(p.Points[0][0] + p.Points[len(p.Points)-1][0]) / 2, (p.Points[0][1] + p.Points[len(p.Points)-1][1]) / 2}
+			best, at := math.Inf(1), -1
+			for k, ij := range [][2]int{{0, 0}, {1, 0}, {1, 1}, {0, 1}} {
+				x, y := v.Point(ij[0], ij[1])
+				if d := math.Hypot(m[0]-x, m[1]-y); d < best {
+					best, at = d, k
+				}
+			}
+			out = append(out, at)
+		}
+		return out
+	}
+	// Saddle value (0.8 − 0)/(1.8 − 0.1) ≈ 0.47: separated.
+	apart := cell([4]float64{1, 0, 0.8, 0.1})
+	// (0.9 − 0)/(1.9 − 0.2) ≈ 0.53: joined.
+	joined := cell([4]float64{1, 0.2, 0.9, 0})
+	for name, c := range map[string]struct {
+		lc   LevelContour
+		want map[int]bool
+	}{"apart": {apart, map[int]bool{0: true, 2: true}}, "joined": {joined, map[int]bool{1: true, 3: true}}} {
+		got := corner(c.lc)
+		if c.lc.Ambiguous != 1 || len(got) != 2 || !c.want[got[0]] || !c.want[got[1]] || got[0] == got[1] {
+			t.Errorf("%s: pieces cut off corners %v; %+v", name, got, c.lc)
+		}
+	}
+}
+
 // Sierpiński outlines are the generation's pieces: each ID's address,
 // applied as composite maps to the seed, gives its points exactly.
 func TestRecursiveOutlines(t *testing.T) {
@@ -405,6 +445,44 @@ func TestFractalCrowdedLevelsStaySeparate(t *testing.T) {
 	}
 }
 
+// Linework swallows detail finer than its line without failing a check, so
+// the relief notes it: Koch generation 5's segments (0.39 mm at 120 mm)
+// against generation 3's (3.5 mm), with 2 mm lines.
+func TestFractalDetailNote(t *testing.T) {
+	koch := func(n int) FractalSource {
+		return FractalSource{Kind: FractalRecursive, Recursive: &recursive.Request{Family: recursive.Koch, Generation: n}}
+	}
+	for n, want := range map[int]Status{3: StatusPass, 5: StatusWarn} {
+		s := buildFractal(t, fractalRequest(koch(n)))
+		c := fractalCheckOf(t, s, "fractal-detail")
+		if c.Status != want || c.Required {
+			t.Errorf("generation %d: %+v", n, c)
+		}
+		if seg := math.Sqrt(3) * math.Pow(3, -float64(n)) * s.Scale; math.Abs(c.Value-seg) > 1e-9 {
+			t.Errorf("generation %d: segment %g, want %g", n, c.Value, seg)
+		}
+	}
+}
+
+// A relief whose planar checks all pass is still not validated when its
+// level set reaches samples without a value: the Mandelbrot equipotential
+// ν = 8 passes within a pixel of the tip at −2.
+func TestFractalUnresolvedReliefIsNotValidated(t *testing.T) {
+	src := FractalSource{Kind: FractalContour, Contour: &FieldSource{Plane: escapetime.Parameter, View: escapetime.View{Center: engine.Vec{X: -0.6}, Span: 4, Width: 501, Height: 501}, Iterations: 256, Field: FieldSmooth, Levels: []float64{8}}}
+	q := fractalRequest(src)
+	// The coarse view's declared error needs the widest tolerance.
+	q.Tolerance = 1
+	s := buildFractal(t, q)
+	if s.Validated || fractalCheckOf(t, s, "fractal").Status != StatusFail {
+		t.Fatalf("validated %v, %+v", s.Validated, fractalCheckOf(t, s, "fractal"))
+	}
+	for _, c := range s.Checks {
+		if c.Required && c.ID != "fractal" && c.Status != StatusPass {
+			t.Fatalf("another check fails: %+v", c)
+		}
+	}
+}
+
 // Refusals name the fractal source's fields.
 func TestFractalRefusals(t *testing.T) {
 	field := func(name string, src FractalSource, want string) {
@@ -435,6 +513,11 @@ func TestFractalRefusals(t *testing.T) {
 	q.Contour.Field = FieldDistance
 	q.Contour.Levels = []float64{-0.1}
 	field("distance level", q, "source.contour.levels.0")
+	q.Contour.Levels = []float64{0}
+	field("distance level 0", q, "source.contour.levels.0")
+	if _, err := BuildFractalSolid(fractalRequest(q), DefaultLimits); err == nil || !strings.Contains(err.Error(), "above 0") {
+		t.Errorf("distance level 0: %v", err)
+	}
 	many := make([]float64, MaxFractalLevels+1)
 	for k := range many {
 		many[k] = float64(k) + 2

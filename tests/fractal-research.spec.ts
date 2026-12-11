@@ -70,6 +70,10 @@ test("a Sierpiński generation prints as exact outlines and saves its provenance
   await expect(field(w, "Figure")).toHaveValue("sierpinski");
   // Generation 3 at ratio 1/2 fits the default 120 mm plaque.
   await field(w, "Generation").selectOption("3");
+  // The title follows the source as edited.
+  await expect(w.locator(".eyebrow").first()).toContainText(
+    "Sierpiński triangle generation 3",
+  );
   await w.getByRole("button", { name: "Prepare solid" }).click();
   await expect(await prepared(w)).toHaveText(validated);
   const report = w.getByTestId("fractal-report");
@@ -114,6 +118,25 @@ test("a Julia set prints as a named level set; an unresolved level fails", async
   await expect(levels.getByRole("listitem")).toHaveCount(1);
   await expect(levels).toContainText("E = ");
   await expect(w.getByTestId("fractal-report")).toContainText("escape/1");
+  await expect(w.getByTestId("fractal-report")).toContainText("Julia plane");
+  // The other plane recomputes the source from its own view.
+  await field(w, "Plane").selectOption("parameter");
+  await w.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(w.getByTestId("fractal-report")).toContainText(
+    "Mandelbrot plane",
+  );
+  // Its view is the Mandelbrot pane's as framed, not the Julia pane's.
+  const view = JSON.parse(
+    (await w.getByTestId("fractal-report").getAttribute("data-view"))!,
+  );
+  expect(view).toEqual({
+    center: { x: -0.65, y: 0 },
+    span: 3.3,
+    width: 4096,
+    height: 4096,
+  });
+  await field(w, "Plane").selectOption("dynamical");
   // A level deep enough to meet samples the cap left without a value is
   // left open there, and its check fails rather than close it.
   await field(w, "Field").selectOption("smooth");

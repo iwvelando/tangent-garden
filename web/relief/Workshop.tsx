@@ -880,6 +880,7 @@ function FractalReport({
       aria-label="Source report"
       data-stale={stale || undefined}
       data-testid="fractal-report"
+      data-view={c ? JSON.stringify(c.view) : undefined}
     >
       <h3 className="lace-workshop-heading">The source</h3>
       {r && (

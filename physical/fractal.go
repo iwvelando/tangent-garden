@@ -713,6 +713,9 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		return nil, err
 	}
 	s.Checks = append(s.Checks, fractalCheck(rep))
+	if d, ok := fractalDetail(rep, s.Scale, q.Design.Line); ok {
+		s.Checks = append(s.Checks, d)
+	}
 	s.Validated = true
 	for _, c := range s.Checks {
 		if c.Required && c.Status != StatusPass {
@@ -775,4 +778,33 @@ func ParseFractalSolidRequest(data []byte) (FractalSolidRequest, error) {
 		return q, err
 	}
 	return q, nil
+}
+
+// fractalDetail notes a recursive generation whose finest feature, on the
+// plaque, is narrower than the line that draws it: linework swallows such
+// detail without any check failing, so the print shows a coarser
+// generation than the one named. The feature is a Koch segment's length,
+// or the inradius of a Sierpiński piece's inside, the hole its outline
+// leaves.
+func fractalDetail(rep FractalReport, scale, line float64) (CheckItem, bool) {
+	r := rep.Recursive
+	if r == nil {
+		return CheckItem{}, false
+	}
+	var feature float64
+	what := ""
+	if r.Family == recursive.Koch {
+		feature = math.Sqrt(3) * math.Pow(3, -float64(r.Depth)) * scale
+		what = "segments"
+	} else {
+		feature = 2 * (math.Sqrt(3) * math.Pow(r.Ratio, float64(r.Depth)) / (2 * math.Sqrt(3))) * scale
+		what = "pieces' inside diameters"
+	}
+	item := CheckItem{ID: "fractal-detail", Label: "Detail the lines can show", Evidence: Exact, Status: StatusPass, Value: feature, Limit: line,
+		Detail: fmt.Sprintf("generation %d's %s are %.3g mm against %.3g mm lines", r.Depth, what, feature, line)}
+	if feature < line {
+		item.Status = StatusWarn
+		item.Detail += "; detail finer than a line merges into it, so the print shows less than the generation named"
+	}
+	return item, true
 }
