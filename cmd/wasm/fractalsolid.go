@@ -14,7 +14,7 @@ import (
 )
 
 // tangentGardenFractalSolid prepares a finite fractal relief
-// (physical.BuildFractalSolid, #562 research) and replies as
+// (physical.BuildFractalSolid) and replies as
 // tangentGardenPlanarSolid does: { json, vertices, triangles, package },
 // or { error, field }. Nothing is retained between calls.
 func registerFractalSolid() {
@@ -26,7 +26,7 @@ func registerFractalSolid() {
 		q, err := physical.ParseFractalSolidRequest([]byte(args[0].String()))
 		var s *physical.FractalSolid
 		if err == nil {
-			s, err = physical.BuildFractalSolid(q, physical.DefaultLimits)
+			s, err = physical.BuildFractalSolid(q, physical.FractalLimits)
 		}
 		if err != nil {
 			var fe *physical.FieldError

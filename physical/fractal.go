@@ -1,12 +1,13 @@
 package physical
 
-// Finite fractal reliefs (#562 research): candidate adapters that turn an
-// explicit finite recursive generation (engine/recursive, F4) or a named
-// level set of a finite-iteration field (engine/escape, F2) into P3.1's
-// polyline source, and build the relief with BuildPlanarSolid unchanged.
+// Finite fractal reliefs (#562, #563): adapters that turn an explicit
+// finite recursive generation (engine/recursive, F4) or named level sets
+// of a finite-iteration field (engine/escape, F2) into P3.1's polyline
+// source, and build the relief with the planar relief's own pipeline.
 // Neither claims the infinite fractal: a recursive generation is exact
 // finite geometry, and a contour is a level set of the sampled field, never
-// the set's boundary.
+// the set's boundary. Definitions: docs/mathematics.md, Finite fractal
+// reliefs.
 
 import (
 	"bytes"
@@ -24,9 +25,9 @@ import (
 	"tangentgarden/engine/recursive"
 )
 
-// FractalVersion is the research adapter's version, recorded in every
-// package's provenance.
-const FractalVersion = "fractal-relief/0"
+// FractalVersion is the adapter's version, recorded in every package's
+// source record (tg:source).
+const FractalVersion = "fractal-relief/1"
 
 // The fractal source kinds.
 const (
@@ -45,11 +46,29 @@ const (
 	FieldDistance = "distance"
 )
 
-// MaxFractalLevels bounds a contour source's named levels. What fails past
-// it is an untrusted link's work: each level is one pass over every cell
-// of a view of up to 4,096 × 4,096 samples. Provisional (#562), well past
-// the levels a plaque's lines can hold apart.
-const MaxFractalLevels = 64
+// MaxFractalLevels bounds a contour source's named levels. Nothing fails
+// past it but time: each level is one pass over every cell of a view of
+// up to 4,096 × 4,096 samples, about 0.36 s in WebAssembly, so 128 levels
+// took 47 s and 306 MiB, and 256 twice the time (#563). It bounds what an
+// untrusted link can ask, past anything useful: a level needs a line and a
+// gap, 1.24 mm at the finest wall and gap, and the largest plaque's 150 mm
+// radius holds about 121 such rings.
+const MaxFractalLevels = 128
+
+// FractalLimits are the ceilings a fractal relief builds under (#563):
+// the planar sources' (DefaultLimits), with strokes bounded by the source
+// points alone and room for the evaluations of the deepest triangle
+// generation admitted. Generation 12 has 1,594,323 strokes, past the
+// planar sources' 200,000, and at 300 mm needed 1.09 billion evaluations;
+// in WebAssembly it took 82 s and 1,968 MiB. Generation 13, the
+// recursive engine's deepest, ran out of WebAssembly's 4 GiB, so
+// MaxPlanarPoints refuses it first (fractalSource).
+var FractalLimits = func() Limits {
+	l := DefaultLimits
+	l.Strokes = MaxPlanarPoints
+	l.Evaluations = 2_000_000_000
+	return l
+}()
 
 // FieldSource names a contoured field: the escape-time evaluator's plane,
 // parameter c (dynamical plane only), view, cap and field, and the levels
@@ -578,6 +597,19 @@ func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, error) {
 		if src.Recursive == nil {
 			return nil, rep, &FieldError{Field: "source.recursive", Message: "Choose a recursive figure."}
 		}
+		// A polyline's points, before the work: each triangle's three
+		// corners, or the snowflake's 3·4ⁿ.
+		if rq := src.Recursive; rq.Generation >= 0 && rq.Generation <= 13 {
+			points := 3 * int(math.Pow(3, float64(rq.Generation)))
+			if rq.Family == recursive.Koch {
+				points = 3 * int(math.Pow(4, float64(rq.Generation)))
+			}
+			if points > MaxPlanarPoints {
+				return nil, rep, &FieldError{Field: "source.recursive.generation", Message: fmt.Sprintf(
+					"Generation %d has %s corners, past the %s points a relief holds in the browser's memory: choose generation %d or lower.",
+					rq.Generation, grouped(float64(points)), grouped(MaxPlanarPoints), rq.Generation-1)}
+			}
+		}
 		r, err := recursive.Compute(*src.Recursive)
 		if err != nil {
 			var fe *engine.FieldError
@@ -627,6 +659,11 @@ func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, error) {
 				rep.Work.Points += len(piece.Points)
 			}
 		}
+		if rep.Work.Points > MaxPlanarPoints {
+			return nil, rep, &FieldError{Field: "source.contour.levels", Message: fmt.Sprintf(
+				"These levels trace %s points, past the %s a relief holds in the browser's memory: name fewer levels, or fewer samples across.",
+				grouped(float64(rep.Work.Points)), grouped(MaxPlanarPoints))}
+		}
 		if len(lines) == 0 {
 			return nil, rep, &FieldError{Field: "source.contour.levels.0", Message: "These levels meet only samples without a value: raise the iterations or choose lower levels."}
 		}
@@ -647,9 +684,11 @@ func fieldSymbol(field string) string {
 	return "ν"
 }
 
-// fractalProvenance is the record the package carries: the fractal
-// source as requested, with the adapter's version and the source's own.
-func fractalProvenance(src FractalSource, rep FractalReport) (json.RawMessage, error) {
+// fractalProvenance is the source record the package carries beside its
+// settings (tg:source): the adapter's version and the source's own, what
+// the source counted, and how it became linework. The settings hold the
+// request itself.
+func fractalProvenance(rep FractalReport) (json.RawMessage, error) {
 	type contourLevel struct {
 		Level      float64 `json:"level"`
 		Loops      int     `json:"loops"`
@@ -657,7 +696,7 @@ func fractalProvenance(src FractalSource, rep FractalReport) (json.RawMessage, e
 		Unresolved int     `json:"unresolved"`
 		Ambiguous  int     `json:"ambiguous"`
 	}
-	p := map[string]any{"adapter": FractalVersion, "source": src}
+	p := map[string]any{"adapter": FractalVersion}
 	if rep.Recursive != nil {
 		p["recursive"] = map[string]any{"version": rep.Recursive.Version, "primitives": rep.Recursive.Primitives}
 		p["transform"] = "model units, seed circumradius 1"
@@ -679,14 +718,14 @@ func fractalProvenance(src FractalSource, rep FractalReport) (json.RawMessage, e
 // BuildFractalSolid builds a fractal source's relief through
 // BuildPlanarSolid, and adds the source's own required check.
 func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error) {
-	if q.Version != 0 && q.Version != 1 {
-		return nil, &FieldError{Field: "version", Message: "This settings version is not supported."}
+	if q.Version != 0 && q.Version != SettingsVersion {
+		return nil, &FieldError{"version", fmt.Sprintf("Relief settings version %d is not supported; this version of Tangent Garden reads version %d.", q.Version, SettingsVersion)}
 	}
 	lines, rep, err := fractalSource(q.Source)
 	if err != nil {
 		return nil, err
 	}
-	prov, err := fractalProvenance(q.Source, rep)
+	prov, err := fractalProvenance(rep)
 	if err != nil {
 		return nil, err
 	}
@@ -698,7 +737,7 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		Version: 1,
 		// A field's level sets never meet: distinct levels, and one level's
 		// pieces, stay separate however closely they crowd.
-		Source:    PlanarSource{Kind: PlanarPolylineKind, Name: name, Polylines: lines, Disjoint: rep.Contour != nil, Provenance: prov},
+		Source:    PlanarSource{Kind: PlanarPolylineKind, Name: name, Polylines: lines, Disjoint: rep.Contour != nil},
 		Disk:      q.Disk,
 		Diameter:  q.Diameter,
 		Design:    q.Design,
@@ -708,7 +747,23 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		Tolerance: q.Tolerance,
 		Profile:   q.Profile,
 	}
-	s, err := BuildPlanarSolid(pq, lim)
+	opt := planarOptions{
+		// The package records this request, as Go resolved the relief's
+		// settings, and the source's provenance: never the polylines, which
+		// the request regenerates exactly.
+		record: func(r PlanarSolidRequest) ([]byte, []byte, error) {
+			out := q
+			out.Version = SettingsVersion
+			out.Rim, out.Border, out.Grid, out.Tolerance = r.Rim, r.Border, r.Grid, r.Tolerance
+			settings, err := json.Marshal(out)
+			return settings, prov, err
+		},
+	}
+	if rep.Recursive != nil {
+		// The seed's center, the origin of its model units.
+		opt.center = new(complex128)
+	}
+	s, err := buildPlanarSolid(pq, lim, opt)
 	if err != nil {
 		return nil, err
 	}
@@ -752,8 +807,11 @@ func fractalCheck(rep FractalReport) CheckItem {
 	return item
 }
 
-// MaxFractalRequestBytes bounds a fractal relief's settings, as the
-// section solid's: the source is a few numbers, not its geometry.
+// MaxFractalRequestBytes bounds a fractal relief's settings, as a worker
+// sends them or a package records them: untrusted input read before any
+// work. A request is a few numbers, not its geometry: 128 levels and the
+// profile's citations come to about 4 KiB. A package's settings must stay
+// under lib3mf's metadata limit, about 64 KiB, to be read back (#744).
 const MaxFractalRequestBytes = 64 << 10
 
 // ParseFractalSolidRequest reads a fractal relief's settings strictly: at

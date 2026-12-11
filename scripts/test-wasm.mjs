@@ -6373,13 +6373,15 @@ for (const offset of [1.05, 0.95]) {
   );
 }
 
-// Finite fractal reliefs (#562 research): the requests the relief
+// Finite fractal reliefs (#563): the requests the relief
 // workshop sends for a Sierpiński generation and for a Julia set's
 // distance contour, built by the page's own code, prepare validated
 // reliefs that name their source; a level past the field is refused by
-// its index.
+// its index, and a generation past the relief's points by the generation,
+// before any work.
 {
-  const settings = { ...defaultRelief("fractal"), tolerance: 0.2 };
+  const settings = defaultRelief("fractal");
+  assert.equal(settings.tolerance, 0.2);
   const tri = recursiveRelief(
     { family: "sierpinski", generation: 3, ratio: 0.5 },
     "Sierpiński triangle",
@@ -6438,6 +6440,19 @@ for (const offset of [1.05, 0.95]) {
     ),
   );
   assert.equal(far.field, "source.contour.levels.1");
+  const deep = recursiveRelief(
+    { family: "sierpinski", generation: 13, ratio: 0.5 },
+    "Sierpiński triangle",
+  );
+  const refused = JSON.parse(
+    globalThis.tangentGardenFractalSolid(
+      JSON.stringify(
+        fractalRequest(fractalSourceOf(deep.draft), "Sierpiński", settings),
+      ),
+    ),
+  );
+  assert.equal(refused.field, "source.recursive.generation");
+  assert.match(refused.error, /4,782,969 corners/);
 }
 
 process.exit(0);

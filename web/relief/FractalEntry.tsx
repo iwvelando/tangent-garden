@@ -1,39 +1,41 @@
-// Make physical for a finite fractal (#562 research): shown only behind
-// ?research=562, in the recursive geometry and Mandelbrot and Julia
-// headers, as the garden's entry is. Its settings stay with the preview
-// while it is open; nothing reaches the study or a link.
-import { useContext, useRef } from "react";
+// Make physical for a finite fractal, in the recursive geometry and
+// Mandelbrot and Julia headers, as the garden's entry is: the workshop
+// opens over the study with the source frozen from it, returning keeps
+// the settings with the study, and a link saved with the workshop open
+// opens it again.
+import { useContext, useEffect, useRef } from "react";
 import { useQuietFocus } from "../quiet-focus";
 import { ReliefWorkshopContext } from "./Context";
-import { fractalResearch } from "./fractal";
-import { defaultRelief, type ReliefPhysical, type ReliefSource } from "./model";
+import type { ReliefPhysical, ReliefSource } from "./model";
 
 export function FractalReliefEntry({
   source,
+  settings,
+  keep,
+  link,
+  reopen,
   disabled,
 }: {
+  // The source as the study stands now.
   source: () => ReliefSource;
+  // The settings the study keeps.
+  settings: () => ReliefPhysical;
+  keep: (settings: ReliefPhysical, source: ReliefSource) => void;
+  link: (settings: ReliefPhysical, source: ReliefSource) => object;
+  // Whether the study opened from a link saved with the workshop open.
+  reopen: boolean;
   disabled: boolean;
 }) {
   const owner = useContext(ReliefWorkshopContext);
-  // A contour's declared error is √2 samples' spacing, and the relief
-  // admits half its tolerance for it: at 4,096 samples across the rabbit's
-  // Julia plane about 0.07 mm on a 120 mm plaque, over the 0.05 mm default
-  // tolerance's half. 0.2 mm stays under the nozzle (#562).
-  const settings = useRef<ReliefPhysical>({
-    ...defaultRelief("fractal"),
-    tolerance: 0.2,
-  });
   const button = useRef<HTMLButtonElement>(null),
     wrap = useRef<HTMLSpanElement>(null),
     quiet = useQuietFocus(wrap);
-  if (!fractalResearch()) return null;
   const open = (via: "keyboard" | "pointer") =>
     owner.begin({
       source: source(),
-      settings: structuredClone(settings.current),
-      keep: (s) => (settings.current = s),
-      link: () => ({}),
+      settings: structuredClone(settings()),
+      keep,
+      link,
       via,
       restoreFocus: (returnVia) => {
         if (returnVia === "pointer") quiet.onPointerDown();
@@ -42,6 +44,9 @@ export function FractalReliefEntry({
         button.current?.focus({ preventScroll: true });
       },
     });
+  useEffect(() => {
+    if (reopen) open("keyboard");
+  }, []);
   return (
     <span
       ref={wrap}

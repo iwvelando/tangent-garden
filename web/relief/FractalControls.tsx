@@ -1,6 +1,6 @@
-// The fractal source's own controls in the relief workshop (#562
-// research): a recursive generation, or a contour's plane, field, levels,
-// samples and cap. Editing them recomputes the source; the plaque's
+// The fractal source's own controls in the relief workshop: a recursive
+// generation and ratio, or a contour's plane, field, levels, samples and
+// cap. Editing them recomputes the source; the plaque's
 // settings below never change it.
 import { Field } from "../Field";
 import { count } from "../number-format";
@@ -9,6 +9,7 @@ import {
   acrossChoices,
   fractalHelp,
   iterationChoices,
+  maxLevels,
   recursiveGenerations,
   withPlaneField,
   type FractalDraft,
@@ -24,51 +25,27 @@ export function FractalControls({
   retained: Map<string, ScalarDraft>;
 }) {
   if (d.kind === "recursive") {
+    // The figure is the study's; its generation and ratio return to it.
     const most = recursiveGenerations[d.family];
     return (
-      <>
-        <div className="pair">
-          <Field label="Figure" help={fractalHelp.family}>
-            <select
-              value={d.family}
-              onChange={(e) => {
-                const family = e.currentTarget.value as typeof d.family;
-                onChange((x) =>
-                  x.kind === "recursive"
-                    ? {
-                        ...x,
-                        family,
-                        generation: Math.min(
-                          x.generation,
-                          recursiveGenerations[family],
-                        ),
-                      }
-                    : x,
-                );
-              }}
-            >
-              <option value="sierpinski">Sierpiński triangle</option>
-              <option value="koch">Koch snowflake</option>
-            </select>
-          </Field>
-          <Field label="Generation" help={fractalHelp.generation}>
-            <select
-              value={d.generation}
-              onChange={(e) => {
-                const generation = Number(e.currentTarget.value);
-                onChange((x) =>
-                  x.kind === "recursive" ? { ...x, generation } : x,
-                );
-              }}
-            >
-              {Array.from({ length: most + 1 }, (_, g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
+      <div className="pair">
+        <Field label="Generation" help={fractalHelp.generation}>
+          <select
+            value={d.generation}
+            onChange={(e) => {
+              const generation = Number(e.currentTarget.value);
+              onChange((x) =>
+                x.kind === "recursive" ? { ...x, generation } : x,
+              );
+            }}
+          >
+            {Array.from({ length: most + 1 }, (_, g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </Field>
         {d.family === "sierpinski" && (
           <Field label="Ratio" help={fractalHelp.ratio}>
             <ScalarInput
@@ -81,7 +58,7 @@ export function FractalControls({
             />
           </Field>
         )}
-      </>
+      </div>
     );
   }
   const contour = (change: (x: typeof d) => typeof d) =>
@@ -138,19 +115,16 @@ export function FractalControls({
       </div>
       <div className="pair">
         <Field label="Levels" help={fractalHelp.count}>
-          <select
-            value={d.count}
+          <input
+            type="number"
+            min={1}
+            max={maxLevels}
+            value={Number.isNaN(d.count) ? "" : d.count}
             onChange={(e) => {
-              const n = Number(e.currentTarget.value);
+              const n = e.currentTarget.valueAsNumber;
               contour((x) => ({ ...x, count: n }));
             }}
-          >
-            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
+          />
         </Field>
         <Field label="Samples across" help={fractalHelp.across}>
           <select

@@ -49,7 +49,13 @@ import { useTheme } from "../useTheme";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import type { Vec } from "../types";
 import { FractalReliefEntry } from "../relief/FractalEntry";
-import { escapeRelief } from "../relief/fractal";
+import { contourSettings, escapeRelief } from "../relief/fractal";
+import {
+  defaultRelief,
+  type EscapePhysical,
+  type ReliefPhysical,
+  type ReliefSource,
+} from "../relief/model";
 import type { EscapeEntry } from "./Context";
 import { escapeMovie, escapeStill, saveFile } from "./export";
 import {
@@ -197,11 +203,44 @@ export function EscapePreview({
   const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const quiet = useQuietFocus(dialog);
-  const [study, setStudy] = useState<EscapeStudy>(() =>
-    structuredClone(entry.study.escape ?? defaultEscape),
-  );
+  const [study, setStudy] = useState<EscapeStudy>(() => {
+    const e = structuredClone(entry.study.escape ?? defaultEscape);
+    // Whether Make physical is open belongs to the link, not the study.
+    if (e.physical) delete e.physical.open;
+    return e;
+  });
   const studyNow = useRef(study);
   studyNow.current = study;
+  // The planar study a link saves: one mode per link, as another overlay
+  // there would open instead.
+  const linkStudy = (escape: EscapeStudy) => {
+    const {
+      loom: _l,
+      garden: _g,
+      lace: _a,
+      shorten: _s,
+      threeBody: _t,
+      newton: _n,
+      ...base
+    } = entry.study;
+    return { ...base, escape };
+  };
+  // Make physical's settings kept with the study, with the contour as the
+  // workshop left it.
+  const withRelief = (
+    s: EscapeStudy,
+    physical: ReliefPhysical,
+    source: ReliefSource,
+  ): EscapeStudy => ({
+    ...s,
+    physical: {
+      ...physical,
+      ...(source.kind === "fractal" &&
+        source.draft.kind === "contour" && {
+          contour: contourSettings(source.draft),
+        }),
+    },
+  });
   const [budget, setBudgetState] = useState(escapeBudget);
   const setBudget = (b: number) => {
     rememberEscapeBudget(b);
@@ -1574,19 +1613,7 @@ export function EscapePreview({
       >
         <ShareLink
           notebook="2d"
-          // One mode per link: another overlay there would open instead.
-          study={() => {
-            const {
-              loom: _l,
-              garden: _g,
-              lace: _a,
-              shorten: _s,
-              threeBody: _t,
-              newton: _n,
-              ...base
-            } = entry.study;
-            return { ...base, escape: studyNow.current };
-          }}
+          study={() => linkStudy(studyNow.current)}
           disabled={!ready || !durationValid}
         />
         <ExportImageMenu
@@ -1602,7 +1629,26 @@ export function EscapePreview({
           onSave={still}
         />
         <FractalReliefEntry
-          source={() => escapeRelief(studyNow.current, "Escape-time contours")}
+          source={() =>
+            escapeRelief(
+              studyNow.current,
+              "Escape-time contours",
+              studyNow.current.physical?.contour,
+            )
+          }
+          settings={() => {
+            const kept: EscapePhysical =
+              studyNow.current.physical ?? defaultRelief("fractal");
+            const { contour: _, ...settings } = kept;
+            return settings;
+          }}
+          keep={(physical, source) =>
+            setStudy((s) => withRelief(s, physical, source))
+          }
+          link={(physical, source) =>
+            linkStudy(withRelief(studyNow.current, physical, source))
+          }
+          reopen={!!entry.study.escape?.physical?.open}
           disabled={!ready || playing || !!exporting}
         />
       </WorkspaceHeader>

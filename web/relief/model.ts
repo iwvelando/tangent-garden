@@ -28,8 +28,14 @@ import {
 import { readout } from "../number-format";
 import { familyBudget, familyValues } from "../planar-family";
 import type { PlanarStudy } from "../planar-link";
-import { conform, type SchemaOf } from "../study-link";
+import { conform, LinkError, type SchemaOf } from "../study-link";
 import type { Bounds, Config } from "../types";
+import {
+  acrossChoices,
+  iterationChoices,
+  maxLevels,
+  type ContourSettings,
+} from "./fractal";
 
 export type ReliefKind = "curve" | "engraving" | "garden";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
@@ -76,9 +82,9 @@ export type ReliefSource =
       draft: import("./fractal").FractalDraft;
     };
 
-// A finite fractal source (physical.FractalSource, #562 research): a
-// recursive generation's outlines, or named level sets of an escape-time
-// field at a view's pixel centers.
+// A finite fractal source (physical.FractalSource): a recursive
+// generation's outlines, or named level sets of an escape-time field at a
+// view's pixel centers.
 export type FieldView = {
   center: { x: number; y: number };
   span: number;
@@ -368,7 +374,11 @@ export const studyRoles = (layers: {
       : ["curve"];
 
 // A new workshop's settings: a 120 mm raised plaque on the first printer,
-// a study's framed at its edge.
+// a study's framed at its edge. A fractal's tolerance is 0.2 mm: a
+// contour's declared error is √2 samples' spacing, and the relief admits
+// half its tolerance for it, at 4,096 samples across about 0.07 mm on a
+// 120 mm plaque of the rabbit's Julia plane, over the 0.05 mm default's
+// half; 0.2 mm stays under the nozzle (#562).
 export const defaultRelief = (
   kind: ReliefKind | "fractal",
   roles?: ReliefRole[],
@@ -380,6 +390,7 @@ export const defaultRelief = (
   floor: 1.6,
   relief: 1.2,
   ...(kind !== "garden" && { rim: "frame" as const }),
+  ...(kind === "fractal" && { tolerance: 0.2 }),
   // A garden fills the gaps that close between its circles, keeping every
   // circle whose own inside holds the gap.
   ...(kind === "garden" && { simplify: true }),
@@ -622,6 +633,47 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
 export function reliefLink(value: unknown, path: string): ReliefPhysical {
   const out = conform<ReliefPhysical>(value, reliefSchema, undefined, path);
   profileText(out.profile, `${path}.profile`);
+  return out;
+}
+
+// A Mandelbrot and Julia study's relief settings, with the contour it keeps
+// (fractal.ts, ContourSettings). Go checks the levels again.
+export type EscapePhysical = ReliefPhysical & { contour?: ContourSettings };
+const contourSchema: SchemaOf<ContourSettings> = {
+  fields: {
+    plane: { options: { parameter: true, dynamical: true } },
+    field: { options: { smooth: true, distance: true } },
+    first: { range: [-1e6, 1e6] },
+    step: { range: [0, 1e6] },
+    count: { range: [1, maxLevels] },
+    across: { range: [acrossChoices[0], acrossChoices.at(-1)!] },
+    iterations: { range: [iterationChoices[0], iterationChoices.at(-1)!] },
+    span: { range: [0, 16] },
+  },
+};
+export function escapeReliefLink(value: unknown, path: string): EscapePhysical {
+  const out = conform<EscapePhysical>(
+    value,
+    {
+      fields: { ...reliefSchema.fields, contour: { optional: contourSchema } },
+    },
+    undefined,
+    path,
+  );
+  profileText(out.profile, `${path}.profile`);
+  const c = out.contour;
+  if (c) {
+    const whole = (k: "count" | "across" | "iterations", ok: boolean) => {
+      if (!ok)
+        throw new LinkError(
+          `${path}.contour.${k}`,
+          `${path}.contour.${k} must be ${k === "count" ? `a whole number from 1 to ${maxLevels}` : `one of ${(k === "across" ? acrossChoices : iterationChoices).join(", ")}`}.`,
+        );
+    };
+    whole("count", Number.isInteger(c.count));
+    whole("across", acrossChoices.includes(c.across));
+    whole("iterations", iterationChoices.includes(c.iterations));
+  }
   return out;
 }
 

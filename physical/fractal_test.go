@@ -1,12 +1,15 @@
 package physical
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"math"
+	"math/cmplx"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"tangentgarden/engine"
 	escapetime "tangentgarden/engine/escape"
@@ -409,22 +412,29 @@ func TestFractalContourRelief(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var settings struct {
-		Source struct {
-			Provenance struct {
-				Adapter string        `json:"adapter"`
-				Source  FractalSource `json:"source"`
-				Contour struct {
-					Version string `json:"version"`
-				} `json:"contour"`
-			} `json:"provenance"`
-		} `json:"source"`
-	}
-	if err := json.Unmarshal([]byte(info.Settings), &settings); err != nil {
+	// The settings are the request; the source record is the adapter's
+	// provenance beside it.
+	q, err := ParseFractalSolidRequest([]byte(info.Settings))
+	if err != nil {
 		t.Fatal(err)
 	}
-	p := settings.Source.Provenance
-	if p.Adapter != FractalVersion || p.Contour.Version != escapetime.Version || p.Source.Contour == nil || len(p.Source.Contour.Levels) != 3 || p.Source.Contour.Iterations != 256 {
+	if q.Source.Contour == nil || len(q.Source.Contour.Levels) != 3 || q.Source.Contour.Iterations != 256 {
+		t.Fatalf("settings %+v", q.Source)
+	}
+	var p struct {
+		Adapter string `json:"adapter"`
+		Source  any    `json:"source"`
+		Contour struct {
+			Version string `json:"version"`
+			Levels  []struct {
+				Loops int `json:"loops"`
+			} `json:"levels"`
+		} `json:"contour"`
+	}
+	if err := json.Unmarshal([]byte(info.Source), &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Adapter != FractalVersion || p.Source != nil || p.Contour.Version != escapetime.Version || len(p.Contour.Levels) != 3 {
 		t.Fatalf("provenance %+v", p)
 	}
 }
@@ -523,4 +533,173 @@ func TestFractalRefusals(t *testing.T) {
 		many[k] = float64(k) + 2
 	}
 	field("too many levels", juliaSource(many...), "source.contour.levels")
+	if MaxFractalLevels != 128 {
+		t.Errorf("levels ceiling %d", MaxFractalLevels)
+	}
+}
+
+// A triangle generation past the relief's points is refused under its
+// own control, with the real reason, before any work (#563): generation
+// 13's 4,782,969 corners ran WebAssembly out of memory. The snowflake's
+// deepest generation, 3,145,728 points, stays inside.
+func TestFractalGenerationCeiling(t *testing.T) {
+	start := time.Now()
+	_, err := BuildFractalSolid(fractalRequest(sierpinski(13, 0.5)), FractalLimits)
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "source.recursive.generation" ||
+		!strings.Contains(fe.Message, "4,782,969") || !strings.Contains(fe.Message, "12 or lower") {
+		t.Fatalf("generation 13: %v", err)
+	}
+	if time.Since(start) > time.Second {
+		t.Errorf("refused after %v", time.Since(start))
+	}
+	if FractalLimits.Strokes < MaxPlanarPoints || FractalLimits.Evaluations < 1_100_000_000 {
+		t.Errorf("fractal limits %+v", FractalLimits)
+	}
+}
+
+// Generation 11 has 531,441 triangle sides, past the planar sources'
+// 200,000 strokes; it builds under the fractal relief's own ceilings
+// (about 20 s and 974 MiB in WebAssembly).
+func TestFractalDeepTriangleBuilds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("deep generation")
+	}
+	s, err := BuildFractalSolid(fractalRequest(sierpinski(11, 0.5)), FractalLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Source.Strokes != 3*177147 {
+		t.Fatalf("%d strokes", s.Source.Strokes)
+	}
+}
+
+// A recursive figure is centered on its seed's center, the origin of its
+// model units (#563): the triangle's bounding box is not, so the automatic
+// disk is the circle about the origin through the farthest point, with the
+// margin an automatic disk keeps.
+func TestFractalRecursiveIsCentered(t *testing.T) {
+	for _, src := range []FractalSource{sierpinski(3, 0.5), sierpinski(2, 0.3),
+		{Kind: FractalRecursive, Recursive: &recursive.Request{Family: recursive.Koch, Generation: 2}}} {
+		s := buildFractal(t, fractalRequest(src))
+		if !s.Automatic || s.Disk.X != 0 || s.Disk.Y != 0 {
+			t.Errorf("%s: disk %+v", src.Recursive.Family, s.Disk)
+		}
+		// The farthest point, a seed vertex at radius 1 (the snowflake's
+		// tips too), lies the frame's margin inside the clip.
+		far := 0.0
+		for _, l := range s.Centerlines {
+			for _, p := range l {
+				far = math.Max(far, cmplx.Abs(p))
+			}
+		}
+		margin := s.Clip - far
+		frame := fractalRequest(src).Design.Line
+		if math.Abs(far-s.Scale) > 1e-9*s.Scale || margin < frame/2 || margin > 3*frame+1 {
+			t.Errorf("%s: farthest %g mm of scale %g, margin %g", src.Recursive.Family, far, s.Scale, margin)
+		}
+	}
+}
+
+// The package records the fractal request, not the polylines it expands
+// to, and those settings rebuild the very same package (#563).
+func TestFractalSettingsReproduceThePackage(t *testing.T) {
+	koch := fractalRequest(FractalSource{Kind: FractalRecursive, Name: "Koch snowflake generation 4",
+		Recursive: &recursive.Request{Family: recursive.Koch, Generation: 4}})
+	julia := fractalRequest(juliaSource(3, 4))
+	julia.Source.Name = "Julia equipotentials"
+	julia.Design.Treatment = Recessed
+	for _, q := range []FractalSolidRequest{fractalRequest(sierpinski(3, 0.5)), koch, julia} {
+		s := buildFractal(t, q)
+		_, info, err := Read3MF(s.Package)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(info.Settings) > 4096 || strings.Contains(info.Settings, "polylines") || strings.Contains(info.Settings, "points") {
+			t.Fatalf("%s: settings of %d bytes: %.200s", info.Title, len(info.Settings), info.Settings)
+		}
+		if !strings.Contains(info.Source, `"adapter":"fractal-relief/1"`) {
+			t.Errorf("%s: source %.300s", info.Title, info.Source)
+		}
+		again, err := ParseFractalSolidRequest([]byte(info.Settings))
+		if err != nil {
+			t.Fatalf("recorded settings: %v", err)
+		}
+		if again.Version != SettingsVersion || again.Grid == 0 || again.Tolerance != q.Tolerance || again.Rim != q.Rim {
+			t.Errorf("recorded %+v", again)
+		}
+		r := buildFractal(t, again)
+		if !bytes.Equal(r.Package, s.Package) {
+			t.Errorf("%s: the recorded settings build a different package", info.Title)
+		}
+	}
+}
+
+// The snowflake's deepest generation has 3,145,728 points; its package
+// records the request, so it stays far under the package ceiling.
+func TestFractalDeepKochPackage(t *testing.T) {
+	if testing.Short() {
+		t.Skip("deep generation")
+	}
+	q := fractalRequest(FractalSource{Kind: FractalRecursive, Recursive: &recursive.Request{Family: recursive.Koch, Generation: 10}})
+	s := buildFractal(t, q)
+	if s.Fractal.Recursive.Points != 3*(1<<20) || len(s.Package) > 8<<20 {
+		t.Fatalf("%d points, package %d bytes", s.Fractal.Recursive.Points, len(s.Package))
+	}
+}
+
+// A triangle generation whose pieces are smaller than half the tolerance
+// keeps every piece, rather than being refused as drawing nothing (#563);
+// its detail merges into the lines, which the detail note says.
+func TestFractalDeepTriangleKeepsItsPieces(t *testing.T) {
+	if testing.Short() {
+		t.Skip("deep generation")
+	}
+	// At 120 mm each generation-10 triangle is about 0.09 mm across.
+	s := buildFractal(t, fractalRequest(sierpinski(10, 0.5)))
+	if s.Source.Paths != 59049 || s.Source.Strokes != 3*59049 {
+		t.Fatalf("%d paths, %d strokes", s.Source.Paths, s.Source.Strokes)
+	}
+	if d := fractalCheckOf(t, s, "fractal-detail"); d.Status != StatusWarn {
+		t.Fatalf("detail %+v", d)
+	}
+}
+
+// Settings are read strictly, as a worker sends them or a package records
+// them: within MaxFractalRequestBytes, one value of known fields, at a
+// version this build reads, with a complete profile.
+func TestParseFractalSolidRequest(t *testing.T) {
+	good, err := json.Marshal(fractalRequest(sierpinski(3, 0.5)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseFractalSolidRequest(good); err != nil {
+		t.Fatal(err)
+	}
+	pad := append(append([]byte(nil), good[:len(good)-1]...), []byte(`,"x":"`+strings.Repeat(" ", MaxFractalRequestBytes)+`"}`)...)
+	for name, data := range map[string][]byte{
+		"too large": pad,
+		"unknown":   []byte(strings.Replace(string(good), `"diameter"`, `"radius":1,"diameter"`, 1)),
+		"two":       append(append([]byte(nil), good...), good...),
+	} {
+		if _, err := ParseFractalSolidRequest(data); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
+	future := fractalRequest(sierpinski(3, 0.5))
+	future.Version = SettingsVersion + 1
+	b, _ := json.Marshal(future)
+	var fe *FieldError
+	if _, err := ParseFractalSolidRequest(b); !errors.As(err, &fe) || fe.Field != "version" {
+		t.Errorf("future version: %v", err)
+	}
+	if _, err := BuildFractalSolid(future, FractalLimits); !errors.As(err, &fe) || fe.Field != "version" || !strings.Contains(fe.Message, "reads version 1") {
+		t.Errorf("future version built: %v", err)
+	}
+	future.Version = 0
+	future.Profile.Wall = 0
+	b, _ = json.Marshal(future)
+	if _, err := ParseFractalSolidRequest(b); !errors.As(err, &fe) || !strings.HasPrefix(fe.Field, "profile.") {
+		t.Errorf("profile: %v", err)
+	}
 }

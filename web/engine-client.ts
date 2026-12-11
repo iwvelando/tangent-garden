@@ -229,7 +229,7 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
-  // A finite fractal relief (physical.BuildFractalSolid, #562 research):
+  // A finite fractal relief (physical.BuildFractalSolid):
   // a recursive generation's outlines or a field's named level sets
   // through the planar relief, on a client of its own per job.
   async fractalSolid(q: import("./relief/model").FractalSolidMessage): Promise<{

@@ -1,0 +1,358 @@
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { escapePresets } from "../web/escape/study";
+import { defaultProfiles, profileValues } from "../web/lace/physical";
+import { presetStudy } from "../web/planar-link";
+import { recursivePresets } from "../web/recursive/model";
+import { writeStudyLink } from "../web/study-link";
+import { readModel } from "./threemf";
+import { wireStudy } from "./study-link-wire";
+
+// Finite fractal reliefs (#563), through the real worker: Make physical in
+// the recursive geometry and Mandelbrot and Julia headers opens the relief
+// workshop with the source's own controls; a Sierpiński generation and a
+// Julia set's distance contour prepare, validate and save a 3MF recording
+// the fractal request; returning keeps the settings with the study, and a
+// link reopens them; refusals name their control and leave the last solid
+// recoverable; Cancel ends source and solid work alike. The mathematics
+// are physical/fractal_test.go's.
+
+const workshop = (page: Page) =>
+  page.getByRole("dialog", { name: "A printable relief" });
+const field = (w: Locator, name: string) => w.getByLabel(name, { exact: true });
+const validated = "Validated: every required check passes.";
+const prepareButton = (w: Locator) =>
+  w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+const report = (w: Locator) => w.getByRole("region", { name: "Solid report" });
+
+async function prepared(w: Locator) {
+  await expect(w.locator(".lace-workshop-view")).toHaveAttribute(
+    "aria-busy",
+    "false",
+    { timeout: 90_000 },
+  );
+  const verdict = w.locator(".lace-workshop-verdict");
+  await expect(verdict).toBeVisible({ timeout: 90_000 });
+  await expect(report(w)).not.toHaveAttribute("data-stale");
+  return verdict;
+}
+
+async function openExample(
+  page: Page,
+  kind: "recursive" | "escape",
+  title: string,
+) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+  await gallery
+    .locator(`[data-${kind}-example][data-example-title="${title}"]`)
+    .click();
+  await gallery.waitFor({ state: "hidden" });
+}
+
+async function copiedLink(page: Page, w: Locator) {
+  await page.evaluate(() => ((window as any).copied = undefined));
+  await w.getByRole("button", { name: "Copy link", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).copied))
+    .toBeTruthy();
+  return new URL(await page.evaluate(() => (window as any).copied as string));
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+});
+
+test("a Sierpiński generation prints as exact outlines, records its request, and returns its generation to the study", async ({
+  page,
+}) => {
+  await openExample(page, "recursive", "Triangles made of triangles");
+  const preview = page.getByRole("dialog", { name: /Sierpiński triangle/ });
+  const entry = preview.getByRole("button", { name: "Make physical…" });
+  await entry.click();
+  const w = workshop(page);
+  // The figure is the study's; its generation and ratio are edited here.
+  await expect(field(w, "Figure")).toHaveCount(0);
+  await field(w, "Generation").selectOption("3");
+  await expect(w.locator(".eyebrow").first()).toContainText(
+    "Sierpiński triangle generation 3",
+  );
+  await field(w, "Diameter (mm)").fill("100");
+  await prepareButton(w).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  const source = w.getByTestId("fractal-report");
+  await expect(source).toContainText(
+    "27 pieces, 27 outlines of 81 exact points",
+  );
+  await expect(source).toContainText("recursive/1");
+  const download = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save 3MF ↓" }).click();
+  const model = readModel(await readFile((await (await download).path())!));
+  // The package records the request, never the outlines it expands to.
+  expect(model.settings.source).toEqual({
+    kind: "recursive",
+    name: "Sierpiński triangle generation 3",
+    recursive: { family: "sierpinski", generation: 3, ratio: 0.5 },
+  });
+  expect(model.settings.diameter).toBe(100);
+  expect(model.settings.tolerance).toBe(0.2);
+  expect(model.source.adapter).toBe("fractal-relief/1");
+  expect(model.bodies).toBe(1);
+
+  // Returning keeps the generation and the settings with the study.
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await expect(w).toHaveCount(0);
+  await expect(entry).toBeFocused();
+  await expect(preview.getByText(/generation 3\b/).first()).toBeVisible();
+  await entry.click();
+  await expect(field(w, "Generation")).toHaveValue("3");
+  await expect(field(w, "Diameter (mm)")).toHaveValue("100");
+});
+
+test("a Julia set prints as a named level set of its field; an unresolved level fails", async ({
+  page,
+}) => {
+  await openExample(page, "escape", "Douady's rabbit");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = workshop(page);
+  // Opening prepares one distance level at once.
+  await expect(await prepared(w)).toHaveText(validated);
+  const levels = w.getByRole("list", { name: "Contour levels" });
+  await expect(levels.getByRole("listitem")).toHaveCount(1);
+  await expect(levels).toContainText("E = ");
+  const source = w.getByTestId("fractal-report");
+  await expect(source).toContainText("escape/1");
+  await expect(source).toContainText("Julia plane");
+  // Levels a step apart carry no arithmetic tail: 0.1 + 0.2 is 0.3.
+  await field(w, "First level").fill("0.1");
+  await field(w, "Level step").fill("0.2");
+  await field(w, "Levels").fill("3");
+  await prepareButton(w).click();
+  await prepared(w);
+  await expect(levels.locator("li")).toHaveCount(3);
+  expect(
+    await levels
+      .locator("li")
+      .evaluateAll((li) => li.map((l) => l.getAttribute("data-level"))),
+  ).toEqual(["0.1", "0.3", "0.5"]);
+  // The other plane recomputes the source from its own view.
+  await field(w, "Plane").selectOption("parameter");
+  await prepareButton(w).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(source).toContainText("Mandelbrot plane");
+  expect(JSON.parse((await source.getAttribute("data-view"))!)).toEqual({
+    center: { x: -0.65, y: 0 },
+    span: 3.3,
+    width: 4096,
+    height: 4096,
+  });
+  await field(w, "Plane").selectOption("dynamical");
+  // A level deep enough to meet samples the cap left without a value is
+  // left open there, and its check fails rather than close it.
+  await field(w, "Field").selectOption("smooth");
+  await field(w, "Iterations").selectOption("64");
+  await field(w, "First level").fill("20");
+  await field(w, "Levels").fill("1");
+  await prepareButton(w).click();
+  await expect(await prepared(w)).not.toHaveText(validated);
+  await expect(levels).toContainText("into samples without a value");
+});
+
+test("a contour leaving the view stays open at its edge", async ({ page }) => {
+  test.setTimeout(150_000);
+  // The rabbit's Julia pane zoomed onto part of its boundary.
+  const rabbit = escapePresets.find((p) => p.title === "Douady's rabbit")!;
+  const escape = {
+    ...structuredClone(rabbit.study),
+    dynamical: { x: 0.2, y: 0.4, span: 0.6 },
+  };
+  await page.goto(
+    `/#s=${await writeStudyLink("2d", { ...presetStudy(0), escape } as never)}`,
+  );
+  await page
+    .getByRole("dialog", { name: "Mandelbrot and Julia sets" })
+    .getByRole("button", { name: "Make physical…" })
+    .click();
+  const w = workshop(page);
+  await prepared(w);
+  const levels = w.getByRole("list", { name: "Contour levels" });
+  await expect(levels).toContainText(
+    /open pieces? \(\d+ ends at the view's edge\)/,
+  );
+});
+
+test("a link saves a fractal relief's settings and reopens the workshop", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const profile = profileValues(defaultProfiles[0]);
+  // Recursive geometry: the generation is the study's.
+  await openExample(page, "recursive", "Triangles made of triangles");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  let w = workshop(page);
+  await field(w, "Generation").selectOption("2");
+  await field(w, "Diameter (mm)").fill("90");
+  let link = await copiedLink(page, w);
+  let study = wireStudy(link.hash.slice(3));
+  expect(study.recursive.generation).toBe(2);
+  expect(study.recursive.physical).toEqual({
+    version: 1,
+    open: true,
+    treatment: "raised",
+    diameter: 90,
+    line: 2,
+    floor: 1.6,
+    relief: 1.2,
+    rim: "frame",
+    tolerance: 0.2,
+    profile,
+  });
+  await page.goto(link.pathname + link.hash);
+  w = workshop(page);
+  await expect(field(w, "Diameter (mm)")).toHaveValue("90");
+  await expect(field(w, "Generation")).toHaveValue("2");
+  await prepared(w);
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await expect(
+    page.getByRole("dialog", { name: /Sierpiński triangle/ }),
+  ).toBeVisible();
+
+  // Escape time: the contour's settings, with the span they were chosen at.
+  await openExample(page, "escape", "Douady's rabbit");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  w = workshop(page);
+  await prepared(w);
+  await field(w, "Levels").fill("2");
+  link = await copiedLink(page, w);
+  study = wireStudy(link.hash.slice(3));
+  const contour = study.escape.physical.contour;
+  expect(contour).toMatchObject({
+    plane: "dynamical",
+    field: "distance",
+    count: 2,
+    across: 4096,
+    // The rabbit's own cap, at least 256.
+    iterations: 1024,
+    span: study.escape.dynamical.span,
+  });
+  expect(contour.step).toBe(contour.first);
+  await page.goto(link.pathname + link.hash);
+  w = workshop(page);
+  await expect(field(w, "Levels")).toHaveValue("2");
+  await prepared(w);
+  await expect(
+    w.getByRole("list", { name: "Contour levels" }).getByRole("listitem"),
+  ).toHaveCount(2);
+
+  // A damaged link names its field; the study beneath still opens.
+  const damaged = {
+    ...study.escape,
+    physical: {
+      ...study.escape.physical,
+      contour: { ...contour, field: "palette" },
+    },
+  };
+  await page.goto(
+    `/#s=${await writeStudyLink("2d", { ...presetStudy(0), escape: damaged } as never)}`,
+  );
+  await expect(
+    page.getByText(/escape\.physical\.contour\.field/),
+  ).toBeVisible();
+  await expect(workshop(page)).toHaveCount(0);
+  // An older link has no settings, and Make physical starts from the
+  // defaults.
+  const recursive = structuredClone(recursivePresets[0].study);
+  await page.goto(
+    `/#s=${await writeStudyLink("2d", { ...presetStudy(0), recursive } as never)}`,
+  );
+  await page
+    .getByRole("dialog", { name: /Sierpiński triangle/ })
+    .getByRole("button", { name: "Make physical…" })
+    .click();
+  await expect(field(workshop(page), "Diameter (mm)")).toHaveValue("120");
+});
+
+test("a refusal names its control and leaves the last solid recoverable", async ({
+  page,
+}) => {
+  await openExample(page, "recursive", "Triangles made of triangles");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = workshop(page);
+  await field(w, "Generation").selectOption("3");
+  await prepareButton(w).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  // Generation 13's corners pass what a relief holds in memory: refused
+  // under Generation, at once.
+  await field(w, "Generation").selectOption("13");
+  await prepareButton(w).click();
+  await expect(w.getByRole("alert")).toContainText("4,782,969 corners");
+  await expect(field(w, "Generation")).toHaveAttribute("aria-invalid", "true");
+  await expect(report(w)).toHaveAttribute("data-stale", "true");
+  // Lines narrower than the minimum wall, with features below the
+  // minimums removed, would all be removed: refused under the line width.
+  await field(w, "Generation").selectOption("3");
+  await expect(report(w)).not.toHaveAttribute("data-stale");
+  await expect(w.getByRole("button", { name: "Save 3MF ↓" })).toBeEnabled();
+  await field(w, "Line width (mm)").fill("1");
+  await w.getByLabel("Remove features below the minimums").check();
+  await prepareButton(w).click();
+  await expect(w.getByRole("alert")).toContainText("minimum wall");
+  await expect(field(w, "Line width (mm)")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  // The solid prepared before is still there for its own settings.
+  await field(w, "Line width (mm)").fill("2");
+  await w.getByLabel("Remove features below the minimums").uncheck();
+  await expect(report(w)).not.toHaveAttribute("data-stale");
+});
+
+test("cancel ends source and solid work alike; the last solid stays", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await openExample(page, "escape", "Douady's rabbit");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  let w = workshop(page);
+  await prepared(w);
+  // Sampling 4,096 × 4,096 points to 2,048 iterations: still the source.
+  const cap = await field(w, "Iterations").inputValue();
+  await field(w, "Iterations").selectOption("2048");
+  await prepareButton(w).click();
+  await w.getByRole("button", { name: "Cancel" }).click();
+  await expect(w.getByRole("status").first()).toContainText("Canceled");
+  await expect(report(w)).toHaveAttribute("data-stale", "true");
+  await field(w, "Iterations").selectOption(cap);
+  await expect(report(w)).not.toHaveAttribute("data-stale");
+
+  // Generation 11's 531,441 strokes: the source is ready in milliseconds,
+  // and the solid takes many seconds.
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await openExample(page, "recursive", "Triangles made of triangles");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  w = workshop(page);
+  await field(w, "Generation").selectOption("3");
+  await prepareButton(w).click();
+  await prepared(w);
+  await field(w, "Generation").selectOption("11");
+  await prepareButton(w).click();
+  await expect(w.locator(".lace-workshop-view")).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  await page.waitForTimeout(1500);
+  await w.getByRole("button", { name: "Cancel" }).click();
+  await expect(w.getByRole("status").first()).toContainText("Canceled");
+  await field(w, "Generation").selectOption("3");
+  await expect(report(w)).not.toHaveAttribute("data-stale");
+});

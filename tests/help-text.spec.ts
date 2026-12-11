@@ -1789,6 +1789,99 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     expect(text).toContain(limit);
 });
 
+test("a fractal relief's help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  const read = () =>
+    w.locator(".lace-workshop-controls").evaluate((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    );
+  const seen: Awaited<ReturnType<typeof read>> = [];
+  const fits = async () => {
+    const entries = await read();
+    for (const e of entries) {
+      expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+        e.paired ? pairedBriefWords : 20,
+      );
+      expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+    }
+    seen.push(...entries);
+    return entries.map((e) => e.topic);
+  };
+  // The relief's own settings, without a study's lines.
+  const plaque = [
+    "About Treatment",
+    "About Diameter (mm)",
+    "About Line width (mm)",
+    "About Floor (mm)",
+    "About Relief (mm)",
+    "About Wall preset",
+    "About Rim",
+    "About Disk radius",
+    "About removing features below the minimums",
+    "About Face down",
+    "About Printer",
+    "About Tolerance (mm)",
+    "About Grid step (mm)",
+  ];
+  const open = async (kind: string, title: string) => {
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: "Browse notebook examples" })
+      .click();
+    const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+    await gallery
+      .locator(`[data-${kind}-example][data-example-title="${title}"]`)
+      .click();
+    await gallery.waitFor({ state: "hidden" });
+    await page
+      .getByRole("dialog", { name: /Sierpiński|Koch|Mandelbrot/ })
+      .getByRole("button", { name: "Make physical…" })
+      .click();
+  };
+  await open("recursive", "Triangles made of triangles");
+  expect(await fits()).toEqual(["About Generation", "About Ratio", ...plaque]);
+  await open("escape", "Douady's rabbit");
+  expect(await fits()).toEqual([
+    "About Plane",
+    "About Field",
+    "About First level",
+    "About Level step",
+    "About Levels",
+    "About Samples across",
+    "About Iterations",
+    ...plaque,
+  ]);
+  const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
+  // physical/fractal.go (MaxFractalLevels, the generation ceiling) and
+  // engine/escape's 4,096 samples a side.
+  for (const limit of [
+    "0–12 for the triangle, 0–10 for the snowflake",
+    "13 passes the 4,000,000 points",
+    "1/4 to 1/2",
+    "1–128",
+    "up to 4,096",
+    "above 0",
+    "never the set's boundary",
+  ])
+    expect(text).toContain(limit);
+});
+
 test("a history print's help fits both tiers and states the engine's limits", async ({
   page,
 }) => {

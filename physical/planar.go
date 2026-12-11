@@ -443,7 +443,23 @@ func (q *PlanarSolidRequest) validate() error {
 			return err
 		}
 	}
-	return q.Profile.Validate()
+	if err := q.Profile.Validate(); err != nil {
+		return err
+	}
+	// Removing features below the minimums removes raised material
+	// thinner than the minimum wall and fills gaps narrower than the
+	// minimum gap. Lines or grooves narrower than that would all go, and
+	// the relief would erase its own source (#563).
+	if q.Design.Simplify {
+		mm := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+		if need := WallNeed(q.Profile); q.Design.Treatment == Raised && q.Design.Line < need {
+			return bad("design.line", fmt.Sprintf("Lines narrower than the %s mm minimum wall would all be removed with the features below the minimums: widen them to %s mm, or keep those features.", mm(need), mm(need)))
+		}
+		if need := GapNeed(q.Profile); q.Design.Treatment == Recessed && q.Design.Line < need {
+			return bad("design.line", fmt.Sprintf("Grooves narrower than the %s mm minimum gap would all be filled with the features below the minimums: widen them to %s mm, or keep those features.", mm(need), mm(need)))
+		}
+	}
+	return nil
 }
 
 func validatePolylines(src *PlanarSource) error {
@@ -825,6 +841,13 @@ func autoDisk(framing [][]complex128) (PlanarDisk, bool) {
 // Douglas–Peucker, that leave every dropped point within eps of the
 // chord replacing it; it returns the kept points and the largest such
 // distance.
+//
+// A closed polyline, its first point repeated last, is never erased
+// (#563): when every point lies within eps of the first, plain
+// Douglas–Peucker would keep that point alone and the piece would vanish.
+// It keeps at least three of its points instead, the farthest from the
+// first and then the farthest from that chord, so it stays a loop. Keeping
+// more points only brings the kept polyline nearer.
 func simplifyLine(p []complex128, eps float64) ([]complex128, float64) {
 	n := len(p)
 	if n <= 2 {
@@ -852,6 +875,41 @@ func simplifyLine(p []complex128, eps float64) ([]complex128, float64) {
 			stack = append(stack, span{s.a, at}, span{at, s.b})
 		} else {
 			worst = math.Max(worst, far)
+		}
+	}
+	kept := 0
+	for _, k := range keep {
+		if k {
+			kept++
+		}
+	}
+	if kept < 4 && n >= 4 && p[0] == p[n-1] {
+		// A closed loop left with fewer than three corners.
+		a, far := 0, 0.0
+		for i := 1; i < n-1; i++ {
+			if d := cmplx.Abs(p[i] - p[0]); d > far {
+				a, far = i, d
+			}
+		}
+		b, off := 0, 0.0
+		for i := 1; i < n-1; i++ {
+			if d := segmentDistance(p[i], p[0], p[a]); i != a && d > off {
+				b, off = i, d
+			}
+		}
+		if a > 0 && b > 0 {
+			keep[a], keep[b] = true, true
+			worst = 0
+			last := 0
+			for j := 1; j < n; j++ {
+				if !keep[j] {
+					continue
+				}
+				for i := last + 1; i < j; i++ {
+					worst = math.Max(worst, segmentDistance(p[i], p[last], p[j]))
+				}
+				last = j
+			}
 		}
 	}
 	var out []complex128
@@ -1085,6 +1143,20 @@ func linesCross(a, b, c, d complex128) bool {
 // the plaque within the approximation budget, builds the solid, checks it
 // as a mesh and against the profile, and writes the 3MF package.
 func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
+	return buildPlanarSolid(q, lim, planarOptions{})
+}
+
+// planarOptions are what a consumer building through the polyline source
+// supplies of its own: the automatic disk's center, when the source has
+// one (a recursive figure's seed), and the package's settings and source
+// record, made from the request as Go resolved it, when the consumer
+// records its own request rather than the polylines (#563).
+type planarOptions struct {
+	center *complex128
+	record func(resolved PlanarSolidRequest) (settings, source []byte, err error)
+}
+
+func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*PlanarSolid, error) {
 	if err := q.validate(); err != nil {
 		return nil, err
 	}
@@ -1294,7 +1366,21 @@ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 					fr = append(fr, p.points)
 				}
 			}
-			d, ok := autoDisk(fr)
+			var d PlanarDisk
+			ok := false
+			if c := opt.center; c != nil {
+				// The circle about the source's own center through its
+				// farthest point: a bounded figure, with no tails to fence.
+				d = PlanarDisk{X: real(*c), Y: imag(*c)}
+				for _, f := range fr {
+					for _, z := range f {
+						d.Radius = math.Max(d.Radius, cmplx.Abs(z-*c))
+					}
+				}
+				ok = d.Radius > 0
+			} else {
+				d, ok = autoDisk(fr)
+			}
 			if !ok {
 				return nil, &FieldError{"source.polylines", "The linework draws nothing to make a relief of."}
 			}
@@ -1675,7 +1761,12 @@ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 		}
 	}
 
-	settings, err := json.Marshal(q)
+	var settings, record []byte
+	if opt.record != nil {
+		settings, record, err = opt.record(q)
+	} else {
+		settings, err = json.Marshal(q)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1686,7 +1777,7 @@ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 	}
 	var pkg bytes.Buffer
 	title := fmt.Sprintf("%s, %s, %s mm", name, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
-	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings,
+	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings, Source: record,
 		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
 		return nil, err
 	}

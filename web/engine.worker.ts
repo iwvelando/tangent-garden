@@ -56,7 +56,7 @@ declare const tangentGardenPlanarSolid: (json: string) =>
       triangles: Int32Array;
       package: Uint8Array;
     };
-// A finite fractal relief (physical.BuildFractalSolid, #562 research):
+// A finite fractal relief (physical.BuildFractalSolid):
 // replies as tangentGardenPlanarSolid does.
 declare const tangentGardenFractalSolid: (json: string) =>
   | string

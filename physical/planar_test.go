@@ -880,3 +880,84 @@ func TestPlanarConstructionLines(t *testing.T) {
 		t.Fatalf("a missing member's lines: %v", err)
 	}
 }
+
+// Simplifying never erases a closed piece (#563): a loop smaller than half
+// the tolerance keeps at least a triangle of its own points, rather than
+// collapsing onto its first point and leaving nothing to draw.
+func TestPlanarSimplifyKeepsClosedPieces(t *testing.T) {
+	q := planarRequest(t, PlanarPolylineKind)
+	q.Rim = RimOpen
+	q.Tolerance = 0.2
+	q.Disk = &PlanarDisk{Radius: 10}
+	// About 4.6 mm per unit: each triangle is under 0.05 mm across.
+	for k := range 3 {
+		x := float64(4*k - 4)
+		q.Source.Polylines = append(q.Source.Polylines, PlanarPolyline{ID: fmt.Sprintf("t%d", k), Closed: true,
+			Points: [][2]float64{{x, 0}, {x + 0.01, 0}, {x + 0.005, 0.008}}})
+	}
+	s, err := BuildPlanarSolid(q, DefaultLimits)
+	if err != nil {
+		t.Fatalf("tiny closed pieces refused: %v", err)
+	}
+	if len(s.Paths) != 3 {
+		t.Fatalf("paths %+v", s.Paths)
+	}
+	for _, p := range s.Paths {
+		// The closed loop's three corners, its first repeated.
+		if p.Vertices != 4 || p.Error != 0 {
+			t.Errorf("%s: %d vertices, error %g", p.ID, p.Vertices, p.Error)
+		}
+	}
+	// A loop of many points within the tolerance keeps three of them, the
+	// farthest from its start and then from that chord: still a loop.
+	var ring [][2]float64
+	for k := range 64 {
+		a := 2 * math.Pi * float64(k) / 64
+		ring = append(ring, [2]float64{0.005 * math.Cos(a), 0.004 * math.Sin(a)})
+	}
+	q.Source.Polylines = []PlanarPolyline{{ID: "ring", Closed: true, Points: ring}}
+	s = buildPlanar(t, q)
+	if len(s.Paths) != 1 || s.Paths[0].Vertices != 4 || s.Paths[0].Error > q.Tolerance/2 {
+		t.Fatalf("ring %+v", s.Paths)
+	}
+}
+
+// Removing features below the minimums removes material thinner than the
+// minimum wall, so lines narrower than it would all go: the relief would
+// erase its own source (#563). It is refused under the line width, for
+// every planar source, and grooves narrower than the minimum gap likewise.
+func TestPlanarSimplifyRefusesLinesItWouldErase(t *testing.T) {
+	q := planarRequest(t, PlanarPolylineKind)
+	q.Source.Polylines = []PlanarPolyline{{ID: "square", Closed: true, Points: [][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}}}
+	q.Design.Simplify = true
+	q.Design.Line = 1.5
+	var fe *FieldError
+	if _, err := BuildPlanarSolid(q, DefaultLimits); !errors.As(err, &fe) || fe.Field != "design.line" ||
+		!strings.Contains(fe.Message, "minimum wall") {
+		t.Fatalf("raised lines under the wall: %v", err)
+	}
+	q.Design.Treatment = Recessed
+	q.Design.Line = 0.9
+	if _, err := BuildPlanarSolid(q, DefaultLimits); !errors.As(err, &fe) || fe.Field != "design.line" ||
+		!strings.Contains(fe.Message, "minimum gap") {
+		t.Fatalf("grooves under the gap: %v", err)
+	}
+	// Without removing features, the same lines are built and fail their
+	// size check instead; at the minimum they are kept.
+	q.Design.Simplify = false
+	if _, err := BuildPlanarSolid(q, DefaultLimits); err != nil {
+		t.Fatal(err)
+	}
+	q.Design.Simplify, q.Design.Treatment, q.Design.Line = true, Raised, 2
+	if _, err := BuildPlanarSolid(q, DefaultLimits); err != nil {
+		t.Fatal(err)
+	}
+	// A garden shares the rule: it removes features by default.
+	g := planarRequest(t, PlanarGarden)
+	g.Source.Garden = raw(t, engine.GardenRequest{Seed: engine.GardenSeed, Depth: 2, MinRadius: 0.01, MaxCircles: 100})
+	g.Design.Simplify = true
+	g.Design.Line = 1
+	if _, err := BuildPlanarSolid(g, DefaultLimits); !errors.As(err, &fe) || fe.Field != "design.line" {
+		t.Fatalf("garden: %v", err)
+	}
+}

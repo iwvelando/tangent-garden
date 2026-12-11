@@ -5,6 +5,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"testing"
 	"time"
 
@@ -199,4 +201,81 @@ func leastGap(a, b LevelContour) float64 {
 		}
 	}
 	return best
+}
+
+// The #563 limit measurements (docs/contributing.md, Choosing a limit),
+// one case a process so each footprint is its own:
+//
+//	FRACTAL_LIMITS=<case> go test ./physical -run TestFractalLimits -v
+//
+// under WebAssembly too, as the browser runs it
+// (GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec").
+// Cases past a limit need it lifted locally: the samples across are
+// engine/escape's maxSide, the levels MaxFractalLevels; the strokes and
+// the relief's other ceilings are lifted here (Limits) for the cases
+// named "lifted".
+func TestFractalLimits(t *testing.T) {
+	which := os.Getenv("FRACTAL_LIMITS")
+	if which == "" {
+		t.Skip("set FRACTAL_LIMITS=<case>")
+	}
+	rabbit := engine.Vec{X: -0.12, Y: 0.75}
+	span := 2.75 * (1 + math.Sqrt(1+4*math.Hypot(rabbit.X, rabbit.Y))) / 2
+	contour := func(across, levels int) FractalSolidRequest {
+		first := 0.006 * span
+		ls := make([]float64, levels)
+		for k := range ls {
+			ls[k] = first * float64(k+1)
+		}
+		return fractalRequest(FractalSource{Kind: FractalContour, Contour: &FieldSource{Plane: escapetime.Dynamical, C: rabbit,
+			View: escapetime.View{Span: span, Width: across, Height: across}, Iterations: 256, Field: FieldDistance, Levels: ls}})
+	}
+	lifted := DefaultLimits
+	lifted.Strokes, lifted.PairTests, lifted.Vertices, lifted.Triangles, lifted.Evaluations = 50_000_000, 2_000_000_000, 50_000_000, 50_000_000, 20_000_000_000
+	cases := map[string]func() (FractalSolidRequest, Limits){
+		"samples-4096":  func() (FractalSolidRequest, Limits) { return contour(4096, 1), DefaultLimits },
+		"samples-8192":  func() (FractalSolidRequest, Limits) { return contour(8192, 1), DefaultLimits },
+		"samples-40960": func() (FractalSolidRequest, Limits) { return contour(40960, 1), DefaultLimits },
+		"levels-64":     func() (FractalSolidRequest, Limits) { return contour(4096, 64), lifted },
+		"levels-128":    func() (FractalSolidRequest, Limits) { return contour(4096, 128), lifted },
+		"levels-640":    func() (FractalSolidRequest, Limits) { return contour(4096, 640), lifted },
+		"levels-256":    func() (FractalSolidRequest, Limits) { return contour(4096, 256), lifted },
+		"samples-16384": func() (FractalSolidRequest, Limits) { return contour(16384, 1), DefaultLimits },
+		"triangle-10":   func() (FractalSolidRequest, Limits) { return fractalRequest(sierpinski(10, 0.5)), DefaultLimits },
+		"triangle-11-lifted": func() (FractalSolidRequest, Limits) {
+			return fractalRequest(sierpinski(11, 0.5)), lifted
+		},
+		"triangle-12-lifted": func() (FractalSolidRequest, Limits) {
+			return fractalRequest(sierpinski(12, 0.5)), lifted
+		},
+		"triangle-12-300-lifted": func() (FractalSolidRequest, Limits) {
+			q := fractalRequest(sierpinski(12, 0.5))
+			q.Diameter = 300
+			return q, lifted
+		},
+		"triangle-13-lifted": func() (FractalSolidRequest, Limits) {
+			return fractalRequest(sierpinski(13, 0.5)), lifted
+		},
+		"koch-10": func() (FractalSolidRequest, Limits) {
+			return fractalRequest(FractalSource{Kind: FractalRecursive, Recursive: &recursive.Request{Family: recursive.Koch, Generation: 10}}), DefaultLimits
+		},
+	}
+	build, ok := cases[which]
+	if !ok {
+		t.Fatalf("no case %q", which)
+	}
+	q, lim := build()
+	// As the bridge builds (cmd/wasm/fractalsolid.go).
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(MemoryBudget))
+	start := time.Now()
+	s, err := BuildFractalSolid(q, lim)
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	took := time.Since(start).Seconds()
+	if err != nil {
+		fmt.Printf("%s %s: refused after %.1f s, %d MiB obtained: %v\n", which, runtime.GOARCH, took, ms.Sys>>20, err)
+		return
+	}
+	fmt.Printf("%s %s: %.1f s, %d MiB obtained; validated %v, %d strokes, %d pieces, %d triangles, %d evaluations, %d pair tests, package %d KiB; source %d ms\n",
+		which, runtime.GOARCH, took, ms.Sys>>20, s.Validated, s.Source.Strokes, s.Source.Pieces, s.Stats.Triangles, s.Stats.Evaluations, s.Stats.PairTests, len(s.Package)>>10, s.Fractal.Work.Millis)
 }

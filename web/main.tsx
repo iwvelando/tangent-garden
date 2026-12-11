@@ -4453,12 +4453,12 @@ function Notebook() {
                     <ReliefWorkshop
                       key={shared["2d"]?.id ?? "local"}
                       entry={reliefWorkshop}
-                      onReturn={(settings, via) => {
-                        reliefWorkshop.keep(settings);
-                        // Over the garden (or, behind ?research=562, the
-                        // recursive or escape-time preview), focus returns
-                        // to it as soon as the workshop closes; over the
-                        // notebook, once every overlay has.
+                      onReturn={(settings, source, via) => {
+                        reliefWorkshop.keep(settings, source);
+                        // Over the garden, recursive geometry or the
+                        // Mandelbrot and Julia sets, focus returns to it as
+                        // soon as the workshop closes; over the notebook,
+                        // once every overlay has.
                         if (garden || recursive || escape)
                           restoreBeneath.current = () =>
                             reliefWorkshop.restoreFocus(via);

@@ -63,6 +63,7 @@ import {
   type PlanarSolid,
   type ReliefPhysical,
   type ReliefRole,
+  type ReliefSource,
 } from "./model";
 import "../garden/garden.css";
 import "../lace/lace.css";
@@ -108,7 +109,11 @@ export function ReliefWorkshop({
   onReturn,
 }: {
   entry: ReliefWorkshopEntry;
-  onReturn: (settings: ReliefPhysical, via: "keyboard" | "pointer") => void;
+  onReturn: (
+    settings: ReliefPhysical,
+    source: ReliefSource,
+    via: "keyboard" | "pointer",
+  ) => void;
 }) {
   const theme = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -117,8 +122,8 @@ export function ReliefWorkshop({
   const viewRef = useRef<HTMLDivElement>(null);
   const source = entry.source;
   const garden = source.kind === "garden";
-  // A finite fractal source (#562 research): its own controls edit the
-  // source, which the plaque's settings never change.
+  // A finite fractal source: its own controls edit the source, which the
+  // plaque's settings never change.
   const fractal = source.kind === "fractal";
   const [draft, setDraft] = useState<FractalDraft | undefined>(() =>
     source.kind === "fractal" ? structuredClone(source.draft) : undefined,
@@ -183,6 +188,10 @@ export function ReliefWorkshop({
   // A fractal source's name follows its draft: the generation or levels
   // as edited here.
   const name = draft ? fractalName(draft) : source.name;
+  // The source as edited here, which returning and a link carry.
+  const edited: ReliefSource = draft
+    ? { kind: "fractal", name, draft }
+    : source;
   const request = useMemo(
     () =>
       source.kind === "fractal"
@@ -266,7 +275,7 @@ export function ReliefWorkshop({
       const message = e instanceof Error ? e.message : String(e);
       setError({
         message: / would pass its ceiling$/.test(message)
-          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or fewer lines.`
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
@@ -299,7 +308,8 @@ export function ReliefWorkshop({
       reliefFileName(name, p, s.validated),
     );
   }
-  const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
+  const leave = (via: "keyboard" | "pointer") =>
+    onReturn(settings, edited, via);
 
   const update = (change: (p: ReliefPhysical) => ReliefPhysical) =>
     setSettings(change);
@@ -440,13 +450,11 @@ export function ReliefWorkshop({
         title="A printable relief"
         titleId="relief-title"
       >
-        {!fractal && (
-          <ShareLink
-            notebook="2d"
-            study={() => entry.link({ ...settings, open: true })}
-            disabled={blocked}
-          />
-        )}
+        <ShareLink
+          notebook="2d"
+          study={() => entry.link({ ...settings, open: true }, edited)}
+          disabled={blocked}
+        />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>
         <FieldErrorContext.Provider value={target ?? null}>
@@ -863,7 +871,7 @@ function Report({
 }
 
 // The fractal source's provenance and what the sampled field could not
-// settle (#562 research).
+// settle.
 function FractalReport({
   solid: s,
   stale,

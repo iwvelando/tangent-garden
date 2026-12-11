@@ -216,6 +216,10 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
       "return Math.min(fittedOffset, Number((across / 16).toPrecision(2)));",
     ],
     "spatial/shadow.ts": ["return Number(at.toPrecision(2));"],
+    // A distance contour's opening level, a generated default.
+    "relief/fractal.ts": [
+      "const first = Number((0.006 * span).toPrecision(2));",
+    ],
     "spatial/geodesics.tsx": [
       "(Number.isFinite(turn) && turn > 0 ? turn : 1).toPrecision(3),",
       "Math.min(100000, Number.isFinite(r) && r > 0 ? r : 0.3).toPrecision(2),",

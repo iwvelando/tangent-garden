@@ -38,7 +38,11 @@ import { planarStoryIds, type PlanarStoryId } from "./planar-story";
 import { diskLimits } from "./disk-mode";
 import { shortenLimits, type ShortenStudy } from "./shorten/model";
 import { threeBodyLimits, type ThreeBodyStudy } from "./threebody/model";
-import { reliefLink, type ReliefPhysical } from "./relief/model";
+import {
+  escapeReliefLink,
+  reliefLink,
+  type ReliefPhysical,
+} from "./relief/model";
 import { threeBodyNames } from "./threebody/configurations";
 import { defaultEscape, escapeLimits, type EscapeStudy } from "./escape/study";
 import { defaultNewton, newtonLimits, type NewtonStudy } from "./newton/study";
@@ -1544,8 +1548,24 @@ function threeBodyStudyFields(
 
 // The Mandelbrot and Julia sets: engine/escape's admission limits. A field
 // the link leaves out takes the opening study's value. A span below a
-// pane's precision floor is raised when the pane's size is known.
+// pane's precision floor is raised when the pane's size is known. Make
+// physical's settings, with the contour it keeps, have a schema of their
+// own (relief/model.ts).
 function escapeStudy(value: unknown): EscapeStudy {
+  const { physical, rest } = splitPhysical(value);
+  const out = escapeStudyFields(rest);
+  return physical === undefined
+    ? out
+    : { ...out, physical: escapeReliefLink(physical, "escape.physical") };
+}
+// A study's Make physical settings, apart from the rest of its fields.
+function splitPhysical(value: unknown): { physical?: unknown; rest: unknown } {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return { rest: value };
+  const { physical, ...rest } = value as Record<string, unknown>;
+  return { physical, rest };
+}
+function escapeStudyFields(value: unknown): EscapeStudy {
   const L = escapeLimits;
   const within = (r: number) => ({ range: [-r, r] as [number, number] });
   const point = (r: number) => ({ fields: { x: within(r), y: within(r) } });
@@ -1556,7 +1576,7 @@ function escapeStudy(value: unknown): EscapeStudy {
       span: { range: [0, L.span] as [number, number] },
     },
   };
-  const out = conform<EscapeStudy>(
+  const out = conform<Omit<EscapeStudy, "physical">>(
     value,
     {
       fields: {
@@ -1720,8 +1740,15 @@ function newtonStudy(value: unknown): NewtonStudy {
 // address, each entry a whole map index; one the figure's maps cannot
 // follow is refused, while one past the generation is kept and reported.
 function recursiveStudy(value: unknown): RecursiveStudy {
+  const { physical, rest } = splitPhysical(value);
+  const out = recursiveStudyFields(rest);
+  return physical === undefined
+    ? out
+    : { ...out, physical: reliefLink(physical, "recursive.physical") };
+}
+function recursiveStudyFields(value: unknown): RecursiveStudy {
   const L = recursiveLimits;
-  const out = conform<RecursiveStudy>(
+  const out = conform<Omit<RecursiveStudy, "physical">>(
     value,
     {
       fields: {
