@@ -612,7 +612,12 @@ Field errors, links and scalar fields are in the shared specs.
 
 These are observations, not limits.
 
-- **WebAssembly in Node** on the development desktop, at 64 cells, level 12 and the frame cap 15, with 7 sections: a frame takes 90–167 ms by example (basilica 90, tilted 97, cardioid 145, four components 162, dendrite 160, rabbit 167). Four changes made frames 36–46% faster, every shell bit for bit the same on arm64 and amd64: no allocation per tetrahedron, a square-norm test before the smoothing radius's `Hypot`s, ln 1024 computed once, and cubes with every corner on one side skipped before marching. A 128-cell still takes 1.3 s and a 256-cell one 8.3 s.
+- **WebAssembly in Node** on the development desktop, at 64 cells, level 12 and the frame cap 15, with 7 sections: a frame takes 67–145 ms by example (basilica 67, tilted 74, cardioid 124, dendrite 139, four components 144, rabbit 145). Five changes made frames 45–60% faster, every shell bit for bit the same on arm64 and amd64:
+  - no allocation per tetrahedron;
+  - a square-norm test before the smoothing radius's `Hypot`s;
+  - ln 1024 computed once;
+  - cubes with every corner on one side skipped before marching;
+  - smoothing deferred for samples clearly outside the shell. A 128-cell still takes 1.3 s and a 256-cell one 8.3 s.
 - **The main thread** draws a 64-cell frame in about 2 ms (upload) and 0.4 ms (draw) in desktop Chromium, so engines, not the page, set playback's rate.
 - **The owner's iPhone**: 4–11 frames a second by example on the research preview's four engines at 64 cells; the notebook's first build played faster, though not yet steadily. Smooth movies are the fallback.
 - **Memory** at each grid is in [the limits](mathematics.md#quaternion-slice-limits-and-their-reasons).

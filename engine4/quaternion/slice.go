@@ -178,9 +178,23 @@ type Slice struct {
 	Classes  []int32                 `json:"-"`
 	Values   []float64               `json:"-"`
 	Vertices int                     `json:"vertices"`
+	exact    func(p int) float64
 	// A passage frame's extent (Reach), whose slice offset is
 	// Request.Slice.
 	Extent *Extent `json:"extent,omitempty"`
+}
+
+// deferOutside lets the grid leave unsmoothed the samples it can tell
+// lie outside the shell (sampleSlice); tests turn it off to compare.
+var deferOutside = true
+
+// Value is grid point p's value g = N − F, as Values holds it, but exact
+// for a sample Values still holds at +∞, which this finds.
+func (s *Slice) Value(p int) float64 {
+	if s.exact == nil {
+		return s.Values[p]
+	}
+	return s.exact(p)
 }
 
 // Compute samples the slice and extracts its shell.
@@ -215,6 +229,20 @@ func sampleSlice(q Request, plane Plane, e *Evaluator) *Slice {
 	n := q.Cells
 	s := &Slice{Version: Version, Request: q, Plane: plane, Radius: e.Radius(), Trap: e.Trap(), Setup: e.Setup(), Spacing: 2 * q.Window / float64(n)}
 	m := &mesher{n: n, window: q.Window}
+	// An escaped sample whose orbit passes 1,024 before iterate N is
+	// outside the shell; its exact value, g = +∞ until then, is found
+	// when a crossed edge or a fallback normal reads it, by the same
+	// orbit from the same start, which the grid's attempts already paid
+	// for. The shell is the same bit for bit.
+	below := 0.0
+	if deferOutside {
+		below = q.Level
+	}
+	m.exact = func(p int) float64 {
+		c := m.node(p)
+		smp := e.Sample(plane.At(m.coord(c[0]), m.coord(c[1]), m.coord(c[2])), q.Cap)
+		return q.Level - smp.Count(q.Level+Clamp, q.Cap)
+	}
 	points := (n + 1) * (n + 1) * (n + 1)
 	m.values = make([]float64, points)
 	s.Classes = make([]int32, points)
@@ -228,7 +256,7 @@ func sampleSlice(q Request, plane Plane, e *Evaluator) *Slice {
 				if remaining <= 0 {
 					sample = Sample{Class: escape.Pending, Smooth: math.NaN()}
 				} else {
-					sample = e.Sample(plane.At(x, y, z), int(min(remaining, int64(q.Cap))))
+					sample = e.sample(plane.At(x, y, z), int(min(remaining, int64(q.Cap))), below)
 				}
 				remaining -= int64(sample.Attempts)
 				s.Counts.Attempts += int64(sample.Attempts)
@@ -255,6 +283,7 @@ func sampleSlice(q Request, plane Plane, e *Evaluator) *Slice {
 	}
 	s.Stopped = s.Counts.Pending > 0
 	s.Values = m.values
+	s.exact = m.val
 	if q.Solve > 0 {
 		ceiling := q.Level + Clamp
 		limit := int(math.Ceil(ceiling)) + 1
@@ -302,6 +331,8 @@ type mesher struct {
 	// false where it has none.
 	solve  func(a, b [3]float64, ga, gb float64) float64
 	normal func(p [3]float64) ([3]float64, bool)
+	// exact is the value of a grid point held at +∞ (sampleSlice).
+	exact func(p int) float64
 	// left reports whether attempts remain for solving; unsolved counts
 	// the vertices placed without, once they ran out.
 	left      func() bool
@@ -311,6 +342,18 @@ type mesher struct {
 	positions []float64
 	normals   []float64
 	triangles []int32
+}
+
+// val is grid point p's value g = N − F, found exactly if it was held at
+// +∞, which no computed value is: an escaped sample outside the shell
+// whose smoothed count nothing had read.
+func (m *mesher) val(p int) float64 {
+	v := m.values[p]
+	if math.IsInf(v, 1) && m.exact != nil {
+		v = m.exact(p)
+		m.values[p] = v
+	}
+	return v
 }
 
 // coord is grid coordinate i, Window·(2i − n)/n: exactly 0 at the middle
@@ -351,7 +394,7 @@ func (m *mesher) gradient(p int) [3]float64 {
 		if c[a] < m.n {
 			hi[a]++
 		}
-		g[a] = (m.values[m.index(hi[0], hi[1], hi[2])] - m.values[m.index(lo[0], lo[1], lo[2])]) / (float64(hi[a]-lo[a]) * h)
+		g[a] = (m.val(m.index(hi[0], hi[1], hi[2])) - m.val(m.index(lo[0], lo[1], lo[2]))) / (float64(hi[a]-lo[a]) * h)
 	}
 	return g
 }
@@ -360,7 +403,7 @@ func (m *mesher) gradient(p int) [3]float64 {
 // (below), made once: keyed by the edge, or by a itself where it lies
 // exactly on the level.
 func (m *mesher) vertex(a, b int) int32 {
-	ga, gb := m.values[a]-m.level, m.values[b]-m.level
+	ga, gb := m.val(a)-m.level, m.val(b)-m.level
 	lo, hi := min(a, b), max(a, b)
 	key := 2*(len(m.values)*lo+hi) + 1
 	if ga == 0 {

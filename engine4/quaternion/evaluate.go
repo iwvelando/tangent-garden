@@ -150,8 +150,14 @@ func step(q, c Quat) Quat {
 
 // Sample classifies the start q. It attempts at most min(cap, limit)
 // iterations; a sample that limit cuts short of the cap is Pending.
-func (e *Evaluator) Sample(q Quat, limit int) Sample {
-	s, cut := e.run(q, min(e.cap, limit), nil)
+func (e *Evaluator) Sample(q Quat, limit int) Sample { return e.sample(q, limit, 0) }
+
+// sample is Sample, but an escaped orbit that passes SmoothRadius at an
+// iterate m with m < level is left unsmoothed, Smooth −∞: its count is
+// at most m (see smooth), so it lies outside the shell at that level,
+// and only that is known until Sample, from the same start, says more.
+func (e *Evaluator) sample(q Quat, limit int, level float64) Sample {
+	s, cut := e.run(q, min(e.cap, limit), nil, level)
 	if cut && limit < e.cap {
 		return Sample{Class: escape.Pending, Attempts: s.Attempts, Smooth: math.NaN(), Bound: math.NaN()}
 	}
@@ -167,7 +173,7 @@ func (e *Evaluator) Orbit(q Quat, n int, record func(q Quat, bound float64)) Sam
 			record(q, bound)
 		}
 		count++
-	})
+	}, 0)
 	return s
 }
 
@@ -185,7 +191,7 @@ func (e *Evaluator) Orbit(q Quat, n int, record func(q Quat, bound float64)) Sam
 // 7u|q|² + 5u|c₀| + 2u|cᵥ| plus terms of order u², within 8u(|q|² + |c|).
 // A fused multiply-add rounds once where the standard model rounds twice,
 // so it only lowers the error, on arm64 or amd64 alike.
-func (e *Evaluator) run(q Quat, limit int, record func(Quat, float64)) (Sample, bool) {
+func (e *Evaluator) run(q Quat, limit int, record func(Quat, float64), level float64) (Sample, bool) {
 	s := Sample{Smooth: math.NaN()}
 	if record != nil {
 		record(q, 0)
@@ -197,7 +203,7 @@ func (e *Evaluator) run(q Quat, limit int, record func(Quat, float64)) (Sample, 
 		abs := math.Sqrt(abs2)
 		if abs*down > (e.radius+err)*up {
 			s.Class, s.Iterate, s.Bound = escape.Escaped, int32(n), err
-			return s, !e.smooth(&s, q, n, attempts, limit, record)
+			return s, !e.smooth(&s, q, n, attempts, limit, record, level)
 		}
 		if err > PrecisionCap {
 			s.Class, s.Iterate, s.Bound, s.Attempts = escape.Precision, int32(n), err, int32(attempts)
@@ -240,7 +246,7 @@ func below(q Quat) bool {
 // until |qₘ| > SmoothRadius, then sets ν = m − log₂(ln|qₘ| / ln
 // SmoothRadius). It reports false if the limit came first, leaving ν
 // absent.
-func (e *Evaluator) smooth(s *Sample, q Quat, n, attempts, limit int, record func(Quat, float64)) bool {
+func (e *Evaluator) smooth(s *Sample, q Quat, n, attempts, limit int, record func(Quat, float64), level float64) bool {
 	m := n
 	for below(q) || magnitude(q) <= SmoothRadius {
 		if attempts >= limit {
@@ -255,6 +261,12 @@ func (e *Evaluator) smooth(s *Sample, q Quat, n, attempts, limit int, record fun
 		}
 	}
 	s.Attempts = int32(attempts)
+	// |qₘ| > SmoothRadius, so ln|qₘ| / ln SmoothRadius ≥ 1 within a few
+	// ulps and ν ≤ m + 10⁻¹⁵: below the level when m is.
+	if float64(m)+1e-9 < level {
+		s.Smooth = math.Inf(-1)
+		return true
+	}
 	s.Smooth = float64(m) - math.Log2(math.Log(magnitude(q))/lnSmooth)
 	return true
 }
@@ -265,7 +277,7 @@ func (e *Evaluator) smooth(s *Sample, q Quat, n, attempts, limit int, record fun
 // first, and the attempts spent.
 func (e *Evaluator) count(q Quat, ceiling float64) (float64, int) {
 	limit := int(math.Ceil(ceiling)) + 1
-	s, _ := e.run(q, limit, nil)
+	s, _ := e.run(q, limit, nil, 0)
 	return s.Count(ceiling, limit), int(s.Attempts)
 }
 

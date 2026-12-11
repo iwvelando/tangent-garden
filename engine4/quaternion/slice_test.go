@@ -2,6 +2,7 @@ package quaternion
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"testing"
 
@@ -107,8 +108,8 @@ func TestEquatorIsTheComplexJuliaSet(t *testing.T) {
 				ref := z.Sample(m.coord(i), m.coord(j), q.Cap)
 				// The independent complex sample, read by the same rule.
 				phi := Sample{Class: ref.Class, Iterate: ref.Iterate, Smooth: ref.Smooth}.Count(q.Level+Clamp, q.Cap)
-				if s.Classes[p] != int32(ref.Class) || !same(s.Values[p], q.Level-phi) {
-					t.Fatalf("c = %v at (%v, %v): class %d F %v, complex %v F %v", c, m.coord(i), m.coord(j), s.Classes[p], q.Level-s.Values[p], ref.Class, phi)
+				if s.Classes[p] != int32(ref.Class) || !same(s.Value(p), q.Level-phi) {
+					t.Fatalf("c = %v at (%v, %v): class %d F %v, complex %v F %v", c, m.coord(i), m.coord(j), s.Classes[p], q.Level-s.Value(p), ref.Class, phi)
 				}
 			}
 		}
@@ -171,8 +172,8 @@ func TestSymmetricSlices(t *testing.T) {
 	s := compute(t, r)
 	z := escape.NewEvaluator(escape.Dynamical, engine.Vec{X: -1}, r.Cap)
 	m := mesher{n: r.Cells, window: r.Window}
-	for p, g := range s.Values {
-		count := r.Level - g
+	for p := range s.Values {
+		count := r.Level - s.Value(p)
 		c := m.at(p)
 		ref := z.Sample(c[0], math.Hypot(c[1], c[2]), r.Cap)
 		if ref.Class == escape.Escaped && !math.IsNaN(ref.Smooth) && math.Abs(count-math.Min(ref.Smooth, r.Level+Clamp)) > smoothTolerance(ref.Smooth, 2*ref.Bound) {
@@ -451,5 +452,69 @@ func TestMarchingAllocatesPerGridNotPerTetrahedron(t *testing.T) {
 	small, large := allocs(24), allocs(48)
 	if large-small > 2000 {
 		t.Fatalf("a 48-cell frame allocates %v times, a 24-cell one %v", large, small)
+	}
+}
+
+// Grid samples clearly outside the shell, escaped past 1,024 before
+// iterate N, keep their exact smoothed count until something reads it: a
+// crossed edge's end, a neighbor of a vertex whose normal falls back to
+// the samples, or Value. The shell, its sections, the counts and every
+// sample's value are the eager computation's, bit for bit, and most
+// escaped samples were never smoothed.
+func TestDeferredSmoothingIsExact(t *testing.T) {
+	defer func() { deferOutside = true }()
+	for _, tc := range []struct {
+		c      Quat
+		angles [6]float64
+		level  float64
+		cap    int
+		solve  int
+	}{
+		{Quat{-0.122561, 0.744862}, [6]float64{0, 0, 0, 0.5, 0, 0}, 12, 15, 8},
+		{Quat{-0.291, -0.399, 0.339, 0.437}, [6]float64{0, 0, 0, 0, 0.4, 0}, 12, 256, 8},
+		{Quat{0, 1}, [6]float64{}, 4 * math.E, 256, 8},
+		{Quat{-1}, [6]float64{0, 0, 0, 0.9, 0, 0}, 6, 9, 8},
+		// Without solving, every normal is the samples' central difference,
+		// which reads the vertex's neighbors.
+		{Quat{-0.122561, 0.744862}, [6]float64{0, 0, 0, 0.5, 0, 0}, 12, 15, 0},
+	} {
+		q := Request{C: tc.c, Angles: tc.angles, Window: 1.6, Cells: 32, Cap: tc.cap, Level: tc.level, Budget: MaxBudget, Sections: 5, Solve: tc.solve}
+		deferOutside = false
+		eager := compute(t, q)
+		deferOutside = true
+		lazy := compute(t, q)
+		pending := 0
+		for _, g := range lazy.Values {
+			if math.IsInf(g, 1) {
+				pending++
+			}
+		}
+		if pending < lazy.Counts.Escaped/2 {
+			t.Fatalf("c %v: %d of %d escaped samples deferred", tc.c, pending, lazy.Counts.Escaped)
+		}
+		e, l := eager.Shell, lazy.Shell
+		for name, pair := range map[string][2][]float64{"positions": {e.Positions, l.Positions}, "normals": {e.Normals, l.Normals}} {
+			if len(pair[0]) != len(pair[1]) {
+				t.Fatalf("c %v: %d %s, eager %d", tc.c, len(pair[1]), name, len(pair[0]))
+			}
+			for i := range pair[0] {
+				if math.Float64bits(pair[0][i]) != math.Float64bits(pair[1][i]) {
+					t.Fatalf("c %v: %s %d is %v, eager %v", tc.c, name, i, pair[1][i], pair[0][i])
+				}
+			}
+		}
+		if fmt.Sprint(e.Triangles, e.Cut, e.Open, e.Components, e.Sections) != fmt.Sprint(l.Triangles, l.Cut, l.Open, l.Components, l.Sections) {
+			t.Fatalf("c %v: the shells' topology or sections differ", tc.c)
+		}
+		ec, lc := eager.Counts, lazy.Counts
+		ec.Solving, lc.Solving = 0, 0
+		if ec != lc {
+			t.Fatalf("c %v: counts %+v, eager %+v", tc.c, lc, ec)
+		}
+		for p, g := range eager.Values {
+			if v := lazy.Value(p); math.Float64bits(v) != math.Float64bits(g) && !(math.IsNaN(v) && math.IsNaN(g)) {
+				t.Fatalf("c %v: sample %d is %v, eager %v", tc.c, p, v, g)
+			}
+		}
 	}
 }
