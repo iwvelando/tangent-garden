@@ -122,6 +122,9 @@ test("a Sierpiński generation prints as exact outlines, records its request, an
 test("a Julia set prints as a named level set of its field; an unresolved level fails", async ({
   page,
 }) => {
+  // Four preparations at 4,096 samples across: about 22 s each on a CI
+  // runner, past the default 60 s.
+  test.setTimeout(240_000);
   await openExample(page, "escape", "Douady's rabbit");
   await page.getByRole("button", { name: "Make physical…" }).click();
   const w = workshop(page);
