@@ -571,7 +571,7 @@ Choose **Quaternion Julia set** in **4D object**, or one of its examples. The qu
 - **Grid cells per side**, an even count from 4 to 256.
 - **Iterations per sample**, 4 to 2,048.
 - **Sections**, 0 to 25.
-- **c's circle** holds **Circle radius**, 0 to 1, for the circle motion.
+- **c's circle** holds **Circle radius**, 0 to 1, for the circle motion. The circle must keep `|c|` at most 4: playback and movies stop with an error at a frame past it.
 
 Constants and arithmetic are accepted in c, the window, the level and h. Errors appear under the field that caused them; an error about all of `c`, such as `|c| > 4`, appears under its first part. The drawing keeps the previous valid slice, marked as such.
 

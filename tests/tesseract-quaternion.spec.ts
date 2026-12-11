@@ -414,3 +414,43 @@ test("a quick study adds no note about its frames' time", async ({ page }) => {
   await openShapeAnimation(page);
   await expect(page.getByText(/Each frame of this study took/)).toHaveCount(0);
 });
+
+test("a lost context is rebuilt on restore, drawing the current shell", async ({
+  page,
+}) => {
+  // As the 3D notebook's drawing does (spatial-context.spec.ts): a phone
+  // can drop a backgrounded page's WebGL context, and the shell, camera
+  // and layers live in the page, so restoring it redraws them.
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/?study=4d");
+  await settled(page);
+  await page
+    .getByLabel("4D object", { exact: true })
+    .selectOption({ label: "Quaternion Julia set" });
+  await settled(page);
+  const pixels = () =>
+    art(page).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const drawn = await pixels(),
+    offset = await textbox(page, "Slice offset h").inputValue();
+  await art(page).evaluate((canvas: HTMLCanvasElement) => {
+    const extension = canvas
+      .getContext("webgl")!
+      .getExtension("WEBGL_lose_context")!;
+    (window as unknown as { lost: WEBGL_lose_context }).lost = extension;
+    extension.loseContext();
+  });
+  await expect(page.getByRole("alert")).toContainText("context was lost");
+  // An edit while it is lost is drawn once it returns.
+  await textbox(page, "Slice offset h").fill("0.2");
+  await settled(page);
+  await page.evaluate(() =>
+    (window as unknown as { lost: WEBGL_lose_context }).lost.restoreContext(),
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect.poll(pixels).not.toBe(drawn);
+  await textbox(page, "Slice offset h").fill(offset);
+  await settled(page);
+  await expect.poll(pixels).toBe(drawn);
+  expect(errors).toEqual([]);
+});

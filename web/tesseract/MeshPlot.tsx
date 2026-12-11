@@ -104,14 +104,46 @@ export function MeshPlot({
   // The canvas's size in CSS pixels, redrawn when it changes.
   const [size, setSize] = useState({ width: 0, height: 0 });
   const handlers = useViewGestures({ ref, view, onView, home });
+  // What the drawing shows lives here, not on the device, so a renderer
+  // rebuilt on a restored context draws it again.
+  const shown = useRef({ spatial, view, layers, dark, size });
+  shown.current = { spatial, view, layers, dark, size };
+  const draw = () => {
+    const r = renderer.current,
+      { spatial, view, layers, dark, size } = shown.current;
+    if (!r || !size.width || !size.height) return;
+    r.setSight({ ...defaultSight, weight: layers.weight ?? "regular" });
+    r.draw(meshView(view, size, boxReach(spatial)), meshLayers(layers), dark);
+  };
   useEffect(() => {
-    try {
-      renderer.current = createRenderer(ref.current!, scheme);
-      setFailure("");
-    } catch (e) {
-      setFailure((e as Error).message);
-    }
+    const canvas = ref.current!;
+    const build = () => {
+      try {
+        renderer.current = createRenderer(canvas, scheme);
+        renderer.current.upload(shown.current.spatial);
+        setFailure("");
+        draw();
+      } catch (e) {
+        renderer.current = null;
+        setFailure((e as Error).message);
+      }
+    };
+    // A phone can drop a page's WebGL context, as a GPU reset can: the
+    // drawing returns when the browser restores it, which asking for
+    // requires preventDefault (as the 3D notebook's, ../spatial/SpatialPlot).
+    const lose = (e: Event) => {
+      e.preventDefault();
+      renderer.current = null;
+      setFailure(
+        "The 3D graphics context was lost. The drawing returns when the browser restores it; if it does not, reload the page.",
+      );
+    };
+    canvas.addEventListener("webglcontextlost", lose);
+    canvas.addEventListener("webglcontextrestored", build);
+    build();
     return () => {
+      canvas.removeEventListener("webglcontextlost", lose);
+      canvas.removeEventListener("webglcontextrestored", build);
       renderer.current?.dispose();
       renderer.current = null;
     };
@@ -127,12 +159,7 @@ export function MeshPlot({
   useEffect(() => {
     renderer.current?.upload(spatial);
   }, [spatial, scheme]);
-  useEffect(() => {
-    const r = renderer.current;
-    if (!r || !size.width || !size.height) return;
-    r.setSight({ ...defaultSight, weight: layers.weight ?? "regular" });
-    r.draw(meshView(view, size, boxReach(spatial)), meshLayers(layers), dark);
-  }, [spatial, view, layers, dark, scheme, size]);
+  useEffect(draw, [spatial, view, layers, dark, scheme, size]);
   return (
     <>
       <canvas
@@ -150,7 +177,11 @@ export function MeshPlot({
         style={{ touchAction: "none" }}
         {...handlers}
       />
-      {failure && <p className="error">{failure}</p>}
+      {failure && (
+        <p role="alert" className="mesh-render-error">
+          {failure}
+        </p>
+      )}
     </>
   );
 }

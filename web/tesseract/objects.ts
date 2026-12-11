@@ -2707,7 +2707,7 @@ export const objects: Record<Object4, ObjectDescriptor> = {
         endpoint: true,
         help: tiered(
           "The radius of the circle c travels round, from 0 to 1.",
-          "The circle passes through c, in the plane of 1 and c's imaginary direction (i for a real c), so a complex c stays complex.",
+          "The circle passes through c, in the plane of 1 and c's imaginary direction (i for a real c), so a complex c stays complex. Every point on it must keep |c| ≤ 4: playback and movies stop with an error at a frame past it.",
         ),
       },
     ],
