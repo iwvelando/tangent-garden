@@ -6440,14 +6440,21 @@ for (const offset of [1.05, 0.95]) {
     ),
   );
   assert.equal(far.field, "source.contour.levels.1");
+  // The workshop offers no generation 13 (a study there opens at 12), so
+  // only a link asks for it.
   const deep = recursiveRelief(
     { family: "sierpinski", generation: 13, ratio: 0.5 },
     "Sierpiński triangle",
   );
+  assert.equal(deep.draft.generation, 12);
   const refused = JSON.parse(
     globalThis.tangentGardenFractalSolid(
       JSON.stringify(
-        fractalRequest(fractalSourceOf(deep.draft), "Sierpiński", settings),
+        fractalRequest(
+          fractalSourceOf({ ...deep.draft, generation: 13 }),
+          "Sierpiński",
+          settings,
+        ),
       ),
     ),
   );
