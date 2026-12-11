@@ -65,6 +65,7 @@ A 2D link may carry `physical`, the Make physical settings for its curves or eng
 The source is never in `physical`: the recipient's workshop freezes it from the link's own study or garden. Go refuses the exclusive bounds again when the plaque is prepared: a line or relief of 0, a disk radius of 0, and a rim or disk on a garden. Links made before it carry no `physical` field and open the study alone; the workshop then starts from its defaults, a 120 mm raised plaque with a frame and lines as the study draws them. The prepared solid, the job and the file never enter a link.
 
 Recursive geometry may carry `recursive.physical` and the Mandelbrot and Julia sets `escape.physical`, the [fractal relief](usage.md#make-a-fractal-physical)'s settings, once the workshop has been opened: a study's fields above without `roles`, with `tolerance` opening at 0.2. The recursive figure, generation and ratio are the study's own `recursive` fields, and the escape-time parameter and views are `escape`'s. `escape.physical` adds `contour`, the contour the workshop keeps:
+
 - `plane` (`parameter` or `dynamical`) and `field` (`smooth` or `distance`);
 - `first`, `step` and `count` (a whole number, 1–128), naming the levels `first + k·step`; the workshop refuses a step of 0 or less under **Level step**;
 - `across` (640, 1,280, 2,048 or 4,096) and `iterations` (64, 256, 1,024 or 2,048);

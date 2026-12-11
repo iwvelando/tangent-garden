@@ -1198,7 +1198,7 @@ A finite fractal prints as linework through the polyline source (`physical/fract
 - each Sierpiński piece is a closed outline of its three corners, with ID `t/<address>` in base 3;
 - the Koch generation is its one closed boundary, `koch`.
 
-Both are exact: the declared error is 0. The automatic disk is centered on the seed's center. A generation is within `√3 rⁿ` model units of the triangle's limit set, or `3⁻ⁿ/2` of the snowflake's next generation. A note, **Detail the lines can show**, compares the finest feature on the plaque with the line: a Koch segment, `√3·3⁻ⁿ·S`, or a triangle piece's inside diameter, `rⁿ·S`. Detail finer than the line merges into it, so the print shows less than the generation named; no check fails for it. At 120 mm with 2 mm lines, generation 10's pieces fill in, and their insides fail **Gaps between raised lines** as closed.
+Both are exact: the declared error is 0. The automatic disk is centered on the seed's center. A generation is within `√3 rⁿ` model units of the triangle's limit set, or `3⁻ⁿ/2` of the snowflake's next generation. A note, **Detail the lines can show**, compares the finest feature on the plaque with the line: a Koch segment, `√3·3⁻ⁿ·S`, or a triangle piece's inside diameter, `rⁿ·S`. Detail finer than the line merges into it, so the print shows less than the generation named; no check fails for it. At 120 mm with 2 mm lines, from generation 5 the pieces' insides are narrower than the lines: they close and fail **Gaps between raised lines**.
 
 **A contour of the escape-time field.** Named levels of one field of a [Mandelbrot or Julia](#mandelbrot-and-julia-sets) view:
 
@@ -1217,6 +1217,7 @@ The field is computed by `escape/1` at the view's pixel centers, every sample to
 Each point then lies within `√2·d` of the sampled field's level set where every cell settles it, `d` the sample spacing. This is the declared error, and with the simplification it is held to the tolerance. Levels of a continuous field never cross, so a contour's polylines are declared disjoint: incidence never joins them, and pieces that crowd together must keep the cell need apart like any separate pieces. Without this, successive levels near a Cantor Julia set, 0.8 µm apart on the plaque, were fused into one piece.
 
 **Checks added.**
+
 - **Level set resolved** (required) fails when any crossing meets a sample without a value, and is unresolved when any saddle cell remains. On 1,020 cases of Julia sets outside `M`, whose components are known exactly (`2^⌈k − ν₀⌉`), it never passed a wrong topology.
 - A recursive generation passes it, exact.
 

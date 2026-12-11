@@ -843,11 +843,12 @@ func autoDisk(framing [][]complex128) (PlanarDisk, bool) {
 // distance.
 //
 // A closed polyline, its first point repeated last, is never erased
-// (#563): when every point lies within eps of the first, plain
-// Douglas–Peucker would keep that point alone and the piece would vanish.
-// It keeps at least three of its points instead, the farthest from the
-// first and then the farthest from that chord, so it stays a loop. Keeping
-// more points only brings the kept polyline nearer.
+// (#563). When every point lies within eps of the first, or of one chord
+// from it, plain Douglas–Peucker would leave the loop as a point or a
+// doubled segment, and a small piece would vanish. It keeps at least three
+// of its points instead, the farthest from the first and then the farthest
+// from that chord, so it stays a loop. Keeping more points only brings the
+// kept polyline nearer.
 func simplifyLine(p []complex128, eps float64) ([]complex128, float64) {
 	n := len(p)
 	if n <= 2 {
