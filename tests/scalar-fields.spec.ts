@@ -2581,18 +2581,20 @@ test("a fractal relief's ratio and levels take constants and refuse variables", 
     { timeout: 60_000 },
   );
   w = await open("escape", "Douady's rabbit");
-  await check(w, "First level", "pi/100");
+  // The first level is the value entered, exactly, tail and all; later
+  // levels lose only the arithmetic's tail.
+  await check(w, "First level", "0.1+0.2");
   await check(w, "Level step", "1/2^5");
   await w.getByLabel("Levels", { exact: true }).fill("2");
   await w.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
   const levels = w.getByRole("list", { name: "Contour levels" });
   await expect(levels.locator("li").first()).toHaveAttribute(
     "data-level",
-    String(Math.PI / 100),
+    String(0.1 + 0.2),
     { timeout: 60_000 },
   );
   await expect(levels.locator("li").nth(1)).toHaveAttribute(
     "data-level",
-    String(Math.PI / 100 + 1 / 32),
+    "0.33125",
   );
 });
