@@ -210,17 +210,22 @@ func SampleField(src FieldSource) (*FieldSamples, error) {
 }
 
 func validateFieldSource(src FieldSource) error {
-	band := 1
-	if src.View.Width > 0 {
-		band = max(1, min(src.View.Height, escapetime.MaxSamples/src.View.Width))
-	}
-	q := escapetime.Request{Plane: src.Plane, View: src.View, C: src.C, Iterations: src.Iterations, Level: 1, Band: &escapetime.Band{Start: 0, End: band}, Allowance: 1}
-	if err := q.Validate(); err != nil {
+	wrap := func(err error) error {
 		var fe *engine.FieldError
 		if errors.As(err, &fe) {
 			return &FieldError{Field: "source.contour." + fe.Field, Message: fe.Message}
 		}
 		return err
+	}
+	// The view up to MaxContourSide a side; then the plane, c and the cap
+	// as a step of one sample at the view's spacing would be.
+	if err := src.View.ValidateContour(); err != nil {
+		return wrap(err)
+	}
+	one := escapetime.View{Center: src.View.Center, Span: src.View.Spacing(), Width: 1, Height: 1}
+	q := escapetime.Request{Plane: src.Plane, View: one, C: src.C, Iterations: src.Iterations, Level: 1, Allowance: 1}
+	if err := q.Validate(); err != nil {
+		return wrap(err)
 	}
 	if src.View.Width < 2 || src.View.Height < 2 {
 		return &FieldError{Field: "source.contour.view.width", Message: "A contour needs a view at least 2 samples on each side."}
@@ -764,6 +769,14 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		opt.center = new(complex128)
 	}
 	s, err := buildPlanarSolid(pq, lim, opt)
+	var le limitError
+	if r := rep.Recursive; r != nil && errors.As(err, &le) && le.what == "number of incidence tests" {
+		// Pieces closer than the incidence distance at this size: every
+		// pair of them is a test, whatever the grid step.
+		return nil, &FieldError{Field: "source.recursive.generation", Message: fmt.Sprintf(
+			"Generation %d's pieces are too small at %s mm to tell which of them meet: choose a larger plaque or an earlier generation.",
+			r.Depth, strconv.FormatFloat(q.Diameter, 'f', -1, 64))}
+	}
 	if err != nil {
 		return nil, err
 	}

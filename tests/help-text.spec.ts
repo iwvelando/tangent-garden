@@ -1875,7 +1875,7 @@ test("a fractal relief's help fits both tiers and states the engine's limits", a
     "13 passes the 4,000,000 points",
     "1/4 to 1/2",
     "1–128",
-    "up to 4,096",
+    "up to 16,384",
     "above 0",
     "never the set's boundary",
   ])

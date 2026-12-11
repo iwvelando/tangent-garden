@@ -514,7 +514,7 @@ func TestFractalRefusals(t *testing.T) {
 	field("empty level", juliaSource(4, 0.1), "source.contour.levels.1")
 	field("repeated level", juliaSource(4, 4), "source.contour.levels.1")
 	q = juliaSource(4)
-	q.Contour.View.Width = 5000
+	q.Contour.View.Width = escapetime.MaxContourSide + 1
 	field("width", q, "source.contour.view.width")
 	q = juliaSource(4)
 	q.Contour.Iterations = 4096
@@ -555,6 +555,28 @@ func TestFractalGenerationCeiling(t *testing.T) {
 	}
 	if FractalLimits.Strokes < MaxPlanarPoints || FractalLimits.Evaluations < 1_100_000_000 {
 		t.Errorf("fractal limits %+v", FractalLimits)
+	}
+}
+
+// Generation 12 builds at 120 mm (about 15 s natively); at 10 mm its
+// pieces lie within the incidence distance of each other, and the
+// incidence ceiling refuses it under the generation, with advice that
+// applies, before the field (#563).
+func TestFractalSmallDeepTriangle(t *testing.T) {
+	if testing.Short() {
+		t.Skip("deep generation")
+	}
+	q := fractalRequest(sierpinski(12, 0.5))
+	q.Diameter = 10
+	_, err := BuildFractalSolid(q, FractalLimits)
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "source.recursive.generation" || !strings.Contains(fe.Message, "larger plaque") {
+		t.Fatalf("generation 12 at 10 mm: %v", err)
+	}
+	q.Diameter = 120
+	s, err := BuildFractalSolid(q, FractalLimits)
+	if err != nil || s.Source.Strokes != 1594323 {
+		t.Fatalf("generation 12 at 120 mm: %v", err)
 	}
 }
 

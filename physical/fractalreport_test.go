@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"testing"
 	"time"
 
@@ -248,6 +249,9 @@ func TestFractalLimits(t *testing.T) {
 		"triangle-12-lifted": func() (FractalSolidRequest, Limits) {
 			return fractalRequest(sierpinski(12, 0.5)), lifted
 		},
+		"triangle-12": func() (FractalSolidRequest, Limits) {
+			return fractalRequest(sierpinski(12, 0.5)), FractalLimits
+		},
 		"triangle-12-300-lifted": func() (FractalSolidRequest, Limits) {
 			q := fractalRequest(sierpinski(12, 0.5))
 			q.Diameter = 300
@@ -265,6 +269,9 @@ func TestFractalLimits(t *testing.T) {
 		t.Fatalf("no case %q", which)
 	}
 	q, lim := build()
+	if d := os.Getenv("FRACTAL_DIAMETER"); d != "" {
+		q.Diameter, _ = strconv.ParseFloat(d, 64)
+	}
 	// As the bridge builds (cmd/wasm/fractalsolid.go).
 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(MemoryBudget))
 	start := time.Now()

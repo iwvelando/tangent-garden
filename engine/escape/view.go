@@ -14,8 +14,13 @@ import (
 const (
 	MaxSamples = 1920 * 1080
 	maxSide    = 4096
-	maxCenter  = 4
-	maxSpan    = 16
+	// MaxContourSide is a contour view's side (physical/fractal.go): a
+	// view held whole as one field of float64s, every sample final, never
+	// drawn. At 16,384 a side a relief's contour took 2.4 GiB of
+	// WebAssembly's 4 GiB; twice that side would need four times as much.
+	MaxContourSide = 16384
+	maxCenter      = 4
+	maxSpan        = 16
 	// floorFactor is how many units in the last place one pixel spans, at
 	// least, at the view's largest coordinate magnitude (and never below
 	// magnitude 1, which every orbit reaches after a step with |c| near 1).
@@ -71,25 +76,31 @@ func ulp(m float64) float64 {
 }
 
 // Validate refuses a view outside the admission limits, naming the field.
-func (v View) Validate() error { return v.validate(MaxSamples) }
+func (v View) Validate() error { return v.validate(maxSide, MaxSamples) }
 
 // ValidateBand refuses a view computed in row bands outside the admission
 // limits: up to 4,096 samples a side, whatever its total.
-func (v View) ValidateBand() error { return v.validate(maxSide * maxSide) }
+func (v View) ValidateBand() error { return v.validate(maxSide, maxSide*maxSide) }
 
-// validate admits at most the given number of samples.
-func (v View) validate(most int) error {
+// ValidateContour refuses a contour view outside the admission limits: up
+// to MaxContourSide samples a side.
+func (v View) ValidateContour() error {
+	return v.validate(MaxContourSide, MaxContourSide*MaxContourSide)
+}
+
+// validate admits at most side samples a side and most in all.
+func (v View) validate(side, most int) error {
 	if !finite(v.Center.X) || math.Abs(v.Center.X) > maxCenter {
 		return fieldErr("view.center.x", "Enter a center within ±%d.", maxCenter)
 	}
 	if !finite(v.Center.Y) || math.Abs(v.Center.Y) > maxCenter {
 		return fieldErr("view.center.y", "Enter a center within ±%d.", maxCenter)
 	}
-	if v.Width < 1 || v.Width > maxSide {
-		return fieldErr("view.width", "Enter a width from 1 to %d samples.", maxSide)
+	if v.Width < 1 || v.Width > side {
+		return fieldErr("view.width", "Enter a width from 1 to %d samples.", side)
 	}
-	if v.Height < 1 || v.Height > maxSide {
-		return fieldErr("view.height", "Enter a height from 1 to %d samples.", maxSide)
+	if v.Height < 1 || v.Height > side {
+		return fieldErr("view.height", "Enter a height from 1 to %d samples.", side)
 	}
 	if v.Width*v.Height > most {
 		return fieldErr("view.height", "A view holds at most %d samples.", most)

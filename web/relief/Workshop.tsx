@@ -20,7 +20,10 @@ import { CheckSetting, Field, FieldErrorContext, StudyError } from "../Field";
 import {
   defaultProfile,
   defaultProfiles,
+  markPreparing,
   profileEdited,
+  reliefPreparingKey,
+  takePreparing,
   withPrinter,
   type ProfileLength,
 } from "../lace/physical";
@@ -45,6 +48,8 @@ import type { ReliefWorkshopEntry } from "./Context";
 import { FractalControls } from "./FractalControls";
 import {
   draftLevels,
+  fractalMemory,
+  fractalMemoryNote,
   fractalName,
   fractalProblem,
   fractalSourceOf,
@@ -134,7 +139,21 @@ export function ReliefWorkshop({
   });
   const [prepared, setPrepared] = useState<Prepared>();
   const [running, setRunning] = useState(false);
-  const [status, setStatus] = useState("");
+  // A preparation that closed the page last time, said once on opening
+  // (a phone closes a page that runs out of memory, with no message).
+  const [status, setStatus] = useState(() => {
+    const mark = takePreparing(reliefPreparingKey);
+    if (!mark) return "";
+    let last: { what?: unknown; less?: unknown } = {};
+    try {
+      last = JSON.parse(mark);
+    } catch {
+      return "";
+    }
+    return typeof last.what === "string" && typeof last.less === "string"
+      ? `The last preparation, ${last.what}, closed the page before it finished: this device most likely ran out of memory. ${last.less}`
+      : "";
+  });
   const [error, setError] = useState<{
     message: string;
     field?: string;
@@ -177,6 +196,7 @@ export function ReliefWorkshop({
     scalarClient.current = new EngineClient();
     return () => {
       // Returning ends any job; its result is never applied.
+      if (job.current) markPreparing(null, reliefPreparingKey);
       jobId.current++;
       job.current?.dispose();
       scalarClient.current?.dispose();
@@ -247,6 +267,18 @@ export function ReliefWorkshop({
     setRunning(true);
     setError(undefined);
     setStatus("Preparing the solid…");
+    markPreparing(
+      JSON.stringify({
+        what: `${name}, ${readout(p.diameter)} mm across`,
+        less:
+          draft?.kind === "recursive"
+            ? "An earlier generation needs less."
+            : draft
+              ? "Fewer samples across need less."
+              : "A smaller plaque or a coarser grid step needs less.",
+      }),
+      reliefPreparingKey,
+    );
     const start = performance.now();
     try {
       const { result, timings } = fractal
@@ -282,6 +314,7 @@ export function ReliefWorkshop({
       });
     } finally {
       if (id === jobId.current) {
+        markPreparing(null, reliefPreparingKey);
         setRunning(false);
         client.dispose();
         if (job.current === client) job.current = null;
@@ -289,6 +322,7 @@ export function ReliefWorkshop({
     }
   }
   function cancel() {
+    markPreparing(null, reliefPreparingKey);
     jobId.current++;
     job.current?.dispose();
     job.current = null;
@@ -296,9 +330,10 @@ export function ReliefWorkshop({
     setStatus("Canceled; nothing was prepared.");
   }
   // The solid is prepared once on opening, so the plaque is there to see;
-  // later edits wait for Prepare.
+  // later edits wait for Prepare. After a preparation closed the page, it
+  // waits too: a link reopening the same settings would close it again.
   useEffect(() => {
-    if (!blocked) void prepare();
+    if (!blocked && !status) void prepare();
   }, []);
   const s = prepared?.solid;
   function save() {
@@ -724,6 +759,20 @@ export function ReliefWorkshop({
                     ? "Save 3MF (not validated) ↓"
                     : "Save 3MF ↓"}
                 </button>
+                {(() => {
+                  // As a large bowl's: said before preparing, since a phone
+                  // closes the page that runs out of memory without a word.
+                  const need = draft && fractalMemory(draft, p);
+                  return need !== undefined && need >= fractalMemoryNote ? (
+                    <p className="note relief-memory">
+                      This relief needs about{" "}
+                      {mebibytes(
+                        Math.round(need / 2 ** 20 / 10) * 10 * 2 ** 20,
+                      )}{" "}
+                      of memory to prepare; a phone may close the page first.
+                    </p>
+                  ) : null;
+                })()}
                 <p className="note" role="status">
                   {status}
                   {prepared && !current && !running

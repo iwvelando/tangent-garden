@@ -147,3 +147,28 @@ func assertField(t *testing.T, err error, field string) {
 		t.Fatalf("refusal names %s (%q), want %s", named.Field, named.Message, field)
 	}
 }
+
+// A contour view (physical/fractal.go) may reach MaxContourSide on each
+// side, as a still's bands reach 4,096; it keeps every other admission
+// limit, the precision floor included.
+func TestContourViewAdmission(t *testing.T) {
+	v := View{Span: 3, Width: MaxContourSide, Height: MaxContourSide}
+	if err := v.ValidateContour(); err != nil {
+		t.Fatalf("%d a side refused: %v", MaxContourSide, err)
+	}
+	if MaxContourSide != 16384 {
+		t.Errorf("contour side %d", MaxContourSide)
+	}
+	if err := v.ValidateBand(); err == nil {
+		t.Errorf("a band admitted %d a side", MaxContourSide)
+	}
+	wide := v
+	wide.Width++
+	assertField(t, wide.ValidateContour(), "view.width")
+	tall := v
+	tall.Height++
+	assertField(t, tall.ValidateContour(), "view.height")
+	deep := v
+	deep.Span = 1e-10
+	assertField(t, deep.ValidateContour(), "view.span")
+}

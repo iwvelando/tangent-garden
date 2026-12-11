@@ -1050,7 +1050,11 @@ func incident(items []planarItem, pieces int, clip float64, pairTests int) (unio
 	}
 	slices.Sort(sizes)
 	extent := math.Max(real(hi-lo), imag(hi-lo))
-	cell := math.Max(2*sizes[len(sizes)/2], extent/256)
+	// Buckets twice the median item, and at most 256 a side, or √n a side
+	// for more than 65,536 items: a fixed grid crowds a fine generation's
+	// million segments some fifty to a bucket, past PairTests at any size
+	// (#563). Bucketing changes only the work, never which items meet.
+	cell := math.Max(2*sizes[len(sizes)/2], extent/math.Max(256, math.Sqrt(float64(len(items)))))
 	nx := int(real(hi-lo)/cell) + 1
 	ny := int(imag(hi-lo)/cell) + 1
 	buckets := map[int][]int32{}

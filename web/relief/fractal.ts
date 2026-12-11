@@ -44,8 +44,9 @@ export type ContourSettings = {
 // (physical.MaxPlanarPoints).
 export const recursiveGenerations = { sierpinski: 13, koch: 10 } as const;
 // The samples across a contour's square view: up to engine/escape's
-// 4,096 a side.
-export const acrossChoices = [640, 1280, 2048, 4096];
+// MaxContourSide. 4,096 is the most a phone was seen to prepare; past it
+// the memory note says so (fractalMemory).
+export const acrossChoices = [640, 1280, 2048, 4096, 8192, 16384];
 export const iterationChoices = [64, 256, 1024, 2048];
 // physical.MaxFractalLevels.
 export const maxLevels = 128;
@@ -240,11 +241,43 @@ export const fractalHelp = {
     "Each level is one pass over every sample; 128 at 4,096 samples across take about a minute.",
   ),
   across: tiered(
-    "Samples across the square view: up to 4,096.",
-    "Each contour point lies within √2 samples' spacing of the field's level set when each cell's corners settle it; finer views tighten that bound.",
+    "Samples across the square view: up to 16,384.",
+    "Each contour point lies within √2 samples' spacing of the field's level set when each cell's corners settle it; finer views tighten that bound. Past 4,096 the memory grows fourfold with each doubling: about 2.4 GB at 16,384.",
   ),
   iterations: tiered(
     "The cap on each sample's iterations.",
     "A contour that reaches samples the cap left undecided is left open there and fails its check.",
   ),
 };
+
+// About how much memory the worker needs to prepare a draft's relief, in
+// bytes, fitted to WebAssembly's footprint (docs/mathematics.md, Fractal
+// relief limits and their reasons): 40 MiB, 80 bytes a field node, and
+// the source's own. A triangle generation's sides cost 1.75 KiB each up
+// to generation 11's 531,441 and 0.86 KiB beyond, where the collector,
+// past the bridge's 512 MiB budget, holds the heap near its live data
+// (generations 10, 11 and 12 took 379, 980 and 1,889 MiB at 120 mm). A
+// snowflake's points cost 64 bytes, its boundary simplifying to a few
+// thousand strokes, and a contour's samples 9 bytes (613 MiB at 8,192
+// across, 2,441 MiB at 16,384).
+export function fractalMemory(
+  d: FractalDraft,
+  p: { diameter: number; grid?: number },
+): number | undefined {
+  const step = p.grid ?? 0.2;
+  const side = Math.ceil(p.diameter / step) + 5;
+  const sides = 3 * 3 ** (d.kind === "recursive" ? d.generation : 0);
+  const source =
+    d.kind === "contour"
+      ? 9 * d.across * d.across
+      : d.family === "koch"
+        ? 64 * 3 * 4 ** d.generation
+        : 1792 * Math.min(sides, 531441) + 880 * Math.max(0, sides - 531441);
+  const bytes = 40 * 2 ** 20 + 80 * side * side + source;
+  return Number.isFinite(bytes) && step > 0 ? bytes : undefined;
+}
+// The memory past which the workshop says so before preparing: an iPhone
+// prepared generation 10 of the triangle (about 380 MiB) and 4,096
+// samples across (about 270 MiB), and closed the page at generation 11
+// (about 1 GiB).
+export const fractalMemoryNote = 512 * 2 ** 20;

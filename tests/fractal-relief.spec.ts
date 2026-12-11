@@ -374,3 +374,87 @@ test("cancel ends source and solid work alike; the last solid stays", async ({
   await field(w, "Generation").selectOption("3");
   await expect(report(w)).not.toHaveAttribute("data-stale");
 });
+
+test("a preparation that closed the page is named when the workshop opens again", async ({
+  page,
+}) => {
+  const key = "tangent-garden.relief-preparing";
+  await openExample(page, "recursive", "Triangles made of triangles");
+  const entry = page
+    .getByRole("dialog", { name: /Sierpiński triangle/ })
+    .getByRole("button", { name: "Make physical…" });
+  await entry.click();
+  let w = workshop(page);
+  // While a job runs its mark is kept; a finished job clears it.
+  await field(w, "Generation").selectOption("11");
+  await prepareButton(w).click();
+  await expect
+    .poll(() => page.evaluate((k) => localStorage.getItem(k), key))
+    .toBe(
+      JSON.stringify({
+        what: "Sierpiński triangle generation 11, 120 mm across",
+        less: "An earlier generation needs less.",
+      }),
+    );
+  await w.getByRole("button", { name: "Cancel" }).click();
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+  await field(w, "Generation").selectOption("3");
+  await prepareButton(w).click();
+  await prepared(w);
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+  // A page that closed mid-preparation leaves the mark behind; the next
+  // workshop names it once.
+  await page.evaluate((k) => {
+    localStorage.setItem(
+      k,
+      JSON.stringify({
+        what: "Sierpiński triangle generation 11, 240 mm across",
+        less: "An earlier generation needs less.",
+      }),
+    );
+  }, key);
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await entry.click();
+  w = workshop(page);
+  await expect(w.getByRole("status").first()).toContainText(
+    "The last preparation, Sierpiński triangle generation 11, 240 mm across, closed the page before it finished: this device most likely ran out of memory. An earlier generation needs less.",
+  );
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+  // It waits for Prepare rather than start the same work again.
+  await expect(w.locator(".lace-workshop-verdict")).toHaveCount(0);
+  await expect(prepareButton(w)).toBeEnabled();
+});
+
+test("a deep generation or a fine contour says how much memory it needs", async ({
+  page,
+}) => {
+  const note = (w: Locator) => w.locator(".relief-memory");
+  await openExample(page, "recursive", "Triangles made of triangles");
+  await page
+    .getByRole("dialog", { name: /Sierpiński triangle/ })
+    .getByRole("button", { name: "Make physical…" })
+    .click();
+  let w = workshop(page);
+  // Generation 10, which an iPhone prepared: about 370 MiB, unsaid.
+  await field(w, "Generation").selectOption("10");
+  await expect(note(w)).toHaveCount(0);
+  // Generation 11: 40 MiB, 605² nodes at 80 bytes and 531,441 sides at
+  // 1.75 KiB, to the nearest 10 MiB.
+  await field(w, "Generation").selectOption("11");
+  await expect(note(w)).toHaveText(
+    "This relief needs about 980 MiB of memory to prepare; a phone may close the page first.",
+  );
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await openExample(page, "escape", "Douady's rabbit");
+  await page
+    .getByRole("dialog", { name: "Mandelbrot and Julia sets" })
+    .getByRole("button", { name: "Make physical…" })
+    .click();
+  w = workshop(page);
+  await expect(note(w)).toHaveCount(0);
+  // 8,192 samples across at 9 bytes each: about 640 MiB.
+  await field(w, "Samples across").selectOption("8192");
+  await expect(note(w)).toHaveText(
+    "This relief needs about 640 MiB of memory to prepare; a phone may close the page first.",
+  );
+});

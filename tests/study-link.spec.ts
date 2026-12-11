@@ -6536,7 +6536,7 @@ test("a fractal relief's settings conform under recursive geometry and the Mande
     [{ count: 129 }, "escape.physical.contour.count"],
     [{ count: 2.5 }, "escape.physical.contour.count"],
     [{ across: 1000 }, "escape.physical.contour.across"],
-    [{ across: 8192 }, "escape.physical.contour.across"],
+    [{ across: 32768 }, "escape.physical.contour.across"],
     [{ iterations: 100 }, "escape.physical.contour.iterations"],
     [{ step: -1 }, "escape.physical.contour.step"],
     [{ first: Infinity }, "escape.physical.contour.first"],

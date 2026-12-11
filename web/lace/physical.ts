@@ -621,19 +621,22 @@ export const bowlMemoryNote = 256 * 2 ** 20;
 // A preparation the page did not live to finish leaves this mark, so the
 // workshop can say why the page reloaded (a phone closes a page that runs
 // out of memory, with no message). Storage denial only loses the note.
+// The relief workshop (web/relief/Workshop.tsx) keeps its own mark, so
+// each workshop names only its own.
 const preparingKey = "tangent-garden.lace-solid-preparing";
-export function markPreparing(what: string | null) {
+export const reliefPreparingKey = "tangent-garden.relief-preparing";
+export function markPreparing(what: string | null, key = preparingKey) {
   try {
-    if (what === null) localStorage.removeItem(preparingKey);
-    else localStorage.setItem(preparingKey, what);
+    if (what === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, what);
   } catch {
     // Storage denied: nothing to say later.
   }
 }
-export function takePreparing(): string | null {
+export function takePreparing(key = preparingKey): string | null {
   try {
-    const what = localStorage.getItem(preparingKey);
-    localStorage.removeItem(preparingKey);
+    const what = localStorage.getItem(key);
+    localStorage.removeItem(key);
     return what;
   } catch {
     return null;
