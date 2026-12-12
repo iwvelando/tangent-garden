@@ -56,6 +56,16 @@ declare const tangentGardenPlanarSolid: (json: string) =>
       triangles: Int32Array;
       package: Uint8Array;
     };
+// A finite fractal relief (physical.BuildFractalSolid):
+// replies as tangentGardenPlanarSolid does.
+declare const tangentGardenFractalSolid: (json: string) =>
+  | string
+  | {
+      json: string;
+      vertices: Float64Array;
+      triangles: Int32Array;
+      package: Uint8Array;
+    };
 declare const tangentGardenLaceSolid: (json: string) =>
   | string
   | {
@@ -298,6 +308,7 @@ self.onmessage = async ({
     | "laceFrame"
     | "laceSolid"
     | "planarSolid"
+    | "fractalSolid"
     | "pathSolid"
     | "surfaceSolid"
     | "sectionSolid"
@@ -320,6 +331,7 @@ self.onmessage = async ({
   laceFrame?: import("./lace/model").LaceFrameRequest;
   laceSolid?: import("./lace/physical").LaceSolidRequest;
   planarSolid?: import("./relief/model").PlanarSolidMessage;
+  fractalSolid?: import("./relief/model").FractalSolidMessage;
   pathSolid?: import("./paths/model").PathSolidRequest;
   surfaceSolid?: import("./surfaces/model").SurfaceSolidRequest;
   sectionSolid?: import("./sections/model").SectionSolidRequest;
@@ -1373,6 +1385,46 @@ self.onmessage = async ({
         throw new Error("Relief settings are too large.");
       const start = performance.now();
       const raw = tangentGardenPlanarSolid(json);
+      const prepared = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(raw.json);
+      result.vertices = raw.vertices;
+      result.triangles = raw.triangles;
+      result.package = raw.package;
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: prepared - start,
+            bytes: raw.vertices.buffer.byteLength + raw.json.length,
+          },
+        },
+        [raw.vertices.buffer],
+      );
+      return;
+    }
+    if (data.action === "fractalSolid") {
+      const q = data.fractalSolid;
+      if (!q) throw new Error("Enter relief settings.");
+      // Numbers must be finite before JSON turns NaN or infinity into
+      // null; Go checks every limit.
+      const check = (v: unknown, path: string) => {
+        if (typeof v === "number" && !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+        if (Array.isArray(v)) v.forEach((x, i) => check(x, `${path}.${i}`));
+        else if (typeof v === "object" && v !== null)
+          for (const [k, x] of Object.entries(v))
+            check(x, path ? `${path}.${k}` : k);
+      };
+      check(q, "");
+      const json = JSON.stringify(q);
+      const start = performance.now();
+      const raw = tangentGardenFractalSolid(json);
       const prepared = performance.now();
       if (typeof raw === "string") {
         const r = JSON.parse(raw);

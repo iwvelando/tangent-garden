@@ -39,6 +39,9 @@ import { play } from "../playback";
 import { plotPalette } from "../palette";
 import { cycles, progressAt, repeatChoices, type Repeat } from "../timing";
 import { LatestSession } from "../latest-session";
+import { FractalReliefEntry } from "../relief/FractalEntry";
+import { openingGeneration, recursiveRelief } from "../relief/fractal";
+import { defaultRelief, type ReliefSource } from "../relief/model";
 import type { RecursiveEntry } from "./Context";
 import { RecursiveDrawing, type RecursiveDrawingProps } from "./Drawing";
 import { recursiveMovie, recursiveStill } from "./export";
@@ -90,9 +93,12 @@ export function RecursivePreview({
     dialog = useRef<HTMLDialogElement>(null),
     back = useRef<HTMLButtonElement>(null),
     quiet = useQuietFocus(dialog);
-  const [study, setStudy] = useState<RecursiveStudy>(() =>
-    structuredClone(entry.study.recursive ?? defaultRecursive),
-  );
+  const [study, setStudy] = useState<RecursiveStudy>(() => {
+    const r = structuredClone(entry.study.recursive ?? defaultRecursive);
+    // Whether Make physical is open belongs to the link, not the study.
+    if (r.physical) delete r.physical.open;
+    return r;
+  });
   // The result shown and the request it answers.
   const [shown, setShown] = useState<{
     key: string;
@@ -166,6 +172,24 @@ export function RecursivePreview({
   const selected =
     result && study.selected ? nodeAt(result, study.selected) : -1;
   // The planar study a link saves: one mode per link.
+  // The workshop's generation and ratio are the study's: returning, or a
+  // link saved there, carries them.
+  const withRelief = (s: RecursiveStudy, source: ReliefSource) => {
+    const d =
+      source.kind === "fractal" && source.draft.kind === "recursive"
+        ? source.draft
+        : undefined;
+    // A study past the generations a relief offers keeps its own unless
+    // another was chosen there.
+    return d
+      ? {
+          ...s,
+          generation:
+            d.generation === openingGeneration(s) ? s.generation : d.generation,
+          ...(Number.isFinite(d.ratio) && { ratio: d.ratio }),
+        }
+      : s;
+  };
   const linkStudy = (recursive: RecursiveStudy) => {
     const {
       loom: _,
@@ -625,6 +649,26 @@ export function RecursivePreview({
           disabled={!ready || playing || exporting}
           base={recursivePage}
           onSave={still}
+        />
+        <FractalReliefEntry
+          source={() =>
+            recursiveRelief(
+              study,
+              `${family.label} generation ${study.generation}`,
+            )
+          }
+          settings={() => study.physical ?? defaultRelief("fractal")}
+          keep={(physical, source) =>
+            edit((s) => ({ ...withRelief(s, source), physical }))
+          }
+          link={(physical, source) =>
+            linkStudy({ ...withRelief(study, source), physical })
+          }
+          reopen={!!entry.study.recursive?.physical?.open}
+          // As the garden's: the workshop computes its own source, so the
+          // drawing need not be current, and a generation returned from it
+          // keeps the focus here while the drawing catches up.
+          disabled={!valid || playing || !!exporting}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

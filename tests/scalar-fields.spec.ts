@@ -2538,3 +2538,63 @@ test("a quaternion slice's c, window and level take constants and refuse variabl
       await field(name).fill(name === "Parameter c k" ? "0" : "phi");
     }
 });
+
+test("a fractal relief's ratio and levels take constants and refuse variables", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const open = async (kind: string, title: string) => {
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: "Browse notebook examples" })
+      .click();
+    const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+    await gallery
+      .locator(`[data-${kind}-example][data-example-title="${title}"]`)
+      .click();
+    await gallery.waitFor({ state: "hidden" });
+    await page
+      .getByRole("dialog", { name: /Sierpiński|Mandelbrot/ })
+      .getByRole("button", { name: "Make physical…" })
+      .click();
+    return page.getByRole("dialog", { name: "A printable relief" });
+  };
+  const check = async (w: Locator, label: string, text: string) => {
+    const input = w.getByLabel(label, { exact: true });
+    const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input.fill(bad);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(w.getByRole("alert")).toBeVisible();
+      await expect(prepare).toBeDisabled();
+    }
+    await input.fill(text);
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(prepare).toBeEnabled();
+  };
+  let w = await open("recursive", "Triangles made of triangles");
+  await check(w, "Ratio", "1/e");
+  await w.getByLabel("Generation", { exact: true }).selectOption("2");
+  await w.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
+  await expect(w.getByTestId("fractal-report")).toContainText(
+    `ratio ${(1 / Math.E).toPrecision(4)}`,
+    { timeout: 60_000 },
+  );
+  w = await open("escape", "Douady's rabbit");
+  // The first level is the value entered, exactly, tail and all; later
+  // levels lose only the arithmetic's tail.
+  await check(w, "First level", "0.1+0.2");
+  await check(w, "Level step", "1/2^5");
+  await w.getByLabel("Levels", { exact: true }).fill("2");
+  await w.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
+  const levels = w.getByRole("list", { name: "Contour levels" });
+  await expect(levels.locator("li").first()).toHaveAttribute(
+    "data-level",
+    String(0.1 + 0.2),
+    { timeout: 60_000 },
+  );
+  await expect(levels.locator("li").nth(1)).toHaveAttribute(
+    "data-level",
+    "0.33125",
+  );
+});

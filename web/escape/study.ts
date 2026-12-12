@@ -2,6 +2,7 @@
 // to, and the gallery's authored examples. One descriptor per example
 // holds its title, caption, explanation, parameter, cameras and motion;
 // components read it and never branch on an example's name.
+import type { EscapePhysical } from "../relief/model";
 import type { Vec } from "../types";
 import { BUDGETS, DEFAULT_BUDGET, MAX_C } from "./model";
 import type { EscapePath } from "./flight";
@@ -30,6 +31,9 @@ export type EscapeStudy = {
   // The key-view flight beside c's motion, and the flight's key views.
   camera?: "path";
   path?: EscapePath;
+  // Make physical's settings, once opened, with the contour it keeps
+  // (relief/fractal.ts).
+  physical?: EscapePhysical;
 };
 
 // The ranges a study is held to (engine/escape's admission limits): the

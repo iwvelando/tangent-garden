@@ -1163,7 +1163,7 @@ Each admitted path keeps its identity through sampling, thickening and the union
 
 ### Evaluation and the approximation budget
 
-Go evaluates every member with the notebook's own engine, `engine.Compute`, so the uniform samples are the notebook's bit for bit. Refinement between samples is on, focused on the source disk with a view radius of `T/(2·S·ε)`, where `ε = 2·10⁻⁴` is refinement's relative tolerance and `S` the scale below. Every chord inside the disk then lies within `T/2` of the curve. Each path in millimeters is simplified by Douglas–Peucker within `T/2` of its refined polyline: a dropped point's distance from the chord replacing it never passes `T/2`. The centerline therefore lies within `T` of the curve, the tolerance (0.001–1 mm, default 0.05 mm). The **Source approximation** check reports both parts. Construction lines and circles are exact. A path that refinement leaves unresolved, or that the [work limit](#admission-by-work) stops short, makes the check unresolved. A polyline source declares its own error, and the check fails when that error and the simplification together pass `T`. A garden's circles are exact arcs.
+Go evaluates every member with the notebook's own engine, `engine.Compute`, so the uniform samples are the notebook's bit for bit. Refinement between samples is on, focused on the source disk with a view radius of `T/(2·S·ε)`, where `ε = 2·10⁻⁴` is refinement's relative tolerance and `S` the scale below. Every chord inside the disk then lies within `T/2` of the curve. Each path in millimeters is simplified by Douglas–Peucker within `T/2` of its refined polyline: a dropped point's distance from the chord replacing it never passes `T/2`. Simplifying never erases a closed piece. A loop lying wholly within `T/2` of its first point keeps three of its points: the farthest from the first, then the farthest from that chord. Keeping more points only brings the polyline nearer. The centerline therefore lies within `T` of the curve, the tolerance (0.001–1 mm, default 0.05 mm). The **Source approximation** check reports both parts. Construction lines and circles are exact. A path that refinement leaves unresolved, or that the [work limit](#admission-by-work) stops short, makes the check unresolved. A polyline source declares its own error, and the check fails when that error and the simplification together pass `T`. A garden's circles are exact arcs.
 
 ### Placement
 
@@ -1172,21 +1172,69 @@ A disk of the source's plane, center `c` and radius `r` in its units, fills the 
 - **Frame** (default): a band at the plaque's edge, as wide as the line raised, or as the wall plus a grid step recessed. The lines are clipped at its inner edge, radius `ρ = R − f`, and join it there.
 - **Open**: the lines are clipped at `ρ = R − b`, a border of floor or slab beyond, `b` the larger of the minimum wall and the line unless set.
 
-An explicit disk gives `S = ρ/r`. The automatic disk frames the drawing as the notebook does: for each path, the uniform samples within three interquartile ranges beyond the quartiles on each axis (`framingPoints` in `web/Plot.tsx`), which leaves out asymptotic tails. `c` is their box's center, `d` the farthest such point from it, and `S = (ρ − m)/d`, where `m` is half the line, plus the cell need and two grid steps under a frame. The farthest line then keeps the gap from the frame. A path is clipped at `|x − c|·S = ρ` exactly, where its segments cross the circle. Lines that reach past it are reported as cut.
+An explicit disk gives `S = ρ/r`. The automatic disk frames the drawing as the notebook does: for each path, the uniform samples within three interquartile ranges beyond the quartiles on each axis (`framingPoints` in `web/Plot.tsx`), which leaves out asymptotic tails. `c` is their box's center, `d` the farthest such point from it, and `S = (ρ − m)/d`, where `m` is half the line, plus the cell need and two grid steps under a frame. A source with a center of its own uses it for `c`, every point counting toward `d`: a recursive figure is centered on its seed's center ([Finite fractal reliefs](#finite-fractal-reliefs)), whose bounding box is off center for the triangle. The farthest line then keeps the gap from the frame. A path is clipped at `|x − c|·S = ρ` exactly, where its segments cross the circle. Lines that reach past it are reported as cut.
 
 A garden's enclosing circle, radius 1, is drawn at `S = R − b − w/2`, so its band ends a border inside the plaque's edge.
 
 ### Pieces and incidence
 
-Two centerlines meet when they cross, or come within 1 µm of each other. For circles, the contact must lie inside the clip. Every segment of one clipped piece of a path belongs to the same source piece, and pieces that meet are one. This is incidence in the source: crossing curves are drawn joined, and their union is no fault. Pieces that never meet are separate and must stay at least the cell need apart after the union (**Separate pieces stay apart**). An engraving's members that cross form one piece; nested ovals or a gap's two ends remain separate. A bucket grid finds candidate pairs, at most `PairTests` of them.
+Two centerlines meet when they cross, or come within 1 µm of each other. For circles, the contact must lie inside the clip. Every segment of one clipped piece of a path belongs to the same source piece, and pieces that meet are one. This is incidence in the source: crossing curves are drawn joined, and their union is no fault. Pieces that never meet are separate and must stay at least the cell need apart after the union (**Separate pieces stay apart**). An engraving's members that cross form one piece; nested ovals or a gap's two ends remain separate. A bucket grid finds candidate pairs, at most `PairTests` of them. Its cells are twice the median item and at most 256 a side, or `√n` a side for more than 65,536 items, so a fine generation's million segments do not crowd one bucket; the grid changes only the work, never which items meet.
 
 ### Cutoffs, members and refusals
 
 - **Garden: whole circles leave by drawn size.** The packing first keeps every circle the grid resolves (`r·S ≥ 2h`). Then, while a cell fails, each failure names the circles nearest its failing nodes; `τ` is the largest, over failures, of their smallest radius. Every circle no larger than `τ` leaves, and the round repeats, at most 12 rounds. Every left-out circle is no larger than every kept one, so the packing ends at one drawn size and keeps its symmetry. The report lists each left-out circle by identity. With **Remove features below the minimums** on, there are no rounds. Every circle whose own inside holds the cell need stays (`r·S ≥ (need + w)/2`, and at least two grid steps), and the gaps between circles that close are filled, as notes. This keeps far more of the packing: at 120 mm with 2 mm lines, 53 circles of the rose window rather than 9. The garden opens this way.
 - **Curves and engravings: no member is dropped.** A member left entirely outside the disk, or unavailable in its source (an engine refusal, or no finite line of the chosen roles), fails the required **Every member drawn** check by number. The plaque is then not validated. An engraving's members are never thinned to make cells pass: a gap that closes fails its check instead.
 - **Refusals.** A request is refused by its field when nothing chosen lies inside the disk, or when the border leaves no room. So is a single-study source that the engine refuses, and every limit of the validation above.
+- **Lines that removing features would erase.** **Remove features below the minimums** removes raised material thinner than the minimum wall and fills gaps narrower than the minimum gap. With it on, raised lines narrower than the wall, or grooves narrower than the gap, would all go, leaving at most the crowded places where lines merge. Such a request is refused under the line width, for every source; with it off, the same lines are built and fail the line check.
 
 The lace's remaining checks (sizes, layers, the mesh, cells, narrow gap area, envelope, face down) apply unchanged. **Grid fine enough for the minimums** needs a step at most half the smaller of the wall and gap minima, since a curve has no tile scale to resolve. At most 4,000,000 source points enter before simplification, and the ceilings of `DefaultLimits` bound the rest.
+
+### Finite fractal reliefs
+
+A finite fractal prints as linework through the polyline source (`physical/fractal.go`, `BuildFractalSolid`, adapter `fractal-relief/1`). Neither kind claims the infinite fractal.
+
+**A recursive generation.** The last generation of [recursive geometry](#recursive-geometry) at its figure, generation and ratio, in model units (seed circumradius 1 about the origin):
+
+- each Sierpiński piece is a closed outline of its three corners, with ID `t/<address>` in base 3;
+- the Koch generation is its one closed boundary, `koch`.
+
+Both are exact: the declared error is 0. The automatic disk is centered on the seed's center. A generation is within `√3 rⁿ` model units of the triangle's limit set, or `3⁻ⁿ/2` of the snowflake's next generation. A note, **Detail the lines can show**, compares the finest feature on the plaque with the line: a Koch segment, `√3·3⁻ⁿ·S`, or a triangle piece's inside diameter, `rⁿ·S`. Detail finer than the line merges into it, so the print shows less than the generation named; no check fails for it. At 120 mm with 2 mm lines, from generation 5 the pieces' insides are narrower than the lines: they close and fail **Gaps between raised lines**.
+
+**A contour of the escape-time field.** Named levels of one field of a [Mandelbrot or Julia](#mandelbrot-and-julia-sets) view:
+
+- the smoothed escape `ν`: level `k` is the equipotential `G = ln 2¹⁰ · 2⁻ᵏ`;
+- or the distance estimate `E`, in plane units: level `δ > 0` lies within about a factor of 2 of the set's `δ`-neighborhood boundary.
+
+The field is computed by `escape/1` at the view's pixel centers, every sample to the cap; a pending view is never contoured. A contour is a level set of the sampled field, never the set's boundary. Marching squares traces each level over the cells between pixel centers, by these policies:
+
+- **Values.** A sample carries the field only when it escaped with smoothing finished. Interior, undecided and precision samples carry none, and nor does an escaped sample whose cap ended smoothing.
+- **Cells.** A cell is contoured only when all four corners carry a value. A node at the level counts as above it.
+- **Crossings.** A crossing is placed by linear interpolation along its cell's edge.
+- **Saddles.** A cell whose corners alternate about the level is settled by the bilinear interpolant's saddle value `(f₀f₂ − f₁f₃)/(f₀ + f₂ − f₁ − f₃)`: when it is at or above the level, the corners above are joined. The cell is counted as ambiguous, since four samples cannot settle a crossing there.
+- **Open ends.** A piece is never continued across a cell without values, nor closed along the view's edge. It stays open, with each end named `edge` or `unresolved`.
+- **Orientation.** The larger field lies on each piece's left. A closed loop records its nesting depth: how many closed loops, of any level, enclose it.
+
+Each point then lies within `√2·d` of the sampled field's level set where every cell settles it, `d` the sample spacing. This is the declared error, and with the simplification it is held to the tolerance. Levels of a continuous field never cross, so a contour's polylines are declared disjoint: incidence never joins them, and pieces that crowd together must keep the cell need apart like any separate pieces. Without this, successive levels near a Cantor Julia set, 0.8 µm apart on the plaque, were fused into one piece.
+
+**Checks added.**
+
+- **Level set resolved** (required) fails when any crossing meets a sample without a value, and is unresolved when any saddle cell remains. On 1,020 cases of Julia sets outside `M`, whose components are known exactly (`2^⌈k − ν₀⌉`), it never passed a wrong topology.
+- A recursive generation passes it, exact.
+
+**Defaults.** A contour opens on one distance level at 0.6% of the plane's span, to two significant figures, in the Julia plane, at 4,096 samples across and at least 256 iterations. Equipotentials open as three levels from 3 (Julia) or 5 (Mandelbrot), a step of 1 apart. Further levels are `first + k·step`, without the arithmetic's rounding tail. A fractal relief's tolerance opens at 0.2 mm: at 4,096 samples across, the declared error on a 120 mm plaque of the rabbit's Julia plane is about 0.07 mm, over half the 0.05 mm default.
+
+**Settings.** The package records the fractal request, with the relief's settings as Go resolved them, as `tg:settings`, never the polylines it expands to; building from it gives the same bytes. Its `tg:source` holds the adapter's and the source's versions, what the source counted (pieces and points, or each level's loops, open pieces, unresolved crossings and saddle cells, and the sample classes), the policies and the units.
+
+### Fractal relief limits and their reasons
+
+Measured in WebAssembly on a desktop through the bridge's memory budget (`FRACTAL_LIMITS=<case>` in `physical/fractalreport_test.go`). Each limit refuses by its own field.
+
+- **Generation.** The triangle stops at 12: generation 13's 4,782,969 corners pass `MaxPlanarPoints` (4,000,000) at any size, so the workshop offers no 13th and a link asking for it is refused under the generation before any work. Lifted, generation 13 ran out of WebAssembly's 4 GiB. On a desktop, generation 12 builds in 54 s with 1,889 MiB at 120 mm (64 s and 1,968 MiB at 300 mm), generation 11 in 18 s with 980 MiB and generation 10 in 7 s with 379 MiB. An iPhone prepared generation 10 and closed the page at generation 11 (240 mm): past 512 MiB the workshop says how much memory a relief needs (below). Generation 12 is refused under the generation below about 30 mm, where its pieces come within the 1 µm incidence distance of each other and every pair is a test. The snowflake's deepest generation, 10, has 3,145,728 points and builds in 2.6 s with 276 MiB.
+- **Strokes and evaluations.** A fractal relief builds under `FractalLimits`, the planar ceilings with two changes. Strokes are bounded by the source points alone: generation 11's 531,441 strokes are past the planar sources' 200,000, yet build. The evaluations reach 2 billion, past generation 12 at 300 mm (1.09 billion).
+- **Samples across** (at most 16,384, `MaxContourSide`). The rabbit took 5.2 s and 272 MiB at 4,096, 20 s and 613 MiB at 8,192, and 78 s and 2,441 MiB at 16,384: the field's samples grow fourfold with each doubling, so 32,768 would pass WebAssembly's 4 GiB. At 4,096 the samples are already 0.073 mm apart or closer on the largest plaque, finer than the 0.2 mm automatic grid step; the larger views are an opt-in for a finer tolerance, with a note on their memory (below).
+- **Levels** (at most 128, `MaxFractalLevels`). Nothing fails past it but time: each level is a pass over every cell, about 0.36 s at 4,096 across, so 128 levels took 47 s and 306 MiB. It bounds an untrusted link's work past anything useful: a level needs a line and a gap, at least 1.24 mm at the finest wall and gap, and the largest plaque's 150 mm radius holds about 121 such rings.
+- **Memory.** Before preparing, the workshop estimates the worker's memory: 40 MiB, 80 bytes a field node, and the source's own: a triangle side 1.75 KiB up to generation 11's 531,441 sides and 0.86 KiB beyond (where the collector, past the bridge's 512 MiB budget, holds the heap near its live data), a snowflake point 64 bytes, a contour sample 9 bytes. It is within about 10% of each measurement above, erring high. From 512 MiB it says the relief needs that much and a phone may close the page first, as a large bowl does, and does not prepare on opening. A preparation that closes the page leaves a mark, so the workshop names it when it next opens and waits for **Prepare** rather than start it again.
+- **Request** (at most 64 KiB, `MaxFractalRequestBytes`). It bounds untrusted settings before any work. A request is a few numbers: 128 levels and the profile's citations come to about 4 KiB. A package's settings must also stay under lib3mf's metadata limit, about 64 KiB, to be read back.
 
 ## Curves that smooth themselves
 
@@ -1532,13 +1580,13 @@ The quadratic family is `f_c(z) = z² + c` for complex `z` and `c`, iterated in 
 - **The parameter plane** (the Mandelbrot plane): each sample is a parameter `c`, and its orbit starts at `z₀ = 0`, the critical point.
 - **The dynamical plane** (the Julia plane): `c` is fixed and each sample is a start `z₀`.
 
-The filled Julia set `K_c` is the set of starts whose orbits stay bounded; the Julia set `J_c = ∂K_c` is its boundary; the Mandelbrot set `M` is the set of `c` whose orbit of 0 stays bounded. `J_c` is connected exactly when `c ∈ M`, and a Cantor set otherwise. An escape-time picture is none of these sets: it colors the results of finite computations, which the classes below keep honest.
+The filled Julia set `K_c` is the set of starts whose orbits stay bounded; the Julia set `J_c = ∂K_c` is its boundary; the Mandelbrot set `M` is the set of `c` whose orbit of 0 stays bounded. `J_c` is connected exactly when `c ∈ M`, and a Cantor set otherwise. An escape-time picture is none of these sets: it colors the results of finite computations, which the classes below keep honest. A named level of its fields prints as a relief ([Finite fractal reliefs](#finite-fractal-reliefs)).
 
 ### Views and samples
 
 A view is a center, a span (its width in plane units) and `W × H` square samples of side `d = span/W`. Sample `(i, j)` is its pixel center, `x + (2i + 1 − W)/2 · d` and `y − (2j + 1 − H)/2 · d`: column 0 at the left, row 0 at the top, so the imaginary part decreases down the rows. Coordinates come from global indices, never from a tile's origin, so a view centered on the real axis is conjugation-symmetric bit for bit and the fields never depend on how the work was split.
 
-Views are admitted with centers within ±4, spans above 0 and at most 16, at most 4,096 samples a side and, for a view computed in levels, at most 1920 × 1080 samples. The parameter is at most 4 from 0. The spacing must be at least `2¹⁰ · ulp(max(m, 1))`, where `m` bounds the view's coordinate magnitudes: there adjacent centers are distinct and evenly spaced to `2⁻¹⁰ d`. For magnitudes up to 2 this is `2.27·10⁻¹³`; a finer view is refused, and zoom stops there. No deeper zoom is promised.
+Views are admitted with centers within ±4, spans above 0 and at most 16, at most 4,096 samples a side and, for a view computed in levels, at most 1920 × 1080 samples. A relief's contour view, held whole as one field and never drawn, may reach 16,384 a side (`MaxContourSide`, [Finite fractal reliefs](#fractal-relief-limits-and-their-reasons)). The parameter is at most 4 from 0. The spacing must be at least `2¹⁰ · ulp(max(m, 1))`, where `m` bounds the view's coordinate magnitudes: there adjacent centers are distinct and evenly spaced to `2⁻¹⁰ d`. For magnitudes up to 2 this is `2.27·10⁻¹³`; a finer view is refused, and zoom stops there. No deeper zoom is promised.
 
 ### Escape, interior and what stays unknown
 
@@ -1707,6 +1755,8 @@ There is no distance estimate: `q ↦ q²` is not conformal (its derivative stre
 ## Recursive geometry
 
 Two self-similar figures are built as finite generations of explicit geometry (`engine/recursive`, in float64), each node keeping the map that made it. A generation is exact finite geometry: it is never the infinite limit set, and nothing is sampled or rasterized to make it.
+
+A generation prints as exact outlines ([Finite fractal reliefs](#finite-fractal-reliefs)).
 
 Both start from the **seed triangle**, equilateral with circumradius 1 about the origin and its vertices, counterclockwise, `v₁ = (0, 1)`, `v₂ = (−√3/2, −1/2)` and `v₃ = (√3/2, −1/2)`: side `√3`, area `A₀ = 3√3/4`. Addresses and map names count from 1 on the page; the engine and links count from 0.
 

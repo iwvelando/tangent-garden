@@ -1,5 +1,6 @@
 import type { PlotCamera } from "../planar-link";
 import type { LineWeight } from "../line-weight";
+import type { ReliefPhysical } from "../relief/model";
 import type { Repeat } from "../timing";
 import { tiered } from "../help";
 import { count, plural, readout } from "../number-format";
@@ -60,6 +61,9 @@ export type RecursiveStudy = {
   // return to when following ends.
   follow?: boolean;
   viewBeforeFollow?: PlotCamera;
+  // Make physical's settings, once opened (relief/model.ts); the
+  // generation and ratio it prints are the study's.
+  physical?: ReliefPhysical;
 };
 
 // engine/recursive's admission limits, and the page's own.

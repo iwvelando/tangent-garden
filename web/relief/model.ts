@@ -28,8 +28,14 @@ import {
 import { readout } from "../number-format";
 import { familyBudget, familyValues } from "../planar-family";
 import type { PlanarStudy } from "../planar-link";
-import { conform, type SchemaOf } from "../study-link";
+import { conform, LinkError, type SchemaOf } from "../study-link";
 import type { Bounds, Config } from "../types";
+import {
+  acrossChoices,
+  iterationChoices,
+  maxLevels,
+  type ContourSettings,
+} from "./fractal";
 
 export type ReliefKind = "curve" | "engraving" | "garden";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
@@ -69,7 +75,122 @@ export type ReliefSource =
       // The members whose construction lines are drawn; absent, all.
       lines?: number[];
     }
-  | { kind: "garden"; name: string; garden: GardenRequest };
+  | { kind: "garden"; name: string; garden: GardenRequest }
+  | {
+      kind: "fractal";
+      name: string;
+      draft: import("./fractal").FractalDraft;
+    };
+
+// A finite fractal source (physical.FractalSource): a recursive
+// generation's outlines, or named level sets of an escape-time field at a
+// view's pixel centers.
+export type FieldView = {
+  center: { x: number; y: number };
+  span: number;
+  width: number;
+  height: number;
+};
+export type FractalSource =
+  | {
+      kind: "recursive";
+      name?: string;
+      recursive: {
+        family: "sierpinski" | "koch";
+        generation: number;
+        ratio: number;
+      };
+    }
+  | {
+      kind: "contour";
+      name?: string;
+      contour: {
+        plane: "parameter" | "dynamical";
+        c: { x: number; y: number };
+        view: FieldView;
+        iterations: number;
+        field: "smooth" | "distance";
+        levels: number[];
+      };
+    };
+
+// The worker's message for a fractal relief: the source and the relief's
+// settings, as a planar relief takes them.
+export type FractalSolidMessage = Omit<
+  PlanarSolidMessage,
+  "source" | "roles"
+> & { source: FractalSource };
+
+// A contour level's report (physical.LevelContour).
+export type LevelReport = {
+  level: number;
+  pieces: {
+    closed: boolean;
+    start?: string;
+    end?: string;
+    depth: number;
+  }[];
+  loops: number;
+  open: number;
+  edgeEnds: number;
+  unresolved: number;
+  ambiguous: number;
+  points: number;
+  maxDepth: number;
+};
+
+// physical.FractalSolid: a planar relief's report and the source's.
+export type FractalSolid = Omit<PlanarSolid, "source"> & {
+  source: Omit<PlanarSolid["source"], "kind"> & { kind: string };
+  fractal: {
+    version: string;
+    kind: "recursive" | "contour";
+    recursive?: {
+      version: string;
+      family: string;
+      depth: number;
+      ratio?: number;
+      primitives: number;
+      paths: number;
+      points: number;
+      hausdorff: number;
+    };
+    contour?: {
+      version: string;
+      plane: string;
+      c?: { x: number; y: number };
+      view: FieldView;
+      iterations: number;
+      field: string;
+      spacing: number;
+      declared: number;
+      classes: {
+        escaped: number;
+        unsmoothed: number;
+        interior: number;
+        undecided: number;
+        precision: number;
+      };
+      levels: LevelReport[];
+    };
+    work: { samples: number; attempts: number; points: number; millis: number };
+  };
+};
+
+// The fractal relief's request: the source as the workshop edits it, and
+// the plaque's settings.
+export function fractalRequest(
+  fractal: FractalSource,
+  name: string,
+  p: ReliefPhysical,
+): FractalSolidMessage {
+  const {
+    source: _,
+    roles: __,
+    ...rest
+  } = reliefRequest({ kind: "curve", name, studies: [] }, p);
+  return { ...rest, source: { ...structuredClone(fractal), name } };
+}
 
 // The worker's message: the request, its studies still to resolve.
 export type PlanarSolidMessage = {
@@ -253,9 +374,13 @@ export const studyRoles = (layers: {
       : ["curve"];
 
 // A new workshop's settings: a 120 mm raised plaque on the first printer,
-// a study's framed at its edge.
+// a study's framed at its edge. A fractal's tolerance is 0.2 mm: a
+// contour's declared error is √2 samples' spacing, and the relief admits
+// half its tolerance for it, at 4,096 samples across about 0.07 mm on a
+// 120 mm plaque of the rabbit's Julia plane, over the 0.05 mm default's
+// half; 0.2 mm stays under the nozzle (#562).
 export const defaultRelief = (
-  kind: ReliefKind,
+  kind: ReliefKind | "fractal",
   roles?: ReliefRole[],
 ): ReliefPhysical => ({
   version: physicalVersion,
@@ -265,6 +390,7 @@ export const defaultRelief = (
   floor: 1.6,
   relief: 1.2,
   ...(kind !== "garden" && { rim: "frame" as const }),
+  ...(kind === "fractal" && { tolerance: 0.2 }),
   // A garden fills the gaps that close between its circles, keeping every
   // circle whose own inside holds the gap.
   ...(kind === "garden" && { simplify: true }),
@@ -275,7 +401,7 @@ export const defaultRelief = (
 // The request Go builds the relief from: the settings, with the profile's
 // citations when its id names a default.
 export function reliefRequest(
-  source: ReliefSource,
+  source: Exclude<ReliefSource, { kind: "fractal" }>,
   p: ReliefPhysical,
 ): PlanarSolidMessage {
   const garden = source.kind === "garden";
@@ -347,7 +473,17 @@ export function reliefLabel(
     "profile.strut": "Minimum raised line (mm)",
     "profile.floor": "Minimum floor (mm)",
     "profile.gap": "Minimum gap (mm)",
+    "source.recursive.generation": "Generation",
+    "source.recursive.ratio": "Ratio",
+    "source.contour.field": "Field",
+    "source.contour.levels": "Levels",
+    "source.contour.step": "Level step",
+    "source.contour.iterations": "Iterations",
+    "source.contour.view.width": "Samples across",
+    "source.contour.view.height": "Samples across",
+    "source.contour.view.span": "Samples across",
   };
+  if (field.startsWith("source.contour.levels.")) return "First level";
   return labels[field];
 }
 
@@ -497,6 +633,47 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
 export function reliefLink(value: unknown, path: string): ReliefPhysical {
   const out = conform<ReliefPhysical>(value, reliefSchema, undefined, path);
   profileText(out.profile, `${path}.profile`);
+  return out;
+}
+
+// A Mandelbrot and Julia study's relief settings, with the contour it keeps
+// (fractal.ts, ContourSettings). Go checks the levels again.
+export type EscapePhysical = ReliefPhysical & { contour?: ContourSettings };
+const contourSchema: SchemaOf<ContourSettings> = {
+  fields: {
+    plane: { options: { parameter: true, dynamical: true } },
+    field: { options: { smooth: true, distance: true } },
+    first: { range: [-1e6, 1e6] },
+    step: { range: [0, 1e6] },
+    count: { range: [1, maxLevels] },
+    across: { range: [acrossChoices[0], acrossChoices.at(-1)!] },
+    iterations: { range: [iterationChoices[0], iterationChoices.at(-1)!] },
+    span: { range: [0, 16] },
+  },
+};
+export function escapeReliefLink(value: unknown, path: string): EscapePhysical {
+  const out = conform<EscapePhysical>(
+    value,
+    {
+      fields: { ...reliefSchema.fields, contour: { optional: contourSchema } },
+    },
+    undefined,
+    path,
+  );
+  profileText(out.profile, `${path}.profile`);
+  const c = out.contour;
+  if (c) {
+    const whole = (k: "count" | "across" | "iterations", ok: boolean) => {
+      if (!ok)
+        throw new LinkError(
+          `${path}.contour.${k}`,
+          `${path}.contour.${k} must be ${k === "count" ? `a whole number from 1 to ${maxLevels}` : `one of ${(k === "across" ? acrossChoices : iterationChoices).join(", ")}`}.`,
+        );
+    };
+    whole("count", Number.isInteger(c.count));
+    whole("across", acrossChoices.includes(c.across));
+    whole("iterations", iterationChoices.includes(c.iterations));
+  }
   return out;
 }
 

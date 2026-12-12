@@ -6471,3 +6471,85 @@ test("recursive geometry links conform the figure, generation, ratio, selection 
       field,
     );
 });
+
+test("a fractal relief's settings conform under recursive geometry and the Mandelbrot and Julia sets, older links open without them, and damaged ones are refused by their field", async () => {
+  const { presetRecursive } = await import("../web/recursive/model");
+  const { presetEscape } = await import("../web/escape/study");
+  const { defaultRelief } = await import("../web/relief/model");
+  const ordinary = planarPreset(0);
+  const recursive = presetRecursive(0);
+  const escape = presetEscape(0);
+  // Absent in older links, which open the study without a workshop.
+  assert.equal(
+    "physical" in planarStudy({ ...ordinary, recursive }).recursive!,
+    false,
+  );
+  assert.equal(
+    "physical" in planarStudy({ ...ordinary, escape }).escape!,
+    false,
+  );
+  const physical = { ...defaultRelief("fractal"), open: true, diameter: 90 };
+  assert.equal(physical.tolerance, 0.2);
+  const contour = {
+    plane: "parameter",
+    field: "smooth",
+    first: 5,
+    step: 0.5,
+    count: 12,
+    across: 2048,
+    iterations: 1024,
+    span: escape.parameter.span,
+  } as const;
+  for (const study of [
+    { ...ordinary, recursive: { ...recursive, physical } },
+    { ...ordinary, escape: { ...escape, physical } },
+    { ...ordinary, escape: { ...escape, physical: { ...physical, contour } } },
+  ]) {
+    const saved = planarStudy(study);
+    expect(saved).toEqual(study);
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(study);
+  }
+  const refused = (study: object, field: string) => {
+    let error: unknown;
+    try {
+      planarStudy({ ...ordinary, ...study });
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error instanceof LinkError, field);
+    assert.equal(error.field, field);
+  };
+  refused(
+    { recursive: { ...recursive, physical: { ...physical, diameter: 400 } } },
+    "recursive.physical.diameter",
+  );
+  // A recursive relief keeps no contour; its generation is the study's.
+  refused(
+    { recursive: { ...recursive, physical: { ...physical, contour } } },
+    "recursive.physical.contour",
+  );
+  for (const [patch, field] of [
+    [{ plane: "julia" }, "escape.physical.contour.plane"],
+    [{ field: "palette" }, "escape.physical.contour.field"],
+    [{ count: 0 }, "escape.physical.contour.count"],
+    [{ count: 129 }, "escape.physical.contour.count"],
+    [{ count: 2.5 }, "escape.physical.contour.count"],
+    [{ across: 1000 }, "escape.physical.contour.across"],
+    [{ across: 32768 }, "escape.physical.contour.across"],
+    [{ iterations: 100 }, "escape.physical.contour.iterations"],
+    [{ step: -1 }, "escape.physical.contour.step"],
+    [{ first: Infinity }, "escape.physical.contour.first"],
+    [{ span: 20 }, "escape.physical.contour.span"],
+    [{ levels: [1] }, "escape.physical.contour.levels"],
+  ] as const)
+    refused(
+      {
+        escape: {
+          ...escape,
+          physical: { ...physical, contour: { ...contour, ...patch } },
+        },
+      },
+      field,
+    );
+});

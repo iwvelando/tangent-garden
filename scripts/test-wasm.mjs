@@ -32,6 +32,11 @@ const {
   frameworkPathSource,
   spatialPathSource,
 } = await vite.ssrLoadModule("/web/paths/model.ts");
+const { escapeRelief, recursiveRelief, fractalSourceOf } =
+  await vite.ssrLoadModule("/web/relief/fractal.ts");
+const { fractalRequest, defaultRelief } = await vite.ssrLoadModule(
+  "/web/relief/model.ts",
+);
 await vite.close();
 // The Go engine's scale and translation tests read a copy of the presets'
 // configurations (engine/scale_test.go has the command that regenerates it).
@@ -6366,6 +6371,95 @@ for (const offset of [1.05, 0.95]) {
     ).error,
     /progress/,
   );
+}
+
+// Finite fractal reliefs (#563): the requests the relief
+// workshop sends for a Sierpiński generation and for a Julia set's
+// distance contour, built by the page's own code, prepare validated
+// reliefs that name their source; a level past the field is refused by
+// its index, and a generation past the relief's points by the generation,
+// before any work.
+{
+  const settings = defaultRelief("fractal");
+  assert.equal(settings.tolerance, 0.2);
+  const tri = recursiveRelief(
+    { family: "sierpinski", generation: 3, ratio: 0.5 },
+    "Sierpiński triangle",
+  );
+  let raw = globalThis.tangentGardenFractalSolid(
+    JSON.stringify(
+      fractalRequest(fractalSourceOf(tri.draft), "Sierpiński", settings),
+    ),
+  );
+  assert.equal(typeof raw, "object", raw);
+  let report = JSON.parse(raw.json);
+  assert.equal(report.validated, true, JSON.stringify(report.checks));
+  assert.equal(report.fractal.recursive.primitives, 27);
+  assert.equal(report.source.pieces, 1);
+  const julia = escapeRelief(
+    {
+      c: { x: -0.1226, y: 0.7449 },
+      iterations: 1024,
+      parameter: { x: -0.65, y: 0, span: 3.3 },
+      // dynamicalHome's framing for this c.
+      dynamical: {
+        x: 0,
+        y: 0,
+        span: (2.75 * (1 + Math.sqrt(1 + 4 * Math.hypot(-0.1226, 0.7449)))) / 2,
+      },
+    },
+    "Julia",
+  );
+  const start = performance.now();
+  const q = fractalRequest(fractalSourceOf(julia.draft), "Julia", settings);
+  raw = globalThis.tangentGardenFractalSolid(JSON.stringify(q));
+  assert.equal(typeof raw, "object", raw);
+  report = JSON.parse(raw.json);
+  assert.equal(report.validated, true, JSON.stringify(report.checks));
+  const level = report.fractal.contour.levels[0];
+  assert.deepEqual(
+    [level.loops, level.open, level.unresolved, level.ambiguous],
+    [1, 0, 0, 0],
+  );
+  assert.equal(report.fractal.contour.version, "escape/1");
+  console.log(
+    `Fractal relief WASM: ${report.fractal.work.samples} samples, ${(performance.now() - start).toFixed(0)} ms`,
+  );
+  const far = JSON.parse(
+    globalThis.tangentGardenFractalSolid(
+      JSON.stringify({
+        ...q,
+        source: {
+          ...q.source,
+          contour: {
+            ...q.source.contour,
+            levels: [q.source.contour.levels[0], 40],
+          },
+        },
+      }),
+    ),
+  );
+  assert.equal(far.field, "source.contour.levels.1");
+  // The workshop offers no generation 13 (a study there opens at 12), so
+  // only a link asks for it.
+  const deep = recursiveRelief(
+    { family: "sierpinski", generation: 13, ratio: 0.5 },
+    "Sierpiński triangle",
+  );
+  assert.equal(deep.draft.generation, 12);
+  const refused = JSON.parse(
+    globalThis.tangentGardenFractalSolid(
+      JSON.stringify(
+        fractalRequest(
+          fractalSourceOf({ ...deep.draft, generation: 13 }),
+          "Sierpiński",
+          settings,
+        ),
+      ),
+    ),
+  );
+  assert.equal(refused.field, "source.recursive.generation");
+  assert.match(refused.error, /4,782,969 corners/);
 }
 
 process.exit(0);

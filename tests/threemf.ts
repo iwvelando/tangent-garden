@@ -35,6 +35,8 @@ export function readModel(file: Buffer) {
   const xml = unzip(file).get("3D/3dmodel.model")!.toString("utf8");
   expect(xml).not.toMatch(/&#/);
   const settings = xml.match(/<metadata name="tg:settings">([^<]*)</)![1];
+  const source = xml.match(/<metadata name="tg:source">([^<]*)</)?.[1];
+  const text = (v: string) => v.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   let v = 0;
   const t: number[][] = [];
   const lo = [Infinity, Infinity, Infinity],
@@ -62,9 +64,9 @@ export function readModel(file: Buffer) {
   }
   return {
     unit: xml.match(/<model unit="([^"]+)"/)![1],
-    settings: JSON.parse(
-      settings.replace(/&quot;/g, '"').replace(/&amp;/g, "&"),
-    ),
+    settings: JSON.parse(text(settings)),
+    // The tg:source record, when the package carries one.
+    source: source === undefined ? undefined : JSON.parse(text(source)),
     bodies: new Set(parent.map((_, i) => find(i))).size,
     parts: [...xml.matchAll(/<mesh>/g)].length,
     size: [0, 1, 2].map((k) => hi[k] - lo[k]),
