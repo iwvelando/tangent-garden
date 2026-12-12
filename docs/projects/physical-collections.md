@@ -1,6 +1,6 @@
 # Physical collections
 
-Stand beside a print of an ellipse and follow a normal uphill. It ends on a ridge with four sharp points. Seen head on, the ridge is the evolute. The height of the line tells you which point of the ellipse made which part of the ridge. This is the promise of the collection. Turning a print over, walking past it or holding it up to the light should reveal mathematics the flat drawing leaves for you to discover.
+Stand beside a print of an ellipse and follow a normal uphill. It ends on a ridge with four sharp points. Seen head on, the ridge is the evolute. The height of the line tells you which point of the ellipse made which part of the ridge. Turning a print over, walking past it or holding it up to the light should reveal mathematics the flat drawing leaves for you to discover.
 
 These waves extend [the physical workshop](physical-dynamics-fractals.md), [art in hand](verification-performance-and-art.md) and [sculpture, sections and motion](sculpture-sections-and-motion.md). GitHub holds assignments, dependencies and decisions. The [mathematics](../mathematics.md), [architecture](../architecture.md) and [usage](../usage.md) guides describe shipped behavior.
 
@@ -8,11 +8,13 @@ These waves extend [the physical workshop](physical-dynamics-fractals.md), [art 
 
 - Start with a real study. Show the relationship in the drawing, let the visitor change it, then freeze an exact state for the workshop. Preserve member identities, units, gaps, orientation and the chosen view where projection matters. A visitor without a printer should be able to make the discovery too.
 - Separate the mathematical surface, its physical interpretation and its furniture. Make a thickened line, backing, join, bridge, crop or change of scale visible before committing to it. Keep the original study recoverable. An unresolved boundary never silently becomes a solid.
-- Work in millimeters. Let a maker inspect wall, gap, remaining floor, layer heights and fit at actual scale. Keep aesthetic and sturdier wall choices editable. Derive what will fit from the geometry and the chosen print process. Use the [limit procedure](../contributing.md#choosing-a-limit) for every restriction.
-- Preserve a portable 3MF. Offer prepared color changes where they genuinely simplify printing. Give each independent part a stable identity, bed orientation and place in the assembled view. Judge the toolpaths in Bambu Studio, including bridges and material changes. A physical sample can teach us more. A slice alone cannot certify holding strength, fit or light transmission.
+- Work in millimeters. Let a maker inspect wall, gap, remaining floor, layer heights and fit at actual scale. Keep the 2 mm and 3 mm starting wall choices editable. Derive what will fit from the geometry and the chosen print process. Use the [limit procedure](../contributing.md#choosing-a-limit) for every restriction.
+- Preserve a portable 3MF. Offer prepared color changes where they genuinely simplify printing. Give each independent part a stable identity, bed orientation and place in the assembled view. Judge the toolpaths in Bambu Studio, including bridges and material changes. Owner approval of the slices is sufficient. A physical sample is optional. A slice alone cannot certify holding strength, fit or light transmission.
 - Keep enough information to reproduce a piece and reopen its source. A maker should be able to give someone the study behind the work without also giving them a slicer project.
 
 ## Wave R — Ready for the wall
+
+[Wave R milestone](https://github.com/iwvelando/tangent-garden/milestone/18) · [Concealed seats #756](https://github.com/iwvelando/tangent-garden/issues/756) · [Lightweight fittings #762](https://github.com/iwvelando/tangent-garden/issues/762)
 
 ### A hidden place to hang a picture
 
@@ -26,6 +28,8 @@ Offer a separate hanger to bond to an otherwise flat back, matching lower spacer
 
 ## Wave S — The third dimension of a drawing
 
+[Wave S milestone](https://github.com/iwvelando/tangent-garden/milestone/19) · [The Crown of Curvature #765](https://github.com/iwvelando/tangent-garden/issues/765) · [Heights with a meaning #771](https://github.com/iwvelando/tangent-garden/issues/771) · [The Hyperbolic Rose #778](https://github.com/iwvelando/tangent-garden/issues/778)
+
 ### The Crown of Curvature
 
 Let the normals of an ellipse climb from the curve to their own centers of curvature. At every crossing the higher ridge wins and material fills the space below it. A low frame and a low ellipse leave the four cusps highest. Tilt the print under grazing light to read the smooth slopes. Switch to terraces to see the climb in distinct stages. Group six heights into three bands above a contrasting ground to make the crown with four spools and three changes.
@@ -36,9 +40,11 @@ Give each height a definition the viewer can follow. Raise reflected or refracte
 
 ### The Hyperbolic Rose
 
-Raise lace by intrinsic distance from a chosen center, by generation or by alternating neighboring tiles where the adjacency permits it. Move the disk and see which relationships stay fixed. Compare a wall medallion with a hollow shell whose relief follows the surface. Preserve the rim, the opening and a place to hang the medallion.
+Raise lace by intrinsic distance from a chosen center, by generation or by alternating neighboring tiles where the adjacency permits it. Move the disk and see which relationships stay fixed. Compare a wall medallion with a hollow shell whose relief follows the surface normal. Preserve the rim, the opening and a place to hang the medallion.
 
 ## Wave T — Mathematical landscapes
+
+[Wave T milestone](https://github.com/iwvelando/tangent-garden/milestone/20) · [Time and correspondence #781](https://github.com/iwvelando/tangent-garden/issues/781) · [Scalar landscapes #788](https://github.com/iwvelando/tangent-garden/issues/788)
 
 ### Time leaves a contour
 
@@ -51,6 +57,8 @@ Watch two Cassini ovals meet at a saddle, then open into one loop. Give the leve
 Clifford and de Jong attractors build ridges where orbits linger. In Newton basins, separate the identity of the root from the time taken to converge and the fine boundaries between outcomes. In a receiver plane, make light into topography. Preserve the bright deltoid beneath a monkey saddle and the luminous ring of a glass dome at the scale the visitor chose.
 
 ## Wave U — Sculptures grown from curves
+
+[Wave U milestone](https://github.com/iwvelando/tangent-garden/milestone/21) · [Flights and families #792](https://github.com/iwvelando/tangent-garden/issues/792) · [Ribbons, rulings and canals #798](https://github.com/iwvelando/tangent-garden/issues/798) · [Geodesics and focal sheets #806](https://github.com/iwvelando/tangent-garden/issues/806)
 
 ### Two Wings of Chaos
 
@@ -66,6 +74,8 @@ Raise a geodesic from a torus or cut it into an ellipsoid, then follow it across
 
 ## Wave V — Objects from other dimensions
 
+[Wave V milestone](https://github.com/iwvelando/tangent-garden/milestone/22) · [The Rabbit, Turning #810](https://github.com/iwvelando/tangent-garden/issues/810) · [Projected threads and shells #814](https://github.com/iwvelando/tangent-garden/issues/814) · [True curved sections #820](https://github.com/iwvelando/tangent-garden/issues/820)
+
 ### The Rabbit, Turning
 
 Turn a slice through a quaternion Julia study. Freeze the moment at which ears, a neck and smaller islands come into view. Inspect the finite level surface, the parts a positive solid would contain and the pedestal that keeps those parts in place. Keep the distinction between the visible approximation and the infinite fractal.
@@ -79,6 +89,8 @@ Compare projected Clifford tori and spherical flowers as shells and as open thre
 Slide a plane through a four-ball and through a tube around a circle in four dimensions. Hold a sphere and a torus from the sweep as solid sections or open frameworks. Pair equal-sized cuts on opposite sides of the center. The same size can tell two different stories about where the plane was.
 
 ## Wave W — Light and collections
+
+[Wave W milestone](https://github.com/iwvelando/tangent-garden/milestone/23) · [Translucent reliefs #823](https://github.com/iwvelando/tangent-garden/issues/823) · [Atlas walls and specimen sets #830](https://github.com/iwvelando/tangent-garden/issues/830) · [Interchangeable displays #836](https://github.com/iwvelando/tangent-garden/issues/836) · [The first five works #840](https://github.com/iwvelando/tangent-garden/issues/840)
 
 ### A picture that appears against the light
 
