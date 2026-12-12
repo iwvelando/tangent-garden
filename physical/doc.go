@@ -29,8 +29,9 @@
 //     Report.Valid is false.
 //  7. Write3MF(w, mesh, info, lim) writes one object in millimeters, its
 //     coordinates in the shortest decimal that reads back as the same
-//     float64, with the reproducible settings as tg:settings metadata,
-//     deterministically (lim.Package). Read3MF reads such a package back.
+//     float64, with the reproducible settings as tg:settings metadata (a
+//     part of its own past MaxMetadataText), deterministically
+//     (lim.Package). Read3MF reads such a package back.
 //
 // AnalyzeCells checks a sampled plan's complement against a minimum
 // inscribed diameter; Profile, Design and CheckItem state what a printer

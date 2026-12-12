@@ -180,11 +180,6 @@ type coloredPart struct {
 	modifier bool
 }
 
-// coloredContentTypes adds Bambu Studio's config part to a core package's
-// content types.
-const coloredContentTypes = `<?xml version="1.0" encoding="UTF-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="application/xml"/></Types>`
-
 // writeColored3MF writes a pre-colored package: a core 3MF whose one
 // object gathers the parts as components, a modifier as an object of type
 // other, and Bambu Studio's Metadata/model_settings.config giving each
@@ -196,7 +191,7 @@ func writeColored3MF(w io.Writer, parts []coloredPart, info PackageInfo, lim Lim
 	for k, p := range parts {
 		ps[k] = modelPart{mesh: p.mesh, name: p.name, other: p.modifier}
 	}
-	model, err := writeModel(ps, info, lim)
+	model, long, err := writeModel(ps, info, lim)
 	if err != nil {
 		return err
 	}
@@ -216,12 +211,7 @@ func writeColored3MF(w io.Writer, parts []coloredPart, info PackageInfo, lim Lim
 		cfg.WriteString("    </part>\n")
 	}
 	cfg.WriteString("  </object>\n</config>\n")
-	return writeParts(w, []packagePart{
-		{"[Content_Types].xml", []byte(coloredContentTypes)},
-		{"_rels/.rels", []byte(relationships)},
-		{"3D/3dmodel.model", model},
-		{"Metadata/model_settings.config", cfg.Bytes()},
-	}, lim)
+	return writePackage(w, model, long, lim, packagePart{"Metadata/model_settings.config", cfg.Bytes()})
 }
 
 // annulus is the ring between radii r0 < r1 about the origin from z0 to

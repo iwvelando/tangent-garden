@@ -29,14 +29,59 @@ export function unzip(data: Buffer) {
   }
   return out;
 }
+const unescape = (s: string) =>
+  s
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+
+// A Tangent Garden record (tg:settings, tg:source or tg:assembly) as its
+// text: the model's metadata, or, when too long for that, the part the
+// model relates by the record's type (physical.MaxMetadataText). The model
+// never holds both.
+export function record(file: Buffer, name: "settings" | "source" | "assembly") {
+  const parts = unzip(file);
+  const xml = parts.get("3D/3dmodel.model")!.toString("utf8");
+  const meta = xml.match(
+    new RegExp(`<metadata name="tg:${name}">([^<]*)</metadata>`),
+  )?.[1];
+  const rels = parts.get("3D/_rels/3dmodel.model.rels")?.toString("utf8");
+  const target = rels?.match(
+    new RegExp(
+      `<Relationship Target="/([^"]+)" Id="[^"]+" Type="https://tangent-garden\\.isaacvelando\\.com/3mf/2026/${name}"/>`,
+    ),
+  )?.[1];
+  if (target === undefined)
+    return meta === undefined ? undefined : unescape(meta);
+  expect(meta).toBeUndefined();
+  const text = parts.get(target)!.toString("utf8");
+  // Only a record too long for lib3mf's strict reader, as written with
+  // its entities, leaves the metadata.
+  const entities: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&apos;",
+  };
+  expect(
+    Buffer.byteLength(text.replace(/[&<>"']/g, (c) => entities[c])),
+  ).toBeGreaterThan(60 << 10);
+  return text;
+}
+
 // The model's unit, settings, extent and bodies (vertices joined by
 // triangles); each mesh numbers its own vertices from 0.
 export function readModel(file: Buffer) {
   const xml = unzip(file).get("3D/3dmodel.model")!.toString("utf8");
   expect(xml).not.toMatch(/&#/);
-  const settings = xml.match(/<metadata name="tg:settings">([^<]*)</)![1];
-  const source = xml.match(/<metadata name="tg:source">([^<]*)</)?.[1];
-  const text = (v: string) => v.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  // No metadata text lib3mf's strict reader would refuse.
+  for (const m of xml.matchAll(/<metadata name="[^"]*">([^<]*)</g))
+    expect(Buffer.byteLength(m[1])).toBeLessThanOrEqual(60 << 10);
+  const settings = record(file, "settings")!;
+  const source = record(file, "source");
   let v = 0;
   const t: number[][] = [];
   const lo = [Infinity, Infinity, Infinity],
@@ -64,9 +109,9 @@ export function readModel(file: Buffer) {
   }
   return {
     unit: xml.match(/<model unit="([^"]+)"/)![1],
-    settings: JSON.parse(text(settings)),
+    settings: JSON.parse(settings),
     // The tg:source record, when the package carries one.
-    source: source === undefined ? undefined : JSON.parse(text(source)),
+    source: source === undefined ? undefined : JSON.parse(source),
     bodies: new Set(parent.map((_, i) => find(i))).size,
     parts: [...xml.matchAll(/<mesh>/g)].length,
     size: [0, 1, 2].map((k) => hi[k] - lo[k]),
@@ -79,13 +124,6 @@ export function readModel(file: Buffer) {
 // pieces printed separately.
 export function readItems(file: Buffer) {
   const xml = unzip(file).get("3D/3dmodel.model")!.toString("utf8");
-  const unescape = (s: string) =>
-    s
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&");
   const names = new Map(
     [...xml.matchAll(/<object id="(\d+)" type="model" name="([^"]*)"/g)].map(
       (m) => [Number(m[1]), unescape(m[2])],
@@ -97,10 +135,10 @@ export function readItems(file: Buffer) {
     name: names.get(Number(m[1])),
     transform: m[2].split(" ").map(Number),
   }));
-  const assembly = xml.match(/<metadata name="tg:assembly">([^<]*)</)?.[1];
+  const assembly = record(file, "assembly");
   return {
     names: [...names.values()],
     items,
-    assembly: assembly ? JSON.parse(unescape(assembly)) : undefined,
+    assembly: assembly ? JSON.parse(assembly) : undefined,
   };
 }

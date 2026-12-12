@@ -6,13 +6,15 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 // PackageInfo is what a 3MF package carries beside its mesh: a title,
-// the reproducible settings as JSON, in the model's tg:settings metadata,
+// the reproducible settings as JSON, in the model's tg:settings metadata
+// (or a part of its own, past MaxMetadataText),
 // and the build item's translation, placing the object on a printer's bed.
 // Source, when present, is the source's own record of what the solid was
 // made from (a 4D section's incidence, or a framework's joints), as
@@ -56,11 +58,73 @@ type ReadItem struct {
 const (
 	coreNamespace = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 	tgNamespace   = "https://tangent-garden.isaacvelando.com/3mf/2026"
-	contentTypes  = `<?xml version="1.0" encoding="UTF-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`
 	relationships = `<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`
+	// modelRelationships is the model part's own relationships part.
+	modelRelationships = "3D/_rels/3dmodel.model.rels"
+	// recordFolder holds the records too long to be metadata.
+	recordFolder = "Metadata/tangent-garden/"
 )
+
+// MaxMetadataText bounds a metadata value as written, entities and all.
+// lib3mf's strict reader (2.5) refuses a package whose metadata text
+// reaches about 64 KiB: 65,331 bytes when that metadata opens the model,
+// 65,499 after a title. Bambu Studio reads either. A longer tg:settings,
+// tg:source or tg:assembly is written instead as a part of its own,
+// Metadata/tangent-garden/<name>.json, related from the model by the type
+// <tg namespace>/<name>, and the model leaves out that metadata (#744).
+// 60 KiB leaves the reader's buffer room for the element around the text;
+// every shorter value stays metadata, so those packages keep their bytes.
+const MaxMetadataText = 60 << 10
+
+// contentTypes lists the content types of a package's parts: always the
+// relationships and the model, then a slicer config and the records'
+// JSON when the package holds them.
+func contentTypes(parts []packagePart) []byte {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>`)
+	for _, ext := range [][2]string{{"config", "application/xml"}, {"json", "application/json"}} {
+		for _, p := range parts {
+			if strings.HasSuffix(p.name, "."+ext[0]) {
+				b.WriteString(`<Default Extension="` + ext[0] + `" ContentType="` + ext[1] + `"/>`)
+				break
+			}
+		}
+	}
+	b.WriteString(`</Types>`)
+	return []byte(b.String())
+}
+
+// modelHeader opens a model and writes its metadata: the title, the
+// application, then each named record that is not empty, in order. A
+// record written longer than MaxMetadataText is returned as a part of its
+// own instead, for writePackage to relate from the model.
+func modelHeader(model *bytes.Buffer, title string, records ...[2]string) []packagePart {
+	model.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	model.WriteString(`<model unit="millimeter" xml:lang="en-US" xmlns="` + coreNamespace + `" xmlns:tg="` + tgNamespace + `">`)
+	meta := func(name, value string) {
+		model.WriteString(`<metadata name="` + name + `">`)
+		model.WriteString(value)
+		model.WriteString(`</metadata>`)
+	}
+	if title != "" {
+		meta("Title", escape(title))
+	}
+	meta("Application", "Tangent Garden")
+	var long []packagePart
+	for _, r := range records {
+		if r[1] == "" {
+			continue
+		}
+		text := escape(r[1])
+		if len(text) <= MaxMetadataText {
+			meta(r[0], text)
+			continue
+		}
+		long = append(long, packagePart{recordFolder + strings.TrimPrefix(r[0], "tg:") + ".json", []byte(r[1])})
+	}
+	return long
+}
 
 // Write3MF writes a core 3MF package: one mesh object in millimeters, its
 // coordinates written in the shortest decimal form that reads back as the
@@ -84,11 +148,11 @@ func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) err
 			ps[k].name = "Part " + strconv.Itoa(k+1)
 		}
 	}
-	model, err := writeModel(ps, info, lim)
+	model, long, err := writeModel(ps, info, lim)
 	if err != nil {
 		return err
 	}
-	return writePackage(w, model, lim)
+	return writePackage(w, model, long, lim)
 }
 
 // modelPart is a mesh object of one model: its name (none when empty) and
@@ -103,25 +167,9 @@ type modelPart struct {
 // Write3MFParts describes: a single part is the object itself, and
 // several are the components of one more object, which the build item
 // places.
-func writeModel(parts []modelPart, info PackageInfo, lim Limits) ([]byte, error) {
+func writeModel(parts []modelPart, info PackageInfo, lim Limits) ([]byte, []packagePart, error) {
 	var model bytes.Buffer
-	model.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
-	model.WriteString(`<model unit="millimeter" xml:lang="en-US" xmlns="` + coreNamespace + `" xmlns:tg="` + tgNamespace + `">`)
-	meta := func(name, value string) {
-		model.WriteString(`<metadata name="` + name + `">`)
-		model.WriteString(escape(value))
-		model.WriteString(`</metadata>`)
-	}
-	if info.Title != "" {
-		meta("Title", info.Title)
-	}
-	meta("Application", "Tangent Garden")
-	if len(info.Settings) > 0 {
-		meta("tg:settings", string(info.Settings))
-	}
-	if len(info.Source) > 0 {
-		meta("tg:source", string(info.Source))
-	}
+	long := modelHeader(&model, info.Title, [2]string{"tg:settings", string(info.Settings)}, [2]string{"tg:source", string(info.Source)})
 	model.WriteString(`<resources>`)
 	num := func(v float64) {
 		b := strconv.AppendFloat(model.AvailableBuffer(), v, 'f', -1, 64)
@@ -147,14 +195,14 @@ func writeModel(parts []modelPart, info PackageInfo, lim Limits) ([]byte, error)
 			num(m.V[i+2])
 			model.WriteString(`"/>`)
 			if model.Len() > lim.Package {
-				return nil, limitError{"package size"}
+				return nil, nil, limitError{"package size"}
 			}
 		}
 		model.WriteString(`</vertices><triangles>`)
 		for i := 0; i < len(m.T); i += 3 {
 			model.WriteString(`<triangle v1="` + strconv.Itoa(int(m.T[i])) + `" v2="` + strconv.Itoa(int(m.T[i+1])) + `" v3="` + strconv.Itoa(int(m.T[i+2])) + `"/>`)
 			if model.Len() > lim.Package {
-				return nil, limitError{"package size"}
+				return nil, nil, limitError{"package size"}
 			}
 		}
 		model.WriteString(`</triangles></mesh></object>`)
@@ -177,18 +225,32 @@ func writeModel(parts []modelPart, info PackageInfo, lim Limits) ([]byte, error)
 	model.WriteString(" ")
 	num(info.Translate[1])
 	model.WriteString(` 0"/></build></model>`)
-	return model.Bytes(), nil
+	return model.Bytes(), long, nil
 }
 
 // writePackage zips a model with its content types and relationships,
 // every entry with a fixed date, refusing a package larger than
-// lim.Package.
-func writePackage(w io.Writer, model []byte, lim Limits) error {
-	return writeParts(w, []packagePart{
-		{"[Content_Types].xml", []byte(contentTypes)},
+// lim.Package. The records too long to be metadata (modelHeader's) follow
+// the model, related from it, and then any other parts, such as a
+// slicer's config.
+func writePackage(w io.Writer, model []byte, long []packagePart, lim Limits, others ...packagePart) error {
+	parts := []packagePart{
+		{"[Content_Types].xml", contentTypes(append(slices.Clip(long), others...))},
 		{"_rels/.rels", []byte(relationships)},
 		{"3D/3dmodel.model", model},
-	}, lim)
+	}
+	if len(long) > 0 {
+		var rels strings.Builder
+		rels.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
+		for k, p := range long {
+			kind := strings.TrimSuffix(strings.TrimPrefix(p.name, recordFolder), ".json")
+			rels.WriteString(`<Relationship Target="/` + p.name + `" Id="rel` + strconv.Itoa(k) + `" Type="` + tgNamespace + "/" + kind + `"/>`)
+		}
+		rels.WriteString(`</Relationships>`)
+		parts = append(parts, packagePart{modelRelationships, []byte(rels.String())})
+		parts = append(parts, long...)
+	}
+	return writeParts(w, append(parts, others...), lim)
 }
 
 // packagePart is one zip entry of a package.
@@ -239,23 +301,7 @@ type Object3MF struct {
 // once assembled.
 func Write3MFObjects(w io.Writer, objects []Object3MF, info PackageInfo, assembly []byte, lim Limits) error {
 	var model bytes.Buffer
-	model.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
-	model.WriteString(`<model unit="millimeter" xml:lang="en-US" xmlns="` + coreNamespace + `" xmlns:tg="` + tgNamespace + `">`)
-	meta := func(name, value string) {
-		model.WriteString(`<metadata name="` + name + `">`)
-		model.WriteString(escape(value))
-		model.WriteString(`</metadata>`)
-	}
-	if info.Title != "" {
-		meta("Title", info.Title)
-	}
-	meta("Application", "Tangent Garden")
-	if len(info.Settings) > 0 {
-		meta("tg:settings", string(info.Settings))
-	}
-	if len(assembly) > 0 {
-		meta("tg:assembly", string(assembly))
-	}
+	long := modelHeader(&model, info.Title, [2]string{"tg:settings", string(info.Settings)}, [2]string{"tg:assembly", string(assembly)})
 	model.WriteString(`<resources>`)
 	num := func(v float64) {
 		model.Write(strconv.AppendFloat(model.AvailableBuffer(), v, 'f', -1, 64))
@@ -314,7 +360,7 @@ func Write3MFObjects(w io.Writer, objects []Object3MF, info PackageInfo, assembl
 		model.WriteString(`"/>`)
 	}
 	model.WriteString(`</build></model>`)
-	return writePackage(w, model.Bytes(), lim)
+	return writePackage(w, model.Bytes(), long, lim)
 }
 
 // escape writes text for an attribute or element with the five named
@@ -334,29 +380,33 @@ func escape(s string) string {
 }
 
 // Read3MF reads back a package Write3MF wrote: its mesh objects as one mesh, unit,
-// build transform, title and settings. It is the Go side of the
-// round-trip; the independent reader is scripts/read-3mf.py.
+// build transform, title and records, from the model's metadata or from
+// the parts the model relates (MaxMetadataText). It is the Go side of the
+// round-trip; tests/threemf.ts and lib3mf read packages independently.
 func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, ReadInfo{}, err
 	}
-	var body []byte
+	files := map[string]*zip.File{}
 	for _, f := range z.File {
-		if f.Name == "3D/3dmodel.model" {
-			r, err := f.Open()
-			if err != nil {
-				return nil, ReadInfo{}, err
-			}
-			body, err = io.ReadAll(r)
-			r.Close()
-			if err != nil {
-				return nil, ReadInfo{}, err
-			}
-		}
+		files[f.Name] = f
 	}
-	if body == nil {
-		return nil, ReadInfo{}, errors.New("no 3D/3dmodel.model part")
+	read := func(name string) ([]byte, error) {
+		f := files[name]
+		if f == nil {
+			return nil, errors.New("no " + name + " part")
+		}
+		r, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		defer r.Close()
+		return io.ReadAll(r)
+	}
+	body, err := read("3D/3dmodel.model")
+	if err != nil {
+		return nil, ReadInfo{}, err
 	}
 	var info ReadInfo
 	m := &Mesh{}
@@ -445,5 +495,44 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 			}
 		}
 	}
+	if err := readRecords(read, &info); err != nil {
+		return nil, ReadInfo{}, err
+	}
 	return m, info, nil
+}
+
+// readRecords reads the records written as parts of their own (see
+// MaxMetadataText), following the model's relationships of the
+// tg namespace's types. A relationship to a missing part is an error.
+func readRecords(read func(string) ([]byte, error), info *ReadInfo) error {
+	rels, err := read(modelRelationships)
+	if err != nil {
+		return nil // no relationships: every record is metadata
+	}
+	var doc struct {
+		Relationships []struct {
+			Target string `xml:"Target,attr"`
+			Type   string `xml:"Type,attr"`
+		} `xml:"Relationship"`
+	}
+	if err := xml.Unmarshal(rels, &doc); err != nil {
+		return err
+	}
+	for _, r := range doc.Relationships {
+		field := map[string]*string{
+			tgNamespace + "/settings": &info.Settings,
+			tgNamespace + "/source":   &info.Source,
+			tgNamespace + "/assembly": &info.Assembly,
+		}[r.Type]
+		if field == nil {
+			continue
+		}
+		// Write3MF's targets are absolute part names.
+		b, err := read(strings.TrimPrefix(r.Target, "/"))
+		if err != nil {
+			return err
+		}
+		*field = string(b)
+	}
+	return nil
 }

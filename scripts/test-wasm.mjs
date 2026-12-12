@@ -5992,6 +5992,232 @@ for (const offset of [1.05, 0.95]) {
   ]);
 }
 
+// Printing separately through the bridge (#639, #682): the aggregate file
+// and each piece's own file, the latter one after another on the reply's
+// buffer at the lengths the report gives (separate.pieces[k].bytes), as
+// the worker splits them. Each range is exactly one archive, read here
+// independently of Go: its one build item is the piece the aggregate
+// places k-th, with the same parts, meshes, unit, settings and assembly
+// record, raised to the bed alike. The files' bytes are pinned, so a
+// change to how the bridge moves them cannot change a saved file. Without
+// separate printing the span is empty; a refused fit names its field; a
+// disk too wide to share the bed leaves the aggregate empty and every
+// piece its own file.
+{
+  const { createHash } = await import("node:crypto");
+  const { inflateRawSync } = await import("node:zlib");
+  const sha = (b) => createHash("sha256").update(b).digest("hex").slice(0, 16);
+  const unzip = (data) => {
+    const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    const end = b.length - 22;
+    assert.equal(b.readUInt32LE(end), 0x06054b50, "one archive, ending here");
+    assert.equal(b.readUInt32LE(0), 0x04034b50, "one archive, starting here");
+    const out = new Map();
+    let at = b.readUInt32LE(end + 16);
+    for (let i = 0; i < b.readUInt16LE(end + 10); i++) {
+      const size = b.readUInt32LE(at + 20);
+      const n = b.readUInt16LE(at + 28);
+      const local = b.readUInt32LE(at + 42);
+      const start =
+        local + 30 + b.readUInt16LE(local + 26) + b.readUInt16LE(local + 28);
+      const raw = b.subarray(start, start + size);
+      out.set(
+        b.toString("utf8", at + 46, at + 46 + n),
+        b.readUInt16LE(at + 10) === 8 ? inflateRawSync(raw) : raw,
+      );
+      at += 46 + n + b.readUInt16LE(at + 30) + b.readUInt16LE(at + 32);
+    }
+    return out;
+  };
+  const text = (s) =>
+    s
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
+  // The model's unit, records, objects (name, mesh text, components) and
+  // build items.
+  const model = (data) => {
+    const xml = unzip(data).get("3D/3dmodel.model").toString("utf8");
+    const meta = (name) =>
+      xml.match(new RegExp(`<metadata name="${name}">([^<]*)<`))?.[1];
+    const objects = new Map(
+      [
+        ...xml.matchAll(
+          /<object id="(\d+)" type="model" name="([^"]*)">(.*?)<\/object>/g,
+        ),
+      ].map((m) => [m[1], { name: text(m[2]), body: m[3] }]),
+    );
+    // An object's meshes, through its components.
+    const meshes = (id) => {
+      const o = objects.get(id);
+      const parts = [...o.body.matchAll(/<component objectid="(\d+)"\/>/g)];
+      return parts.length
+        ? parts.map((c) => ({
+            name: objects.get(c[1]).name,
+            mesh: objects.get(c[1]).body,
+          }))
+        : [{ name: o.name, mesh: o.body }];
+    };
+    return {
+      unit: xml.match(/<model unit="([^"]+)"/)[1],
+      settings: text(meta("tg:settings")),
+      assembly: meta("tg:assembly") && JSON.parse(text(meta("tg:assembly"))),
+      items: [
+        ...xml.matchAll(/<item objectid="(\d+)" transform="([^"]+)"\/>/g),
+      ].map((m) => ({
+        name: objects.get(m[1]).name,
+        parts: meshes(m[1]),
+        transform: m[2].split(" ").map(Number),
+      })),
+    };
+  };
+  const tb = globalThis.tangentGardenThreeBody;
+  const lagrange = JSON.parse(tb('{"corpus":true}')).cases.find(
+    (c) => c.name === "lagrange-routh",
+  );
+  const paths = lifted(
+    tb(
+      JSON.stringify({
+        request: {
+          bodies: lagrange.bodies,
+          duration: lagrange.duration,
+          samples: 20000,
+        },
+        paths: {
+          start: 0,
+          end: 12.9,
+          lift: 0.3,
+          tolerance: 0.02 / 116,
+          bodies: [0, 1, 2],
+        },
+      }),
+    ),
+  );
+  const request = (size, separate) => ({
+    version: 1,
+    sources: [
+      {
+        kind: "polyline",
+        polylines: paths.bodies.map((b) => ({
+          id: `body/${b.body + 1}`,
+          label: `Body ${b.body + 1}`,
+          closed: false,
+          points: b.points,
+          error: b.error,
+        })),
+      },
+    ],
+    policy: "auto",
+    size,
+    diameter: 4,
+    clearance: 1,
+    tolerance: 0.02,
+    base: { thickness: 3, sink: 1, margin: 4 },
+    profile: defaultPathPhysical("polyline").profile,
+    ...(separate && { separate }),
+  });
+  const solid = (q) => globalThis.tangentGardenPathSolid(JSON.stringify(q));
+  // The worker's split: each piece's bytes in turn.
+  const split = (raw, report) => {
+    let at = 0;
+    const out = report.separate.pieces.map((p) => {
+      const view = raw.pieces.subarray(at, at + p.bytes);
+      at += p.bytes;
+      return view;
+    });
+    assert.equal(at, raw.pieces.byteLength);
+    return out;
+  };
+  const fit = { fit: 0.15, end: 0.2 };
+  const raw = solid(request(120, fit));
+  assert.equal(typeof raw, "object", raw);
+  const report = JSON.parse(raw.json);
+  assert.equal(report.validated, true);
+  // Every view on one buffer, the pieces after the aggregate.
+  const buffer = raw.vertices.buffer;
+  for (const k of ["triangles", "parts", "package", "pieces"])
+    assert.equal(raw[k].buffer, buffer, k);
+  assert.equal(
+    raw.pieces.byteOffset,
+    raw.package.byteOffset + raw.package.byteLength,
+  );
+  assert.equal(
+    raw.pieces.byteOffset + raw.pieces.byteLength,
+    buffer.byteLength,
+  );
+  const pieces = split(raw, report);
+  assert.deepEqual(
+    report.separate.pieces.map((p) => p.name),
+    ["Body 1", "Body 2", "Body 3", "Disk"],
+  );
+  assert.equal(
+    report.stats.packageBytes,
+    raw.package.byteLength + raw.pieces.byteLength,
+  );
+  const all = model(raw.package);
+  assert.deepEqual(
+    all.items.map((i) => i.name),
+    ["Body 1", "Body 2", "Body 3", "Disk"],
+  );
+  pieces.forEach((bytes, k) => {
+    const one = model(bytes);
+    assert.equal(one.unit, "millimeter");
+    assert.equal(one.settings, all.settings);
+    assert.equal(one.assembly.kind, "separate-pieces");
+    assert.equal(one.items.length, 1);
+    const [item] = one.items;
+    assert.equal(item.name, all.items[k].name);
+    // The same parts and meshes, in the assembled frame; only where the
+    // build item puts them on the bed differs, never the height.
+    assert.deepEqual(item.parts, all.items[k].parts);
+    assert.deepEqual(item.transform.slice(0, 9), [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    assert.equal(item.transform[11], all.items[k].transform[11]);
+  });
+  const fingerprints = [raw.package, ...pieces].map(sha);
+  assert.deepEqual(fingerprints, [
+    "a7b923fb078bde6f",
+    "f7fbb5d818c15759",
+    "e5d9fa9284e48a72",
+    "e455089684c589e0",
+    "7a062b242869d999",
+  ]);
+  // Again from the same settings: the same bytes.
+  const again = solid(request(120, fit));
+  assert.deepEqual(
+    [again.package, ...split(again, JSON.parse(again.json))].map(sha),
+    fingerprints,
+  );
+  // Joined, the pieces' span is empty.
+  const joined = solid(request(120));
+  assert.equal(JSON.parse(joined.json).separate, undefined);
+  assert.equal(joined.pieces.byteLength, 0);
+  assert.equal(
+    joined.package.byteOffset + joined.package.byteLength,
+    joined.vertices.buffer.byteLength,
+  );
+  const one = model(joined.package);
+  assert.equal(one.items.length, 1);
+  assert.equal(one.assembly, undefined);
+  // A fit past 0.5 mm is refused under its field.
+  const refused = JSON.parse(solid(request(120, { fit: 0.6, end: 0.2 })));
+  assert.equal(refused.field, "separate.fit");
+  // Too wide to share the bed: no aggregate, each piece its own file.
+  const wide = solid(request(240, fit));
+  const wideReport = JSON.parse(wide.json);
+  assert.equal(wideReport.separate.together, false);
+  assert.equal(wide.package.byteLength, 0);
+  const alone = split(wide, wideReport);
+  assert.equal(alone.length, 4);
+  alone.forEach((bytes, k) =>
+    assert.equal(
+      model(bytes).items[0].name,
+      wideReport.separate.pieces[k].name,
+    ),
+  );
+}
+
 // The surface catalog's prints, as the workshop asks for them from each
 // preset's own settings: every one validates, its bases are parts of the
 // object, and its package's bits are pinned here, in WebAssembly as the

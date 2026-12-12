@@ -6,6 +6,7 @@ import { defaultProfiles, profileValues } from "../web/lace/physical";
 import { presetStudy } from "../web/planar-link";
 import { writeStudyLink } from "../web/study-link";
 import { wireStudy } from "./study-link-wire";
+import { record } from "./threemf";
 import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 
 // Make physical for planar linework: a 2D study's curves, a finite
@@ -105,7 +106,8 @@ function readModel(file: Buffer) {
   return {
     unit: xml.match(/<model unit="([^"]+)"/)?.[1],
     title: meta("Title"),
-    settings: JSON.parse(meta("tg:settings")),
+    // Long settings are a part of their own (physical.MaxMetadataText).
+    settings: JSON.parse(record(file, "settings")!),
     triangles: t.length,
     size: [0, 1, 2].map((i) => hi[i] - lo[i]),
     bodies: new Set(v.map((_, i) => find(i))).size,
