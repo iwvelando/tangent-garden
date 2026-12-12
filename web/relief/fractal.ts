@@ -28,8 +28,9 @@ export type FractalDraft =
 // the step between them and how many), the samples across and the cap,
 // the plane's span the levels were chosen at, and, when the levels step
 // (#745), the layers each rises above the one below, whether they rise
-// away from the set, and whether the bands between them fill as terraces
-// (#747). The view and c are the study's own.
+// away from the set, whether the bands between them fill as terraces
+// (#747), and the filaments assigned to them (#750). The view and c are
+// the study's own.
 export type ContourSettings = {
   plane: "parameter" | "dynamical";
   field: "smooth" | "distance";
@@ -41,10 +42,27 @@ export type ContourSettings = {
   span: number;
   rise?: LevelRise;
 };
-export type LevelRise = { layers: number; away?: boolean; terraces?: boolean };
+export type LevelRise = {
+  layers: number;
+  away?: boolean;
+  terraces?: boolean;
+  colors?: StepColors;
+};
+// The filaments a stepped relief's levels cycle through, lowest first,
+// and whether the floor and frame take one more of their own, the first
+// (physical.StepColors).
+export type StepColors = { filaments: number; base?: boolean };
 // The layers a level rises when stepping is turned on: two 0.2 mm layers
 // cover the color below more surely than one.
 export const openingRise: LevelRise = { layers: 2 };
+// Filaments as they open: three for the levels, or as many as there are,
+// and the floor and frame in their own.
+export const openingColors = (count: number): StepColors => ({
+  filaments: Math.max(2, Math.min(3, count)),
+  base: true,
+});
+// physical.MaxFilaments: Bambu Studio holds 32.
+export const maxFilaments = 32;
 
 // Whether a draft's levels can step: raised lines of a contour of two or
 // more levels. Elsewhere the setting hides, and a kept rise waits unsent.
@@ -59,8 +77,23 @@ export const steppable = (
 export function fractalSteps(
   d: FractalDraft,
   treatment: "raised" | "recessed",
-): LevelRise | undefined {
-  return steppable(d, treatment) && d.rise ? { ...d.rise } : undefined;
+): Omit<LevelRise, "colors"> | undefined {
+  if (!steppable(d, treatment) || !d.rise) return undefined;
+  const { colors: _, ...rise } = d.rise;
+  return rise;
+}
+
+// The filaments' request (physical.StepColors), sent only with the steps;
+// the floor's own filament only where there is a floor.
+export function fractalColors(
+  d: FractalDraft,
+  treatment: "raised" | "recessed",
+  floor: number,
+): StepColors | undefined {
+  const c =
+    fractalSteps(d, treatment) && d.kind === "contour" && d.rise?.colors;
+  if (!c) return undefined;
+  return { filaments: c.filaments, ...(c.base && floor > 0 && { base: true }) };
 }
 
 // Each figure's generations a relief offers: engine/recursive's, but for
@@ -238,6 +271,7 @@ export function fractalName(d: FractalDraft): string {
 export function fractalProblem(
   d: FractalDraft,
   treatment: "raised" | "recessed",
+  floor = 0,
 ): { field: string; message: string } | undefined {
   if (d.kind === "recursive")
     return Number.isFinite(d.ratio)
@@ -260,6 +294,24 @@ export function fractalProblem(
     return {
       field: "steps.layers",
       message: "Enter a whole number of layers, at least 1.",
+    };
+  const colors = fractalColors(d, treatment, floor);
+  if (
+    colors &&
+    !(
+      Number.isInteger(colors.filaments) &&
+      colors.filaments >= 2 &&
+      colors.filaments <= d.count
+    )
+  )
+    return {
+      field: "colors.filaments",
+      message: `Filaments is a whole number from 2 to the number of levels, ${d.count}.`,
+    };
+  if (colors?.base && colors.filaments + 1 > maxFilaments)
+    return {
+      field: "colors.filaments",
+      message: `Bambu Studio holds at most ${maxFilaments} filaments: choose at most ${maxFilaments - 1} for the levels beside the floor's own.`,
     };
   return undefined;
 }
@@ -295,6 +347,18 @@ export const fractalHelp = {
   ),
   layers: "Whole layers each level rises: at least 1, up to 20 mm.",
   away: "Inward: levels nearer the set stand higher; outward, farther ones.",
+  colors: tiered(
+    "Also saves a 3MF for Bambu Studio with each level's filament assigned.",
+    "The file holds the floor and a slab for each level as parts, each in its filament; with the floor's own filament, a modifier gives the frame it too. Bambu Studio keeps its own printer and filaments: choose their colors there.",
+  ),
+  filaments: tiered(
+    "Filaments the levels cycle through, lowest first: 2 to the levels.",
+    "With the floor's own filament, at most 31, Bambu Studio's 32 in all.",
+  ),
+  base: tiered(
+    "The floor and frame in filament 1, or in the lowest level's.",
+    "Their own filament costs a change on every layer of the lowest level, where the frame stands beside it. Bambu Studio shows the frame's modifier as a translucent ring, and its painting view shows the frame in the lowest level's filament; the slice prints it in the floor's.",
+  ),
   terraces: tiered(
     "Fills the bands between levels as flat terraces instead of raising the lines.",
     "Outside every level is the floor; the band past each level stands at that level's top. No level may end inside the plaque or meet samples without a value. An automatic disk shrinks to the view's own when needed. Line width sets only the frame; removing features below the minimums has no effect.",

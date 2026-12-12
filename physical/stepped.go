@@ -288,16 +288,46 @@ func chainLoops(pts []complex128, segs [][2]int32) ([][]int32, error) {
 // (ascending), the rest of the plaque up to rest (0 for openwork), and the
 // bottom at zero, as Solidify builds the two-level plaque.
 func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64, lim Limits) (*Mesh, error) {
+	m, _, err := steppedSolidParts(g, tier, b, rest, heights, lim, false)
+	return m, err
+}
+
+// steppedParts are the stepped solid as the stack of slabs it is (#750):
+// the floor, the plaque from the bottom to the rest (nil for openwork),
+// and each tier's slab, U_t from the top below it (the rest, or the
+// bottom in openwork) to heights[t]. Each is closed on its own; together
+// they are the solid, meeting along flat faces.
+type steppedParts struct {
+	floor *Mesh
+	slabs []*Mesh
+}
+
+// steppedSolidParts builds the stepped solid and, when parts is set, its
+// slabs as well, from the same segments.
+func steppedSolidParts(g *Grid, tier []int16, b Base, rest float64, heights []float64, lim Limits, parts bool) (*Mesh, *steppedParts, error) {
 	for t := range heights {
 		if !(heights[t] > rest) || t > 0 && !(heights[t] > heights[t-1]) || math.IsInf(heights[t], 0) {
-			return nil, errors.New("the stepped tops need ascending heights above the rest")
+			return nil, nil, errors.New("the stepped tops need ascending heights above the rest")
 		}
 	}
 	pts, segs, err := g.tierSegments(tier, lim)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	m, pts, edge, err := steppedMesh(pts, segs, b, rest, heights, lim)
+	if err != nil || !parts {
+		return m, nil, err
+	}
+	sp, err := slabParts(pts, segs, edge, rest, heights, lim)
+	return m, sp, err
+}
+
+// steppedMesh builds the stepped solid from its tiers' segments. It also
+// returns the points, which an unframed plaque's edge extends, and that
+// edge: the loop bounding the rest, nil for openwork.
+func steppedMesh(pts []complex128, segs []stepSeg, b Base, rest float64, heights []float64, lim Limits) (*Mesh, []complex128, []int32, error) {
 	T := len(heights)
+	var edge []int32
 	// Heights by index: 0 the bottom, 1 the rest (openwork: none), then
 	// each tier's top.
 	zs := []float64{0}
@@ -328,7 +358,7 @@ func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64
 	}
 	loops, err := chainLoops(pts, outline)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 
 	m := &Mesh{}
@@ -380,14 +410,14 @@ func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64
 		}
 		ls, err := chainLoops(pts, tops[t])
 		if err != nil {
-			return nil, err
+			return nil, nil, nil, err
 		}
 		polys, orphans := Nest(pts, ls)
 		if len(orphans) > 0 {
-			return nil, errors.New("a hole of a stepped top lies in no piece of it")
+			return nil, nil, nil, errors.New("a hole of a stepped top lies in no piece of it")
 		}
 		if err := face(polys, tierZ+t, false); err != nil {
-			return nil, err
+			return nil, nil, nil, err
 		}
 	}
 
@@ -396,10 +426,10 @@ func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64
 	if rest == 0 {
 		polys, orphans := Nest(pts, loops)
 		if len(orphans) > 0 {
-			return nil, errors.New("a hole of the plan lies in no piece of it")
+			return nil, nil, nil, errors.New("a hole of the plan lies in no piece of it")
 		}
 		if err := face(polys, 0, true); err != nil {
-			return nil, err
+			return nil, nil, nil, err
 		}
 	} else {
 		reversed := make([][]int32, len(loops))
@@ -410,7 +440,6 @@ func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64
 			}
 			reversed[i] = r
 		}
-		var edge []int32
 		edgeLoop := -1
 		if b.Framed {
 			best := 0.0
@@ -420,7 +449,7 @@ func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64
 				}
 			}
 			if edgeLoop < 0 {
-				return nil, errors.New("a framed plaque needs its frame")
+				return nil, nil, nil, errors.New("a framed plaque needs its frame")
 			}
 			edge = loops[edgeLoop]
 			for k := range edge {
@@ -428,7 +457,7 @@ func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64
 			}
 		} else {
 			if b.Segments < 3 {
-				return nil, errors.New("the plaque needs at least three sides")
+				return nil, nil, nil, errors.New("the plaque needs at least three sides")
 			}
 			for k := range b.Segments {
 				pts = append(pts, cmplx.Rect(b.Radius, 2*math.Pi*float64(k)/float64(b.Segments)))
@@ -438,22 +467,22 @@ func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64
 		}
 		restPolys, orphans := Nest(pts, reversed)
 		if b.Framed && (len(orphans) != 1 || orphans[0] != edgeLoop) || !b.Framed && len(orphans) != 0 {
-			return nil, errors.New("the plan leaves the plaque")
+			return nil, nil, nil, errors.New("the plan leaves the plaque")
 		}
 		if err := face(restPolys, restZ, false); err != nil {
-			return nil, err
+			return nil, nil, nil, err
 		}
 		if err := face([]Polygon{{Outer: edge}}, 0, true); err != nil {
-			return nil, err
+			return nil, nil, nil, err
 		}
 		if !b.Framed {
 			for k := range edge {
 				p, q := edge[k], edge[(k+1)%len(edge)]
 				if err := tri(vid(p, 0), vid(q, 0), vid(q, restZ)); err != nil {
-					return nil, err
+					return nil, nil, nil, err
 				}
 				if err := tri(vid(p, 0), vid(q, restZ), vid(p, restZ)); err != nil {
-					return nil, err
+					return nil, nil, nil, err
 				}
 			}
 		}
@@ -523,9 +552,116 @@ func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64
 					j++
 				}
 				if err != nil {
-					return nil, err
+					return nil, nil, nil, err
 				}
 			}
+		}
+	}
+	return m, pts, edge, nil
+}
+
+// slabParts builds the stepped solid's slabs (#750): the floor over the
+// plaque's edge loop, from the bottom to the rest, then each tier's U_t,
+// bounded by the segments with a run through t, from the top below it to
+// its own. Each is a prism: one triangulation as its top and, reversed,
+// its bottom, and a wall along each boundary segment. Its triangles count
+// toward lim.Triangles together.
+func slabParts(pts []complex128, segs []stepSeg, edge []int32, rest float64, heights []float64, lim Limits) (*steppedParts, error) {
+	count := 0
+	out := &steppedParts{}
+	if rest > 0 {
+		bound := make([][2]int32, len(edge))
+		for k := range edge {
+			bound[k] = [2]int32{edge[k], edge[(k+1)%len(edge)]}
+		}
+		m, err := prism(pts, bound, 0, rest, &count, lim)
+		if err != nil {
+			return nil, err
+		}
+		out.floor = m
+	}
+	below := rest
+	for t := range heights {
+		var bound [][2]int32
+		for _, s := range segs {
+			if s.dead {
+				continue
+			}
+			for _, r := range s.runs {
+				if int(r.lo) <= t && t <= int(r.hi) {
+					bound = append(bound, [2]int32{s.a, s.b})
+				}
+			}
+		}
+		m, err := prism(pts, bound, below, heights[t], &count, lim)
+		if err != nil {
+			return nil, err
+		}
+		out.slabs = append(out.slabs, m)
+		below = heights[t]
+	}
+	return out, nil
+}
+
+// prism is the solid over the region on the left of the directed
+// boundary segments, from z0 to z1. Its walls face the segments' right,
+// as the stepped solid's do.
+func prism(pts []complex128, bound [][2]int32, z0, z1 float64, count *int, lim Limits) (*Mesh, error) {
+	loops, err := chainLoops(pts, bound)
+	if err != nil {
+		return nil, err
+	}
+	polys, orphans := Nest(pts, loops)
+	if len(orphans) > 0 {
+		return nil, errors.New("a hole of a stepped slab lies in no piece of it")
+	}
+	m := &Mesh{}
+	ids := map[int32]int32{}
+	vid := func(p int32, top bool) int32 {
+		k := 2 * p
+		if top {
+			k++
+		}
+		if v, ok := ids[k]; ok {
+			return v
+		}
+		v := int32(len(m.V) / 3)
+		ids[k] = v
+		z := z0
+		if top {
+			z = z1
+		}
+		m.V = append(m.V, real(pts[p]), imag(pts[p]), z)
+		return v
+	}
+	tri := func(a, b, c int32) error {
+		m.T = append(m.T, a, b, c)
+		if *count++; *count > lim.Triangles {
+			return fmt.Errorf("the pre-colored parts would pass the solid's ceiling of %d triangles: choose a smaller plaque, fewer levels or a coarser grid step: %w", lim.Triangles, ErrLimit)
+		}
+		return nil
+	}
+	for _, p := range polys {
+		ts, err := Triangulate(pts, p)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range ts {
+			if err := tri(vid(t[0], true), vid(t[1], true), vid(t[2], true)); err != nil {
+				return nil, err
+			}
+			if err := tri(vid(t[0], false), vid(t[2], false), vid(t[1], false)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, s := range bound {
+		a0, b0, a1, b1 := vid(s[0], false), vid(s[1], false), vid(s[0], true), vid(s[1], true)
+		if err := tri(a0, b0, b1); err != nil {
+			return nil, err
+		}
+		if err := tri(a0, b1, a1); err != nil {
+			return nil, err
 		}
 	}
 	return m, nil

@@ -57,7 +57,8 @@ declare const tangentGardenPlanarSolid: (json: string) =>
       package: Uint8Array;
     };
 // A finite fractal relief (physical.BuildFractalSolid):
-// replies as tangentGardenPlanarSolid does.
+// replies as tangentGardenPlanarSolid does, with the pre-colored package
+// on the same buffer when the relief asks for filaments (#750).
 declare const tangentGardenFractalSolid: (json: string) =>
   | string
   | {
@@ -65,6 +66,7 @@ declare const tangentGardenFractalSolid: (json: string) =>
       vertices: Float64Array;
       triangles: Int32Array;
       package: Uint8Array;
+      project?: Uint8Array;
     };
 declare const tangentGardenLaceSolid: (json: string) =>
   | string
@@ -1435,6 +1437,7 @@ self.onmessage = async ({
       result.vertices = raw.vertices;
       result.triangles = raw.triangles;
       result.package = raw.package;
+      if (raw.project) result.project = raw.project;
       self.postMessage(
         {
           id: data.id,

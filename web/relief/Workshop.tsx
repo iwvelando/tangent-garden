@@ -34,7 +34,10 @@ import {
   PlaqueTopView,
   geometryChecks,
   plaqueVerdict,
+  filamentInk,
+  type TopFilaments,
 } from "../plaque-view";
+import { plotPalette } from "../palette";
 import { useQuietFocus } from "../quiet-focus";
 import {
   ScalarInput,
@@ -53,6 +56,7 @@ import {
   fractalName,
   fractalProblem,
   fractalSourceOf,
+  fractalColors,
   fractalSteps,
   steppable,
   type FractalDraft,
@@ -61,6 +65,7 @@ import {
   fractalRequest,
   type FractalSolid,
   type FractalSolidMessage,
+  type ColorsReport,
   type StepsReport,
   type PlanarSolidMessage,
   reliefFileName,
@@ -226,15 +231,20 @@ export function ReliefWorkshop({
             name,
             p,
             fractalSteps(draft!, p.treatment),
+            fractalColors(draft!, p.treatment, p.floor),
           )
         : reliefRequest(source, p),
     [source, p, draft],
   );
   const key = JSON.stringify(request);
-  const unstepped = JSON.stringify({ ...request, steps: undefined });
+  const unstepped = JSON.stringify({
+    ...request,
+    steps: undefined,
+    colors: undefined,
+  });
   const current = prepared?.key === key;
   const problem =
-    (draft && fractalProblem(draft, p.treatment)) ?? reliefProblem(p);
+    (draft && fractalProblem(draft, p.treatment, p.floor)) ?? reliefProblem(p);
   // The worker's memory, about, when it is worth saying.
   const need = draft && fractalMemory(draft, p);
   const heavy = need !== undefined && need >= fractalMemoryNote;
@@ -303,7 +313,11 @@ export function ReliefWorkshop({
       if (id !== jobId.current) return;
       setPrepared({
         key: k,
-        unstepped: JSON.stringify({ ...q, steps: undefined }),
+        unstepped: JSON.stringify({
+          ...q,
+          steps: undefined,
+          colors: undefined,
+        }),
         solid: result,
         wall: performance.now() - start,
         worker: timings?.prepare,
@@ -360,11 +374,50 @@ export function ReliefWorkshop({
     const steps = s && "fractal" in s ? s.fractal.steps : undefined;
     return steps?.levels.map((l) => l.top).sort((a, b) => a - b);
   }, [s]);
-  function save() {
+  // A pre-colored relief's filaments for the top view (#750): each top's,
+  // lowest first, the floor's, and the frame's modifier, which gives the
+  // frame the floor's filament from a grid step inside the clip radius.
+  const filaments = useMemo((): TopFilaments | undefined => {
+    const f = s && "fractal" in s ? s.fractal : undefined;
+    if (!f?.colors || !f.steps) return undefined;
+    const c = f.colors;
+    const byRank = f.steps.levels
+      .map((l, i) => ({ rank: l.rank, filament: c.levels[i] }))
+      .sort((a, b) => a.rank - b.rank);
+    return {
+      tops: byRank.map((l) => l.filament),
+      floor: c.floor,
+      ...(c.base &&
+        c.frame && {
+          frame: { filament: c.frame, inner: s!.clip - s!.grid },
+        }),
+    };
+  }, [s]);
+  // The filaments this request asks for, which a second file holds; its
+  // button carries a stripe of each filament's ink, as the top view and
+  // legend draw them, behind a label on the panel's color.
+  const colors = "colors" in request ? request.colors : undefined;
+  const colored = !!colors;
+  const ribbon = useMemo(() => {
+    if (!colors) return undefined;
+    const p = plotPalette(theme.dark, theme.scheme);
+    const n = colors.filaments + (colors.base ? 1 : 0);
+    if (!(n >= 1 && n <= 32)) return undefined;
+    const stops = Array.from(
+      { length: n },
+      (_, i) =>
+        `${filamentInk(p, i + 1)} ${(100 * i) / n}% ${(100 * (i + 1)) / n}%`,
+    );
+    return `linear-gradient(90deg, ${stops.join(", ")})`;
+  }, [colors?.filaments, colors?.base, theme.dark, theme.scheme]);
+  function save(project?: boolean) {
     if (!s || !current) return;
+    const bytes = project && "project" in s ? s.project : s.package;
+    if (!bytes) return;
+    const file = reliefFileName(name, p, s.validated);
     saveFile(
-      new Blob([s.package as BlobPart], { type: "model/3mf" }),
-      reliefFileName(name, p, s.validated),
+      new Blob([bytes as BlobPart], { type: "model/3mf" }),
+      project ? file.replace(/\.3mf$/, "-filaments.3mf") : file,
     );
   }
   const leave = (via: "keyboard" | "pointer") =>
@@ -589,6 +642,7 @@ export function ReliefWorkshop({
                         ? prepared.solid.fractal.terraces
                         : undefined
                     }
+                    floor={p.floor}
                   />
                 )}
                 <Field label="Wall preset" help={reliefHelp.preset}>
@@ -789,12 +843,29 @@ export function ReliefWorkshop({
                   type="button"
                   className="lace-workshop-save"
                   disabled={!current || running}
-                  onClick={save}
+                  onClick={() => save()}
                 >
                   {s && current && !s.validated
                     ? "Save 3MF (not validated) ↓"
                     : "Save 3MF ↓"}
                 </button>
+                {colored && (
+                  <button
+                    type="button"
+                    className="lace-workshop-save relief-filament-save"
+                    style={ribbon ? { backgroundImage: ribbon } : undefined}
+                    disabled={
+                      !current || running || !(s && "project" in s && s.project)
+                    }
+                    onClick={() => save(true)}
+                  >
+                    <span>
+                      {s && current && !s.validated
+                        ? "Save for Bambu Studio (not validated) ↓"
+                        : "Save for Bambu Studio ↓"}
+                    </span>
+                  </button>
+                )}
                 {heavy && (
                   // As a large bowl's: said before preparing, since a phone
                   // closes the page that runs out of memory without a word.
@@ -841,6 +912,7 @@ export function ReliefWorkshop({
                       scheme={theme.scheme}
                       stale={!current}
                       tops={tops}
+                      filaments={filaments}
                     />
                   ) : (
                     <p className="garden-placeholder">
@@ -859,6 +931,11 @@ export function ReliefWorkshop({
                       leftOut={!!s.cutoff?.circles?.length}
                       stepped={!!tops}
                       terraced={"fractal" in s! && !!s.fractal.steps?.terraces}
+                      filaments={
+                        "fractal" in s!
+                          ? s.fractal.colors?.filaments
+                          : undefined
+                      }
                     />
                   )}
                 </div>
@@ -1023,6 +1100,9 @@ function FractalReport({
             {count(c.classes.unsmoothed)} escaped without a value.
           </p>
           {steps && <StepBands steps={steps} />}
+          {steps && f.colors && (
+            <FilamentNote steps={steps} colors={f.colors} />
+          )}
           <ul className="fractal-levels" aria-label="Contour levels">
             {c.levels.map((l, i) => (
               <li key={i} data-level={l.level}>
@@ -1037,7 +1117,7 @@ function FractalReport({
                   : ""}
                 {l.ambiguous ? `; ${plural(l.ambiguous, "saddle cell")}` : ""}
                 {steps
-                  ? `; ${steps.terraces ? "the terrace past it" : "top"} at ${readout(steps.levels[i].top)} mm, ${bandLayers(steps.levels[i])}`
+                  ? `; ${steps.terraces ? "the terrace past it" : "top"} at ${readout(steps.levels[i].top)} mm, ${bandLayers(steps.levels[i])}${f.colors ? `, filament ${count(f.colors.levels[i])}` : ""}`
                   : ""}
                 .
               </li>
@@ -1051,6 +1131,38 @@ function FractalReport({
         {readout(f.work.millis / 1000, 3)} s.
       </p>
     </section>
+  );
+}
+
+// Which filament prints what in a pre-colored relief (#750), and the
+// changes Bambu Studio makes at the profile's layers, with their purge.
+function FilamentNote({
+  steps,
+  colors: c,
+}: {
+  steps: StepsReport;
+  colors: ColorsReport;
+}) {
+  const holder = [c.floor && "floor", c.frame && "frame"]
+    .filter(Boolean)
+    .join(" and ");
+  const rest = !holder
+    ? ""
+    : c.base
+      ? `; filament 1 prints the ${holder}`
+      : `; the ${holder} print${holder.includes(" and ") ? "" : "s"} in the lowest's`;
+  return (
+    <p className="note" data-testid="filament-note">
+      The {steps.terraces ? "terraces" : "levels"} cycle through filaments{" "}
+      {count(c.base ? 2 : 1)}–{count(c.filaments)}, lowest first{rest}. At{" "}
+      {readout(steps.step / steps.layers)} mm layers, Bambu Studio changes
+      filament {plural(c.changes, "time")}, purging about{" "}
+      {readout(c.purge[0], 2)}–{readout(c.purge[1], 2)} g besides its prime
+      tower.
+      {c.base && c.frame
+        ? " Each layer of the lowest level, beside the frame, takes one, so finer layers take more."
+        : ""}
+    </p>
   );
 }
 
