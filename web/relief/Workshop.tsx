@@ -79,6 +79,9 @@ import "./relief.css";
 
 type Prepared = {
   key: string;
+  // The request without its steps, which whether terraces are available
+  // doesn't depend on.
+  unstepped: string;
   solid: PlanarSolid | FractalSolid;
   wall: number;
   worker?: number;
@@ -228,6 +231,7 @@ export function ReliefWorkshop({
     [source, p, draft],
   );
   const key = JSON.stringify(request);
+  const unstepped = JSON.stringify({ ...request, steps: undefined });
   const current = prepared?.key === key;
   const problem =
     (draft && fractalProblem(draft, p.treatment)) ?? reliefProblem(p);
@@ -299,6 +303,7 @@ export function ReliefWorkshop({
       if (id !== jobId.current) return;
       setPrepared({
         key: k,
+        unstepped: JSON.stringify({ ...q, steps: undefined }),
         solid: result,
         wall: performance.now() - start,
         worker: timings?.prepare,
@@ -578,6 +583,12 @@ export function ReliefWorkshop({
                   <StepControls
                     draft={draft}
                     onChange={(change) => setDraft((d) => (d ? change(d) : d))}
+                    terraces={
+                      prepared?.unstepped === unstepped &&
+                      "fractal" in prepared.solid
+                        ? prepared.solid.fractal.terraces
+                        : undefined
+                    }
                   />
                 )}
                 <Field label="Wall preset" help={reliefHelp.preset}>
@@ -847,6 +858,7 @@ export function ReliefWorkshop({
                       scheme={theme.scheme}
                       leftOut={!!s.cutoff?.circles?.length}
                       stepped={!!tops}
+                      terraced={"fractal" in s! && !!s.fractal.steps?.terraces}
                     />
                   )}
                 </div>
@@ -869,6 +881,9 @@ function Report({
   stale: boolean;
 }) {
   const verdict = plaqueVerdict(s.checks, s.validated);
+  // A relief filled as terraces (#747) has no lines to rise.
+  const terraced =
+    "fractal" in s && !!(s as FractalSolid).fractal.steps?.terraces;
   const w = s.mesh.max[0] - s.mesh.min[0],
     d = s.mesh.max[1] - s.mesh.min[1],
     h = s.mesh.max[2] - s.mesh.min[2];
@@ -895,9 +910,11 @@ function Report({
         {readout(w, 5)} × {readout(d, 5)} × {readout(h, 5)} mm,{" "}
         {plural(s.mesh.components, "body", "bodies")}
         {s.faceDown ? ", turned face down for printing" : ""}. {what}{" "}
-        {s.levels.Plan > s.levels.Rest
-          ? `Lines rise to ${readout(s.levels.Plan)} mm${s.top ? `, stepping by level to ${readout(s.top)} mm` : ""}${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
-          : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
+        {terraced
+          ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
+          : s.levels.Plan > s.levels.Rest
+            ? `Lines rise to ${readout(s.levels.Plan)} mm${s.top ? `, stepping by level to ${readout(s.top)} mm` : ""}${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
+            : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
       </p>
       <PlaqueChecks
         title="The solid"
@@ -913,17 +930,27 @@ function Report({
       />
       <details className="lace-workshop-work">
         <summary>Construction and work</summary>
+        {terraced ? (
+          <p className="note">
+            Scale {readout(s.scale, 4)} mm per unit of the source; grid step{" "}
+            {readout(s.grid, 3)} mm. Terrace edges follow the sampled field,
+            within {readout(s.approximation.bound, 3)} mm of the level sets it
+            samples.
+          </p>
+        ) : (
+          <p className="note">
+            Scale {readout(s.scale, 4)} mm per unit of the source; grid step{" "}
+            {readout(s.grid, 3)} mm. Centerlines lie within{" "}
+            {readout(s.approximation.bound, 3)} mm of the source, and the
+            contour within {readout(s.stats.deviation, 3)} mm of their bands;{" "}
+            {plural(s.stats.specks, "speck")} under a grid step filled.{" "}
+            {plural(s.source.pieces, "separate source piece")}.
+          </p>
+        )}
         <p className="note">
-          Scale {readout(s.scale, 4)} mm per unit of the source; grid step{" "}
-          {readout(s.grid, 3)} mm. Centerlines lie within{" "}
-          {readout(s.approximation.bound, 3)} mm of the source, and the contour
-          within {readout(s.stats.deviation, 3)} mm of their bands;{" "}
-          {plural(s.stats.specks, "speck")} under a grid step filled.{" "}
-          {plural(s.source.pieces, "separate source piece")}.
-        </p>
-        <p className="note">
-          {count(s.source.points)} source points, {count(s.stats.strokes)}{" "}
-          strokes, {count(s.stats.nodes)} field nodes, {count(s.stats.vertices)}{" "}
+          {count(s.source.points)} source points,{" "}
+          {terraced ? "" : `${count(s.stats.strokes)} strokes, `}
+          {count(s.stats.nodes)} field nodes, {count(s.stats.vertices)}{" "}
           vertices, {count(s.stats.triangles)} triangles,{" "}
           {count(s.stats.pairTests)} triangle-pair tests. Prepared in{" "}
           {readout(prepared.wall / 1000, 3)} s
@@ -1010,7 +1037,7 @@ function FractalReport({
                   : ""}
                 {l.ambiguous ? `; ${plural(l.ambiguous, "saddle cell")}` : ""}
                 {steps
-                  ? `; top at ${readout(steps.levels[i].top)} mm, ${bandLayers(steps.levels[i])}`
+                  ? `; ${steps.terraces ? "the terrace past it" : "top"} at ${readout(steps.levels[i].top)} mm, ${bandLayers(steps.levels[i])}`
                   : ""}
                 .
               </li>
@@ -1033,19 +1060,21 @@ const bandLayers = (l: { from: number; layer: number }) =>
 
 // Where filament changes print each level of a stepped relief in its own
 // color: before the first layer of each level's band above the lowest, and
-// before the lowest's to set the lines apart from the floor.
+// before the lowest's to set the lines (or terraces) apart from the floor.
 function StepBands({ steps }: { steps: StepsReport }) {
   const byRank = [...steps.levels].sort((a, b) => a.rank - b.rank);
   const changes = byRank.slice(1).map((l) => count(l.from));
+  const what = steps.terraces ? "terrace" : "level";
   return (
     <p className="note" data-testid="step-bands">
-      Each level rises {readout(steps.step)} mm ({plural(steps.layers, "layer")}
-      ) {steps.away ? "outward, away from" : "inward, toward"} the set. For a
-      color a level, change filament before{" "}
+      Each {what} rises {readout(steps.step)} mm (
+      {plural(steps.layers, "layer")}){" "}
+      {steps.away ? "outward, away from" : "inward, toward"} the set. For a
+      color a {what}, change filament before{" "}
       {changes.length === 1 ? "layer " : "layers "}
       {changes.join(", ")}
       {steps.floor
-        ? `; before layer ${count(byRank[0].from)} as well to set the lines apart from the floor`
+        ? `; before layer ${count(byRank[0].from)} as well to set the ${steps.terraces ? "terraces" : "lines"} apart from the floor`
         : ""}
       .
     </p>

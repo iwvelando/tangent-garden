@@ -1262,6 +1262,31 @@ A filament change before the first layer of each band above the lowest prints ea
 
 **Record.** The settings record `steps{layers, away}`; absent, a relief builds exactly as before. The source record adds `steps{layers, step, rise, floor, levels[{level, rank, top, layer, from}], policy}`.
 
+#### Terraces
+
+With `steps.terraces` (`physical/terrace.go`), the bands between the levels rise instead of the lines, like a topographic model.
+
+**Bands.** Rank the levels in the rise order above, with field values `ℓ₀, ℓ₁, …` in that order, and let `σ` be `+1` where the order ascends and `−1` where it descends. A point's band `b` is the number of levels `σ·f ≥ σ·ℓᵣ` that its field value `f` lies past. Band 0, outside every level, is the floor; the band past the level of rank `r` is a flat terrace at that level's top, `Floor + Relief + r·m·h`. So the report's heights and color bands keep their meaning: each level's top is now the top of the band just past it. The field decides the band, never the nesting, so a band stands at the same height in every island of the view. The frame stands at the first level's top. In openwork band 0 is left open, so the plaque's outline follows the lowest level, held by the frame or not at all.
+
+**The field at a point.** Within a sample cell whose four corners carry values, `f` is their bilinear interpolant, the surface whose saddle value decides the contour's saddle cells. In a cell with a corner without a value, the band is that of its corners with values. A region of samples without values takes the band of the samples around it (flooded row by row), and a point past the view's samples takes the band at the view's nearest edge. The conditions below make each of these a single band.
+
+**Availability.** Terraces need the levels to bound regions in the plaque's disk, the region the lines would be cut to:
+
+- **Resolved.** No level meets a sample without a value (its `unresolved` count is 0). Then the samples around each region without values lie in one band: a level crossing between two of them would meet that region.
+- **Closed or cut.** No piece of a level ends inside the disk, at the view's edge or anywhere else. A piece cut by the disk closes along its edge, on the side its field rises; every piece carries that side, the larger field on its left.
+- **Within the view.** Where the disk reaches past the view's samples, no level leaves the view at all, so the band at the view's edge continues past it.
+
+Each contour relief's report says whether its view qualifies (`fractal.terraces{available, reason}`), and a request for terraces where it does not is refused under `steps.terraces` with the same reason. An automatic disk that fails falls back on the view's own: the largest disk about its center that stays half a sample inside its samples (`viewDisk`). That disk meets every piece leaving the view, so a resolved view always qualifies there.
+
+**The solid.** The plan is the frame and the disk's nodes of band 1 or more, and each takes tier `b − 1` of the stepped solid above. Two things differ from stepped lines:
+
+- **Crossings.** Where an edge joins two nodes of different bands inside the disk, its vertex lies where the band first reaches their middle band. It is found by bisection on the field along the edge, so a riser follows the sampled level set rather than the grid. Edges at the disk's edge or the frame interpolate the radius, as the unstepped plan does.
+- **Saddles.** A saddle cell joins its inside corners when its center lies in the region.
+
+Vertices stay at least 1% of a step from a node.
+
+**Checks.** The line checks (gaps between lines, separate pieces, narrow gaps, removed features) don't apply, and **Remove features below the minimums** has no effect. Line width sets only the frame's width. **Source approximation** counts the source's sampling alone, since no simplified centerline is printed: a riser lies within the declared bound of the sampled field's level set, and between two vertices its segment stays within their grid cell.
+
 ### Fractal relief limits and their reasons
 
 Measured in WebAssembly on a desktop through the bridge's memory budget (`FRACTAL_LIMITS=<case>` in `physical/fractalreport_test.go`). Each limit refuses by its own field.

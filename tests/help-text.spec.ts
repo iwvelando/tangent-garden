@@ -280,6 +280,7 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("step the levels", fractalHelp.stepped);
   add("rise per level", fractalHelp.layers, true);
   add("rise direction", fractalHelp.away, true);
+  add("fill as terraces", fractalHelp.terraces);
   // Printing a braid separately, shown once a base and the option are on.
   add("print separately", solidHelp.separate);
   add("separate fit", solidHelp.fit, true);

@@ -14,8 +14,9 @@ package physical
 // tier t, U_t without U_{t+1}, is bounded by the segments whose run ends
 // at t and, reversed, those whose run starts at t + 1; a segment's wall
 // spans its run, from the top below the run to the run's top, and is split
-// wherever a neighboring face needs a vertex on its edge. Docs:
-// docs/mathematics.md, Stepped contour reliefs.
+// wherever a neighboring face needs a vertex on its edge. A terraced plan
+// (terrace.go) places its own crossings between bands and decides its own
+// saddles. Docs: docs/mathematics.md, Stepped contour reliefs.
 
 import (
 	"errors"
@@ -58,6 +59,11 @@ func (g *Grid) tierSegments(tier []int16, lim Limits) ([]complex128, []stepSeg, 
 			return vid[e]
 		}
 		t := fk / (fk - fl)
+		if g.terrace != nil {
+			if c, ok := g.terrace.cross(k, l); ok {
+				t = c
+			}
+		}
 		p := g.At(k%n, k/n)
 		q := g.At(l%n, l/n)
 		vid[e] = int32(len(pts))
@@ -144,6 +150,9 @@ func (g *Grid) tierSegments(tier []int16, lim Limits) ([]complex128, []stepSeg, 
 					}
 				case 4:
 					joined := (f[0]+f[1]+f[2]+f[3])/4 < 0
+					if g.terrace != nil {
+						joined = g.terrace.inside((g.At(i, j)+g.At(i+1, j+1))/2, tt)
+					}
 					for q := range 4 {
 						if !xs[q].exit {
 							continue
@@ -158,6 +167,9 @@ func (g *Grid) tierSegments(tier []int16, lim Limits) ([]complex128, []stepSeg, 
 				prev = int32(tt)
 			}
 		}
+	}
+	if g.terrace != nil && *g.terrace.failed {
+		return nil, nil, errBand
 	}
 	dropStraightSegments(pts, segs)
 	return pts, segs, nil

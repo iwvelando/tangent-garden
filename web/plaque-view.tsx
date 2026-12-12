@@ -208,14 +208,17 @@ export function PlaqueLegend({
   scheme,
   leftOut,
   stepped,
+  terraced,
 }: {
   solid: PlaqueShape;
   dark: boolean;
   scheme: Scheme;
   // Whether the view shows source the plaque left out.
   leftOut: boolean;
-  // Whether the plan's tops step by level, in alternating inks.
+  // Whether the plan's tops step by level, in alternating inks, and
+  // whether they are the bands between levels, filled (#747).
   stepped?: boolean;
+  terraced?: boolean;
 }) {
   const p = plotPalette(dark, scheme);
   const raised = solid.levels.Plan > solid.levels.Rest;
@@ -237,7 +240,9 @@ export function PlaqueLegend({
                 {swatch(p.base)}
                 {stepped && swatch(stepInk(p, 1))}
                 {stepped
-                  ? "Stepped levels"
+                  ? terraced
+                    ? "Terraces"
+                    : "Stepped levels"
                   : raised
                     ? "Raised lines"
                     : "Grooves"}

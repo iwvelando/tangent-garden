@@ -164,13 +164,17 @@ export function FractalControls({
 
 // Stepping a contour's raised lines by level (#745), beside the relief's
 // height it adds to: shown where it changes the solid, a raised relief of
-// two or more levels.
+// two or more levels. Terraces (#747) fill the bands instead; where the
+// last relief prepared from these settings found that its levels don't
+// bound regions, the box is off and says why, unless already ticked.
 export function StepControls({
   draft: d,
   onChange,
+  terraces,
 }: {
   draft: Extract<FractalDraft, { kind: "contour" }>;
   onChange: (change: (d: FractalDraft) => FractalDraft) => void;
+  terraces?: { available: boolean; reason?: string };
 }) {
   const rise = (change: (x: typeof d) => typeof d) =>
     onChange((x) => (x.kind === "contour" ? change(x) : x));
@@ -215,6 +219,7 @@ export function StepControls({
                         rise: {
                           layers: x.rise.layers,
                           ...(away && { away: true }),
+                          ...(x.rise.terraces && { terraces: true }),
                         },
                       }
                     : x,
@@ -226,6 +231,34 @@ export function StepControls({
             </select>
           </Field>
         </div>
+      )}
+      {d.rise && (
+        <CheckSetting
+          label="Fill as terraces"
+          topic="filling as terraces"
+          checked={!!d.rise.terraces}
+          disabled={terraces?.available === false && !d.rise.terraces}
+          note={
+            terraces?.available === false && !d.rise.terraces
+              ? terraces.reason
+              : undefined
+          }
+          onChange={(on) =>
+            rise((x) =>
+              x.rise
+                ? {
+                    ...x,
+                    rise: {
+                      layers: x.rise.layers,
+                      ...(x.rise.away && { away: true }),
+                      ...(on && { terraces: true }),
+                    },
+                  }
+                : x,
+            )
+          }
+          help={fractalHelp.terraces}
+        />
       )}
     </>
   );

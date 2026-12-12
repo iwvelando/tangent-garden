@@ -27,8 +27,9 @@ export type FractalDraft =
 // settings and in its link: the plane and field, the levels (the first,
 // the step between them and how many), the samples across and the cap,
 // the plane's span the levels were chosen at, and, when the levels step
-// (#745), the layers each rises above the one below and whether they rise
-// away from the set. The view and c are the study's own.
+// (#745), the layers each rises above the one below, whether they rise
+// away from the set, and whether the bands between them fill as terraces
+// (#747). The view and c are the study's own.
 export type ContourSettings = {
   plane: "parameter" | "dynamical";
   field: "smooth" | "distance";
@@ -40,7 +41,7 @@ export type ContourSettings = {
   span: number;
   rise?: LevelRise;
 };
-export type LevelRise = { layers: number; away?: boolean };
+export type LevelRise = { layers: number; away?: boolean; terraces?: boolean };
 // The layers a level rises when stepping is turned on: two 0.2 mm layers
 // cover the color below more surely than one.
 export const openingRise: LevelRise = { layers: 2 };
@@ -294,6 +295,10 @@ export const fractalHelp = {
   ),
   layers: "Whole layers each level rises: at least 1, up to 20 mm.",
   away: "Inward: levels nearer the set stand higher; outward, farther ones.",
+  terraces: tiered(
+    "Fills the bands between levels as flat terraces instead of raising the lines.",
+    "Outside every level is the floor; the band past each level stands at that level's top. No level may end inside the plaque or meet samples without a value. An automatic disk shrinks to the view's own when needed. Line width sets only the frame; removing features below the minimums has no effect.",
+  ),
 };
 
 // About how much memory the worker needs to prepare a draft's relief, in

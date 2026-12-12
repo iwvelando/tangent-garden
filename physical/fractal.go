@@ -113,10 +113,13 @@ type FractalSolidRequest struct {
 // LevelSteps steps a raised field-contour relief by level: each level's
 // line stands Layers layers above the level below it in the rise order.
 // The levels rise toward the set (a larger ν, or a smaller distance
-// estimate, stands higher), or away from it when Away is set.
+// estimate, stands higher), or away from it when Away is set. With
+// Terraces (#747), the bands between the levels rise instead of the lines:
+// the band past each level stands at that level's top.
 type LevelSteps struct {
-	Layers int  `json:"layers"`
-	Away   bool `json:"away,omitempty"`
+	Layers   int  `json:"layers"`
+	Away     bool `json:"away,omitempty"`
+	Terraces bool `json:"terraces,omitempty"`
 }
 
 // FieldSamples is a view's field at its pixel centers, row by row from the
@@ -561,18 +564,23 @@ type FractalReport struct {
 	Recursive *RecursiveReport `json:"recursive,omitempty"`
 	Contour   *ContourReport   `json:"contour,omitempty"`
 	Steps     *StepsReport     `json:"steps,omitempty"`
-	Work      FractalWork      `json:"work"`
+	// Terraces says, for a contour, whether its levels can fill as
+	// terraces where the disk lies (#747).
+	Terraces *TerraceReport `json:"terraces,omitempty"`
+	Work     FractalWork    `json:"work"`
 }
 
 // StepsReport is a stepped relief's heights and color bands: the step in
 // layers and millimeters, the layer the floor's top ends on (0 for
-// openwork), and each level's, in the request's order.
+// openwork), and each level's, in the request's order. With terraces, a
+// level's top is the top of the band past it.
 type StepsReport struct {
-	Layers int         `json:"layers"`
-	Step   float64     `json:"step"`
-	Away   bool        `json:"away,omitempty"`
-	Floor  int         `json:"floor"`
-	Levels []LevelStep `json:"levels"`
+	Layers   int         `json:"layers"`
+	Step     float64     `json:"step"`
+	Away     bool        `json:"away,omitempty"`
+	Terraces bool        `json:"terraces,omitempty"`
+	Floor    int         `json:"floor"`
+	Levels   []LevelStep `json:"levels"`
 }
 
 // LevelStep is one level's place in a stepped relief: its rank in the rise
@@ -631,14 +639,15 @@ type FractalSolid struct {
 }
 
 // fractalSource turns a fractal source into polylines and its report.
-func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, error) {
+func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, *FieldSamples, error) {
 	start := time.Now()
 	rep := FractalReport{Version: FractalVersion, Kind: src.Kind}
 	var lines []PlanarPolyline
+	var samples *FieldSamples
 	switch src.Kind {
 	case FractalRecursive:
 		if src.Recursive == nil {
-			return nil, rep, &FieldError{Field: "source.recursive", Message: "Choose a recursive figure."}
+			return nil, rep, nil, &FieldError{Field: "source.recursive", Message: "Choose a recursive figure."}
 		}
 		// A polyline's points, before the work: each triangle's three
 		// corners, or the snowflake's 3·4ⁿ.
@@ -648,7 +657,7 @@ func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, error) {
 				points = 3 * int(math.Pow(4, float64(rq.Generation)))
 			}
 			if points > MaxPlanarPoints {
-				return nil, rep, &FieldError{Field: "source.recursive.generation", Message: fmt.Sprintf(
+				return nil, rep, nil, &FieldError{Field: "source.recursive.generation", Message: fmt.Sprintf(
 					"Generation %d has %s corners, past the %s points a relief holds in the browser's memory: choose generation %d or lower.",
 					rq.Generation, grouped(float64(points)), grouped(MaxPlanarPoints), rq.Generation-1)}
 			}
@@ -657,9 +666,9 @@ func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, error) {
 		if err != nil {
 			var fe *engine.FieldError
 			if errors.As(err, &fe) {
-				return nil, rep, &FieldError{Field: "source.recursive." + fe.Field, Message: fe.Message}
+				return nil, rep, nil, &FieldError{Field: "source.recursive." + fe.Field, Message: fe.Message}
 			}
-			return nil, rep, err
+			return nil, rep, nil, err
 		}
 		lines = RecursivePolylines(&r)
 		rr := &RecursiveReport{Version: r.Version, Family: r.Family, Depth: r.Depth, Ratio: r.Ratio, Primitives: r.Primitives, Paths: len(lines)}
@@ -675,13 +684,14 @@ func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, error) {
 		rep.Work.Points = rr.Points
 	case FractalContour:
 		if src.Contour == nil {
-			return nil, rep, &FieldError{Field: "source.contour", Message: "Name a field and its levels."}
+			return nil, rep, nil, &FieldError{Field: "source.contour", Message: "Name a field and its levels."}
 		}
 		c := *src.Contour
 		f, err := SampleField(c)
 		if err != nil {
-			return nil, rep, err
+			return nil, rep, nil, err
 		}
+		samples = f
 		d := c.View.Spacing()
 		cr := &ContourReport{Version: escapetime.Version, Plane: c.Plane, View: c.View, Iterations: c.Iterations, Field: c.Field, Spacing: d, Declared: math.Sqrt2 * d, Classes: f.Classes}
 		if c.Plane == escapetime.Dynamical {
@@ -691,7 +701,7 @@ func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, error) {
 		for k, l := range c.Levels {
 			lc := ContourLevel(f, l)
 			if len(lc.Pieces) == 0 && lc.Unresolved == 0 {
-				return nil, rep, &FieldError{Field: fmt.Sprintf("source.contour.levels.%d", k), Message: fmt.Sprintf("Level %s does not cross the view's field.", strconv.FormatFloat(l, 'g', 6, 64))}
+				return nil, rep, nil, &FieldError{Field: fmt.Sprintf("source.contour.levels.%d", k), Message: fmt.Sprintf("Level %s does not cross the view's field.", strconv.FormatFloat(l, 'g', 6, 64))}
 			}
 			cr.Levels = append(cr.Levels, lc)
 		}
@@ -703,21 +713,21 @@ func fractalSource(src FractalSource) ([]PlanarPolyline, FractalReport, error) {
 			}
 		}
 		if rep.Work.Points > MaxPlanarPoints {
-			return nil, rep, &FieldError{Field: "source.contour.levels", Message: fmt.Sprintf(
+			return nil, rep, nil, &FieldError{Field: "source.contour.levels", Message: fmt.Sprintf(
 				"These levels trace %s points, past the %s a relief holds in the browser's memory: name fewer levels, or fewer samples across.",
 				grouped(float64(rep.Work.Points)), grouped(MaxPlanarPoints))}
 		}
 		if len(lines) == 0 {
-			return nil, rep, &FieldError{Field: "source.contour.levels.0", Message: "These levels meet only samples without a value: raise the iterations or choose lower levels."}
+			return nil, rep, nil, &FieldError{Field: "source.contour.levels.0", Message: "These levels meet only samples without a value: raise the iterations or choose lower levels."}
 		}
 		rep.Contour = cr
 		rep.Work.Samples = c.View.Width * c.View.Height
 		rep.Work.Attempts = f.Attempts
 	default:
-		return nil, rep, &FieldError{Field: "source.kind", Message: "Choose a recursive figure or a field contour."}
+		return nil, rep, nil, &FieldError{Field: "source.kind", Message: "Choose a recursive figure or a field contour."}
 	}
 	rep.Work.Millis = time.Since(start).Milliseconds()
-	return lines, rep, nil
+	return lines, rep, samples, nil
 }
 
 func fieldSymbol(field string) string {
@@ -760,8 +770,13 @@ func fractalProvenance(rep FractalReport) (json.RawMessage, error) {
 		if r.Away {
 			rise = "away from the set"
 		}
-		p["steps"] = map[string]any{"layers": r.Layers, "step": r.Step, "rise": rise, "floor": r.Floor, "levels": r.Levels,
+		steps := map[string]any{"layers": r.Layers, "step": r.Step, "rise": rise, "floor": r.Floor, "levels": r.Levels,
 			"policy": "each level's line rises a whole number of layers above the level below it in the rise order; the frame stands at the lowest; layers count from 1, the first"}
+		if r.Terraces {
+			steps["fill"] = "terraces"
+			steps["policy"] = "the band past each level is a flat terrace at that level's top, a whole number of layers above the level below it in the rise order; the band outside every level is the floor; a band is the sampled field's, bilinear within each cell; pieces cut by the disk close along its edge; the frame stands at the lowest level's top; layers count from 1, the first"
+		}
+		p["steps"] = steps
 	}
 	return json.Marshal(p)
 }
@@ -775,7 +790,7 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 	if err := q.validateSteps(); err != nil {
 		return nil, err
 	}
-	lines, rep, err := fractalSource(q.Source)
+	lines, rep, samples, err := fractalSource(q.Source)
 	if err != nil {
 		return nil, err
 	}
@@ -784,6 +799,17 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 	if q.Steps != nil {
 		rep.Steps, tiers, heights = levelSteps(q, rep.Contour)
 	}
+	var terraces *terraceSource
+	if rep.Contour != nil {
+		fill := q.Steps != nil && q.Steps.Terraces
+		away := q.Steps != nil && q.Steps.Away
+		terraces = newTerraceSource(rep.Contour, samples, away, fill)
+		if fill {
+			// The bands rise rather than the lines.
+			tiers = nil
+		}
+	}
+	samples = nil
 	prov, err := fractalProvenance(rep)
 	if err != nil {
 		return nil, err
@@ -822,8 +848,12 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		// The seed's center, the origin of its model units.
 		opt.center = new(complex128)
 	}
-	opt.tiers, opt.heights = tiers, heights
+	opt.tiers, opt.heights, opt.terrace = tiers, heights, terraces
 	s, err := buildPlanarSolid(pq, lim, opt)
+	if terraces != nil && terraces.report != (TerraceReport{}) {
+		r := terraces.report
+		rep.Terraces = &r
+	}
 	var le limitError
 	if r := rep.Recursive; r != nil && errors.As(err, &le) && le.what == "number of incidence tests" {
 		// Pieces closer than the incidence distance at this size: every
@@ -1003,7 +1033,7 @@ func levelSteps(q FractalSolidRequest, c *ContourReport) (*StepsReport, []int, [
 		heights[r] = first + float64(r)*step
 	}
 	layer := func(h float64) int { return int(math.Max(1, math.Round(layers(h, p)))) }
-	rep := &StepsReport{Layers: st.Layers, Step: step, Away: st.Away}
+	rep := &StepsReport{Layers: st.Layers, Step: step, Away: st.Away, Terraces: st.Terraces}
 	if q.Design.Floor > 0 {
 		rep.Floor = layer(q.Design.Floor)
 	}

@@ -308,6 +308,94 @@ test("a contour's levels step for a color each, and a link keeps the steps", asy
   ).toBeUndefined();
 });
 
+// Terraces (#747): the bands between levels rise in place of the lines,
+// the band past each level at that level's top, where the levels bound
+// regions in the plaque. Where they don't, the box is off and says why,
+// and a request for terraces there is refused under it. The package and a
+// link carry the fill. Heights are physical/terrace_test.go's.
+test("a contour's bands fill as terraces where its levels bound regions", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await openExample(page, "escape", "Douady's rabbit");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  let w = workshop(page);
+  await prepared(w);
+  const terraces = w.getByRole("checkbox", { name: "Fill as terraces" });
+  await field(w, "Field").selectOption("smooth");
+  await field(w, "Samples across").selectOption("1280");
+  await expect(terraces).toHaveCount(0);
+  await w.getByRole("checkbox", { name: "Step the levels" }).check();
+  await expect(terraces).not.toBeChecked();
+  await expect(terraces).toBeEnabled();
+  await terraces.check();
+  await prepareButton(w).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(report(w)).toContainText(
+    "Terraces rise from 2.8 mm past the first level, stepping by band to 3.6 mm, the floor's top at 1.6 mm outside every level.",
+  );
+  await expect(w.getByTestId("step-bands")).toHaveText(
+    "Each terrace rises 0.4 mm (2 layers) inward, toward the set. For a color a terrace, change filament before layers 15, 17; before layer 9 as well to set the terraces apart from the floor.",
+  );
+  const levels = w.getByRole("list", { name: "Contour levels" });
+  await expect(levels.locator("li").nth(0)).toContainText(
+    "the terrace past it at 2.8 mm, layers 9–14.",
+  );
+  await expect(w.locator(".legend")).toContainText("Terraces");
+  await expect(report(w)).toContainText(
+    "Terrace edges follow the sampled field, within",
+  );
+  // No line gaps to check: the line checks are left out.
+  await expect(report(w)).not.toContainText("Gaps between raised lines");
+  const download = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save 3MF ↓" }).click();
+  const model = readModel(await readFile((await (await download).path())!));
+  expect(model.settings.steps).toEqual({ layers: 2, terraces: true });
+  expect(model.source.steps.fill).toBe("terraces");
+  expect(model.size[2]).toBeCloseTo(3.6, 9);
+
+  // Changing the rise keeps the fill.
+  await field(w, "Rise").selectOption("away");
+  await expect(terraces).toBeChecked();
+  await field(w, "Rise").selectOption("toward");
+
+  // The link keeps the fill with the steps, and reopens it.
+  const link = await copiedLink(page, w);
+  expect(wireStudy(link.hash.slice(3)).escape.physical.contour.rise).toEqual({
+    layers: 2,
+    terraces: true,
+  });
+  await page.goto(link.pathname + link.hash);
+  w = workshop(page);
+  await expect(terraces).toBeChecked();
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(w.getByTestId("step-bands")).toContainText("Each terrace");
+
+  // Levels that meet samples the cap left without a value bound no
+  // regions there: asked anyway, the relief is refused under the box.
+  await field(w, "Iterations").selectOption("64");
+  await field(w, "First level").fill("20");
+  await prepareButton(w).click();
+  await expect(terraces).toHaveAttribute("aria-invalid", "true", {
+    timeout: 90_000,
+  });
+  const reason =
+    "Level ν = 20 meets samples without a value: raise the iterations, or choose a level farther from the set.";
+  await expect(w.getByRole("alert")).toHaveText(reason);
+  // Unticked, the lines step; the box then stays off, saying why.
+  await terraces.uncheck();
+  await prepareButton(w).click();
+  await prepared(w);
+  await expect(terraces).toBeDisabled();
+  await expect(terraces).toHaveAccessibleDescription(reason);
+  await expect(report(w)).toContainText("stepping by level");
+  // Settings it doesn't depend on keep the reason; others clear it.
+  await field(w, "Layers per level").fill("3");
+  await expect(terraces).toBeDisabled();
+  await field(w, "First level").fill("3");
+  await expect(terraces).toBeEnabled();
+});
+
 // A contour left with one level has nothing to step: the setting hides
 // and the request leaves it out, as for recessed grooves, so the report
 // names no filament changes, and an unfinished layers field, hidden with

@@ -292,6 +292,9 @@ type PlanarSolid struct {
 	// simplification; for tests.
 	Centerlines [][]complex128 `json:"-"`
 	sourceLines [][]complex128
+	// terraced marks a relief filled as terraces (#747): it has no lines
+	// between which to check gaps.
+	terraced bool
 }
 
 // planarPath is a source path in source units: a polyline or a circle.
@@ -1167,6 +1170,10 @@ type planarOptions struct {
 	// height. The frame stands at tier 0.
 	tiers   []int
 	heights []float64
+	// terrace, when set, is a contour's levels (#747): once the disk is
+	// known it reports whether they bound regions there, and when it
+	// fills, the plan is its bands, at heights[band − 1].
+	terrace *terraceSource
 }
 
 func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*PlanarSolid, error) {
@@ -1398,6 +1405,14 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				return nil, &FieldError{"source.polylines", "The linework draws nothing to make a relief of."}
 			}
 			d.Radius = rho / ((rho - margin) / d.Radius)
+			if t := opt.terrace; t != nil && t.fill && !t.check(complex(d.X, d.Y), d.Radius).Available {
+				// Terraces where the lines' disk would leave a band
+				// unsettled: the view's own disk, which cuts every piece
+				// leaving the view, if it settles them.
+				if v := t.viewDisk(); t.check(complex(v.X, v.Y), v.Radius).Available {
+					d = v
+				}
+			}
 			disk = &d
 			s.Automatic = true
 		}
@@ -1408,6 +1423,18 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		return nil, &FieldError{"border", "The border leaves no room for the lines."}
 	}
 	s.Clip = rho
+	if t := opt.terrace; t != nil {
+		t.report = t.check(complex(s.Disk.X, s.Disk.Y), rho/s.Scale)
+		if !t.report.Available && s.Automatic && !t.fill {
+			// Filled, an automatic disk falls back on the view's own.
+			if d := t.viewDisk(); t.check(complex(d.X, d.Y), d.Radius).Available {
+				t.report = TerraceReport{Available: true}
+			}
+		}
+		if t.fill && !t.report.Available {
+			return nil, &FieldError{"steps.terraces", t.report.Reason}
+		}
+	}
 	for _, p := range paths {
 		s.sourceLines = append(s.sourceLines, p.points)
 	}
@@ -1696,66 +1723,90 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	}
 	lap("cutoff")
 
-	g, err := Sample(plan, h, cap, lim)
-	if err != nil {
-		return nil, err
-	}
-	s.Stats.Specks = g.Clean()
-	evaluations += g.Evaluations
-	s.Cells = AnalyzeCells(g, plan, comp, need)
-	if q.Design.Simplify {
-		s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, R)
-		s.Stats.Specks += g.Clean()
-		s.Cells = AnalyzeCells(g, plan, comp, need)
-		for _, p := range append(append([]complex128(nil), s.Simplified.Removed...), s.Simplified.Filled...) {
-			s.SimplifiedAt = append(s.SimplifiedAt, real(p), imag(p))
-		}
-	}
-	lap("cells")
-	cs, err := g.Contour(lim)
-	if err != nil {
-		return nil, err
-	}
-	s.Stats.Deviation = deviation(g, plan, cs, s.Simplified.changed)
-	s.Stats.Nodes = g.NX * g.NY
-	var nodeTiers []int16
-	if opt.tiers != nil {
-		// Each plan node's tier: its nearest stroke's path's, or the
-		// frame's, 0.
-		strokeTier := make([]int16, len(plan.Strokes))
-		for k := range plan.Strokes {
-			strokeTier[k] = int16(opt.tiers[lines[owner[k]].path])
-		}
-		nodeTiers = make([]int16, len(g.F))
-		for k, near := range g.Near {
-			if g.F[k] < 0 && near >= 0 {
-				nodeTiers[k] = strokeTier[near]
-			}
-		}
-	}
 	var m *Mesh
-	if opt.tiers != nil {
-		// The stepped solid traces its tiers from the grid itself.
+	if t := opt.terrace; t != nil && t.fill {
+		// Terraces: the bands' plan, with no lines to analyze.
+		g, tiers, err := t.grid(plan, h, cap, lim, c0, S)
+		if err != nil {
+			return nil, err
+		}
+		s.Stats.Nodes = g.NX * g.NY
+		s.terraced = true
+		// No simplified centerline is printed: the risers follow the
+		// sampled field itself.
+		s.Approximation.Simplify = 0
+		s.Approximation.Bound = s.Approximation.Source
 		lap("contour")
-		m, err = steppedSolid(g, nodeTiers, base, q.Design.Levels().Rest, opt.heights, lim)
+		m, err = steppedSolid(g, tiers, base, q.Design.Levels().Rest, opt.heights, lim)
+		if errors.Is(err, errBand) {
+			return nil, &FieldError{"steps.terraces", "The sampled field does not settle every band inside the plaque: raise the iterations, or choose levels farther from the set."}
+		}
+		if err != nil {
+			return nil, err
+		}
 		s.Top = opt.heights[len(opt.heights)-1]
-		g, nodeTiers = nil, nil
+		t.samples, t.fills = nil, nil
 		runtime.GC()
 	} else {
-		g = nil
-		runtime.GC()
-		lap("contour")
-		m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim)
-	}
-	if err != nil {
-		return nil, err
+		g, err := Sample(plan, h, cap, lim)
+		if err != nil {
+			return nil, err
+		}
+		s.Stats.Specks = g.Clean()
+		evaluations += g.Evaluations
+		s.Cells = AnalyzeCells(g, plan, comp, need)
+		if q.Design.Simplify {
+			s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, R)
+			s.Stats.Specks += g.Clean()
+			s.Cells = AnalyzeCells(g, plan, comp, need)
+			for _, p := range append(append([]complex128(nil), s.Simplified.Removed...), s.Simplified.Filled...) {
+				s.SimplifiedAt = append(s.SimplifiedAt, real(p), imag(p))
+			}
+		}
+		lap("cells")
+		cs, err := g.Contour(lim)
+		if err != nil {
+			return nil, err
+		}
+		s.Stats.Deviation = deviation(g, plan, cs, s.Simplified.changed)
+		s.Stats.Nodes = g.NX * g.NY
+		var nodeTiers []int16
+		if opt.tiers != nil {
+			// Each plan node's tier: its nearest stroke's path's, or the
+			// frame's, 0.
+			strokeTier := make([]int16, len(plan.Strokes))
+			for k := range plan.Strokes {
+				strokeTier[k] = int16(opt.tiers[lines[owner[k]].path])
+			}
+			nodeTiers = make([]int16, len(g.F))
+			for k, near := range g.Near {
+				if g.F[k] < 0 && near >= 0 {
+					nodeTiers[k] = strokeTier[near]
+				}
+			}
+		}
+		if opt.tiers != nil {
+			// The stepped solid traces its tiers from the grid itself.
+			lap("contour")
+			m, err = steppedSolid(g, nodeTiers, base, q.Design.Levels().Rest, opt.heights, lim)
+			s.Top = opt.heights[len(opt.heights)-1]
+			g, nodeTiers = nil, nil
+			runtime.GC()
+		} else {
+			g = nil
+			runtime.GC()
+			lap("contour")
+			m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim)
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	if q.Design.FaceDown {
 		m.TurnOver(math.Max(s.Levels.Plan, s.Levels.Rest))
 		s.FaceDown = true
 	}
 	s.Solid = m
-	cs = nil
 	runtime.GC()
 	lap("solid")
 	s.Mesh = Check(m, lim)
@@ -1800,6 +1851,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	}
 
 	var settings, record []byte
+	var err error
 	if opt.record != nil {
 		settings, record, err = opt.record(q)
 	} else {
@@ -1878,50 +1930,54 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 		bodyHint = ""
 	}
 	out = append(out, meshChecks(s.Mesh, bodyHint)...)
-	const fixRemove = "Turn on Remove features below the minimums"
-	c := s.Cells
-	cellWhat := "Gaps between raised lines"
-	if q.Design.Treatment == Recessed {
-		cellWhat = "Webs between grooves"
-	}
-	failed := c.Failed
-	if q.Design.Simplify {
-		failed -= c.Vanished
-	}
-	cell := CheckItem{ID: "cells", Label: cellWhat, Required: true, Evidence: Sampled, Value: 2 * c.Worst().Radius, Limit: c.Need,
-		Detail: fmt.Sprintf("%d cells: %d fail (%d vanished), %d unresolved; sampled lower bound, true diameter at most %.3g mm more",
-			c.Count, c.Failed, c.Vanished, c.Unresolved, 2*c.Allowance),
-		Hint: fixRemove + ", or enlarge the plaque, narrow the lines, or choose a smaller disk."}
-	switch {
-	case failed > 0:
-		cell.Status = StatusFail
-	case c.Unresolved > 0:
-		cell.Status = StatusUnresolved
-	default:
-		cell.Status = StatusPass
-	}
-	out = append(out, cell)
-	separate := CheckItem{ID: "separate", Label: "Separate pieces stay apart", Required: true, Evidence: Sampled,
-		Status: pass(len(c.Fused) == 0), Value: float64(len(c.Fused)), Limit: c.Need,
-		Detail: separation(s.Source.Pieces, len(c.Fused), c.Need),
-		Hint:   fixRemove + " to join them deliberately, or enlarge the plaque or narrow the lines."}
-	if q.Design.Simplify && len(c.Fused) > 0 {
-		separate.Required, separate.Status, separate.Hint = false, StatusWarn, ""
-		separate.Detail += "; joined by removing features below the minimums"
-	}
-	out = append(out, separate)
-	if q.Design.Simplify {
-		out = append(out, CheckItem{ID: "simplified", Label: "Features below the minimums removed", Evidence: Sampled,
-			Status: StatusWarn, Value: s.Simplified.RemovedArea + s.Simplified.FilledArea,
-			Detail: fmt.Sprintf("%.3g mm² of material thinner than %.3g mm removed, %.3g mm² of gaps narrower than %.3g mm filled",
-				s.Simplified.RemovedArea, WallNeed(q.Profile), s.Simplified.FilledArea, GapNeed(q.Profile))})
-	} else {
-		narrow := CheckItem{ID: "narrow", Label: "Narrow gap area", Evidence: Sampled, Value: c.NarrowArea, Status: StatusPass,
-			Detail: fmt.Sprintf("%s mm² of wedge corners, cusps and channels that no disk of the minimum reaches", strconv.FormatFloat(c.NarrowArea, 'g', 3, 64))}
-		if c.NarrowArea > 0 {
-			narrow.Status = StatusWarn
+	// A terraced relief has no lines: no gaps between them to check, no
+	// pieces to keep apart and nothing removed below the minimums.
+	if !s.terraced {
+		const fixRemove = "Turn on Remove features below the minimums"
+		c := s.Cells
+		cellWhat := "Gaps between raised lines"
+		if q.Design.Treatment == Recessed {
+			cellWhat = "Webs between grooves"
 		}
-		out = append(out, narrow)
+		failed := c.Failed
+		if q.Design.Simplify {
+			failed -= c.Vanished
+		}
+		cell := CheckItem{ID: "cells", Label: cellWhat, Required: true, Evidence: Sampled, Value: 2 * c.Worst().Radius, Limit: c.Need,
+			Detail: fmt.Sprintf("%d cells: %d fail (%d vanished), %d unresolved; sampled lower bound, true diameter at most %.3g mm more",
+				c.Count, c.Failed, c.Vanished, c.Unresolved, 2*c.Allowance),
+			Hint: fixRemove + ", or enlarge the plaque, narrow the lines, or choose a smaller disk."}
+		switch {
+		case failed > 0:
+			cell.Status = StatusFail
+		case c.Unresolved > 0:
+			cell.Status = StatusUnresolved
+		default:
+			cell.Status = StatusPass
+		}
+		out = append(out, cell)
+		separate := CheckItem{ID: "separate", Label: "Separate pieces stay apart", Required: true, Evidence: Sampled,
+			Status: pass(len(c.Fused) == 0), Value: float64(len(c.Fused)), Limit: c.Need,
+			Detail: separation(s.Source.Pieces, len(c.Fused), c.Need),
+			Hint:   fixRemove + " to join them deliberately, or enlarge the plaque or narrow the lines."}
+		if q.Design.Simplify && len(c.Fused) > 0 {
+			separate.Required, separate.Status, separate.Hint = false, StatusWarn, ""
+			separate.Detail += "; joined by removing features below the minimums"
+		}
+		out = append(out, separate)
+		if q.Design.Simplify {
+			out = append(out, CheckItem{ID: "simplified", Label: "Features below the minimums removed", Evidence: Sampled,
+				Status: StatusWarn, Value: s.Simplified.RemovedArea + s.Simplified.FilledArea,
+				Detail: fmt.Sprintf("%.3g mm² of material thinner than %.3g mm removed, %.3g mm² of gaps narrower than %.3g mm filled",
+					s.Simplified.RemovedArea, WallNeed(q.Profile), s.Simplified.FilledArea, GapNeed(q.Profile))})
+		} else {
+			narrow := CheckItem{ID: "narrow", Label: "Narrow gap area", Evidence: Sampled, Value: c.NarrowArea, Status: StatusPass,
+				Detail: fmt.Sprintf("%s mm² of wedge corners, cusps and channels that no disk of the minimum reaches", strconv.FormatFloat(c.NarrowArea, 'g', 3, 64))}
+			if c.NarrowArea > 0 {
+				narrow.Status = StatusWarn
+			}
+			out = append(out, narrow)
+		}
 	}
 	least := math.Min(WallNeed(q.Profile), GapNeed(q.Profile))
 	resolution := CheckItem{ID: "resolution", Label: "Grid fine enough for the minimums", Required: true, Evidence: Exact,
@@ -1949,6 +2005,9 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 		}
 	default:
 		approx.Status = pass(ap.Bound <= q.Tolerance)
+	}
+	if s.terraced {
+		approx.Detail = fmt.Sprintf("terrace edges follow the sampled field, within %.3g mm of the level set it samples", ap.Bound)
 	}
 	out = append(out, approx)
 	if len(s.Members) > 0 {

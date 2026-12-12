@@ -86,6 +86,9 @@ type Grid struct {
 	// images on it, when it has one.
 	Sphere *Sphere
 	arcs   []sphereArc
+	// terrace, when set, places a terraced plan's crossings between bands
+	// (#747); only the stepped solid's tracer reads it.
+	terrace *terraceEdges
 }
 
 // radial is a node's distance from the center as the field measures it.
