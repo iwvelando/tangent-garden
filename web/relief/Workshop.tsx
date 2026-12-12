@@ -45,7 +45,7 @@ import {
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import type { ReliefWorkshopEntry } from "./Context";
-import { FractalControls } from "./FractalControls";
+import { FractalControls, StepControls } from "./FractalControls";
 import {
   draftLevels,
   fractalMemory,
@@ -53,12 +53,15 @@ import {
   fractalName,
   fractalProblem,
   fractalSourceOf,
+  fractalSteps,
+  steppable,
   type FractalDraft,
 } from "./fractal";
 import {
   fractalRequest,
   type FractalSolid,
   type FractalSolidMessage,
+  type StepsReport,
   type PlanarSolidMessage,
   reliefFileName,
   reliefHelp,
@@ -215,13 +218,19 @@ export function ReliefWorkshop({
   const request = useMemo(
     () =>
       source.kind === "fractal"
-        ? fractalRequest(fractalSourceOf(draft!), name, p)
+        ? fractalRequest(
+            fractalSourceOf(draft!),
+            name,
+            p,
+            fractalSteps(draft!, p.treatment),
+          )
         : reliefRequest(source, p),
     [source, p, draft],
   );
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
-  const problem = (draft && fractalProblem(draft)) ?? reliefProblem(p);
+  const problem =
+    (draft && fractalProblem(draft, p.treatment)) ?? reliefProblem(p);
   // The worker's memory, about, when it is worth saying.
   const need = draft && fractalMemory(draft, p);
   const heavy = need !== undefined && need >= fractalMemoryNote;
@@ -341,6 +350,11 @@ export function ReliefWorkshop({
     if (!blocked && !status && !heavy) void prepare();
   }, []);
   const s = prepared?.solid;
+  // A stepped relief's tops, lowest first, for the top view's inks.
+  const tops = useMemo(() => {
+    const steps = s && "fractal" in s ? s.fractal.steps : undefined;
+    return steps?.levels.map((l) => l.top).sort((a, b) => a - b);
+  }, [s]);
   function save() {
     if (!s || !current) return;
     saveFile(
@@ -560,6 +574,12 @@ export function ReliefWorkshop({
                     reliefHelp.relief[p.treatment],
                   )}
                 </div>
+                {steppable(draft, p.treatment) && (
+                  <StepControls
+                    draft={draft}
+                    onChange={(change) => setDraft((d) => (d ? change(d) : d))}
+                  />
+                )}
                 <Field label="Wall preset" help={reliefHelp.preset}>
                   <select
                     value={preset ?? ""}
@@ -809,6 +829,7 @@ export function ReliefWorkshop({
                       dark={theme.dark}
                       scheme={theme.scheme}
                       stale={!current}
+                      tops={tops}
                     />
                   ) : (
                     <p className="garden-placeholder">
@@ -825,6 +846,7 @@ export function ReliefWorkshop({
                       dark={theme.dark}
                       scheme={theme.scheme}
                       leftOut={!!s.cutoff?.circles?.length}
+                      stepped={!!tops}
                     />
                   )}
                 </div>
@@ -874,7 +896,7 @@ function Report({
         {plural(s.mesh.components, "body", "bodies")}
         {s.faceDown ? ", turned face down for printing" : ""}. {what}{" "}
         {s.levels.Plan > s.levels.Rest
-          ? `Lines rise to ${readout(s.levels.Plan)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
+          ? `Lines rise to ${readout(s.levels.Plan)} mm${s.top ? `, stepping by level to ${readout(s.top)} mm` : ""}${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
           : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
       </p>
       <PlaqueChecks
@@ -931,6 +953,7 @@ function FractalReport({
   const f = s.fractal;
   const r = f.recursive;
   const c = f.contour;
+  const steps = f.steps;
   return (
     <section
       className="lace-workshop-report"
@@ -972,6 +995,7 @@ function FractalReport({
             undecided, {count(c.classes.precision)} unresolved by precision,{" "}
             {count(c.classes.unsmoothed)} escaped without a value.
           </p>
+          {steps && <StepBands steps={steps} />}
           <ul className="fractal-levels" aria-label="Contour levels">
             {c.levels.map((l, i) => (
               <li key={i} data-level={l.level}>
@@ -984,7 +1008,11 @@ function FractalReport({
                 {l.unresolved
                   ? `; ${plural(l.unresolved, "crossing")} into samples without a value`
                   : ""}
-                {l.ambiguous ? `; ${plural(l.ambiguous, "saddle cell")}` : ""}.
+                {l.ambiguous ? `; ${plural(l.ambiguous, "saddle cell")}` : ""}
+                {steps
+                  ? `; top at ${readout(steps.levels[i].top)} mm, ${bandLayers(steps.levels[i])}`
+                  : ""}
+                .
               </li>
             ))}
           </ul>
@@ -996,5 +1024,30 @@ function FractalReport({
         {readout(f.work.millis / 1000, 3)} s.
       </p>
     </section>
+  );
+}
+
+// A level's color band, in the slicer's layers.
+const bandLayers = (l: { from: number; layer: number }) =>
+  l.from === l.layer ? `layer ${l.layer}` : `layers ${l.from}–${l.layer}`;
+
+// Where filament changes print each level of a stepped relief in its own
+// color: before the first layer of each level's band above the lowest, and
+// before the lowest's to set the lines apart from the floor.
+function StepBands({ steps }: { steps: StepsReport }) {
+  const byRank = [...steps.levels].sort((a, b) => a.rank - b.rank);
+  const changes = byRank.slice(1).map((l) => count(l.from));
+  return (
+    <p className="note" data-testid="step-bands">
+      Each level rises {readout(steps.step)} mm ({plural(steps.layers, "layer")}
+      ) {steps.away ? "outward, away from" : "inward, toward"} the set. For a
+      color a level, change filament before{" "}
+      {changes.length === 1 ? "layer " : "layers "}
+      {changes.join(", ")}
+      {steps.floor
+        ? `; before layer ${count(byRank[0].from)} as well to set the lines apart from the floor`
+        : ""}
+      .
+    </p>
   );
 }

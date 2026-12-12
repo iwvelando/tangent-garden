@@ -80,6 +80,7 @@ import {
 import { pathHelp } from "../web/spatial/path";
 import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
+import { fractalHelp } from "../web/relief/fractal";
 import { loomFlightHelp } from "../web/loom/flight";
 import { escapeFlightHelp } from "../web/escape/flight";
 import { revealHelp as loomRevealHelp } from "../web/loom/reveal";
@@ -274,6 +275,11 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("lace bowl stand", workshopHelp.stand, true);
   add("lace bowl slope", workshopHelp.slope);
   add("lace workshop grid", workshopHelp.grid);
+  // Stepping a contour relief's levels, shown for raised lines of two or
+  // more levels; its rise per level and direction sit in a pair.
+  add("step the levels", fractalHelp.stepped);
+  add("rise per level", fractalHelp.layers, true);
+  add("rise direction", fractalHelp.away, true);
   // Printing a braid separately, shown once a base and the option are on.
   add("print separately", solidHelp.separate);
   add("separate fit", solidHelp.fit, true);
