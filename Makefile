@@ -7,15 +7,16 @@ wasm:
 # Race detection forces atomic coverage counters. Instrumenting those counter
 # accesses under -race makes the numerical suites much slower than
 # running race detection and coverage separately. Both passes run every test.
-# CI runs the race pass in shards beside `check`: RACE_SHARD=k/n runs the kth
-# of n, packed by recorded test durations (scripts/go-race.mjs), and
-# SKIP_RACE=1 leaves it out of `check`.
-test-go: $(if $(SKIP_RACE),,test-go-race) test-go-cover
+# CI runs both passes in shards beside `check`: RACE_SHARD=k/n and
+# COVER_SHARD=k/n run the kth of n, packed by recorded test durations
+# (scripts/go-race.mjs), and SKIP_RACE=1 and SKIP_COVER=1 leave them out of
+# `check`.
+test-go: $(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_COVER),,test-go-cover)
 # The unsharded physical corpus can take over 20 minutes per package.
 test-go-race:
 	$(if $(RACE_SHARD),node scripts/go-race.mjs $(RACE_SHARD),go test -race -timeout 30m ./...)
 test-go-cover:
-	go test -cover -timeout 20m ./...
+	$(if $(COVER_SHARD),node scripts/go-race.mjs --native $(COVER_SHARD),go test -cover -timeout 20m ./...)
 test-wasm: wasm
 	node --test scripts/preset-hashes.test.mjs
 	node scripts/test-wasm.mjs

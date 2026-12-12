@@ -70,7 +70,7 @@ Recursive geometry may carry `recursive.physical` and the Mandelbrot and Julia s
 - `first`, `step` and `count` (a whole number, 1–128), naming the levels `first + k·step`; the workshop refuses a step of 0 or less under **Level step**;
 - `across` (640, 1,280, 2,048, 4,096, 8,192 or 16,384) and `iterations` (64, 256, 1,024 or 2,048);
 - `span`, the plane's span the levels were chosen at (0–16): once the plane's span differs, the levels reopen at that view's opening levels;
-- `rise`, present only when the levels [step](mathematics.md#stepped-contour-reliefs): `layers`, a whole number of layers at least 1 (Go refuses a step over 20 mm), and `away: true` when they rise away from the set. Absent, as in older links, the lines share one height.
+- `rise`, present only when the levels [step](mathematics.md#stepped-contour-reliefs): `layers`, a whole number of layers at least 1 (Go refuses a step over 20 mm), `away: true` when they rise away from the set, and `terraces: true` when the bands between the levels [fill as terraces](mathematics.md#terraces) instead of the lines rising. Absent, as in older links, the lines share one height; without `terraces`, the lines step.
 
 A recursive link's `physical` carries no `contour`. Go refuses each level again when the plaque is prepared. Links made before it carry no `physical` field and open the study alone; Make physical then starts from its defaults.
 

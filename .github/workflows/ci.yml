@@ -77,8 +77,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: make install
-      # The race pass runs in the `race` job's shards instead.
-      - run: make check SKIP_RACE=1
+      # Both Go passes run in the `race` job's shards instead: unsharded, the
+      # physical package alone took up to 15 minutes natively, and the job
+      # reached its limit (#749).
+      - run: make check SKIP_RACE=1 SKIP_COVER=1
       - id: tree
         run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       # Pull request runs upload too, so main can deploy a build that already passed.
@@ -90,22 +92,26 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # The native race pass, split across runners: on its own, one engine3
-  # package took 15 of the 20 minutes `check` allows. Packages run side by
-  # side and a package's tests one after another, so a shard lasts about as
-  # long as its longest package's share. scripts/go-race.mjs packs each
-  # package's tests by their recorded durations (scripts/go-race-durations.json)
-  # so every shard gets about a sixth of each; together the shards run every
-  # test once. Each shard is predicted at about 9 minutes of tests, and 14.4
-  # minutes in all on a slow runner (scripts/go-race.test.mjs). Dealing out
-  # every nth name instead left shards 6 to 20 minutes long, as added names
-  # moved slow tests together (#610, #616, #670).
+  # Both Go passes, native with coverage and then under race detection, split
+  # across runners: on its own, one engine3 package took 15 of the 20 minutes
+  # `check` allows under race, and physical up to 15 natively (#749). Packages
+  # run side by side and a package's tests one after another, so a shard lasts
+  # about as long as its longest package's share. scripts/go-race.mjs packs
+  # each package's tests by their recorded race durations
+  # (scripts/go-race-durations.json) so every shard gets about a sixth of each;
+  # together the shards run every test once in each pass. The slowest shard is
+  # predicted at about 11.5 minutes of race tests, and 18.6 minutes in all on
+  # a slow runner, and its native share at 5.3 minutes on one
+  # (scripts/go-race.test.mjs). Dealing out every nth name instead left shards
+  # 6 to 20 minutes long, as added names moved slow tests together (#610, #616,
+  # #670). The native share runs in the same jobs, rather than jobs of its
+  # own, since a pull request run already starts 20 jobs at once.
   race:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
-    name: go race (${{ matrix.shard }}/${{ matrix.total }})
+    name: go (${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 27
     strategy:
       fail-fast: false
       matrix:
@@ -120,12 +126,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-      # The step's limit is inside the job's, so a shard that reaches it still
-      # uploads what it measured. RACE_TIMINGS records the listing (which
+      - run: make test-go-cover COVER_SHARD=${{ matrix.shard }}/${{ matrix.total }}
+        timeout-minutes: 7
+      # The steps' limits are inside the job's, so a shard that reaches the
+      # race step's still uploads what it measured. RACE_TIMINGS records the listing (which
       # compiles the race binaries) apart from the run, and each test's
       # seconds, for `make race-durations RUN="<run id>..."`.
       - run: make test-go-race RACE_SHARD=${{ matrix.shard }}/${{ matrix.total }}
-        timeout-minutes: 18
+        timeout-minutes: 19
         env:
           RACE_TIMINGS: race-timings.json
       - if: ${{ !cancelled() }}

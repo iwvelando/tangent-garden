@@ -129,6 +129,7 @@ export type StepsReport = {
   layers: number;
   step: number;
   away?: boolean;
+  terraces?: boolean;
   floor: number;
   levels: {
     level: number;
@@ -164,6 +165,8 @@ export type FractalSolid = Omit<PlanarSolid, "source"> & {
     version: string;
     kind: "recursive" | "contour";
     steps?: StepsReport;
+    // Whether a contour's levels can fill as terraces (#747), and why not.
+    terraces?: { available: boolean; reason?: string };
     recursive?: {
       version: string;
       family: string;
@@ -510,6 +513,7 @@ export function reliefLabel(
     "source.contour.view.span": "Samples across",
     steps: "Layers per level",
     "steps.layers": "Layers per level",
+    "steps.terraces": "Fill as terraces",
   };
   if (field.startsWith("source.contour.levels.")) return "First level";
   return labels[field];
@@ -683,6 +687,7 @@ const contourSchema: SchemaOf<ContourSettings> = {
         fields: {
           layers: { range: [1, 1e6] },
           away: { optional: "boolean" },
+          terraces: { optional: "boolean" },
         },
       },
     },

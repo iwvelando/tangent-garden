@@ -17,6 +17,7 @@ import {
   durationsFile,
   estimator,
   inventory,
+  nativeShare,
   packShards,
   packageRuns,
   parseShard,
@@ -259,6 +260,51 @@ test("the recorded durations pack into CI's race shards inside the step's limit 
   );
 });
 
+// Each race shard runs its share natively first, in a step of its own
+// (#749): listing compiles the plain test binaries, and the share takes
+// nativeShare of its race time. physical, which sets the shards' length,
+// took 474 to 912 s natively in a whole pass, against 3,795 s recorded
+// under race.
+test("each race shard's native share fits its own step on a slow runner", () => {
+  const workflow = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
+    "utf8",
+  );
+  const job = /\n  race:\n([\s\S]*?)\n  [a-z]+:\n/.exec(workflow)[1];
+  const total = Number(/total: \[(\d+)\]/.exec(job)[1]);
+  const step = (target) =>
+    Number(
+      new RegExp(
+        `run: make ${target}[^\\n]*\\n\\s+timeout-minutes: (\\d+)`,
+      ).exec(job)[1],
+    );
+  const nativeLimit = step("test-go-cover");
+  const raceLimit = step("test-go-race");
+  const jobLimit = Number(/\n    timeout-minutes: (\d+)/.exec(job)[1]);
+  assert.ok(
+    nativeLimit + raceLimit < jobLimit,
+    "both steps stop before the job, so the race step uploads",
+  );
+  assert.ok(nativeShare >= 912 / 3795);
+  const durations = JSON.parse(readFileSync(durationsFile, "utf8"));
+  const all = ["serial", "parallel"].flatMap((group) =>
+    Object.entries(durations[group]).flatMap(([pkg, t]) =>
+      Object.keys(t).map((name) => ({ pkg, name })),
+    ),
+  );
+  const estimate = estimator(all, durations);
+  const slowest = Math.max(
+    ...packShards(all, durations, total).map((s) =>
+      shardSeconds(s, estimate, ciCores),
+    ),
+  );
+  const predicted = listingSeconds + slowest * nativeShare * slowRunner;
+  assert.ok(
+    predicted <= nativeLimit * 60,
+    `${total} native shares: ${(predicted / 60).toFixed(1)} min on a slow runner`,
+  );
+});
+
 // A scratch module for real Go discovery: one test name in two packages,
 // names that prefix each other, examples with and without output (Go lists
 // and runs only the first), a fuzz target with seeds, a benchmark, a
@@ -365,9 +411,9 @@ const everyTarget = [
 ];
 const script = fileURLToPath(new URL("./go-race.mjs", import.meta.url));
 
-function runShard(dir, shard, env = {}) {
+function runShard(dir, shard, env = {}, flags = []) {
   const timings = join(dir, `timings-${shard.replace("/", "-")}.json`);
-  const result = spawnSync(process.execPath, [script, shard], {
+  const result = spawnSync(process.execPath, [script, ...flags, shard], {
     cwd: dir,
     encoding: "utf8",
     env: {
@@ -449,6 +495,25 @@ test("with real Go discovery, the shards together run every target exactly once"
       /scratch\/d: the tests run differ from the plan; not run: TestD\n/,
     );
     assert.match(dropped.result.stdout, /ok\s+scratch\/a/);
+
+    // The native pass runs the same plan without race detection, with
+    // coverage: together its shards run every target once.
+    const native = [];
+    for (let k = 1; k <= 3; k++) {
+      const shard = runShard(dir, `${k}/3`, {}, ["--native"]);
+      assert.equal(shard.result.status, 0, shard.result.stdout);
+      assert.match(shard.result.stdout, new RegExp(`^Native shard ${k}/3: `));
+      assert.equal(shard.record.mode, "native");
+      native.push(...shard.ran);
+    }
+    assert.deepEqual(native.sort(), everyTarget);
+    const covered = runShard(dir, "1/1", {}, ["--native"]);
+    assert.match(covered.result.stdout, /ok\s+scratch\/a\s.*coverage: /);
+    assert.doesNotMatch(
+      runShard(dir, "1/1").result.stdout,
+      /coverage: /,
+      "the race pass leaves coverage to the native pass",
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,6 +1,8 @@
 // Runs one shard of the native race pass, so CI can spread it across
 // runners: `node scripts/go-race.mjs 2/6` runs the second of six shards.
-// `make test-go` runs the whole pass unsharded.
+// With --native it runs the same shard's tests without race detection and
+// with coverage, the pass `make check` otherwise runs whole (#749): each
+// race job runs its share of both. `make test-go` runs both unsharded.
 //
 // Go lists every test, example and fuzz target of every package, and each
 // is packed by its recorded duration (go-race-durations.json) into one
@@ -60,6 +62,12 @@ export function inventory(listing) {
     throw new Error(`go test -list printed ${pending[0]} under no package`);
   return [...found.values()].sort(byTarget);
 }
+
+// The share of a test's race time it takes natively, for a native shard's
+// estimate: physical, the package that sets the shards' length, took 474
+// to 912 s in a whole native pass on CI's runners (#749), against 3,795 s
+// recorded under race; the other long packages take less of theirs.
+export const nativeShare = 0.25;
 
 // The cores of CI's runners. Plans use this whatever machine computes them,
 // so a shard reproduced locally runs the tests it runs on CI.
@@ -217,12 +225,12 @@ const top = (test) => test.split("/")[0];
 // Runs one package's share and prints what `go test` would without -v: the
 // package's result line, and the output of each failing test. Its tests'
 // seconds go into `entry` as they finish.
-function runPackage({ pkg, names }, entry, children) {
+function runPackage({ pkg, names }, entry, children, native) {
   const child = spawn(
     "go",
     [
       "test",
-      "-race",
+      native ? "-cover" : "-race",
       "-json",
       "-timeout",
       "20m",
@@ -281,7 +289,7 @@ function runPackage({ pkg, names }, entry, children) {
       let ok = code === 0;
       const shown = lines.filter(({ test, text }) =>
         ok
-          ? !test && !/^(PASS|=== )/.test(text)
+          ? !test && !/^(PASS|=== |coverage: )/.test(text)
           : (!test || failed.has(top(test))) && !text.startsWith("=== "),
       );
       if (ok) {
@@ -304,18 +312,25 @@ function runPackage({ pkg, names }, entry, children) {
 }
 
 async function main() {
-  const [k, n] = parseShard(process.argv[2]);
+  const args = process.argv.slice(2);
+  const native = args.includes("--native");
+  const [k, n] = parseShard(args.find((a) => !a.startsWith("--")));
+  const pass = native ? "Native" : "Race";
   const durationsPath = process.env.RACE_DURATIONS ?? durationsFile;
   const durations = existsSync(durationsPath)
     ? JSON.parse(readFileSync(durationsPath, "utf8"))
     : {};
   const started = performance.now();
-  // Listing builds the race-instrumented test binaries the run then reuses.
-  const listing = execFileSync("go", ["test", "-race", "-list", ".", "./..."], {
-    encoding: "utf8",
-    maxBuffer: 1 << 24,
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  // Listing builds the test binaries the run then reuses.
+  const listing = execFileSync(
+    "go",
+    ["test", native ? "-cover" : "-race", "-list", ".", "./..."],
+    {
+      encoding: "utf8",
+      maxBuffer: 1 << 24,
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
   const listSeconds = (performance.now() - started) / 1000;
   const all = inventory(listing);
   if (!all.length) throw new Error("go test -list found no tests");
@@ -323,14 +338,15 @@ async function main() {
   const mine = packShards(all, durations, n)[k - 1];
   const runs = packageRuns(mine, estimate);
   const slots = availableParallelism();
-  const predicted = shardSeconds(mine, estimate, slots);
+  const predicted =
+    shardSeconds(mine, estimate, slots) * (native ? nativeShare : 1);
   const unseen = mine.filter(
     ({ pkg, name }) =>
       durations.serial?.[pkg]?.[name] === undefined &&
       durations.parallel?.[pkg]?.[name] === undefined,
   ).length;
   console.log(
-    `Race shard ${k}/${n}: ${mine.length} of ${all.length} tests in ${runs.length} packages, ` +
+    `${pass} shard ${k}/${n}: ${mine.length} of ${all.length} tests in ${runs.length} packages, ` +
       `about ${Math.round(predicted)} s on ${slots} cores` +
       (unseen ? ` (${unseen} with no recorded duration)` : "") +
       `; listing took ${Math.round(listSeconds)} s`,
@@ -338,6 +354,7 @@ async function main() {
 
   const record = {
     shard: `${k}/${n}`,
+    mode: native ? "native" : "race",
     go: execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim(),
     cores: slots,
     listSeconds: round(listSeconds),
@@ -394,7 +411,7 @@ async function main() {
         running: new Map(),
         parallel: new Set(),
       });
-      if (!(await runPackage(run, entry, children))) ok = false;
+      if (!(await runPackage(run, entry, children, native))) ok = false;
       save();
     }
   };
@@ -406,8 +423,8 @@ async function main() {
   save();
   console.log(
     runs.length
-      ? `Race shard ${k}/${n} ran in ${Math.round(record.runSeconds)} s`
-      : `Race shard ${k}/${n} has no tests to run`,
+      ? `${pass} shard ${k}/${n} ran in ${Math.round(record.runSeconds)} s`
+      : `${pass} shard ${k}/${n} has no tests to run`,
   );
   if (!ok) process.exitCode = 1;
 }

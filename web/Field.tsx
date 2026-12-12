@@ -124,19 +124,10 @@ type FieldProps = {
   }>;
 };
 
-export function Field({
-  label,
-  value,
-  help,
-  helpBeforeControl = false,
-  topic,
-  className,
-  children,
-}: FieldProps) {
-  const id = useId();
-  const state = useHelp();
+// The error a control claims from its notebook: the one whose target is
+// this control's id, or else its name.
+function useFieldError(id: string, name: string) {
   const target = useContext(FieldErrorContext);
-  const name = topic ?? (typeof label === "string" ? label : "");
   const own =
     !!target &&
     (target.id !== undefined
@@ -166,6 +157,22 @@ export function Field({
   useLayoutEffect(() => {
     if (error) errorBox.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
+  return { target, box, error, errorBox };
+}
+
+export function Field({
+  label,
+  value,
+  help,
+  helpBeforeControl = false,
+  topic,
+  className,
+  children,
+}: FieldProps) {
+  const id = useId();
+  const state = useHelp();
+  const name = topic ?? (typeof label === "string" ? label : "");
+  const { target, box, error, errorBox } = useFieldError(id, name);
   const described = [
     help && state.open ? state.id : "",
     error ? `${id}-error` : "",
@@ -230,7 +237,9 @@ export function StudyError({
   );
 }
 
-// A checkbox in line with its help toggle, with its help beneath them.
+// A checkbox in line with its help toggle, with its help beneath them. It
+// claims an error named by its label, shown under it, and a note, such as
+// why it is unavailable, follows the help.
 export function CheckSetting({
   label,
   topic,
@@ -238,6 +247,7 @@ export function CheckSetting({
   onChange,
   help: text,
   disabled,
+  note,
 }: {
   label: string;
   topic: string;
@@ -245,23 +255,47 @@ export function CheckSetting({
   onChange: (on: boolean) => void;
   help: Help;
   disabled?: boolean;
+  note?: string;
 }) {
   const help = useHelp();
+  const id = useId();
+  const { box, error, errorBox } = useFieldError(id, label);
+  const described = [error ? `${id}-error` : "", note ? `${id}-note` : ""]
+    .filter(Boolean)
+    .join(" ");
   return (
     <>
-      <div className="probe-switch check-setting">
+      <div className="probe-switch check-setting" ref={box}>
         <label className="check">
           <input
+            id={id}
             type="checkbox"
             checked={checked}
             disabled={disabled}
+            aria-describedby={described || undefined}
+            aria-invalid={error ? true : undefined}
             onChange={(e) => onChange(e.target.checked)}
           />
           {label}
         </label>
         <HelpToggle topic={topic} help={help} />
       </div>
+      {error && (
+        <p
+          className="field-error"
+          id={`${id}-error`}
+          role="alert"
+          ref={errorBox}
+        >
+          {error}
+        </p>
+      )}
       <HelpText help={help}>{text}</HelpText>
+      {note && (
+        <p className="hint check-note" id={`${id}-note`}>
+          {note}
+        </p>
+      )}
     </>
   );
 }
