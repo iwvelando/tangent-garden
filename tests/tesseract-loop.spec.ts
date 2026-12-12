@@ -93,15 +93,20 @@ test("a whole turn loops without end, wrapping its time, until paused or stopped
 }) => {
   await open(page, study(0, { repeat: "loop" }));
   await button(page, "Play animation").click();
+  // Sampled until it has wrapped twice, however slowly frames arrive, as
+  // the planar loop's test is (#754): a fixed window measured the
+  // runner's speed, not the loop.
   const times: number[] = [];
-  const start = Date.now();
-  while (Date.now() - start < 2500) {
-    const t = await stage(page).getAttribute("data-time");
-    if (t !== null) times.push(Number(t));
-    await page.waitForTimeout(40);
-  }
-  const wraps = times.filter((t, i) => i && t < times[i - 1] - 0.5).length;
-  expect(wraps).toBeGreaterThanOrEqual(2);
+  await expect
+    .poll(
+      async () => {
+        const t = await stage(page).getAttribute("data-time");
+        if (t !== null) times.push(Number(t));
+        return times.filter((t, i) => i && t < times[i - 1] - 0.5).length;
+      },
+      { intervals: [40] },
+    )
+    .toBeGreaterThanOrEqual(2);
   expect(Math.max(...times)).toBeLessThan(1);
   await expect(button(page, "Pause")).toBeVisible();
   await expect(error(page)).toHaveCount(0);
