@@ -1,4 +1,4 @@
-.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
+.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
 
 install:
 	npm ci
@@ -10,9 +10,13 @@ wasm:
 # CI runs both passes in shards beside `check`: RACE_SHARD=k/n and
 # COVER_SHARD=k/n run the kth of n, packed by recorded test durations
 # (scripts/go-race.mjs), and SKIP_RACE=1 and SKIP_COVER=1 leave them out of
-# `check`.
-test-go: $(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_COVER),,test-go-cover)
-# The unsharded physical corpus can take over 20 minutes per package.
+# `check`. Locally both passes run from one pool, each packed into a shard
+# per core (at most one per 4 GiB of memory), so a long package's tests run
+# side by side (#752); GO_JOBS=n sets the pool's size.
+test-go: $(if $(SKIP_RACE)$(SKIP_COVER),$(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_COVER),,test-go-cover),test-go-local)
+test-go-local:
+	node scripts/go-race.mjs --local $(if $(GO_JOBS),--jobs $(GO_JOBS))
+# Each pass alone, unsharded: the physical corpus can take over 20 minutes.
 test-go-race:
 	$(if $(RACE_SHARD),node scripts/go-race.mjs $(RACE_SHARD),go test -race -timeout 30m ./...)
 test-go-cover:
@@ -23,7 +27,7 @@ test-wasm: wasm
 	node scripts/test-dev-worker.mjs
 # Tests of the project scripts that need no engine.
 test-scripts:
-	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs
+	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs
 # Times large implicit surfaces and curve meshes; ARGS="--compare <site or directory>" adds another engine.
 bench: wasm
 	node scripts/bench-spatial.mjs $(ARGS)
@@ -42,9 +46,10 @@ format-check:
 	@files=$$(gofmt -l engine engine3 engine4 cmd); if [ -n "$$files" ]; then printf 'Run gofmt on:\n%s\n' "$$files"; exit 1; fi
 	npm run format:check
 test: test-go test-wasm test-scripts typecheck
-test-browser: build
+# SKIP_BUILD=1 reuses a build already current, as pre-pr does.
+test-browser: $(if $(SKIP_BUILD),,build)
 	npx playwright test
-test-webkit: build
+test-webkit: $(if $(SKIP_BUILD),,build)
 	WEBKIT=1 npx playwright test --project=webkit
 # Lists a CI run's failed tests as occurrence lines for an issue, with the
 # issues that already mention each test (docs/contributing.md, Recording
@@ -71,16 +76,15 @@ build:
 share-card: build
 	node scripts/build-share-card.mjs
 check: format-check vet test build
-# Everything a pull request needs locally (AGENTS.md, Verification). The
-# browser suite rebuilds, since thumbnails rewrites web/examples after its
-# build, and regenerated thumbnails must be committed.
+# Everything a pull request needs locally (AGENTS.md, Verification):
+# check's stages, the Go passes beside the quick ones, then thumbnails and
+# the browser suites alone, each stage timed (scripts/pre-pr.mjs, #752).
+# The browser suites rebuild only when thumbnails rewrote web/examples, and
+# regenerated thumbnails must be committed.
 # WebKit runs where CI runs it, on macOS: Safari's encoder and VideoFrame
 # behavior exist only there, so elsewhere it is left to CI's webkit job.
-pre-pr: check thumbnails
-	$(MAKE) test-browser
-	@if [ "$$(uname -s)" = Darwin ]; then $(MAKE) test-webkit; else echo "pre-pr: WebKit not run on $$(uname -s); CI's webkit job runs it on macOS"; fi
-	@dirty=$$(git status --porcelain web/examples); if [ -n "$$dirty" ]; then printf 'Commit the regenerated gallery files:\n%s\n' "$$dirty"; exit 1; fi
-	@echo "pre-pr: check, thumbnails and the full Chromium and WebKit browser suites passed"
+pre-pr:
+	@node scripts/pre-pr.mjs
 dev:
 	npm run dev
 # Reachable from other devices on the local network, such as a phone.
@@ -93,7 +97,7 @@ preview-lan:
 	npm run preview:lan
 clean:
 	rm -rf dist public/engine.wasm public/engine.wasm.br public/engine.wasm.gz public/wasm_exec.js public/GO-LICENSE.txt public/LICENSE.txt public/THIRD-PARTY-NOTICES.txt
-thumbnails: build
+thumbnails: $(if $(SKIP_BUILD),,build)
 	node scripts/build-thumbnails.mjs
 # Rewrites the engines' copies of the 2D and 3D presets that their Go tests read.
 preset-fixtures:
