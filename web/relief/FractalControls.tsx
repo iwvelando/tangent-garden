@@ -10,6 +10,7 @@ import {
   fractalHelp,
   iterationChoices,
   maxLevels,
+  openingColors,
   openingRise,
   recursiveGenerations,
   withPlaneField,
@@ -167,14 +168,18 @@ export function FractalControls({
 // two or more levels. Terraces (#747) fill the bands instead; where the
 // last relief prepared from these settings found that its levels don't
 // bound regions, the box is off and says why, unless already ticked.
+// Filaments (#750) are assigned to the steps, lines or terraces alike;
+// the floor's own filament is offered where there is a floor.
 export function StepControls({
   draft: d,
   onChange,
   terraces,
+  floor,
 }: {
   draft: Extract<FractalDraft, { kind: "contour" }>;
   onChange: (change: (d: FractalDraft) => FractalDraft) => void;
   terraces?: { available: boolean; reason?: string };
+  floor: number;
 }) {
   const rise = (change: (x: typeof d) => typeof d) =>
     onChange((x) => (x.kind === "contour" ? change(x) : x));
@@ -220,6 +225,7 @@ export function StepControls({
                           layers: x.rise.layers,
                           ...(away && { away: true }),
                           ...(x.rise.terraces && { terraces: true }),
+                          ...(x.rise.colors && { colors: x.rise.colors }),
                         },
                       }
                     : x,
@@ -252,6 +258,7 @@ export function StepControls({
                       layers: x.rise.layers,
                       ...(x.rise.away && { away: true }),
                       ...(on && { terraces: true }),
+                      ...(x.rise.colors && { colors: x.rise.colors }),
                     },
                   }
                 : x,
@@ -259,6 +266,81 @@ export function StepControls({
           }
           help={fractalHelp.terraces}
         />
+      )}
+      {d.rise && (
+        <CheckSetting
+          label="Assign filaments"
+          topic="assigning filaments"
+          checked={!!d.rise.colors}
+          onChange={(on) =>
+            rise((x) => {
+              if (!x.rise) return x;
+              const { colors: _, ...r } = x.rise;
+              return {
+                ...x,
+                rise: on ? { ...r, colors: openingColors(x.count) } : r,
+              };
+            })
+          }
+          help={fractalHelp.colors}
+        />
+      )}
+      {d.rise?.colors && (
+        <div className="pair">
+          <Field label="Filaments" help={fractalHelp.filaments}>
+            <input
+              type="number"
+              min={2}
+              step={1}
+              value={
+                Number.isNaN(d.rise.colors.filaments)
+                  ? ""
+                  : d.rise.colors.filaments
+              }
+              onChange={(e) => {
+                const filaments = e.currentTarget.valueAsNumber;
+                rise((x) =>
+                  x.rise?.colors
+                    ? {
+                        ...x,
+                        rise: {
+                          ...x.rise,
+                          colors: { ...x.rise.colors, filaments },
+                        },
+                      }
+                    : x,
+                );
+              }}
+            />
+          </Field>
+          {floor > 0 && (
+            <Field label="Floor and frame" help={fractalHelp.base}>
+              <select
+                value={d.rise.colors.base ? "own" : "lowest"}
+                onChange={(e) => {
+                  const base = e.currentTarget.value === "own";
+                  rise((x) =>
+                    x.rise?.colors
+                      ? {
+                          ...x,
+                          rise: {
+                            ...x.rise,
+                            colors: {
+                              filaments: x.rise.colors.filaments,
+                              ...(base && { base: true }),
+                            },
+                          },
+                        }
+                      : x,
+                  );
+                }}
+              >
+                <option value="own">Own</option>
+                <option value="lowest">As lowest</option>
+              </select>
+            </Field>
+          )}
+        </div>
       )}
     </>
   );

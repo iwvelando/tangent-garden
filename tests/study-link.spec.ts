@@ -6522,6 +6522,38 @@ test("a fractal relief's settings conform under recursive geometry and the Mande
         },
       },
     },
+    // Filaments assigned to terraces (#750), with and without the
+    // floor's own.
+    {
+      ...ordinary,
+      escape: {
+        ...escape,
+        physical: {
+          ...physical,
+          contour: {
+            ...contour,
+            rise: {
+              layers: 2,
+              terraces: true,
+              colors: { filaments: 3, base: true },
+            },
+          },
+        },
+      },
+    },
+    {
+      ...ordinary,
+      escape: {
+        ...escape,
+        physical: {
+          ...physical,
+          contour: {
+            ...contour,
+            rise: { layers: 2, colors: { filaments: 12 } },
+          },
+        },
+      },
+    },
   ]) {
     const saved = planarStudy(study);
     expect(saved).toEqual(study);
@@ -6564,6 +6596,26 @@ test("a fractal relief's settings conform under recursive geometry and the Mande
     [{ rise: { layers: 1.5 } }, "escape.physical.contour.rise.layers"],
     [{ rise: { layers: 2, away: "yes" } }, "escape.physical.contour.rise.away"],
     [{ rise: { layers: 2, height: 1 } }, "escape.physical.contour.rise.height"],
+    [
+      { rise: { layers: 2, colors: { filaments: 1 } } },
+      "escape.physical.contour.rise.colors.filaments",
+    ],
+    [
+      { rise: { layers: 2, colors: { filaments: 33 } } },
+      "escape.physical.contour.rise.colors.filaments",
+    ],
+    [
+      { rise: { layers: 2, colors: { filaments: 2.5 } } },
+      "escape.physical.contour.rise.colors.filaments",
+    ],
+    [
+      { rise: { layers: 2, colors: { filaments: 2, base: "yes" } } },
+      "escape.physical.contour.rise.colors.base",
+    ],
+    [
+      { rise: { layers: 2, colors: { filaments: 2, inks: [] } } },
+      "escape.physical.contour.rise.colors.inks",
+    ],
   ] as const)
     refused(
       {

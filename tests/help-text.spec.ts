@@ -281,6 +281,9 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("rise per level", fractalHelp.layers, true);
   add("rise direction", fractalHelp.away, true);
   add("fill as terraces", fractalHelp.terraces);
+  add("assign filaments", fractalHelp.colors);
+  add("filaments", fractalHelp.filaments, true);
+  add("floor and frame filament", fractalHelp.base, true);
   // Printing a braid separately, shown once a base and the option are on.
   add("print separately", solidHelp.separate);
   add("separate fit", solidHelp.fit, true);

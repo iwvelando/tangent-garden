@@ -77,6 +77,33 @@ func Write3MF(w io.Writer, m *Mesh, info PackageInfo, lim Limits) error {
 // import them as parts of one object and union them when slicing, as a
 // base and the tubes sunk into it are meant to be (#546).
 func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) error {
+	ps := make([]modelPart, len(parts))
+	for k, m := range parts {
+		ps[k] = modelPart{mesh: m, name: info.Title}
+		if len(parts) > 1 {
+			ps[k].name = "Part " + strconv.Itoa(k+1)
+		}
+	}
+	model, err := writeModel(ps, info, lim)
+	if err != nil {
+		return err
+	}
+	return writePackage(w, model, lim)
+}
+
+// modelPart is a mesh object of one model: its name (none when empty) and
+// whether it is of type other, which a slicer does not print.
+type modelPart struct {
+	mesh  *Mesh
+	name  string
+	other bool
+}
+
+// writeModel writes the model of one object made of parts, as
+// Write3MFParts describes: a single part is the object itself, and
+// several are the components of one more object, which the build item
+// places.
+func writeModel(parts []modelPart, info PackageInfo, lim Limits) ([]byte, error) {
 	var model bytes.Buffer
 	model.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	model.WriteString(`<model unit="millimeter" xml:lang="en-US" xmlns="` + coreNamespace + `" xmlns:tg="` + tgNamespace + `">`)
@@ -100,12 +127,15 @@ func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) err
 		b := strconv.AppendFloat(model.AvailableBuffer(), v, 'f', -1, 64)
 		model.Write(b)
 	}
-	for k, m := range parts {
-		model.WriteString(`<object id="` + strconv.Itoa(k+1) + `" type="model"`)
-		if len(parts) > 1 {
-			model.WriteString(` name="Part ` + strconv.Itoa(k+1) + `"`)
-		} else if info.Title != "" {
-			model.WriteString(` name="` + escape(info.Title) + `"`)
+	for k, p := range parts {
+		m := p.mesh
+		kind := "model"
+		if p.other {
+			kind = "other"
+		}
+		model.WriteString(`<object id="` + strconv.Itoa(k+1) + `" type="` + kind + `"`)
+		if p.name != "" {
+			model.WriteString(` name="` + escape(p.name) + `"`)
 		}
 		model.WriteString(`><mesh><vertices>`)
 		for i := 0; i < len(m.V); i += 3 {
@@ -117,14 +147,14 @@ func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) err
 			num(m.V[i+2])
 			model.WriteString(`"/>`)
 			if model.Len() > lim.Package {
-				return limitError{"package size"}
+				return nil, limitError{"package size"}
 			}
 		}
 		model.WriteString(`</vertices><triangles>`)
 		for i := 0; i < len(m.T); i += 3 {
 			model.WriteString(`<triangle v1="` + strconv.Itoa(int(m.T[i])) + `" v2="` + strconv.Itoa(int(m.T[i+1])) + `" v3="` + strconv.Itoa(int(m.T[i+2])) + `"/>`)
 			if model.Len() > lim.Package {
-				return limitError{"package size"}
+				return nil, limitError{"package size"}
 			}
 		}
 		model.WriteString(`</triangles></mesh></object>`)
@@ -147,25 +177,32 @@ func Write3MFParts(w io.Writer, parts []*Mesh, info PackageInfo, lim Limits) err
 	model.WriteString(" ")
 	num(info.Translate[1])
 	model.WriteString(` 0"/></build></model>`)
-
-	return writePackage(w, model.Bytes(), lim)
+	return model.Bytes(), nil
 }
 
 // writePackage zips a model with its content types and relationships,
 // every entry with a fixed date, refusing a package larger than
 // lim.Package.
 func writePackage(w io.Writer, model []byte, lim Limits) error {
-	var out bytes.Buffer
-	z := zip.NewWriter(&out)
-	when := time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, part := range []struct {
-		name string
-		body []byte
-	}{
+	return writeParts(w, []packagePart{
 		{"[Content_Types].xml", []byte(contentTypes)},
 		{"_rels/.rels", []byte(relationships)},
 		{"3D/3dmodel.model", model},
-	} {
+	}, lim)
+}
+
+// packagePart is one zip entry of a package.
+type packagePart struct {
+	name string
+	body []byte
+}
+
+// writeParts zips a package's entries in order, as writePackage does.
+func writeParts(w io.Writer, parts []packagePart, lim Limits) error {
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	when := time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, part := range parts {
 		f, err := z.CreateHeader(&zip.FileHeader{Name: part.name, Method: zip.Deflate, Modified: when})
 		if err != nil {
 			return err

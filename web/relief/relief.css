@@ -3,3 +3,22 @@
 .lace-workshop-profile.relief-disk {
   margin-bottom: 1rem;
 }
+
+/* The pre-colored file's button (#750): a stripe of each filament's ink
+   behind its label, which sits on the panel's color to keep its contrast
+   whatever the inks. */
+.relief-filament-save {
+  padding: 7px;
+}
+.relief-filament-save > span {
+  display: inline-block;
+  padding: 2px 12px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+.relief-filament-save:hover:not(:disabled) > span {
+  background: #e7eeea;
+}
+.dark .relief-filament-save:hover:not(:disabled) > span {
+  background: #31454b;
+}

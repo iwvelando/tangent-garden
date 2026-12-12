@@ -33,9 +33,11 @@ import type { Bounds, Config } from "../types";
 import {
   acrossChoices,
   iterationChoices,
+  maxFilaments,
   maxLevels,
   type ContourSettings,
   type LevelRise,
+  type StepColors,
 } from "./fractal";
 
 export type ReliefKind = "curve" | "engraving" | "garden";
@@ -120,7 +122,11 @@ export type FractalSource =
 export type FractalSolidMessage = Omit<
   PlanarSolidMessage,
   "source" | "roles"
-> & { source: FractalSource; steps?: LevelRise };
+> & {
+  source: FractalSource;
+  steps?: Omit<LevelRise, "colors">;
+  colors?: StepColors;
+};
 
 // A stepped relief's heights and color bands (physical.StepsReport): each
 // level's rank in the rise order, its top in millimeters, the layer the
@@ -138,6 +144,20 @@ export type StepsReport = {
     layer: number;
     from: number;
   }[];
+};
+
+// A pre-colored relief's filaments (physical.ColorsReport): how many the
+// package uses, the floor's and the frame's (0 without one), each level's
+// in the request's order, and the filament changes Bambu Studio makes at
+// the profile's layers, with their purge in grams, least and most.
+export type ColorsReport = {
+  filaments: number;
+  base?: boolean;
+  floor: number;
+  frame: number;
+  levels: number[];
+  changes: number;
+  purge: [number, number];
 };
 
 // A contour level's report (physical.LevelContour).
@@ -161,10 +181,13 @@ export type LevelReport = {
 // physical.FractalSolid: a planar relief's report and the source's.
 export type FractalSolid = Omit<PlanarSolid, "source"> & {
   source: Omit<PlanarSolid["source"], "kind"> & { kind: string };
+  // The pre-colored package, when the request asked for filaments (#750).
+  project?: Uint8Array;
   fractal: {
     version: string;
     kind: "recursive" | "contour";
     steps?: StepsReport;
+    colors?: ColorsReport;
     // Whether a contour's levels can fill as terraces (#747), and why not.
     terraces?: { available: boolean; reason?: string };
     recursive?: {
@@ -205,7 +228,8 @@ export function fractalRequest(
   fractal: FractalSource,
   name: string,
   p: ReliefPhysical,
-  steps?: LevelRise,
+  steps?: Omit<LevelRise, "colors">,
+  colors?: StepColors,
 ): FractalSolidMessage {
   const {
     source: _,
@@ -216,6 +240,7 @@ export function fractalRequest(
     ...rest,
     source: { ...structuredClone(fractal), name },
     ...(steps && { steps: { ...steps } }),
+    ...(steps && colors && { colors: { ...colors } }),
   };
 }
 
@@ -514,6 +539,9 @@ export function reliefLabel(
     steps: "Layers per level",
     "steps.layers": "Layers per level",
     "steps.terraces": "Fill as terraces",
+    colors: "Assign filaments",
+    "colors.filaments": "Filaments",
+    "colors.base": "Floor and frame",
   };
   if (field.startsWith("source.contour.levels.")) return "First level";
   return labels[field];
@@ -688,6 +716,14 @@ const contourSchema: SchemaOf<ContourSettings> = {
           layers: { range: [1, 1e6] },
           away: { optional: "boolean" },
           terraces: { optional: "boolean" },
+          colors: {
+            optional: {
+              fields: {
+                filaments: { range: [2, maxFilaments] },
+                base: { optional: "boolean" },
+              },
+            },
+          },
         },
       },
     },
@@ -717,6 +753,11 @@ export function escapeReliefLink(value: unknown, path: string): EscapePhysical {
       throw new LinkError(
         `${path}.contour.rise.layers`,
         `${path}.contour.rise.layers must be a whole number of layers.`,
+      );
+    if (c.rise?.colors && !Number.isInteger(c.rise.colors.filaments))
+      throw new LinkError(
+        `${path}.contour.rise.colors.filaments`,
+        `${path}.contour.rise.colors.filaments must be a whole number of filaments.`,
       );
     whole("across", acrossChoices.includes(c.across));
     whole("iterations", iterationChoices.includes(c.iterations));

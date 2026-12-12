@@ -2,12 +2,13 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { escapePresets } from "../web/escape/study";
 import { plotPalette } from "../web/palette";
+import { filamentInk } from "../web/plaque-view";
 import { defaultProfiles, profileValues } from "../web/lace/physical";
 import { presetStudy } from "../web/planar-link";
 import { recursivePresets } from "../web/recursive/model";
 import { writeStudyLink } from "../web/study-link";
 import { chooseColorScheme } from "./helpers";
-import { readModel } from "./threemf";
+import { readModel, unzip } from "./threemf";
 import { wireStudy } from "./study-link-wire";
 
 // Finite fractal reliefs (#563), through the real worker: Make physical in
@@ -394,6 +395,219 @@ test("a contour's bands fill as terraces where its levels bound regions", async 
   await expect(terraces).toBeDisabled();
   await field(w, "First level").fill("3");
   await expect(terraces).toBeEnabled();
+});
+
+// Filaments (#750): a stepped relief's levels take filaments of their own
+// in a second file for Bambu Studio, its parts each carrying one, while
+// the core 3MF is unchanged. Under another color scheme, the top view and
+// legend ink each filament. The parts are physical/colors_test.go's.
+test("a stepped contour's levels take filaments of their own in a file for Bambu Studio", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await chooseColorScheme(page, "plum");
+  await openExample(page, "escape", "Douady's rabbit");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  let w = workshop(page);
+  await prepared(w);
+  const assign = w.getByRole("checkbox", { name: "Assign filaments" });
+  const bambu = w.getByRole("button", { name: /^Save for Bambu Studio/ });
+  await field(w, "Field").selectOption("smooth");
+  await field(w, "Samples across").selectOption("1280");
+  await expect(assign).toHaveCount(0);
+  await w.getByRole("checkbox", { name: "Step the levels" }).check();
+  await w.getByRole("checkbox", { name: "Fill as terraces" }).check();
+  await expect(assign).not.toBeChecked();
+  await expect(bambu).toHaveCount(0);
+  await assign.check();
+  await expect(field(w, "Filaments")).toHaveValue("3");
+  await expect(field(w, "Floor and frame")).toHaveValue("own");
+  // Nothing to save until the relief is prepared with its filaments.
+  await expect(bambu).toBeDisabled();
+  await prepareButton(w).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(w.getByTestId("filament-note")).toHaveText(
+    "The terraces cycle through filaments 2–4, lowest first; filament 1 prints the floor and frame. At 0.2 mm layers, Bambu Studio changes filament 8 times, purging about 1.2–6.3 g besides its prime tower. Each layer of the lowest level, beside the frame, takes one, so finer layers take more.",
+  );
+  const levels = w.getByRole("list", { name: "Contour levels" });
+  await expect(levels.locator("li").nth(0)).toContainText(
+    "layers 9–14, filament 2.",
+  );
+  await expect(levels.locator("li").nth(2)).toContainText(
+    "layers 17–18, filament 4.",
+  );
+  // The legend's swatches and the top view's inks: each filament covers
+  // part of the drawing.
+  const p = plotPalette(false, "plum");
+  const inks = [1, 2, 3, 4].map((f) => filamentInk(p, f));
+  expect(new Set(inks).size).toBe(4);
+  await expect(w.locator(".legend")).toContainText("Filaments 1–4");
+  for (const entry of ["plan", "rest"])
+    await expect(w.locator(`.legend [data-legend="${entry}"]`)).toBeHidden();
+  const rgb = (h: string) =>
+    `rgb(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(", ")})`;
+  expect(
+    await w
+      .locator('.legend [data-legend="filaments"] .base-dot')
+      .evaluateAll((d) => d.map((e) => getComputedStyle(e).backgroundColor)),
+  ).toEqual(inks.map(rgb));
+  const counted = (ks: string[]) =>
+    w
+      .locator(".lace-workshop-canvas")
+      .evaluate((c: HTMLCanvasElement, inks: string[]) => {
+        const d = c
+          .getContext("2d")!
+          .getImageData(0, 0, c.width, c.height).data;
+        const rgb = inks.map((h) =>
+          [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)),
+        );
+        const n = rgb.map(() => 0);
+        for (let i = 0; i < d.length; i += 4)
+          rgb.forEach((c, k) => {
+            if (d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2]) n[k]++;
+          });
+        return n;
+      }, ks);
+  for (const n of await counted(inks)) expect(n).toBeGreaterThan(200);
+  // The Bambu Studio button carries a stripe of each filament's ink, its
+  // label on the panel's color.
+  const stripes = await bambu.evaluate(
+    (b) => getComputedStyle(b).backgroundImage,
+  );
+  expect(
+    stripes
+      .match(/rgb\(\d+, \d+, \d+\)/g)!
+      .filter((c, i, a) => a.indexOf(c) === i),
+  ).toEqual(inks.map(rgb));
+  // The light theme's panel, whatever the color scheme.
+  expect(
+    await bambu.evaluate(
+      (b) => getComputedStyle(b.firstElementChild!).backgroundColor,
+    ),
+  ).toBe(rgb("#f8f7f2"));
+  // The frame, past the clip radius, is in the floor's filament: across
+  // its band, on the horizontal through the center.
+  const frame = await w.locator(".lace-workshop-canvas").evaluate(
+    (c: HTMLCanvasElement, at: number[]) => {
+      const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      const y = Math.round(c.height / 2);
+      return at.map((f) => {
+        const x = c.width - 8 - Math.round((c.width / 2 - 8) * f);
+        const i = 4 * (y * c.width + x);
+        return `rgb(${d[i]}, ${d[i + 1]}, ${d[i + 2]})`;
+      });
+    },
+    [0.005, 0.01, 0.015, 0.02, 0.03],
+  );
+  // Nearest the floor's ink, within the seams' antialiasing.
+  const channels = (c: string) => c.match(/\d+/g)!.map(Number);
+  const far = (a: string, b: string) =>
+    Math.max(...channels(a).map((v, i) => Math.abs(v - channels(b)[i])));
+  for (const c of frame) {
+    expect(far(c, rgb(inks[0]))).toBeLessThanOrEqual(8);
+    for (const other of inks.slice(1))
+      expect(far(c, rgb(other))).toBeGreaterThan(24);
+  }
+
+  // The core 3MF leaves the filaments out; the Bambu Studio file holds
+  // them, one part per slab and the frame's modifier.
+  let download = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save 3MF ↓" }).click();
+  let file = await readFile((await (await download).path())!);
+  expect(readModel(file).settings.colors).toBeUndefined();
+  expect(unzip(file).has("Metadata/model_settings.config")).toBe(false);
+  download = page.waitForEvent("download");
+  await bambu.click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toBe(
+    "julia-equipotentials-raised-120mm-filaments.3mf",
+  );
+  file = await readFile((await saved.path())!);
+  const model = readModel(file);
+  expect(model.settings.colors).toEqual({ filaments: 3, base: true });
+  expect(model.settings.steps).toEqual({ layers: 2, terraces: true });
+  const config = unzip(file)
+    .get("Metadata/model_settings.config")!
+    .toString("utf8");
+  expect(
+    [
+      ...config.matchAll(
+        /<part id="\d+" subtype="(\w+)">\s*<metadata key="name" value="([^"]+)"\/>\s*<metadata key="extruder" value="(\d+)"/g,
+      ),
+    ].map((m) => [m[1], m[2], Number(m[3])]),
+  ).toEqual([
+    ["normal_part", "Floor", 1],
+    ["normal_part", "Terrace 1", 2],
+    ["normal_part", "Terrace 2", 3],
+    ["normal_part", "Terrace 3", 4],
+    ["modifier_part", "Frame", 1],
+  ]);
+  const xml = unzip(file).get("3D/3dmodel.model")!.toString("utf8");
+  expect(xml).toContain('type="other" name="Frame"');
+
+  // The rise and the fill keep the filaments.
+  await field(w, "Rise").selectOption("away");
+  await w.getByRole("checkbox", { name: "Fill as terraces" }).uncheck();
+  await expect(assign).toBeChecked();
+  await expect(field(w, "Filaments")).toHaveValue("3");
+  await w.getByRole("checkbox", { name: "Fill as terraces" }).check();
+  await field(w, "Rise").selectOption("toward");
+  // More filaments than levels are caught before Go is asked.
+  await field(w, "Filaments").fill("4");
+  await expect(w.getByRole("alert")).toHaveText(
+    "Filaments is a whole number from 2 to the number of levels, 3.",
+  );
+  await expect(field(w, "Filaments")).toHaveAttribute("aria-invalid", "true");
+  await expect(prepareButton(w)).toBeDisabled();
+  await field(w, "Filaments").fill("2");
+  // The floor and frame in the lowest level's filament: no modifier, and
+  // two changes.
+  await field(w, "Floor and frame").selectOption("lowest");
+  // Bambu Studio's 32 filaments bound them without the floor's own too.
+  await field(w, "Levels").fill("33");
+  await field(w, "Filaments").fill("33");
+  await expect(w.getByRole("alert")).toHaveText(
+    "Bambu Studio holds at most 32 filaments.",
+  );
+  await expect(field(w, "Filaments")).toHaveAttribute("aria-invalid", "true");
+  await field(w, "Filaments").fill("2");
+  await field(w, "Levels").fill("3");
+  await prepareButton(w).click();
+  await prepared(w);
+  await expect(w.getByTestId("filament-note")).toHaveText(
+    "The terraces cycle through filaments 1–2, lowest first; the floor and frame print in the lowest's. At 0.2 mm layers, Bambu Studio changes filament 2 times, purging about 0.31–1.6 g besides its prime tower.",
+  );
+  await expect(w.locator(".legend")).toContainText("Filaments 1–2");
+
+  // The link keeps the filaments with the steps, and reopens them.
+  const link = await copiedLink(page, w);
+  expect(wireStudy(link.hash.slice(3)).escape.physical.contour.rise).toEqual({
+    layers: 2,
+    terraces: true,
+    colors: { filaments: 2 },
+  });
+  await page.goto(link.pathname + link.hash);
+  w = workshop(page);
+  await expect(assign).toBeChecked();
+  await expect(field(w, "Filaments")).toHaveValue("2");
+  await expect(field(w, "Floor and frame")).toHaveValue("lowest");
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(bambu).toBeEnabled();
+
+  // Openwork has no floor to take a filament of its own: the choice hides
+  // and the request leaves it out.
+  await field(w, "Floor and frame").selectOption("own");
+  await field(w, "Floor (mm)").fill("0");
+  await expect(field(w, "Floor and frame")).toHaveCount(0);
+  await prepareButton(w).click();
+  await prepared(w);
+  await expect(w.getByTestId("filament-note")).toContainText(
+    "The terraces cycle through filaments 1–2, lowest first; the frame prints in the lowest's.",
+  );
+  // Turned off, no second file is offered.
+  await assign.uncheck();
+  await expect(bambu).toHaveCount(0);
 });
 
 // A contour left with one level has nothing to step: the setting hides

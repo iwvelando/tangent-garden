@@ -50,6 +50,36 @@ const lengths = new Set([
 export const stepInk = (p: Palette, rank: number) =>
   rank % 2 ? p.third : p.base;
 
+// The ink of filament f, counted from 1, in a pre-colored relief (#750):
+// the motif's, the third family's and the derived curve's, as the
+// stepped view alternates the first two, then even mixes of neighbors
+// around that cycle, each round halving the steps, so that each of
+// Bambu Studio's 32 filaments has an ink of its own.
+export function filamentInk(p: Palette, f: number): string {
+  let cycle = [p.base, p.third, p.derived];
+  const inks = [...cycle];
+  while (inks.length < f) {
+    const next: string[] = [];
+    for (const [i, a] of cycle.entries()) {
+      const m = mix(a, cycle[(i + 1) % cycle.length], 0.5);
+      inks.push(m);
+      next.push(a, m);
+    }
+    cycle = next;
+  }
+  return inks[f - 1];
+}
+
+// A pre-colored relief's filaments as the top view draws them: each
+// top's, ascending as the tops are, the floor's (0 for openwork), and,
+// when the frame takes the floor's filament through a modifier, the
+// modifier's inner radius, inside which the tops keep their own.
+export type TopFilaments = {
+  tops: number[];
+  floor: number;
+  frame?: { filament: number; inner: number };
+};
+
 // PlaqueTopView draws the solid's upward faces from its actual triangles:
 // the plan's top in the motif's ink (a stepped plan's tops, by rank, in
 // alternating inks), the rest's in a pale ink, then what decorate adds
@@ -62,6 +92,7 @@ export function PlaqueTopView({
   stale,
   decorate,
   tops,
+  filaments,
 }: {
   solid: PlaqueShape;
   dark: boolean;
@@ -69,6 +100,9 @@ export function PlaqueTopView({
   stale: boolean;
   // A stepped plan's tops, ascending (#745).
   tops?: number[];
+  // Their filaments, when assigned (#750): the tops, floor and frame in
+  // each filament's ink.
+  filaments?: TopFilaments;
   // Draws over the tops, in millimeters through X and Y, k pixels to a
   // millimeter.
   decorate?: (
@@ -107,13 +141,30 @@ export function PlaqueTopView({
       restZ = solid.levels.Rest;
     // Opaque inks, the floor's mixed toward the background, so that the
     // thin strokes hiding seams between triangles never show as a mesh.
+    const f = filaments && tops?.length === filaments.tops.length && filaments;
     const inks: [number, string][] = [
-      [restZ, mix(p.line, p.bg, 0.25)],
+      [restZ, f ? filamentInk(p, f.floor || 1) : mix(p.line, p.bg, 0.25)],
       ...(tops?.length
-        ? tops.map((z, r): [number, string] => [z, stepInk(p, r)])
+        ? tops.map((z, r): [number, string] => [
+            z,
+            f ? filamentInk(p, f.tops[r]) : stepInk(p, r),
+          ])
         : [[planZ, p.base] as [number, string]]),
     ];
-    for (const [z, ink] of inks) {
+    // The frame's modifier gives the lowest tops past its inner radius
+    // the floor's filament: they are drawn again there, clipped.
+    const overlay =
+      f && f.frame && tops?.length
+        ? inks.push([tops[0], filamentInk(p, f.frame.filament)]) - 1
+        : -1;
+    for (const [n, [z, ink]] of inks.entries()) {
+      g.save();
+      if (f && f.frame && n === overlay) {
+        g.beginPath();
+        g.arc(X(0), Y(0), R * k + 8, 0, 2 * Math.PI);
+        g.arc(X(0), Y(0), f.frame.inner * k, 0, 2 * Math.PI, true);
+        g.clip();
+      }
       g.beginPath();
       for (let i = 0; i < t.length; i += 3) {
         const a = 3 * t[i],
@@ -134,6 +185,7 @@ export function PlaqueTopView({
       g.strokeStyle = ink;
       g.lineWidth = 0.6;
       g.stroke();
+      g.restore();
     }
     decorate?.(g, X, Y, k, p);
     // What removing features below the minimums changed.
@@ -174,7 +226,7 @@ export function PlaqueTopView({
         g.fill();
       }
     }
-  }, [solid, decorate, dark, scheme, tops]);
+  }, [solid, decorate, dark, scheme, tops, filaments]);
   return (
     <canvas
       ref={canvas}
@@ -209,6 +261,7 @@ export function PlaqueLegend({
   leftOut,
   stepped,
   terraced,
+  filaments,
 }: {
   solid: PlaqueShape;
   dark: boolean;
@@ -219,6 +272,9 @@ export function PlaqueLegend({
   // whether they are the bands between levels, filled (#747).
   stepped?: boolean;
   terraced?: boolean;
+  // How many filaments a pre-colored relief uses (#750): the plan and
+  // floor are drawn in their inks instead.
+  filaments?: number;
 }) {
   const p = plotPalette(dark, scheme);
   const raised = solid.levels.Plan > solid.levels.Rest;
@@ -233,8 +289,20 @@ export function PlaqueLegend({
       <LegendEntries
         entries={[
           {
+            key: "filaments",
+            shown: !!filaments,
+            content: (
+              <>
+                {Array.from({ length: filaments ?? 0 }, (_, i) => (
+                  <span key={i}>{swatch(filamentInk(p, i + 1))}</span>
+                ))}
+                Filaments 1–{filaments}
+              </>
+            ),
+          },
+          {
             key: "plan",
-            shown: true,
+            shown: !filaments,
             content: (
               <>
                 {swatch(p.base)}
@@ -251,7 +319,7 @@ export function PlaqueLegend({
           },
           {
             key: "rest",
-            shown: solid.levels.Rest > 0,
+            shown: solid.levels.Rest > 0 && !filaments,
             content: (
               <>
                 {swatch(mix(p.line, p.bg, 0.25))}

@@ -17,6 +17,9 @@ import {
   durationsFile,
   estimator,
   inventory,
+  localPlan,
+  localSlots,
+  mergeCoverage,
   nativeShare,
   packShards,
   packageRuns,
@@ -305,6 +308,80 @@ test("each race shard's native share fits its own step on a slow runner", () => 
   );
 });
 
+// The local mode (#752) runs both passes on one machine from one pool.
+test("a local pool takes a slot per core, at most one per 4 GiB of memory", () => {
+  const GiB = 2 ** 30;
+  assert.equal(localSlots(18, 128 * GiB), 18);
+  assert.equal(localSlots(16, 32 * GiB), 8);
+  assert.equal(localSlots(8, 33 * GiB), 8);
+  assert.equal(localSlots(4, 3 * GiB), 1);
+});
+
+test("a local plan runs every target of each pass exactly once, longest run first", () => {
+  const race = [
+    ...targets("tangentgarden/physical", "TestLong", "TestMid", "TestShort"),
+    ...targets("tangentgarden/engine", "TestA", "TestB"),
+  ];
+  // The native pass lists its own targets: a build tag can differ.
+  const native = [...race, ...targets("tangentgarden/physical", "TestNoRace")];
+  const durations = {
+    serial: {
+      "tangentgarden/physical": { TestLong: 100, TestMid: 40, TestShort: 30 },
+      "tangentgarden/engine": { TestA: 20, TestB: 10 },
+    },
+  };
+  const runs = localPlan(race, native, durations, 3);
+  for (const [pass, all] of [
+    ["race", race],
+    ["native", native],
+  ]) {
+    const planned = runs
+      .filter((r) => r.pass === pass)
+      .flatMap((r) => r.names.map((name) => `${r.pkg} ${name}`));
+    assert.deepEqual(planned.sort(), all.map(key).sort(), pass);
+  }
+  // physical's tests spread over the shards rather than running in turn.
+  assert.equal(
+    runs.filter((r) => r.pass === "race" && r.pkg.endsWith("physical")).length,
+    3,
+  );
+  const seconds = runs.map((r) => r.seconds);
+  assert.deepEqual(
+    seconds,
+    [...seconds].sort((a, b) => b - a),
+  );
+  assert.deepEqual(runs[0], {
+    pass: "race",
+    shard: runs[0].shard,
+    pkg: "tangentgarden/physical",
+    names: ["TestLong"],
+    seconds: 100,
+  });
+  const nativeLong = runs.find(
+    (r) => r.pass === "native" && r.names.includes("TestLong"),
+  );
+  assert.equal(nativeLong.seconds, 100 * nativeShare);
+});
+
+test("coverage profiles of one package's runs merge into the package's coverage", () => {
+  const a = `mode: set
+m/p/a.go:1.1,2.2 3 1
+m/p/a.go:3.1,4.2 2 0
+m/p/b.go:1.1,2.2 5 0
+m/q/q.go:1.1,2.2 4 0
+`;
+  const b = `mode: set
+m/p/a.go:1.1,2.2 3 0
+m/p/a.go:3.1,4.2 2 1
+m/p/b.go:1.1,2.2 5 0
+m/q/q.go:1.1,2.2 4 0
+`;
+  const merged = mergeCoverage([a, b]);
+  assert.deepEqual(merged.get("m/p"), { covered: 5, total: 10 });
+  assert.deepEqual(merged.get("m/q"), { covered: 0, total: 4 });
+  assert.deepEqual(mergeCoverage(["mode: set\n"]), new Map());
+});
+
 // A scratch module for real Go discovery: one test name in two packages,
 // names that prefix each other, examples with and without output (Go lists
 // and runs only the first), a fuzz target with seeds, a benchmark, a
@@ -513,6 +590,74 @@ test("with real Go discovery, the shards together run every target exactly once"
       runShard(dir, "1/1").result.stdout,
       /coverage: /,
       "the race pass leaves coverage to the native pass",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("with real Go discovery, the local mode runs every target of both passes exactly once", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tangent-go-local-"));
+  try {
+    for (const [file, text] of Object.entries(scratch)) {
+      mkdirSync(join(dir, file, ".."), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
+    writeFileSync(join(dir, "durations.json"), "{}");
+    const local = (env = {}) => {
+      const timings = join(dir, "local.json");
+      const result = spawnSync(
+        process.execPath,
+        [script, "--local", "--jobs", "3"],
+        {
+          cwd: dir,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            RACE_DURATIONS: join(dir, "durations.json"),
+            RACE_TIMINGS: timings,
+            ...env,
+          },
+        },
+      );
+      const record = JSON.parse(readFileSync(timings, "utf8"));
+      const ran = (pass) =>
+        Object.entries(record[pass])
+          .flatMap(([pkg, p]) => Object.keys(p.tests).map((n) => `${pkg} ${n}`))
+          .sort();
+      return { result, record, ran };
+    };
+    const run = local();
+    assert.equal(run.result.status, 0, run.result.stdout);
+    assert.equal(run.record.mode, "local");
+    assert.equal(run.record.slots, 3);
+    assert.deepEqual(run.ran("race"), everyTarget);
+    assert.deepEqual(run.ran("native"), everyTarget);
+    // One line a package and pass, the native one with the package's
+    // coverage, as go test -cover prints it unsharded.
+    const whole = spawnSync("go", ["test", "-cover", "./a"], {
+      cwd: dir,
+      encoding: "utf8",
+    }).stdout;
+    const coverage = /coverage: [\d.]+% of statements/.exec(whole)[0];
+    assert.match(
+      run.result.stdout,
+      new RegExp(`^ok\\s+scratch/a\\s.*${coverage.replace(".", "\\.")}$`, "m"),
+    );
+    assert.equal(run.result.stdout.match(/^ok\s+scratch\/a\s/gm).length, 2);
+    assert.match(run.result.stdout, /^ok\s+scratch\/d\s.*race/m);
+
+    const failing = local({ SCRATCH_FAIL: "1" });
+    assert.notEqual(failing.result.status, 0);
+    assert.match(failing.result.stdout, /--- FAIL: TestB/);
+    assert.match(failing.result.stdout, /failing on request/);
+    assert.match(failing.result.stdout, /FAIL\s+scratch\/b/);
+
+    const dropped = local({ SCRATCH_DROP: "1", GOFLAGS: "-count=1" });
+    assert.notEqual(dropped.result.status, 0, dropped.result.stdout);
+    assert.match(
+      dropped.result.stdout,
+      /scratch\/d: the tests run differ from the plan; not run: TestD\n/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

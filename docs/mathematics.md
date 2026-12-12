@@ -1289,6 +1289,33 @@ Vertices stay at least 1% of a step from a node.
 
 **Memory.** The field's samples stay until the solid is built, with a byte more each for the bands of the regions without values. In WebAssembly, through the bridge, the rabbit's ν = 3, 4, 5 at 240 mm took 302, 678 and 2,639 MiB as terraces at 4,096, 8,192 and 16,384 samples across, against 292 MiB as stepped lines at 4,096. That is within 10% of the workshop's estimate below, but 2% and 7% under it at 4,096 and 16,384.
 
+#### Filaments by band
+
+With `colors{filaments, base}` (`physical/colors.go`), a stepped relief, its lines or its terraces, is saved a second time with each band's filament assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
+
+**Parts.** The stepped solid is a stack of slabs (Stepped contour reliefs, above):
+
+- the **floor**, the plaque within its edge from the bed to the floor's top (none in openwork);
+- for each rank `t`, the **slab** over `U_t` from the top below it (the floor's, or the bed in openwork) to its own top.
+
+Each slab is a prism: one triangulation of `U_t`'s boundary loops as its top and, reversed, its bottom, and a wall along each boundary segment. Each is closed and outward on its own, and their volumes sum to the solid's. A disk can leave out a level's lines, and with them its band's slab and those above it: such a slab is empty, so the package has no part for it and its layers make no change. A slab's top covers its band's top and every band above it, which the slabs above stand on. The frame stands in the lowest band's slab.
+
+**Filaments.** Filaments count from 1. With `n` filaments the band of rank `r` takes filament `1 + (r mod n)`, cycling in the rise order. With `base`, the floor takes filament 1 of its own and each band's moves up by one; without it, the floor takes the lowest band's. Where the floor has its own filament and the plaque is framed, a **modifier** gives the frame the floor's filament: a ring from a grid step inside the clip radius to a grid step past the plaque's edge, from the floor's top to the lowest band's. Lines and terraces inside that ring take the floor's filament too, up to that height. The ring passes the floor's top and the frame's by 0.01 mm, so that Bambu Studio doesn't draw its faces flickering through theirs. That changes no layer, since Bambu Studio slices each layer at its middle, at least 0.02 mm from its ends. Since the parts carry the colors rather than layer numbers, any layer height colors them the same.
+
+**Filament changes.** Bambu Studio prints each layer's filaments in turn, starting with the one it ended the last layer on. At the profile's layers, the floor's layers hold one filament and each band's layers its own, plus the floor's in the lowest band when the modifier is there. The report counts the changes going up. With the frame in the floor's filament, every layer of the lowest band costs a change. With 0.2 mm layers, three terraces two layers apart, three filaments and the floor's own make 8 changes (6 of them in the lowest band), and 2 without the floor's own.
+
+**Purge estimate.** Each change purges between 123 and 623 mm³: the least and most of the flush volumes Bambu Studio 2.9.2 computed for black, white, gray and green PLA Basic on the X1C. At PLA Basic's 1.26 g/cm³ that is 0.15–0.78 g a change. The flush depends on the colors chosen in Bambu Studio, and its prime tower is extra. For the Julia distance contours as terraces (100 mm, three levels), Bambu Studio flushed 3.65 g over 8 changes and 0.95 g over 2, inside the estimates of 1.2–6.3 g and 0.31–1.6 g.
+
+**Limits and refusals.** Each names its field:
+
+- `colors` without stepped levels;
+- `colors.filaments` for fewer than 2 filaments, more than the levels, more than 32, or more than 31 beside the floor's own, since Bambu Studio 2.9 holds at most 32 filaments (`MaxFilaments`, its `MAX_PHYSICAL_FILAMENT_COUNT`), and a part past them has none to print with;
+- `colors.base` for openwork, which has no floor.
+
+The parts count toward the solid's triangle ceiling together, and the package toward the package's.
+
+**Record.** The pre-colored package's settings record `colors{filaments, base}`, and its source record adds `colors{filaments, floor, frame, levels, policy}`. The core package records neither.
+
 ### Fractal relief limits and their reasons
 
 Measured in WebAssembly on a desktop through the bridge's memory budget (`FRACTAL_LIMITS=<case>` in `physical/fractalreport_test.go`). Each limit refuses by its own field.

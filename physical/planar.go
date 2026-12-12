@@ -292,6 +292,12 @@ type PlanarSolid struct {
 	// simplification; for tests.
 	Centerlines [][]complex128 `json:"-"`
 	sourceLines [][]complex128
+	// parts are a stepped solid's slabs, when asked for (#750).
+	parts *steppedParts
+	// framed marks a plaque whose frame stands at the plan's height.
+	framed bool
+	// title names the package's object.
+	title string
 	// terraced marks a relief filled as terraces (#747): it has no lines
 	// between which to check gaps.
 	terraced bool
@@ -1174,6 +1180,8 @@ type planarOptions struct {
 	// known it reports whether they bound regions there, and when it
 	// fills, the plan is its bands, at heights[band − 1].
 	terrace *terraceSource
+	// parts, with a stepped plan, keeps its slabs as well (#750).
+	parts bool
 }
 
 func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*PlanarSolid, error) {
@@ -1722,6 +1730,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		}
 	}
 	lap("cutoff")
+	s.framed = base.Framed
 
 	var m *Mesh
 	if t := opt.terrace; t != nil && t.fill {
@@ -1737,7 +1746,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.Approximation.Simplify = 0
 		s.Approximation.Bound = s.Approximation.Source
 		lap("contour")
-		m, err = steppedSolid(g, tiers, base, q.Design.Levels().Rest, opt.heights, lim)
+		m, s.parts, err = steppedSolidParts(g, tiers, base, q.Design.Levels().Rest, opt.heights, lim, opt.parts)
 		if errors.Is(err, errBand) {
 			return nil, &FieldError{"steps.terraces", "The sampled field does not settle every band inside the plaque: raise the iterations, or choose levels farther from the set."}
 		}
@@ -1788,7 +1797,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		if opt.tiers != nil {
 			// The stepped solid traces its tiers from the grid itself.
 			lap("contour")
-			m, err = steppedSolid(g, nodeTiers, base, q.Design.Levels().Rest, opt.heights, lim)
+			m, s.parts, err = steppedSolidParts(g, nodeTiers, base, q.Design.Levels().Rest, opt.heights, lim, opt.parts)
 			s.Top = opt.heights[len(opt.heights)-1]
 			g, nodeTiers = nil, nil
 			runtime.GC()
@@ -1867,6 +1876,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	}
 	var pkg bytes.Buffer
 	title := fmt.Sprintf("%s, %s, %s mm", name, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
+	s.title = title
 	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings, Source: record,
 		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
 		return nil, err

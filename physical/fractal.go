@@ -108,6 +108,10 @@ type FractalSolidRequest struct {
 	// of layers above the previous level's (#745); absent, every line has
 	// one height.
 	Steps *LevelSteps `json:"steps,omitempty"`
+	// Colors, with Steps, saves the relief a second time with each band's
+	// filament assigned, for Bambu Studio (#750). The core package and
+	// its settings leave it out.
+	Colors *StepColors `json:"colors,omitempty"`
 }
 
 // LevelSteps steps a raised field-contour relief by level: each level's
@@ -567,7 +571,9 @@ type FractalReport struct {
 	// Terraces says, for a contour, whether its levels can fill as
 	// terraces where the disk lies (#747).
 	Terraces *TerraceReport `json:"terraces,omitempty"`
-	Work     FractalWork    `json:"work"`
+	// Colors are a pre-colored relief's filaments (#750).
+	Colors *ColorsReport `json:"colors,omitempty"`
+	Work   FractalWork   `json:"work"`
 }
 
 // StepsReport is a stepped relief's heights and color bands: the step in
@@ -636,6 +642,9 @@ type FractalWork struct {
 type FractalSolid struct {
 	*PlanarSolid
 	Fractal FractalReport `json:"fractal"`
+	// Project is the pre-colored package, when the request asks for
+	// filaments (#750).
+	Project []byte `json:"-"`
 }
 
 // fractalSource turns a fractal source into polylines and its report.
@@ -778,6 +787,10 @@ func fractalProvenance(rep FractalReport) (json.RawMessage, error) {
 		}
 		p["steps"] = steps
 	}
+	if c := rep.Colors; c != nil {
+		p["colors"] = map[string]any{"filaments": c.Filaments, "floor": c.Floor, "frame": c.Frame, "levels": c.Levels,
+			"policy": "each band's slab, from the top below it to its own, is a part in its band's filament, cycling over the bands in the rise order after the floor's own when it has one; a modifier over the frame gives it the floor's filament; filaments count from 1, the first"}
+	}
 	return json.Marshal(p)
 }
 
@@ -788,6 +801,9 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		return nil, &FieldError{"version", fmt.Sprintf("Relief settings version %d is not supported; this version of Tangent Garden reads version %d.", q.Version, SettingsVersion)}
 	}
 	if err := q.validateSteps(); err != nil {
+		return nil, err
+	}
+	if err := q.validateColors(); err != nil {
 		return nil, err
 	}
 	lines, rep, samples, err := fractalSource(q.Source)
@@ -832,17 +848,22 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		Tolerance: q.Tolerance,
 		Profile:   q.Profile,
 	}
+	var resolved FractalSolidRequest
 	opt := planarOptions{
 		// The package records this request, as Go resolved the relief's
 		// settings, and the source's provenance: never the polylines, which
-		// the request regenerates exactly.
+		// the request regenerates exactly. The core package leaves the
+		// filaments out, so pre-coloring never changes it.
 		record: func(r PlanarSolidRequest) ([]byte, []byte, error) {
-			out := q
-			out.Version = SettingsVersion
-			out.Rim, out.Border, out.Grid, out.Tolerance = r.Rim, r.Border, r.Grid, r.Tolerance
+			resolved = q
+			resolved.Version = SettingsVersion
+			resolved.Rim, resolved.Border, resolved.Grid, resolved.Tolerance = r.Rim, r.Border, r.Grid, r.Tolerance
+			out := resolved
+			out.Colors = nil
 			settings, err := json.Marshal(out)
 			return settings, prov, err
 		},
+		parts: q.Colors != nil,
 	}
 	if rep.Recursive != nil {
 		// The seed's center, the origin of its model units.
@@ -878,7 +899,68 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 			s.Validated = false
 		}
 	}
-	return &FractalSolid{PlanarSolid: s, Fractal: rep}, nil
+	out := &FractalSolid{PlanarSolid: s, Fractal: rep}
+	if q.Colors != nil {
+		if err := out.colored(resolved, lim); err != nil {
+			return nil, err
+		}
+		s.parts = nil
+	}
+	return out, nil
+}
+
+// colored writes the pre-colored package (#750): the floor's slab, each
+// band's in rank order, and the frame's modifier when the floor has a
+// filament of its own, with the settings that rebuild it and the source
+// record, the filaments added.
+func (s *FractalSolid) colored(q FractalSolidRequest, lim Limits) error {
+	rep, sp := &s.Fractal, s.parts
+	// A disk can leave a level's lines out, and with them its band and
+	// those above it: a part with no triangles is no solid, so the
+	// package leaves it out.
+	empty := func(t int) bool { return len(sp.slabs[t].T) == 0 }
+	rep.Colors = colorsReport(rep.Steps, *q.Colors, s.framed, empty)
+	var parts []coloredPart
+	if sp.floor != nil {
+		parts = append(parts, coloredPart{mesh: sp.floor, name: "Floor", filament: rep.Colors.Floor})
+	}
+	what := "Level"
+	if rep.Steps.Terraces {
+		what = "Terrace"
+	}
+	for t, m := range sp.slabs {
+		if empty(t) {
+			continue
+		}
+		parts = append(parts, coloredPart{mesh: m, name: what + " " + strconv.Itoa(t+1), filament: q.Colors.bandFilament(t)})
+	}
+	if q.Colors.Base && s.framed {
+		// From a grid step inside the frame to one past the plaque's
+		// edge, from the floor's top to the frame's, each passed by
+		// frameClearance.
+		lo, hi := s.Levels.Rest, rep.Steps.Levels[0].Top
+		for _, l := range rep.Steps.Levels {
+			if l.Rank == 0 {
+				hi = l.Top
+			}
+		}
+		parts = append(parts, coloredPart{mesh: annulus(s.Clip-s.Grid, s.Radius+s.Grid, lo-frameClearance, hi+frameClearance, frameSides), name: "Frame", filament: rep.Colors.Frame, modifier: true})
+	}
+	settings, err := json.Marshal(q)
+	if err != nil {
+		return err
+	}
+	prov, err := fractalProvenance(*rep)
+	if err != nil {
+		return err
+	}
+	var pkg bytes.Buffer
+	if err := writeColored3MF(&pkg, parts, PackageInfo{Title: s.title, Settings: settings, Source: prov,
+		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
+		return err
+	}
+	s.Project = pkg.Bytes()
+	return nil
 }
 
 func fractalCheck(rep FractalReport) CheckItem {

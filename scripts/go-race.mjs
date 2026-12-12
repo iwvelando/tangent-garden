@@ -2,7 +2,7 @@
 // runners: `node scripts/go-race.mjs 2/6` runs the second of six shards.
 // With --native it runs the same shard's tests without race detection and
 // with coverage, the pass `make check` otherwise runs whole (#749): each
-// race job runs its share of both. `make test-go` runs both unsharded.
+// race job runs its share of both. `make test-go` runs both with --local.
 //
 // Go lists every test, example and fuzz target of every package, and each
 // is packed by its recorded duration (go-race-durations.json) into one
@@ -14,13 +14,29 @@
 // so together they run each target exactly once, and a shard checks that
 // the tests Go actually ran are the ones it planned.
 //
+// With --local (#752) it runs both passes on this machine instead, as
+// `make test-go` does: each pass is packed into as many shards as the
+// machine has slots (localSlots), and every shard's package shares of
+// both passes run from one pool, longest estimate first, so a long
+// package's tests run side by side rather than in turn. Each share still
+// checks that it ran exactly the tests it planned. The native shares'
+// coverage profiles merge into one line a package. --jobs n sets the
+// slots.
+//
 // RACE_TIMINGS=<file> records the listing time, the run time and each
 // test's seconds there (CI uploads it; scripts/go-race-durations.mjs
 // averages runs into the durations file). RACE_DURATIONS=<file> reads
 // durations from another file.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -200,6 +216,80 @@ export function shardSeconds(targets, estimate, cores) {
   return Math.max(0, ...slots);
 }
 
+// The memory a race-detecting test binary may take locally: CI's runners
+// hold four at once in 16 GiB, and physical's largest relief tests come
+// near that share under the race detector.
+export const localBinaryBytes = 4 * 2 ** 30;
+
+// Local slots: one per core, at most one per localBinaryBytes of memory.
+export function localSlots(
+  cores = availableParallelism(),
+  memory = totalmem(),
+) {
+  return Math.max(1, Math.min(cores, Math.floor(memory / localBinaryBytes)));
+}
+
+// Both passes' runs for the local pool: each pass packed into n shards as
+// CI packs it, each shard's share of a package one run, with its estimated
+// seconds (a native run's scaled by nativeShare), longest first.
+export function localPlan(race, native, durations, n) {
+  const runs = [];
+  for (const [pass, all, scale] of [
+    ["race", race, 1],
+    ["native", native, nativeShare],
+  ]) {
+    const estimate = estimator(all, durations);
+    packShards(all, durations, n).forEach((targets, k) => {
+      for (const [pkg, chain] of chains(targets, estimate))
+        runs.push({
+          pass,
+          shard: k + 1,
+          pkg,
+          names: targets
+            .filter((t) => t.pkg === pkg)
+            .map((t) => t.name)
+            .sort(),
+          seconds: chainSeconds(chain, ciCores) * scale,
+        });
+    });
+  }
+  return runs.sort(
+    (a, b) =>
+      b.seconds - a.seconds ||
+      order(a.pass, b.pass) ||
+      order(a.pkg, b.pkg) ||
+      a.shard - b.shard,
+  );
+}
+
+// Coverage profiles of runs of the same packages merged, block by block: a
+// block counts as covered when any run covered it. Each package's covered
+// and total statements, as go test -cover counts them.
+export function mergeCoverage(profiles) {
+  const blocks = new Map();
+  for (const profile of profiles)
+    for (const line of profile.split("\n")) {
+      const m = /^(.+):(\d+\.\d+,\d+\.\d+) (\d+) (\d+)$/.exec(line);
+      if (!m) continue;
+      const block = `${m[1]}:${m[2]}`;
+      const seen = blocks.get(block);
+      blocks.set(block, {
+        file: m[1],
+        statements: Number(m[3]),
+        covered: (seen?.covered ?? false) || Number(m[4]) > 0,
+      });
+    }
+  const packages = new Map();
+  for (const { file, statements, covered } of blocks.values()) {
+    const pkg = file.slice(0, file.lastIndexOf("/"));
+    const p = packages.get(pkg) ?? { covered: 0, total: 0 };
+    p.total += statements;
+    if (covered) p.covered += statements;
+    packages.set(pkg, p);
+  }
+  return packages;
+}
+
 // An anchored -run pattern. An empty one would run every test.
 export function runPattern(names) {
   if (!names.length)
@@ -225,12 +315,19 @@ const top = (test) => test.split("/")[0];
 // Runs one package's share and prints what `go test` would without -v: the
 // package's result line, and the output of each failing test. Its tests'
 // seconds go into `entry` as they finish.
-function runPackage({ pkg, names }, entry, children, native) {
+function runPackage(
+  { pkg, names },
+  entry,
+  children,
+  native,
+  { profile, quiet } = {},
+) {
   const child = spawn(
     "go",
     [
       "test",
       native ? "-cover" : "-race",
+      ...(profile ? [`-coverprofile=${profile}`] : []),
       "-json",
       "-timeout",
       "20m",
@@ -289,7 +386,7 @@ function runPackage({ pkg, names }, entry, children, native) {
       let ok = code === 0;
       const shown = lines.filter(({ test, text }) =>
         ok
-          ? !test && !/^(PASS|=== |coverage: )/.test(text)
+          ? !quiet && !test && !/^(PASS|=== |coverage: )/.test(text)
           : (!test || failed.has(top(test))) && !text.startsWith("=== "),
       );
       if (ok) {
@@ -311,8 +408,154 @@ function runPackage({ pkg, names }, entry, children, native) {
   });
 }
 
+// `go test -list .` for every package, building the pass's test binaries,
+// which its runs then reuse.
+function listTargets(native) {
+  return new Promise((done, fail) => {
+    const child = spawn(
+      "go",
+      ["test", native ? "-cover" : "-race", "-list", ".", "./..."],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    let out = "";
+    child.stdout.setEncoding("utf8").on("data", (d) => (out += d));
+    child.on("close", (code) =>
+      code === 0
+        ? done(inventory(out))
+        : fail(new Error(`go test -list failed (${code})`)),
+    );
+  });
+}
+
+// Strips the timing record's working state from a package entry.
+const recorded = ({ running, parallel, ...entry }) =>
+  parallel?.size ? { ...entry, parallel: [...parallel].sort() } : entry;
+
+async function runLocal(args, durations) {
+  const at = args.indexOf("--jobs");
+  const slots = at >= 0 ? Number(args[at + 1]) : localSlots();
+  if (!(Number.isInteger(slots) && slots >= 1))
+    throw new Error(`--jobs needs a whole number of slots, at least 1`);
+  const started = performance.now();
+  const [race, native] = await Promise.all([
+    listTargets(false),
+    listTargets(true),
+  ]);
+  if (!race.length) throw new Error("go test -list found no tests");
+  const runs = localPlan(race, native, durations, slots);
+  const packages = new Set(race.map((t) => t.pkg)).size;
+  console.log(
+    `Go race and native passes: ${race.length} and ${native.length} tests in ${packages} packages, ` +
+      `${runs.length} runs on ${slots} slots; listing took ${Math.round((performance.now() - started) / 1000)} s`,
+  );
+  // Profiles at paths fixed by the checkout and the run, so that Go's
+  // test cache can answer a run that has not changed.
+  const profiles = join(
+    tmpdir(),
+    `tangent-garden-cover-${createHash("sha256").update(process.cwd()).digest("hex").slice(0, 12)}`,
+  );
+  mkdirSync(profiles, { recursive: true });
+  const record = {
+    mode: "local",
+    slots,
+    runSeconds: 0,
+    complete: false,
+    race: {},
+    native: {},
+  };
+  // Each package's runs left in each pass, and its native profiles.
+  const left = new Map();
+  for (const r of runs) {
+    const k = `${r.pass} ${r.pkg}`;
+    left.set(k, (left.get(k) ?? 0) + 1);
+  }
+  const failed = new Set();
+  const seconds = new Map();
+  const runStart = performance.now();
+  const timings = process.env.RACE_TIMINGS;
+  const save = () => {
+    record.runSeconds = round((performance.now() - runStart) / 1000);
+    if (timings) writeFileSync(timings, JSON.stringify(record, null, 2) + "\n");
+  };
+  const children = new Set();
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.on(signal, () => {
+      for (const child of children) child.kill(signal);
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    });
+  const profileOf = (r) =>
+    join(profiles, `${r.shard}-${r.pkg.replaceAll("/", "_")}.out`);
+  const finish = (r) => {
+    const k = `${r.pass} ${r.pkg}`;
+    left.set(k, left.get(k) - 1);
+    if (left.get(k) > 0 || failed.has(k)) return;
+    // The package's last run in this pass: one line for it.
+    const took = `${seconds.get(k).toFixed(1)}s`;
+    if (r.pass === "race") {
+      console.log(`ok  \t${r.pkg}\t${took}\trace`);
+      return;
+    }
+    const shares = runs.filter((x) => x.pass === "native" && x.pkg === r.pkg);
+    const merged = mergeCoverage(
+      shares.map((x) => {
+        try {
+          return readFileSync(profileOf(x), "utf8");
+        } catch {
+          return "";
+        }
+      }),
+    ).get(r.pkg);
+    const coverage =
+      merged && merged.total
+        ? `coverage: ${((100 * merged.covered) / merged.total).toFixed(1)}% of statements`
+        : "coverage: [no statements]";
+    console.log(`ok  \t${r.pkg}\t${took}\t${coverage}`);
+  };
+  const queue = [...runs];
+  const worker = async () => {
+    for (let r; (r = queue.shift());) {
+      const pass = record[r.pass];
+      const entry = { tests: {}, running: new Map(), parallel: new Set() };
+      const native = r.pass === "native";
+      const ok = await runPackage(r, entry, children, native, {
+        profile: native ? profileOf(r) : undefined,
+        quiet: true,
+      });
+      const k = `${r.pass} ${r.pkg}`;
+      if (!ok) failed.add(k);
+      seconds.set(k, Math.max(seconds.get(k) ?? 0, entry.seconds ?? 0));
+      const kept = (pass[r.pkg] ??= { tests: {} });
+      Object.assign(kept.tests, entry.tests);
+      if (entry.parallel.size)
+        kept.parallel = [
+          ...new Set([...(kept.parallel ?? []), ...entry.parallel]),
+        ].sort();
+      finish(r);
+      save();
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(slots, runs.length) }, worker),
+  );
+  record.complete = true;
+  save();
+  rmSync(profiles, { recursive: true, force: true });
+  console.log(
+    `Go race and native passes ran in ${Math.round(record.runSeconds)} s` +
+      (failed.size ? `; failed: ${[...failed].sort().join(", ")}` : ""),
+  );
+  if (failed.size) process.exitCode = 1;
+}
+
 async function main() {
   const args = process.argv.slice(2);
+  if (args.includes("--local")) {
+    const durationsPath = process.env.RACE_DURATIONS ?? durationsFile;
+    const durations = existsSync(durationsPath)
+      ? JSON.parse(readFileSync(durationsPath, "utf8"))
+      : {};
+    return runLocal(args, durations);
+  }
   const native = args.includes("--native");
   const [k, n] = parseShard(args.find((a) => !a.startsWith("--")));
   const pass = native ? "Native" : "Race";
