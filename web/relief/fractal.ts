@@ -26,8 +26,9 @@ export type FractalDraft =
 // What a Mandelbrot and Julia study keeps of its contour, with the relief's
 // settings and in its link: the plane and field, the levels (the first,
 // the step between them and how many), the samples across and the cap,
-// and the plane's span the levels were chosen at. The view and c are the
-// study's own.
+// the plane's span the levels were chosen at, and, when the levels step
+// (#745), the layers each rises above the one below and whether they rise
+// away from the set. The view and c are the study's own.
 export type ContourSettings = {
   plane: "parameter" | "dynamical";
   field: "smooth" | "distance";
@@ -37,7 +38,23 @@ export type ContourSettings = {
   across: number;
   iterations: number;
   span: number;
+  rise?: LevelRise;
 };
+export type LevelRise = { layers: number; away?: boolean };
+// The layers a level rises when stepping is turned on: two 0.2 mm layers
+// cover the color below more surely than one.
+export const openingRise: LevelRise = { layers: 2 };
+
+// A stepped relief's request (physical.LevelSteps): only raised lines of a
+// contour step.
+export function fractalSteps(
+  d: FractalDraft,
+  treatment: "raised" | "recessed",
+): LevelRise | undefined {
+  return d.kind === "contour" && d.rise && treatment === "raised"
+    ? { ...d.rise }
+    : undefined;
+}
 
 // Each figure's generations a relief offers: engine/recursive's, but for
 // the triangle's 13th, whose 4,782,969 corners pass the points a relief
@@ -121,6 +138,7 @@ export function escapeRelief(
           across: kept?.across ?? 4096,
           iterations: kept?.iterations ?? Math.max(256, study.iterations),
           ...openingLevels(plane, field, span),
+          ...(kept?.rise && { rise: { ...kept.rise } }),
         };
   return {
     kind: "fractal",
@@ -228,6 +246,11 @@ export function fractalProblem(
       field: "source.contour.levels",
       message: `Enter a whole number of levels from 1 to ${maxLevels}.`,
     };
+  if (d.rise && !(Number.isInteger(d.rise.layers) && d.rise.layers >= 1))
+    return {
+      field: "steps.layers",
+      message: "Enter a whole number of layers, at least 1.",
+    };
   return undefined;
 }
 
@@ -256,6 +279,12 @@ export const fractalHelp = {
     "The cap on each sample's iterations.",
     "A contour that reaches samples the cap left undecided is left open there and fails its check.",
   ),
+  stepped: tiered(
+    "Raises each level's line a step above the one before, for a filament change at each step.",
+    "The lowest level and the frame keep the relief's height. Recessed grooves and face-down prints don't step. The report names each level's top and its layers.",
+  ),
+  layers: "Whole layers each level rises: at least 1, up to 20 mm.",
+  away: "Inward: levels nearer the set stand higher; outward, farther ones.",
 };
 
 // About how much memory the worker needs to prepare a draft's relief, in

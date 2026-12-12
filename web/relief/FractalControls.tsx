@@ -2,7 +2,7 @@
 // generation and ratio, or a contour's plane, field, levels, samples and
 // cap. Editing them recomputes the source; the plaque's
 // settings below never change it.
-import { Field } from "../Field";
+import { CheckSetting, Field } from "../Field";
 import { count } from "../number-format";
 import { ScalarInput, type ScalarDraft } from "../ScalarInput";
 import {
@@ -10,6 +10,7 @@ import {
   fractalHelp,
   iterationChoices,
   maxLevels,
+  openingRise,
   recursiveGenerations,
   withPlaneField,
   type FractalDraft,
@@ -157,6 +158,75 @@ export function FractalControls({
           ))}
         </select>
       </Field>
+    </>
+  );
+}
+
+// Stepping a contour's raised lines by level (#745), beside the relief's
+// height it adds to: shown where it changes the solid, a raised relief of
+// two or more levels.
+export function StepControls({
+  draft: d,
+  onChange,
+}: {
+  draft: Extract<FractalDraft, { kind: "contour" }>;
+  onChange: (change: (d: FractalDraft) => FractalDraft) => void;
+}) {
+  const rise = (change: (x: typeof d) => typeof d) =>
+    onChange((x) => (x.kind === "contour" ? change(x) : x));
+  return (
+    <>
+      <CheckSetting
+        label="Step the levels"
+        topic="stepping the levels"
+        checked={!!d.rise}
+        onChange={(on) =>
+          rise(({ rise: _, ...x }) =>
+            on ? { ...x, rise: { ...openingRise } } : x,
+          )
+        }
+        help={fractalHelp.stepped}
+      />
+      {d.rise && (
+        <div className="pair">
+          <Field label="Layers per level" help={fractalHelp.layers}>
+            <input
+              type="number"
+              min={1}
+              step={1}
+              value={Number.isNaN(d.rise.layers) ? "" : d.rise.layers}
+              onChange={(e) => {
+                const layers = e.currentTarget.valueAsNumber;
+                rise((x) =>
+                  x.rise ? { ...x, rise: { ...x.rise, layers } } : x,
+                );
+              }}
+            />
+          </Field>
+          <Field label="Rise" help={fractalHelp.away}>
+            <select
+              value={d.rise.away ? "away" : "toward"}
+              onChange={(e) => {
+                const away = e.currentTarget.value === "away";
+                rise((x) =>
+                  x.rise
+                    ? {
+                        ...x,
+                        rise: {
+                          layers: x.rise.layers,
+                          ...(away && { away: true }),
+                        },
+                      }
+                    : x,
+                );
+              }}
+            >
+              <option value="toward">Inward</option>
+              <option value="away">Outward</option>
+            </select>
+          </Field>
+        </div>
+      )}
     </>
   );
 }

@@ -1,10 +1,12 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { escapePresets } from "../web/escape/study";
+import { plotPalette } from "../web/palette";
 import { defaultProfiles, profileValues } from "../web/lace/physical";
 import { presetStudy } from "../web/planar-link";
 import { recursivePresets } from "../web/recursive/model";
 import { writeStudyLink } from "../web/study-link";
+import { chooseColorScheme } from "./helpers";
 import { readModel } from "./threemf";
 import { wireStudy } from "./study-link-wire";
 
@@ -169,6 +171,141 @@ test("a Julia set prints as a named level set of its field; an unresolved level 
   await prepareButton(w).click();
   await expect(await prepared(w)).not.toHaveText(validated);
   await expect(levels).toContainText("into samples without a value");
+});
+
+// Stepped levels (#745): each level's line rises whole layers above the
+// one below it, toward the set by default, the top view inks the steps
+// alternately, the report names where filament changes go, and the
+// package and a link carry the stepping. Heights are physical/
+// stepped_test.go's.
+test("a contour's levels step for a color each, and a link keeps the steps", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  // Under another color scheme, which the top view and legend follow.
+  await page.goto("/");
+  await chooseColorScheme(page, "plum");
+  await openExample(page, "escape", "Douady's rabbit");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  let w = workshop(page);
+  await prepared(w);
+  const step = w.getByRole("checkbox", { name: "Step the levels" });
+  // One level has nothing to step.
+  await expect(step).toHaveCount(0);
+  await field(w, "Field").selectOption("smooth");
+  await field(w, "Samples across").selectOption("1280");
+  await expect(step).not.toBeChecked();
+  await expect(field(w, "Layers per level")).toHaveCount(0);
+  await step.check();
+  await expect(field(w, "Layers per level")).toHaveValue("2");
+  await expect(field(w, "Rise")).toHaveValue("toward");
+  await prepareButton(w).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(report(w)).toContainText(
+    "Lines rise to 2.8 mm, stepping by level to 3.6 mm, the floor's top at 1.6 mm.",
+  );
+  await expect(w.getByTestId("step-bands")).toHaveText(
+    "Each level rises 0.4 mm (2 layers) inward, toward the set. For a color a level, change filament before layers 15, 17; before layer 9 as well to set the lines apart from the floor.",
+  );
+  const levels = w.getByRole("list", { name: "Contour levels" });
+  await expect(levels.locator("li").nth(0)).toContainText(
+    "top at 2.8 mm, layers 9–14.",
+  );
+  await expect(levels.locator("li").nth(2)).toContainText(
+    "top at 3.6 mm, layers 17–18.",
+  );
+  await expect(w.locator(".legend")).toContainText("Stepped levels");
+  // The top view inks the levels alternately in the scheme's inks: both
+  // cover the drawing, and the legend's swatches name them.
+  const p = plotPalette(false, "plum");
+  const rgb = (h: string) =>
+    `rgb(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(", ")})`;
+  expect(
+    await w
+      .locator('.legend [data-legend="plan"] .base-dot')
+      .evaluateAll((d) => d.map((e) => getComputedStyle(e).backgroundColor)),
+  ).toEqual([rgb(p.base), rgb(p.third)]);
+  const inked = await w.locator(".lace-workshop-canvas").evaluate(
+    (c: HTMLCanvasElement, inks: string[]) => {
+      const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      const rgb = inks.map((h) =>
+        [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)),
+      );
+      const n = rgb.map(() => 0);
+      for (let i = 0; i < d.length; i += 4)
+        rgb.forEach((c, k) => {
+          if (d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2]) n[k]++;
+        });
+      return n;
+    },
+    [p.base, p.third],
+  );
+  expect(inked[0]).toBeGreaterThan(200);
+  expect(inked[1]).toBeGreaterThan(200);
+  const download = page.waitForEvent("download");
+  await w.getByRole("button", { name: "Save 3MF ↓" }).click();
+  const model = readModel(await readFile((await (await download).path())!));
+  expect(model.settings.steps).toEqual({ layers: 2 });
+  expect(model.size[2]).toBeCloseTo(3.6, 9);
+  expect(
+    model.source.steps.levels.map((l: { layer: number }) => l.layer),
+  ).toEqual([14, 16, 18]);
+
+  // Recessed grooves don't step: the setting hides and the request leaves
+  // it out, and raised lines bring it back.
+  await field(w, "Treatment").selectOption("recessed");
+  await expect(step).toHaveCount(0);
+  await prepareButton(w).click();
+  await prepared(w);
+  await expect(w.getByTestId("step-bands")).toHaveCount(0);
+  await field(w, "Treatment").selectOption("raised");
+  await expect(step).toBeChecked();
+  // Face down would hang the lower levels: refused under the layers.
+  await w.getByRole("checkbox", { name: "Face down" }).check();
+  await prepareButton(w).click();
+  await expect(field(w, "Layers per level")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+    { timeout: 90_000 },
+  );
+  await expect(w.getByRole("alert")).toContainText("turn off Face down");
+  await w.getByRole("checkbox", { name: "Face down" }).uncheck();
+  // A rise of no layers is caught before Go is asked.
+  await field(w, "Layers per level").fill("0");
+  await expect(w.getByRole("alert")).toContainText(
+    "Enter a whole number of layers, at least 1.",
+  );
+  await expect(prepareButton(w)).toBeDisabled();
+  await field(w, "Layers per level").fill("1");
+  await field(w, "Rise").selectOption("away");
+
+  // The link keeps the steps with the contour, and reopens them.
+  const link = await copiedLink(page, w);
+  const study = wireStudy(link.hash.slice(3));
+  expect(study.escape.physical.contour.rise).toEqual({
+    layers: 1,
+    away: true,
+  });
+  await page.goto(link.pathname + link.hash);
+  w = workshop(page);
+  await expect(step).toBeChecked();
+  await expect(field(w, "Layers per level")).toHaveValue("1");
+  await expect(field(w, "Rise")).toHaveValue("away");
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(w.getByTestId("step-bands")).toContainText(
+    "Each level rises 0.2 mm (1 layer) outward, away from the set.",
+  );
+  // Turned off, the levels share one height again.
+  await step.uncheck();
+  await prepareButton(w).click();
+  await prepared(w);
+  await expect(report(w)).toContainText(
+    "Lines rise to 2.8 mm, the floor's top at 1.6 mm.",
+  );
+  expect(
+    wireStudy((await copiedLink(page, w)).hash.slice(3)).escape.physical.contour
+      .rise,
+  ).toBeUndefined();
 });
 
 test("a contour leaving the view stays open at its edge", async ({ page }) => {

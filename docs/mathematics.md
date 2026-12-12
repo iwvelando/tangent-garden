@@ -1225,6 +1225,43 @@ Each point then lies within `√2·d` of the sampled field's level set where eve
 
 **Settings.** The package records the fractal request, with the relief's settings as Go resolved them, as `tg:settings`, never the polylines it expands to; building from it gives the same bytes. Its `tg:source` holds the adapter's and the source's versions, what the source counted (pieces and points, or each level's loops, open pieces, unresolved crossings and saddle cells, and the sample classes), the policies and the units.
 
+### Stepped contour reliefs
+
+A raised contour relief can step its lines by level (`FractalSolidRequest.steps`, `physical/stepped.go`), so that a filament change at each step prints each level's top in its own color.
+
+**Heights.** The levels are ranked in the rise order:
+
+- toward the set by default, which means ascending `ν` or descending `E`, since `ν` grows toward the set and the distance estimate away from it;
+- away from the set when `away` is set, which reverses that order.
+
+The rank follows the field values, never nesting depth, so open pieces and pieces ending at samples without a value step with their level. With `m` layers a step and layer height `h`, the level of rank `r` has its top at `Floor + Relief + r·m·h`. The lowest level and the frame stand where an unstepped relief's lines do, and every line still stands on the floor (or the bed, in openwork). The plan seen from above is unchanged, so the line, gap, cell and separation checks are the unstepped relief's.
+
+**The solid.** Each plan node takes the rank of its nearest stroke's level; frame nodes take 0. Let `U_t` be the plan nodes of rank `t` or more. Each `U_t` is traced by marching squares over the plan's own field, with nodes of lower rank counted outside at the field's magnitude:
+
+- **Shared vertices.** An edge's crossing then depends only on which end lies inside. The regions are nested, so every `U_t` crossing an edge shares its vertex, and `U_0` is the unstepped outline.
+- **Tops.** Each directed boundary segment bounds `U_t` over runs of ranks. The top of rank `t`, `U_t` without `U_{t+1}`, is bounded by the segments whose run ends at `t`, and by those whose run starts at `t + 1`, reversed.
+- **Walls.** A segment's wall rises from the top below its run (the floor, or the bed at a framed plaque's edge and in openwork) to the run's top. It is split wherever another face meets its edges, so the mesh stays closed and two-manifold. Where a line meets the frame or another level, a vertical step joins their tops.
+
+Collinear vertices are dropped only where one segment enters and one leaves.
+
+**Color bands.** Layers count from 1, the first layer, and a height `z` ends on layer `round(1 + (z − first)/h)`:
+
+- the floor's top ends on layer `F`;
+- the lowest level's top ends on layer `L₀`, and the level of rank `r` on `L₀ + r·m`;
+- each level's band runs from the layer after the top below it (the floor, for the lowest) to its own top.
+
+A filament change before the first layer of each band above the lowest prints each level's top in its own color. A change before the lowest band's first layer also sets the lines apart from the floor. With 0.2 mm layers, a 1.6 mm floor and 1.2 mm relief, three levels two layers apart end on layers 14, 16 and 18, and their changes go before layers 15 and 17 (and 9). A one-layer step leaves a single layer of each color on top, which may let the color below show through.
+
+**Checks and refusals.**
+
+- **Rise per level** (required) passes when the step is at least the profile's finest height step. Its detail names the tops' layers.
+- **Fits the build envelope** measures the highest top.
+- Each refusal names its field:
+  - `steps` for a recursive generation;
+  - `steps.layers` for recessed grooves, fewer than one layer, a step over 20 mm (the bound on a relief's own height, against an untrusted link) and face-down printing, under which the lower levels would hang above the bed.
+
+**Record.** The settings record `steps{layers, away}`; absent, a relief builds exactly as before. The source record adds `steps{layers, step, rise, floor, levels[{level, rank, top, layer, from}], policy}`.
+
 ### Fractal relief limits and their reasons
 
 Measured in WebAssembly on a desktop through the bridge's memory budget (`FRACTAL_LIMITS=<case>` in `physical/fractalreport_test.go`). Each limit refuses by its own field.

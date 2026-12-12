@@ -104,6 +104,19 @@ type FractalSolidRequest struct {
 	Grid      float64       `json:"grid,omitempty"`
 	Tolerance float64       `json:"tolerance,omitempty"`
 	Profile   Profile       `json:"profile"`
+	// Steps, when present, raises each contour level's line a whole number
+	// of layers above the previous level's (#745); absent, every line has
+	// one height.
+	Steps *LevelSteps `json:"steps,omitempty"`
+}
+
+// LevelSteps steps a raised field-contour relief by level: each level's
+// line stands Layers layers above the level below it in the rise order.
+// The levels rise toward the set (a larger ν, or a smaller distance
+// estimate, stands higher), or away from it when Away is set.
+type LevelSteps struct {
+	Layers int  `json:"layers"`
+	Away   bool `json:"away,omitempty"`
 }
 
 // FieldSamples is a view's field at its pixel centers, row by row from the
@@ -547,7 +560,32 @@ type FractalReport struct {
 	Kind      string           `json:"kind"`
 	Recursive *RecursiveReport `json:"recursive,omitempty"`
 	Contour   *ContourReport   `json:"contour,omitempty"`
+	Steps     *StepsReport     `json:"steps,omitempty"`
 	Work      FractalWork      `json:"work"`
+}
+
+// StepsReport is a stepped relief's heights and color bands: the step in
+// layers and millimeters, the layer the floor's top ends on (0 for
+// openwork), and each level's, in the request's order.
+type StepsReport struct {
+	Layers int         `json:"layers"`
+	Step   float64     `json:"step"`
+	Away   bool        `json:"away,omitempty"`
+	Floor  int         `json:"floor"`
+	Levels []LevelStep `json:"levels"`
+}
+
+// LevelStep is one level's place in a stepped relief: its rank in the rise
+// order (0 lowest, the frame's height), its top in millimeters as
+// designed, the layer that top ends on as a slicer prints it, and the
+// first layer of its color band, just above the level below it (or the
+// floor). Layers count from 1, the first layer.
+type LevelStep struct {
+	Level float64 `json:"level"`
+	Rank  int     `json:"rank"`
+	Top   float64 `json:"top"`
+	Layer int     `json:"layer"`
+	From  int     `json:"from"`
 }
 
 // RecursiveReport is a recursive source's provenance and counts.
@@ -717,6 +755,14 @@ func fractalProvenance(rep FractalReport) (json.RawMessage, error) {
 		p["transform"] = "plane units"
 		p["representation"] = "linework: a named level set of the sampled field, never the set's boundary"
 	}
+	if r := rep.Steps; r != nil {
+		rise := "toward the set"
+		if r.Away {
+			rise = "away from the set"
+		}
+		p["steps"] = map[string]any{"layers": r.Layers, "step": r.Step, "rise": rise, "floor": r.Floor, "levels": r.Levels,
+			"policy": "each level's line rises a whole number of layers above the level below it in the rise order; the frame stands at the lowest; layers count from 1, the first"}
+	}
 	return json.Marshal(p)
 }
 
@@ -726,9 +772,17 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 	if q.Version != 0 && q.Version != SettingsVersion {
 		return nil, &FieldError{"version", fmt.Sprintf("Relief settings version %d is not supported; this version of Tangent Garden reads version %d.", q.Version, SettingsVersion)}
 	}
+	if err := q.validateSteps(); err != nil {
+		return nil, err
+	}
 	lines, rep, err := fractalSource(q.Source)
 	if err != nil {
 		return nil, err
+	}
+	var tiers []int
+	var heights []float64
+	if q.Steps != nil {
+		rep.Steps, tiers, heights = levelSteps(q, rep.Contour)
 	}
 	prov, err := fractalProvenance(rep)
 	if err != nil {
@@ -768,6 +822,7 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		// The seed's center, the origin of its model units.
 		opt.center = new(complex128)
 	}
+	opt.tiers, opt.heights = tiers, heights
 	s, err := buildPlanarSolid(pq, lim, opt)
 	var le limitError
 	if r := rep.Recursive; r != nil && errors.As(err, &le) && le.what == "number of incidence tests" {
@@ -781,6 +836,9 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		return nil, err
 	}
 	s.Checks = append(s.Checks, fractalCheck(rep))
+	if rep.Steps != nil {
+		s.Checks = append(s.Checks, stepsCheck(rep.Steps, q.Profile))
+	}
 	if d, ok := fractalDetail(rep, s.Scale, q.Design.Line); ok {
 		s.Checks = append(s.Checks, d)
 	}
@@ -878,4 +936,109 @@ func fractalDetail(rep FractalReport, scale, line float64) (CheckItem, bool) {
 		item.Detail += "; detail finer than a line merges into it, so the print shows less than the generation named"
 	}
 	return item, true
+}
+
+// MaxStepRise is the most a level may rise above the one below it, the
+// same bound as a relief's own height (PlanarSolidRequest.validate):
+// nothing fails past it but an untrusted link asking for an absurd solid,
+// and a plaque's levels are a few layers apart.
+const MaxStepRise = 20
+
+// validateSteps refuses stepping where it has no meaning, each refusal
+// under its own field.
+func (q FractalSolidRequest) validateSteps() error {
+	st := q.Steps
+	if st == nil {
+		return nil
+	}
+	if q.Source.Kind != FractalContour {
+		return &FieldError{Field: "steps", Message: "Only a field contour's levels step; a recursive generation has one height."}
+	}
+	if err := q.Profile.Validate(); err != nil {
+		return err
+	}
+	if q.Design.Treatment == Recessed {
+		return &FieldError{Field: "steps.layers", Message: "Only raised lines step by level: choose raised lines, or turn stepping off."}
+	}
+	if st.Layers < 1 {
+		return &FieldError{Field: "steps.layers", Message: "Layers per level is a whole number, at least 1."}
+	}
+	if rise := float64(st.Layers) * q.Profile.LayerHeight; !(rise <= MaxStepRise) {
+		return &FieldError{Field: "steps.layers", Message: fmt.Sprintf("A level rises at most %d mm: %d layers of %s mm or fewer.",
+			MaxStepRise, int(math.Floor(MaxStepRise/q.Profile.LayerHeight+1e-9)), strconv.FormatFloat(q.Profile.LayerHeight, 'f', -1, 64))}
+	}
+	if q.Design.FaceDown {
+		return &FieldError{Field: "steps.layers", Message: "A stepped relief prints face up, or its lower levels would hang above the bed: turn off Face down."}
+	}
+	return nil
+}
+
+// levelSteps ranks a contour's levels in the rise order and gives each
+// source path its tier and each tier its top: the first, the plan's own
+// height (the frame's), and each next a step higher. Toward the set is
+// increasing ν, or decreasing distance; away reverses it.
+func levelSteps(q FractalSolidRequest, c *ContourReport) (*StepsReport, []int, []float64) {
+	st, p := q.Steps, q.Profile
+	n := len(c.Levels)
+	order := make([]int, n)
+	for k := range order {
+		order[k] = k
+	}
+	up := (c.Field == FieldSmooth) != st.Away
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := c.Levels[order[i]].Level, c.Levels[order[j]].Level
+		if up {
+			return a < b
+		}
+		return a > b
+	})
+	rank := make([]int, n)
+	for r, k := range order {
+		rank[k] = r
+	}
+	step := float64(st.Layers) * p.LayerHeight
+	first := q.Design.Levels().Plan
+	heights := make([]float64, n)
+	for r := range heights {
+		heights[r] = first + float64(r)*step
+	}
+	layer := func(h float64) int { return int(math.Max(1, math.Round(layers(h, p)))) }
+	rep := &StepsReport{Layers: st.Layers, Step: step, Away: st.Away}
+	if q.Design.Floor > 0 {
+		rep.Floor = layer(q.Design.Floor)
+	}
+	l0 := layer(first)
+	for k, l := range c.Levels {
+		r := rank[k]
+		ls := LevelStep{Level: l.Level, Rank: r, Top: heights[r], Layer: l0 + r*st.Layers, From: rep.Floor + 1}
+		if r > 0 {
+			ls.From = l0 + (r-1)*st.Layers + 1
+		}
+		rep.Levels = append(rep.Levels, ls)
+	}
+	var tiers []int
+	for k, l := range c.Levels {
+		for range l.Pieces {
+			tiers = append(tiers, rank[k])
+		}
+	}
+	return rep, tiers, heights
+}
+
+// stepsCheck compares the step with the printer's finest height step, and
+// names the levels' tops in layers.
+func stepsCheck(r *StepsReport, p Profile) CheckItem {
+	lo, hi := r.Levels[0].Layer, r.Levels[0].Layer
+	for _, l := range r.Levels {
+		lo, hi = min(lo, l.Layer), max(hi, l.Layer)
+	}
+	rise := "toward the set"
+	if r.Away {
+		rise = "away from the set"
+	}
+	item := CheckItem{ID: "steps", Label: "Rise per level", Required: true, Evidence: Exact, Status: pass(r.Step >= p.ZDetail), Value: r.Step, Limit: p.ZDetail,
+		Detail: fmt.Sprintf("%d levels rising %s mm (%d layers) each %s; tops on layers %d to %d", len(r.Levels),
+			strconv.FormatFloat(r.Step, 'g', 4, 64), r.Layers, rise, lo, hi),
+		Hint: "Raise the layers per level until a step is at least the printer's finest height step."}
+	return item
 }

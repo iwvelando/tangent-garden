@@ -45,21 +45,30 @@ const lengths = new Set([
   "approximation",
 ]);
 
+// The inks of a stepped plan's tops, lowest first: the motif's ink and a
+// third family's, alternating as filament changes at each step would.
+export const stepInk = (p: Palette, rank: number) =>
+  rank % 2 ? p.third : p.base;
+
 // PlaqueTopView draws the solid's upward faces from its actual triangles:
-// the plan's top in the motif's ink, the rest's in a pale ink, then what
-// decorate adds (the source left out, faintly), simplified detail,
-// failing cells, narrow gaps and fused pieces. Geometry only.
+// the plan's top in the motif's ink (a stepped plan's tops, by rank, in
+// alternating inks), the rest's in a pale ink, then what decorate adds
+// (the source left out, faintly), simplified detail, failing cells, narrow
+// gaps and fused pieces. Geometry only.
 export function PlaqueTopView({
   solid,
   dark,
   scheme,
   stale,
   decorate,
+  tops,
 }: {
   solid: PlaqueShape;
   dark: boolean;
   scheme: Scheme;
   stale: boolean;
+  // A stepped plan's tops, ascending (#745).
+  tops?: number[];
   // Draws over the tops, in millimeters through X and Y, k pixels to a
   // millimeter.
   decorate?: (
@@ -98,10 +107,13 @@ export function PlaqueTopView({
       restZ = solid.levels.Rest;
     // Opaque inks, the floor's mixed toward the background, so that the
     // thin strokes hiding seams between triangles never show as a mesh.
-    for (const [z, ink] of [
+    const inks: [number, string][] = [
       [restZ, mix(p.line, p.bg, 0.25)],
-      [planZ, p.base],
-    ] as const) {
+      ...(tops?.length
+        ? tops.map((z, r): [number, string] => [z, stepInk(p, r)])
+        : [[planZ, p.base] as [number, string]]),
+    ];
+    for (const [z, ink] of inks) {
       g.beginPath();
       for (let i = 0; i < t.length; i += 3) {
         const a = 3 * t[i],
@@ -162,7 +174,7 @@ export function PlaqueTopView({
         g.fill();
       }
     }
-  }, [solid, decorate, dark, scheme]);
+  }, [solid, decorate, dark, scheme, tops]);
   return (
     <canvas
       ref={canvas}
@@ -195,12 +207,15 @@ export function PlaqueLegend({
   dark,
   scheme,
   leftOut,
+  stepped,
 }: {
   solid: PlaqueShape;
   dark: boolean;
   scheme: Scheme;
   // Whether the view shows source the plaque left out.
   leftOut: boolean;
+  // Whether the plan's tops step by level, in alternating inks.
+  stepped?: boolean;
 }) {
   const p = plotPalette(dark, scheme);
   const raised = solid.levels.Plan > solid.levels.Rest;
@@ -220,7 +235,12 @@ export function PlaqueLegend({
             content: (
               <>
                 {swatch(p.base)}
-                {raised ? "Raised lines" : "Grooves"}
+                {stepped && swatch(stepInk(p, 1))}
+                {stepped
+                  ? "Stepped levels"
+                  : raised
+                    ? "Raised lines"
+                    : "Grooves"}
               </>
             ),
           },

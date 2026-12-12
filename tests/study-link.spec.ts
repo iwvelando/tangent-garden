@@ -6504,6 +6504,24 @@ test("a fractal relief's settings conform under recursive geometry and the Mande
     { ...ordinary, recursive: { ...recursive, physical } },
     { ...ordinary, escape: { ...escape, physical } },
     { ...ordinary, escape: { ...escape, physical: { ...physical, contour } } },
+    // Stepped levels (#745); a contour without them stays flat.
+    {
+      ...ordinary,
+      escape: {
+        ...escape,
+        physical: { ...physical, contour: { ...contour, rise: { layers: 2 } } },
+      },
+    },
+    {
+      ...ordinary,
+      escape: {
+        ...escape,
+        physical: {
+          ...physical,
+          contour: { ...contour, rise: { layers: 1, away: true } },
+        },
+      },
+    },
   ]) {
     const saved = planarStudy(study);
     expect(saved).toEqual(study);
@@ -6542,6 +6560,10 @@ test("a fractal relief's settings conform under recursive geometry and the Mande
     [{ first: Infinity }, "escape.physical.contour.first"],
     [{ span: 20 }, "escape.physical.contour.span"],
     [{ levels: [1] }, "escape.physical.contour.levels"],
+    [{ rise: { layers: 0 } }, "escape.physical.contour.rise.layers"],
+    [{ rise: { layers: 1.5 } }, "escape.physical.contour.rise.layers"],
+    [{ rise: { layers: 2, away: "yes" } }, "escape.physical.contour.rise.away"],
+    [{ rise: { layers: 2, height: 1 } }, "escape.physical.contour.rise.height"],
   ] as const)
     refused(
       {

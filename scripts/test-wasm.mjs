@@ -32,7 +32,7 @@ const {
   frameworkPathSource,
   spatialPathSource,
 } = await vite.ssrLoadModule("/web/paths/model.ts");
-const { escapeRelief, recursiveRelief, fractalSourceOf } =
+const { escapeRelief, recursiveRelief, fractalSourceOf, fractalSteps } =
   await vite.ssrLoadModule("/web/relief/fractal.ts");
 const { fractalRequest, defaultRelief } = await vite.ssrLoadModule(
   "/web/relief/model.ts",
@@ -6440,6 +6440,38 @@ for (const offset of [1.05, 0.95]) {
     ),
   );
   assert.equal(far.field, "source.contour.levels.1");
+  // Stepped levels (#745): the workshop's request with its steps, each
+  // level two layers above the one below, toward the set.
+  const two = { ...julia.draft, field: "smooth", first: 3, step: 1, count: 2 };
+  two.rise = { layers: 2 };
+  const sq = fractalRequest(
+    fractalSourceOf(two),
+    "Julia",
+    settings,
+    fractalSteps(two, settings.treatment),
+  );
+  assert.deepEqual(sq.steps, { layers: 2 });
+  raw = globalThis.tangentGardenFractalSolid(JSON.stringify(sq));
+  assert.equal(typeof raw, "object", raw);
+  report = JSON.parse(raw.json);
+  assert.equal(report.validated, true, JSON.stringify(report.checks));
+  assert.deepEqual(
+    report.fractal.steps.levels.map((l) => [l.rank, l.layer, l.from]),
+    [
+      [0, 14, 9],
+      [1, 16, 15],
+    ],
+  );
+  let top = 0;
+  for (let i = 2; i < raw.vertices.length; i += 3)
+    top = Math.max(top, raw.vertices[i]);
+  assert.ok(Math.abs(top - 3.2) < 1e-9 && report.top === top, `top ${top}`);
+  const hung = JSON.parse(
+    globalThis.tangentGardenFractalSolid(
+      JSON.stringify({ ...sq, design: { ...sq.design, faceDown: true } }),
+    ),
+  );
+  assert.equal(hung.field, "steps.layers");
   // The workshop offers no generation 13 (a study there opens at 12), so
   // only a link asks for it.
   const deep = recursiveRelief(

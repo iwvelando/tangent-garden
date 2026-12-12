@@ -1,0 +1,520 @@
+package physical
+
+// Stepped reliefs (#745): a raised plan whose parts stand at several
+// heights. Each plan node carries a tier, 0 the lowest; tier t's top is at
+// heights[t]. The solid is a stack of slabs: slab t rises from the top
+// below it to heights[t] over U_t, the plan nodes of tier t or above.
+//
+// Each U_t is traced by marching squares over the plan's own field, its
+// nodes of lower tiers counted as outside by the field's magnitude. A
+// crossing's place on a grid edge then depends only on which end of the
+// edge is inside, and the regions are nested, so every U_t shares the
+// vertex of each edge it crosses, and U_0 is the unstepped plan's outline.
+// A directed boundary segment bounds U_t over runs of tiers. The top of
+// tier t, U_t without U_{t+1}, is bounded by the segments whose run ends
+// at t and, reversed, those whose run starts at t + 1; a segment's wall
+// spans its run, from the top below the run to the run's top, and is split
+// wherever a neighboring face needs a vertex on its edge. Docs:
+// docs/mathematics.md, Stepped contour reliefs.
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"math/cmplx"
+	"slices"
+)
+
+// stepRun is a run of tiers, lo to hi, over which a directed segment
+// bounds every U_t.
+type stepRun struct{ lo, hi int32 }
+
+type stepSeg struct {
+	a, b int32
+	runs []stepRun
+	dead bool
+}
+
+// tierSegments traces the nested regions U_t of the field for every tier,
+// as directed segments with their runs, the region on their left.
+func (g *Grid) tierSegments(tier []int16, lim Limits) ([]complex128, []stepSeg, error) {
+	n, m := g.NX, g.NY
+	vid := make([]int32, 2*n*m)
+	for k := range vid {
+		vid[k] = -1
+	}
+	var pts []complex128
+	// in marks a node inside the current U_t; a node outside it counts at
+	// its field's magnitude, so that each edge's crossing is the same in
+	// every U_t that crosses it.
+	value := func(k int, in bool) float64 {
+		if in {
+			return g.F[k]
+		}
+		return math.Abs(g.F[k])
+	}
+	vertex := func(k, l, e int, fk, fl float64) int32 {
+		if vid[e] >= 0 {
+			return vid[e]
+		}
+		t := fk / (fk - fl)
+		p := g.At(k%n, k/n)
+		q := g.At(l%n, l/n)
+		vid[e] = int32(len(pts))
+		pts = append(pts, p+complex(t, 0)*(q-p))
+		return vid[e]
+	}
+	var segs []stepSeg
+	index := map[uint64]int32{}
+	add := func(a, b, lo, hi int32) {
+		key := uint64(uint32(a))<<32 | uint64(uint32(b))
+		i, ok := index[key]
+		if !ok {
+			i = int32(len(segs))
+			index[key] = i
+			segs = append(segs, stepSeg{a: a, b: b})
+		}
+		s := &segs[i]
+		if k := len(s.runs); k > 0 && s.runs[k-1].hi+1 == lo {
+			s.runs[k-1].hi = hi
+		} else {
+			s.runs = append(s.runs, stepRun{lo, hi})
+		}
+	}
+	for j := 0; j < m-1; j++ {
+		for i := 0; i < n-1; i++ {
+			k0, k1, k2, k3 := j*n+i, j*n+i+1, (j+1)*n+i+1, (j+1)*n+i
+			ks := [4]int{k0, k1, k2, k3}
+			edges := [4]int{2 * k0, 2*k1 + 1, 2 * k3, 2*k0 + 1}
+			// The cell's tiers, ascending: between two of them, the same
+			// corners are inside every U_t.
+			var tiers []int16
+			for _, k := range ks {
+				if g.F[k] < 0 && !slices.Contains(tiers, tier[k]) {
+					tiers = append(tiers, tier[k])
+				}
+			}
+			if len(tiers) == 0 {
+				continue
+			}
+			slices.Sort(tiers)
+			prev := int32(-1)
+			for _, tt := range tiers {
+				var in [4]bool
+				var f [4]float64
+				for q, k := range ks {
+					in[q] = g.F[k] < 0 && tier[k] >= tt
+					f[q] = value(k, in[q])
+				}
+				type crossing struct {
+					v    int32
+					exit bool
+				}
+				var xs [4]crossing
+				nx := 0
+				for q := range 4 {
+					a, b := q, (q+1)%4
+					if in[a] == in[b] {
+						continue
+					}
+					var v int32
+					switch q {
+					case 0:
+						v = vertex(k0, k1, edges[0], f[0], f[1])
+					case 1:
+						v = vertex(k1, k2, edges[1], f[1], f[2])
+					case 2:
+						v = vertex(k3, k2, edges[2], f[3], f[2])
+					case 3:
+						v = vertex(k0, k3, edges[3], f[0], f[3])
+					}
+					xs[nx] = crossing{v, in[a]}
+					nx++
+				}
+				if len(pts) > lim.Vertices {
+					return nil, nil, limitError{"number of contour vertices"}
+				}
+				lo, hi := prev+1, int32(tt)
+				switch nx {
+				case 2:
+					if xs[0].exit {
+						add(xs[0].v, xs[1].v, lo, hi)
+					} else {
+						add(xs[1].v, xs[0].v, lo, hi)
+					}
+				case 4:
+					joined := (f[0]+f[1]+f[2]+f[3])/4 < 0
+					for q := range 4 {
+						if !xs[q].exit {
+							continue
+						}
+						if joined {
+							add(xs[q].v, xs[(q+1)%4].v, lo, hi)
+						} else {
+							add(xs[q].v, xs[(q+3)%4].v, lo, hi)
+						}
+					}
+				}
+				prev = int32(tt)
+			}
+		}
+	}
+	dropStraightSegments(pts, segs)
+	return pts, segs, nil
+}
+
+// dropStraightSegments removes, as Contours.dropStraight does, vertices
+// within straight of their neighbors' chord, but only where one segment
+// enters and one leaves: a vertex where tiers part is kept, so that every
+// face around it still meets it.
+func dropStraightSegments(pts []complex128, segs []stepSeg) {
+	ins := make([][]int32, len(pts))
+	outs := make([][]int32, len(pts))
+	index := map[uint64]int32{}
+	key := func(a, b int32) uint64 { return uint64(uint32(a))<<32 | uint64(uint32(b)) }
+	for i, s := range segs {
+		outs[s.a] = append(outs[s.a], int32(i))
+		ins[s.b] = append(ins[s.b], int32(i))
+		index[key(s.a, s.b)] = int32(i)
+	}
+	for changed := true; changed; {
+		changed = false
+		for v := range pts {
+			if len(ins[v]) != 1 || len(outs[v]) != 1 {
+				continue
+			}
+			// One in and one out: v bounds the same U_t on both, so the
+			// two segments share their runs.
+			p, q := &segs[ins[v][0]], &segs[outs[v][0]]
+			if p.a == q.b {
+				continue
+			}
+			if _, ok := index[key(p.a, q.b)]; ok {
+				continue
+			}
+			if _, ok := index[key(q.b, p.a)]; ok {
+				continue
+			}
+			a, b, c := pts[p.a], pts[v], pts[q.b]
+			chord := c - a
+			if d := math.Abs(cross(chord, b-a)) / cmplx.Abs(chord); !(d < straight && dot(b-a, c-b) > 0) {
+				continue
+			}
+			// p now runs from its start to q's end; q goes.
+			delete(index, key(p.a, p.b))
+			delete(index, key(q.a, q.b))
+			qi := outs[v][0]
+			pi := ins[v][0]
+			p.b = q.b
+			q.dead = true
+			index[key(p.a, p.b)] = pi
+			for k, s := range ins[q.b] {
+				if s == qi {
+					ins[q.b][k] = pi
+				}
+			}
+			ins[v], outs[v] = nil, nil
+			changed = true
+		}
+	}
+}
+
+// chainLoops joins directed segments into closed loops. Where several
+// leave one vertex (regions touching at a point), each loop takes the
+// sharpest left turn, keeping its own region on its left.
+func chainLoops(pts []complex128, segs [][2]int32) ([][]int32, error) {
+	out := map[int32][]int32{}
+	for i, s := range segs {
+		out[s[0]] = append(out[s[0]], int32(i))
+	}
+	used := make([]bool, len(segs))
+	var loops [][]int32
+	for start := range segs {
+		if used[start] {
+			continue
+		}
+		var loop []int32
+		cur := int32(start)
+		for {
+			used[cur] = true
+			loop = append(loop, segs[cur][0])
+			from, at := segs[cur][0], segs[cur][1]
+			back := pts[from] - pts[at]
+			next := int32(-1)
+			best := math.Inf(1)
+			for _, c := range out[at] {
+				if used[c] && c != int32(start) {
+					continue
+				}
+				d := pts[segs[c][1]] - pts[at]
+				// The clockwise angle from the way back to c.
+				a := math.Atan2(imag(back), real(back)) - math.Atan2(imag(d), real(d))
+				for a <= 0 {
+					a += 2 * math.Pi
+				}
+				for a > 2*math.Pi {
+					a -= 2 * math.Pi
+				}
+				if a < best {
+					best, next = a, c
+				}
+			}
+			if next < 0 {
+				return nil, errors.New("a stepped region's boundary does not close")
+			}
+			if next == int32(start) {
+				break
+			}
+			cur = next
+		}
+		loops = append(loops, loop)
+	}
+	return loops, nil
+}
+
+// steppedSolid builds the stepped plaque: the plan's tiers at heights
+// (ascending), the rest of the plaque up to rest (0 for openwork), and the
+// bottom at zero, as Solidify builds the two-level plaque.
+func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64, lim Limits) (*Mesh, error) {
+	for t := range heights {
+		if !(heights[t] > rest) || t > 0 && !(heights[t] > heights[t-1]) || math.IsInf(heights[t], 0) {
+			return nil, errors.New("the stepped tops need ascending heights above the rest")
+		}
+	}
+	pts, segs, err := g.tierSegments(tier, lim)
+	if err != nil {
+		return nil, err
+	}
+	T := len(heights)
+	// Heights by index: 0 the bottom, 1 the rest (openwork: none), then
+	// each tier's top.
+	zs := []float64{0}
+	restZ := 0
+	if rest > 0 {
+		zs = append(zs, rest)
+		restZ = 1
+	}
+	tierZ := len(zs)
+	zs = append(zs, heights...)
+
+	// U_0's outline, and each tier's top.
+	var outline [][2]int32
+	tops := make([][][2]int32, T)
+	for _, s := range segs {
+		if s.dead {
+			continue
+		}
+		for _, r := range s.runs {
+			if r.lo == 0 {
+				outline = append(outline, [2]int32{s.a, s.b})
+			}
+			tops[r.hi] = append(tops[r.hi], [2]int32{s.a, s.b})
+			if r.lo > 0 {
+				tops[r.lo-1] = append(tops[r.lo-1], [2]int32{s.b, s.a})
+			}
+		}
+	}
+	loops, err := chainLoops(pts, outline)
+	if err != nil {
+		return nil, err
+	}
+
+	m := &Mesh{}
+	type key struct {
+		p int32
+		z uint16
+	}
+	ids := map[key]int32{}
+	vid := func(p int32, z int) int32 {
+		k := key{p, uint16(z)}
+		if v, ok := ids[k]; ok {
+			return v
+		}
+		v := int32(len(m.V) / 3)
+		ids[k] = v
+		m.V = append(m.V, real(pts[p]), imag(pts[p]), zs[z])
+		return v
+	}
+	tri := func(a, b, c int32) error {
+		m.T = append(m.T, a, b, c)
+		if len(m.T)/3 > lim.Triangles {
+			return fmt.Errorf("the solid would pass its ceiling of %d triangles: choose a smaller plaque, wider lines, fewer levels or a coarser grid step: %w", lim.Triangles, ErrLimit)
+		}
+		return nil
+	}
+	face := func(polys []Polygon, z int, down bool) error {
+		for _, p := range polys {
+			ts, err := Triangulate(pts, p)
+			if err != nil {
+				return err
+			}
+			for _, t := range ts {
+				a, b, c := vid(t[0], z), vid(t[1], z), vid(t[2], z)
+				if down {
+					b, c = c, b
+				}
+				if err := tri(a, b, c); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+
+	// Each tier's top.
+	for t := range T {
+		if len(tops[t]) == 0 {
+			continue
+		}
+		ls, err := chainLoops(pts, tops[t])
+		if err != nil {
+			return nil, err
+		}
+		polys, orphans := Nest(pts, ls)
+		if len(orphans) > 0 {
+			return nil, errors.New("a hole of a stepped top lies in no piece of it")
+		}
+		if err := face(polys, tierZ+t, false); err != nil {
+			return nil, err
+		}
+	}
+
+	// The rest and the bottom, as Solidify makes them.
+	onEdge := map[[2]int32]bool{}
+	if rest == 0 {
+		polys, orphans := Nest(pts, loops)
+		if len(orphans) > 0 {
+			return nil, errors.New("a hole of the plan lies in no piece of it")
+		}
+		if err := face(polys, 0, true); err != nil {
+			return nil, err
+		}
+	} else {
+		reversed := make([][]int32, len(loops))
+		for i, l := range loops {
+			r := make([]int32, len(l))
+			for k := range l {
+				r[k] = l[len(l)-1-k]
+			}
+			reversed[i] = r
+		}
+		var edge []int32
+		edgeLoop := -1
+		if b.Framed {
+			best := 0.0
+			for i, l := range loops {
+				if a := Area(pts, l); a > best {
+					best, edgeLoop = a, i
+				}
+			}
+			if edgeLoop < 0 {
+				return nil, errors.New("a framed plaque needs its frame")
+			}
+			edge = loops[edgeLoop]
+			for k := range edge {
+				onEdge[[2]int32{edge[k], edge[(k+1)%len(edge)]}] = true
+			}
+		} else {
+			if b.Segments < 3 {
+				return nil, errors.New("the plaque needs at least three sides")
+			}
+			for k := range b.Segments {
+				pts = append(pts, cmplx.Rect(b.Radius, 2*math.Pi*float64(k)/float64(b.Segments)))
+				edge = append(edge, int32(len(pts)-1))
+			}
+			reversed = append(reversed, edge)
+		}
+		restPolys, orphans := Nest(pts, reversed)
+		if b.Framed && (len(orphans) != 1 || orphans[0] != edgeLoop) || !b.Framed && len(orphans) != 0 {
+			return nil, errors.New("the plan leaves the plaque")
+		}
+		if err := face(restPolys, restZ, false); err != nil {
+			return nil, err
+		}
+		if err := face([]Polygon{{Outer: edge}}, 0, true); err != nil {
+			return nil, err
+		}
+		if !b.Framed {
+			for k := range edge {
+				p, q := edge[k], edge[(k+1)%len(edge)]
+				if err := tri(vid(p, 0), vid(q, 0), vid(q, restZ)); err != nil {
+					return nil, err
+				}
+				if err := tri(vid(p, 0), vid(q, restZ), vid(p, restZ)); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
+	// The walls: each run of each segment, from the top below the run
+	// (the rest, or the bottom at the plaque's framed edge and in
+	// openwork) to the run's top, split at every height where a face
+	// around either end meets it.
+	span := func(s stepSeg, r stepRun) (int, int) {
+		lo := restZ
+		if r.lo > 0 {
+			lo = tierZ + int(r.lo) - 1
+		} else if onEdge[[2]int32{s.a, s.b}] {
+			lo = 0
+		}
+		return lo, tierZ + int(r.hi)
+	}
+	breaks := make([][]uint16, len(pts))
+	mark := func(p int32, z int) {
+		if !slices.Contains(breaks[p], uint16(z)) {
+			breaks[p] = append(breaks[p], uint16(z))
+		}
+	}
+	for _, s := range segs {
+		if s.dead {
+			continue
+		}
+		for _, r := range s.runs {
+			lo, hi := span(s, r)
+			mark(s.a, lo)
+			mark(s.a, hi)
+			mark(s.b, lo)
+			mark(s.b, hi)
+		}
+	}
+	for _, b := range breaks {
+		slices.Sort(b)
+	}
+	chain := func(p int32, lo, hi int) []uint16 {
+		var out []uint16
+		for _, z := range breaks[p] {
+			if int(z) >= lo && int(z) <= hi {
+				out = append(out, z)
+			}
+		}
+		return out
+	}
+	for _, s := range segs {
+		if s.dead {
+			continue
+		}
+		for _, r := range s.runs {
+			lo, hi := span(s, r)
+			left, right := chain(s.a, lo, hi), chain(s.b, lo, hi)
+			// A zipper between the two vertical edges, facing to the
+			// segment's right, as Solidify's walls face.
+			i, j := 0, 0
+			for i < len(left)-1 || j < len(right)-1 {
+				a, b := vid(s.a, int(left[i])), vid(s.b, int(right[j]))
+				var err error
+				if j == len(right)-1 || i < len(left)-1 && zs[left[i+1]] <= zs[right[j+1]] {
+					err = tri(a, b, vid(s.a, int(left[i+1])))
+					i++
+				} else {
+					err = tri(a, b, vid(s.b, int(right[j+1])))
+					j++
+				}
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return m, nil
+}

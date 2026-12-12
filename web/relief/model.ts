@@ -35,6 +35,7 @@ import {
   iterationChoices,
   maxLevels,
   type ContourSettings,
+  type LevelRise,
 } from "./fractal";
 
 export type ReliefKind = "curve" | "engraving" | "garden";
@@ -119,7 +120,24 @@ export type FractalSource =
 export type FractalSolidMessage = Omit<
   PlanarSolidMessage,
   "source" | "roles"
-> & { source: FractalSource };
+> & { source: FractalSource; steps?: LevelRise };
+
+// A stepped relief's heights and color bands (physical.StepsReport): each
+// level's rank in the rise order, its top in millimeters, the layer the
+// top ends on and the first layer of its color band, counted from 1.
+export type StepsReport = {
+  layers: number;
+  step: number;
+  away?: boolean;
+  floor: number;
+  levels: {
+    level: number;
+    rank: number;
+    top: number;
+    layer: number;
+    from: number;
+  }[];
+};
 
 // A contour level's report (physical.LevelContour).
 export type LevelReport = {
@@ -145,6 +163,7 @@ export type FractalSolid = Omit<PlanarSolid, "source"> & {
   fractal: {
     version: string;
     kind: "recursive" | "contour";
+    steps?: StepsReport;
     recursive?: {
       version: string;
       family: string;
@@ -183,13 +202,18 @@ export function fractalRequest(
   fractal: FractalSource,
   name: string,
   p: ReliefPhysical,
+  steps?: LevelRise,
 ): FractalSolidMessage {
   const {
     source: _,
     roles: __,
     ...rest
   } = reliefRequest({ kind: "curve", name, studies: [] }, p);
-  return { ...rest, source: { ...structuredClone(fractal), name } };
+  return {
+    ...rest,
+    source: { ...structuredClone(fractal), name },
+    ...(steps && { steps: { ...steps } }),
+  };
 }
 
 // The worker's message: the request, its studies still to resolve.
@@ -242,6 +266,8 @@ export type PlanarSolid = Pick<
   | "triangles"
   | "package"
 > & {
+  // A stepped relief's highest top (#745), above levels.Plan.
+  top?: number;
   source: {
     kind: ReliefKind;
     members: number;
@@ -482,6 +508,8 @@ export function reliefLabel(
     "source.contour.view.width": "Samples across",
     "source.contour.view.height": "Samples across",
     "source.contour.view.span": "Samples across",
+    steps: "Layers per level",
+    "steps.layers": "Layers per level",
   };
   if (field.startsWith("source.contour.levels.")) return "First level";
   return labels[field];
@@ -649,6 +677,15 @@ const contourSchema: SchemaOf<ContourSettings> = {
     across: { range: [acrossChoices[0], acrossChoices.at(-1)!] },
     iterations: { range: [iterationChoices[0], iterationChoices.at(-1)!] },
     span: { range: [0, 16] },
+    // Go bounds the rise at 20 mm, whatever the layer height.
+    rise: {
+      optional: {
+        fields: {
+          layers: { range: [1, 1e6] },
+          away: { optional: "boolean" },
+        },
+      },
+    },
   },
 };
 export function escapeReliefLink(value: unknown, path: string): EscapePhysical {
@@ -671,6 +708,11 @@ export function escapeReliefLink(value: unknown, path: string): EscapePhysical {
         );
     };
     whole("count", Number.isInteger(c.count));
+    if (c.rise && !Number.isInteger(c.rise.layers))
+      throw new LinkError(
+        `${path}.contour.rise.layers`,
+        `${path}.contour.rise.layers must be a whole number of layers.`,
+      );
     whole("across", acrossChoices.includes(c.across));
     whole("iterations", iterationChoices.includes(c.iterations));
   }

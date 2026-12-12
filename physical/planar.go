@@ -272,11 +272,14 @@ type PlanarSolid struct {
 	Automatic bool       `json:"automatic"`
 	Scale     float64    `json:"scale"`
 	Clip      float64    `json:"clip"`
-	Radius    float64    `json:"radius"`
-	Levels    Levels     `json:"levels"`
-	FaceDown  bool       `json:"faceDown"`
-	Grid      float64    `json:"grid"`
-	Tolerance float64    `json:"tolerance"`
+	// Top is a stepped relief's highest top (#745), above Levels.Plan;
+	// 0 when the plan has one height.
+	Top       float64 `json:"top,omitempty"`
+	Radius    float64 `json:"radius"`
+	Levels    Levels  `json:"levels"`
+	FaceDown  bool    `json:"faceDown"`
+	Grid      float64 `json:"grid"`
+	Tolerance float64 `json:"tolerance"`
 
 	Simplified   SimplifyReport `json:"simplified"`
 	SimplifiedAt []float64      `json:"simplifiedAt"`
@@ -1159,6 +1162,11 @@ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 type planarOptions struct {
 	center *complex128
 	record func(resolved PlanarSolidRequest) (settings, source []byte, err error)
+	// tiers, when set, steps the plan (#745): each source path's tier,
+	// with tier t's top at heights[t], ascending from the design's plan
+	// height. The frame stands at tier 0.
+	tiers   []int
+	heights []float64
 }
 
 func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*PlanarSolid, error) {
@@ -1710,10 +1718,35 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	}
 	s.Stats.Deviation = deviation(g, plan, cs, s.Simplified.changed)
 	s.Stats.Nodes = g.NX * g.NY
-	g = nil
-	runtime.GC()
-	lap("contour")
-	m, err := SolidifyWithin(cs, base, q.Design.Levels(), lim)
+	var nodeTiers []int16
+	if opt.tiers != nil {
+		// Each plan node's tier: its nearest stroke's path's, or the
+		// frame's, 0.
+		strokeTier := make([]int16, len(plan.Strokes))
+		for k := range plan.Strokes {
+			strokeTier[k] = int16(opt.tiers[lines[owner[k]].path])
+		}
+		nodeTiers = make([]int16, len(g.F))
+		for k, near := range g.Near {
+			if g.F[k] < 0 && near >= 0 {
+				nodeTiers[k] = strokeTier[near]
+			}
+		}
+	}
+	var m *Mesh
+	if opt.tiers != nil {
+		// The stepped solid traces its tiers from the grid itself.
+		lap("contour")
+		m, err = steppedSolid(g, nodeTiers, base, q.Design.Levels().Rest, opt.heights, lim)
+		s.Top = opt.heights[len(opt.heights)-1]
+		g, nodeTiers = nil, nil
+		runtime.GC()
+	} else {
+		g = nil
+		runtime.GC()
+		lap("contour")
+		m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1942,7 +1975,7 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 		out = append(out, CheckItem{ID: "clipped", Label: "Lines cut at the disk", Evidence: Exact, Status: StatusWarn,
 			Value: float64(s.Source.Clipped), Detail: fmt.Sprintf("%d paths reach beyond the disk and are cut at its edge", s.Source.Clipped)})
 	}
-	top := math.Max(s.Levels.Plan, s.Levels.Rest)
+	top := math.Max(math.Max(s.Levels.Plan, s.Levels.Rest), s.Top)
 	env := q.Profile.Envelope
 	out = append(out, CheckItem{ID: "envelope", Label: "Fits the build envelope", Required: true, Evidence: Exact,
 		Status: pass(q.Diameter <= math.Min(env[0], env[1]) && top <= env[2]), Value: q.Diameter, Limit: math.Min(env[0], env[1]),
