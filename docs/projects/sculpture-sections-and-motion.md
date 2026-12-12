@@ -55,3 +55,5 @@ Carry the selected study into the workshop as a frozen mathematical source. Keep
 Three pinned cuts and five specimens define compositions. Practical limits on editable studies need their own evidence. For each proposed refusal, deadline or reduction in detail, follow [Choosing a limit](../contributing.md#choosing-a-limit) on the path that will ship. Recheck inherited research values when the representation or cost changes. A costly operation that can finish safely should show progress, allow cancellation and give an estimate when justified. Preserve the fast opening study and the detail someone deliberately requested.
 
 Follow [Project delivery](../contributing.md#project-delivery). A research assignment hands its downstream implementer a reproducible source, evidence and an explicit decision. If a print or optical effect proves impractical, bring the evidence back for a scope decision before closing its feature.
+
+The next project, [Physical collections](physical-collections.md), follows the artwork from the workshop to the wall, the shelf and the light.
