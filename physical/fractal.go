@@ -915,7 +915,11 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 // record, the filaments added.
 func (s *FractalSolid) colored(q FractalSolidRequest, lim Limits) error {
 	rep, sp := &s.Fractal, s.parts
-	rep.Colors = colorsReport(rep.Steps, *q.Colors, s.framed)
+	// A disk can leave a level's lines out, and with them its band and
+	// those above it: a part with no triangles is no solid, so the
+	// package leaves it out.
+	empty := func(t int) bool { return len(sp.slabs[t].T) == 0 }
+	rep.Colors = colorsReport(rep.Steps, *q.Colors, s.framed, empty)
 	var parts []coloredPart
 	if sp.floor != nil {
 		parts = append(parts, coloredPart{mesh: sp.floor, name: "Floor", filament: rep.Colors.Floor})
@@ -925,6 +929,9 @@ func (s *FractalSolid) colored(q FractalSolidRequest, lim Limits) error {
 		what = "Terrace"
 	}
 	for t, m := range sp.slabs {
+		if empty(t) {
+			continue
+		}
 		parts = append(parts, coloredPart{mesh: m, name: what + " " + strconv.Itoa(t+1), filament: q.Colors.bandFilament(t)})
 	}
 	if q.Colors.Base && s.framed {

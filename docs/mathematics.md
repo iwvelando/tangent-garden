@@ -1298,7 +1298,7 @@ With `colors{filaments, base}` (`physical/colors.go`), a stepped relief, its lin
 - the **floor**, the plaque within its edge from the bed to the floor's top (none in openwork);
 - for each rank `t`, the **slab** over `U_t` from the top below it (the floor's, or the bed in openwork) to its own top.
 
-Each slab is a prism: one triangulation of `U_t`'s boundary loops as its top and, reversed, its bottom, and a wall along each boundary segment. Each is closed and outward on its own, and their volumes sum to the solid's. A slab's top covers its band's top and every band above it, which the slabs above stand on. The frame stands in the lowest band's slab.
+Each slab is a prism: one triangulation of `U_t`'s boundary loops as its top and, reversed, its bottom, and a wall along each boundary segment. Each is closed and outward on its own, and their volumes sum to the solid's. A disk can leave out a level's lines, and with them its band's slab and those above it: such a slab is empty, so the package has no part for it and its layers make no change. A slab's top covers its band's top and every band above it, which the slabs above stand on. The frame stands in the lowest band's slab.
 
 **Filaments.** Filaments count from 1. With `n` filaments the band of rank `r` takes filament `1 + (r mod n)`, cycling in the rise order. With `base`, the floor takes filament 1 of its own and each band's moves up by one; without it, the floor takes the lowest band's. Where the floor has its own filament and the plaque is framed, a **modifier** gives the frame the floor's filament: a ring from a grid step inside the clip radius to a grid step past the plaque's edge, from the floor's top to the lowest band's. Lines and terraces inside that ring take the floor's filament too, up to that height. The ring passes the floor's top and the frame's by 0.01 mm, so that Bambu Studio doesn't draw its faces flickering through theirs. That changes no layer, since Bambu Studio slices each layer at its middle, at least 0.02 mm from its ends. Since the parts carry the colors rather than layer numbers, any layer height colors them the same.
 
@@ -1309,7 +1309,7 @@ Each slab is a prism: one triangulation of `U_t`'s boundary loops as its top and
 **Limits and refusals.** Each names its field:
 
 - `colors` without stepped levels;
-- `colors.filaments` for fewer than 2 filaments, more than the levels, or more than 31 beside the floor's own, since Bambu Studio 2.9 holds at most 32 filaments (`MaxFilaments`, its `MAX_PHYSICAL_FILAMENT_COUNT`), and a part past them has none to print with;
+- `colors.filaments` for fewer than 2 filaments, more than the levels, more than 32, or more than 31 beside the floor's own, since Bambu Studio 2.9 holds at most 32 filaments (`MaxFilaments`, its `MAX_PHYSICAL_FILAMENT_COUNT`), and a part past them has none to print with;
 - `colors.base` for openwork, which has no floor.
 
 The parts count toward the solid's triangle ceiling together, and the package toward the package's.

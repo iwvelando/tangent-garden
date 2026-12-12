@@ -313,6 +313,11 @@ export function fractalProblem(
       field: "colors.filaments",
       message: `Bambu Studio holds at most ${maxFilaments} filaments: choose at most ${maxFilaments - 1} for the levels beside the floor's own.`,
     };
+  if (colors && colors.filaments > maxFilaments)
+    return {
+      field: "colors.filaments",
+      message: `Bambu Studio holds at most ${maxFilaments} filaments.`,
+    };
   return undefined;
 }
 
@@ -353,7 +358,7 @@ export const fractalHelp = {
   ),
   filaments: tiered(
     "Filaments the levels cycle through, lowest first: 2 to the levels.",
-    "With the floor's own filament, at most 31, Bambu Studio's 32 in all.",
+    "At most 32, Bambu Studio's limit, or 31 beside the floor's own.",
   ),
   base: tiered(
     "The floor and frame in filament 1, or in the lowest level's.",

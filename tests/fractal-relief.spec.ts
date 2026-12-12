@@ -564,6 +564,15 @@ test("a stepped contour's levels take filaments of their own in a file for Bambu
   // The floor and frame in the lowest level's filament: no modifier, and
   // two changes.
   await field(w, "Floor and frame").selectOption("lowest");
+  // Bambu Studio's 32 filaments bound them without the floor's own too.
+  await field(w, "Levels").fill("33");
+  await field(w, "Filaments").fill("33");
+  await expect(w.getByRole("alert")).toHaveText(
+    "Bambu Studio holds at most 32 filaments.",
+  );
+  await expect(field(w, "Filaments")).toHaveAttribute("aria-invalid", "true");
+  await field(w, "Filaments").fill("2");
+  await field(w, "Levels").fill("3");
   await prepareButton(w).click();
   await prepared(w);
   await expect(w.getByTestId("filament-note")).toHaveText(

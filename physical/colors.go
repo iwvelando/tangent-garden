@@ -93,6 +93,9 @@ func (q FractalSolidRequest) validateColors() error {
 	if c.Base && c.Filaments+1 > MaxFilaments {
 		return &FieldError{Field: "colors.filaments", Message: fmt.Sprintf("Bambu Studio holds at most %d filaments: choose at most %d for the levels beside the floor's own.", MaxFilaments, MaxFilaments-1)}
 	}
+	if c.Filaments > MaxFilaments {
+		return &FieldError{Field: "colors.filaments", Message: fmt.Sprintf("Bambu Studio holds at most %d filaments.", MaxFilaments)}
+	}
 	return nil
 }
 
@@ -108,8 +111,9 @@ func (c StepColors) bandFilament(r int) int {
 // colorsReport assigns the filaments and counts the changes: the floor's
 // layers in the floor's filament, then each band's layers in its own and,
 // in the lowest band of a framed plaque whose floor has its own filament,
-// the floor's as well, for the frame.
-func colorsReport(steps *StepsReport, c StepColors, framed bool) *ColorsReport {
+// the floor's as well, for the frame. A band the disk leaves empty, whose
+// rank empty reports, prints nothing and makes no change.
+func colorsReport(steps *StepsReport, c StepColors, framed bool, empty func(rank int) bool) *ColorsReport {
 	r := &ColorsReport{Filaments: c.Filaments, Base: c.Base}
 	if c.Base {
 		r.Filaments++
@@ -149,6 +153,9 @@ func colorsReport(steps *StepsReport, c StepColors, framed bool) *ColorsReport {
 		use(r.Floor)
 	}
 	for _, l := range ranks {
+		if empty != nil && empty(l.Rank) {
+			continue
+		}
 		for range l.Layer - l.From + 1 {
 			if l.Rank == 0 && framed && c.Base {
 				use(c.bandFilament(0), r.Frame)

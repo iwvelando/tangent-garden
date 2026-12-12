@@ -349,7 +349,7 @@ func TestFilamentChanges(t *testing.T) {
 		{3, true, false, 4},     // 1 | 2 3 4 2
 		{4, true, false, 3 + 1}, // 1 | 2 3 4 5
 	} {
-		r := colorsReport(steps, StepColors{Filaments: c.filaments, Base: c.base}, c.framed)
+		r := colorsReport(steps, StepColors{Filaments: c.filaments, Base: c.base}, c.framed, nil)
 		if r.Changes != c.want {
 			t.Errorf("%+v: %d changes", c, r.Changes)
 		}
@@ -359,7 +359,7 @@ func TestFilamentChanges(t *testing.T) {
 	open.Floor = 0
 	open.Levels = append([]LevelStep(nil), steps.Levels...)
 	open.Levels[0].From = 1
-	if r := colorsReport(&open, StepColors{Filaments: 2}, true); r.Changes != 3 || r.Floor != 0 {
+	if r := colorsReport(&open, StepColors{Filaments: 2}, true, nil); r.Changes != 3 || r.Floor != 0 {
 		t.Errorf("openwork %+v", r)
 	}
 }
@@ -384,6 +384,7 @@ func TestColoredRefusals(t *testing.T) {
 		{"more than the levels", colored(stepped(juliaSource(3, 4, 5), 2, false), 4, false), "colors.filaments"},
 		{"no floor", colored(open, 2, true), "colors.base"},
 		{"past Bambu Studio's", colored(stepped(juliaSource(levels...), 1, false), 32, true), "colors.filaments"},
+		{"past Bambu Studio's without the floor's own", colored(stepped(juliaSource(append(levels, 6.5)...), 1, false), 33, false), "colors.filaments"},
 	} {
 		_, err := BuildFractalSolid(c.q, DefaultLimits)
 		var fe *FieldError
@@ -395,5 +396,40 @@ func TestColoredRefusals(t *testing.T) {
 	// as the colors go.
 	if err := colored(stepped(juliaSource(levels...), 1, false), 31, true).validateColors(); err != nil {
 		t.Errorf("32 filaments: %v", err)
+	}
+}
+
+// A disk can leave out a level's lines: here the rabbit's ν = 5 lies
+// outside a small disk in the corner of the view. Its band has nothing to
+// print, so the package has no part for it, and the changes are those of
+// the relief without that level, part for part.
+func TestColoredLevelOutsideTheDisk(t *testing.T) {
+	disk := &PlanarDisk{X: -1.2, Y: -0.4, Radius: 0.3}
+	q := colored(stepped(juliaSource(3, 4, 5), 2, false), 2, true)
+	q.Disk = disk
+	s := buildFractal(t, q)
+	without := colored(stepped(juliaSource(3, 4), 2, false), 2, true)
+	without.Disk = disk
+	w := buildFractal(t, without)
+	parts, _, _ := readColored(t, s.Project)
+	want, _, _ := readColored(t, w.Project)
+	if len(parts) != len(want) {
+		t.Fatalf("%d parts, %d without the level", len(parts), len(want))
+	}
+	for k, p := range parts {
+		if len(p.mesh.T) == 0 {
+			t.Errorf("part %d (%s) is empty", k, p.name)
+		}
+		if p.name != want[k].name || p.filament != want[k].filament || len(p.mesh.T) != len(want[k].mesh.T) {
+			t.Errorf("part %d: %s, filament %d, %d triangles; without the level %s, %d, %d",
+				k, p.name, p.filament, len(p.mesh.T), want[k].name, want[k].filament, len(want[k].mesh.T))
+		}
+	}
+	if c, cw := s.Fractal.Colors, w.Fractal.Colors; c.Changes != cw.Changes || c.Purge != cw.Purge {
+		t.Errorf("%d changes, %d without the level", c.Changes, cw.Changes)
+	}
+	// The level keeps its filament in the report.
+	if l := s.Fractal.Colors.Levels; len(l) != 3 || l[2] != 2 {
+		t.Errorf("levels' filaments %v", l)
 	}
 }
