@@ -308,6 +308,37 @@ test("a contour's levels step for a color each, and a link keeps the steps", asy
   ).toBeUndefined();
 });
 
+// A contour left with one level has nothing to step: the setting hides
+// and the request leaves it out, as for recessed grooves, so the report
+// names no filament changes, and an unfinished layers field, hidden with
+// it, blocks nothing. More levels bring it back.
+test("a contour of one level leaves its kept steps out", async ({ page }) => {
+  test.setTimeout(150_000);
+  await openExample(page, "escape", "Douady's rabbit");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = workshop(page);
+  await prepared(w);
+  const step = w.getByRole("checkbox", { name: "Step the levels" });
+  await field(w, "Samples across").selectOption("1280");
+  await field(w, "Field").selectOption("smooth");
+  await step.check();
+  await field(w, "Layers per level").fill("");
+  await expect(prepareButton(w)).toBeDisabled();
+  await field(w, "Treatment").selectOption("recessed");
+  await expect(prepareButton(w)).toBeEnabled();
+  await field(w, "Treatment").selectOption("raised");
+  await field(w, "Layers per level").fill("2");
+  await field(w, "Field").selectOption("distance");
+  await expect(step).toHaveCount(0);
+  await prepareButton(w).click();
+  await prepared(w);
+  await expect(w.getByTestId("step-bands")).toHaveCount(0);
+  await expect(report(w)).not.toContainText("stepping by level");
+  await expect(w.locator(".legend")).not.toContainText("Stepped levels");
+  await field(w, "Field").selectOption("smooth");
+  await expect(step).toBeChecked();
+});
+
 test("a contour leaving the view stays open at its edge", async ({ page }) => {
   test.setTimeout(150_000);
   // The rabbit's Julia pane zoomed onto part of its boundary.

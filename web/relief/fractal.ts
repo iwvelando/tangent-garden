@@ -45,15 +45,21 @@ export type LevelRise = { layers: number; away?: boolean };
 // cover the color below more surely than one.
 export const openingRise: LevelRise = { layers: 2 };
 
-// A stepped relief's request (physical.LevelSteps): only raised lines of a
-// contour step.
+// Whether a draft's levels can step: raised lines of a contour of two or
+// more levels. Elsewhere the setting hides, and a kept rise waits unsent.
+export const steppable = (
+  d: FractalDraft | undefined,
+  treatment: "raised" | "recessed",
+): d is Extract<FractalDraft, { kind: "contour" }> =>
+  d?.kind === "contour" && treatment === "raised" && d.count >= 2;
+
+// A stepped relief's request (physical.LevelSteps), sent only where the
+// levels can step.
 export function fractalSteps(
   d: FractalDraft,
   treatment: "raised" | "recessed",
 ): LevelRise | undefined {
-  return d.kind === "contour" && d.rise && treatment === "raised"
-    ? { ...d.rise }
-    : undefined;
+  return steppable(d, treatment) && d.rise ? { ...d.rise } : undefined;
 }
 
 // Each figure's generations a relief offers: engine/recursive's, but for
@@ -226,9 +232,11 @@ export function fractalName(d: FractalDraft): string {
   return `${plane} ${what}`;
 }
 
-// A value left empty, found before Go is asked.
+// A value left empty, found before Go is asked. A rise that can't apply,
+// hidden with its setting, is not asked about.
 export function fractalProblem(
   d: FractalDraft,
+  treatment: "raised" | "recessed",
 ): { field: string; message: string } | undefined {
   if (d.kind === "recursive")
     return Number.isFinite(d.ratio)
@@ -246,7 +254,8 @@ export function fractalProblem(
       field: "source.contour.levels",
       message: `Enter a whole number of levels from 1 to ${maxLevels}.`,
     };
-  if (d.rise && !(Number.isInteger(d.rise.layers) && d.rise.layers >= 1))
+  const rise = fractalSteps(d, treatment);
+  if (rise && !(Number.isInteger(rise.layers) && rise.layers >= 1))
     return {
       field: "steps.layers",
       message: "Enter a whole number of layers, at least 1.",

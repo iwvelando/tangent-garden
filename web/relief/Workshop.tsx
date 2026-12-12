@@ -54,6 +54,7 @@ import {
   fractalProblem,
   fractalSourceOf,
   fractalSteps,
+  steppable,
   type FractalDraft,
 } from "./fractal";
 import {
@@ -228,7 +229,8 @@ export function ReliefWorkshop({
   );
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
-  const problem = (draft && fractalProblem(draft)) ?? reliefProblem(p);
+  const problem =
+    (draft && fractalProblem(draft, p.treatment)) ?? reliefProblem(p);
   // The worker's memory, about, when it is worth saying.
   const need = draft && fractalMemory(draft, p);
   const heavy = need !== undefined && need >= fractalMemoryNote;
@@ -572,16 +574,12 @@ export function ReliefWorkshop({
                     reliefHelp.relief[p.treatment],
                   )}
                 </div>
-                {draft?.kind === "contour" &&
-                  p.treatment === "raised" &&
-                  draft.count >= 2 && (
-                    <StepControls
-                      draft={draft}
-                      onChange={(change) =>
-                        setDraft((d) => (d ? change(d) : d))
-                      }
-                    />
-                  )}
+                {steppable(draft, p.treatment) && (
+                  <StepControls
+                    draft={draft}
+                    onChange={(change) => setDraft((d) => (d ? change(d) : d))}
+                  />
+                )}
                 <Field label="Wall preset" help={reliefHelp.preset}>
                   <select
                     value={preset ?? ""}
