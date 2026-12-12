@@ -110,15 +110,19 @@ test("a parameter loop plays without end when its track runs one period, wrappin
   await open(page, study(turn("2*pi")));
   await expect(repeat(page)).toHaveValue("loop");
   await button(page, "Play animation").click();
+  // Sampled until it has wrapped twice, however slowly frames arrive: a
+  // fixed window measured the runner's speed, not the loop (#754).
   const times: number[] = [];
-  const start = Date.now();
-  while (Date.now() - start < 2500) {
-    const t = await artwork(page).getAttribute("data-animation-time");
-    if (t !== null) times.push(Number(t));
-    await page.waitForTimeout(40);
-  }
-  const wraps = times.filter((t, i) => i && t < times[i - 1] - 0.5).length;
-  expect(wraps).toBeGreaterThanOrEqual(2);
+  await expect
+    .poll(
+      async () => {
+        const t = await artwork(page).getAttribute("data-animation-time");
+        if (t !== null) times.push(Number(t));
+        return times.filter((t, i) => i && t < times[i - 1] - 0.5).length;
+      },
+      { intervals: [40] },
+    )
+    .toBeGreaterThanOrEqual(2);
   expect(Math.max(...times)).toBeLessThan(1);
   await expect(button(page, "Pause")).toBeVisible();
   await expect(error(page)).toHaveCount(0);

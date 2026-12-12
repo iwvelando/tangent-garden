@@ -993,8 +993,7 @@ func fractalCheck(rep FractalReport) CheckItem {
 // MaxFractalRequestBytes bounds a fractal relief's settings, as a worker
 // sends them or a package records them: untrusted input read before any
 // work. A request is a few numbers, not its geometry: 128 levels and the
-// profile's citations come to about 4 KiB. A package's settings must stay
-// under lib3mf's metadata limit, about 64 KiB, to be read back (#744).
+// profile's citations come to about 4 KiB.
 const MaxFractalRequestBytes = 64 << 10
 
 // ParseFractalSolidRequest reads a fractal relief's settings strictly: at

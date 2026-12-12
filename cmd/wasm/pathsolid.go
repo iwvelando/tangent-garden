@@ -56,11 +56,20 @@ func registerPathSolid() {
 			return `{"error":"nonfinite path report"}`
 		}
 		v, t, parts, p := s.Solid.V, s.Solid.T, s.Parts, s.Package
-		var each []byte
-		for _, b := range s.PiecePackages {
-			each = append(each, b...)
+		// The pieces' span is the report's lengths, which the worker splits
+		// it by; each piece is copied straight into its place (#682).
+		each, match := 0, len(s.PiecePackages) == 0
+		if s.Separate != nil {
+			match = len(s.Separate.Pieces) == len(s.PiecePackages)
+			for k := 0; match && k < len(s.PiecePackages); k++ {
+				match = s.Separate.Pieces[k].Bytes == len(s.PiecePackages[k])
+				each += len(s.PiecePackages[k])
+			}
 		}
-		size := 8*len(v) + 4*len(t) + 4*len(parts) + len(p) + len(each)
+		if !match {
+			return `{"error":"the pieces' files do not match the report"}`
+		}
+		size := 8*len(v) + 4*len(t) + 4*len(parts) + len(p) + each
 		buffer := js.Global().Get("ArrayBuffer").New(size)
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
@@ -74,14 +83,17 @@ func registerPathSolid() {
 		tat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(t))), 4*len(t)))
 		pat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(parts))), 4*len(parts)))
 		kat := put(p)
-		eat := put(each)
+		eat := offset
+		for _, b := range s.PiecePackages {
+			put(b)
+		}
 		return js.ValueOf(map[string]any{
 			"json":      string(text),
 			"vertices":  js.Global().Get("Float64Array").New(buffer, vat, len(v)),
 			"triangles": js.Global().Get("Int32Array").New(buffer, tat, len(t)),
 			"parts":     js.Global().Get("Int32Array").New(buffer, pat, len(parts)),
 			"package":   js.Global().Get("Uint8Array").New(buffer, kat, len(p)),
-			"pieces":    js.Global().Get("Uint8Array").New(buffer, eat, len(each)),
+			"pieces":    js.Global().Get("Uint8Array").New(buffer, eat, each),
 		})
 	}))
 }

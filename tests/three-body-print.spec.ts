@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { chooseColorScheme } from "./helpers";
 import { wireStudy } from "./study-link-wire";
-import { readItems, readModel } from "./threemf";
+import { readItems, readModel, record, unzip } from "./threemf";
 
 // Make physical for three bodies (T4.3, #557) through the real worker: a
 // planar history raised into a space-time braid and a spatial history's
@@ -218,6 +218,35 @@ test("a history that stops at an encounter prints to its end and no further", as
   await expect(w.locator(".paths-verdict")).toContainText(
     "clearance between curves",
   );
+});
+
+// A long history records every point of its strands in the settings:
+// past lib3mf's metadata limit they are saved as a part of their own,
+// related from the model, and read back whole (#744).
+test("a long history's settings are saved in a part of their own", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const d = await planar(page);
+  const w = await enter(page, d, "A space-time braid");
+  await prepared(w);
+  // The whole history at the finest path error.
+  await field(w, "End (time)").fill("32");
+  await field(w, "Path error (mm)").fill("0.002");
+  await expect(await prepare(w)).toHaveText(validated);
+  const download = page.waitForEvent("download");
+  await w.getByRole("button", { name: /^Save 3MF/ }).click();
+  const bytes = await readFile((await (await download).path())!);
+  const parts = unzip(bytes);
+  expect(
+    parts.get("3D/3dmodel.model")!.toString("utf8").includes("tg:settings"),
+  ).toBe(false);
+  expect(
+    parts.get("Metadata/tangent-garden/settings.json")!.toString("utf8"),
+  ).toBe(record(bytes, "settings"));
+  const source = readModel(bytes).settings.sources[0];
+  expect(source.provenance.interval).toMatchObject({ start: 0, end: 32 });
+  for (const p of source.polylines) expect(p.points.at(-1)[2]).toBe(0.4 * 32);
 });
 
 test("an orbit from the spatial study, a body left out, and a choreography that cannot part", async ({

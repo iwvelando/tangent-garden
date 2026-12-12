@@ -516,6 +516,46 @@ func TestPlanarSettingsReproduceThePackage(t *testing.T) {
 	}
 }
 
+// A polyline relief records every point in its settings: at 4,000
+// points they pass lib3mf's metadata limit (#744), so they go in a part
+// of their own, and building from them still gives the same bytes.
+func TestPlanarLongPolylineSettingsReproduceThePackage(t *testing.T) {
+	q := planarRequest(t, PlanarPolylineKind)
+	q.Rim = RimOpen
+	q.Tolerance = 0.2
+	const n = 4000
+	ring := make([][2]float64, n)
+	for k := range ring {
+		s, c := math.Sincos(2 * math.Pi * float64(k) / n)
+		ring[k] = [2]float64{c, s}
+	}
+	q.Source.Polylines = []PlanarPolyline{{ID: "ring", Closed: true, Points: ring, Error: 1e-6}}
+	s := buildPlanar(t, q)
+	validated(t, s)
+	parts := packageParts(t, s.Package)
+	if name, n := longestMetadata(parts["3D/3dmodel.model"]); n > MaxMetadataText {
+		t.Fatalf("metadata %s of %d bytes", name, n)
+	}
+	settings := parts["Metadata/tangent-garden/settings.json"]
+	if len(settings) <= MaxMetadataText {
+		t.Fatalf("settings part of %d bytes", len(settings))
+	}
+	_, info, err := Read3MF(s.Package)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Settings != settings {
+		t.Fatal("Read3MF's settings are not the part's")
+	}
+	again, err := ParsePlanarSolidRequest([]byte(info.Settings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(s.Package, buildPlanar(t, again).Package) {
+		t.Fatal("the recorded settings build another package")
+	}
+}
+
 // ParsePlanarSolidRequest reads one request of known fields within its
 // budget.
 func TestParsePlanarSolidRequest(t *testing.T) {

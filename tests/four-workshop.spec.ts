@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { deflateRawSync } from "node:zlib";
 import { chooseNotebook, choosePreset } from "./helpers";
 import { wireStudy } from "./study-link-wire";
-import { readModel, unzip } from "./threemf";
+import { readModel, record } from "./threemf";
 import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 
 // Make physical for the 4D notebook's dual pairs, through the real worker:
@@ -43,13 +43,7 @@ async function saved(page: Page, w: Locator) {
   await w.getByRole("button", { name: /^Save 3MF/ }).click();
   const file = await download;
   const bytes = await readFile((await file.path())!);
-  const xml = unzip(bytes).get("3D/3dmodel.model")!.toString("utf8");
-  const source = JSON.parse(
-    xml
-      .match(/<metadata name="tg:source">([^<]*)</)![1]
-      .replace(/&quot;/g, '"')
-      .replace(/&amp;/g, "&"),
-  );
+  const source = JSON.parse(record(bytes, "source")!);
   return {
     name: file.suggestedFilename(),
     bytes,

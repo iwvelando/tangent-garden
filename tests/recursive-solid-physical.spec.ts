@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { readModel, unzip } from "./threemf";
+import { readModel, record, unzip } from "./threemf";
 import { mengerPresets } from "../web/recursive-solid/model";
 
 // Make physical for the Menger study (#565), through the real worker: it
@@ -168,12 +168,7 @@ test("the saved file is the solid, with its construction and volume", async ({
   const base = 4 - 3;
   expect(model.size[2]).toBeCloseTo(81 * Math.sqrt(3) + base, 6);
   const xml = unzip(bytes).get("3D/3dmodel.model")!.toString("utf8");
-  const source = JSON.parse(
-    xml
-      .match(/<metadata name="tg:source">([^<]*)</)![1]
-      .replace(/&quot;/g, '"')
-      .replace(/&amp;/g, "&"),
-  );
+  const source = JSON.parse(record(bytes, "source")!);
   expect(source).toMatchObject({
     family: "menger",
     depth: 2,
