@@ -16,12 +16,12 @@
 //
 // With --local (#752) it runs both passes on this machine instead, as
 // `make test-go` does: each pass is packed into as many shards as the
-// machine has slots (localSlots), and every shard's package shares of
+// machine budgets by default (localPool), and every shard's package shares of
 // both passes run from one pool, longest estimate first, so a long
 // package's tests run side by side rather than in turn. Each share still
 // checks that it ran exactly the tests it planned. The native shares'
 // coverage profiles merge into one line a package. --jobs n sets the
-// slots.
+// active slots without changing which tests share a cache entry.
 //
 // RACE_TIMINGS=<file> records the listing time, the run time and each
 // test's seconds there (CI uploads it; scripts/go-race-durations.mjs
@@ -153,8 +153,10 @@ function chains(targets, { time, parallel }) {
 // name), each goes to the shard where its package's share would end
 // soonest, then the shard with the least time in all, then the lowest one.
 export function packShards(all, durations, n) {
-  const estimate = estimator(all, durations);
-  const { time, parallel } = estimate;
+  return packTargets(all, estimator(all, durations), n);
+}
+
+function packTargets(all, { time, parallel }, n) {
   const shards = Array.from({ length: n }, () => ({
     total: 0,
     chains: new Map(),
@@ -229,17 +231,53 @@ export function localSlots(
   return Math.max(1, Math.min(cores, Math.floor(memory / localBinaryBytes)));
 }
 
+// Leave about a quarter of the CPUs for other work (#845). Use the same
+// -run patterns and coverage paths when GO_JOBS changes: rebalancing on
+// every change of concurrency would throw away the Go test cache.
+export function localPool(
+  jobs,
+  cores = availableParallelism(),
+  memory = totalmem(),
+) {
+  const shards = localSlots(Math.round(cores * 0.75), memory);
+  const slots = jobs ?? shards;
+  if (!(Number.isInteger(slots) && slots >= 1))
+    throw new Error(`--jobs needs a whole number of slots, at least 1`);
+  return { slots, shards };
+}
+
+// [race, coverage] seconds from the local timing record (#845). A zero
+// race time can mean the entire case runs only under coverage. Keep these
+// measurements separate from the estimates that decide CI membership.
+const localTimes = JSON.parse(
+  readFileSync(new URL("./go-local-durations.json", import.meta.url), "utf8"),
+);
+function localEstimator(all, durations, pass) {
+  const fallback = estimator(all, durations);
+  return {
+    parallel: fallback.parallel,
+    time: (t) => {
+      const pair = localTimes[t.pkg]?.[t.name];
+      // The measured package took roughly half its recorded CI race
+      // seconds. Put both passes on the CI scale for cross-package order.
+      return pair
+        ? 2 * pair[pass === "race" ? 0 : 1]
+        : fallback.time(t) * (pass === "race" ? 1 : nativeShare);
+    },
+  };
+}
+
 // Both passes' runs for the local pool: each pass packed into n shards as
 // CI packs it, each shard's share of a package one run, with its estimated
-// seconds (a native run's scaled by nativeShare), longest first.
+// seconds, longest first.
 export function localPlan(race, native, durations, n) {
   const runs = [];
-  for (const [pass, all, scale] of [
-    ["race", race, 1],
-    ["native", native, nativeShare],
+  for (const [pass, all] of [
+    ["race", race],
+    ["native", native],
   ]) {
-    const estimate = estimator(all, durations);
-    packShards(all, durations, n).forEach((targets, k) => {
+    const estimate = localEstimator(all, durations, pass);
+    packTargets(all, estimate, n).forEach((targets, k) => {
       for (const [pkg, chain] of chains(targets, estimate))
         runs.push({
           pass,
@@ -249,7 +287,7 @@ export function localPlan(race, native, durations, n) {
             .filter((t) => t.pkg === pkg)
             .map((t) => t.name)
             .sort(),
-          seconds: chainSeconds(chain, ciCores) * scale,
+          seconds: chainSeconds(chain, ciCores),
         });
     });
   }
@@ -433,16 +471,16 @@ const recorded = ({ running, parallel, ...entry }) =>
 
 async function runLocal(args, durations) {
   const at = args.indexOf("--jobs");
-  const slots = at >= 0 ? Number(args[at + 1]) : localSlots();
-  if (!(Number.isInteger(slots) && slots >= 1))
-    throw new Error(`--jobs needs a whole number of slots, at least 1`);
+  const { slots, shards } = localPool(
+    at >= 0 ? Number(args[at + 1]) : undefined,
+  );
   const started = performance.now();
   const [race, native] = await Promise.all([
     listTargets(false),
     listTargets(true),
   ]);
   if (!race.length) throw new Error("go test -list found no tests");
-  const runs = localPlan(race, native, durations, slots);
+  const runs = localPlan(race, native, durations, shards);
   const packages = new Set(race.map((t) => t.pkg)).size;
   console.log(
     `Go race and native passes: ${race.length} and ${native.length} tests in ${packages} packages, ` +
