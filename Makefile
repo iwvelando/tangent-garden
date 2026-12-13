@@ -10,9 +10,9 @@ wasm:
 # CI runs both passes in shards beside `check`: RACE_SHARD=k/n and
 # COVER_SHARD=k/n run the kth of n, packed by recorded test durations
 # (scripts/go-race.mjs), and SKIP_RACE=1 and SKIP_COVER=1 leave them out of
-# `check`. Locally both passes run from one pool, each packed into a shard
-# per core (at most one per 4 GiB of memory), so a long package's tests run
-# side by side (#752); GO_JOBS=n sets the pool's size.
+# `check`. Locally both passes run from one pool, each packed into one shard
+# per default slot (about three quarters of the CPUs, at most one per 4 GiB).
+# GO_JOBS changes active concurrency without repartitioning tests (#845).
 test-go: $(if $(SKIP_RACE)$(SKIP_COVER),$(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_COVER),,test-go-cover),test-go-local)
 test-go-local:
 	node scripts/go-race.mjs --local $(if $(GO_JOBS),--jobs $(GO_JOBS))
@@ -21,7 +21,7 @@ test-go-race:
 	$(if $(RACE_SHARD),node scripts/go-race.mjs $(RACE_SHARD),go test -race -timeout 30m ./...)
 test-go-cover:
 	$(if $(COVER_SHARD),node scripts/go-race.mjs --native $(COVER_SHARD),go test -cover -timeout 20m ./...)
-test-wasm: wasm
+test-wasm: $(if $(SKIP_WASM),,wasm)
 	node --test scripts/preset-hashes.test.mjs
 	node scripts/test-wasm.mjs
 	node scripts/test-dev-worker.mjs
@@ -50,7 +50,7 @@ test: test-go test-wasm test-scripts typecheck
 test-browser: $(if $(SKIP_BUILD),,build)
 	npx playwright test
 test-webkit: $(if $(SKIP_BUILD),,build)
-	WEBKIT=1 npx playwright test --project=webkit
+	WEBKIT=1 npx playwright test --project=webkit $(if $(LOCAL_WEBKIT_JOBS),--fully-parallel --workers=$(LOCAL_WEBKIT_JOBS))
 # Lists a CI run's failed tests as occurrence lines for an issue, with the
 # issues that already mention each test (docs/contributing.md, Recording
 # failures and bugs).
@@ -72,13 +72,13 @@ race-durations:
 		gh run download $$run -p 'race-test-timings-*' -D "$$dir/$$run" || { rm -rf "$$dir"; exit 1; }; \
 	done && node scripts/go-race-durations.mjs $(addprefix "$$dir"/,$(RUN)); status=$$?; rm -rf "$$dir"; exit $$status
 build:
-	npm run build
+	npm run $(if $(SKIP_WASM),build:site,build)
 share-card: build
 	node scripts/build-share-card.mjs
 check: format-check vet test build
 # Everything a pull request needs locally (AGENTS.md, Verification):
-# check's stages, the Go passes beside the quick ones, then thumbnails and
-# the browser suites alone, each stage timed (scripts/pre-pr.mjs, #752).
+# Scripts, vet, formatting, types, Go and build can overlap. The build
+# supplies WASM and thumbnails. Each browser suite runs alone (#845).
 # The browser suites rebuild only when thumbnails rewrote web/examples, and
 # regenerated thumbnails must be committed.
 # WebKit runs where CI runs it, on macOS: Safari's encoder and VideoFrame

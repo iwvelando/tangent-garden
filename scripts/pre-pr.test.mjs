@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { digestTree, prePrStages, runPrePr } from "./pre-pr.mjs";
+import { generateGallery } from "./thumbnail-gallery.mjs";
+import { digestTree, prePrStages, report, runPrePr } from "./pre-pr.mjs";
 
 // A runner that records each stage's start and end, lets the event loop
 // turn between them so that stages side by side interleave, and fails the
@@ -11,11 +20,11 @@ import { digestTree, prePrStages, runPrePr } from "./pre-pr.mjs";
 function fake({ fail = [], digests = ["a", "a"], dirty = "" } = {}) {
   const events = [];
   let clock = 0;
-  const turns = { "test-go": 8 };
+  const turns = { "test-go": 8, "test-scripts": 6, vet: 1 };
   return {
     events,
     deps: {
-      run: async (stage, { signal }) => {
+      run: async (stage, { signal, goDone, checksDone }) => {
         events.push(`start ${stage.name}`);
         for (let k = 0; k < (turns[stage.name] ?? 2); k++) {
           if (signal?.aborted) {
@@ -24,6 +33,12 @@ function fake({ fail = [], digests = ["a", "a"], dirty = "" } = {}) {
           }
           clock += 1;
           await new Promise((r) => setImmediate(r));
+        }
+        if (stage.name === "thumbnails") {
+          await goDone;
+          events.push("3d");
+          await checksDone;
+          if (signal?.aborted) return false;
         }
         events.push(`end ${stage.name}`);
         return !fail.includes(stage.name);
@@ -42,95 +57,132 @@ const position = (events, e) => {
   return i;
 };
 
-test("the stages are check's, each alone, the Go passes beside the quick ones and the build", () => {
-  const { together, after } = prePrStages({ darwin: true });
-  assert.deepEqual(
-    together.map((lane) => lane.map((s) => s.name)),
-    [
-      ["test-go"],
-      [
-        "format-check",
-        "vet",
-        "test-scripts",
-        "typecheck",
-        "test-wasm",
-        "build",
-      ],
-    ],
-  );
+test("only pre-pr reuses the engine, and only local macOS shares WebKit tests", () => {
+  const { wasm, after } = prePrStages({ darwin: true });
+  const dry = (...args) =>
+    execFileSync("make", ["-n", ...args], {
+      encoding: "utf8",
+      env: { ...process.env, MAKEFLAGS: "" },
+    });
+  const standalone = dry("test-wasm");
+  assert.match(standalone, /npm run wasm/);
+  assert.equal(dry(...wasm.args), standalone.replace("npm run wasm\n", ""));
   assert.deepEqual(
     after.map((s) => s.name),
-    ["thumbnails", "build", "test-browser", "test-webkit"],
+    ["build", "test-browser", "test-webkit"],
   );
-  // Each stage after the first build reuses it, unless thumbnails changed
-  // what the build reads.
-  for (const s of after)
-    if (s.name !== "build") assert.ok(s.args.includes("SKIP_BUILD=1"), s.name);
-  assert.equal(after[1].onlyIfChanged, true);
+  assert.ok(after[0].onlyIfChanged);
+  assert.match(dry(...after[0].args), /npm run build:site/);
+  const full = dry(...after[2].args);
+  assert.match(full, /--project=webkit .*--fully-parallel --workers=3/);
+  assert.doesNotMatch(full, /npm run build/);
+  assert.doesNotMatch(
+    dry(...after[1].args),
+    /npm run build|--workers|--fully-parallel/,
+  );
+  assert.doesNotMatch(dry("test-webkit"), /--workers|--fully-parallel/);
+  const conservative = prePrStages({ darwin: true, parallel: false });
+  assert.doesNotMatch(
+    dry(...conservative.after.at(-1).args),
+    /--workers|--fully-parallel/,
+  );
   assert.deepEqual(
     prePrStages({ darwin: false }).after.map((s) => s.name),
-    ["thumbnails", "build", "test-browser"],
+    ["build", "test-browser"],
   );
 });
 
-test("the Go passes run beside the quick stages; thumbnails and the browsers wait for both", async () => {
+test("the build and independent checks start together, then WASM and light notebooks overlap Go", async () => {
   const { events, deps } = fake();
   const result = await runPrePr({ darwin: true, ...deps });
-  assert.equal(result.ok, true);
-  // Go starts first and is still running when format-check and vet end.
-  assert.ok(
-    position(events, "end vet") < position(events, "end test-go"),
-    events.join(", "),
-  );
-  assert.ok(
-    position(events, "start format-check") < position(events, "end test-go"),
-  );
-  // The quick lane runs in turn.
-  for (const [a, b] of [
-    ["format-check", "vet"],
-    ["vet", "test-scripts"],
-    ["typecheck", "test-wasm"],
-    ["test-wasm", "build"],
-  ])
-    assert.ok(position(events, `end ${a}`) < position(events, `start ${b}`));
-  const thumbnails = position(events, "start thumbnails");
-  assert.ok(position(events, "end test-go") < thumbnails);
-  assert.ok(position(events, "end build") < thumbnails);
-  assert.ok(
-    position(events, "end thumbnails") < position(events, "start test-browser"),
-  );
+  assert.ok(result.ok);
+  const initial = [
+    "test-go",
+    "format-check",
+    "vet",
+    "test-scripts",
+    "typecheck",
+    "build",
+  ];
+  for (const name of initial)
+    assert.ok(position(events, "start " + name) < position(events, "end vet"));
+  for (const name of ["test-wasm", "thumbnails"]) {
+    assert.ok(
+      position(events, "end build") < position(events, "start " + name),
+    );
+    assert.ok(
+      position(events, "start " + name) < position(events, "end test-go"),
+    );
+  }
+  assert.ok(position(events, "end test-go") < position(events, "3d"));
+  for (const name of [...initial, "test-wasm", "thumbnails"])
+    assert.ok(
+      position(events, "end " + name) < position(events, "start test-browser"),
+    );
   assert.ok(
     position(events, "end test-browser") <
       position(events, "start test-webkit"),
   );
-  // Thumbnails left the gallery as it was: one build in all.
   assert.equal(events.filter((e) => e === "start build").length, 1);
-  // Each stage's seconds, Go's marked as beside the others.
   assert.deepEqual(
     result.times.map((t) => t.name),
     [
-      "test-go",
-      "format-check",
-      "vet",
-      "test-scripts",
-      "typecheck",
+      ...initial,
       "test-wasm",
-      "build",
       "thumbnails",
       "test-browser",
       "test-webkit",
       "pre-pr",
     ],
   );
-  assert.equal(result.times[0].beside, true);
-  assert.ok(!result.times[1].beside);
-  // Wall seconds: Go's span covers the quick lane's, and the whole run's
-  // covers every stage's.
   const seconds = Object.fromEntries(
     result.times.map((t) => [t.name, t.seconds]),
   );
   assert.ok(seconds["test-go"] >= seconds.vet + seconds["format-check"]);
   assert.ok(seconds["pre-pr"] >= seconds["test-go"] + seconds["test-webkit"]);
+});
+
+test("on smaller hosts the quick checks take turns and thumbnails wait", async () => {
+  const { events, deps } = fake();
+  const result = await runPrePr({ darwin: false, parallel: false, ...deps });
+  assert.ok(result.ok);
+  const lane = [
+    "format-check",
+    "vet",
+    "test-scripts",
+    "typecheck",
+    "build",
+    "test-wasm",
+    "thumbnails",
+    "test-browser",
+  ];
+  for (const [i, name] of lane.slice(1).entries())
+    assert.ok(
+      position(events, "end " + lane[i]) < position(events, "start " + name),
+    );
+  assert.ok(
+    position(events, "end test-go") < position(events, "start thumbnails"),
+  );
+  assert.ok(!events.includes("start test-webkit"));
+});
+
+test("a failed build or a thrown thumbnail error stops siblings and blocks browsers", async () => {
+  for (const name of ["build", "thumbnails", "test-wasm"]) {
+    const { events, deps } = fake({ fail: [name] });
+    const run = deps.run;
+    deps.run = async (s, o) => {
+      if (name === "thumbnails" && s.name === name)
+        throw new Error("card failure");
+      return run(s, o);
+    };
+    const r = await runPrePr({ darwin: true, ...deps });
+    assert.equal(r.failed, name);
+    assert.ok(r.notRun.includes("test-go"));
+    assert.ok(r.notRun.includes("test-browser"));
+    assert.ok(events.includes("stopped test-go"));
+    assert.ok(!events.includes("start test-browser"));
+    if (name === "build") assert.ok(!events.includes("start thumbnails"));
+  }
 });
 
 test("thumbnails that change the gallery rebuild before the browsers", async () => {
@@ -151,14 +203,15 @@ test("a failure stops the stage beside it and every later one, and names them", 
   assert.equal(result.ok, false);
   assert.equal(result.failed, "vet");
   assert.ok(events.includes("stopped test-go"), events.join(", "));
-  assert.ok(!events.includes("start test-scripts"));
+  assert.ok(events.includes("stopped test-scripts"));
   assert.ok(!events.includes("start thumbnails"));
   assert.deepEqual(result.notRun, [
     "test-go",
+    "format-check",
     "test-scripts",
     "typecheck",
-    "test-wasm",
     "build",
+    "test-wasm",
     "thumbnails",
     "test-browser",
     "test-webkit",
@@ -192,5 +245,110 @@ test("a tree's digest follows its files' paths and contents", () => {
     assert.notEqual(digestTree(dir), second);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the light notebooks overlap, 3D waits for Go, and the gallery waits for all checks", async () => {
+  const go = Promise.withResolvers();
+  const checks = Promise.withResolvers();
+  const light = Promise.withResolvers();
+  const events = [];
+  const dir = mkdtempSync(join(tmpdir(), "tangent-gallery-"));
+  const root = join(dir, "examples");
+  mkdirSync(join(root, "3d"), { recursive: true });
+  writeFileSync(join(root, "3d", "old"), "old");
+  writeFileSync(join(root, "index.ts"), "keep");
+  const before = digestTree(root);
+  try {
+    const draw = async (name, out, recorded) => {
+      events.push(name);
+      if (name === "2d") await light.promise;
+      writeFileSync(join(out, name, "card"), name);
+      recorded[name].card = name;
+    };
+    const work = generateGallery({
+      root,
+      draw,
+      goDone: go.promise,
+      checksDone: checks.promise,
+    });
+    const turn = () => new Promise((r) => setImmediate(r));
+    await turn();
+    assert.deepEqual(events, ["2d", "4d"]);
+    go.resolve();
+    await turn();
+    assert.deepEqual(events, ["2d", "4d", "3d"]);
+    light.resolve();
+    await turn();
+    assert.equal(digestTree(root), before);
+    checks.resolve();
+    await work;
+    assert.equal(readFileSync(join(root, "index.ts"), "utf8"), "keep");
+    assert.equal(existsSync(join(root, "3d", "old")), false);
+    const manifest = JSON.parse(
+      readFileSync(join(root, "thumbnails.json"), "utf8"),
+    );
+    assert.deepEqual(Object.keys(manifest), ["2d", "3d", "4d"]);
+    for (const name of Object.keys(manifest)) {
+      assert.equal(manifest[name].card, name);
+      assert.equal(readFileSync(join(root, name, "card"), "utf8"), name);
+    }
+    let inFlight = 0;
+    await generateGallery({
+      root,
+      parallel: false,
+      draw: async (...args) => {
+        assert.equal(++inFlight, 1);
+        await turn();
+        await draw(...args);
+        inFlight--;
+      },
+    });
+    assert.deepEqual(events.slice(3), ["2d", "3d", "4d"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a failed notebook or canceled run leaves the old gallery intact", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tangent-gallery-"));
+  const root = join(dir, "examples");
+  mkdirSync(root);
+  writeFileSync(join(root, "thumbnails.json"), "old");
+  const before = digestTree(dir);
+  try {
+    for (const cancel of [true, false]) {
+      const controller = new AbortController();
+      const work = generateGallery({
+        root,
+        signal: controller.signal,
+        draw: async (name, out) => {
+          writeFileSync(join(out, name, "partial"), "partial");
+          if (name === "4d") {
+            if (cancel) controller.abort();
+            else throw new Error("card failed");
+          }
+        },
+      });
+      await assert.rejects(work, cancel ? /abort/i : /card failed/);
+      assert.equal(digestTree(dir), before);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a successful report includes only the browser suites run on this platform", async () => {
+  for (const darwin of [false, true]) {
+    const { deps } = fake();
+    const result = await runPrePr({ darwin, ...deps });
+    const lines = [];
+    report(result, darwin, (s) => lines.push(s));
+    assert.match(lines.at(-1), /Chromium.*passed/);
+    assert.equal(lines.at(-1).includes("WebKit"), darwin);
+    assert.equal(
+      lines.some((s) => s.includes("WebKit not run")),
+      !darwin,
+    );
   }
 });
