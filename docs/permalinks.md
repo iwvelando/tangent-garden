@@ -67,12 +67,13 @@ A 2D link may carry `physical`, the Make physical settings for its curves or eng
   - `fastener`: `head`, `headHeight` and `shank`, an optional `name` (at most 120 bytes) and `standoff` (absent for the window's middle);
   - `fit` (a side), `travel`, `lip`, `skin`, `window` and `sag`;
   - `thicken: true` once the back may grow, and `turn`, any finite number of degrees, absent upright;
-  - `seat`, two coordinates, absent for the suggested seat;
+  - `seat`, two coordinates, absent for the suggested seat (a pair's center with two seats);
+  - `seats: 2` for two seats, absent for one, and `spread`, absent for half the plaque's diameter;
   - `entry`, `throat`, `chamber` and `depth`, each absent to follow the fastener and fit.
 
   Every length is 0–300 mm and each seat coordinate within ±300. Go refuses a fit of 0, and the seat's own bounds, again when the plaque is prepared.
 
-The source is never in `physical`: the recipient's workshop freezes it from the link's own study or garden. Go refuses the exclusive bounds again when the plaque is prepared: a line or relief of 0, a disk radius of 0, and a rim or disk on a garden. Links made before it carry no `physical` field and open the study alone; the workshop then starts from its defaults, a 120 mm raised plaque with a frame and lines as the study draws them. The prepared solid, the job and the file never enter a link. Links made before the keyhole carry no `mount` and open with a flat back.
+The source is never in `physical`: the recipient's workshop freezes it from the link's own study or garden. Go refuses the exclusive bounds again when the plaque is prepared: a line or relief of 0, a disk radius of 0, and a rim or disk on a garden. Links made before it carry no `physical` field and open the study alone; the workshop then starts from its defaults, a 120 mm raised plaque with a frame and lines as the study draws them. The prepared solid, the job and the file never enter a link. Links made before the keyhole carry no `mount` and open with a flat back; links made before two seats carry no `seats` and open with one. The wall guide's paper is a preference kept on the device, never in a link.
 
 Recursive geometry may carry `recursive.physical` and the Mandelbrot and Julia sets `escape.physical`, the [fractal relief](usage.md#make-a-fractal-physical)'s settings, once the workshop has been opened: a study's fields above without `roles`, with `tolerance` opening at 0.2. The recursive figure, generation and ratio are the study's own `recursive` fields, and the escape-time parameter and views are `escape`'s. `escape.physical` adds `contour`, the contour the workshop keeps:
 

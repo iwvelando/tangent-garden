@@ -307,17 +307,35 @@ With **Remove features below the minimums** on, lines narrower than the minimum 
 
 ### A hidden keyhole
 
-**Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table, or **Hidden keyhole**, a slot cut into the back to hang it on one nail or screw ([definitions](mathematics.md#a-hidden-keyhole-seat)). Every relief with a floor offers it, a study's, a garden's or a fractal's, pre-colored or not, except face down. A lace disk with a floor offers it too ([Make a lace physical](#make-a-lace-physical)). The front keeps every height as composed.
+**Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table, or **Hidden keyhole**, a slot cut into the back to hang it on a nail or screw, or two side by side ([definitions](mathematics.md#a-hidden-keyhole-seat)). Every relief with a floor offers it, a study's, a garden's or a fractal's, pre-colored or not, except face down. A lace disk with a floor offers it too ([Make a lace physical](#make-a-lace-physical)). The front keeps every height as composed.
 
+- **Seats** is **One** or **Two**. Two seats share the weight and hold the turn exactly, however the weight lies, as long as its center lies between their fasteners. They have the same size, slide and turn, so they lie level and take their fasteners together. **Spread** is how far apart they lie along the wall, and the fasteners lie the same distance apart. Empty, it is half the plaque's diameter.
 - **Thicken the back** appears when the floor is thinner than the seat needs, with the thickness it needs. Nothing is thickened until you check it.
 - **Fastener** starts from a #6 or #8 pan-head screw or a 6d common nail. Their sizes are nominal, from published tables: measure your own and enter **Head**, **Head height** and **Shank**. **Standoff** is how far the head's underside will stand off the wall; empty is the middle of the room the seat leaves for it.
 - **Fit a side** is the clearance on each side of the head and shank. The entry, throat and chamber grow from the fastener by it. **Slide** is how far the plaque drops onto the fastener. **Lip** is the ledge behind the head, and **Residual floor** what is left over the chamber.
 - **Turn on the wall** is how far the art is turned as it hangs, counterclockwise in degrees. The slot runs up the wall, but the plaque still prints as drawn.
-- **Seat position and dimensions** holds the seat's position, empty for the one suggested above the finished plaque's center of mass, and **Use the suggested seat** to return to it. It also holds the entry, throat, chamber width and depth, empty to follow the fastener and fit, and the room for the standoff and the roof's droop. Its note gives the dimensions in use.
+- **Seat position and dimensions** holds the seat's position, or a pair's center, empty for the one suggested above the finished plaque's center of mass, and **Use the suggested seat** to return to it. It also holds the entry, throat, chamber width and depth, empty to follow the fastener and fit, and the room for the standoff and the roof's droop. Its note gives the dimensions in use.
 
 The plaque is drawn from the front or from behind with **Front** and **Back** beneath it. From behind, as it hangs, the drawing shows the seat around the fastener's head and shank and the whole back in its corner, then two cutaways up the wall: through the throat and through the lip beside it. **Play** presses the plaque over the head, lowers it until the shank rests at the throat's end, then pulls it from the wall. **Lowering** scrubs. A stage that fails stops where it would, and the fastener changes color, as does the outline of a chamber too near the edge. The report adds the backing and the material it adds, where the seat lies and how the plaque hangs from it, each stage of the head's path, and the clearances. Its checks add each stage, the wall beside the chamber, the residual floor, whether the seat lies above the center of mass, and notes on the tilt and the roof's bridge. Print it art up with supports off: the roof bridges the chamber.
 
+With two seats, the whole back shows both, and **Left** and **Right** (as seen from the front) choose which one the close view and cutaway show. The report gives the fasteners' spacing, the spreads that fit at the pair's height, where the center of mass lies between the fasteners and how much of the weight each carries. Its checks ask for wall between the two chambers and for the center of mass to lie between the fasteners, rather than above the seat. A pair that fails says how to correct it, such as the widest spread that fits; an entered pair is never moved.
+
 Choosing **Flat** again keeps the drawing and sets the seat aside; choosing the keyhole brings it back as you left it. **Copy link** and **Return to study** keep the seat with the plaque's settings, and **Save 3MF** records it. Nothing here rates a load: try a sample on the wall before trusting it with a heavy piece.
+
+#### A wall guide
+
+**Save wall guide (PDF)**, beside **Save 3MF** once a seat is prepared, saves a paper guide at true size for marking the wall ([definitions](mathematics.md#a-wall-guide)). Tape it where the art goes, printed side toward you: it shows the art's front as it hangs, faintly. On it:
+
+- the plaque's outline where it hangs, and dashed where it is pressed on, the slide higher;
+- a crosshair at each fastener, where its shank rests at the throat's end, with a solid dot at its center and an arrow up to the dot from **Drill here** below the outline;
+- the level line through them, the centerline and an up arrow;
+- the spacing between the fasteners, and the distances from them to the art's top, bottom and sides;
+- the center of mass, as a small gray diamond, for reference only;
+- a key showing each mark with its meaning, numbered steps, 100 mm rulers in both directions and a 4 inch bar, all outside the outline.
+
+**Wall guide paper** chooses **Letter sheets** or **A4 sheets**, taped together, or **One full-size page** for a large-format printer. The choice is kept on this device; the first time it follows the browser's region. When the guide needs several sheets, the first holds the steps and rulers. The drawing follows on sheets that overlap by 20 mm: trim each along its dashed gray line and lay it over its neighbor, crosses on crosses.
+
+Print at 100% (**Actual size**), never **Fit to page**, which shrinks the guide. Every sheet carries a 50 mm bar to check the scale before marking the wall. Sideways, each fastener may stray up to half the throat's clearance from its mark, 0.5 mm at the default fit. With two seats, one fastener higher than the other tilts the art by about that height over the spread.
 
 ### Make a fractal physical
 

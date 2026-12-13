@@ -33,6 +33,13 @@
   gap: 4px;
   margin-bottom: 6px;
 }
+/* Front and Back, then a pair's Left and Right apart from them; wrapped,
+   each row starts at the edge. */
+.keyhole-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
 .keyhole-faces button[aria-pressed="true"] {
   font-weight: 600;
 }

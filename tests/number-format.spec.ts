@@ -186,6 +186,7 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
       '.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(3)},${p[1].toFixed(3)}`)',
     ],
     "lace/Drawing.tsx": ["const fixed = (v: number) => String(+v.toFixed(3));"],
+    "pdf.ts": ["const num = (v: number) => String(+v.toFixed(4));"],
     "shorten/Drawing.tsx": ["const fixed = (v: number) => v.toFixed(2);"],
     // A recursive piece's vertices as SVG path data.
     "recursive/paths.ts": ["const fixed = (v: number) => v.toFixed(2);"],

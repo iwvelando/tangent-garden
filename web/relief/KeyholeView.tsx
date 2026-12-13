@@ -31,6 +31,8 @@ export const mountLabels: Record<string, string> = {
   mount: "Back",
   "mount.kind": "Back",
   "mount.thicken": "Thicken the back",
+  "mount.seats": "Seats",
+  "mount.spread": "Spread (mm)",
   "mount.turn": "Turn on the wall (°)",
   "mount.seat": "Seat x (mm)",
   "mount.seat.0": "Seat x (mm)",
@@ -92,8 +94,16 @@ export const mountHelp = {
     "The slot runs up the wall, and the suggested seat lies above the center of mass. The relief still prints as drawn.",
   ),
   seat: tiered(
-    "The seat's end in the art's millimeters; empty is suggested.",
-    "Each within 300 mm of the center. The suggestion lies up the wall from the finished relief's center of mass, assuming uniform density, its chamber a tenth of the diameter or the minimum wall inside the edge, whichever is more.",
+    "The seat's end, or the pair's center, in mm; empty is suggested.",
+    "Each within 300 mm of the center. The suggestion lies up the wall from the finished relief's center of mass, assuming uniform density, its chambers a tenth of the diameter or the minimum wall inside the edge, whichever is more.",
+  ),
+  seats: tiered(
+    "One seat, or two level seats sharing the weight.",
+    "Two hold the turn exactly however the weight lies, if its center lies between their fasteners. Both take the same fastener, slide and turn.",
+  ),
+  spread: tiered(
+    "Between the two seats, along the wall; empty is half the diameter.",
+    "More than the chamber's width, at most 300 mm. The fasteners go the same distance apart, level. The report gives the spreads that fit at the pair's height.",
   ),
   dimension: tiered(
     "Empty follows the fastener and the fit.",
@@ -193,8 +203,33 @@ export function KeyholeControls({
   const dims = mountDimensions(mount, profile);
   const backing = mountBacking(mount, profile);
   const thin = Number.isFinite(backing) && floor < backing;
+  const two = mount.seats === 2;
   return (
     <>
+      {pair(
+        <Field label={mountLabels["mount.seats"]} help={mountHelp.seats}>
+          <select
+            value={two ? "2" : "1"}
+            onChange={(e) => {
+              const on = e.currentTarget.value === "2";
+              onChange(({ seats: _, ...m }) => (on ? { ...m, seats: 2 } : m));
+            }}
+          >
+            <option value="1">One</option>
+            <option value="2">Two</option>
+          </select>
+        </Field>,
+        two &&
+          num(
+            "mount.spread",
+            mount.spread,
+            (m, v) => {
+              const { spread: _, ...rest } = m;
+              return Number.isNaN(v) ? rest : { ...rest, spread: v };
+            },
+            mountHelp.spread,
+          ),
+      )}
       {thin && (
         <CheckSetting
           label={mountLabels["mount.thicken"]}
@@ -389,19 +424,44 @@ export function KeyholeReportList({
           : ""}
         . Residual floor {mm(r.skin)} over the roof at its thinnest.
       </p>
-      <p className="note" data-testid="keyhole-hang">
-        Seat at ({place(r.seat[0])}, {place(r.seat[1])})
-        {r.suggested ? ", suggested" : ""}. It hangs from the shank{" "}
-        {r.drop > 0
-          ? `${mm(r.drop)} above the center of mass, `
-          : `${mm(-r.drop)} below the center of mass, and turns over; `}
-        {r.drop > 0
-          ? tilt < 0.005
-            ? "level"
-            : `turned ${readout(tilt, 2)}° ${r.tilt > 0 ? "clockwise" : "counterclockwise"} from as drawn`
-          : "assuming uniform density"}
-        {r.drop > 0 ? ", assuming uniform density" : ""}.
-      </p>
+      {r.pair ? (
+        <>
+          <p className="note" data-testid="keyhole-hang">
+            Two seats centered at ({place(r.seat[0])}, {place(r.seat[1])})
+            {r.suggested ? ", suggested" : ""}. It hangs from both fasteners as
+            turned, the center of mass{" "}
+            {r.drop >= 0
+              ? `${mm(r.drop)} below them`
+              : `${mm(-r.drop)} above them`}
+            , assuming uniform density.
+          </p>
+          <p className="note" data-testid="keyhole-pair">
+            Fasteners {mm(r.pair.spread)} apart, level
+            {r.pair.suggested ? ", suggested" : ""}; from {mm(r.pair.least)} to{" "}
+            {r.pair.most >= r.pair.least ? mm(r.pair.most) : "none"} fits at
+            this height. The center of mass lies{" "}
+            {Math.abs(r.pair.offset) < 0.005
+              ? "midway"
+              : `${mm(Math.abs(r.pair.offset))} ${r.pair.offset > 0 ? "right" : "left"} of their middle`}
+            : the left carries {readout(100 * r.seats[0].share, 2)}%, the right{" "}
+            {readout(100 * r.seats[1].share, 2)}%.
+          </p>
+        </>
+      ) : (
+        <p className="note" data-testid="keyhole-hang">
+          Seat at ({place(r.seat[0])}, {place(r.seat[1])})
+          {r.suggested ? ", suggested" : ""}. It hangs from the shank{" "}
+          {r.drop > 0
+            ? `${mm(r.drop)} above the center of mass, `
+            : `${mm(-r.drop)} below the center of mass, and turns over; `}
+          {r.drop > 0
+            ? tilt < 0.005
+              ? "level"
+              : `turned ${readout(tilt, 2)}° ${r.tilt > 0 ? "clockwise" : "counterclockwise"} from as drawn`
+            : "assuming uniform density"}
+          {r.drop > 0 ? ", assuming uniform density" : ""}.
+        </p>
+      )}
       <p className="note">
         Entry {mm(mount.entry)}, throat {mm(mount.throat)}, chamber{" "}
         {mm(mount.chamber)} wide and {mm(mount.depth)} deep over a{" "}
@@ -431,8 +491,14 @@ export function KeyholeReportList({
         <dd>
           {mm(c.window)} (standoff {mm(r.standoff)})
         </dd>
-        <dt>Wall beside the chamber</dt>
+        <dt>Wall beside the chamber{r.pair ? "s, at least" : ""}</dt>
         <dd>{mm(c.rim)}</dd>
+        {r.pair && (
+          <>
+            <dt>Wall between the chambers</dt>
+            <dd>{mm(r.pair.gap)}</dd>
+          </>
+        )}
         <dt>Roof</dt>
         <dd>
           bridges {mm(r.bridge.span)} across, {mm(r.bridge.length)} along; first
@@ -535,16 +601,42 @@ export function KeyholeFaces({
   );
 }
 
+// Which of a pair's seats the back's close view and cutaway show, as seen
+// from the front.
+export function KeyholeSeatChoice({
+  which,
+  onWhich,
+}: {
+  which: number;
+  onWhich: (which: number) => void;
+}) {
+  return (
+    <div className="keyhole-faces" role="group" aria-label="Seat shown">
+      {["Left", "Right"].map((v, i) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={which === i}
+          onClick={() => onWhich(i)}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // What the back's drawing shows, beside it.
 export function KeyholeLegend() {
   return (
     <p className="note keyhole-legend">
-      From behind, as it hangs: the seat's 30 × 40 mm neighborhood, the chamber
-      dashed, the fastener's head outlined over its shank, and in its corner the
-      whole back. Then the cutaway through the throat's middle and through the
-      lip beside it, the wall at the left: the relief is pressed over the head
-      at the entry, lowered until the shank rests at the throat's end, then
-      pulled from the wall. A part of the fastener the plane misses is dashed.
+      From behind, as it hangs: the seat's 30 × 40 mm neighborhood (a pair's
+      left or right, as chosen), the chamber dashed, the fastener's head
+      outlined over its shank, and in its corner the whole back. Then the
+      cutaway through the throat's middle and through the lip beside it, the
+      wall at the left: the relief is pressed over the head at the entry,
+      lowered until the shank rests at the throat's end, then pulled from the
+      wall. A part of the fastener the plane misses is dashed.
     </p>
   );
 }
@@ -578,6 +670,7 @@ export const keyholeBackAspect = (30 + 24 + 24) / 40;
 // outline is dashed.
 export function KeyholeBack({
   report,
+  which = 0,
   mount,
   radius,
   wall: rimWall,
@@ -587,6 +680,8 @@ export function KeyholeBack({
   scheme,
 }: {
   report: KeyholeReport;
+  // The seat drawn close and cut away: a pair's left (0) or right (1).
+  which?: number;
   mount: Mount;
   radius: number;
   // The wall the rim check needs beside the chamber, mm.
@@ -598,7 +693,9 @@ export function KeyholeBack({
 }) {
   const p = plotPalette(dark, scheme);
   const floor = mix(p.line, p.bg, 0.25);
-  const toWall = wallFrame(report);
+  const shown = report.seats[Math.min(which, report.seats.length - 1)];
+  // The wall's frame about the seat shown.
+  const toWall = wallFrame({ seat: shown.seat, up: report.up });
   // From behind: the wall's right mirrored, up the wall up.
   const behind = (xy: number[]) => {
     const out: number[] = [];
@@ -613,20 +710,22 @@ export function KeyholeBack({
   const cy = travel / 2;
   const [pr, pu] = toWall(0, 0);
   const plaque = { x: -pr, y: -pu };
-  const tight = report.clearance.rim < rimWall;
-  const seat = (
-    <>
-      <path d={ring(behind(report.chamber))} fill={mix(floor, p.bg, 0.5)} />
-      <path d={ring(behind(report.opening))} fill={p.bg} />
-      <path
-        d={ring(behind(report.chamber))}
-        fill="none"
-        stroke={tight ? p.probeTangent : p.base}
-        strokeWidth={tight ? "0.4" : "0.25"}
-        strokeDasharray="0.8 0.6"
-      />
-    </>
-  );
+  const seat = report.seats.map((st, i) => {
+    const tight = st.rim < rimWall;
+    return (
+      <g key={i}>
+        <path d={ring(behind(st.chamber))} fill={mix(floor, p.bg, 0.5)} />
+        <path d={ring(behind(st.opening))} fill={p.bg} />
+        <path
+          d={ring(behind(st.chamber))}
+          fill="none"
+          stroke={tight ? p.probeTangent : p.base}
+          strokeWidth={tight ? "0.4" : "0.25"}
+          strokeDasharray="0.8 0.6"
+        />
+      </g>
+    );
+  });
   // The wall: a neutral gray apart from the relief's ink in either theme.
   const wall = mix(p.text, p.bg, 0.45);
   const f = mount.fastener;
@@ -639,7 +738,7 @@ export function KeyholeBack({
   const bad =
     report.stages.some((s) => !s.ok) && motion.t >= motion.last - 1e-6;
   const ink = bad ? p.probeTangent : p.derived;
-  const panels = report.cutaway.map((plane, n) => {
+  const panels = shown.cutaway.map((plane, n) => {
     // (along, z) pairs drawn as (z, −along): out from the wall to the
     // right, up the wall up.
     let path = "";

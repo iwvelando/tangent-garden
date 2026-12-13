@@ -14,7 +14,7 @@ import (
 )
 
 // TestKeyholeReport writes the hidden keyhole's corpus and its
-// measurements (#757, #758, #759): with KEYHOLE_REPORT=1 it builds each case
+// measurements (#757, #758, #759, #760): with KEYHOLE_REPORT=1 it builds each case
 // natively, and with KEYHOLE_OUT=<dir> it writes each package and a
 // summary.json there for slicing (scripts/keyhole-slices.mjs). The seats
 // are the workshop's defaults (web/relief/keyhole.ts, defaultMount and
@@ -103,7 +103,9 @@ func TestKeyholeReport(t *testing.T) {
 			}
 		}
 		if r.Keyhole != nil {
-			r.Keyhole.Cutaway = nil
+			for i := range r.Keyhole.Seats {
+				r.Keyhole.Seats[i].Cutaway = nil
+			}
 		}
 		r.File = write(name, s.Package)
 		rows = append(rows, r)
@@ -140,6 +142,18 @@ func TestKeyholeReport(t *testing.T) {
 	engFlat := base(nil)
 	engFlat.Design.Treatment = Recessed
 	relief("engraved-flat", engFlat)
+	// Two seats (#760), the suggested pair: half the diameter apart, upright
+	// and turned 30° on the wall.
+	pair := func(edit func(k *Mount)) *Mount {
+		return seat(panHead, func(k *Mount) {
+			k.Seats = 2
+			if edit != nil {
+				edit(k)
+			}
+		})
+	}
+	relief("seated-pair-pan-6", base(pair(nil)), 90)
+	relief("seated-pair-pan-6-wall-30", base(pair(func(k *Mount) { k.Turn = 30 })))
 
 	// Every backing (#759): a backed lace disk, and a stepped contour
 	// relief, plain and pre-colored, each flat and seated with the #6 pan
@@ -155,7 +169,9 @@ func TestKeyholeReport(t *testing.T) {
 		r := row{Name: name, Volume: s.Mesh.Volume, Triangles: len(s.Solid.T) / 3, Millis: float64(time.Since(start).Microseconds()) / 1000,
 			Valid: s.Mesh.Valid(), Validated: s.Validated, Keyhole: s.Keyhole}
 		if r.Keyhole != nil {
-			r.Keyhole.Cutaway = nil
+			for i := range r.Keyhole.Seats {
+				r.Keyhole.Seats[i].Cutaway = nil
+			}
 		}
 		r.File = write(name, s.Package)
 		rows = append(rows, r)
@@ -163,6 +179,7 @@ func TestKeyholeReport(t *testing.T) {
 	}
 	lace("lace-flat", nil)
 	lace("lace-seated", seat(panHead, nil))
+	lace("lace-pair", seat(panHead, func(k *Mount) { k.Seats = 2 }))
 	fractal := func(name string, m *Mount, colors bool) {
 		q := stepped(juliaSource(3, 4, 5), 2, false)
 		q.Mount = m
@@ -177,7 +194,9 @@ func TestKeyholeReport(t *testing.T) {
 		r := row{Name: name, Volume: s.Mesh.Volume, Triangles: len(s.Solid.T) / 3, Millis: float64(time.Since(start).Microseconds()) / 1000,
 			Valid: s.Mesh.Valid(), Validated: s.Validated, Keyhole: s.Keyhole}
 		if r.Keyhole != nil {
-			r.Keyhole.Cutaway = nil
+			for i := range r.Keyhole.Seats {
+				r.Keyhole.Seats[i].Cutaway = nil
+			}
 		}
 		pkg := s.Package
 		if colors {
@@ -191,6 +210,7 @@ func TestKeyholeReport(t *testing.T) {
 	fractal("julia-stepped-seated", seat(panHead, nil), false)
 	fractal("julia-colored-flat", nil, true)
 	fractal("julia-colored-seated", seat(panHead, nil), true)
+	fractal("julia-colored-pair", seat(panHead, func(k *Mount) { k.Seats = 2 }), true)
 
 	// The fit sample.
 	k := seat(panHead, nil)
@@ -203,7 +223,7 @@ func TestKeyholeReport(t *testing.T) {
 	if err := Write3MF(&pkg, m, PackageInfo{Title: "Keyhole fit sample, 30 × 40 mm", Translate: [2]float64{128, 128}}, DefaultLimits); err != nil {
 		t.Fatal(err)
 	}
-	r.Cutaway = nil
+	r.Seats[0].Cutaway = nil
 	rows = append(rows, row{Name: "coupon", File: write("coupon", pkg.Bytes()), Volume: rep.Volume, Triangles: len(m.T) / 3, Valid: rep.Valid(), Validated: rep.Valid(), Keyhole: r})
 	t.Logf("%-28s %9.1f mm³ %7d tris valid %v", "coupon", rep.Volume, len(m.T)/3, rep.Valid())
 

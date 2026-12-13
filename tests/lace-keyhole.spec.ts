@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { defaultMount } from "../web/relief/keyhole";
+import { middle, readPdf } from "./pdf-read";
 import { readModel } from "./threemf";
 import { wireStudy } from "./study-link-wire";
 
@@ -124,6 +125,35 @@ test("a backed lace disk hangs from a hidden keyhole suggested above its center,
   });
   await faces.getByRole("button", { name: "Front" }).click();
   await expect(d.locator(".lace-workshop-canvas")).toBeVisible();
+
+  // The wall guide on A4 sheets, the same as a relief's: one fastener,
+  // and the center of mass the report's drop below it and straight
+  // under it, measured on the sheet that prints them.
+  const drop = Number(
+    (await d.getByTestId("keyhole-hang").textContent())!.match(
+      /hangs from the shank ([\d.]+) mm above/,
+    )![1],
+  );
+  await field(d, "Wall guide paper").selectOption("a4");
+  const guide = page.waitForEvent("download");
+  await d.getByRole("button", { name: "Save wall guide (PDF) ↓" }).click();
+  const pdf = readPdf(await readFile((await (await guide).path())!));
+  expect(pdf.noScaling).toBe(true);
+  for (const sheet of pdf.sheets) {
+    expect(Math.abs(sheet.width - 210)).toBeLessThan(1e-3);
+    expect(Math.abs(sheet.height - 297)).toBeLessThan(1e-3);
+  }
+  const drawn = pdf.sheets.find((s) =>
+    s.marks.some((m) => m.tag === "Fastener" && m.shown),
+  )!;
+  const shank = drawn.marks
+    .filter((m) => m.tag === "Fastener" && m.points.length === 5)
+    .map((m) => middle(m.points))[0];
+  const center = drawn.marks.find((m) => m.tag === "Center")!.points;
+  // To the report's three figures.
+  const c = middle(center);
+  expect(Math.abs(c[0] - shank[0])).toBeLessThan(0.01);
+  expect(Math.abs(shank[1] - c[1] - drop)).toBeLessThan(0.05 + drop * 1e-3);
 
   // The saved file: the seat's settings with the floor asked for, and a
   // plaque as thick as the grown back and the relief.
