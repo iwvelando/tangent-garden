@@ -181,6 +181,10 @@ func TestSkinIsMeasuredOverTheWholeChamber(t *testing.T) {
 }
 
 func TestLaceDiskTakesASeat(t *testing.T) {
+	// One goroutine: the race pass learns nothing from it (race_test.go).
+	if raceDetector {
+		t.Skip("a lace disk build")
+	}
 	k := issueSeat(nail)
 	k.Seat = nil
 	q := laceSeat(k)
@@ -294,6 +298,10 @@ func TestLaceSeatRefusals(t *testing.T) {
 }
 
 func TestLaceSeatFollowsEveryChange(t *testing.T) {
+	// One goroutine: the race pass learns nothing from it (race_test.go).
+	if raceDetector {
+		t.Skip("six lace disk builds")
+	}
 	// The suggestion is computed again from each solid: the diameter, the
 	// rim, simplification, the chamber's depth and the tiling's family
 	// each give the seat their own place or backing.
@@ -337,6 +345,10 @@ func TestLaceSeatFollowsEveryChange(t *testing.T) {
 }
 
 func TestColoredReliefCarriesTheSameSeat(t *testing.T) {
+	// One goroutine: the race pass learns nothing from it (race_test.go).
+	if raceDetector {
+		t.Skip("six stepped relief builds")
+	}
 	// An asymmetric plaque: the rabbit's levels in a disk off its center,
 	// stepped, with the floor and frame in a filament of their own.
 	for _, base := range []bool{false, true} {
