@@ -359,6 +359,8 @@ export function KeyholeBack({
       />
     </>
   );
+  // The wall: a neutral gray apart from the relief's ink in either theme.
+  const wall = mix(p.text, p.bg, 0.45);
   const f = mount.fastener;
   const L = report.standoff,
     H = f.headHeight;
@@ -408,7 +410,7 @@ export function KeyholeBack({
             : "Cutaway through the lip beside the throat"
         }
       >
-        <rect x="-4" y="-20" width="4" height="40" fill={p.axis} />
+        <rect x="-4" y="-20" width="4" height="40" fill={wall} />
         <g transform={`translate(${pos.z} ${anchor - pos.y})`}>
           <path d={path} fill={floor} fillRule="evenodd" />
         </g>

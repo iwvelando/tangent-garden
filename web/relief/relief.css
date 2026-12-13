@@ -84,6 +84,8 @@
   align-items: center;
   gap: 8px 12px;
 }
+/* Wide enough for "Play again", so its label never moves the slider. */
 .keyhole-motion > button {
   flex: 0 0 auto;
+  min-width: 7.5em;
 }

@@ -90,10 +90,14 @@ test("a hidden keyhole seats a pan-head screw on a 200 mm relief, and the saved 
   expect(y0).toBeCloseTo(78.55 - 12.55, 9);
   expect(await fastenerInk(d)).toBe("#bc562e");
   await shot(page, "seated-start");
+  const slider = d.getByRole("slider", { name: "Lowering" });
+  const before = (await slider.boundingBox())!.x;
   await d.getByRole("button", { name: "Play" }).click();
   await expect(d.getByRole("button", { name: "Play again" })).toBeVisible({
     timeout: 10_000,
   });
+  // The button's new label leaves the slider where it was.
+  expect((await slider.boundingBox())!.x).toBe(before);
   const [z1, y1] = await placed(g);
   expect(z1).toBeCloseTo(0.3, 9);
   expect(y1).toBeCloseTo(78.55, 9);
