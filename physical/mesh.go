@@ -73,6 +73,14 @@ func (m *Mesh) vertex(i int32) vec3 { return vec3{m.V[3*i], m.V[3*i+1], m.V[3*i+
 
 // Check examines the mesh as a solid.
 func Check(m *Mesh, lim Limits) Report {
+	r := shape(m)
+	r.SelfIntersections, r.Touching, r.PairTests, r.Unresolved = intersections(m, lim)
+	return r
+}
+
+// shape is Check without its triangle-pair tests: bounds, edges,
+// components, volume, orientation, fans and nesting.
+func shape(m *Mesh) Report {
 	r := Report{Up: map[float64]float64{}}
 	nt := len(m.T) / 3
 	nv := len(m.V) / 3
@@ -206,7 +214,6 @@ func Check(m *Mesh, lim Limits) Report {
 	}
 	r.NonmanifoldVertices = fans(m)
 	r.Nested = nested(m, compOf, r.Components)
-	r.SelfIntersections, r.Touching, r.PairTests, r.Unresolved = intersections(m, lim)
 	return r
 }
 

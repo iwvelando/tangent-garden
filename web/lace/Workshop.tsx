@@ -53,6 +53,10 @@ import {
   useKeyholeMotion,
 } from "../relief/KeyholeView";
 import { WallGuideSave } from "../relief/WallGuide";
+import { DetailPanel, detailInks } from "../detail/DetailPanel";
+import { PlaqueRegion } from "../detail/PlaqueRegion";
+import type { DetailRegion } from "../detail/model";
+import { laceDetailSubject } from "./detail";
 import { BowlLegend, BowlView, type BowlShow } from "./BowlView";
 import type { LaceRequest, LaceResult } from "./model";
 import {
@@ -196,6 +200,7 @@ export function PhysicalWorkshop({
   retained,
   scalarError,
   scalarPending,
+  quiet,
 }: {
   // The lace's generation settings and static isometry, frozen.
   source: LaceRequest;
@@ -206,6 +211,8 @@ export function PhysicalWorkshop({
   retained: Map<string, ScalarDraft>;
   scalarError?: ScalarState;
   scalarPending: boolean;
+  // Marks focus moved after a tap as quiet (useQuietFocus).
+  quiet?: () => void;
 }) {
   const theme = useTheme();
   const [prepared, setPrepared] = useState<Prepared>();
@@ -230,6 +237,20 @@ export function PhysicalWorkshop({
     key: string;
   }>();
   const [overlay, setOverlay] = useState<LaceResult>();
+  // Print a detail (#717): the mode, its region and the pieces it keeps,
+  // transient: no link carries them.
+  const [detailing, setDetailing] = useState(false);
+  const [region, setRegion] = useState<DetailRegion>();
+  const [detailKeep, setDetailKeep] = useState<number[]>();
+  const detailOpen = useRef<HTMLButtonElement>(null);
+  // Back from the detail, focus returns to its entry.
+  const leaveDetail = () => {
+    setDetailing(false);
+    requestAnimationFrame(() => {
+      quiet?.();
+      detailOpen.current?.focus();
+    });
+  };
   const job = useRef<EngineClient | null>(null);
   const jobId = useRef(0);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -404,11 +425,30 @@ export function PhysicalWorkshop({
     (w) => p.line === w && p.profile.wall === w && p.profile.strut === w,
   );
   const s = prepared?.solid;
+  const fileBase = `hyperbolic-lace-${source.tiling.replace(",", "-")}-${p.treatment}${s?.bowl ? "-bowl" : ""}-${readout(p.diameter)}mm`;
+  const subject = useMemo(
+    () =>
+      prepared && !prepared.solid.bowl
+        ? laceDetailSubject(
+            prepared.key,
+            prepared.solid,
+            (
+              prepared.solid.settings as {
+                profile?: { envelope: [number, number, number] };
+              }
+            ).profile?.envelope ?? p.profile.envelope,
+            `Hyperbolic lace {${source.tiling}}, ${p.treatment}, ${readout(p.diameter)} mm`,
+            fileBase,
+          )
+        : undefined,
+    [prepared],
+  );
+  const detail = detailing && subject && region ? subject : undefined;
   const keyhole = s && !s.bowl && prepared?.mount ? s.keyhole : undefined;
   // The suggestion beside the seat's fields, from a current report.
   const suggestion = current ? keyhole?.suggestion : undefined;
   const motion = useKeyholeMotion(keyhole);
-  const behind = keyhole && face === "back";
+  const behind = keyhole && face === "back" && !detail;
   // A pair's seat the back's close view and cutaway show.
   const [which, setWhich] = useState(0);
   // The source's tiles the cutoff left out, faintly.
@@ -465,392 +505,438 @@ export function PhysicalWorkshop({
     <FieldErrorContext.Provider value={target ?? null}>
       <div className="workspace-body lace-workshop">
         <aside className="workspace-panel">
-          <section
-            className="lace-workshop-controls"
-            aria-labelledby="lace-workshop-title"
-          >
-            <h3 id="lace-workshop-title" className="lace-workshop-heading">
-              Make physical
-            </h3>
-            <p className="note">
-              {bowl
-                ? "A printable bowl of this lace, from its crown to an open mouth, drawn as the 3MF file holds it."
-                : "A printable plaque of this lace, drawn as the 3MF file holds it."}
-            </p>
-            <Field label="Shape" help={workshopHelp.shape}>
-              <select
-                value={p.shape ?? "disk"}
-                onChange={(e) => {
-                  const shape = e.currentTarget.value as Shape;
-                  update(({ shape: _, ...s }) =>
-                    shape === "bowl" ? { ...s, shape } : s,
-                  );
-                }}
+          {detail && region ? (
+            <DetailPanel
+              subject={detail}
+              stale={!current}
+              region={region}
+              setRegion={(change) => setRegion((r) => (r ? change(r) : r))}
+              keep={detailKeep}
+              setKeep={setDetailKeep}
+              retained={retained}
+              dark={theme.dark}
+              scheme={theme.scheme}
+              onBack={leaveDetail}
+              quiet={quiet}
+            />
+          ) : (
+            <>
+              <section
+                className="lace-workshop-controls"
+                aria-labelledby="lace-workshop-title"
               >
-                <option value="disk">Disk</option>
-                <option value="bowl">Bowl</option>
-              </select>
-            </Field>
-            <Field label="Treatment" help={workshopHelp.treatment}>
-              <select
-                value={p.treatment}
-                onChange={(e) =>
-                  set("treatment", e.currentTarget.value as Treatment)
-                }
-              >
-                <option value="raised">Raised lines</option>
-                <option value="recessed">Recessed grooves</option>
-              </select>
-            </Field>
-            <div className="pair">
-              {length(
-                "diameter",
-                p.diameter,
-                (s, v) => ({ ...s, diameter: v }),
-                bowl ? workshopHelp.bowlDiameter : workshopHelp.diameter,
-              )}
-              {length(
-                "design.line",
-                p.line,
-                (s, v) => ({ ...s, line: v }),
-                workshopHelp.line,
-              )}
-            </div>
-            <div className="pair">
-              {length(
-                "design.floor",
-                p.floor,
-                (s, v) => ({ ...s, floor: v }),
-                bowl ? workshopHelp.bowlFloor : workshopHelp.floor,
-              )}
-              {length(
-                "design.relief",
-                p.relief,
-                (s, v) => ({ ...s, relief: v }),
-                workshopHelp.relief[p.treatment],
-              )}
-            </div>
-            <Field label="Wall preset" help={workshopHelp.preset}>
-              <select
-                value={preset ?? ""}
-                onChange={(e) => {
-                  const w = Number(e.currentTarget.value);
-                  if (!w) return;
-                  update((s) => ({
-                    ...s,
-                    line: w,
-                    profile: { ...s.profile, wall: w, strut: w },
-                  }));
-                }}
-              >
-                <option value="">Custom</option>
-                <option value="2">2 mm</option>
-                <option value="3">3 mm</option>
-              </select>
-            </Field>
-            <Field label="Lines" help={workshopHelp.lines}>
-              <select
-                value={p.lines}
-                onChange={(e) => set("lines", e.currentTarget.value as Lines)}
-              >
-                <option value="motif">Motif</option>
-                <option value="sides">Tile sides</option>
-                <option value="both">Motif and tile sides</option>
-              </select>
-            </Field>
-            <Field label="Rim" help={workshopHelp.rim}>
-              <select
-                value={p.rim}
-                onChange={(e) => {
-                  const rim = e.currentTarget.value as Rim;
-                  update((s) => ({
-                    ...s,
-                    rim,
-                    // A crop needs a radius it accepts.
-                    ...(rim === "crop" &&
-                      !(s.clip !== undefined && s.clip <= 0.95) && {
-                        clip: cropClip,
-                      }),
-                  }));
-                }}
-              >
-                <option value="motif">Whole tiles</option>
-                <option value="rim">Clean rim</option>
-                <option value="crop">Crop and enlarge</option>
-              </select>
-            </Field>
-            {p.rim !== "motif" &&
-              length(
-                "clip",
-                p.clip,
-                (s, v) => {
-                  if (Number.isNaN(v) && s.rim === "rim") {
-                    const { clip: _, ...rest } = s;
-                    return rest;
-                  }
-                  return { ...s, clip: v };
-                },
-                workshopHelp.clip[p.rim],
-              )}
-            {bowl && (
-              <div className="pair">
-                {length(
-                  "band",
-                  p.band,
-                  (s, v) => {
-                    if (Number.isNaN(v)) {
-                      const { band: _, ...rest } = s;
-                      return rest;
-                    }
-                    return { ...s, band: v };
-                  },
-                  workshopHelp.band,
-                )}
-                {length(
-                  "lip",
-                  p.lip,
-                  (s, v) => {
-                    if (Number.isNaN(v)) {
-                      const { lip: _, ...rest } = s;
-                      return rest;
-                    }
-                    return { ...s, lip: v };
-                  },
-                  workshopHelp.lip,
-                )}
-              </div>
-            )}
-            {bowl && (
-              <div className="pair">
-                {length(
-                  "foot",
-                  p.foot,
-                  (s, v) => {
-                    if (Number.isNaN(v)) {
-                      const { foot: _, ...rest } = s;
-                      return rest;
-                    }
-                    return { ...s, foot: v };
-                  },
-                  workshopHelp.foot,
-                )}
-                <Field label="Stands on" help={workshopHelp.stand}>
+                <h3 id="lace-workshop-title" className="lace-workshop-heading">
+                  Make physical
+                </h3>
+                <p className="note">
+                  {bowl
+                    ? "A printable bowl of this lace, from its crown to an open mouth, drawn as the 3MF file holds it."
+                    : "A printable plaque of this lace, drawn as the 3MF file holds it."}
+                </p>
+                <Field label="Shape" help={workshopHelp.shape}>
                   <select
-                    value={p.foot !== undefined ? (p.stand ?? "lip") : "lip"}
-                    disabled={p.foot === undefined}
+                    value={p.shape ?? "disk"}
                     onChange={(e) => {
-                      const stand = e.currentTarget.value as Stand;
-                      update(({ stand: _, ...s }) =>
-                        stand === "foot" ? { ...s, stand } : s,
+                      const shape = e.currentTarget.value as Shape;
+                      update(({ shape: _, ...s }) =>
+                        shape === "bowl" ? { ...s, shape } : s,
                       );
                     }}
                   >
-                    <option value="lip">Its lip</option>
-                    <option value="foot">Its foot</option>
+                    <option value="disk">Disk</option>
+                    <option value="bowl">Bowl</option>
                   </select>
                 </Field>
-              </div>
-            )}
-            {bowl &&
-              length(
-                "slope",
-                p.slope,
-                (s, v) => {
-                  if (Number.isNaN(v)) {
-                    const { slope: _, ...rest } = s;
-                    return rest;
-                  }
-                  return { ...s, slope: v };
-                },
-                workshopHelp.slope,
-              )}
-            <CheckSetting
-              label="Remove features below the minimums"
-              topic="removing features below the minimums"
-              checked={!!p.simplify}
-              onChange={(on) =>
-                update(({ simplify: _, ...s }) =>
-                  on ? { ...s, simplify: true } : s,
-                )
-              }
-              help={workshopHelp.simplify}
-            />
-            {!bowl && (
-              <CheckSetting
-                label="Face down"
-                topic="Face down"
-                checked={!!p.faceDown}
-                onChange={(on) =>
-                  update(({ faceDown: _, ...s }) =>
-                    on ? { ...s, faceDown: true } : s,
-                  )
-                }
-                help={workshopHelp.faceDown}
-              />
-            )}
-            {/* A bowl has no flat back: its seat waits for the disk. */}
-            {!bowl && (
-              <Field label="Back" help={mountHelp.back}>
-                <select
-                  value={p.mount ? "keyhole" : "flat"}
-                  onChange={(e) => {
-                    const on = e.currentTarget.value === "keyhole";
-                    update(({ mount: was, ...s }) => {
-                      if (on)
-                        return {
-                          ...s,
-                          mount: setAside.current ?? was ?? defaultMount(),
-                        };
-                      setAside.current = was;
-                      return s;
-                    });
-                    setFace(on ? "back" : "front");
-                  }}
-                >
-                  <option value="flat">Flat</option>
-                  <option value="keyhole">Hidden keyhole</option>
-                </select>
-              </Field>
-            )}
-            {!bowl && p.mount && (
-              <KeyholeControls
-                mount={p.mount}
-                profile={p.profile}
-                floor={p.floor}
-                suggestion={suggestion}
-                onChange={(change) =>
-                  update((s) =>
-                    s.mount ? { ...s, mount: change(s.mount) } : s,
-                  )
-                }
-                retained={retained}
-              />
-            )}
-            <Field label="Printer" help={workshopHelp.printer}>
-              <select
-                value={printer < 0 ? "link" : String(printer)}
-                onChange={(e) => {
-                  const d = defaultProfiles[Number(e.currentTarget.value)];
-                  if (d)
-                    update((s) => ({
-                      ...s,
-                      profile: withPrinter(s.profile, d),
-                    }));
-                }}
-              >
-                {defaultProfiles.map((d, i) => (
-                  <option key={d.id} value={i}>
-                    {printerName(d.name)}
-                  </option>
-                ))}
-                {printer < 0 && (
-                  <option value="link">
-                    {printerName(p.profile.name) || "From the link"}
-                  </option>
+                <Field label="Treatment" help={workshopHelp.treatment}>
+                  <select
+                    value={p.treatment}
+                    onChange={(e) =>
+                      set("treatment", e.currentTarget.value as Treatment)
+                    }
+                  >
+                    <option value="raised">Raised lines</option>
+                    <option value="recessed">Recessed grooves</option>
+                  </select>
+                </Field>
+                <div className="pair">
+                  {length(
+                    "diameter",
+                    p.diameter,
+                    (s, v) => ({ ...s, diameter: v }),
+                    bowl ? workshopHelp.bowlDiameter : workshopHelp.diameter,
+                  )}
+                  {length(
+                    "design.line",
+                    p.line,
+                    (s, v) => ({ ...s, line: v }),
+                    workshopHelp.line,
+                  )}
+                </div>
+                <div className="pair">
+                  {length(
+                    "design.floor",
+                    p.floor,
+                    (s, v) => ({ ...s, floor: v }),
+                    bowl ? workshopHelp.bowlFloor : workshopHelp.floor,
+                  )}
+                  {length(
+                    "design.relief",
+                    p.relief,
+                    (s, v) => ({ ...s, relief: v }),
+                    workshopHelp.relief[p.treatment],
+                  )}
+                </div>
+                <Field label="Wall preset" help={workshopHelp.preset}>
+                  <select
+                    value={preset ?? ""}
+                    onChange={(e) => {
+                      const w = Number(e.currentTarget.value);
+                      if (!w) return;
+                      update((s) => ({
+                        ...s,
+                        line: w,
+                        profile: { ...s.profile, wall: w, strut: w },
+                      }));
+                    }}
+                  >
+                    <option value="">Custom</option>
+                    <option value="2">2 mm</option>
+                    <option value="3">3 mm</option>
+                  </select>
+                </Field>
+                <Field label="Lines" help={workshopHelp.lines}>
+                  <select
+                    value={p.lines}
+                    onChange={(e) =>
+                      set("lines", e.currentTarget.value as Lines)
+                    }
+                  >
+                    <option value="motif">Motif</option>
+                    <option value="sides">Tile sides</option>
+                    <option value="both">Motif and tile sides</option>
+                  </select>
+                </Field>
+                <Field label="Rim" help={workshopHelp.rim}>
+                  <select
+                    value={p.rim}
+                    onChange={(e) => {
+                      const rim = e.currentTarget.value as Rim;
+                      update((s) => ({
+                        ...s,
+                        rim,
+                        // A crop needs a radius it accepts.
+                        ...(rim === "crop" &&
+                          !(s.clip !== undefined && s.clip <= 0.95) && {
+                            clip: cropClip,
+                          }),
+                      }));
+                    }}
+                  >
+                    <option value="motif">Whole tiles</option>
+                    <option value="rim">Clean rim</option>
+                    <option value="crop">Crop and enlarge</option>
+                  </select>
+                </Field>
+                {p.rim !== "motif" &&
+                  length(
+                    "clip",
+                    p.clip,
+                    (s, v) => {
+                      if (Number.isNaN(v) && s.rim === "rim") {
+                        const { clip: _, ...rest } = s;
+                        return rest;
+                      }
+                      return { ...s, clip: v };
+                    },
+                    workshopHelp.clip[p.rim],
+                  )}
+                {bowl && (
+                  <div className="pair">
+                    {length(
+                      "band",
+                      p.band,
+                      (s, v) => {
+                        if (Number.isNaN(v)) {
+                          const { band: _, ...rest } = s;
+                          return rest;
+                        }
+                        return { ...s, band: v };
+                      },
+                      workshopHelp.band,
+                    )}
+                    {length(
+                      "lip",
+                      p.lip,
+                      (s, v) => {
+                        if (Number.isNaN(v)) {
+                          const { lip: _, ...rest } = s;
+                          return rest;
+                        }
+                        return { ...s, lip: v };
+                      },
+                      workshopHelp.lip,
+                    )}
+                  </div>
                 )}
-              </select>
-            </Field>
-            <p className="note">
-              {readout(p.profile.nozzle)} mm nozzle,{" "}
-              {readout(p.profile.layerHeight)} mm layers; bed{" "}
-              {readout(p.profile.envelope[0])} ×{" "}
-              {readout(p.profile.envelope[1])} ×{" "}
-              {readout(p.profile.envelope[2])} mm
-              {profileEdited(p.profile)
-                ? defaultProfile(p.profile.id)
-                  ? "; values edited."
-                  : "; values from the link."
-                : "."}
-            </p>
-            <details className="lace-workshop-profile">
-              <summary>Minimums the checks use</summary>
-              {paired(minimums.map(profileField))}
-              {paired(finest.map(profileField))}
-              <p className="note">
-                Each check needs the larger of a minimum and the printer's
-                finest value.
-              </p>
-            </details>
-            <details className="lace-workshop-profile">
-              <summary>Printer bed and slicing</summary>
-              {paired(([0, 1, 2] as const).map(bedField))}
-              {paired(slicing.map(profileField))}
-              <p className="note">
-                The slicing values only count the layers each height prints in;
-                choose them in the slicer.
-              </p>
-            </details>
-            {length(
-              "grid",
-              p.grid,
-              (s, v) => {
-                if (Number.isNaN(v)) {
-                  const { grid: _, ...rest } = s;
-                  return rest;
-                }
-                return { ...s, grid: v };
-              },
-              workshopHelp.grid,
-            )}
-            <div className="animation-buttons">
-              <button
-                type="button"
-                disabled={running || blocked}
-                onClick={() => void prepare()}
-              >
-                {current ? "Prepare again" : "Prepare solid"}
-              </button>
-              <button type="button" disabled={!running} onClick={cancel}>
-                Cancel
-              </button>
-            </div>
-            <button
-              type="button"
-              className="lace-workshop-save"
-              disabled={!current || running}
-              onClick={save}
-            >
-              {s && current && !s.validated
-                ? "Save 3MF (not validated) ↓"
-                : "Save 3MF ↓"}
-            </button>
-            {keyhole && s && (
-              <WallGuideSave
-                report={keyhole}
-                mount={prepared!.mount!}
-                solid={s}
-                radius={s.radius}
-                title={`Hyperbolic lace {${source.tiling}}, ${readout(p.diameter)} mm`}
-                file={`hyperbolic-lace-${source.tiling.replace(",", "-")}-${p.treatment}-${readout(p.diameter)}mm${s.validated ? "" : "-not-validated"}`}
-                disabled={!current || running}
-                scheme={theme.scheme}
-              />
-            )}
-            {(() => {
-              const need = bowlMemory(p);
-              return need !== undefined && need >= bowlMemoryNote ? (
-                <p className="note lace-bowl-memory">
-                  This bowl needs about{" "}
-                  {mebibytes(Math.round(need / 2 ** 20 / 10) * 10 * 2 ** 20)} of
-                  memory to prepare; a phone may close the page first.
+                {bowl && (
+                  <div className="pair">
+                    {length(
+                      "foot",
+                      p.foot,
+                      (s, v) => {
+                        if (Number.isNaN(v)) {
+                          const { foot: _, ...rest } = s;
+                          return rest;
+                        }
+                        return { ...s, foot: v };
+                      },
+                      workshopHelp.foot,
+                    )}
+                    <Field label="Stands on" help={workshopHelp.stand}>
+                      <select
+                        value={
+                          p.foot !== undefined ? (p.stand ?? "lip") : "lip"
+                        }
+                        disabled={p.foot === undefined}
+                        onChange={(e) => {
+                          const stand = e.currentTarget.value as Stand;
+                          update(({ stand: _, ...s }) =>
+                            stand === "foot" ? { ...s, stand } : s,
+                          );
+                        }}
+                      >
+                        <option value="lip">Its lip</option>
+                        <option value="foot">Its foot</option>
+                      </select>
+                    </Field>
+                  </div>
+                )}
+                {bowl &&
+                  length(
+                    "slope",
+                    p.slope,
+                    (s, v) => {
+                      if (Number.isNaN(v)) {
+                        const { slope: _, ...rest } = s;
+                        return rest;
+                      }
+                      return { ...s, slope: v };
+                    },
+                    workshopHelp.slope,
+                  )}
+                <CheckSetting
+                  label="Remove features below the minimums"
+                  topic="removing features below the minimums"
+                  checked={!!p.simplify}
+                  onChange={(on) =>
+                    update(({ simplify: _, ...s }) =>
+                      on ? { ...s, simplify: true } : s,
+                    )
+                  }
+                  help={workshopHelp.simplify}
+                />
+                {!bowl && (
+                  <CheckSetting
+                    label="Face down"
+                    topic="Face down"
+                    checked={!!p.faceDown}
+                    onChange={(on) =>
+                      update(({ faceDown: _, ...s }) =>
+                        on ? { ...s, faceDown: true } : s,
+                      )
+                    }
+                    help={workshopHelp.faceDown}
+                  />
+                )}
+                {/* A bowl has no flat back: its seat waits for the disk. */}
+                {!bowl && (
+                  <Field label="Back" help={mountHelp.back}>
+                    <select
+                      value={p.mount ? "keyhole" : "flat"}
+                      onChange={(e) => {
+                        const on = e.currentTarget.value === "keyhole";
+                        update(({ mount: was, ...s }) => {
+                          if (on)
+                            return {
+                              ...s,
+                              mount: setAside.current ?? was ?? defaultMount(),
+                            };
+                          setAside.current = was;
+                          return s;
+                        });
+                        setFace(on ? "back" : "front");
+                      }}
+                    >
+                      <option value="flat">Flat</option>
+                      <option value="keyhole">Hidden keyhole</option>
+                    </select>
+                  </Field>
+                )}
+                {!bowl && p.mount && (
+                  <KeyholeControls
+                    mount={p.mount}
+                    profile={p.profile}
+                    floor={p.floor}
+                    suggestion={suggestion}
+                    onChange={(change) =>
+                      update((s) =>
+                        s.mount ? { ...s, mount: change(s.mount) } : s,
+                      )
+                    }
+                    retained={retained}
+                  />
+                )}
+                <Field label="Printer" help={workshopHelp.printer}>
+                  <select
+                    value={printer < 0 ? "link" : String(printer)}
+                    onChange={(e) => {
+                      const d = defaultProfiles[Number(e.currentTarget.value)];
+                      if (d)
+                        update((s) => ({
+                          ...s,
+                          profile: withPrinter(s.profile, d),
+                        }));
+                    }}
+                  >
+                    {defaultProfiles.map((d, i) => (
+                      <option key={d.id} value={i}>
+                        {printerName(d.name)}
+                      </option>
+                    ))}
+                    {printer < 0 && (
+                      <option value="link">
+                        {printerName(p.profile.name) || "From the link"}
+                      </option>
+                    )}
+                  </select>
+                </Field>
+                <p className="note">
+                  {readout(p.profile.nozzle)} mm nozzle,{" "}
+                  {readout(p.profile.layerHeight)} mm layers; bed{" "}
+                  {readout(p.profile.envelope[0])} ×{" "}
+                  {readout(p.profile.envelope[1])} ×{" "}
+                  {readout(p.profile.envelope[2])} mm
+                  {profileEdited(p.profile)
+                    ? defaultProfile(p.profile.id)
+                      ? "; values edited."
+                      : "; values from the link."
+                    : "."}
                 </p>
-              ) : null;
-            })()}
-            <p className="note" role="status">
-              {status}
-              {prepared && !current && !running
-                ? " Settings changed: prepare again before saving."
-                : ""}
-            </p>
-            {shown && !claimed && <StudyError message={shown.message} />}
-          </section>
-          {s && <Report solid={s} prepared={prepared!} stale={!current} />}
-          {keyhole && (
-            <KeyholeReportList
-              report={keyhole}
-              mount={prepared!.mount!}
-              stale={!current}
-            />
+                <details className="lace-workshop-profile">
+                  <summary>Minimums the checks use</summary>
+                  {paired(minimums.map(profileField))}
+                  {paired(finest.map(profileField))}
+                  <p className="note">
+                    Each check needs the larger of a minimum and the printer's
+                    finest value.
+                  </p>
+                </details>
+                <details className="lace-workshop-profile">
+                  <summary>Printer bed and slicing</summary>
+                  {paired(([0, 1, 2] as const).map(bedField))}
+                  {paired(slicing.map(profileField))}
+                  <p className="note">
+                    The slicing values only count the layers each height prints
+                    in; choose them in the slicer.
+                  </p>
+                </details>
+                {length(
+                  "grid",
+                  p.grid,
+                  (s, v) => {
+                    if (Number.isNaN(v)) {
+                      const { grid: _, ...rest } = s;
+                      return rest;
+                    }
+                    return { ...s, grid: v };
+                  },
+                  workshopHelp.grid,
+                )}
+                <div className="animation-buttons">
+                  <button
+                    type="button"
+                    disabled={running || blocked}
+                    onClick={() => void prepare()}
+                  >
+                    {current ? "Prepare again" : "Prepare solid"}
+                  </button>
+                  <button type="button" disabled={!running} onClick={cancel}>
+                    Cancel
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="lace-workshop-save"
+                  disabled={!current || running}
+                  onClick={save}
+                >
+                  {s && current && !s.validated
+                    ? "Save 3MF (not validated) ↓"
+                    : "Save 3MF ↓"}
+                </button>
+                {subject && (
+                  <button
+                    ref={detailOpen}
+                    type="button"
+                    className="detail-open"
+                    disabled={!current || running}
+                    onClick={() => {
+                      if (!region) {
+                        setRegion(subject.proposals[0].region);
+                        setDetailKeep(subject.proposals[0].keep);
+                      }
+                      setDetailing(true);
+                      // On a phone the drawing, with the region over it,
+                      // sits above the panel: bring it into view.
+                      requestAnimationFrame(() =>
+                        viewRef.current?.scrollIntoView({ block: "nearest" }),
+                      );
+                    }}
+                  >
+                    Print a detail…
+                  </button>
+                )}
+                {keyhole && s && (
+                  <WallGuideSave
+                    report={keyhole}
+                    mount={prepared!.mount!}
+                    solid={s}
+                    radius={s.radius}
+                    title={`Hyperbolic lace {${source.tiling}}, ${readout(p.diameter)} mm`}
+                    file={`hyperbolic-lace-${source.tiling.replace(",", "-")}-${p.treatment}-${readout(p.diameter)}mm${s.validated ? "" : "-not-validated"}`}
+                    disabled={!current || running}
+                    scheme={theme.scheme}
+                  />
+                )}
+                {(() => {
+                  const need = bowlMemory(p);
+                  return need !== undefined && need >= bowlMemoryNote ? (
+                    <p className="note lace-bowl-memory">
+                      This bowl needs about{" "}
+                      {mebibytes(
+                        Math.round(need / 2 ** 20 / 10) * 10 * 2 ** 20,
+                      )}{" "}
+                      of memory to prepare; a phone may close the page first.
+                    </p>
+                  ) : null;
+                })()}
+                <p className="note" role="status">
+                  {status}
+                  {prepared && !current && !running
+                    ? " Settings changed: prepare again before saving."
+                    : ""}
+                </p>
+                {shown && !claimed && <StudyError message={shown.message} />}
+              </section>
+              {s && <Report solid={s} prepared={prepared!} stale={!current} />}
+              {keyhole && (
+                <KeyholeReportList
+                  report={keyhole}
+                  mount={prepared!.mount!}
+                  stale={!current}
+                />
+              )}
+            </>
           )}
         </aside>
         <section
@@ -891,13 +977,26 @@ export function PhysicalWorkshop({
                   reset={turnReset}
                 />
               ) : s ? (
-                <PlaqueTopView
-                  solid={s}
-                  decorate={leftOutTiles}
-                  dark={theme.dark}
-                  scheme={theme.scheme}
-                  stale={!current}
-                />
+                <div className="detail-plaque">
+                  <PlaqueTopView
+                    solid={s}
+                    decorate={leftOutTiles}
+                    dark={theme.dark}
+                    scheme={theme.scheme}
+                    stale={!current}
+                  />
+                  {detail && region && (
+                    <PlaqueRegion
+                      region={region}
+                      radius={s.radius}
+                      faceDown={s.faceDown}
+                      ink={detailInks(theme.dark, theme.scheme).region}
+                      onMove={(center) =>
+                        setRegion((r) => (r ? { ...r, center } : r))
+                      }
+                    />
+                  )}
+                </div>
               ) : (
                 <p className="garden-placeholder">
                   {running
@@ -907,7 +1006,7 @@ export function PhysicalWorkshop({
               )}
             </div>
             <div className="workspace-notes">
-              {keyhole && (
+              {keyhole && !detail && (
                 <div className="keyhole-toggles">
                   <KeyholeFaces face={face} onFace={setFace} />
                   {behind && keyhole.pair && (

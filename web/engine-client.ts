@@ -255,6 +255,17 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // A detail cut from a prepared solid (physical.CutDetail): the region,
+  // the source's pieces and the solid's own arrays, copied to the worker
+  // (the workshop keeps drawing them). Each job runs on a client of its
+  // own: disposing it cancels the job.
+  async detail(q: import("./detail/model").DetailMessage): Promise<{
+    result: import("./detail/model").Detail;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request({ action: "detail", detail: q }, null);
+    return { result: reply.result, timings: reply.timings };
+  }
   // A printable surface or level set prepared by
   // physical.BuildSurfaceSolid, with its arrays and 3MF package, on a
   // client of its own per job.

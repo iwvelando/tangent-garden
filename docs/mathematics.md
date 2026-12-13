@@ -2317,6 +2317,41 @@ A braid on a disk may print as separate pieces instead of one joined object (`ph
 
 The binary's double helix winds about the binary's own center, which itself circles the center of mass. Its axis is therefore a helix, and a rigid screw that follows the axis turns the strands against their own winding. Every candidate collides.
 
+## A detail at actual size
+
+A detail is part of a prepared solid, cut out at the scale it prints at (`physical/detail.go`). It is made from the mesh the whole piece's file holds, so it shows how a slicer and printer reproduce that geometry: a line, a gap, a fit.
+
+**The region** is a vertical prism in the whole piece's model frame, in millimeters: a rectangle `w × d` centered on `c` and turned `θ` counterclockwise, optionally between heights `b` and `t`. Its sides are the four planes `±e_x·(x − c) = w/2` and `±e_y·(x − c) = d/2`, with `e_x = (cos θ, sin θ, 0)` and `e_y = (−sin θ, cos θ, 0)`, then `z = b` and `z = t`. A turn that is a whole number of quarter turns uses the axes exactly.
+
+**The cut.** Each printed piece is split into its **parts**, the components its triangles join through shared vertices: a tube and the foot it is sunk in are two, overlapping, as the slicer unions them. Each part, a closed outward mesh, is cut by the planes in turn, keeping the region's side.
+
+- A vertex within 10⁻⁴ mm of a plane is moved onto it, so no crossing falls so near a vertex that it leaves a sliver of no area. Every other vertex keeps its coordinates exactly.
+- An edge that crosses the plane is cut once, measured from its inner end, so both triangles of the edge share the point. A crossing within 10⁻⁵ mm of a point already on the plane reuses it.
+- Triangles wholly inside are kept, crossing ones are clipped to one or two, and a kept triangle lying wholly in the plane is dropped.
+- The edges left without a reverse lie on the plane. Reversed, they are the section's loops: outer boundaries counterclockwise and holes clockwise, seen from outside along the plane's normal. They are nested (`Nest`) and filled by ear clipping (`Triangulate`), facing out. These are the **cut faces**.
+- A part that the plane misses is kept whole, or left out when it lies wholly outside.
+
+The result is closed and outward again, as `cutBelow` leaves a bowl's foot. Two regions that split a piece between them keep volumes that add up to the whole's, and cut faces on their shared plane of equal area: `TestDetailOfLacePlaques` checks both on four plaques, raised, recessed, openwork and face down. A section that meets itself at a point on a plane, where two loops share a vertex, is refused under the region, with the advice to move it slightly.
+
+**On the bed.** A piece keeps its whole piece's translation, so it prints at the same height, in the same orientation, as it did there. If the kept material's lowest point is `Δ > 0` above the whole piece's, the piece is lowered by `Δ`, onto the bed. Its lowest cut then prints first, on the bed, where it sat on material outside the region. Its layer lines, `L` apart, fall `Δ mod L` off the whole piece's: none when `Δ` is a whole number of layers. Seen from above, the pieces lie in a row 5 mm apart, centered on the bed; only that translation differs from the whole file's, so subtracting each object's translation returns it to its place in the whole piece's model.
+
+**What the report says.**
+
+- **Bodies.** Parts whose bounding boxes overlap, within 10⁻⁶ mm, are counted as one body. This is conservative: two parts whose boxes overlap but whose solids do not touch count as one, never the reverse.
+- **Floating.** A body whose lowest point lies above its piece's lowest, held in the whole piece by material outside the region, floats: it would print in the air.
+- **Slivers.** A part narrower than the minimum wall across the region's width, depth or height, where the region grazes the piece.
+- **Closed solid.** Each part, cut faces included, is checked as a closed, outward solid (`Check`), the required check with the bed's.
+
+A detail carries no claim of holding strength or fit: it is geometry for a slicer, as the whole piece is.
+
+### Detail limits and their reasons
+
+Each is a defense that no workshop's request meets; nothing a person can choose is refused or coarsened by them.
+
+- **Source.** The bridge copies at most 3,000,000 triangles (and nine vertex coordinates each), the most any workshop prepares: a 300 mm lace bowl (`BowlLimits`). Past it, the worker's copy of an untrusted array would exhaust its memory.
+- **Specimen.** At most 3,500,000 triangles (`DetailLimits`): the largest source with its cut faces, of which a plane adds at most a few for each triangle it crosses. Validating the parts uses the bowl's pair-test ceiling and the file the bowl's 192 MiB.
+- **Coordinates.** A region's center, size, bottom and top lie within 100,000 mm, and the request within 17 MiB (`MaxDetailRequestBytes`): a path's or planar relief's settings, at most 16 MiB, travel with it. Both bound what an untrusted request can ask of the parser.
+
 ## Planar camera paths
 
 **Fly through key views** in the 2D notebook animates the camera alone; the study is fixed. A path is 2–12 key views, each the point of the plane in the middle of the page, (x, y), and the zoom z relative to the study's fitted framing, from 0.1 to the drawing's own limit: 20, or 1,000 in a study [refined to its view](#refinement-between-samples). A view is taken from the drawing (**Add the drawing's view**, **Set to drawing**) and shown again as its manual camera (**Show**), whose pan is `(−(x − cₓ)s, (y − c_y)s)` page units at scale `s = s_fit·z` about the fitted center c. The list of views, their names, the leg times and where each view is reached, the styles (**Steady** and **Smooth**, with the same monotone cubic Hermite interpolation) and a loop's seam are the 3D notebook's (`web/key-views.ts`, shared; see [spatial camera paths](#spatial-camera-paths), **Timing** and **Styles**); there is no orientation, so only ln z is interpolated in the path's style.

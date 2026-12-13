@@ -255,6 +255,8 @@ export type LaceSolid = {
   bowl?: BowlReport;
   // A disk's hidden seat, when the request has one.
   keyhole?: KeyholeReport;
+  // The package's tg:settings, which a detail's file carries too.
+  settings: unknown;
   vertices: Float64Array;
   triangles: Int32Array;
   package: Uint8Array;

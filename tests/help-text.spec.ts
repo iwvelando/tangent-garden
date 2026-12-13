@@ -82,6 +82,7 @@ import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
+import { detailHelp } from "../web/detail/model";
 import { guideHelp } from "../web/relief/WallGuide";
 import { loomFlightHelp } from "../web/loom/flight";
 import { escapeFlightHelp } from "../web/escape/flight";
@@ -300,6 +301,13 @@ test("every help a setting reveals keeps to the same limits", () => {
   ] as const)
     add(`keyhole ${k}`, mountHelp[k], true);
   add("keyhole turn", mountHelp.turn);
+  // Print a detail's region, shown once a prepared solid's detail opens;
+  // its center, size, bottom and top sit in pairs.
+  add("detail center", detailHelp.center, true);
+  add("detail size", detailHelp.size, true);
+  add("detail turn", detailHelp.turn);
+  add("detail bottom", detailHelp.bottom, true);
+  add("detail top", detailHelp.top, true);
   // The wall guide's paper, beside Save 3MF once a seat is prepared.
   add("wall guide paper", guideHelp.paper);
   // Stepping a contour relief's levels, shown for raised lines of two or

@@ -28,6 +28,7 @@ func main() {
 	registerNewton()
 	registerRecursive()
 	registerPathSolid()
+	registerDetail()
 	registerSurfaceSolid()
 	registerSectionSolid()
 	registerRecursiveSolid()

@@ -37,11 +37,15 @@ const unescape = (s: string) =>
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
 
-// A Tangent Garden record (tg:settings, tg:source or tg:assembly) as its
+// A Tangent Garden record (tg:settings, tg:source, tg:assembly or
+// tg:detail) as its
 // text: the model's metadata, or, when too long for that, the part the
 // model relates by the record's type (physical.MaxMetadataText). The model
 // never holds both.
-export function record(file: Buffer, name: "settings" | "source" | "assembly") {
+export function record(
+  file: Buffer,
+  name: "settings" | "source" | "assembly" | "detail",
+) {
   const parts = unzip(file);
   const xml = parts.get("3D/3dmodel.model")!.toString("utf8");
   const meta = xml.match(

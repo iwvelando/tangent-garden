@@ -1249,6 +1249,7 @@ export function LacePreview({
             retained={workshopText.current}
             scalarError={scalarError}
             scalarPending={scalarPending}
+            quiet={quiet.quiet}
           />
         )}
         <FieldErrorContext.Provider value={target}>

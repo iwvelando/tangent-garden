@@ -89,6 +89,25 @@ declare const tangentGardenPathSolid: (json: string) =>
       package: Uint8Array;
       pieces: Uint8Array;
     };
+// A detail of a prepared solid (physical.CutDetail): from the request's
+// JSON and the solid's own arrays, its report as JSON beside the
+// specimen, each triangle's piece, a byte per triangle that is 1 on a cut
+// face, and the 3MF package, on one buffer.
+declare const tangentGardenDetail: (
+  json: string,
+  vertices: Float64Array,
+  triangles: Int32Array,
+  labels: Int32Array,
+) =>
+  | string
+  | {
+      json: string;
+      vertices: Float64Array;
+      triangles: Int32Array;
+      parts: Int32Array;
+      cuts: Uint8Array;
+      package: Uint8Array;
+    };
 // A printable surface or level set (physical.BuildSurfaceSolid).
 declare const tangentGardenSurfaceSolid: (json: string) =>
   | string
@@ -312,6 +331,7 @@ self.onmessage = async ({
     | "planarSolid"
     | "fractalSolid"
     | "pathSolid"
+    | "detail"
     | "surfaceSolid"
     | "sectionSolid"
     | "recursiveSolid"
@@ -335,6 +355,7 @@ self.onmessage = async ({
   planarSolid?: import("./relief/model").PlanarSolidMessage;
   fractalSolid?: import("./relief/model").FractalSolidMessage;
   pathSolid?: import("./paths/model").PathSolidRequest;
+  detail?: import("./detail/model").DetailMessage;
   surfaceSolid?: import("./surfaces/model").SurfaceSolidRequest;
   sectionSolid?: import("./sections/model").SectionSolidRequest;
   recursiveSolid?: import("./recursive-solid/model").RecursiveSolidRequest;
@@ -761,6 +782,40 @@ self.onmessage = async ({
       const start = performance.now();
       const raw = tangentGardenLace(JSON.stringify(laceSettings(q)));
       postLifted(data.id, raw, start);
+      return;
+    }
+    if (data.action === "detail") {
+      const q = data.detail;
+      if (!q) throw new Error("Choose a region of a prepared solid.");
+      const json = JSON.stringify(q.request);
+      // physical.MaxDetailRequestBytes.
+      if (json.length > 17 << 20)
+        throw new Error("The detail's settings are too large.");
+      const start = performance.now();
+      const raw = tangentGardenDetail(json, q.vertices, q.triangles, q.labels);
+      const cut = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(raw.json);
+      result.vertices = raw.vertices;
+      result.triangles = raw.triangles;
+      result.parts = raw.parts;
+      result.cuts = raw.cuts;
+      result.package = raw.package;
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: cut - start,
+            bytes: raw.vertices.buffer.byteLength + raw.json.length,
+          },
+        },
+        [raw.vertices.buffer],
+      );
       return;
     }
     if (data.action === "pathSolid") {

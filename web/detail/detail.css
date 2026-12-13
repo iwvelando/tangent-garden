@@ -1,0 +1,118 @@
+/* Print a detail (#717): the panel beside a workshop's drawing, its
+   specimen preview and the region drawn over the whole piece. */
+.detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.detail-head h3 {
+  margin: 0;
+}
+.detail-proposals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.detail-pieces {
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.detail-pieces legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.detail-pieces label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail-preview {
+  margin: 12px 0;
+}
+.detail-preview-view {
+  aspect-ratio: 1;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+}
+.detail-preview-view[aria-busy="true"] canvas {
+  opacity: 0.7;
+}
+.detail-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.detail-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.detail-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail-legend .swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.detail-pieces-list {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+/* The region over the whole piece: geometry only, drawn in the derived
+   ink, its fill faint. */
+.detail-region-overlay {
+  /* Only the region takes touches here (pointer-events below); iOS
+     reads touch-action from the root, not the shape. */
+  touch-action: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.detail-region-overlay polygon,
+.detail-region-overlay path {
+  fill: var(--detail-ink);
+  fill-opacity: 0.12;
+  stroke: var(--detail-ink);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.detail-region-overlay path {
+  fill: none;
+}
+.detail-region-overlay .detail-grab {
+  pointer-events: all;
+  cursor: move;
+  touch-action: none;
+}
+.detail-plaque {
+  position: relative;
+}
+.detail-open {
+  margin-top: 8px;
+}
+/* The region's box over a 3D drawing. */
+.detail-region-box {
+  fill: none;
+  stroke-width: 2;
+}
