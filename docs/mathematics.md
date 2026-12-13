@@ -1189,6 +1189,52 @@ Two centerlines meet when they cross, or come within 1 µm of each other. For ci
 
 The lace's remaining checks (sizes, layers, the mesh, cells, narrow gap area, envelope, face down) apply unchanged. **Grid fine enough for the minimums** needs a step at most half the smaller of the wall and gap minima, since a curve has no tile scale to resolve. At most 4,000,000 source points enter before simplification, and the ceilings of `DefaultLimits` bound the rest.
 
+### A hidden keyhole seat
+
+A relief may hang from one headed nail or screw through a keyhole cut into its flat back (`physical/keyhole.go`, the request's `mount`). The relief is pressed over the head at the seat's round **entry**, lowered so the shank slides up a narrower **throat**, and the **lip** either side of the throat holds the head. Printed art up, with the back on the bed, it needs no support. The opening rises straight from the bed, and the **chamber** stands on the lip. The chamber's roof is one bridge across its width.
+
+**Frames.** Coordinates are the art's, in millimeters, seen from the front. The art hangs turned `θ` degrees counterclockwise on the wall (`turn`, any finite angle, 0 as drawn). The wall's up is `u = (sin θ, cos θ)` in art coordinates and its right `n = (cos θ, −sin θ)`. A point `p` lies `(n·(p − s), u·(p − s))` right of and up from the seat `s`, and from behind the right changes sign. The bed orientation is always the art's: the turn moves only the seat and how it is reported.
+
+**Outlines.** With `D`, `H` and `d` the head's diameter and height and the shank's diameter, the seat has an entry `E`, a throat `T`, a chamber `W`, the travel `t_r` from entry to seat, and heights lip `ℓ`, chamber depth `h` and skin `k`. In the wall's frame about the seat, the entry is a disk of radius `E/2` at `(0, −t_r)`. The **opening** through the lip is that disk with the throat's strip, `|x| ≤ T/2` up to the seat, ended by a half disk of radius `T/2` about the seat. The chamber is the stadium of half width `W/2` about the entry and seat. Both are inscribed polygons within 0.01 mm of their circles (`keyholeSag`), so the printed seat is never larger than its dimensions. Where the lip is narrower, the chamber's arcs stay within `(W − E)/4` instead, so the chamber still surrounds the opening. The opening's area is `πE²/4 + T·t_r + πT²/8 − (T/2·√(E²/4 − T²/4) + E²/4·asin(T/E))`; the chamber's is `W·t_r + πW²/4`.
+
+**Stack and backing.** From the back: the lip, `0` to `ℓ`, through which the opening passes; the chamber, `ℓ` to `ℓ + h`; then the skin over its roof. The seat needs a backing `B = ℓ + h + k`. A floor thinner than `B` grows to it only with consent (`thicken`); without it the request is refused under that control, naming `B` and the growth. Growing the floor raises every top by the same amount, so the art keeps its heights relative to the floor. The package's settings keep the floor asked for, so they reproduce the same bytes. The skin is measured under the lowest top, a groove's floor in an engraved relief, or the floor's top under a stepped relief's levels. The report states the growth and the solid volume it adds: the back's area times the growth, less the seat.
+
+**Dimensions from the fastener.** The workshop derives the seat from the fastener and one fit allowance `a`, measured per side, so each diameter or width grows by `2a`:
+
+- the entry `E = D + 2a`, the throat `T = d + 2a`;
+- the chamber `W = D + 4a`, so the head clears its walls by `a` even with the shank resting at the throat's end;
+- the depth `h`, from the lip to the first layer boundary at or above `ℓ + H + w + σ`. Here `w` is the standoff window and `σ` the sag allowance, and the profile's first layer and layer height place the boundary.
+
+Any of the four may be entered instead. Go checks the footprint it is sent, whichever way it was made: `T < E` (or nothing holds the head), `W > E` (so the lip surrounds the entry), `t_r > E/2` (so the throat leaves the entry) and `σ < h`. Every length is above 0 and at most 300 mm; the seat's position and the sag and standoff may be 0.
+
+**The head's path.** Four stages, in order, each decided by its dimension equation. The first that fails stops the sweep where its geometry stops it.
+
+| Stage | Passes when | Clearance a side |
+| --- | --- | --- |
+| The head enters | `D < E` | `(E − D)/2` |
+| The head fits between lip and roof | `w' = h − σ − H ≥ 0` and the standoff `L` lies in `[ℓ, ℓ + w']` | `w'` |
+| The shank slides up the throat | `d < T` and `D < W` | `(T − d)/2` |
+| The lip holds the head | `D > T` | `(D − T)/2` |
+
+The standoff `L` is the wall to the head's underside, as the fastener is driven. Absent or 0, it is the window's middle, `ℓ + w'/2`. The report also gives the head along the chamber, `(W − D)/2`; the seated head to the chamber's end, `W/2 − D/2 − (T − d)/2`; and the seated head clear of the entry, `t_r − (E + D)/2`. Where that is negative, part of the seated head lies over the entry, held by the throat's sides alone. The sweep's frames place the relief relative to hanging seated: it starts `t_r + (T − d)/2` up the wall and `L + H + 6` mm out, is pressed flush, lowered, and pulled. A head that cannot be pulled through the throat stops `L − ℓ` out.
+
+**The roof.** Its first layer is the one above `ℓ + h` on the profile's layers. A roof off a layer boundary is a warning, since the slicer then rounds it. It spans `W` across and `t_r + W` along. In #757's slices on the X1C profile, supports off, the roof bridged across the chamber's width in every bed orientation tried.
+
+**Cutting.** Only the back's triangles meeting a ring around the opening are replaced. The ring is the stadium midway between the entry's circle and the chamber's, of radius `(E + W)/4` about the entry and seat, its arcs within `(W − E)/8` of their circles. It clears the opening and lies inside the chamber, so it stays inside the back wherever the chamber does, beside an edge as well as above it. The region they cover is filled again around the ring, and the ring around the opening. Filling the whole back again had more than doubled the mesh check's pair tests at 200 mm. The chamber must lie inside the back. The check **Wall between the chamber and the edge** needs the minimum wall.
+
+**Center of mass and the suggested seat.** The center of mass is the solid's centroid assuming uniform density: the tetrahedra from a vertex to each triangle, weighted by their signed volumes. Infill and shells shift a print's own a little. Without an entered position the seat is suggested. It lies on the line up the wall through the center of mass of the solid before the cut, as high as leaves the chamber `max(wall, diameter/10)` inside the back's edge. The search starts where that line leaves the back, less `W/2` and the margin. It steps down the wall by what the chamber still lacks, and a plaque too small for the seat is refused under the back. Hung from it, the relief's center of mass lies below the seat, so it hangs as turned.
+
+**How it hangs.** The relief hangs from the **anchor**, the shank's axis resting at the throat's end, `s + ((T − d)/2)·u`. With `v` the final solid's center of mass less the anchor, its **drop** is `−u·v`, and it comes to rest turned `atan2(n·v, −u·v)`, clockwise from the front as positive. A seat at or below the center of mass (a drop of 0 or less) fails **The seat hangs above the center of mass**: the relief would turn over. A rest turned more than 1° from the turn asked is a warning note. A degree shows against a wall's verticals, while the suggested seat's own void turns a relief by hundredths of one.
+
+**Cutaway.** Two sections of the solid by planes up the wall: through the throat's middle, and `(T/2 + min(D/2, W/2))/2` to its right (halfway to the chamber's wall for a head no wider than the throat), where the lip lies under the head. Each section is a set of loops of `(along, z)` pairs about the seat, clipped to 40 mm either way along the wall, so the report's arrays stay small whatever the plaque's size.
+
+**Refusals and limits.**
+
+- **Reliefs without a seat.** A seat is refused under the back for openwork (no floor), for a face-down relief (its lip would hang over the chamber), for a pre-colored stepped relief (its filaments' slabs are not cut) and for a back that is not one face.
+- **300 mm** bounds every length of a seat, a fastener and its position. It defends against untrusted links only: a seat that size already leaves the largest plaque, and lengths past it could overflow the arithmetic.
+- **The fit allowance** must be above 0, since with none the chamber is the entry's width and the head cannot pass. The window and sag must be 0 or more. These are domains, not limits. A derived dimension past 300 mm is refused under the fit or window that sized it.
+- **Other values:** the suggestion's margin and the 1° tilt note refuse nothing. A fastener's name is at most 120 bytes.
+
 ### Finite fractal reliefs
 
 A finite fractal prints as linework through the polyline source (`physical/fractal.go`, `BuildFractalSolid`, adapter `fractal-relief/1`). Neither kind claims the infinite fractal.

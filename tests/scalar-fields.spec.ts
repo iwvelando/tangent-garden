@@ -2598,3 +2598,109 @@ test("a fractal relief's ratio and levels take constants and refuse variables", 
     "0.33125",
   );
 });
+
+test("a relief's hidden keyhole takes constants in every length and refuses variables; emptied ones are derived or suggested", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as any).copied = value;
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  await w.getByLabel("Back", { exact: true }).selectOption("keyhole");
+  await w.getByText("Seat position and dimensions", { exact: true }).click();
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  const share = w.getByRole("button", { name: "Copy link", exact: true });
+  for (const [label, text] of [
+    ["Head (mm)", "2*3.3"],
+    ["Head height (mm)", "12/5"],
+    ["Shank (mm)", "7/2"],
+    ["Standoff (mm)", "e"],
+    ["Fit a side (mm)", "1/2"],
+    ["Slide (mm)", "2*5"],
+    ["Lip (mm)", "sqrt(4)"],
+    ["Residual floor (mm)", "phi"],
+    ["Turn on the wall (°)", "pi"],
+    ["Seat x (mm)", "-pi"],
+    ["Seat y (mm)", "30+pi"],
+    ["Entry (mm)", "8"],
+    ["Throat (mm)", "9/2"],
+    ["Chamber width (mm)", "3^2"],
+    ["Chamber depth (mm)", "4"],
+    ["Standoff window (mm)", "1"],
+    ["Sag allowance (mm)", "1/5"],
+  ] as const) {
+    const input = w.getByLabel(label, { exact: true });
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input.fill(bad);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(prepare).toBeDisabled();
+      await expect(share).toBeDisabled();
+    }
+    await input.fill(text);
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+  }
+  await expect(prepare).toBeEnabled();
+  const copied = async () => {
+    await page.evaluate(() => delete (window as any).copied);
+    await share.click();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).copied))
+      .toBeTruthy();
+    const { wireStudy } = await import("./study-link-wire");
+    return wireStudy(
+      new URL(await page.evaluate(() => (window as any).copied)).hash.slice(3),
+    ).physical.mount;
+  };
+  const phi = (1 + Math.sqrt(5)) / 2;
+  expect(await copied()).toEqual({
+    kind: "keyhole",
+    fastener: { head: 6.6, headHeight: 2.4, shank: 3.5, standoff: Math.E },
+    fit: 0.5,
+    travel: 10,
+    lip: 2,
+    skin: phi,
+    window: 1,
+    sag: 0.2,
+    turn: Math.PI,
+    seat: [-Math.PI, 30 + Math.PI],
+    entry: 8,
+    throat: 4.5,
+    chamber: 9,
+    depth: 4,
+  });
+  // Emptied: the seat suggested, the dimensions derived, the standoff the
+  // window's middle; half a seat is refused under its empty coordinate.
+  for (const label of [
+    "Standoff (mm)",
+    "Entry (mm)",
+    "Throat (mm)",
+    "Chamber width (mm)",
+    "Chamber depth (mm)",
+    "Seat x (mm)",
+  ])
+    await w.getByLabel(label, { exact: true }).fill("");
+  await expect(prepare).toBeDisabled();
+  await expect(
+    w
+      .locator(".field", {
+        has: page.getByLabel("Seat x (mm)", { exact: true }),
+      })
+      .getByRole("alert"),
+  ).toContainText("or clear both for the suggested seat");
+  await w.getByLabel("Seat y (mm)", { exact: true }).fill("");
+  await expect(prepare).toBeEnabled();
+  const mount = await copied();
+  for (const k of ["seat", "entry", "throat", "chamber", "depth"])
+    expect(k in mount, k).toBe(false);
+  expect("standoff" in mount.fastener).toBe(false);
+});

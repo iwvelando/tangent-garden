@@ -18,6 +18,7 @@ import {
   estimator,
   inventory,
   localPlan,
+  localPool,
   localSlots,
   mergeCoverage,
   nativeShare,
@@ -306,6 +307,56 @@ test("each race shard's native share fits its own step on a slow runner", () => 
     predicted <= nativeLimit * 60,
     `${total} native shares: ${(predicted / 60).toFixed(1)} min on a slow runner`,
   );
+});
+
+test("local race and coverage use separate timings without changing CI", () => {
+  const pkg = "tangentgarden/physical";
+  const skipped = [
+    "TestLaceBowlLargestAtFullDetail",
+    "TestFractalSmallDeepTriangle",
+    "TestFractalDeepTriangleBuilds",
+    "TestFractalDeepKochPackage",
+    "TestFractalDeepTriangleKeepsItsPieces",
+  ];
+  const race = targets(
+    pkg,
+    ...skipped,
+    "TestSeparateRoutesKeepTheirGap",
+    "TestColoredTerraceParts",
+  );
+  const durations = JSON.parse(readFileSync(durationsFile, "utf8"));
+  const ci = packShards(race, durations, 3);
+  const plan = localPlan(race, race, durations, 3);
+  const cost = (pass, name) =>
+    localPlan(targets(pkg, name), targets(pkg, name), durations, 1).find(
+      (r) => r.pass === pass,
+    ).seconds;
+  for (const name of skipped) {
+    assert.equal(cost("race", name), 0);
+    assert.ok(cost("native", name) > 0, name);
+  }
+  for (const [pass, a, b] of [
+    ["native", skipped[0], skipped[1]],
+    ["race", "TestSeparateRoutesKeepTheirGap", "TestColoredTerraceParts"],
+  ]) {
+    assert.ok(
+      !plan.some(
+        (r) => r.pass === pass && r.names.includes(a) && r.names.includes(b),
+      ),
+    );
+  }
+  assert.deepEqual(packShards(race, durations, 3), ci);
+});
+
+test("local grouping stays stable when limiting active jobs, leaving CPU headroom by default", () => {
+  const GiB = 2 ** 30;
+  const budget = localPool(undefined, 16, 64 * GiB);
+  assert.deepEqual(budget, { slots: 12, shards: 12 });
+  assert.deepEqual(localPool(5, 16, 64 * GiB), { slots: 5, shards: 12 });
+  assert.deepEqual(localPool(undefined, 16, 16 * GiB), { slots: 4, shards: 4 });
+  assert.deepEqual(localPool(undefined, 1, 2 * GiB), { slots: 1, shards: 1 });
+  for (const n of [0, -2, NaN, 2.5])
+    assert.throws(() => localPool(n), /--jobs/);
 });
 
 // The local mode (#752) runs both passes on one machine from one pool.

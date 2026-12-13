@@ -22,3 +22,70 @@
 .dark .relief-filament-save:hover:not(:disabled) > span {
   background: #31454b;
 }
+
+/* #757 research: the back, drawn in place of the front: the seat seen
+   from behind and the two cutaways, one row, widths by proportion so the
+   three stand equally tall. */
+.keyhole-back {
+  display: grid;
+  grid-template-columns: 30fr 24fr 24fr;
+  gap: 8px;
+  align-items: start;
+}
+.keyhole-back[data-stale] svg {
+  opacity: 0.55;
+}
+.keyhole-back svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.keyhole-rear {
+  position: relative;
+}
+.keyhole-rear .keyhole-whole {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 34%;
+}
+.keyhole-faces {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.keyhole-faces button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.keyhole-motion input[type="range"] {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.keyhole-stages {
+  padding-left: 0;
+  list-style: none;
+}
+.keyhole-stages li[data-ok="false"] {
+  color: var(--error, #b42318);
+}
+.keyhole-clearances {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.15rem 0.75rem;
+  font-size: 0.9em;
+}
+.keyhole-clearances dd {
+  margin: 0;
+  text-align: right;
+}
+.keyhole-motion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+/* Wide enough for "Play again", so its label never moves the slider. */
+.keyhole-motion > button {
+  flex: 0 0 auto;
+  min-width: 7.5em;
+}

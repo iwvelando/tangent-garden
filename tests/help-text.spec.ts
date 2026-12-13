@@ -81,6 +81,7 @@ import { pathHelp } from "../web/spatial/path";
 import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
+import { mountHelp } from "../web/relief/KeyholeView";
 import { loomFlightHelp } from "../web/loom/flight";
 import { escapeFlightHelp } from "../web/escape/flight";
 import { revealHelp as loomRevealHelp } from "../web/loom/reveal";
@@ -275,6 +276,27 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("lace bowl stand", workshopHelp.stand, true);
   add("lace bowl slope", workshopHelp.slope);
   add("lace workshop grid", workshopHelp.grid);
+  // A relief's hidden keyhole, shown once Back is a keyhole; its sizes,
+  // fit, slide, heights, seat and dimensions sit in pairs.
+  add("relief back", mountHelp.back);
+  add("keyhole thicken", mountHelp.thicken);
+  add("keyhole fastener", mountHelp.fastener);
+  for (const k of [
+    "head",
+    "headHeight",
+    "shank",
+    "standoff",
+    "fit",
+    "travel",
+    "lip",
+    "skin",
+    "seat",
+    "dimension",
+    "window",
+    "sag",
+  ] as const)
+    add(`keyhole ${k}`, mountHelp[k], true);
+  add("keyhole turn", mountHelp.turn);
   // Stepping a contour relief's levels, shown for raised lines of two or
   // more levels; its rise per level and direction sit in a pair.
   add("step the levels", fractalHelp.stepped);
@@ -1774,6 +1796,7 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     "About Disk radius",
     "About removing features below the minimums",
     "About Face down",
+    "About Back",
     "About Printer",
     "About Tolerance (mm)",
     "About Grid step (mm)",
@@ -1781,6 +1804,27 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
   // Recessed depth is shown only under its treatment.
   await w.getByLabel("Treatment", { exact: true }).selectOption("recessed");
   await fits();
+  // A hidden keyhole's controls, shown once Back is a keyhole.
+  await w.getByLabel("Back", { exact: true }).selectOption("keyhole");
+  expect((await fits()).map((e) => e.topic)).toEqual(
+    expect.arrayContaining([
+      "About Thicken the back",
+      "About Fastener",
+      "About Head (mm)",
+      "About Head height (mm)",
+      "About Shank (mm)",
+      "About Standoff (mm)",
+      "About Fit a side (mm)",
+      "About Slide (mm)",
+      "About Lip (mm)",
+      "About Residual floor (mm)",
+      "About Turn on the wall (°)",
+      "About Seat x (mm)",
+      "About Entry (mm)",
+      "About Standoff window (mm)",
+      "About Sag allowance (mm)",
+    ]),
+  );
   const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
   // physical/planar.go (validate), physical/field.go (DefaultLimits) and
   // the automatic grid step and tolerance.
@@ -1795,6 +1839,17 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     "2 or 3 mm",
     "never shrunk",
     "empty is the whole drawing",
+    // physical/keyhole.go (validate) and keyhole.ts (mountProblem).
+    "above 0, at most 300 mm",
+    "at most 300 mm; empty is mid-window",
+    "Clearance a side, above 0 mm",
+    "0 mm or more",
+    "Each within 300 mm of the center",
+    "Each must stay within 300 mm; the throat narrower than the entry and the chamber wider",
+    "Less than the chamber's depth",
+    "more than the entry's radius, at most 300 mm",
+    "a floor thinner than the seat's backing is refused",
+    "An openwork or face-down relief keeps a flat back",
   ])
     expect(text).toContain(limit);
 });
@@ -1845,6 +1900,7 @@ test("a fractal relief's help fits both tiers and states the engine's limits", a
     "About Disk radius",
     "About removing features below the minimums",
     "About Face down",
+    "About Back",
     "About Printer",
     "About Tolerance (mm)",
     "About Grid step (mm)",

@@ -12,18 +12,18 @@
 // plot's 1000 × 760 frame, with each color replaced by its role in the plot's
 // palette (web/palette.ts) so the thumbnail follows the theme. Strokes are
 // thickened so they survive a quarter-scale picture.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { generateGallery } from "./thumbnail-gallery.mjs";
 import { chromium } from "@playwright/test";
 import { preview } from "vite";
 import { waitForThumbnail } from "./thumbnail-readiness.mjs";
 
-const port = 4175;
-const out = "web/examples";
 const stroke = 2.5;
 // Release WebGL resources and workers before a long run of spatial cards
 // can accumulate them in one page. Each batch opens from the same notebook.
 const spatialBatchSize = 15;
-const recorded = { "2d": {}, "3d": {}, "4d": {} };
 // Each palette color, in either theme, by its role.
 const roles = Object.fromEntries(
   [
@@ -33,11 +33,40 @@ const roles = Object.fromEntries(
   ].map(([, role, color]) => [color, role]),
 );
 
-const server = await preview({
-  preview: { host: "127.0.0.1", port, strictPort: true },
-});
-const browser = await chromium.launch();
-async function openNotebook(notebook) {
+// A private port lets a second checkout run its own preview.
+export async function buildThumbnails(options = {}) {
+  const server = await preview({
+    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+  });
+  try {
+    options.signal?.throwIfAborted();
+    const browser = await chromium.launch();
+    const stop = () => browser.close();
+    options.signal?.addEventListener("abort", stop, { once: true });
+    try {
+      const port = server.httpServer.address().port;
+      await generateGallery({
+        ...options,
+        draw: (name, out, recorded) =>
+          drawNotebook(browser, port, name, out, recorded),
+      });
+      console.log("Wrote thumbnails and web/examples/thumbnails.json.");
+    } finally {
+      options.signal?.removeEventListener("abort", stop);
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
+  await buildThumbnails({ parallel: false });
+
+async function openNotebook(browser, port, notebook) {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
     colorScheme: "light",
@@ -52,11 +81,9 @@ async function openNotebook(notebook) {
     gallery: page.getByRole("dialog", { name: "Notebook examples" }),
   };
 }
-try {
-  for (const notebook of ["2d", "3d", "4d"]) {
-    rmSync(`${out}/${notebook}`, { recursive: true, force: true });
-    mkdirSync(`${out}/${notebook}`, { recursive: true });
-    let { page, button, gallery } = await openNotebook(notebook);
+async function drawNotebook(browser, port, notebook, out, recorded) {
+  let { page, button, gallery } = await openNotebook(browser, port, notebook);
+  try {
     await button.click();
     const examples = await gallery
       .locator("[data-example]")
@@ -69,7 +96,11 @@ try {
     for (const [index, example] of examples.entries()) {
       if (notebook === "3d" && index > 0 && index % spatialBatchSize === 0) {
         await page.close();
-        ({ page, button, gallery } = await openNotebook(notebook));
+        ({ page, button, gallery } = await openNotebook(
+          browser,
+          port,
+          notebook,
+        ));
       }
       try {
         await button.click();
@@ -413,17 +444,10 @@ try {
         console.log(`3d ${name}`);
       }
     }
+  } finally {
     await page.close();
   }
-} finally {
-  await browser.close();
-  await new Promise((done) => server.httpServer.close(done));
 }
-writeFileSync(
-  `${out}/thumbnails.json`,
-  JSON.stringify(recorded, null, 2) + "\n",
-);
-console.log(`Wrote thumbnails and ${out}/thumbnails.json.`);
 
 // A complex map's thumbnail: its source and image planes side by side, each
 // in its own 1000 × 760 frame of a 2000 × 760 picture, with a quiet divider
