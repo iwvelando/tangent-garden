@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Two seats (#760): one center and a spread along the wall's right, both
@@ -299,7 +302,55 @@ func TestKeyholePairRefusals(t *testing.T) {
 	}
 }
 
+// A suggested pair too wide for any height names the widest spread that
+// keeps the wall at its best height, and says so within a few builds' time.
+// A search that placed and measured the pair afresh for each candidate
+// spread took 37 times a pair's build, 7 s natively on a 120 mm disk; the
+// golden section takes about 3.5 times natively, and less under race,
+// where the build slows more than the search.
+func TestKeyholePairWidestSpread(t *testing.T) {
+	suggested := func(spread float64) *Mount {
+		k := pairSeat(0, 0, spread)
+		k.Seat = nil
+		return k
+	}
+	start := time.Now()
+	buildPlanar(t, keyholeRelief(t, 120, 0.4, suggested(60)))
+	fits := time.Since(start)
+	start = time.Now()
+	_, err := BuildPlanarSolid(keyholeRelief(t, 120, 0.4, suggested(116)), DefaultLimits)
+	refused := time.Since(start)
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "mount.spread" {
+		t.Fatalf("116 mm: %v, want a refusal under mount.spread", err)
+	}
+	if refused > 6*fits {
+		t.Errorf("refused after %v, a pair that fits built in %v", refused, fits)
+	}
+	m := regexp.MustCompile(`at most ([0-9.]+) mm`).FindStringSubmatch(fe.Message)
+	if m == nil {
+		t.Fatalf("no widest spread in %q", fe.Message)
+	}
+	widest, _ := strconv.ParseFloat(m[1], 64)
+	// Just inside the named spread the suggested pair keeps the wall;
+	// 0.1 mm past it, it cannot at any height.
+	q := keyholeRelief(t, 120, 0.4, suggested(widest-0.01))
+	if c := planarCheck(t, buildPlanar(t, q), "mount-rim"); c.Status != StatusPass {
+		t.Errorf("%g mm, inside the named %g: %+v", widest-0.01, widest, c)
+	}
+	s, err := BuildPlanarSolid(keyholeRelief(t, 120, 0.4, suggested(widest+0.1)), DefaultLimits)
+	if err == nil {
+		if c := planarCheck(t, s, "mount-rim"); c.Status == StatusPass {
+			t.Errorf("%g mm, past the named %g, keeps the wall: %+v", widest+0.1, widest, c)
+		}
+	}
+}
+
 func TestKeyholePairOnALaceDisk(t *testing.T) {
+	// One goroutine: the race pass learns nothing from it (race_test.go).
+	if raceDetector {
+		t.Skip("a lace disk build")
+	}
 	k := pairSeat(0, 0, 0)
 	k.Seat = nil
 	s := buildLace(t, laceSeat(k))

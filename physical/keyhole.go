@@ -1110,30 +1110,72 @@ func mostSpread(k *Mount, edge []complex128, need float64) float64 {
 }
 
 // widestSpread is the widest spread any height on the line up the wall
-// through the center of mass c takes, each chamber need inside the
-// back's edge: the most at the height suggestSeat finds for a pair that
-// spread apart.
+// through the center of mass c takes, each chamber need inside the back's
+// edge. On a convex back the pair's rim is concave along the line, so a
+// golden section finds whether some height keeps need, stopping at the
+// first that does; and parting the seats only shrinks it, so the spread
+// is bisected. A few hundred rims in all: suggestSeat and mostSpread for
+// each candidate spread took 40 times a pair's whole build.
 func widestSpread(k *Mount, edge []complex128, c complex128, need float64) float64 {
-	best := 0.0
-	// The pair's height moves with its spread: try a few spreads' best
-	// heights, then bisect on whether the spread fits at its own.
+	u := k.up()
+	n := u * -1i // the wall's right
 	fits := func(spread float64) bool {
 		p := *k
 		p.Spread = spread
-		at := suggestSeat(&p, edge, c, need)
-		p.Seat = &[2]float64{real(at), imag(at)}
-		return mostSpread(&p, edge, need) >= spread
+		// The heights where the line and the seats' lines beside it lie
+		// inside the back.
+		lo, hi := math.Inf(-1), math.Inf(1)
+		for _, side := range []float64{-spread / 2, 0, spread / 2} {
+			at := c + complex(side, 0)*n
+			hi = math.Min(hi, exitAlong(edge, at, u))
+			lo = math.Max(lo, -exitAlong(edge, at, -u))
+		}
+		if !(lo < hi) || math.IsInf(hi-lo, 0) {
+			return false
+		}
+		rim := func(t float64) float64 {
+			at := c + complex(t, 0)*u
+			p.Seat = &[2]float64{real(at), imag(at)}
+			least := math.Inf(1)
+			for _, s := range p.members() {
+				_, chamber, _ := keyholeOutlines(s)
+				least = math.Min(least, rimOf(chamber, edge))
+			}
+			return least
+		}
+		g := (math.Sqrt(5) - 1) / 2
+		a, b := hi-g*(hi-lo), lo+g*(hi-lo)
+		ra, rb := rim(a), rim(b)
+		// 30 steps narrow the heights a million-fold, to under 0.2 µm on
+		// the largest plaque.
+		for range 30 {
+			if ra >= need || rb >= need {
+				return true
+			}
+			if ra < rb {
+				lo, a, ra = a, b, rb
+				b = lo + g*(hi-lo)
+				rb = rim(b)
+			} else {
+				hi, b, rb = b, a, ra
+				a = hi - g*(hi-lo)
+				ra = rim(a)
+			}
+		}
+		return ra >= need || rb >= need
 	}
+	// 20 halvings of at most 300 mm: within 3e-4 mm, past the four
+	// figures the refusal names.
 	lo, hi := 0.0, k.Spread
-	for range 40 {
+	for range 20 {
 		mid := (lo + hi) / 2
 		if fits(mid) {
-			lo, best = mid, mid
+			lo = mid
 		} else {
 			hi = mid
 		}
 	}
-	return best
+	return lo
 }
 
 // centerOfMass is a closed mesh's centroid, assuming uniform density, and
