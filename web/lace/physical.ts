@@ -3,6 +3,13 @@
 // profiles, and the physical settings a study link carries.
 import type { LaceRequest } from "./model";
 import { LinkError, type SchemaOf } from "../study-link";
+import {
+  mountOf,
+  mountProblem,
+  type KeyholeReport,
+  type Mount,
+  type MountDraft,
+} from "../relief/keyhole";
 
 // Mirrors physical.Profile: machine, process, calibrated limits and the
 // object's requested minima, kept apart, with their sources.
@@ -56,7 +63,9 @@ export const physicalVersion = 1;
 // open. Clip is absent for an automatic clean rim and the grid for an
 // automatic step. Lengths are millimeters; clip is a fraction of the
 // disk's radius. Shape is absent for a disk; a bowl's band and lip are
-// absent when automatic, and kept while the disk is chosen.
+// absent when automatic, and kept while the disk is chosen. A disk's
+// hidden seat (relief/keyhole.ts) is absent for a flat back, and kept
+// while the bowl is chosen.
 export type LacePhysical = {
   version: 1;
   open?: boolean;
@@ -82,6 +91,7 @@ export type LacePhysical = {
   // sloping to it (absent for upright sides).
   slope?: number;
   profile: ProfileValues;
+  mount?: MountDraft;
 };
 
 export type LaceSolidRequest = {
@@ -107,6 +117,8 @@ export type LaceSolidRequest = {
   foot?: number;
   stand?: Stand;
   slope?: number;
+  // A disk's hidden seat (physical.Mount).
+  mount?: Mount;
 };
 
 // A prepared bowl (physical.BowlReport), in millimeters: the cavity's and
@@ -241,6 +253,8 @@ export type LaceSolid = {
   radius: number;
   levels: { Plan: number; Rest: number };
   bowl?: BowlReport;
+  // A disk's hidden seat, when the request has one.
+  keyhole?: KeyholeReport;
   vertices: Float64Array;
   triangles: Int32Array;
   package: Uint8Array;
@@ -497,6 +511,8 @@ export const solidRequest = (
     }),
     ...(p.slope !== undefined && { slope: p.slope }),
   }),
+  // A bowl has no flat back: its seat waits for the disk.
+  ...(p.mount && p.shape !== "bowl" && { mount: mountOf(p.mount, p.profile) }),
   profile: {
     ...structuredClone(p.profile),
     sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
@@ -592,7 +608,7 @@ export function physicalProblem(
             ? "Enter a fraction of the disk's radius."
             : "Enter a length in millimeters.",
       };
-  return undefined;
+  return p.mount && p.shape !== "bowl" ? mountProblem(p.mount) : undefined;
 }
 
 // About how much memory the worker needs to prepare a bowl, in bytes: its

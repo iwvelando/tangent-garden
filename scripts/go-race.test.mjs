@@ -317,12 +317,13 @@ test("local race and coverage use separate timings without changing CI", () => {
     "TestFractalDeepTriangleBuilds",
     "TestFractalDeepKochPackage",
     "TestFractalDeepTriangleKeepsItsPieces",
+    "TestColoredTerraceParts",
   ];
   const race = targets(
     pkg,
     ...skipped,
     "TestSeparateRoutesKeepTheirGap",
-    "TestColoredTerraceParts",
+    "TestLaceBowlSlope",
   );
   const durations = JSON.parse(readFileSync(durationsFile, "utf8"));
   const ci = packShards(race, durations, 3);
@@ -337,7 +338,7 @@ test("local race and coverage use separate timings without changing CI", () => {
   }
   for (const [pass, a, b] of [
     ["native", skipped[0], skipped[1]],
-    ["race", "TestSeparateRoutesKeepTheirGap", "TestColoredTerraceParts"],
+    ["race", "TestSeparateRoutesKeepTheirGap", "TestLaceBowlSlope"],
   ]) {
     assert.ok(
       !plan.some(

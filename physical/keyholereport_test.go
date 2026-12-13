@@ -14,7 +14,7 @@ import (
 )
 
 // TestKeyholeReport writes the hidden keyhole's corpus and its
-// measurements (#757, #758): with KEYHOLE_REPORT=1 it builds each case
+// measurements (#757, #758, #759): with KEYHOLE_REPORT=1 it builds each case
 // natively, and with KEYHOLE_OUT=<dir> it writes each package and a
 // summary.json there for slicing (scripts/keyhole-slices.mjs). The seats
 // are the workshop's defaults (web/relief/keyhole.ts, defaultMount and
@@ -140,6 +140,57 @@ func TestKeyholeReport(t *testing.T) {
 	engFlat := base(nil)
 	engFlat.Design.Treatment = Recessed
 	relief("engraved-flat", engFlat)
+
+	// Every backing (#759): a backed lace disk, and a stepped contour
+	// relief, plain and pre-colored, each flat and seated with the #6 pan
+	// head, as the workshops build them at 120 mm.
+	lace := func(name string, m *Mount) {
+		q := solidRequest(starLace(4, 400), 120, 2, Raised, RimClean)
+		q.Mount = m
+		start := time.Now()
+		s, err := BuildLaceSolid(q, DefaultLimits)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		r := row{Name: name, Volume: s.Mesh.Volume, Triangles: len(s.Solid.T) / 3, Millis: float64(time.Since(start).Microseconds()) / 1000,
+			Valid: s.Mesh.Valid(), Validated: s.Validated, Keyhole: s.Keyhole}
+		if r.Keyhole != nil {
+			r.Keyhole.Cutaway = nil
+		}
+		r.File = write(name, s.Package)
+		rows = append(rows, r)
+		t.Logf("%-28s %9.1f mm³ %7d tris validated %v", name, r.Volume, r.Triangles, r.Validated)
+	}
+	lace("lace-flat", nil)
+	lace("lace-seated", seat(panHead, nil))
+	fractal := func(name string, m *Mount, colors bool) {
+		q := stepped(juliaSource(3, 4, 5), 2, false)
+		q.Mount = m
+		if colors {
+			q = colored(q, 3, true)
+		}
+		start := time.Now()
+		s, err := BuildFractalSolid(q, DefaultLimits)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		r := row{Name: name, Volume: s.Mesh.Volume, Triangles: len(s.Solid.T) / 3, Millis: float64(time.Since(start).Microseconds()) / 1000,
+			Valid: s.Mesh.Valid(), Validated: s.Validated, Keyhole: s.Keyhole}
+		if r.Keyhole != nil {
+			r.Keyhole.Cutaway = nil
+		}
+		pkg := s.Package
+		if colors {
+			pkg = s.Project
+		}
+		r.File = write(name, pkg)
+		rows = append(rows, r)
+		t.Logf("%-28s %9.1f mm³ %7d tris validated %v", name, r.Volume, r.Triangles, r.Validated)
+	}
+	fractal("julia-stepped-flat", nil, false)
+	fractal("julia-stepped-seated", seat(panHead, nil), false)
+	fractal("julia-colored-flat", nil, true)
+	fractal("julia-colored-seated", seat(panHead, nil), true)
 
 	// The fit sample.
 	k := seat(panHead, nil)

@@ -528,3 +528,65 @@ test("the seat's dimensions follow the fastener and fit up to whole layers, ente
   expect(mountField("mount.lip", m)).toBe("mount.lip");
   expect(mountField("mount.chamber", undefined)).toBe("mount.chamber");
 });
+
+// A pre-colored relief takes the seat too (#759): its file for Bambu
+// Studio cuts the portable solid's seat into the Floor part, grown to the
+// backing, and every level stands on it. The parts are
+// physical/backing_test.go's.
+test("a stepped relief with filaments of its own hangs from the same seat in its file for Bambu Studio", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+  await gallery
+    .locator(`[data-escape-example][data-example-title="Douady's rabbit"]`)
+    .click();
+  await gallery.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const d = relief(page);
+  await prepared(d);
+  await field(d, "Field").selectOption("smooth");
+  await field(d, "Samples across").selectOption("1280");
+  await d.getByRole("checkbox", { name: "Step the levels" }).check();
+  await d.getByRole("checkbox", { name: "Assign filaments" }).check();
+  await field(d, "Back").selectOption("keyhole");
+  await field(d, "Thicken the back").check();
+  await prepare(d);
+  await prepared(d);
+  await expect(d.locator(".lace-workshop-verdict")).not.toContainText("Not");
+  await expect(
+    d
+      .getByRole("region", { name: "Hidden keyhole" })
+      .locator("li[data-ok=false]"),
+  ).toHaveCount(0);
+  const hang = await d.getByTestId("keyhole-hang").textContent();
+  const download = page.waitForEvent("download");
+  await d.getByRole("button", { name: /^Save for Bambu Studio/ }).click();
+  const file = await readFile((await (await download).path())!);
+  const model = readModel(file);
+  expect(model.settings.mount).toMatchObject({
+    kind: "keyhole",
+    thicken: true,
+  });
+  expect(model.settings.design.floor).toBe(1.6);
+  // The Floor part: from the bed to the grown back, 7.2 mm.
+  const xml = unzip(file).get("3D/3dmodel.model")!.toString("utf8");
+  const floor = xml.match(
+    /<object id="\d+" type="model" name="Floor">[\s\S]*?<\/object>/,
+  )![0];
+  const zs = [
+    ...floor.matchAll(/<vertex x="[^"]+" y="[^"]+" z="([^"]+)"/g),
+  ].map((m) => Number(m[1]));
+  expect(Math.min(...zs)).toBe(0);
+  expect(Math.max(...zs)).toBeCloseTo(7.2, 9);
+  // The seat's own heights: the lip's top and the chamber's roof.
+  expect(zs).toContain(2);
+  expect(zs.some((z) => Math.abs(z - 5.6) < 1e-9)).toBe(true);
+  // The seat shown is the one the file holds: preparing again changes
+  // nothing.
+  await prepare(d);
+  await prepared(d);
+  expect(await d.getByTestId("keyhole-hang").textContent()).toBe(hang);
+});

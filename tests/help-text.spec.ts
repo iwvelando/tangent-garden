@@ -1523,11 +1523,16 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "About Rim",
     "About removing features below the minimums",
     "About Face down",
+    "About Back",
     "About Printer",
     "About Grid step (mm)",
   ]);
-  // Helps shown only under other settings: recessed depth, and each rim's
-  // radius.
+  // Helps shown only under other settings: a disk's hidden keyhole (the
+  // relief workshop's, whose tables are checked above), recessed depth,
+  // and each rim's radius.
+  await w.getByLabel("Back", { exact: true }).selectOption("keyhole");
+  await w.getByText("Seat position and dimensions").click();
+  await fits();
   await w.getByLabel("Treatment", { exact: true }).selectOption("recessed");
   await fits();
   for (const rim of ["rim", "crop"]) {
