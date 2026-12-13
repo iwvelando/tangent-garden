@@ -6627,3 +6627,86 @@ test("a fractal relief's settings conform under recursive geometry and the Mande
       field,
     );
 });
+
+test("a relief's hidden keyhole conforms in a study's, a garden's and a fractal's settings, older links open with a flat back, and a damaged seat is refused by its field", async () => {
+  const { presetRecursive } = await import("../web/recursive/model");
+  const { presetGarden } = await import("../web/garden/model");
+  const { defaultRelief } = await import("../web/relief/model");
+  const { defaultMount } = await import("../web/relief/keyhole");
+  const ordinary = planarPreset(0);
+  // Absent in older links: a flat back.
+  const flat = { ...defaultRelief("curve"), open: true };
+  assert.equal(
+    "mount" in planarStudy({ ...ordinary, physical: flat }).physical!,
+    false,
+  );
+  const mount = defaultMount();
+  const edited = {
+    ...mount,
+    fastener: { ...mount.fastener, name: undefined, head: 7, standoff: 2.6 },
+    thicken: true,
+    turn: -30,
+    seat: [-12.5, 40] as [number, number],
+    entry: 9,
+    throat: 4.6,
+    chamber: 10,
+    depth: 3,
+  };
+  delete (edited.fastener as { name?: string }).name;
+  for (const study of [
+    { ...ordinary, physical: { ...flat, mount } },
+    { ...ordinary, physical: { ...flat, mount: edited } },
+    {
+      ...ordinary,
+      garden: {
+        ...presetGarden(0),
+        physical: { ...defaultRelief("garden"), mount },
+      },
+    },
+    {
+      ...ordinary,
+      recursive: {
+        ...presetRecursive(0),
+        physical: { ...defaultRelief("fractal"), mount: edited },
+      },
+    },
+  ]) {
+    const saved = planarStudy(study);
+    expect(saved).toEqual(study);
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(study);
+  }
+  const refused = (patch: object, field: string) => {
+    let error: unknown;
+    try {
+      planarStudy({
+        ...ordinary,
+        physical: { ...flat, mount: { ...mount, ...patch } },
+      });
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error instanceof LinkError, field);
+    assert.equal(error.field, field);
+  };
+  for (const [patch, field] of [
+    [{ kind: "hook" }, "physical.mount.kind"],
+    [{ fit: -1 }, "physical.mount.fit"],
+    [{ travel: 301 }, "physical.mount.travel"],
+    [{ window: NaN }, "physical.mount.window"],
+    [{ turn: Infinity }, "physical.mount.turn"],
+    [{ thicken: "yes" }, "physical.mount.thicken"],
+    [{ seat: [0] }, "physical.mount.seat"],
+    [{ seat: [0, 400] }, "physical.mount.seat[1]"],
+    [{ depth: -2 }, "physical.mount.depth"],
+    [
+      { fastener: { ...mount.fastener, head: "6" } },
+      "physical.mount.fastener.head",
+    ],
+    [
+      { fastener: { ...mount.fastener, name: "x".repeat(121) } },
+      "physical.mount.fastener.name",
+    ],
+  ] as const)
+    refused(patch, field);
+});

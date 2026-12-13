@@ -81,8 +81,8 @@ import {
 } from "./model";
 import {
   defaultMount,
-  keyholeResearch,
-  mountOf,
+  mountField,
+  mountProblem,
   type Mount,
   type MountDraft,
 } from "./keyhole";
@@ -92,6 +92,7 @@ import {
   KeyholeMotionControls,
   KeyholeReportList,
   keyholeBackAspect,
+  mountHelp,
   mountLabels,
   useKeyholeMotion,
 } from "./KeyholeView";
@@ -107,7 +108,7 @@ type Prepared = {
   solid: PlanarSolid | FractalSolid;
   wall: number;
   worker?: number;
-  // The seat the solid was prepared with (#757 research).
+  // The seat the solid was prepared with, as Go was asked for it.
   mount?: Mount;
 };
 
@@ -168,12 +169,13 @@ export function ReliefWorkshop({
     return s;
   });
   const [prepared, setPrepared] = useState<Prepared>();
-  // #757 research: a hidden seat in the back, kept apart from the
-  // settings, so that no link or return carries it.
-  const [research] = useState(keyholeResearch);
-  const [mount, setMount] = useState<MountDraft>();
+  // The last seat set aside by choosing a flat back, restored by choosing
+  // the keyhole again.
+  const setAside = useRef<MountDraft | undefined>(undefined);
   // Which face the stage shows, when the solid has a seat.
-  const [face, setFace] = useState<"front" | "back">("front");
+  const [face, setFace] = useState<"front" | "back">(() =>
+    entry.settings.mount ? "back" : "front",
+  );
   const [running, setRunning] = useState(false);
   // A preparation that closed the page last time, said once on opening
   // (a phone closes a page that runs out of memory, with no message).
@@ -258,11 +260,8 @@ export function ReliefWorkshop({
             fractalSteps(draft!, p.treatment),
             fractalColors(draft!, p.treatment, p.floor),
           )
-        : {
-            ...reliefRequest(source, p),
-            ...(mount && { mount: mountOf(mount, p.diameter) }),
-          },
-    [source, p, draft, mount],
+        : reliefRequest(source, p),
+    [source, p, draft],
   );
   const key = JSON.stringify(request);
   const unstepped = JSON.stringify({
@@ -272,7 +271,9 @@ export function ReliefWorkshop({
   });
   const current = prepared?.key === key;
   const problem =
-    (draft && fractalProblem(draft, p.treatment, p.floor)) ?? reliefProblem(p);
+    (draft && fractalProblem(draft, p.treatment, p.floor)) ??
+    reliefProblem(p) ??
+    (p.mount && mountProblem(p.mount));
   // The worker's memory, about, when it is worth saying.
   const need = draft && fractalMemory(draft, p);
   const heavy = need !== undefined && need >= fractalMemoryNote;
@@ -285,7 +286,9 @@ export function ReliefWorkshop({
   // value left empty, then Go's refusal of this request. A refusal of the
   // source names the source.
   const label = (field?: string) =>
-    field ? (mountLabels[field] ?? reliefLabel(field, p)) : undefined;
+    field
+      ? (mountLabels[mountField(field, p.mount)] ?? reliefLabel(field, p))
+      : undefined;
   const shown = scalarError
     ? { label: scalarError.name, message: scalarError.error ?? "" }
     : problem
@@ -401,6 +404,8 @@ export function ReliefWorkshop({
   const s = prepared?.solid;
   const keyhole =
     s && "keyhole" in s && prepared?.mount ? s.keyhole : undefined;
+  // The suggestion beside the seat's fields, from a current report.
+  const suggestion = current ? keyhole?.suggestion : undefined;
   const motion = useKeyholeMotion(keyhole);
   const behind = keyhole && face === "back";
   // A stepped relief's tops, lowest first, for the top view's inks.
@@ -794,35 +799,40 @@ export function ReliefWorkshop({
                   }
                   help={reliefHelp.faceDown}
                 />
-                {research && !fractal && (
-                  <>
-                    <Field
-                      label="Back"
-                      help="Flat for adhesive, a frame or a table; a hidden keyhole to hang it on a nail or screw (#757 research)."
-                    >
-                      <select
-                        value={mount ? "keyhole" : "flat"}
-                        onChange={(e) => {
-                          const on = e.currentTarget.value === "keyhole";
-                          setMount(on ? defaultMount() : undefined);
-                          setFace(on ? "back" : "front");
-                        }}
-                      >
-                        <option value="flat">Flat</option>
-                        <option value="keyhole">Hidden keyhole</option>
-                      </select>
-                    </Field>
-                    {mount && (
-                      <KeyholeControls
-                        mount={mount}
-                        diameter={p.diameter}
-                        onChange={(change) =>
-                          setMount((m) => (m ? change(m) : m))
-                        }
-                        retained={retained.current}
-                      />
-                    )}
-                  </>
+                <Field label="Back" help={mountHelp.back}>
+                  <select
+                    value={p.mount ? "keyhole" : "flat"}
+                    onChange={(e) => {
+                      const on = e.currentTarget.value === "keyhole";
+                      update(({ mount: was, ...s }) => {
+                        if (on)
+                          return {
+                            ...s,
+                            mount: setAside.current ?? was ?? defaultMount(),
+                          };
+                        setAside.current = was;
+                        return s;
+                      });
+                      setFace(on ? "back" : "front");
+                    }}
+                  >
+                    <option value="flat">Flat</option>
+                    <option value="keyhole">Hidden keyhole</option>
+                  </select>
+                </Field>
+                {p.mount && (
+                  <KeyholeControls
+                    mount={p.mount}
+                    profile={p.profile}
+                    floor={p.floor}
+                    suggestion={suggestion}
+                    onChange={(change) =>
+                      update((s) =>
+                        s.mount ? { ...s, mount: change(s.mount) } : s,
+                      )
+                    }
+                    retained={retained.current}
+                  />
                 )}
                 <Field label="Printer" help={reliefHelp.printer}>
                   <select
@@ -957,8 +967,12 @@ export function ReliefWorkshop({
               {s && "fractal" in s && (
                 <FractalReport solid={s} stale={!current} />
               )}
-              {s && "keyhole" in s && s.keyhole && (
-                <KeyholeReportList report={s.keyhole} stale={!current} />
+              {keyhole && (
+                <KeyholeReportList
+                  report={keyhole}
+                  mount={prepared!.mount!}
+                  stale={!current}
+                />
               )}
             </aside>
             <section
@@ -983,6 +997,9 @@ export function ReliefWorkshop({
                       report={keyhole}
                       mount={prepared!.mount!}
                       radius={s!.radius}
+                      wall={
+                        s!.checks.find((c) => c.id === "mount-rim")?.limit ?? 0
+                      }
                       motion={motion}
                       stale={!current}
                       dark={theme.dark}
@@ -1028,14 +1045,14 @@ export function ReliefWorkshop({
                   {behind && <KeyholeMotionControls motion={motion} />}
                   {behind ? (
                     <p className="note keyhole-legend">
-                      From behind: the seat's 30 × 40 mm neighborhood, the
-                      chamber dashed, the fastener's head outlined over its
-                      shank, and in its corner the whole back. Then the cutaway
-                      through the throat's middle and through the lip beside it,
-                      the wall at the left: the relief is pressed over the head
-                      at the entry, lowered until the shank rests at the
-                      throat's end, then pulled from the wall. A part of the
-                      fastener the plane misses is dashed.
+                      From behind, as it hangs: the seat's 30 × 40 mm
+                      neighborhood, the chamber dashed, the fastener's head
+                      outlined over its shank, and in its corner the whole back.
+                      Then the cutaway through the throat's middle and through
+                      the lip beside it, the wall at the left: the relief is
+                      pressed over the head at the entry, lowered until the
+                      shank rests at the throat's end, then pulled from the
+                      wall. A part of the fastener the plane misses is dashed.
                     </p>
                   ) : (
                     s && (

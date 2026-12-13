@@ -1,26 +1,28 @@
-// #757 research: a hidden keyhole seat in a relief's flat back
-// (physical/keyhole.go). Shown only with ?research=757; nothing here
-// reaches a study link, the return to the study or the relief's settings.
-
-// The research preview's gate.
-export const keyholeResearch = () =>
-  typeof location !== "undefined" &&
-  new URLSearchParams(location.search).get("research") === "757";
+// A hidden keyhole seat in a relief's flat back (physical/keyhole.go;
+// docs/mathematics.md, A hidden keyhole seat): the settings a study link
+// saves, the seat's dimensions derived from the fastener and the fit,
+// the request Go cuts it from, and the report it returns.
+import { roundedGenerated } from "../atlas-queue";
+import type { ProfileValues } from "../lace/physical";
+import { LinkError, type SchemaOf } from "../study-link";
 
 export type Fastener = {
   name?: string;
   head: number;
   headHeight: number;
   shank: number;
-  // From the wall to the head's underside; 0 for the window's middle.
+  // From the wall to the head's underside; absent for the window's middle.
   standoff?: number;
 };
 
-// physical.Mount: the seat's end in art coordinates, the entry Travel
-// below it, and the seat's widths and heights, mm.
+// physical.Mount: the seat's end in art coordinates (absent: suggested
+// above the center of mass), the art's turn on the wall, and the seat's
+// widths and heights, mm.
 export type Mount = {
   kind: "keyhole";
-  seat: [number, number];
+  seat?: [number, number];
+  turn?: number;
+  thicken?: boolean;
   travel: number;
   entry: number;
   throat: number;
@@ -30,6 +32,28 @@ export type Mount = {
   skin: number;
   sag?: number;
   fastener: Fastener;
+};
+
+// The seat as a study link saves it: the fastener, the fit allowance a
+// side, the slide, lip, residual floor (skin), standoff window and sag
+// allowance; the seat's position and the entry, throat, chamber and depth
+// only when entered, else suggested and derived (mountDimensions).
+export type MountDraft = {
+  kind: "keyhole";
+  fastener: Fastener;
+  fit: number;
+  travel: number;
+  lip: number;
+  skin: number;
+  window: number;
+  sag: number;
+  thicken?: boolean;
+  turn?: number;
+  seat?: [number, number];
+  entry?: number;
+  throat?: number;
+  chamber?: number;
+  depth?: number;
 };
 
 export type KeyholeStage = {
@@ -44,12 +68,25 @@ export type KeyholeFrame = {
   stopped?: boolean;
 };
 export type KeyholeReport = {
-  backing: { flat: number; required: number; total: number; growth: number };
+  backing: {
+    flat: number;
+    required: number;
+    total: number;
+    growth: number;
+    added: number;
+  };
   skin: number;
   opening: number[];
   chamber: number[];
   entry: [number, number];
   seat: [number, number];
+  suggested: boolean;
+  suggestion: [number, number];
+  up: [number, number];
+  anchor: [number, number];
+  center: [number, number, number];
+  drop: number;
+  tilt: number;
   bridge: {
     span: number;
     length: number;
@@ -73,17 +110,16 @@ export type KeyholeReport = {
   standoff: number;
   stages: KeyholeStage[];
   frames: KeyholeFrame[];
-  // The solid's sections along the seat: through the throat's middle,
-  // then through the lip beside it, (y, z) pairs.
-  cutaway: { x: number; loops: number[][] }[];
+  // The solid's sections up the wall: through the throat's middle, then
+  // through the lip beside it, (along, z) pairs about the seat.
+  cutaway: { offset: number; loops: number[][] }[];
 };
 
-// The fasteners to try: nominal dimensions from published tables, none
-// measured. A #6 pan-head wood screw and a 6d common nail seat; a roofing
-// nail's head cannot enter and a 6d finishing nail's slips through.
+// The fasteners offered: nominal dimensions from published tables, none
+// measured, so each is a starting point to measure against.
 export const fasteners: { id: string; label: string; fastener: Fastener }[] = [
   {
-    id: "pan-head",
+    id: "pan-6",
     label: "#6 pan-head screw",
     fastener: {
       name: "#6 pan-head screw",
@@ -93,56 +129,208 @@ export const fasteners: { id: string; label: string; fastener: Fastener }[] = [
     },
   },
   {
+    id: "pan-8",
+    label: "#8 pan-head screw",
+    fastener: {
+      name: "#8 pan-head screw",
+      head: 7.9,
+      headHeight: 2.9,
+      shank: 4.2,
+    },
+  },
+  {
     id: "nail",
     label: "6d common nail",
     fastener: { name: "6d common nail", head: 6.8, headHeight: 1, shank: 2.9 },
   },
-  {
-    id: "roofing",
-    label: "Roofing nail (cannot enter)",
-    fastener: { name: "Roofing nail", head: 11.1, headHeight: 1, shank: 3.1 },
-  },
-  {
-    id: "finishing",
-    label: "6d finishing nail (slips through)",
-    fastener: {
-      name: "6d finishing nail",
-      head: 3.4,
-      headHeight: 1.5,
-      shank: 2.3,
-    },
-  },
 ];
 
-// The seat as the workshop edits it: its position absent until entered,
-// so that it follows the plaque's diameter.
-export type MountDraft = Omit<Mount, "seat"> & { seat?: [number, number] };
-
-// #757's starting seat, its position left to follow the plaque.
+// A new seat: a #6 pan-head screw with 0.5 mm of fit a side, a 10 mm
+// slide, a 2 mm lip, a 1.6 mm residual floor, a 1 mm standoff window and
+// a 0.2 mm sag allowance; placed above the center of mass, the back
+// thickened only once allowed.
 export function defaultMount(fastener = fasteners[0]): MountDraft {
   return {
     kind: "keyhole",
-    travel: 12,
-    entry: 9.6,
-    throat: 4.6,
-    chamber: 10,
-    lip: 2,
-    depth: 3,
-    skin: 1.6,
     fastener: { ...fastener.fastener },
+    fit: 0.5,
+    travel: 10,
+    lip: 2,
+    skin: 1.6,
+    window: 1,
+    sag: 0.2,
   };
 }
 
-// The seat's position: as entered, or its end 22 mm inside the top of the
-// plaque, as #757 starts on 200 mm: the entry at (0, 66), the seat at
-// (0, 78).
-export const seatOf = (m: MountDraft, diameter: number): [number, number] =>
-  m.seat ?? [0, Math.max(0, diameter / 2 - 22)];
+type Layers = Pick<ProfileValues, "firstLayer" | "layerHeight">;
 
-export const mountOf = (m: MountDraft, diameter: number): Mount => ({
-  ...m,
-  seat: seatOf(m, diameter),
-});
+// The seat's dimensions, as entered or derived, with a the fit a side:
+// the entry D + 2a, the throat d + 2a, the chamber D + 4a (so the head
+// clears its walls by a with the shank at the throat's end), and the
+// chamber's depth from the lip to the first layer boundary at or above
+// lip + H + window + sag.
+export function mountDimensions(m: MountDraft, p: Layers) {
+  const { head: D, headHeight: H, shank: d } = m.fastener;
+  const a = m.fit;
+  const top = m.lip + H + m.window + m.sag;
+  const n = Math.ceil((top - p.firstLayer) / p.layerHeight - 1e-6);
+  const roof = Math.max(top, p.firstLayer + n * p.layerHeight);
+  return {
+    entry: m.entry ?? roundedGenerated(D + 2 * a, Math.max(D, a)),
+    throat: m.throat ?? roundedGenerated(d + 2 * a, Math.max(d, a)),
+    chamber: m.chamber ?? roundedGenerated(D + 4 * a, Math.max(D, a)),
+    depth: m.depth ?? roundedGenerated(roof - m.lip, Math.max(roof, m.lip)),
+  };
+}
+
+// The backing the seat needs: lip, depth and skin.
+export function mountBacking(m: MountDraft, p: Layers) {
+  const depth = mountDimensions(m, p).depth;
+  return roundedGenerated(
+    m.lip + depth + m.skin,
+    Math.max(m.lip, depth, m.skin),
+  );
+}
+
+// The request Go cuts the seat from.
+export function mountOf(m: MountDraft, p: Layers): Mount {
+  const f = m.fastener;
+  return {
+    kind: "keyhole",
+    ...(m.seat && { seat: [m.seat[0], m.seat[1]] as [number, number] }),
+    ...(m.turn ? { turn: m.turn } : {}),
+    ...(m.thicken && { thicken: true }),
+    travel: m.travel,
+    ...mountDimensions(m, p),
+    lip: m.lip,
+    skin: m.skin,
+    ...(m.sag ? { sag: m.sag } : {}),
+    fastener: {
+      ...(f.name && { name: f.name }),
+      head: f.head,
+      headHeight: f.headHeight,
+      shank: f.shank,
+      // 0, like empty, is the window's middle.
+      ...(f.standoff ? { standoff: f.standoff } : {}),
+    },
+  };
+}
+
+// A draft's value left empty, or one only the workshop holds out of its
+// domain, by its field; Go checks every dimension it is sent. A seat is
+// whole or absent.
+export function mountProblem(
+  m: MountDraft,
+): { field: string; message: string } | undefined {
+  const f = m.fastener;
+  const lengths: [string, number | undefined][] = [
+    ["mount.fastener.head", f.head],
+    ["mount.fastener.headHeight", f.headHeight],
+    ["mount.fastener.shank", f.shank],
+    ["mount.fit", m.fit],
+    ["mount.travel", m.travel],
+    ["mount.lip", m.lip],
+    ["mount.skin", m.skin],
+    ["mount.window", m.window],
+    ["mount.sag", m.sag],
+  ];
+  for (const [field, v] of lengths)
+    if (v === undefined || !Number.isFinite(v))
+      return { field, message: "Enter a length in millimeters." };
+  if (m.turn !== undefined && !Number.isFinite(m.turn))
+    return {
+      field: "mount.turn",
+      message: "Enter a number of degrees; 0 hangs it as drawn.",
+    };
+  if (m.seat && !m.seat.every(Number.isFinite))
+    return {
+      field: Number.isFinite(m.seat[0]) ? "mount.seat.1" : "mount.seat.0",
+      message:
+        "Enter both coordinates in millimeters, or clear both for the suggested seat.",
+    };
+  // Domains, not limits: without fit the chamber is the entry's width and
+  // the head cannot pass; a negative window or sag has no meaning. Past
+  // 300 mm a derived dimension is refused by Go under the control that
+  // drives it.
+  if (!(m.fit > 0))
+    return {
+      field: "mount.fit",
+      message:
+        "The fit allowance must be more than 0 mm, or the head cannot pass.",
+    };
+  if (!(m.window >= 0))
+    return {
+      field: "mount.window",
+      message: "The standoff window must be 0 mm or more.",
+    };
+  if (!(m.sag >= 0))
+    return {
+      field: "mount.sag",
+      message: "The sag allowance must be 0 mm or more.",
+    };
+  if (m.entry === undefined && m.throat === undefined && !(f.head > f.shank))
+    return {
+      field: "mount.fastener.head",
+      message:
+        "The head must be wider than the shank, or nothing holds the fastener.",
+    };
+  return undefined;
+}
+
+// The seat in a study link, bounded as Go bounds a seat's lengths (300 mm,
+// a defense against untrusted links), which it checks again.
+const length: { range: [number, number] } = { range: [0, 300] };
+export const mountSchema: SchemaOf<MountDraft> = {
+  fields: {
+    kind: { options: { keyhole: true } },
+    fastener: {
+      fields: {
+        name: { optional: "text" },
+        head: length,
+        headHeight: length,
+        shank: length,
+        standoff: { optional: length },
+      },
+    },
+    fit: length,
+    travel: length,
+    lip: length,
+    skin: length,
+    window: length,
+    sag: length,
+    thicken: { optional: "boolean" },
+    turn: { optional: "number" },
+    seat: { optional: { tuple: { range: [-300, 300] }, length: 2 } },
+    entry: { optional: length },
+    throat: { optional: length },
+    chamber: { optional: length },
+    depth: { optional: length },
+  },
+};
+// Go reads a fastener's name of at most 120 bytes.
+export function mountText(m: MountDraft | undefined, path: string) {
+  const name = m?.fastener.name;
+  if (name && new TextEncoder().encode(name).length > 120)
+    throw new LinkError(
+      `${path}.fastener.name`,
+      `${path}.fastener.name must be at most 120 bytes.`,
+    );
+}
+
+// The control behind a refused field: a derived dimension's refusal
+// belongs to the fit that sizes it, or for the depth to the window,
+// unless the dimension was entered.
+export function mountField(field: string, m: MountDraft | undefined) {
+  if (!m) return field;
+  const k = field.slice("mount.".length);
+  if (
+    (k === "entry" || k === "throat" || k === "chamber") &&
+    m[k] === undefined
+  )
+    return "mount.fit";
+  if (k === "depth" && m.depth === undefined) return "mount.window";
+  return field;
+}
 
 // The stages in the viewer's words.
 export const stageLabels: Record<KeyholeStage["id"], string> = {
@@ -151,3 +339,15 @@ export const stageLabels: Record<KeyholeStage["id"], string> = {
   slide: "The shank slides up the throat",
   capture: "The lip holds the head",
 };
+
+// The wall's frame from a report: a point in the art's coordinates as
+// (right, up) on the wall about the seat, seen from the front.
+export function wallFrame(r: Pick<KeyholeReport, "seat" | "up">) {
+  const [ux, uy] = r.up;
+  const [sx, sy] = r.seat;
+  return (x: number, y: number): [number, number] => {
+    const dx = x - sx,
+      dy = y - sy;
+    return [dx * uy - dy * ux, dx * ux + dy * uy];
+  };
+}

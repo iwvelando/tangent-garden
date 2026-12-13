@@ -388,8 +388,14 @@ func (q *PlanarSolidRequest) validate() error {
 		if q.Design.Openwork() {
 			return bad("mount", "An openwork relief has no backing to hide a seat in: add a floor, or keep the back flat.")
 		}
+		if q.Design.FaceDown {
+			return bad("mount", "A hidden seat prints art up, its roof bridging the chamber; face down, its lip would hang over the chamber: turn Face down off, or keep the back flat.")
+		}
 		if err := q.Mount.validate(); err != nil {
 			return err
+		}
+		if b := q.Mount.backing(); !q.Mount.Thicken && q.Design.Floor < b-keyholeRounding {
+			return bad("mount.thicken", fmt.Sprintf("The seat needs a %.4g mm back, %.4g mm more than the floor: allow the back to thicken, or lower the lip, depth or skin.", b, b-q.Design.Floor))
 		}
 	}
 	if src.Kind != PlanarPolylineKind && len(src.Polylines)+len(src.Circles) > 0 {
@@ -1831,14 +1837,20 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			return nil, err
 		}
 	}
-	if k := q.Mount; k != nil {
-		rim, err := cutKeyhole(m, k, lim)
+	if q.Mount != nil {
+		// The suggested seat keeps the chamber the larger of the wall and a
+		// tenth of the diameter inside the edge (docs/mathematics.md).
+		cut, err := cutKeyhole(m, q.Mount, lim, math.Max(WallNeed(q.Profile), q.Diameter/10))
 		if err != nil {
 			return nil, err
 		}
-		s.Keyhole = keyholeReport(k, q.Profile, flat, q.Design.Floor, rim)
+		k := cut.placed
+		s.Keyhole = keyholeReport(cut, q.Profile, flat, q.Design.Floor)
+		s.Keyhole.Suggested = q.Mount.Seat == nil
 		s.Keyhole.Skin = math.Min(s.Levels.Plan, s.Levels.Rest) - k.Lip - k.Depth
 		s.Keyhole.Cutaway = keyholeSections(m, k)
+		c, _ := centerOfMass(m)
+		s.Keyhole.balance(k, c)
 		lap("mount")
 	}
 	if q.Design.FaceDown {

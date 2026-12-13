@@ -31,6 +31,14 @@ import type { PlanarStudy } from "../planar-link";
 import { conform, LinkError, type SchemaOf } from "../study-link";
 import type { Bounds, Config } from "../types";
 import {
+  mountOf,
+  mountSchema,
+  mountText,
+  type KeyholeReport,
+  type Mount,
+  type MountDraft,
+} from "./keyhole";
+import {
   acrossChoices,
   iterationChoices,
   maxFilaments,
@@ -47,7 +55,8 @@ export type ReliefRim = "frame" | "open";
 // What a study link saves of the workshop (docs/permalinks.md): the
 // plaque's design, the lines and rim, the source disk (absent: automatic),
 // the tolerance and grid (absent: automatic), the profile's values, and
-// whether the workshop is open. A garden has no roles, rim or disk.
+// whether the workshop is open, and a hidden seat in the back (absent:
+// flat). A garden has no roles, rim or disk.
 export type ReliefPhysical = {
   version: 1;
   open?: boolean;
@@ -64,6 +73,7 @@ export type ReliefPhysical = {
   faceDown?: boolean;
   grid?: number;
   profile: ProfileValues;
+  mount?: MountDraft;
 };
 
 // The frozen source: a study's or an engraving's members as the notebook
@@ -270,8 +280,8 @@ export type PlanarSolidMessage = {
   grid?: number;
   tolerance?: number;
   profile: Profile;
-  // A hidden seat in the back (#757 research, ?research=757 only).
-  mount?: import("./keyhole").Mount;
+  // A hidden seat in the back (physical.Mount).
+  mount?: Mount;
 };
 
 // physical.PlanarSolid: the lace's report's shared parts, with the
@@ -298,8 +308,8 @@ export type PlanarSolid = Pick<
 > & {
   // A stepped relief's highest top (#745), above levels.Plan.
   top?: number;
-  // The hidden seat, when the request has one (#757 research).
-  keyhole?: import("./keyhole").KeyholeReport;
+  // The hidden seat, when the request has one.
+  keyhole?: KeyholeReport;
   source: {
     kind: ReliefKind;
     members: number;
@@ -492,6 +502,7 @@ export function reliefRequest(
       ...structuredClone(p.profile),
       sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
     },
+    ...(p.mount && { mount: mountOf(p.mount, p.profile) }),
   };
 }
 
@@ -692,11 +703,13 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
     faceDown: { optional: "boolean" },
     grid: { optional: { range: [0.05, 1] } },
     profile: profileLinkSchema,
+    mount: { optional: mountSchema },
   },
 };
 export function reliefLink(value: unknown, path: string): ReliefPhysical {
   const out = conform<ReliefPhysical>(value, reliefSchema, undefined, path);
   profileText(out.profile, `${path}.profile`);
+  mountText(out.mount, `${path}.mount`);
   return out;
 }
 
@@ -743,6 +756,7 @@ export function escapeReliefLink(value: unknown, path: string): EscapePhysical {
     path,
   );
   profileText(out.profile, `${path}.profile`);
+  mountText(out.mount, `${path}.mount`);
   const c = out.contour;
   if (c) {
     const whole = (k: "count" | "across" | "iterations", ok: boolean) => {

@@ -950,13 +950,20 @@ Make physical (`web/lace/Workshop.tsx`) is a mode of the lace dialog, not a dial
 
 `BuildPlanarSolid(PlanarSolidRequest, Limits) (*PlanarSolid, error)` is the planar sources' use of the validated-solid interface ([mathematics](mathematics.md#printable-planar-reliefs)). `ParsePlanarSolidRequest` reads a request strictly: at most `MaxPlanarRequestBytes` (16 MiB), one value, no unknown fields at the top, version 1. Studies and a garden are read as the notebook's own engine reads them, and the package's `tg:settings` records them as Go read them, so building from the settings gives the same bytes.
 
-**The request.** `PlanarSolidRequest{version, source, roles, disk, diameter, design, rim, border, grid, tolerance, profile}`:
+**The request.** `PlanarSolidRequest{version, source, roles, disk, diameter, design, rim, border, grid, tolerance, profile, mount}`:
 
 - `source{kind, name, studies, labels, lines, garden, polylines, circles, disjoint, provenance}`. `kind` is `curve` (one `engine.Request`), `engraving` (2–32, in member order, with optional `labels`, and `lines`, the members whose construction lines are drawn, absent for all), `garden` (an `engine.GardenRequest`; its window and keep are dropped, an inversion refused) or `polyline`. `name` (at most 120 bytes) titles the package. `provenance` is a JSON object of at most 64 KiB, carried unread. `disjoint`, for polylines only, states that the lines never meet (a field's level sets): incidence never joins them.
 - `roles`: `curve`, `construction` and `construction-lines`, `circles` or `lines`; absent, `curve` and `construction` for a study, the only role otherwise.
 - `disk{x, y, radius}` in source units, absent for the automatic disk; never for a garden.
 - `rim`: `frame` (default) or `open`; none for a garden. `border` (0 for the larger of the wall and line, at most 20), `grid` (0.05–1, 0 for 0.2) and `tolerance` (0.001–1, 0 for 0.05).
 - `design` and `profile` as the lace's.
+- `mount`, absent for a flat back, is a [hidden keyhole](mathematics.md#a-hidden-keyhole-seat):
+  - `kind` (`keyhole`);
+  - `seat` (absent: suggested above the center of mass), `turn` and `thicken`;
+  - its explicit footprint: `travel`, `entry`, `throat`, `chamber`, `lip`, `depth`, `skin` and `sag`;
+  - `fastener{name, head, headHeight, shank, standoff}`.
+
+  The footprint is what Go cuts and checks, whatever derived it, so paired seats and other backings can reuse it. The package's settings record the mount as asked, with the floor asked for. A fractal relief's request carries the same `mount`.
 
 **The polyline adapter** is the finite planar-source input for consumers with their own geometry, such as finite fractal reliefs (below). Each `polylines` entry is `{id, label, closed, points[[x, y]], error}`:
 
@@ -977,6 +984,13 @@ Each `circles` entry is `{id, label, center, radius}`, drawn as exact arcs. Refu
 - a garden's `cutoff{admitted, total, radius, rounds, left, circles}`, with each left-out circle's identity and its center and radius in millimeters;
 - `approximation{source, simplify, bound, unresolved}`;
 - `disk` and `automatic`, `scale`, `clip`, `radius`, `levels`, `faceDown`, `grid`, `tolerance`, `simplified` and `stats`;
+- with a mount, `keyhole`, the seat as cut (`KeyholeReport`):
+  - `backing{flat, required, total, growth, added}` and `skin`;
+  - the outlines `opening` and `chamber` in art coordinates;
+  - `entry`, `seat`, `suggested` and `suggestion`;
+  - the upright transform `up`, the `anchor`, the final `center` of mass, its `drop` and the hanging `tilt`;
+  - `bridge`, `sag`, `removed`, the sweep's `clearance`, `standoff`, `stages` and `frames`;
+  - `cutaway`, two sections of `{offset, loops}` clipped to 40 mm along the wall, so its arrays stay small and travel in the JSON;
 - in Go only: `Solid`, `Package`, `Settings` and `Centerlines`.
 
 **Transport.** `tangentGardenPlanarSolid` (`cmd/wasm/planarsolid.go`) replies as `tangentGardenLaceSolid` does: `{json, vertices, triangles, package}` on one transferred buffer, or `{error, field}`. The worker's `planarSolid` action takes each study as `{config, bounds}` and resolves it with `preparedConfig`, the same preparation `compute` uses, its refusals under `source.studies.N`. Go admits an engraving's members as the notebook does: their `engine.Work`, summed, within `engine.MaxWork`, else a refusal of `source.studies` (`decodeStudies`). It checks the garden as the garden's own action does, and refuses a request over 16 MiB. `EngineClient.planarSolid` runs on a client of its own per job, with no time limit; disposing it cancels the job.
@@ -984,7 +998,7 @@ Each `circles` entry is `{id, label, center, radius}`, drawn as exact arcs. Refu
 **The workshop.** `ReliefWorkshopContext` (`web/relief/Context.ts`) opens `ReliefWorkshop` (`web/relief/Workshop.tsx`) as a full-window modal over the retained notebook or the garden, as the path workshop opens:
 
 - **Entry.** The 2D notebook's header offers **Make physical…** for a study `reliefFormats` admits. `studyRelief` freezes it: an enabled, computable engraving gives its members, through `familyValues` and `applyTracks`, with `lines` naming the selected member unless **Construction lines for all members** is on; else the study. The garden's header offers it unless the view is inverted (`gardenRelief`, the static request). Neither shows a disabled entry. Recursive geometry and the Mandelbrot and Julia sets offer it through `FractalReliefEntry` (below). The gallery's **3D printable** filter lists exactly these examples.
-- **Settings.** `ReliefPhysical` (`web/relief/model.ts`) lives in the study's `physical` or the garden's `garden.physical`, with `open` in a link. `reliefRequest` builds the request, reattaching a default profile's citations. `reliefLabel` maps each request path to its control, and `reliefProblem` refuses an empty length or a half-entered disk first. The model also holds the defaults, help and link schema.
+- **Settings.** `ReliefPhysical` (`web/relief/model.ts`) lives in the study's `physical` or the garden's `garden.physical`, with `open` in a link. `reliefRequest` builds the request, reattaching a default profile's citations. `reliefLabel` maps each request path to its control, and `reliefProblem` refuses an empty length or a half-entered disk first. The model also holds the defaults, help and link schema. Its `mount` is a `MountDraft` (`web/relief/keyhole.ts`). `mountOf` derives the footprint from the fastener, fit and profile's layers unless entered, and `mountProblem` refuses an empty or out-of-domain draft value first. `mountField` moves a derived dimension's refusal to the fit or window that sized it. `web/relief/KeyholeView.tsx` holds the seat's controls, labels, help and report, and its rear view and cutaway, drawn from the report's outlines, sections and frames.
 - **Preparing.** The solid is prepared once on opening; later edits wait for **Prepare**, one job at a time, and **Cancel** disposes the job. A prepared solid answers to its request's JSON.
 - **Drawing and report.** `web/plaque-view.tsx` holds what both plaque workshops draw: `PlaqueTopView`, the solid's own upward triangles, with a `decorate` callback for the source left out (the lace's tiles, the garden's circles), `PlaqueLegend`, `PlaqueChecks` and `plaqueVerdict`.
 

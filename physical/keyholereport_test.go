@@ -13,13 +13,15 @@ import (
 	"tangentgarden/engine"
 )
 
-// TestKeyholeReport writes #757's corpus and its measurements: with
-// KEYHOLE_REPORT=1 it builds each case natively, and with KEYHOLE_OUT=<dir>
-// it writes each package and a summary.json there for slicing
-// (scripts/keyhole-slices.mjs).
+// TestKeyholeReport writes the hidden keyhole's corpus and its
+// measurements (#757, #758): with KEYHOLE_REPORT=1 it builds each case
+// natively, and with KEYHOLE_OUT=<dir> it writes each package and a
+// summary.json there for slicing (scripts/keyhole-slices.mjs). The seats
+// are the workshop's defaults (web/relief/keyhole.ts, defaultMount and
+// mountDimensions), suggested above the center of mass.
 func TestKeyholeReport(t *testing.T) {
 	if os.Getenv("KEYHOLE_REPORT") == "" {
-		t.Skip("KEYHOLE_REPORT=1 builds #757's corpus")
+		t.Skip("KEYHOLE_REPORT=1 builds the keyhole's corpus")
 	}
 	out := os.Getenv("KEYHOLE_OUT")
 	if out != "" {
@@ -41,13 +43,22 @@ func TestKeyholeReport(t *testing.T) {
 		q.Source.Name = "Ellipse and its evolute"
 		return q
 	}
+	// The workshop's seat for a fastener: 0.5 mm of fit a side, a 10 mm
+	// slide, a 2 mm lip, a 1.6 mm skin, a 1 mm window and 0.2 mm of sag,
+	// the depth up to a layer boundary on the X1C's 0.2 mm layers.
 	seat := func(f Fastener, edit func(k *Mount)) *Mount {
-		k := issueSeat(f)
+		const a, lip, window, sag, layer = 0.5, 2.0, 1.0, 0.2, 0.2
+		top := lip + f.HeadHeight + window + sag
+		roof := layer + math.Ceil((top-layer)/layer-1e-6)*layer
+		k := &Mount{Kind: MountKeyhole, Thicken: true, Travel: 10,
+			Entry: f.Head + 2*a, Throat: f.Shank + 2*a, Chamber: f.Head + 4*a,
+			Lip: lip, Depth: math.Round((roof-lip)*1e9) / 1e9, Skin: 1.6, Sag: sag, Fastener: f}
 		if edit != nil {
 			edit(k)
 		}
 		return k
 	}
+	pan8 := Fastener{Name: "#8 pan-head screw", Head: 7.9, HeadHeight: 2.9, Shank: 4.2}
 	type row struct {
 		Name      string         `json:"name"`
 		File      string         `json:"file,omitempty"`
@@ -116,12 +127,12 @@ func TestKeyholeReport(t *testing.T) {
 	}
 
 	relief("flat", base(nil))
-	relief("seated-pan-head", base(seat(panHead, nil)), 45, 90)
+	relief("seated-pan-6", base(seat(panHead, nil)), 45, 90)
+	relief("seated-pan-8", base(seat(pan8, nil)))
 	relief("seated-nail", base(seat(nail, nil)))
-	// Thinner backings: the profile's least floor as skin; then a seat cut
-	// for a nail alone, its chamber 2 mm.
-	relief("seated-skin-1.2", base(seat(panHead, func(k *Mount) { k.Skin = 1.2 })))
-	relief("seated-nail-only", base(seat(nail, func(k *Mount) { k.Lip, k.Depth, k.Skin = 1.6, 2, 1.2 })))
+	// Hung a quarter turn: the slot runs along the art's x, the bed
+	// orientation unchanged.
+	relief("seated-pan-6-wall-90", base(seat(panHead, func(k *Mount) { k.Turn = 90 })))
 	// Engraved: the grooves' floor is the lowest top over the seat.
 	eng := base(seat(panHead, nil))
 	eng.Design.Treatment = Recessed
@@ -129,12 +140,9 @@ func TestKeyholeReport(t *testing.T) {
 	engFlat := base(nil)
 	engFlat.Design.Treatment = Recessed
 	relief("engraved-flat", engFlat)
-	// The counterexamples, built so that their checks show.
-	relief("seated-roofing-nail", base(seat(roofing, nil)))
-	relief("seated-finishing-nail", base(seat(finishing, nil)))
 
 	// The fit sample.
-	k := issueSeat(panHead)
+	k := seat(panHead, nil)
 	m, r, err := KeyholeCoupon(k, 30, 40, DefaultProfiles()[0])
 	if err != nil {
 		t.Fatal(err)

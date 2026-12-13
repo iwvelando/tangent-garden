@@ -112,6 +112,9 @@ type FractalSolidRequest struct {
 	// filament assigned, for Bambu Studio (#750). The core package and
 	// its settings leave it out.
 	Colors *StepColors `json:"colors,omitempty"`
+	// Mount is a hidden seat in the back (#758), as a planar relief's;
+	// a pre-colored relief keeps a flat back.
+	Mount *Mount `json:"mount,omitempty"`
 }
 
 // LevelSteps steps a raised field-contour relief by level: each level's
@@ -806,6 +809,9 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 	if err := q.validateColors(); err != nil {
 		return nil, err
 	}
+	if q.Mount != nil && q.Colors != nil {
+		return nil, &FieldError{"mount", "A pre-colored relief keeps a flat back: its filaments' slabs are not cut for a seat. Assign no filaments, or keep the back flat."}
+	}
 	lines, rep, samples, err := fractalSource(q.Source)
 	if err != nil {
 		return nil, err
@@ -813,7 +819,13 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 	var tiers []int
 	var heights []float64
 	if q.Steps != nil {
-		rep.Steps, tiers, heights = levelSteps(q, rep.Contour)
+		// The levels step up from the floor a seat grows to
+		// (buildPlanarSolid), which the settings keep as asked.
+		sq := q
+		if b := q.Mount.backingOrZero(); b > sq.Design.Floor {
+			sq.Design.Floor = b
+		}
+		rep.Steps, tiers, heights = levelSteps(sq, rep.Contour)
 	}
 	var terraces *terraceSource
 	if rep.Contour != nil {
@@ -847,6 +859,7 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 		Grid:      q.Grid,
 		Tolerance: q.Tolerance,
 		Profile:   q.Profile,
+		Mount:     q.Mount,
 	}
 	var resolved FractalSolidRequest
 	opt := planarOptions{

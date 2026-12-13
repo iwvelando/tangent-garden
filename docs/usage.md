@@ -305,6 +305,20 @@ The report adds **Source approximation**, the bound on the centerlines' distance
 
 With **Remove features below the minimums** on, lines narrower than the minimum wall (or grooves narrower than the minimum gap) are refused under **Line width**, since removing them would remove the whole drawing.
 
+### A hidden keyhole
+
+**Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table, or **Hidden keyhole**, a slot cut into the back to hang it on one nail or screw ([definitions](mathematics.md#a-hidden-keyhole-seat)). Every relief with a floor offers it, a study's, a garden's or a fractal's, except face down or pre-colored. The front keeps every height as composed.
+
+- **Thicken the back** appears when the floor is thinner than the seat needs, with the thickness it needs. Nothing is thickened until you check it.
+- **Fastener** starts from a #6 or #8 pan-head screw or a 6d common nail. Their sizes are nominal, from published tables: measure your own and enter **Head**, **Head height** and **Shank**. **Standoff** is how far the head's underside will stand off the wall; empty is the middle of the room the seat leaves for it.
+- **Fit a side** is the clearance on each side of the head and shank. The entry, throat and chamber grow from the fastener by it. **Slide** is how far the plaque drops onto the fastener. **Lip** is the ledge behind the head, and **Residual floor** what is left over the chamber.
+- **Turn on the wall** is how far the art is turned as it hangs, counterclockwise in degrees. The slot runs up the wall, but the plaque still prints as drawn.
+- **Seat position and dimensions** holds the seat's position, empty for the one suggested above the finished plaque's center of mass, and **Use the suggested seat** to return to it. It also holds the entry, throat, chamber width and depth, empty to follow the fastener and fit, and the room for the standoff and the roof's droop. Its note gives the dimensions in use.
+
+The plaque is drawn from the front or from behind with **Front** and **Back** beneath it. From behind, as it hangs, the drawing shows the seat around the fastener's head and shank and the whole back in its corner, then two cutaways up the wall: through the throat and through the lip beside it. **Play** presses the plaque over the head, lowers it until the shank rests at the throat's end, then pulls it from the wall. **Lowering** scrubs. A stage that fails stops where it would, and the fastener changes color, as does the outline of a chamber too near the edge. The report adds the backing and the material it adds, where the seat lies and how the plaque hangs from it, each stage of the head's path, and the clearances. Its checks add each stage, the wall beside the chamber, the residual floor, whether the seat lies above the center of mass, and notes on the tilt and the roof's bridge. Print it art up with supports off: the roof bridges the chamber.
+
+Choosing **Flat** again keeps the drawing and sets the seat aside; choosing the keyhole brings it back as you left it. **Copy link** and **Return to study** keep the seat with the plaque's settings, and **Save 3MF** records it. Nothing here rates a load: try a sample on the wall before trusting it with a heavy piece.
+
 ### Make a fractal physical
 
 [Recursive geometry](#recursive-geometry) and the [Mandelbrot and Julia sets](#mandelbrot-and-julia-sets) offer **Make physical…** too, beside **Export image**. Neither prints the infinite fractal ([definitions](mathematics.md#finite-fractal-reliefs)):

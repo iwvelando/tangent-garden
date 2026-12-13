@@ -1,15 +1,18 @@
 package physical
 
-// A hidden keyhole seat in a relief's flat back (#757, research): the
+// A hidden keyhole seat in a relief's flat back (#757, #758): the
 // fastener's head enters a round entry, the relief is lowered so the shank
 // slides up a narrower throat, and the lip either side of the throat holds
 // the head. Printed art up with the back on the bed, the seat needs no
 // support: the opening rises straight from the bed, the chamber stands on
 // the lip, and its roof is one short bridge across the chamber's width.
 //
-// Coordinates are the art's, in millimeters, seen from the front with the
-// relief hanging upright: the seat lies Travel above the entry. Seen from
-// behind, x is mirrored: (x, y) at the front is (−x, y) at the back.
+// Coordinates are the art's, in millimeters, seen from the front. The art
+// hangs turned Turn degrees counterclockwise on the wall, so the wall's up
+// is u = (sin Turn, cos Turn) in the art's coordinates, and its right
+// n = (cos Turn, −sin Turn): the seat lies Travel up the wall from the
+// entry. Seen from behind, the wall's right is mirrored. The bed
+// orientation is the art's, whatever the turn.
 //
 // The stack from the back: the lip, 0 to Lip, through which the opening
 // passes; the chamber, Lip to Lip+Depth; then at least Skin of material
@@ -47,24 +50,39 @@ const keyholeRounding = 1e-9
 // leaves the largest plaque.
 const maxKeyholeLength = 300
 
+// keyholeWindow is how far along the wall from the seat the cutaway's
+// sections reach, mm: past the view's 40 mm and the travel, so the
+// report's arrays stay small whatever the plaque's size.
+const keyholeWindow = 40
+
+// keyholeLevel is the hanging tilt past which the balance note warns,
+// degrees: a degree off level shows against a wall's verticals, while the
+// suggested seat's own void turns a relief by hundredths of one.
+const keyholeLevel = 1
+
 // Mount is a seat in the relief's back. Seat is the seated end in art
-// coordinates, the entry lying Travel below it. Entry, Throat and Chamber
-// are the entry's diameter and the throat's and chamber's widths; Lip,
-// Depth and Skin the heights of the lip, the chamber and the material
-// left above its roof; Sag a further allowance under the roof for the
-// bridge's droop, 0 for none.
+// coordinates, the entry lying Travel down the wall from it; absent, the
+// seat is suggested above the solid's center of mass (suggestSeat). Turn
+// is the art's counterclockwise turn on the wall, degrees. Entry, Throat
+// and Chamber are the entry's diameter and the throat's and chamber's
+// widths; Lip, Depth and Skin the heights of the lip, the chamber and the
+// material left above its roof; Sag a further allowance under the roof
+// for the bridge's droop, 0 for none. Thicken consents to a floor grown to
+// the seat's backing; without it a thinner floor is refused.
 type Mount struct {
-	Kind     string     `json:"kind"`
-	Seat     [2]float64 `json:"seat"`
-	Travel   float64    `json:"travel"`
-	Entry    float64    `json:"entry"`
-	Throat   float64    `json:"throat"`
-	Chamber  float64    `json:"chamber"`
-	Lip      float64    `json:"lip"`
-	Depth    float64    `json:"depth"`
-	Skin     float64    `json:"skin"`
-	Sag      float64    `json:"sag,omitempty"`
-	Fastener Fastener   `json:"fastener"`
+	Kind     string      `json:"kind"`
+	Seat     *[2]float64 `json:"seat,omitempty"`
+	Turn     float64     `json:"turn,omitempty"`
+	Thicken  bool        `json:"thicken,omitempty"`
+	Travel   float64     `json:"travel"`
+	Entry    float64     `json:"entry"`
+	Throat   float64     `json:"throat"`
+	Chamber  float64     `json:"chamber"`
+	Lip      float64     `json:"lip"`
+	Depth    float64     `json:"depth"`
+	Skin     float64     `json:"skin"`
+	Sag      float64     `json:"sag,omitempty"`
+	Fastener Fastener    `json:"fastener"`
 }
 
 // Fastener is a headed nail or screw: the head's diameter and height, the
@@ -79,12 +97,14 @@ type Fastener struct {
 }
 
 // Backing is how much backing the seat needs: the flat relief's floor,
-// the seat's Lip+Depth+Skin, the floor printed, and its growth.
+// the seat's Lip+Depth+Skin, the floor printed, its growth, and the solid
+// volume that adds, mm³: the back's area times the growth, less the seat.
 type Backing struct {
 	Flat     float64 `json:"flat"`
 	Required float64 `json:"required"`
 	Total    float64 `json:"total"`
 	Growth   float64 `json:"growth"`
+	Added    float64 `json:"added"`
 }
 
 // KeyholeClearance are the sweep's clearances, mm; negative is
@@ -151,11 +171,12 @@ type KeyholeSweep struct {
 	Frames    []KeyholeFrame   `json:"frames"`
 }
 
-// KeyholeSection is the solid's section by the plane x = X, as loops of
-// (y, z) pairs.
+// KeyholeSection is the solid's section by the plane up the wall Offset to
+// the right of the seat's axis, as loops of (along, z) pairs: along the
+// wall from the seat, and up from the back, clipped to keyholeWindow.
 type KeyholeSection struct {
-	X     float64     `json:"x"`
-	Loops [][]float64 `json:"loops"`
+	Offset float64     `json:"offset"`
+	Loops  [][]float64 `json:"loops"`
 }
 
 // KeyholeReport is the seat as cut: the backing, the outlines in art
@@ -164,16 +185,30 @@ type KeyholeSection struct {
 // their circles, the volume removed and the cutaway: the solid's sections
 // by two planes along the seat, through the throat's middle and through
 // the lip beside it (keyholeLip).
+//
+// The seat's placement: whether it was Suggested, the Suggestion beside
+// an entered seat, the wall's Up in art coordinates (the upright
+// transform), the Anchor the relief hangs from (the shank's axis resting
+// at the throat's end), the final solid's Center of mass assuming uniform
+// density, the Drop of that center below the anchor along the wall, and
+// the Tilt the relief hangs at, degrees clockwise from the front.
 type KeyholeReport struct {
-	Backing Backing       `json:"backing"`
-	Skin    float64       `json:"skin"`
-	Opening []float64     `json:"opening"`
-	Chamber []float64     `json:"chamber"`
-	Entry   [2]float64    `json:"entry"`
-	Seat    [2]float64    `json:"seat"`
-	Bridge  KeyholeBridge `json:"bridge"`
-	Sag     float64       `json:"sag"`
-	Removed float64       `json:"removed"`
+	Backing    Backing       `json:"backing"`
+	Skin       float64       `json:"skin"`
+	Opening    []float64     `json:"opening"`
+	Chamber    []float64     `json:"chamber"`
+	Entry      [2]float64    `json:"entry"`
+	Seat       [2]float64    `json:"seat"`
+	Suggested  bool          `json:"suggested"`
+	Suggestion [2]float64    `json:"suggestion"`
+	Up         [2]float64    `json:"up"`
+	Anchor     [2]float64    `json:"anchor"`
+	Center     [3]float64    `json:"center"`
+	Drop       float64       `json:"drop"`
+	Tilt       float64       `json:"tilt"`
+	Bridge     KeyholeBridge `json:"bridge"`
+	Sag        float64       `json:"sag"`
+	Removed    float64       `json:"removed"`
 	KeyholeSweep
 	Cutaway []KeyholeSection `json:"cutaway"`
 }
@@ -185,12 +220,21 @@ func (k *Mount) validate() error {
 	if k.Kind != MountKeyhole {
 		return bad("kind", "Choose a keyhole seat.")
 	}
+	if k.Seat != nil {
+		for _, v := range k.Seat {
+			if !(math.Abs(v) <= maxKeyholeLength) {
+				return bad("seat", fmt.Sprintf("The seat's position must be within %d mm of the center.", maxKeyholeLength))
+			}
+		}
+	}
+	if math.IsNaN(k.Turn) || math.IsInf(k.Turn, 0) {
+		return bad("turn", "The turn must be a number of degrees.")
+	}
 	for _, f := range []struct {
 		name, label string
 		v           float64
 		zero        bool
 	}{
-		{"seat", "The seat's position", k.Seat[0], true}, {"seat", "The seat's position", k.Seat[1], true},
 		{"travel", "The travel", k.Travel, false}, {"entry", "The entry", k.Entry, false},
 		{"throat", "The throat", k.Throat, false}, {"chamber", "The chamber's width", k.Chamber, false},
 		{"lip", "The lip", k.Lip, false}, {"depth", "The chamber's depth", k.Depth, false},
@@ -200,12 +244,6 @@ func (k *Mount) validate() error {
 		{"fastener.shank", "The shank", k.Fastener.Shank, false},
 		{"fastener.standoff", "The standoff", k.Fastener.Standoff, true},
 	} {
-		if f.name == "seat" {
-			if !(math.Abs(f.v) <= maxKeyholeLength) {
-				return bad(f.name, fmt.Sprintf("%s must be within %d mm of the center.", f.label, maxKeyholeLength))
-			}
-			continue
-		}
 		lo := "more than 0"
 		if f.zero {
 			lo = "0"
@@ -235,8 +273,29 @@ func (k *Mount) validate() error {
 // Backing is the seat's own: lip, chamber and skin.
 func (k *Mount) backing() float64 { return k.Lip + k.Depth + k.Skin }
 
+// backingOrZero is a seat's backing, or 0 for a flat back.
+func (k *Mount) backingOrZero() float64 {
+	if k == nil {
+		return 0
+	}
+	return k.backing()
+}
+
+// frame is the seat's place and the turn from the wall's frame (x right,
+// y up) to the art's: a point p of the wall's frame about the seat lies at
+// at + p·r in the art's. The seat must be placed.
+func (k *Mount) frame() (at, r complex128) {
+	return complex(k.Seat[0], k.Seat[1]), cmplx.Rect(1, -k.Turn*math.Pi/180)
+}
+
+// up is the wall's up in art coordinates.
+func (k *Mount) up() complex128 { return 1i * cmplx.Rect(1, -k.Turn*math.Pi/180) }
+
 // entry is the entry's center.
-func (k *Mount) entry() complex128 { return complex(k.Seat[0], k.Seat[1]-k.Travel) }
+func (k *Mount) entry() complex128 {
+	at, r := k.frame()
+	return at + complex(0, -k.Travel)*r
+}
 
 // arc appends points of the circle about c of radius r from angle a to b
 // (radians, b > a), inscribed within keyholeSag of it, the end included;
@@ -253,7 +312,20 @@ func arc(out []complex128, c complex128, r, a, b float64) ([]complex128, float64
 // keyholeOutlines are the opening and the chamber, counterclockwise in art
 // coordinates, and the polygons' largest distance from their circles.
 func keyholeOutlines(k *Mount) (opening, chamber []complex128, sag float64) {
-	e, s := k.entry(), complex(k.Seat[0], k.Seat[1])
+	opening, chamber, sag = keyholeLocal(k)
+	at, r := k.frame()
+	for i := range opening {
+		opening[i] = at + opening[i]*r
+	}
+	for i := range chamber {
+		chamber[i] = at + chamber[i]*r
+	}
+	return opening, chamber, sag
+}
+
+// keyholeLocal are the outlines in the wall's frame about the seat.
+func keyholeLocal(k *Mount) (opening, chamber []complex128, sag float64) {
+	e, s := complex(0, -k.Travel), complex128(0)
 	R, t := k.Entry/2, k.Throat/2
 	// The opening: up the throat's right side from where it leaves the
 	// entry, over the seat's end, down its left side, then round the
@@ -365,13 +437,23 @@ func bridgeOf(k *Mount, p Profile) KeyholeBridge {
 	return b
 }
 
+// seatCut is what cutting a seat found: the seat as placed, the chamber's
+// least distance from the back's edge, the suggested seat, and the back's
+// area.
+type seatCut struct {
+	placed     *Mount
+	rim        float64
+	suggestion complex128
+	back       float64
+}
+
 // cutKeyhole cuts the seat into the mesh's flat back, the face at z = 0:
 // it fills the back again around the opening, and adds the opening's
 // walls up to the lip, the lip's top around it, the chamber's walls and
 // its roof. Every material top must lie at least Skin above the roof;
-// the caller ensures it. It returns the chamber's least distance from
-// the back's edge.
-func cutKeyhole(m *Mesh, k *Mount, lim Limits) (rim float64, err error) {
+// the caller ensures it. A seat without a position takes the suggestion,
+// margin inside the back's edge (suggestSeat).
+func cutKeyhole(m *Mesh, k *Mount, lim Limits, margin float64) (out seatCut, err error) {
 	// The back: downward triangles at z = 0, and the loop around them.
 	var back [][3]int32
 	keep := m.T[:0:0]
@@ -386,27 +468,36 @@ func cutKeyhole(m *Mesh, k *Mount, lim Limits) (rim float64, err error) {
 		keep = append(keep, a, b, c)
 	}
 	if len(back) == 0 {
-		return 0, &FieldError{"mount", "The relief has no flat back to hide a seat in."}
+		return out, &FieldError{"mount", "The relief has no flat back to hide a seat in."}
 	}
 	loop, err := boundaryLoop(back)
 	if err != nil {
-		return 0, &FieldError{"mount", "The relief's back is not one face: an openwork piece has no backing to hide a seat in."}
+		return out, &FieldError{"mount", "The relief's back is not one face: an openwork piece has no backing to hide a seat in."}
 	}
 	at := func(v int32) complex128 { return complex(m.V[3*v], m.V[3*v+1]) }
 	edgePts := make([]complex128, len(loop))
 	for i, v := range loop {
 		edgePts[i] = at(v)
 	}
-	opening, chamber, _ := keyholeOutlines(k)
-	rim = math.Inf(1)
-	for _, p := range chamber {
-		if !inPolygon(edgePts, p) {
-			return 0, &FieldError{"mount.seat", "The seat's chamber leaves the plaque: move the seat inward."}
-		}
-		for i := range edgePts {
-			rim = math.Min(rim, segmentDistance(p, edgePts[i], edgePts[(i+1)%len(edgePts)]))
-		}
+	out.back = math.Abs(polyArea2(edgePts))
+	c, _ := centerOfMass(m)
+	out.suggestion = suggestSeat(k, edgePts, complex(c[0], c[1]), margin)
+	placed := *k
+	suggested := k.Seat == nil
+	if suggested {
+		placed.Seat = &[2]float64{real(out.suggestion), imag(out.suggestion)}
 	}
+	k = &placed
+	out.placed = k
+	opening, chamber, _ := keyholeOutlines(k)
+	out.rim = rimOf(chamber, edgePts)
+	if out.rim < 0 && suggested {
+		return out, &FieldError{"mount", "The plaque is too small for this seat: a larger plaque, a shorter slide or a smaller fastener fits."}
+	}
+	if out.rim < 0 {
+		return out, &FieldError{"mount.seat", fmt.Sprintf("The seat's chamber leaves the plaque by %.3g mm: move the seat inward, or clear it for the suggested seat.", -out.rim)}
+	}
+	rim := out.rim
 	// A ring of a few points around the chamber, halfway to the edge or
 	// keyholePatch beyond it. Only the back's triangles that meet it are
 	// replaced: the region they cover is filled again around the ring,
@@ -519,25 +610,108 @@ func cutKeyhole(m *Mesh, k *Mount, lim Limits) (rim float64, err error) {
 		return nil
 	}
 	if err := face(Polygon{Outer: outer, Holes: [][]int32{reverse(patch)}}, 0, true); err != nil {
-		return 0, err
+		return out, err
 	}
 	if err := face(Polygon{Outer: patch, Holes: [][]int32{reverse(open)}}, 0, true); err != nil {
-		return 0, err
+		return out, err
 	}
 	if err := wall(open, 0, 1); err != nil {
-		return 0, err
+		return out, err
 	}
 	if err := face(Polygon{Outer: cham, Holes: [][]int32{reverse(open)}}, 1, false); err != nil {
-		return 0, err
+		return out, err
 	}
 	if err := wall(cham, 1, 2); err != nil {
-		return 0, err
+		return out, err
 	}
 	if err := face(Polygon{Outer: cham}, 2, true); err != nil {
-		return 0, err
+		return out, err
 	}
 	compact(m)
-	return rim, nil
+	return out, nil
+}
+
+// rimOf is the chamber's least distance from the back's edge, negative by
+// the most any point lies outside it.
+func rimOf(chamber, edge []complex128) float64 {
+	rim := math.Inf(1)
+	for _, p := range chamber {
+		d := math.Inf(1)
+		for i := range edge {
+			d = math.Min(d, segmentDistance(p, edge[i], edge[(i+1)%len(edge)]))
+		}
+		if !inPolygon(edge, p) {
+			d = -d
+		}
+		rim = math.Min(rim, d)
+	}
+	return rim
+}
+
+// suggestSeat places the seat on the line up the wall through the center
+// of mass c, as high as leaves the chamber margin inside the back's edge:
+// hung from it, the relief's center of mass lies below the seat, so it
+// hangs as turned. It starts where the line leaves the back, less the
+// chamber's half width and the margin, and steps down the wall by what
+// the chamber still lacks until the margin holds. A back too small for
+// the margin leaves the seat as low as the steps reach; the checks say
+// what fails.
+func suggestSeat(k *Mount, edge []complex128, c complex128, margin float64) complex128 {
+	u := k.up()
+	exit := math.Inf(1)
+	for i := range edge {
+		a, b := edge[i], edge[(i+1)%len(edge)]
+		// c + t·u = a + s·(b − a), 0 ≤ s ≤ 1, t > 0.
+		d := b - a
+		den := cross(u, d)
+		if den == 0 {
+			continue
+		}
+		t := cross(a-c, d) / den
+		sAt := cross(a-c, u) / den
+		if t > 0 && sAt >= 0 && sAt <= 1 {
+			exit = math.Min(exit, t)
+		}
+	}
+	if math.IsInf(exit, 1) {
+		return c
+	}
+	t := exit - k.Chamber/2 - margin
+	place := k
+	for range 64 {
+		p := *place
+		at := c + complex(t, 0)*u
+		p.Seat = &[2]float64{real(at), imag(at)}
+		_, chamber, _ := keyholeOutlines(&p)
+		lack := margin - rimOf(chamber, edge)
+		if lack <= 1e-9 {
+			return at
+		}
+		t -= lack + 1e-6
+	}
+	at := c + complex(t, 0)*u
+	return at
+}
+
+// centerOfMass is a closed mesh's centroid, assuming uniform density, and
+// its volume: the tetrahedra from a vertex to each triangle, weighted by
+// their signed volumes.
+func centerOfMass(m *Mesh) (vec3, float64) {
+	o := m.vertex(0)
+	var sum vec3
+	vol := 0.0
+	for t := 0; t < len(m.T); t += 3 {
+		a, b, c := m.vertex(m.T[t]).sub(o), m.vertex(m.T[t+1]).sub(o), m.vertex(m.T[t+2]).sub(o)
+		v := a.dot(b.cross(c)) / 6
+		vol += v
+		for i := range 3 {
+			sum[i] += v * (a[i] + b[i] + c[i]) / 4
+		}
+	}
+	for i := range 3 {
+		sum[i] = o[i] + sum[i]/vol
+	}
+	return sum, vol
 }
 
 // boundaryLoop is the one loop of edges that belong to a single triangle
@@ -631,16 +805,26 @@ func compact(m *Mesh) {
 	}
 }
 
-// cutaway is the mesh's section by the plane x = x0, as loops of (y, z)
-// pairs. The plane is nudged off any vertex lying on it, so that every
-// crossing is an edge's interior; the nudge is far below a printer's
-// resolution.
-func cutaway(m *Mesh, x0 float64) [][]float64 {
+// cutaway is the mesh's section by the plane up the wall offset to the
+// right of the seat's axis, as loops of (along, z) pairs, along the wall
+// from the seat, clipped to keyholeWindow either way. The plane is nudged
+// off any vertex lying on it, so that every crossing is an edge's
+// interior; the nudge is far below a printer's resolution.
+func cutaway(m *Mesh, k *Mount, offset float64) [][]float64 {
+	at, r := k.frame()
+	n := len(m.V) / 3
+	side, along := make([]float64, n), make([]float64, n)
+	for i := range n {
+		// The wall's frame: (p − at)·conj(r) has the right in its real part.
+		w := (complex(m.V[3*i], m.V[3*i+1]) - at) * cmplx.Conj(r)
+		side[i], along[i] = real(w), imag(w)
+	}
+	x0 := offset
 	nudge := 1e-7
 	for again := true; again; {
 		again = false
-		for i := 0; i < len(m.V); i += 3 {
-			if m.V[i] == x0+nudge {
+		for _, v := range side {
+			if v == x0+nudge {
 				nudge *= 1.7
 				again = true
 				break
@@ -651,17 +835,16 @@ func cutaway(m *Mesh, x0 float64) [][]float64 {
 	type edge struct{ a, b int32 }
 	point := map[edge]int32{}
 	var yz []float64
-	at := func(a, b int32) int32 {
+	cross := func(a, b int32) int32 {
 		if a > b {
 			a, b = b, a
 		}
 		if p, ok := point[edge{a, b}]; ok {
 			return p
 		}
-		pa, pb := m.vertex(a), m.vertex(b)
-		s := (x0 - pa[0]) / (pb[0] - pa[0])
+		s := (x0 - side[a]) / (side[b] - side[a])
 		p := int32(len(yz) / 2)
-		yz = append(yz, pa[1]+s*(pb[1]-pa[1]), pa[2]+s*(pb[2]-pa[2]))
+		yz = append(yz, along[a]+s*(along[b]-along[a]), m.V[3*a+2]+s*(m.V[3*b+2]-m.V[3*a+2]))
 		point[edge{a, b}] = p
 		return p
 	}
@@ -671,8 +854,8 @@ func cutaway(m *Mesh, x0 float64) [][]float64 {
 		var cut []int32
 		for k := range 3 {
 			a, b := v[k], v[(k+1)%3]
-			if (m.V[3*a] < x0) != (m.V[3*b] < x0) {
-				cut = append(cut, at(a, b))
+			if (side[a] < x0) != (side[b] < x0) {
+				cut = append(cut, cross(a, b))
 			}
 		}
 		if len(cut) == 2 {
@@ -708,9 +891,41 @@ func cutaway(m *Mesh, x0 float64) [][]float64 {
 			}
 			prev, p = p, nx
 		}
-		loops = append(loops, l)
+		if l = clipAlong(l, -keyholeWindow, keyholeWindow); len(l) >= 6 {
+			loops = append(loops, l)
+		}
 	}
 	return loops
+}
+
+// clipAlong clips a closed loop of (along, z) pairs to lo ≤ along ≤ hi, a
+// half plane at a time (Sutherland–Hodgman): a loop crossing the window's
+// edge is closed along it, which fills as the section does inside.
+func clipAlong(l []float64, lo, hi float64) []float64 {
+	for _, h := range []struct {
+		at   float64
+		keep func(float64) bool
+	}{{lo, func(y float64) bool { return y >= lo }}, {hi, func(y float64) bool { return y <= hi }}} {
+		n := len(l) / 2
+		if n == 0 {
+			return nil
+		}
+		var out []float64
+		for i := range n {
+			j := (i + 1) % n
+			ay, az, by, bz := l[2*i], l[2*i+1], l[2*j], l[2*j+1]
+			ina, inb := h.keep(ay), h.keep(by)
+			if ina {
+				out = append(out, ay, az)
+			}
+			if ina != inb {
+				s := (h.at - ay) / (by - ay)
+				out = append(out, h.at, az+s*(bz-az))
+			}
+		}
+		l = out
+	}
+	return l
 }
 
 // keyholeLip is the lip's plane's offset from the seat's middle: halfway
@@ -727,8 +942,8 @@ func keyholeLip(k *Mount) float64 {
 // keyholeSections are the cutaway's two sections.
 func keyholeSections(m *Mesh, k *Mount) []KeyholeSection {
 	out := []KeyholeSection{}
-	for _, x := range []float64{k.Seat[0], k.Seat[0] + keyholeLip(k)} {
-		out = append(out, KeyholeSection{X: x, Loops: cutaway(m, x)})
+	for _, x := range []float64{0, keyholeLip(k)} {
+		out = append(out, KeyholeSection{Offset: x, Loops: cutaway(m, k, x)})
 	}
 	return out
 }
@@ -777,6 +992,22 @@ func mountChecks(r *KeyholeReport, k *Mount, p Profile) []CheckItem {
 	out = append(out, CheckItem{ID: "mount-rim", Label: "Wall between the chamber and the edge", Required: true,
 		Status: pass(r.Clearance.Rim >= wall), Evidence: Exact, Value: r.Clearance.Rim, Limit: wall,
 		Detail: fmt.Sprintf("%.3g mm of wall beside the chamber", r.Clearance.Rim), Hint: "Move the seat inward."})
+	out = append(out, CheckItem{ID: "mount-balance", Label: "The seat hangs above the center of mass", Required: true,
+		Status: pass(r.Drop > 0), Evidence: Exact, Value: r.Drop, Limit: 0,
+		Detail: fmt.Sprintf("the center of mass %.3g mm below the seat, assuming uniform density", r.Drop),
+		Hint:   "Move the seat up the wall, or clear it for the suggested seat."})
+	ts := StatusPass
+	if !(math.Abs(r.Tilt) <= keyholeLevel) {
+		ts = StatusWarn
+	}
+	way := "clockwise"
+	if r.Tilt < 0 {
+		way = "counterclockwise"
+	}
+	out = append(out, CheckItem{ID: "mount-tilt", Label: "The relief hangs as turned", Status: ts, Evidence: Exact,
+		Value: math.Abs(r.Tilt), Limit: keyholeLevel,
+		Detail: fmt.Sprintf("hangs %.2g° %s of the turn asked", math.Abs(r.Tilt), way),
+		Hint:   "Move the seat over the center of mass, or clear it for the suggested seat."})
 	out = append(out, CheckItem{ID: "mount-skin", Label: "Skin over the chamber's roof", Required: true,
 		Status: pass(r.Skin >= p.Floor-keyholeRounding), Evidence: Exact, Value: r.Skin, Limit: p.Floor,
 		Detail: fmt.Sprintf("%.3g mm under the lowest top", r.Skin), Hint: "Raise the skin."})
@@ -800,41 +1031,73 @@ func KeyholeCoupon(k *Mount, w, h float64, p Profile) (*Mesh, *KeyholeReport, er
 		return nil, nil, err
 	}
 	B := k.backing()
-	cx, cy := k.Seat[0], k.Seat[1]-k.Travel/2
-	x0, x1, y0, y1 := cx-w/2, cx+w/2, cy-h/2, cy+h/2
-	m := &Mesh{V: []float64{
-		x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0,
-		x0, y0, B, x1, y0, B, x1, y1, B, x0, y1, B,
-	}, T: []int32{
+	if k.Seat == nil {
+		// Centered on the origin.
+		placed := *k
+		placed.Seat = &[2]float64{0, k.Travel / 2}
+		k = &placed
+	}
+	// The block's corners, square to the wall about the middle of the
+	// seat's travel.
+	at, rot := k.frame()
+	mid := at + complex(0, -k.Travel/2)*rot
+	var v []float64
+	for _, z := range []float64{0, B} {
+		for _, c := range []complex128{complex(-w/2, -h/2), complex(w/2, -h/2), complex(w/2, h/2), complex(-w/2, h/2)} {
+			p := mid + c*rot
+			v = append(v, real(p), imag(p), z)
+		}
+	}
+	m := &Mesh{V: v, T: []int32{
 		0, 2, 1, 0, 3, 2, // the back, facing down
 		4, 5, 6, 4, 6, 7, // the top
 		0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
 	}}
-	rim, err := cutKeyhole(m, k, DefaultLimits)
+	cut, err := cutKeyhole(m, k, DefaultLimits, WallNeed(p))
 	if err != nil {
 		return nil, nil, err
 	}
-	r := keyholeReport(k, p, B, B, rim)
+	r := keyholeReport(cut, p, B, B)
 	r.Cutaway = keyholeSections(m, k)
+	c, _ := centerOfMass(m)
+	r.balance(k, c)
 	return m, r, nil
 }
 
 // keyholeReport assembles the seat's report for a backing grown from flat
 // to total.
-func keyholeReport(k *Mount, p Profile, flat, total float64, rim float64) *KeyholeReport {
+func keyholeReport(cut seatCut, p Profile, flat, total float64) *KeyholeReport {
+	k := cut.placed
 	opening, chamber, sag := keyholeOutlines(k)
-	e := k.entry()
+	e, u := k.entry(), k.up()
 	r := &KeyholeReport{
 		Backing: Backing{Flat: flat, Required: k.backing(), Total: total, Growth: total - flat},
 		Opening: flatten(opening), Chamber: flatten(chamber),
-		Entry: [2]float64{real(e), imag(e)}, Seat: k.Seat,
-		Bridge: bridgeOf(k, p), Sag: sag,
+		Entry: [2]float64{real(e), imag(e)}, Seat: *k.Seat,
+		Suggestion: [2]float64{real(cut.suggestion), imag(cut.suggestion)},
+		Up:         [2]float64{real(u), imag(u)},
+		Bridge:     bridgeOf(k, p), Sag: sag,
 		KeyholeSweep: sweepKeyhole(k),
 	}
-	r.Clearance.Rim = rim
+	r.Clearance.Rim = cut.rim
 	r.Skin = total - k.Lip - k.Depth
 	r.Removed = polyArea2(opening)*k.Lip + polyArea2(chamber)*k.Depth
+	r.Backing.Added = cut.back*r.Backing.Growth - r.Removed
 	return r
+}
+
+// balance places the anchor, the shank's axis resting at the throat's
+// end, and how the relief hangs from it with its center of mass c: the
+// center's drop below the anchor along the wall, and the tilt at which it
+// comes to rest beneath it, clockwise from the front.
+func (r *KeyholeReport) balance(k *Mount, c vec3) {
+	at, rot := k.frame()
+	anchor := at + complex(0, (k.Throat-k.Fastener.Shank)/2)*rot
+	v := (complex(c[0], c[1]) - anchor) * cmplx.Conj(rot) // the wall's frame
+	r.Anchor = [2]float64{real(anchor), imag(anchor)}
+	r.Center = c
+	r.Drop = -imag(v)
+	r.Tilt = math.Atan2(real(v), -imag(v)) * 180 / math.Pi
 }
 
 // polyArea2 is a ring's signed area.

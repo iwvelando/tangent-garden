@@ -4,16 +4,22 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"math/cmplx"
+	"reflect"
 	"testing"
 )
 
 // issueSeat is #757's starting seat on a 200 mm relief: a 9.6 mm entry at
 // (0, 66) below the seat at (0, 78), a 4.6 mm throat, a 10 mm chamber,
-// lip 2, chamber 3 and skin 1.6 mm, with the given fastener.
+// lip 2, chamber 3 and skin 1.6 mm, with the given fastener, the back
+// allowed to thicken.
 func issueSeat(f Fastener) *Mount {
-	return &Mount{Kind: MountKeyhole, Seat: [2]float64{0, 78}, Travel: 12,
-		Entry: 9.6, Throat: 4.6, Chamber: 10, Lip: 2, Depth: 3, Skin: 1.6, Fastener: f}
+	return &Mount{Kind: MountKeyhole, Seat: at(0, 78), Travel: 12,
+		Entry: 9.6, Throat: 4.6, Chamber: 10, Lip: 2, Depth: 3, Skin: 1.6, Thicken: true, Fastener: f}
 }
+
+// at is a seat's position.
+func at(x, y float64) *[2]float64 { return &[2]float64{x, y} }
 
 // The fixtures, nominal from published dimensions (none was measured):
 // a #6 pan-head wood screw, a 6d common nail, a roofing nail whose head
@@ -163,9 +169,23 @@ func TestKeyholeCutsAValidSolidWithTheSeatsVolume(t *testing.T) {
 
 func TestKeyholeKeepsArtRelativeHeights(t *testing.T) {
 	flat := buildPlanar(t, keyholeRelief(t, 120, 0.4, nil))
-	k := issueSeat(nail)
-	k.Seat = [2]float64{0, 38}
-	s := buildPlanar(t, keyholeRelief(t, 120, 0.4, k))
+	for _, turn := range []float64{0, 90} {
+		k := issueSeat(nail)
+		k.Seat, k.Turn = at(0, 38), turn
+		if turn == 90 {
+			k.Seat = at(38, 0)
+		}
+		keepsHeights(t, flat, buildPlanar(t, keyholeRelief(t, 120, 0.4, k)), k)
+	}
+}
+
+// keepsHeights compares a mounted relief's tops with the flat relief's.
+func keepsHeights(t *testing.T, flat, s *PlanarSolid, k *Mount) {
+	t.Helper()
+	// The bed orientation is the art's, whatever the turn on the wall.
+	if s.Mesh.Min[0] != flat.Mesh.Min[0] || s.Mesh.Max[1] != flat.Mesh.Max[1] {
+		t.Errorf("turn %g: the mounted relief's footprint %v–%v, the flat one's %v–%v", k.Turn, s.Mesh.Min, s.Mesh.Max, flat.Mesh.Min, flat.Mesh.Max)
+	}
 	g := s.Keyhole.Backing.Growth
 	if math.Abs(g-5) > 1e-12 {
 		t.Fatalf("growth %g, want 5", g)
@@ -190,7 +210,7 @@ func TestKeyholeEngravedReliefKeepsItsSkin(t *testing.T) {
 	// A groove passes over the seat: its floor is the lowest top, and the
 	// skin above the roof is the floor less the seat.
 	q := keyholeRelief(t, 120, 0.4, issueSeat(panHead))
-	q.Mount.Seat = [2]float64{0, 25}
+	q.Mount.Seat = at(0, 25)
 	q.Design.Treatment = Recessed
 	s := buildPlanar(t, q)
 	if !s.Mesh.Valid() {
@@ -290,7 +310,7 @@ func TestKeyholeSweep(t *testing.T) {
 
 func TestKeyholeBridgeLayer(t *testing.T) {
 	k := issueSeat(panHead)
-	s := buildPlanar(t, keyholeRelief(t, 120, 0.4, func() *Mount { k.Seat = [2]float64{0, 38}; return k }()))
+	s := buildPlanar(t, keyholeRelief(t, 120, 0.4, func() *Mount { k.Seat = at(0, 38); return k }()))
 	b := s.Keyhole.Bridge
 	if b.Layer != 26 || math.Abs(b.Z-5.2) > 1e-9 || !b.OnLayer || b.Span != 10 || b.Length != 22 {
 		t.Errorf("bridge %+v, want layer 26 at Z 5.2, span 10, length 22, on a layer boundary", b)
@@ -309,10 +329,13 @@ func TestKeyholeRefusals(t *testing.T) {
 		{func(q *PlanarSolidRequest) { q.Mount.Lip = math.NaN() }, "mount.lip"},
 		{func(q *PlanarSolidRequest) { q.Mount.Fastener.Head = 0 }, "mount.fastener.head"},
 		{func(q *PlanarSolidRequest) { q.Mount.Kind = "hook" }, "mount.kind"},
-		{func(q *PlanarSolidRequest) { q.Mount.Seat = [2]float64{0, 58} }, "mount.seat"},
+		{func(q *PlanarSolidRequest) { q.Mount.Seat = at(0, 58) }, "mount.seat"},
+		{func(q *PlanarSolidRequest) { q.Mount.Thicken = false }, "mount.thicken"},
+		{func(q *PlanarSolidRequest) { q.Design.FaceDown = true }, "mount"},
+		{func(q *PlanarSolidRequest) { q.Mount.Turn = math.Inf(1) }, "mount.turn"},
 	} {
 		q := keyholeRelief(t, 120, 0.4, issueSeat(panHead))
-		q.Mount.Seat = [2]float64{0, 38}
+		q.Mount.Seat = at(0, 38)
 		c.edit(&q)
 		_, err := BuildPlanarSolid(q, DefaultLimits)
 		var fe *FieldError
@@ -320,9 +343,17 @@ func TestKeyholeRefusals(t *testing.T) {
 			t.Errorf("want a refusal of %s, got %v", c.field, err)
 		}
 	}
+	// A plaque too small for the suggested seat.
+	q := keyholeRelief(t, 20, 0.2, issueSeat(panHead))
+	q.Mount.Seat = nil
+	_, err := BuildPlanarSolid(q, DefaultLimits)
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "mount" || fe.Message != "The plaque is too small for this seat: a larger plaque, a shorter slide or a smaller fastener fits." {
+		t.Errorf("a 20 mm plaque with a suggested seat: %v", err)
+	}
 	// Near the rim: built, but the rim check fails.
-	q := keyholeRelief(t, 120, 0.4, issueSeat(panHead))
-	q.Mount.Seat = [2]float64{0, 53.5}
+	q = keyholeRelief(t, 120, 0.4, issueSeat(panHead))
+	q.Mount.Seat = at(0, 53.5)
 	s := buildPlanar(t, q)
 	if c := planarCheck(t, s, "mount-rim"); c.Status != StatusFail {
 		t.Errorf("rim check %s at %g mm", c.Status, c.Value)
@@ -332,7 +363,7 @@ func TestKeyholeRefusals(t *testing.T) {
 	}
 	// A skin under the profile's floor: built, the skin check fails.
 	q = keyholeRelief(t, 120, 0.4, issueSeat(panHead))
-	q.Mount.Seat = [2]float64{0, 38}
+	q.Mount.Seat = at(0, 38)
 	q.Mount.Skin = 1
 	s = buildPlanar(t, q)
 	if c := planarCheck(t, s, "mount-skin"); c.Status != StatusFail || c.Value != 1 {
@@ -342,13 +373,13 @@ func TestKeyholeRefusals(t *testing.T) {
 
 func TestKeyholeSettingsKeepTheFloorAsked(t *testing.T) {
 	k := issueSeat(nail)
-	k.Seat = [2]float64{0, 38}
+	k.Seat = at(0, 38)
 	s := buildPlanar(t, keyholeRelief(t, 120, 0.4, k))
 	q, err := ParsePlanarSolidRequest(s.Settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q.Design.Floor != 1.6 || q.Mount == nil || *q.Mount != *k {
+	if q.Design.Floor != 1.6 || q.Mount == nil || !reflect.DeepEqual(*q.Mount, *k) {
 		t.Fatalf("settings floor %g, mount %+v", q.Design.Floor, q.Mount)
 	}
 	again := buildPlanar(t, q)
@@ -380,12 +411,32 @@ func TestKeyholeCouponIsTheSameSeat(t *testing.T) {
 }
 
 func TestKeyholeCutawayFollowsTheMesh(t *testing.T) {
-	k := issueSeat(panHead)
-	k.Seat = [2]float64{0, 38}
-	s := buildPlanar(t, keyholeRelief(t, 120, 0.4, k))
-	cut := s.Keyhole.Cutaway
-	if len(cut) != 2 || cut[0].X != 0 || math.Abs(cut[1].X-2.8) > 1e-12 {
-		t.Fatalf("cutaway planes %+v, want x 0 and 2.8 (halfway from the throat's edge to the head's)", cut)
+	// Upright and turned a quarter on the wall, the seat at the same
+	// place in the wall's frame: (along, z) about the seat are the same.
+	for _, turn := range []float64{0, 90} {
+		k := issueSeat(panHead)
+		k.Seat, k.Turn = at(0, 38), turn
+		if turn == 90 {
+			k.Seat = at(38, 0)
+		}
+		cutawayAt(t, turn, buildPlanar(t, keyholeRelief(t, 120, 0.4, k)).Keyhole.Cutaway)
+	}
+}
+
+func cutawayAt(t *testing.T, turn float64, cut []KeyholeSection) {
+	t.Helper()
+	if len(cut) != 2 || cut[0].Offset != 0 || math.Abs(cut[1].Offset-2.8) > 1e-12 {
+		t.Fatalf("turn %g: cutaway planes %+v, want offsets 0 and 2.8 (halfway from the throat's edge to the head's)", turn, cut)
+	}
+	// Clipped to the seat's neighborhood.
+	for _, c := range cut {
+		for _, l := range c.Loops {
+			for i := 0; i < len(l); i += 2 {
+				if math.Abs(l[i]) > keyholeWindow+1e-9 {
+					t.Fatalf("turn %g: section point %g mm along, outside ±%g", turn, l[i], float64(keyholeWindow))
+				}
+			}
+		}
 	}
 	inside := func(loops [][]float64, y, z float64) bool {
 		n := 0
@@ -406,11 +457,11 @@ func TestKeyholeCutawayFollowsTheMesh(t *testing.T) {
 		y, z float64
 		want bool
 	}{
-		{32, 1, false}, {36, 1, false}, {36, 4.9, false}, {36, 5.1, true},
-		{20, 1, true}, {43.1, 3, true}, {42.9, 3, false}, {0, 3, true},
+		{-6, 1, false}, {-2, 1, false}, {-2, 4.9, false}, {-2, 5.1, true},
+		{-18, 1, true}, {5.1, 3, true}, {4.9, 3, false}, {-38, 3, true},
 	} {
 		if got := inside(cut[0].Loops, c.y, c.z); got != c.want {
-			t.Errorf("throat section at (%g, %g): material %v, want %v", c.y, c.z, got, c.want)
+			t.Errorf("turn %g: throat section at (%g, %g): material %v, want %v", turn, c.y, c.z, got, c.want)
 		}
 	}
 	// Through the lip: the lip under the seat and along the throat, the
@@ -419,10 +470,10 @@ func TestKeyholeCutawayFollowsTheMesh(t *testing.T) {
 		y, z float64
 		want bool
 	}{
-		{36, 1, true}, {32, 1, true}, {26, 1, false}, {36, 3, false}, {26, 3, false}, {36, 5.1, true},
+		{-2, 1, true}, {-6, 1, true}, {-12, 1, false}, {-2, 3, false}, {-12, 3, false}, {-2, 5.1, true},
 	} {
 		if got := inside(cut[1].Loops, c.y, c.z); got != c.want {
-			t.Errorf("lip section at (%g, %g): material %v, want %v", c.y, c.z, got, c.want)
+			t.Errorf("turn %g: lip section at (%g, %g): material %v, want %v", turn, c.y, c.z, got, c.want)
 		}
 	}
 }
@@ -436,6 +487,235 @@ func TestKeyholeLeavesFlatReliefsAlone(t *testing.T) {
 	for _, c := range s.Checks {
 		if len(c.ID) > 6 && c.ID[:6] == "mount-" {
 			t.Errorf("a flat relief has check %s", c.ID)
+		}
+	}
+}
+
+// polyCentroid is a flat x, y list's centroid, by the shoelace formula.
+func polyCentroid(xy []float64) complex128 {
+	var cx, cy float64
+	n := len(xy) / 2
+	for k := range n {
+		j := (k + 1) % n
+		c := xy[2*k]*xy[2*j+1] - xy[2*j]*xy[2*k+1]
+		cx += (xy[2*k] + xy[2*j]) * c
+		cy += (xy[2*k+1] + xy[2*j+1]) * c
+	}
+	a := 6 * polyArea(xy)
+	return complex(cx/a, cy/a)
+}
+
+func TestCenterOfMassOfTheCoupon(t *testing.T) {
+	// The box less the opening's prism up to the lip and the chamber's
+	// above it, each about its own centroid.
+	k := issueSeat(panHead)
+	m, r, err := KeyholeCoupon(k, 30, 40, DefaultProfiles()[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, v := centerOfMass(m)
+	B := k.Lip + k.Depth + k.Skin
+	vo, vc := polyArea(r.Opening)*k.Lip, polyArea(r.Chamber)*k.Depth
+	go_, gc := polyCentroid(r.Opening), polyCentroid(r.Chamber)
+	box := 30 * 40 * B
+	want := [3]float64{
+		(box*0 - vo*real(go_) - vc*real(gc)) / (box - vo - vc),
+		(box*72 - vo*imag(go_) - vc*imag(gc)) / (box - vo - vc),
+		(box*B/2 - vo*k.Lip/2 - vc*(k.Lip+k.Depth/2)) / (box - vo - vc),
+	}
+	if math.Abs(v-(box-vo-vc)) > 1e-9*box {
+		t.Errorf("volume %.9g, want %.9g", v, box-vo-vc)
+	}
+	for i := range 3 {
+		if math.Abs(c[i]-want[i]) > 1e-9 {
+			t.Errorf("center %v, want %v", c, want)
+		}
+	}
+}
+
+func TestKeyholeSuggestsASeatAboveTheCenterOfMass(t *testing.T) {
+	// The ellipse drawn off the plaque's center, so that its lines pull
+	// the center of mass aside; hung upright, turned a quarter and turned
+	// back a twelfth.
+	for _, turn := range []float64{0, 90, -30} {
+		k := issueSeat(panHead)
+		k.Seat, k.Turn = nil, turn
+		q := keyholeRelief(t, 120, 0.4, k)
+		q.Disk = &PlanarDisk{X: -15, Y: 10, Radius: 70}
+		s := buildPlanar(t, q)
+		validated(t, s)
+		r := s.Keyhole
+		th := turn * math.Pi / 180
+		u := complex(math.Sin(th), math.Cos(th))
+		if math.Abs(r.Up[0]-real(u)) > 1e-12 || math.Abs(r.Up[1]-imag(u)) > 1e-12 {
+			t.Errorf("turn %g: up %v, want %v", turn, r.Up, u)
+		}
+		if !r.Suggested || r.Seat != r.Suggestion {
+			t.Errorf("turn %g: seat %v not the suggestion %v", turn, r.Seat, r.Suggestion)
+		}
+		seat := complex(r.Seat[0], r.Seat[1])
+		// The anchor: the shank's axis resting at the throat's end.
+		anchor := seat + complex((k.Throat-k.Fastener.Shank)/2, 0)*u
+		if cmplxAbs(complex(r.Anchor[0], r.Anchor[1])-anchor) > 1e-12 {
+			t.Errorf("turn %g: anchor %v, want %v", turn, r.Anchor, anchor)
+		}
+		// The entry Travel below the seat, down the wall.
+		if e := complex(r.Entry[0], r.Entry[1]); cmplxAbs(e-(seat-complex(k.Travel, 0)*u)) > 1e-12 {
+			t.Errorf("turn %g: entry %v", turn, e)
+		}
+		// Hung from the anchor, the final solid's center of mass lies below
+		// it: the seat's own void turns it by far less than a degree.
+		c := complex(r.Center[0], r.Center[1])
+		v := c - anchor
+		along := real(v)*real(u) + imag(v)*imag(u)
+		side := real(v)*imag(u) - imag(v)*real(u)
+		if along >= 0 || math.Abs(r.Drop+along) > 1e-9 {
+			t.Errorf("turn %g: the center of mass %g mm along the wall from the anchor, drop %g", turn, along, r.Drop)
+		}
+		if tilt := math.Atan2(side, -along) * 180 / math.Pi; math.Abs(r.Tilt-tilt) > 1e-9 || math.Abs(tilt) > 0.05 {
+			t.Errorf("turn %g: tilt %g°, want %g° and under 0.05°", turn, r.Tilt, tilt)
+		}
+		// Off-center art: the center of mass is not the plaque's.
+		if cmplxAbs(c) < 0.1 {
+			t.Errorf("turn %g: center of mass %v at the plaque's center", turn, c)
+		}
+		// The chamber's far end lies the suggestion's margin inside the
+		// edge: the larger of the wall and a tenth of the diameter.
+		margin := math.Max(WallNeed(q.Profile), q.Diameter/10)
+		if rim := r.Clearance.Rim; rim < margin-1e-9 || rim > margin+0.5 {
+			t.Errorf("turn %g: rim %g mm, want %g to %g", turn, rim, margin, margin+0.5)
+		}
+		if b := planarCheck(t, s, "mount-balance"); b.Status != StatusPass {
+			t.Errorf("turn %g: balance %s", turn, b.Status)
+		}
+	}
+}
+
+func cmplxAbs(z complex128) float64 { return math.Hypot(real(z), imag(z)) }
+
+func TestKeyholeExplainsTiltAndBalance(t *testing.T) {
+	// The ellipse centered: its center of mass lies at the plaque's
+	// center, but for the seat's own void.
+	for _, c := range []struct {
+		x, y    float64
+		tilt    float64 // degrees, clockwise from the front
+		balance Status
+		level   Status
+	}{
+		// 20 mm right of the center line, 38.55 mm above it: the relief
+		// turns counterclockwise until the center of mass hangs below.
+		{20, 38, -math.Atan2(20, 38.55) * 180 / math.Pi, StatusPass, StatusWarn},
+		{-20, 38, math.Atan2(20, 38.55) * 180 / math.Pi, StatusPass, StatusWarn},
+		// Below the center of mass: it turns over.
+		{0, -38, 180, StatusFail, StatusWarn},
+	} {
+		k := issueSeat(panHead)
+		k.Seat = at(c.x, c.y)
+		s := buildPlanar(t, keyholeRelief(t, 120, 0.4, k))
+		r := s.Keyhole
+		if r.Suggested {
+			t.Errorf("(%g, %g): an entered seat reported as suggested", c.x, c.y)
+		}
+		if math.Abs(math.Abs(r.Tilt)-math.Abs(c.tilt)) > 0.2 || c.tilt != 180 && r.Tilt*c.tilt <= 0 {
+			t.Errorf("(%g, %g): tilt %g°, want about %g°", c.x, c.y, r.Tilt, c.tilt)
+		}
+		if b := planarCheck(t, s, "mount-balance"); b.Status != c.balance {
+			t.Errorf("(%g, %g): balance %s, want %s", c.x, c.y, b.Status, c.balance)
+		}
+		if l := planarCheck(t, s, "mount-tilt"); l.Status != c.level || l.Required {
+			t.Errorf("(%g, %g): tilt check %s (required %v), want a %s note", c.x, c.y, l.Status, l.Required, c.level)
+		}
+		if s.Validated != (c.balance == StatusPass) {
+			t.Errorf("(%g, %g): validated %v", c.x, c.y, s.Validated)
+		}
+		// The suggestion is reported beside an entered seat.
+		if r.Suggestion[0] == 0 && r.Suggestion[1] == 0 {
+			t.Errorf("(%g, %g): no suggestion", c.x, c.y)
+		}
+	}
+}
+
+func TestKeyholeThickensOnlyWithConsent(t *testing.T) {
+	// Without consent a floor thinner than the seat's backing is refused,
+	// naming the numbers; a floor already thick enough needs none.
+	q := keyholeRelief(t, 120, 0.4, issueSeat(panHead))
+	q.Mount.Seat, q.Mount.Thicken = at(0, 38), false
+	_, err := BuildPlanarSolid(q, DefaultLimits)
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "mount.thicken" || fe.Message != "The seat needs a 6.6 mm back, 5 mm more than the floor: allow the back to thicken, or lower the lip, depth or skin." {
+		t.Fatalf("got %v", err)
+	}
+	q.Design.Floor = 6.6
+	s := buildPlanar(t, q)
+	if s.Keyhole.Backing.Growth != 0 || s.Keyhole.Backing.Added != -s.Keyhole.Removed {
+		t.Errorf("backing %+v, removed %g", s.Keyhole.Backing, s.Keyhole.Removed)
+	}
+	// Thickened: the added material is the back's area times the growth,
+	// less the seat.
+	q.Design.Floor, q.Mount.Thicken = 1.6, true
+	s = buildPlanar(t, q)
+	flat := buildPlanar(t, keyholeRelief(t, 120, 0.4, nil))
+	if d := s.Mesh.Volume - flat.Mesh.Volume; math.Abs(d-s.Keyhole.Backing.Added) > 1e-6*flat.Mesh.Volume {
+		t.Errorf("added %g mm³, the meshes differ by %g", s.Keyhole.Backing.Added, d)
+	}
+}
+
+func TestKeyholeOnAFractalRelief(t *testing.T) {
+	// A recursive figure's relief takes a seat as a study's does; a
+	// pre-colored one keeps a flat back.
+	q := fractalRequest(sierpinski(3, 0.5))
+	k := issueSeat(nail)
+	k.Seat = nil
+	q.Mount = k
+	s := buildFractal(t, q)
+	if s.Keyhole == nil || !s.Mesh.Valid() {
+		t.Fatalf("keyhole %v, mesh %+v", s.Keyhole, s.Mesh)
+	}
+	validated(t, s.PlanarSolid)
+	// A stepped contour relief: the seat's skin lies under the floor's top,
+	// the lowest of its tops.
+	q = stepped(juliaSource(3, 4, 5), 2, false)
+	q.Mount = k
+	s = buildFractal(t, q)
+	validated(t, s.PlanarSolid)
+	if math.Abs(s.Keyhole.Skin-k.Skin) > 1e-12 {
+		t.Errorf("stepped relief's skin %g, want %g", s.Keyhole.Skin, k.Skin)
+	}
+	q = colored(q, 2, false)
+	_, err := BuildFractalSolid(q, DefaultLimits)
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "mount" {
+		t.Errorf("a pre-colored relief with a seat: %v", err)
+	}
+}
+
+func TestSuggestSeatStepsDownUntilTheMarginHolds(t *testing.T) {
+	// A round back, its center of mass off to the right: the line up the
+	// wall leaves the back where the edge slopes, so the chamber's side
+	// nears the edge before its end does, and the seat must step down.
+	var edge []complex128
+	for i := range 720 {
+		edge = append(edge, cmplx.Rect(60, 2*math.Pi*float64(i)/720))
+	}
+	k := issueSeat(panHead)
+	k.Seat = nil
+	for _, c := range []struct {
+		at     complex128
+		turn   float64
+		margin float64
+	}{{30, 0, 12}, {complex(-20, 25), 30, 6}, {complex(0, -35), -90, 2}} {
+		k.Turn = c.turn
+		s := suggestSeat(k, edge, c.at, c.margin)
+		placed := *k
+		placed.Seat = at(real(s), imag(s))
+		_, chamber, _ := keyholeOutlines(&placed)
+		if rim := rimOf(chamber, edge); rim < c.margin-1e-9 || rim > c.margin+1e-3 {
+			t.Errorf("%v turned %g: rim %g, want %g to %g more", c.at, c.turn, rim, c.margin, 1e-3)
+		}
+		// Up the wall from the center of mass.
+		v := (s - c.at) * cmplx.Conj(cmplx.Rect(1, -c.turn*math.Pi/180))
+		if math.Abs(real(v)) > 1e-9 || imag(v) <= 0 {
+			t.Errorf("%v turned %g: seat %v lies %v from the center of mass in the wall's frame", c.at, c.turn, s, v)
 		}
 	}
 }

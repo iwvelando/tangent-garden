@@ -60,9 +60,18 @@ A 2D link may carry `physical`, the Make physical settings for its curves or eng
 - `treatment` (`raised` or `recessed`), `diameter` (10–300), `line`, `floor` and `relief` (each 0–20) in millimeters;
 - for a study, `roles` (`curve`, `construction` and `construction-lines`; absent for the curve and construction), `rim` (`frame` or `open`) and `disk` (`x`, `y` within ±10⁶ and `radius` up to 10⁶, in the study's units; absent for the whole drawing);
 - `tolerance` (0.001–1) and `grid` (0.05–1), absent for automatic, and `simplify` and `faceDown`, absent when off;
-- `profile`, every printer value, as the lace's.
+- `profile`, every printer value, as the lace's;
+- `mount`, the [hidden keyhole](usage.md#a-hidden-keyhole), absent for a flat back:
+  - `kind` (`keyhole`);
+  - `fastener`: `head`, `headHeight` and `shank`, an optional `name` (at most 120 bytes) and `standoff` (absent for the window's middle);
+  - `fit` (a side), `travel`, `lip`, `skin`, `window` and `sag`;
+  - `thicken: true` once the back may grow, and `turn`, any finite number of degrees, absent upright;
+  - `seat`, two coordinates, absent for the suggested seat;
+  - `entry`, `throat`, `chamber` and `depth`, each absent to follow the fastener and fit.
 
-The source is never in `physical`: the recipient's workshop freezes it from the link's own study or garden. Go refuses the exclusive bounds again when the plaque is prepared: a line or relief of 0, a disk radius of 0, and a rim or disk on a garden. Links made before it carry no `physical` field and open the study alone; the workshop then starts from its defaults, a 120 mm raised plaque with a frame and lines as the study draws them. The prepared solid, the job and the file never enter a link.
+  Every length is 0–300 mm and each seat coordinate within ±300. Go refuses a fit of 0, and the seat's own bounds, again when the plaque is prepared.
+
+The source is never in `physical`: the recipient's workshop freezes it from the link's own study or garden. Go refuses the exclusive bounds again when the plaque is prepared: a line or relief of 0, a disk radius of 0, and a rim or disk on a garden. Links made before it carry no `physical` field and open the study alone; the workshop then starts from its defaults, a 120 mm raised plaque with a frame and lines as the study draws them. The prepared solid, the job and the file never enter a link. Links made before the keyhole carry no `mount` and open with a flat back.
 
 Recursive geometry may carry `recursive.physical` and the Mandelbrot and Julia sets `escape.physical`, the [fractal relief](usage.md#make-a-fractal-physical)'s settings, once the workshop has been opened: a study's fields above without `roles`, with `tolerance` opening at 0.2. The recursive figure, generation and ratio are the study's own `recursive` fields, and the escape-time parameter and views are `escape`'s. `escape.physical` adds `contour`, the contour the workshop keeps:
 
