@@ -34,13 +34,6 @@ const MountKeyhole = "keyhole"
 // are never larger than their dimensions.
 const keyholeSag = 0.01
 
-// keyholePatch is how far beyond the chamber, at most, the back is split
-// around the seat, mm, by a ring of keyholePatchSides points.
-const (
-	keyholePatch      = 3
-	keyholePatchSides = 16
-)
-
 // keyholeRounding forgives the rounding of heights summed from the seat's
 // own (4.8 − 1.6 − 2 is not 1.2 in floating point), far below a layer.
 const keyholeRounding = 1e-9
@@ -298,10 +291,10 @@ func (k *Mount) entry() complex128 {
 }
 
 // arc appends points of the circle about c of radius r from angle a to b
-// (radians, b > a), inscribed within keyholeSag of it, the end included;
-// it returns the sag reached.
-func arc(out []complex128, c complex128, r, a, b float64) ([]complex128, float64) {
-	step := 2 * math.Acos(math.Max(-1, 1-keyholeSag/r))
+// (radians, b > a), inscribed within sag of it, the end included; it
+// returns the sag reached.
+func arc(out []complex128, c complex128, r, a, b, sag float64) ([]complex128, float64) {
+	step := 2 * math.Acos(math.Max(-1, 1-sag/r))
 	n := max(1, int(math.Ceil((b-a)/step)))
 	for i := 0; i <= n; i++ {
 		out = append(out, c+cmplx.Rect(r, a+(b-a)*float64(i)/float64(n)))
@@ -313,17 +306,32 @@ func arc(out []complex128, c complex128, r, a, b float64) ([]complex128, float64
 // coordinates, and the polygons' largest distance from their circles.
 func keyholeOutlines(k *Mount) (opening, chamber []complex128, sag float64) {
 	opening, chamber, sag = keyholeLocal(k)
-	at, r := k.frame()
-	for i := range opening {
-		opening[i] = at + opening[i]*r
-	}
-	for i := range chamber {
-		chamber[i] = at + chamber[i]*r
-	}
-	return opening, chamber, sag
+	return k.toArt(opening), k.toArt(chamber), sag
 }
 
-// keyholeLocal are the outlines in the wall's frame about the seat.
+// toArt carries points of the wall's frame about the seat to the art's,
+// in place.
+func (k *Mount) toArt(pts []complex128) []complex128 {
+	at, r := k.frame()
+	for i := range pts {
+		pts[i] = at + pts[i]*r
+	}
+	return pts
+}
+
+// stadium is the stadium of radius r about the segment from the entry's
+// center e to the seat's s, counterclockwise from the seat's right, its
+// arcs inscribed within sag.
+func stadium(e, s complex128, r, sag float64) ([]complex128, float64) {
+	out, s1 := arc(nil, s, r, 0, math.Pi, sag)
+	out, s2 := arc(out, e, r, math.Pi, 2*math.Pi, sag)
+	return out, max(s1, s2)
+}
+
+// keyholeLocal are the outlines in the wall's frame about the seat. The
+// chamber's arcs keep a quarter of the lip's width, (W − E)/4, inside
+// their circles when that is less than keyholeSag, so that the chamber
+// surrounds the opening however narrow the lip.
 func keyholeLocal(k *Mount) (opening, chamber []complex128, sag float64) {
 	e, s := complex(0, -k.Travel), complex128(0)
 	R, t := k.Entry/2, k.Throat/2
@@ -332,16 +340,25 @@ func keyholeLocal(k *Mount) (opening, chamber []complex128, sag float64) {
 	// entry's far side.
 	alpha := math.Acos(t / R) // the angle at which the throat leaves the entry
 	var s1, s2 float64
-	opening, s1 = arc(opening, s, t, 0, math.Pi)
+	opening, s1 = arc(opening, s, t, 0, math.Pi, keyholeSag)
 	opening = append([]complex128{complex(real(e)+t, imag(e)+R*math.Sin(alpha))}, opening...)
-	opening, s2 = arc(opening, e, R, math.Pi-alpha, 2*math.Pi+alpha)
+	opening, s2 = arc(opening, e, R, math.Pi-alpha, 2*math.Pi+alpha, keyholeSag)
 	opening = opening[:len(opening)-1] // the first point again
 	// The chamber: a stadium of half its width about the entry and seat.
-	w := k.Chamber / 2
-	var s3, s4 float64
-	chamber, s3 = arc(chamber, s, w, 0, math.Pi)
-	chamber, s4 = arc(chamber, e, w, math.Pi, 2*math.Pi)
-	return opening, chamber, max(s1, s2, s3, s4)
+	chamber, s3 := stadium(e, s, k.Chamber/2, math.Min(keyholeSag, (k.Chamber-k.Entry)/4))
+	return opening, chamber, max(s1, s2, s3)
+}
+
+// keyholePatch is the ring about the opening within which the back is cut
+// again, in the wall's frame about the seat: the stadium midway between
+// the entry's circle and the chamber's, (E + W)/4 about the entry and
+// seat, its arcs within (W − E)/8 of their circles. Its sides lie at
+// least (W − E)/8 outside the opening, which lies within E/2 of the
+// segment from entry to seat, and its points within the chamber's
+// circles: wherever the chamber lies inside the back, so does the ring.
+func keyholePatch(k *Mount) []complex128 {
+	p, _ := stadium(complex(0, -k.Travel), 0, (k.Entry+k.Chamber)/4, (k.Chamber-k.Entry)/8)
+	return p
 }
 
 // inPolygon says whether x lies inside the polygon, by crossings of a ray.
@@ -497,19 +514,13 @@ func cutKeyhole(m *Mesh, k *Mount, lim Limits, margin float64) (out seatCut, err
 	if out.rim < 0 {
 		return out, &FieldError{"mount.seat", fmt.Sprintf("The seat's chamber leaves the plaque by %.3g mm: move the seat inward, or clear it for the suggested seat.", -out.rim)}
 	}
-	rim := out.rim
-	// A ring of a few points around the chamber, halfway to the edge or
-	// keyholePatch beyond it. Only the back's triangles that meet it are
+	// A ring of a few points around the opening, inside the chamber
+	// (keyholePatch). Only the back's triangles that meet it are
 	// replaced: the region they cover is filled again around the ring,
 	// and the ring around the opening. The rest of the back keeps its
 	// triangles, so the mesh check's pair tests barely grow; filling the
 	// whole back again had more than doubled them at 200 mm.
-	mid := (k.entry() + complex(k.Seat[0], k.Seat[1])) / 2
-	pr := k.Travel/2 + k.Chamber/2 + math.Min(keyholePatch, rim/2)
-	var ring []complex128
-	for i := range keyholePatchSides {
-		ring = append(ring, mid+cmplx.Rect(pr, 2*math.Pi*float64(i)/keyholePatchSides))
-	}
+	ring := k.toArt(keyholePatch(k))
 	var near, far [][3]int32
 	for _, t := range back {
 		if meetsRing(ring, at(t[0]), at(t[1]), at(t[2])) {

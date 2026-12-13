@@ -167,6 +167,70 @@ func TestKeyholeCutsAValidSolidWithTheSeatsVolume(t *testing.T) {
 	}
 }
 
+// cutsCleanly builds q, whose mount has a seat, and the same relief
+// thickened by hand with a flat back: the seat's solid must be valid and
+// short of the flat one by exactly the seat's volume.
+func cutsCleanly(t *testing.T, q PlanarSolidRequest) *PlanarSolid {
+	t.Helper()
+	s, err := BuildPlanarSolid(q, DefaultLimits)
+	if err != nil {
+		t.Fatalf("seat at %v turned %g: %v", q.Mount.Seat, q.Mount.Turn, err)
+	}
+	if !s.Mesh.Valid() {
+		t.Fatalf("seat at %v turned %g: mesh not valid: %+v", q.Mount.Seat, q.Mount.Turn, s.Mesh)
+	}
+	flat := q
+	flat.Mount = nil
+	flat.Design.Floor = s.Keyhole.Backing.Total
+	f := buildPlanar(t, flat)
+	k, r := q.Mount, s.Keyhole
+	removed := polyArea(r.Opening)*k.Lip + polyArea(r.Chamber)*k.Depth
+	if d := f.Mesh.Volume - s.Mesh.Volume; math.Abs(d-removed) > 1e-6*f.Mesh.Volume {
+		t.Errorf("seat at %v turned %g: removed volume %.6f, want %.6f", q.Mount.Seat, q.Mount.Turn, d, removed)
+	}
+	return s
+}
+
+func TestKeyholeCutsBesideAnyEdge(t *testing.T) {
+	// The chamber 1.5 to 5 mm inside a 120 mm disk's edge, beside it as
+	// well as above: the seat is cut wherever the chamber lies inside the
+	// back, and the rim check judges the wall.
+	wall := WallNeed(keyholeRelief(t, 120, 0.4, nil).Profile)
+	for _, c := range []struct {
+		x, y, turn float64
+	}{
+		{0, 53.5, 0}, {50, 0, 0}, {52, 0, 0}, {53.5, 0, 0}, {-53.5, 0, 0},
+		{0, 52, 90}, {53.5, 0, 90}, {30, 40, -30},
+	} {
+		q := keyholeRelief(t, 120, 0.4, issueSeat(panHead))
+		q.Mount.Seat, q.Mount.Turn = at(c.x, c.y), c.turn
+		s := cutsCleanly(t, q)
+		rim := s.Keyhole.Clearance.Rim
+		if ch := planarCheck(t, s, "mount-rim"); ch.Status != pass(rim >= wall) {
+			t.Errorf("(%g, %g) turned %g: rim check %s at %g mm", c.x, c.y, c.turn, ch.Status, rim)
+		}
+	}
+}
+
+func TestKeyholeChamberBarelyWiderThanTheEntry(t *testing.T) {
+	// A lip narrower than the outlines' sag: a fit of a few thousandths
+	// of a millimeter. The chamber's polygon must still surround the
+	// opening, and the seat be cut.
+	for _, w := range []float64{9.61, 9.605, 9.601} {
+		k := issueSeat(panHead)
+		k.Chamber = w
+		open, chamber, _ := keyholeOutlines(k)
+		for _, p := range open {
+			if !inPolygon(chamber, p) {
+				t.Fatalf("chamber %g: opening point %v outside the chamber", w, p)
+			}
+		}
+		q := keyholeRelief(t, 120, 0.4, k)
+		q.Mount.Seat = at(0, 30)
+		cutsCleanly(t, q)
+	}
+}
+
 func TestKeyholeKeepsArtRelativeHeights(t *testing.T) {
 	flat := buildPlanar(t, keyholeRelief(t, 120, 0.4, nil))
 	for _, turn := range []float64{0, 90} {
