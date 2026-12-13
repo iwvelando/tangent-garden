@@ -270,6 +270,8 @@ export type PlanarSolidMessage = {
   grid?: number;
   tolerance?: number;
   profile: Profile;
+  // A hidden seat in the back (#757 research, ?research=757 only).
+  mount?: import("./keyhole").Mount;
 };
 
 // physical.PlanarSolid: the lace's report's shared parts, with the
@@ -296,6 +298,8 @@ export type PlanarSolid = Pick<
 > & {
   // A stepped relief's highest top (#745), above levels.Plan.
   top?: number;
+  // The hidden seat, when the request has one (#757 research).
+  keyhole?: import("./keyhole").KeyholeReport;
   source: {
     kind: ReliefKind;
     members: number;

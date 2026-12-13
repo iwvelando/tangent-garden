@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
@@ -78,6 +79,22 @@ import {
   type ReliefRole,
   type ReliefSource,
 } from "./model";
+import {
+  defaultMount,
+  keyholeResearch,
+  mountOf,
+  type Mount,
+  type MountDraft,
+} from "./keyhole";
+import {
+  KeyholeBack,
+  KeyholeControls,
+  KeyholeMotionControls,
+  KeyholeReportList,
+  keyholeBackAspect,
+  mountLabels,
+  useKeyholeMotion,
+} from "./KeyholeView";
 import "../garden/garden.css";
 import "../lace/lace.css";
 import "./relief.css";
@@ -90,6 +107,8 @@ type Prepared = {
   solid: PlanarSolid | FractalSolid;
   wall: number;
   worker?: number;
+  // The seat the solid was prepared with (#757 research).
+  mount?: Mount;
 };
 
 // Fields side by side, two to a row; an odd one out stands alone.
@@ -149,6 +168,12 @@ export function ReliefWorkshop({
     return s;
   });
   const [prepared, setPrepared] = useState<Prepared>();
+  // #757 research: a hidden seat in the back, kept apart from the
+  // settings, so that no link or return carries it.
+  const [research] = useState(keyholeResearch);
+  const [mount, setMount] = useState<MountDraft>();
+  // Which face the stage shows, when the solid has a seat.
+  const [face, setFace] = useState<"front" | "back">("front");
   const [running, setRunning] = useState(false);
   // A preparation that closed the page last time, said once on opening
   // (a phone closes a page that runs out of memory, with no message).
@@ -233,8 +258,11 @@ export function ReliefWorkshop({
             fractalSteps(draft!, p.treatment),
             fractalColors(draft!, p.treatment, p.floor),
           )
-        : reliefRequest(source, p),
-    [source, p, draft],
+        : {
+            ...reliefRequest(source, p),
+            ...(mount && { mount: mountOf(mount, p.diameter) }),
+          },
+    [source, p, draft, mount],
   );
   const key = JSON.stringify(request);
   const unstepped = JSON.stringify({
@@ -256,7 +284,8 @@ export function ReliefWorkshop({
   // One error under its control: an entry Go cannot read, a required
   // value left empty, then Go's refusal of this request. A refusal of the
   // source names the source.
-  const label = (field?: string) => (field ? reliefLabel(field, p) : undefined);
+  const label = (field?: string) =>
+    field ? (mountLabels[field] ?? reliefLabel(field, p)) : undefined;
   const shown = scalarError
     ? { label: scalarError.name, message: scalarError.error ?? "" }
     : problem
@@ -321,6 +350,7 @@ export function ReliefWorkshop({
         solid: result,
         wall: performance.now() - start,
         worker: timings?.prepare,
+        mount: "mount" in q ? q.mount : undefined,
       });
       // On a phone the drawing sits above the controls: bring the new
       // solid into view.
@@ -369,6 +399,10 @@ export function ReliefWorkshop({
     if (!blocked && !status && !heavy) void prepare();
   }, []);
   const s = prepared?.solid;
+  const keyhole =
+    s && "keyhole" in s && prepared?.mount ? s.keyhole : undefined;
+  const motion = useKeyholeMotion(keyhole);
+  const behind = keyhole && face === "back";
   // A stepped relief's tops, lowest first, for the top view's inks.
   const tops = useMemo(() => {
     const steps = s && "fractal" in s ? s.fractal.steps : undefined;
@@ -760,6 +794,36 @@ export function ReliefWorkshop({
                   }
                   help={reliefHelp.faceDown}
                 />
+                {research && !fractal && (
+                  <>
+                    <Field
+                      label="Back"
+                      help="Flat for adhesive, a frame or a table; a hidden keyhole to hang it on a nail or screw (#757 research)."
+                    >
+                      <select
+                        value={mount ? "keyhole" : "flat"}
+                        onChange={(e) => {
+                          const on = e.currentTarget.value === "keyhole";
+                          setMount(on ? defaultMount() : undefined);
+                          setFace(on ? "back" : "front");
+                        }}
+                      >
+                        <option value="flat">Flat</option>
+                        <option value="keyhole">Hidden keyhole</option>
+                      </select>
+                    </Field>
+                    {mount && (
+                      <KeyholeControls
+                        mount={mount}
+                        diameter={p.diameter}
+                        onChange={(change) =>
+                          setMount((m) => (m ? change(m) : m))
+                        }
+                        retained={retained.current}
+                      />
+                    )}
+                  </>
+                )}
                 <Field label="Printer" help={reliefHelp.printer}>
                   <select
                     value={printer < 0 ? "link" : String(printer)}
@@ -893,6 +957,9 @@ export function ReliefWorkshop({
               {s && "fractal" in s && (
                 <FractalReport solid={s} stale={!current} />
               )}
+              {s && "keyhole" in s && s.keyhole && (
+                <KeyholeReportList report={s.keyhole} stale={!current} />
+              )}
             </aside>
             <section
               className="workspace-stage lace-workshop-figure"
@@ -903,8 +970,25 @@ export function ReliefWorkshop({
                   ref={viewRef}
                   className="garden-view workspace-view lace-workshop-view"
                   aria-busy={running}
+                  style={
+                    behind
+                      ? ({
+                          "--view-aspect": keyholeBackAspect,
+                        } as CSSProperties)
+                      : undefined
+                  }
                 >
-                  {s ? (
+                  {behind ? (
+                    <KeyholeBack
+                      report={keyhole}
+                      mount={prepared!.mount!}
+                      radius={s!.radius}
+                      motion={motion}
+                      stale={!current}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                    />
+                  ) : s ? (
                     <PlaqueTopView
                       solid={s as PlanarSolid}
                       decorate={leftOutCircles}
@@ -923,20 +1007,54 @@ export function ReliefWorkshop({
                   )}
                 </div>
                 <div className="workspace-notes">
-                  {s && (
-                    <PlaqueLegend
-                      solid={s as PlanarSolid}
-                      dark={theme.dark}
-                      scheme={theme.scheme}
-                      leftOut={!!s.cutoff?.circles?.length}
-                      stepped={!!tops}
-                      terraced={"fractal" in s! && !!s.fractal.steps?.terraces}
-                      filaments={
-                        "fractal" in s!
-                          ? s.fractal.colors?.filaments
-                          : undefined
-                      }
-                    />
+                  {keyhole && (
+                    <div
+                      className="keyhole-faces"
+                      role="group"
+                      aria-label="Face shown"
+                    >
+                      {(["front", "back"] as const).map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          aria-pressed={face === v}
+                          onClick={() => setFace(v)}
+                        >
+                          {v === "front" ? "Front" : "Back"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {behind && <KeyholeMotionControls motion={motion} />}
+                  {behind ? (
+                    <p className="note keyhole-legend">
+                      From behind: the seat's 30 × 40 mm neighborhood, the
+                      chamber dashed, the fastener's head outlined over its
+                      shank, and in its corner the whole back. Then the cutaway
+                      through the throat's middle and through the lip beside it,
+                      the wall at the left: the relief is pressed over the head
+                      at the entry, lowered until the shank rests at the
+                      throat's end, then pulled from the wall. A part of the
+                      fastener the plane misses is dashed.
+                    </p>
+                  ) : (
+                    s && (
+                      <PlaqueLegend
+                        solid={s as PlanarSolid}
+                        dark={theme.dark}
+                        scheme={theme.scheme}
+                        leftOut={!!s.cutoff?.circles?.length}
+                        stepped={!!tops}
+                        terraced={
+                          "fractal" in s! && !!s.fractal.steps?.terraces
+                        }
+                        filaments={
+                          "fractal" in s!
+                            ? s.fractal.colors?.filaments
+                            : undefined
+                        }
+                      />
+                    )
                   )}
                 </div>
               </div>

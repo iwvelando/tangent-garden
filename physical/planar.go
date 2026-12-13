@@ -113,6 +113,9 @@ type PlanarSolidRequest struct {
 	Grid      float64      `json:"grid,omitempty"`
 	Tolerance float64      `json:"tolerance,omitempty"`
 	Profile   Profile      `json:"profile"`
+	// Mount is a hidden seat cut into the flat back (#757, research),
+	// absent for a flat back. The floor grows to the seat's backing.
+	Mount *Mount `json:"mount,omitempty"`
 }
 
 // PlanarSource is a relief's source.
@@ -284,6 +287,9 @@ type PlanarSolid struct {
 	Simplified   SimplifyReport `json:"simplified"`
 	SimplifiedAt []float64      `json:"simplifiedAt"`
 
+	// Keyhole is the hidden seat, when the request has one.
+	Keyhole *KeyholeReport `json:"keyhole,omitempty"`
+
 	Solid    *Mesh  `json:"-"`
 	Package  []byte `json:"-"`
 	Settings []byte `json:"-"`
@@ -377,6 +383,14 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if src.Kind != PlanarPolylineKind && src.Disjoint {
 		return bad("source.disjoint", "Only polylines can be declared disjoint.")
+	}
+	if q.Mount != nil {
+		if q.Design.Openwork() {
+			return bad("mount", "An openwork relief has no backing to hide a seat in: add a floor, or keep the back flat.")
+		}
+		if err := q.Mount.validate(); err != nil {
+			return err
+		}
 	}
 	if src.Kind != PlanarPolylineKind && len(src.Polylines)+len(src.Circles) > 0 {
 		return bad("source.polylines", "Only a polyline source has polylines or circles.")
@@ -1197,6 +1211,12 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	}
 	q.Version = SettingsVersion
 	kind := q.Source.Kind
+	// A seat grows the floor to its backing; the settings keep the floor
+	// asked for.
+	flat := q.Design.Floor
+	if q.Mount != nil {
+		q.Design.Floor = math.Max(flat, q.Mount.backing())
+	}
 	if q.Grid == 0 {
 		h := 0.2
 		for n := int(math.Ceil(q.Diameter/h)) + 5; n*n > lim.Nodes; n = int(math.Ceil(q.Diameter/h)) + 5 {
@@ -1811,6 +1831,16 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			return nil, err
 		}
 	}
+	if k := q.Mount; k != nil {
+		rim, err := cutKeyhole(m, k, lim)
+		if err != nil {
+			return nil, err
+		}
+		s.Keyhole = keyholeReport(k, q.Profile, flat, q.Design.Floor, rim)
+		s.Keyhole.Skin = math.Min(s.Levels.Plan, s.Levels.Rest) - k.Lip - k.Depth
+		s.Keyhole.Cutaway = keyholeSections(m, k)
+		lap("mount")
+	}
 	if q.Design.FaceDown {
 		m.TurnOver(math.Max(s.Levels.Plan, s.Levels.Rest))
 		s.FaceDown = true
@@ -1861,10 +1891,12 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 
 	var settings, record []byte
 	var err error
+	asked := q
+	asked.Design.Floor = flat
 	if opt.record != nil {
-		settings, record, err = opt.record(q)
+		settings, record, err = opt.record(asked)
 	} else {
-		settings, err = json.Marshal(q)
+		settings, err = json.Marshal(asked)
 	}
 	if err != nil {
 		return nil, err
@@ -1924,6 +1956,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	}
 	s.Stats.Millis = millis
 	s.Checks = s.checks(q, garden)
+	if s.Keyhole != nil {
+		s.Checks = append(s.Checks, mountChecks(s.Keyhole, q.Mount, q.Profile)...)
+	}
 	s.Validated = true
 	for _, c := range s.Checks {
 		if c.Required && c.Status != StatusPass {
