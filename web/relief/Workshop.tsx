@@ -93,11 +93,13 @@ import {
   KeyholeLegend,
   KeyholeMotionControls,
   KeyholeReportList,
+  KeyholeSeatChoice,
   keyholeBackAspect,
   mountHelp,
   mountLabels,
   useKeyholeMotion,
 } from "./KeyholeView";
+import { WallGuideSave } from "./WallGuide";
 import "../garden/garden.css";
 import "../lace/lace.css";
 import "./relief.css";
@@ -410,6 +412,8 @@ export function ReliefWorkshop({
   const suggestion = current ? keyhole?.suggestion : undefined;
   const motion = useKeyholeMotion(keyhole);
   const behind = keyhole && face === "back";
+  // A pair's seat the back's close view and cutaway show.
+  const [which, setWhich] = useState(0);
   // A stepped relief's tops, lowest first, for the top view's inks.
   const tops = useMemo(() => {
     const steps = s && "fractal" in s ? s.fractal.steps : undefined;
@@ -942,6 +946,21 @@ export function ReliefWorkshop({
                     </span>
                   </button>
                 )}
+                {keyhole && s && (
+                  <WallGuideSave
+                    report={keyhole}
+                    mount={prepared!.mount!}
+                    solid={s as PlanarSolid}
+                    radius={s.radius}
+                    title={`${name}, ${readout(p.diameter)} mm`}
+                    file={reliefFileName(name, p, s.validated).replace(
+                      /\.3mf$/,
+                      "",
+                    )}
+                    disabled={!current || running}
+                    scheme={theme.scheme}
+                  />
+                )}
                 {heavy && (
                   // As a large bowl's: said before preparing, since a phone
                   // closes the page that runs out of memory without a word.
@@ -997,6 +1016,7 @@ export function ReliefWorkshop({
                   {behind ? (
                     <KeyholeBack
                       report={keyhole}
+                      which={which}
                       mount={prepared!.mount!}
                       radius={s!.radius}
                       wall={
@@ -1026,7 +1046,14 @@ export function ReliefWorkshop({
                   )}
                 </div>
                 <div className="workspace-notes">
-                  {keyhole && <KeyholeFaces face={face} onFace={setFace} />}
+                  {keyhole && (
+                    <div className="keyhole-toggles">
+                      <KeyholeFaces face={face} onFace={setFace} />
+                      {behind && keyhole.pair && (
+                        <KeyholeSeatChoice which={which} onWhich={setWhich} />
+                      )}
+                    </div>
+                  )}
                   {behind && <KeyholeMotionControls motion={motion} />}
                   {behind ? (
                     <KeyholeLegend />

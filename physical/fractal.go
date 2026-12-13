@@ -935,7 +935,7 @@ func (s *FractalSolid) colored(q FractalSolidRequest, lim Limits) error {
 		if s.Keyhole != nil {
 			// The portable solid's seat, where it was placed, cut into the
 			// floor's slab: the slabs above it stand on the grown floor.
-			if _, err := cutKeyhole(sp.floor, placedMount(q.Mount, s.Keyhole), lim, 0); err != nil {
+			if _, err := cutKeyhole(sp.floor, placedMount(q.Mount, s.Keyhole), lim, seatAsk{}); err != nil {
 				return err
 			}
 		}

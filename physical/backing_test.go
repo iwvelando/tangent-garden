@@ -105,7 +105,7 @@ func TestSkinIsMeasuredOverTheWholeChamber(t *testing.T) {
 	// skin is the seat's, and a hole through to the back over the chamber,
 	// a wall from the bed to the top inside its footprint, leaves none.
 	m := couponBlock(k, 30, 40)
-	cut, err := cutKeyhole(m, k, DefaultLimits, 0)
+	cut, err := cutKeyhole(m, k, DefaultLimits, seatAsk{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestSkinIsMeasuredOverTheWholeChamber(t *testing.T) {
 	if math.Abs(s.Keyhole.Skin-want) > 1e-9 || want <= k.Skin {
 		t.Errorf("skin under the line %g, want its top %g above the roof", s.Keyhole.Skin, want)
 	}
-	if rays := lowestOver(s.Solid, s.Keyhole.Chamber, roof) - roof; math.Abs(rays-want) > 1e-9 {
+	if rays := lowestOver(s.Solid, s.Keyhole.Seats[0].Chamber, roof) - roof; math.Abs(rays-want) > 1e-9 {
 		t.Errorf("rays read the skin as %g, want %g", rays, want)
 	}
 	if c := planarCheck(t, s, "mount-skin"); c.Value != s.Keyhole.Skin || c.Status != StatusPass {
@@ -175,7 +175,7 @@ func TestSkinIsMeasuredOverTheWholeChamber(t *testing.T) {
 	if math.Abs(s.Keyhole.Skin-want) > 1e-9 || s.Levels.Plan >= s.Levels.Rest {
 		t.Errorf("skin beside the groove %g, want the slab's %g", s.Keyhole.Skin, want)
 	}
-	if rays := lowestOver(s.Solid, s.Keyhole.Chamber, roof) - roof; math.Abs(rays-want) > 1e-9 {
+	if rays := lowestOver(s.Solid, s.Keyhole.Seats[0].Chamber, roof) - roof; math.Abs(rays-want) > 1e-9 {
 		t.Errorf("rays read the skin beside the groove as %g, want %g", rays, want)
 	}
 }
@@ -216,7 +216,7 @@ func TestLaceDiskTakesASeat(t *testing.T) {
 	flat := laceSeat(nil)
 	flat.Design.Floor = k.backing()
 	f := buildLace(t, flat)
-	removed := polyArea(r.Opening)*k.Lip + polyArea(r.Chamber)*k.Depth
+	removed := polyArea(r.Seats[0].Opening)*k.Lip + polyArea(r.Seats[0].Chamber)*k.Depth
 	if d := f.Mesh.Volume - s.Mesh.Volume; math.Abs(d-removed) > 1e-6*f.Mesh.Volume {
 		t.Errorf("removed %g, want %g", d, removed)
 	}
@@ -254,7 +254,7 @@ func TestLaceSeatUnderAGroove(t *testing.T) {
 	if math.Abs(s.Keyhole.Skin-k.Skin) > 1e-9 {
 		t.Errorf("skin %g, want %g", s.Keyhole.Skin, k.Skin)
 	}
-	if rays := lowestOver(s.Solid, s.Keyhole.Chamber, roof) - roof; math.Abs(rays-k.Skin) > 1e-9 {
+	if rays := lowestOver(s.Solid, s.Keyhole.Seats[0].Chamber, roof) - roof; math.Abs(rays-k.Skin) > 1e-9 {
 		t.Errorf("rays read the skin as %g, want %g: is a groove over the chamber?", rays, k.Skin)
 	}
 }
@@ -396,8 +396,8 @@ func TestColoredReliefCarriesTheSameSeat(t *testing.T) {
 		// The Floor part holds the same seat, where the portable solid
 		// has it: the roof's corners are the report's chamber outline.
 		chamber := map[[2]float64]bool{}
-		for i := 0; i+1 < len(r.Chamber); i += 2 {
-			chamber[[2]float64{r.Chamber[i], r.Chamber[i+1]}] = true
+		for i := 0; i+1 < len(r.Seats[0].Chamber); i += 2 {
+			chamber[[2]float64{r.Seats[0].Chamber[i], r.Seats[0].Chamber[i+1]}] = true
 		}
 		roofCorners := 0
 		for i := 0; i < len(floor.V); i += 3 {
@@ -417,10 +417,10 @@ func TestColoredReliefCarriesTheSameSeat(t *testing.T) {
 		if lo != 0 || math.Abs(hi-k.backing()) > 1e-12 {
 			t.Errorf("base %v: floor from %g to %g, want 0 to %g", base, lo, hi, k.backing())
 		}
-		if a := sectionArea(floor, k.Lip/2); math.Abs(a-(sectionArea(floor, k.backing()-k.Skin/2)-polyArea(r.Opening))) > 1e-6 {
+		if a := sectionArea(floor, k.Lip/2); math.Abs(a-(sectionArea(floor, k.backing()-k.Skin/2)-polyArea(r.Seats[0].Opening))) > 1e-6 {
 			t.Errorf("base %v: the floor's section through the lip %g", base, a)
 		}
-		if a := sectionArea(floor, k.Lip+k.Depth/2); math.Abs(a-(sectionArea(floor, k.backing()-k.Skin/2)-polyArea(r.Chamber))) > 1e-6 {
+		if a := sectionArea(floor, k.Lip+k.Depth/2); math.Abs(a-(sectionArea(floor, k.backing()-k.Skin/2)-polyArea(r.Seats[0].Chamber))) > 1e-6 {
 			t.Errorf("base %v: the floor's section through the chamber %g", base, a)
 		}
 		// Every absolute boundary rises with the backing: the floor's
@@ -493,7 +493,7 @@ func TestSeatMatrix(t *testing.T) {
 			continue
 		}
 		roof := k.Lip + k.Depth
-		if rays := lowestOver(s.Solid, s.Keyhole.Chamber, roof) - roof; rays < s.Keyhole.Skin-1e-9 {
+		if rays := lowestOver(s.Solid, s.Keyhole.Seats[0].Chamber, roof) - roof; rays < s.Keyhole.Skin-1e-9 {
 			t.Errorf("%s: rays read %g under the reported skin %g", c.name, rays, s.Keyhole.Skin)
 		}
 		if c := planarCheck(t, s, "mount-skin"); c.Status != StatusPass {

@@ -82,6 +82,7 @@ import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
+import { guideHelp } from "../web/relief/WallGuide";
 import { loomFlightHelp } from "../web/loom/flight";
 import { escapeFlightHelp } from "../web/escape/flight";
 import { revealHelp as loomRevealHelp } from "../web/loom/reveal";
@@ -294,9 +295,13 @@ test("every help a setting reveals keeps to the same limits", () => {
     "dimension",
     "window",
     "sag",
+    "seats",
+    "spread",
   ] as const)
     add(`keyhole ${k}`, mountHelp[k], true);
   add("keyhole turn", mountHelp.turn);
+  // The wall guide's paper, beside Save 3MF once a seat is prepared.
+  add("wall guide paper", guideHelp.paper);
   // Stepping a contour relief's levels, shown for raised lines of two or
   // more levels; its rise per level and direction sit in a pair.
   add("step the levels", fractalHelp.stepped);
@@ -1809,10 +1814,14 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
   // Recessed depth is shown only under its treatment.
   await w.getByLabel("Treatment", { exact: true }).selectOption("recessed");
   await fits();
-  // A hidden keyhole's controls, shown once Back is a keyhole.
+  // A hidden keyhole's controls, shown once Back is a keyhole; the spread
+  // once it has two seats.
   await w.getByLabel("Back", { exact: true }).selectOption("keyhole");
+  await w.getByLabel("Seats", { exact: true }).selectOption("2");
   expect((await fits()).map((e) => e.topic)).toEqual(
     expect.arrayContaining([
+      "About Seats",
+      "About Spread (mm)",
       "About Thicken the back",
       "About Fastener",
       "About Head (mm)",

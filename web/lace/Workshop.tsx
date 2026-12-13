@@ -46,11 +46,13 @@ import {
   KeyholeLegend,
   KeyholeMotionControls,
   KeyholeReportList,
+  KeyholeSeatChoice,
   keyholeBackAspect,
   mountHelp,
   mountLabels,
   useKeyholeMotion,
 } from "../relief/KeyholeView";
+import { WallGuideSave } from "../relief/WallGuide";
 import { BowlLegend, BowlView, type BowlShow } from "./BowlView";
 import type { LaceRequest, LaceResult } from "./model";
 import {
@@ -407,6 +409,8 @@ export function PhysicalWorkshop({
   const suggestion = current ? keyhole?.suggestion : undefined;
   const motion = useKeyholeMotion(keyhole);
   const behind = keyhole && face === "back";
+  // A pair's seat the back's close view and cutaway show.
+  const [which, setWhich] = useState(0);
   // The source's tiles the cutoff left out, faintly.
   const leftOutTiles = useCallback(
     (
@@ -810,6 +814,18 @@ export function PhysicalWorkshop({
                 ? "Save 3MF (not validated) ↓"
                 : "Save 3MF ↓"}
             </button>
+            {keyhole && s && (
+              <WallGuideSave
+                report={keyhole}
+                mount={prepared!.mount!}
+                solid={s}
+                radius={s.radius}
+                title={`Hyperbolic lace {${source.tiling}}, ${readout(p.diameter)} mm`}
+                file={`hyperbolic-lace-${source.tiling.replace(",", "-")}-${p.treatment}-${readout(p.diameter)}mm${s.validated ? "" : "-not-validated"}`}
+                disabled={!current || running}
+                scheme={theme.scheme}
+              />
+            )}
             {(() => {
               const need = bowlMemory(p);
               return need !== undefined && need >= bowlMemoryNote ? (
@@ -855,6 +871,7 @@ export function PhysicalWorkshop({
               {behind ? (
                 <KeyholeBack
                   report={keyhole}
+                  which={which}
                   mount={prepared!.mount!}
                   radius={s!.radius}
                   wall={s!.checks.find((c) => c.id === "mount-rim")?.limit ?? 0}
@@ -890,7 +907,14 @@ export function PhysicalWorkshop({
               )}
             </div>
             <div className="workspace-notes">
-              {keyhole && <KeyholeFaces face={face} onFace={setFace} />}
+              {keyhole && (
+                <div className="keyhole-toggles">
+                  <KeyholeFaces face={face} onFace={setFace} />
+                  {behind && keyhole.pair && (
+                    <KeyholeSeatChoice which={which} onWhich={setWhich} />
+                  )}
+                </div>
+              )}
               {behind && <KeyholeMotionControls motion={motion} />}
               {behind && <KeyholeLegend />}
               {s?.bowl && (

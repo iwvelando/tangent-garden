@@ -141,7 +141,7 @@ func TestKeyholeCutsAValidSolidWithTheSeatsVolume(t *testing.T) {
 	flat := keyholeRelief(t, 200, 0.5, nil)
 	flat.Design.Floor = 6.6
 	f := buildPlanar(t, flat)
-	removed := polyArea(r.Opening)*k.Lip + polyArea(r.Chamber)*k.Depth
+	removed := polyArea(r.Seats[0].Opening)*k.Lip + polyArea(r.Seats[0].Chamber)*k.Depth
 	if d := f.Mesh.Volume - s.Mesh.Volume; math.Abs(d-removed) > 1e-6*f.Mesh.Volume {
 		t.Errorf("removed volume %.6f, want %.6f", d, removed)
 	}
@@ -151,7 +151,7 @@ func TestKeyholeCutsAValidSolidWithTheSeatsVolume(t *testing.T) {
 	for _, c := range []struct {
 		z    float64
 		want float64
-	}{{1, polyArea(r.Opening)}, {3.5, polyArea(r.Chamber)}, {5.8, 0}} {
+	}{{1, polyArea(r.Seats[0].Opening)}, {3.5, polyArea(r.Seats[0].Chamber)}, {5.8, 0}} {
 		if got := whole - sectionArea(s.Solid, c.z); math.Abs(got-c.want) > 1e-6 {
 			t.Errorf("hole at z %g: %.6f mm², want %.6f", c.z, got, c.want)
 		}
@@ -184,7 +184,7 @@ func cutsCleanly(t *testing.T, q PlanarSolidRequest) *PlanarSolid {
 	flat.Design.Floor = s.Keyhole.Backing.Total
 	f := buildPlanar(t, flat)
 	k, r := q.Mount, s.Keyhole
-	removed := polyArea(r.Opening)*k.Lip + polyArea(r.Chamber)*k.Depth
+	removed := polyArea(r.Seats[0].Opening)*k.Lip + polyArea(r.Seats[0].Chamber)*k.Depth
 	if d := f.Mesh.Volume - s.Mesh.Volume; math.Abs(d-removed) > 1e-6*f.Mesh.Volume {
 		t.Errorf("seat at %v turned %g: removed volume %.6f, want %.6f", q.Mount.Seat, q.Mount.Turn, d, removed)
 	}
@@ -264,7 +264,7 @@ func keepsHeights(t *testing.T, flat, s *PlanarSolid, k *Mount) {
 			t.Errorf("top at %g: %.6f mm², mounted at %g: %.6f", h, a, h+g, b)
 		}
 	}
-	lip := polyArea(s.Keyhole.Chamber) - polyArea(s.Keyhole.Opening)
+	lip := polyArea(s.Keyhole.Seats[0].Chamber) - polyArea(s.Keyhole.Seats[0].Opening)
 	if b := s.Mesh.Up[k.Lip]; math.Abs(b-lip) > 1e-6 {
 		t.Errorf("lip top %.6f mm², want %.6f", b, lip)
 	}
@@ -472,7 +472,7 @@ func TestKeyholeCouponIsTheSameSeat(t *testing.T) {
 	if !rep.Valid() {
 		t.Fatalf("coupon not valid: %+v", rep)
 	}
-	want := 30*40*6.6 - polyArea(r.Opening)*k.Lip - polyArea(r.Chamber)*k.Depth
+	want := 30*40*6.6 - polyArea(r.Seats[0].Opening)*k.Lip - polyArea(r.Seats[0].Chamber)*k.Depth
 	if math.Abs(rep.Volume-want) > 1e-6 {
 		t.Errorf("coupon volume %.6f, want %.6f", rep.Volume, want)
 	}
@@ -493,7 +493,7 @@ func TestKeyholeCutawayFollowsTheMesh(t *testing.T) {
 		if turn == 90 {
 			k.Seat = at(38, 0)
 		}
-		cutawayAt(t, turn, buildPlanar(t, keyholeRelief(t, 120, 0.4, k)).Keyhole.Cutaway)
+		cutawayAt(t, turn, buildPlanar(t, keyholeRelief(t, 120, 0.4, k)).Keyhole.Seats[0].Cutaway)
 	}
 }
 
@@ -589,8 +589,8 @@ func TestCenterOfMassOfTheCoupon(t *testing.T) {
 	}
 	c, v := centerOfMass(m)
 	B := k.Lip + k.Depth + k.Skin
-	vo, vc := polyArea(r.Opening)*k.Lip, polyArea(r.Chamber)*k.Depth
-	go_, gc := polyCentroid(r.Opening), polyCentroid(r.Chamber)
+	vo, vc := polyArea(r.Seats[0].Opening)*k.Lip, polyArea(r.Seats[0].Chamber)*k.Depth
+	go_, gc := polyCentroid(r.Seats[0].Opening), polyCentroid(r.Seats[0].Chamber)
 	box := 30 * 40 * B
 	want := [3]float64{
 		(box*0 - vo*real(go_) - vc*real(gc)) / (box - vo - vc),
@@ -634,7 +634,7 @@ func TestKeyholeSuggestsASeatAboveTheCenterOfMass(t *testing.T) {
 			t.Errorf("turn %g: anchor %v, want %v", turn, r.Anchor, anchor)
 		}
 		// The entry Travel below the seat, down the wall.
-		if e := complex(r.Entry[0], r.Entry[1]); cmplxAbs(e-(seat-complex(k.Travel, 0)*u)) > 1e-12 {
+		if e := complex(r.Seats[0].Entry[0], r.Seats[0].Entry[1]); cmplxAbs(e-(seat-complex(k.Travel, 0)*u)) > 1e-12 {
 			t.Errorf("turn %g: entry %v", turn, e)
 		}
 		// Hung from the anchor, the final solid's center of mass lies below

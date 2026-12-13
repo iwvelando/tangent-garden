@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { test } from "./crash-retry";
 import { decodePng } from "./png";
+import { middle, readPdf } from "./pdf-read";
 import {
   delayJourneyDrawings,
   recordJourneyNavigation,
@@ -5046,4 +5047,48 @@ test("Mandelbrot and Julia sets: a click entry focuses Return to study without a
   await page.keyboard.press("Enter");
   await expect(back).toBeFocused();
   await expect(d).not.toHaveAttribute("data-quiet", "");
+});
+
+test("a relief's wall guide saves in Safari as a PDF that rereads at true size", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  const g = page.getByRole("dialog", { name: "Notebook examples" });
+  await g
+    .locator(`[data-example-title="Ellipse & its evolute"]`)
+    .first()
+    .click();
+  await g.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const d = page.getByRole("dialog", { name: "A printable relief" });
+  const field = (label: string) => d.getByLabel(label, { exact: true });
+  await field("Back").selectOption("keyhole");
+  await field("Thicken the back").check();
+  await field("Seats").selectOption("2");
+  await field("Spread (mm)").fill("70");
+  await d.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
+  await expect(d.getByRole("status")).toContainText("Prepared", {
+    timeout: 120_000,
+  });
+  // Saved as bytes, so iOS Safari keeps the workshop rather than opening
+  // the PDF in its place; the file is still a PDF by name and content.
+  await field("Wall guide paper").selectOption("full");
+  const download = page.waitForEvent("download");
+  await d.getByRole("button", { name: "Save wall guide (PDF) ↓" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/-wall-guide-full\.pdf$/);
+  const pdf = readPdf(await readFile((await file.path())!));
+  const shanks = pdf.sheets[0].marks
+    .filter((m) => m.tag === "Fastener" && m.points.length === 5)
+    .map((m) => ({
+      at: middle(m.points),
+      r: middle(m.points)[0] - Math.min(...m.points.map((p) => p[0])),
+    }))
+    .filter((c) => Math.abs(c.r - 1.75) < 1e-3)
+    .map((c) => c.at);
+  expect(shanks).toHaveLength(2);
+  expect(Math.abs(shanks[1][0] - shanks[0][0] - 70)).toBeLessThan(1e-3);
+  await expect(d).toBeVisible();
 });

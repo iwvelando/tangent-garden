@@ -14,6 +14,7 @@ import {
 import { mountLabels } from "../web/relief/KeyholeView";
 import { writeStudyLink } from "../web/study-link";
 import { wireStudy } from "./study-link-wire";
+import { middle, readPdf } from "./pdf-read";
 import { readModel, unzip } from "./threemf";
 
 // A relief's hidden keyhole (docs/usage.md, A hidden keyhole): consent to
@@ -589,4 +590,178 @@ test("a stepped relief with filaments of its own hangs from the same seat in its
   await prepare(d);
   await prepared(d);
   expect(await d.getByTestId("keyhole-hang").textContent()).toBe(hang);
+});
+
+test("two seats share the weight level, show either seat from behind, and the wall guide puts their fasteners where they hang", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const d = await open(page);
+  await field(d, "Diameter (mm)").fill("200");
+  await field(d, "Back").selectOption("keyhole");
+  await field(d, "Thicken the back").check();
+  // One seat has no spread; two offer it, empty for half the diameter.
+  await expect(field(d, "Spread (mm)")).toHaveCount(0);
+  await field(d, "Seats").selectOption("2");
+  await expect(field(d, "Spread (mm)")).toHaveValue("");
+  await prepare(d);
+  await prepared(d);
+  const report = d.getByRole("region", { name: "Hidden keyhole" });
+  await expect(d.getByTestId("keyhole-hang")).toContainText(
+    "Two seats centered at (",
+  );
+  await expect(d.getByTestId("keyhole-hang")).toContainText(
+    ", suggested. It hangs from both fasteners as turned",
+  );
+  await expect(d.getByTestId("keyhole-pair")).toContainText(
+    "Fasteners 100 mm apart, level, suggested; from 10.6 mm to",
+  );
+  await expect(d.getByTestId("keyhole-pair")).toContainText(
+    "the left carries 50%, the right 50%.",
+  );
+  await expect(report.locator("li[data-ok=false]")).toHaveCount(0);
+  await expect(d.locator(".lace-workshop-verdict")).not.toContainText("Not");
+  // From behind, both chambers on the whole back; the close view and the
+  // cutaway follow the seat chosen.
+  const seats = d.getByRole("group", { name: "Seat shown" });
+  await expect(seats.getByRole("button", { name: "Left" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const whole = d.getByRole("img", {
+    name: "The plaque's back, seen from behind",
+  });
+  await expect(whole.locator("g")).toHaveCount(2);
+  const plaqueAt = () => whole.locator("circle").getAttribute("cx");
+  const left = await plaqueAt();
+  await seats.getByRole("button", { name: "Right" }).click();
+  await expect(seats.getByRole("button", { name: "Right" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Seen from behind, the right seat lies on the left, so the plaque's
+  // center lies to its right: 100 mm further right than about the left.
+  expect(Number(await plaqueAt()) - Number(left)).toBeCloseTo(100, 6);
+  await shot(page, "pair-back");
+  // Entered: a spread and a center, prepared; too narrow a spread is
+  // refused under its field, naming the least.
+  await d.getByText("Seat position and dimensions").click();
+  await field(d, "Seat x (mm)").fill("0");
+  await field(d, "Seat y (mm)").fill("40");
+  await field(d, "Spread (mm)").fill("8");
+  await prepare(d);
+  await expect(errorOf(d, "Spread (mm)")).toContainText(
+    "more than 8.6 mm, the chamber's width",
+    { timeout: 60_000 },
+  );
+  await field(d, "Spread (mm)").fill("120");
+  await prepare(d);
+  await prepared(d);
+  await expect(d.getByTestId("keyhole-pair")).toContainText(
+    "Fasteners 120 mm apart, level;",
+  );
+  // The guide on one full-size page: the fasteners 120 mm apart, level,
+  // and the plaque's center 40.5 mm below their middle (the seats' 40 and
+  // the shank's 0.5 mm rest at the throat's end), measured in the file.
+  await field(d, "Wall guide paper").selectOption("full");
+  const [guide] = await Promise.all([
+    page.waitForEvent("download"),
+    d.getByRole("button", { name: "Save wall guide (PDF) ↓" }).click(),
+  ]);
+  expect(guide.suggestedFilename()).toMatch(/-wall-guide-full\.pdf$/);
+  if (process.env.KEYHOLE_SHOTS)
+    await guide.saveAs(`${process.env.KEYHOLE_SHOTS}/wall-guide-full.pdf`);
+  const pdf = readPdf(await readFile((await guide.path())!));
+  expect(pdf.sheets).toHaveLength(1);
+  const sheet = pdf.sheets[0];
+  expect(sheet.images).toBe(1);
+  const shanks = sheet.marks
+    .filter((m) => m.tag === "Fastener" && m.points.length === 5)
+    .map((m) => ({
+      at: middle(m.points),
+      w: middle(m.points)[0] - Math.min(...m.points.map((p) => p[0])),
+    }))
+    .filter((c) => Math.abs(c.w - 1.75) < 1e-3)
+    .map((c) => c.at);
+  expect(shanks).toHaveLength(2);
+  expect(Math.abs(shanks[1][0] - shanks[0][0] - 120)).toBeLessThan(1e-3);
+  expect(Math.abs(shanks[1][1] - shanks[0][1])).toBeLessThan(1e-3);
+  const plaque = middle(sheet.marks.find((m) => m.tag === "Outline")!.points);
+  expect(Math.abs(plaque[0] - (shanks[0][0] + shanks[1][0]) / 2)).toBeLessThan(
+    0.01,
+  );
+  expect(Math.abs(plaque[1] - shanks[0][1] + 40.5)).toBeLessThan(0.01);
+  // The paper is remembered on this device.
+  await d.getByRole("button", { name: "Return to study" }).click();
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  await expect(field(relief(page), "Wall guide paper")).toHaveValue("full");
+  // The package's settings keep the pair as entered.
+  const back = relief(page);
+  await prepared(back);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    back.getByRole("button", { name: /^Save 3MF/ }).click(),
+  ]);
+  const m = readModel(await readFile((await download.path())!));
+  expect(m.settings.mount).toMatchObject({
+    seats: 2,
+    spread: 120,
+    seat: [0, 40],
+  });
+  // One seat again: no spread, one seat in the report.
+  await field(back, "Seats").selectOption("1");
+  await expect(field(back, "Spread (mm)")).toHaveCount(0);
+  await prepare(back);
+  await prepared(back);
+  await expect(back.getByTestId("keyhole-hang")).toContainText(
+    "Seat at (0, 40).",
+  );
+  await expect(back.getByTestId("keyhole-pair")).toHaveCount(0);
+});
+
+test("a link keeps two seats and their spread; a damaged count names its field", () => {
+  const two = { ...defaultMount(), seats: 2 as const, spread: 90 };
+  expect(mountOf(two, profileValues(defaultProfiles[0]))).toMatchObject({
+    seats: 2,
+    spread: 90,
+  });
+  // A spread left over from two seats never reaches one seat's request.
+  const { seats: _, ...one } = two;
+  expect(mountOf(one, profileValues(defaultProfiles[0]))).not.toHaveProperty(
+    "spread",
+  );
+  expect(mountProblem({ ...two, spread: NaN })?.field).toBe("mount.spread");
+});
+
+test("a link opens two seats and their spread as saved, and a damaged count names its field", async ({
+  page,
+}) => {
+  const physical = {
+    version: 1,
+    open: true,
+    treatment: "raised",
+    diameter: 120,
+    line: 2,
+    floor: 1.6,
+    relief: 1.2,
+    rim: "frame",
+    profile: profileValues(defaultProfiles[0]),
+    mount: { ...defaultMount(), thicken: true, seats: 2, spread: 50 },
+  };
+  const study = presetStudy(0);
+  await page.goto(
+    `/#s=${await writeStudyLink("2d", { ...study, physical } as never)}`,
+  );
+  const d = relief(page);
+  await expect(field(d, "Seats")).toHaveValue("2");
+  await expect(field(d, "Spread (mm)")).toHaveValue("50");
+  await prepared(d);
+  await expect(d.getByTestId("keyhole-pair")).toContainText(
+    "Fasteners 50 mm apart, level;",
+  );
+  await page.goto(
+    `/#s=${await writeStudyLink("2d", { ...study, physical: { ...physical, mount: { ...physical.mount, seats: 3 } } } as never)}`,
+  );
+  await expect(page.getByText(/physical\.mount\.seats/)).toBeVisible();
+  await expect(relief(page)).toHaveCount(0);
 });

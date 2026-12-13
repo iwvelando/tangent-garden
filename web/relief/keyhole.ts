@@ -15,12 +15,15 @@ export type Fastener = {
   standoff?: number;
 };
 
-// physical.Mount: the seat's end in art coordinates (absent: suggested
-// above the center of mass), the art's turn on the wall, and the seat's
-// widths and heights, mm.
+// physical.Mount: the seat's end in art coordinates, or a pair's center
+// (absent: suggested above the center of mass), two seats and their
+// spread along the wall (absent: half the plaque's diameter), the art's
+// turn on the wall, and the seat's widths and heights, mm.
 export type Mount = {
   kind: "keyhole";
   seat?: [number, number];
+  seats?: 2;
+  spread?: number;
   turn?: number;
   thicken?: boolean;
   travel: number;
@@ -37,9 +40,13 @@ export type Mount = {
 // The seat as a study link saves it: the fastener, the fit allowance a
 // side, the slide, lip, residual floor (skin), standoff window and sag
 // allowance; the seat's position and the entry, throat, chamber and depth
-// only when entered, else suggested and derived (mountDimensions).
+// only when entered, else suggested and derived (mountDimensions). Two
+// seats (#760) share the footprint, the seat is then their center, and
+// the spread is entered or suggested.
 export type MountDraft = {
   kind: "keyhole";
+  seats?: 2;
+  spread?: number;
   fastener: Fastener;
   fit: number;
   travel: number;
@@ -67,6 +74,23 @@ export type KeyholeFrame = {
   stage: "start" | "enter" | "slide" | "pull";
   stopped?: boolean;
 };
+// One seat as cut, in art coordinates: left or right of a pair as seen
+// from the front, where its fastener rests (the anchor), its outlines,
+// the wall beside its chamber, the skin over it, its share of the weight
+// and its cutaway: the solid's sections up the wall, through the throat's
+// middle, then through the lip beside it, (along, z) pairs about the seat.
+export type KeyholeSeat = {
+  side?: "left" | "right";
+  seat: [number, number];
+  entry: [number, number];
+  anchor: [number, number];
+  opening: number[];
+  chamber: number[];
+  rim: number;
+  skin: number;
+  share: number;
+  cutaway: { offset: number; loops: number[][] }[];
+};
 export type KeyholeReport = {
   backing: {
     flat: number;
@@ -76,13 +100,24 @@ export type KeyholeReport = {
     added: number;
   };
   skin: number;
-  opening: number[];
-  chamber: number[];
-  entry: [number, number];
+  seats: KeyholeSeat[];
+  // A pair's spacing: the spread (also the fasteners' spacing), the usable
+  // spread at its height, the wall between the chambers, and the center
+  // of mass right of the fasteners' middle.
+  pair?: {
+    spread: number;
+    suggested: boolean;
+    least: number;
+    most: number;
+    gap: number;
+    offset: number;
+  };
+  // The seat, or the pair's center.
   seat: [number, number];
   suggested: boolean;
   suggestion: [number, number];
   up: [number, number];
+  // The seat's anchor, or the middle of the pair's.
   anchor: [number, number];
   center: [number, number, number];
   drop: number;
@@ -110,9 +145,6 @@ export type KeyholeReport = {
   standoff: number;
   stages: KeyholeStage[];
   frames: KeyholeFrame[];
-  // The solid's sections up the wall: through the throat's middle, then
-  // through the lip beside it, (along, z) pairs about the seat.
-  cutaway: { offset: number; loops: number[][] }[];
 };
 
 // The fasteners offered: nominal dimensions from published tables, none
@@ -198,6 +230,10 @@ export function mountOf(m: MountDraft, p: Layers): Mount {
   return {
     kind: "keyhole",
     ...(m.seat && { seat: [m.seat[0], m.seat[1]] as [number, number] }),
+    ...(m.seats === 2 && {
+      seats: 2 as const,
+      ...(m.spread !== undefined && { spread: m.spread }),
+    }),
     ...(m.turn ? { turn: m.turn } : {}),
     ...(m.thicken && { thicken: true }),
     travel: m.travel,
@@ -242,6 +278,12 @@ export function mountProblem(
       field: "mount.turn",
       message: "Enter a number of degrees; 0 hangs it as drawn.",
     };
+  if (m.seats === 2 && m.spread !== undefined && !Number.isFinite(m.spread))
+    return {
+      field: "mount.spread",
+      message:
+        "Enter a spread in millimeters, or clear it for the suggested spread.",
+    };
   if (m.seat && !m.seat.every(Number.isFinite))
     return {
       field: Number.isFinite(m.seat[0]) ? "mount.seat.1" : "mount.seat.0",
@@ -283,6 +325,8 @@ const length: { range: [number, number] } = { range: [0, 300] };
 export const mountSchema: SchemaOf<MountDraft> = {
   fields: {
     kind: { options: { keyhole: true } },
+    seats: { optional: { range: [2, 2] } },
+    spread: { optional: length },
     fastener: {
       fields: {
         name: { optional: "text" },
