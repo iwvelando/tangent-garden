@@ -43,6 +43,7 @@ import {
   reliefLink,
   type ReliefPhysical,
 } from "./relief/model";
+import { mountSchema, mountText } from "./relief/keyhole";
 import { threeBodyNames } from "./threebody/configurations";
 import { defaultEscape, escapeLimits, type EscapeStudy } from "./escape/study";
 import { defaultNewton, newtonLimits, type NewtonStudy } from "./newton/study";
@@ -1283,6 +1284,8 @@ function laceStudy(value: unknown): LaceStudy {
               // Absent in older links, whose bowls keep upright sides.
               slope: { optional: { range: [0, 90] } },
               profile: profileLinkSchema,
+              // Absent in older links and for a flat back.
+              mount: { optional: mountSchema },
             },
           },
         },
@@ -1322,7 +1325,10 @@ function laceStudy(value: unknown): LaceStudy {
   viewFlight(out, out.motion?.mode === "path", "lace");
   // Plaque settings from a newer version name what to do; text is
   // bounded as Go bounds it.
-  if (out.physical) profileText(out.physical.profile, "lace.physical.profile");
+  if (out.physical) {
+    profileText(out.physical.profile, "lace.physical.profile");
+    mountText(out.physical.mount, "lace.physical.mount");
+  }
   for (const k of ["depth", "maxTiles"] as const)
     if (!Number.isInteger(out[k]))
       throw new LinkError(`lace.${k}`, `lace.${k} must be a whole number.`);

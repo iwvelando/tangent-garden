@@ -2,14 +2,17 @@
 // lace physical). It holds the lace's source frozen as it opened, edits
 // the study's physical settings (a link saves them), prepares a solid in
 // its own worker, one job at a time, draws the solid's actual top faces,
-// reports every check, and saves the 3MF package. Returning leaves the
-// lace exactly as it was.
+// reports every check, and saves the 3MF package. A disk may hang from a
+// hidden keyhole cut into its back, with the relief workshop's controls
+// and rear view (relief/KeyholeView.tsx). Returning leaves the lace
+// exactly as it was.
 import {
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { EngineClient, EngineError } from "../engine-client";
@@ -30,6 +33,24 @@ import {
   type ScalarState,
 } from "../ScalarInput";
 import { useTheme } from "../useTheme";
+import {
+  defaultMount,
+  mountField,
+  type Mount,
+  type MountDraft,
+} from "../relief/keyhole";
+import {
+  KeyholeBack,
+  KeyholeControls,
+  KeyholeFaces,
+  KeyholeLegend,
+  KeyholeMotionControls,
+  KeyholeReportList,
+  keyholeBackAspect,
+  mountHelp,
+  mountLabels,
+  useKeyholeMotion,
+} from "../relief/KeyholeView";
 import { BowlLegend, BowlView, type BowlShow } from "./BowlView";
 import type { LaceRequest, LaceResult } from "./model";
 import {
@@ -159,6 +180,8 @@ const slicing: ProfileLength[] = [
 type Prepared = {
   key: string;
   solid: LaceSolid;
+  // The seat the solid was cut with, for its report and rear view.
+  mount?: Mount;
   wall: number;
   worker?: number;
   bytes?: number;
@@ -184,6 +207,13 @@ export function PhysicalWorkshop({
 }) {
   const theme = useTheme();
   const [prepared, setPrepared] = useState<Prepared>();
+  // The last seat set aside by choosing a flat back, restored by choosing
+  // the keyhole again.
+  const setAside = useRef<MountDraft | undefined>(undefined);
+  // Which face the stage shows, when the solid has a seat.
+  const [face, setFace] = useState<"front" | "back">(() =>
+    settings.mount && settings.shape !== "bowl" ? "back" : "front",
+  );
   const [running, setRunning] = useState(false);
   // A preparation that closed the page last time, said once on opening.
   const [status, setStatus] = useState(() => {
@@ -238,7 +268,9 @@ export function PhysicalWorkshop({
   // One error under its control: an entry Go cannot read, a required
   // value left empty, then Go's refusal of this request.
   const label = (field?: string) =>
-    field ? physicalLabel(field, p) : undefined;
+    field
+      ? (mountLabels[mountField(field, p.mount)] ?? physicalLabel(field, p))
+      : undefined;
   const shown = scalarError
     ? { label: scalarError.name, message: scalarError.error ?? "" }
     : problem
@@ -285,6 +317,7 @@ export function PhysicalWorkshop({
       setPrepared({
         key: k,
         solid: result,
+        mount: q.mount,
         wall: performance.now() - start,
         worker: timings?.prepare,
         bytes: timings?.bytes,
@@ -369,6 +402,11 @@ export function PhysicalWorkshop({
     (w) => p.line === w && p.profile.wall === w && p.profile.strut === w,
   );
   const s = prepared?.solid;
+  const keyhole = s && !s.bowl && prepared?.mount ? s.keyhole : undefined;
+  // The suggestion beside the seat's fields, from a current report.
+  const suggestion = current ? keyhole?.suggestion : undefined;
+  const motion = useKeyholeMotion(keyhole);
+  const behind = keyhole && face === "back";
   // The source's tiles the cutoff left out, faintly.
   const leftOutTiles = useCallback(
     (
@@ -646,6 +684,44 @@ export function PhysicalWorkshop({
                 help={workshopHelp.faceDown}
               />
             )}
+            {/* A bowl has no flat back: its seat waits for the disk. */}
+            {!bowl && (
+              <Field label="Back" help={mountHelp.back}>
+                <select
+                  value={p.mount ? "keyhole" : "flat"}
+                  onChange={(e) => {
+                    const on = e.currentTarget.value === "keyhole";
+                    update(({ mount: was, ...s }) => {
+                      if (on)
+                        return {
+                          ...s,
+                          mount: setAside.current ?? was ?? defaultMount(),
+                        };
+                      setAside.current = was;
+                      return s;
+                    });
+                    setFace(on ? "back" : "front");
+                  }}
+                >
+                  <option value="flat">Flat</option>
+                  <option value="keyhole">Hidden keyhole</option>
+                </select>
+              </Field>
+            )}
+            {!bowl && p.mount && (
+              <KeyholeControls
+                mount={p.mount}
+                profile={p.profile}
+                floor={p.floor}
+                suggestion={suggestion}
+                onChange={(change) =>
+                  update((s) =>
+                    s.mount ? { ...s, mount: change(s.mount) } : s,
+                  )
+                }
+                retained={retained}
+              />
+            )}
             <Field label="Printer" help={workshopHelp.printer}>
               <select
                 value={printer < 0 ? "link" : String(printer)}
@@ -753,6 +829,13 @@ export function PhysicalWorkshop({
             {shown && !claimed && <StudyError message={shown.message} />}
           </section>
           {s && <Report solid={s} prepared={prepared!} stale={!current} />}
+          {keyhole && (
+            <KeyholeReportList
+              report={keyhole}
+              mount={prepared!.mount!}
+              stale={!current}
+            />
+          )}
         </aside>
         <section
           className="workspace-stage lace-workshop-figure"
@@ -763,8 +846,24 @@ export function PhysicalWorkshop({
               ref={viewRef}
               className="garden-view workspace-view lace-workshop-view"
               aria-busy={running}
+              style={
+                behind
+                  ? ({ "--view-aspect": keyholeBackAspect } as CSSProperties)
+                  : undefined
+              }
             >
-              {s?.bowl ? (
+              {behind ? (
+                <KeyholeBack
+                  report={keyhole}
+                  mount={prepared!.mount!}
+                  radius={s!.radius}
+                  wall={s!.checks.find((c) => c.id === "mount-rim")?.limit ?? 0}
+                  motion={motion}
+                  stale={!current}
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                />
+              ) : s?.bowl ? (
                 <BowlView
                   solid={s}
                   stale={!current}
@@ -791,6 +890,9 @@ export function PhysicalWorkshop({
               )}
             </div>
             <div className="workspace-notes">
+              {keyhole && <KeyholeFaces face={face} onFace={setFace} />}
+              {behind && <KeyholeMotionControls motion={motion} />}
+              {behind && <KeyholeLegend />}
               {s?.bowl && (
                 <div className="workspace-view-row lace-bowl-row">
                   <Field label="Show" help={workshopHelp.show}>
@@ -816,7 +918,7 @@ export function PhysicalWorkshop({
               {s?.bowl && (
                 <BowlLegend solid={s} dark={theme.dark} scheme={theme.scheme} />
               )}
-              {s && !s.bowl && (
+              {s && !s.bowl && !behind && (
                 <PlaqueLegend
                   solid={s}
                   dark={theme.dark}

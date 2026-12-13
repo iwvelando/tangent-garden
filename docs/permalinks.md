@@ -48,7 +48,8 @@ A hyperbolic lace link may carry `lace.physical`, its Make physical settings ([u
 - `lines` (`motif`, `sides` or `both`) and `rim` (`motif`, `rim` or `crop`);
 - `clip` (a fraction of the disk's radius; absent for an automatic clean rim), `simplify` and `faceDown` (absent when off), and `grid` (absent for the automatic step);
 - `shape` (`bowl`; absent for the disk), and a bowl's `band` and `lip` in millimeters (absent when automatic), `foot` (its diameter in millimeters, absent for none), `stand` (`foot` to print on it; absent on the lip), and `slope` (the overhang limit in degrees; absent for upright sides). A study keeps them while the disk is chosen, and keeps `stand` while there is no foot; neither the disk nor a bowl without a foot reads them;
-- `profile`, every printer value with its own `version` (1), `id`, `name`, `envelope` (three lengths), `nozzle`, `extrusionWidth`, `layerHeight`, `firstLayer`, `xyDetail`, `xyGap`, `zDetail`, `calibrated`, `wall`, `strut`, `floor` and `gap`.
+- `profile`, every printer value with its own `version` (1), `id`, `name`, `envelope` (three lengths), `nozzle`, `extrusionWidth`, `layerHeight`, `firstLayer`, `xyDetail`, `xyGap`, `zDetail`, `calibrated`, `wall`, `strut`, `floor` and `gap`;
+- `mount`, a disk's [hidden keyhole](usage.md#a-hidden-keyhole), as a study's `mount` below; absent for a flat back, and kept while the bowl is chosen, whose request leaves it out. Links made before it carry none and open with a flat back.
 
 The profile travels by its values, never by a printer's name alone, so a recipient whose build lacks that printer gets the same checks. Its citations stay with the build's defaults and are never in a link. Links made before it carry no `physical` field and open the lace as before. The workshop then starts from its defaults, with lines as the study draws them.
 

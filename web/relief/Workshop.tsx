@@ -89,6 +89,8 @@ import {
 import {
   KeyholeBack,
   KeyholeControls,
+  KeyholeFaces,
+  KeyholeLegend,
   KeyholeMotionControls,
   KeyholeReportList,
   keyholeBackAspect,
@@ -1024,36 +1026,10 @@ export function ReliefWorkshop({
                   )}
                 </div>
                 <div className="workspace-notes">
-                  {keyhole && (
-                    <div
-                      className="keyhole-faces"
-                      role="group"
-                      aria-label="Face shown"
-                    >
-                      {(["front", "back"] as const).map((v) => (
-                        <button
-                          key={v}
-                          type="button"
-                          aria-pressed={face === v}
-                          onClick={() => setFace(v)}
-                        >
-                          {v === "front" ? "Front" : "Back"}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  {keyhole && <KeyholeFaces face={face} onFace={setFace} />}
                   {behind && <KeyholeMotionControls motion={motion} />}
                   {behind ? (
-                    <p className="note keyhole-legend">
-                      From behind, as it hangs: the seat's 30 × 40 mm
-                      neighborhood, the chamber dashed, the fastener's head
-                      outlined over its shank, and in its corner the whole back.
-                      Then the cutaway through the throat's middle and through
-                      the lip beside it, the wall at the left: the relief is
-                      pressed over the head at the entry, lowered until the
-                      shank rests at the throat's end, then pulled from the
-                      wall. A part of the fastener the plane misses is dashed.
-                    </p>
+                    <KeyholeLegend />
                   ) : (
                     s && (
                       <PlaqueLegend

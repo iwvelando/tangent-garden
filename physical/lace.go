@@ -108,6 +108,10 @@ type LaceSolidRequest struct {
 	// as the bowl stands slopes instead, its foot reaching out from the
 	// plan's outline (Slope). It never applies to a disk.
 	Slope float64 `json:"slope,omitempty"`
+	// Mount is a hidden seat cut into a disk's back (#759), as a planar
+	// relief's (docs/mathematics.md, A hidden keyhole seat). A bowl,
+	// openwork and a face-down disk keep a flat back.
+	Mount *Mount `json:"mount,omitempty"`
 }
 
 // The ways a bowl stands to print.
@@ -207,6 +211,8 @@ type LaceSolid struct {
 	// Bowl describes a bowl; nil for a disk. Every position above is then
 	// planar, on the plane of its design sphere.
 	Bowl *BowlReport `json:"bowl,omitempty"`
+	// Keyhole is the hidden seat, when the request has one.
+	Keyhole *KeyholeReport `json:"keyhole,omitempty"`
 
 	Solid    *Mesh  `json:"-"`
 	Package  []byte `json:"-"`
@@ -274,6 +280,9 @@ func (q *LaceSolidRequest) validate() error {
 			return bad("slope", "An overhang limit belongs to a bowl.")
 		}
 	case ShapeBowl:
+		if q.Mount != nil {
+			return bad("mount", "A bowl keeps its curved wall: a hidden seat needs a flat back. Choose a disk, or keep the back flat.")
+		}
 		if err := q.Profile.Validate(); err != nil {
 			return err
 		}
@@ -324,6 +333,9 @@ func (q *LaceSolidRequest) validate() error {
 		}
 	default:
 		return bad("shape", "Choose a disk or a bowl.")
+	}
+	if err := mountRefusal(q.Mount, q.Design); err != nil {
+		return err
 	}
 	return q.Profile.Validate()
 }
@@ -447,6 +459,10 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	}
 	q.Version = SettingsVersion
 	q.Lace.Window, q.Lace.MinRadius = nil, 0
+	// A seat grows the floor to its backing; the settings keep the floor
+	// asked for.
+	flat := q.Design.Floor
+	q.Design.Floor = seatFloor(q.Mount, flat)
 	// An automatic grid step is 0.2 mm, or the least that keeps the field
 	// within its node ceiling.
 	// R is the plaque's planar radius. A bowl's plan is drawn on the plane
@@ -1002,6 +1018,14 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	} else if m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim); err != nil {
 		return nil, err
 	}
+	if q.Mount != nil {
+		k, err := seatSolid(m, q.Mount, lim, q.Profile, q.Diameter, flat, q.Design.Floor)
+		if err != nil {
+			return nil, err
+		}
+		s.Keyhole = k
+		lap("mount")
+	}
 	if q.Design.FaceDown {
 		m.TurnOver(math.Max(s.Levels.Plan, s.Levels.Rest))
 		s.FaceDown = true
@@ -1027,7 +1051,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		}
 	}
 	lap("check")
-	settings, err := json.Marshal(q)
+	asked := q
+	asked.Design.Floor = flat
+	settings, err := json.Marshal(asked)
 	if err != nil {
 		return nil, err
 	}
@@ -1095,6 +1121,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	}
 	s.Stats.Millis = millis
 	s.Checks = s.checks(q)
+	if s.Keyhole != nil {
+		s.Checks = append(s.Checks, mountChecks(s.Keyhole, q.Mount, q.Profile)...)
+	}
 	s.Validated = true
 	for _, c := range s.Checks {
 		if c.Required && c.Status != StatusPass {

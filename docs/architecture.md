@@ -899,7 +899,8 @@ The worker's Go heap runs under a 512 MiB soft limit (`MemoryBudget`). These cap
 - `grid` (0.05–1, or 0 for automatic);
 - `lines` (`motif`, `sides` or `both`);
 - `profile`;
-- `shape` (`disk`, the default, or `bowl`), and a bowl's `band` and `lip` (0 for automatic), `foot` (a diameter, 0 for none) and `stand` (`lip` or `foot`), refused on a disk.
+- `shape` (`disk`, the default, or `bowl`), and a bowl's `band` and `lip` (0 for automatic), `foot` (a diameter, 0 for none) and `stand` (`lip` or `foot`), refused on a disk;
+- `mount`, a disk's [hidden keyhole](mathematics.md#a-hidden-keyhole-seat), as the planar request's below; refused under `mount` for a bowl.
 
 `ParseLaceSolidRequest` reads one from JSON strictly: at most `MaxRequestBytes` (64 KiB), exactly one value, no unknown fields, and a settings or profile version it supports, refused as `version` or `profile.version`.
 
@@ -910,7 +911,8 @@ The worker's Go heap runs under a 512 MiB soft limit (`MemoryBudget`). These cap
 - the bounded highlight lists `problems`, `narrow`, `fusedAt` and `simplifiedAt`;
 - `scale`, `clip`, `radius`, `levels`, `faceDown` and the `grid` used;
 - `stats`: work, storage, milliseconds and the contour's measured deviation;
-- for a bowl, `bowl` (`BowlReport`): its radii, lip, band, plain shell, flare, footprint, opening and height, the chord budget and the refinement's measured error, and the highlights carried to its outside as x, y, z (problems add a radius).
+- for a bowl, `bowl` (`BowlReport`): its radii, lip, band, plain shell, flare, footprint, opening and height, the chord budget and the refinement's measured error, and the highlights carried to its outside as x, y, z (problems add a radius);
+- with a mount, `keyhole`, the seat as cut (`KeyholeReport`, below).
 
 A bowl ([mathematics](mathematics.md#lace-bowls)) sets `Plan.Sphere`, so `Sample`, `AnalyzeCells`, `Simplify` and the deviation measure geodesically on its design sphere. It builds with `SolidifyBowl`: `solidify` with each flat face refined (`Wrap.refineFace`), then `WrapBowl`, through its profiles (`bowlShape`, `physical/bowlshape.go`); a foot is then cut with `cutBelow`. A sloped relief ([mathematics](mathematics.md#sloped-relief)) contours a second field, the plan at the relief's foot (`Grid.SlopeFoot`, `physical/slope.go`), and builds with `SolidifySlopedBowl`, which joins the two outlines with one sloped band (`solidifySloped`). The slope reads the surface it stands on through a `Slope`'s `Frame` (the design sphere's, `Sphere.Frame`, or a flat plaque's, `FlatFrame`) and the print's up, so any two-level relief placed on a surface can reuse it. A disk's plan has no sphere and takes the same statements as before, bit for bit on every architecture.
 
@@ -963,7 +965,7 @@ Make physical (`web/lace/Workshop.tsx`) is a mode of the lace dialog, not a dial
   - its explicit footprint: `travel`, `entry`, `throat`, `chamber`, `lip`, `depth`, `skin` and `sag`;
   - `fastener{name, head, headHeight, shank, standoff}`.
 
-  The footprint is what Go cuts and checks, whatever derived it, so paired seats and other backings can reuse it. The package's settings record the mount as asked, with the floor asked for. A fractal relief's request carries the same `mount`.
+  The footprint is what Go cuts and checks, whatever derived it, so paired seats and other backings can reuse it. The package's settings record the mount as asked, with the floor asked for. A fractal relief's request and a lace disk's carry the same `mount`. Every workshop with a seat shares one step (`physical/keyhole.go`): `mountRefusal` before building, `seatFloor` to grow the floor before meshing, and `seatSolid` to cut, measure and report the seat on the finished solid. A new backed workshop adopts the seat through these three ([mathematics](mathematics.md#a-hidden-keyhole-seat), Which backings take a seat).
 
 **The polyline adapter** is the finite planar-source input for consumers with their own geometry, such as finite fractal reliefs (below). Each `polylines` entry is `{id, label, closed, points[[x, y]], error}`:
 
@@ -1006,7 +1008,7 @@ Each `circles` entry is `{id, label, center, radius}`, drawn as exact arcs. Refu
 
 `BuildFractalSolid(FractalSolidRequest, Limits) (*FractalSolid, error)` ([mathematics](mathematics.md#finite-fractal-reliefs)) turns a fractal source into polylines and builds them through the planar relief's pipeline, declared disjoint for a contour. It then adds its checks and recomputes `validated`. The browser builds under `FractalLimits`. Contour views are validated by `engine/escape`'s `View.ValidateContour`, up to `MaxContourSide` (16,384) a side. `ParseFractalSolidRequest` reads a request strictly: at most `MaxFractalRequestBytes` (64 KiB), one value, no unknown fields, version 1, a complete profile.
 
-- **The request.** `FractalSolidRequest{version, source, disk, diameter, design, rim, border, grid, tolerance, profile, steps?, colors?}`, the planar request's settings without roles, and `steps{layers, away?, terraces?}` to [step a contour by level](mathematics.md#stepped-contour-reliefs), its lines or, with `terraces`, the bands between them. `colors{filaments, base?}` [assigns filaments](mathematics.md#filaments-by-band) to the stepped bands, in a second package. `source{kind, name, recursive | contour}`:
+- **The request.** `FractalSolidRequest{version, source, disk, diameter, design, rim, border, grid, tolerance, profile, steps?, colors?, mount?}`, the planar request's settings without roles, and `steps{layers, away?, terraces?}` to [step a contour by level](mathematics.md#stepped-contour-reliefs), its lines or, with `terraces`, the bands between them. `colors{filaments, base?}` [assigns filaments](mathematics.md#filaments-by-band) to the stepped bands, in a second package. `source{kind, name, recursive | contour}`:
   - `recursive` is `recursive.Request{family, generation, ratio}`;
   - `contour` is `FieldSource{plane, c, view{center, span, width, height}, iterations, field, levels[]}`, `field` being `smooth` or `distance`, with 1 to `MaxFractalLevels` (128) distinct finite levels, each above 0 for the distance.
 - **Refusals** name `source.kind`, `source.recursive` and its fields (under `source.recursive.generation`, a generation past `MaxPlanarPoints`'s corners, and one whose pieces pass the incidence ceiling at the plaque's size), and `source.contour` with its fields as `engine/escape` names them: `plane`, `c.x`, `c.y`, `view.*` and `iterations`. They also name `field`, `levels`, and `levels.N`, for a level named twice, below 0 for the distance, or one that crosses nothing. Stepping is refused under `steps` for a recursive source and under `steps.layers` otherwise (recessed, under one layer, over `MaxStepRise`, face down). Terraces are refused under `steps.terraces` where the levels don't bound regions in the plaque, with the report's reason. Filaments are refused under `colors` without steps, under `colors.filaments` (under 2, over the levels, or over `MaxFilaments` counting the floor's own) and under `colors.base` in openwork, all before any work. The planar refusals follow.
@@ -1026,6 +1028,8 @@ Each `circles` entry is `{id, label, center, radius}`, drawn as exact arcs. Refu
   - one object whose components are the parts (**Floor**, **Level** or **Terrace** 1 to T, then the **Frame** modifier as an object of type `other`, which no slicer prints);
   - `Metadata/model_settings.config`, Bambu Studio's per-part config, giving each part its `subtype` (`normal_part` or `modifier_part`) and `extruder`, the filament;
   - a `config` content type, and `tg:settings` and `tg:source` with the colors.
+
+  With a `mount`, `colored` cuts the portable solid's placed seat (`placedMount`) into the Floor part with `cutKeyhole`, so both packages hold the same seat.
 
   Bambu Studio reads that config from a package another application wrote: it keeps each part's filament when it loads such a package as geometry, and adds filament slots that are missing. Layer changes (`custom_gcode_per_layer.xml`) and filament colors live in its own project settings, which would replace the person's printer and filament presets, so neither is written. `Write3MFParts` and `writeColored3MF` share `writeModel`.
 - **Transport.** `tangentGardenFractalSolid` (`cmd/wasm/fractalsolid.go`) replies as `tangentGardenPlanarSolid` does: `{json, vertices, triangles, package}`, with `project` after the package when the request asks for filaments, on one transferred buffer, or `{error, field}`. The worker's `fractalSolid` action and `EngineClient.fractalSolid` carry it.

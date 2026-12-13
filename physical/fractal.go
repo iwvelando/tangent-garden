@@ -112,8 +112,8 @@ type FractalSolidRequest struct {
 	// filament assigned, for Bambu Studio (#750). The core package and
 	// its settings leave it out.
 	Colors *StepColors `json:"colors,omitempty"`
-	// Mount is a hidden seat in the back (#758), as a planar relief's;
-	// a pre-colored relief keeps a flat back.
+	// Mount is a hidden seat in the back (#758), as a planar relief's; a
+	// pre-colored relief's is cut into its floor's slab (#759).
 	Mount *Mount `json:"mount,omitempty"`
 }
 
@@ -809,9 +809,6 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 	if err := q.validateColors(); err != nil {
 		return nil, err
 	}
-	if q.Mount != nil && q.Colors != nil {
-		return nil, &FieldError{"mount", "A pre-colored relief keeps a flat back: its filaments' slabs are not cut for a seat. Assign no filaments, or keep the back flat."}
-	}
 	lines, rep, samples, err := fractalSource(q.Source)
 	if err != nil {
 		return nil, err
@@ -935,6 +932,13 @@ func (s *FractalSolid) colored(q FractalSolidRequest, lim Limits) error {
 	rep.Colors = colorsReport(rep.Steps, *q.Colors, s.framed, empty)
 	var parts []coloredPart
 	if sp.floor != nil {
+		if s.Keyhole != nil {
+			// The portable solid's seat, where it was placed, cut into the
+			// floor's slab: the slabs above it stand on the grown floor.
+			if _, err := cutKeyhole(sp.floor, placedMount(q.Mount, s.Keyhole), lim, 0); err != nil {
+				return err
+			}
+		}
 		parts = append(parts, coloredPart{mesh: sp.floor, name: "Floor", filament: rep.Colors.Floor})
 	}
 	what := "Level"

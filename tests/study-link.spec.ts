@@ -6628,7 +6628,7 @@ test("a fractal relief's settings conform under recursive geometry and the Mande
     );
 });
 
-test("a relief's hidden keyhole conforms in a study's, a garden's and a fractal's settings, older links open with a flat back, and a damaged seat is refused by its field", async () => {
+test("a relief's hidden keyhole conforms in a study's, a garden's, a fractal's and a lace disk's settings, older links open with a flat back, and a damaged seat is refused by its field", async () => {
   const { presetRecursive } = await import("../web/recursive/model");
   const { presetGarden } = await import("../web/garden/model");
   const { defaultRelief } = await import("../web/relief/model");
@@ -6709,4 +6709,46 @@ test("a relief's hidden keyhole conforms in a study's, a garden's and a fractal'
     ],
   ] as const)
     refused(patch, field);
+  // A lace disk's seat (#759), kept while the bowl is chosen.
+  const { presetLace } = await import("../web/lace/model");
+  const { defaultPhysical } = await import("../web/lace/physical");
+  const lace = { ...defaultPhysical("motif"), open: true };
+  for (const physical of [
+    { ...lace, mount },
+    { ...lace, shape: "bowl" as const, mount: edited },
+  ]) {
+    const study = { ...ordinary, lace: { ...presetLace(0), physical } };
+    const saved = planarStudy(study);
+    expect(saved).toEqual(study);
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(study);
+  }
+  assert.equal(
+    "mount" in
+      planarStudy({ ...ordinary, lace: { ...presetLace(0), physical: lace } })
+        .lace!.physical!,
+    false,
+  );
+  for (const [patch, field] of [
+    [{ fit: -1 }, "lace.physical.mount.fit"],
+    [
+      { fastener: { ...mount.fastener, name: "x".repeat(121) } },
+      "lace.physical.mount.fastener.name",
+    ],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy({
+        ...ordinary,
+        lace: {
+          ...presetLace(0),
+          physical: { ...lace, mount: { ...mount, ...patch } },
+        },
+      });
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error instanceof LinkError, field);
+    assert.equal(error.field, field);
+  }
 });

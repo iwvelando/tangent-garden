@@ -17,6 +17,14 @@ package physical
 // The stack from the back: the lip, 0 to Lip, through which the opening
 // passes; the chamber, Lip to Lip+Depth; then at least Skin of material
 // under the lowest top. Backing = Lip + Depth + Skin.
+//
+// The backing contract (#759): a workshop offers the seat when its solid
+// has one flat back face at z = 0, prints art up, stands its tops on a
+// floor that may grow, and its settings keep the floor asked for. It
+// refuses the request with mountRefusal, grows the floor with seatFloor
+// before meshing, and cuts and reports the seat with seatSolid. The skin
+// is measured from the finished solid (skinOver), so holes and undersides
+// over the chamber fail its check whatever made them.
 
 import (
 	"errors"
@@ -462,6 +470,10 @@ type seatCut struct {
 	rim        float64
 	suggestion complex128
 	back       float64
+	// seat is the range of m.T, in indices, that holds the seat's own
+	// triangles: the back refilled around the opening and the seat's
+	// faces.
+	seat [2]int
 }
 
 // cutKeyhole cuts the seat into the mesh's flat back, the face at z = 0:
@@ -567,6 +579,7 @@ func cutKeyhole(m *Mesh, k *Mount, lim Limits, margin float64) (out seatCut, err
 		return r
 	}
 	m.T = keep
+	out.seat[0] = len(m.T)
 	// Vertices: the back's own at z = 0, new ones for the seat's rings.
 	ids := map[[2]int32]int32{}
 	for i, v := range region {
@@ -638,8 +651,137 @@ func cutKeyhole(m *Mesh, k *Mount, lim Limits, margin float64) (out seatCut, err
 	if err := face(Polygon{Outer: cham}, 2, true); err != nil {
 		return out, err
 	}
+	out.seat[1] = len(m.T)
 	compact(m)
 	return out, nil
+}
+
+// skinOver is the skin as built: the least height above the chamber's
+// roof of the solid's material over the chamber's whole footprint. Every
+// triangle but the seat's own (seat, a range of m.T) and the back's
+// (facing down at z = 0) is clipped to the vertical prism over the
+// chamber, a convex outline, and the lowest point left is the skin's top.
+// A groove's floor, a stepped underside or a hole's wall down to the bed
+// all count, so the value is never more than the thinnest material there.
+// With nothing over the chamber it is 0.
+func skinOver(m *Mesh, k *Mount, seat [2]int) float64 {
+	_, chamber, _ := keyholeOutlines(k)
+	roof := k.Lip + k.Depth
+	lo, hi := complex(math.Inf(1), math.Inf(1)), complex(math.Inf(-1), math.Inf(-1))
+	for _, p := range chamber {
+		lo = complex(math.Min(real(lo), real(p)), math.Min(imag(lo), imag(p)))
+		hi = complex(math.Max(real(hi), real(p)), math.Max(imag(hi), imag(p)))
+	}
+	// The outline turns counterclockwise; points a hair inside each side
+	// count, so a face that only touches the outline from outside does
+	// not.
+	const inset = 1e-7
+	least := math.Inf(1)
+	poly := make([]vec3, 0, 16)
+	next := make([]vec3, 0, 16)
+	for t := 0; t < len(m.T); t += 3 {
+		if t >= seat[0] && t < seat[1] {
+			continue
+		}
+		a, b, c := m.vertex(m.T[t]), m.vertex(m.T[t+1]), m.vertex(m.T[t+2])
+		if math.Max(a[0], math.Max(b[0], c[0])) < real(lo) || math.Min(a[0], math.Min(b[0], c[0])) > real(hi) ||
+			math.Max(a[1], math.Max(b[1], c[1])) < imag(lo) || math.Min(a[1], math.Min(b[1], c[1])) > imag(hi) {
+			continue
+		}
+		if a[2] == 0 && b[2] == 0 && c[2] == 0 && b.sub(a).cross(c.sub(a))[2] < 0 {
+			continue
+		}
+		poly = append(poly[:0], a, b, c)
+		for i := range chamber {
+			p, q := chamber[i], chamber[(i+1)%len(chamber)]
+			e := q - p
+			l := cmplx.Abs(e)
+			side := func(v vec3) float64 { return cross(e, complex(v[0], v[1])-p)/l - inset }
+			next = next[:0]
+			for j := range poly {
+				u, w := poly[j], poly[(j+1)%len(poly)]
+				su, sw := side(u), side(w)
+				if su >= 0 {
+					next = append(next, u)
+				}
+				if (su >= 0) != (sw >= 0) {
+					f := su / (su - sw)
+					next = append(next, vec3{u[0] + f*(w[0]-u[0]), u[1] + f*(w[1]-u[1]), u[2] + f*(w[2]-u[2])})
+				}
+			}
+			poly, next = next, poly
+			if len(poly) == 0 {
+				break
+			}
+		}
+		for _, v := range poly {
+			least = math.Min(least, v[2])
+		}
+	}
+	if math.IsInf(least, 1) {
+		return 0
+	}
+	return least - roof
+}
+
+// mountRefusal refuses a seat the relief cannot take, each refusal under
+// its control: a relief with no floor, one printed face down, a seat
+// whose dimensions cannot make one, and a floor thinner than the backing
+// without consent to thicken it.
+func mountRefusal(k *Mount, d Design) error {
+	if k == nil {
+		return nil
+	}
+	if d.Openwork() {
+		return &FieldError{"mount", "An openwork relief has no backing to hide a seat in: add a floor, or keep the back flat."}
+	}
+	if d.FaceDown {
+		return &FieldError{"mount", "A hidden seat prints art up, its roof bridging the chamber; face down, its lip would hang over the chamber: turn Face down off, or keep the back flat."}
+	}
+	if err := k.validate(); err != nil {
+		return err
+	}
+	if b := k.backing(); !k.Thicken && d.Floor < b-keyholeRounding {
+		return &FieldError{"mount.thicken", fmt.Sprintf("The seat needs a %.4g mm back, %.4g mm more than the floor: allow the back to thicken, or lower the lip, depth or skin.", b, b-d.Floor)}
+	}
+	return nil
+}
+
+// seatFloor is the floor a relief is built on: the floor asked for, grown
+// to the seat's backing when there is one.
+func seatFloor(k *Mount, floor float64) float64 {
+	if k == nil {
+		return floor
+	}
+	return math.Max(floor, k.backing())
+}
+
+// seatSolid cuts the seat into a relief's finished solid, art up with its
+// back at z = 0, and reports it: the backing grown from flat to total,
+// the seat suggested or placed, the skin as built, the cutaway and how
+// the relief hangs. The suggested seat keeps the chamber the larger of
+// the wall and a tenth of the diameter inside the edge.
+func seatSolid(m *Mesh, k *Mount, lim Limits, p Profile, diameter, flat, total float64) (*KeyholeReport, error) {
+	cut, err := cutKeyhole(m, k, lim, math.Max(WallNeed(p), diameter/10))
+	if err != nil {
+		return nil, err
+	}
+	placed := cut.placed
+	r := keyholeReport(cut, p, flat, total)
+	r.Suggested = k.Seat == nil
+	r.Skin = skinOver(m, placed, cut.seat)
+	r.Cutaway = keyholeSections(m, placed)
+	c, _ := centerOfMass(m)
+	r.balance(placed, c)
+	return r, nil
+}
+
+// placedMount is the seat a report describes: the request's, at the
+// report's seat.
+func placedMount(k *Mount, r *KeyholeReport) *Mount {
+	placed := *k
+	placed.Seat = &[2]float64{r.Seat[0], r.Seat[1]}
+	return &placed
 }
 
 // rimOf is the chamber's least distance from the back's edge, negative by
@@ -1021,7 +1163,7 @@ func mountChecks(r *KeyholeReport, k *Mount, p Profile) []CheckItem {
 		Hint:   "Move the seat over the center of mass, or clear it for the suggested seat."})
 	out = append(out, CheckItem{ID: "mount-skin", Label: "Skin over the chamber's roof", Required: true,
 		Status: pass(r.Skin >= p.Floor-keyholeRounding), Evidence: Exact, Value: r.Skin, Limit: p.Floor,
-		Detail: fmt.Sprintf("%.3g mm under the lowest top", r.Skin), Hint: "Raise the skin."})
+		Detail: fmt.Sprintf("%.3g mm at its thinnest, measured over the whole chamber", r.Skin), Hint: "Raise the skin."})
 	b := r.Bridge
 	bs := StatusPass
 	if !b.OnLayer {
@@ -1041,15 +1183,31 @@ func KeyholeCoupon(k *Mount, w, h float64, p Profile) (*Mesh, *KeyholeReport, er
 	if err := k.validate(); err != nil {
 		return nil, nil, err
 	}
-	B := k.backing()
 	if k.Seat == nil {
 		// Centered on the origin.
 		placed := *k
 		placed.Seat = &[2]float64{0, k.Travel / 2}
 		k = &placed
 	}
-	// The block's corners, square to the wall about the middle of the
-	// seat's travel.
+	B := k.backing()
+	m := couponBlock(k, w, h)
+	cut, err := cutKeyhole(m, k, DefaultLimits, WallNeed(p))
+	if err != nil {
+		return nil, nil, err
+	}
+	r := keyholeReport(cut, p, B, B)
+	r.Skin = skinOver(m, k, cut.seat)
+	r.Cutaway = keyholeSections(m, k)
+	c, _ := centerOfMass(m)
+	r.balance(k, c)
+	return m, r, nil
+}
+
+// couponBlock is the coupon's block before the cut: w across and h tall,
+// square to the wall about the middle of the seat's travel, as thick as
+// the seat's backing.
+func couponBlock(k *Mount, w, h float64) *Mesh {
+	B := k.backing()
 	at, rot := k.frame()
 	mid := at + complex(0, -k.Travel/2)*rot
 	var v []float64
@@ -1059,20 +1217,11 @@ func KeyholeCoupon(k *Mount, w, h float64, p Profile) (*Mesh, *KeyholeReport, er
 			v = append(v, real(p), imag(p), z)
 		}
 	}
-	m := &Mesh{V: v, T: []int32{
+	return &Mesh{V: v, T: []int32{
 		0, 2, 1, 0, 3, 2, // the back, facing down
 		4, 5, 6, 4, 6, 7, // the top
 		0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
 	}}
-	cut, err := cutKeyhole(m, k, DefaultLimits, WallNeed(p))
-	if err != nil {
-		return nil, nil, err
-	}
-	r := keyholeReport(cut, p, B, B)
-	r.Cutaway = keyholeSections(m, k)
-	c, _ := centerOfMass(m)
-	r.balance(k, c)
-	return m, r, nil
 }
 
 // keyholeReport assembles the seat's report for a backing grown from flat
@@ -1091,7 +1240,6 @@ func keyholeReport(cut seatCut, p Profile, flat, total float64) *KeyholeReport {
 		KeyholeSweep: sweepKeyhole(k),
 	}
 	r.Clearance.Rim = cut.rim
-	r.Skin = total - k.Lip - k.Depth
 	r.Removed = polyArea2(opening)*k.Lip + polyArea2(chamber)*k.Depth
 	r.Backing.Added = cut.back*r.Backing.Growth - r.Removed
 	return r

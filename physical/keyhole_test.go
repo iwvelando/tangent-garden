@@ -272,10 +272,20 @@ func keepsHeights(t *testing.T, flat, s *PlanarSolid, k *Mount) {
 
 func TestKeyholeEngravedReliefKeepsItsSkin(t *testing.T) {
 	// A groove passes over the seat: its floor is the lowest top, and the
-	// skin above the roof is the floor less the seat.
-	q := keyholeRelief(t, 120, 0.4, issueSeat(panHead))
-	q.Mount.Seat = at(0, 25)
+	// skin above the roof is the floor less the seat. The seat lies on the
+	// ellipse's top, where the flat relief's centerline crosses x = 0.
+	q := keyholeRelief(t, 120, 0.4, nil)
 	q.Design.Treatment = Recessed
+	top := math.Inf(-1)
+	for _, l := range buildPlanar(t, q).Centerlines {
+		for _, p := range l {
+			if math.Abs(real(p)) < 1 {
+				top = math.Max(top, imag(p))
+			}
+		}
+	}
+	q.Mount = issueSeat(panHead)
+	q.Mount.Seat = at(0, top)
 	s := buildPlanar(t, q)
 	if !s.Mesh.Valid() {
 		t.Fatalf("mesh not valid: %+v", s.Mesh)
@@ -725,8 +735,8 @@ func TestKeyholeThickensOnlyWithConsent(t *testing.T) {
 }
 
 func TestKeyholeOnAFractalRelief(t *testing.T) {
-	// A recursive figure's relief takes a seat as a study's does; a
-	// pre-colored one keeps a flat back.
+	// A recursive figure's relief takes a seat as a study's does, and so
+	// does a stepped one, pre-colored or not.
 	q := fractalRequest(sierpinski(3, 0.5))
 	k := issueSeat(nail)
 	k.Seat = nil
@@ -745,11 +755,11 @@ func TestKeyholeOnAFractalRelief(t *testing.T) {
 	if math.Abs(s.Keyhole.Skin-k.Skin) > 1e-12 {
 		t.Errorf("stepped relief's skin %g, want %g", s.Keyhole.Skin, k.Skin)
 	}
-	q = colored(q, 2, false)
-	_, err := BuildFractalSolid(q, DefaultLimits)
-	var fe *FieldError
-	if !errors.As(err, &fe) || fe.Field != "mount" {
-		t.Errorf("a pre-colored relief with a seat: %v", err)
+	// Pre-colored, the same seat (TestColoredReliefCarriesTheSameSeat).
+	c := buildFractal(t, colored(q, 2, false))
+	validated(t, c.PlanarSolid)
+	if c.Keyhole == nil || c.Keyhole.Seat != s.Keyhole.Seat {
+		t.Errorf("pre-colored seat %v, plain %v", c.Keyhole, s.Keyhole)
 	}
 }
 

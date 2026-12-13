@@ -1,5 +1,5 @@
-// A hidden keyhole seat in the relief workshop (docs/usage.md, A hidden
-// keyhole): its controls, its report, and its view from behind with an
+// A hidden keyhole seat in the relief and lace workshops (docs/usage.md, A
+// hidden keyhole): its controls, its report, and its view from behind with an
 // animated cutaway of the relief lowered over the fastener, all drawn from
 // the engine's report: the outlines it cut, the sections of the solid it
 // built through the seat, and the frames of its sweep. Geometry only in
@@ -23,6 +23,7 @@ import {
   type Mount,
   type MountDraft,
 } from "./keyhole";
+import "./keyhole.css";
 
 // Each field's label, units included, by its request path, so that an
 // error shows under its control.
@@ -84,7 +85,7 @@ export const mountHelp = {
   lip: "The ledge behind the head: above 0, at most 300 mm.",
   skin: tiered(
     "Material left over the chamber: above 0, at most 300 mm.",
-    "Under the lowest top, a groove's floor in an engraved relief. Below the printer's minimum floor its check fails.",
+    "The report measures it on the finished solid, under the lowest material over the chamber, a groove's floor in an engraved relief. Below the printer's minimum floor its check fails.",
   ),
   turn: tiered(
     "How far the art is turned on the wall, counterclockwise, in degrees.",
@@ -386,7 +387,7 @@ export function KeyholeReportList({
         {r.backing.growth > 0
           ? `, ${mm(r.backing.growth)} more, adding ${readout(r.backing.added / 1000, 3)} cm³ of solid`
           : ""}
-        . Residual floor {mm(r.skin)} over the roof.
+        . Residual floor {mm(r.skin)} over the roof at its thinnest.
       </p>
       <p className="note" data-testid="keyhole-hang">
         Seat at ({place(r.seat[0])}, {place(r.seat[1])})
@@ -507,6 +508,44 @@ export function KeyholeMotionControls({ motion }: { motion: KeyholeMotion }) {
         onChange={(e) => motion.seek(Number(e.currentTarget.value))}
       />
     </div>
+  );
+}
+
+// Which face the stage shows, the front or the back as it hangs.
+export function KeyholeFaces({
+  face,
+  onFace,
+}: {
+  face: "front" | "back";
+  onFace: (face: "front" | "back") => void;
+}) {
+  return (
+    <div className="keyhole-faces" role="group" aria-label="Face shown">
+      {(["front", "back"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={face === v}
+          onClick={() => onFace(v)}
+        >
+          {v === "front" ? "Front" : "Back"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// What the back's drawing shows, beside it.
+export function KeyholeLegend() {
+  return (
+    <p className="note keyhole-legend">
+      From behind, as it hangs: the seat's 30 × 40 mm neighborhood, the chamber
+      dashed, the fastener's head outlined over its shank, and in its corner the
+      whole back. Then the cutaway through the throat's middle and through the
+      lip beside it, the wall at the left: the relief is pressed over the head
+      at the entry, lowered until the shank rests at the throat's end, then
+      pulled from the wall. A part of the fastener the plane misses is dashed.
+    </p>
   );
 }
 

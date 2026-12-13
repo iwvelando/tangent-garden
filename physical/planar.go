@@ -384,19 +384,8 @@ func (q *PlanarSolidRequest) validate() error {
 	if src.Kind != PlanarPolylineKind && src.Disjoint {
 		return bad("source.disjoint", "Only polylines can be declared disjoint.")
 	}
-	if q.Mount != nil {
-		if q.Design.Openwork() {
-			return bad("mount", "An openwork relief has no backing to hide a seat in: add a floor, or keep the back flat.")
-		}
-		if q.Design.FaceDown {
-			return bad("mount", "A hidden seat prints art up, its roof bridging the chamber; face down, its lip would hang over the chamber: turn Face down off, or keep the back flat.")
-		}
-		if err := q.Mount.validate(); err != nil {
-			return err
-		}
-		if b := q.Mount.backing(); !q.Mount.Thicken && q.Design.Floor < b-keyholeRounding {
-			return bad("mount.thicken", fmt.Sprintf("The seat needs a %.4g mm back, %.4g mm more than the floor: allow the back to thicken, or lower the lip, depth or skin.", b, b-q.Design.Floor))
-		}
+	if err := mountRefusal(q.Mount, q.Design); err != nil {
+		return err
 	}
 	if src.Kind != PlanarPolylineKind && len(src.Polylines)+len(src.Circles) > 0 {
 		return bad("source.polylines", "Only a polyline source has polylines or circles.")
@@ -1220,9 +1209,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	// A seat grows the floor to its backing; the settings keep the floor
 	// asked for.
 	flat := q.Design.Floor
-	if q.Mount != nil {
-		q.Design.Floor = math.Max(flat, q.Mount.backing())
-	}
+	q.Design.Floor = seatFloor(q.Mount, flat)
 	if q.Grid == 0 {
 		h := 0.2
 		for n := int(math.Ceil(q.Diameter/h)) + 5; n*n > lim.Nodes; n = int(math.Ceil(q.Diameter/h)) + 5 {
@@ -1838,19 +1825,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		}
 	}
 	if q.Mount != nil {
-		// The suggested seat keeps the chamber the larger of the wall and a
-		// tenth of the diameter inside the edge (docs/mathematics.md).
-		cut, err := cutKeyhole(m, q.Mount, lim, math.Max(WallNeed(q.Profile), q.Diameter/10))
+		k, err := seatSolid(m, q.Mount, lim, q.Profile, q.Diameter, flat, q.Design.Floor)
 		if err != nil {
 			return nil, err
 		}
-		k := cut.placed
-		s.Keyhole = keyholeReport(cut, q.Profile, flat, q.Design.Floor)
-		s.Keyhole.Suggested = q.Mount.Seat == nil
-		s.Keyhole.Skin = math.Min(s.Levels.Plan, s.Levels.Rest) - k.Lip - k.Depth
-		s.Keyhole.Cutaway = keyholeSections(m, k)
-		c, _ := centerOfMass(m)
-		s.Keyhole.balance(k, c)
+		s.Keyhole = k
 		lap("mount")
 	}
 	if q.Design.FaceDown {

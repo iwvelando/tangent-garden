@@ -1191,13 +1191,13 @@ The lace's remaining checks (sizes, layers, the mesh, cells, narrow gap area, en
 
 ### A hidden keyhole seat
 
-A relief may hang from one headed nail or screw through a keyhole cut into its flat back (`physical/keyhole.go`, the request's `mount`). The relief is pressed over the head at the seat's round **entry**, lowered so the shank slides up a narrower **throat**, and the **lip** either side of the throat holds the head. Printed art up, with the back on the bed, it needs no support. The opening rises straight from the bed, and the **chamber** stands on the lip. The chamber's roof is one bridge across its width.
+A relief or a backed lace disk may hang from one headed nail or screw through a keyhole cut into its flat back (`physical/keyhole.go`, the request's `mount`). The relief is pressed over the head at the seat's round **entry**, lowered so the shank slides up a narrower **throat**, and the **lip** either side of the throat holds the head. Printed art up, with the back on the bed, it needs no support. The opening rises straight from the bed, and the **chamber** stands on the lip. The chamber's roof is one bridge across its width.
 
 **Frames.** Coordinates are the art's, in millimeters, seen from the front. The art hangs turned `θ` degrees counterclockwise on the wall (`turn`, any finite angle, 0 as drawn). The wall's up is `u = (sin θ, cos θ)` in art coordinates and its right `n = (cos θ, −sin θ)`. A point `p` lies `(n·(p − s), u·(p − s))` right of and up from the seat `s`, and from behind the right changes sign. The bed orientation is always the art's: the turn moves only the seat and how it is reported.
 
 **Outlines.** With `D`, `H` and `d` the head's diameter and height and the shank's diameter, the seat has an entry `E`, a throat `T`, a chamber `W`, the travel `t_r` from entry to seat, and heights lip `ℓ`, chamber depth `h` and skin `k`. In the wall's frame about the seat, the entry is a disk of radius `E/2` at `(0, −t_r)`. The **opening** through the lip is that disk with the throat's strip, `|x| ≤ T/2` up to the seat, ended by a half disk of radius `T/2` about the seat. The chamber is the stadium of half width `W/2` about the entry and seat. Both are inscribed polygons within 0.01 mm of their circles (`keyholeSag`), so the printed seat is never larger than its dimensions. Where the lip is narrower, the chamber's arcs stay within `(W − E)/4` instead, so the chamber still surrounds the opening. The opening's area is `πE²/4 + T·t_r + πT²/8 − (T/2·√(E²/4 − T²/4) + E²/4·asin(T/E))`; the chamber's is `W·t_r + πW²/4`.
 
-**Stack and backing.** From the back: the lip, `0` to `ℓ`, through which the opening passes; the chamber, `ℓ` to `ℓ + h`; then the skin over its roof. The seat needs a backing `B = ℓ + h + k`. A floor thinner than `B` grows to it only with consent (`thicken`); without it the request is refused under that control, naming `B` and the growth. Growing the floor raises every top by the same amount, so the art keeps its heights relative to the floor. The package's settings keep the floor asked for, so they reproduce the same bytes. The skin is measured under the lowest top, a groove's floor in an engraved relief, or the floor's top under a stepped relief's levels. The report states the growth and the solid volume it adds: the back's area times the growth, less the seat.
+**Stack and backing.** From the back: the lip, `0` to `ℓ`, through which the opening passes; the chamber, `ℓ` to `ℓ + h`; then the skin over its roof. The seat needs a backing `B = ℓ + h + k`. A floor thinner than `B` grows to it only with consent (`thicken`); without it the request is refused under that control, naming `B` and the growth. Growing the floor raises every top by the same amount, so the art keeps its heights relative to the floor. The package's settings keep the floor asked for, so they reproduce the same bytes. The skin is measured on the finished solid (`skinOver`): the least height above the roof of any of its material over the chamber's whole footprint. Every face but the seat's own and the back's is clipped to the vertical prism over the chamber, and the lowest point left is the skin's top. So a groove's floor, the floor's top under a stepped relief's levels, a stepped underside or a hole's wall down to the bed is what it reads. Under a line wider than the chamber it reads the line's top. The report states the growth and the solid volume it adds: the back's area times the growth, less the seat.
 
 **Dimensions from the fastener.** The workshop derives the seat from the fastener and one fit allowance `a`, measured per side, so each diameter or width grows by `2a`:
 
@@ -1228,9 +1228,23 @@ The standoff `L` is the wall to the head's underside, as the fastener is driven.
 
 **Cutaway.** Two sections of the solid by planes up the wall: through the throat's middle, and `(T/2 + min(D/2, W/2))/2` to its right (halfway to the chamber's wall for a head no wider than the throat), where the lip lies under the head. Each section is a set of loops of `(along, z)` pairs about the seat, clipped to 40 mm either way along the wall, so the report's arrays stay small whatever the plaque's size.
 
+**Which backings take a seat.** A workshop offers the seat when its solid has one flat back face at `z = 0` and prints art up, its tops stand on a floor that may grow, and its settings keep the floor asked for. Such a workshop refuses the request with `mountRefusal`, grows the floor with `seatFloor` before meshing, then cuts and reports the seat with `seatSolid`. The measured skin makes the check hold whatever the workshop builds over the chamber. Today these take one:
+
+| Entry point | Backing | Seat |
+| --- | --- | --- |
+| A study, engraving, Apollonian garden or recursive figure, raised or engraved, framed or open | One flat face | Offered |
+| Mandelbrot and Julia levels: continuous, stepped, terraced, framed | One flat face; the steps rise from the grown floor | Offered |
+| The same with filaments assigned | The Floor part and one part per band | Offered: the seat is cut into the Floor part (below) |
+| A lace disk with a floor | One flat face | Offered |
+| Openwork, or printed face down | No back, or the back faces up | Refused under the back |
+| A lace bowl | A hollow, curved wall | No **Back** control; a request with a seat is refused under the back |
+| Surfaces, paths, recursive solids and 4D sections | Standing sculptures, whose bases only meet the bed | Not offered |
+
+**Pre-colored reliefs.** The portable solid is built first, with the seat suggested or placed. That seat, where it was placed, is then cut into the floor's slab, so the two files hold the same seat. The parts' volumes still sum to the portable solid's. The floor's slab rises to the grown floor, the levels' slabs stand on it, and their layers, the frame's modifier and the filament changes all start from it ([Filaments by band](#filaments-by-band)). The grown backing prints in the floor's filament, so it adds no change.
+
 **Refusals and limits.**
 
-- **Reliefs without a seat.** A seat is refused under the back for openwork (no floor), for a face-down relief (its lip would hang over the chamber), for a pre-colored stepped relief (its filaments' slabs are not cut) and for a back that is not one face.
+- **Reliefs without a seat.** A seat is refused under the back for openwork (no floor), for a face-down relief (its lip would hang over the chamber), for a lace bowl (its wall is curved) and for a back that is not one face.
 - **300 mm** bounds every length of a seat, a fastener and its position. It defends against untrusted links only: a seat that size already leaves the largest plaque, and lengths past it could overflow the arithmetic.
 - **The fit allowance** must be above 0, since with none the chamber is the entry's width and the head cannot pass. The window and sag must be 0 or more. These are domains, not limits. A derived dimension past 300 mm is refused under the fit or window that sized it.
 - **Other values:** the suggestion's margin and the 1° tilt note refuse nothing. A fastener's name is at most 120 bytes.

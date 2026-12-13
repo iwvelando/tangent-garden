@@ -1,4 +1,4 @@
-// The hidden keyhole (#757, #758): slice the keyhole corpus with Bambu Studio's CLI and read
+// The hidden keyhole (#757, #758, #759): slice the keyhole corpus with Bambu Studio's CLI and read
 // the G-code. Usage:
 //
 //   KEYHOLE_REPORT=1 KEYHOLE_OUT=<dir> go test ./physical -run TestKeyholeReport
@@ -16,6 +16,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 
 const dir = path.resolve(process.argv[2] ?? ".");
 const app = process.argv[3] ?? "/Applications/BambuStudio.app";
@@ -66,6 +67,68 @@ const proc = flatten("process", "0.20mm Standard @BBL X1C", {
 });
 const filament = flatten("filament", "Bambu PLA Basic @BBL X1C");
 
+// A pre-colored package names its parts' filaments in Bambu Studio's
+// per-part config: the CLI then needs one filament profile for each, here
+// all PLA Basic, since only the toolpaths are read.
+function filaments(file) {
+  const raw = fs.readFileSync(file);
+  // The config's name and its extruder keys are stored uncompressed in
+  // the zip's directory only when stored, so read them from the inflated
+  // entries.
+  const text = unzipText(raw, "Metadata/model_settings.config");
+  if (!text) return filament;
+  const most = Math.max(
+    1,
+    ...[...text.matchAll(/key="extruder" value="(\d+)"/g)].map((m) =>
+      Number(m[1]),
+    ),
+  );
+  // Identical profiles fail the CLI's filament grouping: each copy gets a
+  // color of its own.
+  const base = JSON.parse(fs.readFileSync(filament, "utf8"));
+  const colors = ["#FFFFFF", "#161616", "#898989", "#00AE42", "#0A2989"];
+  return Array.from({ length: most }, (_, i) => {
+    const f = path.join(dir, "profiles", `filament-${i + 1}.json`);
+    fs.writeFileSync(
+      f,
+      JSON.stringify(
+        { ...base, filament_colour: [colors[i % colors.length]] },
+        null,
+        2,
+      ),
+    );
+    return f;
+  }).join(";");
+}
+
+// One zip entry's text, read with Node's inflate.
+function unzipText(data, name) {
+  let end = data.length - 22;
+  while (end >= 0 && data.readUInt32LE(end) !== 0x06054b50) end--;
+  if (end < 0) return undefined;
+  const entries = data.readUInt16LE(end + 10);
+  let at = data.readUInt32LE(end + 16);
+  for (let i = 0; i < entries; i++) {
+    const method = data.readUInt16LE(at + 10);
+    const size = data.readUInt32LE(at + 20);
+    const n = data.readUInt16LE(at + 28);
+    const extra = data.readUInt16LE(at + 30);
+    const comment = data.readUInt16LE(at + 32);
+    const local = data.readUInt32LE(at + 42);
+    if (data.toString("utf8", at + 46, at + 46 + n) === name) {
+      const start =
+        local +
+        30 +
+        data.readUInt16LE(local + 26) +
+        data.readUInt16LE(local + 28);
+      const raw = data.subarray(start, start + size);
+      return (method === 8 ? zlib.inflateRawSync(raw) : raw).toString("utf8");
+    }
+    at += 46 + n + extra + comment;
+  }
+  return undefined;
+}
+
 function slice(file) {
   const work = path.join(dir, "slices", path.basename(file, ".3mf"));
   fs.rmSync(work, { recursive: true, force: true });
@@ -84,7 +147,7 @@ function slice(file) {
       "--load-settings",
       `${machine};${proc}`,
       "--load-filaments",
-      filament,
+      filaments(file),
       "--outputdir",
       work,
       file,
