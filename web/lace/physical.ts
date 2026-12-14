@@ -10,6 +10,14 @@ import {
   type Mount,
   type MountDraft,
 } from "../relief/keyhole";
+import {
+  eyeLabels,
+  eyeOf,
+  eyeProblem,
+  type Eye,
+  type EyeDraft,
+  type EyeReport,
+} from "./eye";
 
 // Mirrors physical.Profile: machine, process, calibrated limits and the
 // object's requested minima, kept apart, with their sources.
@@ -65,7 +73,8 @@ export const physicalVersion = 1;
 // disk's radius. Shape is absent for a disk; a bowl's band and lip are
 // absent when automatic, and kept while the disk is chosen. A disk's
 // hidden seat (relief/keyhole.ts) is absent for a flat back, and kept
-// while the bowl is chosen.
+// while the bowl is chosen; so is its hanging eye (lace/eye.ts), absent
+// for none.
 export type LacePhysical = {
   version: 1;
   open?: boolean;
@@ -92,6 +101,7 @@ export type LacePhysical = {
   slope?: number;
   profile: ProfileValues;
   mount?: MountDraft;
+  eye?: EyeDraft;
 };
 
 export type LaceSolidRequest = {
@@ -119,6 +129,8 @@ export type LaceSolidRequest = {
   slope?: number;
   // A disk's hidden seat (physical.Mount).
   mount?: Mount;
+  // An openwork disk's hanging eye (physical.Eye).
+  eye?: Eye;
 };
 
 // A prepared bowl (physical.BowlReport), in millimeters: the cavity's and
@@ -255,6 +267,8 @@ export type LaceSolid = {
   bowl?: BowlReport;
   // A disk's hidden seat, when the request has one.
   keyhole?: KeyholeReport;
+  // An openwork disk's hanging eye, when the request has one.
+  eye?: EyeReport;
   // The package's tg:settings, which a detail's file carries too.
   settings: unknown;
   vertices: Float64Array;
@@ -517,6 +531,8 @@ export const solidRequest = (
   }),
   // A bowl has no flat back: its seat waits for the disk.
   ...(p.mount && p.shape !== "bowl" && { mount: mountOf(p.mount, p.profile) }),
+  // A bowl keeps its hollow: its eye waits for the disk too.
+  ...(p.eye && p.shape !== "bowl" && { eye: eyeOf(p.eye) }),
   profile: {
     ...structuredClone(p.profile),
     sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
@@ -564,6 +580,7 @@ export function physicalLabel(
     "profile.strut": "Minimum raised line (mm)",
     "profile.floor": "Minimum floor (mm)",
     "profile.gap": "Minimum gap (mm)",
+    ...eyeLabels,
   };
   return labels[field];
 }
@@ -612,7 +629,10 @@ export function physicalProblem(
             ? "Enter a fraction of the disk's radius."
             : "Enter a length in millimeters.",
       };
-  return p.mount && p.shape !== "bowl" ? mountProblem(p.mount) : undefined;
+  return (
+    (p.mount && p.shape !== "bowl" ? mountProblem(p.mount) : undefined) ??
+    (p.eye && p.shape !== "bowl" ? eyeProblem(p.eye) : undefined)
+  );
 }
 
 // About how much memory the worker needs to prepare a bowl, in bytes: its

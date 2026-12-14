@@ -2053,8 +2053,13 @@ test("the plaque workshop's lengths share scalar parsing, preserve overlapping e
   await w.getByText("Minimums the checks use", { exact: true }).click();
   await w.getByText("Printer bed and slicing", { exact: true }).click();
   await w.getByLabel("Rim", { exact: true }).selectOption("crop");
+  await w.getByLabel("Eye", { exact: true }).selectOption("tab");
   // Each length accepts constants and refuses variables, under its field.
   for (const [label, text] of [
+    ["Opening (mm)", "2*2"],
+    ["Around it (mm)", "phi"],
+    ["Turn (°)", "pi"],
+    ["Root (mm)", "3^2"],
     ["Diameter (mm)", "40*pi"],
     ["Line width (mm)", "phi"],
     ["Floor (mm)", "e/2"],
@@ -2106,6 +2111,7 @@ test("the plaque workshop's lengths share scalar parsing, preserve overlapping e
     relief: Math.SQRT2,
     clip: 1 / Math.sqrt(2),
     grid: 0.25,
+    eye: { style: "tab", opening: 4, material: phi, turn: Math.PI, root: 9 },
     profile: {
       wall: phi,
       strut: phi,
@@ -2121,8 +2127,12 @@ test("the plaque workshop's lengths share scalar parsing, preserve overlapping e
   await d.getByRole("button", { name: "Make physical…" }).click();
   await expect(input("Diameter (mm)")).toHaveValue("30*pi");
   await expect(input("Relief (mm)")).toHaveValue("sqrt(2)");
-  // Emptied optional lengths are automatic: absent from the settings.
+  // Emptied optional lengths are automatic: absent from the settings; a
+  // hole in the rim keeps the tab's root aside and takes its own frame.
   await input("Grid step (mm)").fill("");
+  await input("Around it (mm)").fill("");
+  await w.getByLabel("Eye", { exact: true }).selectOption("rim");
+  await input("Frame (mm)").fill("2*5");
   await expect(prepare).toBeEnabled();
   await page.evaluate(() => delete (window as any).copied);
   await share.click();
@@ -2133,6 +2143,13 @@ test("the plaque workshop's lengths share scalar parsing, preserve overlapping e
     new URL(await page.evaluate(() => (window as any).copied)).hash.slice(3),
   ).lace.physical;
   expect("grid" in again).toBe(false);
+  expect(again.eye).toEqual({
+    style: "rim",
+    opening: 4,
+    turn: Math.PI,
+    root: 9,
+    band: 10,
+  });
 });
 
 test("a three-body twin's size shares scalar parsing, lands beside overlapping edits and yields to a configuration", async ({

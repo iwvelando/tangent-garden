@@ -35,6 +35,9 @@ export const geometryChecks = new Set([
 ]);
 // Checks whose value and limit are lengths.
 const lengths = new Set([
+  "eye-opening",
+  "eye-material",
+  "eye-joint",
   "line",
   "floor",
   "relief",
@@ -93,11 +96,15 @@ export function PlaqueTopView({
   decorate,
   tops,
   filaments,
+  extent,
 }: {
   solid: PlaqueShape;
   dark: boolean;
   scheme: Scheme;
   stale: boolean;
+  // The drawing's half width in millimeters when the solid reaches past
+  // its plaque's radius (a lace eye's tab); the radius otherwise.
+  extent?: number;
   // A stepped plan's tops, ascending (#745).
   tops?: number[];
   // Their filaments, when assigned (#750): the tops, floor and frame in
@@ -125,7 +132,7 @@ export function PlaqueTopView({
     g.fillStyle = p.bg;
     g.fillRect(0, 0, size, size);
     const R = solid.radius;
-    const k = (size / 2 - 8) / R;
+    const k = (size / 2 - 8) / Math.max(R, extent ?? 0);
     const X = (x: number) => size / 2 + x * k;
     const Y = (y: number) => size / 2 - y * k;
     // A solid turned over for printing is drawn as designed, face up:
@@ -226,7 +233,7 @@ export function PlaqueTopView({
         g.fill();
       }
     }
-  }, [solid, decorate, dark, scheme, tops, filaments]);
+  }, [solid, decorate, dark, scheme, tops, filaments, extent]);
   return (
     <canvas
       ref={canvas}
@@ -262,12 +269,16 @@ export function PlaqueLegend({
   stepped,
   terraced,
   filaments,
+  eye,
 }: {
   solid: PlaqueShape;
   dark: boolean;
   scheme: Scheme;
   // Whether the view shows source the plaque left out.
   leftOut: boolean;
+  // Whether it marks a lace eye's joint and the center of mass it hangs
+  // by (lace/EyeView.tsx, drawEye).
+  eye?: boolean;
   // Whether the plan's tops step by level, in alternating inks, and
   // whether they are the bands between levels, filled (#747).
   stepped?: boolean;
@@ -357,6 +368,32 @@ export function PlaqueLegend({
               </>
             ),
           },
+          // Only with an eye: every other plaque's legend keeps its
+          // entries and spacing.
+          ...(eye
+            ? [
+                {
+                  key: "eye-joint",
+                  shown: true,
+                  content: (
+                    <>
+                      {swatch(p.third)}
+                      Eye's joint
+                    </>
+                  ),
+                },
+                {
+                  key: "eye-mass",
+                  shown: true,
+                  content: (
+                    <>
+                      {swatch(p.probeNormal)}
+                      Hanging line
+                    </>
+                  ),
+                },
+              ]
+            : []),
           {
             key: "narrow",
             shown: !!solid.narrow?.length,

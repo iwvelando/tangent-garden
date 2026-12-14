@@ -1,0 +1,462 @@
+package physical
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"math"
+	"math/cmplx"
+	"strings"
+	"testing"
+
+	"tangentgarden/engine"
+)
+
+// openLace is a raised openwork disk of the star lace, 120 mm across with
+// 2 mm lines, under the given rim policy.
+func openLace(rim string) LaceSolidRequest {
+	q := solidRequest(starLace(5, 1000), 120, 2, Raised, rim)
+	q.Design.Floor = 0
+	if rim == RimCrop {
+		q.Clip = 0.7
+	}
+	return q
+}
+
+func buildEye(t *testing.T, q LaceSolidRequest) *LaceSolid {
+	t.Helper()
+	s, err := BuildLaceSolid(q, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Eye == nil {
+		t.Fatal("no eye report")
+	}
+	return s
+}
+
+// along is the greatest projection of the mesh's vertices on a direction
+// in the plane.
+func along(m *Mesh, u complex128) float64 {
+	best := math.Inf(-1)
+	for i := 0; i < len(m.V); i += 3 {
+		best = math.Max(best, m.V[i]*real(u)+m.V[i+1]*imag(u))
+	}
+	return best
+}
+
+// A tab grows above a clean rim: a round opening goes through it, with at
+// least the material asked for all around, joined to the rim along its
+// root, and the piece stays one valid body that adds only the tab to its
+// footprint.
+func TestEyeTabGrowsAboveTheRim(t *testing.T) {
+	plain := openLace(RimClean)
+	base, err := BuildLaceSolid(plain, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := plain
+	q.Eye = &Eye{Style: EyeTab, Opening: 4, Material: 2.5}
+	s := buildEye(t, q)
+	required(t, s)
+	e := s.Eye
+	up := complex(0, 1)
+	if cmplx.Abs(pt(e.Up)-up) > 1e-12 {
+		t.Fatalf("up %v, want the drawing's +y", e.Up)
+	}
+	c := pt(e.Center)
+	// The opening sits above the rim it grew from, the material asked for
+	// between them.
+	rimTop := along(base.Solid, up)
+	if got := imag(c) - 2; math.Abs(got-(rimTop+2.5)) > 2*s.Grid {
+		t.Errorf("opening's bottom at %.3f, want the rim's top %.3f plus 2.5 mm", got, rimTop)
+	}
+	if !e.Through || math.Abs(e.Hole-math.Pi*4) > 0.03*math.Pi*4 {
+		t.Errorf("opening through %v, area %.3f mm², want π·2²", e.Through, e.Hole)
+	}
+	if e.Least < 2.5-s.Grid || e.Least > 2.5+s.Grid {
+		t.Errorf("least material %.3f mm around the opening, want 2.5", e.Least)
+	}
+	for i, r := range e.Roots {
+		if !(r >= 2.5-s.Grid) {
+			t.Errorf("root %d holds %.3f mm, want at least the material", i, r)
+		}
+	}
+	// The root is as wide as the eye by default, every millimeter of it on
+	// the rim.
+	if e.Root != 9 || math.Abs(e.Joint-9) > 2*s.Grid {
+		t.Errorf("root %.3f joined along %.3f mm, want 9", e.Root, e.Joint)
+	}
+	if e.Filled != 0 {
+		t.Errorf("a tab above a frame filled %.3f mm² of lace", e.Filled)
+	}
+	// The footprint grows above, by the eye, and nowhere else.
+	top := along(s.Solid, up)
+	if math.Abs(top-(imag(c)+4.5)) > s.Grid || math.Abs(e.Added-(top-rimTop)) > s.Grid {
+		t.Errorf("top %.3f, eye's %.3f, added %.3f", top, imag(c)+4.5, e.Added)
+	}
+	for _, d := range []complex128{1, -1, -up} {
+		if a, b := along(s.Solid, d), along(base.Solid, d); math.Abs(a-b) > 1e-9 {
+			t.Errorf("extent toward %v moved from %.6f to %.6f", d, b, a)
+		}
+	}
+	if s.Mesh.Max[2] != base.Mesh.Max[2] || s.Mesh.Min[2] != 0 {
+		t.Errorf("heights %v–%v, want the lines' %v from the bed", s.Mesh.Min[2], s.Mesh.Max[2], base.Mesh.Max[2])
+	}
+	for _, id := range []string{"eye-opening", "eye-material", "eye-joint"} {
+		if c := laceCheck(t, s, id); !c.Required || c.Status != StatusPass {
+			t.Errorf("%s: %+v", id, c)
+		}
+	}
+	// A symmetric lace hangs as turned.
+	if c := laceCheck(t, s, "eye-tilt"); c.Status != StatusPass || math.Abs(e.Tilt) > 0.05 {
+		t.Errorf("tilt %.4f°: %+v", e.Tilt, c)
+	}
+}
+
+// The turn moves the eye to the wall's top, whichever way the art is
+// turned, and face down the report keeps the art's coordinates while the
+// file is turned over.
+func TestEyeFollowsTheTurn(t *testing.T) {
+	q := openLace(RimClean)
+	q.Eye = &Eye{Style: EyeTab, Opening: 4, Turn: 90}
+	s := buildEye(t, q)
+	required(t, s)
+	// Turned 90° counterclockwise on the wall, the wall's up is the art's
+	// +x.
+	if c := pt(s.Eye.Center); !(real(c) > 40) || math.Abs(imag(c)) > 0.05 {
+		t.Errorf("eye at %v, want on +x", c)
+	}
+	q.Design.FaceDown = true
+	down := buildEye(t, q)
+	required(t, down)
+	if cmplx.Abs(pt(down.Eye.Center)-pt(s.Eye.Center)) > 1e-9 {
+		t.Errorf("face down moved the reported eye from %v to %v", s.Eye.Center, down.Eye.Center)
+	}
+	if math.Abs(down.Eye.Tilt-s.Eye.Tilt) > 1e-6 {
+		t.Errorf("face down tilt %.6f, face up %.6f", down.Eye.Tilt, s.Eye.Tilt)
+	}
+}
+
+// A hole in the rim widens the frame to hold it and adds nothing above:
+// on a clean rim the frame grows outward and the lace keeps its cut; on a
+// crop the lace is drawn smaller inside it.
+func TestEyeInTheRim(t *testing.T) {
+	for _, rim := range []string{RimClean, RimCrop} {
+		t.Run(rim, func(t *testing.T) {
+			plain := openLace(rim)
+			base, err := BuildLaceSolid(plain, DefaultLimits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := plain
+			q.Eye = &Eye{Style: EyeRim, Opening: 3}
+			s := buildEye(t, q)
+			required(t, s)
+			e := s.Eye
+			wall := WallNeed(q.Profile)
+			if e.Material != wall || e.Band != 3+2*wall || e.Frame != 2 {
+				t.Fatalf("material %g band %g frame %g", e.Material, e.Band, e.Frame)
+			}
+			if !e.Through || e.Least < wall-s.Grid {
+				t.Errorf("through %v, least %.3f", e.Through, e.Least)
+			}
+			r := cmplx.Abs(pt(e.Center))
+			if rim == RimClean {
+				if s.Clip != base.Clip {
+					t.Errorf("clip %g moved from %g", s.Clip, base.Clip)
+				}
+				inner := base.Clip * base.Scale
+				if math.Abs(r-(inner+e.Band/2)) > 1e-9 {
+					t.Errorf("opening at radius %.4f, want the frame's middle %.4f", r, inner+e.Band/2)
+				}
+				if got := along(s.Solid, 1); math.Abs(got-(inner+e.Band)) > s.Grid {
+					t.Errorf("outside at %.3f, want %.3f", got, inner+e.Band)
+				}
+			} else {
+				if want := (60 - e.Band) / 0.7; math.Abs(s.Scale-want) > 1e-9 {
+					t.Errorf("crop scale %.4f, want %.4f", s.Scale, want)
+				}
+				if math.Abs(r-(60-e.Band/2)) > 1e-9 {
+					t.Errorf("opening at radius %.4f", r)
+				}
+				if got := along(s.Solid, 1); math.Abs(got-60) > s.Grid {
+					t.Errorf("crop's outside at %.3f, want the plaque's 60", got)
+				}
+			}
+			if e.Added != 0 || e.Root != 0 {
+				t.Errorf("a hole in the rim added %.3f mm, root %g", e.Added, e.Root)
+			}
+		})
+	}
+}
+
+// The eye sits on the line through the center of mass, so a lace moved
+// off center still hangs as turned; placed through the disk's center it
+// would hang visibly askew.
+func TestEyeHangsAboveTheCenterOfMass(t *testing.T) {
+	q := openLace(RimMotif)
+	q.Lace.Isometry = &engine.LaceIsometry{Offset: 0.35, Direction: 0.4}
+	q.Eye = &Eye{Style: EyeTab, Opening: 4}
+	s := buildEye(t, q)
+	required(t, s)
+	e := s.Eye
+	g, c := pt(e.Mass), pt(e.Center)
+	if !(math.Abs(real(g)) > 0.5) {
+		t.Fatalf("center of mass %v is not off the axis: the test shows nothing", g)
+	}
+	if math.Abs(real(c)-real(g)) > 0.05 {
+		t.Errorf("eye at x %.3f, center of mass at %.3f", real(c), real(g))
+	}
+	radial := math.Atan2(math.Abs(real(g)), imag(c)-imag(g)) * 180 / math.Pi
+	if radial < 1 {
+		t.Fatalf("through the center it would tilt only %.2f°: the test shows nothing", radial)
+	}
+	if math.Abs(e.Tilt) > 0.1 || laceCheck(t, s, "eye-tilt").Status != StatusPass {
+		t.Errorf("hangs %.3f° off the turn", e.Tilt)
+	}
+	if math.Abs(e.Drop-cmplx.Abs(pt(e.Pivot)-g)) > 1e-6*e.Drop || !(e.Drop > 0) {
+		t.Errorf("drop %.3f", e.Drop)
+	}
+}
+
+// Whole tiles have no frame: the tab grows from the outermost lace in its
+// width, half a line into it, and reports what of the lace's openings it
+// covers. Another motif moves it to that motif's edge.
+func TestEyeOnWholeTilesFollowsTheMotif(t *testing.T) {
+	var rims []float64
+	for _, lines := range []string{LinesMotif, LinesSides} {
+		q := openLace(RimMotif)
+		q.Lines = lines
+		base, err := BuildLaceSolid(q, DefaultLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q.Eye = &Eye{Style: EyeTab, Opening: 4}
+		s := buildEye(t, q)
+		required(t, s)
+		e := s.Eye
+		top := along(base.Solid, complex(0, 1))
+		if math.Abs(e.Rim-top) > 2*s.Grid && e.Rim > top {
+			t.Errorf("%s: rim at %.3f, above the lace's top %.3f", lines, e.Rim, top)
+		}
+		if !e.Through || !(e.Joint >= WallNeed(q.Profile)) || !(e.Filled >= 0) || !(e.Closed >= 0) {
+			t.Errorf("%s: through %v joint %.3f filled %.3f", lines, e.Through, e.Joint, e.Filled)
+		}
+		rims = append(rims, e.Rim)
+	}
+	if math.Abs(rims[0]-rims[1]) < 0.1 {
+		t.Errorf("both motifs put the rim at %.3f", rims[0])
+	}
+}
+
+// The joint is measured on the lace that survives, never assumed: a root
+// narrower than the wall, or one that meets the lace only at a point,
+// fails its check and never validates.
+func TestEyeJointMustHoldTheWall(t *testing.T) {
+	q := openLace(RimClean)
+	q.Eye = &Eye{Style: EyeTab, Opening: 4, Root: 1}
+	s := buildEye(t, q)
+	if c := laceCheck(t, s, "eye-joint"); c.Status != StatusFail || s.Validated {
+		t.Errorf("a 1 mm neck: %+v, validated %v", c, s.Validated)
+	}
+	if math.Abs(s.Eye.Joint-1) > 2*s.Grid {
+		t.Errorf("joint %.3f, want the 1 mm root", s.Eye.Joint)
+	}
+
+	// A wedge whose apex is the only material in the strip: half a line
+	// below its point, it is far narrower than any wall.
+	g := syntheticGrid(40, 0.1, func(x complex128) float64 {
+		// A 10° wedge pointing up to y = 5.
+		y := imag(x)
+		half := (5 - y) * math.Tan(5*math.Pi/180)
+		return math.Max(math.Abs(real(x))-half, math.Max(y-5, -15-y))
+	})
+	shape := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 9, overlap: 1}
+	p, err := placeEye(g, shape, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !(p.joint < 0.3) {
+		t.Errorf("a wedge's point joined along %.3f mm", p.joint)
+	}
+
+	// Nothing in the strip: no rim to grow from.
+	g = syntheticGrid(40, 0.1, func(x complex128) float64 { return cmplx.Abs(x-complex(-15, 0)) - 3 })
+	if _, err := placeEye(g, shape, 0); err == nil || !strings.Contains(err.Error(), "rim") {
+		t.Errorf("an empty strip: %v", err)
+	}
+}
+
+// syntheticGrid samples a field on a square grid of n·h each way about the
+// origin.
+func syntheticGrid(half, h float64, f func(complex128) float64) *Grid {
+	n := int(2*half/h) + 1
+	g := &Grid{X0: -half, Y0: -half, H: h, NX: n, NY: n, Cap: 100}
+	g.F = make([]float64, n*n)
+	g.Near = make([]int32, n*n)
+	for j := range n {
+		for i := range n {
+			v := f(g.At(i, j))
+			if math.Abs(v) < snap*h {
+				v = math.Copysign(snap*h, v)
+			}
+			g.F[j*n+i] = v
+			g.Near[j*n+i] = -1
+		}
+	}
+	return g
+}
+
+// Simplifying and scaling never close the opening into the lace: it stays
+// its own hole, apart from the lace's openings.
+func TestEyeStaysClearOfTheLace(t *testing.T) {
+	for _, d := range []float64{80, 200} {
+		q := openLace(RimMotif)
+		q.Diameter = d
+		q.Design.Simplify = true
+		q.Eye = &Eye{Style: EyeTab, Opening: 3}
+		s := buildEye(t, q)
+		e := s.Eye
+		if !e.Through || math.Abs(e.Hole-math.Pi*2.25) > 0.05*math.Pi*2.25 {
+			t.Errorf("%g mm: through %v, area %.3f", d, e.Through, e.Hole)
+		}
+		if s.Mesh.Components != 1 {
+			t.Errorf("%g mm: %d components", d, s.Mesh.Components)
+		}
+	}
+}
+
+// The eye belongs to open lace on a flat disk; every other request is
+// refused by its field.
+func TestEyeRefusals(t *testing.T) {
+	ok := func() LaceSolidRequest {
+		q := openLace(RimClean)
+		q.Eye = &Eye{Style: EyeTab, Opening: 4}
+		return q
+	}
+	cases := []struct {
+		name, field string
+		edit        func(*LaceSolidRequest)
+	}{
+		{"floor", "eye", func(q *LaceSolidRequest) { q.Design.Floor = 1.6 }},
+		{"recessed", "eye", func(q *LaceSolidRequest) { q.Design.Treatment = Recessed }},
+		{"bowl", "eye", func(q *LaceSolidRequest) { q.Shape = ShapeBowl }},
+		{"seat", "eye", func(q *LaceSolidRequest) { q.Mount = issueSeat(Fastener{}) }},
+		{"style", "eye.style", func(q *LaceSolidRequest) { q.Eye.Style = "hook" }},
+		{"no frame", "eye.style", func(q *LaceSolidRequest) { q.Rim = RimMotif; q.Eye.Style = EyeRim }},
+		{"opening", "eye.opening", func(q *LaceSolidRequest) { q.Eye.Opening = 0 }},
+		{"huge opening", "eye.opening", func(q *LaceSolidRequest) { q.Eye.Opening = 301 }},
+		{"material", "eye.material", func(q *LaceSolidRequest) { q.Eye.Material = -1 }},
+		{"root", "eye.root", func(q *LaceSolidRequest) { q.Eye.Root = math.Inf(1) }},
+		{"turn", "eye.turn", func(q *LaceSolidRequest) { q.Eye.Turn = math.NaN() }},
+		{"band on a tab", "eye.band", func(q *LaceSolidRequest) { q.Eye.Band = 8 }},
+		{"root on a hole", "eye.root", func(q *LaceSolidRequest) { q.Eye.Style = EyeRim; q.Eye.Root = 8 }},
+		{"band too narrow", "eye.band", func(q *LaceSolidRequest) { q.Eye.Style = EyeRim; q.Eye.Band = 4 }},
+		{"band leaves the plaque", "eye.band", func(q *LaceSolidRequest) { q.Eye.Style = EyeRim; q.Clip = 0.9; q.Eye.Band = 12 }},
+	}
+	for _, c := range cases {
+		q := ok()
+		c.edit(&q)
+		_, err := BuildLaceSolid(q, DefaultLimits)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != c.field {
+			t.Errorf("%s: %v, want a refusal of %s", c.name, err, c.field)
+		}
+	}
+}
+
+// Off is the plaque as it was: the request records no eye, and building
+// one first leaves nothing behind.
+func TestEyeOffIsThePlaqueAsItWas(t *testing.T) {
+	q := openLace(RimClean)
+	before, err := BuildLaceSolid(q, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(before.Settings), "eye") || before.Eye != nil {
+		t.Fatalf("settings without an eye mention one: %s", before.Settings)
+	}
+	withEye := q
+	withEye.Eye = &Eye{Style: EyeTab, Opening: 4}
+	if _, err := BuildLaceSolid(withEye, DefaultLimits); err != nil {
+		t.Fatal(err)
+	}
+	after, err := BuildLaceSolid(q, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before.Package, after.Package) {
+		t.Error("the plaque changed after building it with an eye")
+	}
+}
+
+// The package records the eye in its settings, which read back as the
+// request, and holds the tab and its opening in its one object.
+func TestEyePackage(t *testing.T) {
+	q := openLace(RimClean)
+	q.Eye = &Eye{Style: EyeTab, Opening: 4, Turn: -30}
+	s := buildEye(t, q)
+	back, err := ParseLaceSolidRequest(s.Settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Eye == nil || *back.Eye != *q.Eye {
+		t.Errorf("settings read back %+v", back.Eye)
+	}
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal(s.Settings, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if string(settings["eye"]) != `{"style":"tab","turn":-30,"opening":4}` {
+		t.Errorf("eye settings %s", settings["eye"])
+	}
+	m, _, err := Read3MF(s.Package)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Check(m, DefaultLimits)
+	if !r.Valid() || r.Components != 1 {
+		t.Errorf("reopened: %+v", r)
+	}
+	// Reopened, its volume is the solid's: the opening is cut, the tab
+	// kept.
+	if math.Abs(r.Volume-s.Mesh.Volume) > 1e-6*s.Mesh.Volume {
+		t.Errorf("reopened volume %.3f, solid %.3f", r.Volume, s.Mesh.Volume)
+	}
+}
+
+// A tab's root closes the slits it leaves against the lace, narrower than
+// the minimum gap, which would print as a hairline or fuse unevenly; a
+// gap of the minimum or wider beside it stays open, and nothing away from
+// the tab changes.
+func TestEyeClosesSlitsAtItsRoot(t *testing.T) {
+	// Two lobes under the tab, one 0.3 mm below its root line and one 3 mm
+	// below it, and a narrow notch far to the side.
+	lobe := func(x, c complex128, r float64) float64 { return cmplx.Abs(x-c) - r }
+	body := func(x complex128) float64 {
+		return math.Min(math.Min(lobe(x, complex(-3, -2.3), 2), lobe(x, complex(3, -5), 2)),
+			math.Min(lobe(x, complex(-20, -2), 2), lobe(x, complex(-15.3, -2), 2)))
+	}
+	g := syntheticGrid(30, 0.05, body)
+	shape := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 12, overlap: 0}
+	p := eyePlacement{center: complex(0, 4), rim: 0, root: [2]complex128{complex(-6, 0), complex(6, 0)}}
+	changed := make([]bool, len(g.F))
+	closed, _ := g.cutEye(tabField(shape, p), p.center, shape.opening, complex(-6, 0), complex(6, 8), 1, changed)
+	at := func(x complex128) float64 { i, j := g.index(x); return g.F[j*g.NX+i] }
+	if v := at(complex(-3, -0.15)); !(v < 0) {
+		t.Errorf("the 0.3 mm slit under the tab reads %g, want filled", v)
+	}
+	if v := at(complex(3, -1.5)); !(v > 0) {
+		t.Errorf("the 3 mm gap under the tab reads %g, want open", v)
+	}
+	if v := at(complex(-17.65, -2)); !(v > 0) {
+		t.Errorf("a notch away from the tab reads %g, want untouched", v)
+	}
+	if !(closed > 0) || closed > 3 {
+		t.Errorf("closed %.3f mm²", closed)
+	}
+	if v := at(p.center); !(v > 0) {
+		t.Errorf("the opening reads %g", v)
+	}
+}

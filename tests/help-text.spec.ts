@@ -82,6 +82,7 @@ import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
+import { eyeHelp } from "../web/lace/eye";
 import { detailHelp } from "../web/detail/model";
 import { guideHelp } from "../web/relief/WallGuide";
 import { loomFlightHelp } from "../web/loom/flight";
@@ -312,6 +313,11 @@ test("every help a setting reveals keeps to the same limits", () => {
     "padAt",
   ] as const)
     add(`bonded ${k}`, mountHelp[k], true);
+  // A lace disk's hanging eye (#764), its choice always beside Back; once
+  // chosen, its opening, material, turn and root or frame sit in pairs.
+  add("lace eye", eyeHelp.style);
+  for (const k of ["opening", "material", "turn", "root", "band"] as const)
+    add(`lace eye ${k}`, eyeHelp[k], true);
   // Print a detail's region, shown once a prepared solid's detail opens;
   // its center, size, bottom and top sit in pairs.
   add("detail center", detailHelp.center, true);

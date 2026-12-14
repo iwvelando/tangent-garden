@@ -6001,6 +6001,8 @@ test("a lace's plaque settings conform, older lace links open without them, and 
     simplify: true,
     grid: 0.25,
     profile: { ...profileValues(defaultProfiles[1]), gap: 1.2 },
+    // Absent in older links and for no eye (#764).
+    eye: { style: "tab", opening: 4, turn: -30, root: 6, band: 9 },
   } as const;
   for (const p of [
     physical,
@@ -6056,6 +6058,21 @@ test("a lace's plaque settings conform, older lace links open without them, and 
       "lace.physical.profile.nozzle",
     ],
     [{ profile: "bambu-x1c-0.4" }, "lace.physical.profile"],
+    [{ eye: { style: "hook", opening: 4 } }, "lace.physical.eye.style"],
+    [{ eye: { style: "tab", opening: 301 } }, "lace.physical.eye.opening"],
+    [{ eye: { style: "tab" } }, "lace.physical.eye.opening"],
+    [
+      { eye: { style: "tab", opening: 4, material: -1 } },
+      "lace.physical.eye.material",
+    ],
+    [
+      { eye: { style: "tab", opening: 4, turn: "up" } },
+      "lace.physical.eye.turn",
+    ],
+    [
+      { eye: { style: "tab", opening: 4, hook: true } },
+      "lace.physical.eye.hook",
+    ],
   ] as const) {
     let error: unknown;
     try {
