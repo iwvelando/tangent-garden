@@ -21,6 +21,7 @@ import {
   localPool,
   localSlots,
   mergeCoverage,
+  nativeEstimator,
   nativeShare,
   packShards,
   packageRuns,
@@ -133,6 +134,68 @@ test("an unseen test counts as its package's mean, and a new package as the over
   assert.equal(parallel({ pkg: "old", name: "TestNew" }), false);
   // With no durations at all every target counts the same.
   assert.equal(shardSeconds(all, estimator(all, {}), 1), 5);
+});
+
+test("a test that skips under race is packed by its native seconds, so such tests spread over the shards (#853)", () => {
+  // A, B and C skip their work under race, so their race time is about 0,
+  // yet natively each outweighs X, Y and Z, whose native share is a
+  // quarter of their race time.
+  const durations = {
+    serial: { p: { A: 0, B: 0, C: 0, X: 10, Y: 10, Z: 10 } },
+    native: { p: { A: 20, B: 20, C: 20, X: 2.5 } },
+  };
+  const all = targets("p", "A", "B", "C", "X", "Y", "Z");
+  const shards = packShards(all, durations, 3).map((s) => s.map(key));
+  for (const s of shards) {
+    assert.equal(s.filter((t) => /p [ABC]$/.test(t)).length, 1, `${s}`);
+    assert.equal(s.filter((t) => /p [XYZ]$/.test(t)).length, 1, `${s}`);
+  }
+  // Placement weighs the native share too: q's long Q leaves shard 1 the
+  // heavier in all, yet A's native share on shard 2 makes it the later to
+  // end, so B joins Q rather than A.
+  const mixed = {
+    serial: { p: { A: 0, B: 0 }, q: { Q: 200 } },
+    native: { p: { A: 20, B: 20 }, q: { Q: 50 } },
+  };
+  assert.deepEqual(
+    packShards([...targets("p", "A", "B"), ...targets("q", "Q")], mixed, 2).map(
+      (s) => s.map(key),
+    ),
+    [["p B", "q Q"], ["p A"]],
+  );
+  // Recorded native seconds where there are some, else nativeShare of the
+  // race estimate.
+  const native = nativeEstimator(all, durations);
+  assert.equal(native.time({ pkg: "p", name: "A" }), 20);
+  assert.equal(native.time({ pkg: "p", name: "Y" }), 2.5);
+  // A native share's estimate follows the native seconds; the race
+  // share's still the race seconds.
+  const first = packShards(all, durations, 3)[0];
+  assert.equal(shardSeconds(first, native, ciCores), 22.5);
+  assert.equal(shardSeconds(first, estimator(all, durations), ciCores), 10);
+});
+
+test("with no native seconds recorded, a plan is the race durations' alone", () => {
+  const race = {
+    serial: { a: { T10: 10, T9: 9, T8: 8, T1: 1 }, b: { U6: 6 } },
+  };
+  const all = [...targets("a", "T1", "T8", "T9", "T10"), ...targets("b", "U6")];
+  // A native record of exactly nativeShare of each race time changes
+  // nothing either.
+  const quarter = {
+    ...race,
+    native: { a: { T10: 2.5, T9: 2.25, T8: 2, T1: 0.25 }, b: { U6: 1.5 } },
+  };
+  for (const n of [2, 3])
+    assert.deepEqual(
+      packShards(all, quarter, n),
+      packShards(all, race, n),
+      `${n} shards`,
+    );
+  assert.equal(
+    nativeEstimator(all, race).time({ pkg: "a", name: "T10" }),
+    10 * nativeShare,
+  );
 });
 
 test("a shard's time schedules its packages' chains, longest first, on the runner's cores", () => {
@@ -296,17 +359,39 @@ test("each race shard's native share fits its own step on a slow runner", () => 
       Object.keys(t).map((name) => ({ pkg, name })),
     ),
   );
-  const estimate = estimator(all, durations);
+  const estimate = nativeEstimator(all, durations);
   const slowest = Math.max(
     ...packShards(all, durations, total).map((s) =>
       shardSeconds(s, estimate, ciCores),
     ),
   );
-  const predicted = listingSeconds + slowest * nativeShare * slowRunner;
+  const predicted = listingSeconds + slowest * slowRunner;
   assert.ok(
     predicted <= nativeLimit * 60,
     `${total} native shares: ${(predicted / 60).toFixed(1)} min on a slow runner`,
   );
+});
+
+test("each race job records its native share's timings and uploads them with the race step's", () => {
+  const workflow = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
+    "utf8",
+  );
+  const job = /\n  race:\n([\s\S]*?)\n  [a-z]+:\n/.exec(workflow)[1];
+  const env = (target) =>
+    /RACE_TIMINGS: (\S+)/.exec(
+      new RegExp(`run: make ${target}[^\\n]*\\n([\\s\\S]*?)\\n      - `).exec(
+        job,
+      )[1],
+    )?.[1];
+  const native = env("test-go-cover");
+  const race = env("test-go-race");
+  assert.ok(native && race && native !== race, `${native} ${race}`);
+  const upload =
+    /name: race-test-timings-[^\n]*\n\s+path: \|?\n?([\s\S]*?)\n\s+if-no-files-found/.exec(
+      job,
+    )[1];
+  for (const file of [native, race]) assert.match(upload, new RegExp(file));
 });
 
 test("local race and coverage use separate timings without changing CI", () => {

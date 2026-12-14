@@ -1,6 +1,7 @@
 // Writes scripts/go-race-durations.json, each Go test's race-pass seconds
-// by package, from the timing records CI's race shards upload
-// (race-test-timings-<k>, written by scripts/go-race.mjs). Each argument is
+// by package, and its native-pass seconds apart (#853), from the timing
+// records CI's race shards upload (race-test-timings-<k>, written by
+// scripts/go-race.mjs for each pass). Each argument is
 // one run: a directory holding its shards' records, or a single record.
 // Across runs each test takes the mean of the runs that finished it; a
 // test cut off at a shard's time limit counts at least as long as it had
@@ -12,9 +13,38 @@ import { fileURLToPath } from "node:url";
 import { durationsFile } from "./go-race.mjs";
 
 // The averaged seconds, { serial: { package: { test: seconds } },
-// parallel: { ... } } in name order. A test is parallel if any record
-// marked it so (it paused for the package's tests that run in turn).
+// parallel: { ... }, native: { ... } } in name order. A test is parallel
+// if any race record marked it so (it paused for the package's tests that
+// run in turn). The native map averages the records of mode "native",
+// over the runs that have them, and is left out when no run has one.
 export function averageRuns(runs) {
+  const out = averagePass(
+    runs.map((run) => run.filter((r) => r.mode !== "native")),
+  );
+  const native = averagePass(
+    runs.map((run) => run.filter((r) => r.mode === "native")),
+  );
+  const merged = {};
+  for (const group of [native.serial, native.parallel])
+    for (const [pkg, tests] of Object.entries(group))
+      Object.assign((merged[pkg] ??= {}), tests);
+  if (Object.keys(merged).length)
+    out.native = Object.fromEntries(
+      Object.keys(merged)
+        .sort()
+        .map((pkg) => [
+          pkg,
+          Object.fromEntries(
+            Object.keys(merged[pkg])
+              .sort()
+              .map((name) => [name, merged[pkg][name]]),
+          ),
+        ]),
+    );
+  return out;
+}
+
+function averagePass(runs) {
   const tests = new Map();
   const entry = (pkg, name) => {
     const key = `${pkg} ${name}`;

@@ -111,3 +111,30 @@ test("the command averages run directories into the durations file", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a native share's records average into their own map, apart from the race durations (#853)", () => {
+  const native = (shard, packages) => ({
+    ...record(shard, packages),
+    mode: "native",
+  });
+  const first = [
+    record("1/1", { a: { tests: { TestSkipped: 0.01, TestB: 8 } } }),
+    native("1/1", { a: { tests: { TestSkipped: 40, TestB: 2 } } }),
+  ];
+  // A run before native records were kept, and one whose native step
+  // stopped at its limit with TestSkipped running.
+  const second = [
+    record("1/1", { a: { tests: { TestSkipped: 0.03, TestB: 10 } } }),
+  ];
+  const third = [
+    record("1/1", { a: { tests: { TestSkipped: 0.02, TestB: 9 } } }),
+    native("1/1", {
+      a: { tests: { TestB: 4 }, unfinished: { TestSkipped: 70 } },
+    }),
+  ];
+  assert.deepEqual(averageRuns([first, second, third]), {
+    serial: { a: { TestB: 9, TestSkipped: 0.02 } },
+    parallel: {},
+    native: { a: { TestB: 3, TestSkipped: 70 } },
+  });
+});

@@ -5,12 +5,13 @@
 // race job runs its share of both. `make test-go` runs both with --local.
 //
 // Go lists every test, example and fuzz target of every package, and each
-// is packed by its recorded duration (go-race-durations.json) into one
-// shard. Packages run side by side but a package's tests run one after
-// another, so a shard lasts about as long as its longest package's share:
-// each target goes, longest first, to the shard where its own package has
-// run least so far. A target without a recorded duration counts as its
-// package's mean. Every shard computes the same plan from the same listing,
+// is packed by its recorded durations (go-race-durations.json), race and
+// native, into one shard. Packages run side by side but a package's tests
+// run one after another, so a shard lasts about as long as its longest
+// package's share: each target goes, heaviest first, to the shard where
+// its own package has run least so far in either pass (packShards). A
+// target without a recorded race duration counts as its package's mean,
+// and one without a native duration as nativeShare of its race estimate. Every shard computes the same plan from the same listing,
 // so together they run each target exactly once, and a shard checks that
 // the tests Go actually ran are the ones it planned.
 //
@@ -24,8 +25,8 @@
 // active slots without changing which tests share a cache entry.
 //
 // RACE_TIMINGS=<file> records the listing time, the run time and each
-// test's seconds there (CI uploads it; scripts/go-race-durations.mjs
-// averages runs into the durations file). RACE_DURATIONS=<file> reads
+// test's seconds there, in either pass (CI uploads both;
+// scripts/go-race-durations.mjs averages runs into the durations file). RACE_DURATIONS=<file> reads
 // durations from another file.
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -124,6 +125,23 @@ export function estimator(all, durations) {
   };
 }
 
+// Each target's estimated seconds in the native pass: its recorded native
+// seconds (the durations file's native map, from the native steps' own
+// records, #853), or else nativeShare of its race estimate. A test that
+// skips its work under race records about 0 there, yet can be among its
+// package's heaviest natively.
+export function nativeEstimator(all, durations) {
+  const race = estimator(all, durations);
+  const native = durations.native ?? {};
+  return {
+    parallel: race.parallel,
+    time: (t) =>
+      Object.hasOwn(native, t.pkg) && Object.hasOwn(native[t.pkg], t.name)
+        ? native[t.pkg][t.name]
+        : race.time(t) * nativeShare,
+  };
+}
+
 // A package's share of a shard. Go runs its tests in turn, then its
 // parallel tests together, as many at once as there are cores: together
 // they take their longest or their total over the cores, whichever is more.
@@ -149,40 +167,54 @@ function chains(targets, { time, parallel }) {
   return byPackage;
 }
 
-// The targets split into n shards. Longest first (ties by package and
-// name), each goes to the shard where its package's share would end
-// soonest, then the shard with the least time in all, then the lowest one.
+// The targets split into n shards. CI runs each shard's share of both
+// passes, the native one in a step of its own, so each target weighs the
+// more of its race seconds and its native seconds over nativeShare (a
+// native second counting as 1 / nativeShare race seconds). Heaviest first
+// (ties by package and name), each goes to the shard where the later of
+// its package's two shares, so weighed, would end soonest, then the shard
+// with the least weight in all, then the lowest one. Without native
+// records the native share is nativeShare of the race share, and the plan
+// is the race durations' alone.
 export function packShards(all, durations, n) {
-  return packTargets(all, estimator(all, durations), n);
+  return packTargets(
+    all,
+    estimator(all, durations),
+    n,
+    nativeEstimator(all, durations),
+  );
 }
 
-function packTargets(all, { time, parallel }, n) {
+function packTargets(all, { time, parallel }, n, native) {
+  const nativeTime = native ? (t) => native.time(t) / nativeShare : time;
+  const weight = (t) => Math.max(time(t), nativeTime(t));
   const shards = Array.from({ length: n }, () => ({
     total: 0,
     chains: new Map(),
+    nativeChains: new Map(),
     targets: [],
   }));
-  const longest = [...all].sort((a, b) => time(b) - time(a) || byTarget(a, b));
+  const longest = [...all].sort(
+    (a, b) => weight(b) - weight(a) || byTarget(a, b),
+  );
+  const grow = (chains, t, seconds) =>
+    extend(chains.get(t.pkg) ?? emptyChain, seconds, parallel(t));
   for (const t of longest) {
     let best;
     let bestEnd;
     for (const s of shards) {
-      const chain = extend(
-        s.chains.get(t.pkg) ?? emptyChain,
-        time(t),
-        parallel(t),
+      const end = Math.max(
+        chainSeconds(grow(s.chains, t, time(t)), ciCores),
+        chainSeconds(grow(s.nativeChains, t, nativeTime(t)), ciCores),
       );
-      const end = chainSeconds(chain, ciCores);
       if (!best || end < bestEnd || (end === bestEnd && s.total < best.total)) {
         best = s;
         bestEnd = end;
       }
     }
-    best.chains.set(
-      t.pkg,
-      extend(best.chains.get(t.pkg) ?? emptyChain, time(t), parallel(t)),
-    );
-    best.total += time(t);
+    best.chains.set(t.pkg, grow(best.chains, t, time(t)));
+    best.nativeChains.set(t.pkg, grow(best.nativeChains, t, nativeTime(t)));
+    best.total += weight(t);
     best.targets.push(t);
   }
   return shards.map((s) => s.targets.sort(byTarget));
@@ -254,6 +286,7 @@ const localTimes = JSON.parse(
 );
 function localEstimator(all, durations, pass) {
   const fallback = estimator(all, durations);
+  const nativeFallback = nativeEstimator(all, durations);
   return {
     parallel: fallback.parallel,
     time: (t) => {
@@ -262,7 +295,7 @@ function localEstimator(all, durations, pass) {
       // seconds. Put both passes on the CI scale for cross-package order.
       return pair
         ? 2 * pair[pass === "race" ? 0 : 1]
-        : fallback.time(t) * (pass === "race" ? 1 : nativeShare);
+        : (pass === "race" ? fallback : nativeFallback).time(t);
     },
   };
 }
@@ -615,16 +648,16 @@ async function main() {
   const listSeconds = (performance.now() - started) / 1000;
   const all = inventory(listing);
   if (!all.length) throw new Error("go test -list found no tests");
-  const estimate = estimator(all, durations);
+  const estimate = (native ? nativeEstimator : estimator)(all, durations);
   const mine = packShards(all, durations, n)[k - 1];
   const runs = packageRuns(mine, estimate);
   const slots = availableParallelism();
-  const predicted =
-    shardSeconds(mine, estimate, slots) * (native ? nativeShare : 1);
-  const unseen = mine.filter(
-    ({ pkg, name }) =>
-      durations.serial?.[pkg]?.[name] === undefined &&
-      durations.parallel?.[pkg]?.[name] === undefined,
+  const predicted = shardSeconds(mine, estimate, slots);
+  const unseen = mine.filter(({ pkg, name }) =>
+    native
+      ? durations.native?.[pkg]?.[name] === undefined
+      : durations.serial?.[pkg]?.[name] === undefined &&
+        durations.parallel?.[pkg]?.[name] === undefined,
   ).length;
   console.log(
     `${pass} shard ${k}/${n}: ${mine.length} of ${all.length} tests in ${runs.length} packages, ` +
