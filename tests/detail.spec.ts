@@ -24,6 +24,25 @@ async function openLace(page: Page) {
   );
   return d;
 }
+// A test can hold each detail's message to the worker for
+// window.holdDetail milliseconds, making each cut that much slower.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      ...args: Parameters<Worker["postMessage"]>
+    ) {
+      const m = args[0] as { action?: string } | undefined;
+      const hold = (window as unknown as { holdDetail?: number }).holdDetail;
+      if (m?.action === "detail" && hold) {
+        setTimeout(() => post.apply(this, args), hold);
+        return;
+      }
+      return post.apply(this, args);
+    } as Worker["postMessage"];
+  });
+});
 const workshop = (d: Locator) => d.locator("section.lace-workshop-controls");
 const panel = (d: Locator) => d.getByRole("region", { name: "Print a detail" });
 const field = (w: Locator, label: string) =>
@@ -332,6 +351,162 @@ test("the region follows a drag, and refusals and stale settings say why", async
     .boundingBox())!;
   const art = (await d.locator(".lace-workshop-canvas").boundingBox())!;
   expect(top.y + top.height).toBeLessThan(art.y + art.height / 4);
+});
+
+type Seen = {
+  flips: string[];
+  status: string[];
+  arrived: number;
+  refusals: boolean[];
+};
+
+// Drags the region for the given seconds, by default to and fro along the
+// rim, staying on the plaque, each step's offset in pixels from where it
+// began. Records what changed before release: every change of a panel
+// button's disabled state, the status's texts, how many details arrived
+// (each rewrites the report's line of work) and whether a refusal showed.
+async function dragRegion(
+  page: Page,
+  d: Locator,
+  seconds: number,
+  path = (i: number) => [20 * Math.sin(i / 10), 2],
+) {
+  await page.evaluate(() => {
+    const w = window as unknown as { seen: Seen; watch?: MutationObserver };
+    w.watch?.disconnect();
+    const panel = document.querySelector(".detail-panel")!;
+    const work = () =>
+      panel.querySelector(".detail-report > p.note:last-of-type")
+        ?.textContent ?? "";
+    const status = () =>
+      panel.querySelector('[role="status"]')?.textContent ?? "";
+    const refused = () => !!panel.textContent?.includes("holds none");
+    let was = work();
+    w.seen = {
+      flips: [],
+      status: [status()],
+      arrived: 0,
+      refusals: [refused()],
+    };
+    w.watch = new MutationObserver((records) => {
+      for (const r of records)
+        if (r.attributeName === "disabled")
+          w.seen.flips.push(
+            `${(r.target as HTMLElement).textContent}: ${(r.target as HTMLButtonElement).disabled}`,
+          );
+      const s = status();
+      if (s !== w.seen.status[w.seen.status.length - 1]) w.seen.status.push(s);
+      const now = work();
+      if (now !== was) {
+        was = now;
+        w.seen.arrived++;
+      }
+      const r = refused();
+      if (r !== w.seen.refusals[w.seen.refusals.length - 1])
+        w.seen.refusals.push(r);
+    });
+    w.watch.observe(panel, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["disabled"],
+    });
+  });
+  const box = (await d
+    .locator(".detail-region-overlay polygon")
+    .boundingBox())!;
+  const x0 = box.x + box.width / 2,
+    y0 = box.y + box.height / 2;
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  for (let i = 1; i <= seconds * 20; i++) {
+    const [dx, dy] = path(i);
+    await page.mouse.move(x0 + dx, y0 + dy);
+    await page.waitForTimeout(50);
+  }
+  const seen = await page.evaluate(
+    () => (window as unknown as { seen: Seen }).seen,
+  );
+  await page.mouse.up();
+  return seen;
+}
+
+// A drag drives cuts, so the panel's buttons and status follow the drag,
+// not each detail's arrival (AGENTS.md: no control blinks while a drag
+// computes, and a live region is not rewritten for each frame), while the
+// details keep arriving. Save during a cut waits for it and saves the
+// region the fields show.
+test("a drag keeps the panel steady, and Save waits for the cut", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("./");
+  const d = await openLace(page);
+  const w = await prepareLace(d);
+  await w.getByRole("button", { name: "Print a detail…" }).click();
+  const p = panel(d);
+  const status = p.getByRole("status");
+  await expect(status).toHaveText("Cut and validated.", { timeout: 30_000 });
+  const seen = await dragRegion(page, d, 3);
+  expect(seen.arrived).toBeGreaterThan(2);
+  // Cancel enabled as the drag begins, and the status one change then;
+  // nothing for the details the drag brings.
+  expect(seen.flips).toEqual(["Cancel: false"]);
+  expect(seen.status).toEqual(["Cut and validated.", "Cutting the detail…"]);
+  await expect(status).toHaveText("Cut and validated.", { timeout: 30_000 });
+  // Dragged up off the plaque and about there, the refusal shows once and
+  // stays, and Save is disabled once, as the first refusal arrives.
+  const off = await dragRegion(page, d, 3, (i) => [
+    10 * Math.sin(i / 5),
+    -Math.min(i, 20) * 6,
+  ]);
+  expect(off.refusals).toEqual([false, true]);
+  expect(off.flips).toEqual(["Cancel: false", "Save detail 3MF ↓: true"]);
+  // Back over the plaque from the fields, it cuts again.
+  await p.getByRole("button", { name: "The rim" }).click();
+  await expect(status).toHaveText("Cut and validated.", { timeout: 30_000 });
+  const save = p.getByRole("button", { name: /^Save detail 3MF/ });
+  await expect(save).toBeEnabled();
+
+  // Held 1.5 s, a cut is still running when Save is pressed: the file is
+  // the region the fields show once it arrives.
+  await page.evaluate(() => {
+    (window as unknown as { holdDetail: number }).holdDetail = 1500;
+  });
+  await field(p, "Width").fill("16");
+  await expect(status).toHaveText("Cutting the detail…");
+  const x = Number(await field(p, "Center x").inputValue());
+  const y = Number(await field(p, "Center y").inputValue());
+  const download = page.waitForEvent("download");
+  await save.click();
+  const rec = JSON.parse(
+    record(await readFile((await (await download).path())!), "detail")!,
+  );
+  expect(rec.region).toEqual({ center: [x, y], size: [16, 12] });
+});
+
+// Each cut is made slow here by holding its message to the worker for
+// 1.5 s, the time of a 300 mm plaque's cut on a desktop, or a smaller
+// one's on a phone: longer than the second after which an outdated cut
+// is abandoned. A drag must still show details before release.
+test("a slow drag shows details before release when each cut is slow", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("./");
+  const d = await openLace(page);
+  const w = await prepareLace(d);
+  await w.getByRole("button", { name: "Print a detail…" }).click();
+  const p = panel(d);
+  const status = p.getByRole("status");
+  await expect(status).toHaveText("Cut and validated.", { timeout: 30_000 });
+  await page.evaluate(() => {
+    (window as unknown as { holdDetail: number }).holdDetail = 1500;
+  });
+  const seen = await dragRegion(page, d, 6);
+  expect(seen.arrived).toBeGreaterThan(0);
+  await expect(status).toHaveText("Cut and validated.", { timeout: 30_000 });
 });
 
 // A strand printed separately and the disk it seats in: one region about

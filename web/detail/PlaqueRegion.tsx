@@ -18,6 +18,7 @@ export function PlaqueRegion({
   faceDown,
   ink,
   onMove,
+  onGrab,
 }: {
   region: DetailRegion;
   radius: number;
@@ -25,6 +26,8 @@ export function PlaqueRegion({
   faceDown: boolean;
   ink: string;
   onMove: (center: [number, number]) => void;
+  // A drag of the region begins (true) or ends (false).
+  onGrab?: (on: boolean) => void;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(0);
@@ -83,6 +86,7 @@ export function PlaqueRegion({
               y: e.clientY,
               center: region.center,
             };
+            onGrab?.(true);
           }}
           onPointerMove={(e) => {
             const at = drag.current;
@@ -91,8 +95,14 @@ export function PlaqueRegion({
               dy = (-(e.clientY - at.y) / k) * flip;
             onMove([tenth(at.center[0] + dx), tenth(at.center[1] + dy)]);
           }}
-          onPointerUp={() => (drag.current = null)}
-          onPointerCancel={() => (drag.current = null)}
+          onPointerUp={() => {
+            drag.current = null;
+            onGrab?.(false);
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+            onGrab?.(false);
+          }}
         />
       )}
     </svg>

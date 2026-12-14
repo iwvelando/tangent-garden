@@ -71,6 +71,7 @@ export function DetailPanel({
   scheme,
   onBack,
   quiet,
+  moving = false,
 }: {
   subject: DetailSubject;
   // The whole piece's settings changed since it was prepared.
@@ -85,6 +86,9 @@ export function DetailPanel({
   onBack: () => void;
   // Marks focus the panel moves after a tap as quiet (useQuietFocus).
   quiet?: () => void;
+  // The region is being dragged: the buttons and status follow the drag,
+  // not each detail it brings, until it is let go.
+  moving?: boolean;
 }) {
   // Opening the panel moves focus to its way back.
   const back = useRef<HTMLButtonElement>(null);
@@ -105,14 +109,23 @@ export function DetailPanel({
   }>();
   const [running, setRunning] = useState(false);
   const [canceled, setCanceled] = useState<string>();
+  // Whether the latest cut to return was refused: its refusal stays
+  // until a detail arrives, so a drag across the piece's edge never makes
+  // the message or Save blink with each cut.
+  const [refused, setRefused] = useState(false);
+  // Save pressed before the region's detail arrived: it saves when it does.
+  const [saving, setSaving] = useState(false);
   const current = result?.key === key;
   // One job in flight; an edit made meanwhile is cut as soon as it
   // returns, the latest only. A cut still running a second after it
   // began, with a newer edit waiting, is abandoned: its client is
   // disposed and the edit sent on a new one, so a long cut of an old
-  // region never holds up the current one. Cancel disposes the client.
+  // region never holds up the current one. The cut sent in its place
+  // runs to the end, so a drag over a slow detail still shows one about
+  // every two cuts. Cancel disposes the client.
   const client = useRef<EngineClient | null>(null);
   const flight = useRef<string | null>(null);
+  const settle = useRef(false);
   const started = useRef(0);
   const wanted = useRef<(() => void) | null>(null);
   const overtake = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -133,10 +146,11 @@ export function DetailPanel({
       region: ask,
       ...(keep ? { keep } : {}),
     };
-    const send = () => {
+    const send = (overtook = false) => {
       clearTimeout(overtake.current);
       wanted.current = null;
       flight.current = k;
+      settle.current = overtook;
       started.current = performance.now();
       client.current ??= new EngineClient();
       const c = client.current;
@@ -151,6 +165,7 @@ export function DetailPanel({
           if (client.current !== c) return;
           setResult({ key: k, detail: result });
           setError(undefined);
+          setRefused(false);
         })
         .catch((e) => {
           if (client.current !== c) return;
@@ -159,6 +174,7 @@ export function DetailPanel({
             message: e instanceof Error ? e.message : String(e),
             field: e instanceof EngineError ? e.field : undefined,
           });
+          setRefused(true);
         })
         .finally(() => {
           if (client.current !== c) return;
@@ -170,6 +186,7 @@ export function DetailPanel({
     };
     if (!flight.current) return send();
     wanted.current = send;
+    if (settle.current) return;
     clearTimeout(overtake.current);
     overtake.current = setTimeout(
       () => {
@@ -177,7 +194,7 @@ export function DetailPanel({
         client.current?.dispose();
         client.current = null;
         flight.current = null;
-        send();
+        send(true);
       },
       Math.max(0, 1000 - (performance.now() - started.current)),
     );
@@ -190,21 +207,29 @@ export function DetailPanel({
     flight.current = null;
     wanted.current = null;
     setRunning(false);
+    setSaving(false);
     setCanceled(key);
   }
-  function save() {
+  // Save needs nothing of the cut but its region: it stays enabled while
+  // the region's detail is cut, and a press before it arrives saves it
+  // when it does, the region the fields show then.
+  const savable = !stale && !problem && canceled !== key && !refused;
+  useEffect(() => {
+    if (!saving) return;
+    if (!savable) return setSaving(false);
     if (!result || !current) return;
+    setSaving(false);
     saveFile(
       new Blob([result.detail.package as BlobPart], { type: "model/3mf" }),
       detailFile(subject.file, result.detail),
     );
-  }
+  }, [saving, savable, result, current]);
 
   const set = (change: (r: DetailRegion) => DetailRegion) => {
     setCanceled(undefined);
     setRegion(change);
   };
-  const engineError = error?.key === key ? error : undefined;
+  const engineError = refused ? error : undefined;
   const shown = problem
     ? { label: detailLabels[problem.field], message: problem.message }
     : engineError
@@ -246,7 +271,7 @@ export function DetailPanel({
     ? "The whole piece's settings changed: prepare it again to cut a detail."
     : canceled === key
       ? "Canceled; change the region to cut again."
-      : running && !current
+      : moving || (running && !current)
         ? "Cutting the detail…"
         : d && current
           ? d.validated
@@ -356,12 +381,20 @@ export function DetailPanel({
           </fieldset>
         )}
         <div className="animation-buttons">
-          <button type="button" disabled={!current || stale} onClick={save}>
-            {d && current && !d.validated
+          <button
+            type="button"
+            disabled={!savable}
+            onClick={() => setSaving(true)}
+          >
+            {d && !d.validated
               ? "Save detail 3MF (not validated) ↓"
               : "Save detail 3MF ↓"}
           </button>
-          <button type="button" disabled={!running} onClick={cancel}>
+          <button
+            type="button"
+            disabled={!(running || moving)}
+            onClick={cancel}
+          >
             Cancel
           </button>
         </div>

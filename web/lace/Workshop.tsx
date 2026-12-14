@@ -242,10 +242,13 @@ export function PhysicalWorkshop({
   const [detailing, setDetailing] = useState(false);
   const [region, setRegion] = useState<DetailRegion>();
   const [detailKeep, setDetailKeep] = useState<number[]>();
+  // The region is being dragged over the plaque.
+  const [grabbed, setGrabbed] = useState(false);
   const detailOpen = useRef<HTMLButtonElement>(null);
   // Back from the detail, focus returns to its entry.
   const leaveDetail = () => {
     setDetailing(false);
+    setGrabbed(false);
     requestAnimationFrame(() => {
       quiet?.();
       detailOpen.current?.focus();
@@ -518,6 +521,7 @@ export function PhysicalWorkshop({
               scheme={theme.scheme}
               onBack={leaveDetail}
               quiet={quiet}
+              moving={grabbed}
             />
           ) : (
             <>
@@ -994,6 +998,7 @@ export function PhysicalWorkshop({
                       onMove={(center) =>
                         setRegion((r) => (r ? { ...r, center } : r))
                       }
+                      onGrab={setGrabbed}
                     />
                   )}
                 </div>

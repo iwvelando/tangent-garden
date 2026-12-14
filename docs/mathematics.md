@@ -2339,8 +2339,8 @@ The result is closed and outward again, as `cutBelow` leaves a bowl's foot. Two 
 
 - **Bodies.** Parts whose bounding boxes overlap, within 10⁻⁶ mm, are counted as one body. This is conservative: two parts whose boxes overlap but whose solids do not touch count as one, never the reverse.
 - **Floating.** A body whose lowest point lies above its piece's lowest, held in the whole piece by material outside the region, floats: it would print in the air.
-- **Slivers.** A part narrower than the minimum wall across the region's width, depth or height, where the region grazes the piece.
-- **Closed solid.** Each part, cut faces included, is checked as a closed, outward solid (`Check`), the required check with the bed's.
+- **Slivers.** A body with a cut face narrower than the minimum wall across the region's width or depth, or its height when the region bounds it: the region grazes the piece. A body thin by design and uncut is the whole piece's.
+- **Closed solid.** Each part, cut faces included, is checked as a closed, outward solid: its edges, orientation and volume, and the triangle pair tests of `Check` for the triangles the cut made or clipped. Every other triangle is the whole piece's, unchanged and away from the planes, as validated with it. It is the required check with the build volume's.
 
 A detail carries no claim of holding strength or fit: it is geometry for a slicer, as the whole piece is.
 

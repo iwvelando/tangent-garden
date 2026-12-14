@@ -147,8 +147,8 @@ export const detailHelp = {
   ),
   turn: "Degrees the region turns counterclockwise about its center, −360° to 360°.",
   bottom: tiered(
-    "Height above the bed to cut from; empty for the bottom.",
-    "Heights are the whole piece's as it prints, within ±100,000 mm. A detail that no longer reaches the bed is lowered onto it, and its report says how its layer lines then fall.",
+    "Height in the file's millimeters to cut from; empty for the bottom.",
+    "Heights are the file's z, within ±100,000 mm: as the whole piece prints, or, for pieces printed separately, as they assemble, the disk's bottom at 0. A detail that no longer reaches the bed is lowered onto it, and its report says how its layer lines then fall.",
   ),
   top: "Height to cut to, above the bottom; empty for the top.",
 };
