@@ -5,9 +5,11 @@ package physical
 // its lace left open. Two styles:
 //
 //   - A tab grows above the rim: the hull of a root chord on the rim and
-//     the eye's outer disk, its opening cut through. It is placed on the
-//     lace that survives the cutoff and simplifying, found within the
-//     eye's width at the wall's top, and sinks half a line into it.
+//     the eye's outer disk, its corners rounded and its joint with the
+//     lace filleted, its opening cut through. By default it tapers to a
+//     rounded point, a pendant's bail. It is placed on the lace that
+//     survives the cutoff and simplifying, found within the eye's width
+//     at the wall's top, and sinks half a line into it.
 //   - A hole in the rim cuts the opening through the frame band, which
 //     widens all around to hold it with its material: outward on a clean
 //     rim, keeping the lace's cut; inward on a crop, drawing the lace
@@ -62,15 +64,16 @@ type Eye struct {
 // where the eye's footing tops out along Up, Top the piece's top without
 // the eye and Added how far the eye reaches above it. Size is the piece's
 // width and height as it hangs, Before without the eye; Shrink is how
-// much smaller a crop draws its lace. Filled is the area of the lace's
-// openings the tab covers, Closed the area of the slits beside it that
-// the joint closes.
+// much smaller a crop draws its lace. Fillet is the radius of a tab's
+// rounded corners and of the fillets joining it to the lace, Closed the
+// area those fillets add, and Filled the area of the lace's openings the
+// tab covers.
 //
 // Measured on the finished outline: Through when the opening is a hole of
 // its own, of area Hole; Least the least material around it; Roots the
-// material either side of it along the wall's horizontal; Joint the
-// length of the root line on the lace, in segments JointAt (x0, y0, x1,
-// y1, ...). Mass is the center of mass, assuming uniform density; Pivot
+// material either side of it along the wall's horizontal; Joint a tab's
+// narrowest cross-section between the root line and the opening, that
+// level's material in segments JointAt (x0, y0, x1, y1, ...). Mass is the center of mass, assuming uniform density; Pivot
 // where a cord bears, the opening's top; Drop how far the center hangs
 // below it, and Tilt the angle the piece comes to rest at, degrees
 // clockwise from the front, as the keyhole's.
@@ -91,6 +94,7 @@ type EyeReport struct {
 	Shrink   float64    `json:"shrink"`
 	Filled   float64    `json:"filled"`
 	Closed   float64    `json:"closed"`
+	Fillet   float64    `json:"fillet"`
 	Through  bool       `json:"through"`
 	Hole     float64    `json:"hole"`
 	Least    float64    `json:"least"`
@@ -183,14 +187,16 @@ func (q *LaceSolidRequest) eyeBand() float64 {
 }
 
 // eyeShape is an eye's resolved geometry: the wall's up (a unit vector),
-// the opening's diameter, the material around it, a tab's root width and
-// how far its root line sinks into the lace.
+// the opening's diameter, the material around it, a tab's root width, how
+// far its root line sinks into the lace, and the radius of its rounded
+// corners and the fillets joining it to the lace.
 type eyeShape struct {
 	up       complex128
 	opening  float64
 	material float64
 	root     float64
 	overlap  float64
+	fillet   float64
 }
 
 // right is the wall's right: up turned a quarter clockwise.
@@ -209,24 +215,32 @@ func (q *LaceSolidRequest) eyeShape() eyeShape {
 	e := eyeShape{up: complex(math.Sin(th), math.Cos(th)), opening: q.Eye.Opening,
 		material: q.eyeMaterial(), overlap: q.Design.Line / 2}
 	if q.Eye.Style == EyeTab {
+		e.fillet = eyeFillet(e.material, e.outer(), GapNeed(q.Profile))
 		e.root = q.Eye.Root
 		if e.root == 0 {
-			e.root = 2 * e.outer()
+			// A rounded point: the tab tapers from the eye to its foot.
+			e.root = 2 * e.fillet
 		}
 	}
 	return e
 }
 
+// eyeFillet is the radius of a tab's rounded corners and of the fillets
+// joining it to the lace: three quarters of the material around the
+// opening, so the joint's curves are a little tighter than the ring's; at
+// least half the minimum gap, so every slit at the joint closes; at most
+// half the eye's outer radius, so the tab keeps its shape.
+func eyeFillet(material, outer, gap float64) float64 {
+	return math.Min(math.Max(0.75*material, gap/2), outer/2)
+}
+
 // eyePlacement is where a tab goes on a sampled field: the opening's
-// center, the top of the lace within the strip along the wall's up, the
-// root line's ends, and the length of that line on the lace, in
-// segments (pairs of points).
+// center, the top of the lace within the strip along the wall's up, and
+// the root line's ends.
 type eyePlacement struct {
-	center  complex128
-	rim     float64
-	root    [2]complex128
-	joint   float64
-	jointAt []complex128
+	center complex128
+	rim    float64
+	root   [2]complex128
 }
 
 // edgeCrossings calls f with every point where the field changes sign
@@ -257,7 +271,7 @@ func (g *Grid) edgeCrossings(f func(p complex128)) {
 // placeEye places a tab on the field's material (F < 0), its axis the
 // line along the wall's up at the given offset to its right: the lace's
 // top within the strip, the opening the material above it, and the root
-// line sunk the overlap into it, whose length on the lace is measured.
+// line sunk the overlap into it.
 func placeEye(g *Grid, e eyeShape, axis float64) (eyePlacement, error) {
 	u, v := e.up, e.right()
 	a := e.strip()
@@ -275,60 +289,42 @@ func placeEye(g *Grid, e eyeShape, axis float64) (eyePlacement, error) {
 	line := foot + complex(top-e.overlap, 0)*u
 	half := complex(e.root/2, 0) * v
 	p.root = [2]complex128{line - half, line + half}
-	// The root line on the lace, sampled at an eighth of a step and each
-	// change of sign placed linearly.
-	n := max(2, int(math.Ceil(e.root/(g.H/8))))
-	at := func(k int) complex128 { return p.root[0] + complex(float64(k)/float64(n), 0)*(p.root[1]-p.root[0]) }
-	var start complex128
-	prev := g.value(at(0))
-	if prev < 0 {
-		start = at(0)
-	}
-	for k := 1; k <= n; k++ {
-		x := at(k)
-		f := g.value(x)
-		if (f < 0) != (prev < 0) {
-			cross := at(k-1) + complex(prev/(prev-f), 0)*(x-at(k-1))
-			if f < 0 {
-				start = cross
-			} else {
-				p.jointAt = append(p.jointAt, start, cross)
-				p.joint += cmplx.Abs(cross - start)
-			}
-		}
-		prev = f
-	}
-	if prev < 0 {
-		p.jointAt = append(p.jointAt, start, at(n))
-		p.joint += cmplx.Abs(at(n) - start)
-	}
 	return p, nil
 }
 
-// tabField is the signed distance to a tab: the union of the eye's outer
-// disk and the quadrilateral from its root's ends to their tangent points
-// on that disk, which together are their convex hull.
+// tabField is the signed distance to a tab: the convex hull of the root
+// and the eye's outer disk, every corner rounded to the fillet's radius
+// rho. It is the hull of the disk shrunk by rho and the root's ends moved
+// rho inward and up, grown by rho, so the root keeps its line and, when
+// wider than 2·rho, its width; narrower, the tab tapers to a rounded
+// point. The joint's concave corners are filleted after (cutEye).
 func tabField(e eyeShape, p eyePlacement) func(x complex128) float64 {
-	c, r := p.center, e.outer()
-	tangent := func(a complex128, side float64) complex128 {
-		d := a - c
-		th := math.Acos(math.Min(1, r/cmplx.Abs(d)))
-		t := d / complex(cmplx.Abs(d), 0) * cmplx.Rect(r, side*th)
-		return c + t
+	rho := e.fillet
+	c, r := p.center, e.outer()-rho
+	u, v := e.up, e.right()
+	a := p.root[0] + complex(rho, 0)*(v+u)
+	b := p.root[1] + complex(rho, 0)*(u-v)
+	if e.root/2 <= rho {
+		mid := (p.root[0]+p.root[1])/2 + complex(rho, 0)*u
+		a, b = mid, mid
 	}
-	v := e.right()
+	tangent := func(q complex128, side float64) complex128 {
+		d := q - c
+		th := math.Acos(math.Min(1, r/cmplx.Abs(d)))
+		return c + d/complex(cmplx.Abs(d), 0)*cmplx.Rect(r, side*th)
+	}
 	// The tangent point beyond each end, away from the axis.
-	pick := func(a complex128, out float64) complex128 {
-		t1, t2 := tangent(a, 1), tangent(a, -1)
+	pick := func(q complex128, out float64) complex128 {
+		t1, t2 := tangent(q, 1), tangent(q, -1)
 		d := func(t complex128) float64 { return out * (real(t-c)*real(v) + imag(t-c)*imag(v)) }
 		if d(t1) > d(t2) {
 			return t1
 		}
 		return t2
 	}
-	quad := []complex128{p.root[0], p.root[1], pick(p.root[1], 1), pick(p.root[0], -1)}
+	quad := []complex128{a, b, pick(b, 1), pick(a, -1)}
 	return func(x complex128) float64 {
-		return math.Min(cmplx.Abs(x-c)-r, convexDistance(quad, x))
+		return math.Min(cmplx.Abs(x-c)-r, convexDistance(quad, x)) - rho
 	}
 }
 
@@ -353,14 +349,15 @@ func convexDistance(poly []complex128, x complex128) float64 {
 }
 
 // cutEye adds the tab (nil for none) to the field and cuts the opening of
-// diameter d at c; the tab lies within the box from lo to hi. Beside the
-// tab it then closes what no disk of the gap's diameter reaches, as
-// simplifying fills narrow gaps (Simplify): the slits a flat root leaves
-// against rounded lace, which would print as hairlines. It returns the
-// area it closed and the area of the lace's openings (regions closed off
-// from the grid's edge) the tab and closing filled, and marks the nodes
-// it changed.
-func (g *Grid) cutEye(tab func(complex128) float64, c complex128, d float64, lo, hi complex128, gap float64, changed []bool) (closed, filled float64) {
+// diameter d at c; the tab lies within the box from lo to hi. Outside the
+// lace and within fillet of the tab it then fills what no disk of that
+// radius reaches, as simplifying fills narrow gaps (Simplify): fillets in
+// the joint's concave corners, and the slits a root leaves against
+// rounded lace, which would print as hairlines. The lace's own openings
+// keep their shape. It returns the area the fillets add and the area of
+// the lace's openings (regions closed off from the grid's edge) the tab
+// covers, and marks the nodes it changed.
+func (g *Grid) cutEye(tab func(complex128) float64, c complex128, d float64, lo, hi complex128, fillet float64, changed []bool) (closed, filled float64) {
 	var holes []int32
 	exterior := map[int32]bool{}
 	if tab != nil {
@@ -407,34 +404,47 @@ func (g *Grid) cutEye(tab func(complex128) float64, c complex128, d float64, lo,
 				set(k, math.Min(g.F[k], tab(g.At(i, j))))
 			}
 		}
-		// Closing: the gaps within a gap of the tab keep only the points a
-		// disk of radius r inside them reaches, judged leniently at nodes
-		// as simplifying's material is, so a gap at the minimum stays. The
-		// window reaches r further, so every core that decides is in it.
-		r := gap / 2
+		// Fillets: the gaps within r of the tab keep only the points a disk
+		// of radius r inside them reaches, a morphological closing as
+		// simplifying fills narrow gaps, judged leniently at nodes so that
+		// a gap of exactly 2r stays. The field is capped near the lace, so
+		// clearances come from an exact distance transform of the window,
+		// which reaches 3r past the tab: every core that decides, and the
+		// material that decides it, lies inside.
+		r := fillet
 		allowance := g.H / math.Sqrt2
-		i0, j0, i1, j1 = box(lo, hi, gap+r+3*g.H)
+		i0, j0, i1, j1 = box(lo, hi, 3*r+3*g.H)
 		nx, ny := i1-i0+1, j1-j0+1
 		seed := make([]float64, nx*ny)
 		for j := range ny {
 			for i := range nx {
 				seed[j*nx+i] = math.Inf(1)
-				if g.F[(j+j0)*g.NX+i+i0] >= r-allowance {
+				if g.F[(j+j0)*g.NX+i+i0] < 0 {
 					seed[j*nx+i] = 0
 				}
 			}
 		}
-		d2 := distanceTransform(seed, nx, ny)
+		// distanceTransform overwrites its input: the cores get their own.
+		clear := distanceTransform(seed, nx, ny)
+		core := make([]float64, nx*ny)
+		for k := range core {
+			core[k] = math.Inf(1)
+			if math.Sqrt(clear[k])*g.H >= r-allowance {
+				core[k] = 0
+			}
+		}
+		d2 := distanceTransform(core, nx, ny)
 		for j := range ny {
 			for i := range nx {
 				k := (j+j0)*g.NX + i + i0
 				x := g.At(i+i0, j+j0)
-				if g.F[k] < 0 || tab(x) > gap {
+				// Only outside the lace: its own openings keep their shape.
+				if g.F[k] < 0 || tab(x) > r || !exterior[holes[k]] {
 					continue
 				}
 				if dist := math.Sqrt(d2[j*nx+i]) * g.H; dist > r+allowance {
 					closed += g.area(x)
-					set(k, r-dist)
+					set(k, math.Min(r-dist, -snap*g.H))
 				}
 			}
 		}
@@ -448,6 +458,59 @@ func (g *Grid) cutEye(tab func(complex128) float64, c complex128, d float64, lo,
 		}
 	}
 	return closed, filled
+}
+
+// neck is the narrowest cross-section of the finished field across the
+// tab's axis, between the root line and the opening's bottom: at each
+// level, half a step apart, the material's length within the tab's width
+// and its fillets, sampled at an eighth of a step with each change of
+// sign placed linearly. It is what joins the eye to the lace: a touch at
+// a point, a thin line under the tab or a narrow root reads narrow. It
+// returns the width and that level's material as segments.
+func (g *Grid) neck(e eyeShape, p eyePlacement, axis float64) (float64, []complex128) {
+	u, v := e.up, e.right()
+	half := e.strip() + e.fillet
+	bottom := dot(p.root[0], u)
+	top := dot(p.center, u) - e.opening/2
+	best, at := math.Inf(1), []complex128(nil)
+	for t := bottom; t <= top; t += g.H / 2 {
+		mid := complex(axis, 0)*v + complex(t, 0)*u
+		from, to := mid-complex(half, 0)*v, mid+complex(half, 0)*v
+		n := max(2, int(math.Ceil(2*half/(g.H/8))))
+		pt := func(k int) complex128 { return from + complex(float64(k)/float64(n), 0)*(to-from) }
+		var segs []complex128
+		width := 0.0
+		var start complex128
+		prev := g.value(pt(0))
+		if prev < 0 {
+			start = pt(0)
+		}
+		for k := 1; k <= n; k++ {
+			x := pt(k)
+			f := g.value(x)
+			if (f < 0) != (prev < 0) {
+				cross := pt(k-1) + complex(prev/(prev-f), 0)*(x-pt(k-1))
+				if f < 0 {
+					start = cross
+				} else {
+					segs = append(segs, start, cross)
+					width += cmplx.Abs(cross - start)
+				}
+			}
+			prev = f
+		}
+		if prev < 0 {
+			segs = append(segs, start, to)
+			width += cmplx.Abs(to - start)
+		}
+		if width < best {
+			best, at = width, segs
+		}
+	}
+	if math.IsInf(best, 1) {
+		best = 0
+	}
+	return best, at
 }
 
 // massCenter is the centroid of the field's material nodes: for openwork
@@ -584,10 +647,11 @@ func eyeChecks(r *EyeReport, p Profile, h float64) []CheckItem {
 	if n := len(r.JointAt) / 4; n != 1 {
 		places = fmt.Sprintf("%d places", n)
 	}
+	// A width has two sides, each placed within a quarter step.
 	joint := CheckItem{ID: "eye-joint", Label: "The eye joins the lace", Required: true, Evidence: Sampled,
-		Status: pass(r.Joint >= wall-allow), Value: r.Joint, Limit: wall,
-		Detail: fmt.Sprintf("along %s mm of its root line, in %s; a touch at a point holds nothing", mm(r.Joint), places),
-		Hint:   "Widen the root, turn the eye to where the lace reaches the edge, or choose a clean rim."}
+		Status: pass(r.Joint >= wall-2*allow), Value: r.Joint, Limit: wall,
+		Detail: fmt.Sprintf("%s mm across at its narrowest between the opening and the lace, in %s, judged within %s mm for sampling; a touch at a point holds nothing", mm(r.Joint), places, mm(2*allow)),
+		Hint:   "Turn the eye to where the lace is wider at the edge, widen the root, or choose a clean rim."}
 	if r.Style == EyeRim {
 		joint.Detail = fmt.Sprintf("the frame runs %s mm either side of the opening along the wall", mm(math.Min(r.Roots[0], r.Roots[1])))
 		joint.Value, joint.Status = math.Min(r.Roots[0], r.Roots[1]), pass(math.Min(r.Roots[0], r.Roots[1]) >= wall-allow)
@@ -635,11 +699,7 @@ func growEye(g *Grid, q LaceSolidRequest, e eyeShape, plan Plan, line, R float64
 			return nil, 0, nil, &FieldError{"eye.turn", "Nothing of the lace lies at the wall's top within the eye's width, so there is no rim to grow it from: turn it, or choose a clean rim or a crop."}
 		}
 		c = p.center
-		r.Rim, r.Joint = p.rim, p.joint
-		r.JointAt = make([]float64, 0, 2*len(p.jointAt))
-		for _, x := range p.jointAt {
-			r.JointAt = append(r.JointAt, real(x), imag(x))
-		}
+		r.Rim, r.Fillet = p.rim, e.fillet
 		ro := complex(e.outer(), e.outer())
 		lo, hi := c-ro, c+ro
 		for _, x := range p.root {
@@ -652,7 +712,13 @@ func growEye(g *Grid, q LaceSolidRequest, e eyeShape, plan Plan, line, R float64
 		if i, j := g.index(hi); i >= g.NX-2 || j >= g.NY-2 {
 			return nil, 0, nil, errors.New("the eye leaves the field's grid")
 		}
-		r.Closed, r.Filled = g.cutEye(tabField(e, p), c, e.opening, lo, hi, GapNeed(q.Profile), changed)
+		r.Closed, r.Filled = g.cutEye(tabField(e, p), c, e.opening, lo, hi, e.fillet, changed)
+		var at []complex128
+		r.Joint, at = g.neck(e, p, axis)
+		r.JointAt = make([]float64, 0, 2*len(at))
+		for _, x := range at {
+			r.JointAt = append(r.JointAt, real(x), imag(x))
+		}
 	case EyeRim:
 		frame := plan.Frame
 		mid := plan.Clip + frame/2

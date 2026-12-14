@@ -82,10 +82,11 @@ func TestEyeTabGrowsAboveTheRim(t *testing.T) {
 			t.Errorf("root %d holds %.3f mm, want at least the material", i, r)
 		}
 	}
-	// The root is as wide as the eye by default, every millimeter of it on
-	// the rim.
-	if e.Root != 9 || math.Abs(e.Joint-9) > 2*s.Grid {
-		t.Errorf("root %.3f joined along %.3f mm, want 9", e.Root, e.Joint)
+	// By default the tab tapers to a rounded point, filleted three
+	// quarters of the material into the frame, where it is wider than the
+	// wall and narrower than the eye.
+	if e.Fillet != 1.875 || e.Root != 3.75 || !(e.Joint > 2*e.Fillet) || !(e.Joint < 9) || !(e.Closed > 0) {
+		t.Errorf("fillet %g, root %g, joint %.3f, filleted %.3f mm²", e.Fillet, e.Root, e.Joint, e.Closed)
 	}
 	if e.Filled != 0 {
 		t.Errorf("a tab above a frame filled %.3f mm² of lace", e.Filled)
@@ -271,35 +272,63 @@ func TestEyeOnWholeTilesFollowsTheMotif(t *testing.T) {
 	}
 }
 
-// The joint is measured on the lace that survives, never assumed: a root
-// narrower than the wall, or one that meets the lace only at a point,
-// fails its check and never validates.
+// The joint is measured on the lace that survives, never assumed: a tab
+// on a line thinner than the wall, or on a point, fails its check and
+// never validates.
 func TestEyeJointMustHoldTheWall(t *testing.T) {
-	q := openLace(RimClean)
-	q.Eye = &Eye{Style: EyeTab, Opening: 4, Root: 1}
+	// The snowflake ornament's own 2 mm arm holds its default bail: the
+	// neck is the arm, exactly the wall, read within its two sides'
+	// sampling.
+	flake := openLace(RimMotif)
+	flake.Lace.StarPoint = 0.2
+	flake.Eye = &Eye{Style: EyeTab, Opening: 4}
+	required(t, buildEye(t, flake))
+
+	// The snowflake drawn with 1 mm lines, which its profile allows: the
+	// eye's own material holds, but its neck onto the top arm is thinner
+	// than the 2 mm wall.
+	q := openLace(RimMotif)
+	q.Lace.StarPoint = 0.2
+	q.Design.Line, q.Profile.Strut = 1, 1
+	q.Eye = &Eye{Style: EyeTab, Opening: 4}
 	s := buildEye(t, q)
 	if c := laceCheck(t, s, "eye-joint"); c.Status != StatusFail || s.Validated {
-		t.Errorf("a 1 mm neck: %+v, validated %v", c, s.Validated)
+		t.Errorf("a 1 mm arm: %+v, validated %v", c, s.Validated)
 	}
-	if math.Abs(s.Eye.Joint-1) > 2*s.Grid {
-		t.Errorf("joint %.3f, want the 1 mm root", s.Eye.Joint)
+	if c := laceCheck(t, s, "eye-material"); c.Status != StatusPass {
+		t.Errorf("the eye's own material: %+v", c)
+	}
+
+	// A line 0.6 mm wide under the tab: the neck reads its width, not the
+	// fillets beside the tab.
+	g := syntheticGrid(40, 0.1, func(x complex128) float64 {
+		return math.Max(math.Abs(real(x))-0.3, math.Max(imag(x)-5, -15-imag(x)))
+	})
+	shape := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 3, overlap: 1, fillet: 1.5}
+	p, err := placeEye(g, shape, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ro := complex(shape.outer(), shape.outer())
+	g.cutEye(tabField(shape, p), p.center, shape.opening, p.root[0]-ro, p.center+ro, shape.fillet, nil)
+	if joint, _ := g.neck(shape, p, 0); !(joint < 1) {
+		t.Errorf("a 0.6 mm line joined across %.3f mm", joint)
 	}
 
 	// A wedge whose apex is the only material in the strip: half a line
 	// below its point, it is far narrower than any wall.
-	g := syntheticGrid(40, 0.1, func(x complex128) float64 {
+	g = syntheticGrid(40, 0.1, func(x complex128) float64 {
 		// A 10° wedge pointing up to y = 5.
 		y := imag(x)
 		half := (5 - y) * math.Tan(5*math.Pi/180)
 		return math.Max(math.Abs(real(x))-half, math.Max(y-5, -15-y))
 	})
-	shape := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 9, overlap: 1}
-	p, err := placeEye(g, shape, 0)
-	if err != nil {
+	if p, err = placeEye(g, shape, 0); err != nil {
 		t.Fatal(err)
 	}
-	if !(p.joint < 0.3) {
-		t.Errorf("a wedge's point joined along %.3f mm", p.joint)
+	g.cutEye(tabField(shape, p), p.center, shape.opening, p.root[0]-ro, p.center+ro, shape.fillet, nil)
+	if joint, _ := g.neck(shape, p, 0); !(joint < 1) {
+		t.Errorf("a wedge's point joined across %.3f mm", joint)
 	}
 
 	// Lace beside a narrow root, within the eye's width, sets the footing:
@@ -327,6 +356,36 @@ func TestEyeMaterialMustHoldTheWall(t *testing.T) {
 	s := buildEye(t, q)
 	if c := laceCheck(t, s, "eye-material"); c.Status != StatusFail || math.Abs(c.Value-1.9) > 0.02 || s.Validated {
 		t.Errorf("1.9 mm around the opening: %+v, validated %v", c, s.Validated)
+	}
+}
+
+// Fillets join the tab to the lace from outside: an opening of the lace
+// beside the root, narrower than a fillet, keeps its shape.
+func TestEyeFilletsKeepTheLaceOpenings(t *testing.T) {
+	// A frame band 3 mm deep under the tab, with a closed slot 0.4 mm wide
+	// a millimeter beneath its top.
+	g := syntheticGrid(30, 0.05, func(x complex128) float64 {
+		band := math.Max(imag(x)-0, -3-imag(x))
+		slot := math.Max(math.Abs(real(x)-3)-2, math.Abs(imag(x)+1.2)-0.2)
+		return math.Max(band, -slot)
+	})
+	shape := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 3, overlap: 1, fillet: 1.5}
+	p, err := placeEye(g, shape, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ro := complex(shape.outer(), shape.outer())
+	closed, filled := g.cutEye(tabField(shape, p), p.center, shape.opening, p.root[0]-ro, p.center+ro, shape.fillet, nil)
+	at := func(x complex128) float64 { i, j := g.index(x); return g.F[j*g.NX+i] }
+	if v := at(complex(2.5, -1.2)); !(v > 0) {
+		t.Errorf("the slot under the fillet reads %g, want open", v)
+	}
+	if !(closed > 0) || filled > 0.5 {
+		t.Errorf("fillets %.3f mm², lace filled %.3f mm²", closed, filled)
+	}
+	// The fillet beside the bail's tip, just above the band's top.
+	if v := at(complex(1.3, 0.1)); !(v < 0) {
+		t.Errorf("beside the tip reads %g, want filleted", v)
 	}
 }
 
@@ -483,10 +542,10 @@ func TestEyeClosesSlitsAtItsRoot(t *testing.T) {
 		return math.Min(math.Min(lobe(x, complex(-3, -2.3), 2), lobe(x, complex(3, -5), 2)), math.Min(far, near))
 	}
 	g := syntheticGrid(30, 0.05, body)
-	shape := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 12, overlap: 0}
+	shape := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 12, overlap: 0, fillet: 0.5}
 	p := eyePlacement{center: complex(0, 4), rim: 0, root: [2]complex128{complex(-6, 0), complex(6, 0)}}
 	changed := make([]bool, len(g.F))
-	closed, _ := g.cutEye(tabField(shape, p), p.center, shape.opening, complex(-6, 0), complex(6, 8), 1, changed)
+	closed, _ := g.cutEye(tabField(shape, p), p.center, shape.opening, complex(-6, 0), complex(6, 8), shape.fillet, changed)
 	at := func(x complex128) float64 { i, j := g.index(x); return g.F[j*g.NX+i] }
 	if v := at(complex(-3, -0.15)); !(v < 0) {
 		t.Errorf("the 0.3 mm slit under the tab reads %g, want filled", v)
@@ -613,5 +672,28 @@ func TestEyeTabIsTheHull(t *testing.T) {
 	f = tabField(e, p)
 	if f(complex(2, 6)) < 0 || f(complex(3.9, 10)) > 0 {
 		t.Errorf("slanted sides: %.3f at (2, 6), %.3f at (3.9, 10)", f(complex(2, 6)), f(complex(3.9, 10)))
+	}
+	// Rounded, the root's corners turn on the fillet's radius: the root
+	// keeps its line, and its width between the corners.
+	e.root, e.fillet = 8, 1.5
+	p.root = [2]complex128{complex(-4, 5), complex(4, 5)}
+	f = tabField(e, p)
+	for _, c := range []struct {
+		x  complex128
+		in bool
+	}{
+		{complex(2.4, 5.1), true}, {complex(3.9, 5.1), false}, {complex(3.9, 7), true}, {complex(0, 4.9), false}, {complex(0, 13.9), true},
+	} {
+		if v := f(c.x); (v < 0) != c.in {
+			t.Errorf("rounded: %v reads %.3f, want inside %v", c.x, v, c.in)
+		}
+	}
+	// A root no wider than two radii tapers the tab to a rounded point on
+	// the root line.
+	e.root = 2
+	p.root = [2]complex128{complex(-1, 5), complex(1, 5)}
+	f = tabField(e, p)
+	if f(complex(0, 5.1)) > 0 || f(complex(1, 5.3)) < 0 || math.Abs(f(complex(0, 5))) > 1e-9 {
+		t.Errorf("a rounded point: %.3f at (0, 5.1), %.3f at (1, 5.3), %.3g at its tip", f(complex(0, 5.1)), f(complex(1, 5.3)), f(complex(0, 5)))
 	}
 }

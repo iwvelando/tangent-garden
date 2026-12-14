@@ -192,11 +192,11 @@ export function EyeReportList({
                 ? `the crop's lace is drawn ${readout(100 * r.shrink, 3)}% smaller.`
                 : "the lace keeps its cut."
             }`}
+        {r.style === "tab"
+          ? ` Its corners are rounded and filleted into the lace at ${mm(r.fillet)}${r.closed > 0 ? `, the fillets adding ${mm2(r.closed)}` : ""}.`
+          : ""}
         {r.filled > 0
           ? ` It covers ${mm2(r.filled)} of the lace's openings.`
-          : ""}
-        {r.closed > 0
-          ? ` Its root closes ${mm2(r.closed)} of slits against the lace.`
           : ""}
       </p>
       <p className="note" data-testid="eye-opening">
@@ -205,7 +205,7 @@ export function EyeReportList({
         of material at its thinnest and {mm(r.roots[0])} and {mm(r.roots[1])}{" "}
         either side.
         {r.style === "tab"
-          ? ` The tab joins the lace along ${mm(r.joint)} of its ${mm(r.root)} root.`
+          ? ` The tab is ${mm(r.joint)} across where it joins the lace, at its narrowest.`
           : ""}
       </p>
       <p className="note" data-testid="eye-hang">

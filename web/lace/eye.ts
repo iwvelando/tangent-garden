@@ -41,6 +41,7 @@ export type EyeReport = {
   shrink: number;
   filled: number;
   closed: number;
+  fillet: number;
   through: boolean;
   hole: number;
   least: number;
@@ -108,8 +109,8 @@ export const eyeHelp = {
     "Above 0, at most 300 mm. The check needs the minimum wall all around.",
   ),
   root: tiered(
-    "Where the tab meets the lace; empty matches the eye's width.",
-    "Above 0, at most 300 mm. The tab sinks half a line into the outermost lace across this width, and must join it along at least the minimum wall.",
+    "Where the tab meets the lace; empty tapers it to a point.",
+    "Above 0, at most 300 mm. The tab sinks half a line into the outermost lace, its corners rounded and filleted into it, and must be joined at least the minimum wall across.",
   ),
   band: tiered(
     "The widened frame's width; empty fits the hole and its material.",
