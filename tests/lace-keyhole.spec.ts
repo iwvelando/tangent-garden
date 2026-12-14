@@ -300,3 +300,54 @@ test("a lace link carries the seat and reopens it; an older link opens flat; a d
   await page.goto(`/#s=${await writeStudyLink("2d", damaged as never)}`);
   await expect(page.getByText(/lace\.physical\.mount\.fit/)).toBeVisible();
 });
+
+test("a backed lace disk takes a bonded hanger: the disk unchanged, seen from the side, its parts saved, and the bowl sets it aside", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const d = await openWorkshop(page);
+  await prepare(d);
+  const [flat] = await Promise.all([
+    page.waitForEvent("download"),
+    d.getByRole("button", { name: /^Save 3MF/ }).click(),
+  ]);
+  const flatModel = readModel(await readFile((await flat.path())!));
+  await field(d, "Back").selectOption("bonded");
+  await expect(field(d, "Thicken the back")).toHaveCount(0);
+  await prepare(d);
+  const faces = d.getByRole("group", { name: "Face shown" });
+  await expect(faces.getByRole("button", { name: "Side" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(
+    d.getByRole("img", {
+      name: "The spacers from the side, 40 mm of the wall",
+    }),
+  ).toBeVisible();
+  await expect(d.getByRole("region", { name: "Bonded hanger" })).toBeVisible();
+  await expect(d.locator(".lace-workshop-verdict")).not.toContainText("Not");
+  // The disk's own file keeps the flat disk's size; the hanger and
+  // spacers are their own.
+  const [plaque] = await Promise.all([
+    page.waitForEvent("download"),
+    d.getByRole("button", { name: /^Save 3MF/ }).click(),
+  ]);
+  const m = readModel(await readFile((await plaque.path())!));
+  expect(m.size).toEqual(flatModel.size);
+  expect(m.settings.mount.kind).toBe("bonded");
+  const [kit] = await Promise.all([
+    page.waitForEvent("download"),
+    d.getByRole("button", { name: "Save hanger and spacers (3MF) ↓" }).click(),
+  ]);
+  expect(kit.suggestedFilename()).toMatch(/-hanger-and-spacers\.3mf$/);
+  expect(readModel(await readFile((await kit.path())!)).bodies).toBe(3);
+  await faces.getByRole("button", { name: "Back" }).click();
+  await expect(d.locator("[data-part]")).toHaveCount(3);
+  // A bowl has no flat back; the hanger returns with the disk.
+  const shape = field(d.locator("section.lace-workshop-controls"), "Shape");
+  await shape.selectOption("bowl");
+  await expect(field(d, "Back")).toHaveCount(0);
+  await shape.selectOption("disk");
+  await expect(field(d, "Back")).toHaveValue("bonded");
+});

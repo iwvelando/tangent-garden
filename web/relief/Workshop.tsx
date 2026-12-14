@@ -80,7 +80,6 @@ import {
   type ReliefSource,
 } from "./model";
 import {
-  defaultMount,
   mountField,
   mountProblem,
   type Mount,
@@ -89,17 +88,21 @@ import {
 import {
   KeyholeBack,
   KeyholeControls,
+  BackChoice,
+  chooseBack,
+  faceFor,
+  type Face,
   KeyholeFaces,
   KeyholeLegend,
   KeyholeMotionControls,
   KeyholeReportList,
   KeyholeSeatChoice,
   keyholeBackAspect,
-  mountHelp,
   mountLabels,
   useKeyholeMotion,
 } from "./KeyholeView";
-import { WallGuideSave } from "./WallGuide";
+import { BondedSide, BondedSideLegend, sideLayout } from "./BondedSide";
+import { FittingSave, WallGuideSave } from "./WallGuide";
 import { DetailPanel, detailInks } from "../detail/DetailPanel";
 import { PlaqueRegion } from "../detail/PlaqueRegion";
 import { heldFeatures } from "../detail/model";
@@ -182,8 +185,8 @@ export function ReliefWorkshop({
   // the keyhole again.
   const setAside = useRef<MountDraft | undefined>(undefined);
   // Which face the stage shows, when the solid has a seat.
-  const [face, setFace] = useState<"front" | "back">(() =>
-    entry.settings.mount ? "back" : "front",
+  const [face, setFace] = useState<Face>(() =>
+    faceFor(entry.settings.mount?.kind),
   );
   const [running, setRunning] = useState(false);
   // A preparation that closed the page last time, said once on opening
@@ -415,6 +418,7 @@ export function ReliefWorkshop({
     s && "keyhole" in s && prepared?.mount ? s.keyhole : undefined;
   // The suggestion beside the seat's fields, from a current report.
   const suggestion = current ? keyhole?.suggestion : undefined;
+  const padSuggestion = current ? keyhole?.bonded?.suggestion : undefined;
   const motion = useKeyholeMotion(keyhole);
   // Print a detail (#717): any prepared plaque, a seat's fit sample first
   // when its back has one (#761).
@@ -431,7 +435,7 @@ export function ReliefWorkshop({
             )?.profile?.envelope ?? p.profile.envelope,
             `${name}, ${p.treatment}, ${readout(p.diameter)} mm`,
             reliefFileName(name, p, true).replace(/\.3mf$/, ""),
-            keyhole && prepared.mount
+            keyhole && prepared.mount && !keyhole.bonded
               ? { report: keyhole, mount: prepared.mount }
               : undefined,
           )
@@ -442,6 +446,8 @@ export function ReliefWorkshop({
   const region = mode.region;
   const detail = mode.detailing && subject && region ? subject : undefined;
   const behind = keyhole && face === "back";
+  // A bonded hanger from the side (#763).
+  const sideways = keyhole?.bonded && face === "side" ? keyhole : undefined;
   // A pair's seat the back's close view and cutaway show: during a
   // detail, the seat its region holds.
   const [which, setWhich] = useState(0);
@@ -871,34 +877,23 @@ export function ReliefWorkshop({
                       }
                       help={reliefHelp.faceDown}
                     />
-                    <Field label="Back" help={mountHelp.back}>
-                      <select
-                        value={p.mount ? "keyhole" : "flat"}
-                        onChange={(e) => {
-                          const on = e.currentTarget.value === "keyhole";
-                          update(({ mount: was, ...s }) => {
-                            if (on)
-                              return {
-                                ...s,
-                                mount:
-                                  setAside.current ?? was ?? defaultMount(),
-                              };
-                            setAside.current = was;
-                            return s;
-                          });
-                          setFace(on ? "back" : "front");
-                        }}
-                      >
-                        <option value="flat">Flat</option>
-                        <option value="keyhole">Hidden keyhole</option>
-                      </select>
-                    </Field>
+                    <BackChoice
+                      value={p.mount?.kind ?? "flat"}
+                      onChoose={(v) => {
+                        update(({ mount: was, ...s }) => {
+                          const mount = chooseBack(v, was, setAside);
+                          return mount ? { ...s, mount } : s;
+                        });
+                        setFace(faceFor(v));
+                      }}
+                    />
                     {p.mount && (
                       <KeyholeControls
                         mount={p.mount}
                         profile={p.profile}
                         floor={p.floor}
                         suggestion={suggestion}
+                        padSuggestion={padSuggestion}
                         onChange={(change) =>
                           update((s) =>
                             s.mount ? { ...s, mount: change(s.mount) } : s,
@@ -1031,6 +1026,16 @@ export function ReliefWorkshop({
                         Print a detail…
                       </button>
                     )}
+                    {keyhole?.bonded && s && "fitting" in s && (
+                      <FittingSave
+                        fitting={s.fitting}
+                        file={reliefFileName(name, p, s.validated).replace(
+                          /\.3mf$/,
+                          "",
+                        )}
+                        disabled={!current || running}
+                      />
+                    )}
                     {keyhole && s && (
                       <WallGuideSave
                         report={keyhole}
@@ -1101,7 +1106,14 @@ export function ReliefWorkshop({
                       ? ({
                           "--view-aspect": keyholeBackAspect,
                         } as CSSProperties)
-                      : undefined
+                      : sideways
+                        ? ({
+                            "--view-aspect": sideLayout(
+                              sideways,
+                              prepared!.mount!,
+                            ).aspect,
+                          } as CSSProperties)
+                        : undefined
                   }
                 >
                   {behind ? (
@@ -1115,6 +1127,14 @@ export function ReliefWorkshop({
                         s!.checks.find((c) => c.id === "mount-rim")?.limit ?? 0
                       }
                       motion={motion}
+                      stale={!current}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                    />
+                  ) : sideways ? (
+                    <BondedSide
+                      report={sideways}
+                      mount={prepared!.mount!}
                       stale={!current}
                       dark={theme.dark}
                       scheme={theme.scheme}
@@ -1154,7 +1174,11 @@ export function ReliefWorkshop({
                 <div className="workspace-notes">
                   {keyhole && (
                     <div className="keyhole-toggles">
-                      <KeyholeFaces face={face} onFace={setFace} />
+                      <KeyholeFaces
+                        face={face}
+                        onFace={setFace}
+                        side={!!keyhole.bonded}
+                      />
                       {behind && keyhole.pair && (
                         <KeyholeSeatChoice which={which} onWhich={setWhich} />
                       )}
@@ -1162,7 +1186,9 @@ export function ReliefWorkshop({
                   )}
                   {behind && <KeyholeMotionControls motion={motion} />}
                   {behind ? (
-                    <KeyholeLegend />
+                    <KeyholeLegend bonded={!!keyhole.bonded} />
+                  ) : sideways ? (
+                    <BondedSideLegend report={sideways} />
                   ) : (
                     s && (
                       <PlaqueLegend

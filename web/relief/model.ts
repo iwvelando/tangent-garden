@@ -312,6 +312,8 @@ export type PlanarSolid = Pick<
   settings: unknown;
   // The hidden seat, when the request has one.
   keyhole?: KeyholeReport;
+  // A bonded hanger's parts as their own package (#763).
+  fitting?: Uint8Array;
   source: {
     kind: ReliefKind;
     members: number;

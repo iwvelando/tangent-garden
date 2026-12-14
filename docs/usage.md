@@ -307,7 +307,7 @@ With **Remove features below the minimums** on, lines narrower than the minimum 
 
 ### A hidden keyhole
 
-**Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table, or **Hidden keyhole**, a slot cut into the back to hang it on a nail or screw, or two side by side ([definitions](mathematics.md#a-hidden-keyhole-seat)). Every relief with a floor offers it, a study's, a garden's or a fractal's, pre-colored or not, except face down. A lace disk with a floor offers it too ([Make a lace physical](#make-a-lace-physical)). The front keeps every height as composed.
+**Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table; **Hidden keyhole**, a slot cut into the back to hang it on a nail or screw, or two side by side ([definitions](mathematics.md#a-hidden-keyhole-seat)); or a [bonded hanger](#a-bonded-hanger), the same slot in a part of its own. Every relief with a floor offers it, a study's, a garden's or a fractal's, pre-colored or not, except face down. A lace disk with a floor offers it too ([Make a lace physical](#make-a-lace-physical)). The front keeps every height as composed.
 
 - **Seats** is **One** or **Two**. Two seats share the weight and hold the turn exactly, however the weight lies, as long as its center lies between their fasteners. They have the same size, slide and turn, so they lie level and take their fasteners together. **Spread** is how far apart they lie along the wall, and the fasteners lie the same distance apart. Empty, it is half the plaque's diameter.
 - **Thicken the back** appears when the floor is thinner than the seat needs, with the thickness it needs. Nothing is thickened until you check it.
@@ -336,6 +336,26 @@ Choosing **Flat** again keeps the drawing and sets the seat aside; choosing the 
 **Wall guide paper** chooses **Letter sheets** or **A4 sheets**, taped together, or **One full-size page** for a large-format printer. The choice is kept on this device; the first time it follows the browser's region. When the guide needs several sheets, the first holds the steps and rulers. The drawing follows on sheets that overlap by 20 mm: trim each along its dashed gray line and lay it over its neighbor, crosses on crosses.
 
 Print at 100% (**Actual size**), never **Fit to page**, which shrinks the guide. Every sheet carries a 50 mm bar to check the scale before marking the wall. Sideways, each fastener may stray up to half the throat's clearance from its mark, 0.5 mm at the default fit. With two seats, one fastener higher than the other tilts the art by about that height over the spread.
+
+#### A bonded hanger
+
+**Bonded hanger**, under **Back**, puts the hidden keyhole's seat in a small plate of its own and leaves the plaque as it is ([definitions](mathematics.md#a-bonded-hanger)). You bond the plate to the back, with two round spacers lower down that hold the back off the wall as far as the hanger does. On a thin plaque this costs far less than thickening the whole back: on the 200 mm example the parts take about a fifth of the filament the hidden keyhole adds. It is offered wherever the keyhole is, and on a face-down plaque too, but not on openwork, which has no floor to bond to.
+
+- The fastener, fit, slide, lip, residual floor, turn and the seat's dimensions are the keyhole's. There is one seat, and nothing to thicken.
+- **Bond** is the thickness of adhesive you expect under every part, 0.2 mm unless changed. The same bond under every part moves the plaque off the wall without tilting it. Nothing here recommends an adhesive.
+- **Spacer diameter** is each spacer's size, 20 mm unless changed. **Spacer spread** is how far apart they lie along the wall. Empty, it is half the plaque's diameter; when their place is suggested too, it narrows on a small plaque so that they clear the hanger. **Spacer height**, empty, matches the hanger: taller by as much as the fastener's head holds the hanger off the wall, so the back hangs parallel to it.
+- **Hanger and spacers' places and dimensions** holds the seat's place and the spacers' center, each empty for the suggestion, with **Use the suggested seat** and **Use the suggested spacers**. The hanger goes above the center of mass, and the spacers on the line down the wall below it.
+
+**Front**, **Back** and **Side** sit beneath the drawing. **Side** is the plaque turned sideways on the wall at true scale. It shows the whole profile, then the hanger and the spacers up close: the hanger on the fastener's head, the spacers touching the wall, the plaque's thin floor beyond, and dashed, the deeper back a hidden keyhole would need. **Back** shows the hanger's wall face with its keyhole, the whole back with the hanger and both spacers, and the cutaway and lowering motion through the hanger and the plaque behind it.
+
+The report gives the hanger's and spacers' sizes, the parts' material beside what a hidden keyhole would add, where the seat lies and how the plaque hangs, and where the spacers lie and how hard each presses on the wall. It also gives how far the back stands off the wall and how near parallel it hangs. Its checks add the keyhole's, on the hanger, then whether every part lies wholly on the back and the parts stand apart, whether the spacers lie below the hanger and either side of it, and a note when the back would hang more than a degree off the wall.
+
+- **Save 3MF** saves the plaque, the same as with a flat back; its settings record the hanger.
+- **Save hanger and spacers (3MF)** saves the three parts, each standing on its wall face with its bond face up, ready to print with supports off.
+- **Save wall guide (PDF)** marks the fastener on the wall, as for a keyhole.
+- **Save placement template (PDF)** prints the back at true size, as you see it with the art face down. Before turning the plaque over, put tape on its edge at the top of the art as it will hang. Cut out the template's three windows, lay the template on the back with its circle on the plaque's edge and **Up** at the tape, and bond each part through its window. The hanger goes with its keyhole showing, the round entry toward the bottom. Each window is 0.5 mm wider a side than its part. **Guide paper** chooses the paper for both guides.
+
+Nothing here rates a load or the bond: try the hanger on its fastener, and the whole on the wall, before trusting it with a heavy piece.
 
 ### Make a fractal physical
 
@@ -576,7 +596,7 @@ Zoomed far toward the rim, the finite patch ends in a blank band before the rim.
   - **Crop and enlarge** fills the plaque with a disk of the lace, **Crop radius** (0.05–0.95) of the way to the rim.
 - **Remove features below the minimums** removes material thinner than the minimum wall and fills gaps narrower than the minimum gap, and marks what it changed. Off, those features fail their checks instead.
 - **Face down** turns the plaque over, so its decorated face prints smooth on the bed. It suits recessed plaques and openwork.
-- **Back**, for a disk, is **Flat** or a **Hidden keyhole** cut into the back to hang the plaque on a nail or screw, with the same controls, rear view, cutaway and motion as a relief's ([A hidden keyhole](#a-hidden-keyhole)). The seat needs a floor and an art-up print. A bowl has no flat back, so it has no **Back**: choosing the bowl sets a disk's seat aside, and choosing the disk again restores it.
+- **Back**, for a disk, is **Flat**, a **Hidden keyhole** cut into the back to hang the plaque on a nail or screw, or a **Bonded hanger**, with the same controls, rear and side views, cutaway, motion and saves as a relief's ([A hidden keyhole](#a-hidden-keyhole), [A bonded hanger](#a-bonded-hanger)). The seat needs a floor and an art-up print. A bowl has no flat back, so it has no **Back**: choosing the bowl sets a disk's seat aside, and choosing the disk again restores it.
 - **Printer** chooses the Bambu Lab X1-Carbon or the Original Prusa i3 MK3S+ (each with a 0.4 mm nozzle), and the note below it gives the bed. **Minimums the checks use** and **Printer bed and slicing** hold every value, all editable:
   - choosing another printer keeps your minimums;
   - each check needs the larger of a minimum and the printer's finest value;

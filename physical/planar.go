@@ -292,6 +292,9 @@ type PlanarSolid struct {
 
 	Solid   *Mesh  `json:"-"`
 	Package []byte `json:"-"`
+	// Fitting is a bonded hanger's parts as their own package (#763):
+	// the hanger and its spacers, each in its print orientation.
+	Fitting []byte `json:"-"`
 	// Settings are the package's tg:settings, which a detail's file
 	// carries too (#761).
 	Settings json.RawMessage `json:"settings"`
@@ -1907,6 +1910,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		return nil, err
 	}
 	s.Package = pkg.Bytes()
+	if s.Keyhole != nil && s.Keyhole.Bonded != nil {
+		if s.Fitting, err = s.Keyhole.kitPackage(title, settings, q.Profile.Envelope, lim); err != nil {
+			return nil, err
+		}
+	}
 	lap("package")
 
 	for _, c := range s.Cells.Cells {

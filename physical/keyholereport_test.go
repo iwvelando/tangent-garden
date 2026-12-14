@@ -14,7 +14,8 @@ import (
 )
 
 // TestKeyholeReport writes the hidden keyhole's corpus and its
-// measurements (#757, #758, #759, #760): with KEYHOLE_REPORT=1 it builds each case
+// measurements (#757, #758, #759, #760), and the bonded hanger's (#763):
+// with KEYHOLE_REPORT=1 it builds each case
 // natively, and with KEYHOLE_OUT=<dir> it writes each package and a
 // summary.json there for slicing (scripts/keyhole-slices.mjs). The seats
 // are the workshop's defaults (web/relief/keyhole.ts, defaultMount and
@@ -106,10 +107,18 @@ func TestKeyholeReport(t *testing.T) {
 			for i := range r.Keyhole.Seats {
 				r.Keyhole.Seats[i].Cutaway = nil
 			}
+			if r.Keyhole.Bonded != nil {
+				r.Keyhole.Bonded.Side = nil
+			}
 		}
 		r.File = write(name, s.Package)
 		rows = append(rows, r)
 		t.Logf("%-28s %9.1f mm³ %7d tris %7.0f ms valid %v validated %v failed %v", name, r.Volume, r.Triangles, el, r.Valid, r.Validated, r.Failed)
+		// A bonded hanger's parts, their own package.
+		if s.Fitting != nil {
+			rows = append(rows, row{Name: name + "-kit", File: write(name+"-kit", s.Fitting), Volume: r.Keyhole.Bonded.Kit})
+			t.Logf("%-28s %9.1f mm³", name+"-kit", r.Keyhole.Bonded.Kit)
+		}
 		// The same solid turned on the bed.
 		for _, turn := range turns {
 			m := &Mesh{V: append([]float64(nil), s.Solid.V...), T: s.Solid.T}
@@ -154,6 +163,22 @@ func TestKeyholeReport(t *testing.T) {
 	}
 	relief("seated-pair-pan-6", base(pair(nil)), 90)
 	relief("seated-pair-pan-6-wall-30", base(pair(func(k *Mount) { k.Turn = 30 })))
+	// The bonded hanger (#763): the same seat in a plate of its own, a
+	// 0.2 mm bond and 20 mm spacers, suggested; upright, turned 30° on the
+	// wall, and engraved.
+	bonded := func(edit func(k *Mount)) *Mount {
+		return seat(panHead, func(k *Mount) {
+			k.Kind, k.Thicken, k.Bond, k.Pads = MountBonded, false, 0.2, &Pads{Size: 20}
+			if edit != nil {
+				edit(k)
+			}
+		})
+	}
+	relief("bonded-pan-6", base(bonded(nil)))
+	relief("bonded-pan-6-wall-30", base(bonded(func(k *Mount) { k.Turn = 30 })))
+	engBonded := base(bonded(nil))
+	engBonded.Design.Treatment = Recessed
+	relief("engraved-bonded", engBonded)
 
 	// Every backing (#759): a backed lace disk, and a stepped contour
 	// relief, plain and pre-colored, each flat and seated with the #6 pan
@@ -172,6 +197,10 @@ func TestKeyholeReport(t *testing.T) {
 			for i := range r.Keyhole.Seats {
 				r.Keyhole.Seats[i].Cutaway = nil
 			}
+			if r.Keyhole.Bonded != nil {
+				r.Keyhole.Bonded.Side = nil
+				rows = append(rows, row{Name: name + "-kit", File: write(name+"-kit", s.Fitting), Volume: r.Keyhole.Bonded.Kit})
+			}
 		}
 		r.File = write(name, s.Package)
 		rows = append(rows, r)
@@ -180,6 +209,7 @@ func TestKeyholeReport(t *testing.T) {
 	lace("lace-flat", nil)
 	lace("lace-seated", seat(panHead, nil))
 	lace("lace-pair", seat(panHead, func(k *Mount) { k.Seats = 2 }))
+	lace("lace-bonded", bonded(nil))
 	fractal := func(name string, m *Mount, colors bool) {
 		q := stepped(juliaSource(3, 4, 5), 2, false)
 		q.Mount = m
@@ -197,6 +227,10 @@ func TestKeyholeReport(t *testing.T) {
 			for i := range r.Keyhole.Seats {
 				r.Keyhole.Seats[i].Cutaway = nil
 			}
+			if r.Keyhole.Bonded != nil {
+				r.Keyhole.Bonded.Side = nil
+				rows = append(rows, row{Name: name + "-kit", File: write(name+"-kit", s.Fitting), Volume: r.Keyhole.Bonded.Kit})
+			}
 		}
 		pkg := s.Package
 		if colors {
@@ -211,6 +245,7 @@ func TestKeyholeReport(t *testing.T) {
 	fractal("julia-colored-flat", nil, true)
 	fractal("julia-colored-seated", seat(panHead, nil), true)
 	fractal("julia-colored-pair", seat(panHead, func(k *Mount) { k.Seats = 2 }), true)
+	fractal("julia-stepped-bonded", bonded(nil), false)
 
 	// The fit sample.
 	k := seat(panHead, nil)

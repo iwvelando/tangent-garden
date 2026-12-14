@@ -779,7 +779,7 @@ func TestSuggestSeatStepsDownUntilTheMarginHolds(t *testing.T) {
 		margin float64
 	}{{30, 0, 12}, {complex(-20, 25), 30, 6}, {complex(0, -35), -90, 2}} {
 		k.Turn = c.turn
-		s := suggestSeat(k, edge, c.at, c.margin)
+		s := suggestSeat(k, edge, c.at, c.margin, chamberOf, k.Chamber/2)
 		placed := *k
 		placed.Seat = at(real(s), imag(s))
 		_, chamber, _ := keyholeOutlines(&placed)

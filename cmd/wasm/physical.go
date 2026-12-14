@@ -18,7 +18,8 @@ import (
 // (physical.BuildLaceSolid) and replies { json, vertices, triangles,
 // package }: the report as JSON, and the solid's float64 vertices (x, y, z
 // each), int32 triangles and 3MF bytes as views on one ArrayBuffer for
-// the worker to transfer. Nothing is retained between calls.
+// the worker to transfer, with fitting, a bonded hanger's parts as their own
+// package (#763), when there is one. Nothing is retained between calls.
 func registerPhysical() {
 	js.Global().Set("tangentGardenLaceSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
@@ -60,8 +61,8 @@ func registerPhysical() {
 		if err != nil {
 			return `{"error":"nonfinite solid report"}`
 		}
-		v, t, p := s.Solid.V, s.Solid.T, s.Package
-		size := 8*len(v) + 4*len(t) + len(p)
+		v, t, p, f := s.Solid.V, s.Solid.T, s.Package, s.Fitting
+		size := 8*len(v) + 4*len(t) + len(p) + len(f)
 		buffer := js.Global().Get("ArrayBuffer").New(size)
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
@@ -74,11 +75,17 @@ func registerPhysical() {
 		vat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(v))), 8*len(v)))
 		tat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(t))), 4*len(t)))
 		pat := put(p)
-		return js.ValueOf(map[string]any{
+		reply := map[string]any{
 			"json":      string(text),
 			"vertices":  js.Global().Get("Float64Array").New(buffer, vat, len(v)),
 			"triangles": js.Global().Get("Int32Array").New(buffer, tat, len(t)),
 			"package":   js.Global().Get("Uint8Array").New(buffer, pat, len(p)),
-		})
+		}
+		// A bonded hanger's parts, their own package (#763).
+		if f != nil {
+			fat := put(f)
+			reply["fitting"] = js.Global().Get("Uint8Array").New(buffer, fat, len(f))
+		}
+		return js.ValueOf(reply)
 	}))
 }

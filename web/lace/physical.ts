@@ -260,6 +260,8 @@ export type LaceSolid = {
   vertices: Float64Array;
   triangles: Int32Array;
   package: Uint8Array;
+  // A bonded hanger's parts as their own package (#763).
+  fitting?: Uint8Array;
 };
 
 // physical.DefaultProfiles, mirrored for the controls: Go sees only the

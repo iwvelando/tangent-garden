@@ -1244,6 +1244,8 @@ The pair hangs from both anchors `a_L` and `a_R`, as turned; its tilt is 0. With
 | A lace bowl | A hollow, curved wall | No **Back** control; a request with a seat is refused under the back |
 | Surfaces, paths, recursive solids and 4D sections | Standing sculptures, whose bases only meet the bed | Not offered |
 
+A [bonded hanger](#a-bonded-hanger) is offered wherever a seat is, and on a face-down plaque too, since it leaves the plaque as it is; openwork is refused for both.
+
 **Pre-colored reliefs.** The portable solid is built first, with the seat suggested or placed. That seat, where it was placed, is then cut into the floor's slab, so the two files hold the same seat. The parts' volumes still sum to the portable solid's. The floor's slab rises to the grown floor, the levels' slabs stand on it, and their layers, the frame's modifier and the filament changes all start from it ([Filaments by band](#filaments-by-band)). The grown backing prints in the floor's filament, so it adds no change.
 
 **Refusals and limits.**
@@ -1271,6 +1273,48 @@ A workshop names a seat a region holds whole as a **feature** of the detail: eve
 The paper guide (`web/wall-guide.ts`) is drawn in the wall's frame as seen from the front: x right, y up, in millimeters, about the anchors' middle (one seat's anchor). An art point `p` lies at `R_τ·(n·(p − a), u·(p − a))`, where `a` is the report's anchor and `R_τ` turns clockwise by the hanging tilt `τ` (0 for a pair). The fastener marks are the anchors carried this way. One seat's lies at the origin; a pair's lie at `(∓S/2, 0)`, level. The entries are never marked, since a fastener placed there would hang the art the travel too low. Pressed on, the art lies as turned, `t_r + (T − d)/2` higher, with the heads in the entries. The guide draws that outline dashed, above the hung one.
 
 The page is a PDF in points, `72/25.4` to the millimeter, written at full precision so that 100 mm prints as 100 mm. Its catalog asks viewers not to scale it (`/PrintScaling /None`). On Letter (215.9 × 279.4 mm) or A4 (210 × 297 mm), each sheet keeps an 8 mm margin and a 16 mm header. The drawing is cut into tiles that overlap by 20 mm, the grid centered on it. Registration crosses lie on the overlaps' middle lines, at each tile's middle and where the lines cross, so neighboring sheets print the same crosses. Every sheet carries a 50 mm bar. When the drawing, its steps and its rulers fit one sheet they share it; otherwise the first sheet holds the steps and rulers whole. The full-size page is the drawing with its margins, unscaled. Sideways, a fastener may lie `(T − d)/2` from its mark before its shank meets the throat's side. A pair's fastener `e` higher than the other tilts the art by `atan(e/S)`.
+
+#### A bonded hanger
+
+A **bonded hanger** (`mount.kind: "bonded"`, `physical/fitting.go`) is the same seat cut into a plate of its own, bonded to an otherwise flat back, with two round **spacers** bonded lower down. The plaque keeps its floor and its geometry: its mesh, and so its package's geometry, is the flat plaque's, and only its settings record the hanger.
+
+**Parts and frames.** The parts are placed in art coordinates on the back, as a seat is. Their assembled frame is the plaque's own, art up with the back at `z = 0`: every part lies an assumed bond `g` below the back (`bond`, the same under every part), its wall face lower still. Printed, each stands on its wall face with its bond face up.
+
+- **The hanger** is the seat's footprint cut into a rectangle squared to the wall about the middle of the travel, `max(30, W + 2m) × max(40, t_r + W + 2m)` mm, the fit sample's region (`m` the rim check's wall). It is as thick as the seat's backing `B = ℓ + h + k`. Its cut is `KeyholeCoupon`'s, so the lip, chamber and roof are the integrated seat's, and the roof bridges the chamber across its width, support-free. The head's path, the rim (the chamber's wall to the plate's edge), the skin, the bridge, the balance and the tilt are decided as for a seat.
+- **The spacers** are prisms over circles of diameter `s` (`pads.size`), inscribed within 0.01 mm, level on the wall, `S` apart along its right (`pads.spread`, absent for half the plaque's diameter) about a center `P` (`pads.at`). Their height `H_p` (`pads.height`) defaults to the **matched** height `B + (L − ℓ)`. The head holds the hanger's wall face `L − ℓ` off the wall, `L` being the standoff (the window's middle by default), while the spacers touch it. So matched spacers keep the back parallel to the wall, `L − ℓ + B + g` from it.
+
+**How it hangs.** The center of mass is the plaque's and the parts' together, each part's from its own mesh and each assuming uniform density. The plaque hangs from the hanger's anchor and turns by the tilt, as from a seat. A part's place on the wall is its center carried into the wall's frame about the anchor and turned clockwise by the tilt, `R_τ·(n·(p − a), u·(p − a))`. With `x_L < x_R` the spacers' places across the wall, the moment of the press against the wall about the line down the wall through the anchor must vanish, so by the lever rule the left spacer takes `x_R/(x_R − x_L)` of the press and the right `−x_L/(x_R − x_L)`.
+
+**The back's pitch.** With `D` the spacers' mean drop below the anchor, a fastener driven to a standoff `L'` holds the back at the hanger `L' − ℓ + B + g` from the wall, and the spacers at `H_p + g`. The back meets the wall at `atan((L' − ℓ + B − H_p)/D)`, top away from the wall positive. The report gives it at both ends of the window, `L' = ℓ` and `L' = ℓ + w'`, or at `L` alone when the window is negative.
+
+**Contact.** A part's **contact** is the area of its bond face over the back's own material: the back's downward faces at `z = 0` (the flat plaque's, before it is turned face down), each clipped to the part's convex outline (Sutherland–Hodgman), summed. The back's edge, a void in it or a part off the plaque leaves its share uncounted. Each part's **rim** is its outline's least distance inside the back's outer edge, the largest boundary loop of those faces, negative outside it. **Apart** is the parts' least distance between outlines, negative by the deepest overlap.
+
+**Suggestions.** Without an entered seat, the hanger is suggested as a seat is, on the line up the wall through the plaque's center of mass. The plate, rather than the chamber, keeps `max(wall, diameter/10)` inside the edge. Where no height keeps that margin, the hanger goes where the plate lies farthest inside, by golden section. Without an entered center, the spacers go on the line down the wall from the anchor, as low as keeps both circles the same margin inside the edge, and failing that where they lie farthest inside between the anchor and the edge. When a suggested spread leaves the spacers within the wall of the hanger, the spread narrows to the widest that clears it (narrower spacers sit lower, nearer the bottom of a round back). If none does, the margin falls to the wall alone. An entered place or spread is never moved.
+
+**Checks.** The seat's `mount-enter`, `-depth`, `-slide`, `-capture`, `-rim`, `-skin` and `-balance` are required, on the plate; `mount-tilt` and `mount-bridge` are notes. Then:
+
+| Check | Passes when |
+| --- | --- |
+| `fit-contact`, Every part lies wholly on the back (required) | each part's contact is its whole area, within 10⁻⁶ of it |
+| `fit-apart`, The parts stand apart (required) | the least distance between parts is above 0 |
+| `fit-below`, The spacers lie below the hanger (required) | both spacers lie below the anchor as it hangs: above it, nothing presses them to the wall |
+| `fit-straddle`, The spacers lie either side of the hanger (required) | both shares are positive; otherwise the plaque turns on the hanger until an edge meets the wall |
+| `fit-level`, The back hangs parallel to the wall (note) | the larger pitch is within 1°, the tilt note's degree |
+
+**Comparison.** The report gives the kit's volume, the parts' meshes summed. Beside it is the hidden keyhole's backing for the same seat: the floor grown to `B`, adding the back's area times the growth less the seat's removed volume, as the integrated seat reports it. The **side view** is the plaque's section by the plane up the wall through the anchor (`cutaway`, unclipped). The close cutaway is the plate's own sections with the plaque's above them, raised by `B + g`.
+
+**The parts' package** (`Write3MFObjects`) holds three objects, Hanger, Left spacer and Right spacer, each in the assembled frame. Each build item stands its part on its wall face in a row across the bed's middle, 10 mm apart. Its `tg:assembly` record (`kind: "bonded-hanger"`) gives the bond, the anchor, the wall's up and turn, and each part's print translation, center, place on the wall and height. Subtracting a translation returns the part to its place on the back.
+
+**The placement template** (`web/placement-guide.ts`) is drawn in the back's frame as seen with the art face down: an art point `p` lies at `(−n·p, u·p)` about the plaque's center, up the page up the wall. It is written as the wall guide is, true size and tiled the same way. It holds the plaque's circle, each part's outline, and a window 0.5 mm wider a side to cut out (`placementClearance`: room to drop a part in, and the most it may sit off its place). It also holds the hanger's keyhole, an up mark on the rim and the parts' distances inside the edge.
+
+**Refusals and limits.**
+
+- **Openwork** is refused under `mount`: a bond face needs a floor under all of it. A face-down plaque takes the hanger, since the plaque itself does not change.
+- **One hanger.** `seats: 2` is refused under `mount.seats`, and a bond or spacers on a hidden seat under `mount.pads`.
+- **300 mm** bounds the bond, the spacers' size, spread and height, and each coordinate of their center, as it bounds a seat's lengths. It defends against untrusted links only.
+- **Spacers that overlap.** A spread no wider than the spacers is refused under `mount.pads.spread`, since the two would print as one part.
+- **Domains, not limits.** A size of 0 and a negative bond, spread or height are refused.
+- **The rest refuses nothing.** The suggestion's margin, the 0.5 mm clearance and the 1° note are not limits. Nor do the contact, apartness or pitch refuse a plaque: their checks report it.
 
 ### Finite fractal reliefs
 
