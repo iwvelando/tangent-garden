@@ -67,7 +67,9 @@ var keyholeSampleSize = [2]float64{30, 40}
 // suggested seat's own void turns a relief by hundredths of one.
 const keyholeLevel = 1
 
-// Mount is a seat in the relief's back. Seat is the seated end in art
+// Mount is a seat in the relief's back, or with Kind MountBonded the same
+// seat in a bonded hanger's plate with its spacers (fitting.go). Seat is
+// the seated end in art
 // coordinates, the entry lying Travel down the wall from it; absent, the
 // seat is suggested above the solid's center of mass (suggestSeat). Turn
 // is the art's counterclockwise turn on the wall, degrees. Entry, Throat
@@ -98,6 +100,11 @@ type Mount struct {
 	Skin     float64     `json:"skin"`
 	Sag      float64     `json:"sag,omitempty"`
 	Fastener Fastener    `json:"fastener"`
+	// Bond and Pads belong to a bonded hanger (#763, fitting.go): the
+	// assumed thickness of every part's bond to the back, mm, and the
+	// spacers.
+	Bond float64 `json:"bond,omitempty"`
+	Pads *Pads   `json:"pads,omitempty"`
 }
 
 // Fastener is a headed nail or screw: the head's diameter and height, the
@@ -265,14 +272,20 @@ type KeyholeReport struct {
 	Sag        float64       `json:"sag"`
 	Removed    float64       `json:"removed"`
 	KeyholeSweep
+	// Bonded is a bonded hanger's (#763): its seat is the one above, cut
+	// into the hanger's plate rather than the back.
+	Bonded *BondedReport `json:"bonded,omitempty"`
+	// kit are the bonded hanger's parts in the plaque's assembled frame,
+	// for its package (kitPackage).
+	kit []Object3MF
 }
 
 // validate refuses a seat whose dimensions cannot make one, naming the
 // field.
 func (k *Mount) validate() error {
 	bad := func(field, msg string) error { return &FieldError{"mount." + field, msg} }
-	if k.Kind != MountKeyhole {
-		return bad("kind", "Choose a keyhole seat.")
+	if k.Kind != MountKeyhole && k.Kind != MountBonded {
+		return bad("kind", "Choose a keyhole seat or a bonded hanger.")
 	}
 	if k.Seat != nil {
 		for _, v := range k.Seat {
@@ -335,7 +348,7 @@ func (k *Mount) validate() error {
 	if k.pair() && k.Spread > 0 && k.Spread <= k.Chamber {
 		return bad("spread", fmt.Sprintf("The spread must be more than %.4g mm, the chamber's width, or the chambers overlap.", k.Chamber))
 	}
-	return nil
+	return k.validateBonded()
 }
 
 // pair says whether the mount asks for two seats.
@@ -364,9 +377,10 @@ func (k *Mount) members() []*Mount {
 // Backing is the seat's own: lip, chamber and skin.
 func (k *Mount) backing() float64 { return k.Lip + k.Depth + k.Skin }
 
-// backingOrZero is a seat's backing, or 0 for a flat back.
+// backingOrZero is the backing a seat grows the floor to, or 0 for a flat
+// back or a bonded hanger, which leaves the floor as it is.
 func (k *Mount) backingOrZero() float64 {
-	if k == nil {
+	if k == nil || k.bonded() {
 		return 0
 	}
 	return k.backing()
@@ -618,7 +632,7 @@ func cutKeyhole(m *Mesh, k *Mount, lim Limits, ask seatAsk) (out seatCut, err er
 	if placed.pair() && k.Spread == 0 && placed.Spread <= placed.Chamber {
 		return out, &FieldError{"mount.spread", fmt.Sprintf("The suggested spread, half the plaque's diameter, is %.4g mm, no wider than the chamber: enter a spread of more than %.4g mm, or choose one seat.", placed.Spread, placed.Chamber)}
 	}
-	out.suggestion = suggestSeat(&placed, edgePts, complex(c[0], c[1]), ask.margin)
+	out.suggestion = suggestSeat(&placed, edgePts, complex(c[0], c[1]), ask.margin, chamberOf, placed.Chamber/2)
 	suggested := k.Seat == nil
 	if suggested {
 		placed.Seat = &[2]float64{real(out.suggestion), imag(out.suggestion)}
@@ -903,6 +917,12 @@ func mountRefusal(k *Mount, d Design) error {
 	if k == nil {
 		return nil
 	}
+	if k.bonded() {
+		if d.Openwork() {
+			return &FieldError{"mount", "A bonded hanger needs a floor under its whole face: add a floor, or keep the back flat."}
+		}
+		return k.validate()
+	}
 	if d.Openwork() {
 		return &FieldError{"mount", "An openwork relief has no backing to hide a seat in: add a floor, or keep the back flat."}
 	}
@@ -921,18 +941,22 @@ func mountRefusal(k *Mount, d Design) error {
 // seatFloor is the floor a relief is built on: the floor asked for, grown
 // to the seat's backing when there is one.
 func seatFloor(k *Mount, floor float64) float64 {
-	if k == nil {
+	if k == nil || k.bonded() {
 		return floor
 	}
 	return math.Max(floor, k.backing())
 }
 
 // seatSolid cuts the seat into a relief's finished solid, art up with its
-// back at z = 0, and reports it: the backing grown from flat to total,
+// back at z = 0, and reports it (a bonded hanger's, bondedSolid, leaves
+// the solid as it is): the backing grown from flat to total,
 // the seat suggested or placed, the skin as built, the cutaway and how
 // the relief hangs. The suggested seat keeps the chamber the larger of
 // the wall and a tenth of the diameter inside the edge.
 func seatSolid(m *Mesh, k *Mount, lim Limits, p Profile, diameter, flat, total float64) (*KeyholeReport, error) {
+	if k.bonded() {
+		return bondedSolid(m, k, lim, p, diameter, flat)
+	}
 	wall := WallNeed(p)
 	cut, err := cutKeyhole(m, k, lim, seatAsk{margin: math.Max(wall, diameter/10), wall: wall, spread: diameter / 2})
 	if err != nil {
@@ -997,7 +1021,11 @@ func rimOf(chamber, edge []complex128) float64 {
 // wall by what the chambers still lack until the margin holds. A back too
 // small for the margin at any height leaves the seats where they lie
 // farthest inside it; the checks or the cut say what fails.
-func suggestSeat(k *Mount, edge []complex128, c complex128, margin float64) complex128 {
+//
+// keep is the outline each seat keeps the margin around (a seat's
+// chamber, chamberOf, or a bonded hanger's plate), and top how far it
+// reaches up the wall past the seat, where the search starts.
+func suggestSeat(k *Mount, edge []complex128, c complex128, margin float64, keep func(*Mount) []complex128, top float64) complex128 {
 	u := k.up()
 	n := u * -1i // the wall's right
 	half := 0.0
@@ -1019,12 +1047,11 @@ func suggestSeat(k *Mount, edge []complex128, c complex128, margin float64) comp
 		p.Seat = &[2]float64{real(at), imag(at)}
 		least := math.Inf(1)
 		for _, s := range p.members() {
-			_, chamber, _ := keyholeOutlines(s)
-			least = math.Min(least, rimOf(chamber, edge))
+			least = math.Min(least, rimOf(keep(s), edge))
 		}
 		return least
 	}
-	t := exit - k.Chamber/2 - margin
+	t := exit - top - margin
 	for range 64 {
 		lack := margin - rim(t)
 		if lack <= 1e-9 {
@@ -1032,13 +1059,13 @@ func suggestSeat(k *Mount, edge []complex128, c complex128, margin float64) comp
 		}
 		t -= lack + 1e-6
 	}
-	if !k.pair() {
+	if !k.pair() && !k.bonded() {
 		return c + complex(t, 0)*u
 	}
 	// The margin holds nowhere the steps reached: the height between the
-	// line's exits down and up the wall that keeps the chambers farthest
-	// inside the back, by golden section (the rim of a convex back is
-	// unimodal along the line).
+	// line's exits down and up the wall that keeps the chambers (a bonded
+	// hanger's plate) farthest inside the back, by golden section (the rim
+	// of a convex back is unimodal along the line).
 	lo := -exitAlong(edge, c, -u)
 	hi := exit
 	if math.IsInf(lo, -1) {
@@ -1059,6 +1086,12 @@ func suggestSeat(k *Mount, edge []complex128, c complex128, margin float64) comp
 		}
 	}
 	return c + complex((lo+hi)/2, 0)*u
+}
+
+// chamberOf is a seat's chamber, the outline a seat keeps inside the back.
+func chamberOf(s *Mount) []complex128 {
+	_, chamber, _ := keyholeOutlines(s)
+	return chamber
 }
 
 // exitAlong is how far along the direction u from c the ray first leaves
@@ -1331,6 +1364,11 @@ func compact(m *Mesh) {
 // off any vertex lying on it, so that every crossing is an edge's
 // interior; the nudge is far below a printer's resolution.
 func cutaway(m *Mesh, k *Mount, offset float64) [][]float64 {
+	return cutawayWithin(m, k, offset, keyholeWindow)
+}
+
+// cutawayWithin is cutaway clipped to window either way along the wall.
+func cutawayWithin(m *Mesh, k *Mount, offset, window float64) [][]float64 {
 	at, r := k.frame()
 	n := len(m.V) / 3
 	side, along := make([]float64, n), make([]float64, n)
@@ -1411,7 +1449,7 @@ func cutaway(m *Mesh, k *Mount, offset float64) [][]float64 {
 			}
 			prev, p = p, nx
 		}
-		if l = clipAlong(l, -keyholeWindow, keyholeWindow); len(l) >= 6 {
+		if l = clipAlong(l, -window, window); len(l) >= 6 {
 			loops = append(loops, l)
 		}
 	}
@@ -1556,6 +1594,21 @@ func mountChecks(r *KeyholeReport, k *Mount, p Profile) []CheckItem {
 		Value: b.Span, Limit: b.Length,
 		Detail: fmt.Sprintf("%.3g mm across, %.3g mm along, first roof layer %d to Z %.3g mm", b.Span, b.Length, b.Layer, b.Z),
 		Hint:   "Make the lip and chamber whole layers."})
+	if r.Bonded != nil {
+		// The seat is the hanger's: its chamber lies in the plate, and the
+		// hanger, not a seat, moves.
+		for i := range out {
+			switch out[i].ID {
+			case "mount-rim":
+				out[i].Label, out[i].Hint = "Wall between the chamber and the hanger's edge", "Choose a smaller fastener or a shorter slide."
+			case "mount-balance":
+				out[i].Label, out[i].Hint = "The hanger lies above the center of mass", "Move the hanger up the wall, or clear it for the suggested place."
+			case "mount-tilt":
+				out[i].Hint = "Move the hanger over the center of mass, or clear it for the suggested place."
+			}
+		}
+		out = append(out, fitChecks(r)...)
+	}
 	return out
 }
 

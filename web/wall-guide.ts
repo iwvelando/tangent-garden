@@ -105,7 +105,7 @@ export type GuideGeometry = ReturnType<typeof guideGeometry>;
 const mm = (v: number) => `${readout(v, 4)} mm`;
 
 // Words wrapped to a width at a size.
-function wrap(text: string, width: number, size: number) {
+export function wrap(text: string, width: number, size: number) {
   const out: string[] = [];
   let line = "";
   for (const w of text.split(" ")) {
@@ -138,7 +138,14 @@ export function guideSteps(g: GuideGeometry, tiled: boolean) {
   return steps.filter(Boolean);
 }
 
-type Drawing = (page: PdfPage) => void;
+export type Drawing = (page: PdfPage) => void;
+export type Extent = { x0: number; x1: number; y0: number; y1: number };
+// A legend of steps and rulers, width wide, drawn from (L, T) down, and
+// its height.
+export type Legend = {
+  draw: (p: PdfPage, L: number, T: number) => void;
+  height: number;
+};
 
 // A fastener's mark: a crosshair over the shank's circle, the head's
 // dashed around it, and a solid dot at the center where it goes.
@@ -426,75 +433,79 @@ function legend(
       p.text([L + 14, y], l, 3.2);
       y -= 4.4;
     }
-    // A 100 mm ruler across, millimeters marked.
-    const ry = y - 10;
-    p.tag("RulerH", () => {
-      p.line(
-        [
-          [L + 14, ry],
-          [L + 114, ry],
-        ],
-        { width: 0.2 },
-      );
-      for (let i = 0; i <= 100; i++)
-        p.line(
-          [
-            [L + 14 + i, ry],
-            [L + 14 + i, ry + (i % 10 === 0 ? 5 : i % 5 === 0 ? 3.5 : 2)],
-          ],
-          { width: 0.12 },
-        );
-    });
-    for (let i = 0; i <= 100; i += 10)
-      p.text([L + 14 + i, ry - 4], i === 100 ? "100 mm" : String(i), 2.6, {
-        align: i === 100 ? "left" : "center",
-      });
-    // Four inches, eighths marked.
-    const iy = ry - 16;
-    p.tag("Inches", () => {
-      p.line(
-        [
-          [L + 14, iy],
-          [L + 14 + 101.6, iy],
-        ],
-        { width: 0.2 },
-      );
-      for (let i = 0; i <= 32; i++)
-        p.line(
-          [
-            [L + 14 + i * 3.175, iy],
-            [
-              L + 14 + i * 3.175,
-              iy + (i % 8 === 0 ? 5 : i % 4 === 0 ? 3.5 : 2),
-            ],
-          ],
-          { width: 0.12 },
-        );
-    });
-    for (let i = 0; i <= 4; i++)
-      p.text([L + 14 + i * 25.4, iy - 4], i === 4 ? "4 in" : String(i), 2.6, {
-        align: i === 4 ? "left" : "center",
-      });
-    // And 100 mm up the left.
-    p.tag("RulerV", () => {
-      p.line(
-        [
-          [L + 2, T],
-          [L + 2, T - 100],
-        ],
-        { width: 0.2 },
-      );
-      for (let i = 0; i <= 100; i++)
-        p.line(
-          [
-            [L + 2, T - i],
-            [L + 2 + (i % 10 === 0 ? 5 : i % 5 === 0 ? 3.5 : 2), T - i],
-          ],
-          { width: 0.12 },
-        );
-    });
+    rulers(p, L, T, y);
   };
   return { draw, height };
+}
+
+// The rulers under a legend's steps, the last of them at y: 100 mm across
+// with millimeters marked, four inches in eighths, and 100 mm up the left
+// from T.
+export function rulers(p: PdfPage, L: number, T: number, y: number) {
+  // A 100 mm ruler across, millimeters marked.
+  const ry = y - 10;
+  p.tag("RulerH", () => {
+    p.line(
+      [
+        [L + 14, ry],
+        [L + 114, ry],
+      ],
+      { width: 0.2 },
+    );
+    for (let i = 0; i <= 100; i++)
+      p.line(
+        [
+          [L + 14 + i, ry],
+          [L + 14 + i, ry + (i % 10 === 0 ? 5 : i % 5 === 0 ? 3.5 : 2)],
+        ],
+        { width: 0.12 },
+      );
+  });
+  for (let i = 0; i <= 100; i += 10)
+    p.text([L + 14 + i, ry - 4], i === 100 ? "100 mm" : String(i), 2.6, {
+      align: i === 100 ? "left" : "center",
+    });
+  // Four inches, eighths marked.
+  const iy = ry - 16;
+  p.tag("Inches", () => {
+    p.line(
+      [
+        [L + 14, iy],
+        [L + 14 + 101.6, iy],
+      ],
+      { width: 0.2 },
+    );
+    for (let i = 0; i <= 32; i++)
+      p.line(
+        [
+          [L + 14 + i * 3.175, iy],
+          [L + 14 + i * 3.175, iy + (i % 8 === 0 ? 5 : i % 4 === 0 ? 3.5 : 2)],
+        ],
+        { width: 0.12 },
+      );
+  });
+  for (let i = 0; i <= 4; i++)
+    p.text([L + 14 + i * 25.4, iy - 4], i === 4 ? "4 in" : String(i), 2.6, {
+      align: i === 4 ? "left" : "center",
+    });
+  // And 100 mm up the left.
+  p.tag("RulerV", () => {
+    p.line(
+      [
+        [L + 2, T],
+        [L + 2, T - 100],
+      ],
+      { width: 0.2 },
+    );
+    for (let i = 0; i <= 100; i++)
+      p.line(
+        [
+          [L + 2, T - i],
+          [L + 2 + (i % 10 === 0 ? 5 : i % 5 === 0 ? 3.5 : 2), T - i],
+        ],
+        { width: 0.12 },
+      );
+  });
 }
 
 // A sheet's tile of the wall, its place in the grid, and the guide's page.
@@ -576,12 +587,33 @@ function seams(tiles: Tile[], rows: number, columns: number) {
 // the steps and rulers, and the drawing alone is tiled.
 export function wallGuidePdf(src: GuideSource, paper: Paper) {
   const g = guideGeometry(src);
-  const art = content(src, g);
+  return {
+    ...tiledGuidePdf(
+      "Wall guide",
+      src.title,
+      content(src, g),
+      (width, tiled) => legend(g, tiled, width, src.mount.fastener),
+      paper,
+    ),
+    geometry: g,
+  };
+}
+
+// A guide on the chosen paper: a drawing in millimeters, its extent, and
+// the legend for a width, laid out as wallGuidePdf says, headed with
+// heading and title.
+export function tiledGuidePdf(
+  heading: string,
+  title: string,
+  art: { draws: Drawing[]; extent: Extent },
+  legendFor: (width: number, tiled: boolean) => Legend,
+  paper: Paper,
+) {
   const e = art.extent;
   // Together: the steps and rulers under the drawing.
   const together = (tiled: boolean) => {
     const width = Math.max(e.x1 - e.x0, 190);
-    const lg = legend(g, tiled, width, src.mount.fastener);
+    const lg = legendFor(width, tiled);
     return {
       draws: [...art.draws, (p: PdfPage) => lg.draw(p, e.x0, e.y0 - 4)],
       extent: { ...e, x1: e.x0 + width, y0: e.y0 - 4 - lg.height },
@@ -597,7 +629,7 @@ export function wallGuidePdf(src: GuideSource, paper: Paper) {
   // The header: what the sheet is, where it goes, and a bar to measure.
   const header = (p: PdfPage, place: string, at?: Tile) => {
     const hy = page[1] - m - 5;
-    p.text([m, hy], `Wall guide: ${src.title}`, 4, { bold: true });
+    p.text([m, hy], `${heading}: ${title}`, 4, { bold: true });
     p.text([m, hy - 5.5], place, 3);
     const bx = page[0] - m - 50;
     p.tag("ScaleBar", () =>
@@ -636,7 +668,7 @@ export function wallGuidePdf(src: GuideSource, paper: Paper) {
       p,
       `Sheet 1 of ${count}: the steps and rulers. The drawing follows on ${tiles.length} sheet${tiles.length > 1 ? "s" : ""}, ${rows} × ${columns}. Print at 100%.`,
     );
-    legend(g, tiles.length > 1, page[0] - 2 * m, src.mount.fastener).draw(
+    legendFor(page[0] - 2 * m, tiles.length > 1).draw(
       p,
       m,
       page[1] - m - headerBand - 4,
@@ -706,8 +738,7 @@ export function wallGuidePdf(src: GuideSource, paper: Paper) {
     pages.push(p);
   });
   return {
-    bytes: pdfDocument(pages, `Wall guide: ${src.title}`),
-    geometry: g,
+    bytes: pdfDocument(pages, `${heading}: ${title}`),
     tiles,
     page,
   };

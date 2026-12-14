@@ -15,7 +15,10 @@ import { ScalarInput, type ScalarDraft } from "../ScalarInput";
 import type { ColorScheme } from "../color-schemes";
 import { regionCorners, type DetailRegion } from "../detail/model";
 import {
+  bondedMount,
+  defaultMount,
   fasteners,
+  keyholeMount,
   mountBacking,
   mountDimensions,
   stageLabels,
@@ -53,14 +56,22 @@ export const mountLabels: Record<string, string> = {
   "mount.fastener.headHeight": "Head height (mm)",
   "mount.fastener.shank": "Shank (mm)",
   "mount.fastener.standoff": "Standoff (mm)",
+  "mount.bond": "Bond (mm)",
+  "mount.pads": "Spacers",
+  "mount.pads.size": "Spacer diameter (mm)",
+  "mount.pads.spread": "Spacer spread (mm)",
+  "mount.pads.height": "Spacer height (mm)",
+  "mount.pads.at": "Spacers x (mm)",
+  "mount.pads.at.0": "Spacers x (mm)",
+  "mount.pads.at.1": "Spacers y (mm)",
 };
 
 // Each control's help: the essentials first, the engine's limits stated
 // (physical/keyhole.go, validate; keyhole.ts, mountProblem).
 export const mountHelp = {
   back: tiered(
-    "Flat for adhesive, a frame or a table; a hidden keyhole hangs it on a nail or screw.",
-    "The keyhole is cut into the back, which grows to hold it; the front keeps every height as composed. An openwork or face-down relief keeps a flat back.",
+    "Flat for adhesive, a frame or a table; a keyhole or bonded hanger hangs it on a nail or screw.",
+    "The keyhole is cut into the back, which grows to hold it; the front keeps every height as composed. The bonded hanger is the same seat in a plate of its own, bonded to the unchanged back above two spacers. Openwork keeps a flat back; face down takes only the hanger.",
   ),
   thicken: tiered(
     "Lets the back grow to hold the seat: the lip, chamber and residual floor.",
@@ -118,7 +129,66 @@ export const mountHelp = {
     "Room for the roof's droop: 0 mm or more.",
     "Less than the chamber's depth, which it deepens unless the depth is entered.",
   ),
+  hangerSeat: tiered(
+    "The seat's end in the hanger, in mm; empty is suggested.",
+    "Each within 300 mm of the center. The suggestion lies up the wall from the plaque's center of mass, assuming uniform density, the hanger a tenth of the diameter or the minimum wall inside the edge, whichever is more.",
+  ),
+  bond: tiered(
+    "Adhesive layer under every part, assumed: 0 to 300 mm.",
+    "Every part has the same bond, so it moves the plaque off the wall without tilting it.",
+  ),
+  padSize: "Each spacer's diameter: above 0, at most 300 mm.",
+  padSpread: tiered(
+    "Between the spacers, along the wall; empty is half the diameter.",
+    "More than their diameter, at most 300 mm. They lie level, either side of the line down the wall from the fastener.",
+  ),
+  padHeight: tiered(
+    "Wall face to bond face; empty matches the hanger.",
+    "Matched, a spacer is as much taller than the hanger as the head holds the hanger off the wall, so the back hangs parallel to it. At most 300 mm.",
+  ),
+  padAt: tiered(
+    "The spacers' center, in mm; empty is suggested.",
+    "Each within 300 mm of the center. The suggestion lies down the wall from the fastener, the spacers a tenth of the diameter or the minimum wall inside the edge, whichever is more.",
+  ),
 };
+
+// The Back control's choice, the same in every workshop that offers a
+// seat: flat, a hidden keyhole, or a bonded hanger (#763). A seat set
+// aside by choosing flat returns when a seat is chosen again, as either
+// kind, its fastener and footprint kept.
+export type BackKind = "flat" | MountDraft["kind"];
+export function chooseBack(
+  v: BackKind,
+  was: MountDraft | undefined,
+  aside: { current?: MountDraft },
+): MountDraft | undefined {
+  if (v === "flat") {
+    aside.current = was ?? aside.current;
+    return undefined;
+  }
+  const from = was ?? aside.current ?? defaultMount();
+  return v === "bonded" ? bondedMount(from) : keyholeMount(from);
+}
+export function BackChoice({
+  value,
+  onChoose,
+}: {
+  value: BackKind;
+  onChoose: (v: BackKind) => void;
+}) {
+  return (
+    <Field label="Back" help={mountHelp.back}>
+      <select
+        value={value}
+        onChange={(e) => onChoose(e.currentTarget.value as BackKind)}
+      >
+        <option value="flat">Flat</option>
+        <option value="keyhole">Hidden keyhole</option>
+        <option value="bonded">Bonded hanger</option>
+      </select>
+    </Field>
+  );
+}
 
 type Edit = (change: (m: MountDraft) => MountDraft) => void;
 
@@ -134,6 +204,7 @@ export function KeyholeControls({
   profile,
   floor,
   suggestion,
+  padSuggestion,
   onChange,
   retained,
 }: {
@@ -142,6 +213,8 @@ export function KeyholeControls({
   floor: number;
   // The engine's suggestion, when a current report has one.
   suggestion?: [number, number];
+  // A bonded hanger's spacers' suggested center, likewise.
+  padSuggestion?: [number, number];
   onChange: Edit;
   retained: Map<string, ScalarDraft>;
 }) {
@@ -170,6 +243,7 @@ export function KeyholeControls({
       const { [k]: _, ...rest } = m;
       return Number.isNaN(v) ? rest : { ...rest, [k]: v };
     };
+  const bonded = mount.kind === "bonded";
   const seatField = (i: 0 | 1) =>
     num(
       `mount.seat.${i}`,
@@ -180,7 +254,35 @@ export function KeyholeControls({
         const { seat: _, ...rest } = m;
         return seat.every(Number.isNaN) ? rest : { ...rest, seat };
       },
-      i === 0 ? mountHelp.seat : undefined,
+      i === 0 ? (bonded ? mountHelp.hangerSeat : mountHelp.seat) : undefined,
+    );
+  // A bonded hanger's spacers: a value entered, or empty for suggested or
+  // matched.
+  const padValue =
+    (k: "size" | "spread" | "height") =>
+    (m: MountDraft, v: number): MountDraft => {
+      const { [k]: _, ...rest } = m.pads ?? { size: NaN };
+      return {
+        ...m,
+        pads: (Number.isNaN(v) && k !== "size"
+          ? rest
+          : { ...rest, [k]: v }) as MountDraft["pads"],
+      };
+    };
+  const padField = (i: 0 | 1) =>
+    num(
+      `mount.pads.at.${i}`,
+      mount.pads?.at?.[i],
+      (m, v) => {
+        const at: [number, number] = [...(m.pads?.at ?? [NaN, NaN])];
+        at[i] = v;
+        const { at: _, ...rest } = m.pads ?? { size: NaN };
+        return {
+          ...m,
+          pads: at.every(Number.isNaN) ? rest : { ...rest, at },
+        };
+      },
+      i === 0 ? mountHelp.padAt : undefined,
     );
   const pair = (a: ReactNode, b: ReactNode) => (
     <div className="pair">
@@ -203,34 +305,35 @@ export function KeyholeControls({
     };
   const dims = mountDimensions(mount, profile);
   const backing = mountBacking(mount, profile);
-  const thin = Number.isFinite(backing) && floor < backing;
-  const two = mount.seats === 2;
+  const thin = !bonded && Number.isFinite(backing) && floor < backing;
+  const two = !bonded && mount.seats === 2;
   return (
     <>
-      {pair(
-        <Field label={mountLabels["mount.seats"]} help={mountHelp.seats}>
-          <select
-            value={two ? "2" : "1"}
-            onChange={(e) => {
-              const on = e.currentTarget.value === "2";
-              onChange(({ seats: _, ...m }) => (on ? { ...m, seats: 2 } : m));
-            }}
-          >
-            <option value="1">One</option>
-            <option value="2">Two</option>
-          </select>
-        </Field>,
-        two &&
-          num(
-            "mount.spread",
-            mount.spread,
-            (m, v) => {
-              const { spread: _, ...rest } = m;
-              return Number.isNaN(v) ? rest : { ...rest, spread: v };
-            },
-            mountHelp.spread,
-          ),
-      )}
+      {!bonded &&
+        pair(
+          <Field label={mountLabels["mount.seats"]} help={mountHelp.seats}>
+            <select
+              value={two ? "2" : "1"}
+              onChange={(e) => {
+                const on = e.currentTarget.value === "2";
+                onChange(({ seats: _, ...m }) => (on ? { ...m, seats: 2 } : m));
+              }}
+            >
+              <option value="1">One</option>
+              <option value="2">Two</option>
+            </select>
+          </Field>,
+          two &&
+            num(
+              "mount.spread",
+              mount.spread,
+              (m, v) => {
+                const { spread: _, ...rest } = m;
+                return Number.isNaN(v) ? rest : { ...rest, spread: v };
+              },
+              mountHelp.spread,
+            ),
+        )}
       {thin && (
         <CheckSetting
           label={mountLabels["mount.thicken"]}
@@ -332,8 +435,43 @@ export function KeyholeControls({
         },
         mountHelp.turn,
       )}
+      {bonded && (
+        <>
+          {pair(
+            num(
+              "mount.bond",
+              mount.bond,
+              (m, v) => ({ ...m, bond: v }),
+              mountHelp.bond,
+            ),
+            num(
+              "mount.pads.size",
+              mount.pads?.size,
+              padValue("size"),
+              mountHelp.padSize,
+            ),
+          )}
+          {pair(
+            num(
+              "mount.pads.spread",
+              mount.pads?.spread,
+              padValue("spread"),
+              mountHelp.padSpread,
+            ),
+            num(
+              "mount.pads.height",
+              mount.pads?.height,
+              padValue("height"),
+              mountHelp.padHeight,
+            ),
+          )}
+        </>
+      )}
       <details className="lace-workshop-profile keyhole-seat">
-        <summary>Seat position and dimensions</summary>
+        <summary>
+          {bonded ? "Hanger and spacers' places" : "Seat position"} and
+          dimensions
+        </summary>
         {pair(seatField(0), seatField(1))}
         <div className="keyhole-suggest">
           <button
@@ -353,6 +491,34 @@ export function KeyholeControls({
                 : "Empty: suggested above the center of mass."}
           </p>
         </div>
+        {bonded && (
+          <>
+            {pair(padField(0), padField(1))}
+            <div className="keyhole-suggest">
+              <button
+                type="button"
+                disabled={!mount.pads?.at}
+                onClick={() =>
+                  onChange((m) => {
+                    const { at: _, ...rest } = m.pads ?? { size: NaN };
+                    return { ...m, pads: rest };
+                  })
+                }
+              >
+                Use the suggested spacers
+              </button>
+              <p className="note">
+                {mount.pads?.at
+                  ? padSuggestion
+                    ? `Suggested: (${place(padSuggestion[0])}, ${place(padSuggestion[1])}).`
+                    : "Entered."
+                  : padSuggestion
+                    ? `Suggested: (${place(padSuggestion[0])}, ${place(padSuggestion[1])}), below the fastener.`
+                    : "Empty: suggested below the fastener."}
+              </p>
+            </div>
+          </>
+        )}
         {pair(
           num(
             "mount.entry",
@@ -407,7 +573,10 @@ export function KeyholeReportList({
   const r = report;
   const c = r.clearance;
   const mm = (v: number) => `${readout(v, 3)} mm`;
+  const cm3 = (v: number) => `${readout(v / 1000, 3)} cm³`;
   const tilt = Math.abs(r.tilt);
+  const b = r.bonded;
+  const pct = (v: number) => `${readout(100 * v, 3)}%`;
   return (
     <section
       className="lace-workshop-report"
@@ -415,17 +584,57 @@ export function KeyholeReportList({
       data-stale={stale || undefined}
     >
       <h3 id="keyhole-report-title" className="lace-workshop-heading">
-        Hidden keyhole
+        {b ? "Bonded hanger" : "Hidden keyhole"}
       </h3>
-      <p className="note" data-testid="keyhole-backing">
-        Back {mm(r.backing.total)}: {mm(r.backing.flat)} asked,{" "}
-        {mm(r.backing.required)} for the seat
-        {r.backing.growth > 0
-          ? `, ${mm(r.backing.growth)} more, adding ${readout(r.backing.added / 1000, 3)} cm³ of solid`
-          : ""}
-        . Residual floor {mm(r.skin)} over the roof at its thinnest.
-      </p>
-      {r.pair ? (
+      {b ? (
+        <>
+          <p className="note" data-testid="keyhole-backing">
+            Back {mm(r.backing.flat)} as asked. The hanger is{" "}
+            {readout(r.seats[0].sample.size[0], 4)} ×{" "}
+            {readout(r.seats[0].sample.size[1], 4)} mm and{" "}
+            {mm(b.parts[0].height)} thick; the spacers {mm(b.parts[1].height)}{" "}
+            tall
+            {b.parts[1].height === b.matched ? ", matched" : ""}. The kit is{" "}
+            {cm3(b.kit)} of solid; a hidden keyhole would grow the back{" "}
+            {mm(b.integrated.growth)} to {mm(b.integrated.total)}, adding{" "}
+            {cm3(b.integrated.added)}. Residual floor {mm(r.skin)} over the
+            hanger's roof.
+          </p>
+          <p className="note" data-testid="keyhole-hang">
+            Seat at ({place(r.seat[0])}, {place(r.seat[1])})
+            {r.suggested ? ", suggested" : ""}. It hangs from the shank{" "}
+            {r.drop > 0
+              ? `${mm(r.drop)} above the center of mass, ${
+                  tilt < 0.005
+                    ? "level"
+                    : `turned ${readout(tilt, 2)}° ${r.tilt > 0 ? "clockwise" : "counterclockwise"} from as drawn`
+                }`
+              : `${mm(-r.drop)} below the center of mass, and turns over`}
+            , assuming uniform density and the parts with it.
+          </p>
+          <p className="note" data-testid="bonded-spacers">
+            Spacers centered at ({place(b.at[0])}, {place(b.at[1])})
+            {b.suggested ? ", suggested" : ""}, {mm(b.spread)} apart and{" "}
+            {mm(b.drop)} below the fastener: the left presses on the wall{" "}
+            {pct(b.parts[1].share ?? 0)}, the right {pct(b.parts[2].share ?? 0)}
+            . The back stands {mm(b.gap)} off the wall,{" "}
+            {Math.max(Math.abs(b.pitch[0]), Math.abs(b.pitch[1])) < 0.005
+              ? "parallel to it"
+              : `${readout(b.pitch[0], 2)}° to ${readout(b.pitch[1], 2)}° from parallel, top out,`}{" "}
+            for a fastener anywhere in its window.
+          </p>
+        </>
+      ) : (
+        <p className="note" data-testid="keyhole-backing">
+          Back {mm(r.backing.total)}: {mm(r.backing.flat)} asked,{" "}
+          {mm(r.backing.required)} for the seat
+          {r.backing.growth > 0
+            ? `, ${mm(r.backing.growth)} more, adding ${readout(r.backing.added / 1000, 3)} cm³ of solid`
+            : ""}
+          . Residual floor {mm(r.skin)} over the roof at its thinnest.
+        </p>
+      )}
+      {b ? null : r.pair ? (
         <>
           <p className="note" data-testid="keyhole-hang">
             Two seats centered at ({place(r.seat[0])}, {place(r.seat[1])})
@@ -492,8 +701,23 @@ export function KeyholeReportList({
         <dd>
           {mm(c.window)} (standoff {mm(r.standoff)})
         </dd>
-        <dt>Wall beside the chamber{r.pair ? "s, at least" : ""}</dt>
+        <dt>
+          Wall beside the chamber{r.pair ? "s, at least" : ""}
+          {b ? ", in the hanger" : ""}
+        </dt>
         <dd>{mm(c.rim)}</dd>
+        {b && (
+          <>
+            <dt>Bond face on the back</dt>
+            <dd>
+              {b.parts
+                .map((pt) => pct(pt.area > 0 ? pt.contact / pt.area : 0))
+                .join(", ")}
+            </dd>
+            <dt>Parts apart, at least</dt>
+            <dd>{mm(b.apart)}</dd>
+          </>
+        )}
         {r.pair && (
           <>
             <dt>Wall between the chambers</dt>
@@ -578,24 +802,34 @@ export function KeyholeMotionControls({ motion }: { motion: KeyholeMotion }) {
   );
 }
 
-// Which face the stage shows, the front or the back as it hangs.
+// Which face the stage shows: the front, the back as it hangs, or for a
+// bonded hanger (#763) the side, sideways on the wall.
+export type Face = "front" | "back" | "side";
+// The face a back shows on choosing it: a hidden seat from behind, a
+// bonded hanger from the side.
+export const faceFor = (kind?: BackKind): Face =>
+  kind === "bonded" ? "side" : kind === "keyhole" ? "back" : "front";
 export function KeyholeFaces({
   face,
   onFace,
+  side,
 }: {
-  face: "front" | "back";
-  onFace: (face: "front" | "back") => void;
+  face: Face;
+  onFace: (face: Face) => void;
+  // Offer the side: a bonded hanger's.
+  side?: boolean;
 }) {
+  const faces: Face[] = side ? ["front", "back", "side"] : ["front", "back"];
   return (
     <div className="keyhole-faces" role="group" aria-label="Face shown">
-      {(["front", "back"] as const).map((v) => (
+      {faces.map((v) => (
         <button
           key={v}
           type="button"
           aria-pressed={face === v}
           onClick={() => onFace(v)}
         >
-          {v === "front" ? "Front" : "Back"}
+          {v === "front" ? "Front" : v === "back" ? "Back" : "Side"}
         </button>
       ))}
     </div>
@@ -628,7 +862,19 @@ export function KeyholeSeatChoice({
 }
 
 // What the back's drawing shows, beside it.
-export function KeyholeLegend() {
+export function KeyholeLegend({ bonded }: { bonded?: boolean }) {
+  if (bonded)
+    return (
+      <p className="note keyhole-legend">
+        From behind, as it hangs: the hanger's wall face, its keyhole open and
+        the chamber dashed, the fastener's head outlined over its shank, and in
+        its corner the whole back with the hanger and both spacers. Then the
+        cutaway through the throat's middle and through the lip beside it, the
+        wall at the left: the hanger, then the plaque past the bond, pressed
+        over the head at the entry, lowered until the shank rests at the
+        throat's end, then pulled from the wall.
+      </p>
+    );
   return (
     <p className="note keyhole-legend">
       From behind, as it hangs: the seat's fit-sample window, 30 × 40 mm or
@@ -831,7 +1077,20 @@ export function KeyholeBack({
             strokeWidth={radius / 40}
           />
           {seat}
-          {region ? (
+          {report.bonded ? (
+            report.bonded.parts.map((pt) => (
+              <path
+                key={pt.name}
+                data-part={pt.name}
+                d={ring(behind(pt.outline))}
+                fill="none"
+                stroke={
+                  pt.contact < pt.area * (1 - 1e-6) ? p.probeTangent : p.derived
+                }
+                strokeWidth={radius / 80}
+              />
+            ))
+          ) : region ? (
             <polygon
               data-detail-region
               points={behind(regionCorners(region).flat()).join(" ")}

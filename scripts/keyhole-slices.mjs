@@ -1,4 +1,5 @@
-// The hidden keyhole (#757, #758, #759): slice the keyhole corpus with Bambu Studio's CLI and read
+// The hidden keyhole (#757, #758, #759) and the bonded hanger's parts
+// (#763): slice the keyhole corpus with Bambu Studio's CLI and read
 // the G-code. Usage:
 //
 //   KEYHOLE_REPORT=1 KEYHOLE_OUT=<dir> go test ./physical -run TestKeyholeReport

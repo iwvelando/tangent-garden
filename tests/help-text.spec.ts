@@ -301,6 +301,17 @@ test("every help a setting reveals keeps to the same limits", () => {
   ] as const)
     add(`keyhole ${k}`, mountHelp[k], true);
   add("keyhole turn", mountHelp.turn);
+  // A bonded hanger's (#763), shown once Back is a bonded hanger: its
+  // seat in the hanger, bond and spacers sit in pairs.
+  for (const k of [
+    "hangerSeat",
+    "bond",
+    "padSize",
+    "padSpread",
+    "padHeight",
+    "padAt",
+  ] as const)
+    add(`bonded ${k}`, mountHelp[k], true);
   // Print a detail's region, shown once a prepared solid's detail opens;
   // its center, size, bottom and top sit in pairs.
   add("detail center", detailHelp.center, true);
@@ -1546,6 +1557,10 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
   await w.getByLabel("Back", { exact: true }).selectOption("keyhole");
   await w.getByText("Seat position and dimensions").click();
   await fits();
+  await w.getByLabel("Back", { exact: true }).selectOption("bonded");
+  await w.getByText("Hanger and spacers' places and dimensions").click();
+  await fits();
+  await w.getByLabel("Back", { exact: true }).selectOption("keyhole");
   await w.getByLabel("Treatment", { exact: true }).selectOption("recessed");
   await fits();
   for (const rim of ["rim", "crop"]) {
@@ -1847,6 +1862,18 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
       "About Sag allowance (mm)",
     ]),
   );
+  // A bonded hanger's own controls (#763).
+  await w.getByLabel("Back", { exact: true }).selectOption("bonded");
+  await w.getByText("Hanger and spacers' places and dimensions").click();
+  expect((await fits()).map((e) => e.topic)).toEqual(
+    expect.arrayContaining([
+      "About Bond (mm)",
+      "About Spacer diameter (mm)",
+      "About Spacer spread (mm)",
+      "About Spacer height (mm)",
+      "About Spacers x (mm)",
+    ]),
+  );
   const text = seen.map((e) => `${e.brief} ${e.more}`).join(" ");
   // physical/planar.go (validate), physical/field.go (DefaultLimits) and
   // the automatic grid step and tolerance.
@@ -1871,7 +1898,12 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     "Less than the chamber's depth",
     "more than the entry's radius, at most 300 mm",
     "a floor thinner than the seat's backing is refused",
-    "An openwork or face-down relief keeps a flat back",
+    "Openwork keeps a flat back; face down takes only the hanger",
+    // physical/fitting.go (validateBonded).
+    "Adhesive layer under every part, assumed: 0 to 300 mm",
+    "Each spacer's diameter: above 0, at most 300 mm",
+    "More than their diameter, at most 300 mm",
+    "empty matches the hanger",
   ])
     expect(text).toContain(limit);
 });

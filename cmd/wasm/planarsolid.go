@@ -16,8 +16,9 @@ import (
 // tangentGardenPlanarSolid prepares a relief from planar linework
 // (physical.BuildPlanarSolid) and replies as tangentGardenLaceSolid does:
 // { json, vertices, triangles, package }, the report as JSON and the
-// solid's arrays and 3MF bytes as views on one ArrayBuffer. A refusal is
-// { error, field }. Nothing is retained between calls.
+// solid's arrays and 3MF bytes as views on one ArrayBuffer, with fitting,
+// a bonded hanger's parts as their own package (#763), on it too when there
+// is one. A refusal is { error, field }. Nothing is retained between calls.
 func registerPlanarSolid() {
 	js.Global().Set("tangentGardenPlanarSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
@@ -44,8 +45,8 @@ func registerPlanarSolid() {
 		if err != nil {
 			return `{"error":"nonfinite relief report"}`
 		}
-		v, t, p := s.Solid.V, s.Solid.T, s.Package
-		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 4*len(t) + len(p))
+		v, t, p, f := s.Solid.V, s.Solid.T, s.Package, s.Fitting
+		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 4*len(t) + len(p) + len(f))
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
 		put := func(raw []byte) int {
@@ -57,11 +58,17 @@ func registerPlanarSolid() {
 		vat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(v))), 8*len(v)))
 		tat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(t))), 4*len(t)))
 		pat := put(p)
-		return js.ValueOf(map[string]any{
+		reply := map[string]any{
 			"json":      string(text),
 			"vertices":  js.Global().Get("Float64Array").New(buffer, vat, len(v)),
 			"triangles": js.Global().Get("Int32Array").New(buffer, tat, len(t)),
 			"package":   js.Global().Get("Uint8Array").New(buffer, pat, len(p)),
-		})
+		}
+		// A bonded hanger's parts, their own package (#763).
+		if f != nil {
+			fat := put(f)
+			reply["fitting"] = js.Global().Get("Uint8Array").New(buffer, fat, len(f))
+		}
+		return js.ValueOf(reply)
 	}))
 }

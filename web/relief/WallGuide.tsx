@@ -16,6 +16,7 @@ import {
   type GuideArt,
   type Paper,
 } from "../wall-guide";
+import { placementPdf } from "../placement-guide";
 import type { KeyholeReport, Mount } from "./keyhole";
 
 const paperKey = "tangent-garden.guide-paper";
@@ -65,6 +66,36 @@ export const guideHelp = {
     "Sheets overlap by 20 mm, each trimmed along its dashed line. Print at 100% (Actual size), never fit to page: every sheet's 50 mm bar checks the scale.",
   ),
 };
+
+// A bonded hanger's parts (#763): the package Go wrote, the hanger and two
+// spacers, each standing on its wall face.
+export function FittingSave({
+  fitting,
+  file,
+  disabled,
+}: {
+  fitting?: Uint8Array;
+  // The file's name, without .3mf.
+  file: string;
+  disabled: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="lace-workshop-save"
+      disabled={disabled || !fitting}
+      onClick={() =>
+        fitting &&
+        saveFile(
+          new Blob([fitting as BlobPart], { type: "model/3mf" }),
+          `${file}-hanger-and-spacers.3mf`,
+        )
+      }
+    >
+      Save hanger and spacers (3MF) ↓
+    </button>
+  );
+}
 
 type Mesh = { vertices: ArrayLike<number>; triangles: ArrayLike<number> };
 
@@ -187,9 +218,19 @@ export function WallGuideSave({
       setBusy(false);
     }
   }
+  function place() {
+    const { bytes } = placementPdf({ report, mount, radius, title }, paper);
+    saveFile(
+      new Blob([bytes as BlobPart], { type: "application/octet-stream" }),
+      `${file}-placement-template-${paper}.pdf`,
+    );
+  }
   return (
     <div className="wall-guide">
-      <Field label="Wall guide paper" help={guideHelp.paper}>
+      <Field
+        label={report.bonded ? "Guide paper" : "Wall guide paper"}
+        help={guideHelp.paper}
+      >
         <select
           value={paper}
           onChange={(e) => {
@@ -213,9 +254,20 @@ export function WallGuideSave({
       >
         Save wall guide (PDF) ↓
       </button>
+      {report.bonded && (
+        <button
+          type="button"
+          className="lace-workshop-save"
+          disabled={disabled || busy}
+          onClick={place}
+        >
+          Save placement template (PDF) ↓
+        </button>
+      )}
       <p className="note">
-        Where the fasteners go, at true size. Print at 100% (Actual size), never
-        fit to page.
+        {report.bonded
+          ? "Where the fastener goes on the wall, and where the hanger and spacers go on the back, at true size. Print at 100% (Actual size), never fit to page."
+          : "Where the fasteners go, at true size. Print at 100% (Actual size), never fit to page."}
       </p>
     </div>
   );

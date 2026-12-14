@@ -55,6 +55,8 @@ declare const tangentGardenPlanarSolid: (json: string) =>
       vertices: Float64Array;
       triangles: Int32Array;
       package: Uint8Array;
+      // A bonded hanger's parts as their own package (#763).
+      fitting?: Uint8Array;
     };
 // A finite fractal relief (physical.BuildFractalSolid):
 // replies as tangentGardenPlanarSolid does, with the pre-colored package
@@ -66,6 +68,8 @@ declare const tangentGardenFractalSolid: (json: string) =>
       vertices: Float64Array;
       triangles: Int32Array;
       package: Uint8Array;
+      // A bonded hanger's parts as their own package (#763).
+      fitting?: Uint8Array;
       project?: Uint8Array;
     };
 declare const tangentGardenLaceSolid: (json: string) =>
@@ -75,6 +79,8 @@ declare const tangentGardenLaceSolid: (json: string) =>
       vertices: Float64Array;
       triangles: Int32Array;
       package: Uint8Array;
+      // A bonded hanger's parts as their own package (#763).
+      fitting?: Uint8Array;
     };
 // A printable path (physical.BuildPathSolid): its report as JSON beside
 // the solid, each triangle's piece, the 3MF package and, printed
@@ -1024,6 +1030,7 @@ self.onmessage = async ({
       result.vertices = raw.vertices;
       result.triangles = raw.triangles;
       result.package = raw.package;
+      if (raw.fitting) result.fitting = raw.fitting;
       self.postMessage(
         {
           id: data.id,
@@ -1452,6 +1459,7 @@ self.onmessage = async ({
       result.vertices = raw.vertices;
       result.triangles = raw.triangles;
       result.package = raw.package;
+      if (raw.fitting) result.fitting = raw.fitting;
       self.postMessage(
         {
           id: data.id,
@@ -1492,6 +1500,7 @@ self.onmessage = async ({
       result.vertices = raw.vertices;
       result.triangles = raw.triangles;
       result.package = raw.package;
+      if (raw.fitting) result.fitting = raw.fitting;
       if (raw.project) result.project = raw.project;
       self.postMessage(
         {

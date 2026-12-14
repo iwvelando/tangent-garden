@@ -216,6 +216,8 @@ type LaceSolid struct {
 
 	Solid   *Mesh  `json:"-"`
 	Package []byte `json:"-"`
+	// Fitting is a bonded hanger's parts as their own package (#763).
+	Fitting []byte `json:"-"`
 	// Settings are the package's tg:settings, which a detail's file
 	// carries too (CutDetail).
 	Settings json.RawMessage `json:"settings"`
@@ -1070,6 +1072,11 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		return nil, err
 	}
 	s.Package = pkg.Bytes()
+	if s.Keyhole != nil && s.Keyhole.Bonded != nil {
+		if s.Fitting, err = s.Keyhole.kitPackage(title, settings, q.Profile.Envelope, lim); err != nil {
+			return nil, err
+		}
+	}
 	lap("package")
 
 	// Highlights for the preview: failing or unresolved cells, narrow

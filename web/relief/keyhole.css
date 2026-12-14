@@ -28,8 +28,11 @@
   left: 4px;
   width: 34%;
 }
+/* Front, Back and Side (#763) wrap in a narrow column, such as a phone's
+   in landscape, rather than run past it. */
 .keyhole-faces {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 6px;
 }
