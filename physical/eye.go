@@ -46,7 +46,7 @@ const maxEyeLength = 300
 // Eye is a hanging eye on an openwork disk. Opening is the aperture's
 // diameter; Material the least material around it, 0 for the minimum
 // wall. Turn is the art's turn on the wall, counterclockwise, in degrees.
-// Root is a tab's root width, 0 for the eye's outside diameter. Band is a
+// Root is a tab's root width, 0 for a rounded point. Band is a
 // hole in the rim's frame width, 0 for the opening and its material.
 type Eye struct {
 	Style    string  `json:"style"`
@@ -72,7 +72,7 @@ type Eye struct {
 // Measured on the finished outline: Through when the opening is a hole of
 // its own, of area Hole; Least the least material around it; Roots the
 // material either side of it along the wall's horizontal; Joint a tab's
-// narrowest cross-section between the root line and the opening, that
+// narrowest cross-section between the lace and the opening, that
 // level's material in segments JointAt (x0, y0, x1, y1, ...). Mass is the center of mass, assuming uniform density; Pivot
 // where a cord bears, the opening's top; Drop how far the center hangs
 // below it, and Tilt the angle the piece comes to rest at, degrees
@@ -461,10 +461,11 @@ func (g *Grid) cutEye(tab func(complex128) float64, c complex128, d float64, lo,
 }
 
 // neck is the narrowest cross-section of the finished field across the
-// tab's axis, between the root line and the opening's bottom: at each
-// level, half a step apart, the material's length within the tab's width
-// and its fillets, sampled at an eighth of a step with each change of
-// sign placed linearly. It is what joins the eye to the lace: a touch at
+// tab's axis, between the root line and the opening's bottom, and below
+// the root line as far as the fillets reach unless the lace there spans
+// the window: at each level, half a step apart, the material's length
+// within the tab's width and its fillets, sampled at an eighth of a step
+// with each change of sign placed linearly. It is what joins the eye to the lace: a touch at
 // a point, a thin line under the tab or a narrow root reads narrow. It
 // returns the width and that level's material as segments.
 func (g *Grid) neck(e eyeShape, p eyePlacement, axis float64) (float64, []complex128) {
@@ -473,7 +474,9 @@ func (g *Grid) neck(e eyeShape, p eyePlacement, axis float64) (float64, []comple
 	bottom := dot(p.root[0], u)
 	top := dot(p.center, u) - e.opening/2
 	best, at := math.Inf(1), []complex128(nil)
-	for t := bottom; t <= top; t += g.H / 2 {
+	// level measures the material at t, and whether it spans the window:
+	// lace running past both sides, as a frame band does.
+	level := func(t float64) (spans bool) {
 		mid := complex(axis, 0)*v + complex(t, 0)*u
 		from, to := mid-complex(half, 0)*v, mid+complex(half, 0)*v
 		n := max(2, int(math.Ceil(2*half/(g.H/8))))
@@ -482,7 +485,8 @@ func (g *Grid) neck(e eyeShape, p eyePlacement, axis float64) (float64, []comple
 		width := 0.0
 		var start complex128
 		prev := g.value(pt(0))
-		if prev < 0 {
+		first := prev < 0
+		if first {
 			start = pt(0)
 		}
 		for k := 1; k <= n; k++ {
@@ -506,6 +510,21 @@ func (g *Grid) neck(e eyeShape, p eyePlacement, axis float64) (float64, []comple
 		if width < best {
 			best, at = width, segs
 		}
+		return first && prev < 0
+	}
+	spans := false
+	for t := bottom; t <= top; t += g.H / 2 {
+		if s := level(t); t == bottom {
+			spans = s
+		}
+	}
+	// A root wider than its rounded corners ends in a flat foot, which at
+	// the root line spans whatever it sits on: a line or a point under it
+	// holds the tab below that line. So unless the lace there spans the
+	// window, the levels continue down through the lace as far as the
+	// fillets reach, and stop once the lace spans it.
+	for t := bottom - g.H/2; !spans && t >= bottom-e.fillet-g.H; t -= g.H / 2 {
+		spans = level(t)
 	}
 	if math.IsInf(best, 1) {
 		best = 0

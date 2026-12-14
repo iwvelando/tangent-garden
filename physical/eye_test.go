@@ -331,6 +331,80 @@ func TestEyeJointMustHoldTheWall(t *testing.T) {
 		t.Errorf("a wedge's point joined across %.3f mm", joint)
 	}
 
+	// A root wider than its rounded corners has a flat foot, which spans
+	// the line or the point it sits on at the root line: the joint is the
+	// lace under it, never the foot's own width.
+	// The levels reach as far below the root line as the fillets do: a
+	// 1.7 mm line reads 1.7, not the wall, even under a wider knob. Thin
+	// lace that runs out past one side only, an L's branch, is no band.
+	wide := shape
+	wide.root = 6
+	line := func(w float64) func(complex128) float64 {
+		return func(x complex128) float64 {
+			return math.Max(math.Abs(real(x))-w/2, math.Max(imag(x)-5, -15-imag(x)))
+		}
+	}
+	for _, c := range []struct {
+		name string
+		f    func(complex128) float64
+		most float64
+	}{
+		{"a 0.6 mm line", line(0.6), 1},
+		{"a 1.7 mm line", line(1.7), 1.8},
+		{"a knob on a 1.7 mm line", func(x complex128) float64 {
+			return math.Min(line(1.7)(x), math.Max(math.Abs(real(x))-1.5, math.Max(imag(x)-5, 2.9-imag(x))))
+		}, 1.8},
+		{"a wedge's point", func(x complex128) float64 {
+			y := imag(x)
+			half := (5 - y) * math.Tan(5*math.Pi/180)
+			return math.Max(math.Abs(real(x))-half, math.Max(y-5, -15-y))
+		}, 1},
+		{"an L of 0.6 mm lines", func(x complex128) float64 {
+			branch := math.Max(math.Abs(imag(x)-4)-0.3, math.Max(real(x)-0.3, -20-real(x)))
+			return math.Min(line(0.6)(x), branch)
+		}, 1},
+	} {
+		g = syntheticGrid(40, 0.1, c.f)
+		if p, err = placeEye(g, wide, 0); err != nil {
+			t.Fatal(err)
+		}
+		g.cutEye(tabField(wide, p), p.center, wide.opening, p.root[0]-ro, p.center+ro, wide.fillet, nil)
+		if joint, _ := g.neck(wide, p, 0); !(joint < c.most) {
+			t.Errorf("%s under a 6 mm root joined across %.3f mm", c.name, joint)
+		}
+	}
+	// A band 2 mm deep running past the eye's width carries the tab
+	// whatever its root: the levels stop at the band rather than reading
+	// the opening below it.
+	for _, root := range []float64{3, 6} {
+		band := shape
+		band.root = root
+		g = syntheticGrid(40, 0.1, func(x complex128) float64 {
+			return math.Max(math.Abs(imag(x)-4)-1, math.Abs(real(x))-20)
+		})
+		if p, err = placeEye(g, band, 0); err != nil {
+			t.Fatal(err)
+		}
+		g.cutEye(tabField(band, p), p.center, band.opening, p.root[0]-ro, p.center+ro, band.fillet, nil)
+		if joint, _ := g.neck(band, p, 0); !(joint >= 2) {
+			t.Errorf("a band under a %g mm root joined across %.3f mm", root, joint)
+		}
+	}
+	q.Eye.Root = 6
+	s = buildEye(t, q)
+	if c := laceCheck(t, s, "eye-joint"); c.Status != StatusFail || s.Validated {
+		t.Errorf("a 1 mm arm under a 6 mm root: %+v, validated %v", c, s.Validated)
+	}
+	// The same root on the 2 mm arm, and wide roots on a clean rim's
+	// curved frame, still hold.
+	flake.Eye.Root = 6
+	required(t, buildEye(t, flake))
+	for _, root := range []float64{6, 20} {
+		q := openLace(RimClean)
+		q.Eye = &Eye{Style: EyeTab, Opening: 4, Root: root}
+		required(t, buildEye(t, q))
+	}
+
 	// Lace beside a narrow root, within the eye's width, sets the footing:
 	// the eye's disk never lands on it.
 	g = syntheticGrid(40, 0.1, func(x complex128) float64 {
