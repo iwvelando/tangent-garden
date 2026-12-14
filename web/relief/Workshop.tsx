@@ -100,6 +100,11 @@ import {
   useKeyholeMotion,
 } from "./KeyholeView";
 import { WallGuideSave } from "./WallGuide";
+import { DetailPanel, detailInks } from "../detail/DetailPanel";
+import { PlaqueRegion } from "../detail/PlaqueRegion";
+import { heldFeatures } from "../detail/model";
+import { useDetailMode } from "../detail/mode";
+import { plaqueDetailSubject } from "../detail/plaque";
 import "../garden/garden.css";
 import "../lace/lace.css";
 import "./relief.css";
@@ -411,9 +416,45 @@ export function ReliefWorkshop({
   // The suggestion beside the seat's fields, from a current report.
   const suggestion = current ? keyhole?.suggestion : undefined;
   const motion = useKeyholeMotion(keyhole);
+  // Print a detail (#717): any prepared plaque, a seat's fit sample first
+  // when its back has one (#761).
+  const subject = useMemo(
+    () =>
+      prepared
+        ? plaqueDetailSubject(
+            prepared.key,
+            prepared.solid as PlanarSolid,
+            (
+              prepared.solid.settings as {
+                profile?: { envelope: [number, number, number] };
+              }
+            )?.profile?.envelope ?? p.profile.envelope,
+            `${name}, ${p.treatment}, ${readout(p.diameter)} mm`,
+            reliefFileName(name, p, true).replace(/\.3mf$/, ""),
+            keyhole && prepared.mount
+              ? { report: keyhole, mount: prepared.mount }
+              : undefined,
+          )
+        : undefined,
+    [prepared],
+  );
+  const mode = useDetailMode(subject, quiet.quiet, viewRef);
+  const region = mode.region;
+  const detail = mode.detailing && subject && region ? subject : undefined;
   const behind = keyhole && face === "back";
-  // A pair's seat the back's close view and cutaway show.
+  // A pair's seat the back's close view and cutaway show: during a
+  // detail, the seat its region holds.
   const [which, setWhich] = useState(0);
+  const holds = useMemo(() => {
+    if (!detail || !region || !detail.features) return undefined;
+    const held = heldFeatures(region, detail.features);
+    return held.length === 1
+      ? detail.features.findIndex((f) => f.id === held[0].id)
+      : undefined;
+  }, [detail, region]);
+  useEffect(() => {
+    if (holds !== undefined && holds >= 0) setWhich(holds);
+  }, [holds]);
   // A stepped relief's tops, lowest first, for the top view's inks.
   const tops = useMemo(() => {
     const steps = s && "fractal" in s ? s.fractal.steps : undefined;
@@ -617,383 +658,433 @@ export function ReliefWorkshop({
         <FieldErrorContext.Provider value={target ?? null}>
           <div className="workspace-body lace-workshop">
             <aside className="workspace-panel">
-              <section
-                className="lace-workshop-controls"
-                aria-labelledby="relief-controls-title"
-              >
-                <h3
-                  id="relief-controls-title"
-                  className="lace-workshop-heading"
-                >
-                  Make physical
-                </h3>
-                <p className="note">{intro}</p>
-                {draft && (
-                  <FractalControls
-                    draft={draft}
-                    onChange={(change) => setDraft((d) => (d ? change(d) : d))}
-                    retained={retained.current}
-                  />
-                )}
-                <Field label="Treatment" help={reliefHelp.treatment}>
-                  <select
-                    value={p.treatment}
-                    onChange={(e) =>
-                      set(
-                        "treatment",
-                        e.currentTarget.value as ReliefPhysical["treatment"],
-                      )
-                    }
+              {detail && region ? (
+                <DetailPanel
+                  subject={detail}
+                  stale={!current}
+                  region={region}
+                  setRegion={(change) =>
+                    mode.setRegion((r) => (r ? change(r) : r))
+                  }
+                  keep={mode.keep}
+                  setKeep={mode.setKeep}
+                  retained={retained.current}
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                  onBack={mode.leave}
+                  quiet={quiet.quiet}
+                  moving={mode.grabbed}
+                  onProposal={mode.onProposal}
+                />
+              ) : (
+                <>
+                  <section
+                    className="lace-workshop-controls"
+                    aria-labelledby="relief-controls-title"
                   >
-                    <option value="raised">Raised lines</option>
-                    <option value="recessed">Recessed grooves</option>
-                  </select>
-                </Field>
-                <div className="pair">
-                  {length(
-                    "diameter",
-                    p.diameter,
-                    (s, v) => ({ ...s, diameter: v }),
-                    reliefHelp.diameter,
-                  )}
-                  {length(
-                    "design.line",
-                    p.line,
-                    (s, v) => ({ ...s, line: v }),
-                    reliefHelp.line,
-                  )}
-                </div>
-                <div className="pair">
-                  {length(
-                    "design.floor",
-                    p.floor,
-                    (s, v) => ({ ...s, floor: v }),
-                    reliefHelp.floor,
-                  )}
-                  {length(
-                    "design.relief",
-                    p.relief,
-                    (s, v) => ({ ...s, relief: v }),
-                    reliefHelp.relief[p.treatment],
-                  )}
-                </div>
-                {steppable(draft, p.treatment) && (
-                  <StepControls
-                    draft={draft}
-                    onChange={(change) => setDraft((d) => (d ? change(d) : d))}
-                    terraces={
-                      prepared?.unstepped === unstepped &&
-                      "fractal" in prepared.solid
-                        ? prepared.solid.fractal.terraces
-                        : undefined
-                    }
-                    floor={p.floor}
-                  />
-                )}
-                <Field label="Wall preset" help={reliefHelp.preset}>
-                  <select
-                    value={preset ?? ""}
-                    onChange={(e) => {
-                      const w = Number(e.currentTarget.value);
-                      if (!w) return;
-                      update((s) => ({
-                        ...s,
-                        line: w,
-                        profile: { ...s.profile, wall: w, strut: w },
-                      }));
-                    }}
-                  >
-                    <option value="">Custom</option>
-                    <option value="2">2 mm</option>
-                    <option value="3">3 mm</option>
-                  </select>
-                </Field>
-                {!garden && (
-                  <>
-                    {!fractal && (
-                      <>
-                        <Field label="Lines" help={reliefHelp.roles}>
-                          <select
-                            value={lines.value}
-                            onChange={(e) => {
-                              const roles = lineChoices.find(
-                                (c) => c.value === e.currentTarget.value,
-                              )?.roles;
-                              update(({ roles: was, ...s }) => {
-                                const next = rolesOf(
-                                  roles,
-                                  !!was?.includes("construction-lines"),
-                                );
-                                return next ? { ...s, roles: next } : s;
-                              });
-                            }}
-                          >
-                            {lineChoices.map((c) => (
-                              <option key={c.value} value={c.value}>
-                                {c.label}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                        <CheckSetting
-                          label="Construction lines"
-                          topic="Construction lines"
-                          checked={withLines}
-                          onChange={(on) =>
-                            update(({ roles: was, ...s }) => {
-                              const choice = was?.filter(
-                                (r) => r !== "construction-lines",
-                              );
-                              const next = rolesOf(
-                                choice?.length ? choice : undefined,
-                                on,
-                              );
-                              return next ? { ...s, roles: next } : s;
-                            })
-                          }
-                          help={reliefHelp.constructionLines}
-                        />
-                      </>
+                    <h3
+                      id="relief-controls-title"
+                      className="lace-workshop-heading"
+                    >
+                      Make physical
+                    </h3>
+                    <p className="note">{intro}</p>
+                    {draft && (
+                      <FractalControls
+                        draft={draft}
+                        onChange={(change) =>
+                          setDraft((d) => (d ? change(d) : d))
+                        }
+                        retained={retained.current}
+                      />
                     )}
-                    <Field label="Rim" help={reliefHelp.rim}>
+                    <Field label="Treatment" help={reliefHelp.treatment}>
                       <select
-                        value={p.rim ?? "frame"}
+                        value={p.treatment}
                         onChange={(e) =>
                           set(
-                            "rim",
-                            e.currentTarget.value as ReliefPhysical["rim"],
+                            "treatment",
+                            e.currentTarget
+                              .value as ReliefPhysical["treatment"],
                           )
                         }
                       >
-                        <option value="frame">Frame</option>
-                        <option value="open">Open</option>
+                        <option value="raised">Raised lines</option>
+                        <option value="recessed">Recessed grooves</option>
                       </select>
                     </Field>
-                    <details className="lace-workshop-profile relief-disk">
-                      <summary>Part of the drawing</summary>
-                      {paired([diskField("x"), diskField("y")])}
-                      {diskField("radius")}
+                    <div className="pair">
+                      {length(
+                        "diameter",
+                        p.diameter,
+                        (s, v) => ({ ...s, diameter: v }),
+                        reliefHelp.diameter,
+                      )}
+                      {length(
+                        "design.line",
+                        p.line,
+                        (s, v) => ({ ...s, line: v }),
+                        reliefHelp.line,
+                      )}
+                    </div>
+                    <div className="pair">
+                      {length(
+                        "design.floor",
+                        p.floor,
+                        (s, v) => ({ ...s, floor: v }),
+                        reliefHelp.floor,
+                      )}
+                      {length(
+                        "design.relief",
+                        p.relief,
+                        (s, v) => ({ ...s, relief: v }),
+                        reliefHelp.relief[p.treatment],
+                      )}
+                    </div>
+                    {steppable(draft, p.treatment) && (
+                      <StepControls
+                        draft={draft}
+                        onChange={(change) =>
+                          setDraft((d) => (d ? change(d) : d))
+                        }
+                        terraces={
+                          prepared?.unstepped === unstepped &&
+                          "fractal" in prepared.solid
+                            ? prepared.solid.fractal.terraces
+                            : undefined
+                        }
+                        floor={p.floor}
+                      />
+                    )}
+                    <Field label="Wall preset" help={reliefHelp.preset}>
+                      <select
+                        value={preset ?? ""}
+                        onChange={(e) => {
+                          const w = Number(e.currentTarget.value);
+                          if (!w) return;
+                          update((s) => ({
+                            ...s,
+                            line: w,
+                            profile: { ...s.profile, wall: w, strut: w },
+                          }));
+                        }}
+                      >
+                        <option value="">Custom</option>
+                        <option value="2">2 mm</option>
+                        <option value="3">3 mm</option>
+                      </select>
+                    </Field>
+                    {!garden && (
+                      <>
+                        {!fractal && (
+                          <>
+                            <Field label="Lines" help={reliefHelp.roles}>
+                              <select
+                                value={lines.value}
+                                onChange={(e) => {
+                                  const roles = lineChoices.find(
+                                    (c) => c.value === e.currentTarget.value,
+                                  )?.roles;
+                                  update(({ roles: was, ...s }) => {
+                                    const next = rolesOf(
+                                      roles,
+                                      !!was?.includes("construction-lines"),
+                                    );
+                                    return next ? { ...s, roles: next } : s;
+                                  });
+                                }}
+                              >
+                                {lineChoices.map((c) => (
+                                  <option key={c.value} value={c.value}>
+                                    {c.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </Field>
+                            <CheckSetting
+                              label="Construction lines"
+                              topic="Construction lines"
+                              checked={withLines}
+                              onChange={(on) =>
+                                update(({ roles: was, ...s }) => {
+                                  const choice = was?.filter(
+                                    (r) => r !== "construction-lines",
+                                  );
+                                  const next = rolesOf(
+                                    choice?.length ? choice : undefined,
+                                    on,
+                                  );
+                                  return next ? { ...s, roles: next } : s;
+                                })
+                              }
+                              help={reliefHelp.constructionLines}
+                            />
+                          </>
+                        )}
+                        <Field label="Rim" help={reliefHelp.rim}>
+                          <select
+                            value={p.rim ?? "frame"}
+                            onChange={(e) =>
+                              set(
+                                "rim",
+                                e.currentTarget.value as ReliefPhysical["rim"],
+                              )
+                            }
+                          >
+                            <option value="frame">Frame</option>
+                            <option value="open">Open</option>
+                          </select>
+                        </Field>
+                        <details className="lace-workshop-profile relief-disk">
+                          <summary>Part of the drawing</summary>
+                          {paired([diskField("x"), diskField("y")])}
+                          {diskField("radius")}
+                          <p className="note">
+                            {p.disk
+                              ? "A disk of the study's plane, in its units."
+                              : s?.automatic
+                                ? `The whole drawing: center (${readout(s.disk.x, 4)}, ${readout(s.disk.y, 4)}), radius ${readout(s.disk.radius, 4)}.`
+                                : "Empty: the whole drawing."}
+                          </p>
+                        </details>
+                      </>
+                    )}
+                    <CheckSetting
+                      label="Remove features below the minimums"
+                      topic="removing features below the minimums"
+                      checked={!!p.simplify}
+                      onChange={(on) =>
+                        update(({ simplify: _, ...s }) =>
+                          on ? { ...s, simplify: true } : s,
+                        )
+                      }
+                      help={reliefHelp.simplify}
+                    />
+                    <CheckSetting
+                      label="Face down"
+                      topic="Face down"
+                      checked={!!p.faceDown}
+                      onChange={(on) =>
+                        update(({ faceDown: _, ...s }) =>
+                          on ? { ...s, faceDown: true } : s,
+                        )
+                      }
+                      help={reliefHelp.faceDown}
+                    />
+                    <Field label="Back" help={mountHelp.back}>
+                      <select
+                        value={p.mount ? "keyhole" : "flat"}
+                        onChange={(e) => {
+                          const on = e.currentTarget.value === "keyhole";
+                          update(({ mount: was, ...s }) => {
+                            if (on)
+                              return {
+                                ...s,
+                                mount:
+                                  setAside.current ?? was ?? defaultMount(),
+                              };
+                            setAside.current = was;
+                            return s;
+                          });
+                          setFace(on ? "back" : "front");
+                        }}
+                      >
+                        <option value="flat">Flat</option>
+                        <option value="keyhole">Hidden keyhole</option>
+                      </select>
+                    </Field>
+                    {p.mount && (
+                      <KeyholeControls
+                        mount={p.mount}
+                        profile={p.profile}
+                        floor={p.floor}
+                        suggestion={suggestion}
+                        onChange={(change) =>
+                          update((s) =>
+                            s.mount ? { ...s, mount: change(s.mount) } : s,
+                          )
+                        }
+                        retained={retained.current}
+                      />
+                    )}
+                    <Field label="Printer" help={reliefHelp.printer}>
+                      <select
+                        value={printer < 0 ? "link" : String(printer)}
+                        onChange={(e) => {
+                          const d =
+                            defaultProfiles[Number(e.currentTarget.value)];
+                          if (d)
+                            update((s) => ({
+                              ...s,
+                              profile: withPrinter(s.profile, d),
+                            }));
+                        }}
+                      >
+                        {defaultProfiles.map((d, i) => (
+                          <option key={d.id} value={i}>
+                            {printerName(d.name)}
+                          </option>
+                        ))}
+                        {printer < 0 && (
+                          <option value="link">
+                            {printerName(p.profile.name) || "From the link"}
+                          </option>
+                        )}
+                      </select>
+                    </Field>
+                    <p className="note">
+                      {readout(p.profile.nozzle)} mm nozzle,{" "}
+                      {readout(p.profile.layerHeight)} mm layers; bed{" "}
+                      {readout(p.profile.envelope[0])} ×{" "}
+                      {readout(p.profile.envelope[1])} ×{" "}
+                      {readout(p.profile.envelope[2])} mm
+                      {profileEdited(p.profile)
+                        ? defaultProfile(p.profile.id)
+                          ? "; values edited."
+                          : "; values from the link."
+                        : "."}
+                    </p>
+                    <details className="lace-workshop-profile">
+                      <summary>Minimums the checks use</summary>
+                      {paired(minimums.map(profileField))}
+                      {paired(finest.map(profileField))}
                       <p className="note">
-                        {p.disk
-                          ? "A disk of the study's plane, in its units."
-                          : s?.automatic
-                            ? `The whole drawing: center (${readout(s.disk.x, 4)}, ${readout(s.disk.y, 4)}), radius ${readout(s.disk.radius, 4)}.`
-                            : "Empty: the whole drawing."}
+                        Each check needs the larger of a minimum and the
+                        printer's finest value.
                       </p>
                     </details>
-                  </>
-                )}
-                <CheckSetting
-                  label="Remove features below the minimums"
-                  topic="removing features below the minimums"
-                  checked={!!p.simplify}
-                  onChange={(on) =>
-                    update(({ simplify: _, ...s }) =>
-                      on ? { ...s, simplify: true } : s,
-                    )
-                  }
-                  help={reliefHelp.simplify}
-                />
-                <CheckSetting
-                  label="Face down"
-                  topic="Face down"
-                  checked={!!p.faceDown}
-                  onChange={(on) =>
-                    update(({ faceDown: _, ...s }) =>
-                      on ? { ...s, faceDown: true } : s,
-                    )
-                  }
-                  help={reliefHelp.faceDown}
-                />
-                <Field label="Back" help={mountHelp.back}>
-                  <select
-                    value={p.mount ? "keyhole" : "flat"}
-                    onChange={(e) => {
-                      const on = e.currentTarget.value === "keyhole";
-                      update(({ mount: was, ...s }) => {
-                        if (on)
-                          return {
-                            ...s,
-                            mount: setAside.current ?? was ?? defaultMount(),
-                          };
-                        setAside.current = was;
-                        return s;
-                      });
-                      setFace(on ? "back" : "front");
-                    }}
-                  >
-                    <option value="flat">Flat</option>
-                    <option value="keyhole">Hidden keyhole</option>
-                  </select>
-                </Field>
-                {p.mount && (
-                  <KeyholeControls
-                    mount={p.mount}
-                    profile={p.profile}
-                    floor={p.floor}
-                    suggestion={suggestion}
-                    onChange={(change) =>
-                      update((s) =>
-                        s.mount ? { ...s, mount: change(s.mount) } : s,
-                      )
-                    }
-                    retained={retained.current}
-                  />
-                )}
-                <Field label="Printer" help={reliefHelp.printer}>
-                  <select
-                    value={printer < 0 ? "link" : String(printer)}
-                    onChange={(e) => {
-                      const d = defaultProfiles[Number(e.currentTarget.value)];
-                      if (d)
-                        update((s) => ({
-                          ...s,
-                          profile: withPrinter(s.profile, d),
-                        }));
-                    }}
-                  >
-                    {defaultProfiles.map((d, i) => (
-                      <option key={d.id} value={i}>
-                        {printerName(d.name)}
-                      </option>
-                    ))}
-                    {printer < 0 && (
-                      <option value="link">
-                        {printerName(p.profile.name) || "From the link"}
-                      </option>
-                    )}
-                  </select>
-                </Field>
-                <p className="note">
-                  {readout(p.profile.nozzle)} mm nozzle,{" "}
-                  {readout(p.profile.layerHeight)} mm layers; bed{" "}
-                  {readout(p.profile.envelope[0])} ×{" "}
-                  {readout(p.profile.envelope[1])} ×{" "}
-                  {readout(p.profile.envelope[2])} mm
-                  {profileEdited(p.profile)
-                    ? defaultProfile(p.profile.id)
-                      ? "; values edited."
-                      : "; values from the link."
-                    : "."}
-                </p>
-                <details className="lace-workshop-profile">
-                  <summary>Minimums the checks use</summary>
-                  {paired(minimums.map(profileField))}
-                  {paired(finest.map(profileField))}
-                  <p className="note">
-                    Each check needs the larger of a minimum and the printer's
-                    finest value.
-                  </p>
-                </details>
-                <details className="lace-workshop-profile">
-                  <summary>Printer bed and slicing</summary>
-                  {paired(([0, 1, 2] as const).map(bedField))}
-                  {paired(slicing.map(profileField))}
-                  <p className="note">
-                    The slicing values only count the layers each height prints
-                    in; choose them in the slicer.
-                  </p>
-                </details>
-                {paired([
-                  ...(garden
-                    ? []
-                    : [
-                        length(
-                          "tolerance",
-                          p.tolerance,
-                          optional("tolerance"),
-                          reliefHelp.tolerance,
-                        ),
-                      ]),
-                  length("grid", p.grid, optional("grid"), reliefHelp.grid),
-                ])}
-                <div className="animation-buttons">
-                  <button
-                    type="button"
-                    disabled={running || blocked}
-                    onClick={() => void prepare()}
-                  >
-                    {current ? "Prepare again" : "Prepare solid"}
-                  </button>
-                  <button type="button" disabled={!running} onClick={cancel}>
-                    Cancel
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  className="lace-workshop-save"
-                  disabled={!current || running}
-                  onClick={() => save()}
-                >
-                  {s && current && !s.validated
-                    ? "Save 3MF (not validated) ↓"
-                    : "Save 3MF ↓"}
-                </button>
-                {colored && (
-                  <button
-                    type="button"
-                    className="lace-workshop-save relief-filament-save"
-                    style={ribbon ? { backgroundImage: ribbon } : undefined}
-                    disabled={
-                      !current || running || !(s && "project" in s && s.project)
-                    }
-                    onClick={() => save(true)}
-                  >
-                    <span>
+                    <details className="lace-workshop-profile">
+                      <summary>Printer bed and slicing</summary>
+                      {paired(([0, 1, 2] as const).map(bedField))}
+                      {paired(slicing.map(profileField))}
+                      <p className="note">
+                        The slicing values only count the layers each height
+                        prints in; choose them in the slicer.
+                      </p>
+                    </details>
+                    {paired([
+                      ...(garden
+                        ? []
+                        : [
+                            length(
+                              "tolerance",
+                              p.tolerance,
+                              optional("tolerance"),
+                              reliefHelp.tolerance,
+                            ),
+                          ]),
+                      length("grid", p.grid, optional("grid"), reliefHelp.grid),
+                    ])}
+                    <div className="animation-buttons">
+                      <button
+                        type="button"
+                        disabled={running || blocked}
+                        onClick={() => void prepare()}
+                      >
+                        {current ? "Prepare again" : "Prepare solid"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!running}
+                        onClick={cancel}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="lace-workshop-save"
+                      disabled={!current || running}
+                      onClick={() => save()}
+                    >
                       {s && current && !s.validated
-                        ? "Save for Bambu Studio (not validated) ↓"
-                        : "Save for Bambu Studio ↓"}
-                    </span>
-                  </button>
-                )}
-                {keyhole && s && (
-                  <WallGuideSave
-                    report={keyhole}
-                    mount={prepared!.mount!}
-                    solid={s as PlanarSolid}
-                    radius={s.radius}
-                    title={`${name}, ${readout(p.diameter)} mm`}
-                    file={reliefFileName(name, p, s.validated).replace(
-                      /\.3mf$/,
-                      "",
+                        ? "Save 3MF (not validated) ↓"
+                        : "Save 3MF ↓"}
+                    </button>
+                    {colored && (
+                      <button
+                        type="button"
+                        className="lace-workshop-save relief-filament-save"
+                        style={ribbon ? { backgroundImage: ribbon } : undefined}
+                        disabled={
+                          !current ||
+                          running ||
+                          !(s && "project" in s && s.project)
+                        }
+                        onClick={() => save(true)}
+                      >
+                        <span>
+                          {s && current && !s.validated
+                            ? "Save for Bambu Studio (not validated) ↓"
+                            : "Save for Bambu Studio ↓"}
+                        </span>
+                      </button>
                     )}
-                    disabled={!current || running}
-                    scheme={theme.scheme}
-                  />
-                )}
-                {heavy && (
-                  // As a large bowl's: said before preparing, since a phone
-                  // closes the page that runs out of memory without a word.
-                  <p className="note relief-memory">
-                    This relief needs about{" "}
-                    {mebibytes(Math.round(need! / 2 ** 20 / 10) * 10 * 2 ** 20)}{" "}
-                    of memory to prepare; a phone may close the page first.
-                  </p>
-                )}
-                <p className="note" role="status">
-                  {status}
-                  {prepared && !current && !running
-                    ? " Settings changed: prepare again before saving."
-                    : ""}
-                </p>
-                {shown && !claimed && <StudyError message={shown.message} />}
-              </section>
-              {s && (
-                <Report
-                  solid={s as PlanarSolid}
-                  prepared={prepared!}
-                  stale={!current}
-                />
-              )}
-              {s && "fractal" in s && (
-                <FractalReport solid={s} stale={!current} />
-              )}
-              {keyhole && (
-                <KeyholeReportList
-                  report={keyhole}
-                  mount={prepared!.mount!}
-                  stale={!current}
-                />
+                    {subject && (
+                      <button
+                        ref={mode.entry}
+                        type="button"
+                        className="detail-open"
+                        disabled={!current || running}
+                        onClick={mode.open}
+                      >
+                        Print a detail…
+                      </button>
+                    )}
+                    {keyhole && s && (
+                      <WallGuideSave
+                        report={keyhole}
+                        mount={prepared!.mount!}
+                        solid={s as PlanarSolid}
+                        radius={s.radius}
+                        title={`${name}, ${readout(p.diameter)} mm`}
+                        file={reliefFileName(name, p, s.validated).replace(
+                          /\.3mf$/,
+                          "",
+                        )}
+                        disabled={!current || running}
+                        scheme={theme.scheme}
+                      />
+                    )}
+                    {heavy && (
+                      // As a large bowl's: said before preparing, since a phone
+                      // closes the page that runs out of memory without a word.
+                      <p className="note relief-memory">
+                        This relief needs about{" "}
+                        {mebibytes(
+                          Math.round(need! / 2 ** 20 / 10) * 10 * 2 ** 20,
+                        )}{" "}
+                        of memory to prepare; a phone may close the page first.
+                      </p>
+                    )}
+                    <p className="note" role="status">
+                      {status}
+                      {prepared && !current && !running
+                        ? " Settings changed: prepare again before saving."
+                        : ""}
+                    </p>
+                    {shown && !claimed && (
+                      <StudyError message={shown.message} />
+                    )}
+                  </section>
+                  {s && (
+                    <Report
+                      solid={s as PlanarSolid}
+                      prepared={prepared!}
+                      stale={!current}
+                    />
+                  )}
+                  {s && "fractal" in s && (
+                    <FractalReport solid={s} stale={!current} />
+                  )}
+                  {keyhole && (
+                    <KeyholeReportList
+                      report={keyhole}
+                      mount={prepared!.mount!}
+                      stale={!current}
+                    />
+                  )}
+                </>
               )}
             </aside>
             <section
@@ -1017,6 +1108,7 @@ export function ReliefWorkshop({
                     <KeyholeBack
                       report={keyhole}
                       which={which}
+                      region={detail ? region : undefined}
                       mount={prepared!.mount!}
                       radius={s!.radius}
                       wall={
@@ -1028,15 +1120,29 @@ export function ReliefWorkshop({
                       scheme={theme.scheme}
                     />
                   ) : s ? (
-                    <PlaqueTopView
-                      solid={s as PlanarSolid}
-                      decorate={leftOutCircles}
-                      dark={theme.dark}
-                      scheme={theme.scheme}
-                      stale={!current}
-                      tops={tops}
-                      filaments={filaments}
-                    />
+                    <div className="detail-plaque">
+                      <PlaqueTopView
+                        solid={s as PlanarSolid}
+                        decorate={leftOutCircles}
+                        dark={theme.dark}
+                        scheme={theme.scheme}
+                        stale={!current}
+                        tops={tops}
+                        filaments={filaments}
+                      />
+                      {detail && region && (
+                        <PlaqueRegion
+                          region={region}
+                          radius={s.radius}
+                          faceDown={!!s.faceDown}
+                          ink={detailInks(theme.dark, theme.scheme).region}
+                          onMove={(center) =>
+                            mode.setRegion((r) => (r ? { ...r, center } : r))
+                          }
+                          onGrab={mode.setGrabbed}
+                        />
+                      )}
+                    </div>
                   ) : (
                     <p className="garden-placeholder">
                       {running

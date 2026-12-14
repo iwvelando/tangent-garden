@@ -3,6 +3,7 @@
 // saves, the seat's dimensions derived from the fastener and the fit,
 // the request Go cuts it from, and the report it returns.
 import { roundedGenerated } from "../atlas-queue";
+import type { DetailRegion } from "../detail/model";
 import type { ProfileValues } from "../lace/physical";
 import { LinkError, type SchemaOf } from "../study-link";
 
@@ -79,6 +80,9 @@ export type KeyholeFrame = {
 // the wall beside its chamber, the skin over it, its share of the weight
 // and its cutaway: the solid's sections up the wall, through the throat's
 // middle, then through the lip beside it, (along, z) pairs about the seat.
+// Sample is the region of its fit sample (#761), squared to the wall
+// about the middle of its travel, grown past 30 × 40 mm (grown) to hold
+// the chamber and the wall around it.
 export type KeyholeSeat = {
   side?: "left" | "right";
   seat: [number, number];
@@ -90,6 +94,8 @@ export type KeyholeSeat = {
   skin: number;
   share: number;
   cutaway: { offset: number; loops: number[][] }[];
+  sample: DetailRegion;
+  grown?: boolean;
 };
 export type KeyholeReport = {
   backing: {

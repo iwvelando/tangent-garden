@@ -38,6 +38,10 @@ export type DetailRequest = {
   source: DetailSource;
   region: DetailRegion;
   keep?: number[];
+  // The records of the features the region holds (heldFeatures), which
+  // the file's tg:detail carries unread: at most 16, each a JSON object
+  // of at most 64 KiB.
+  features?: unknown[];
 };
 
 // The worker's message: the request and the solid's own arrays, each
@@ -101,6 +105,42 @@ export type DetailProposal = {
   keep?: number[];
 };
 
+// A feature a region can hold whole, such as a hidden seat (#761): its
+// outline in the model frame (x, y pairs), the heights the region must
+// reach below and above it, the note the panel shows while the region
+// holds it, and the record its file keeps.
+export type DetailFeature = {
+  id: string;
+  label: string;
+  outline: number[];
+  bottom: number;
+  top: number;
+  note: string;
+  record: Record<string, unknown>;
+};
+
+// The features a region holds whole: every point of the outline inside
+// the region's rectangle, and the region's heights reaching the
+// feature's (an absent height reaches every height).
+export function heldFeatures(r: DetailRegion, features: DetailFeature[]) {
+  const t = ((r.turn ?? 0) * Math.PI) / 180,
+    c = Math.cos(t),
+    s = Math.sin(t);
+  const w = r.size[0] / 2 + 1e-9,
+    d = r.size[1] / 2 + 1e-9;
+  return features.filter((f) => {
+    if (r.bottom !== undefined && !(r.bottom <= f.bottom)) return false;
+    if (r.top !== undefined && !(r.top >= f.top)) return false;
+    for (let i = 0; i < f.outline.length; i += 2) {
+      const x = f.outline[i] - r.center[0],
+        y = f.outline[i + 1] - r.center[1];
+      if (!(Math.abs(c * x + s * y) <= w && Math.abs(-s * x + c * y) <= d))
+        return false;
+    }
+    return true;
+  });
+}
+
 // What the panel needs of a workshop's prepared solid.
 export type DetailSubject = {
   // The prepared solid's key: a new one makes every result stale.
@@ -115,6 +155,8 @@ export type DetailSubject = {
   // Each source piece's ink in the workshop's drawing, so the specimen's
   // pieces read as they do there; absent, the panel's own.
   inks?: string[];
+  // The features a region may hold, whose records its file keeps.
+  features?: DetailFeature[];
 };
 
 export const detailLabels: Record<string, string> = {

@@ -56,6 +56,12 @@ const maxKeyholeLength = 300
 // report's arrays stay small whatever the plaque's size.
 const keyholeWindow = 40
 
+// keyholeSampleSize is a fit sample's least width across the wall and
+// height along it, mm: the rear view's close window, large enough for a
+// screw's head and the wall around its chamber on every footprint the
+// workshop suggests.
+var keyholeSampleSize = [2]float64{30, 40}
+
 // keyholeLevel is the hanging tilt past which the balance note warns,
 // degrees: a degree off level shows against a wall's verticals, while the
 // suggested seat's own void turns a relief by hundredths of one.
@@ -196,7 +202,9 @@ type KeyholeSection struct {
 // the skin measured over its chamber, the Share of the weight its
 // fastener carries, and the cutaway: the solid's sections by two planes
 // along the seat, through the throat's middle and through the lip beside
-// it (keyholeLip).
+// it (keyholeLip). Sample is the region of the seat's fit sample (#761),
+// which CutDetail cuts from the finished solid, and Grown says it is
+// larger than keyholeSampleSize (seatSample).
 type KeyholeSeat struct {
 	Side    string           `json:"side,omitempty"`
 	Seat    [2]float64       `json:"seat"`
@@ -208,6 +216,8 @@ type KeyholeSeat struct {
 	Skin    float64          `json:"skin"`
 	Share   float64          `json:"share"`
 	Cutaway []KeyholeSection `json:"cutaway"`
+	Sample  DetailRegion     `json:"sample"`
+	Grown   bool             `json:"grown,omitempty"`
 }
 
 // KeyholePair is a pair's spacing: the Spread between the seats (and
@@ -1550,8 +1560,10 @@ func mountChecks(r *KeyholeReport, k *Mount, p Profile) []CheckItem {
 }
 
 // KeyholeCoupon is the seat alone in a block w across and h tall, centered
-// between entry and seat, as thick as the seat's backing: the 30 × 40 mm
-// fit sample.
+// between entry and seat, as thick as the seat's backing: a fixture that
+// isolates the seat for the engine's tests and the slice corpus. The fit
+// sample a person prints is CutDetail of the finished solid in the seat's
+// sample region (seatSample, #761), never this block.
 func KeyholeCoupon(k *Mount, w, h float64, p Profile) (*Mesh, *KeyholeReport, error) {
 	if err := k.validate(); err != nil {
 		return nil, nil, err
@@ -1626,6 +1638,7 @@ func keyholeReport(cut seatCut, p Profile, flat, total float64) *KeyholeReport {
 		at, rot := s.frame()
 		a := at + complex(0, (k.Throat-k.Fastener.Shank)/2)*rot
 		st.Anchor = [2]float64{real(a), imag(a)}
+		st.Sample, st.Grown = seatSample(s, WallNeed(p))
 		r.Seats = append(r.Seats, st)
 		r.Sag = math.Max(r.Sag, sag)
 		r.Removed += polyArea2(opening)*k.Lip + polyArea2(chamber)*k.Depth
@@ -1635,6 +1648,28 @@ func keyholeReport(cut seatCut, p Profile, flat, total float64) *KeyholeReport {
 	}
 	r.Backing.Added = cut.back*r.Backing.Growth - r.Removed
 	return r
+}
+
+// seatSample is the region of a seat's fit sample: a rectangle squared
+// to the wall, centered halfway from the entry to the seat, through the
+// whole height, keyholeSampleSize or larger. The chamber is a stadium W
+// wide and Travel + W long about that middle; the sample grows to hold it
+// with the wall the rim check needs on every side, and says so.
+func seatSample(k *Mount, wall float64) (DetailRegion, bool) {
+	at, rot := k.frame()
+	mid := at + complex(0, -k.Travel/2)*rot
+	size := [2]float64{
+		math.Max(keyholeSampleSize[0], k.Chamber+2*wall),
+		math.Max(keyholeSampleSize[1], k.Travel+k.Chamber+2*wall),
+	}
+	// The region turns counterclockwise; the art hangs turned Turn
+	// counterclockwise, so its wall's up is the art's y turned clockwise.
+	turn := -math.Mod(k.Turn, 360)
+	if turn == 0 {
+		turn = 0 // not −0
+	}
+	return DetailRegion{Center: [2]float64{real(mid), imag(mid)}, Size: size, Turn: turn},
+		size != keyholeSampleSize
 }
 
 // balance places the anchor and how the relief hangs from it with its

@@ -290,9 +290,11 @@ type PlanarSolid struct {
 	// Keyhole is the hidden seat, when the request has one.
 	Keyhole *KeyholeReport `json:"keyhole,omitempty"`
 
-	Solid    *Mesh  `json:"-"`
-	Package  []byte `json:"-"`
-	Settings []byte `json:"-"`
+	Solid   *Mesh  `json:"-"`
+	Package []byte `json:"-"`
+	// Settings are the package's tg:settings, which a detail's file
+	// carries too (#761).
+	Settings json.RawMessage `json:"settings"`
 	// Centerlines are the strokes' polylines in millimeters, and
 	// sourceLines the evaluated paths in source units before
 	// simplification; for tests.

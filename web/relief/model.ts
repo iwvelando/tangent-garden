@@ -308,6 +308,8 @@ export type PlanarSolid = Pick<
 > & {
   // A stepped relief's highest top (#745), above levels.Plan.
   top?: number;
+  // The package's tg:settings, which a detail's file carries too.
+  settings: unknown;
   // The hidden seat, when the request has one.
   keyhole?: KeyholeReport;
   source: {
