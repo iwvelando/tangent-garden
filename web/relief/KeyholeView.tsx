@@ -139,8 +139,8 @@ export const mountHelp = {
   ),
   padSize: "Each spacer's diameter: above 0, at most 300 mm.",
   padSpread: tiered(
-    "Between the spacers, along the wall; empty is half the diameter.",
-    "More than their diameter, at most 300 mm. They lie level, either side of the line down the wall from the fastener.",
+    "Between the spacers, along the wall; empty is suggested.",
+    "Suggested, half the diameter, or with their place suggested too, narrower on a small plaque so they clear the hanger. More than their diameter, at most 300 mm. They lie level, either side of the line down the wall from the fastener.",
   ),
   padHeight: tiered(
     "Wall face to bond face; empty matches the hanger.",
@@ -148,7 +148,7 @@ export const mountHelp = {
   ),
   padAt: tiered(
     "The spacers' center, in mm; empty is suggested.",
-    "Each within 300 mm of the center. The suggestion lies down the wall from the fastener, the spacers a tenth of the diameter or the minimum wall inside the edge, whichever is more.",
+    "Each within 300 mm of the center. The suggestion lies down the wall from the fastener, the spacers a tenth of the diameter or the minimum wall inside the edge, whichever is more, or only the wall on a plaque too small for that.",
   ),
 };
 
