@@ -174,6 +174,9 @@ func TestEyeInTheRim(t *testing.T) {
 					t.Errorf("outside at %.3f, want %.3f", got, inner+e.Band)
 				}
 			} else {
+				if want := 1 - (60-e.Band)/(60-2); math.Abs(e.Shrink-want) > 1e-12 {
+					t.Errorf("shrink %g, want %g", e.Shrink, want)
+				}
 				if want := (60 - e.Band) / 0.7; math.Abs(s.Scale-want) > 1e-9 {
 					t.Errorf("crop scale %.4f, want %.4f", s.Scale, want)
 				}
@@ -248,6 +251,24 @@ func TestEyeOnWholeTilesFollowsTheMotif(t *testing.T) {
 	if math.Abs(rims[0]-rims[1]) < 0.1 {
 		t.Errorf("both motifs put the rim at %.3f", rims[0])
 	}
+	// Turned half a sector, the eye settles in a notch between tiles: it
+	// adds only what reaches above the piece's top.
+	q := openLace(RimMotif)
+	q.Lace.StarPoint = 0.2
+	base, err := BuildLaceSolid(q, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Eye = &Eye{Style: EyeTab, Opening: 4, Turn: 180.0 / 7}
+	s := buildEye(t, q)
+	e := s.Eye
+	if !(e.Rim < e.Top-1) {
+		t.Fatalf("rim %.3f, top %.3f: not a notch, the test shows nothing", e.Rim, e.Top)
+	}
+	up := pt(e.Up)
+	if want := along(s.Solid, up) - along(base.Solid, up); math.Abs(e.Added-want) > 2*s.Grid {
+		t.Errorf("added %.3f, the solid grew %.3f", e.Added, want)
+	}
 }
 
 // The joint is measured on the lace that survives, never assumed: a root
@@ -281,10 +302,31 @@ func TestEyeJointMustHoldTheWall(t *testing.T) {
 		t.Errorf("a wedge's point joined along %.3f mm", p.joint)
 	}
 
+	// Lace beside a narrow root, within the eye's width, sets the footing:
+	// the eye's disk never lands on it.
+	g = syntheticGrid(40, 0.1, func(x complex128) float64 {
+		return math.Min(cmplx.Abs(x-complex(0, -2))-2, cmplx.Abs(x-complex(3, 0))-2)
+	})
+	narrow := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 2, overlap: 1}
+	if p, err := placeEye(g, narrow, 0); err != nil || math.Abs(p.rim-2) > 0.05 {
+		t.Errorf("a lobe beside the root: rim %.3f, %v", p.rim, err)
+	}
+
 	// Nothing in the strip: no rim to grow from.
 	g = syntheticGrid(40, 0.1, func(x complex128) float64 { return cmplx.Abs(x-complex(-15, 0)) - 3 })
 	if _, err := placeEye(g, shape, 0); err == nil || !strings.Contains(err.Error(), "rim") {
 		t.Errorf("an empty strip: %v", err)
+	}
+}
+
+// Material asked below the minimum wall fails its check, sampled within
+// a quarter step: 1.9 mm against a 2 mm wall on a 0.2 mm grid.
+func TestEyeMaterialMustHoldTheWall(t *testing.T) {
+	q := openLace(RimClean)
+	q.Eye = &Eye{Style: EyeTab, Opening: 4, Material: 1.9}
+	s := buildEye(t, q)
+	if c := laceCheck(t, s, "eye-material"); c.Status != StatusFail || math.Abs(c.Value-1.9) > 0.02 || s.Validated {
+		t.Errorf("1.9 mm around the opening: %+v, validated %v", c, s.Validated)
 	}
 }
 
@@ -435,8 +477,10 @@ func TestEyeClosesSlitsAtItsRoot(t *testing.T) {
 	// below it, and a narrow notch far to the side.
 	lobe := func(x, c complex128, r float64) float64 { return cmplx.Abs(x-c) - r }
 	body := func(x complex128) float64 {
-		return math.Min(math.Min(lobe(x, complex(-3, -2.3), 2), lobe(x, complex(3, -5), 2)),
-			math.Min(lobe(x, complex(-20, -2), 2), lobe(x, complex(-15.3, -2), 2)))
+		far := math.Min(lobe(x, complex(-20, -2), 2), lobe(x, complex(-15.3, -2), 2))
+		// A narrow notch 4 mm from the tab, beyond the gap's reach.
+		near := math.Min(lobe(x, complex(-12, -3), 2), lobe(x, complex(-7.3, -3), 2))
+		return math.Min(math.Min(lobe(x, complex(-3, -2.3), 2), lobe(x, complex(3, -5), 2)), math.Min(far, near))
 	}
 	g := syntheticGrid(30, 0.05, body)
 	shape := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 12, overlap: 0}
@@ -450,13 +494,124 @@ func TestEyeClosesSlitsAtItsRoot(t *testing.T) {
 	if v := at(complex(3, -1.5)); !(v > 0) {
 		t.Errorf("the 3 mm gap under the tab reads %g, want open", v)
 	}
-	if v := at(complex(-17.65, -2)); !(v > 0) {
-		t.Errorf("a notch away from the tab reads %g, want untouched", v)
+	for _, x := range []complex128{complex(-17.65, -2), complex(-9.65, -3)} {
+		if v := at(x); !(v > 0) {
+			t.Errorf("a notch away from the tab at %v reads %g, want untouched", x, v)
+		}
 	}
 	if !(closed > 0) || closed > 3 {
 		t.Errorf("closed %.3f mm²", closed)
 	}
 	if v := at(p.center); !(v > 0) {
 		t.Errorf("the opening reads %g", v)
+	}
+}
+
+// An eye never makes the bed check more lenient: a plaque judged too wide
+// for the bed by its diameter stays too wide with an eye, though its
+// clean rim's solid is narrower.
+func TestEyeEnvelopeIsNeverLaxer(t *testing.T) {
+	q := openLace(RimClean)
+	q.Diameter = 110
+	q.Profile.Envelope = [3]float64{100, 100, 250}
+	plain, err := BuildLaceSolid(q, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := laceCheck(t, plain, "envelope"); c.Status != StatusFail {
+		t.Fatalf("plain: %+v", c)
+	}
+	q.Eye = &Eye{Style: EyeTab, Opening: 4}
+	s := buildEye(t, q)
+	if width := s.Mesh.Max[0] - s.Mesh.Min[0]; !(width < 100) {
+		t.Fatalf("the solid is %.1f mm across: the test shows nothing", width)
+	}
+	if c := laceCheck(t, s, "envelope"); c.Status != StatusFail || c.Value != 110 {
+		t.Errorf("with an eye: %+v", c)
+	}
+}
+
+// The opening goes through only as a hole of its own: one that runs into
+// a lace opening is no eye.
+func TestEyeOpeningMustBeItsOwnHole(t *testing.T) {
+	circle := func(c complex128, r float64, n int, cw bool) []complex128 {
+		var p []complex128
+		for k := range n {
+			a := 2 * math.Pi * float64(k) / float64(n)
+			if cw {
+				a = -a
+			}
+			p = append(p, c+cmplx.Rect(r, a))
+		}
+		return p
+	}
+	build := func(loops ...[]complex128) *Contours {
+		cs := &Contours{}
+		for _, l := range loops {
+			var idx []int32
+			for _, p := range l {
+				idx = append(idx, int32(len(cs.Points)))
+				cs.Points = append(cs.Points, p)
+			}
+			cs.Loops = append(cs.Loops, idx)
+		}
+		return cs
+	}
+	outer := circle(0, 10, 256, false)
+	through, hole, least, roots := measureEye(build(outer, circle(0, 2, 256, true)), 0, 4, 1)
+	if !through || math.Abs(hole-math.Pi*4) > 0.01 || math.Abs(least-8) > 0.01 || math.Abs(roots[0]-8) > 0.01 || math.Abs(roots[1]-8) > 0.01 {
+		t.Errorf("its own hole: through %v hole %.3f least %.3f roots %v", through, hole, least, roots)
+	}
+	// Joined with a lace opening beside it: a hole twice its area.
+	merged := circle(0, 2*math.Sqrt2, 256, true)
+	if through, _, _, _ := measureEye(build(outer, merged), 0, 4, 1); through {
+		t.Error("a hole that ran into the lace goes through")
+	}
+	// No hole at all.
+	if through, _, _, _ := measureEye(build(outer), 0, 4, 1); through {
+		t.Error("a closed opening goes through")
+	}
+}
+
+// A piece hangs with its center of mass under the cord: a center to the
+// wall's right turns it clockwise, as the seat's tilt reads.
+func TestEyeHangsClockwiseTowardItsWeight(t *testing.T) {
+	up := complex(0, 1)
+	drop, tilt := hang(complex(1, -10), 0, up)
+	if math.Abs(drop-10) > 1e-12 || math.Abs(tilt-math.Atan(0.1)*180/math.Pi) > 1e-9 {
+		t.Errorf("drop %g tilt %g", drop, tilt)
+	}
+	// Turned 90° counterclockwise on the wall, the wall's right is the
+	// art's −y.
+	th := math.Pi / 2
+	if _, tilt := hang(complex(-10, -1), 0, complex(math.Sin(th), math.Cos(th))); !(tilt > 5) {
+		t.Errorf("turned: tilt %g, want clockwise", tilt)
+	}
+}
+
+// A tab is the hull of its root and the eye's disk: with the root as wide
+// as the eye, its sides run straight up from the root's ends.
+func TestEyeTabIsTheHull(t *testing.T) {
+	e := eyeShape{up: complex(0, 1), opening: 4, material: 2, root: 8, overlap: 1}
+	p := eyePlacement{center: complex(0, 10), root: [2]complex128{complex(-4, 5), complex(4, 5)}}
+	f := tabField(e, p)
+	for _, c := range []struct {
+		x  complex128
+		in bool
+	}{
+		{complex(3.9, 7), true}, {complex(-3.9, 7), true}, {complex(4.1, 7), false}, {complex(-4.1, 7), false},
+		{complex(0, 5.1), true}, {complex(0, 4.9), false}, {complex(0, 13.9), true}, {complex(0, 14.1), false},
+		{complex(3.9, 5.1), true}, {complex(3, 13), false},
+	} {
+		if v := f(c.x); (v < 0) != c.in {
+			t.Errorf("%v reads %.3f, want inside %v", c.x, v, c.in)
+		}
+	}
+	// A narrower root slants its sides in toward it.
+	e.root = 2
+	p.root = [2]complex128{complex(-1, 5), complex(1, 5)}
+	f = tabField(e, p)
+	if f(complex(2, 6)) < 0 || f(complex(3.9, 10)) > 0 {
+		t.Errorf("slanted sides: %.3f at (2, 6), %.3f at (3.9, 10)", f(complex(2, 6)), f(complex(3.9, 10)))
 	}
 }

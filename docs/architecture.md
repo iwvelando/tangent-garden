@@ -901,6 +901,7 @@ The worker's Go heap runs under a 512 MiB soft limit (`MemoryBudget`). These cap
 - `profile`;
 - `shape` (`disk`, the default, or `bowl`), and a bowl's `band` and `lip` (0 for automatic), `foot` (a diameter, 0 for none) and `stand` (`lip` or `foot`), refused on a disk;
 - `mount`, a disk's [hidden keyhole](mathematics.md#a-hidden-keyhole-seat), as the planar request's below; refused under `mount` for a bowl.
+- `eye`, an openwork disk's [hanging eye](mathematics.md#a-hanging-eye) (`physical/eye.go`): `style` (`tab` or `rim`), `turn`, `opening`, and `material`, `root` and `band` (0 for automatic). `eyeRefusal` refuses it before any work, under `eye` for a floor, grooves, a bowl or a `mount`. `growEye` adds it to the sampled field after the cutoff, cells and simplifying, `measureEye` measures it on the contour, and `hangFrom` on the finished, unturned mesh; `LaceSolid.eye` carries the `EyeReport` and its checks follow the plaque's.
 
 `ParseLaceSolidRequest` reads one from JSON strictly: at most `MaxRequestBytes` (64 KiB), exactly one value, no unknown fields, and a settings or profile version it supports, refused as `version` or `profile.version`.
 

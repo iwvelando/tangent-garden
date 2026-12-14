@@ -1404,8 +1404,9 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 		Status: pass(q.Diameter <= math.Min(env[0], env[1]) && top <= env[2]), Value: q.Diameter, Limit: math.Min(env[0], env[1]),
 		Hint: "Choose a smaller plaque, or a printer with a larger bed."}
 	if s.Eye != nil {
-		// A tab reaches past the plaque: the solid's own bounds.
-		width := math.Max(s.Mesh.Max[0]-s.Mesh.Min[0], s.Mesh.Max[1]-s.Mesh.Min[1])
+		// A tab reaches past the plaque: the solid's own bounds, never
+		// less than the plaque's, as it would be judged without the eye.
+		width := math.Max(q.Diameter, math.Max(s.Mesh.Max[0]-s.Mesh.Min[0], s.Mesh.Max[1]-s.Mesh.Min[1]))
 		envelope.Evidence, envelope.Value = Measured, width
 		envelope.Status = pass(width <= math.Min(env[0], env[1]) && top <= env[2])
 		envelope.Detail = fmt.Sprintf("%s mm across with the eye", strconv.FormatFloat(width, 'f', 1, 64))
