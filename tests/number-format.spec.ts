@@ -194,6 +194,10 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
     "relief/KeyholeView.tsx": [
       'd += `${i ? "L" : "M"}${xy[i].toFixed(3)} ${xy[i + 1].toFixed(3)}`;',
     ],
+    // A bonded hanger's side view, loops as SVG path data.
+    "relief/BondedSide.tsx": [
+      '.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(3)} ${(-y).toFixed(3)}`)',
+    ],
     // The orbit overlay's dots, a path in the pane's pixels.
     "escape/Preview.tsx": [
       ".map((p) => `M${sx(p).toFixed(1)} ${sy(p).toFixed(1)}h0`)",
