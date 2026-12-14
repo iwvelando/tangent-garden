@@ -1554,9 +1554,23 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "About removing features below the minimums",
     "About Face down",
     "About Back",
+    "About Eye",
     "About Printer",
     "About Grid step (mm)",
   ]);
+  // A hanging eye's fields (#764): a tab's root, then a hole's frame.
+  await w.getByLabel("Eye", { exact: true }).selectOption("tab");
+  expect((await fits()).map((e) => e.topic)).toEqual(
+    expect.arrayContaining([
+      "About Opening (mm)",
+      "About Around it (mm)",
+      "About Turn (°)",
+      "About Root (mm)",
+    ]),
+  );
+  await w.getByLabel("Eye", { exact: true }).selectOption("rim");
+  expect((await fits()).map((e) => e.topic)).toContain("About Frame (mm)");
+  await w.getByLabel("Eye", { exact: true }).selectOption("none");
   // Helps shown only under other settings: a disk's hidden keyhole (the
   // relief workshop's, whose tables are checked above), recessed depth,
   // and each rim's radius.
@@ -1599,6 +1613,10 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "4,000,000 field nodes",
     "2 or 3 mm",
     "never shrunk",
+    // physical/eye.go (eyeRefusal).
+    "above 0, at most 300 mm",
+    "Above 0, at most 300 mm",
+    "needs a clean rim or crop",
     "a third of the way to the crown",
     "at most 20 mm more",
     "At least 10 mm",
