@@ -52,11 +52,23 @@ type DetailSourcePiece struct {
 // DetailRequest asks for the detail of a source in a region. Keep names
 // the pieces to cut, by their place in the source; absent, every piece.
 type DetailRequest struct {
-	Version int          `json:"version"`
-	Source  DetailSource `json:"source"`
-	Region  DetailRegion `json:"region"`
-	Keep    []int        `json:"keep,omitempty"`
+	Version  int               `json:"version"`
+	Source   DetailSource      `json:"source"`
+	Region   DetailRegion      `json:"region"`
+	Keep     []int             `json:"keep,omitempty"`
+	Features []json.RawMessage `json:"features,omitempty"`
 }
+
+// A request's features are what its region holds that the workshop
+// names, such as a seat (#761): each a JSON object of at most
+// maxDetailFeatureBytes, at most maxDetailFeatures of them, carried
+// unread into the file's tg:detail record so the specimen reads without
+// the whole piece. They bound what an untrusted request adds to a file;
+// a seat's record is under 2 KiB, and a plaque has at most two seats.
+const (
+	maxDetailFeatures     = 16
+	maxDetailFeatureBytes = 64 << 10
+)
 
 // Detail is the specimen: each piece the region keeps, the checks, the
 // work done and, in Go only, its mesh in the whole piece's model frame,
@@ -199,6 +211,15 @@ func (q DetailRequest) validate(triangles int, labels []int32) ([]int32, Profile
 			owner[l] = int32(k)
 		}
 	}
+	if len(q.Features) > maxDetailFeatures {
+		return nil, p, &FieldError{"features", fmt.Sprintf("A detail records at most %d features.", maxDetailFeatures)}
+	}
+	for i, f := range q.Features {
+		var obj map[string]json.RawMessage
+		if len(f) > maxDetailFeatureBytes || json.Unmarshal(f, &obj) != nil || obj == nil {
+			return nil, p, &FieldError{"features." + strconv.Itoa(i), fmt.Sprintf("A feature's record must be a JSON object of at most %s bytes.", grouped(maxDetailFeatureBytes))}
+		}
+	}
 	for i, k := range q.Keep {
 		if k < 0 || k >= len(q.Source.Pieces) || slices.Index(q.Keep, k) != i {
 			return nil, p, &FieldError{"keep." + strconv.Itoa(i), "Choose each piece once, from the whole piece's."}
@@ -268,6 +289,56 @@ func (r DetailRegion) planes() []detailPlane {
 		out = append(out, detailPlane{n: vec3{0, 0, 1}, d: *r.Top, axis: 2, sign: 1})
 	}
 	return out
+}
+
+// regionFrame is a turned region's own frame: x along its width and y
+// along its depth from its center, z unchanged.
+type regionFrame struct {
+	region DetailRegion // the region in its own frame
+	center [2]float64
+	c, s   float64
+}
+
+// frameOf is a turned region's frame, nil for a whole number of quarter
+// turns, which planes cuts along the model's axes exactly.
+func frameOf(r DetailRegion) *regionFrame {
+	if math.Mod(r.Turn, 90) == 0 {
+		return nil
+	}
+	th := r.Turn * math.Pi / 180
+	return &regionFrame{region: DetailRegion{Size: r.Size, Bottom: r.Bottom, Top: r.Top},
+		center: r.Center, c: math.Cos(th), s: math.Sin(th)}
+}
+
+// into turns a mesh into the frame, with the way back to each vertex's
+// own coordinates.
+func (f *regionFrame) into(m *Mesh) (*Mesh, map[vec3]vec3) {
+	out := &Mesh{V: make([]float64, len(m.V)), T: m.T}
+	back := make(map[vec3]vec3, len(m.V)/3)
+	for i := 0; i < len(m.V); i += 3 {
+		x, y := m.V[i]-f.center[0], m.V[i+1]-f.center[1]
+		v := vec3{f.c*x + f.s*y, -f.s*x + f.c*y, m.V[i+2]}
+		copy(out.V[i:i+3], v[:])
+		back[v] = vec3(m.V[i : i+3])
+	}
+	return out, back
+}
+
+// out turns a part back into the model frame: a vertex the cut kept is
+// the whole piece's own, one it made is turned back.
+func (f *regionFrame) out(m *Mesh, back map[vec3]vec3) *Mesh {
+	res := &Mesh{V: make([]float64, len(m.V)), T: m.T}
+	for i := 0; i < len(m.V); i += 3 {
+		v := vec3(m.V[i : i+3])
+		if own, ok := back[v]; ok {
+			copy(res.V[i:i+3], own[:])
+			continue
+		}
+		res.V[i] = f.center[0] + f.c*v[0] - f.s*v[1]
+		res.V[i+1] = f.center[1] + f.s*v[0] + f.c*v[1]
+		res.V[i+2] = v[2]
+	}
+	return res
 }
 
 // errTouches is a section that meets itself at a point on a plane.
@@ -619,10 +690,24 @@ func CutDetail(m *Mesh, labels []int32, q DetailRequest, lim Limits) (*Detail, e
 		}
 	}
 	planes := q.Region.planes()
+	// A region turned by other than a quarter turn is cut and checked in
+	// its own frame, where its sides are coordinate planes: there every
+	// point of a cut face lies exactly on its plane, so the checks' exact
+	// predicates never see neighboring cap triangles fold into each other
+	// by a rounding of 10⁻¹⁵ mm, as they did in the model frame. The kept
+	// parts are then turned back, each vertex off the cut restored to the
+	// whole piece's own coordinates.
+	local := frameOf(q.Region)
+	if local != nil {
+		planes = local.region.planes()
+	}
 	d := &Detail{Region: q.Region, Mesh: &Mesh{}, Outside: []string{}}
 	type kept struct {
 		parts []*Mesh
 		cuts  [][]uint8
+		// The parts in the region's frame, as checked: parts itself
+		// unless the region is turned.
+		local []*Mesh
 		whole bool
 	}
 	var objects []Object3MF
@@ -636,6 +721,10 @@ func CutDetail(m *Mesh, labels []int32, q DetailRequest, lim Limits) (*Detail, e
 		whole := submeshOf(m, piece, int32(k))
 		d.Stats.Visited += len(whole.T) / 3
 		lo, _ := extent(whole)
+		var back map[vec3]vec3
+		if local != nil {
+			whole, back = local.into(whole)
+		}
 		parts, _ := components(whole, make([]uint8, len(whole.T)/3))
 		var kp kept
 		kp.whole = true
@@ -660,7 +749,13 @@ func CutDetail(m *Mesh, labels []int32, q DetailRequest, lim Limits) (*Detail, e
 				continue
 			}
 			bodies, fl := components(cur, cuts)
-			kp.parts = append(kp.parts, bodies...)
+			kp.local = append(kp.local, bodies...)
+			for _, b := range bodies {
+				if local != nil {
+					b = local.out(b, back)
+				}
+				kp.parts = append(kp.parts, b)
+			}
 			kp.cuts = append(kp.cuts, fl...)
 		}
 		if len(kp.parts) == 0 {
@@ -698,16 +793,17 @@ func CutDetail(m *Mesh, labels []int32, q DetailRequest, lim Limits) (*Detail, e
 		cutAt := make([]bool, len(kp.parts))
 		for i, p := range kp.parts {
 			boxes[i][0], boxes[i][1] = extent(p)
-			r := shape(p)
+			lp := kp.local[i]
+			r := shape(lp)
 			pc.Volume += r.Volume
 			// The part's own validity: its shape whole, and the
 			// triangles the cut made crossing nothing. Every other
 			// triangle is the whole piece's, unchanged and away from
 			// the planes.
-			made := &Mesh{V: p.V}
+			made := &Mesh{V: lp.V}
 			for t, f := range kp.cuts[i] {
 				if f != 0 {
-					made.T = append(made.T, p.T[3*t:3*t+3]...)
+					made.T = append(made.T, lp.T[3*t:3*t+3]...)
 				}
 			}
 			r.SelfIntersections, r.Touching, r.PairTests, r.Unresolved = intersections(made, lim)
@@ -910,13 +1006,17 @@ func CutDetail(m *Mesh, labels []int32, q DetailRequest, lim Limits) (*Detail, e
 	for k, p := range d.Pieces {
 		ps[k] = placed{p.Name, p.Source, p.Print, p.Whole, p.Lowered}
 	}
-	record, err := json.Marshal(map[string]any{
+	rec := map[string]any{
 		"kind":   "detail",
 		"source": q.Source.Title,
 		"frame":  "each object's mesh is in the whole piece's model frame, in millimeters: subtracting its build item's translation returns it to its place in the whole piece's model, and adding the whole piece's translation (whole) places it as the whole piece's file did; lowered is how far it was lowered onto the bed",
 		"region": q.Region,
 		"pieces": ps,
-	})
+	}
+	if len(q.Features) > 0 {
+		rec["features"] = q.Features
+	}
+	record, err := json.Marshal(rec)
 	if err != nil {
 		return nil, err
 	}

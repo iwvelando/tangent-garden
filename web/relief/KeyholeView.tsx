@@ -13,6 +13,7 @@ import { plotPalette } from "../palette";
 import { mix } from "../plaque-view";
 import { ScalarInput, type ScalarDraft } from "../ScalarInput";
 import type { ColorScheme } from "../color-schemes";
+import { regionCorners, type DetailRegion } from "../detail/model";
 import {
   fasteners,
   mountBacking,
@@ -630,13 +631,14 @@ export function KeyholeSeatChoice({
 export function KeyholeLegend() {
   return (
     <p className="note keyhole-legend">
-      From behind, as it hangs: the seat's 30 × 40 mm neighborhood (a pair's
-      left or right, as chosen), the chamber dashed, the fastener's head
-      outlined over its shank, and in its corner the whole back. Then the
-      cutaway through the throat's middle and through the lip beside it, the
-      wall at the left: the relief is pressed over the head at the entry,
-      lowered until the shank rests at the throat's end, then pulled from the
-      wall. A part of the fastener the plane misses is dashed.
+      From behind, as it hangs: the seat's fit-sample window, 30 × 40 mm or
+      larger for a long chamber (a pair's left or right, as chosen), the chamber
+      dashed, the fastener's head outlined over its shank, and in its corner the
+      whole back, the window or a detail's region marked. Then the cutaway
+      through the throat's middle and through the lip beside it, the wall at the
+      left: the relief is pressed over the head at the entry, lowered until the
+      shank rests at the throat's end, then pulled from the wall. A part of the
+      fastener the plane misses is dashed.
     </p>
   );
 }
@@ -658,8 +660,9 @@ export const keyholeBackAspect = (30 + 24 + 24) / 40;
 
 // The back, drawn in place of the front as it hangs seen from behind: up
 // the wall is up, and the wall's right is to the left. First the seat's
-// 30 × 40 mm neighborhood, then the whole back in its corner with that
-// neighborhood marked, then the cutaway up the wall by two planes:
+// neighborhood, its fit sample's window (30 × 40 mm, or grown to hold a
+// longer chamber), then the whole back in its corner with that window
+// marked, or the region of a detail being printed (#761), then the cutaway up the wall by two planes:
 // through the throat's middle, where the shank travels, and through the
 // lip beside it, where the lip lies under the head. In the cutaway the
 // wall is at the left with the fastener in it; the relief's sections are
@@ -678,10 +681,13 @@ export function KeyholeBack({
   stale,
   dark,
   scheme,
+  region,
 }: {
   report: KeyholeReport;
   // The seat drawn close and cut away: a pair's left (0) or right (1).
   which?: number;
+  // A detail's region, marked on the whole back in the window's place.
+  region?: DetailRegion;
   mount: Mount;
   radius: number;
   // The wall the rim check needs beside the chamber, mm.
@@ -706,8 +712,10 @@ export function KeyholeBack({
     return out;
   };
   const travel = mount.travel;
-  // The view's middle, halfway down the slide.
+  // The view's middle, halfway down the slide, and its size: the seat's
+  // sample's.
   const cy = travel / 2;
+  const [W, Hv] = shown.sample?.size ?? [30, 40];
   const [pr, pu] = toWall(0, 0);
   const plaque = { x: -pr, y: -pu };
   const seat = report.seats.map((st, i) => {
@@ -790,11 +798,11 @@ export function KeyholeBack({
     <div className="keyhole-back" data-stale={stale || undefined}>
       <div className="keyhole-rear">
         <svg
-          viewBox={`-15 ${cy - 20} 30 40`}
+          viewBox={`${-W / 2} ${cy - Hv / 2} ${W} ${Hv}`}
           role="img"
-          aria-label="The seat seen from behind, 30 by 40 millimeters"
+          aria-label={`The seat seen from behind, ${readout(W, 4)} by ${readout(Hv, 4)} millimeters`}
         >
-          <rect x="-15" y={cy - 20} width="30" height="40" fill={floor} />
+          <rect x={-W / 2} y={cy - Hv / 2} width={W} height={Hv} fill={floor} />
           {seat}
           <circle cx={0} cy={fy} r={f.shank / 2} fill={ink} />
           <circle
@@ -822,15 +830,25 @@ export function KeyholeBack({
             strokeWidth={radius / 40}
           />
           {seat}
-          <rect
-            x={-15}
-            y={cy - 20}
-            width="30"
-            height="40"
-            fill="none"
-            stroke={p.derived}
-            strokeWidth={radius / 80}
-          />
+          {region ? (
+            <polygon
+              data-detail-region
+              points={behind(regionCorners(region).flat()).join(" ")}
+              fill="none"
+              stroke={p.derived}
+              strokeWidth={radius / 80}
+            />
+          ) : (
+            <rect
+              x={-W / 2}
+              y={cy - Hv / 2}
+              width={W}
+              height={Hv}
+              fill="none"
+              stroke={p.derived}
+              strokeWidth={radius / 80}
+            />
+          )}
         </svg>
       </div>
       {panels}

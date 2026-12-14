@@ -55,7 +55,8 @@ import {
 import { WallGuideSave } from "../relief/WallGuide";
 import { DetailPanel, detailInks } from "../detail/DetailPanel";
 import { PlaqueRegion } from "../detail/PlaqueRegion";
-import type { DetailRegion } from "../detail/model";
+import { heldFeatures } from "../detail/model";
+import { useDetailMode } from "../detail/mode";
 import { laceDetailSubject } from "./detail";
 import { BowlLegend, BowlView, type BowlShow } from "./BowlView";
 import type { LaceRequest, LaceResult } from "./model";
@@ -237,23 +238,6 @@ export function PhysicalWorkshop({
     key: string;
   }>();
   const [overlay, setOverlay] = useState<LaceResult>();
-  // Print a detail (#717): the mode, its region and the pieces it keeps,
-  // transient: no link carries them.
-  const [detailing, setDetailing] = useState(false);
-  const [region, setRegion] = useState<DetailRegion>();
-  const [detailKeep, setDetailKeep] = useState<number[]>();
-  // The region is being dragged over the plaque.
-  const [grabbed, setGrabbed] = useState(false);
-  const detailOpen = useRef<HTMLButtonElement>(null);
-  // Back from the detail, focus returns to its entry.
-  const leaveDetail = () => {
-    setDetailing(false);
-    setGrabbed(false);
-    requestAnimationFrame(() => {
-      quiet?.();
-      detailOpen.current?.focus();
-    });
-  };
   const job = useRef<EngineClient | null>(null);
   const jobId = useRef(0);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -429,6 +413,9 @@ export function PhysicalWorkshop({
   );
   const s = prepared?.solid;
   const fileBase = `hyperbolic-lace-${source.tiling.replace(",", "-")}-${p.treatment}${s?.bowl ? "-bowl" : ""}-${readout(p.diameter)}mm`;
+  const keyhole = s && !s.bowl && prepared?.mount ? s.keyhole : undefined;
+  // Print a detail (#717): a seat's fit sample first when the back has
+  // one (#761). The mode is transient: no link carries it.
   const subject = useMemo(
     () =>
       prepared && !prepared.solid.bowl
@@ -442,18 +429,33 @@ export function PhysicalWorkshop({
             ).profile?.envelope ?? p.profile.envelope,
             `Hyperbolic lace {${source.tiling}}, ${p.treatment}, ${readout(p.diameter)} mm`,
             fileBase,
+            keyhole && prepared.mount
+              ? { report: keyhole, mount: prepared.mount }
+              : undefined,
           )
         : undefined,
     [prepared],
   );
-  const detail = detailing && subject && region ? subject : undefined;
-  const keyhole = s && !s.bowl && prepared?.mount ? s.keyhole : undefined;
+  const mode = useDetailMode(subject, quiet, viewRef);
+  const region = mode.region;
+  const detail = mode.detailing && subject && region ? subject : undefined;
   // The suggestion beside the seat's fields, from a current report.
   const suggestion = current ? keyhole?.suggestion : undefined;
   const motion = useKeyholeMotion(keyhole);
-  const behind = keyhole && face === "back" && !detail;
-  // A pair's seat the back's close view and cutaway show.
+  const behind = keyhole && face === "back";
+  // A pair's seat the back's close view and cutaway show: during a
+  // detail, the seat its region holds.
   const [which, setWhich] = useState(0);
+  const holds = useMemo(() => {
+    if (!detail || !region || !detail.features) return undefined;
+    const held = heldFeatures(region, detail.features);
+    return held.length === 1
+      ? detail.features.findIndex((f) => f.id === held[0].id)
+      : undefined;
+  }, [detail, region]);
+  useEffect(() => {
+    if (holds !== undefined && holds >= 0) setWhich(holds);
+  }, [holds]);
   // The source's tiles the cutoff left out, faintly.
   const leftOutTiles = useCallback(
     (
@@ -513,15 +515,16 @@ export function PhysicalWorkshop({
               subject={detail}
               stale={!current}
               region={region}
-              setRegion={(change) => setRegion((r) => (r ? change(r) : r))}
-              keep={detailKeep}
-              setKeep={setDetailKeep}
+              setRegion={(change) => mode.setRegion((r) => (r ? change(r) : r))}
+              keep={mode.keep}
+              setKeep={mode.setKeep}
               retained={retained}
               dark={theme.dark}
               scheme={theme.scheme}
-              onBack={leaveDetail}
+              onBack={mode.leave}
               quiet={quiet}
-              moving={grabbed}
+              moving={mode.grabbed}
+              onProposal={mode.onProposal}
             />
           ) : (
             <>
@@ -880,22 +883,11 @@ export function PhysicalWorkshop({
                 </button>
                 {subject && (
                   <button
-                    ref={detailOpen}
+                    ref={mode.entry}
                     type="button"
                     className="detail-open"
                     disabled={!current || running}
-                    onClick={() => {
-                      if (!region) {
-                        setRegion(subject.proposals[0].region);
-                        setDetailKeep(subject.proposals[0].keep);
-                      }
-                      setDetailing(true);
-                      // On a phone the drawing, with the region over it,
-                      // sits above the panel: bring it into view.
-                      requestAnimationFrame(() =>
-                        viewRef.current?.scrollIntoView({ block: "nearest" }),
-                      );
-                    }}
+                    onClick={mode.open}
                   >
                     Print a detail…
                   </button>
@@ -962,6 +954,7 @@ export function PhysicalWorkshop({
                 <KeyholeBack
                   report={keyhole}
                   which={which}
+                  region={detail ? region : undefined}
                   mount={prepared!.mount!}
                   radius={s!.radius}
                   wall={s!.checks.find((c) => c.id === "mount-rim")?.limit ?? 0}
@@ -996,9 +989,9 @@ export function PhysicalWorkshop({
                       faceDown={s.faceDown}
                       ink={detailInks(theme.dark, theme.scheme).region}
                       onMove={(center) =>
-                        setRegion((r) => (r ? { ...r, center } : r))
+                        mode.setRegion((r) => (r ? { ...r, center } : r))
                       }
-                      onGrab={setGrabbed}
+                      onGrab={mode.setGrabbed}
                     />
                   )}
                 </div>
@@ -1011,7 +1004,7 @@ export function PhysicalWorkshop({
               )}
             </div>
             <div className="workspace-notes">
-              {keyhole && !detail && (
+              {keyhole && (
                 <div className="keyhole-toggles">
                   <KeyholeFaces face={face} onFace={setFace} />
                   {behind && keyhole.pair && (

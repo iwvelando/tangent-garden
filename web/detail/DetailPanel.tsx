@@ -18,9 +18,11 @@ import {
   detailHelp,
   detailLabel,
   detailLabels,
+  heldFeatures,
   regionProblem,
   requestRegion,
   type Detail,
+  type DetailProposal,
   type DetailRegion,
   type DetailSubject,
 } from "./model";
@@ -72,6 +74,7 @@ export function DetailPanel({
   onBack,
   quiet,
   moving = false,
+  onProposal,
 }: {
   subject: DetailSubject;
   // The whole piece's settings changed since it was prepared.
@@ -89,6 +92,8 @@ export function DetailPanel({
   // The region is being dragged: the buttons and status follow the drag,
   // not each detail it brings, until it is let go.
   moving?: boolean;
+  // A proposal was chosen.
+  onProposal?: (p: DetailProposal) => void;
 }) {
   // Opening the panel moves focus to its way back.
   const back = useRef<HTMLButtonElement>(null);
@@ -100,6 +105,11 @@ export function DetailPanel({
   }, []);
   const problem = regionProblem(region);
   const ask = useMemo(() => requestRegion(region), [region]);
+  // The features the region holds whole, whose records its file keeps.
+  const held = useMemo(
+    () => (problem ? [] : heldFeatures(ask, subject.features ?? [])),
+    [ask, subject.features, !problem],
+  );
   const key = JSON.stringify({ k: subject.key, r: ask, keep });
   const [result, setResult] = useState<{ key: string; detail: Detail }>();
   const [error, setError] = useState<{
@@ -145,6 +155,7 @@ export function DetailPanel({
       source: subject.source,
       region: ask,
       ...(keep ? { keep } : {}),
+      ...(held.length > 0 && { features: held.map((f) => f.record) }),
     };
     const send = (overtook = false) => {
       clearTimeout(overtake.current);
@@ -309,6 +320,7 @@ export function DetailPanel({
                     if (k.startsWith("detail ")) retained.delete(k);
                   setRegion(() => p.region);
                   setKeep(p.keep);
+                  onProposal?.(p);
                 }}
               >
                 {p.label}
@@ -401,6 +413,11 @@ export function DetailPanel({
         <p className="note" role="status">
           {status}
         </p>
+        {held.map((f) => (
+          <p key={f.id} className="note" data-testid="detail-feature">
+            {f.note}
+          </p>
+        ))}
         {shown && !claimed && <StudyError message={shown.message} />}
         {d && (
           <DetailPreview
