@@ -4655,6 +4655,58 @@ test("the plaque workshop moves focus in and back out without Safari rings after
   await expect(d).toBeVisible();
 });
 
+test("Print a detail moves focus in and back out quietly after a click, ringed from the keyboard, and takes a region typed and left", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page
+    .locator(
+      '[data-lace-example][data-example-title="Seven-pointed stars receding to the rim"]',
+    )
+    .click();
+  const d = page.getByRole("dialog", { name: "Hyperbolic lace" });
+  await expect(d.locator("#lace-artwork")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await d.getByRole("button", { name: "Make physical…" }).click();
+  const w = d.locator("section.lace-workshop-controls");
+  await w.getByLabel("Lines", { exact: true }).selectOption("motif");
+  await w.getByLabel("Diameter (mm)", { exact: true }).fill("80");
+  await w.getByRole("button", { name: /^Prepare (solid|again)$/ }).click();
+  await expect(w.getByRole("status")).toContainText("Prepared", {
+    timeout: 60_000,
+  });
+  const entry = d.getByRole("button", { name: "Print a detail…" });
+  const back = d.getByRole("button", { name: "Back to the whole piece" });
+  // By click: the script moves focus, quietly.
+  await entry.click();
+  await expect(back).toBeFocused();
+  await expect(d).toHaveAttribute("data-quiet", "");
+  const status = d
+    .getByRole("region", { name: "Print a detail" })
+    .getByRole("status");
+  await expect(status).toHaveText("Cut and validated.", { timeout: 30_000 });
+  // A constant typed and left resolves, and the detail is cut again.
+  const x = d.getByLabel("Center x", { exact: true });
+  await x.fill("pi");
+  await x.blur();
+  await expect(x).toHaveValue("pi");
+  await expect(status).toHaveText("Cut and validated.", { timeout: 30_000 });
+  await back.click();
+  await expect(entry).toBeFocused();
+  await expect(d).toHaveAttribute("data-quiet", "");
+  // By keyboard: the same moves, ringed.
+  await entry.press("Enter");
+  await expect(back).toBeFocused();
+  await expect(d).not.toHaveAttribute("data-quiet", "");
+  await back.press("Enter");
+  await expect(entry).toBeFocused();
+  await expect(d).not.toHaveAttribute("data-quiet", "");
+});
+
 test("three bodies: entry, scalar blur, restore, phone playback and return preserve focus", async ({
   page,
 }) => {

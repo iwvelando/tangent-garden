@@ -611,6 +611,28 @@ A failing check gives its remedy, and an unresolved one says the grid could not 
 
 Slice the file in Bambu Studio or PrusaSlicer with the layer height the profile names: the report's layer counts assume it. **Copy link** saves the workshop's settings and every printer value, and opens the workshop again for whoever follows it. It never saves a prepared plaque. While a workshop length is empty or unreadable there is no link; back in the lace, its error names the field.
 
+**Print a detail…**, under **Save 3MF**, saves a small piece of a prepared disk at its actual size, to try a fine line, a narrow gap or the rim with a fraction of the material ([Print a detail](#print-a-detail)).
+
+## Print a detail
+
+**Print a detail…**, under **Save 3MF** in the lace's workshop (for a disk) and in the 3D, 4D and three-body workshops, saves part of the prepared solid at its actual size. It is the file's own geometry inside a region, so a fine wall, a gap or a fit can be tried with a fraction of the material and time. It needs a solid prepared for the current settings: after an edit, prepare again first. **Back to the whole piece** returns to the workshop, its settings and its solid unchanged. The region is kept while the workshop is open, but no link saves it; the detail's file records it.
+
+- **The region** is a rectangle seen from above, in the millimeters of the whole piece's file, through the solid's whole height unless **Bottom** or **Top** bound it. **Center x** and **Center y** place it; **Width** and **Depth** size it (above 0 mm); **Turn** turns it about its center (−360° to 360°). **Bottom** and **Top** are heights in the file's millimeters: above the bed as the whole piece prints or, for pieces printed separately, as they assemble, with the disk's bottom at 0; empty is its bottom or top. Every length accepts expressions such as `pi`. Over a plaque's top view the region is drawn as a rectangle you can drag; over a 3D drawing it is drawn as a box.
+- **Start from** offers regions worth trying: a plaque's rim, a narrow gap or a failing cell when there is one, and its center; each strand's foot with the disk's pocket around it and the strand's first 8 mm above the disk. Nothing is resized to fit: the region you choose is the region cut.
+- **Pieces**, for pieces printed separately, chooses which to cut. A strand's foot proposal keeps that strand and the disk, a mating pair.
+- The detail is cut again after each change, one at a time, the latest change only; a cut still running a second after a newer change is dropped for it. **Cancel** stops a cut, and **Save detail 3MF ↓** pressed during one saves the detail once it is cut. The drawing beside the controls is the detail's own triangles, its pieces in their workshop inks where they assemble, and its **cut faces** in their own ink. Drag it to turn it.
+
+The report gives each piece's size, volume, parts and cut faces, and these checks:
+
+- **Closed solid**: every part is a closed, outward solid, its cut faces included.
+- **Build volume**: the pieces, laid in a row 5 mm apart, fit the bed.
+- **On the bed**: each piece prints at the height it printed at in the whole piece. A piece the region keeps clear of the bed, such as the top of a bowl or a strand above its foot, is lowered onto the bed: its lowest cut then prints first on the bed, where in the whole piece it sat on material outside the region, and its layer lines fall a stated fraction of a layer off the whole piece's unless the lowering is a whole number of layers.
+- **Bodies** and **Floating bodies**: a region can cut a piece into bodies that no longer touch, and keep one held up only by material outside it; it would print in the air.
+- **Slivers**: a body thinner than the minimum wall, where the region only grazes the piece.
+- **Whole piece**: the region holds every piece whole.
+
+A region that holds none of the piece is refused. **Save detail 3MF ↓** saves the detail: each piece its own object, every point other than the cut faces at the same coordinates as in the whole piece's file, with the whole piece's settings and the region. The file name ends in `-detail`, and says "not validated" when a required check fails. A detail predicts nothing about strength: it shows how the slicer and printer reproduce the geometry it holds ([definitions](mathematics.md#a-detail-at-actual-size)).
+
 ## Curves that smooth themselves
 
 In 2D, the examples gallery's **Curves that smooth themselves** family opens a loop that evolves by curve shortening over your study, which stays beneath it unchanged; **Return to study** goes back to it. Start with **A flower remembering a circle**. Every point of the loop moves inward at its curvature, so petal tips retract while the notches between them move out. The loop becomes convex and then round as it shrinks toward a point. The drawing is a nest of loops, each the same flower a little later.
@@ -658,6 +680,7 @@ In 2D, the examples gallery's **Three bodies** family opens three point masses p
   - **Assembly** lists an order and the motion that seats each strand without touching the others: straight down, or screwed down a number of turns about a vertical line, then pressed the last stretch straight in. The **Assembly** slider beneath the drawing runs those motions, from the bare disk to the finished sculpture. **A seat, in section** draws a foot in its pocket, to scale.
   - Strands that no straight lift or screw separates, as the binary of the hierarchical triple, are named, with **Print … together**: they then print as one piece on a shared foot, hidden in the disk. **Print apart** returns to separate strands.
   - **Save all pieces ↓** saves every piece in one file, each its own object, standing on the bed as it prints, when they fit the bed together. A button for each piece saves that piece alone. Only braids of up to three strands on a base are offered this.
+  - **Print a detail…** saves a strand's foot and the disk's pocket around it as a pair, to try the fit before printing everything ([Print a detail](#print-a-detail)).
 - **Each configuration opens on its own interval.** The figure-eight's one period braids its three strands as the bodies trade places. Lagrange's triangles over one turn are triple helices. The binary winds a double helix past its companion. The broken triangle's helix comes apart at the top. The long ones open on their first dance; move the interval to print a later one.
 - **The report** gives in millimeters the scale, both of the plane and of the time axis, the history's agreement with the reference, the path's errors and the tube's construction.
 - **Links.** **Copy link** in the workshop saves the print, and the study's link keeps it.

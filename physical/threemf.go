@@ -24,6 +24,9 @@ type PackageInfo struct {
 	Settings  []byte
 	Source    []byte
 	Translate [2]float64
+	// Detail, when present, is a detail's record (CutDetail): the region
+	// it was cut by and where each piece sat in the whole, as tg:detail.
+	Detail []byte
 }
 
 // ReadInfo is what Read3MF finds beside the mesh.
@@ -33,6 +36,8 @@ type ReadInfo struct {
 	Source string
 	// Assembly is the tg:assembly metadata, when present.
 	Assembly string
+	// Detail is the tg:detail metadata, when present.
+	Detail string
 	// Parts counts the mesh objects, read as one mesh.
 	Parts int
 	// Objects are the resources in order, and Items the build items.
@@ -70,8 +75,8 @@ const (
 // lib3mf's strict reader (2.5) refuses a package whose metadata text
 // reaches about 64 KiB: 65,331 bytes when that metadata opens the model,
 // 65,499 after a title. Bambu Studio reads either. A longer tg:settings,
-// tg:source or tg:assembly is written instead as a part of its own,
-// Metadata/tangent-garden/<name>.json, related from the model by the type
+// tg:source, tg:assembly or tg:detail is written instead as a part of its
+// own, Metadata/tangent-garden/<name>.json, related from the model by the type
 // <tg namespace>/<name>, and the model leaves out that metadata (#744).
 // 60 KiB leaves the reader's buffer room for the element around the text;
 // every shorter value stays metadata, so those packages keep their bytes.
@@ -301,7 +306,7 @@ type Object3MF struct {
 // once assembled.
 func Write3MFObjects(w io.Writer, objects []Object3MF, info PackageInfo, assembly []byte, lim Limits) error {
 	var model bytes.Buffer
-	long := modelHeader(&model, info.Title, [2]string{"tg:settings", string(info.Settings)}, [2]string{"tg:assembly", string(assembly)})
+	long := modelHeader(&model, info.Title, [2]string{"tg:settings", string(info.Settings)}, [2]string{"tg:assembly", string(assembly)}, [2]string{"tg:detail", string(info.Detail)})
 	model.WriteString(`<resources>`)
 	num := func(v float64) {
 		model.Write(strconv.AppendFloat(model.AvailableBuffer(), v, 'f', -1, 64))
@@ -490,6 +495,8 @@ func Read3MF(data []byte) (*Mesh, ReadInfo, error) {
 					info.Assembly = text.String()
 				case "tg:source":
 					info.Source = text.String()
+				case "tg:detail":
+					info.Detail = text.String()
 				}
 				metaName = ""
 			}
@@ -523,6 +530,7 @@ func readRecords(read func(string) ([]byte, error), info *ReadInfo) error {
 			tgNamespace + "/settings": &info.Settings,
 			tgNamespace + "/source":   &info.Source,
 			tgNamespace + "/assembly": &info.Assembly,
+			tgNamespace + "/detail":   &info.Detail,
 		}[r.Type]
 		if field == nil {
 			continue

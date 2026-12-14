@@ -419,6 +419,7 @@ The examples gallery's **Recursive solids** family opens the Menger construction
   - The drawing is the solid's own triangles, separate pieces in alternating inks. Drag to turn it, scroll or pinch to zoom, or use the arrows, + and − and Home on the drawing; turning it never changes the solid.
   - The report lists every check, the curves and the work.
   - **Save 3MF** saves exactly the solid drawn, in millimeters with `z` up, marked in its name when it is not validated. Orientation and supports are the slicer's.
+  - **Print a detail…** saves part of the prepared solid at its actual size, such as a strand's foot and its pocket ([usage](usage.md#print-a-detail)).
 - **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The notebook's own link keeps the settings without opening it.
 
 ### Make a surface physical

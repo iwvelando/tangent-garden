@@ -214,9 +214,11 @@ type LaceSolid struct {
 	// Keyhole is the hidden seat, when the request has one.
 	Keyhole *KeyholeReport `json:"keyhole,omitempty"`
 
-	Solid    *Mesh  `json:"-"`
-	Package  []byte `json:"-"`
-	Settings []byte `json:"-"`
+	Solid   *Mesh  `json:"-"`
+	Package []byte `json:"-"`
+	// Settings are the package's tg:settings, which a detail's file
+	// carries too (CutDetail).
+	Settings json.RawMessage `json:"settings"`
 	scales   []float64
 }
 

@@ -56,6 +56,9 @@ import {
   type Policy,
 } from "./model";
 import { createMeshViewer, turnBasis, type Turn } from "./viewer";
+import { DetailPanel, detailInks } from "../detail/DetailPanel";
+import { regionCorners, type DetailRegion } from "../detail/model";
+import { pathDetailSubject } from "./detail";
 import {
   agreementOver,
   agreementTo,
@@ -170,6 +173,20 @@ export function PathWorkshop({
   // How far assembly has gone, in steps: all of them is the assembled
   // sculpture.
   const [assembled, setAssembled] = useState(Infinity);
+  // Print a detail (#717): the mode, its region and the pieces it keeps,
+  // transient: no link carries them.
+  const [detailing, setDetailing] = useState(false);
+  const [region, setRegion] = useState<DetailRegion>();
+  const [detailKeep, setDetailKeep] = useState<number[]>();
+  const detailOpen = useRef<HTMLButtonElement>(null);
+  // Back from the detail, focus returns to its entry.
+  const leaveDetail = () => {
+    setDetailing(false);
+    requestAnimationFrame(() => {
+      quiet.quiet();
+      detailOpen.current?.focus();
+    });
+  };
   const [viewError, setViewError] = useState<string>();
   const job = useRef<EngineClient | null>(null);
   const jobId = useRef(0);
@@ -380,6 +397,20 @@ export function PathWorkshop({
     solid?.components[component]?.base
       ? palette.line
       : inks[component % inks.length];
+  const subject = useMemo(
+    () =>
+      prepared
+        ? pathDetailSubject(
+            prepared.key,
+            prepared.solid,
+            `${entry.name}, ${readout(prepared.solid.settings.size)} mm`,
+            `${slug(entry.name)}-${readout(prepared.solid.settings.size)}mm`,
+            inkOf,
+          )
+        : undefined,
+    [prepared, theme.dark, theme.scheme],
+  );
+  const detail = detailing && subject && region ? subject : undefined;
   useEffect(() => {
     if (!canvas.current) return;
     try {
@@ -448,6 +479,47 @@ export function PathWorkshop({
       return { ...m, x: ((x + 1) / 2) * 100, y: ((1 - y) / 2) * 100 };
     });
   }, [solid, turn, upright]);
+
+  // The detail's region over the drawing: the box's twelve edges,
+  // projected exactly as the viewer frames the solid (its frame raised
+  // for an assembly drawn above it). Geometry only.
+  const regionBox = useMemo(() => {
+    if (!solid || !canvas.current || !detail || !region) return "";
+    const v = solid.vertices;
+    const lo = [Infinity, Infinity, Infinity],
+      hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < v.length; i += 3)
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], v[i + k]);
+        hi[k] = Math.max(hi[k], v[i + k]);
+      }
+    const z0 = Number.isFinite(region.bottom ?? NaN) ? region.bottom! : lo[2],
+      z1 = Number.isFinite(region.top ?? NaN) ? region.top! : hi[2];
+    if (solid.separate?.assembly.found)
+      hi[2] += assemblyAbove(
+        solid.separate,
+        solid.mesh.max[2] - solid.mesh.min[2],
+      );
+    const c = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
+    const radius = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
+    const b = turnBasis(turn, upright);
+    const w = canvas.current.clientWidth,
+      h = canvas.current.clientHeight,
+      aspect = w / Math.max(1, h);
+    const sc = (0.92 * turn.zoom) / radius;
+    const at = ([x, y]: [number, number], z: number) => {
+      const p = [x - c[0], y - c[1], z - c[2]];
+      const dot = (a: number[]) => a[0] * p[0] + a[1] * p[1] + a[2] * p[2];
+      const px = (dot(b.right) * sc) / Math.max(aspect, 1),
+        py = dot(b.up) * sc * Math.min(aspect, 1);
+      return `${((px + 1) / 2) * 100},${((1 - py) / 2) * 100}`;
+    };
+    const k = regionCorners(region);
+    const ring = (z: number) => `M${k.map((p) => at(p, z)).join("L")}Z`;
+    return (
+      ring(z0) + ring(z1) + k.map((p) => `M${at(p, z0)}L${at(p, z1)}`).join("")
+    );
+  }, [solid, turn, upright, detail, region]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -575,665 +647,733 @@ export function PathWorkshop({
         <FieldErrorContext.Provider value={target ?? null}>
           <div className="workspace-body">
             <aside className="workspace-panel">
-              <p className="garden-intro">
-                {framework
-                  ? "The study's shadow becomes a framework: each edge a straight tube, joined only where edges meet in four dimensions. The drawing is the solid the 3MF file holds, standing as it prints."
-                  : !history
-                    ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
-                    : history.dimension === 2
-                      ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
-                      : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
-              </p>
-              <p className="note garden-gestures">
-                Drag to turn; scroll or pinch to zoom. Keys on the drawing:
-                arrows, + / −, Home.
-              </p>
-              {history && settings.history && (
-                <section
-                  className="paths-controls paths-history"
-                  aria-labelledby="paths-history-title"
-                >
-                  <h3 id="paths-history-title" className="garden-section">
-                    The history
-                  </h3>
-                  <div className="pair">
-                    {length(
-                      "history.start",
-                      settings.history.start,
-                      (s, v) => ({
-                        ...s,
-                        history: { ...s.history!, start: v },
-                      }),
-                      historyHelp.start,
-                    )}
-                    {length(
-                      "history.end",
-                      settings.history.end,
-                      (s, v) => ({
-                        ...s,
-                        history: { ...s.history!, end: v },
-                      }),
-                      historyHelp.end,
-                    )}
-                  </div>
-                  {history.dimension === 2 &&
-                    length(
-                      "history.lift",
-                      settings.history.lift,
-                      (s, v) => ({
-                        ...s,
-                        history: { ...s.history!, lift: v },
-                      }),
-                      historyHelp.lift,
-                    )}
-                  <p className="note">
-                    The history runs from t = 0 to t ={" "}
-                    {readout(history.terminal.time, 6)},{" "}
-                    {endedText(history.terminal)}.{" "}
-                    {history.edited
-                      ? "Its state is edited, so it was not compared with the reference."
-                      : history.agreement?.length
-                        ? `It stays within ${agreementTo(
-                            history.agreement,
-                            history.terminal.time,
-                          )
-                            .map(
-                              (a) =>
-                                `${readout(a.within, 2)} of an independent reference until t = ${readout(a.until, 6)}`,
-                            )
-                            .join(", and within ")}.`
-                        : "It was not compared with the reference."}
-                    {history.dimension === 2 ? " Height is time, z = λt." : ""}
-                  </p>
-                  {history.coincident && (
-                    <p className="note">{history.coincident}</p>
-                  )}
-                  {history.twin && (
-                    <p className="note">
-                      The study compares this history with a twin; the print
-                      holds this history alone.
-                    </p>
-                  )}
-                </section>
-              )}
-              <section
-                className="paths-controls"
-                aria-labelledby="paths-settings-title"
-              >
-                <h3 id="paths-settings-title" className="garden-section">
-                  The sculpture
-                </h3>
-                <div className="pair">
-                  {length(
-                    "size",
-                    settings.size,
-                    (s, v) => ({ ...s, size: v }),
-                    pathHelp.size,
-                  )}
-                  {length(
-                    "diameter",
-                    settings.diameter,
-                    (s, v) => ({ ...s, diameter: v }),
-                    pathHelp.diameter,
-                  )}
-                </div>
-                {framework ? (
-                  length(
-                    "clearance",
-                    settings.clearance,
-                    (s, v) => ({ ...s, clearance: v }),
-                    pathHelp.clearance,
-                  )
-                ) : (
-                  <div className="pair">
-                    {length(
-                      "clearance",
-                      settings.clearance,
-                      (s, v) => ({ ...s, clearance: v }),
-                      pathHelp.clearance,
-                    )}
-                    {length(
-                      "tolerance",
-                      settings.tolerance,
-                      (s, v) => ({ ...s, tolerance: v }),
-                      pathHelp.tolerance,
-                    )}
-                  </div>
-                )}
-                {framework && settings.framework && (
-                  <>
-                    {framework.offered.length > 1 ? (
-                      <Field label="Print" help={pathHelp.members}>
-                        <select
-                          value={settings.framework.members}
-                          onChange={(e) => {
-                            const members = e.currentTarget
-                              .value as FrameworkMembers;
-                            update((s) => ({
-                              ...s,
-                              framework: { ...s.framework!, members },
-                            }));
-                          }}
-                        >
-                          {framework.offered.map((m) => (
-                            <option key={m} value={m}>
-                              {m === "cell"
-                                ? "The selected cell, its diagonals and the dual's edges from its center"
-                                : m === "both"
-                                  ? "Both whole configurations"
-                                  : `The whole ${framework.configurations[m]}`}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    ) : (
-                      <p className="note">
-                        The selected cell prints: its edges, its diagonals and
-                        the dual's edges from its center.{" "}
-                        {framework.whole ?? ""}
-                      </p>
-                    )}
-                    <Field
-                      label="Where the shadow crosses"
-                      help={pathHelp.crossings}
-                    >
-                      <select
-                        value={settings.framework.crossings}
-                        onChange={(e) => {
-                          const crossings = e.currentTarget.value as
-                            "refuse" | "join";
-                          update((s) => ({
-                            ...s,
-                            framework: { ...s.framework!, crossings },
-                          }));
-                        }}
-                      >
-                        <option value="refuse">
-                          Refuse: crossing tubes fail the clearance
-                        </option>
-                        <option value="join">
-                          Join, labeled as made for printing
-                        </option>
-                      </select>
-                    </Field>
-                    <Field label="On the bed" help={pathHelp.rest}>
-                      <select
-                        value={settings.framework.rest}
-                        onChange={(e) => {
-                          const rest = e.currentTarget.value as
-                            "study" | "hull";
-                          update((s) => ({
-                            ...s,
-                            framework: { ...s.framework!, rest },
-                          }));
-                        }}
-                      >
-                        <option value="study">As the study: z up</option>
-                        <option value="hull">On its widest flat side</option>
-                      </select>
-                    </Field>
-                  </>
-                )}
-                {!framework && offered && offered.members.length > 1 && (
-                  <Field
-                    label={history ? "Bodies to print" : "Pieces to print"}
-                    help={history ? historyHelp.bodies : pathHelp.pieces}
-                  >
-                    <div
-                      className="paths-pieces"
-                      role="group"
-                      aria-label={
-                        history ? "Bodies to print" : "Pieces to print"
-                      }
-                    >
-                      <ul aria-label={history ? "Bodies" : "Rings"}>
-                        {offered.members.map((id, i) => {
-                          const kept = !omitted.has(id);
-                          const component = componentOf.get(id);
-                          return (
-                            <li key={id}>
-                              <label className="check">
-                                <input
-                                  type="checkbox"
-                                  checked={kept}
-                                  onChange={(e) => {
-                                    const next = new Set(omitted);
-                                    if (e.currentTarget.checked)
-                                      next.delete(id);
-                                    else next.add(id);
-                                    setOmitted(next);
-                                  }}
-                                />
-                                <span
-                                  className="paths-swatch"
-                                  style={{
-                                    background:
-                                      component !== undefined
-                                        ? inkOf(component)
-                                        : "transparent",
-                                  }}
-                                />
-                                {offered.labels[i]}
-                              </label>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                      <p className="note">
-                        {count(offered.members.length - omitted.size)} of{" "}
-                        {count(offered.members.length)} kept
-                        {offered.clipped.length
-                          ? `; ${plural(offered.clipped.length, "ring")} the window clips ${offered.clipped.length === 1 ? "is" : "are"} left out`
-                          : ""}
-                        .{" "}
-                        <button
-                          type="button"
-                          className="text-button"
-                          disabled={!omitted.size}
-                          onClick={() => setOmitted(new Set())}
-                        >
-                          Keep all
-                        </button>
-                      </p>
-                    </div>
-                  </Field>
-                )}
-                {!framework && (
-                  <Field label="Construction" help={pathHelp.policy}>
-                    <select
-                      value={settings.policy}
-                      onChange={(e) => {
-                        const policy = e.currentTarget.value as Policy;
-                        update((s) => ({ ...s, policy }));
-                      }}
-                    >
-                      <option value="auto">Automatic</option>
-                      <option value="union">Union field</option>
-                      <option value="sweep">Swept tube</option>
-                    </select>
-                  </Field>
-                )}
-                {settings.policy !== "sweep" &&
-                  length(
-                    "grid",
-                    settings.grid,
-                    (s, v) => {
-                      if (Number.isNaN(v)) {
-                        const { grid: _, ...rest } = s;
-                        return rest;
-                      }
-                      return { ...s, grid: v };
-                    },
-                    pathHelp.grid,
-                  )}
-                <CheckSetting
-                  label="Stand on a disk base"
-                  topic="the disk base"
-                  checked={!!settings.base}
-                  onChange={(on) =>
-                    update(({ base: _, separate: __, ...s }) =>
-                      on ? { ...s, base: defaultBase(s.diameter) } : s,
-                    )
-                  }
-                  help={pathHelp.base}
+              {detail && region ? (
+                <DetailPanel
+                  subject={detail}
+                  stale={!current}
+                  region={region}
+                  setRegion={(change) => setRegion((r) => (r ? change(r) : r))}
+                  keep={detailKeep}
+                  setKeep={setDetailKeep}
+                  retained={retained.current}
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                  onBack={leaveDetail}
+                  quiet={quiet.quiet}
                 />
-                {settings.base && (
-                  <>
+              ) : (
+                <>
+                  <p className="garden-intro">
+                    {framework
+                      ? "The study's shadow becomes a framework: each edge a straight tube, joined only where edges meet in four dimensions. The drawing is the solid the 3MF file holds, standing as it prints."
+                      : !history
+                        ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
+                        : history.dimension === 2
+                          ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
+                          : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
+                  </p>
+                  <p className="note garden-gestures">
+                    Drag to turn; scroll or pinch to zoom. Keys on the drawing:
+                    arrows, + / −, Home.
+                  </p>
+                  {history && settings.history && (
+                    <section
+                      className="paths-controls paths-history"
+                      aria-labelledby="paths-history-title"
+                    >
+                      <h3 id="paths-history-title" className="garden-section">
+                        The history
+                      </h3>
+                      <div className="pair">
+                        {length(
+                          "history.start",
+                          settings.history.start,
+                          (s, v) => ({
+                            ...s,
+                            history: { ...s.history!, start: v },
+                          }),
+                          historyHelp.start,
+                        )}
+                        {length(
+                          "history.end",
+                          settings.history.end,
+                          (s, v) => ({
+                            ...s,
+                            history: { ...s.history!, end: v },
+                          }),
+                          historyHelp.end,
+                        )}
+                      </div>
+                      {history.dimension === 2 &&
+                        length(
+                          "history.lift",
+                          settings.history.lift,
+                          (s, v) => ({
+                            ...s,
+                            history: { ...s.history!, lift: v },
+                          }),
+                          historyHelp.lift,
+                        )}
+                      <p className="note">
+                        The history runs from t = 0 to t ={" "}
+                        {readout(history.terminal.time, 6)},{" "}
+                        {endedText(history.terminal)}.{" "}
+                        {history.edited
+                          ? "Its state is edited, so it was not compared with the reference."
+                          : history.agreement?.length
+                            ? `It stays within ${agreementTo(
+                                history.agreement,
+                                history.terminal.time,
+                              )
+                                .map(
+                                  (a) =>
+                                    `${readout(a.within, 2)} of an independent reference until t = ${readout(a.until, 6)}`,
+                                )
+                                .join(", and within ")}.`
+                            : "It was not compared with the reference."}
+                        {history.dimension === 2
+                          ? " Height is time, z = λt."
+                          : ""}
+                      </p>
+                      {history.coincident && (
+                        <p className="note">{history.coincident}</p>
+                      )}
+                      {history.twin && (
+                        <p className="note">
+                          The study compares this history with a twin; the print
+                          holds this history alone.
+                        </p>
+                      )}
+                    </section>
+                  )}
+                  <section
+                    className="paths-controls"
+                    aria-labelledby="paths-settings-title"
+                  >
+                    <h3 id="paths-settings-title" className="garden-section">
+                      The sculpture
+                    </h3>
                     <div className="pair">
                       {length(
-                        "base.thickness",
-                        settings.base.thickness,
-                        (s, v) => ({
-                          ...s,
-                          base: { ...s.base!, thickness: v },
-                        }),
-                        pathHelp.thickness,
+                        "size",
+                        settings.size,
+                        (s, v) => ({ ...s, size: v }),
+                        pathHelp.size,
                       )}
                       {length(
-                        "base.sink",
-                        settings.base.sink,
-                        (s, v) => ({ ...s, base: { ...s.base!, sink: v } }),
-                        pathHelp.sink,
+                        "diameter",
+                        settings.diameter,
+                        (s, v) => ({ ...s, diameter: v }),
+                        pathHelp.diameter,
                       )}
                     </div>
-                    {length(
-                      "base.margin",
-                      settings.base.margin,
-                      (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
-                      pathHelp.margin,
+                    {framework ? (
+                      length(
+                        "clearance",
+                        settings.clearance,
+                        (s, v) => ({ ...s, clearance: v }),
+                        pathHelp.clearance,
+                      )
+                    ) : (
+                      <div className="pair">
+                        {length(
+                          "clearance",
+                          settings.clearance,
+                          (s, v) => ({ ...s, clearance: v }),
+                          pathHelp.clearance,
+                        )}
+                        {length(
+                          "tolerance",
+                          settings.tolerance,
+                          (s, v) => ({ ...s, tolerance: v }),
+                          pathHelp.tolerance,
+                        )}
+                      </div>
                     )}
-                    {history?.dimension === 2 && (
-                      <CheckSetting
-                        label="Print trajectories separately"
-                        topic="printing trajectories separately"
-                        checked={!!settings.separate}
-                        onChange={(on) =>
-                          update(({ separate: _, ...s }) =>
-                            on ? { ...s, separate: defaultSeparate() } : s,
-                          )
-                        }
-                        help={pathHelp.separate}
-                      />
-                    )}
-                    {settings.separate && (
+                    {framework && settings.framework && (
                       <>
-                        <div className="pair">
-                          {length(
-                            "separate.fit",
-                            settings.separate.fit,
-                            (s, v) => ({
-                              ...s,
-                              separate: { ...s.separate!, fit: v },
-                            }),
-                            pathHelp.fit,
-                          )}
-                          {length(
-                            "separate.end",
-                            settings.separate.end,
-                            (s, v) => ({
-                              ...s,
-                              separate: { ...s.separate!, end: v },
-                            }),
-                            pathHelp.end,
-                          )}
-                        </div>
-                        {settings.separate.together && (
+                        {framework.offered.length > 1 ? (
+                          <Field label="Print" help={pathHelp.members}>
+                            <select
+                              value={settings.framework.members}
+                              onChange={(e) => {
+                                const members = e.currentTarget
+                                  .value as FrameworkMembers;
+                                update((s) => ({
+                                  ...s,
+                                  framework: { ...s.framework!, members },
+                                }));
+                              }}
+                            >
+                              {framework.offered.map((m) => (
+                                <option key={m} value={m}>
+                                  {m === "cell"
+                                    ? "The selected cell, its diagonals and the dual's edges from its center"
+                                    : m === "both"
+                                      ? "Both whole configurations"
+                                      : `The whole ${framework.configurations[m]}`}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        ) : (
                           <p className="note">
-                            {settings.separate.together
-                              .map((id) =>
-                                bodyLabel(Number(id.split("/")[1]) - 1),
-                              )
-                              .join(" and ")}{" "}
-                            print together on one foot.{" "}
+                            The selected cell prints: its edges, its diagonals
+                            and the dual's edges from its center.{" "}
+                            {framework.whole ?? ""}
+                          </p>
+                        )}
+                        <Field
+                          label="Where the shadow crosses"
+                          help={pathHelp.crossings}
+                        >
+                          <select
+                            value={settings.framework.crossings}
+                            onChange={(e) => {
+                              const crossings = e.currentTarget.value as
+                                "refuse" | "join";
+                              update((s) => ({
+                                ...s,
+                                framework: { ...s.framework!, crossings },
+                              }));
+                            }}
+                          >
+                            <option value="refuse">
+                              Refuse: crossing tubes fail the clearance
+                            </option>
+                            <option value="join">
+                              Join, labeled as made for printing
+                            </option>
+                          </select>
+                        </Field>
+                        <Field label="On the bed" help={pathHelp.rest}>
+                          <select
+                            value={settings.framework.rest}
+                            onChange={(e) => {
+                              const rest = e.currentTarget.value as
+                                "study" | "hull";
+                              update((s) => ({
+                                ...s,
+                                framework: { ...s.framework!, rest },
+                              }));
+                            }}
+                          >
+                            <option value="study">As the study: z up</option>
+                            <option value="hull">
+                              On its widest flat side
+                            </option>
+                          </select>
+                        </Field>
+                      </>
+                    )}
+                    {!framework && offered && offered.members.length > 1 && (
+                      <Field
+                        label={history ? "Bodies to print" : "Pieces to print"}
+                        help={history ? historyHelp.bodies : pathHelp.pieces}
+                      >
+                        <div
+                          className="paths-pieces"
+                          role="group"
+                          aria-label={
+                            history ? "Bodies to print" : "Pieces to print"
+                          }
+                        >
+                          <ul aria-label={history ? "Bodies" : "Rings"}>
+                            {offered.members.map((id, i) => {
+                              const kept = !omitted.has(id);
+                              const component = componentOf.get(id);
+                              return (
+                                <li key={id}>
+                                  <label className="check">
+                                    <input
+                                      type="checkbox"
+                                      checked={kept}
+                                      onChange={(e) => {
+                                        const next = new Set(omitted);
+                                        if (e.currentTarget.checked)
+                                          next.delete(id);
+                                        else next.add(id);
+                                        setOmitted(next);
+                                      }}
+                                    />
+                                    <span
+                                      className="paths-swatch"
+                                      style={{
+                                        background:
+                                          component !== undefined
+                                            ? inkOf(component)
+                                            : "transparent",
+                                      }}
+                                    />
+                                    {offered.labels[i]}
+                                  </label>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          <p className="note">
+                            {count(offered.members.length - omitted.size)} of{" "}
+                            {count(offered.members.length)} kept
+                            {offered.clipped.length
+                              ? `; ${plural(offered.clipped.length, "ring")} the window clips ${offered.clipped.length === 1 ? "is" : "are"} left out`
+                              : ""}
+                            .{" "}
                             <button
                               type="button"
                               className="text-button"
-                              onClick={() =>
-                                update((s) => {
-                                  const { together: _, ...rest } = s.separate!;
-                                  return { ...s, separate: rest };
-                                })
-                              }
+                              disabled={!omitted.size}
+                              onClick={() => setOmitted(new Set())}
                             >
-                              Print apart
+                              Keep all
                             </button>
                           </p>
+                        </div>
+                      </Field>
+                    )}
+                    {!framework && (
+                      <Field label="Construction" help={pathHelp.policy}>
+                        <select
+                          value={settings.policy}
+                          onChange={(e) => {
+                            const policy = e.currentTarget.value as Policy;
+                            update((s) => ({ ...s, policy }));
+                          }}
+                        >
+                          <option value="auto">Automatic</option>
+                          <option value="union">Union field</option>
+                          <option value="sweep">Swept tube</option>
+                        </select>
+                      </Field>
+                    )}
+                    {settings.policy !== "sweep" &&
+                      length(
+                        "grid",
+                        settings.grid,
+                        (s, v) => {
+                          if (Number.isNaN(v)) {
+                            const { grid: _, ...rest } = s;
+                            return rest;
+                          }
+                          return { ...s, grid: v };
+                        },
+                        pathHelp.grid,
+                      )}
+                    <CheckSetting
+                      label="Stand on a disk base"
+                      topic="the disk base"
+                      checked={!!settings.base}
+                      onChange={(on) =>
+                        update(({ base: _, separate: __, ...s }) =>
+                          on ? { ...s, base: defaultBase(s.diameter) } : s,
+                        )
+                      }
+                      help={pathHelp.base}
+                    />
+                    {settings.base && (
+                      <>
+                        <div className="pair">
+                          {length(
+                            "base.thickness",
+                            settings.base.thickness,
+                            (s, v) => ({
+                              ...s,
+                              base: { ...s.base!, thickness: v },
+                            }),
+                            pathHelp.thickness,
+                          )}
+                          {length(
+                            "base.sink",
+                            settings.base.sink,
+                            (s, v) => ({ ...s, base: { ...s.base!, sink: v } }),
+                            pathHelp.sink,
+                          )}
+                        </div>
+                        {length(
+                          "base.margin",
+                          settings.base.margin,
+                          (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
+                          pathHelp.margin,
+                        )}
+                        {history?.dimension === 2 && (
+                          <CheckSetting
+                            label="Print trajectories separately"
+                            topic="printing trajectories separately"
+                            checked={!!settings.separate}
+                            onChange={(on) =>
+                              update(({ separate: _, ...s }) =>
+                                on ? { ...s, separate: defaultSeparate() } : s,
+                              )
+                            }
+                            help={pathHelp.separate}
+                          />
+                        )}
+                        {settings.separate && (
+                          <>
+                            <div className="pair">
+                              {length(
+                                "separate.fit",
+                                settings.separate.fit,
+                                (s, v) => ({
+                                  ...s,
+                                  separate: { ...s.separate!, fit: v },
+                                }),
+                                pathHelp.fit,
+                              )}
+                              {length(
+                                "separate.end",
+                                settings.separate.end,
+                                (s, v) => ({
+                                  ...s,
+                                  separate: { ...s.separate!, end: v },
+                                }),
+                                pathHelp.end,
+                              )}
+                            </div>
+                            {settings.separate.together && (
+                              <p className="note">
+                                {settings.separate.together
+                                  .map((id) =>
+                                    bodyLabel(Number(id.split("/")[1]) - 1),
+                                  )
+                                  .join(" and ")}{" "}
+                                print together on one foot.{" "}
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  onClick={() =>
+                                    update((s) => {
+                                      const { together: _, ...rest } =
+                                        s.separate!;
+                                      return { ...s, separate: rest };
+                                    })
+                                  }
+                                >
+                                  Print apart
+                                </button>
+                              </p>
+                            )}
+                          </>
                         )}
                       </>
                     )}
-                  </>
-                )}
-                <Field label="Printer" help={pathHelp.printer}>
-                  <select
-                    value={printer < 0 ? "link" : String(printer)}
-                    onChange={(e) => {
-                      const p = defaultProfiles[Number(e.currentTarget.value)];
-                      if (p)
-                        update((s) => ({
-                          ...s,
-                          profile: withPrinter(s.profile, p),
-                        }));
-                    }}
-                  >
-                    {defaultProfiles.map((p, i) => (
-                      <option key={p.id} value={i}>
-                        {printerName(p.name)}
-                      </option>
-                    ))}
-                    {printer < 0 && (
-                      <option value="link">
-                        {printerName(settings.profile.name) || "From the link"}
-                      </option>
-                    )}
-                  </select>
-                </Field>
-                <p className="note">
-                  Bed {readout(settings.profile.envelope[0])} ×{" "}
-                  {readout(settings.profile.envelope[1])} ×{" "}
-                  {readout(settings.profile.envelope[2])} mm
-                  {profileEdited(settings.profile)
-                    ? defaultProfile(settings.profile.id)
-                      ? "; values edited."
-                      : "; values from the link."
-                    : "."}
-                </p>
-                <details className="paths-profile">
-                  <summary>Minimums the checks use</summary>
-                  <div className="pair">{pathMinimums.map(profileField)}</div>
-                  <div className="pair">{pathFinest.map(profileField)}</div>
-                  <p className="note">
-                    The tube needs the larger of the minimum tube and the finest
-                    wall; the clearance, the larger of the minimum gap and the
-                    finest gap.
-                  </p>
-                </details>
-                <details className="paths-profile">
-                  <summary>Printer bed</summary>
-                  <div className="pair">
-                    {bedField(0)}
-                    {bedField(1)}
-                  </div>
-                  {bedField(2)}
-                </details>
-                <div className="animation-buttons">
-                  <button
-                    type="button"
-                    disabled={running || blocked}
-                    onClick={() => void prepare()}
-                  >
-                    {current ? "Prepare again" : "Prepare solid"}
-                  </button>
-                  <button type="button" disabled={!running} onClick={cancel}>
-                    Cancel
-                  </button>
-                </div>
-                {separate && current ? (
-                  <div className="paths-saves">
-                    <button
-                      type="button"
-                      className="paths-save"
-                      disabled={running || !separate.together}
-                      onClick={() => save()}
-                    >
-                      {solid.validated
-                        ? "Save all pieces ↓"
-                        : "Save all pieces (not validated) ↓"}
-                    </button>
-                    <div
-                      className="paths-piece-saves"
-                      role="group"
-                      aria-label="Save one piece"
-                    >
-                      {separate.pieces.map((p, k) => (
-                        <button
-                          key={p.name}
-                          type="button"
-                          disabled={running}
-                          onClick={() => save(k)}
-                        >
-                          {p.name} ↓
-                        </button>
-                      ))}
-                    </div>
-                    {!separate.together && (
-                      <p className="note">
-                        The pieces do not fit the bed together: save each one.
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="paths-save"
-                    disabled={!current || running}
-                    onClick={() => save()}
-                  >
-                    {solid && current && !solid.validated
-                      ? "Save 3MF (not validated) ↓"
-                      : "Save 3MF ↓"}
-                  </button>
-                )}
-                <p className="note" role="status">
-                  {status}
-                  {prepared && !current && !running
-                    ? " Settings changed: prepare again before saving."
-                    : ""}
-                </p>
-                {shown && !claimed && <StudyError message={shown.message} />}
-                <p className="note">
-                  {settings.separate
-                    ? "Each piece is its own object, standing on its foot as it prints; supports are the slicer's."
-                    : framework
-                      ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
-                      : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
-                </p>
-              </section>
-              {solid && (
-                <section
-                  className="paths-evidence"
-                  aria-label="Solid report"
-                  data-stale={!current || undefined}
-                >
-                  <p
-                    className={`paths-verdict ${solid.validated ? "ok" : "not"}`}
-                  >
-                    {verdict}
-                    {current ? "" : " Settings changed since: prepare again."}
-                  </p>
-                  <p className="note">
-                    {readout(w, 4)} × {readout(d, 4)} × {readout(h, 4)} mm,{" "}
-                    {plural(solid.mesh.components, "body", "bodies")}
-                    {solid.baseRadius > 0
-                      ? ` with a base ${readout(2 * solid.baseRadius, 4)} mm across`
-                      : ""}
-                    ;{" "}
-                    {history
-                      ? `${plural(solid.members.length, "path")} at ${readout(solid.scale, 4)} mm per length unit`
-                      : `${plural(solid.members.length, framework ? "edge" : "curve")} at ${readout(solid.scale, 4)} mm per unit of the study`}
-                    .
-                    {solid.excluded.length > 0 &&
-                      ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
-                  </p>
-                  {history && prepared?.paths && current && (
-                    <HistoryReport
-                      paths={prepared.paths}
-                      solid={solid}
-                      agreement={
-                        history.edited
-                          ? undefined
-                          : agreementOver(history.agreement, prepared.paths.end)
-                      }
-                      edited={history.edited}
-                      states={
-                        isLong(history.request) ? "kept steps" : "samples"
-                      }
-                    />
-                  )}
-                  {framework && solid.framework && (
-                    <FrameworkProvenance
-                      report={solid.framework}
-                      solid={solid}
-                      configurations={framework.configurations}
-                    />
-                  )}
-                  {separate && current && (
-                    <AssemblyReport
-                      separate={separate}
-                      solid={solid}
-                      onTogether={(ids) =>
-                        update((s) => ({
-                          ...s,
-                          separate: { ...s.separate!, together: ids },
-                        }))
-                      }
-                    />
-                  )}
-                  {(
-                    [
-                      [
-                        "The solid",
-                        solid.checks.filter(
-                          (c) => c.required && solidChecks.has(c.id),
-                        ),
-                      ],
-                      [
-                        "Against the printer",
-                        solid.checks.filter(
-                          (c) => c.required && !solidChecks.has(c.id),
-                        ),
-                      ],
-                      ["Notes", solid.checks.filter((c) => !c.required)],
-                    ] as const
-                  ).map(
-                    ([title, checks]) =>
-                      checks.length > 0 && (
-                        <div key={title}>
-                          <h4 className="paths-group">{title}</h4>
-                          <ul className="paths-checks" aria-label={title}>
-                            {checks.map((c) => (
-                              <li key={c.id} data-status={c.status}>
-                                <span className="paths-status">
-                                  {statusText[c.status]}
-                                </span>
-                                <span className="paths-check">
-                                  <strong>{c.label}</strong>: {c.detail}{" "}
-                                  <span className="paths-evidence-kind">
-                                    · {c.evidence}
-                                  </span>
-                                  {c.hint && c.status !== "pass" && (
-                                    <span className="paths-hint">{c.hint}</span>
-                                  )}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ),
-                  )}
-                  <details className="paths-work">
-                    <summary>
-                      {history ? "Bodies" : framework ? "Edges" : "Curves"}
-                    </summary>
-                    <ul className="paths-members">
-                      {solid.members.map((m) => (
-                        <li key={m.id}>
-                          <strong>{m.label}</strong> ·{" "}
-                          {m.closed ? "closed" : "open, capped"} ·{" "}
-                          {readout(m.length, 4)} mm · {count(m.samples)} samples
-                          · path error {readout(m.error, 2)} mm ({m.evidence}) ·{" "}
-                          {m.minRadius > 0
-                            ? `tightest bend ${readout(m.minRadius, 3)} mm`
-                            : "straight"}
-                          {m.corners > 0 && ` · ${plural(m.corners, "corner")}`}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                  <details className="paths-work">
-                    <summary>Construction and work</summary>
-                    <p className="note paths-stats">
-                      {count(solid.stats.triangles)} triangles
-                      {solid.sides > 0
-                        ? `; swept tubes with ${solid.sides} sides`
-                        : ""}
-                      {solid.grid > 0
-                        ? `; the union field on a ${readout(solid.grid, 3)} mm grid, ${count(solid.stats.nodes)} field nodes and ${count(solid.stats.evaluations)} capsule evaluations`
-                        : ""}
-                      ; {count(solid.stats.candidates)} centerline pairs,{" "}
-                      {count(solid.stats.pairTests)} triangle pairs and{" "}
-                      {count(solid.stats.rayTests)} ray tests. Prepared in{" "}
-                      {readout(prepared!.wall / 1000, 3)} s
-                      {prepared!.worker !== undefined
-                        ? ` (${readout(prepared!.worker / 1000, 3)} s in the worker)`
-                        : ""}
-                      ; the file is {mebibytes(solid.stats.packageBytes)}
-                      {solid.stats.memory
-                        ? `, and the worker's memory reached ${mebibytes(solid.stats.memory)}`
-                        : ""}
-                      .
+                    <Field label="Printer" help={pathHelp.printer}>
+                      <select
+                        value={printer < 0 ? "link" : String(printer)}
+                        onChange={(e) => {
+                          const p =
+                            defaultProfiles[Number(e.currentTarget.value)];
+                          if (p)
+                            update((s) => ({
+                              ...s,
+                              profile: withPrinter(s.profile, p),
+                            }));
+                        }}
+                      >
+                        {defaultProfiles.map((p, i) => (
+                          <option key={p.id} value={i}>
+                            {printerName(p.name)}
+                          </option>
+                        ))}
+                        {printer < 0 && (
+                          <option value="link">
+                            {printerName(settings.profile.name) ||
+                              "From the link"}
+                          </option>
+                        )}
+                      </select>
+                    </Field>
+                    <p className="note">
+                      Bed {readout(settings.profile.envelope[0])} ×{" "}
+                      {readout(settings.profile.envelope[1])} ×{" "}
+                      {readout(settings.profile.envelope[2])} mm
+                      {profileEdited(settings.profile)
+                        ? defaultProfile(settings.profile.id)
+                          ? "; values edited."
+                          : "; values from the link."
+                        : "."}
                     </p>
-                  </details>
-                </section>
+                    <details className="paths-profile">
+                      <summary>Minimums the checks use</summary>
+                      <div className="pair">
+                        {pathMinimums.map(profileField)}
+                      </div>
+                      <div className="pair">{pathFinest.map(profileField)}</div>
+                      <p className="note">
+                        The tube needs the larger of the minimum tube and the
+                        finest wall; the clearance, the larger of the minimum
+                        gap and the finest gap.
+                      </p>
+                    </details>
+                    <details className="paths-profile">
+                      <summary>Printer bed</summary>
+                      <div className="pair">
+                        {bedField(0)}
+                        {bedField(1)}
+                      </div>
+                      {bedField(2)}
+                    </details>
+                    <div className="animation-buttons">
+                      <button
+                        type="button"
+                        disabled={running || blocked}
+                        onClick={() => void prepare()}
+                      >
+                        {current ? "Prepare again" : "Prepare solid"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!running}
+                        onClick={cancel}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    {separate && current ? (
+                      <div className="paths-saves">
+                        <button
+                          type="button"
+                          className="paths-save"
+                          disabled={running || !separate.together}
+                          onClick={() => save()}
+                        >
+                          {solid.validated
+                            ? "Save all pieces ↓"
+                            : "Save all pieces (not validated) ↓"}
+                        </button>
+                        <div
+                          className="paths-piece-saves"
+                          role="group"
+                          aria-label="Save one piece"
+                        >
+                          {separate.pieces.map((p, k) => (
+                            <button
+                              key={p.name}
+                              type="button"
+                              disabled={running}
+                              onClick={() => save(k)}
+                            >
+                              {p.name} ↓
+                            </button>
+                          ))}
+                        </div>
+                        {!separate.together && (
+                          <p className="note">
+                            The pieces do not fit the bed together: save each
+                            one.
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="paths-save"
+                        disabled={!current || running}
+                        onClick={() => save()}
+                      >
+                        {solid && current && !solid.validated
+                          ? "Save 3MF (not validated) ↓"
+                          : "Save 3MF ↓"}
+                      </button>
+                    )}
+                    {subject && (
+                      <button
+                        ref={detailOpen}
+                        type="button"
+                        className="detail-open"
+                        disabled={!current || running}
+                        onClick={() => {
+                          if (!region) {
+                            setRegion(subject.proposals[0].region);
+                            setDetailKeep(subject.proposals[0].keep);
+                          }
+                          setAssembled(Infinity);
+                          setDetailing(true);
+                          // On a phone the drawing, with the region over it,
+                          // sits above the panel: bring it into view.
+                          requestAnimationFrame(() =>
+                            viewRef.current?.scrollIntoView({
+                              block: "nearest",
+                            }),
+                          );
+                        }}
+                      >
+                        Print a detail…
+                      </button>
+                    )}
+                    <p className="note" role="status">
+                      {status}
+                      {prepared && !current && !running
+                        ? " Settings changed: prepare again before saving."
+                        : ""}
+                    </p>
+                    {shown && !claimed && (
+                      <StudyError message={shown.message} />
+                    )}
+                    <p className="note">
+                      {settings.separate
+                        ? "Each piece is its own object, standing on its foot as it prints; supports are the slicer's."
+                        : framework
+                          ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
+                          : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
+                    </p>
+                  </section>
+                  {solid && (
+                    <section
+                      className="paths-evidence"
+                      aria-label="Solid report"
+                      data-stale={!current || undefined}
+                    >
+                      <p
+                        className={`paths-verdict ${solid.validated ? "ok" : "not"}`}
+                      >
+                        {verdict}
+                        {current
+                          ? ""
+                          : " Settings changed since: prepare again."}
+                      </p>
+                      <p className="note">
+                        {readout(w, 4)} × {readout(d, 4)} × {readout(h, 4)} mm,{" "}
+                        {plural(solid.mesh.components, "body", "bodies")}
+                        {solid.baseRadius > 0
+                          ? ` with a base ${readout(2 * solid.baseRadius, 4)} mm across`
+                          : ""}
+                        ;{" "}
+                        {history
+                          ? `${plural(solid.members.length, "path")} at ${readout(solid.scale, 4)} mm per length unit`
+                          : `${plural(solid.members.length, framework ? "edge" : "curve")} at ${readout(solid.scale, 4)} mm per unit of the study`}
+                        .
+                        {solid.excluded.length > 0 &&
+                          ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
+                      </p>
+                      {history && prepared?.paths && current && (
+                        <HistoryReport
+                          paths={prepared.paths}
+                          solid={solid}
+                          agreement={
+                            history.edited
+                              ? undefined
+                              : agreementOver(
+                                  history.agreement,
+                                  prepared.paths.end,
+                                )
+                          }
+                          edited={history.edited}
+                          states={
+                            isLong(history.request) ? "kept steps" : "samples"
+                          }
+                        />
+                      )}
+                      {framework && solid.framework && (
+                        <FrameworkProvenance
+                          report={solid.framework}
+                          solid={solid}
+                          configurations={framework.configurations}
+                        />
+                      )}
+                      {separate && current && (
+                        <AssemblyReport
+                          separate={separate}
+                          solid={solid}
+                          onTogether={(ids) =>
+                            update((s) => ({
+                              ...s,
+                              separate: { ...s.separate!, together: ids },
+                            }))
+                          }
+                        />
+                      )}
+                      {(
+                        [
+                          [
+                            "The solid",
+                            solid.checks.filter(
+                              (c) => c.required && solidChecks.has(c.id),
+                            ),
+                          ],
+                          [
+                            "Against the printer",
+                            solid.checks.filter(
+                              (c) => c.required && !solidChecks.has(c.id),
+                            ),
+                          ],
+                          ["Notes", solid.checks.filter((c) => !c.required)],
+                        ] as const
+                      ).map(
+                        ([title, checks]) =>
+                          checks.length > 0 && (
+                            <div key={title}>
+                              <h4 className="paths-group">{title}</h4>
+                              <ul className="paths-checks" aria-label={title}>
+                                {checks.map((c) => (
+                                  <li key={c.id} data-status={c.status}>
+                                    <span className="paths-status">
+                                      {statusText[c.status]}
+                                    </span>
+                                    <span className="paths-check">
+                                      <strong>{c.label}</strong>: {c.detail}{" "}
+                                      <span className="paths-evidence-kind">
+                                        · {c.evidence}
+                                      </span>
+                                      {c.hint && c.status !== "pass" && (
+                                        <span className="paths-hint">
+                                          {c.hint}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ),
+                      )}
+                      <details className="paths-work">
+                        <summary>
+                          {history ? "Bodies" : framework ? "Edges" : "Curves"}
+                        </summary>
+                        <ul className="paths-members">
+                          {solid.members.map((m) => (
+                            <li key={m.id}>
+                              <strong>{m.label}</strong> ·{" "}
+                              {m.closed ? "closed" : "open, capped"} ·{" "}
+                              {readout(m.length, 4)} mm · {count(m.samples)}{" "}
+                              samples · path error {readout(m.error, 2)} mm (
+                              {m.evidence}) ·{" "}
+                              {m.minRadius > 0
+                                ? `tightest bend ${readout(m.minRadius, 3)} mm`
+                                : "straight"}
+                              {m.corners > 0 &&
+                                ` · ${plural(m.corners, "corner")}`}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                      <details className="paths-work">
+                        <summary>Construction and work</summary>
+                        <p className="note paths-stats">
+                          {count(solid.stats.triangles)} triangles
+                          {solid.sides > 0
+                            ? `; swept tubes with ${solid.sides} sides`
+                            : ""}
+                          {solid.grid > 0
+                            ? `; the union field on a ${readout(solid.grid, 3)} mm grid, ${count(solid.stats.nodes)} field nodes and ${count(solid.stats.evaluations)} capsule evaluations`
+                            : ""}
+                          ; {count(solid.stats.candidates)} centerline pairs,{" "}
+                          {count(solid.stats.pairTests)} triangle pairs and{" "}
+                          {count(solid.stats.rayTests)} ray tests. Prepared in{" "}
+                          {readout(prepared!.wall / 1000, 3)} s
+                          {prepared!.worker !== undefined
+                            ? ` (${readout(prepared!.worker / 1000, 3)} s in the worker)`
+                            : ""}
+                          ; the file is {mebibytes(solid.stats.packageBytes)}
+                          {solid.stats.memory
+                            ? `, and the worker's memory reached ${mebibytes(solid.stats.memory)}`
+                            : ""}
+                          .
+                        </p>
+                      </details>
+                    </section>
+                  )}
+                </>
               )}
             </aside>
             <section className="workspace-stage" aria-label="The solid">
@@ -1326,6 +1466,16 @@ export function PathWorkshop({
                       preserveAspectRatio="none"
                       aria-hidden="true"
                     >
+                      {regionBox && (
+                        <path
+                          className="detail-region-box"
+                          d={regionBox}
+                          style={{
+                            stroke: detailInks(theme.dark, theme.scheme).region,
+                          }}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
                       {marks.map((m, i) => (
                         <circle
                           key={i}
