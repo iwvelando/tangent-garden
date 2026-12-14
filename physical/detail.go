@@ -310,16 +310,22 @@ func frameOf(r DetailRegion) *regionFrame {
 		center: r.Center, c: math.Cos(th), s: math.Sin(th)}
 }
 
-// into turns a mesh into the frame, with the way back to each vertex's
-// own coordinates.
+// into turns a mesh into the frame, with the way back to the own
+// coordinates of each vertex the cut can keep: those inside the region
+// or within clipNear of its sides, here within ten times that. The cut
+// removes the rest, and a map of every vertex raised a large solid's peak
+// memory by a quarter.
 func (f *regionFrame) into(m *Mesh) (*Mesh, map[vec3]vec3) {
 	out := &Mesh{V: make([]float64, len(m.V)), T: m.T}
-	back := make(map[vec3]vec3, len(m.V)/3)
+	back := map[vec3]vec3{}
+	w, d := f.region.Size[0]/2+10*clipNear, f.region.Size[1]/2+10*clipNear
 	for i := 0; i < len(m.V); i += 3 {
 		x, y := m.V[i]-f.center[0], m.V[i+1]-f.center[1]
 		v := vec3{f.c*x + f.s*y, -f.s*x + f.c*y, m.V[i+2]}
 		copy(out.V[i:i+3], v[:])
-		back[v] = vec3(m.V[i : i+3])
+		if math.Abs(v[0]) <= w && math.Abs(v[1]) <= d {
+			back[v] = vec3(m.V[i : i+3])
+		}
 	}
 	return out, back
 }
@@ -360,13 +366,17 @@ const (
 // micrometer of the plane is moved onto it. Every other vertex keeps its
 // coordinates. A mesh wholly inside returns itself; one wholly outside,
 // nil.
+//
+// clipNear is that tenth of a micrometer, in millimeters.
+const clipNear = 1e-4
+
 func clipPlane(m *Mesh, cuts []uint8, pl detailPlane) (*Mesh, []uint8, error) {
 	n := len(m.V) / 3
 	s := make([]float64, n)
 	in, out := false, false
 	for i := range n {
 		s[i] = pl.at(m.vertex(int32(i)))
-		if math.Abs(s[i]) < 1e-4 {
+		if math.Abs(s[i]) < clipNear {
 			s[i] = 0
 		}
 		in = in || s[i] < 0

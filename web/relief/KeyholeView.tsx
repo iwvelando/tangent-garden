@@ -662,7 +662,8 @@ export const keyholeBackAspect = (30 + 24 + 24) / 40;
 // the wall is up, and the wall's right is to the left. First the seat's
 // neighborhood, its fit sample's window (30 × 40 mm, or grown to hold a
 // longer chamber), then the whole back in its corner with that window
-// marked, or the region of a detail being printed (#761), then the cutaway up the wall by two planes:
+// marked, or the region of a detail being printed (#761), then the
+// cutaway up the wall by two planes:
 // through the throat's middle, where the shank travels, and through the
 // lip beside it, where the lip lies under the head. In the cutaway the
 // wall is at the left with the fastener in it; the relief's sections are

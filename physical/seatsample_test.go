@@ -320,3 +320,32 @@ func regionCornersOf(r DetailRegion) []complex128 {
 	w, d := r.Size[0]/2, r.Size[1]/2
 	return []complex128{c + complex(-w, -d)*ex, c + complex(w, -d)*ex, c + complex(w, d)*ex, c + complex(-w, d)*ex}
 }
+
+// A turned region maps back only the vertices the cut can keep: those
+// on or inside the region, not the whole piece's. A map of every vertex
+// raised a 2.56-million-triangle solid's peak memory by a quarter.
+func TestTurnedRegionMapsBackOnlyItsOwnVertices(t *testing.T) {
+	k := issueSeat(panHead)
+	k.Seat, k.Turn = at(5, 10), 30
+	s := buildPlanar(t, keyholeRelief(t, 200, 0.5, k))
+	r := s.Keyhole.Seats[0].Sample
+	f := frameOf(r)
+	if f == nil {
+		t.Fatalf("a region turned %g has no frame of its own", r.Turn)
+	}
+	_, back := f.into(s.Solid)
+	// Every vertex within a millimeter of the region, in its own frame.
+	near := 0
+	for i := 0; i < len(s.Solid.V); i += 3 {
+		x, y := s.Solid.V[i]-r.Center[0], s.Solid.V[i+1]-r.Center[1]
+		if math.Abs(f.c*x+f.s*y) <= r.Size[0]/2+1 && math.Abs(-f.s*x+f.c*y) <= r.Size[1]/2+1 {
+			near++
+		}
+	}
+	if all := len(s.Solid.V) / 3; near == 0 || near > all/4 {
+		t.Fatalf("%d of %d vertices lie near the region: the fixture does not isolate it", near, all)
+	}
+	if len(back) > near {
+		t.Errorf("the way back holds %d vertices, more than the %d near the region", len(back), near)
+	}
+}
