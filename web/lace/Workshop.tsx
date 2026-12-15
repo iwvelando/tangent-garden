@@ -4,8 +4,8 @@
 // its own worker, one job at a time, draws the solid's actual top faces,
 // reports every check, and saves the 3MF package. A disk may hang from a
 // hidden keyhole cut into its back, with the relief workshop's controls
-// and rear view (relief/KeyholeView.tsx). Returning leaves the lace
-// exactly as it was.
+// and rear view (relief/KeyholeView.tsx); openwork from an eye grown from
+// its rim (EyeView.tsx). Returning leaves the lace exactly as it was.
 import {
   useCallback,
   useEffect,
@@ -33,6 +33,7 @@ import {
   type ScalarState,
 } from "../ScalarInput";
 import { useTheme } from "../useTheme";
+import type { PlotPalette } from "../palette";
 import { mountField, type Mount, type MountDraft } from "../relief/keyhole";
 import {
   KeyholeBack,
@@ -58,6 +59,15 @@ import { heldFeatures } from "../detail/model";
 import { useDetailMode } from "../detail/mode";
 import { laceDetailSubject } from "./detail";
 import { BowlLegend, BowlView, type BowlShow } from "./BowlView";
+import type { EyeDraft } from "./eye";
+import {
+  EyeChoice,
+  EyeControls,
+  EyeReportList,
+  chooseEye,
+  drawEye,
+  eyeExtent,
+} from "./EyeView";
 import type { LaceRequest, LaceResult } from "./model";
 import {
   bowlMemory,
@@ -219,6 +229,8 @@ export function PhysicalWorkshop({
   // The last seat set aside by choosing a flat back, restored by choosing
   // the keyhole again.
   const setAside = useRef<MountDraft | undefined>(undefined);
+  // Likewise the last eye set aside by choosing none.
+  const eyeAside = useRef<EyeDraft | undefined>(undefined);
   // Which face the stage shows, when the solid has a seat.
   const [face, setFace] = useState<Face>(() =>
     settings.shape !== "bowl" ? faceFor(settings.mount?.kind) : "front",
@@ -508,6 +520,20 @@ export function PhysicalWorkshop({
     },
     [overlay, s],
   );
+  // With an eye, its joint and hanging line over the left-out tiles.
+  const decorate = useCallback(
+    (
+      g: CanvasRenderingContext2D,
+      X: (x: number) => number,
+      Y: (y: number) => number,
+      k: number,
+      p: PlotPalette,
+    ) => {
+      leftOutTiles(g, X, Y, k, p);
+      if (s?.eye) drawEye(s.eye, g, X, Y, k, p);
+    },
+    [leftOutTiles, s],
+  );
   return (
     <FieldErrorContext.Provider value={target ?? null}>
       <div className="workspace-body lace-workshop">
@@ -785,6 +811,27 @@ export function PhysicalWorkshop({
                     retained={retained}
                   />
                 )}
+                {/* A bowl keeps its hollow: its eye waits for the disk. */}
+                {!bowl && (
+                  <EyeChoice
+                    value={p.eye?.style ?? "none"}
+                    onChoose={(v) =>
+                      update(({ eye: was, ...s }) => {
+                        const eye = chooseEye(v, was, eyeAside);
+                        return eye ? { ...s, eye } : s;
+                      })
+                    }
+                  />
+                )}
+                {!bowl && p.eye && (
+                  <EyeControls
+                    eye={p.eye}
+                    onChange={(change) =>
+                      update((s) => (s.eye ? { ...s, eye: change(s.eye) } : s))
+                    }
+                    retained={retained}
+                  />
+                )}
                 <Field label="Printer" help={workshopHelp.printer}>
                   <select
                     value={printer < 0 ? "link" : String(printer)}
@@ -931,6 +978,7 @@ export function PhysicalWorkshop({
                   stale={!current}
                 />
               )}
+              {s?.eye && <EyeReportList report={s.eye} stale={!current} />}
             </>
           )}
         </aside>
@@ -989,7 +1037,8 @@ export function PhysicalWorkshop({
                 <div className="detail-plaque">
                   <PlaqueTopView
                     solid={s}
-                    decorate={leftOutTiles}
+                    decorate={decorate}
+                    extent={s.eye && eyeExtent(s.eye)}
                     dark={theme.dark}
                     scheme={theme.scheme}
                     stale={!current}
@@ -1062,6 +1111,7 @@ export function PhysicalWorkshop({
                   dark={theme.dark}
                   scheme={theme.scheme}
                   leftOut={!!s.cutoff.tiles}
+                  eye={!!s.eye}
                 />
               )}
             </div>
@@ -1071,6 +1121,8 @@ export function PhysicalWorkshop({
     </FieldErrorContext.Provider>
   );
 }
+
+const eyeCheck = (c: CheckItem) => c.id.startsWith("eye-");
 
 function Report({
   solid: s,
@@ -1134,9 +1186,15 @@ function Report({
       />
       <Checks
         title="Against the printer"
-        checks={s.checks.filter((c) => c.required && !geometry.has(c.id))}
+        checks={s.checks.filter(
+          (c) => c.required && !geometry.has(c.id) && !eyeCheck(c),
+        )}
       />
-      <Checks title="Notes" checks={s.checks.filter((c) => !c.required)} />
+      <Checks title="The eye" checks={s.checks.filter(eyeCheck)} />
+      <Checks
+        title="Notes"
+        checks={s.checks.filter((c) => !c.required && !eyeCheck(c))}
+      />
       <details className="lace-workshop-work">
         <summary>Construction and work</summary>
         {b && (

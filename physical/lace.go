@@ -112,6 +112,10 @@ type LaceSolidRequest struct {
 	// relief's (docs/mathematics.md, A hidden keyhole seat). A bowl,
 	// openwork and a face-down disk keep a flat back.
 	Mount *Mount `json:"mount,omitempty"`
+	// Eye is a hanging eye grown from an openwork disk's rim (#764,
+	// physical/eye.go): a tab above it, or a hole through its widened
+	// frame. Absent, the disk is as it was.
+	Eye *Eye `json:"eye,omitempty"`
 }
 
 // The ways a bowl stands to print.
@@ -213,6 +217,8 @@ type LaceSolid struct {
 	Bowl *BowlReport `json:"bowl,omitempty"`
 	// Keyhole is the hidden seat, when the request has one.
 	Keyhole *KeyholeReport `json:"keyhole,omitempty"`
+	// Eye is the hanging eye, when the request has one.
+	Eye *EyeReport `json:"eye,omitempty"`
 
 	Solid   *Mesh  `json:"-"`
 	Package []byte `json:"-"`
@@ -268,6 +274,9 @@ func (q *LaceSolidRequest) validate() error {
 	case "", LinesMotif, LinesSides, LinesBoth:
 	default:
 		return bad("lines", "Choose the motif, the tile sides or both.")
+	}
+	if err := q.eyeRefusal(); err != nil {
+		return err
 	}
 	switch q.Shape {
 	case "", ShapeDisk:
@@ -542,6 +551,11 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		// frame itself narrower than the wall.
 		frame = math.Max(line, wallNeed+q.Grid)
 	}
+	// A hole in the rim widens the frame to hold it.
+	rimEye := q.Eye != nil && q.Eye.Style == EyeRim
+	if rimEye {
+		frame = q.eyeBand()
+	}
 	openwork := q.Design.Treatment != Recessed && q.Design.Floor == 0
 	// A raised bowl's clean rim or crop frame, a line wide, fits below the
 	// band, as a disk's fits inside its border.
@@ -809,6 +823,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			rho = math.Min(rho, s.Scale-frame)
 			s.Clip = rho / s.Scale
 		}
+		if rimEye && rho+frame > R+1e-9 {
+			return nil, &FieldError{"eye.band", fmt.Sprintf("The widened frame passes the plaque's edge: at most %s mm here, or draw the rim in.", mm(R-rho))}
+		}
 		if rho+frame > R+1e-9 || rho < 4*h {
 			return nil, &FieldError{"clip", "The rim leaves no room for its frame inside the plaque."}
 		}
@@ -821,7 +838,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		if q.Design.Treatment == Recessed {
 			plan.Clip, plan.Outer, plan.Plaque = rho, rho, R
 		} else {
-			plan.Clip, plan.Frame, plan.Outer, plan.Plaque = rho, line, rho+line, R
+			plan.Clip, plan.Frame, plan.Outer, plan.Plaque = rho, frame, rho+frame, R
 			base.Framed = q.Rim == RimCrop
 		}
 	}
@@ -877,6 +894,16 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		// the foot's clamp (below) keeps within it.
 		if sl.Raised {
 			plan.Reach = math.Min(plaque, plan.Outer+sl.Most+2*h)
+		}
+	}
+	// A tab reaches past the plan's outer radius by at most the eye's
+	// height, and its width beside an axis off the center: the grid
+	// covers both.
+	var eye eyeShape
+	if q.Eye != nil {
+		eye = q.eyeShape()
+		if q.Eye.Style == EyeTab {
+			plan.Reach = math.Max(plan.Reach, plan.Outer+3*eye.outer()+eye.root/2+4*h)
 		}
 	}
 	g, err := Sample(plan, h, cap, lim)
@@ -940,11 +967,41 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		}
 	}
 	lap("cells")
+	// The eye joins the lace that survived: after the cutoff and
+	// simplifying, which never see it.
+	changed := s.Simplified.changed
+	var eyeAt complex128
+	if q.Eye != nil {
+		er, at, mask, err := growEye(g, q, eye, plan, line, R)
+		if err != nil {
+			return nil, err
+		}
+		s.Eye, eyeAt = er, at
+		if changed == nil {
+			changed = mask
+		} else {
+			for k, c := range mask {
+				changed[k] = changed[k] || c
+			}
+		}
+		s.Stats.Specks += g.Clean()
+		lap("eye")
+	}
 	cs, err := g.Contour(lim)
 	if err != nil {
 		return nil, err
 	}
-	s.Stats.Deviation = deviation(g, plan, cs, s.Simplified.changed)
+	s.Stats.Deviation = deviation(g, plan, cs, changed)
+	if s.Eye != nil {
+		e := s.Eye
+		e.Through, e.Hole, e.Least, e.Roots = measureEye(cs, eyeAt, eye.opening, eye.right())
+		if q.Eye.Style == EyeTab && !base.Framed {
+			// Openwork draws no plaque polygon: the outline only has to
+			// enclose the tab.
+			base.Radius = math.Max(R, cmplx.Abs(eyeAt)+eye.outer()+2*h)
+			base.Segments = circleSegments(base.Radius, h)
+		}
+	}
 	// The sloped relief's foot: raised, within the plaque's edge (openwork's
 	// band reaches that edge, and the foot's outline keeps it there
 	// exactly); recessed, within the grooves. The nearest strokes are done
@@ -1022,6 +1079,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	} else if m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim); err != nil {
 		return nil, err
 	}
+	if s.Eye != nil {
+		s.Eye.hangFrom(m, eye)
+	}
 	if q.Mount != nil {
 		k, err := seatSolid(m, q.Mount, lim, q.Profile, q.Diameter, flat, q.Design.Floor)
 		if err != nil {
@@ -1066,6 +1126,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	title := fmt.Sprintf("Hyperbolic lace {%s}, %s, %s mm", res.Tiling, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
 	if bowl {
 		title = fmt.Sprintf("Hyperbolic lace {%s}, %s bowl, %s mm", res.Tiling, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
+	}
+	if q.Eye != nil {
+		title += " with a hanging eye"
 	}
 	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings,
 		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
@@ -1132,6 +1195,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	s.Checks = s.checks(q)
 	if s.Keyhole != nil {
 		s.Checks = append(s.Checks, mountChecks(s.Keyhole, q.Mount, q.Profile)...)
+	}
+	if s.Eye != nil {
+		s.Checks = append(s.Checks, eyeChecks(s.Eye, q.Profile, h)...)
 	}
 	s.Validated = true
 	for _, c := range s.Checks {
@@ -1334,9 +1400,22 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 		}
 		return out
 	}
-	out = append(out, CheckItem{ID: "envelope", Label: "Fits the build envelope", Required: true, Evidence: Exact,
+	envelope := CheckItem{ID: "envelope", Label: "Fits the build envelope", Required: true, Evidence: Exact,
 		Status: pass(q.Diameter <= math.Min(env[0], env[1]) && top <= env[2]), Value: q.Diameter, Limit: math.Min(env[0], env[1]),
-		Hint: "Choose a smaller plaque, or a printer with a larger bed."})
+		Hint: "Choose a smaller plaque, or a printer with a larger bed."}
+	if s.Eye != nil {
+		// A tab reaches past the plaque: the solid's own bounds, never
+		// less than the plaque's, as it would be judged without the eye.
+		across := math.Max(s.Mesh.Max[0]-s.Mesh.Min[0], s.Mesh.Max[1]-s.Mesh.Min[1])
+		width := math.Max(q.Diameter, across)
+		envelope.Evidence, envelope.Value = Measured, width
+		envelope.Status = pass(width <= math.Min(env[0], env[1]) && top <= env[2])
+		envelope.Detail = fmt.Sprintf("%s mm across with the eye", strconv.FormatFloat(across, 'f', 1, 64))
+		if across < q.Diameter {
+			envelope.Detail += ", judged at the plaque's diameter"
+		}
+	}
+	out = append(out, envelope)
 	if q.Design.FaceDown && q.Design.Treatment == Raised && !q.Design.Openwork() {
 		out = append(out, CheckItem{ID: "face-down", Label: "Face down", Evidence: Exact, Status: StatusWarn,
 			Detail: "the floor prints on top, bridging every gap between the lines",

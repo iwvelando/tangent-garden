@@ -82,6 +82,7 @@ import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
+import { eyeHelp } from "../web/lace/eye";
 import { detailHelp } from "../web/detail/model";
 import { guideHelp } from "../web/relief/WallGuide";
 import { loomFlightHelp } from "../web/loom/flight";
@@ -312,6 +313,11 @@ test("every help a setting reveals keeps to the same limits", () => {
     "padAt",
   ] as const)
     add(`bonded ${k}`, mountHelp[k], true);
+  // A lace disk's hanging eye (#764), its choice always beside Back; once
+  // chosen, its opening, material, turn and root or frame sit in pairs.
+  add("lace eye", eyeHelp.style);
+  for (const k of ["opening", "material", "turn", "root", "band"] as const)
+    add(`lace eye ${k}`, eyeHelp[k], true);
   // Print a detail's region, shown once a prepared solid's detail opens;
   // its center, size, bottom and top sit in pairs.
   add("detail center", detailHelp.center, true);
@@ -1548,9 +1554,23 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "About removing features below the minimums",
     "About Face down",
     "About Back",
+    "About Eye",
     "About Printer",
     "About Grid step (mm)",
   ]);
+  // A hanging eye's fields (#764): a tab's root, then a hole's frame.
+  await w.getByLabel("Eye", { exact: true }).selectOption("tab");
+  expect((await fits()).map((e) => e.topic)).toEqual(
+    expect.arrayContaining([
+      "About Opening (mm)",
+      "About Around it (mm)",
+      "About Turn (°)",
+      "About Root (mm)",
+    ]),
+  );
+  await w.getByLabel("Eye", { exact: true }).selectOption("rim");
+  expect((await fits()).map((e) => e.topic)).toContain("About Frame (mm)");
+  await w.getByLabel("Eye", { exact: true }).selectOption("none");
   // Helps shown only under other settings: a disk's hidden keyhole (the
   // relief workshop's, whose tables are checked above), recessed depth,
   // and each rim's radius.
@@ -1593,6 +1613,10 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "4,000,000 field nodes",
     "2 or 3 mm",
     "never shrunk",
+    // physical/eye.go (eyeRefusal).
+    "above 0, at most 300 mm",
+    "Above 0, at most 300 mm",
+    "needs a clean rim or crop",
     "a third of the way to the crown",
     "at most 20 mm more",
     "At least 10 mm",

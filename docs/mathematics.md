@@ -1023,6 +1023,45 @@ A check needs the larger of a requested and a calibrated value. Positioning or s
 
 Each is read from its manufacturer's specifications and slicer profiles at the revisions its sources record.
 
+### A hanging eye
+
+An openwork lace disk may hang from a cord or hook through an **eye** grown from its rim (`physical/eye.go`, the request's `eye`), leaving the lace's openings open. Only raised openwork (a floor of 0) on a disk takes one. A floor, a recessed plaque, a bowl and a seat in the back are each refused under `eye`: a backed plaque hangs by its back ([A hidden keyhole seat](#a-hidden-keyhole-seat)) and a bowl keeps its hollow.
+
+**Frames.** Coordinates are the art's, in millimeters, seen from the front, as the seat's. The art hangs turned `θ` degrees counterclockwise on the wall (`turn`, any finite angle, 0 as drawn), so the wall's up is `u = (sin θ, cos θ)` and its right `v = (cos θ, −sin θ)`. The opening's diameter is `d` (`opening`), the material around it `m` (`material`, absent for the minimum wall), and the eye's outer radius `r_e = d/2 + m`.
+
+**The axis.** The eye lies on the line along `u` through the center of mass, so the piece hangs as turned. Openwork is one height, so the centroid of the sampled field's material nodes, `G`, stands for it, and the axis lies `a = G·v` to the right of the center.
+
+**Two styles.**
+
+- **A tab** (`style: "tab"`) grows above the lace. Its corners are rounded, and its joint filleted, to the radius `ρ = min(max(3m/4, g/2), r_e/2)`, `g` the minimum gap: a little tighter than the ring, enough to close every slit at the joint, and small enough to keep the tab's shape. Its root is `w` wide (`root`, absent for `2ρ`, a rounded point). The strip `|x·v − a| ≤ max(w, 2r_e)/2` is searched for the lace that survived the cutoff and simplifying: `t` is the greatest `x·u` of the field's sign changes along grid edges in the strip, the contour's own vertices. No change in the strip has no rim to grow from, and is refused under `turn`. The opening's center is `c = a·v + (t + r_e)·u`, so `m` of tab lies between the opening and the lace. The root line is the segment of width `w` across the axis at `t − w_l/2`, half a line `w_l` into the lace. The tab is the convex hull of the root and the disk of radius `r_e` about `c`, every corner rounded to `ρ`: the hull of the disk of radius `r_e − ρ` and the root's ends moved `ρ` inward and up, grown by `ρ`, which is that disk with the quadrilateral from the moved ends to their outer tangent points on it. The root keeps its line and, when `w > 2ρ`, its width; otherwise the tab tapers to a rounded point on the root line, a pendant's bail. The field takes `F ← min(F, d_tab)`, `d_tab` the tab's signed distance.
+- **A hole in the rim** (`style: "rim"`) cuts the opening through the frame band, which widens to `f` (`band`, absent for `d + 2m`, at least that) all round. A clean rim keeps its circle `ρ` and grows outward, so the lace keeps its cut; an automatic rim's `ρ` is `min(ρ, S − f)`. A crop's frame grows inward, `S = (R − f)/c`, drawing the lace `1 − (R − f)/(R − w_l)` smaller. A frame past the plaque's edge is refused under `band`, and whole tiles, which have no frame, under `style`. The opening's center is the point on the frame's middle circle `r_f = ρ + f/2` along the axis: `c = a·v + √(r_f² − a²)·u`.
+
+Both then cut the opening, `F ← max(F, d/2 − |x − c|)`. Neither style changes the field below the root line, and both apply after the cutoff, cell analysis and simplifying, which never see the eye. A tab's grid reaches `3r_e + w/2 + 4h` beyond the plan's outer radius.
+
+**The joint.** Between the tab and the opening's cut, the gaps outside the lace and within `ρ` of the tab keep only the points a disk of radius `ρ` inside them reaches, as **Remove features below the minimums** fills narrow gaps. This fillets the joint's concave corners and closes the slits a root leaves against rounded lace, which would print as hairlines; the lace's own openings, regions closed off from the grid's edge, keep their shape. Clearances come from an exact distance transform of a window reaching `3ρ` past the tab, since the field is capped near the lace. A gap node at least `ρ − h/√2` from the material is a core, and a gap node farther than `ρ + h/√2` from every core turns into material, reading `ρ` less its distance. The **joint** is the tab's narrowest cross-section between the root line and the opening's bottom: at levels half a step apart, the finished field's material across the strip widened by `ρ`, interpolated bilinearly at an eighth of a step, each change of sign placed linearly. A root wider than `2ρ` ends in a flat foot that spans whatever it sits on at the root line, so unless the lace there runs past both sides of that width, as a frame band does, the levels continue below the root line as far as the fillets reach, `ρ + h`, and stop at a level where the lace does. A touch at a point, a line under the tab thinner than the wall, or a narrow root reads narrow, whatever the root's width.
+
+**Measures,** on the finished outline:
+
+- The opening goes **through** when a clockwise loop, a hole, contains `c` with less than 1.5 times the opening's area: a lace opening joined to it would at least double it. Its area is reported.
+- The **least material** is the least distance from `c` to any other loop's segments, less `d/2`. The **roots** are the material either side, from the opening's edge along `±v` to the next boundary.
+- **Filled** is the area of nodes the tab turned to material in regions closed off from the grid's edge: the lace's own openings. **Closed** is the area the fillets added.
+- The piece's size as it hangs, along `v` and `u`, and the same without the eye: a tab's from the field's outline before it; a hole in the rim's for the same cut in a frame a line wide, or a crop at the plaque's diameter.
+
+**How it hangs.** The center of mass is the finished mesh's, assuming uniform density. A cord bears at the opening's top, `P = c + (d/2)·u`. The piece's drop and tilt from `P` are the seat's (`hang`): the center `−u·(G − P)` below it, and coming to rest `atan2(v·(G − P), −u·(G − P))` degrees clockwise from the front.
+
+**Checks,** after the plaque's. Linear interpolation places each side of an outline within a quarter step `h/4`, which the checks forgive where a length is exact by construction: the default material is exactly the wall, as is the joint on a line exactly the wall wide, and otherwise they would read a few hundredths short. A width has two sides, so the joint is forgiven `h/2`.
+
+| Check | Passes when |
+| --- | --- |
+| `eye-opening`, The eye's opening goes through (required, measured) | it goes through, and `d` is at least the minimum gap |
+| `eye-material`, Material around the opening (required, sampled) | the least material is at least the minimum wall less `h/4` |
+| `eye-joint`, The eye joins the lace (required, sampled) | a tab's joint is at least the minimum wall less `h/2`, or a hole's frame either side along `v` less `h/4` |
+| `eye-tilt`, The piece hangs as turned (note) | the tilt is within 1°, the seat's degree |
+
+The envelope check takes the solid's measured width when it exceeds the diameter, since a tab reaches past the plaque. A tab's outline encloses it in the plaque's polygon, which openwork never draws. The solid prints flat on the bed: every face is horizontal or vertical, so it needs no support. The package holds one object titled "with a hanging eye", and its settings record the eye as asked.
+
+**Limits.** Every length of the eye is above 0 and at most 300 mm. That defends against untrusted links only, as the plaque's diameter does: an eye that large already passes the field's node ceiling with any plaque at the automatic step, and an unbounded one would overflow the grid's node count. The eye is a planar footprint (the shape and placement on the sampled field), so a later lace height field can grow the same eye.
+
 ### Lace bowls
 
 **Shape → Bowl** wraps the same lace over a hollow hemisphere with its mouth open (`physical/bowl.go`, `physical/sphere.go`). The plaque's pipeline still builds the solid; only its measure and its last step change.

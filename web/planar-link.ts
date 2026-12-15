@@ -44,6 +44,7 @@ import {
   type ReliefPhysical,
 } from "./relief/model";
 import { mountSchema, mountText } from "./relief/keyhole";
+import { eyeSchema } from "./lace/eye";
 import { threeBodyNames } from "./threebody/configurations";
 import { defaultEscape, escapeLimits, type EscapeStudy } from "./escape/study";
 import { defaultNewton, newtonLimits, type NewtonStudy } from "./newton/study";
@@ -1286,6 +1287,8 @@ function laceStudy(value: unknown): LaceStudy {
               profile: profileLinkSchema,
               // Absent in older links and for a flat back.
               mount: { optional: mountSchema },
+              // Absent in older links and for no eye.
+              eye: { optional: eyeSchema },
             },
           },
         },

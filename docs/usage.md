@@ -597,6 +597,7 @@ Zoomed far toward the rim, the finite patch ends in a blank band before the rim.
 - **Remove features below the minimums** removes material thinner than the minimum wall and fills gaps narrower than the minimum gap, and marks what it changed. Off, those features fail their checks instead.
 - **Face down** turns the plaque over, so its decorated face prints smooth on the bed. It suits recessed plaques and openwork.
 - **Back**, for a disk, is **Flat**, a **Hidden keyhole** cut into the back to hang the plaque on a nail or screw, or a **Bonded hanger**, with the same controls, rear and side views, cutaway, motion and saves as a relief's ([A hidden keyhole](#a-hidden-keyhole), [A bonded hanger](#a-bonded-hanger)). The seat needs a floor and an art-up print. A bowl has no flat back, so it has no **Back**: choosing the bowl sets a disk's seat aside, and choosing the disk again restores it.
+- **Eye**, for a disk, grows an eye from raised openwork's rim to hang it by a cord or hook: **None**, a **Tab above the rim**, or a **Hole in the rim** ([A hanging eye](#a-hanging-eye)). A bowl sets it aside, as it does a seat.
 - **Printer** chooses the Bambu Lab X1-Carbon or the Original Prusa i3 MK3S+ (each with a 0.4 mm nozzle), and the note below it gives the bed. **Minimums the checks use** and **Printer bed and slicing** hold every value, all editable:
   - choosing another printer keeps your minimums;
   - each check needs the larger of a minimum and the printer's finest value;
@@ -632,6 +633,17 @@ A failing check gives its remedy, and an unresolved one says the grid could not 
 Slice the file in Bambu Studio or PrusaSlicer with the layer height the profile names: the report's layer counts assume it. **Copy link** saves the workshop's settings and every printer value, and opens the workshop again for whoever follows it. It never saves a prepared plaque. While a workshop length is empty or unreadable there is no link; back in the lace, its error names the field.
 
 **Print a detail…**, under **Save 3MF**, saves a small piece of a prepared disk at its actual size, to try a fine line, a narrow gap or the rim with a fraction of the material ([Print a detail](#print-a-detail)).
+
+#### A hanging eye
+
+**Eye** turns a flat openwork ornament upright: the lace's openings stay open, and a cord or hook passes through a round opening at the top. It needs raised lines with a floor of 0 on a disk; a floor, grooves, a bowl or a seat in the back is refused under **Eye**, since a backed plaque hangs by its back.
+
+- **Tab above the rim** grows a small tab from the outermost lace at the top, wherever the cutoff left it: the frame of a clean rim or crop, or the edge of whole tiles. Like a pendant's bail, it tapers from the ring to a rounded point, filleted into the lace with no square corners. It adds its height to the piece and changes nothing below.
+- **Hole in the rim** cuts the opening through the frame instead, widening the frame all round to hold it. A clean rim grows outward and keeps its lace; a crop draws its lace smaller inside. Whole tiles have no frame, so it needs a clean rim or a crop.
+
+**Opening (mm)** is the hole's diameter (4 mm to start). **Around it (mm)** is the material around the hole, empty for the minimum wall. **Turn (°)** turns the art on the wall, counterclockwise; the eye sits at the wall's top, on the line through the center of mass, so the piece hangs as turned. **Root (mm)** is how wide the tab meets the lace, its corners still rounded, empty for a rounded point; **Frame (mm)**, for a hole in the rim, is the widened frame, empty for the hole and its material. Every length is above 0 and at most 300 mm.
+
+The drawing widens to show the tab, and marks the eye's joint with the lace and the hanging line from the cord through the center of mass; the legend names both. **The eye**'s checks say whether the opening goes through as a hole of its own, the material around it and the joint hold the minimum wall (a touch at a point holds nothing), and the piece hangs as turned. **Hanging eye**, below the report, gives the piece's size as it hangs with and without the eye, the fillets' radius, any lace openings the tab covers, the material either side of the opening, how wide the tab is where it joins the lace, and how far the cord hangs above the center of mass. The piece still prints flat, with no support. **Eye** at **None** is the plaque as it was, to the byte; choosing a style again restores the eye set aside.
 
 ## Print a detail
 
