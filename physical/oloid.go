@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	"tangentgarden/oloid"
@@ -76,10 +77,10 @@ const (
 	// of a layer: past anything a slicer or a printer keeps.
 	minOloidTolerance = 1e-5
 	// minOloidShare is the finest tolerance as a share of the radius. The gap
-	// is 2.19·r/n² at n samples a quarter. By n = 16,000 the facets at the
-	// corners, a few 10⁻⁹ r wide, no longer have a normal, and the gap
+	// is 2.19·r/n² at n samples a quarter. By n = 10,500 the facets at the
+	// corners, some 2·10⁻⁸ r wide, no longer have a normal, and the gap
 	// cannot be measured: refining for a finer one never ended and took
-	// gigabytes. This asks for 4,700 at most, a tenth of the way there in
+	// gigabytes. This asks for 4,700 at most, a fifth of the way there in
 	// the gap.
 	minOloidShare = 1e-7
 	// maxOloidSamples stops the refinement itself, should its gap ever fail
@@ -293,6 +294,17 @@ func ParseOloidSolidRequest(data []byte) (OloidSolidRequest, error) {
 	return q, nil
 }
 
+// atLeast is v to three digits, rounded up and written out, so that a refusal
+// asking for at least that much accepts it.
+func atLeast(v float64) string {
+	places := 2 - int(math.Floor(math.Log10(v)))
+	up, _ := strconv.ParseFloat(strconv.FormatFloat(v, 'f', places, 64), 64)
+	if up < v {
+		up, _ = strconv.ParseFloat(strconv.FormatFloat(up+math.Pow(10, float64(-places)), 'f', places, 64), 64)
+	}
+	return strconv.FormatFloat(up, 'f', -1, 64)
+}
+
 func (q *OloidSolidRequest) validate() error {
 	if err := q.Source.Validate("source."); err != nil {
 		var fe *oloid.FieldError
@@ -308,7 +320,7 @@ func (q *OloidSolidRequest) validate() error {
 	case !in(q.Tolerance, minOloidTolerance, maxOloidTolerance):
 		return &FieldError{"tolerance", fmt.Sprintf("Surface tolerance must be %s to %s mm.", grouped(minOloidTolerance), grouped(maxOloidTolerance))}
 	case q.Tolerance < minOloidShare*q.Radius:
-		return &FieldError{"tolerance", fmt.Sprintf("Surface tolerance must be at least %s mm for circles this large, a ten-millionth of their radius.", mm(minOloidShare*q.Radius))}
+		return &FieldError{"tolerance", fmt.Sprintf("Surface tolerance must be at least %s mm for circles this large, a ten-millionth of their radius.", atLeast(minOloidShare*q.Radius))}
 	case q.Strategy != OloidHalves && q.Strategy != OloidWhole:
 		return &FieldError{"strategy", "Print two halves or one piece."}
 	}
@@ -414,9 +426,12 @@ func (s *OloidSolid) addFidelity() {
 	}
 	c := CheckItem{ID: "facets", Label: "Facets against layers", Evidence: Measured, Status: StatusPass, Value: f.Gap, Limit: s.Track.FacetLimit,
 		Detail: fmt.Sprintf("the facets stay within a quarter of the %s mm layer, so the layers' own steps hide them", mm(q.Profile.LayerHeight))}
-	if n > 0 {
+	if f.Gap > s.Track.FacetLimit {
 		c.Status = StatusWarn
-		c.Detail = fmt.Sprintf("%d stretches of the track are flatter than the true surface by more than a quarter of the %s mm layer", n, mm(q.Profile.LayerHeight))
+		c.Detail = fmt.Sprintf("every contact line stays within a quarter of the %s mm layer, but the edges along the two circles are cut up to %s mm inside the true ones", mm(q.Profile.LayerHeight), mm(f.Gap))
+		if n > 0 {
+			c.Detail = fmt.Sprintf("%d stretches of the track are flatter than the true surface by more than a quarter of the %s mm layer", n, mm(q.Profile.LayerHeight))
+		}
 		c.Hint = fmt.Sprintf("Set the surface tolerance to %s mm or less.", mm(s.Track.FacetLimit))
 	}
 	s.check(c)

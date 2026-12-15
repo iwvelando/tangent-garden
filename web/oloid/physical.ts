@@ -133,15 +133,18 @@ export const defaultOloidPhysical: OloidPhysical = {
   profile: profileValues(defaultProfiles[0]),
 };
 
-// The pin a size is fitted with (physical.fittedPins), to start from when
-// setting it by hand.
-export const fittedPin = (p: OloidPhysical) => {
+// The pins a size is fitted with (physical.fittedPins), to start from when
+// setting them by hand.
+export const fittedPins = (p: OloidPhysical): Pins => {
   const d = Math.max(
     Math.min((2 * p.radius) / 15, 4),
     p.profile.strut,
     p.profile.xyDetail,
   );
-  return Number.isFinite(d) ? Math.round(100 * d) / 100 : 4;
+  const round = (v: number) => Math.round(100 * v) / 100;
+  return Number.isFinite(d)
+    ? { diameter: round(d), depth: round(1.25 * d) }
+    : { diameter: 4, depth: 5 };
 };
 
 export const oloidPrintRequest = (
@@ -265,7 +268,7 @@ export const oloidPrintHelp = {
   ),
   tolerance: tiered(
     "How far the true surface may stand outside the flat facets: 0.00001–10 mm.",
-    "A quarter layer or less hides the facets among the printed layers. Coarser, the report and the track mark the lines that would roll on flats. A much finer surface takes longer to check.",
+    "A quarter layer or less hides the facets among the printed layers. Coarser, the report says so, and the track marks any lines that would roll on flats. A much finer surface takes longer to check.",
   ),
   printer: tiered(
     "The bed, layers and minimums the checks use, and the support angle.",

@@ -2280,10 +2280,10 @@ Make physical prints the body of [the rolling oloid](#the-rolling-oloid) (`physi
 - **Circle radius above 0 and at most 2,000 mm**, past every bed a profile admits.
 - **Surface tolerance 10⁻⁵–10 mm, and at least 10⁻⁷ of the radius.**
   - 10⁻⁵ mm is a twenty-thousandth of a layer, past anything a slicer or a printer keeps.
-  - The share of the radius is numerical. By n = 16,000 the facets at the corners are too thin to have a normal, the gap cannot be measured, and refining for it never ended. The finest tolerance admitted asks for 4,700. Refinement also stops at n = 8,000, where the gap is still sound.
+  - The share of the radius is numerical. By n = 10,500 the facets at the corners are too thin to have a normal, the gap cannot be measured, and refining for it never ended. The finest tolerance admitted asks for 4,700. Refinement also stops at n = 8,000, where the gap is still sound.
 - **No ceiling on the facet pairs checked.** The long facets' boxes overlap in 21–24 r/tolerance pairs for one piece and 30–41 for a half. The usual ceiling of 20 million left a fine mesh unresolved, though nothing but time grows. At 30 mm and 10⁻⁵ mm the halves took 28 s and 28 MiB in desktop Chromium. The page says how long such a print should take, at the pace it last measured, and **Cancel** ends it.
 - **Hole roofs of 4.5 mm.** Bambu Studio left 4.3 mm holes empty and filled 4.8 mm holes with support, where nothing can reach it. Fitted pins stay under this. Wider pins set by hand draw a note, not a refusal.
-- **Pin clearance 0–10 mm, and pins and holes at most 2,000 mm**, against an untrusted link. Pins that break through the half are refused by their field.
+- **Pin clearance 0–10 mm, and pins and holes at most 2,000 mm**, against an untrusted link. Pins that break through the half are refused by their field, and so is a size whose fitted holes are 0.25 mm deep or less, which leaves the pins no length.
 
 ## Orbital sculptures and space-time braids
 

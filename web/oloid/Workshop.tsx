@@ -50,7 +50,7 @@ import {
   oloidPrintMinimums,
   oloidPrintProblem,
   oloidPrintRequest,
-  fittedPin,
+  fittedPins,
   printInks,
   supportAngle,
   type CheckItem,
@@ -413,11 +413,17 @@ export function OloidWorkshop({
       envelope[i] = v;
       return { ...s, profile: { ...s.profile, envelope } };
     });
-  // Setting the pins by hand starts from those fitted to the size.
-  const pinsInUse = {
-    diameter: fittedPin(p),
-    depth: Math.round(125 * fittedPin(p)) / 100,
-  };
+  // Setting the pins by hand starts from those fitted to the size, so a size
+  // still being read lands first. A later choice made meanwhile wins.
+  const pinChoice = useRef(0);
+  async function fitPins(on: boolean) {
+    const choice = ++pinChoice.current;
+    if (!on) await Promise.allSettled([...jobs.current]);
+    if (choice !== pinChoice.current) return;
+    update(({ pins, ...s }) =>
+      on ? s : { ...s, pins: pins ?? fittedPins(s) },
+    );
+  }
   const printer = defaultProfiles.findIndex((d) => d.id === p.profile.id);
   return (
     <dialog
@@ -500,11 +506,7 @@ export function OloidWorkshop({
                       label="Fit the pins to the size"
                       topic="fitting the pins"
                       checked={!p.pins}
-                      onChange={(on) =>
-                        update(({ pins: _, ...s }) =>
-                          on ? s : { ...s, pins: pinsInUse },
-                        )
-                      }
+                      onChange={(on) => void fitPins(on)}
                       help={oloidPrintHelp.fitted}
                     />
                     {p.pins &&

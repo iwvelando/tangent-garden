@@ -98,6 +98,15 @@ test("two halves open validated, with the seam on the track", async ({
     .first()
     .evaluate((e) => ["x1", "y1", "x2", "y2"].map((k) => +e.getAttribute(k)!));
   expect(Math.hypot(x2 - x1, y2 - y1)).toBeCloseTo(30 * Math.sqrt(3), 6);
+  // The cycle's length beside the radius is how far the drawn lines travel.
+  const last = await seams
+    .last()
+    .evaluate((e) => ["x1", "y1"].map((k) => +e.getAttribute(k)!));
+  const cycle = Math.hypot(last[0] - x1, last[1] - y1);
+  expect(cycle).toBeGreaterThan(100);
+  await expect(w.getByTestId("oloid-size")).toContainText(
+    `rolling ${cycle.toFixed(1)} mm a cycle`,
+  );
   // Geometry only: no words in the drawing but its title.
   await expect(track(w).locator("text")).toHaveCount(0);
   expect(
@@ -139,6 +148,23 @@ test("one piece marks the lines its supports touch", async ({ page }) => {
     );
   const at30 = await share();
   expect(at30).toBeGreaterThan(0.2);
+  // Rolling keeps areas, and the whole surface, 4π r², rolls once a cycle: the
+  // supported region drawn is the share of it the note gives.
+  const drawn = await support.evaluateAll((e) =>
+    e.reduce((sum, x) => {
+      const v = x
+        .getAttribute("d")!
+        .match(/-?[\d.]+(?:e-?\d+)?/g)!
+        .map(Number);
+      let twice = 0;
+      for (let i = 0; i < v.length; i += 2) {
+        const j = (i + 2) % v.length;
+        twice += v[i] * v[j + 1] - v[j] * v[i + 1];
+      }
+      return sum + Math.abs(twice) / 2;
+    }, 0),
+  );
+  expect(drawn / (4 * Math.PI * 30 * 30)).toBeCloseTo(0.138, 2);
   // A steeper support angle reaches more of the track.
   await setLength(w, "Support angle (°)", "50");
   await prepare(w);
@@ -149,6 +175,25 @@ test("one piece marks the lines its supports touch", async ({ page }) => {
       .locator("option")
       .evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value)),
   ).toEqual(["bed", "track"]);
+});
+
+test("the support angle follows the printer until it is set", async ({
+  page,
+}) => {
+  await openStudy(page);
+  const w = await enter(page);
+  await prepared(w);
+  await field(w, "Print as").selectOption("whole");
+  const angle = field(w, "Support angle (°)"),
+    printer = field(w, "Printer");
+  await expect(angle).toHaveValue("30");
+  await printer.selectOption({ label: "Original Prusa i3 MK3S+" });
+  await expect(angle).toHaveValue("50");
+  await setLength(w, "Support angle (°)", "40");
+  await prepare(w);
+  await printer.selectOption({ label: "Bambu Lab X1-Carbon" });
+  await expect(w.getByText("Bed 256 × 256 × 250 mm.")).toBeVisible();
+  await expect(angle).toHaveValue("40");
 });
 
 // The file's own dimensions, and that nothing of the study's phase, camera
@@ -225,12 +270,45 @@ test("pins follow the size until they are set", async ({ page }) => {
   await setLength(w, "Circle radius (mm)", "20");
   await prepare(w);
   await expect(joint).toContainText("Two pins 2 mm across");
+  // The pins in use, where a hole's depth does not follow from the rounded
+  // diameter.
+  await field(w, "Fit the pins to the size").check();
+  await prepare(w);
+  await expect(joint).toContainText("2.67 mm across");
+  await expect(joint).toContainText("holes 3.33 mm deep");
+  await field(w, "Fit the pins to the size").uncheck();
+  await expect(field(w, "Pin diameter (mm)")).toHaveValue("2.67");
+  await expect(field(w, "Hole depth (mm)")).toHaveValue("3.33");
   // Past the bed, the file holds one half to print twice.
   await field(w, "Fit the pins to the size").check();
   await setLength(w, "Circle radius (mm)", "80");
   await expect(await prepare(w)).toHaveText(validated);
   await expect(joint).toContainText("one half: print the file twice");
   expect((await save(page, w)).name).toBe("oloid-r80mm-half-print-twice.3mf");
+});
+
+// A size still being read when the pins are set by hand is the one they fit.
+test("pins set by hand wait for a size still being read", async ({ page }) => {
+  await openStudy(page);
+  const w = await enter(page);
+  await prepared(w);
+  // Both in one task, so the size cannot have been read in between.
+  await w.evaluate((root) => {
+    const named = (text: string) =>
+      [...root.querySelectorAll("label")].find(
+        (l) => l.textContent?.trim() === text,
+      )!.control as HTMLInputElement;
+    const radius = named("Circle radius (mm)");
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(radius, "15");
+    radius.dispatchEvent(new Event("input", { bubbles: true }));
+    named("Fit the pins to the size").click();
+  });
+  await expect(field(w, "Pin diameter (mm)")).toHaveValue("2");
+  await expect(field(w, "Hole depth (mm)")).toHaveValue("2.5");
+  await expect(field(w, "Circle radius (mm)")).toHaveValue("15");
 });
 
 test("a refusal names its field and an edit is stale until prepared", async ({
@@ -319,6 +397,13 @@ test("a link saves the workshop and reopens it", async ({ page }) => {
   await expect(await prepared(workshop(page))).toHaveText(validated);
   await expect(field(workshop(page), "Circle radius (mm)")).toHaveValue("25");
   await expect(field(workshop(page), "Rest on")).toHaveValue("seam");
+  // The print itself rests there: on φ = 0, met again at the cycle's end.
+  await field(workshop(page), "Show").selectOption("track");
+  expect(
+    await track(workshop(page))
+      .locator('[data-mark="rest"]')
+      .evaluateAll((e) => e.map((x) => Number((x as HTMLElement).dataset.phi))),
+  ).toEqual([0, 4]);
   // Returned to, the study keeps the settings but its link opens the study.
   await workshop(page).getByRole("button", { name: "Return to study" }).click();
   await study(page)
@@ -414,6 +499,40 @@ test("choosing a drawing moves no control beside it", async ({ page }) => {
     await show.selectOption(view);
     expect(await boxes(), view).toEqual(before);
   }
+});
+
+// Cut open along the pins' plane, the assembled halves stand one on the
+// other. The bed's layout, cut there, would keep one of them.
+test("cut open, one half stands on the other", async ({ page }) => {
+  await openStudy(page);
+  const w = await enter(page);
+  await prepared(w);
+  await field(w, "Show").selectOption("open");
+  await expect(canvas(w)).toHaveAttribute("data-show", "open");
+  const halves = await canvas(w).evaluate((c: HTMLCanvasElement) => {
+    const copy = document.createElement("canvas");
+    copy.width = c.width;
+    copy.height = c.height;
+    const g = copy.getContext("2d")!;
+    g.drawImage(c, 0, 0);
+    const { data } = g.getImageData(0, 0, c.width, c.height);
+    // Blue against red tells the two inks apart under any shading.
+    const part = (sign: number) => {
+      let n = 0,
+        y = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if (sign * (data[i + 2] - data[i]) > 20) {
+          n++;
+          y += Math.floor(i / 4 / c.width);
+        }
+      return { share: n / (c.width * c.height), y: y / n / c.height };
+    };
+    return { a: part(1), b: part(-1) };
+  });
+  expect(halves.a.share).toBeGreaterThan(0.05);
+  expect(halves.b.share).toBeGreaterThan(0.05);
+  // Half A lies above the cut, and half B below it.
+  expect(halves.b.y - halves.a.y).toBeGreaterThan(0.1);
 });
 
 // Facets coarser than a quarter layer are marked on the track where a line

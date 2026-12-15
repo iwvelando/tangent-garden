@@ -329,6 +329,11 @@ func (s *OloidSolid) halves(a oloidArcs, lim Limits) error {
 	if q.Pins != nil {
 		pins = *q.Pins
 	}
+	// Holes no deeper than the room at a pin's ends leave it no length. Set by
+	// hand, such a depth was refused as the request was read.
+	if pins.Depth <= oloidEndGap {
+		return &FieldError{"radius", fmt.Sprintf("At %s mm the halves are too small for pins. Enlarge the oloid, or print it in one piece.", mm(r))}
+	}
 	j.Pin, j.Depth, j.Length = pins.Diameter, pins.Depth, 2*(pins.Depth-oloidEndGap)
 	// Each hole is a polygon about its circle, so a pin always passes.
 	rh := (pins.Diameter + q.Fit) / 2

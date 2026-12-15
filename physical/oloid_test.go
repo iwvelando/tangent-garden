@@ -628,6 +628,37 @@ func TestOloidFacetMarksFollowTheTolerance(t *testing.T) {
 	}
 }
 
+// The facets stand farther inside the body along the circles' edges than
+// beneath its contact lines, so a surface past a quarter layer can mark no
+// line. The report then says where the facets do pass it, rather than that
+// they stay within it.
+func TestOloidFacetNoteCoversTheEdges(t *testing.T) {
+	for _, strategy := range []string{OloidHalves, OloidWhole} {
+		for _, tol := range []float64{0.01, 0.1, 0.4} {
+			q := oloidSolidRequest(strategy, 30)
+			q.Tolerance = tol
+			s := buildOloidSolid(t, q)
+			body := s.Together
+			gap, lines := 0.0, 0.0
+			for _, n := range directions(20000) {
+				gap = math.Max(gap, bodySupport(n, q.Radius)-meshSupport(body, n))
+			}
+			for i := range 2000 {
+				n := vec3(oloid.RulingAt(4 * float64(i) / 2000).Normal)
+				lines = math.Max(lines, bodySupport(n, q.Radius)-meshSupport(body, n))
+			}
+			limit := q.Profile.LayerHeight / 4
+			c := item(t, s, "facets")
+			if (c.Status == StatusPass) != (gap <= limit) || !s.Validated {
+				t.Fatalf("%s at %v mm: facets %v mm inside, limit %v: %+v", strategy, tol, gap, limit, c)
+			}
+			if edges := strings.Contains(c.Detail, "edges"); edges != (gap > limit && lines <= limit) {
+				t.Fatalf("%s at %v mm: facets %v mm inside, %v beneath the lines: %s", strategy, tol, gap, lines, c.Detail)
+			}
+		}
+	}
+}
+
 // The gap falls with the tolerance, and the volume with it toward the
 // literature's 3.0524184684 r³.
 func TestOloidSolidConvergesWithItsTolerance(t *testing.T) {
@@ -673,6 +704,49 @@ func TestOloidPackageIsItsRequest(t *testing.T) {
 			if c.Solid.V[i] != a.Solid.V[i] {
 				t.Fatal("the study's radius changed the print's size")
 			}
+		}
+	}
+}
+
+// A size whose fitted holes are no deeper than the room left at a pin's ends
+// has no pins to locate its halves: it is refused by its size. The least size
+// above it has pins that are solids.
+func TestOloidHalvesTooSmallForPinsAreRefused(t *testing.T) {
+	fine := func(r float64) OloidSolidRequest {
+		q := oloidSolidRequest(OloidHalves, r)
+		q.Profile.Strut, q.Profile.XYDetail, q.Profile.Wall, q.Fit = 0.05, 0.05, 0.05, 0.05
+		return q
+	}
+	for _, r := range []float64{0.5, 1, 1.5} {
+		_, err := BuildOloidSolid(fine(r))
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != "radius" {
+			t.Errorf("r %v: got %v", r, err)
+		}
+	}
+	if s := buildOloidSolid(t, fine(2)); !s.Validated || s.Joint.Length <= 0 {
+		t.Fatalf("r 2: %+v, %+v", s.Joint, s.Checks)
+	}
+}
+
+// The tolerance a refusal asks for is one that is accepted.
+func TestOloidToleranceRefusalNamesAnAdmittedValue(t *testing.T) {
+	for _, r := range []float64{101, 150, 667, 1234, 1999.9, maxOloidRadius} {
+		q := oloidSolidRequest(OloidWhole, r)
+		q.Tolerance = minOloidTolerance
+		err := q.validate()
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != "tolerance" {
+			t.Fatalf("r %v: got %v", r, err)
+		}
+		text := strings.Fields(strings.SplitAfter(fe.Message, "at least ")[1])[0]
+		v, err := strconv.ParseFloat(text, 64)
+		if err != nil || strings.ContainsAny(text, "eE") || v > 1.02*minOloidShare*r {
+			t.Fatalf("r %v: asks for %q", r, text)
+		}
+		q.Tolerance = v
+		if err := q.validate(); err != nil {
+			t.Errorf("r %v: %v mm was asked for, then refused: %v", r, v, err)
 		}
 	}
 }
@@ -818,7 +892,7 @@ func TestOloidBedStripIsTheFirstLayersSection(t *testing.T) {
 	}
 }
 
-// Past about 16,000 samples a quarter the facets at the corners are too thin
+// Past about 10,500 samples a quarter the facets at the corners are too thin
 // to have a normal, the measured gap stops falling, and refining for it
 // would never end. A tolerance that fine for its size is refused by its
 // field, before anything is built; the finest admitted at the largest size
