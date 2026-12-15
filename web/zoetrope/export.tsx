@@ -119,7 +119,8 @@ export async function zoetropeStill(o: {
 export async function zoetropeMovie(o: {
   b: ZoetropeBuild;
   inks: Inks;
-  moment: Omit<Moment, "from" | "to">;
+  moment: Omit<Moment, "from" | "path">;
+  clockwise: boolean;
   turns: number;
   speed: number;
   metadata: object;
@@ -132,7 +133,7 @@ export async function zoetropeMovie(o: {
   const timing = exportTiming(o.turns / o.speed, fps, true),
     encoding = exportEncoding(settings);
   const at = (share: number) =>
-    turnedAt(share * o.turns, o.b.drum, o.moment.clockwise);
+    turnedAt(share * o.turns, o.b.drum, o.clockwise);
   const blob = await offscreen(
     o.b,
     o.inks,
@@ -147,7 +148,11 @@ export async function zoetropeMovie(o: {
             {
               ...o.moment,
               from: at(progress - (o.moment.held ? 0 : 1 / timing.length)),
-              to: at(progress),
+              path: {
+                turned: at(progress),
+                clockwise: o.clockwise,
+                backs: [],
+              },
             },
             encoding,
           );

@@ -230,13 +230,14 @@ export function ZoetropePreview({
   async function still(format: string, settings: Still) {
     if (!ready || !b) return;
     const id = ++stillGeneration.current;
-    const { turned, clockwise, ahead } = stage.current!.standing();
+    const { path, ahead } = stage.current!.standing(),
+      { turned, clockwise } = path;
     try {
       await zoetropeStill({
         show: study.show,
         format: format as "png" | "svg",
         drawing: { b, turned, ahead, palette, inks, accent: onPaper.derived },
-        moment: { ...moment, from: turned, to: turned, clockwise, held: true },
+        moment: { ...moment, from: turned, path, held: true },
         metadata: {
           ...record(),
           turned,
@@ -273,7 +274,8 @@ export function ZoetropePreview({
       await zoetropeMovie({
         b,
         inks,
-        moment: { ...moment, clockwise },
+        moment,
+        clockwise,
         turns,
         speed,
         metadata: {

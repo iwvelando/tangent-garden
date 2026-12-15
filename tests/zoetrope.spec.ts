@@ -301,6 +301,28 @@ test("the drum plays forward and backward, turns by hand and by key, and stops a
     await page.waitForTimeout(200);
     await page.mouse.up();
   };
+  // Rocked a little about the start, no slit passes straight ahead: the
+  // picture there stays, and stands still.
+  const middle = async () => centers(await pixels(d), 4, 0.43, 0.57);
+  const rock = async (picture: number, ...by: number[]) => {
+    const before = await middle();
+    for (const x of by) {
+      await drag(x);
+      await at(picture);
+      (await middle()).forEach((p, i) => {
+        expect(Math.abs(p!.x - before[i]!.x)).toBeLessThan(2);
+        expect(Math.abs(p!.y - before[i]!.y)).toBeLessThan(2);
+      });
+    }
+  };
+  await rock(1, -12, 8, -6);
+  // Likewise after a slit has passed on the way back.
+  await page.keyboard.press("Home");
+  await drag(box.width * 0.45);
+  await drag(-box.width * 0.3);
+  await rock(2, 8, -6, 4);
+  await expect(turn(d)).not.toHaveValue("0");
+  await page.keyboard.press("Home");
   await drag(box.width / 4);
   const after = await picture();
   expect(after).toBeGreaterThan(1);
@@ -371,6 +393,39 @@ test("the legend's inks are the pictures', in either theme and any scheme", asyn
     );
   expect(new Set(marks.map((m) => m[0])).size).toBe(1);
   expect(new Set(marks.map((m) => m[1])).size).toBe(3);
+});
+
+// Turned back and forth by hand, a line of sight keeps its last glimpse:
+// the slit that last crossed it, whichever way. Against a walk followed
+// crossing by crossing.
+test("a drum turned back keeps each last glimpse until another slit passes", async () => {
+  const { lastSlit, turnedTo } = await import("../web/zoetrope/model");
+  let seed = 735;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const pitch = 0.4;
+  for (let walk = 0; walk < 200; walk++) {
+    const middle = random() * pitch;
+    let path = { turned: 0, clockwise: false, backs: [] as number[] };
+    // Long turned counterclockwise.
+    let last = Math.floor((0 - middle) / pitch);
+    for (let step = 0; step < 60; step++) {
+      // Mostly a trembling hand, now and then a long turn.
+      const by = (random() - 0.5) * (random() < 0.2 ? 5 : 0.5) * pitch;
+      const from = path.turned,
+        to = from + by;
+      const crossed = [];
+      for (let j = -200; j <= 200; j++) {
+        const at = middle + j * pitch;
+        if (at > Math.min(from, to) && at <= Math.max(from, to))
+          crossed.push(j);
+      }
+      if (crossed.length) last = by > 0 ? crossed.at(-1)! : crossed[0];
+      path = turnedTo(path, to);
+      expect(lastSlit(path, middle, pitch), `walk ${walk}, step ${step}`).toBe(
+        last,
+      );
+    }
+  }
 });
 
 test("a new configuration keeps the drum, from its own start", async () => {

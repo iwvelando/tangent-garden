@@ -21,7 +21,9 @@ import {
   pictureAt,
   throughSlits,
   turnedAt,
+  turnedTo,
   turnsAt,
+  type Turning,
   zoetropeHelp,
   type ZoetropeBuild,
   type ZoetropeShow,
@@ -40,9 +42,8 @@ const names: [ZoetropeShow, string][] = [
   ["flat", "Laid flat"],
 ];
 
-// Where the drum stands, for a still: its angle, which way it last went,
-// and the picture straight ahead.
-export type Standing = { turned: number; clockwise: boolean; ahead: number };
+// Where the drum stands, for a still, and the picture straight ahead.
+export type Standing = { path: Turning; ahead: number };
 export type StageHandle = { standing: () => Standing; pause: () => void };
 
 export function Stage({
@@ -93,24 +94,30 @@ export function Stage({
   // Away from the start once the drum has been turned; Stop brings it back.
   const [moved, setMoved] = useState(false);
   const home = b ? turnedAt(0, b.drum, clockwise) : 0;
-  const [turned, setTurned] = useState(home);
-  // The same as it was last drawn, and which way it last went.
-  const at = useRef({ turned: home, clockwise });
+  const [path, setPath] = useState<Turning>({
+    turned: home,
+    clockwise,
+    backs: [],
+  });
+  const turned = path.turned;
+  // The same as it was last drawn.
+  const at = useRef(path);
   // A push by hand: radians a second, coasting to rest.
   const push = useRef(0);
   const [coasting, setCoasting] = useState(false);
   const running = (playing || coasting) && !!b;
-  const ahead = b ? pictureAt(b, turned, at.current.clockwise) : 0;
+  const ahead = b ? pictureAt(b, path) : 0;
 
-  const place = (to: number, way: boolean) => {
-    at.current = { turned: to, clockwise: way };
-    setTurned(to);
+  // As if it had come there the one way, from far.
+  const place = (to: number) => {
+    at.current = { turned: to, clockwise, backs: [] };
+    setPath(at.current);
   };
   // A drum still at its start stays there as its count or direction
   // changes; one that has been turned keeps its angle. Before painting, so
   // that nothing is drawn, or pressed, between the two.
   useLayoutEffect(() => {
-    if (!moved && b) place(home, clockwise);
+    if (!moved && b) place(home);
   }, [home, moved, !!b]);
 
   useEffect(() => {
@@ -133,11 +140,10 @@ export function Stage({
       setFailed((e as Error).message);
     }
   }, [b, inks]);
-  const draw = (from: number, to: number) =>
+  const draw = (from = at.current.turned) =>
     observer.current?.draw({
       from,
-      to,
-      clockwise: at.current.clockwise,
+      path: at.current,
       held,
       closer,
       room: palette.bg,
@@ -146,8 +152,7 @@ export function Stage({
   const drawn = useRef(NaN);
   useEffect(() => {
     if (!through) return;
-    if (drawn.current !== at.current.turned)
-      draw(at.current.turned, at.current.turned);
+    if (drawn.current !== at.current.turned) draw();
     drawn.current = NaN;
   });
   useEffect(() => {
@@ -160,20 +165,16 @@ export function Stage({
   // To an angle, going the way the turn goes.
   const move = (to: number) => {
     const from = at.current.turned;
-    if (to !== from) at.current.clockwise = to < from;
-    at.current.turned = to;
+    at.current = turnedTo(at.current, to);
     setMoved(true);
     if (through) {
-      draw(from, to);
+      draw(from);
       drawn.current = to;
     }
-    setTurned(to);
+    setPath(at.current);
   };
   const latest = useRef({ move, redraw: () => {} });
-  latest.current = {
-    move,
-    redraw: () => draw(at.current.turned, at.current.turned),
-  };
+  latest.current = { move, redraw: () => draw() };
   const pace = useRef(0);
   pace.current = (clockwise ? -1 : 1) * turn * speed;
   useEffect(() => {
@@ -208,7 +209,7 @@ export function Stage({
     setMoved(false);
   };
   useImperativeHandle(ref, () => ({
-    standing: () => ({ ...at.current, ahead }),
+    standing: () => ({ path: at.current, ahead }),
     pause,
   }));
 
@@ -223,10 +224,7 @@ export function Stage({
     if (!b || exporting) return;
     pause();
     setMoved(true);
-    place(
-      turnedAt(whole + Math.min(share, 1 - 1e-6), b.drum, clockwise),
-      clockwise,
-    );
+    place(turnedAt(whole + Math.min(share, 1 - 1e-6), b.drum, clockwise));
   };
 
   // Turning it by hand: the near side follows the finger, and keeps going.
@@ -273,10 +271,7 @@ export function Stage({
       else {
         pause();
         setMoved(true);
-        place(
-          turnedAt(turns + step / b.drum.count, b.drum, clockwise),
-          clockwise,
-        );
+        place(turnedAt(turns + step / b.drum.count, b.drum, clockwise));
       }
     },
   };

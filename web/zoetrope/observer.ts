@@ -15,8 +15,10 @@ import {
   clearing,
   floor,
   markPaths,
+  mostBacks,
   orbitPaths,
   rim,
+  type Turning,
   type ZoetropeBuild,
 } from "./model";
 
@@ -41,6 +43,8 @@ uniform vec3 eye;        // distance, height, outer radius
 uniform float shell, slit, joints;
 uniform vec2 turned;     // the drum at this refresh's start and end
 uniform float held, forward;
+uniform float backs[${mostBacks}]; // where it turned back before, latest first
+uniform int turnings;
 uniform int samples;     // of the picture sweeping past while a slit is open
 uniform vec3 shade;      // light inside, the black drum's shade, gain
 uniform vec3 room;
@@ -132,7 +136,14 @@ void main() {
     vec3 seen = vec3(0.0);
     float first, last;
     if (held > 0.5) {
-      first = forward > 0.0 ? floor((turned.y - middle) / pitch) : ceil((turned.x - middle) / pitch);
+      // As lastSlit (model.ts).
+      float end = forward > 0.0 ? turned.y : turned.x, way = forward;
+      for (int i = 0; i <= turnings; i++) {
+        first = way * floor(way * (end - middle) / pitch);
+        if (i == turnings || way * (middle + first * pitch - backs[i]) >= 0.0) break;
+        end = backs[i];
+        way = -way;
+      }
       last = first;
     } else {
       first = ceil((turned.x - a.y) / pitch);
@@ -190,11 +201,9 @@ const finest = 4096;
 
 export type Inks = { marks: [string, string, string]; orbit: string };
 export type Moment = {
-  // The drum's turning over this refresh, radians, and which way it last
-  // went.
+  // The drum's turning over this refresh, radians, and how it got there.
   from: number;
-  to: number;
-  clockwise: boolean;
+  path: Turning;
   // Each glimpse held until the next, rather than the light as it comes.
   held: boolean;
   closer: boolean;
@@ -393,9 +402,10 @@ export function createObserver(canvas: HTMLCanvasElement) {
       const pitch = (2 * Math.PI) / d.count,
         round = 2 * Math.PI;
       // Held near 0, where single precision is finest.
-      const base = Math.floor(Math.min(m.from, m.to) / round) * round;
-      const lo = Math.min(m.from, m.to) - base,
-        hi = Math.max(m.from, m.to) - base;
+      const to = m.path.turned;
+      const base = Math.floor(Math.min(m.from, to) / round) * round;
+      const lo = Math.min(m.from, to) - base,
+        hi = Math.max(m.from, to) - base;
       const inside = (build.light.paper - build.light.veil) / optics.open,
         outside = build.light.veil / (1 - optics.open);
       // The brightest white a refresh receives: a slit that opens for less
@@ -427,7 +437,10 @@ export function createObserver(canvas: HTMLCanvasElement) {
       gl.uniform1f(u("shell"), d.shell);
       gl.uniform2f(u("turned"), lo, hi);
       gl.uniform1f(u("held"), m.held ? 1 : 0);
-      gl.uniform1f(u("forward"), m.clockwise ? -1 : 1);
+      gl.uniform1f(u("forward"), m.path.clockwise ? -1 : 1);
+      gl.uniform1i(u("turnings"), m.path.backs.length);
+      if (m.path.backs.length)
+        gl.uniform1fv(u("backs"), m.path.backs.map((v) => v - base).reverse());
       gl.uniform1f(u("joints"), optics.overJoints ? 1 : 0);
       gl.uniform1f(u("slit"), d.slit);
       gl.uniform3f(u("shade"), inside, outside, gain);

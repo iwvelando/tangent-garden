@@ -181,22 +181,62 @@ export const turnsAt = (
   { count }: { count: number },
   clockwise: boolean,
 ) => ((clockwise ? -turned : turned) - Math.PI / count) / turn;
-// The picture last shown straight ahead, from 0, of a drum that went this
-// way: the one whose slit last passed there.
-export function pictureAt(
-  b: ZoetropeBuild,
-  turned: number,
-  clockwise: boolean,
-) {
+// How the drum came to its angle: which way it last went, and where it
+// turned back before that, oldest first, when a hand rocked it. Before the
+// first of those it had gone the one way for long.
+export type Turning = { turned: number; clockwise: boolean; backs: number[] };
+// Turnings back remembered: a hand that rocks the drum ever less, this many
+// times over, has long since stopped crossing slits.
+export const mostBacks = 16;
+export function turnedTo(path: Turning, to: number): Turning {
+  if (to === path.turned) return path;
+  const clockwise = to < path.turned;
+  const backs =
+    clockwise === path.clockwise
+      ? [...path.backs]
+      : [...path.backs, path.turned].slice(-mostBacks);
+  // Past where the turn before last began, it is as if neither turning back
+  // had happened: this turn has crossed all they did.
+  for (
+    let before = backs.at(-2);
+    before !== undefined && (clockwise ? to <= before : to >= before);
+    before = backs.at(-2)
+  )
+    backs.splice(-2);
+  return { turned: to, clockwise, backs };
+}
+// The slit, counted on turn after turn, that last crossed a line of sight
+// slit 0 crosses at an angle: the last one within the latest of the turns
+// that crossed any. The view's program does the same (observer.ts).
+export function lastSlit(path: Turning, middle: number, pitch: number) {
+  let { turned: end, clockwise } = path;
+  for (let i = path.backs.length - 1; ; i--) {
+    // Plus 0, since rounding up can give −0.
+    const j = (clockwise ? Math.ceil : Math.floor)((end - middle) / pitch) + 0;
+    if (i < 0) return j;
+    const at = middle + j * pitch,
+      start = path.backs[i];
+    if (clockwise ? at <= start : at >= start) return j;
+    end = start;
+    clockwise = !clockwise;
+  }
+}
+// The picture last shown straight ahead, from 0.
+export function pictureAt(b: ZoetropeBuild, path: Turning) {
   const { columns, edge, table } = b.view,
-    n = b.drum.count;
+    n = b.drum.count,
+    pitch = turn / n;
   const c = Math.min(
     columns - 1,
     Math.floor(((b.optics.straight / edge) * 0.5 + 0.5) * columns),
   );
-  const past = ((turned - (table[8 * c] + table[8 * c + 1]) / 2) / turn) * n;
   // At rest on a slit either way of rounding shows the same picture.
-  const j = clockwise ? Math.ceil(past - 1e-3) : Math.floor(past + 1e-3);
+  const slack = (path.clockwise ? 1e-3 : -1e-3) * pitch;
+  const j = lastSlit(
+    path,
+    (table[8 * c] + table[8 * c + 1]) / 2 + slack,
+    pitch,
+  );
   return ((j % n) + n) % n;
 }
 

@@ -100,7 +100,7 @@ func Draw(l *threebody.Loop, d Drum, s Style) (*Strip, error) {
 	room := [2]float64{(d.TileWidth()-2*s.Margin)/s.Stretch - s.Body, d.TileHeight - 2*s.Margin - s.Body}
 	scale := math.Min(room[0]/(hi.X-lo.X), room[1]/(hi.Y-lo.Y))
 	if !(scale > 0) || math.IsInf(scale, 0) {
-		return nil, fieldErr("style.body", "The marks leave the orbit no room: make them shorter than %.4g mm.", s.Body+math.Min(room[0], room[1]))
+		return nil, fieldErr("style.body", "The marks leave the orbit no room: make them smaller than %.4g mm.", s.Body+math.Min(room[0], room[1]))
 	}
 	mid := engine.Vec{X: (lo.X + hi.X) / 2, Y: (lo.Y + hi.Y) / 2}
 	place := func(p engine.Vec) engine.Vec {

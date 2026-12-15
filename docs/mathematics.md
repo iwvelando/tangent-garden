@@ -1828,7 +1828,7 @@ A line of sight with lateral slope m is open while a slit clears it at both face
 - **Stretch.** The slit and the picture move opposite ways, so the view sweeps across a picture faster than the slit passes and narrows it. For a narrow slit in a thin wall of radius `Rₛ` the factor is `D(Rₛ + R)/(Rₛ(D + R))`, 2 from far away. The artwork is drawn that much wider, 1.535 times in the opening drum.
 - **Blur** is the length of picture that crosses a line of sight while it is open, about one slit's width, sideways only.
 - **Light.** A line of sight is open 7.9% of the time in the opening drum, and shows the drum's black outside the rest. With nominal reflectances of 0.8 for the pictures, 0.05 for the marks and 0.05 for the outside, the marks' contrast is 0.37 in even light and 0.61 with three times the light inside.
-- **On screen.** Each refresh adds up the light its interval receives, in linear values. The steady view holds each line of sight's last glimpse instead.
+- **On screen.** Each refresh adds up the light its interval receives, in linear values. The steady view holds each line of sight's last glimpse instead, from whichever slit last crossed it: a drum rocked back by hand shows nothing new there until a slit passes.
 
 These are predictions from geometry: no printed drum has been observed.
 
