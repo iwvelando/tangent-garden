@@ -2145,6 +2145,93 @@ The Menger construction is built as finite generations of explicit cubes (`engin
 - **The bases'** thickness 0.4–20 mm, sink 0.1–10 mm and margin 0–50 mm, the shared surface bases' limits.
 - **Zoom from 0.5 to 40.** At 40 a generation-4 cell spans half the drawing's height, past which only flat faces fill it; at 0.5 the cube is half its opening size. The pan stays within 2 cube edges of the center, where at the lowest zoom the cube is still in view. **Motion duration 0.1–3,600 seconds**, the notebooks' motion bound, far past any wait.
 
+## The rolling oloid
+
+The oloid is the convex hull of two perpendicular circles of equal radius, each through the other's center (Schatz, 1929). Package `oloid` builds its surface, rolls it on a plane without slipping and measures the strip the contact lines sweep. It has no interface dependency.
+
+**The source.** `oloid.Source{version, radius}` is the frozen oloid a study rolls and a print makes, independent of any camera and of the pose shown. Version 1 is the body, local frame, ruling parameter and floor placement below. A change that moves any point of the surface, a contact line or a pose takes a new version.
+
+- **The local frame**, at radius r:
+  - C1 lies in z = 0 about (−r/2, 0, 0), and C2 lies in y = 0 about (r/2, 0, 0);
+  - the centroid is the origin;
+  - the body reaches x ∈ [−3r/2, 3r/2] and y, z ∈ [−r, r].
+- **The rulings.** A ruling joins P1(t) = (−r/2 + r cos t, r sin t, 0) on C1 to P2(s) = (r/2 + r cos s, 0, r sin s) on C2 where both circles share a supporting plane: cos s = cos t / (1 − cos t), t ∈ [π/3, 5π/3]. Every ruling is √3 r long.
+  - The corners are E1± = (0, ±√3 r/2, 0) and E2± = (0, 0, ±√3 r/2), where one end stops while the other passes its arc's midpoint, M1 = (−3r/2, 0, 0) or M2 = (3r/2, 0, 0).
+  - The surface is entirely ruled and developable. Its area is 4π r², a sphere's, and its volume is (2/3)(2E(3/4) + K(3/4)) r³ = 3.0524184684 r³.
+- **The reference surface** is X(φ, λ) = (1 − λ)P1(φ) + λP2(φ), φ ∈ [0, 4], λ ∈ [0, 1].
+
+**The cycle parameter φ.** φ runs once through every ruling in a cycle, a sheet (a quarter of the surface) to each unit.
+
+- **Sheet 0.** t = π/3 + (2π/3)u² for u ∈ [0, 1], which makes s, and everything below, analytic on the sheet. In t itself s has a square-root singularity at the corners.
+- **The other sheets.** Sheet k is sheet 0 carried k times by the rotoreflection S: (x, y, z) ↦ (−x, −z, y), a quarter turn about the x axis and a reflection in x = 0. An odd power exchanges the circles, so it exchanges the ruling's ends.
+- **The order.** P1 runs E1+ → M1 → E1− → M1 → E1+, and P2 runs M2 → E2+ → M2 → E2− → M2. The sheets lie in the (y, z) quadrants (+, +), (−, +), (−, −) and (+, −).
+- **At the seams**, the whole φ, one end sits at a corner, where the ruling is tangent to its circle; the plane's normal is then taken from the other circle's tangent. The rate of φ along the surface jumps there: the body's rotation per unit φ drops 9% across each seam.
+
+**The roll.** At φ the ruling at φ lies on the floor z = 0, the rest of the body above it, with the supporting plane's outward normal pointing straight down.
+
+- **No slip.** The material at the contact does not move. Because the surface is developable, rolling it lays it out isometrically. The floor's image of the ruling is the development: its direction turns as ψ' = −κ, κ being the rate at which the ruling turns within its plane, and P1's image moves with P1's velocity in the plane's frame.
+- **Integration.** Both are integrated by ten-point Gauss–Legendre on 8 panels a sheet, nested for ψ. Two panels already agree with eight to 10⁻¹⁴.
+- **The floor's placement.** The travel runs along +x and the x axis is the glide axis below. At φ = 0 the body rests on the ruling E1+M2 with its centroid at x = 0, height 3r/4 and a full sway, −0.27773 r, to the side of the axis.
+- **The period.**
+  - A cycle returns the material and its orientation, moved forward 4.836798304624580 r.
+  - Half a cycle returns the shape.
+  - Each quarter is the last mirrored by the glide reflection (x, y, z) ↦ (x + travel/4, −y, z).
+  - The centroid's height runs from √2/2 r mid-sheet to 3r/4 at the seams, and its sideways sway is ±0.27773 r.
+
+**The footprint** is the strip the contact segments sweep: 4π r² a cycle, π r² a sheet.
+
+- **Its edges** are the circles' traces, each end's 240° arc unrolled twice a cycle: 8π r/3 a cycle each.
+- **The envelope** of the contact lines (the developed edge of regression) and the centroid's path are separate overlays. The envelope touches each contact line outside that line's own segment: at a corner at a seam, and at infinity mid-sheet, where the line stops turning. It does cross the area other segments sweep. The drawing shows it within three segment lengths of the segment.
+
+**What is drawn at φ.** Playback paces φ steadily from 0 to 4 × cycles.
+
+- **The samples.** The roll is sampled at φ = i/n, n contact lines a sheet (`oloid.Grid`), so every seam is a sample.
+- **The instant.** At any other φ the page asks the worker for the exact instant (`tangentGardenOloidFrames`). An instant asked for on its own is the sampled frame, bit for bit, when φ is a sample.
+- **The footprint at φ** is the samples below φ and the exact contact segment at φ, so it depends on φ alone, never on what was played before.
+- **No interpolation.** The body is posed at the instant's exact pose; nothing is interpolated between samples. Until the instant arrives the drawing keeps the last one it had, marked busy, never a mix of instants.
+- **Movies.** A movie asks for its frames' instants 240 at a time.
+
+### How the rolling oloid is checked
+
+- **Go** (`oloid/*_test.go`), against independent derivations:
+  - the rulings against the closed-form support function;
+  - the slip by one-sided second-order differences at seams;
+  - the traces' lengths;
+  - C1 developed separately through its geodesic curvature;
+  - the strip's area, a cycle's and each sheet's;
+  - the quarter glide reflection;
+  - the envelope outside each contact segment;
+  - the literature's area and volume;
+  - an independent convex hull of the two circles, whose gap converges as n⁻²;
+  - the source's refusals, scaling by the radius, and the sampled reference surface.
+- **WebAssembly.** `scripts/test-wasm.mjs` checks the bridge's arrays against the body written out from its definition: each frame's contact ends at height zero and equal to the posed ruling; the direction the pose turns straight down is the body's outward normal through the ruling; each circle's lowest point is at height zero; poses move continuously, on both sides of each seam; the material at the contact stays put just either side of every seam; two cycles travel 2 × 4.8368 r with the orientation returned; and refusals name their fields.
+- **The browser.** `tests/oloid.spec.ts` checks:
+  - the readouts against the closed forms at two radii;
+  - every drawn instant on the floor, at both sides of each seam;
+  - a seek drawing the same pixels after any history;
+  - stale frames dropped after an edit;
+  - the footprint fixed to the floor while the camera and the body move;
+  - links, a still's record, and a decoded fixed-view movie's start, crossover and end against the study's contact lines.
+
+**Tolerances.** A residual is the engine's measurement on every sampled frame, shown in the source's units:
+
+- **contact height and the lowest point's height**, both about 10⁻¹⁵ r;
+- **slip**, the contact material's speed per unit φ by second-order differences at steps 10⁻³ and 10⁻⁴: at most 5.1·10⁻⁶ r and 5.2·10⁻⁸ r, falling as the step's square, so it is the differences' own error, not slip;
+- **the turn left after a cycle**, quadrature error of order 10⁻¹⁶.
+
+### The oloid's limits and their reasons
+
+- **Radius from 10⁻¹⁰⁰ to 10¹⁰⁰.** These keep the volume, 3.05 r³, a finite normal double: past 10¹⁰⁰ it overflows, and below 10⁻¹⁰⁰ it underflows. The drawing is in units of the radius, so it keeps single precision's resolution at any radius.
+- **Cycles 1–100 and contact lines a quarter 1–4,000.** These are past anything useful, and nothing failed within them.
+  - At 100 cycles the roll is 484 r long, and fitted to the page a radius spans about two pixels.
+  - At 4,000 lines a quarter, consecutive lines lie 5·10⁻⁴ r apart along each edge of the strip.
+  - A frame costs about 130 µs in WebAssembly and about 1.2 kB in the page.
+  - The largest roll, 1,600,001 frames, took 215 s and a 1.2 GiB page heap in desktop Chromium, and a seek then took 9 ms; 400,001 frames took 53 s and 464 MiB. With the bounds lifted, 4,000,001 frames still drew, but in a 3.1 GiB page whose seeks slowed to seconds.
+  - A long roll says how long it should take at the device's pace, and an edit or returning stops it.
+  - The links' schema repeats both bounds.
+- **At most 72,000 instants a frames request**, a defense against an unbounded request. The page asks for one at a time while playing, and 240 at a time for a movie, whose frames the shared export bounds at 7,200.
+- **Zoom from 0.25 to 40** over the framing's fit: at 40 a contact line of the default roll is about five times the page's width, and at 0.25 the roll fills a quarter of its fitted width. The pan stays within 20 radii of the frame's middle, and the pitch within ±1.55, the notebook's turntable. These bound an untrusted link. **Motion duration 0.1–3,600 seconds**, the notebooks' motion bound.
+
 ## Orbital sculptures and space-time braids
 
 Make physical prints a three-body history's bodies over an interval of its physical time, `[t₀, t₁]` with `0 ≤ t₀ < t₁ ≤ t_end`, where `t_end` is the terminal's time (`engine/threebody`, `History.Paths`). An interval past `t_end` is refused. Body `i` is the member `body/i`, counting from 1, and each body stays its own piece. Nothing is closed, joined, separated, perturbed or extrapolated. The paths print through [printable spatial paths](#printable-spatial-paths) as a polyline source.

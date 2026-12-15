@@ -444,6 +444,59 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
         console.log(`3d ${name}`);
       }
     }
+    // The rolling oloid's authored studies likewise open over the 3D study;
+    // each thumbnail is the drawing as it opens, at the roll's end.
+    if (notebook === "3d") {
+      await button.click();
+      const oloids = await gallery
+        .locator("[data-oloid-example]")
+        .evaluateAll((cards) =>
+          cards
+            .map((c) => ({ ...c.dataset, index: +c.dataset.oloidExample }))
+            .sort((a, b) => a.index - b.index),
+        );
+      await page.keyboard.press("Escape");
+      for (const example of oloids) {
+        await button.click();
+        await gallery
+          .locator(`[data-oloid-example="${example.index}"]`)
+          .click();
+        await gallery.waitFor({ state: "hidden" });
+        const dialog = page.getByRole("dialog", {
+          name: "The rolling oloid",
+        });
+        const name = example.exampleSlug;
+        if (name in recorded[notebook])
+          throw new Error(`Two examples are named ${name}.`);
+        recorded[notebook][name] = example.fingerprint;
+        for (const theme of ["light", "dark"]) {
+          await page.emulateMedia({ colorScheme: theme });
+          await dialog
+            .locator("#oloid-artwork[aria-busy=false]")
+            .waitFor({ timeout: 120_000 });
+          // Two frames for the theme's colors to reach the canvas.
+          await page.evaluate(
+            () =>
+              new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)),
+              ),
+          );
+          const data = await page.evaluate(spatialThumbnail, {
+            id: "oloid-artwork",
+          });
+          writeFileSync(
+            `${out}/3d/${name}-${theme}.webp`,
+            Buffer.from(data.split(",")[1], "base64"),
+          );
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await dialog
+          .getByRole("button", { name: "Return to study", exact: true })
+          .click();
+        await dialog.waitFor({ state: "hidden" });
+        console.log(`3d ${name}`);
+      }
+    }
   } finally {
     await page.close();
   }

@@ -36,6 +36,7 @@ import { defaultLayers } from "../web/spatial/renderer";
 import { defaultCut } from "../web/spatial/cut";
 import { defaultSight } from "../web/spatial/sight";
 import { defaultPath, legRange, maxKeys } from "../web/spatial/path";
+import { oloidPresets, presetOloid } from "../web/oloid/model";
 import { defaultRide } from "../web/spatial/ride";
 import { initialView } from "../web/tesseract/types";
 import { journeys, journeyStudy, journeyTitle } from "../web/journeys";
@@ -6767,5 +6768,37 @@ test("a relief's hidden keyhole conforms in a study's, a garden's, a fractal's a
     }
     assert.ok(error instanceof LinkError, field);
     assert.equal(error.field, field);
+  }
+});
+
+// The rolling oloid (web/oloid) travels over the 3D study: every authored
+// study round-trips, and a link without it has none. Each impossible or
+// unknown value is refused by its path; the source's version must be the
+// engine's.
+test("a link carries the rolling oloid; refuses an impossible one by its field", async () => {
+  for (const [i, { title }] of oloidPresets.entries()) {
+    const study: SpatialStudy = { ...spatial(), oloid: presetOloid(i) };
+    const read = await readStudyLink(await writeStudyLink("3d", study));
+    expect(spatialStudy(read.study), title).toEqual(study);
+  }
+  expect(spatialStudy(spatial()).oloid).toBeUndefined();
+  const bad: [string, (o: any) => void][] = [
+    ["oloid.source.radius", (o) => (o.source.radius = 0)],
+    ["oloid.source.radius", (o) => (o.source.radius = 1e101)],
+    ["oloid.source.version", (o) => (o.source.version = 2)],
+    ["oloid.source.version", (o) => delete o.source],
+    ["oloid.cycles", (o) => (o.cycles = 0)],
+    ["oloid.cycles", (o) => (o.cycles = 1.5)],
+    ["oloid.samples", (o) => (o.samples = 4001)],
+    ["oloid.framing", (o) => (o.framing = "tumble")],
+    ["oloid.layers.envelope", (o) => (o.layers.envelope = 1)],
+    ["oloid.view.zoom", (o) => (o.view.zoom = 100)],
+    ["oloid.motion.duration", (o) => (o.motion.duration = 0)],
+    ["oloid.motion.camera", (o) => (o.motion.camera = "fly")],
+  ];
+  for (const [field, change] of bad) {
+    const s = structuredClone({ ...spatial(), oloid: presetOloid(0) }) as any;
+    change(s.oloid);
+    await refused(() => spatialStudy(s), field);
   }
 });
