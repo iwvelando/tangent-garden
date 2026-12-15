@@ -46,6 +46,7 @@ import {
 import { mountSchema, mountText } from "./relief/keyhole";
 import { eyeSchema } from "./lace/eye";
 import { threeBodyNames } from "./threebody/configurations";
+import { zoetropeLink } from "./zoetrope/model";
 import { defaultEscape, escapeLimits, type EscapeStudy } from "./escape/study";
 import { defaultNewton, newtonLimits, type NewtonStudy } from "./newton/study";
 import {
@@ -1487,12 +1488,22 @@ function withHistoryPhysical<T extends object>(
     }),
   };
 }
+// The drum's settings have their own too.
 function threeBodyStudy(value: unknown): ThreeBodyStudy {
-  return withHistoryPhysical(value, (rest) => threeBodyStudyFields(rest));
+  return withHistoryPhysical(value, (rest) => {
+    if (typeof rest !== "object" || rest === null || Array.isArray(rest))
+      return threeBodyStudyFields(rest);
+    const { zoetrope, ...own } = rest as Record<string, unknown>;
+    return {
+      ...threeBodyStudyFields(own),
+      ...(zoetrope !== undefined && {
+        zoetrope: zoetropeLink(zoetrope, "threeBody.zoetrope"),
+      }),
+    };
+  });
 }
-function threeBodyStudyFields(
-  value: unknown,
-): Omit<ThreeBodyStudy, "physical"> {
+type ThreeBodyFields = Omit<ThreeBodyStudy, "physical" | "zoetrope">;
+function threeBodyStudyFields(value: unknown): ThreeBodyFields {
   const L = threeBodyLimits;
   const within = (r: number) => ({ range: [-r, r] as [number, number] });
   const body = {
@@ -1504,7 +1515,7 @@ function threeBodyStudyFields(
       velocity: { fields: { x: within(L.speed), y: within(L.speed) } },
     },
   };
-  const out = conform<Omit<ThreeBodyStudy, "physical">>(
+  const out = conform<ThreeBodyFields>(
     value,
     {
       fields: {

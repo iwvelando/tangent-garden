@@ -15,6 +15,7 @@ import {
   type ThreeBodyEntry,
 } from "./threebody/Context";
 import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
+import { ZoetropeContext, type ZoetropeEntry } from "./zoetrope/Context";
 import {
   SectionWorkshopContext,
   type SectionWorkshopEntry,
@@ -3947,6 +3948,9 @@ const SpacePreview = lazy(() =>
     default: m.SpacePreview,
   })),
 );
+const ZoetropePreview = lazy(() =>
+  import("./zoetrope/Preview").then((m) => ({ default: m.ZoetropePreview })),
+);
 const PathWorkshop = lazy(() =>
   import("./paths/Workshop").then((m) => ({ default: m.PathWorkshop })),
 );
@@ -4015,6 +4019,7 @@ function Notebook() {
   const [pathWorkshop, setPathWorkshop] = useState<PathWorkshopEntry | null>(
     null,
   );
+  const [zoetrope, setZoetrope] = useState<ZoetropeEntry | null>(null);
   const [reliefWorkshop, setReliefWorkshop] =
     useState<ReliefWorkshopEntry | null>(null);
   const [surfaceWorkshop, setSurfaceWorkshop] =
@@ -4039,6 +4044,7 @@ function Notebook() {
     !!surfaceWorkshop ||
     !!reliefWorkshop ||
     !!pathWorkshop ||
+    !!zoetrope ||
     !!spaceThreeBody ||
     !!threeBody ||
     !!excursion ||
@@ -4067,6 +4073,7 @@ function Notebook() {
   useLayoutEffect(() => {
     if (
       !pathWorkshop &&
+      !zoetrope &&
       !reliefWorkshop &&
       !recursiveWorkshop &&
       !oloidWorkshop &&
@@ -4076,7 +4083,13 @@ function Notebook() {
       restoreBeneath.current = null;
       focus();
     }
-  }, [pathWorkshop, reliefWorkshop, recursiveWorkshop, oloidWorkshop]);
+  }, [
+    pathWorkshop,
+    zoetrope,
+    reliefWorkshop,
+    recursiveWorkshop,
+    oloidWorkshop,
+  ]);
   useLayoutEffect(() => {
     if (!overlay && restoreFocus.current) {
       const focus = restoreFocus.current;
@@ -4104,6 +4117,7 @@ function Notebook() {
     oloid,
     oloidWorkshop,
     pathWorkshop,
+    zoetrope,
     reliefWorkshop,
     surfaceWorkshop,
     sectionWorkshop,
@@ -4140,6 +4154,7 @@ function Notebook() {
     setOloid(null);
     setOloidWorkshop(null);
     setPathWorkshop(null);
+    setZoetrope(null);
     setReliefWorkshop(null);
     setSurfaceWorkshop(null);
     setSectionWorkshop(null);
@@ -4184,6 +4199,7 @@ function Notebook() {
       setOloid(null);
       setOloidWorkshop(null);
       setPathWorkshop(null);
+      setZoetrope(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
       setSectionWorkshop(null);
@@ -4222,6 +4238,7 @@ function Notebook() {
       setOloid(null);
       setOloidWorkshop(null);
       setPathWorkshop(null);
+      setZoetrope(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
       setSectionWorkshop(null);
@@ -4517,6 +4534,32 @@ function Notebook() {
                   </Suspense>
                 </div>
               )}
+              {zoetrope && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the zoetrope…
+                      </div>
+                    }
+                  >
+                    <ZoetropePreview
+                      key={shared["2d"]?.id ?? "local"}
+                      entry={zoetrope}
+                      onReturn={(settings, via) => {
+                        zoetrope.keep(settings);
+                        // Over its three-body study, which takes the focus.
+                        restoreBeneath.current = () =>
+                          zoetrope.restoreFocus(via);
+                        setZoetrope(null);
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
               {reliefWorkshop && (
                 <div
                   className={theme.dark ? "app dark" : "app"}
@@ -4635,15 +4678,17 @@ function Notebook() {
                     <PathWorkshopContext.Provider
                       value={{ begin: setPathWorkshop }}
                     >
-                      <ThreeBodyPreview
-                        key={shared["2d"]?.id ?? "local"}
-                        entry={threeBody}
-                        onReturn={(via) => {
-                          restoreFocus.current = () =>
-                            threeBody.restoreFocus(via);
-                          setThreeBody(null);
-                        }}
-                      />
+                      <ZoetropeContext.Provider value={{ begin: setZoetrope }}>
+                        <ThreeBodyPreview
+                          key={shared["2d"]?.id ?? "local"}
+                          entry={threeBody}
+                          onReturn={(via) => {
+                            restoreFocus.current = () =>
+                              threeBody.restoreFocus(via);
+                            setThreeBody(null);
+                          }}
+                        />
+                      </ZoetropeContext.Provider>
                     </PathWorkshopContext.Provider>
                   </Suspense>
                 </div>
