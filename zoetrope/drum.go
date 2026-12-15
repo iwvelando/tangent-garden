@@ -257,3 +257,12 @@ func (d Drum) Optics() Optics {
 	o.Degrees = (math.Atan(d.seen(0, o.TileWidth/2)) - math.Atan(d.seen(0, -o.TileWidth/2))) * 180 / math.Pi
 	return o
 }
+
+// Aim is the line of sight that shows a point of picture tile, offset to the
+// right from its middle, at the middle of the moment its slit leaves it open,
+// and how far the drum has turned then.
+func (d Drum) Aim(tile int, offset float64) (slope, turned float64) {
+	slope = d.seen(0, offset)
+	w, _ := d.Window(slope)
+	return slope, w.middle() + float64(tile)*d.step()
+}

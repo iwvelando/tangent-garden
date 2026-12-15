@@ -215,7 +215,7 @@ func TestEnoughPicturesToFollow(t *testing.T) {
 // contrast while the blur fits inside it and hole/blur of it past that.
 func TestMarksStayDistinct(t *testing.T) {
 	s := scene(t, printed(), style(printed())).Strip
-	hole := ringHole * s.Style.Body * s.Style.Stretch
+	hole := RingHole * s.Style.Body * s.Style.Stretch
 	for _, share := range []float64{0, 0.5, 0.95, 1.25, 2, 4} {
 		want := 1.0
 		if share > 1 {

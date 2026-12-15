@@ -55,8 +55,9 @@ type Strip struct {
 	Leap float64 `json:"leap"`
 }
 
-// The marks, in half heights: a disk, a ring and a triangle pointing up.
-const ringHole = 0.6
+// RingHole is the ring's hole as a share of its height. The marks, in half
+// heights, are a disk, a ring and a triangle pointing up.
+const RingHole = 0.6
 
 var triangle = [3]engine.Vec{{X: 0, Y: 1}, {X: -math.Sqrt(3) / 2, Y: -0.5}, {X: math.Sqrt(3) / 2, Y: -0.5}}
 
@@ -136,7 +137,7 @@ func Draw(l *threebody.Loop, d Drum, s Style) (*Strip, error) {
 		return pts
 	}
 	out.Marks[0] = [][]engine.Vec{circle(h)}
-	out.Marks[1] = [][]engine.Vec{circle(h), circle(h * ringHole)}
+	out.Marks[1] = [][]engine.Vec{circle(h), circle(h * RingHole)}
 	var tri []engine.Vec
 	for _, p := range triangle {
 		tri = append(tri, engine.Vec{X: p.X * h * s.Stretch, Y: p.Y * h})
@@ -176,7 +177,7 @@ func (s *Strip) inBody(i int, dx, dy float64) bool {
 	case 1:
 		return r <= 1
 	case 2:
-		return r <= 1 && r >= ringHole
+		return r <= 1 && r >= RingHole
 	}
 	return y >= -0.5 && math.Abs(x) <= (1-y)/math.Sqrt(3)
 }
