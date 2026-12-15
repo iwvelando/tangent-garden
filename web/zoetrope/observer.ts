@@ -89,6 +89,11 @@ vec3 inside(float along, float z) {
   float on = clamp(z / edging + 0.5, 0.0, 1.0) * clamp((tall - z) / edging + 0.5, 0.0, 1.0);
   return on > 0.0 ? mix(wall, picture(mod(k, count), x, z) * shade.x, on) : wall;
 }
+// How much of the way to u, in pitches, lies within slits at whole numbers.
+float slitsUpTo(float u) {
+  float half_ = slit * 0.5 / (pitch * shell), n = floor(u + 0.5);
+  return 2.0 * half_ * n + clamp(u - n, -half_, half_);
+}
 vec3 encode(vec3 c) {
   c = clamp(c, 0.0, 1.0);
   return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, vec3(greaterThan(c, vec3(0.0031308))));
@@ -114,13 +119,13 @@ void main() {
     // Over the rim: the far wall's inside, straight, or the room.
     float z = eye.y + crossing(s.x, shell, 1.0) * s.y;
     if (z > band.z) { color = vec4(encode(room), 1.0); return; }
-    // Its slits are found by their own bearing from the axis.
-    float depth = crossing(s.x, shell, 1.0);
-    float bearing = atan(depth * s.x, depth - eye.x), open = 0.0;
-    for (int i = 0; i < 8; i++) {
-      float from = (mix(turned.x, turned.y, (float(i) + 0.5) / 8.0) + bearing) / pitch + joints * 0.5;
-      open += z > band.x && z < band.y && abs(from - floor(from + 0.5)) * pitch * shell < slit * 0.5 ? 0.125 : 0.0;
-    }
+    // Its slits are found by their own bearing from the axis, and the share
+    // of the refresh one spends there exactly, over at least a pixel.
+    float depth = crossing(s.x, shell, 1.0), pixel = perPixel * depth / (pitch * shell);
+    vec2 swept = (turned + atan(depth * s.x, depth - eye.x)) / pitch + joints * 0.5;
+    swept += vec2(-0.5, 0.5) * max(0.0, pixel - (swept.y - swept.x));
+    float open = z > band.x && z < band.y
+      ? (slitsUpTo(swept.y) - slitsUpTo(swept.x)) / (swept.y - swept.x) : 0.0;
     color = vec4(encode(mix(vec3(shade.y) * shade.x / 0.8, room, open)), 1.0);
     return;
   }
