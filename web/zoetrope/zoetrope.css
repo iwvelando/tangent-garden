@@ -47,6 +47,10 @@
   list-style: none;
   font-size: 13px;
 }
+.zoetrope-legend svg {
+  border-radius: 3px;
+  background: #fff;
+}
 .zoetrope-legend li {
   display: inline-flex;
   align-items: center;

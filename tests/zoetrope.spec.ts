@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { chooseColorScheme } from "./helpers";
 import { decodePng } from "./png";
 import { wireStudy } from "./study-link-wire";
 import { decodedFrame, decodeVideo, probe } from "./video";
@@ -290,10 +291,69 @@ test("the drum plays forward and backward, turns by hand and by key, and stops a
   for (let i = 0; i < 3; i++) await drag(-box.width / 2.2);
   expect(await picture()).toBeGreaterThan(12);
 
+  // Scrubbed slowly with the pointer, the drum keeps up before release, and
+  // no button changes but Stop, which the start alone disables.
+  const bar = (await turn(d).boundingBox())!;
+  await d.evaluate((root) => {
+    const changes: string[] = ((window as any).changes = []);
+    new MutationObserver((list) => {
+      for (const { target } of list) changes.push(target.textContent ?? "");
+    }).observe(root, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled"],
+    });
+  });
+  await page.mouse.move(bar.x + bar.width * 0.1, bar.y + bar.height / 2);
+  await page.mouse.down();
+  const passed = new Set<number>();
+  for (let i = 1; i <= 20; i++) {
+    await page.mouse.move(
+      bar.x + bar.width * (0.1 + 0.03 * i),
+      bar.y + bar.height / 2,
+    );
+    passed.add(await picture());
+  }
+  expect(passed.size).toBeGreaterThan(8);
+  await page.mouse.up();
+  expect(await page.evaluate(() => (window as any).changes)).toEqual([]);
+
   // An impossible speed is refused under its field and stops no drawing.
   await field(d, "Turns a second").fill("50");
   await expect(d.getByText("Turns a second must be 0.01–10.")).toBeVisible();
   await expect(d.getByRole("button", { name: "Resume motion" })).toBeDisabled();
+});
+
+test("the legend's inks are the pictures', in either theme and any scheme", async ({
+  page,
+}) => {
+  const inks = async (d: Locator) => {
+    const fills = (e: Element[]) => e.map((p) => p.getAttribute("fill"));
+    await view(d, "Laid flat").check();
+    const drawn = await d
+      .locator('#zoetrope-artwork defs path[id^="zoetrope-mark"]')
+      .evaluateAll(fills);
+    expect(await d.locator(".zoetrope-legend path").evaluateAll(fills)).toEqual(
+      drawn,
+    );
+    expect(new Set(drawn).size).toBe(3);
+    return drawn;
+  };
+  await page.emulateMedia({ colorScheme: "dark" });
+  const first = await inks(await open(page));
+  await page.goto("/");
+  await chooseColorScheme(page, "plum");
+  expect(await inks(await open(page))).not.toEqual(first);
+  // Without color they share one ink, and their shapes still differ.
+  const d = drum(page);
+  await field(d, "Color each body").uncheck();
+  const marks = await d
+    .locator(".zoetrope-legend path")
+    .evaluateAll((e) =>
+      e.map((p) => [p.getAttribute("fill"), p.getAttribute("d")]),
+    );
+  expect(new Set(marks.map((m) => m[0])).size).toBe(1);
+  expect(new Set(marks.map((m) => m[1])).size).toBe(3);
 });
 
 test("the view opens steady, and the flickering one warns first", async ({

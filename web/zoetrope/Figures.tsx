@@ -286,7 +286,8 @@ function wall({ drum: d, strip: s, optics }: ZoetropeBuild) {
   );
 }
 
-// A body's mark beside its name, as the observer sees it: unstretched.
+// A body's mark beside its name, on white as its pictures are, and as the
+// observer sees it: unstretched.
 export function Mark({
   b,
   i,
@@ -296,12 +297,13 @@ export function Mark({
   i: number;
   ink: string;
 }) {
-  const r = b.strip.style.body / 2;
+  const r = b.strip.style.body / 2,
+    edge = 1.35 * r;
   return (
     <svg
-      viewBox={`${-r} ${-r} ${2 * r} ${2 * r}`}
-      width="14"
-      height="14"
+      viewBox={`${-edge} ${-edge} ${2 * edge} ${2 * edge}`}
+      width="18"
+      height="18"
       aria-hidden="true"
     >
       <path

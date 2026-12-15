@@ -333,11 +333,7 @@ export function Stage({
               <ul className="zoetrope-legend" aria-label="Bodies">
                 {[0, 1, 2].map((i) => (
                   <li key={i}>
-                    <Mark
-                      b={b}
-                      i={i}
-                      ink={study.color ? legend(palette)[i] : "currentColor"}
-                    />
+                    <Mark b={b} i={i} ink={inks.marks[i]} />
                     Body {i + 1}
                   </li>
                 ))}
@@ -398,8 +394,6 @@ export function Stage({
   );
 }
 
-// The bodies' inks on the page's own ground, where a legend stands.
-export const legend = (p: PlotPalette) => [p.base, p.derived, p.third];
 // The turns a second a drum shows its pictures at.
 export const rate = (speed: number, count: number) =>
   readout(Math.abs(speed) * count, 3);

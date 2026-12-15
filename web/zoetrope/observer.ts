@@ -123,7 +123,10 @@ void main() {
   vec3 wall = vec3(shade.y);
   vec3 light = wall;
   float in0 = eye.y + b.w * s.y;
-  if (known && a.y > a.x && min(out0, in0) >= band.x && max(out0, in0) <= band.y) {
+  // The slits' ends, softened over a pixel.
+  float clears = clamp((min(out0, in0) - band.x) / edging + 0.5, 0.0, 1.0)
+    * clamp((band.y - max(out0, in0)) / edging + 0.5, 0.0, 1.0);
+  if (known && a.y > a.x && clears > 0.0) {
     float z = eye.y + b.y * s.y, middle = 0.5 * (a.x + a.y);
     float share = 0.0;
     vec3 seen = vec3(0.0);
@@ -152,7 +155,7 @@ void main() {
       seen += sum / float(samples) * part;
       share += part;
     }
-    light = seen + wall * max(0.0, 1.0 - share);
+    light = mix(wall, seen + wall * max(0.0, 1.0 - share), clears);
   }
   color = vec4(encode(light * shade.z), 1.0);
 }`;
