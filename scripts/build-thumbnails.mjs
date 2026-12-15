@@ -2,7 +2,8 @@
 // as its plot's own SVG (a complex loom example as its source and image
 // planes side by side, an Apollonian garden or hyperbolic lace as its
 // drawing, the Mandelbrot and Julia sets as a WebP per theme of both
-// planes), and each 3D example as a small WebP per theme (three bodies in
+// planes, a zoetrope as a WebP per theme of the view through its slits), and
+// each 3D example as a small WebP per theme (three bodies in
 // space, an SVG drawing, as its SVG like a 2D one), just as the
 // example first appears (or, for a loom example that names one, at another
 // map parameter of its motion). Run `make thumbnails` after adding or changing a
@@ -229,7 +230,7 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
     // The Apollonian garden's, hyperbolic lace's, curve shortening's, three
     // bodies' and recursive geometry's authored studies open over the 2D
     // study, and three bodies in space over the 3D study; each thumbnail is
-    // its SVG drawing.
+    // its SVG drawing, or that of the workspace that opens over it.
     const overlays =
       {
         "2d": [
@@ -274,13 +275,41 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
         if (name in recorded[notebook])
           throw new Error(`Two examples are named ${name}.`);
         recorded[notebook][name] = example.fingerprint;
-        const svg = await page.evaluate(planarThumbnail, {
-          name,
-          stroke,
-          roles,
-          selector,
-        });
-        writeFileSync(`${out}/${notebook}/${name}.svg`, svg + "\n");
+        if (example.over) {
+          // The view through a zoetrope's slits is made of pixels.
+          const over = page.locator(`dialog.${example.over}`);
+          for (const theme of ["light", "dark"]) {
+            await page.emulateMedia({ colorScheme: theme });
+            await over
+              .locator(`canvas#${example.over}-artwork[aria-busy=false]`)
+              .waitFor({ timeout: 60_000 });
+            // Two frames for the theme's colors to reach the canvas.
+            await page.evaluate(
+              () =>
+                new Promise((done) =>
+                  requestAnimationFrame(() => requestAnimationFrame(done)),
+                ),
+            );
+            const data = await page.evaluate(spatialThumbnail, {
+              id: `${example.over}-artwork`,
+            });
+            writeFileSync(
+              `${out}/${notebook}/${name}-${theme}.webp`,
+              Buffer.from(data.split(",")[1], "base64"),
+            );
+          }
+          await page.emulateMedia({ colorScheme: "light" });
+          await page.keyboard.press("Escape");
+          await over.waitFor({ state: "hidden" });
+        } else {
+          const svg = await page.evaluate(planarThumbnail, {
+            name,
+            stroke,
+            roles,
+            selector,
+          });
+          writeFileSync(`${out}/${notebook}/${name}.svg`, svg + "\n");
+        }
         await dialog
           .getByRole("button", { name: "Return to study", exact: true })
           .click();

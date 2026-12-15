@@ -75,12 +75,12 @@ export const defaultZoetrope: ZoetropeStudy = {
   clockwise: false,
   turns: 6,
   show: "slits",
-  color: false,
+  color: true,
 };
 
 export const zoetropeLimits = {
-  // zoetrope's own bound, far past the slits' merging.
-  count: [3, 10_000] as [number, number],
+  // zoetrope's own bound, where drawing the pictures flat takes seconds.
+  count: [3, 100_000] as [number, number],
   // Slower, a picture stays for seconds and nothing seems to move; faster,
   // a turn takes fewer than six screen refreshes.
   speed: [0.01, 10] as [number, number],

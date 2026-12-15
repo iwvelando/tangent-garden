@@ -306,3 +306,17 @@ func TestDrumNamesItsFields(t *testing.T) {
 		}
 	}
 }
+
+// The count's bound is its own: a drum at it stands, and one past it does
+// not, though its slits leave wall either way.
+func TestTheMostPictures(t *testing.T) {
+	d := printed()
+	d.Slit = 1e-3
+	if d.Count = maxCount; d.Validate() != nil {
+		t.Error(d.Validate())
+	}
+	var fe *engine.FieldError
+	if d.Count++; !errors.As(d.Validate(), &fe) || fe.Field != "drum.count" {
+		t.Errorf("%d pictures: %v", d.Count, d.Validate())
+	}
+}

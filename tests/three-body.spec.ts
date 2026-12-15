@@ -100,7 +100,8 @@ test("a configuration switch replaces the state and keeps the presentation", asy
   // A twin example is its configuration's study with that
   // configuration's twin.
   for (const p of threeBodyPresets) {
-    const { twin, ...study } = p.study;
+    // The drum a zoetrope example opens is added to its configuration.
+    const { twin, zoetrope: _, ...study } = p.study;
     expect(study).toEqual(configurationStudy(p.study.configuration));
     if (twin)
       expect(twin).toEqual(threeBodyConfigurations[study.configuration].twin);

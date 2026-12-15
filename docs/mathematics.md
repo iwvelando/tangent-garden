@@ -1797,6 +1797,55 @@ A step is kept when the cubic past it would stray. The test compares the steps t
 | Playback speed | 0.01–100 | Nothing: 10,000 time units play in 100 seconds |
 | Movie | 1 hour, 7,200 frames | The exporter's own limits |
 
+### A three-body zoetrope
+
+A zoetrope plays a loop of pictures set inside a slotted drum, seen from outside through the slits passing in front. Package `zoetrope` draws one period of a [three-body history](#three-bodies) as such pictures and works out what an observer sees. Lengths are millimeters; times are the history's.
+
+**The loop** (`engine/threebody/loop.go`). The pictures are the history's own states at `t₀ + kT/N`, `k = 0 … N − 1`, by body. The state at `t₀ + T` is the first again, so it is left out: repeating it would hold the motion still for a step at every turn.
+
+- **T is the history's own return**, the time within 10% of the published period at which the labeled bodies come nearest their states at t₀. A published period is rounded: the figure-eight returns 5.6·10⁻⁸ later than its own, 13 times closer.
+- **Closure.** Each body must come back to its own place and velocity within 10⁻⁷. The published initial state ends at the eighth decimal, and half a unit there moves the return by 6·10⁻⁸, so a smaller miss cannot be told from the data's rounding. The figure-eight misses by 7.5·10⁻¹⁰.
+- **Refusals.** Each gives its reason and no strip:
+  - no published period, so nothing to look for;
+  - a history that ends before one period;
+  - a near return, as of an orbit nudged by 10⁻⁶, which misses by a hundred times the tolerance;
+  - bodies that have only traded places, as the figure-eight's have after T/3.
+- **The start** lies in `0 ≤ t₀ < T`: a later one gives the same pictures again.
+
+**The pictures.** All share one transform: a point `p` of the history is drawn at `(s·κ·u, H/2 + κ·v)` from the middle of a picture's lower edge, rightward and up as the observer sees it. Here `(u, v) = p − c`, turned a quarter turn counterclockwise when upright; `c` is the middle of the orbit's bounds, `κ` millimeters a length, `s` the stretch below and `H` the picture's height. Body 1 is a disk, body 2 a ring whose hole is 0.6 of its width and body 3 an upward triangle, each fitting the same circle. The orbit's line stops its own width short of each.
+
+- **Leap** compares each body's step to the next picture with the distance from where it was to the nearest other body there. Below 1 the nearest mark is always the same body, so the eye follows the right ones. The figure-eight's is exactly 1 at 12 pictures, where a symmetric moment puts another body just as near, and 0.85 at 16.
+- **Parity.** A mirrored figure-eight is the same orbit half a period on, and one turned upside down is the orbit run backward, so a wrongly placed strip still draws an eight. The triangle shows an inverted picture. Nothing in the artwork shows a mirrored one.
+
+**The drum.** It turns about the z axis, with `z = 0` at the pictures' lower edge. The eye is at `(0, −D, h)`; azimuths run counterclockwise from +x, seen from above. The flat pictures are the sides of a regular N-gon at distance `R`, and the slits, with parallel sides, pass through the wall around it. When the drum has turned by θ:
+
+- picture k's middle is at azimuth `90° − k·360°/N + θ`, so from inside the pictures read left to right;
+- slit k is at `270° − k·360°/N + θ`, opposite its picture. It stands above another picture's middle when N is even and above a joint when N is odd;
+- turning counterclockwise brings the pictures past in order, and clockwise in reverse.
+
+A line of sight with lateral slope m is open while a slit clears it at both faces of the wall. The table of these intervals, and of where the line then meets the pictures, is all the page draws the view from.
+
+- **Stretch.** The slit and the picture move opposite ways, so the view sweeps across a picture faster than the slit passes and narrows it. For a narrow slit in a thin wall of radius `Rₛ` the factor is `D(Rₛ + R)/(Rₛ(D + R))`, 2 from far away. The artwork is drawn that much wider, 1.535 times in the opening drum.
+- **Blur** is the length of picture that crosses a line of sight while it is open, about one slit's width, sideways only.
+- **Light.** A line of sight is open 7.9% of the time in the opening drum, and shows the drum's black outside the rest. With nominal reflectances of 0.8 for the pictures, 0.05 for the marks and 0.05 for the outside, the marks' contrast is 0.37 in even light and 0.61 with three times the light inside.
+- **On screen.** Each refresh adds up the light its interval receives, in linear values. The steady view holds each line of sight's last glimpse instead.
+
+These are predictions from geometry: no printed drum has been observed.
+
+**How it is checked.** Go tests compare the phases with an independent Taylor integrator and with the study's own history; the open intervals with segments crossing the wall's outline; the stretch, blur and open share with their closed forms; and the orbit seen by a simulated observer, through the wrap, with the history's positions. `tests/zoetrope.spec.ts` measures the bodies' centers in the drawn view and in a decoded movie's first, middle and last frames against the flat pictures, in both directions, and the exported strip's pitch and first picture against the study's starting state.
+
+**Limits and their reasons.**
+
+| Limit | Value | What lies past it |
+| --- | --- | --- |
+| Pictures | 3 to 100,000 | The page. 100,000 take 0.3 s to work out and 7 s to draw flat; drawing 300,000 flat froze desktop Chromium for over two minutes |
+| Slit width | Less than the pitch along the wall | The slits merge and no wall is left. At the opening radius and slit that is 203 pictures |
+| Slits' lower end | At or above the pictures | The near pictures block the view |
+| Eye | Outside the drum | Nothing to look through |
+| Closure | 10⁻⁷ | The published data's own rounding, as above |
+| Turns a second | 0.01–10 | Nothing fails. Slower, a picture of the opening drum stays for over six seconds; faster, a turn takes under six screen refreshes |
+| Turns in the movie | 1–4,800 | The exporter's 7,200 frames: 4,800 turns at 10 a second and 15 frames a second |
+
 ## Three bodies in space
 
 The same problem in three dimensions: `r̈ᵢ = Σⱼ≠ᵢ mⱼ (rⱼ − rᵢ)/|rⱼ − rᵢ|³` with `G = 1`, eighteen state components (positions `r₁…r₃` with x, y and z each, then velocities), the same pair table, units, integration, step limit (with spatial lengths and speeds), events, budgets and sampling as [the plane](#three-bodies). Nothing is softened, rescaled, recentered or boosted. `engine/threebody` integrates both with one driver whose dimension is 2 or 3; spatial requests have their own types (`SpatialRequest`, `SpatialPrepared`), never planar ones with a dummy coordinate.

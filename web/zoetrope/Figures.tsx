@@ -191,15 +191,14 @@ export function Flat(p: Drawing) {
   const orbit = orbitPaths(s),
     marks = markPaths(s);
   const clear = clearing(s);
+  // The page and a still may each hold one of these drawings.
+  const name = p.metadata ? "still" : "zoetrope";
   return (
     <svg {...root(p, label.flat(d.count))}>
       <Page p={p} />
-      {s.places.map((bodies, k) => (
-        <g
-          key={k}
-          data-picture={s.ids[k]}
-          transform={`translate(${at.left + ((k % at.columns) + 0.5) * W * at.scale} ${at.top + Math.floor(k / at.columns) * at.drop}) scale(${at.scale})`}
-        >
+      {/* Drawn once, however many pictures there are. */}
+      <defs>
+        <g id={`${name}-picture`}>
           <path
             d={wall(b)}
             fill={palette.text}
@@ -222,24 +221,40 @@ export function Flat(p: Drawing) {
               strokeWidth={s.style.line}
             />
           ))}
+        </g>
+        <ellipse
+          id={`${name}-clear`}
+          rx={clear.x}
+          ry={clear.y}
+          fill="#ffffff"
+        />
+        {marks.map((path, i) => (
+          <path
+            key={i}
+            id={`${name}-mark-${i + 1}`}
+            d={path}
+            fill={inks.marks[i]}
+            fillRule="evenodd"
+          />
+        ))}
+      </defs>
+      {s.places.map((bodies, k) => (
+        <g
+          key={k}
+          data-picture={s.ids[k]}
+          transform={`translate(${at.left + ((k % at.columns) + 0.5) * W * at.scale} ${at.top + Math.floor(k / at.columns) * at.drop}) scale(${at.scale})`}
+        >
+          <use href={`#${name}-picture`} />
           {bodies.map(({ x, y }, i) => (
-            <ellipse
-              key={i}
-              cx={x}
-              cy={-y}
-              rx={clear.x}
-              ry={clear.y}
-              fill="#ffffff"
-            />
+            <use key={i} href={`#${name}-clear`} x={x} y={-y} />
           ))}
           {bodies.map(({ x, y }, i) => (
-            <path
+            <use
               key={i}
               data-body={i + 1}
-              d={marks[i]}
-              transform={`translate(${x} ${-y})`}
-              fill={inks.marks[i]}
-              fillRule="evenodd"
+              href={`#${name}-mark-${i + 1}`}
+              x={x}
+              y={-y}
             />
           ))}
           <rect

@@ -125,9 +125,7 @@ const flat = (svg: string) =>
     y: +y,
     scale: +scale,
     bodies: [
-      ...body.matchAll(
-        /data-body="(\d)"[^>]*transform="translate\(([-\d.e]+) ([-\d.e]+)\)"/g,
-      ),
+      ...body.matchAll(/data-body="(\d)"[^>]* x="([-\d.e]+)" y="([-\d.e]+)"/g),
     ].map(([, i, u, v]) => ({ body: +i, x: +u, y: -v })),
   }));
 async function save(page: Page, d: Locator, item: RegExp) {
@@ -210,7 +208,6 @@ test("the view through the slits shows each picture in proportion, in order and 
   const { seen, record } = await strip(page, d);
   expect(seen).toHaveLength(16);
   expect(record.pictures.style.stretch).toBeGreaterThan(1.5);
-  await field(d, "Color each body").check();
   await view(d, "Up close").check();
   const measured: (XY | undefined)[] = [],
     drawn: XY[] = [];
@@ -483,7 +480,7 @@ test("the strip's still holds every picture at one pitch, one frame and its own 
   expect(name).toBe("zoetrope-16-pictures-flat.png");
   const png = decodePng(await readFile(path));
   expect([png.width, png.height]).toEqual([2000, 1520]);
-  // Body 1's disk, at its place in the first, middle and last pictures.
+  // Body 1's teal disk, at its place in the first, middle and last pictures.
   for (const k of [0, 8, 15]) {
     const p = pictures[k],
       b = p.bodies[0];
@@ -491,7 +488,7 @@ test("the strip's still holds every picture at one pitch, one frame and its own 
       4 *
       (Math.round(2 * (p.y - b.y * p.scale)) * png.width +
         Math.round(2 * (p.x + b.x * p.scale)));
-    expect([...png.rgba.slice(i, i + 3)]).toEqual([0x1b, 0x24, 0x26]);
+    expect([...png.rgba.slice(i, i + 3)]).toEqual([0x18, 0x6b, 0x6b]);
   }
 });
 
@@ -501,7 +498,6 @@ test("a canceled movie leaves no file, and the next one decodes to whole turns",
   test.setTimeout(120_000);
   const d = await open(page);
   const { seen } = await strip(page, d);
-  await field(d, "Color each body").check();
   await view(d, "Up close").check();
   const settings = d.locator("#zoetrope-export-settings");
   if (!(await settings.evaluate((e) => (e as HTMLDetailsElement).open)))

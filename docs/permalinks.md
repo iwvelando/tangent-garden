@@ -103,6 +103,14 @@ A 3D link may instead carry `oloid`, the rolling oloid open over the notebook's 
 
 A 2D or 3D `threeBody` may carry `physical`, Make physical's print of the history ([usage](usage.md#three-bodies), [spatial study](spatial-study.md#three-bodies-in-space)): the path settings described below for `physical`, with `open`, and `history`, its interval `start` and `end` (each 0–10,000) and, for a planar braid, its time axis `lift` (0–100). Go refuses an interval past the history's end and a time axis of 0 again when the print is prepared. A braid printed separately adds `separate`: its `fit` (0–0.5) and `end` (0–1) in millimeters, and `together`, the IDs of strands printed on one foot (at most three, such as `body/1`). Links made before it carry none, and the print then starts from the configuration's own. Links without `separate` print the braid joined, as before. Choosing another configuration drops it.
 
+A 2D `threeBody` may also carry `zoetrope`, the drum that plays one period of its history ([usage](usage.md#a-three-body-zoetrope)), conformed in `zoetrope/model.ts`:
+
+- `drum`: `start` (0–10,000), `count` (3–100,000), and in millimeters from 0 to 1,000,000 `radius`, `tileHeight`, `gap`, `slit`, `slitHeight`, `wall`, `distance`, `height`, `body`, `line` and `margin`; `upright`; and `light` (0–1,000,000), the times the inside is brighter;
+- `speed` (0.01–10 turns a second), `clockwise`, `turns` (1–4,800), `show` (`slits`, `closer`, `above` or `flat`) and `color`;
+- `open`, when the drum is open over the study.
+
+Go checks the drum again, and whether the history loops. Whether the view flickers and where the drum stands are never saved. Links made before it carry no `zoetrope` and open the study alone.
+
 A 3D or 4D link may carry `physical`, the Make physical settings for its curve, weave or a dual pair's framework ([spatial study](spatial-study.md#make-physical), [tesseracts](tesseracts.md#make-physical), [dual pairs](tesseracts.md#make-a-dual-pair-physical)), once the workshop has been opened or when the study is one of the catalog's frameworks. These are:
 
 - `version` (1) and `open` (true while the workshop is open, so the link reopens it over the study);

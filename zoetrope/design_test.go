@@ -47,6 +47,15 @@ func TestTheOpeningDesign(t *testing.T) {
 	if b.Strip.Clearance < 2 || b.Strip.Leap > 0.9 || b.Distinct < 0.98 {
 		t.Errorf("clearance %g, leap %g, distinct %g", b.Strip.Clearance, b.Strip.Leap, b.Distinct)
 	}
+	// The wall clears the pictures' corners by a tile's room, which makes the
+	// drum 193.5 mm across; three times the light inside lifts the contrast
+	// from 0.37 to 0.61.
+	if across := 2 * (b.Drum.Shell + b.Drum.Wall); math.Abs(across-193.526) > 1e-3 {
+		t.Errorf("the drum is %g mm across", across)
+	}
+	if math.Abs(b.Light.Contrast-0.61) > 0.005 {
+		t.Errorf("the contrast is %g", b.Light.Contrast)
+	}
 	// The artwork is stretched for the drum's own geometry.
 	if b.Strip.Style.Stretch != o.Stretch {
 		t.Errorf("drawn at stretch %g, seen at %g", b.Strip.Style.Stretch, o.Stretch)
@@ -130,7 +139,7 @@ func TestWideSlitsCloseTheRing(t *testing.T) {
 	q.Drum.Slit = 12
 	b := built(t, q).Build
 	hole := ringHole * q.Drum.Body * b.Optics.Stretch
-	if want := hole / b.Optics.Blur; want > 0.7 || math.Abs(b.Distinct-want) > 0.04 {
+	if want := hole / b.Optics.Blur; want > 0.7 || math.Abs(b.Distinct-want) > 0.015 {
 		t.Errorf("a 12 mm slit leaves %g of the ring, want %g", b.Distinct, want)
 	}
 }
@@ -238,6 +247,15 @@ func TestDesignNamesItsFields(t *testing.T) {
 		if !errors.As(err, &fe) || fe.Field != field {
 			t.Errorf("%s: %v", field, err)
 		}
+	}
+	// A history's refusal keeps its own path.
+	q := study(t, "figure-eight")
+	q.History.Bodies = append([]threebody.Body{}, q.History.Bodies...)
+	q.History.Bodies[0].Mass = 0.5
+	_, err := Plan(q)
+	var fe *engine.FieldError
+	if !errors.As(err, &fe) || fe.Field != "history.bodies.2.mass" {
+		t.Errorf("a wrong total mass: %v", err)
 	}
 	// A count between two whole numbers is refused rather than rounded, and
 	// a start past the period would only repeat an earlier one's strip.

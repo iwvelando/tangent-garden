@@ -121,9 +121,6 @@ func plan(q Request) (*Report, error) {
 	if !(d.Light > 0) || math.IsInf(d.Light, 0) {
 		return nil, fieldErr("drum.light", "The light inside must be above 0 times the light outside.")
 	}
-	if !(d.Gap >= 0) {
-		return nil, fieldErr("drum.gap", "The gap must be 0 or more.")
-	}
 	if !(d.SlitHeight > 0) {
 		return nil, fieldErr("drum.slitHeight", "The slits' height must be above 0.")
 	}

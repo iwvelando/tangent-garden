@@ -48,14 +48,16 @@ func fieldErr(field, format string, args ...any) error {
 	return &engine.FieldError{Field: field, Message: fmt.Sprintf(format, args...)}
 }
 
-// maxCount bounds the pictures an untrusted request can ask for. The
-// geometry runs out far sooner: the slits merge.
-const maxCount = 10_000
+// maxCount bounds the pictures an untrusted link can ask for, far past the
+// 203 whose slits merge in the opening drum. With 100,000 the page worked the
+// drum out in 0.3 s and drew its pictures flat in 7; drawing 300,000 flat
+// froze it for over two minutes.
+const maxCount = 100_000
 
 // Validate refuses a drum that cannot be built or looked into.
 func (d Drum) Validate() error {
 	if d.Count < 3 || d.Count > maxCount {
-		return fieldErr("drum.count", "A drum needs 3 to %d pictures.", maxCount)
+		return fieldErr("drum.count", "A drum needs 3 to 100,000 pictures.")
 	}
 	for _, f := range []struct {
 		name, label string

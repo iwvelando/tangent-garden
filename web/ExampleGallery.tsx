@@ -38,6 +38,9 @@ export type Example = {
   // thumbnail shows, when not its opening one; scripts/build-thumbnails.mjs
   // reads it from the card.
   thumbnailParameter?: number;
+  // The workspace that opens over the example's own, whose drawing its
+  // thumbnail is; scripts/build-thumbnails.mjs reads it from the card.
+  over?: "zoetrope";
 };
 
 // A thumbnail is either the plot's own SVG, with colors recorded by role, or
@@ -597,6 +600,7 @@ export function ExampleGallery({
                         data-example-slug={slug(example.title)}
                         data-fingerprint={example.fingerprint}
                         data-thumbnail-parameter={example.thumbnailParameter}
+                        data-over={example.over}
                         aria-current={
                           kind === "curve" && index === current
                             ? "true"

@@ -26,10 +26,6 @@ const (
 	returnProbes = 400
 )
 
-// maxLoopCount bounds the states an untrusted request can ask for; each
-// costs about a microsecond.
-const maxLoopCount = 1_000_000
-
 // LoopPlan asks for Count phases of the orbit from Start that returns after
 // about Period. A published period is rounded, so it only says where to
 // look: the loop's own period is the history's measured return.
@@ -37,7 +33,8 @@ type LoopPlan struct {
 	Start  float64 `json:"start"`
 	Period float64 `json:"period"`
 	Count  int     `json:"count"`
-	// Path asks for each body's closed path as well, at this many times.
+	// Path asks for each body's closed path as well, at this many times. The
+	// caller bounds both counts.
 	Path int `json:"path"`
 }
 
@@ -99,11 +96,8 @@ func (q Request) Loop(plan LoopPlan) (*Loop, error) {
 	if !finite(plan.Period) || plan.Period <= 0 {
 		return nil, fieldErr("loop.period", "The period must be above 0.")
 	}
-	if plan.Count < 2 || plan.Count > maxLoopCount {
-		return nil, fieldErr("loop.count", "A loop needs 2 to %d phases.", maxLoopCount)
-	}
-	if plan.Path < 0 || plan.Path > maxLoopCount {
-		return nil, fieldErr("loop.path", "A path has at most %d points.", maxLoopCount)
+	if plan.Count < 2 {
+		return nil, fieldErr("loop.count", "A loop needs at least 2 phases.")
 	}
 	if err := q.Validate(); err != nil {
 		return nil, err
