@@ -272,3 +272,43 @@ func TestDesignNamesItsFields(t *testing.T) {
 		}
 	}
 }
+
+// A study's link holds each length, and the light, up to a million, so a
+// drum past that is refused here rather than by a link made from it.
+func TestDesignHoldsWhatALinkCan(t *testing.T) {
+	for field, set := range map[string]func(*Design, float64){
+		"drum.radius":     func(d *Design, v float64) { d.Radius = v },
+		"drum.tileHeight": func(d *Design, v float64) { d.TileHeight = v },
+		"drum.gap":        func(d *Design, v float64) { d.Gap = v },
+		"drum.slit":       func(d *Design, v float64) { d.Slit = v },
+		"drum.slitHeight": func(d *Design, v float64) { d.SlitHeight = v },
+		"drum.wall":       func(d *Design, v float64) { d.Wall = v },
+		"drum.distance":   func(d *Design, v float64) { d.Distance = v },
+		"drum.height":     func(d *Design, v float64) { d.Height = v },
+		"drum.body":       func(d *Design, v float64) { d.Body = v },
+		"drum.line":       func(d *Design, v float64) { d.Line = v },
+		"drum.margin":     func(d *Design, v float64) { d.Margin = v },
+		"drum.light":      func(d *Design, v float64) { d.Light = v },
+	} {
+		q := study(t, "figure-eight")
+		set(&q.Drum, 1_000_001)
+		_, err := Plan(q)
+		var fe *engine.FieldError
+		if !errors.As(err, &fe) || fe.Field != field || !strings.Contains(fe.Message, "at most 1,000,000") {
+			t.Errorf("%s past a million: %v", field, err)
+		}
+	}
+	// At the bound itself a drum a kilometer from its eye, or lit a million
+	// times over, is worked out.
+	for name, change := range map[string]func(*Design){
+		"distance": func(d *Design) { d.Distance = 1e6 },
+		"light":    func(d *Design) { d.Light = 1e6 },
+		"line":     func(d *Design) { d.Line = 1e6 },
+	} {
+		q := study(t, "figure-eight")
+		change(&q.Drum)
+		if r, err := Plan(q); err != nil || r.Build == nil {
+			t.Errorf("%s at a million: %v", name, err)
+		}
+	}
+}

@@ -1828,7 +1828,7 @@ A line of sight with lateral slope m is open while a slit clears it at both face
 - **Stretch.** The slit and the picture move opposite ways, so the view sweeps across a picture faster than the slit passes and narrows it. For a narrow slit in a thin wall of radius `Rₛ` the factor is `D(Rₛ + R)/(Rₛ(D + R))`, 2 from far away. The artwork is drawn that much wider, 1.535 times in the opening drum.
 - **Blur** is the length of picture that crosses a line of sight while it is open, about one slit's width, sideways only.
 - **Light.** A line of sight is open 7.9% of the time in the opening drum, and shows the drum's black outside the rest. With nominal reflectances of 0.8 for the pictures, 0.05 for the marks and 0.05 for the outside, the marks' contrast is 0.37 in even light and 0.61 with three times the light inside.
-- **On screen.** Each refresh adds up the light its interval receives, in linear values. The steady view holds each line of sight's last glimpse instead, from whichever slit last crossed it: a drum rocked back by hand shows nothing new there until a slit passes.
+- **On screen.** Each refresh adds up the light its interval receives, in linear values; when more than eight slits pass in one, eight spread evenly among them stand for all. The steady view holds each line of sight's last glimpse instead, from whichever slit last crossed it: a drum rocked back by hand shows nothing new there until a slit passes.
 
 These are predictions from geometry: no printed drum has been observed.
 
@@ -1842,6 +1842,7 @@ These are predictions from geometry: no printed drum has been observed.
 | Slit width | Less than the pitch along the wall | The slits merge and no wall is left. At the opening radius and slit that is 203 pictures |
 | Slits' lower end | At or above the pictures | The near pictures block the view |
 | Eye | Outside the drum | Nothing to look through |
+| Each length, and the light | At most 1,000,000 mm, and 1,000,000 times | Nothing near it, and no drum: the view is right at 10¹⁵ times the opening drum's size and breaks at 10¹⁸, where single precision overflows |
 | Closure | 10⁻⁷ | The published data's own rounding, as above |
 | Turns a second | 0.01–10 | Nothing fails. Slower, a picture of the opening drum stays for over six seconds; faster, a turn takes under six screen refreshes |
 | Turns in the movie | 1–4,800 | The exporter's 7,200 frames: 4,800 turns at 10 a second and 15 frames a second |

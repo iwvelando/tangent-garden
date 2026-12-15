@@ -360,7 +360,13 @@ export const drumFields = {
       "Later pictures follow at equal times. Starting a whole picture later gives the same strip one picture on.",
     ),
   ],
-  radius: ["Drum radius", "From the axis to a picture's middle, mm."],
+  radius: [
+    "Drum radius",
+    tiered(
+      "From the axis to a picture's middle, mm.",
+      "No dimension here can pass 1,000,000 mm.",
+    ),
+  ],
   tileHeight: ["Picture height", "Each picture's height, mm."],
   slit: [
     "Slit width",
@@ -380,7 +386,7 @@ export const drumFields = {
   light: [
     "Light inside",
     tiered(
-      "Times the light falling on the drum's outside.",
+      "Times the light falling on the drum's outside, at most 1,000,000.",
       "Between slits the eye sees the drum's black outside, which veils the pictures. A lamp above the drum restores the contrast.",
     ),
   ],

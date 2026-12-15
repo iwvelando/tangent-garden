@@ -205,7 +205,15 @@ export function ZoetropePreview({
     speed: speedValid ? study.speed : entry.settings.speed,
     turns: turnsValid ? study.turns : entry.settings.turns,
   });
-  const leave = (via: "keyboard" | "pointer") => onReturn(kept(), via);
+  // An edit still being worked out is waited for, so that it is kept too.
+  const [leaving, setLeaving] = useState<"keyboard" | "pointer">();
+  const settled =
+    !shown || scalarError || (!scalarPending && (current || activeError));
+  const leave = (via: "keyboard" | "pointer") =>
+    settled ? onReturn(kept(), via) : setLeaving(via);
+  useEffect(() => {
+    if (leaving && settled) onReturn(kept(), leaving);
+  }, [leaving, !!settled]);
 
   const palette = plotPalette(theme.dark, theme.scheme),
     onPaper = plotPalette(false, theme.scheme);

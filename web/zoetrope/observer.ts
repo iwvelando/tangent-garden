@@ -28,6 +28,8 @@ void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
 
 // Pictures in a row of the places' texture, two texels each.
 const placesRow = 512;
+// The most slits followed one by one in a refresh.
+const mostSlits = 8;
 
 const fragment = `#version 300 es
 precision highp float;
@@ -56,8 +58,10 @@ uniform vec3 line;
 out vec4 color;
 
 float crossing(float slope, float r, float side) {
-  float a = 1.0 + slope * slope;
-  float d = eye.x * eye.x - a * (eye.x * eye.x - r * r);
+  // Not the difference of two squares of a distant eye's distance, which
+  // would keep few digits of the drum.
+  float a = 1.0 + slope * slope, off = slope * eye.x;
+  float d = a * r * r - off * off;
   return (eye.x + side * sqrt(max(d, 0.0))) / a;
 }
 // Picture k at x from its middle and z up.
@@ -154,13 +158,15 @@ void main() {
       first = ceil((turned.x - a.y) / pitch);
       last = floor((turned.y - a.x) / pitch);
     }
-    for (int n = 0; n < 8; n++) {
-      float j = first + float(n);
+    // Past ${mostSlits} slits in one refresh, as many spread evenly stand for all.
+    float passing = last - first + 1.0, stands = max(1.0, passing / ${mostSlits}.0);
+    for (int n = 0; n < ${mostSlits}; n++) {
+      float j = first + floor((float(n) + 0.5) * stands);
       if (j > last) break;
       float lo = a.x + j * pitch, hi = a.y + j * pitch, part = (a.y - a.x) / pitch;
       if (held < 0.5) {
         lo = max(lo, turned.x); hi = min(hi, turned.y);
-        part = turned.y > turned.x ? (hi - lo) / (turned.y - turned.x) : 1.0;
+        part = turned.y > turned.x ? stands * (hi - lo) / (turned.y - turned.x) : 1.0;
       }
       vec3 sum = vec3(0.0);
       for (int i = 0; i < samples; i++) {
@@ -403,6 +409,11 @@ export function createObserver(canvas: HTMLCanvasElement) {
         canvas.width = w;
         canvas.height = h;
       }
+      // A file is drawn whole or not at all.
+      if (size && (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h))
+        throw new Error(
+          `This device could draw only ${gl.drawingBufferWidth} × ${gl.drawingBufferHeight} of the ${w} × ${h} picture. Choose a smaller size.`,
+        );
       gl.viewport(0, 0, w, h);
       const pitch = (2 * Math.PI) / d.count,
         round = 2 * Math.PI;
@@ -413,11 +424,17 @@ export function createObserver(canvas: HTMLCanvasElement) {
         hi = Math.max(m.from, to) - base;
       const inside = (build.light.paper - build.light.veil) / optics.open,
         outside = build.light.veil / (1 - optics.open);
-      // The brightest white a refresh receives: a slit that opens for less
-      // than the refresh lasts lights only part of it.
+      // The brightest white a refresh receives: slits that open for less
+      // than the refresh lasts light only part of it, each whole pitch that
+      // passes bringing one and what is left over at most another.
+      const pitches = (hi - lo) / pitch,
+        passed = Math.floor(pitches);
       const part = m.held
         ? optics.open
-        : Math.min(1, hi > lo ? (optics.open * pitch) / (hi - lo) : 1);
+        : pitches > 0
+          ? (passed * optics.open + Math.min(optics.open, pitches - passed)) /
+            pitches
+          : 1;
       const gain = white / (part * inside + (1 - part) * outside);
       const perPixel = slopePer(d, m.closer, h);
       const covers = perPixel * (d.distance + d.radius);

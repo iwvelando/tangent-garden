@@ -1109,6 +1109,8 @@ test("zoetrope help fits both tiers and states the engine's limits", async ({
     "from 0 to one period",
     "outside the drum",
     "0 leaves it out",
+    "can pass 1,000,000 mm",
+    "outside, at most 1,000,000",
   ])
     expect(text).toContain(limit);
 });

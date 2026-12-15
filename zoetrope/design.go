@@ -113,8 +113,38 @@ func Plan(q Request) (*Report, error) {
 	return r, err
 }
 
+// most bounds every length, in millimeters, and the light: a kilometer, far
+// past any drum, and the range a study's link holds. The view is right at
+// 10¹⁵ times the opening drum and breaks at 10¹⁸, where the squares of its
+// lengths overflow the page's single precision.
+const most = 1_000_000
+
+func (q Design) bounded() error {
+	for _, f := range []struct {
+		name, label string
+		v           float64
+	}{
+		{"radius", "The picture radius", q.Radius}, {"tileHeight", "The picture height", q.TileHeight},
+		{"gap", "The gap", q.Gap}, {"slit", "The slit width", q.Slit}, {"slitHeight", "The slits' height", q.SlitHeight},
+		{"wall", "The wall thickness", q.Wall}, {"distance", "The eye's distance", q.Distance},
+		{"height", "The eye's height", q.Height}, {"body", "The marks' size", q.Body},
+		{"line", "The orbit's line", q.Line}, {"margin", "The margin", q.Margin},
+	} {
+		if f.v > most {
+			return fieldErr("drum."+f.name, "%s must be at most 1,000,000 mm.", f.label)
+		}
+	}
+	if q.Light > most {
+		return fieldErr("drum.light", "The light inside must be at most 1,000,000 times the light outside.")
+	}
+	return nil
+}
+
 func plan(q Request) (*Report, error) {
 	d := q.Drum
+	if err := d.bounded(); err != nil {
+		return nil, err
+	}
 	if d.Count != math.Trunc(d.Count) || math.Abs(d.Count) > math.MaxInt32 {
 		return nil, fieldErr("drum.count", "The number of pictures must be a whole number.")
 	}

@@ -120,9 +120,30 @@ export function Stage({
     if (!moved && b) place(home);
   }, [home, moved, !!b]);
 
+  // Built again whenever the browser restores a context it dropped, as a
+  // phone can in the background; asking for that requires preventDefault.
+  const [restored, setRestored] = useState(0);
+  useEffect(() => {
+    const el = canvas.current!;
+    const lose = (e: Event) => {
+      e.preventDefault();
+      observer.current = null;
+      setFailed(
+        "The 3D graphics context was lost. The drawing returns when the browser restores it; if it does not, reload the page.",
+      );
+    };
+    const regain = () => setRestored((n) => n + 1);
+    el.addEventListener("webglcontextlost", lose);
+    el.addEventListener("webglcontextrestored", regain);
+    return () => {
+      el.removeEventListener("webglcontextlost", lose);
+      el.removeEventListener("webglcontextrestored", regain);
+    };
+  }, []);
   useEffect(() => {
     try {
       observer.current = createObserver(canvas.current!);
+      setFailed(undefined);
     } catch (e) {
       setFailed((e as Error).message);
     }
@@ -130,7 +151,7 @@ export function Stage({
       observer.current?.dispose();
       observer.current = null;
     };
-  }, []);
+  }, [restored]);
   useEffect(() => {
     if (!b || !observer.current) return;
     try {
@@ -139,7 +160,7 @@ export function Stage({
     } catch (e) {
       setFailed((e as Error).message);
     }
-  }, [b, inks]);
+  }, [b, inks, restored]);
   const draw = (from = at.current.turned) =>
     observer.current?.draw({
       from,

@@ -474,6 +474,149 @@ test("the view opens steady, and the flickering one warns first", async ({
   expect(await brightness()).toBeLessThan(0.75 * steady);
 });
 
+// However many pictures pass in a frame, a flickering movie is as bright:
+// white paper stays at its own shade, neither washed out nor dimmed. At 15
+// frames a second, 2.1, 10.7 and 26.7 pictures pass in each.
+test("a fast flickering movie keeps its paper's shade", async ({ page }) => {
+  test.setTimeout(120_000);
+  const d = await open(page);
+  const settings = d.locator("#zoetrope-export-settings");
+  if (!(await settings.evaluate((e) => (e as HTMLDetailsElement).open)))
+    await settings.locator("summary").click();
+  await d.getByLabel("Export format", { exact: true }).selectOption("mp4");
+  await d.getByRole("slider", { name: "Export resolution" }).fill("0.5");
+  await field(d, "Export frame rate").selectOption("15");
+  await field(d, "Light").selectOption("flickering");
+  await field(d, "Mark size").fill("3");
+  for (const [count, speed, turns] of [
+    [16, 2, 1],
+    [16, 10, 5],
+    [40, 10, 5],
+  ]) {
+    await field(d, "Pictures").fill(String(count));
+    await shown(d);
+    await field(d, "Turns a second").fill(String(speed));
+    await field(d, "Turns in the movie").fill(String(turns));
+    const download = page.waitForEvent("download");
+    await d.getByRole("button", { name: /^Export MP4 video/ }).click();
+    const path = (await (await download).path())!;
+    if (!probe(path)) return;
+    const data = decodedFrame(path, 500, 380, 3)!;
+    // The paper is the brightest thing in the middle of the picture.
+    const greens: number[] = [];
+    for (let y = 130; y < 250; y++)
+      for (let x = 200; x < 300; x++) greens.push(data[3 * (y * 500 + x) + 1]);
+    greens.sort((a, b) => a - b);
+    const brightest = greens[Math.floor(greens.length * 0.98)];
+    const which = `${count} pictures at ${speed} turns a second`;
+    expect(brightest, which).toBeGreaterThan(220);
+    expect(brightest, which).toBeLessThan(245);
+  }
+});
+
+test("a lost graphics context says so, and its return draws the view again", async ({
+  page,
+}) => {
+  const d = await open(page);
+  await turn(d).fill("0.3");
+  const canvas = d.locator("canvas.zoetrope-canvas");
+  const picture = () =>
+    canvas.evaluate((c) => (c as HTMLCanvasElement).toDataURL("image/png"));
+  const before = await picture();
+  await canvas.evaluate((c) => {
+    const lost = (c as HTMLCanvasElement)
+      .getContext("webgl2")!
+      .getExtension("WEBGL_lose_context")!;
+    (window as any).lost = lost;
+    lost.loseContext();
+  });
+  await expect(d.getByText("The 3D graphics context was lost")).toBeVisible();
+  // The plan needs none, and a setting changed meanwhile reaches the view.
+  await view(d, "From above").check();
+  await expect(art(d)).toBeVisible();
+  await view(d, "Through the slits").check();
+  await field(d, "Color each body").uncheck();
+  await field(d, "Color each body").check();
+  await page.evaluate(() => (window as any).lost.restoreContext());
+  await shown(d);
+  await expect(d.getByText("The 3D graphics context was lost")).toHaveCount(0);
+  await expect.poll(async () => (await picture()) === before).toBe(true);
+});
+
+test("a still the device cannot draw whole is refused, not cropped", async ({
+  page,
+}) => {
+  const d = await open(page);
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.evaluate(() =>
+    Object.defineProperty(
+      WebGL2RenderingContext.prototype,
+      "drawingBufferWidth",
+      { configurable: true, get: () => 1024 },
+    ),
+  );
+  await d.getByRole("button", { name: "Export image" }).click();
+  await d.getByRole("menuitem", { name: /^PNG/ }).click();
+  await expect(
+    d.getByRole("alert").getByText("Choose a smaller size", { exact: false }),
+  ).toBeVisible();
+  expect(downloads).toBe(0);
+});
+
+// From 100 m away the drum's round edges are as smooth as from near: the
+// circles a line of sight crosses are found without losing digits.
+test("a distant eye sees the pictures' edge unbroken", async ({ page }) => {
+  const d = await open(page);
+  await field(d, "Eye distance").fill("100000");
+  await field(d, "Eye height").fill("40000");
+  await expect(
+    d.getByText("No eye height shows a whole picture"),
+  ).toBeVisible();
+  await shown(d);
+  const { data, width, height } = await pixels(d);
+  // Where the drum's dark gray gives way to a picture, paper or mark, down
+  // each column.
+  const wall = (i: number) =>
+    data[i + 1] < 135 &&
+    Math.max(data[i], data[i + 1], data[i + 2]) -
+      Math.min(data[i], data[i + 1], data[i + 2]) <
+      8;
+  const edge: number[] = [];
+  for (let x = Math.ceil(width * 0.1); x < width * 0.9; x++) {
+    let y = 0;
+    while (y < height && wall(4 * (y * width + x))) y++;
+    edge.push(y);
+  }
+  expect(Math.min(...edge)).toBeGreaterThan(height * 0.1);
+  expect(Math.max(...edge)).toBeLessThan(height * 0.9);
+  const jumps = edge.slice(1).map((y, i) => Math.abs(y - edge[i]));
+  expect(Math.max(...jumps)).toBeLessThan(4);
+});
+
+test("an edit made just before returning is kept", async ({ page }) => {
+  const d = await open(page);
+  // In one task, before Go can have answered.
+  await d.evaluate((root) => {
+    const input = [...root.querySelectorAll("input")].find(
+      (e) => e.labels?.[0]?.textContent === "Slit width",
+    )!;
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "5/2");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    [...root.querySelectorAll("button")]
+      .find((e) => e.textContent === "Return to three bodies")!
+      .click();
+  });
+  await expect(d).toBeHidden();
+  await expect(enter(page)).toBeFocused();
+  await enter(page).click();
+  await shown(d);
+  await expect(field(d, "Slit width")).toHaveValue("2.5");
+});
+
 test("motions that do not return are explained, and their study is left alone", async ({
   page,
 }) => {
