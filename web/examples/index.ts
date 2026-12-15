@@ -222,13 +222,15 @@ export const recursiveSolidExamples: Example[] = mengerPresets.map((p) => ({
 }));
 
 // The rolling oloid likewise opens over the 3D study. Its thumbnails are
-// the drawing as it opens, at the roll's end, one picture per theme.
+// the drawing as it opens, at the roll's end, one picture per theme. Make
+// physical prints the oloid.
 export const oloidExamples: Example[] = oloidPresets.map((p) => ({
   title: p.title,
   caption: p.note,
   family: "Rolling solids",
   keywords:
-    "oloid rolling roll circles convex hull developable ruled surface footprint contact line strip no slip paul schatz motion",
+    "oloid rolling roll circles convex hull developable ruled surface footprint contact line strip no slip paul schatz motion printable 3d print sculpture 3mf",
+  printable: true,
   fingerprint: fingerprint(p.study),
 }));
 

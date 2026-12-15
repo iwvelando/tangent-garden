@@ -8,6 +8,7 @@ import { schemeInks, type ColorScheme } from "../color-schemes";
 import { plotPalette } from "../palette";
 import { conform, flags, LinkError, type SchemaOf } from "../study-link";
 import type { Repeat } from "../timing";
+import { oloidPhysicalLink, type OloidPhysical } from "./physical";
 
 // oloid.Version: the body, local frame, ruling parameter φ and floor
 // placement docs/mathematics.md defines.
@@ -144,6 +145,9 @@ export type OloidStudy = {
   layers: OloidLayers;
   view: OloidView;
   motion: OloidMotion;
+  // Make physical's settings, once it has been opened; absent from links
+  // made before it.
+  physical?: OloidPhysical;
 };
 
 export const defaultLayers: OloidLayers = {
@@ -325,7 +329,7 @@ export const oloidLabel = (field: string): string | undefined =>
   )[field];
 
 // A link's study. Go checks the source, cycles and samples again.
-const studySchema: SchemaOf<OloidStudy> = {
+const studySchema: SchemaOf<Omit<OloidStudy, "physical">> = {
   fields: {
     family: { options: { oloid: true } },
     source: {
@@ -356,8 +360,8 @@ const studySchema: SchemaOf<OloidStudy> = {
     },
   },
 };
-// Every field is required, since every link carrying the study writes
-// them all; whole numbers are required where the study counts.
+// Every field but physical is required, since every link carrying the study
+// writes them all; whole numbers are required where the study counts.
 export function oloidStudyLink(value: unknown, path: string): OloidStudy {
   const raw =
     typeof value === "object" && value !== null && !Array.isArray(value)
@@ -369,12 +373,20 @@ export function oloidStudyLink(value: unknown, path: string): OloidStudy {
       `${path}.source.version`,
       `${path}.source.version must be ${oloidVersion}: this oloid was saved by a newer version of the garden.`,
     );
-  const out = conform<OloidStudy>(value, studySchema, undefined, path);
+  const { physical, ...rest } = raw ?? {};
+  const out = conform<Omit<OloidStudy, "physical">>(
+    raw ? rest : value,
+    studySchema,
+    undefined,
+    path,
+  );
   for (const field of ["cycles", "samples"] as const)
     if (!Number.isInteger(out[field]))
       throw new LinkError(
         `${path}.${field}`,
         `${path}.${field} must be a whole number.`,
       );
-  return out;
+  return physical === undefined
+    ? out
+    : { ...out, physical: oloidPhysicalLink(physical, `${path}.physical`) };
 }

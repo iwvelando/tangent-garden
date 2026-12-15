@@ -1227,6 +1227,77 @@ test("recursive geometry help fits both tiers and states the engine's limits", a
     expect(text).toContain(limit);
 });
 
+// The oloid's print help under both kinds of print: both tiers within their
+// limits, and the limits the engine enforces stated.
+test("oloid print help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  await page.goto("/?study=3d");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-oloid-example="0"]').click();
+  await page
+    .getByRole("dialog", { name: "The rolling oloid" })
+    .getByRole("button", { name: "Make physical…" })
+    .click();
+  const w = page.getByRole("dialog", { name: "An oloid that rolls" });
+  await expect(w.locator(".paths-verdict")).toBeVisible({ timeout: 60_000 });
+  const read = () =>
+    w.evaluate((root) =>
+      Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+        const h = document.getElementById(
+          toggle.getAttribute("aria-controls")!,
+        )!;
+        const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+          HTMLElement | undefined;
+        brief?.querySelector(".help-more")?.remove();
+        return {
+          topic: toggle.getAttribute("aria-label"),
+          paired: !!toggle.closest(".pair"),
+          brief: brief?.textContent ?? h.textContent ?? "",
+          more: h.querySelector(".hint-more")?.textContent ?? "",
+        };
+      }),
+    );
+  await w.getByLabel("Fit the pins to the size", { exact: true }).uncheck();
+  const halves = await read();
+  expect(halves.map((e) => e.topic)).toEqual([
+    "About Circle radius (mm)",
+    "About Print as",
+    "About fitting the pins",
+    "About Pin diameter (mm)",
+    "About Hole depth (mm)",
+    "About Pin clearance (mm)",
+    "About Surface tolerance (mm)",
+    "About Printer",
+  ]);
+  await w.getByLabel("Print as", { exact: true }).selectOption("whole");
+  const whole = await read();
+  expect(whole.map((e) => e.topic)).toEqual([
+    "About Circle radius (mm)",
+    "About Print as",
+    "About Rest on",
+    "About Support angle (°)",
+    "About Surface tolerance (mm)",
+    "About Printer",
+  ]);
+  const all = [...halves, ...whole];
+  for (const e of all) {
+    expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+      e.paired ? pairedBriefWords : 20,
+    );
+    expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+  }
+  const text = all.map((e) => `${e.brief} ${e.more}`).join(" ");
+  for (const limit of [
+    "at most 2,000 mm",
+    "0.00001–10 mm",
+    "0–10 mm",
+    "0–90°",
+    "above 0.25 mm",
+  ])
+    expect(text).toContain(limit);
+});
+
 // The Menger study's help and its workshop's: both tiers within their
 // limits, and the limits the engine enforces stated.
 test("recursive solid help fits both tiers and states the engine's limits", async ({

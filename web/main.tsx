@@ -46,7 +46,12 @@ import {
   type RecursiveSolidEntry,
   type RecursiveWorkshopEntry,
 } from "./recursive-solid/Context";
-import { OloidContext, type OloidEntry } from "./oloid/Context";
+import {
+  OloidContext,
+  OloidWorkshopContext,
+  type OloidEntry,
+  type OloidWorkshopEntry,
+} from "./oloid/Context";
 import { presetRecursive } from "./recursive/model";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
@@ -3969,6 +3974,9 @@ const RecursiveWorkshop = lazy(() =>
 const OloidPreview = lazy(() =>
   import("./oloid/Preview").then((m) => ({ default: m.OloidPreview })),
 );
+const OloidWorkshop = lazy(() =>
+  import("./oloid/Workshop").then((m) => ({ default: m.OloidWorkshop })),
+);
 const SectionWorkshop = lazy(() =>
   import("./sections/Workshop").then((m) => ({ default: m.SectionWorkshop })),
 );
@@ -4018,8 +4026,12 @@ function Notebook() {
   const [recursiveWorkshop, setRecursiveWorkshop] =
     useState<RecursiveWorkshopEntry | null>(null);
   const [oloid, setOloid] = useState<OloidEntry | null>(null);
+  const [oloidWorkshop, setOloidWorkshop] = useState<OloidWorkshopEntry | null>(
+    null,
+  );
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!oloidWorkshop ||
     !!oloid ||
     !!recursiveWorkshop ||
     !!recursiveSolid ||
@@ -4057,13 +4069,14 @@ function Notebook() {
       !pathWorkshop &&
       !reliefWorkshop &&
       !recursiveWorkshop &&
+      !oloidWorkshop &&
       restoreBeneath.current
     ) {
       const focus = restoreBeneath.current;
       restoreBeneath.current = null;
       focus();
     }
-  }, [pathWorkshop, reliefWorkshop, recursiveWorkshop]);
+  }, [pathWorkshop, reliefWorkshop, recursiveWorkshop, oloidWorkshop]);
   useLayoutEffect(() => {
     if (!overlay && restoreFocus.current) {
       const focus = restoreFocus.current;
@@ -4089,6 +4102,7 @@ function Notebook() {
     recursiveSolid,
     recursiveWorkshop,
     oloid,
+    oloidWorkshop,
     pathWorkshop,
     reliefWorkshop,
     surfaceWorkshop,
@@ -4124,6 +4138,7 @@ function Notebook() {
     setRecursiveSolid(null);
     setRecursiveWorkshop(null);
     setOloid(null);
+    setOloidWorkshop(null);
     setPathWorkshop(null);
     setReliefWorkshop(null);
     setSurfaceWorkshop(null);
@@ -4167,6 +4182,7 @@ function Notebook() {
       setRecursiveSolid(null);
       setRecursiveWorkshop(null);
       setOloid(null);
+      setOloidWorkshop(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
@@ -4204,6 +4220,7 @@ function Notebook() {
       setRecursiveSolid(null);
       setRecursiveWorkshop(null);
       setOloid(null);
+      setOloidWorkshop(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
@@ -4350,12 +4367,41 @@ function Notebook() {
                       </div>
                     }
                   >
-                    <OloidPreview
+                    <OloidWorkshopContext.Provider
+                      value={{ begin: setOloidWorkshop }}
+                    >
+                      <OloidPreview
+                        key={shared["3d"]?.id ?? "local"}
+                        entry={oloid}
+                        onReturn={(via) => {
+                          restoreFocus.current = () => oloid.restoreFocus(via);
+                          setOloid(null);
+                        }}
+                      />
+                    </OloidWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {oloidWorkshop && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening Make physical…
+                      </div>
+                    }
+                  >
+                    <OloidWorkshop
                       key={shared["3d"]?.id ?? "local"}
-                      entry={oloid}
-                      onReturn={(via) => {
-                        restoreFocus.current = () => oloid.restoreFocus(via);
-                        setOloid(null);
+                      entry={oloidWorkshop}
+                      onReturn={(settings, via) => {
+                        oloidWorkshop.keep(settings);
+                        restoreBeneath.current = () =>
+                          oloidWorkshop.restoreFocus(via);
+                        setOloidWorkshop(null);
                       }}
                     />
                   </Suspense>
