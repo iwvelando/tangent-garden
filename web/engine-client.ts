@@ -309,6 +309,18 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // The oloid's print (physical.BuildOloidSolid), on a client of its own per
+  // job: a fine one has no time limit, and disposing the client stops it.
+  async oloidSolid(q: import("./oloid/physical").OloidSolidRequest): Promise<{
+    result: import("./oloid/physical").OloidSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request(
+      { action: "oloidSolid", oloidSolid: q },
+      null,
+    );
+    return { result: reply.result, timings: reply.timings };
+  }
   // A finite recursive solid's boundary for its study's drawing
   // (engine3/recursive), its arrays as typed views.
   async recursiveSurface(

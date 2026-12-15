@@ -33,6 +33,7 @@ func main() {
 	registerSurfaceSolid()
 	registerSectionSolid()
 	registerRecursiveSolid()
+	registerOloidSolid()
 	registerRecursiveSurface()
 	registerPlanarSolid()
 	registerFractalSolid()

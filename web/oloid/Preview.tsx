@@ -6,6 +6,7 @@
 // move φ; stills, movies and links are the study's.
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -43,7 +44,8 @@ import {
   readout,
 } from "../number-format";
 import { spatialStudy, type SpatialStudy } from "../spatial/link";
-import type { OloidEntry } from "./Context";
+import { OloidWorkshopContext, type OloidEntry } from "./Context";
+import { defaultOloidPhysical } from "./physical";
 import { oloidMovie, oloidStill, phiOfTime, shownView } from "./export";
 import {
   defaultOloid,
@@ -129,7 +131,11 @@ export function OloidPreview({
   const theme = useTheme(),
     dialog = useRef<HTMLDialogElement>(null),
     back = useRef<HTMLButtonElement>(null),
-    quiet = useQuietFocus(dialog);
+    physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalWrap = useRef<HTMLSpanElement>(null),
+    quiet = useQuietFocus(dialog),
+    physicalQuiet = useQuietFocus(physicalWrap);
+  const workshop = useContext(OloidWorkshopContext);
   const [study, setStudy] = useState<OloidStudy>(() =>
     structuredClone(entry.study.oloid ?? defaultOloid),
   );
@@ -469,6 +475,34 @@ export function OloidPreview({
     pause();
     setStudy((s) => ({ ...s, motion: { ...s.motion, ...change } }));
   };
+
+  // Make physical freezes the source as it stands; the phase shown and the
+  // camera stay here.
+  function openPhysical(via: "keyboard" | "pointer") {
+    if (!ready) return;
+    endFilm();
+    const { open: _, ...settings } = study.physical ?? defaultOloidPhysical;
+    workshop.begin({
+      source: { ...study.source },
+      settings,
+      keep: (physical) => setStudy((t) => ({ ...t, physical })),
+      link: (physical) => linkStudy({ ...study, physical }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  }
+  // A link that saved the workshop open reopens it once its roll is ready.
+  const reopened = useRef(!entry.study.oloid?.physical?.open);
+  useEffect(() => {
+    if (reopened.current || !ready) return;
+    reopened.current = true;
+    openPhysical("keyboard");
+  }, [ready]);
 
   const metadata = () => ({
     kind: "rolling-oloid",
@@ -905,6 +939,24 @@ export function OloidPreview({
           pngItems={[{ format: "png", label: "PNG image" }]}
           onSave={still}
         />
+        <span
+          ref={physicalWrap}
+          className="paths-entry"
+          onPointerDown={physicalQuiet.onPointerDown}
+          onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+        >
+          <button
+            ref={physicalEntry}
+            type="button"
+            className="export"
+            disabled={!ready || exporting}
+            onClick={(e) =>
+              openPhysical(e.detail === 0 ? "keyboard" : "pointer")
+            }
+          >
+            Make physical…
+          </button>
+        </span>
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>
         <FieldErrorContext.Provider value={target}>

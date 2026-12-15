@@ -2232,6 +2232,59 @@ The oloid is the convex hull of two perpendicular circles of equal radius, each 
 - **At most 72,000 instants a frames request**, a defense against an unbounded request. The page asks for one at a time while playing, and 240 at a time for a movie, whose frames the shared export bounds at 7,200.
 - **Zoom from 0.25 to 40** over the framing's fit: at 40 a contact line of the default roll is about five times the page's width, and at 0.25 the roll fills a quarter of its fitted width. The pan stays within 250 radii of the frame's middle, since the longest roll ends about 243 from its own, so any part of any roll reaches the page's middle. The pitch stays within ±1.55, the notebook's turntable. These bound an untrusted link. **Motion duration 0.1–3,600 seconds**, the notebooks' motion bound.
 
+## The oloid as a print
+
+Make physical prints the body of [the rolling oloid](#the-rolling-oloid) (`physical/oloid.go`, `physical/oloidmesh.go`). The request holds the study's source (version and radius), the printed circles' radius r in millimeters and the settings. It holds no roll phase and no camera, so the file is the same from any view.
+
+**The mesh is inscribed.** Its corners lie on the two circles, n intervals a quarter arc, at t = π/3 + (2π/3)(i/n)² and its images. Its facets span neighboring rulings, joined so that the surface stays convex.
+
+- **The gap** is the largest h(m) − h_mesh(m), the body's closed-form support function less the mesh's. It is taken at each facet's normal m and at seven directions between the normals on either side of each edge, where a crease bulges past its chord.
+- **Refinement.** The gap is 2.19 r/n². n grows until the gap is at most the surface tolerance.
+
+**Two halves.** The cut is C1's plane, z = 0. The half turn (x, y, z) ↦ (x, −y, −z) carries one half to the other, so they are the same part.
+
+- Each half prints on its flat cut. Every outer facet above the bed leans up or stands upright, so nothing on the track needs support.
+- **Pins.** Two loose pins stand in holes on y = 0. Fitted to the size, a pin is 2r/15 across, no thinner than the printer's minimum and at most 4 mm, and its hole is 1.25 times as deep. A hole is a polygon about its circle, wider than the pin by the clearance. The pins stop 0.25 mm short of each hole's end, so the cut faces meet first.
+- **Where the holes go.** As far apart as leaves 1.25 times the printer's wall, or r/10 if that is more. The wall beside a hole is the least distance from the hole to an outer facet's plane, which is exact for a convex half.
+- **The seam's step.** A clearance f lets one half shift by up to f at each pin. At a point of the rim with normal (mₓ, m_y), and pins at x₁ and x₂ = x₁ + L, the largest step is f √(mₓ² + (|A| + |B|)²), with s = (x − x₁)/L, A = m_y(1 − s) + mₓy/L and B = m_y s − mₓy/L. At 30 mm and 0.3 mm of clearance it is 0.38 mm across the contact lines in the cut and 0.30 mm along C1.
+
+**One piece** stands on one contact line, posed as the roll poses it: φ = ½, the middle of a sheet (√2 r tall), or φ = 0, between sheets (2r tall).
+
+- **Supports.** One plane supports the body all along a contact line, so a line is supported whole or not at all. The supported surface is the ranges of φ whose outward normal, as the piece stands, is within the support angle of straight down. At 30° it is 13.8% of the surface mid-sheet and 14.4% between sheets.
+- **The bed strip** is the piece's section half a first layer up, where a slicer cuts that layer. At 30 mm it is 246 mm² mid-sheet, 4.7 mm wide on average.
+
+**Marks on the track.** Every part of the surface meets the floor once a cycle, so every print marks its track. The report lists the marks as ranges of φ, and the page draws them on one cycle's footprint:
+
+| Mark | Where |
+| --- | --- |
+| The seam | The whole contact lines φ = 0 and φ = 2, and C1's edge of the footprint, where every contact line ends |
+| The resting line | φ = ½ or φ = 0 |
+| Supports | The supported ranges of φ |
+| Flats | Lines whose own supporting plane stands more than a quarter layer outside the facets |
+
+**The file.** Halves are separate objects, with the pins, and `tg:assembly` gives each object's way back to the body's frame. Two halves that do not fit the bed side by side, straight or turned a quarter turn, go in as one half to print twice. One piece carries the same record in `tg:source`.
+
+### How the oloid's print is checked
+
+- **In every build:** a closed, outward solid with no crossing facets; the gap; the assembled mesh posed at 65 phases of the roll, its lowest point and its extents against the body's; the halves' rims; the wall beside the holes; the pins; and the bed.
+- **Go** (`physical/oloid_test.go`) reopens each package, carries its objects to the body's frame by the file's own record and compares them with the support function written out from the circles: 2,000 directions at four sizes, and 101 roll phases. The supported lines are checked against posed normals and against the mesh's own facets by area. The seam's step is checked against a search over the second half's motions, and the bed strip against the analytic surface's section.
+- **Slices.** Bambu Studio 2.9.2.65's command line sliced each print at 15, 30, 50 and 80 mm (X1-Carbon, 0.20 mm Standard, supports automatic). `OLOID_REPORT=1 OLOID_OUT=<dir> go test ./physical -run TestOloidReport` writes the packages and `scripts/oloid-slices.mjs` slices them.
+  - The halves needed no support at any size.
+  - One piece's supports weighed 10–12% of the print. At 30 and 50 mm, 94–97% of the support's points just under the surface lay beneath surface leaning less than 30°.
+  - One piece's first layer covered 255 mm² mid-sheet and 247 mm² between sheets at 30 mm, against the 246 and 239 mm² computed.
+  - The slicer draws each half's first layer in by about 0.15 mm, its allowance for a squashed first layer. If the plastic does not spread that far, the seam is a hairline groove rather than a ridge.
+- **Not observed.** No oloid has been printed for these checks. How flush the glued seam sits, how the pins fit and how the print rolls are predictions.
+
+### The oloid print's limits and their reasons
+
+- **Circle radius above 0 and at most 2,000 mm**, past every bed a profile admits.
+- **Surface tolerance 10⁻⁵–10 mm, and at least 10⁻⁷ of the radius.**
+  - 10⁻⁵ mm is a twenty-thousandth of a layer, past anything a slicer or a printer keeps.
+  - The share of the radius is numerical. By n = 16,000 the facets at the corners are too thin to have a normal, the gap cannot be measured, and refining for it never ended. The finest tolerance admitted asks for 4,700. Refinement also stops at n = 8,000, where the gap is still sound.
+- **No ceiling on the facet pairs checked.** The long facets' boxes overlap in 21–24 r/tolerance pairs for one piece and 30–41 for a half. The usual ceiling of 20 million left a fine mesh unresolved, though nothing but time grows. At 30 mm and 10⁻⁵ mm the halves took 28 s and 28 MiB in desktop Chromium. The page says how long such a print should take, at the pace it last measured, and **Cancel** ends it.
+- **Hole roofs of 4.5 mm.** Bambu Studio left 4.3 mm holes empty and filled 4.8 mm holes with support, where nothing can reach it. Fitted pins stay under this. Wider pins set by hand draw a note, not a refusal.
+- **Pin clearance 0–10 mm, and pins and holes at most 2,000 mm**, against an untrusted link. Pins that break through the half are refused by their field.
+
 ## Orbital sculptures and space-time braids
 
 Make physical prints a three-body history's bodies over an interval of its physical time, `[t₀, t₁]` with `0 ≤ t₀ < t₁ ≤ t_end`, where `t_end` is the terminal's time (`engine/threebody`, `History.Paths`). An interval past `t_end` is refused. Body `i` is the member `body/i`, counting from 1, and each body stays its own piece. Nothing is closed, joined, separated, perturbed or extrapolated. The paths print through [printable spatial paths](#printable-spatial-paths) as a polyline source.

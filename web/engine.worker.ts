@@ -135,6 +135,22 @@ declare const tangentGardenRecursiveSolid: (json: string) =>
       parts: Int32Array;
       package: Uint8Array;
     };
+// The oloid's print (physical.BuildOloidSolid): what the file holds, on the
+// bed, and together, the assembled body; parts name each triangle's piece.
+declare const tangentGardenOloidSolid: (json: string) =>
+  | string
+  | {
+      json: string;
+      vertices: Float64Array;
+      triangles: Int32Array;
+      parts: Int32Array;
+      together: {
+        vertices: Float64Array;
+        triangles: Int32Array;
+        parts: Int32Array;
+      };
+      package: Uint8Array;
+    };
 // A 4D dual pair's true section printed as a solid
 // (physical.BuildSectionSolid), parts holding each triangle's facet.
 declare const tangentGardenSectionSolid: (json: string) =>
@@ -358,6 +374,7 @@ self.onmessage = async ({
     | "surfaceSolid"
     | "sectionSolid"
     | "recursiveSolid"
+    | "oloidSolid"
     | "recursiveSurface"
     | "shorten"
     | "threeBody"
@@ -384,6 +401,7 @@ self.onmessage = async ({
   surfaceSolid?: import("./surfaces/model").SurfaceSolidRequest;
   sectionSolid?: import("./sections/model").SectionSolidRequest;
   recursiveSolid?: import("./recursive-solid/model").RecursiveSolidRequest;
+  oloidSolid?: import("./oloid/physical").OloidSolidRequest;
   // A finite recursive solid's boundary (engine3/recursive).
   recursiveSurface?: import("./recursive-solid/model").MengerRequest;
   shorten?: import("./shorten/model").ShortenRequest;
@@ -1026,6 +1044,49 @@ self.onmessage = async ({
       result.vertices = raw.vertices;
       result.triangles = raw.triangles;
       result.parts = raw.parts;
+      result.package = raw.package;
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: prepared - start,
+            bytes: raw.vertices.buffer.byteLength + raw.json.length,
+          },
+        },
+        [raw.vertices.buffer],
+      );
+      return;
+    }
+    if (data.action === "oloidSolid") {
+      const q = data.oloidSolid;
+      if (!q) throw new Error("Enter the oloid's print settings.");
+      const check = (v: unknown, path: string) => {
+        if (typeof v === "number" && !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+        if (Array.isArray(v)) v.forEach((x, i) => check(x, `${path}.${i}`));
+        else if (typeof v === "object" && v !== null)
+          for (const [k, x] of Object.entries(v))
+            check(x, path ? `${path}.${k}` : k);
+      };
+      check(q, "");
+      const json = JSON.stringify(q);
+      // physical.MaxOloidRequestBytes.
+      if (json.length > 64 << 10)
+        throw new Error("The oloid's print settings are too large.");
+      const start = performance.now();
+      const raw = tangentGardenOloidSolid(json);
+      const prepared = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(raw.json);
+      result.vertices = raw.vertices;
+      result.triangles = raw.triangles;
+      result.parts = raw.parts;
+      result.together = raw.together;
       result.package = raw.package;
       self.postMessage(
         {

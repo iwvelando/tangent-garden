@@ -60,3 +60,30 @@
   white-space: pre;
   text-align: right;
 }
+/* Make physical: the choice of drawing opens the row beneath it, Reset view
+   ends it, and the inks have a row of their own, so neither control moves as
+   the drawing changes. The track is drawn in the solid's frame. */
+.oloid-print-frame > canvas[hidden] {
+  display: none;
+}
+.oloid-print-frame > .oloid-track {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  background: var(--plot-background, transparent);
+}
+.oloid-show {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+.oloid-show select {
+  width: auto;
+  min-width: 0;
+  flex: 0 1 auto;
+  margin: 0;
+}

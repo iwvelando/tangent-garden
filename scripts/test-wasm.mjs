@@ -26,6 +26,9 @@ const { sectionRequest, defaultSectionPhysical } = await vite.ssrLoadModule(
 const { recursiveRequest, defaultRecursivePhysical } = await vite.ssrLoadModule(
   "/web/recursive-solid/model.ts",
 );
+const { oloidPrintRequest, defaultOloidPhysical } = await vite.ssrLoadModule(
+  "/web/oloid/physical.ts",
+);
 const {
   pathSolidRequest,
   defaultPathPhysical,
@@ -6296,6 +6299,74 @@ for (const offset of [1.05, 0.95]) {
     ),
   );
   assert.equal(deep.field, "source.depth");
+}
+
+// The oloid's print (#733): the workshop's opening request and one piece
+// prepare validated prints whose assembled mesh, as the bridge hands it over,
+// has the two circles' reach in every direction to the tolerance, written out
+// here from the circles; every triangle names its piece; the views share one
+// buffer; and a refusal names its field.
+{
+  const source = { version: 1, radius: 1 };
+  const reach = (n, r) =>
+    r *
+    Math.max(
+      -n[0] / 2 + Math.hypot(n[0], n[1]),
+      n[0] / 2 + Math.hypot(n[0], n[2]),
+    );
+  for (const strategy of ["halves", "whole"]) {
+    const q = oloidPrintRequest(source, { ...defaultOloidPhysical, strategy });
+    const start = performance.now();
+    const raw = globalThis.tangentGardenOloidSolid(JSON.stringify(q));
+    assert.equal(typeof raw, "object", raw);
+    const report = JSON.parse(raw.json);
+    assert.equal(report.validated, true, JSON.stringify(report.checks));
+    const { together } = raw;
+    for (const m of [raw, together]) {
+      assert.ok(m.vertices instanceof Float64Array);
+      assert.equal(m.parts.length, m.triangles.length / 3);
+      assert.equal(m.vertices.buffer, raw.vertices.buffer);
+      for (const i of m.triangles)
+        assert.ok(i >= 0 && i < m.vertices.length / 3);
+    }
+    for (let k = 0; k < 500; k++) {
+      const z = 1 - (2 * k + 1) / 500,
+        a = k * Math.PI * (3 - Math.sqrt(5)),
+        s = Math.sqrt(1 - z * z);
+      const n = [s * Math.cos(a), s * Math.sin(a), z];
+      let h = -Infinity;
+      for (let i = 0; i < together.vertices.length; i += 3)
+        h = Math.max(
+          h,
+          n[0] * together.vertices[i] +
+            n[1] * together.vertices[i + 1] +
+            n[2] * together.vertices[i + 2],
+        );
+      const short = reach(n, q.radius) - h;
+      assert.ok(short > -1e-9 && short <= q.tolerance, `${strategy}: ${short}`);
+    }
+    assert.deepEqual(
+      [...new Set(raw.parts)].sort(),
+      strategy === "halves" ? [0, 1, 2] : [0, 3],
+    );
+    // The package is a zip.
+    assert.deepEqual([...raw.package.slice(0, 4)], [0x50, 0x4b, 3, 4]);
+    console.log(
+      `Oloid print WASM: ${strategy}, ${report.stats.triangles} triangles, ${(performance.now() - start).toFixed(0)} ms`,
+    );
+  }
+  const q = oloidPrintRequest(source, defaultOloidPhysical);
+  for (const [change, field] of [
+    [{ radius: 0 }, "radius"],
+    [{ tolerance: 1e-6 }, "tolerance"],
+    [{ source: { version: 2, radius: 1 } }, "source.version"],
+  ])
+    assert.equal(
+      JSON.parse(
+        globalThis.tangentGardenOloidSolid(JSON.stringify({ ...q, ...change })),
+      ).field,
+      field,
+    );
 }
 
 // The Menger study's drawing (#565): a generation's boundary as lattice

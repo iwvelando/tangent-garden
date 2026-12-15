@@ -435,7 +435,7 @@ The examples gallery's **Rolling solids** family opens the oloid over your study
 
 ## Make physical
 
-**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, and over the [Menger construction](#make-a-recursive-solid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
 
 - **The sculpture.**
   - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.
@@ -493,6 +493,27 @@ Over the Menger construction, **Make physical…** prints the study's generation
   - The report lists every check, the construction's counts and the work. The overhang is a note: on a face, the share facing down and the widest bridge.
   - **Save 3MF** saves exactly what is drawn, with the construction's counts.
 - **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The study's own link keeps the settings without opening it.
+
+### Make the oloid physical
+
+**Make physical…** on the rolling oloid opens its print. The study stays as it was beneath, and its radius, camera and place in the roll change nothing in the file. ([Definitions, checks and limits](mathematics.md#the-oloid-as-a-print).)
+
+All of an oloid's surface rolls, so any way of printing it marks its track. **Print as** chooses the mark:
+
+- **Two halves, pinned** print flat side down without supports. The halves are the same part. Two loose pins locate them and glue holds them, leaving a seam. Every contact line ends on it, and twice a cycle a whole line lies along it.
+- **One piece, on supports** has no seam. It stands on a single contact line while it prints, which flattens a narrow strip there, and supports touch about a seventh of the surface.
+
+**The settings.**
+
+- **Circle radius** is the print's size in millimeters: the oloid is three radii long and two across. When two halves do not fit the bed together, the file holds one, to print twice.
+- **Fit the pins to the size** sizes the pins and spreads them as far apart as the walls allow. Turn it off to set the pin's diameter and the hole's depth.
+- **Pin clearance** is how much wider a hole is than its pin. A loose pin goes in easily but lets the halves step at the seam, and the report says by how much.
+- **Rest on** chooses the line one piece stands on. **Support angle** should match your slicer's, so that the drawing shows where its supports will touch.
+- **Surface tolerance** is how far the true surface may stand outside the flat facets. A very fine one says how long it will take, and **Cancel** stops it.
+
+**Show** chooses the drawing: the parts on the bed, the halves put together, the same cut open along the pins, or **The rolling track**, one cycle's footprint from above with the seam, the resting line, the supported surface and any coarse facets marked where the roll crosses them.
+
+**Putting the halves together.** Turn one half over, set the pins, glue the flat faces and press the rims flush while the glue sets. Then sand the seam. The report's contact, fit and roll are computed from the file's own mesh; no printed oloid has been rolled to confirm them.
 
 ## Deliberate limits
 
