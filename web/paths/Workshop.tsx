@@ -57,7 +57,8 @@ import {
 } from "./model";
 import { createMeshViewer, turnBasis, type Turn } from "./viewer";
 import { DetailPanel, detailInks } from "../detail/DetailPanel";
-import { regionCorners, type DetailRegion } from "../detail/model";
+import { regionBox } from "../detail/box";
+import type { DetailRegion } from "../detail/model";
 import { pathDetailSubject } from "./detail";
 import {
   agreementOver,
@@ -480,44 +481,19 @@ export function PathWorkshop({
     });
   }, [solid, turn, upright]);
 
-  // The detail's region over the drawing: the box's twelve edges,
-  // projected exactly as the viewer frames the solid (its frame raised
-  // for an assembly drawn above it). Geometry only.
-  const regionBox = useMemo(() => {
+  // The detail's region over the drawing, its frame raised for an assembly
+  // drawn above it.
+  const box = useMemo(() => {
     if (!solid || !canvas.current || !detail || !region) return "";
-    const v = solid.vertices;
-    const lo = [Infinity, Infinity, Infinity],
-      hi = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < v.length; i += 3)
-      for (let k = 0; k < 3; k++) {
-        lo[k] = Math.min(lo[k], v[i + k]);
-        hi[k] = Math.max(hi[k], v[i + k]);
-      }
-    const z0 = Number.isFinite(region.bottom ?? NaN) ? region.bottom! : lo[2],
-      z1 = Number.isFinite(region.top ?? NaN) ? region.top! : hi[2];
-    if (solid.separate?.assembly.found)
-      hi[2] += assemblyAbove(
-        solid.separate,
-        solid.mesh.max[2] - solid.mesh.min[2],
-      );
-    const c = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
-    const radius = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
-    const b = turnBasis(turn, upright);
-    const w = canvas.current.clientWidth,
-      h = canvas.current.clientHeight,
-      aspect = w / Math.max(1, h);
-    const sc = (0.92 * turn.zoom) / radius;
-    const at = ([x, y]: [number, number], z: number) => {
-      const p = [x - c[0], y - c[1], z - c[2]];
-      const dot = (a: number[]) => a[0] * p[0] + a[1] * p[1] + a[2] * p[2];
-      const px = (dot(b.right) * sc) / Math.max(aspect, 1),
-        py = dot(b.up) * sc * Math.min(aspect, 1);
-      return `${((px + 1) / 2) * 100},${((1 - py) / 2) * 100}`;
-    };
-    const k = regionCorners(region);
-    const ring = (z: number) => `M${k.map((p) => at(p, z)).join("L")}Z`;
-    return (
-      ring(z0) + ring(z1) + k.map((p) => `M${at(p, z0)}L${at(p, z1)}`).join("")
+    return regionBox(
+      solid.vertices,
+      region,
+      turn,
+      upright,
+      canvas.current,
+      solid.separate?.assembly.found
+        ? assemblyAbove(solid.separate, solid.mesh.max[2] - solid.mesh.min[2])
+        : 0,
     );
   }, [solid, turn, upright, detail, region]);
 
@@ -1466,10 +1442,10 @@ export function PathWorkshop({
                       preserveAspectRatio="none"
                       aria-hidden="true"
                     >
-                      {regionBox && (
+                      {box && (
                         <path
                           className="detail-region-box"
-                          d={regionBox}
+                          d={box}
                           style={{
                             stroke: detailInks(theme.dark, theme.scheme).region,
                           }}

@@ -82,6 +82,13 @@ type ZoetropeDrum struct {
 	Cover   float64 `json:"cover"`
 	Digit   float64 `json:"digit"`
 	Number  float64 `json:"number"`
+	// Shell and Outer are the slit wall's radii, Front the rails' nearest to
+	// the axis, SlitBottom and SlitTop the slits' ends, above the floor.
+	Shell      float64 `json:"shell"`
+	Outer      float64 `json:"outer"`
+	Front      float64 `json:"front"`
+	SlitBottom float64 `json:"slitBottom"`
+	SlitTop    float64 `json:"slitTop"`
 }
 
 // ZoetropeAxle is the bearing: the spindle's and bore's diameters, the hub's
@@ -240,8 +247,8 @@ func atMost(v float64) string {
 	return strconv.FormatFloat(math.Floor(v/unit+1e-9)*unit, 'f', max(0, places), 64)
 }
 
-// zoetropeMost bounds the print's own lengths, past any bed a profile
-// admits; the drum's are the study's, and the bed check answers for them.
+// zoetropeMost bounds the print's own lengths and the drum's width: no
+// profile admits a wider bed.
 const zoetropeMost = 2000
 
 func (q *ZoetropeSolidRequest) validate() error {
@@ -267,7 +274,7 @@ func (q *ZoetropeSolidRequest) validate() error {
 	return q.Profile.Validate()
 }
 
-// zoetropeGap is the space between objects on a plate.
+// zoetropeSpacing is the space between objects on a plate.
 const zoetropeSpacing = 5
 
 // zoetropeRest is how far the parts are drawn apart where they rest on each
@@ -308,8 +315,6 @@ func BuildZoetropeSolid(q ZoetropeSolidRequest) (*ZoetropeSolid, error) {
 	s.Assembled.Mesh, s.Unfolded.Mesh = &Mesh{}, &Mesh{}
 	s.Assembled.add(drum, same(ZoetropePartDrum, drum))
 	s.Assembled.add(stand, same(ZoetropePartStand, stand))
-	// The ink is bounded by its samples, not by a count of corners: the
-	// triangles of every tile together are checked below.
 	lim := BowlLimits
 	ink, err := shape.drawing(lim)
 	if err != nil {
@@ -327,9 +332,6 @@ func BuildZoetropeSolid(q ZoetropeSolidRequest) (*ZoetropeSolid, error) {
 		}
 		tiles[k] = PartMesh{m, parts}
 		s.Assembled.add(placed(m, shape.toDrum(k)), parts)
-		if len(s.Assembled.Mesh.T)/3 > lim.Triangles {
-			return nil, &FieldError{"source.drum.count", fmt.Sprintf("These tiles would take more than %s triangles: use fewer pictures.", grouped(float64(lim.Triangles)))}
-		}
 	}
 	s.Stats.Triangles = len(s.Assembled.Mesh.T) / 3
 	s.unfold(&shape, tiles)
@@ -359,11 +361,12 @@ func (s *ZoetropeSolid) describe(g *zoetropeShape, q ZoetropeSolidRequest) {
 	d := g.drum
 	p := q.Profile
 	// The least wall between two slits is at its inside.
-	between := 2*d.Shell*math.Sin(g.alpha-math.Asin(d.Slit/2/d.Shell)) + 0
+	between := 2 * d.Shell * math.Sin(g.alpha-math.Asin(d.Slit/2/d.Shell))
 	s.Tile = ZoetropeTile{Width: 2 * g.half, Height: d.TileHeight, Grip: g.grip, Base: q.Base, Relief: q.Relief,
 		Layer: 1 + int(math.Max(1, math.Round(layers(q.Base, p)))), Digit: g.tileDigit, Reach: g.ink}
 	s.Drum = ZoetropeDrum{Across: 2 * (d.Shell + d.Wall), Height: zoetropeFloor + d.SlitTop + zoetropeRim, Between: between,
-		Web: 2 * (g.front*math.Tan(g.alpha) - g.web) * math.Cos(g.alpha), Hold: g.hold(), Cover: d.TileWidth()/2 - g.lip, Digit: g.floorDigit, Number: g.number}
+		Web: 2 * (g.front*math.Tan(g.alpha) - g.web) * math.Cos(g.alpha), Hold: g.hold(), Cover: d.TileWidth()/2 - g.lip, Digit: g.floorDigit, Number: g.number,
+		Shell: d.Shell, Outer: d.Shell + d.Wall, Front: g.front - zoetropeLip, SlitBottom: d.SlitBottom, SlitTop: d.SlitTop}
 	s.Axle = ZoetropeAxle{Spindle: q.Spindle, Bore: 2 * g.bore, Hub: g.hub, Top: g.top, Tip: g.tip, Gap: g.gap, Lean: g.lean * 180 / math.Pi}
 	s.Stand = ZoetropeStand{Radius: g.stand, Height: zoetropeStandTall + g.gap + zoetropeFloor + g.tip}
 }
@@ -398,7 +401,7 @@ func (s *ZoetropeSolid) checkSolids(drum, stand *Mesh, tiles []PartMesh, lim Lim
 		c.Detail = "a piece is not one closed solid"
 	}
 	if unresolved {
-		c.Status = StatusUnresolved
+		c.Status, c.Detail = StatusUnresolved, "a ceiling stopped the check before it finished"
 	}
 	s.check(c)
 }
@@ -411,52 +414,68 @@ func meshesOf(ps []PartMesh) []*Mesh {
 	return out
 }
 
-// checkFit puts the pieces together: every tile in its pocket and one at
-// heights all the way out, the drum on the spindle.
+// checkFit puts the pieces together: every tile in its pocket, the first at
+// heights all the way out, and the drum on the spindle. A rail as tall as the
+// pictures stands between any two tiles, so a tile that meets no rail meets no
+// other tile.
 func (s *ZoetropeSolid) checkFit(g *zoetropeShape, drum, stand *Mesh, tiles []PartMesh, lim Limits) {
 	up := func(m *Mesh, z float64) *Mesh { return placed(m, [12]float64{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, z}) }
-	all := &Mesh{}
-	all.append(drum)
-	all.append(up(stand, -zoetropeRest))
-	for k, t := range tiles {
-		all.append(up(placed(t.Mesh, g.toDrum(k)), zoetropeRest))
-	}
-	meet, touch, n, unresolved := intersections(all, lim)
-	meet += touch
-	s.Stats.PairTests += n
-	// All the pockets are alike, so one tile's way out is every tile's, and
-	// only the drum around that pocket is near it.
-	const stops = 12
-	rise := g.drum.SlitTop + zoetropeRim
-	var around Mesh
-	around.V = drum.V
+	// The drum's triangles near each pocket, and those over the stand.
+	near := make([][]int32, g.n)
+	var middle []int32
 	for t := range len(drum.T) / 3 {
-		lo, hi := vec3{math.Inf(1), math.Inf(1), 0}, vec3{math.Inf(-1), math.Inf(-1), 0}
-		for j := range 3 {
-			v := drum.vertex(drum.T[3*t+j])
-			for c := range 2 {
-				lo[c], hi[c] = math.Min(lo[c], v[c]), math.Max(hi[c], v[c])
-			}
+		corners := drum.T[3*t : 3*t+3]
+		a, b, c := drum.vertex(corners[0]), drum.vertex(corners[1]), drum.vertex(corners[2])
+		if math.Min(math.Hypot(a[0], a[1]), math.Min(math.Hypot(b[0], b[1]), math.Hypot(c[0], c[1]))) < g.stand+1 {
+			middle = append(middle, corners...)
 		}
-		if lo[0] < g.half && hi[0] > -g.half && hi[1] > g.drum.Radius-1 {
-			around.T = append(around.T, drum.T[3*t:3*t+3]...)
+		if math.Max(math.Hypot(a[0], a[1]), math.Max(math.Hypot(b[0], b[1]), math.Hypot(c[0], c[1]))) < g.front-zoetropeLip-1 {
+			continue
+		}
+		// Clockwise from pocket 1's middle, in pockets. A triangle out here
+		// spans less than half a turn.
+		at := func(v vec3) float64 { return math.Atan2(v[0], v[1]) / (2 * g.alpha) }
+		n := float64(g.n)
+		k0, k1 := at(a), at(a)
+		for _, v := range []vec3{b, c} {
+			k := at(a) + math.Remainder(at(v)-at(a), n)
+			k0, k1 = math.Min(k0, k), math.Max(k1, k)
+		}
+		for k := int(math.Floor(k0)); k <= int(math.Ceil(k1)) && k < int(math.Floor(k0))+g.n; k++ {
+			i := ((k % g.n) + g.n) % g.n
+			near[i] = append(near[i], corners...)
 		}
 	}
-	for i := 1; i <= stops && !unresolved; i++ {
-		one := &Mesh{}
-		one.append(&around)
-		one.append(up(placed(tiles[0].Mesh, g.toDrum(0)), rise*float64(i)/stops))
+	meet, unresolved := 0, false
+	// Each in pocket k's own frame, where a tile's flat faces stay exactly
+	// flat: turned with the drum, rounding folds neighboring facets into each
+	// other by some 10⁻¹³ mm, which the exact test sees. The drum's upright
+	// walls and level faces stay flat however it turns about its axis.
+	together := func(k int, part []int32, other *Mesh) {
+		one := submesh(&Mesh{V: drum.V, T: part}, make([]int32, len(part)/3), 0)
+		sin, cos := math.Sincos(2 * g.alpha * float64(k))
+		one = placed(one, [12]float64{cos, sin, 0, -sin, cos, 0, 0, 0, 1, 0, 0, 0})
+		one.append(other)
 		a, b, n, u := intersections(one, lim)
-		meet, unresolved = meet+a+b, u
+		meet, unresolved = meet+a+b, unresolved || u
 		s.Stats.PairTests += n
 	}
+	seat := func(k int, z float64) *Mesh { return up(placed(tiles[k].Mesh, g.toDrum(0)), z) }
+	for k := range tiles {
+		together(k, near[k], seat(k, zoetropeRest))
+	}
+	// All the pockets are alike, so one tile's way out is every tile's.
+	const stops = 12
+	for i := 1; i <= stops; i++ {
+		together(0, near[0], seat(0, (g.drum.SlitTop+zoetropeRim)*float64(i)/stops))
+	}
+	together(0, middle, up(stand, -zoetropeRest))
 	c := CheckItem{ID: "assembly", Label: "Goes together", Required: true, Evidence: Measured, Status: pass(meet == 0), Value: float64(meet),
 		Detail: fmt.Sprintf("with every tile in its pocket and the drum on its spindle no piece meets another, nor does a tile at %d heights on its way out", stops)}
 	if meet > 0 {
 		c.Detail, c.Hint = "two pieces meet where they should clear each other", "Raise the clearances."
-	}
-	if unresolved {
-		c.Status = StatusUnresolved
+	} else if unresolved {
+		c.Status, c.Detail = StatusUnresolved, "a ceiling stopped the check before it finished"
 	}
 	s.check(c)
 

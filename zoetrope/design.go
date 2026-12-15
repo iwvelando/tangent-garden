@@ -46,9 +46,9 @@ type Design struct {
 	Light float64 `json:"light"`
 }
 
-// tileRoom is left between a picture's corners and the slit wall, for the
-// tile's own thickness and its fit. No tile has been modeled yet: the
-// printed drum (#736) settles it, and the sightlines follow from its value.
+// tileRoom is left between a picture's corners and the slit wall, for a
+// printed tile and the rails that hold it: behind its ink, 0.6 mm high, the
+// opening drum takes a tile up to 2.35 mm thick (package physical).
 const tileRoom = 3
 
 // Opening is the design the study opens with.

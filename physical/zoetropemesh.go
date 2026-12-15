@@ -113,6 +113,9 @@ func fitZoetrope(q ZoetropeSolidRequest, b *zoetrope.Build) (zoetropeShape, erro
 	s := zoetropeShape{drum: d, strip: b.Strip, n: d.Count, alpha: math.Pi / float64(d.Count), base: q.Base, relief: q.Relief, fit: q.Fit}
 	p := q.Profile
 	tan, cos := math.Tan(s.alpha), math.Cos(s.alpha)
+	if across := 2 * (d.Shell + d.Wall); across > zoetropeMost {
+		return s, &FieldError{"source.drum.radius", fmt.Sprintf("The drum would be %s mm across, past the widest bed a printer profile can hold, %s mm.", grouped(math.Round(across)), grouped(zoetropeMost))}
+	}
 	ground := d.Radius + q.Relief
 	s.front, s.back = ground-q.Fit/2, ground+q.Base+q.Fit/2
 	if s.front-zoetropeLip <= 0 {

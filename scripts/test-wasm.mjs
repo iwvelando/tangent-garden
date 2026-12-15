@@ -29,6 +29,9 @@ const { recursiveRequest, defaultRecursivePhysical } = await vite.ssrLoadModule(
 const { oloidPrintRequest, defaultOloidPhysical } = await vite.ssrLoadModule(
   "/web/oloid/physical.ts",
 );
+const { zoetropePrintRequest, defaultZoetropePhysical } =
+  await vite.ssrLoadModule("/web/zoetrope/physical.ts");
+const { defaultZoetrope } = await vite.ssrLoadModule("/web/zoetrope/model.ts");
 const {
   pathSolidRequest,
   defaultPathPhysical,
@@ -6423,6 +6426,80 @@ for (const offset of [1.05, 0.95]) {
       ).field,
       field,
     );
+}
+
+// The zoetrope's print (#736): the workshop's opening request prepares a
+// validated drum, stand and tiles; every mesh names its triangles' pieces and,
+// with the files and the traced view, shares one buffer; the drum is as wide
+// as its dimensions make it, written out here; and a refusal names its field.
+{
+  const eight = JSON.parse(globalThis.tangentGardenThreeBody('{"corpus":true}'))
+    .cases[0];
+  const source = {
+    history: { bodies: eight.bodies, duration: eight.duration, samples: 20000 },
+    period: eight.period,
+    drum: defaultZoetrope.drum,
+  };
+  const q = zoetropePrintRequest(source, defaultZoetropePhysical);
+  const start = performance.now();
+  const raw = globalThis.tangentGardenZoetropeSolid(JSON.stringify(q));
+  assert.equal(typeof raw, "object", raw);
+  const took = performance.now() - start;
+  const report = JSON.parse(raw.json);
+  assert.equal(report.validated, true, JSON.stringify(report.checks));
+  const { buffer } = raw.assembled.vertices;
+  for (const [m, parts] of [
+    [raw.assembled, [0, 1, 2, 3]],
+    [raw.unfolded, [2, 3]],
+    [raw.plates[0], [2, 3]],
+  ]) {
+    assert.ok(m.vertices instanceof Float64Array);
+    assert.equal(m.vertices.buffer, buffer);
+    assert.equal(m.parts.length, m.triangles.length / 3);
+    assert.deepEqual([...new Set(m.parts)].sort(), parts);
+    for (const i of m.triangles) assert.ok(i >= 0 && i < m.vertices.length / 3);
+  }
+  let far = 0;
+  for (let t = 0; t < raw.assembled.parts.length; t++)
+    if (raw.assembled.parts[t] === 0)
+      for (let j = 0; j < 3; j++) {
+        const v = 3 * raw.assembled.triangles[3 * t + j];
+        far = Math.max(
+          far,
+          Math.hypot(raw.assembled.vertices[v], raw.assembled.vertices[v + 1]),
+        );
+      }
+  assert.ok(Math.abs(far - (90 / Math.cos(Math.PI / 16) + 3 + 2)) < 1e-9, far);
+  assert.deepEqual(
+    report.files.map((f) => f.id),
+    ["drum", "stand", "tiles"],
+  );
+  raw.packages.forEach((p, k) => {
+    assert.equal(p.buffer, buffer);
+    assert.equal(p.length, report.files[k].bytes);
+    assert.deepEqual([...p.slice(0, 4)], [0x50, 0x4b, 3, 4]);
+  });
+  assert.equal(raw.look.length, report.look.width * report.look.height);
+  assert.deepEqual([...new Set(raw.look)].sort(), [0, 1, 3, 4]);
+  for (const [change, field] of [
+    [{ base: 5 }, "base"],
+    [{ play: 0 }, "play"],
+    [
+      { source: { ...source, drum: { ...source.drum, slit: 60 } } },
+      "source.drum.slit",
+    ],
+  ])
+    assert.equal(
+      JSON.parse(
+        globalThis.tangentGardenZoetropeSolid(
+          JSON.stringify({ ...q, ...change }),
+        ),
+      ).field,
+      field,
+    );
+  console.log(
+    `Zoetrope print WASM: ${report.stats.triangles} triangles, ${took.toFixed(0)} ms`,
+  );
 }
 
 // The Menger study's drawing (#565): a generation's boundary as lattice

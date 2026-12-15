@@ -321,6 +321,20 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // The zoetrope's print (physical.BuildZoetropeSolid), on a client of its
+  // own per job: disposing it stops the work.
+  async zoetropeSolid(
+    q: import("./zoetrope/physical").ZoetropeSolidRequest,
+  ): Promise<{
+    result: import("./zoetrope/physical").ZoetropeSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request(
+      { action: "zoetropeSolid", zoetropeSolid: q },
+      null,
+    );
+    return { result: reply.result, timings: reply.timings };
+  }
   // A finite recursive solid's boundary for its study's drawing
   // (engine3/recursive), its arrays as typed views.
   async recursiveSurface(

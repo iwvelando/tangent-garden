@@ -156,8 +156,9 @@ export const threeBodyExamples: Example[] = threeBodyPresets.map((p) => ({
   title: p.title,
   caption: p.note,
   family: "Three bodies",
-  keywords: `three body problem gravity newton orbit choreography figure eight lagrange triangle burrau pythagorean chaos encounter ejection binary ${p.study.zoetrope ? "zoetrope drum slits animation loop pictures" : "printable 3d print sculpture 3mf braid space-time"}`,
-  ...(p.study.zoetrope ? { over: "zoetrope" } : { printable: true }),
+  keywords: `three body problem gravity newton orbit choreography figure eight lagrange triangle burrau pythagorean chaos encounter ejection binary ${p.study.zoetrope ? "zoetrope drum slits animation loop pictures printable 3d print tiles 3mf" : "printable 3d print sculpture 3mf braid space-time"}`,
+  ...(p.study.zoetrope && { over: "zoetrope" }),
+  printable: true,
   fingerprint: fingerprint(p.study),
 }));
 

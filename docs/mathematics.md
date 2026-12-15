@@ -1830,7 +1830,7 @@ A line of sight with lateral slope m is open while a slit clears it at both face
 - **Light.** A line of sight is open 7.9% of the time in the opening drum, and shows the drum's black outside the rest. With nominal reflectances of 0.8 for the pictures, 0.05 for the marks and 0.05 for the outside, the marks' contrast is 0.37 in even light and 0.61 with three times the light inside.
 - **On screen.** Each refresh adds up the light its interval receives, in linear values; when more than eight slits pass in one, eight spread evenly among them stand for all. The steady view holds each line of sight's last glimpse instead, from whichever slit last crossed it: a drum rocked back by hand shows nothing new there until a slit passes.
 
-These are predictions from geometry: no printed drum has been observed.
+These are predictions from geometry: no printed drum has been observed. [The zoetrope as a print](#the-zoetrope-as-a-print) keeps them for a drum to make.
 
 **How it is checked.** Go tests compare the phases with an independent Taylor integrator and with the study's own history; the open intervals with segments crossing the wall's outline; the stretch, blur and open share with their closed forms; and the orbit seen by a simulated observer, through the wrap, with the history's positions. `tests/zoetrope.spec.ts` measures the bodies' centers in the drawn view and in a decoded movie's first, middle and last frames against the flat pictures, in both directions, and the exported strip's pitch and first picture against the study's starting state.
 
@@ -2334,6 +2334,55 @@ Make physical prints the body of [the rolling oloid](#the-rolling-oloid) (`physi
 - **No ceiling on the facet pairs checked.** The long facets' boxes overlap in 21–24 r/tolerance pairs for one piece and 30–41 for a half. The usual ceiling of 20 million left a fine mesh unresolved, though nothing but time grows. At 30 mm and 10⁻⁵ mm the halves took 28 s and 28 MiB in desktop Chromium. The page says how long such a print should take, at the pace it last measured, and **Cancel** ends it.
 - **Hole roofs of 4.5 mm.** Bambu Studio left 4.3 mm holes empty and filled 4.8 mm holes with support, where nothing can reach it. Fitted pins stay under this. Wider pins set by hand draw a note, not a refusal.
 - **Pin clearance 0–10 mm, and pins and holes at most 2,000 mm**, against an untrusted link. Pins that break through the half are refused by their field, and so is a size whose fitted holes are 0.25 mm deep or less, which leaves the pins no length.
+
+## The zoetrope as a print
+
+Make physical prints [the three-body zoetrope](#a-three-body-zoetrope) as a drum, a stand it turns on and a flat relief tile for each picture (`physical/zoetrope.go`, `physical/zoetropemesh.go`, `physical/zoetropesight.go`). The request holds the study's own source (history, period and drum) and the print's settings. It holds nothing of how the drum stands or is seen.
+
+**The optics are the study's.** The top of the ink lies at the picture radius R, and the slit wall, slits and pitch are the drum's own, so the stretch, blur and eye heights above hold for the print. Write H for a picture's height, h for the ink's, b for a tile's thickness under it, f for the tile clearance and α = π/N for half a pitch.
+
+**A tile** prints face up: a light ground b thick, and on it the orbit's line and the three marks, all h high. So one filament change, at height b, serves every tile on a plate. The picture is traced from the strip on a grid a twelfth of the line apart (or a fortieth of a mark, if that is finer), and its outlines are straightened by at most a tenth of a step: 0.01 mm in the opening drum. The line stops its own width short of each mark, as in the study.
+
+- **The grip** continues the tile above the picture, stopping 0.5 mm below the slits. It is at most 8 mm tall and 12 mm wide, and its face is in the ink too: dark, it is lost against the drum, and its step gives a finger something to lift by.
+- **Order.** The number on a tile's back reads the right way with the grip up.
+
+**The drum** stands on a 3 mm floor, its top at the pictures' foot, and ends in a 6 mm rim above the slits.
+
+- **Rails.** An upright rail, as tall as the pictures, stands on each joint. Its web is 1.2 mm wide, or the printer's finest wall if that is more. Lips 1.2 mm thick hold the tile's two edges in front, and shoulders behind. The groove between them is f wider than the tile and the pocket f wider across, so a tile can sit f/2 off its place in either direction. Gravity holds it down.
+- **How far a lip reaches.** 1.2 mm over the tile's edge at most, and no nearer the ink than the tile's play and 0.05 mm. The approved artwork leaves 1.6 mm from its widest mark to the joint, so in the opening drum a lip reaches 0.73 mm, and still 0.58 mm when the tile stands against the other side.
+- **Pocket numbers** are sunk in the floor before each pocket, read looking out from the axis.
+
+**Order and keying.** Facing the wall from inside, tiles 1, 2, 3, … run left to right, so turning counterclockwise from above plays the motion forward. A printed tile cannot be mirrored. One facing outward shows a blank back. One upside down stands on its grip, higher than its neighbors. One in another's pocket disagrees with the number in the floor.
+
+**The bearing.** The drum hangs on the stand's spindle, which ends in a cone of half angle 25° cut to a tip of 1 mm radius. The tip's rim meets a conical seat of half angle 35° in a hub on the drum's floor, and nothing else touches while the drum stands upright. Below, the bore is wider than the spindle by the spindle clearance c and keeps the drum from tipping.
+
+- **Height.** The hub must stay under every line of sight. The lowest runs from the lowest eye that sees a whole picture, h₀, to the picture's foot, and is h₀(1 − (D + r)/(D + R)) high over the far side of a hub of radius r. The hub stops 1 mm below that, or at 30 mm.
+- **Lean.** The drum can lean by asin(c/2ℓ), with ℓ from the bore's mouth to the tip: 0.51° in the opening drum, 0.85 mm at its wall. The gap over the stand is 2 mm or more, and at least 1 mm is left when the drum leans.
+
+**Nothing needs supports.** Above the bed, the only surfaces facing down are the hub's seat, 55° from horizontal, the slits' roofs, a slit wide, and a 0.4 mm ledge at the bore's mouth that allows for a squashed first layer.
+
+**The files.** The drum, the stand and the tiles are separate jobs; tiles that do not fit one bed take more files, in order. Each file's `tg:assembly` gives every part's way back to the drum's frame, the pictures' times, the order, the direction and the eye.
+
+### How the zoetrope's print is checked
+
+- **In every build:** each piece is one closed solid; every tile in its pocket, one tile at twelve heights on its way out and the drum on its spindle meet nothing; and lines of sight through the files' own solids. From the eye, through the slit opposite it, each picture's disk and triangle must show ink at their middles and the ring its hole, and the first picture must be whole between its rails. Past 64 pictures, 64 spread through the order are looked at. The walls, rails, ink and bed are compared with the printer.
+- **The traced view** (**Through the slits**) follows a line of sight for each pixel through the same solids, one column at a time as the last slit to cross it stood.
+- **Go** (`physical/zoetrope_test.go`) reopens every file and carries its objects to the drum by the file's own record. A plain search over all triangles follows the lines of sight for all 16 pictures and on to the first again. Each tile's bodies are looked for where the history puts them. A tile slides freely from the floor to the rim, and meets the drum once moved by more than its play. The spindle's gaps are measured along rays, every surface facing down is accounted for, and the numbers are read back from the solids.
+- **Slices.** `ZOETROPE_PRINT_REPORT=1 ZOETROPE_OUT=<dir> go test ./physical -run TestZoetropePrintReport` writes the packages and `scripts/oloid-slices.mjs` slices them. @SLICES@
+- **Not observed.** No drum has been printed for these checks. How the tiles slide, how long the drum spins and how the pictures look through the slits are predictions.
+
+### The zoetrope print's limits and their reasons
+
+| Limit | What lies past it |
+| --- | --- |
+| Drum at most 2,000 mm across | No printer profile admits a wider bed. At 6.8 m across, a build's checks ran into their ceilings |
+| Tile thickness at most what the wall leaves, 2.35 mm in the opening drum | The study keeps 3 mm between a picture's corners and the wall; a thicker tile's groove would break into it |
+| Margin at least what the rails cover | The lips would stand on the ink, and the tile would not slide. The refusal names the margin that fits |
+| Spindle thin enough for 4 mm of sleeve below its cone | The hub would hide the pictures, or be too short to hold the drum upright |
+| 9.2 million grid samples a tile | Memory: 24 bytes a sample, 220 MB here. The opening tile takes 0.2 million |
+| Other lengths above 0, or 0 for the tile clearance, and at most 2,000 mm | An untrusted link |
+
+A grip needs 1.5 mm between the pictures and the slits, and numbers need cells as wide as the printer's finest gap. Without the room they are left out, with a note.
 
 ## Orbital sculptures and space-time braids
 

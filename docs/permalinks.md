@@ -107,7 +107,8 @@ A 2D `threeBody` may also carry `zoetrope`, the drum that plays one period of it
 
 - `drum`: `start` (0–10,000), `count` (3–100,000), and in millimeters from 0 to 1,000,000 `radius`, `tileHeight`, `gap`, `slit`, `slitHeight`, `wall`, `distance`, `height`, `body`, `line` and `margin`; `upright`; and `light` (0–1,000,000), the times the inside is brighter;
 - `speed` (0.01–10 turns a second), `clockwise`, `turns` (1–4,800), `show` (`slits`, `closer`, `above` or `flat`) and `color`;
-- `open`, when the drum is open over the study.
+- `open`, when the drum is open over the study;
+- `physical`, Make physical's print of the drum, once opened: `version` 1, `open`, the printer `profile` as for `physical` below, and in millimeters from 0 to 2,000 `base`, `relief`, `fit`, `spindle` and `play`, all but `fit` above 0.
 
 Go checks the drum again, and whether the history loops. Whether the view flickers and where the drum stands are never saved. Links made before it carry no `zoetrope` and open the study alone.
 

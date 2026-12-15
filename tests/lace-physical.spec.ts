@@ -1135,12 +1135,11 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   const all = await cards.count();
   const filter = gallery.getByRole("button", { name: /^3D printable/ });
   const { lacePresets } = await import("../web/lace/model");
-  // Every three-body history prints as a space-time braid, but the example
-  // that opens a zoetrope over one, which has no print yet; and every
-  // study with a parameter and garden without an inverted view as a
-  // relief (tests/relief.spec.ts).
+  // Every three-body history prints as a space-time braid, or as the drum
+  // its example opens over it; and every study with a parameter and garden
+  // without an inverted view as a relief (tests/relief.spec.ts).
   const { threeBodyPresets } = await import("../web/threebody/model");
-  const braids = threeBodyPresets.filter((p) => !p.study.zoetrope).length;
+  const braids = threeBodyPresets.length;
   const { presets } = await import("../web/presets");
   const { gardenPresets } = await import("../web/garden/model");
   const { reliefFormats } = await import("../web/relief/model");

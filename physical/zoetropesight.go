@@ -98,7 +98,7 @@ func (s *ZoetropeSolid) checkSight(g *zoetropeShape, b *zoetrope.Build, tree *ra
 func share(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
 
 // The traced view's width in pixels.
-const zoetropeLookWide = 720
+const zoetropeLookWide = 960
 
 // look traces the steady view: each column holds what the last slit to cross
 // its line of sight showed, as the drum stands at the study's start.

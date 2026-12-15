@@ -10,9 +10,10 @@ import (
 // rayTree is a tree of boxes over a mesh's triangles, each split at its
 // middle triangle along its longest side.
 type rayTree struct {
-	m     *Mesh
 	order []int32
 	nodes []rayNode
+	// Each ordered triangle's first corner and its two edges from there.
+	tris [][3]vec3
 }
 
 type rayNode struct {
@@ -27,7 +28,7 @@ const rayLeaf = 6
 
 func newRayTree(m *Mesh) *rayTree {
 	nt := len(m.T) / 3
-	r := &rayTree{m: m, order: make([]int32, nt)}
+	r := &rayTree{order: make([]int32, nt)}
 	mid := make([]vec3, nt)
 	for t := range nt {
 		r.order[t] = int32(t)
@@ -76,6 +77,11 @@ func newRayTree(m *Mesh) *rayTree {
 	if nt > 0 {
 		build(0, nt)
 	}
+	r.tris = make([][3]vec3, nt)
+	for i, t := range r.order {
+		a := m.vertex(m.T[3*t])
+		r.tris[i] = [3]vec3{a, m.vertex(m.T[3*t+1]).sub(a), m.vertex(m.T[3*t+2]).sub(a)}
+	}
 	return r
 }
 
@@ -102,18 +108,23 @@ func (r *rayTree) first(o, d vec3) (int, float64) {
 				continue
 			}
 			a, b := (n.lo[k]-o[k])*inv[k], (n.hi[k]-o[k])*inv[k]
-			if a > b {
+			if inv[k] < 0 {
 				a, b = b, a
 			}
-			near, far = math.Max(near, a), math.Min(far, b)
+			if a > near {
+				near = a
+			}
+			if b < far {
+				far = b
+			}
 		}
 		if near > far*(1+1e-12) {
 			continue
 		}
 		if n.right == 0 {
-			for _, t := range r.order[n.from:n.to] {
-				if s := rayHit(o, d, r.m, int(t)); s > 1e-9 && s < best {
-					hit, best = int(t), s
+			for i := n.from; i < n.to; i++ {
+				if s := triangleAlong(&o, &d, &r.tris[i]); s > 1e-9 && s < best {
+					hit, best = int(r.order[i]), s
 				}
 			}
 			continue
@@ -127,4 +138,26 @@ func (r *rayTree) first(o, d vec3) (int, float64) {
 		top += 2
 	}
 	return hit, best
+}
+
+// triangleAlong is how many times d from o a line meets a triangle, or infinity.
+func triangleAlong(o, d *vec3, t *[3]vec3) float64 {
+	a, e, f := &t[0], &t[1], &t[2]
+	px, py, pz := d[1]*f[2]-d[2]*f[1], d[2]*f[0]-d[0]*f[2], d[0]*f[1]-d[1]*f[0]
+	det := e[0]*px + e[1]*py + e[2]*pz
+	if det > -1e-18 && det < 1e-18 {
+		return math.Inf(1)
+	}
+	inv := 1 / det
+	x, y, z := o[0]-a[0], o[1]-a[1], o[2]-a[2]
+	u := (x*px + y*py + z*pz) * inv
+	if u < 0 || u > 1 {
+		return math.Inf(1)
+	}
+	qx, qy, qz := y*e[2]-z*e[1], z*e[0]-x*e[2], x*e[1]-y*e[0]
+	v := (d[0]*qx + d[1]*qy + d[2]*qz) * inv
+	if v < 0 || u+v > 1 {
+		return math.Inf(1)
+	}
+	return (f[0]*qx + f[1]*qy + f[2]*qz) * inv
 }

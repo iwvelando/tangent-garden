@@ -522,6 +522,7 @@ func TestZoetropeRefusals(t *testing.T) {
 		{"play", "", func(q *ZoetropeSolidRequest) { q.Play = 0 }},
 		{"profile.wall", "", func(q *ZoetropeSolidRequest) { q.Profile.Wall = 0 }},
 		{"source.drum.margin", "margin", func(q *ZoetropeSolidRequest) { q.Source.Drum.Margin = 0 }},
+		{"source.drum.radius", "2,000", func(q *ZoetropeSolidRequest) { q.Source.Drum.Radius, q.Source.Drum.Distance = 1000, 4000 }},
 		{"source.drum.slit", "", func(q *ZoetropeSolidRequest) { q.Source.Drum.Slit = 60 }},
 		{"source.drum.count", "", func(q *ZoetropeSolidRequest) { q.Source.Drum.Count = 2.5 }},
 	} {
@@ -555,12 +556,78 @@ func TestZoetropeFailingChecks(t *testing.T) {
 		{"line", func(q *ZoetropeSolidRequest) { q.Source.Drum.Line = 0.5 }},
 		{"sight", func(q *ZoetropeSolidRequest) { q.Source.Drum.Height = 60 }},
 		{"relief", func(q *ZoetropeSolidRequest) { q.Relief = 0.1 }},
+		// With no clearance the tiles and their rails touch.
+		{"assembly", func(q *ZoetropeSolidRequest) { q.Fit = 0 }},
+		{"envelope-stand", func(q *ZoetropeSolidRequest) { q.Profile.Envelope[1] = 120 }},
+		{"envelope-tiles", func(q *ZoetropeSolidRequest) { q.Profile.Envelope[1] = 50 }},
 	} {
 		q := zoetropeRequest(t)
 		c.change(&q)
 		s := buildZoetrope(t, q)
 		if zcheck(t, s, c.id).Status != StatusFail || s.Validated || len(s.Packages) < 3 {
 			t.Errorf("%s: %+v, validated %v", c.id, zcheck(t, s, c.id), s.Validated)
+		}
+	}
+}
+
+// What a print does without is noted, not failed: a grip with no room under
+// the slits, numbers too small to print, and a change between two layers,
+// with the thickness that mends it.
+func TestZoetropeNotes(t *testing.T) {
+	for _, c := range []struct {
+		id, says string
+		change   func(*ZoetropeSolidRequest)
+	}{
+		{"grip", "1.5 mm", func(q *ZoetropeSolidRequest) { q.Source.Drum.Gap = 1 }},
+		{"numbers", "", func(q *ZoetropeSolidRequest) { q.Profile.XYGap = 1.5 }},
+		{"change", "Set the tile thickness to 2 mm", func(q *ZoetropeSolidRequest) { q.Base = 2.08 }},
+		{"clearance", "", func(q *ZoetropeSolidRequest) { q.Play = 0.1 }},
+	} {
+		q := zoetropeRequest(t)
+		c.change(&q)
+		s := buildZoetrope(t, q)
+		if n := zcheck(t, s, c.id); n.Status != StatusWarn || n.Required || !strings.Contains(n.Hint, c.says) || !s.Validated {
+			t.Errorf("%s: %+v, validated %v", c.id, n, s.Validated)
+		}
+	}
+	// Without a grip the tile is the picture's height, and its ink one height.
+	q := zoetropeRequest(t)
+	q.Source.Drum.Gap = 1
+	s := buildZoetrope(t, q)
+	if _, hi := extent(reopen(t, s).own["Tile 01"]); math.Abs(hi[1]-52) > 1e-9 {
+		t.Errorf("the tile is %g mm tall", hi[1])
+	}
+}
+
+// The traced view agrees with the study's own table of sight lines: straight
+// ahead stands picture 1, upright and unmirrored, its three bodies by shape.
+func TestZoetropeLook(t *testing.T) {
+	q := zoetropeRequest(t)
+	s := buildZoetrope(t, q)
+	plan, _ := zoetrope.Plan(q.Source)
+	b := plan.Build
+	at := func(slope, rise float64) byte {
+		w, h := s.Look.Width, s.Look.Height
+		i := int((slope/b.Optics.Edge + 1) / 2 * float64(w))
+		low, high := (-4-145.0)/440, (56-145.0)/440
+		j := int((high - rise) / (high - low) * float64(h))
+		return s.Look.Pixels[j*w+i]
+	}
+	if len(s.Look.Pixels) != s.Look.Width*s.Look.Height {
+		t.Fatalf("%d pixels", len(s.Look.Pixels))
+	}
+	for body, want := range []byte{ZoetropePartInk + 1, ZoetropePartTile + 1, ZoetropePartInk + 1} {
+		p := b.Strip.Places[0][body]
+		// The picture looks as drawn with its stretch undone, 440 mm away.
+		x, z := p.X/b.Optics.Stretch/440, (p.Y-145)/440
+		if got := at(x, z); got != want {
+			t.Errorf("body %d's middle shows part %d, not %d", body+1, got, want)
+		}
+		// The triangle has a tip above and none below; the ring and the disk
+		// are ink on both sides of their middles.
+		up, down := at(x, z+0.8*3.75/440), at(x, z-0.8*3.75/440)
+		if up != ZoetropePartInk+1 || (down == ZoetropePartInk+1) == (body == 2) {
+			t.Errorf("body %d shows parts %d above and %d below its middle", body+1, up, down)
 		}
 	}
 }

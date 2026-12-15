@@ -39,6 +39,7 @@ func main() {
 	registerFractalSolid()
 	registerThreeBody()
 	registerZoetrope()
+	registerZoetropeSolid()
 	registerWork()
 	registerOloid()
 	hyper := js.FuncOf(func(this js.Value, args []js.Value) any {

@@ -7,6 +7,7 @@ import { count as formatCount } from "../number-format";
 import { conform, type SchemaOf } from "../study-link";
 import type { ThreeBodyRequest } from "../threebody/model";
 import type { Vec } from "../types";
+import { zoetropePhysicalLink, type ZoetropePhysical } from "./physical";
 
 // zoetrope.Design: the first picture's time, the count, the drum and the
 // eye in millimeters, how the pictures are drawn, and the light inside.
@@ -45,6 +46,8 @@ export type ZoetropeStudy = {
   color: boolean;
   // Open over the study, as a link can save it.
   open?: boolean;
+  // The print's settings, once Make physical has been opened.
+  physical?: ZoetropePhysical;
 };
 export type ZoetropeRequest = {
   history: ThreeBodyRequest;
@@ -310,7 +313,7 @@ export const pictureList = (s: Strip) =>
   s.ids.map((id, k) => ({ id, time: s.times[k], bodies: s.places[k] }));
 
 const size = { range: [0, 1e6] as [number, number] };
-const schema: SchemaOf<ZoetropeStudy> = {
+const schema: SchemaOf<Omit<ZoetropeStudy, "physical">> = {
   fields: {
     drum: {
       fields: {
@@ -339,9 +342,21 @@ const schema: SchemaOf<ZoetropeStudy> = {
     open: { optional: "boolean" },
   },
 };
-// A drum's settings in a study link. Go checks the drum again.
-export const zoetropeLink = (value: unknown, path: string): ZoetropeStudy =>
-  conform<ZoetropeStudy>(value, schema, defaultZoetrope, path);
+// A drum's settings in a study link. Go checks the drum and its print again.
+export function zoetropeLink(value: unknown, path: string): ZoetropeStudy {
+  const has =
+    typeof value === "object" && value !== null && "physical" in value;
+  const { physical, ...drum } = (has ? value : {}) as Record<string, unknown>;
+  const out = conform<Omit<ZoetropeStudy, "physical">>(
+    has ? drum : value,
+    schema,
+    defaultZoetrope,
+    path,
+  );
+  return physical === undefined
+    ? out
+    : { ...out, physical: zoetropePhysicalLink(physical, `${path}.physical`) };
+}
 
 const L = zoetropeLimits;
 // Each numeric setting's label, which its refusals name it by, and help.

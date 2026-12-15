@@ -12,7 +12,7 @@ import (
 
 // TestZoetropePrintReport prints the zoetrope's print table with
 // ZOETROPE_PRINT_REPORT=1 and, with ZOETROPE_OUT=<dir>, writes the packages
-// scripts/zoetrope-slices.mjs slices and the views traced through them.
+// scripts/oloid-slices.mjs can slice and the views traced through them.
 func TestZoetropePrintReport(t *testing.T) {
 	if os.Getenv("ZOETROPE_PRINT_REPORT") == "" {
 		t.Skip("ZOETROPE_PRINT_REPORT=1 prints the zoetrope's print table")
