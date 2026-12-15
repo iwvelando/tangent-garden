@@ -320,6 +320,32 @@ export class EngineClient {
     });
     return { ...reply.result, ...reply.fields };
   }
+  // The rolling oloid (package oloid): a roll, sampled, with its body, or
+  // the roll at listed instants; the arrays are typed views. A long roll
+  // has no time limit: disposing this client stops it.
+  async oloidRoll(
+    q: import("./oloid/model").RollRequest,
+  ): Promise<import("./oloid/model").RollReply> {
+    const reply = await this.request(
+      { action: "oloidRoll", oloidRoll: q },
+      null,
+    );
+    return {
+      ...reply.result,
+      ...reply.fields,
+      prepare: reply.timings.prepare,
+    };
+  }
+  async oloidFrames(
+    q: import("./oloid/model").FramesRequest,
+  ): Promise<import("./oloid/model").FramesReply> {
+    const reply = await this.request({ action: "oloidFrames", oloidFrames: q });
+    return {
+      ...reply.result,
+      ...reply.fields,
+      prepare: reply.timings.prepare,
+    };
+  }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker
   // retains the latest film, so later times only sample it.

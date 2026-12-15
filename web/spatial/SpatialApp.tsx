@@ -122,11 +122,14 @@ import { ExampleGallery } from "../ExampleGallery";
 import {
   spaceThreeBodyExamples,
   recursiveSolidExamples,
+  oloidExamples,
   spatialExamples,
   spatialThumbnail,
 } from "../examples";
 import { SpaceThreeBodyContext } from "../threebody/Context";
 import { RecursiveSolidContext } from "../recursive-solid/Context";
+import { OloidContext } from "../oloid/Context";
+import { presetOloid } from "../oloid/model";
 import { presetMenger } from "../recursive-solid/model";
 import { presetSpace } from "../threebody/space-model";
 import {
@@ -542,6 +545,7 @@ export default function SpatialApp({
   const fitOwner = useContext(HarmonicFitContext);
   const threeBodyOwner = useContext(SpaceThreeBodyContext);
   const solidOwner = useContext(RecursiveSolidContext);
+  const oloidOwner = useContext(OloidContext);
   const pathWorkshop = useContext(PathWorkshopContext);
   const surfaceWorkshop = useContext(SurfaceWorkshopContext);
   const physicalEntry = useRef<HTMLButtonElement>(null),
@@ -729,6 +733,18 @@ export default function SpatialApp({
       // A Menger study's link likewise opens it over the study beneath.
       else if (incoming.recursiveSolid)
         solidOwner.begin({
+          study: incoming,
+          via: "keyboard",
+          restoreFocus: () =>
+            document
+              .querySelector<HTMLButtonElement>(
+                ".spatial-controls .example-trigger",
+              )
+              ?.focus({ preventScroll: true }),
+        });
+      // So does the rolling oloid's.
+      else if (incoming.oloid)
+        oloidOwner.begin({
           study: incoming,
           via: "keyboard",
           restoreFocus: () =>
@@ -3806,6 +3822,19 @@ export default function SpatialApp({
                   study: {
                     ...structuredClone(snapshot()),
                     recursiveSolid: presetMenger(preset),
+                  },
+                  via,
+                  restoreFocus,
+                }),
+            }}
+            // Nor does the rolling oloid.
+            oloids={{
+              examples: oloidExamples,
+              open: (preset, restoreFocus, via) =>
+                oloidOwner.begin({
+                  study: {
+                    ...structuredClone(snapshot()),
+                    oloid: presetOloid(preset),
                   },
                   via,
                   restoreFocus,

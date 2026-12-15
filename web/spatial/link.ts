@@ -76,6 +76,7 @@ import { storyIds, type StoryId } from "./story";
 import { pathPhysicalLink, type PathPhysical } from "../paths/model";
 import { surfacePhysicalLink, type SurfacePhysical } from "../surfaces/model";
 import { mengerStudyLink, type MengerStudy } from "../recursive-solid/model";
+import { oloidStudyLink, type OloidStudy } from "../oloid/model";
 
 // The manual camera: orbit angles in radians, zoom, and pan, about the
 // bounds the study itself determines.
@@ -141,6 +142,9 @@ export type SpatialStudy = {
   // The Menger study, open over this study (web/recursive-solid); absent
   // from every other study and from links made before it.
   recursiveSolid?: MengerStudy;
+  // The rolling oloid, open over this study (web/oloid); absent from every
+  // other study and from links made before it.
+  oloid?: OloidStudy;
   // Make physical's settings for the study's curve, and whether the
   // workshop is open over it; absent until it is first opened, and from
   // links made before it.
@@ -779,6 +783,7 @@ export function spatialStudy(value: unknown): SpatialStudy {
         "family",
         "threeBody",
         "recursiveSolid",
+        "oloid",
         "physical",
         "surfacePhysical",
       ].includes(key)
@@ -978,6 +983,9 @@ export function spatialStudy(value: unknown): SpatialStudy {
     }),
     ...(raw.recursiveSolid !== undefined && {
       recursiveSolid: mengerStudyLink(raw.recursiveSolid, "recursiveSolid"),
+    }),
+    ...(raw.oloid !== undefined && {
+      oloid: oloidStudyLink(raw.oloid, "oloid"),
     }),
     ...(raw.physical !== undefined && {
       physical: pathPhysicalLink(raw.physical, "physical"),

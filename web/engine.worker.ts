@@ -199,6 +199,23 @@ declare const tangentGardenRecursiveSurface: (json: string) =>
       lifted: import("./lifted").Lifted;
       fields?: Record<string, Int32Array | Float64Array>;
     };
+// The rolling oloid (package oloid): a roll's summary and its sampled
+// frames and body, or the frames at listed instants, as Float64Array views
+// under fields on one transferred buffer.
+declare const tangentGardenOloidRoll: (json: string) =>
+  | string
+  | {
+      json: string;
+      lifted: import("./lifted").Lifted;
+      fields?: Record<string, Int32Array | Float64Array>;
+    };
+declare const tangentGardenOloidFrames: (json: string) =>
+  | string
+  | {
+      json: string;
+      lifted: import("./lifted").Lifted;
+      fields?: Record<string, Int32Array | Float64Array>;
+    };
 // A quaternion Julia slice (engine4/quaternion): its accounting and its
 // shell as an implicit surface, the shell's arrays as typed views.
 declare const tangentGardenQuaternion: (json: string) =>
@@ -351,6 +368,8 @@ self.onmessage = async ({
     | "escape"
     | "newton"
     | "recursive"
+    | "oloidRoll"
+    | "oloidFrames"
     | "implicit-scan";
   loom?: import("./loom/model").LoomRequest;
   garden?: import("./garden/model").GardenRequest;
@@ -389,6 +408,9 @@ self.onmessage = async ({
   };
   // A finite recursive generation (engine/recursive).
   recursive?: import("./recursive/model").RecursiveRequest;
+  // The rolling oloid (package oloid).
+  oloidRoll?: import("./oloid/model").RollRequest;
+  oloidFrames?: import("./oloid/model").FramesRequest;
   pointOnly?: boolean;
   points?: import("./types").Vec[];
   source?: Pick<import("./planar-link").PlanarStudy, "config" | "bounds">;
@@ -643,6 +665,23 @@ self.onmessage = async ({
           throw fieldError(path, "Enter a finite number.");
       const start = performance.now();
       postFields(data.id, tangentGardenNewton(JSON.stringify(q)), start);
+      return;
+    }
+    if (data.action === "oloidRoll" || data.action === "oloidFrames") {
+      const roll = data.action === "oloidRoll";
+      const q = roll ? data.oloidRoll : data.oloidFrames;
+      if (!q) throw fieldError("source.radius", "Enter a radius.");
+      // JSON would turn NaN or infinity into null, which Go reads as zero.
+      if (!Number.isFinite(q.source?.radius))
+        throw fieldError("source.radius", "Enter a finite number.");
+      const start = performance.now();
+      postFields(
+        data.id,
+        roll
+          ? tangentGardenOloidRoll(JSON.stringify(q))
+          : tangentGardenOloidFrames(JSON.stringify(q)),
+        start,
+      );
       return;
     }
     if (data.action === "recursiveSurface") {

@@ -46,6 +46,7 @@ import {
   type RecursiveSolidEntry,
   type RecursiveWorkshopEntry,
 } from "./recursive-solid/Context";
+import { OloidContext, type OloidEntry } from "./oloid/Context";
 import { presetRecursive } from "./recursive/model";
 import { defaultShorten, presetShorten, studyLoopTerms } from "./shorten/model";
 import { curveLoom, presetLoom, supportedSource } from "./loom/model";
@@ -3965,6 +3966,9 @@ const RecursiveWorkshop = lazy(() =>
     default: m.RecursiveWorkshop,
   })),
 );
+const OloidPreview = lazy(() =>
+  import("./oloid/Preview").then((m) => ({ default: m.OloidPreview })),
+);
 const SectionWorkshop = lazy(() =>
   import("./sections/Workshop").then((m) => ({ default: m.SectionWorkshop })),
 );
@@ -4013,8 +4017,10 @@ function Notebook() {
     useState<RecursiveSolidEntry | null>(null);
   const [recursiveWorkshop, setRecursiveWorkshop] =
     useState<RecursiveWorkshopEntry | null>(null);
+  const [oloid, setOloid] = useState<OloidEntry | null>(null);
   // An overlay study holds the notebooks beneath it inert.
   const overlay =
+    !!oloid ||
     !!recursiveWorkshop ||
     !!recursiveSolid ||
     !!sectionWorkshop ||
@@ -4082,6 +4088,7 @@ function Notebook() {
     spaceThreeBody,
     recursiveSolid,
     recursiveWorkshop,
+    oloid,
     pathWorkshop,
     reliefWorkshop,
     surfaceWorkshop,
@@ -4116,6 +4123,7 @@ function Notebook() {
     setSpaceThreeBody(null);
     setRecursiveSolid(null);
     setRecursiveWorkshop(null);
+    setOloid(null);
     setPathWorkshop(null);
     setReliefWorkshop(null);
     setSurfaceWorkshop(null);
@@ -4158,6 +4166,7 @@ function Notebook() {
       setSpaceThreeBody(null);
       setRecursiveSolid(null);
       setRecursiveWorkshop(null);
+      setOloid(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
@@ -4194,6 +4203,7 @@ function Notebook() {
       setSpaceThreeBody(null);
       setRecursiveSolid(null);
       setRecursiveWorkshop(null);
+      setOloid(null);
       setPathWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
@@ -4325,6 +4335,29 @@ function Notebook() {
                         }}
                       />
                     </RecursiveWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {oloid && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening the rolling oloid…
+                      </div>
+                    }
+                  >
+                    <OloidPreview
+                      key={shared["3d"]?.id ?? "local"}
+                      entry={oloid}
+                      onReturn={(via) => {
+                        restoreFocus.current = () => oloid.restoreFocus(via);
+                        setOloid(null);
+                      }}
+                    />
                   </Suspense>
                 </div>
               )}
@@ -5079,19 +5112,21 @@ function Notebook() {
                         <RecursiveSolidContext.Provider
                           value={{ begin: setRecursiveSolid }}
                         >
-                          <PathWorkshopContext.Provider
-                            value={{ begin: setPathWorkshop }}
-                          >
-                            <SurfaceWorkshopContext.Provider
-                              value={{ begin: setSurfaceWorkshop }}
+                          <OloidContext.Provider value={{ begin: setOloid }}>
+                            <PathWorkshopContext.Provider
+                              value={{ begin: setPathWorkshop }}
                             >
-                              <SpatialApp
-                                active={mode === "3d"}
-                                shared={shared["3d"]}
-                                adoption={adoptions["3d"]}
-                              />
-                            </SurfaceWorkshopContext.Provider>
-                          </PathWorkshopContext.Provider>
+                              <SurfaceWorkshopContext.Provider
+                                value={{ begin: setSurfaceWorkshop }}
+                              >
+                                <SpatialApp
+                                  active={mode === "3d"}
+                                  shared={shared["3d"]}
+                                  adoption={adoptions["3d"]}
+                                />
+                              </SurfaceWorkshopContext.Provider>
+                            </PathWorkshopContext.Provider>
+                          </OloidContext.Provider>
                         </RecursiveSolidContext.Provider>
                       </SpaceThreeBodyContext.Provider>
                     </HarmonicFitContext.Provider>

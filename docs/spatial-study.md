@@ -399,6 +399,40 @@ The examples gallery's **Recursive solids** family opens the Menger construction
 
 **Make physical.** **Make physical…** opens the [workshop](#make-a-recursive-solid-physical) over the study, to print its generation.
 
+## The oloid rolling over its footprint
+
+The examples gallery's **Rolling solids** family opens the oloid over your study, which stays beneath it unchanged; **Return to study** goes back to it. Two circles of radius r lie in perpendicular planes, each through the other's center, and the oloid is the convex hull around them. It rolls on a plane without slipping, touching it along one straight contact line at a time, and the lines sweep a winding strip, its footprint. Every instant is computed exactly in the worker. ([Definitions, checks and limits](mathematics.md#the-rolling-oloid).)
+
+**Examples.**
+
+- **An oloid rolling over its footprint** rolls two cycles from a fixed camera, the strip laid down beneath the rocking body.
+- **Riding along with the oloid** follows the body along the floor while the camera circles it once.
+- **The footprint from above** looks straight down on the strip, the body hidden and the envelope of the contact lines drawn.
+- **Two circles inside the hull** stays close on the body as it turns.
+
+**The oloid.**
+
+- **Radius r** takes a constant such as `sqrt(2)`, from 1e-100 to 1e100. Every length scales with it: a cycle travels 4.8368 r and sweeps 4π r².
+- **Cycles**, 1–100, is how far it rolls. After each cycle the body has its starting orientation again, moved on along the floor.
+- **Contact lines a quarter**, 1–4,000, samples the footprint and the body's surface. A quarter of a cycle is one sheet of the surface. Each shown instant is exact, between the samples too.
+- A long roll says how long it should take on this device, and changing a setting or returning stops it.
+
+**Showing it.** **Framing** fixes the camera on **the whole roll**, or **follows the body** along the floor; following keeps the forward motion still on the page, and the sideways rocking still shows. The layers are the body, drawn see-through, the generating circles, the contact line, the footprint, the circles' traces (the footprint's two edges), the centroid's path, the envelope of the contact lines and the floor grid. The grid's squares are the power of ten at or below r; the note under the settings names it. The legend names each ink.
+
+**Turning the camera.** Drag to orbit, shift-drag to pan, scroll or pinch to zoom about the pointer or between your fingers. With the drawing focused, use the arrows, shift-arrows, + and − and Home. **Reset view** and Home return to the view the study opened with. The camera is orthographic. The footprint stays where it lies on the floor whatever the camera or the body does.
+
+**Motion.**
+
+- The study rests at the roll's end, the whole footprint laid down.
+- **Play roll** rolls from the start over **Duration** seconds (0.1–3,600), paced steadily in the cycle's parameter φ, a quarter cycle to each unit.
+- **Repeat** plays once, loops, or rolls there and back.
+- **Camera while playing** holds your view or orbits once about the vertical; **Stop roll** returns to the rest.
+- While paused, the slider seeks. A seek draws the same instant and the same footprint however it was reached.
+
+**Readouts.** **At this instant** gives φ, the quarter and cycle, how far the body has rolled forward, its centroid's height and sideways offset, the height of its lowest point and the slip at the contact. **This roll** gives the travel a cycle and in all, the footprint's area a cycle, the contact line's length, the body's area and volume, the turn left after a cycle, and the worst lowest-point height and slip over every sampled frame. A lowest-point height of zero, to rounding, means the body rests on the floor. The slip is measured by differences at two steps: falling a hundredfold at a tenth the step, it is the measurement's own error, and the body does not slip.
+
+**Saving.** **Copy link** saves the oloid, its roll, framing, layers, view and motion over your notebook's study ([study links](permalinks.md)). **Export image** saves a PNG of the shown instant through the shown camera. Its record holds the source (version and radius), its local frame, the roll and the instant's pose and contact line. **Export MP4 video** or **Export animated WebP** draws each frame at its own exact instant and camera, held or orbiting.
+
 ## Make physical
 
 **Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, and over the [Menger construction](#make-a-recursive-solid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)

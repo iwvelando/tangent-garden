@@ -6720,4 +6720,260 @@ for (const offset of [1.05, 0.95]) {
   assert.match(refused.error, /4,782,969 corners/);
 }
 
+// The rolling oloid (oloid; docs/mathematics.md, The rolling oloid), on
+// the arrays the bridge returns, against the body written out here from
+// its definition: each sampled frame rests the ruling at its φ on the
+// floor with the body above it and its supporting plane's outward normal
+// straight down; the material at the contact does not move; the poses
+// run on continuously across every seam, on both sides of it; and the
+// roll moves on its travel each cycle. A listed instant is the grid's
+// frame bit for bit, and refusals name their fields.
+{
+  const third = Math.PI / 3;
+  // The ruling at φ in the local frame of a unit body: sheet 0 from its
+  // definition, sheet k its image under S^k, (x, y, z) ↦ (−x, −z, y), with
+  // the ends exchanged on odd sheets so P1 stays on C1.
+  const ruling = (phi) => {
+    const f = ((phi % 4) + 4) % 4;
+    const k = Math.min(3, Math.floor(f));
+    const u = f - k;
+    const t = third + 2 * third * u * u;
+    const cs = Math.min(1, Math.cos(t) / (1 - Math.cos(t)));
+    let a = [-0.5 + Math.cos(t), Math.sin(t), 0];
+    let b = [0.5 + cs, 0, Math.sqrt(Math.max(0, 1 - cs * cs))];
+    for (let j = 0; j < k; j++) {
+      a = [-a[0], -a[2], a[1]];
+      b = [-b[0], -b[2], b[1]];
+    }
+    return k % 2 ? [b, a] : [a, b];
+  };
+  const apply = (poses, i, p, r = 1) =>
+    [0, 1, 2].map(
+      (row) =>
+        poses[12 * i + 3 * row] * p[0] * r +
+        poses[12 * i + 3 * row + 1] * p[1] * r +
+        poses[12 * i + 3 * row + 2] * p[2] * r +
+        poses[12 * i + 9 + row],
+    );
+  // The body's support function: each circle reaches n·c plus the length
+  // of n's part in its plane.
+  const support = (n) =>
+    Math.max(
+      -0.5 * n[0] + Math.hypot(n[0], n[1]),
+      0.5 * n[0] + Math.hypot(n[0], n[2]),
+    );
+  const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const roll = (q) => {
+    const raw = globalThis.tangentGardenOloidRoll(JSON.stringify(q));
+    assert.equal(typeof raw, "object", raw);
+    return { ...JSON.parse(raw.json), ...raw.fields };
+  };
+  const frames = (q) => {
+    const raw = globalThis.tangentGardenOloidFrames(JSON.stringify(q));
+    assert.equal(typeof raw, "object", raw);
+    return { ...JSON.parse(raw.json), ...raw.fields };
+  };
+  const travel = 4.83679830462458;
+  for (const r of [1, 2.5]) {
+    const source = { version: 1, radius: r };
+    const samples = 60;
+    const start = performance.now();
+    const R = roll({ source, cycles: 2, samples });
+    const ms = performance.now() - start;
+    const n = 2 * 4 * samples + 1;
+    assert.equal(R.frames, n);
+    for (const [name, width] of [
+      ["phi", 1],
+      ["poses", 12],
+      ["ends", 6],
+      ["envelope", 1],
+      ["support", 1],
+      ["slip", 2],
+    ]) {
+      assert.ok(R[name] instanceof Float64Array, name);
+      assert.equal(R[name].length, width * n, name);
+    }
+    assert.equal(R.rulings.length, 9 * (4 * samples + 1));
+    assert.equal(R.circles.length, 6 * (R.chords + 1));
+    assert.ok(
+      Math.abs(R.travel - travel * r) < 1e-12 * r,
+      `travel ${R.travel}`,
+    );
+    assert.ok(Math.abs(R.strip - 4 * Math.PI * r * r) < 1e-9 * r * r);
+    assert.ok(Math.abs(R.rulingLength - Math.sqrt(3) * r) < 1e-15 * r);
+    let worst = { height: 0, normal: 0, lowest: 0, step: 0, ends: 0 };
+    for (let i = 0; i < n; i++) {
+      const phi = R.phi[i];
+      assert.equal(phi, i / samples);
+      const [p1, p2] = ruling(phi);
+      const e1 = apply(R.poses, i, p1, r),
+        e2 = apply(R.poses, i, p2, r);
+      // Contact height and the ends Go reports.
+      worst.height = Math.max(worst.height, Math.abs(e1[2]), Math.abs(e2[2]));
+      worst.ends = Math.max(
+        worst.ends,
+        dist(e1, [...R.ends.subarray(6 * i, 6 * i + 3)]),
+        dist(e2, [...R.ends.subarray(6 * i + 3, 6 * i + 6)]),
+      );
+      // The body's direction the pose turns straight down is outward
+      // normal to a plane holding the ruling: the farthest the body
+      // reaches that way, at both ends.
+      const down = [0, 1, 2].map((k) => -R.poses[12 * i + 6 + k]);
+      const h = support(down);
+      worst.normal = Math.max(
+        worst.normal,
+        Math.abs(h - (down[0] * p1[0] + down[1] * p1[1] + down[2] * p1[2])),
+        Math.abs(h - (down[0] * p2[0] + down[1] * p2[1] + down[2] * p2[2])),
+      );
+      // Nothing below the floor: each circle's lowest point, in closed
+      // form, at height zero, as Go's residual says.
+      for (const [c, axis] of [
+        [[-0.5, 0, 0], 2],
+        [[0.5, 0, 0], 1],
+      ]) {
+        const cz = apply(R.poses, i, c, r)[2];
+        const nz = R.poses[12 * i + 6 + axis];
+        const low = cz - r * Math.sqrt(Math.max(0, 1 - nz * nz));
+        worst.lowest = Math.max(worst.lowest, Math.abs(low));
+        assert.ok(
+          Math.abs(low) <= R.support[i] + 1e-14 * r,
+          `low ${low} at ${i}, support ${R.support[i]}`,
+        );
+      }
+      // Continuity: each step moves the body by at most its distance in φ
+      // times the speed of its farthest point, on both sides of a seam.
+      if (i > 0) {
+        let moved = 0;
+        for (const p of [p1, p2, [1.5, 0, 0], [-1.5, 0, 0], [0, 0, 0]])
+          moved = Math.max(
+            moved,
+            dist(apply(R.poses, i, p, r), apply(R.poses, i - 1, p, r)),
+          );
+        worst.step = Math.max(worst.step, moved / r);
+      }
+    }
+    assert.ok(worst.height < 1e-14 * r * 10, `contact height ${worst.height}`);
+    assert.ok(worst.ends < 1e-13 * r, `ends ${worst.ends}`);
+    assert.ok(worst.normal < 1e-14 * 10, `normal ${worst.normal}`);
+    assert.ok(worst.lowest < 1e-14 * r * 10, `lowest ${worst.lowest}`);
+    assert.ok(R.worst.support < 1e-13 * r, `support ${R.worst.support}`);
+    assert.equal(R.worst.support, Math.max(...R.support));
+    // The fastest material point turns about the contact at most a couple
+    // of radii a unit of φ: no step jumps.
+    assert.ok(worst.step < (4 / samples) * 1.1, `step ${worst.step}`);
+    // No slip: Go's residual falls as the step's square, a hundredfold from
+    // 10⁻³ to 10⁻⁴, and is small.
+    assert.ok(
+      R.worst.slip[0] < 1e-5 * r && R.worst.slip[1] < 1e-7 * r,
+      `slip ${R.worst.slip}`,
+    );
+    // Total ground displacement: two cycles' travel along +x, turned back
+    // to the start.
+    const last = n - 1;
+    assert.ok(
+      Math.abs(R.poses[12 * last + 9] - R.poses[9] - 2 * travel * r) <
+        1e-12 * r,
+    );
+    assert.ok(Math.abs(R.poses[12 * last + 10] - R.poses[10]) < 1e-12 * r);
+    for (let k = 0; k < 9; k++)
+      assert.ok(Math.abs(R.poses[12 * last + k] - R.poses[k]) < 1e-12);
+    // Each end's floor trace is its circle's 240° arc unrolled twice a
+    // cycle: 8π/3 a cycle, as a polygon converging from below.
+    for (const end of [0, 3]) {
+      let length = 0;
+      for (let i = 1; i <= 4 * samples; i++)
+        length += dist(
+          [...R.ends.subarray(6 * i + end, 6 * i + end + 3)],
+          [...R.ends.subarray(6 * (i - 1) + end, 6 * (i - 1) + end + 3)],
+        );
+      assert.ok(
+        length < (8 * Math.PI * r) / 3 &&
+          length > ((8 * Math.PI * r) / 3) * (1 - 1e-3),
+        `trace ${length}`,
+      );
+    }
+    // Instants asked for by list are the grid's frames, bit for bit; just
+    // either side of every seam the material at the contact stays put.
+    const listed = [0, 1, 7 / samples, 4, 5.5, 8];
+    const L = frames({ source, phi: listed });
+    assert.equal(L.count, listed.length);
+    for (const [j, phi] of listed.entries()) {
+      const i = Math.round(phi * samples);
+      for (const name of ["poses", "ends"]) {
+        const w = name === "poses" ? 12 : 6;
+        assert.deepEqual(
+          [...L[name].subarray(w * j, w * j + w)],
+          [...R[name].subarray(w * i, w * i + w)],
+          `${name} at φ ${phi}`,
+        );
+      }
+    }
+    const h = 1e-4;
+    for (let seam = 0; seam <= 8; seam++)
+      for (const side of [-1, 1]) {
+        const phi = seam + side * 5 * h;
+        if (phi < 0 || phi > 8) continue;
+        const F = frames({
+          source,
+          phi: [phi, phi + side * h, phi + 2 * side * h],
+        });
+        const [p1, p2] = ruling(phi);
+        for (const p of [p1, p2]) {
+          const a = apply(F.poses, 0, p, r),
+            b = apply(F.poses, 1, p, r),
+            c = apply(F.poses, 2, p, r);
+          // One-sided, second order, away from the seam.
+          const v = [0, 1, 2].map(
+            (k) => (-3 * a[k] + 4 * b[k] - c[k]) / (2 * h),
+          );
+          const speed = Math.hypot(...v);
+          assert.ok(speed < 1e-6 * r, `slip ${speed} at φ ${phi}`);
+        }
+        assert.ok(
+          Math.abs(F.ends[2]) < 1e-13 * r && Math.abs(F.ends[5]) < 1e-13 * r,
+        );
+      }
+    console.log(
+      `Oloid WASM: radius ${r}, ${n} frames in ${ms.toFixed(0)} ms, contact height ${worst.height.toExponential(1)}, normal ${worst.normal.toExponential(1)}, slip ${R.worst.slip[1].toExponential(1)}`,
+    );
+  }
+  const refusals = [
+    [
+      globalThis.tangentGardenOloidRoll,
+      { source: { version: 1, radius: 0 }, cycles: 1, samples: 4 },
+      "source.radius",
+    ],
+    [
+      globalThis.tangentGardenOloidRoll,
+      { source: { version: 2, radius: 1 }, cycles: 1, samples: 4 },
+      "source.version",
+    ],
+    [
+      globalThis.tangentGardenOloidRoll,
+      { source: { version: 1, radius: 1 }, cycles: 0, samples: 4 },
+      "cycles",
+    ],
+    [
+      globalThis.tangentGardenOloidRoll,
+      { source: { version: 1, radius: 1 }, cycles: 1, samples: 0 },
+      "samples",
+    ],
+    [
+      globalThis.tangentGardenOloidFrames,
+      { source: { version: 1, radius: 1 }, phi: [1, -1] },
+      "phi.1",
+    ],
+    [
+      globalThis.tangentGardenOloidFrames,
+      { source: { version: 1, radius: 1 }, phi: [1], extra: 1 },
+      undefined,
+    ],
+  ];
+  for (const [call, q, field] of refusals) {
+    const reply = JSON.parse(call(JSON.stringify(q)));
+    assert.ok(reply.error, JSON.stringify(q));
+    assert.equal(reply.field, field, JSON.stringify(q));
+  }
+}
+
 process.exit(0);

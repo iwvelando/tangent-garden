@@ -78,6 +78,7 @@ import {
   smoothLoopHelp,
 } from "../web/spatial/loop";
 import { pathHelp } from "../web/spatial/path";
+import { oloidHelp } from "../web/oloid/model";
 import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
@@ -403,6 +404,9 @@ test("every help a setting reveals keeps to the same limits", () => {
   table("atlas controls", atlasControlHelp, ["size", "framing"]);
   // Shown in the atlas's path mode.
   table("atlas path", atlasPathHelp);
+  // The rolling oloid's controls; radius and cycles, duration and repeat
+  // sit in pairs.
+  table("rolling oloid", oloidHelp, ["radius", "cycles", "duration", "repeat"]);
   add("once", onceHelp);
   add("back and forth", backAndForthHelp);
   table("pace", paceHelp);

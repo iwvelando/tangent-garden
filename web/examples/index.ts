@@ -16,6 +16,7 @@ import { lacePresets } from "../lace/model";
 import { shortenPresets } from "../shorten/model";
 import { threeBodyPresets } from "../threebody/model";
 import { mengerPresets } from "../recursive-solid/model";
+import { oloidPresets } from "../oloid/model";
 import { escapePresets } from "../escape/study";
 import { newtonPresets } from "../newton/study";
 import { recursivePresets } from "../recursive/model";
@@ -217,6 +218,17 @@ export const recursiveSolidExamples: Example[] = mengerPresets.map((p) => ({
   keywords:
     "menger sponge cube fractal recursive self-similar generations carpet sierpinski tunnels genus finite construction printable 3d print sculpture 3mf",
   printable: true,
+  fingerprint: fingerprint(p.study),
+}));
+
+// The rolling oloid likewise opens over the 3D study. Its thumbnails are
+// the drawing as it opens, at the roll's end, one picture per theme.
+export const oloidExamples: Example[] = oloidPresets.map((p) => ({
+  title: p.title,
+  caption: p.note,
+  family: "Rolling solids",
+  keywords:
+    "oloid rolling roll circles convex hull developable ruled surface footprint contact line strip no slip paul schatz motion",
   fingerprint: fingerprint(p.study),
 }));
 

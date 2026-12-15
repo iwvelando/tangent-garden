@@ -213,7 +213,13 @@ export function RecursiveSolidPreview({
   });
   // The 3D study a link saves: one overlay per link.
   const linkStudy = (recursiveSolid: MengerStudy): SpatialStudy => {
-    const { threeBody: _, physical, surfacePhysical, ...base } = entry.study;
+    const {
+      threeBody: _,
+      oloid: __,
+      physical,
+      surfacePhysical,
+      ...base
+    } = entry.study;
     const closed = <T extends { open?: boolean }>(p: T) => {
       const { open: _, ...rest } = p;
       return rest;

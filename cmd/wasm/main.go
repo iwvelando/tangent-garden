@@ -10,6 +10,7 @@ import (
 	"tangentgarden/engine/expr"
 	"tangentgarden/engine3"
 	"tangentgarden/engine4"
+	"tangentgarden/oloid"
 )
 
 func main() {
@@ -37,6 +38,7 @@ func main() {
 	registerFractalSolid()
 	registerThreeBody()
 	registerWork()
+	registerOloid()
 	hyper := js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
 			return `{"error":"expected one tesseract JSON request"}`
@@ -195,6 +197,7 @@ func refusal(err error) string {
 	var planar *engine.FieldError
 	var spatial *engine3.FieldError
 	var hyper *engine4.FieldError
+	var rolling *oloid.FieldError
 	switch {
 	case errors.As(err, &planar):
 		reply["field"] = planar.Field
@@ -202,6 +205,8 @@ func refusal(err error) string {
 		reply["field"] = spatial.Field
 	case errors.As(err, &hyper):
 		reply["field"] = hyper.Field
+	case errors.As(err, &rolling):
+		reply["field"] = rolling.Field
 	}
 	b, _ := json.Marshal(reply)
 	return string(b)
