@@ -242,13 +242,18 @@ test("the view through the slits shows each picture in proportion, in order and 
   expect(fit(measured, drawn)).toBeLessThan(1);
 });
 
-test("the drum plays forward and backward, turns by hand and by key, and stops at its start", async ({
+// The picture straight ahead, as the page says it.
+const ahead = async (d: Locator) =>
+  Number(await art(d).getAttribute("data-picture"));
+const isAhead = (d: Locator, k: number) =>
+  expect(art(d)).toHaveAttribute("data-picture", String(k));
+
+test("the drum plays forward and backward, turns by key, and stops at its start", async ({
   page,
 }) => {
   const d = await open(page);
-  const picture = async () => Number(await art(d).getAttribute("data-picture"));
-  const at = (k: number) =>
-    expect(art(d)).toHaveAttribute("data-picture", String(k));
+  const picture = () => ahead(d),
+    at = (k: number) => isAhead(d, k);
   const order = async () => {
     // Slowly, so that no picture is skipped between two looks.
     const out: number[] = [];
@@ -290,6 +295,22 @@ test("the drum plays forward and backward, turns by hand and by key, and stops a
   await page.keyboard.press("Home");
   await at(1);
 
+  // An impossible speed is refused under its field and stops no drawing.
+  await turn(d).fill("0.5");
+  await field(d, "Turns a second").fill("50");
+  await expect(d.getByText("Turns a second must be 0.01–10.")).toBeVisible();
+  await expect(d.getByRole("button", { name: "Resume motion" })).toBeDisabled();
+});
+
+test("the drum turns by hand, and a little rocking shows nothing new", async ({
+  page,
+}) => {
+  // Over a hundred whole views, which a runner draws in software.
+  test.setTimeout(120_000);
+  const d = await open(page);
+  const picture = () => ahead(d),
+    at = (k: number) => isAhead(d, k);
+  await art(d).focus();
   // The near side follows the pointer: rightward is counterclockwise.
   const box = (await art(d).boundingBox())!;
   const y = box.y + box.height / 2,
@@ -329,9 +350,15 @@ test("the drum plays forward and backward, turns by hand and by key, and stops a
   expect(after).toBeLessThan(6);
   for (let i = 0; i < 3; i++) await drag(-box.width / 2.2);
   expect(await picture()).toBeGreaterThan(12);
+});
 
-  // Scrubbed slowly with the pointer, the drum keeps up before release, and
-  // no button changes but Stop, which the start alone disables.
+// Scrubbed slowly with the pointer, the drum keeps up before release, and no
+// button changes but Stop, which the start alone disables.
+test("the drum keeps up with a slow scrub, and no button blinks", async ({
+  page,
+}) => {
+  const d = await open(page);
+  await turn(d).fill("0.05");
   const bar = (await turn(d).boundingBox())!;
   await d.evaluate((root) => {
     const changes: string[] = ((window as any).changes = []);
@@ -351,16 +378,37 @@ test("the drum plays forward and backward, turns by hand and by key, and stops a
       bar.x + bar.width * (0.1 + 0.03 * i),
       bar.y + bar.height / 2,
     );
-    passed.add(await picture());
+    passed.add(await ahead(d));
   }
   expect(passed.size).toBeGreaterThan(8);
   await page.mouse.up();
   expect(await page.evaluate(() => (window as any).changes)).toEqual([]);
+});
 
-  // An impossible speed is refused under its field and stops no drawing.
-  await field(d, "Turns a second").fill("50");
-  await expect(d.getByText("Turns a second must be 0.01–10.")).toBeVisible();
-  await expect(d.getByRole("button", { name: "Resume motion" })).toBeDisabled();
+// A movie draws its own frames alone: the view beneath stands still, and is
+// not drawn again for each step of the progress.
+test("an export leaves the standing view undrawn", async ({ page }) => {
+  const d = await open(page);
+  const settings = d.locator("#zoetrope-export-settings");
+  if (!(await settings.evaluate((e) => (e as HTMLDetailsElement).open)))
+    await settings.locator("summary").click();
+  await d.getByRole("slider", { name: "Export resolution" }).fill("0.5");
+  await field(d, "Export frame rate").selectOption("15");
+  await field(d, "Turns in the movie").fill("1");
+  await page.evaluate(() => {
+    const drawn = ((window as any).drawn = { live: 0, file: 0 });
+    const draw = WebGL2RenderingContext.prototype.drawArrays;
+    WebGL2RenderingContext.prototype.drawArrays = function (...a) {
+      drawn[(this.canvas as HTMLCanvasElement).isConnected ? "live" : "file"]++;
+      return draw.apply(this, a);
+    };
+  });
+  const download = page.waitForEvent("download");
+  await d.getByRole("button", { name: /^Export (MP4|animated WebP)/ }).click();
+  await download;
+  const drawn = await page.evaluate(() => (window as any).drawn);
+  expect(drawn.file).toBe(20);
+  expect(drawn.live).toBeLessThan(5);
 });
 
 test("the legend's inks are the pictures', in either theme and any scheme", async ({

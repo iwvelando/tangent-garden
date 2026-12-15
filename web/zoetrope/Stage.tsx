@@ -169,13 +169,14 @@ export function Stage({
       closer,
       room: palette.bg,
     });
-  // Every change but a turning drum's own, which draws as it moves.
+  // Every change to what it shows but a turning drum's own, which draws as
+  // it moves. One that is hidden draws when its size returns.
   const drawn = useRef(NaN);
   useEffect(() => {
     if (!through) return;
     if (drawn.current !== at.current.turned) draw();
     drawn.current = NaN;
-  });
+  }, [through, closer, held, palette.bg, b, inks, path, restored]);
   useEffect(() => {
     const el = canvas.current!;
     const sized = new ResizeObserver(() => latest.current.redraw());
