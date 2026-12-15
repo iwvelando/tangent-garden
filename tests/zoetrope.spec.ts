@@ -219,6 +219,23 @@ test("the view through the slits shows each picture in proportion, in order and 
     drawn.push(...seen[picture]);
   };
   for (const k of [0, 3, 6, 9, 13, 15]) await look(k / 16, k);
+  // The triangle points up, which alone tells an inverted picture: in the
+  // first, straight ahead, its violet is widest at the bottom.
+  await turn(d).fill("0");
+  const { data, width, height } = await pixels(d);
+  const rows: number[] = [];
+  for (let y = 0; y < height; y++) {
+    let violet = 0;
+    for (let x = Math.ceil(width * 0.4); x < width * 0.6; x++) {
+      const i = 4 * (y * width + x);
+      if (data[i + 2] - data[i + 1] > 25) violet++;
+    }
+    if (violet) rows.push(violet);
+  }
+  const part = Math.floor(rows.length / 4),
+    sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  expect(part).toBeGreaterThan(5);
+  expect(sum(rows.slice(-part))).toBeGreaterThan(2 * sum(rows.slice(0, part)));
   // Clockwise the orbit runs backward, from the same first picture.
   await field(d, "Direction").selectOption("Clockwise");
   for (const k of [0, 1, 5, 12]) await look(k / 16, (16 - k) % 16);
@@ -354,6 +371,31 @@ test("the legend's inks are the pictures', in either theme and any scheme", asyn
     );
   expect(new Set(marks.map((m) => m[0])).size).toBe(1);
   expect(new Set(marks.map((m) => m[1])).size).toBe(3);
+});
+
+test("a new configuration keeps the drum, from its own start", async () => {
+  const { configurationStudy, replaced } =
+    await import("../web/threebody/model");
+  const { defaultZoetrope } = await import("../web/zoetrope/model");
+  const was = {
+    ...configurationStudy("figure-eight"),
+    zoetrope: {
+      ...defaultZoetrope,
+      drum: { ...defaultZoetrope.drum, start: 3, count: 20 },
+    },
+  };
+  const next = replaced(configurationStudy("lagrange-equal"), was);
+  expect(next.configuration).toBe("lagrange-equal");
+  expect(next.zoetrope).toEqual({
+    ...was.zoetrope,
+    drum: { ...was.zoetrope.drum, start: 0 },
+  });
+  expect(
+    replaced(
+      configurationStudy("lagrange-equal"),
+      configurationStudy("figure-eight"),
+    ),
+  ).not.toHaveProperty("zoetrope");
 });
 
 test("the view opens steady, and the flickering one warns first", async ({
@@ -581,7 +623,8 @@ test("a canceled movie leaves no file, and the next one decodes to whole turns",
   await expect(d.getByText(/^Exporting MP4…/)).toHaveCount(0);
 
   // 32 frames a turn: two a picture, the even ones half a pitch past its
-  // slit, where it stands whole straight ahead.
+  // slit, where it stands whole straight ahead. Clockwise, so backward.
+  await field(d, "Direction").selectOption("Clockwise");
   await field(d, "Turns a second").fill(String(15 / 32));
   await field(d, "Turns in the movie").fill("2");
   const download = page.waitForEvent("download");
@@ -599,10 +642,11 @@ test("a canceled movie leaves no file, and the next one decodes to whole turns",
       drawn: XY[] = [];
     for (const [frame, k] of [
       [0, 0],
+      [8, 12],
       [16, 8],
-      [30, 15],
+      [30, 1],
       [32, 0],
-      [62, 15],
+      [62, 1],
     ]) {
       const data = decodedFrame(path, 500, 380, frame)!;
       measured.push(...centers({ data, width: 500, height: 380 }, 3));
