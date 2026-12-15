@@ -5717,6 +5717,62 @@ for (const offset of [1.05, 0.95]) {
   assert.match(JSON.parse(shorten(huge)).error, /too large/);
 }
 
+// A zoetrope's strip travels lifted: one figure-eight period in pictures,
+// closing in the study's arithmetic, its first the starting state under the
+// transform the strip declares; a refusal names the drum's field, and a
+// motion that does not return has a reason and no drum.
+{
+  const tb = globalThis.tangentGardenThreeBody;
+  const eight = JSON.parse(tb('{"corpus":true}')).cases[0];
+  const drum = {
+    start: 0,
+    count: 16,
+    radius: 90,
+    tileHeight: 52,
+    gap: 4,
+    slit: 3,
+    slitHeight: 40,
+    wall: 2,
+    distance: 350,
+    height: 145,
+    upright: true,
+    body: 7.5,
+    line: 1.2,
+    margin: 1.5,
+    light: 3,
+  };
+  const history = {
+    bodies: eight.bodies,
+    duration: eight.duration,
+    samples: 2,
+  };
+  const ask = (q) =>
+    hyperResult(
+      globalThis.tangentGardenZoetrope(
+        JSON.stringify({ history, period: eight.period, drum, ...q }),
+      ),
+    );
+  const { loop, build } = ask({});
+  assert.equal(loop.eligible, true);
+  assert.ok(loop.position < 2e-9 && loop.velocity < 2e-9);
+  const strip = build.strip;
+  assert.equal(strip.places.length, 16);
+  assert.equal(strip.ids[15], "picture/16");
+  eight.bodies.forEach(({ position: p }, i) => {
+    const x = -(p.y - strip.center.y) * strip.scale * strip.style.stretch,
+      y = (p.x - strip.center.x) * strip.scale + strip.tileHeight / 2;
+    assert.ok(
+      Math.hypot(strip.places[0][i].x - x, strip.places[0][i].y - y) < 1e-9,
+    );
+  });
+  assert.equal(strip.paths[2].length, 240);
+  assert.equal(build.view.table.length, 8 * build.view.columns);
+  assert.equal(ask({ drum: { ...drum, slit: 60 } }).field, "drum.slit");
+  assert.equal(ask({ drum: { ...drum, count: 4.5 } }).field, "drum.count");
+  const short = ask({ history: { ...history, duration: 9 } });
+  assert.match(short.loop.reason, /before one period/);
+  assert.equal(short.build, undefined);
+}
 // Three bodies in space: a spatial history travels lifted, its paths as
 // Vec3 arrays. The corpus's embedded figure-eight is the planar case at
 // z = 0, and its history the planar history bit for bit in WASM, the

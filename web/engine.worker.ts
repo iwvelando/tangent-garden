@@ -173,6 +173,10 @@ declare const tangentGardenShorten: (
   json: string,
 ) => string | { json: string; lifted: import("./lifted").Lifted };
 declare const tangentGardenSpatialProbe: (json: string) => string;
+// A three-body history's drum, its pictures and sightlines (zoetrope.Plan).
+declare const tangentGardenZoetrope: (
+  json: string,
+) => string | { json: string; lifted: import("./lifted").Lifted };
 // A three-body history sampled at physical times
 // (engine/threebody.Prepared), a history and its twin compared
 // (engine/threebody.Pair), or the reference corpus as plain JSON.
@@ -382,6 +386,7 @@ self.onmessage = async ({
     | "threeBodySpatial"
     | "threeBodySpatialCorpus"
     | "threeBodyPaths"
+    | "zoetrope"
     | "escape"
     | "newton"
     | "recursive"
@@ -414,6 +419,7 @@ self.onmessage = async ({
   follow?: boolean;
   // A planar or spatial history's bodies as polylines over a plan.
   threeBodyPaths?: import("./threebody/print").HistoryPathsRequest;
+  zoetrope?: import("./zoetrope/model").ZoetropeRequest;
   // An escape-time step or orbit (engine/escape).
   escape?: {
     step?: import("./escape/model").StepRequest;
@@ -516,6 +522,14 @@ self.onmessage = async ({
     }
     if (data.action === "threeBodySpatialCorpus") {
       postLifted(data.id, tangentGardenThreeBody('{"spatialCorpus":true}'), 0);
+      return;
+    }
+    if (data.action === "zoetrope") {
+      postLifted(
+        data.id,
+        tangentGardenZoetrope(JSON.stringify(data.zoetrope)),
+        0,
+      );
       return;
     }
     if (data.action === "threeBodyPaths") {

@@ -1041,6 +1041,80 @@ test("three-body help fits both tiers and states the engine's limits", async ({
     expect(text).toContain(limit);
 });
 
+test("zoetrope help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page
+    .locator('[data-example-title="A figure-eight in a slotted drum"]')
+    .click();
+  const d = page.getByRole("dialog", { name: "A three-body zoetrope" });
+  await expect(d.locator("#zoetrope-artwork")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  const entries = await d.evaluate((root) =>
+    Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+      const h = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+      const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+        HTMLElement | undefined;
+      brief?.querySelector(".help-more")?.remove();
+      return {
+        topic: toggle.getAttribute("aria-label"),
+        paired: !!toggle.closest(".pair"),
+        brief: brief?.textContent ?? h.textContent ?? "",
+        more: h.querySelector(".hint-more")?.textContent ?? "",
+      };
+    }),
+  );
+  expect(entries.map((e) => e.topic)).toEqual([
+    "About Turns a second",
+    "About Direction",
+    "About Light",
+    "About Turns in the movie",
+    "About Export resolution",
+    "About Export quality",
+    "About Pictures",
+    "About First picture at",
+    "About Figure",
+    "About Mark size",
+    "About Orbit line",
+    "About Margin",
+    "About Color each body",
+    "About Drum radius",
+    "About Picture height",
+    "About Slit width",
+    "About Slit height",
+    "About Gap",
+    "About Wall",
+    "About Eye distance",
+    "About Eye height",
+    "About Light inside",
+    // The player follows the settings: it is in the stage.
+    "About Animation progress",
+  ]);
+  for (const e of entries) {
+    expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+      e.paired ? pairedBriefWords : 20,
+    );
+    expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+  }
+  const text = entries.map((e) => `${e.brief} ${e.more}`).join(" ");
+  for (const limit of [
+    "0.01–10",
+    "1–4,800",
+    "3 or more",
+    "At most 100,000",
+    "from 0 to one period",
+    "outside the drum",
+    "0 leaves it out",
+    "can pass 1,000,000 mm",
+    "outside, at most 1,000,000",
+  ])
+    expect(text).toContain(limit);
+});
+
 test("Mandelbrot and Julia help fits both tiers and states the engine's limits", async ({
   page,
 }) => {

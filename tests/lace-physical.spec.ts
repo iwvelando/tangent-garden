@@ -1135,17 +1135,19 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   const all = await cards.count();
   const filter = gallery.getByRole("button", { name: /^3D printable/ });
   const { lacePresets } = await import("../web/lace/model");
-  // Every three-body history prints as a space-time braid, and every
+  // Every three-body history prints as a space-time braid, but the example
+  // that opens a zoetrope over one, which has no print yet; and every
   // study with a parameter and garden without an inverted view as a
   // relief (tests/relief.spec.ts).
   const { threeBodyPresets } = await import("../web/threebody/model");
+  const braids = threeBodyPresets.filter((p) => !p.study.zoetrope).length;
   const { presets } = await import("../web/presets");
   const { gardenPresets } = await import("../web/garden/model");
   const { reliefFormats } = await import("../web/relief/model");
   const reliefs =
     presets.filter((p) => reliefFormats(p.config)).length +
     gardenPresets.filter((p) => !p.study.inversion).length;
-  const printable = lacePresets.length + threeBodyPresets.length + reliefs;
+  const printable = lacePresets.length + braids + reliefs;
   await expect(filter).toHaveText(`3D printable ${printable}`);
   await filter.click();
   await expect(filter).toHaveAttribute("aria-pressed", "true");
@@ -1159,7 +1161,7 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
     await cards.evaluateAll(
       (c) => c.filter((e) => e.hasAttribute("data-threebody-example")).length,
     ),
-  ).toBe(threeBodyPresets.length);
+  ).toBe(braids);
   // It combines with search, and turns off again.
   await gallery
     .getByRole("searchbox", { name: "Search examples" })

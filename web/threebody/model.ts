@@ -17,6 +17,7 @@ import {
 } from "./configurations";
 export type { ThreeBodyTwin } from "./configurations";
 import type { Agreement, HistoryPhysical } from "./print";
+import { defaultZoetrope, type ZoetropeStudy } from "../zoetrope/model";
 
 export type ThreeBodyBody = { mass: number; position: Vec; velocity: Vec };
 export type ThreeBodyBodies = [ThreeBodyBody, ThreeBodyBody, ThreeBodyBody];
@@ -137,6 +138,9 @@ export type ThreeBodyStudy = {
   // Make physical's braid settings for this history, and whether the
   // workshop is open (web/threebody/print.ts).
   physical?: HistoryPhysical;
+  // The drum that plays one period of this history, and whether it is open
+  // over the study (web/zoetrope/model.ts).
+  zoetrope?: ZoetropeStudy;
 };
 
 // The engine's admission limits and stopping policy (engine/threebody).
@@ -204,6 +208,15 @@ export const threeBodyPresets: {
     title: "Three bodies share a figure-eight",
     note: "Equal masses chase one another around one curve, a third of a period apart",
     study: configurationStudy("figure-eight"),
+  },
+  // Opens the drum over the study it plays.
+  {
+    title: "A figure-eight in a slotted drum",
+    note: "Sixteen pictures of one period, set around a zoetrope and brought to life through its slits",
+    study: {
+      ...configurationStudy("figure-eight"),
+      zoetrope: { ...structuredClone(defaultZoetrope), open: true },
+    },
   },
   {
     title: "A binary and a distant companion",
@@ -322,6 +335,22 @@ export function resumed(s: ThreeBodyStudy, was: ThreeBodyStudy) {
     ...(was.duration !== undefined && { duration: was.duration }),
     ...(was.twin && { twin: was.twin }),
     ...(was.physical && { physical: was.physical }),
+  };
+}
+
+// What a whole new initial state leaves of a study's printing and drum: the
+// braid's interval belonged to the old history, so its settings go; the
+// drum stays, from the new history's start.
+export function replaced(s: ThreeBodyStudy, was: ThreeBodyStudy) {
+  const { physical: _, zoetrope: __, ...next } = s;
+  return {
+    ...next,
+    ...(was.zoetrope && {
+      zoetrope: {
+        ...was.zoetrope,
+        drum: { ...was.zoetrope.drum, start: 0 },
+      },
+    }),
   };
 }
 

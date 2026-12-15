@@ -3960,10 +3960,40 @@ test("three-body links conform the configuration, an edited state and the presen
           // A twin example's comparison, and a long one's opening.
           ...("twin" in threeBody ? ["twin"] : []),
           ...("opens" in threeBody ? ["opens"] : []),
+          ...("zoetrope" in threeBody ? ["zoetrope"] : []),
         ].sort(),
       );
     }
   const threeBody = { ...presetThreeBody(0), ...edited };
+  // A drum's own schema: its bounds are accepted, and a field an older link
+  // lacks opens as the drum does.
+  const { defaultZoetrope } = await import("../web/zoetrope/model");
+  const withDrum = (zoetrope: unknown) =>
+    planarStudy({ ...ordinary, threeBody: { ...threeBody, zoetrope } })
+      .threeBody!.zoetrope;
+  for (const patch of [
+    { speed: 0.01 },
+    { speed: 10 },
+    { turns: 4800 },
+    { drum: { ...defaultZoetrope.drum, count: 100_000 } },
+  ])
+    assert.deepEqual(withDrum({ ...defaultZoetrope, ...patch }), {
+      ...defaultZoetrope,
+      ...patch,
+    });
+  assert.deepEqual(withDrum({ clockwise: true }), {
+    ...defaultZoetrope,
+    clockwise: true,
+  });
+  for (const [patch, path] of [
+    [{ speed: 10.5 }, "speed"],
+    [{ turns: 4801 }, "turns"],
+    [{ drum: { ...defaultZoetrope.drum, count: 100_001 } }, "drum.count"],
+  ] as const)
+    assert.throws(
+      () => withDrum({ ...defaultZoetrope, ...patch }),
+      (e: { field: string }) => e.field === `threeBody.zoetrope.${path}`,
+    );
   // Bounds are accepted.
   for (const patch of [
     { duration: 100 },

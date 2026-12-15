@@ -462,6 +462,12 @@ export class EngineClient {
     );
     return { result: reply.result, prepare: reply.timings?.prepare ?? NaN };
   }
+  // A three-body history's drum (zoetrope.Plan), or why it has none.
+  async zoetrope(
+    q: import("./zoetrope/model").ZoetropeRequest,
+  ): Promise<import("./zoetrope/model").ZoetropeReport> {
+    return (await this.request({ action: "zoetrope", zoetrope: q })).result;
+  }
   async threeBodySpatialCorpus(): Promise<
     import("./threebody/spatial").SpatialCase[]
   > {

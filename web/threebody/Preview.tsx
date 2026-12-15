@@ -27,6 +27,8 @@ import {
 } from "react";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { PathWorkshopContext } from "../paths/Context";
+import { ZoetropeContext } from "../zoetrope/Context";
+import { defaultZoetrope } from "../zoetrope/model";
 import { defaultHistoryPhysical, referenceNote } from "./print";
 import { ExportImageMenu } from "../ExportImageMenu";
 import type { Still } from "../export-image";
@@ -76,6 +78,7 @@ import {
   massesTotalOne,
   massTotal,
   refusedField,
+  replaced,
   resumed,
   studyBodies,
   studyDuration,
@@ -232,6 +235,10 @@ export function ThreeBodyPreview({
   const physicalEntry = useRef<HTMLButtonElement>(null),
     physicalWrap = useRef<HTMLSpanElement>(null),
     physicalQuiet = useQuietFocus(physicalWrap);
+  const drum = useContext(ZoetropeContext);
+  const drumEntry = useRef<HTMLButtonElement>(null),
+    drumWrap = useRef<HTMLSpanElement>(null),
+    drumQuiet = useQuietFocus(drumWrap);
 
   const chosen = corpus?.find((c) => c.name === study.configuration);
   const request = chosen && threeBodyRequest(study, chosen);
@@ -481,15 +488,10 @@ export function ThreeBodyPreview({
     setStudy((s) => ({ ...s, ...change }));
   // A whole initial state replaces every field's value: evaluations begun
   // before it are dropped rather than applied to it.
-  // The print goes with it: its interval belongs to the history it was
-  // chosen for.
   const replace = (change: (s: ThreeBodyStudy) => ThreeBodyStudy) => {
     generation.current++;
     setLastMass(2);
-    edit((s) => {
-      const { physical: _, ...next } = change(s);
-      return next;
-    });
+    edit((s) => replaced(change(s), s));
   };
   // Make physical raises this history along a time axis into a braid; the
   // study stays beneath it, and returning keeps the settings here. A
@@ -539,13 +541,44 @@ export function ThreeBodyPreview({
       },
     });
   };
-  // A link that saved the workshop open reopens it once its history is
-  // ready.
-  const reopened = useRef(!entry.study.threeBody?.physical?.open);
+  // The zoetrope plays one period of this history, which stays beneath it;
+  // returning keeps the drum's settings here.
+  const openZoetrope = (via: "keyboard" | "pointer") => {
+    if (!ready || !shown || !chosen) return;
+    pause();
+    const { open: _, ...kept } =
+      study.zoetrope ?? structuredClone(defaultZoetrope);
+    const { garden: __, lace: ___, shorten: ____, ...base } = entry.study;
+    drum.begin({
+      history: structuredClone(shown.request),
+      period: chosen.period,
+      configuration: {
+        name: chosen.name,
+        title: chosen.title,
+        source: chosen.source,
+      },
+      edited: study.bodies !== undefined,
+      settings: kept,
+      keep: (zoetrope) => setStudy((s) => ({ ...s, zoetrope })),
+      link: (zoetrope) => ({ ...base, threeBody: { ...study, zoetrope } }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") drumQuiet.onPointerDown();
+        else drumQuiet.onKeyDownCapture();
+        drumQuiet.quiet();
+        drumEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
+  // A link that saved the workshop or the drum open reopens it once its
+  // history is ready.
+  const reopened = useRef(false);
   useEffect(() => {
     if (reopened.current || !ready || !history) return;
     reopened.current = true;
-    openPhysical("keyboard");
+    const { physical, zoetrope } = entry.study.threeBody ?? {};
+    if (physical?.open) openPhysical("keyboard");
+    else if (zoetrope?.open) openZoetrope(entry.via);
   }, [ready, !!history]);
   // One value of one body, from the configuration's state the first time;
   // every other value stays as it was.
@@ -1315,6 +1348,42 @@ export function ThreeBodyPreview({
                   Exporting {exportState.text.short}…{" "}
                   {progressPercent(exportProgress)}
                 </p>
+              )}
+              {chosen && (
+                <>
+                  <h3 className="garden-section">Zoetrope</h3>
+                  {chosen.period > 0 ? (
+                    <>
+                      <p className="note">
+                        One period, cut into pictures around a slotted drum,
+                        plays again when the drum turns.
+                      </p>
+                      <span
+                        ref={drumWrap}
+                        onPointerDown={drumQuiet.onPointerDown}
+                        onKeyDownCapture={drumQuiet.onKeyDownCapture}
+                      >
+                        <button
+                          ref={drumEntry}
+                          type="button"
+                          disabled={!ready || exporting}
+                          onClick={(e) =>
+                            openZoetrope(
+                              e.detail === 0 ? "keyboard" : "pointer",
+                            )
+                          }
+                        >
+                          Open the zoetrope…
+                        </button>
+                      </span>
+                    </>
+                  ) : (
+                    <p className="note">
+                      A zoetrope repeats forever, so it needs a motion that
+                      returns to its start. This one is {chosen.periodicity}.
+                    </p>
+                  )}
+                </>
               )}
               <h3 className="garden-section">Trails and frame</h3>
               <div className="pair">

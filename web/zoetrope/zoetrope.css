@@ -1,0 +1,77 @@
+/* The zoetrope shares the garden family's workspace rules
+   (web/garden/garden.css); these are its own. The view through the slits,
+   the plan and the flat pictures take the same page, as its stills and
+   movies do. */
+.zoetrope-canvas,
+.zoetrope-drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000/760;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.zoetrope-canvas[hidden] {
+  display: none;
+}
+/* Across, a drag spins the drum; up and down, the page scrolls. */
+.zoetrope-canvas {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.zoetrope-canvas:active {
+  cursor: grabbing;
+}
+.zoetrope-show {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.zoetrope-show legend {
+  padding: 0;
+  margin: 0;
+}
+.zoetrope-show .check {
+  margin: 0;
+  min-height: 28px;
+}
+.zoetrope-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.zoetrope-legend svg {
+  border-radius: 3px;
+  background: #fff;
+}
+.zoetrope-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.zoetrope-readouts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 8px 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.zoetrope-readouts dt {
+  color: var(--muted);
+}
+.zoetrope-readouts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.zoetrope-trouble {
+  font-weight: 600;
+  color: var(--text);
+}

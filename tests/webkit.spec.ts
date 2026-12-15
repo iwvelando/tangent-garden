@@ -4967,6 +4967,42 @@ test("Make physical over a three-body study returns focus to that study in WebKi
   await expect(study).toBeVisible();
 });
 
+test("the zoetrope opens over a three-body study, turns and returns the focus in WebKit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page.locator('[data-threebody-example="0"]').click();
+  const study = page.getByRole("dialog", { name: "Three bodies" });
+  const entry = study.getByRole("button", { name: "Open the zoetrope…" });
+  await expect(entry).toBeEnabled({ timeout: 60_000 });
+  // By click: Safari focuses no clicked button, so the script does, quietly.
+  await entry.click();
+  const d = page.getByRole("dialog", { name: "A three-body zoetrope" });
+  const back = d.getByRole("button", { name: "Return to three bodies" });
+  await expect(d).toHaveAttribute("data-quiet", "");
+  await expect(back).toBeFocused();
+  const art = d.locator("canvas#zoetrope-artwork");
+  await expect(art).toHaveAttribute("aria-busy", "false", { timeout: 60_000 });
+  // The view is drawn, and a turned drum draws another.
+  const picture = () =>
+    art.evaluate((c) => (c as HTMLCanvasElement).toDataURL("image/png"));
+  const first = await picture();
+  expect(first.length).toBeGreaterThan(20_000);
+  await d.getByRole("slider", { name: "Animation progress" }).fill("0.25");
+  await expect(art).toHaveAttribute("data-picture", "5");
+  expect(await picture()).not.toBe(first);
+  await d.getByRole("button", { name: "Resume motion" }).click();
+  await expect(art).not.toHaveAttribute("data-picture", "5");
+  await d.getByRole("button", { name: "Stop motion" }).click();
+  await expect(art).toHaveAttribute("data-picture", "1");
+  await back.click();
+  await expect(d).toBeHidden();
+  await expect(entry).toBeFocused();
+  await expect(study).toHaveAttribute("data-quiet", "");
+});
+
 // Safari encodes no WebP, so the export settings offer MP4 alone. Changing a
 // setting checks the formats again; until then the form kept showing what
 // was last found, rather than offering both formats for a moment. An

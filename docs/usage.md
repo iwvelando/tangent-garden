@@ -719,6 +719,24 @@ In 2D, the examples gallery's **Three bodies** family opens three point masses p
 - **Links.** **Copy link** in the workshop saves the print, and the study's link keeps it.
 
 
+### A three-body zoetrope
+
+A zoetrope is a slotted drum: pictures stand inside its wall, and looking through the slits as it turns makes them move. In the gallery's **Three bodies** family, **A figure-eight in a slotted drum** opens one over the figure-eight, and **Open the zoetrope…** in a three-body study's settings opens one for that study. **Return to three bodies** goes back, and the study keeps the drum's settings ([definitions](mathematics.md#a-three-body-zoetrope)).
+
+- **What can fill a drum.** A drum repeats forever, so every body must return to its own start: the figure-eight and Lagrange's two triangles do. A nudged orbit, or a duration shorter than one period, is refused with the reason, and the study beneath is unchanged.
+- **Show.**
+  - **Through the slits** is what an observer sees, blur and all, and **Up close** the same, nearer.
+  - **From above** shows the drum, the eye and the lines of sight open at that moment.
+  - **Laid flat** is every picture in order, left to right as they face you from inside, with the slits where they stand above them.
+- **Turning it.** **Play motion** turns the drum at **Turns a second** (0.01–10). One turn is one period, so the motion repeats without a seam. **Clockwise**, as seen from above, plays the orbit backward. Drag across the view to spin the drum by hand and let it run down; on the focused drawing, ← and → turn it one picture and Home returns to the start.
+- **Light.** **Steady** holds each glimpse until the next slit brings another. **Flickering, as a real drum** gives each screen refresh only the light a drum would send in that time, so it flashes many times a second: avoid it if flashing light troubles you. The view always opens steady, and a link never saves this choice.
+- **Pictures.** **Pictures** sets how many there are, and **First picture at** the time of the first, within one period. A disk, a ring and a triangle mark bodies 1, 2 and 3, so they can be told apart without **Color each body**. Everything is drawn wider than it should look, because the turning drum narrows it.
+- **Drum, eye and light.** Every dimension is in millimeters, up to 1,000,000, and takes a constant expression. **What reaches the eye** gives the blur, the contrast, the gap between marks and the eye heights that show a whole picture, and says when a setting would keep you from following the bodies. These are worked out from the dimensions: no printed drum has been looked through yet.
+- **Exports.**
+  - **Export image** saves the view shown: a PNG through the slits, or a PNG or SVG from above and laid flat.
+  - **Export MP4 video** or **Export animated WebP** saves the view through the slits for **Turns in the movie**, whole turns that end where they began.
+  - Each file records the history, its period, the drum and the transform that places the bodies in a picture.
+
 ## Mandelbrot and Julia sets
 
 In 2D, the examples gallery's **Mandelbrot and Julia sets** family opens two linked planes of `z² + c` over your study, which stays beneath unchanged; **Return to study** goes back to it. Start with **Douady's rabbit**. Left, the **Mandelbrot plane**: each point is a parameter `c`, colored by what the orbit of 0 does. Right, the **Julia plane** of the selected `c`: each point is a start `z₀`. Tap the Mandelbrot plane to choose `c`, and the Julia plane to follow one orbit: a ring at the start, a dot for each later step with the first steps joined in order and, when it is caught, the dashed disk that proved it stays. **Show the orbit** hides or shows it. Each plane keeps its own view: drag to pan, scroll or pinch to zoom, or focus a plane and use the arrows, + and −, Home (or **Fit**) and Enter, which selects the center. Zoom stops where float64 could no longer tell neighboring samples apart.
