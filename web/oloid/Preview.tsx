@@ -90,6 +90,10 @@ function rolling(frames: number, pace: number | undefined) {
       : `${formatCount(Math.round(seconds / 60))} minutes`;
   return `Rolling ${formatCount(frames)} contact lines: about ${wait} here. Change a setting or return to the study to stop.`;
 }
+// The instants that warm the frames engine: enough calls of the roll's
+// frame code for a browser to optimize it, about 13 ms of work on a
+// desktop.
+const warmInstants = 96;
 const clampPitch = (p: number) =>
   Math.max(-oloidLimits.pitch, Math.min(oloidLimits.pitch, p));
 const clampPan = (v: number) =>
@@ -161,7 +165,7 @@ export function OloidPreview({
     null,
   );
   const framesSession = useRef<LatestSession<
-    { radius: number; phi: number },
+    { radius: number; phi: number[] },
     FramesReply
   > | null>(null);
 
@@ -274,10 +278,10 @@ export function OloidPreview({
     );
     framesSession.current = new LatestSession(
       () => new EngineClient(),
-      (client, q: { radius: number; phi: number }) =>
+      (client, q: { radius: number; phi: number[] }) =>
         client.oloidFrames({
           source: { version: 1, radius: q.radius },
-          phi: [q.phi],
+          phi: q.phi,
         }),
     );
     return () => {
@@ -362,7 +366,7 @@ export function OloidPreview({
       const i = sampleAt(phiAsked, r.samples);
       if (i !== undefined && i < r.frames) return resolve(instantOf(r, i));
       framesSession.current!.update(
-        { radius: r.source.radius, phi: phiAsked },
+        { radius: r.source.radius, phi: [phiAsked] },
         (f) => {
           const at = instantOf(f, 0);
           if (f.source.radius === r.source.radius) setInstant({ key: k, at });
@@ -371,6 +375,25 @@ export function OloidPreview({
         reject,
       );
     });
+  // Once a roll is shown, the frames engine is warmed: its worker loads
+  // and compiles the engine on its first request, and a browser runs new
+  // code slowly at first, which on a phone held up Play's first frames by
+  // up to a second. Instants spread over a cycle, between the samples, do
+  // both before anyone presses Play; nothing is drawn from them.
+  useEffect(() => {
+    if (!roll || !rollKey || playing || film) return;
+    framesSession.current!.update(
+      {
+        radius: roll.source.radius,
+        phi: Array.from(
+          { length: warmInstants },
+          (_, k) => (4 * (k + 0.37)) / warmInstants,
+        ),
+      },
+      () => {},
+      () => {},
+    );
+  }, [rollKey]);
   // A seek while paused asks for its instant.
   useEffect(() => {
     if (!roll || !rollKey || playing || !film) return;

@@ -363,6 +363,29 @@ test("a long roll gives its wait, and returning stops it", async ({ page }) => {
   expect(rolled.every((e) => e.terminated)).toBe(true);
 });
 
+// Playing starts smoothly: the frames engine is loaded and has run the
+// roll's instants before Play, so the first frames wait for no download,
+// compile or first run; Play starts no new engine.
+test("the frames engine is warm before Play", async ({ page }) => {
+  await watchEngines(page, 4);
+  const d = await open(page);
+  const frames = async () =>
+    (await engines(page)).filter((e) => e.sent.oloidFrames);
+  await expect.poll(async () => (await frames()).length).toBe(1);
+  const [warm] = await frames();
+  expect(warm.first.oloidFrames.oloidFrames.phi.length).toBeGreaterThanOrEqual(
+    64,
+  );
+  const count = (await engines(page)).length;
+  await d.getByLabel("Duration", { exact: true }).fill("1");
+  await d.getByRole("button", { name: "Play roll" }).click();
+  await expect(d.getByRole("button", { name: "Play roll" })).toBeVisible({
+    timeout: 10_000,
+  });
+  expect((await engines(page)).length).toBe(count);
+  expect((await frames())[0].sent.oloidFrames).toBeGreaterThan(5);
+});
+
 // A point of the footprint stays where it lies on the floor: it is drawn
 // in the footprint's ink once the contact line has swept it and never
 // before, wherever the body has rolled on to, through turned cameras and
