@@ -94,6 +94,14 @@ function rolling(frames: number, pace: number | undefined) {
 // frame code for a browser to optimize it, about 13 ms of work on a
 // desktop.
 const warmInstants = 96;
+// Instants spread over a cycle, between the samples.
+const spread = (n: number) =>
+  Array.from({ length: n }, (_, k) => (4 * (k + 0.37)) / n);
+// A roll of this many frames or more, about half a second on a desktop, is
+// ended by an edit. A shorter one is sooner done than another engine is
+// started.
+const longRoll = 4000;
+const framesOf = (q: RollRequest) => 4 * q.cycles * q.samples + 1;
 const clampPitch = (p: number) =>
   Math.max(-oloidLimits.pitch, Math.min(oloidLimits.pitch, p));
 const clampPan = (v: number) =>
@@ -158,9 +166,10 @@ export function OloidPreview({
     canvas = useRef<HTMLCanvasElement>(null),
     viewer = useRef<ReturnType<typeof createOloidViewer> | null>(null);
   const [viewError, setViewError] = useState<string>();
-  // Milliseconds a frame the last roll took here, to say how long a long
-  // one will take.
-  const pace = useRef<number | undefined>(undefined);
+  // Milliseconds a frame takes here, as last measured, to say how long a
+  // long roll will take.
+  const [pace, setPace] = useState<number>();
+  const paced = useRef(false);
   const rollSession = useRef<LatestSession<RollRequest, RollReply> | null>(
     null,
   );
@@ -268,11 +277,19 @@ export function OloidPreview({
     rollSession.current = new LatestSession(
       () => new EngineClient(),
       async (client, q: RollRequest) => {
-        const start = performance.now();
+        const measured = (ms: number, frames: number) => {
+          paced.current = true;
+          setPace(ms / frames);
+        };
+        // A long roll before any other, as a link can open with, is first
+        // timed on a few instants, once they have run the engine warm.
+        if (!paced.current && framesOf(q) >= longRoll) {
+          const few = { source: q.source, phi: spread(warmInstants) };
+          await client.oloidFrames(few);
+          measured((await client.oloidFrames(few)).prepare, warmInstants);
+        }
         const r = await client.oloidRoll(q);
-        // This device's pace, for the next long roll's estimate.
-        if (r.frames >= 400)
-          pace.current = (performance.now() - start) / r.frames;
+        if (r.frames >= 400) measured(r.prepare, r.frames);
         return r;
       },
     );
@@ -301,13 +318,12 @@ export function OloidPreview({
     quiet.quiet();
     back.current!.focus();
   }, []);
-  // The roll follows the settings. A newer request interrupts one still
-  // being rolled, so an abandoned long roll stops at once; a superseded
-  // reply is never shown, and its instants are dropped with it.
+  // The roll follows the settings. A superseded reply is never shown, and
+  // its instants are dropped with it. An edit ends a long roll at once,
+  // the first one and one whose edit is taken back included.
   useEffect(() => {
     if (current || scalarPending || scalarError) return;
     const q = rollRequest(study);
-    if (shown) rollSession.current!.interrupt();
     framesSession.current!.invalidate();
     setInstant(undefined);
     rollSession.current!.update(
@@ -323,7 +339,10 @@ export function OloidPreview({
           key,
         }),
     );
-    return () => rollSession.current?.invalidate();
+    return () => {
+      if (framesOf(q) >= longRoll) rollSession.current?.interrupt();
+      else rollSession.current?.invalidate();
+    };
   }, [key, attempt, scalarPending, !!scalarError]);
 
   useEffect(() => {
@@ -383,13 +402,7 @@ export function OloidPreview({
   useEffect(() => {
     if (!roll || !rollKey || playing || film) return;
     framesSession.current!.update(
-      {
-        radius: roll.source.radius,
-        phi: Array.from(
-          { length: warmInstants },
-          (_, k) => (4 * (k + 0.37)) / warmInstants,
-        ),
-      },
+      { radius: roll.source.radius, phi: spread(warmInstants) },
       () => {},
       () => {},
     );
@@ -956,7 +969,7 @@ export function OloidPreview({
               >
                 {roll && current
                   ? `${formatCount(roll.frames)} contact lines over ${formatCount(roll.cycles)} ${roll.cycles === 1 ? "cycle" : "cycles"}; floor squares of ${readout(gridSquare(roll.source.radius))}.`
-                  : rolling(4 * study.cycles * study.samples + 1, pace.current)}
+                  : rolling(4 * study.cycles * study.samples + 1, pace)}
               </p>
               <h3 className="garden-section">Show</h3>
               <Field label="Framing" help={oloidHelp.framing}>
@@ -1100,9 +1113,10 @@ export function OloidPreview({
                   ))}
                 </dl>
                 <p className="note">
-                  Lengths in the radius's units. Heights and slips are what the
-                  engine measured on every sampled frame: zero, to rounding,
-                  means resting on the floor without slipping.
+                  Lengths in the radius's units. A height of zero, to rounding,
+                  means the body rests on the floor; a slip that falls a
+                  hundredfold at a tenth the step is the measurement's own
+                  error, not slipping.
                 </p>
               </section>
             </aside>

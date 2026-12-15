@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"sync"
 	"syscall/js"
 
 	"tangentgarden/oloid"
@@ -66,8 +67,9 @@ type oloidFrames struct {
 // allows.
 const circleChords = 256
 
-// The unit roll's development, made once: every request scales it.
-var unitRoll = oloid.NewRoll(oloid.DefaultPanels)
+// The unit roll's development, made once, by the first request that needs
+// it, so no other study's engine start pays for it: every request scales it.
+var unitRoll = sync.OnceValue(func() *oloid.Roll { return oloid.NewRoll(oloid.DefaultPanels) })
 
 // maxOloidRequest bounds a request's text: MaxListed instants, each at
 // most 24 characters, and room to spare.
@@ -107,15 +109,15 @@ func registerOloid() {
 		if err := q.Validate(); err != nil {
 			return refusal(err)
 		}
-		r := q.Source.Radius
-		s := unitRoll.Sample(r, oloid.Grid(q.Cycles, q.Samples))
+		r, unit := q.Source.Radius, unitRoll()
+		s := unit.Sample(r, oloid.Grid(q.Cycles, q.Samples))
 		reply := oloidRoll{
 			Version: oloid.Version, Source: q.Source, Cycles: q.Cycles, Samples: q.Samples,
-			Frames: len(s.Phi), Chords: circleChords, Panels: unitRoll.Panels,
-			Travel: r * unitRoll.Travel, Closure: unitRoll.Closure,
+			Frames: len(s.Phi), Chords: circleChords, Panels: unit.Panels,
+			Travel: r * unit.Travel, Closure: unit.Closure,
 			RulingLength: r * oloid.RulingLength, SlipSteps: oloid.SlipSteps,
 		}
-		strip := unitRoll.Strip()
+		strip := unit.Strip()
 		reply.Strip = r * r * strip.Area
 		for k, a := range strip.Sheets {
 			reply.Sheets[k] = r * r * a
@@ -147,7 +149,7 @@ func registerOloid() {
 		if err := q.Validate(); err != nil {
 			return refusal(err)
 		}
-		s := unitRoll.Sample(q.Source.Radius, q.Phi)
+		s := unitRoll().Sample(q.Source.Radius, q.Phi)
 		reply := oloidFrames{Version: oloid.Version, Source: q.Source, Count: len(q.Phi)}
 		return liftReply(&reply, `{"error":"The frames could not be encoded."}`, sampledFields(s), nil, map[string]map[string]any{"fields": {}})
 	}))

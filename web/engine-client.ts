@@ -330,13 +330,21 @@ export class EngineClient {
       { action: "oloidRoll", oloidRoll: q },
       null,
     );
-    return { ...reply.result, ...reply.fields };
+    return {
+      ...reply.result,
+      ...reply.fields,
+      prepare: reply.timings.prepare,
+    };
   }
   async oloidFrames(
     q: import("./oloid/model").FramesRequest,
   ): Promise<import("./oloid/model").FramesReply> {
     const reply = await this.request({ action: "oloidFrames", oloidFrames: q });
-    return { ...reply.result, ...reply.fields };
+    return {
+      ...reply.result,
+      ...reply.fields,
+      prepare: reply.timings.prepare,
+    };
   }
   // A curve-shortening film's summary and its loops at some physical times
   // (engine/shorten.Reply), with the worker's preparation time. The worker

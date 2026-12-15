@@ -107,6 +107,9 @@ export type Camera = {
   scale: [number, number];
   depth: number;
 };
+// How far past the roll's floor anything is drawn, in radii: the grid up to
+// two, and the envelope three contact lines from its own.
+const margin = 6;
 export function cameraOf(
   view: OloidView,
   framing: Framing,
@@ -154,18 +157,25 @@ export function cameraOf(
       (offset[0] + view.panX) * basis.right[i] +
       (offset[1] + view.panY) * basis.up[i],
   ) as [number, number, number];
-  return {
-    ...basis,
-    center,
-    scale: [k / aspect, k],
-    depth: 0.5 / (k * Math.hypot(box[1] - box[0], box[3] - box[2], box[5])),
-  };
+  // Depth spans everything drawn, whatever the zoom and wherever the body
+  // followed is: the whole roll's box and the margin about it.
+  const beyond = (i: number, lo: number, hi: number) =>
+    Math.abs(basis.back[i]) * Math.max(mid[i] - lo, hi - mid[i]);
+  const reach =
+    beyond(0, extent.x[0] - margin, extent.x[1] + margin) +
+    beyond(1, extent.y[0] - margin, extent.y[1] + margin) +
+    beyond(2, 0, extent.top);
+  return { ...basis, center, scale: [k / aspect, k], depth: 0.95 / reach };
 }
-// A point in radii, in clip units: x and y across and up from −1 to 1.
-export function project(c: Camera, p: readonly number[]): [number, number] {
+// A point in radii, in clip units, as the shaders place it: x and y across
+// and up, and z into the page, each drawn from −1 to 1.
+export function project(
+  c: Camera,
+  p: readonly number[],
+): [number, number, number] {
   const q = [p[0] - c.center[0], p[1] - c.center[1], p[2] - c.center[2]];
   const d = (v: readonly number[]) => v[0] * q[0] + v[1] * q[1] + v[2] * q[2];
-  return [d(c.right) * c.scale[0], d(c.up) * c.scale[1]];
+  return [d(c.right) * c.scale[0], d(c.up) * c.scale[1], -d(c.back) * c.depth];
 }
 
 // The floor grid's square in the source's units: the power of ten at or

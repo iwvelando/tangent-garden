@@ -26,7 +26,9 @@ export const oloidLimits = {
   samples: [1, 4000] as const,
   zoom: [0.25, 40] as const,
   pitch: 1.55,
-  pan: 20,
+  // Any part of any roll reaches the page's middle: the longest, 100
+  // cycles, ends about 243 radii from its own middle.
+  pan: 250,
   duration: [0.1, 3600] as const,
 };
 
@@ -55,6 +57,7 @@ export type FramesReply = Frames & {
   version: number;
   source: OloidSource;
   count: number;
+  prepare: number;
 };
 // The roll (oloidRoll): its frames at oloid.Grid, the body's rulings over
 // one cycle (P1, P2 and the outward normal, 9 each, in the local frame)
@@ -77,6 +80,8 @@ export type RollReply = Frames & {
   worst: { support: number; slip: [number, number] };
   slipSteps: [number, number];
   memory: number;
+  // Milliseconds the worker took, its start aside.
+  prepare: number;
   rulings: Float64Array;
   circles: Float64Array;
 };

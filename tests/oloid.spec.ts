@@ -2,12 +2,20 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { wireStudy } from "./study-link-wire";
 import { writeStudyLink } from "../web/study-link";
+import { baselineV2 } from "../web/study-link-baselines-v2";
 import { decodedFrame, decodeVideo, probe } from "./video";
 import { chooseColorScheme } from "./helpers";
 import { engines, watchEngines } from "./engines";
 import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 import { colorSchemes } from "../web/color-schemes";
-import { oloidInks, oloidPresets, type OloidView } from "../web/oloid/model";
+import {
+  oloidInks,
+  oloidLimits,
+  oloidPresets,
+  openingView,
+  presetOloid,
+  type OloidView,
+} from "../web/oloid/model";
 import { cameraOf, project, type Extent } from "../web/oloid/viewer";
 
 // The rolling oloid (#732) over the 3D notebook, through the real worker:
@@ -346,6 +354,111 @@ test("returning during a roll cancels it", async ({ page }) => {
   await expect(art(page)).toHaveAttribute("data-frames", "961");
 });
 
+// How far the page's color at the middle of the contact line, which is drawn
+// over everything, is from the contact line's ink.
+async function contactInked(page: Page) {
+  const ends = await numbers(page, "data-ends");
+  const r = Number(await art(page).getAttribute("data-radius"));
+  const { fx, fy } = await onPage(
+    page,
+    [0, 1, 2].map((k) => (ends[k] + ends[3 + k]) / 2 / r),
+  );
+  for (const f of [fx, fy]) {
+    expect(f).toBeGreaterThan(0.01);
+    expect(f).toBeLessThan(0.99);
+  }
+  return distance(
+    await pixel(page, fx, fy),
+    hex(oloidInks(false, "default").contact),
+  );
+}
+
+// The camera cuts nothing off: however long the roll, however far out the
+// view and wherever the body it follows, everything drawn lies between the
+// clip planes.
+test("no view cuts the roll in depth", () => {
+  for (const cycles of [1, 2, 10, 100]) {
+    const travel = 4.83679830462458 * cycles;
+    const extent: Extent = {
+      x: [-1.5, travel + 1.5],
+      y: [-1.78, 1.78],
+      top: 2.25,
+      points: [-1.5, travel + 1.5].flatMap((x) =>
+        [-1.5, 1.5].flatMap((y) => [x, y, 0, x, y, 2]),
+      ),
+    };
+    for (const framing of ["roll", "body"] as const)
+      for (const zoom of [oloidLimits.zoom[0], 1, oloidLimits.zoom[1]])
+        for (const pitch of [-oloidLimits.pitch, 0, 0.5, oloidLimits.pitch])
+          for (let turn = 0; turn < 8; turn++)
+            for (const body of [0, travel]) {
+              const yaw = 0.35 + (turn * Math.PI) / 4;
+              const view = { ...openingView, yaw, pitch, zoom };
+              const cam = cameraOf(view, framing, extent, body, 1000, 760);
+              // The grid reaches up to two radii past the roll, and the
+              // envelope three contact lines from its own.
+              for (const x of [-3.5, travel + 3.5])
+                for (const y of [-7, 7])
+                  for (const z of [0, 2.25])
+                    expect(
+                      Math.abs(project(cam, [x, y, z])[2]),
+                      JSON.stringify({ cycles, framing, view, body }),
+                    ).toBeLessThan(1);
+            }
+  }
+});
+
+// On the page: a long roll's start and end are both drawn, and so are the
+// default roll's when the view is zoomed all the way out.
+test("a long roll and a far view draw the roll to both ends", async ({
+  page,
+}) => {
+  const d = await open(page);
+  const bothEnds = async () => {
+    for (const p of [0, 1]) {
+      await seek(page, p);
+      expect(await contactInked(page)).toBeLessThan(60);
+    }
+  };
+  await art(page).focus();
+  for (let k = 0; k < 16; k++) await page.keyboard.press("-");
+  expect(JSON.parse((await art(page).getAttribute("data-view"))!).zoom).toBe(
+    0.25,
+  );
+  await bothEnds();
+  await art(page).focus();
+  await page.keyboard.press("Home");
+  await d.getByLabel("Cycles", { exact: true }).fill("30");
+  await ready(page);
+  await bothEnds();
+});
+
+// Zooming keeps the point under the pointer, at the far end of a long roll
+// too: the pan reaches every part of it.
+test("a long roll's end can be zoomed into", async ({ page }) => {
+  const d = await open(page);
+  await d.getByLabel("Cycles", { exact: true }).fill("100");
+  await d.getByLabel("Contact lines a quarter", { exact: true }).fill("20");
+  await ready(page);
+  const ends = await numbers(page, "data-ends");
+  const point = [0, 1, 2].map((k) => (ends[k] + ends[3 + k]) / 2);
+  const before = await onPage(page, point);
+  const b = (await art(page).boundingBox())!;
+  await page.mouse.move(b.x + before.fx * b.width, b.y + before.fy * b.height);
+  for (let k = 0; k < 30; k++) await page.mouse.wheel(0, -100);
+  await expect
+    .poll(
+      async () =>
+        JSON.parse((await art(page).getAttribute("data-view"))!).zoom as number,
+    )
+    .toBeGreaterThan(15);
+  const after = await onPage(page, point);
+  // The pointer's whole-pixel position, magnified twentyfold, is half a
+  // twentieth of the page.
+  expect(Math.abs(after.fx - before.fx)).toBeLessThan(0.05);
+  expect(Math.abs(after.fy - before.fy)).toBeLessThan(0.05);
+});
+
 // A long roll says how long it should take at this device's pace and how
 // to stop it; returning ends its worker at once.
 test("a long roll gives its wait, and returning stops it", async ({ page }) => {
@@ -361,6 +474,41 @@ test("a long roll gives its wait, and returning stops it", async ({ page }) => {
   const rolled = (await engines(page)).filter((e) => e.sent.oloidRoll);
   expect(rolled.length).toBeGreaterThan(0);
   expect(rolled.every((e) => e.terminated)).toBe(true);
+});
+
+// A link can open with a long roll, the first this page has made: it says
+// how long too, and an edit ends it at once rather than waiting for it. An
+// edit taken back ends the long roll it began.
+test("a long roll never outlives the edit that replaced it", async ({
+  page,
+}) => {
+  await watchEngines(page, 4);
+  const rolls = async () =>
+    (await engines(page)).filter((e) => e.sent.oloidRoll);
+  const study = { ...presetOloid(0), cycles: 100, samples: 1000 };
+  const token = await writeStudyLink("3d", {
+    ...baselineV2("3d"),
+    oloid: study,
+  });
+  await page.goto(`/?study=3d#s=${token}`);
+  const d = dialog(page);
+  await expect(summary(page)).toContainText(
+    /^Rolling 400,001 contact lines: about \d+ (seconds|minutes) here\. Change a setting or return to the study to stop\.$/,
+  );
+  await d.getByLabel("Cycles", { exact: true }).fill("1");
+  await d.getByLabel("Contact lines a quarter", { exact: true }).fill("30");
+  await expect(art(page)).toHaveAttribute("data-frames", "121");
+  const [first, ...rest] = await rolls();
+  expect(first.first.oloidRoll.oloidRoll.samples).toBe(1000);
+  expect(first.terminated).toBe(true);
+  expect(rest.at(-1)!.terminated).toBe(false);
+  await d.getByLabel("Contact lines a quarter", { exact: true }).fill("4000");
+  await expect
+    .poll(async () => (await rolls()).at(-1)!.sent.oloidRoll)
+    .toBeGreaterThan(1);
+  await d.getByLabel("Contact lines a quarter", { exact: true }).fill("30");
+  await ready(page);
+  expect((await rolls()).every((e) => e.terminated)).toBe(true);
 });
 
 // Playing starts smoothly: the frames engine is loaded and has run the
@@ -698,11 +846,11 @@ test("the roll scrubs with every control steady", async ({ page }) => {
   expect(drawn.size).toBeGreaterThan(6);
   await page.mouse.up();
   await expect(art(page)).toHaveAttribute("aria-busy", "false");
-  expect(
-    (await page.evaluate(() => (window as any).blinks)).filter(
-      (t: string) => !/Stop roll|Resume roll|Play roll/.test(t),
-    ),
-  ).toEqual([]);
+  // Stop alone, once, as the thumb leaves the rest; never Play, whose words
+  // alone follow the thumb.
+  expect(await page.evaluate(() => (window as any).blinks)).toEqual([
+    "Stop roll",
+  ]);
 });
 
 // Each role has an ink of its own under every scheme and theme, and the

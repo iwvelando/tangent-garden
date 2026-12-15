@@ -2227,10 +2227,10 @@ The oloid is the convex hull of two perpendicular circles of equal radius, each 
   - At 4,000 lines a quarter, consecutive lines lie 5·10⁻⁴ r apart along each edge of the strip.
   - A frame costs about 130 µs in WebAssembly and about 1.2 kB in the page.
   - The largest roll, 1,600,001 frames, took 215 s and a 1.2 GiB page heap in desktop Chromium, and a seek then took 9 ms; 400,001 frames took 53 s and 464 MiB. With the bounds lifted, 4,000,001 frames still drew, but in a 3.1 GiB page whose seeks slowed to seconds.
-  - A long roll says how long it should take at the device's pace, and an edit or returning stops it.
+  - A long roll says how long it should take at the device's pace, and an edit or returning stops it. The pace is the last roll's, or, for a long roll a link opens with, that of 96 instants timed first.
   - The links' schema repeats both bounds.
 - **At most 72,000 instants a frames request**, a defense against an unbounded request. The page asks for one at a time while playing, and 240 at a time for a movie, whose frames the shared export bounds at 7,200.
-- **Zoom from 0.25 to 40** over the framing's fit: at 40 a contact line of the default roll is about five times the page's width, and at 0.25 the roll fills a quarter of its fitted width. The pan stays within 20 radii of the frame's middle, and the pitch within ±1.55, the notebook's turntable. These bound an untrusted link. **Motion duration 0.1–3,600 seconds**, the notebooks' motion bound.
+- **Zoom from 0.25 to 40** over the framing's fit: at 40 a contact line of the default roll is about five times the page's width, and at 0.25 the roll fills a quarter of its fitted width. The pan stays within 250 radii of the frame's middle, since the longest roll ends about 243 from its own, so any part of any roll reaches the page's middle. The pitch stays within ±1.55, the notebook's turntable. These bound an untrusted link. **Motion duration 0.1–3,600 seconds**, the notebooks' motion bound.
 
 ## Orbital sculptures and space-time braids
 
