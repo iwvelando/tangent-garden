@@ -80,9 +80,9 @@ type Prepared = {
 type Show = "bed" | "together" | "open" | "track";
 const showNames: Record<Show, string> = {
   bed: "On the bed",
-  together: "Put together",
-  open: "Put together, cut open",
-  track: "The rolling track",
+  together: "Together",
+  open: "Cut open",
+  track: "Rolling track",
 };
 // Cut open, the view faces the plane the pins stand in. One piece on the bed
 // is seen from a little below, where its supports touch.

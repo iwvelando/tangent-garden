@@ -511,7 +511,7 @@ All of an oloid's surface rolls, so any way of printing it marks its track. **Pr
 - **Rest on** chooses the line one piece stands on. **Support angle** should match your slicer's, so that the drawing shows where its supports will touch.
 - **Surface tolerance** is how far the true surface may stand outside the flat facets. A very fine one says how long it will take, and **Cancel** stops it.
 
-**Show** chooses the drawing: the parts on the bed, the halves put together, the same cut open along the pins, or **The rolling track**, one cycle's footprint from above with the seam, the resting line, the supported surface and any coarse facets marked where the roll crosses them.
+**Show** chooses the drawing: the parts **On the bed**, the halves **Together**, the same **Cut open** along the pins, or the **Rolling track**, one cycle's footprint from above with the seam, the resting line, the supported surface and any coarse facets marked where the roll crosses them.
 
 **Putting the halves together.** Turn one half over, set the pins, glue the flat faces and press the rims flush while the glue sets. Then sand the seam. The report's contact, fit and roll are computed from the file's own mesh; no printed oloid has been rolled to confirm them.
 

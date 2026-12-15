@@ -454,6 +454,21 @@ for (const size of splitSizes)
       first: w.locator(".workspace-panel :is(input, select)").first(),
     };
     await checkSplitWorkspace(page, w, { ...parts, drawings: canvas(w) });
+    // The menu is wide enough for its longest choice, at the size an iPhone
+    // sets it.
+    expect(
+      await field(w, "Show").evaluate((e) => {
+        e.style.fontSize = "16px";
+        const given = e.getBoundingClientRect().width;
+        const free = e.cloneNode(true) as HTMLElement;
+        free.style.cssText +=
+          ";position:absolute;width:max-content;max-width:none;flex:none";
+        e.parentElement!.append(free);
+        const wanted = free.getBoundingClientRect().width;
+        free.remove();
+        return wanted - given;
+      }),
+    ).toBeLessThanOrEqual(1);
     await field(w, "Show").selectOption("track");
     await expect(track(w)).toBeVisible();
     for (const l of [track(w), ...parts.inView]) {
