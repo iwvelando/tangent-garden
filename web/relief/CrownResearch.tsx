@@ -366,7 +366,7 @@ export default function CrownResearch() {
               </Field>
               <Field
                 label="Construction"
-                help="Partition cuts the plan where the higher line changes; the sampled surface joins grid points, for comparison."
+                help="Partition cuts the plan where the higher line changes. The sampled surface, for comparison, needs a 0.4 mm step to validate here."
               >
                 <select
                   value={
