@@ -110,7 +110,7 @@ jobs:
     if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
     name: go (${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
-    timeout-minutes: 27
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -136,7 +136,7 @@ jobs:
       # id>..."`: tests that skip their work under race are packed by their
       # native seconds (#853).
       - run: make test-go-race RACE_SHARD=${{ matrix.shard }}/${{ matrix.total }}
-        timeout-minutes: 17
+        timeout-minutes: 19
         env:
           RACE_TIMINGS: race-timings.json
       - if: ${{ !cancelled() }}

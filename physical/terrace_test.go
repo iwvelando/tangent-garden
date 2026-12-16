@@ -289,6 +289,7 @@ func TestTerraceCases(t *testing.T) {
 // Every contour relief says whether its levels can fill as terraces, and
 // why not; asked anyway, a relief is refused under steps.terraces.
 func TestTerraceAvailability(t *testing.T) {
+	nativeOnly(t)
 	if s := buildFractal(t, fractalRequest(juliaSource(3, 4, 5))); s.Fractal.Terraces == nil || !s.Fractal.Terraces.Available || s.Fractal.Terraces.Reason != "" {
 		t.Errorf("the rabbit: %+v", s.Fractal.Terraces)
 	}

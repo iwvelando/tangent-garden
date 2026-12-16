@@ -226,6 +226,7 @@ func TestTileSides(t *testing.T) {
 
 // The automatic grid step keeps the field within its ceiling.
 func TestAutomaticGrid(t *testing.T) {
+	nativeOnly(t)
 	q := solidRequest(starLace(2, 1000), 250, 2, Raised, RimMotif)
 	lim := DefaultLimits
 	lim.Nodes = 900_000

@@ -315,6 +315,7 @@ func fmtFloat(v float64) string { b, _ := json.Marshal(v); return string(b) }
 // a neck or do not meet at all. Separate parts stay separate; joined ones
 // become one piece; nothing is fused to make one file.
 func TestPathClearanceAndJoints(t *testing.T) {
+	nativeOnly(t)
 	// Either side of the 1 mm clearance: 1.1 mm passes, 0.9 mm fails, and
 	// the scan measures the gap it fails.
 	clear := build(t, crossing(5.1, false))
@@ -397,6 +398,7 @@ func TestPathTightBend(t *testing.T) {
 // slicer unions. Every construction can stand on it, and the package keeps
 // the two parts.
 func TestPathBase(t *testing.T) {
+	nativeOnly(t)
 	for _, policy := range []string{PolicyUnion, PolicySweep, PolicyAuto} {
 		q := pathRequest(policy, 100, 5, trefoilSource())
 		q.Base = &PathBase{Thickness: 3, Sink: 1.25, Margin: 4}
@@ -487,6 +489,7 @@ func TestPathCorpusSplitsArtFromFixtures(t *testing.T) {
 }
 
 func TestPathRefusals(t *testing.T) {
+	nativeOnly(t)
 	ok := pathRequest(PolicyUnion, 60, 4, parametric("t", "0", "0", 0, 1))
 	for _, c := range []struct {
 		edit  func(*PathSolidRequest)
@@ -557,6 +560,7 @@ func TestPathLimits(t *testing.T) {
 // The package reopens with the same mesh and pieces, and its settings
 // rebuild the same bytes.
 func TestPathPackageReadsBack(t *testing.T) {
+	nativeOnly(t)
 	s := build(t, pathRequest(PolicyUnion, 80, 3, fibers(2, math.Pi/4, [6]float64{0, 0, 0.5, 0, 0, 0})))
 	m, info, err := Read3MF(s.Package)
 	if err != nil || info.Unit != "millimeter" {

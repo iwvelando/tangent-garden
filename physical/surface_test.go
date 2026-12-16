@@ -98,6 +98,7 @@ func TestSurfaceSphereSolid(t *testing.T) {
 // Outward and inward name the side of the enclosed region, whatever the
 // chart's normal, so reverse changes nothing.
 func TestSurfaceSphereShell(t *testing.T) {
+	nativeOnly(t)
 	for _, reverse := range []bool{false, true} {
 		for _, side := range []string{SideInward, SideOutward, SideSymmetric} {
 			src := sphereSource(1)

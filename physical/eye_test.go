@@ -548,6 +548,7 @@ func TestEyeRefusals(t *testing.T) {
 // Off is the plaque as it was: the request records no eye, and building
 // one first leaves nothing behind.
 func TestEyeOffIsThePlaqueAsItWas(t *testing.T) {
+	nativeOnly(t)
 	q := openLace(RimClean)
 	before, err := BuildLaceSolid(q, DefaultLimits)
 	if err != nil {
