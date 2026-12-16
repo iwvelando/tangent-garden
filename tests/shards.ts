@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 // Playwright's own --shard splits the alphabetical list of tests into
 // blocks of equal count, so a run of heavy files (the every-preset sweeps,
 // the spatial studies) makes one shard far slower than the rest. Here each
-// spec file goes, longest first, to the shard with the least time so far.
+// spec file goes, longest first, to the shard with the least time so far, and
+// the slowest shards then trade files until none ends sooner for it.
 // Every spec file on disk is placed, so a new file is never left out; one
 // with no recorded duration counts as the average. Refresh the durations
 // with `make test-durations RUN=<run id>` when shards drift apart.
@@ -44,7 +45,48 @@ export function packShards(
     shard.load += time(f);
     shard.files.push(f);
   }
-  return shards.map((s) => s.files.sort());
+  const packed = shards.map((s) => s.files.sort());
+  balanceOrder(packed, Object.fromEntries(files.map((f) => [f, time(f)])));
+  return packed;
+}
+
+// Shards of equal sums still end apart, since a shard's two workers take its
+// files in name order (shardSeconds): a long file late in the alphabet runs
+// on alone. While it helps, the slowest shard gives a file to another, or
+// trades one for another's, taking the change that leaves the slower of the
+// two soonest done. Its only file never goes, since that would end no sooner.
+// Each step leaves both shards ending before the slowest did, so it stops,
+// and the first of equal changes keeps it repeatable.
+function balanceOrder(shards: string[][], durations: Record<string, number>) {
+  const ends = shards.map((s) => shardSeconds(s, durations));
+  for (;;) {
+    const slow = ends.indexOf(Math.max(...ends));
+    let best = ends[slow];
+    let change: (() => void) | undefined;
+    for (let other = 0; other < shards.length; other++) {
+      if (other === slow) continue;
+      for (const mine of shards[slow])
+        for (const theirs of [undefined, ...shards[other]]) {
+          const swap = (files: string[], out?: string, add?: string) => [
+            ...files.filter((f) => f !== out),
+            ...(add ? [add] : []),
+          ];
+          const a = swap(shards[slow], mine, theirs);
+          const after = [shardSeconds(a, durations)];
+          if (after[0] >= best) continue;
+          const b = swap(shards[other], theirs, mine);
+          after.push(shardSeconds(b, durations));
+          if (after[1] >= best) continue;
+          best = Math.max(...after);
+          change = () => {
+            [shards[slow], shards[other]] = [a.sort(), b.sort()];
+            [ends[slow], ends[other]] = after;
+          };
+        }
+    }
+    if (!change) return;
+    change();
+  }
 }
 
 // How long a shard's tests take on CI's two workers. Playwright gives the
