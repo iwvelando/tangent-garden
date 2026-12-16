@@ -212,3 +212,33 @@ func TestCheckPressedFacesAndLongPairs(t *testing.T) {
 		t.Errorf("long slabs crossing: unresolved %v, crossings %d", r.Unresolved, r.SelfIntersections)
 	}
 }
+
+// Two edges of one straight run, apart along it (#766, from a relief's
+// floor beside a normal): all four orientations are zero but for rounding,
+// and chance signs are no crossing. Moved along the run until they overlap
+// they touch, and turned across each other they cross.
+func TestSegmentMeetApartOnOneLine(t *testing.T) {
+	p, q := complex(1.8262710571108873, -49.400000000000006), complex(6.2446693225595356, -55)
+	a, b := complex(6.560269198663015, -55.400000000000006), complex(9.24286814554255, -58.800000000000004)
+	if orient2(p, q, a)*orient2(p, q, b) >= 0 || orient2(a, b, p)*orient2(a, b, q) >= 0 {
+		t.Fatal("the fixture's rounding must give both edges chance signs")
+	}
+	for _, s := range [][4]complex128{{p, q, a, b}, {q, p, a, b}, {a, b, p, q}, {b, a, q, p}} {
+		if got := segmentMeet(s[0], s[1], s[2], s[3]); got != 0 {
+			t.Errorf("segments apart on one line meet: %d", got)
+		}
+	}
+	if got := segmentMeet(p, q, q, b); got != 1 {
+		t.Errorf("segments sharing an end: %d, want 1", got)
+	}
+	if got := segmentMeet(p, b, q+1, q-1); got != 2 {
+		t.Errorf("segments crossing: %d, want 2", got)
+	}
+	// Level with an axis, boxes overlap on one axis only.
+	if got := segmentMeet(0, 1, 2, 3); got != 0 {
+		t.Errorf("level segments apart: %d, want 0", got)
+	}
+	if got := segmentMeet(0, 2, 1, 3); got != 1 {
+		t.Errorf("level segments overlapping: %d, want 1", got)
+	}
+}

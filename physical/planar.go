@@ -1198,6 +1198,24 @@ type planarOptions struct {
 	parts bool
 }
 
+// fillRefusal turns a face that could not be filled with triangles into a
+// refusal of the grid step, which says where the face is: another step
+// moves the corners there. Any other error is returned as it is.
+func fillRefusal(err error, grid float64) error {
+	var st *StalledError
+	if !errors.As(err, &st) {
+		return err
+	}
+	side := func(v float64, above, below string) string {
+		if v < 0 {
+			above = below
+		}
+		return strconv.FormatFloat(math.Abs(v), 'f', 1, 64) + " mm " + above
+	}
+	return &FieldError{"grid", fmt.Sprintf("At a %s mm grid step, a face %s and %s from the center could not be filled. Choose a slightly different grid step.",
+		strconv.FormatFloat(grid, 'f', -1, 64), side(real(st.At), "right", "left"), side(imag(st.At), "up", "down"))}
+}
+
 func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*PlanarSolid, error) {
 	if err := q.validate(); err != nil {
 		return nil, err
@@ -1769,7 +1787,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			return nil, &FieldError{"steps.terraces", "The sampled field does not settle every band inside the plaque: raise the iterations, or choose levels farther from the set."}
 		}
 		if err != nil {
-			return nil, err
+			return nil, fillRefusal(err, h)
 		}
 		s.Top = opt.heights[len(opt.heights)-1]
 		t.samples, t.fills = nil, nil
@@ -1785,6 +1803,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		if q.Design.Simplify {
 			s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, R)
 			s.Stats.Specks += g.Clean()
+			s.Simplified.count(g, s.Cells)
 			s.Cells = AnalyzeCells(g, plan, comp, need)
 			for _, p := range append(append([]complex128(nil), s.Simplified.Removed...), s.Simplified.Filled...) {
 				s.SimplifiedAt = append(s.SimplifiedAt, real(p), imag(p))
@@ -1826,7 +1845,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim)
 		}
 		if err != nil {
-			return nil, err
+			return nil, fillRefusal(err, h)
 		}
 	}
 	if q.Mount != nil {
@@ -1981,27 +2000,11 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 	if !s.terraced {
 		const fixRemove = "Turn on Remove features below the minimums"
 		c := s.Cells
-		cellWhat := "Gaps between raised lines"
-		if q.Design.Treatment == Recessed {
-			cellWhat = "Webs between grooves"
-		}
-		failed := c.Failed
+		var simplified *SimplifyReport
 		if q.Design.Simplify {
-			failed -= c.Vanished
+			simplified = &s.Simplified
 		}
-		cell := CheckItem{ID: "cells", Label: cellWhat, Required: true, Evidence: Sampled, Value: 2 * c.Worst().Radius, Limit: c.Need,
-			Detail: fmt.Sprintf("%d cells: %d fail (%d vanished), %d unresolved; sampled lower bound, true diameter at most %.3g mm more",
-				c.Count, c.Failed, c.Vanished, c.Unresolved, 2*c.Allowance),
-			Hint: fixRemove + ", or enlarge the plaque, narrow the lines, or choose a smaller disk."}
-		switch {
-		case failed > 0:
-			cell.Status = StatusFail
-		case c.Unresolved > 0:
-			cell.Status = StatusUnresolved
-		default:
-			cell.Status = StatusPass
-		}
-		out = append(out, cell)
+		out = append(out, cellCheck(c, q.Design.Treatment != Recessed, simplified, fixRemove+", or enlarge the plaque, narrow the lines, or choose a smaller disk."))
 		separate := CheckItem{ID: "separate", Label: "Separate pieces stay apart", Required: true, Evidence: Sampled,
 			Status: pass(len(c.Fused) == 0), Value: float64(len(c.Fused)), Limit: c.Need,
 			Detail: separation(s.Source.Pieces, len(c.Fused), c.Need),

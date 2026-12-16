@@ -952,6 +952,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	if q.Design.Simplify {
 		s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, plaque)
 		s.Stats.Specks += g.Clean()
+		s.Simplified.count(g, s.Cells)
 		s.Cells = AnalyzeCells(g, plan, comp, need)
 		for _, p := range append(append([]complex128(nil), s.Simplified.Removed...), s.Simplified.Filled...) {
 			s.SimplifiedAt = append(s.SimplifiedAt, real(p), imag(p))
@@ -1283,29 +1284,11 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 	}
 	out = append(out, meshChecks(s.Mesh, bodyHint)...)
 	c := s.Cells
-	cellWhat := "Gaps between raised lines"
-	if q.Design.Treatment == Recessed {
-		cellWhat = "Webs between grooves"
-	}
-	// With simplifying, source cells filled away are what was asked for,
-	// not failures.
-	failed := c.Failed
+	var simplified *SimplifyReport
 	if simplify {
-		failed -= c.Vanished
+		simplified = &s.Simplified
 	}
-	cell := CheckItem{ID: "cells", Label: cellWhat, Required: true, Evidence: Sampled, Value: 2 * c.Worst().Radius, Limit: c.Need,
-		Detail: fmt.Sprintf("%d cells: %d fail (%d vanished), %d unresolved; sampled lower bound, true diameter at most %.3g mm more",
-			c.Count, c.Failed, c.Vanished, c.Unresolved, 2*c.Allowance),
-		Hint: fixRemove + ", or enlarge the plaque, narrow the lines, or draw the rim or crop in."}
-	switch {
-	case failed > 0:
-		cell.Status = StatusFail
-	case c.Unresolved > 0:
-		cell.Status = StatusUnresolved
-	default:
-		cell.Status = StatusPass
-	}
-	out = append(out, cell)
+	out = append(out, cellCheck(c, q.Design.Treatment != Recessed, simplified, fixRemove+", or enlarge the plaque, narrow the lines, or draw the rim or crop in."))
 	separate := CheckItem{ID: "separate", Label: "Separate pieces stay apart", Required: true, Evidence: Sampled,
 		Status: pass(len(c.Fused) == 0), Value: float64(len(c.Fused)), Limit: c.Need,
 		Detail: separation(s.Source.Pieces, len(c.Fused), c.Need),

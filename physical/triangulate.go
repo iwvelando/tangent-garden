@@ -2,8 +2,10 @@ package physical
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"math/cmplx"
+	"slices"
 	"sort"
 )
 
@@ -89,21 +91,30 @@ func Nest(pts []complex128, loops [][]int32) (polys []Polygon, orphans []int) {
 	return polys, orphans
 }
 
-// ErrStalled is returned when ear clipping finds no ear: the polygon was
-// not simple, or its holes touched.
+// ErrStalled marks a polygon ear clipping could not fill: it was not
+// simple, or its holes touched. The error is a *StalledError, which says
+// where.
 var ErrStalled = errors.New("the triangulation found no ear")
+
+// StalledError is a polygon left with no ear, at a vertex of what
+// remained of it.
+type StalledError struct{ At complex128 }
+
+func (e *StalledError) Error() string {
+	return fmt.Sprintf("%v near x %.2f, y %.2f mm", ErrStalled, real(e.At), imag(e.At))
+}
+
+func (e *StalledError) Unwrap() error { return ErrStalled }
 
 type earList struct {
 	pts        []complex128
 	pt         []int32 // point of each node
 	prev, next []int32
-	dead       []bool
 }
 
 func (e *earList) add(p int32, after int32) int32 {
 	n := int32(len(e.pt))
 	e.pt = append(e.pt, p)
-	e.dead = append(e.dead, false)
 	if after < 0 {
 		e.prev = append(e.prev, n)
 		e.next = append(e.next, n)
@@ -180,9 +191,16 @@ func Triangulate(pts []complex128, p Polygon) ([][3]int32, error) {
 		e.next[b2] = after
 		e.prev[after] = b2
 	}
-	tris, err := e.clip(start)
+	// Where a straight run leans by rounding, the first pass may leave a
+	// sliver with no ear; only then is the polygon clipped afresh by the
+	// stricter rule, so one that fills at once keeps its triangles.
+	prev, next := slices.Clone(e.prev), slices.Clone(e.next)
+	tris, err := e.clip(start, false)
 	if err != nil {
-		return nil, err
+		e.prev, e.next = prev, next
+		if tris, err = e.clip(start, true); err != nil {
+			return nil, err
+		}
 	}
 	flip(pts, tris)
 	unflatten(pts, tris)
@@ -224,10 +242,11 @@ func unflatten(pts []complex128, tris [][3]int32) {
 			edge[[2]int32{t[k], t[(k+1)%3]}] = slot{i, k}
 		}
 	}
-	for _, i := range flats {
+	// give replaces triangle i, when it is flat and may be.
+	give := func(i int) bool {
 		t := tris[i]
 		if !flat(pts, t) {
-			continue
+			return false
 		}
 		// The longest side, from a to b, and the corner c across it.
 		k := 0
@@ -239,12 +258,12 @@ func unflatten(pts []complex128, tris [][3]int32) {
 		a, b, c := t[k], t[(k+1)%3], t[(k+2)%3]
 		s, ok := edge[[2]int32{b, a}]
 		if !ok {
-			continue
+			return false
 		}
 		d := tris[s.t][(s.k+2)%3]
 		n1, n2 := [3]int32{c, a, d}, [3]int32{d, b, c}
 		if cross(pts[a]-pts[c], pts[d]-pts[c]) <= 0 || cross(pts[b]-pts[d], pts[c]-pts[d]) <= 0 || flat(pts, n1) || flat(pts, n2) {
-			continue
+			return false
 		}
 		for _, x := range [][2]int32{{a, b}, {b, c}, {c, a}, {b, a}, {a, d}, {d, b}} {
 			delete(edge, x)
@@ -253,6 +272,17 @@ func unflatten(pts []complex128, tris [][3]int32) {
 		for _, j := range []int{i, s.t} {
 			for k := range 3 {
 				edge[[2]int32{tris[j][k], tris[j][(k+1)%3]}] = slot{j, k}
+			}
+		}
+		return true
+	}
+	// Flat triangles side by side on one straight run give way only from
+	// the outside in, so the list is gone through until nothing gives.
+	for again := true; again; {
+		again = false
+		for _, i := range flats {
+			if give(i) {
+				again = true
 			}
 		}
 	}
@@ -378,11 +408,13 @@ func (e *earList) visible(start, m int32) (int32, error) {
 	if pp == at {
 		return e.inside(hit, mp), nil
 	}
-	// Reflex nodes inside the triangle m, at, pp hide pp.
+	// Reflex nodes inside the triangle m, at, pp hide pp. None lies right
+	// of pp: where the ray meets pp itself but for rounding, the triangle
+	// is a line, and every later node of that row lies on it too (#766).
 	best, bestTan, bestDist := hit, math.Inf(1), math.Inf(1)
 	for n := start; ; {
 		r := e.at(n)
-		if n != hit && real(r) >= real(mp) && inTriangle(mp, at, pp, r) && e.turn(n) <= 0 {
+		if n != hit && real(r) >= real(mp) && real(r) <= real(pp) && inTriangle(mp, at, pp, r) && e.turn(n) <= 0 {
 			tan := math.Abs(imag(r)-imag(mp)) / (real(r) - real(mp))
 			d := math.Hypot(real(r)-real(mp), imag(r)-imag(mp))
 			if tan < bestTan || tan == bestTan && d < bestDist {
@@ -430,8 +462,11 @@ func inTriangle(a, b, c, p complex128) bool {
 	return !(neg && pos)
 }
 
-// clip removes ears until three nodes remain.
-func (e *earList) clip(start int32) ([][3]int32, error) {
+// clip removes ears until three nodes remain. Strictly, an ear's new side
+// may pass through no other node, however that node turns: one on a
+// straight run turns left or right by rounding alone, and an ear taken
+// along the run can leave it as a polygon with no area and no ear (#766).
+func (e *earList) clip(start int32, strict bool) ([][3]int32, error) {
 	alive := 0
 	lo, hi := e.at(start), e.at(start)
 	for n := start; ; {
@@ -461,6 +496,15 @@ func (e *earList) clip(start int32) ([][3]int32, error) {
 			break
 		}
 	}
+	// on reports whether p lies on the open segment from a to c, to
+	// rounding (flat).
+	on := func(p, a, c complex128) bool {
+		d := c - a
+		long := dot(d, d)
+		u := dot(p-a, d)
+		return u > 0 && u < long && math.Abs(cross(d, p-a)) <= 1e-9*long
+	}
+	dead := make([]bool, len(e.pt)) // the nodes already clipped
 	isEar := func(b int32) bool {
 		a, c := e.prev[b], e.next[b]
 		pa, pb, pc := e.at(a), e.at(b), e.at(c)
@@ -474,7 +518,7 @@ func (e *earList) clip(start int32) ([][3]int32, error) {
 		for j := j0; j <= j1; j++ {
 			for i := i0; i <= i1; i++ {
 				for _, n := range cells[j*side+i] {
-					if e.dead[n] || n == a || n == b || n == c {
+					if dead[n] || n == a || n == b || n == c {
 						continue
 					}
 					p := e.at(n)
@@ -482,6 +526,9 @@ func (e *earList) clip(start int32) ([][3]int32, error) {
 						continue
 					}
 					if inTriangle(pa, pb, pc, p) && e.turn(n) <= 0 {
+						return false
+					}
+					if strict && on(p, pa, pc) {
 						return false
 					}
 				}
@@ -495,7 +542,7 @@ func (e *earList) clip(start int32) ([][3]int32, error) {
 		if isEar(n) {
 			a, c := e.prev[n], e.next[n]
 			tris = append(tris, [3]int32{e.pt[a], e.pt[n], e.pt[c]})
-			e.dead[n] = true
+			dead[n] = true
 			e.next[a], e.prev[c] = c, a
 			alive--
 			n, stall = c, 0
@@ -504,12 +551,12 @@ func (e *earList) clip(start int32) ([][3]int32, error) {
 		n = e.next[n]
 		stall++
 		if stall > alive {
-			return nil, ErrStalled
+			return nil, &StalledError{e.at(n)}
 		}
 	}
 	a, c := e.prev[n], e.next[n]
 	if cross(e.at(n)-e.at(a), e.at(c)-e.at(a)) <= 0 {
-		return nil, ErrStalled
+		return nil, &StalledError{e.at(n)}
 	}
 	tris = append(tris, [3]int32{e.pt[a], e.pt[n], e.pt[c]})
 	return tris, nil

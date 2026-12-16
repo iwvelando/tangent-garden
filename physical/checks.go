@@ -172,3 +172,44 @@ func sizeChecks(d Design, p Profile) []CheckItem {
 	}
 	return out
 }
+
+// cellCheck is the check of a plaque's cells, the gaps between raised lines
+// or the webs between grooves, against their need. Simplified, cells that
+// closed are what was asked for, not failures: the check judges and shows
+// the cells kept, and counts apart those removed for being narrow and those
+// the lines had covered (#766).
+func cellCheck(c CellReport, raised bool, simplified *SimplifyReport, hint string) CheckItem {
+	label, gone, cover := "Gaps between raised lines", "filled", "covered by the lines"
+	if !raised {
+		label, gone, cover = "Webs between grooves", "removed", "cut away by the grooves"
+	}
+	failed, worst := c.Failed, c.Worst().Radius
+	detail := fmt.Sprintf("%d cells: %d fail (%d vanished), %d unresolved", c.Count, c.Failed, c.Vanished, c.Unresolved)
+	if simplified != nil {
+		failed -= c.Vanished
+		worst = math.Inf(1)
+		for _, cell := range c.Cells {
+			if !cell.Vanished {
+				worst = math.Min(worst, cell.Radius)
+			}
+		}
+		if math.IsInf(worst, 1) {
+			worst = 0
+		}
+		detail = fmt.Sprintf("narrowest of %d kept; %d narrower than %.3g mm %s, %d more %s", c.Count, simplified.closed, c.Need, gone, simplified.covered, cover)
+		if failed > 0 || c.Unresolved > 0 {
+			detail += fmt.Sprintf("; %d kept fail, %d unresolved", failed, c.Unresolved)
+		}
+	}
+	out := CheckItem{ID: "cells", Label: label, Required: true, Evidence: Sampled, Value: 2 * worst, Limit: c.Need, Hint: hint,
+		Detail: fmt.Sprintf("%s; sampled lower bound, true diameter at most %.3g mm more", detail, 2*c.Allowance)}
+	switch {
+	case failed > 0:
+		out.Status = StatusFail
+	case c.Unresolved > 0:
+		out.Status = StatusUnresolved
+	default:
+		out.Status = StatusPass
+	}
+	return out
+}

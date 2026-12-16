@@ -10,9 +10,28 @@ type SimplifyReport struct {
 	FilledArea  float64      `json:"filledArea"`
 	Removed     []complex128 `json:"-"`
 	Filled      []complex128 `json:"-"`
+	// closed counts the cells open before that nothing is left of, and
+	// covered those the lines had filled already.
+	closed, covered int
 	// changed marks the nodes whose side changed, or that the trimmed
 	// boundary passes beside.
 	changed []bool
+}
+
+// count records what became of the cells found before simplifying, from
+// the simplified grid. A cell's center is its deepest node, the last that
+// an opening of it would take.
+func (r *SimplifyReport) count(g *Grid, before CellReport) {
+	r.closed, r.covered = 0, before.Vanished
+	for _, c := range before.Cells {
+		if c.Vanished {
+			continue
+		}
+		i, j := g.index(c.Center + complex(g.H/2, g.H/2))
+		if g.F[j*g.NX+i] < 0 {
+			r.closed++
+		}
+	}
 }
 
 // Simplify removes, at the top level of the plaque, material thinner than
