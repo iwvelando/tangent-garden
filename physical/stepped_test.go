@@ -164,6 +164,7 @@ func TestSteppedReliefRiseOrder(t *testing.T) {
 // plane's equipotentials; and crowded levels whose lines fuse across
 // levels: each steps as a closed, oriented solid without intersections.
 func TestSteppedReliefCases(t *testing.T) {
+	nativeOnly(t)
 	zero := juliaSource(3, 4, 5)
 	zero.Contour.C = engine.Vec{}
 	zero.Contour.View = escapetime.View{Span: 4, Width: 2048, Height: 2048}

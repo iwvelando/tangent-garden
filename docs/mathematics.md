@@ -2381,7 +2381,7 @@ Make physical prints [the three-body zoetrope](#a-three-body-zoetrope) as a drum
 
 **Nothing needs supports.** Above the bed, the only surfaces facing down are the hub's seat, 55° from horizontal, the slits' roofs, a slit wide, and a 0.4 mm ledge at the bore's mouth that allows for a squashed first layer.
 
-**The files.** The drum, the stand and the tiles are separate jobs; tiles that do not fit one bed take more files, in order. A plate keeps 23 × 33 mm of the bed's front left corner clear: the X1-Carbon reserves 18 × 28 mm of it, and Bambu Studio refuses an object there. Each file's `tg:assembly` gives every part's way back to the drum's frame, the pictures' times, the order, the direction and the eye.
+**The files.** The drum, the stand and the tiles are separate jobs; tiles that do not fit one bed take more files, in order. A plate keeps 23 × 33 mm of the bed's front left corner clear (`bedCorner`, `physical/bed.go`): the X1-Carbon reserves 18 × 28 mm of it, and Bambu Studio refuses an object there. Each file's `tg:assembly` gives every part's way back to the drum's frame, the pictures' times, the order, the direction and the eye.
 
 ### How the zoetrope's print is checked
 
@@ -2661,6 +2661,12 @@ A braid on a disk may print as separate pieces instead of one joined object (`ph
 - **Bounded motion.** Poses are spaced so that no point of the moving piece travels more than `σ` along its helical arc between them. Between two poses, no point is farther than `σ/2` from where one of them puts it. A route whose poses all keep `g + σ/2` therefore keeps `g` throughout. Candidates are posed at `σ = 2` mm, and the one taken is posed again at `σ = 0.25` mm and must keep `g + 0.125` mm.
 - **The search.** A straight lift is tried first. Then, axis by axis, come the pitches the strands themselves wind at about that axis, fit by least squares to their unwrapped angle against height over their whole length and their first half, and steps of 0.5% about them. Last come 16 pitches from 10 to 400 mm a turn, in both hands. The axes are the disk's center, the source's origin, each foot's center, the feet's centroid and the midpoints of pairs of feet. Orders are tried depth first, and each removal is searched once. The first order that seats every piece is kept. When none does, the report names the smallest set of pieces no removal separates. A search that passes its distance-test ceiling is unresolved, not failed.
 - **Strands printed together.** Strands no route separates may be named to print together. They then become one piece on one foot, about their footprints together, which joins them below the disk's top. Their own separation is searched again and reported as a note.
+
+**The file of all pieces.** The pieces stand in rows 5 mm apart (`bedRows`, `physical/bed.go`), strands first and the disk last, the first row at the back. Each row is centered, and so are all the rows together. They keep 23 × 33 mm of the bed's front left corner clear, as the zoetrope's tiles do: the X1-Carbon reserves 18 × 28 mm of it, and Bambu Studio refuses the file when an object stands too near.
+
+- A row that would reach into the corner moves right of it. If one is too wide, every row is kept at most the bed's width less 23 mm. If they are then too many, the full rows move to the back.
+- Pieces that fit the bed only by standing in the corner are offered one by one on the X1-Carbon. Other printers reserve no corner and keep the file.
+- Bambu Studio's command line refused all 13 joint files of the three studies at 120 to 240 mm laid out from the bed's origin, and slices all 13 laid out so (X1C, 0.20 mm Standard, PLA Basic).
 
 **The three studies.** At the issue's settings (automatic, 1 mm clearance, 0.02 mm path error, the X1C profile, a 3 mm disk 4 mm past the tubes, 0.15 mm fit, 0.2 mm well), the feet are 1.6 mm deep over 1.2 mm of disk:
 

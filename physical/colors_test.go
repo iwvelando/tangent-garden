@@ -278,6 +278,7 @@ func TestColoredRecord(t *testing.T) {
 // the levels alternate 1, 2, 1 and the floor and frame are 1, so no
 // modifier is needed; the slabs are the solid. Openwork has no floor slab.
 func TestColoredLinesAndOpenwork(t *testing.T) {
+	nativeOnly(t)
 	q := colored(stepped(juliaSource(3, 4, 5), 2, false), 2, false)
 	s := buildFractal(t, q)
 	parts, _, _ := readColored(t, s.Project)

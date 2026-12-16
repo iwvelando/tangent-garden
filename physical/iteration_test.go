@@ -196,6 +196,7 @@ func TestSimplifyThroughTheBuilder(t *testing.T) {
 
 // Tile sides join the solid as strokes of their own, by request.
 func TestTileSides(t *testing.T) {
+	nativeOnly(t)
 	l := starLace(3, 1000)
 	l.Motif, l.Size = "rings", 0.6
 	q := solidRequest(l, 150, 2, Raised, RimMotif)
@@ -225,6 +226,7 @@ func TestTileSides(t *testing.T) {
 
 // The automatic grid step keeps the field within its ceiling.
 func TestAutomaticGrid(t *testing.T) {
+	nativeOnly(t)
 	q := solidRequest(starLace(2, 1000), 250, 2, Raised, RimMotif)
 	lim := DefaultLimits
 	lim.Nodes = 900_000

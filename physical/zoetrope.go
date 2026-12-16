@@ -276,9 +276,6 @@ func (q *ZoetropeSolidRequest) validate() error {
 	return q.Profile.Validate()
 }
 
-// zoetropeSpacing is the space between objects on a plate.
-const zoetropeSpacing = 5
-
 // zoetropeRest is how far the parts are drawn apart where they rest on each
 // other, to check that they meet nowhere else.
 const zoetropeRest = 0.02
@@ -549,17 +546,12 @@ func (s *ZoetropeSolid) envelope(id, label string, d [3]float64, hint string) {
 		Detail: fmt.Sprintf("%s × %s × %s mm on the bed", mm(d[0]), mm(d[1]), mm(d[2])), Hint: hintIf(!fits, hint)})
 }
 
-// zoetropeCorner is the bed's front left corner, kept clear of tiles: the
-// X1-Carbon reserves 18 by 28 mm of it, and Bambu Studio refuses an object
-// too near.
-var zoetropeCorner = [2]float64{18 + zoetropeSpacing, 28 + zoetropeSpacing}
-
 // plates lays the tiles out in order, as many to a bed as fit clear of its
 // corner: each tile's plate, and the middle of its foot there.
 func (g *zoetropeShape) plates(env [3]float64) (plate []int, at [][2]float64) {
-	w, h := 2*g.half+zoetropeSpacing, g.drum.TileHeight+g.grip+zoetropeSpacing
+	w, h := 2*g.half+bedSpacing, g.drum.TileHeight+g.grip+bedSpacing
 	fit := func(room, each float64) int {
-		return max(1, int(math.Floor(math.Min(1e6, (room-zoetropeSpacing)/each))))
+		return max(1, int(math.Floor(math.Min(1e6, (room-bedSpacing)/each))))
 	}
 	cols, rows := fit(env[0], w), fit(env[1], h)
 	// Rows from the back, each left to right and centered, the last one too
@@ -570,12 +562,12 @@ func (g *zoetropeShape) plates(env [3]float64) (plate []int, at [][2]float64) {
 		for i := range out {
 			row := i / cols
 			wide := min(cols, n-row*cols)
-			out[i] = [2]float64{env[0]/2 + (float64(i%cols)-float64(wide-1)/2)*w, env[1]/2 + (float64(deep)/2-float64(row)-1)*h + zoetropeSpacing/2}
+			out[i] = [2]float64{env[0]/2 + (float64(i%cols)-float64(wide-1)/2)*w, env[1]/2 + (float64(deep)/2-float64(row)-1)*h + bedSpacing/2}
 		}
 		return out
 	}
 	per := cols * rows
-	for per > 1 && slices.ContainsFunc(layout(per), func(p [2]float64) bool { return p[0]-g.half < zoetropeCorner[0] && p[1] < zoetropeCorner[1] }) {
+	for per > 1 && slices.ContainsFunc(layout(per), func(p [2]float64) bool { return inBedCorner([2]float64{p[0] - g.half, p[1]}) }) {
 		per--
 	}
 	for k := 0; k < g.n; k += per {

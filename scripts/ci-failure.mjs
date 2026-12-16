@@ -63,8 +63,25 @@ export function occurrence({ date, url, run, attempt, job, image, failure }) {
   );
 }
 
-// A job that failed before or after its tests, as a line: an upstream outage
-// to rerun, or a log still to read.
+// The time limit a job's annotations say it was stopped at, or "". A job at
+// its own limit is canceled, as is one a newer push replaced or no runner
+// took, so only its annotations tell them apart; a step at its limit fails
+// the job.
+export function timeLimit(annotations) {
+  for (const { message } of annotations) {
+    const job = /exceeded the maximum execution time of (\w+)/.exec(message);
+    if (job) return `the job reached its ${job[1]} limit`;
+    const step =
+      /^The action '(?:Run )?(.+)' has timed out after (\d+) minutes/.exec(
+        message,
+      );
+    if (step) return `\`${step[1]}\` reached its ${step[2]}-minute limit`;
+  }
+  return "";
+}
+
+// A job that failed before, after or without a failed test, as a line: an
+// upstream outage to rerun, a time limit, or a log still to read.
 export function outsideTests({
   date,
   url,
@@ -73,13 +90,16 @@ export function outsideTests({
   job,
   image,
   upstream,
+  limit = "",
 }) {
   return (
     `- ${date}, [run ${run}, attempt ${attempt}](${url}), job \`${job}\`` +
     `${image ? ` on ${image}` : ""}: ` +
     (upstream
       ? `upstream, ${upstream}`
-      : "failed outside the tests; read its log.")
+      : limit
+        ? `${limit}.`
+        : "failed outside the tests; read its log.")
   );
 }
 
@@ -127,12 +147,16 @@ function main() {
         `repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`,
         "--jq",
         // `verify` only reports the others.
-        '[.jobs[] | select(.conclusion == "failure" and .name != "verify")]',
+        '[.jobs[] | select((.conclusion == "failure" or .conclusion == "cancelled") and .name != "verify")]',
       ),
     );
     for (const job of jobs) {
       // An attempt that reran only the failed jobs lists the others again.
       if (seen.has(job.id)) continue;
+      const limit = timeLimit(
+        JSON.parse(gh("api", `repos/${repo}/check-runs/${job.id}/annotations`)),
+      );
+      if (job.conclusion === "cancelled" && !limit) continue;
       seen.add(job.id);
       const { image, failures, upstream } = parseJobLog(jobLog(repo, job.id));
       const url = `https://github.com/${repo}/actions/runs/${run}/attempts/${attempt}`;
@@ -146,6 +170,7 @@ function main() {
             job: job.name,
             image,
             upstream,
+            limit,
           }),
         );
       for (const failure of failures) {
@@ -183,7 +208,8 @@ function main() {
       }
     }
   }
-  if (seen.size === 0) console.log(`Run ${run} has no failed job.`);
+  if (seen.size === 0)
+    console.log(`Run ${run} has no failed job, and none at its time limit.`);
 }
 
 if (

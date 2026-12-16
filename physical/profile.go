@@ -81,6 +81,9 @@ const (
 	prusaSettings     = "prusa3d/PrusaSlicer-settings-prusa-fff@058c542282d5a512dcc73fc8be9288fc253ddcfd, PrusaResearch/2.5.16.ini"
 )
 
+// bambuX1C identifies the X1-Carbon's profile, edited or not.
+const bambuX1C = "bambu-x1c-0.4"
+
 // DefaultProfiles are the research defaults for the Bambu Lab X1-Carbon
 // and the Original Prusa i3 MK3S+, each with a 0.4 mm nozzle, the
 // slicer's default process, and 2 mm walls and struts. Every value is
@@ -88,7 +91,7 @@ const (
 func DefaultProfiles() []Profile {
 	return []Profile{
 		{
-			Version: ProfileVersion, ID: "bambu-x1c-0.4", Name: "Bambu Lab X1-Carbon, 0.4 mm nozzle, 0.20 mm Standard",
+			Version: ProfileVersion, ID: bambuX1C, Name: "Bambu Lab X1-Carbon, 0.4 mm nozzle, 0.20 mm Standard",
 			Envelope: [3]float64{256, 256, 250},
 			Nozzle:   0.4, ExtrusionWidth: 0.42, LayerHeight: 0.2, FirstLayer: 0.2,
 			XYDetail: 0.84, XYGap: 0.4, ZDetail: 0.2,

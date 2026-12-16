@@ -262,7 +262,7 @@ test("a seek draws the same footprint whatever came before it", async ({
   page,
 }) => {
   const d = await open(page);
-  await d.getByLabel("Duration", { exact: true }).fill("2");
+  await d.getByLabel("Duration", { exact: true }).fill("6");
   await seek(page, 0.371);
   const first = {
     pose: await art(page).getAttribute("data-pose"),

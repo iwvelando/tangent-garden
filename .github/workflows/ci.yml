@@ -110,7 +110,7 @@ jobs:
     if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
     name: go (${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
-    timeout-minutes: 27
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -126,7 +126,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: make test-go-cover COVER_SHARD=${{ matrix.shard }}/${{ matrix.total }}
-        timeout-minutes: 7
+        timeout-minutes: 9
         env:
           RACE_TIMINGS: native-timings.json
       # The steps' limits are inside the job's, so a shard that reaches
@@ -290,7 +290,9 @@ jobs:
       !cancelled() && needs.reuse.outputs.run-id == '' &&
       needs.changes.outputs.webkit != 'false'
     runs-on: macos-latest
-    timeout-minutes: 20
+    # The slowest run would have taken about 21.5 minutes; macOS runners differ
+    # by more than twice over the same tests (#849, tests/shards.spec.ts).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

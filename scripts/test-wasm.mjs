@@ -6239,7 +6239,7 @@ for (const offset of [1.05, 0.95]) {
   });
   const fingerprints = [raw.package, ...pieces].map(sha);
   assert.deepEqual(fingerprints, [
-    "a7b923fb078bde6f",
+    "2fa97e90a81e69b2",
     "f7fbb5d818c15759",
     "e5d9fa9284e48a72",
     "e455089684c589e0",

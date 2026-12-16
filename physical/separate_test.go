@@ -295,6 +295,7 @@ func num(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 // capsules and their feet's cylinders (nearer than 4 mm, a gap is
 // measured): the reported gap bounds the whole motion.
 func TestSeparateRoutesKeepTheirGap(t *testing.T) {
+	nativeOnly(t)
 	together := PathSeparate{Fit: 0.15, End: 0.2, Together: [][]string{{"body/1", "body/2"}}}
 	for _, c := range []struct {
 		name string

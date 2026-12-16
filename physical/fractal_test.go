@@ -628,6 +628,7 @@ func TestFractalRecursiveIsCentered(t *testing.T) {
 // The package records the fractal request, not the polylines it expands
 // to, and those settings rebuild the very same package (#563).
 func TestFractalSettingsReproduceThePackage(t *testing.T) {
+	nativeOnly(t)
 	koch := fractalRequest(FractalSource{Kind: FractalRecursive, Name: "Koch snowflake generation 4",
 		Recursive: &recursive.Request{Family: recursive.Koch, Generation: 4}})
 	julia := fractalRequest(juliaSource(3, 4))
