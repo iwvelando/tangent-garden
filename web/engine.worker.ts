@@ -151,6 +151,18 @@ declare const tangentGardenOloidSolid: (json: string) =>
       };
       package: Uint8Array;
     };
+// The zoetrope's print (physical.BuildZoetropeSolid): its meshes, its files
+// and the view traced through it.
+declare const tangentGardenZoetropeSolid: (json: string) =>
+  | string
+  | {
+      json: string;
+      assembled: import("./zoetrope/physical").PrintMesh;
+      unfolded: import("./zoetrope/physical").PrintMesh;
+      plates: import("./zoetrope/physical").PrintMesh[];
+      packages: Uint8Array[];
+      look: Uint8Array;
+    };
 // A 4D dual pair's true section printed as a solid
 // (physical.BuildSectionSolid), parts holding each triangle's facet.
 declare const tangentGardenSectionSolid: (json: string) =>
@@ -379,6 +391,7 @@ self.onmessage = async ({
     | "sectionSolid"
     | "recursiveSolid"
     | "oloidSolid"
+    | "zoetropeSolid"
     | "recursiveSurface"
     | "shorten"
     | "threeBody"
@@ -407,6 +420,7 @@ self.onmessage = async ({
   sectionSolid?: import("./sections/model").SectionSolidRequest;
   recursiveSolid?: import("./recursive-solid/model").RecursiveSolidRequest;
   oloidSolid?: import("./oloid/physical").OloidSolidRequest;
+  zoetropeSolid?: import("./zoetrope/physical").ZoetropeSolidRequest;
   // A finite recursive solid's boundary (engine3/recursive).
   recursiveSurface?: import("./recursive-solid/model").MengerRequest;
   shorten?: import("./shorten/model").ShortenRequest;
@@ -1112,6 +1126,47 @@ self.onmessage = async ({
           },
         },
         [raw.vertices.buffer],
+      );
+      return;
+    }
+    if (data.action === "zoetropeSolid") {
+      const q = data.zoetropeSolid;
+      if (!q) throw new Error("Enter the zoetrope's print settings.");
+      const check = (v: unknown, path: string) => {
+        if (typeof v === "number" && !Number.isFinite(v))
+          throw fieldError(path, "Enter a finite number.");
+        if (Array.isArray(v)) v.forEach((x, i) => check(x, `${path}.${i}`));
+        else if (typeof v === "object" && v !== null)
+          for (const [k, x] of Object.entries(v))
+            check(x, path ? `${path}.${k}` : k);
+      };
+      check(q, "");
+      const json = JSON.stringify(q);
+      // physical.MaxZoetropeRequestBytes.
+      if (json.length > 64 << 10)
+        throw new Error("The zoetrope's print settings are too large.");
+      const start = performance.now();
+      const raw = tangentGardenZoetropeSolid(json);
+      const prepared = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const { json: report, ...arrays } = raw;
+      const result = { ...JSON.parse(report), ...arrays };
+      result.look = { ...JSON.parse(report).look, pixels: raw.look };
+      const { buffer } = raw.assembled.vertices;
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: prepared - start,
+            bytes: buffer.byteLength + report.length,
+          },
+        },
+        [buffer],
       );
       return;
     }

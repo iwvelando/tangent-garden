@@ -1372,6 +1372,75 @@ test("oloid print help fits both tiers and states the engine's limits", async ({
     expect(text).toContain(limit);
 });
 
+// The zoetrope's print help: both tiers within their limits, and the limits
+// the engine enforces stated. The thickest tile named is what the engine
+// allows the opening drum.
+test("zoetrope print help fits both tiers and states the engine's limits", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  await page
+    .locator(
+      '[data-threebody-example][data-example-title="A figure-eight in a slotted drum"]',
+    )
+    .click();
+  await page
+    .getByRole("dialog", { name: "A three-body zoetrope" })
+    .getByRole("button", { name: "Make physical…" })
+    .click();
+  const w = page.getByRole("dialog", { name: "A zoetrope to print" });
+  await expect(w.locator(".paths-verdict")).toBeVisible({ timeout: 60_000 });
+  const all = await w.evaluate((root) =>
+    Array.from(root.querySelectorAll(".help-toggle"), (toggle) => {
+      const h = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+      const brief = h.querySelector(".hint-brief")?.cloneNode(true) as
+        HTMLElement | undefined;
+      brief?.querySelector(".help-more")?.remove();
+      return {
+        topic: toggle.getAttribute("aria-label"),
+        paired: !!toggle.closest(".pair"),
+        brief: brief?.textContent ?? h.textContent ?? "",
+        more: h.querySelector(".hint-more")?.textContent ?? "",
+      };
+    }),
+  );
+  expect(all.map((e) => e.topic)).toEqual([
+    "About Tile thickness (mm)",
+    "About Ink height (mm)",
+    "About Tile clearance (mm)",
+    "About Spindle diameter (mm)",
+    "About Spindle clearance (mm)",
+    "About Printer",
+  ]);
+  for (const e of all) {
+    expect(words(e.brief), e.topic!).toBeLessThanOrEqual(
+      e.paired ? pairedBriefWords : 20,
+    );
+    expect(words(e.more), e.topic!).toBeLessThanOrEqual(moreWords);
+  }
+  const text = all.map((e) => `${e.brief} ${e.more}`).join(" ");
+  expect(text).toContain("about 2.3 mm thick in the opening drum");
+  expect(text.match(/above 0 mm|0 mm or more/g)).toHaveLength(5);
+  const thick = w.getByLabel("Tile thickness (mm)", { exact: true });
+  await thick.fill("2.4");
+  await thick.blur();
+  await w.getByRole("button", { name: "Prepare print" }).click();
+  await expect(w.locator(".workspace-panel")).toContainText(
+    "it can be 2.35 mm or less",
+  );
+  expect(text).toContain("about 0.4 mm in the opening drum");
+  await thick.fill("2");
+  await thick.blur();
+  const loose = w.getByLabel("Tile clearance (mm)", { exact: true });
+  await loose.fill("0.5");
+  await loose.blur();
+  await w.getByRole("button", { name: "Prepare print" }).click();
+  await expect(w.locator(".workspace-panel")).toContainText(
+    /this loose clear of the ink: it can be 0\.4\d* mm or less/,
+  );
+});
+
 // The Menger study's help and its workshop's: both tiers within their
 // limits, and the limits the engine enforces stated.
 test("recursive solid help fits both tiers and states the engine's limits", async ({

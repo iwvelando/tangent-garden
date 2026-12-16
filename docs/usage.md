@@ -647,7 +647,7 @@ The drawing widens to show the tab, and marks the eye's joint with the lace and 
 
 ## Print a detail
 
-**Print a detail…**, under **Save 3MF** in the lace's workshop (for a disk), the relief workshop and the 3D, 4D and three-body workshops, saves part of the prepared solid at its actual size. It is the file's own geometry inside a region, so a fine wall, a gap or a fit can be tried with a fraction of the material and time. It needs a solid prepared for the current settings: after an edit, prepare again first. **Back to the whole piece** returns to the workshop, its settings and its solid unchanged. The region is kept while the workshop is open, but no link saves it; the detail's file records it.
+**Print a detail…**, under **Save 3MF** in the lace's workshop (for a disk), the relief workshop, the 3D, 4D and three-body workshops and the zoetrope's, saves part of the prepared solid at its actual size. It is the file's own geometry inside a region, so a fine wall, a gap or a fit can be tried with a fraction of the material and time. It needs a solid prepared for the current settings: after an edit, prepare again first. **Back to the whole piece** returns to the workshop, its settings and its solid unchanged. The region is kept while the workshop is open, but no link saves it; the detail's file records it.
 
 - **The region** is a rectangle seen from above, in the millimeters of the whole piece's file, through the solid's whole height unless **Bottom** or **Top** bound it. **Center x** and **Center y** place it; **Width** and **Depth** size it (above 0 mm); **Turn** turns it about its center (−360° to 360°). **Bottom** and **Top** are heights in the file's millimeters: above the bed as the whole piece prints or, for pieces printed separately, as they assemble, with the disk's bottom at 0; empty is its bottom or top. Every length accepts expressions such as `pi`. Over a plaque's top view the region is drawn as a rectangle you can drag; over a 3D drawing it is drawn as a box.
 - **Start from** offers regions worth trying: a [hidden keyhole](#a-hidden-keyhole)'s seat first (**The seat**, or **The left seat** and **The right seat**), then a plaque's rim, a narrow gap or a failing cell when there is one, and its center; each strand's foot with the disk's pocket around it and the strand's first 8 mm above the disk. Nothing is resized to fit: the region you choose is the region cut.
@@ -736,6 +736,31 @@ A zoetrope is a slotted drum: pictures stand inside its wall, and looking throug
   - **Export image** saves the view shown: a PNG through the slits, or a PNG or SVG from above and laid flat.
   - **Export MP4 video** or **Export animated WebP** saves the view through the slits for **Turns in the movie**, whole turns that end where they began.
   - Each file records the history, its period, the drum and the transform that places the bodies in a picture.
+
+#### Print a zoetrope
+
+**Make physical…** in the zoetrope's header turns the drum into a toy to spin by hand: a slotted drum, a stand, and a flat tile for each picture that slides out to look at ([definitions](mathematics.md#the-zoetrope-as-a-print)). The whole object is printed; nothing is bought or cut from paper. The drum's size, slits and pictures are the zoetrope's, so **Return to the zoetrope** to change them.
+
+- **Show.**
+  - **Drum and tiles** stands the pictures in order above the drum, the first at the upper left.
+  - **Cut open** shows the spindle in its hub and the tiles in their rails.
+  - **Through the slits** is the view from the eye, traced through the files' own solids: the rails, the grips and the printed edges are all in it.
+  - The rest are the print jobs as they lie on the bed.
+- **Settings.** **Tile thickness** is also the height where the tiles change filament. **Ink height** is how far the bodies and orbit stand out. **Tile clearance** and **Spindle clearance** set the fits, and **Spindle diameter** the stand's spindle.
+- **Printing.**
+  - Print the drum in black. A pale outside washes out the pictures.
+  - Print the tiles in a light filament, and in your slicer change to a dark one at the height and layer the report gives. One change serves the whole plate.
+  - Nothing needs supports.
+- **Files.** The drum, the stand and the tiles are separate 3MF files. Tiles that do not fit one bed take more files. Each tile is an object of its own, named by its number: to replace one, keep only that object.
+- **Putting it together.**
+  - Stand at the drum's middle, looking out: the tiles run left to right, 1, 2, 3, …, pictures facing you and grips up.
+  - Slide each one down its rails to the floor, matching the number on its back to the one in the floor before its pocket.
+  - Lower the drum over the spindle until it hangs on the tip.
+- **Looking.** Light the drum from above, stand at the distance and height the report gives, and turn the drum counterclockwise by its wall. Clockwise plays the motion backward.
+- **Taking a tile out.** Lift it by its grip. One put back upside down stands on its grip, higher than its neighbors.
+- **Try a fit first.** **Print a detail…** cuts a small piece of the files at its actual size: **The axle's fit** (the hub and the spindle, as a pair), **A tile's pocket** to try one printed tile in, or **A slit's roof**.
+
+The fits are estimates, not calibrated to a printer, and no printed drum has been turned or looked through yet.
 
 ## Mandelbrot and Julia sets
 

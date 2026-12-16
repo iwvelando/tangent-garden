@@ -4,6 +4,7 @@
 // beneath stays as it was.
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -34,7 +35,7 @@ import { ShareLink } from "../ShareLink";
 import { useDisclosure } from "../useDisclosure";
 import { useTheme } from "../useTheme";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
-import type { ZoetropeEntry } from "./Context";
+import { ZoetropeWorkshopContext, type ZoetropeEntry } from "./Context";
 import { zoetropeMovie, zoetropeStill } from "./export";
 import {
   drumFields,
@@ -51,6 +52,7 @@ import {
   type ZoetropeStudy,
 } from "./model";
 import type { Inks } from "./observer";
+import { defaultZoetropePhysical } from "./physical";
 import { rate, Stage, type StageHandle } from "./Stage";
 import "../garden/garden.css";
 import "./zoetrope.css";
@@ -72,7 +74,11 @@ export function ZoetropePreview({
     dialog = useRef<HTMLDialogElement>(null),
     back = useRef<HTMLButtonElement>(null),
     stage = useRef<StageHandle>(null),
-    quiet = useQuietFocus(dialog);
+    physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalWrap = useRef<HTMLSpanElement>(null),
+    quiet = useQuietFocus(dialog),
+    physicalQuiet = useQuietFocus(physicalWrap);
+  const workshop = useContext(ZoetropeWorkshopContext);
   const [study, setStudy] = useState<ZoetropeStudy>(() =>
     structuredClone(entry.settings),
   );
@@ -214,6 +220,39 @@ export function ZoetropePreview({
   useEffect(() => {
     if (leaving && settled) onReturn(kept(), leaving);
   }, [leaving, !!settled]);
+
+  // Make physical freezes the drum as it stands worked out; its turning, its
+  // colors and its light stay here.
+  function openPhysical(via: "keyboard" | "pointer") {
+    if (!ready || !b || !shown) return;
+    stage.current?.pause();
+    const { open: _, ...settings } = study.physical ?? defaultZoetropePhysical;
+    workshop.begin({
+      source: {
+        history: entry.history,
+        period: entry.period,
+        drum: structuredClone(shown.drum),
+      },
+      configuration: entry.configuration,
+      settings,
+      keep: (physical) => present({ physical }),
+      link: (physical) => entry.link({ ...kept(), open: true, physical }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  }
+  // A link that saved the workshop open reopens it once its drum is ready.
+  const reopened = useRef(!entry.settings.physical?.open);
+  useEffect(() => {
+    if (reopened.current || !ready || !b) return;
+    reopened.current = true;
+    openPhysical("keyboard");
+  }, [ready, !!b]);
 
   const palette = plotPalette(theme.dark, theme.scheme),
     onPaper = plotPalette(false, theme.scheme);
@@ -462,6 +501,24 @@ export function ZoetropePreview({
           transparency={!throughSlits(study.show)}
           onSave={still}
         />
+        <span
+          ref={physicalWrap}
+          className="paths-entry"
+          onPointerDown={physicalQuiet.onPointerDown}
+          onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+        >
+          <button
+            ref={physicalEntry}
+            type="button"
+            className="export"
+            disabled={!ready || !b || exporting}
+            onClick={(e) =>
+              openPhysical(e.detail === 0 ? "keyboard" : "pointer")
+            }
+          >
+            Make physical…
+          </button>
+        </span>
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>
         <FieldErrorContext.Provider value={target}>

@@ -15,7 +15,12 @@ import {
   type ThreeBodyEntry,
 } from "./threebody/Context";
 import { PathWorkshopContext, type PathWorkshopEntry } from "./paths/Context";
-import { ZoetropeContext, type ZoetropeEntry } from "./zoetrope/Context";
+import {
+  ZoetropeContext,
+  ZoetropeWorkshopContext,
+  type ZoetropeEntry,
+  type ZoetropeWorkshopEntry,
+} from "./zoetrope/Context";
 import {
   SectionWorkshopContext,
   type SectionWorkshopEntry,
@@ -3951,6 +3956,9 @@ const SpacePreview = lazy(() =>
 const ZoetropePreview = lazy(() =>
   import("./zoetrope/Preview").then((m) => ({ default: m.ZoetropePreview })),
 );
+const ZoetropeWorkshop = lazy(() =>
+  import("./zoetrope/Workshop").then((m) => ({ default: m.ZoetropeWorkshop })),
+);
 const PathWorkshop = lazy(() =>
   import("./paths/Workshop").then((m) => ({ default: m.PathWorkshop })),
 );
@@ -4020,6 +4028,8 @@ function Notebook() {
     null,
   );
   const [zoetrope, setZoetrope] = useState<ZoetropeEntry | null>(null);
+  const [zoetropeWorkshop, setZoetropeWorkshop] =
+    useState<ZoetropeWorkshopEntry | null>(null);
   const [reliefWorkshop, setReliefWorkshop] =
     useState<ReliefWorkshopEntry | null>(null);
   const [surfaceWorkshop, setSurfaceWorkshop] =
@@ -4044,6 +4054,7 @@ function Notebook() {
     !!surfaceWorkshop ||
     !!reliefWorkshop ||
     !!pathWorkshop ||
+    !!zoetropeWorkshop ||
     !!zoetrope ||
     !!spaceThreeBody ||
     !!threeBody ||
@@ -4068,12 +4079,13 @@ function Notebook() {
   const [drawnLoop, setDrawnLoop] = useState<DrawnLoop | undefined>();
   const restoreFocus = useRef<(() => void) | null>(null);
   // Make physical over a three-body study gives focus back to that study,
-  // which stays open beneath it.
+  // which stays open beneath it, as the zoetrope does, and as the zoetrope's
+  // own print gives it back to the zoetrope.
   const restoreBeneath = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     if (
       !pathWorkshop &&
-      !zoetrope &&
+      !zoetropeWorkshop &&
       !reliefWorkshop &&
       !recursiveWorkshop &&
       !oloidWorkshop &&
@@ -4085,6 +4097,7 @@ function Notebook() {
     }
   }, [
     pathWorkshop,
+    zoetropeWorkshop,
     zoetrope,
     reliefWorkshop,
     recursiveWorkshop,
@@ -4117,6 +4130,7 @@ function Notebook() {
     oloid,
     oloidWorkshop,
     pathWorkshop,
+    zoetropeWorkshop,
     zoetrope,
     reliefWorkshop,
     surfaceWorkshop,
@@ -4155,6 +4169,7 @@ function Notebook() {
     setOloidWorkshop(null);
     setPathWorkshop(null);
     setZoetrope(null);
+    setZoetropeWorkshop(null);
     setReliefWorkshop(null);
     setSurfaceWorkshop(null);
     setSectionWorkshop(null);
@@ -4200,6 +4215,7 @@ function Notebook() {
       setOloidWorkshop(null);
       setPathWorkshop(null);
       setZoetrope(null);
+      setZoetropeWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
       setSectionWorkshop(null);
@@ -4239,6 +4255,7 @@ function Notebook() {
       setOloidWorkshop(null);
       setPathWorkshop(null);
       setZoetrope(null);
+      setZoetropeWorkshop(null);
       setReliefWorkshop(null);
       setSurfaceWorkshop(null);
       setSectionWorkshop(null);
@@ -4546,15 +4563,44 @@ function Notebook() {
                       </div>
                     }
                   >
-                    <ZoetropePreview
+                    <ZoetropeWorkshopContext.Provider
+                      value={{ begin: setZoetropeWorkshop }}
+                    >
+                      <ZoetropePreview
+                        key={shared["2d"]?.id ?? "local"}
+                        entry={zoetrope}
+                        onReturn={(settings, via) => {
+                          zoetrope.keep(settings);
+                          // Over its three-body study, which takes the focus.
+                          restoreBeneath.current = () =>
+                            zoetrope.restoreFocus(via);
+                          setZoetrope(null);
+                        }}
+                      />
+                    </ZoetropeWorkshopContext.Provider>
+                  </Suspense>
+                </div>
+              )}
+              {zoetropeWorkshop && (
+                <div
+                  className={theme.dark ? "app dark" : "app"}
+                  style={{ ...theme.style, display: "contents" }}
+                >
+                  <Suspense
+                    fallback={
+                      <div className="loom-loading" role="status">
+                        Opening Make physical…
+                      </div>
+                    }
+                  >
+                    <ZoetropeWorkshop
                       key={shared["2d"]?.id ?? "local"}
-                      entry={zoetrope}
+                      entry={zoetropeWorkshop}
                       onReturn={(settings, via) => {
-                        zoetrope.keep(settings);
-                        // Over its three-body study, which takes the focus.
+                        zoetropeWorkshop.keep(settings);
                         restoreBeneath.current = () =>
-                          zoetrope.restoreFocus(via);
-                        setZoetrope(null);
+                          zoetropeWorkshop.restoreFocus(via);
+                        setZoetropeWorkshop(null);
                       }}
                     />
                   </Suspense>

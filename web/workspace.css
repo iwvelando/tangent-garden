@@ -141,7 +141,8 @@ html.workspace-open {
   .workspace > .workspace-header {
     --header-control: 34px;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    /* The way back takes a second line before the actions run past the edge. */
+    grid-template-columns: auto minmax(min-content, 1fr);
     align-items: stretch;
     padding: 10px 16px;
   }
@@ -155,9 +156,10 @@ html.workspace-open {
     min-width: 0;
     justify-content: flex-end;
   }
+  /* Never narrower than its own button, which would lie under the next. */
   .workspace-actions > * {
     flex: 0 1 auto;
-    min-width: 0;
+    min-width: min-content;
   }
   .workspace-header button {
     height: 100%;

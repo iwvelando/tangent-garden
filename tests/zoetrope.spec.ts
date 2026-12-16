@@ -933,6 +933,16 @@ test("the workspace fits wide screens and an upright phone", async ({
       await d.evaluate((e) => e.scrollWidth - e.clientWidth),
     ).toBeLessThanOrEqual(0);
   }
+  // Its four buttons share the bar, none lying over the next.
+  const bar = await d
+    .getByRole("banner")
+    .getByRole("button")
+    .evaluateAll((e) =>
+      e.map((x) => x.getBoundingClientRect()).map((b) => [b.left, b.right]),
+    );
+  expect(bar).toHaveLength(4);
+  for (let i = 1; i < bar.length; i++)
+    expect(bar[i][0] - bar[i - 1][1]).toBeGreaterThanOrEqual(6);
   for (const name of ["Eye height", "Light inside", "Margin"]) {
     await field(d, name).scrollIntoViewIfNeeded();
     await expect(field(d, name)).toBeInViewport();

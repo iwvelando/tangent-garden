@@ -138,7 +138,7 @@ func TestWideSlitsCloseTheRing(t *testing.T) {
 	q := study(t, "figure-eight")
 	q.Drum.Slit = 12
 	b := built(t, q).Build
-	hole := ringHole * q.Drum.Body * b.Optics.Stretch
+	hole := RingHole * q.Drum.Body * b.Optics.Stretch
 	if want := hole / b.Optics.Blur; want > 0.7 || math.Abs(b.Distinct-want) > 0.015 {
 		t.Errorf("a 12 mm slit leaves %g of the ring, want %g", b.Distinct, want)
 	}

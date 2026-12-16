@@ -75,3 +75,51 @@
   font-weight: 600;
   color: var(--text);
 }
+/* Make physical: the choice of drawing opens the row beneath it and Reset
+   view ends it, so neither moves as the drawing changes. The traced view lies
+   in the solid's frame at its own proportions. */
+.zoetrope-print-frame > canvas[hidden] {
+  display: none;
+}
+.zoetrope-print-frame > .zoetrope-look {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.zoetrope-print-show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+.zoetrope-print-show select {
+  width: auto;
+  max-width: 100%;
+  flex: none;
+  margin: 0;
+}
+.zoetrope-files {
+  display: grid;
+  gap: 8px;
+  margin-top: 1rem;
+}
+.zoetrope-files > .paths-save {
+  margin: 0;
+}
+.zoetrope-print .surfaces-facts ol,
+.zoetrope-print .surfaces-facts ul {
+  margin: 4px 0 10px;
+  padding-left: 20px;
+}
+.zoetrope-print .surfaces-facts li + li {
+  margin-top: 4px;
+}
+/* The tiles' light and dark filaments keep an edge on either page. */
+.zoetrope-print .paths-swatch {
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
