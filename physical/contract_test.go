@@ -106,6 +106,7 @@ func TestProfileFieldErrors(t *testing.T) {
 // A package's recorded settings rebuild the very same package: they are
 // the request as Go resolved it, automatic grid step included.
 func TestSettingsReproduceThePackage(t *testing.T) {
+	nativeOnly(t)
 	for _, q := range fingerprintRequests() {
 		s, err := BuildLaceSolid(q, DefaultLimits)
 		if err != nil {

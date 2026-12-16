@@ -57,6 +57,30 @@ async function open(page: Page, title = mengerPresets[0].title) {
   return dialog(page);
 }
 
+// Records every carving and view the drawing shows from now on, a frame at a
+// time: a short motion that ends where it began can be over between two
+// polls on a slow runner (#855).
+type Frame = { carving: number; yaw: number; cut: string; view: string };
+async function watchFrames(page: Page) {
+  await art(page).evaluate((el) => {
+    const frames: unknown[] = [];
+    (window as any).frames = frames;
+    new MutationObserver(() => {
+      const { carving, cut, view } = (el as HTMLElement).dataset;
+      frames.push({
+        carving: Number(carving),
+        yaw: JSON.parse(view!).yaw,
+        cut,
+        view,
+      });
+    }).observe(el, {
+      attributes: true,
+      attributeFilter: ["data-carving", "data-cut", "data-view"],
+    });
+  });
+  return (): Promise<Frame[]> => page.evaluate(() => (window as any).frames);
+}
+
 // The digit rule and the exposing generation, written here from their
 // definitions (docs/mathematics.md, Finite recursive solids).
 const keptCell = (c: number[], n: number) => {
@@ -542,16 +566,13 @@ test("the carving plays and scrubs with every control steady", async ({
         !/Stop generations|Resume generations|Play generations/.test(t),
     ),
   ).toEqual([]);
+  const frames = await watchFrames(page);
   await d.getByRole("button", { name: "Resume generations" }).click();
-  // Orbiting: the shown yaw leaves the reader's while playing.
-  await expect
-    .poll(
-      async () => JSON.parse((await art(page).getAttribute("data-view"))!).yaw,
-    )
-    .not.toBe(opening.yaw);
   await expect(d.getByRole("button", { name: "Play generations" })).toBeVisible(
     { timeout: 10_000 },
   );
+  // Orbiting: the shown yaw left the reader's while playing.
+  expect((await frames()).some((f) => f.yaw !== opening.yaw)).toBe(true);
   await expect(slider).toHaveValue("1");
   await expect(art(page)).toHaveAttribute("data-carving", "3");
   expect(JSON.parse((await art(page).getAttribute("data-view"))!)).toEqual(
@@ -577,15 +598,20 @@ test("a preset's motion keeps its cut and its view", async ({ page }) => {
   await expect(d.getByLabel("Cut away the near half")).toBeChecked();
   const view = await art(page).getAttribute("data-view");
   await d.getByLabel("Duration", { exact: true }).fill("2");
+  const frames = await watchFrames(page);
   await d.getByRole("button", { name: "Play generations" }).click();
+  // The motion ends on the generation it began from: it is over once a
+  // lower one was drawn and Play is offered again.
   await expect
-    .poll(async () => Number(await art(page).getAttribute("data-carving")))
-    .toBeLessThan(4);
-  await expect(art(page)).toHaveAttribute("data-cut", "true");
-  await expect(art(page)).toHaveAttribute("data-view", view!);
+    .poll(async () => (await frames()).some((f) => f.carving < 4))
+    .toBe(true);
   await expect(d.getByRole("button", { name: "Play generations" })).toBeVisible(
     { timeout: 10_000 },
   );
+  for (const f of await frames()) {
+    expect(f.cut).toBe("true");
+    expect(f.view).toBe(view);
+  }
   await expect(art(page)).toHaveAttribute("data-carving", "4");
   await expect(art(page)).toHaveAttribute("data-cut", "true");
   await expect(art(page)).toHaveAttribute("data-view", view!);

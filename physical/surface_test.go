@@ -134,6 +134,7 @@ func TestSurfaceSphereShell(t *testing.T) {
 
 // A torus solid has volume 2π²Rr² and genus one; its shells 2π²R(r₁² − r₀²).
 func TestSurfaceTorusSolidAndShells(t *testing.T) {
+	nativeOnly(t)
 	// R = 3, r = 1 in world units; the extent is 2(R + r) = 8 → 80 mm, so
 	// R = 30 mm and r = 10 mm.
 	tight := func(q SurfaceSolidRequest) SurfaceSolidRequest { q.Tolerance = 0.01; return q }
@@ -387,6 +388,7 @@ func TestSurfaceCatenoidSeam(t *testing.T) {
 // A regular closed implicit surface is filled: the double torus has
 // genus two; two drops far apart are two balls of known volume.
 func TestSurfaceImplicitSolids(t *testing.T) {
+	nativeOnly(t)
 	// The notebook's double torus on its most cells: the mesher's grid,
 	// not the tolerance, sets the accuracy, about 0.12 mm at 100 mm.
 	dt := surfaceRequest(implicitSource("((x^2 + y^2)^2 - x^2 + y^2)^2 + z^2", 0.02, engine3.Box{XMin: -1.3, XMax: 1.3, YMin: -0.7, YMax: 0.7, ZMin: -0.15, ZMax: 0.15}, 128), TreatmentSolid, "", 0, 100)

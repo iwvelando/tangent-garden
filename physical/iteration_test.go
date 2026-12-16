@@ -196,6 +196,7 @@ func TestSimplifyThroughTheBuilder(t *testing.T) {
 
 // Tile sides join the solid as strokes of their own, by request.
 func TestTileSides(t *testing.T) {
+	nativeOnly(t)
 	l := starLace(3, 1000)
 	l.Motif, l.Size = "rings", 0.6
 	q := solidRequest(l, 150, 2, Raised, RimMotif)

@@ -749,29 +749,24 @@ func (s apartInput) build(lim PathLimits) (*SeparateReport, *Mesh, *Mesh, []int3
 	}
 	objects = append(objects, Object3MF{Name: "Disk", Parts: []*Mesh{disk}})
 	out.Pieces = append(out.Pieces, PieceReport{Name: "Disk", Members: []int{}, Disk: true})
-	// Each piece on the bed, its lowest point at 0, laid out in rows 5 mm
-	// apart for the file of all pieces.
-	const spacing = 5.
-	x, y, row := 0., 0., 0.
-	out.Together = true
+	// Each piece on the bed, its lowest point at 0, in rows about the bed's
+	// middle for the file of all pieces (bedRows).
+	los, sizes, tall := make([]vec3, len(objects)), make([][2]float64, len(objects)), 0.
 	for k := range objects {
 		lo, hi := extent(objects[k].Parts...)
 		size := hi.sub(lo)
+		los[k], sizes[k], tall = lo, [2]float64{size[0], size[1]}, math.Max(tall, size[2])
 		pr := &out.Pieces[k]
 		pr.Size = [3]float64(size)
 		for _, m := range objects[k].Parts {
 			pr.Triangles += len(m.T) / 3
 		}
-		if x > 0 && x+size[0] > env[0] {
-			x, y, row = 0, y+row+spacing, 0
-		}
-		pr.Print = [3]float64{x - lo[0], y - lo[1], -lo[2]}
-		objects[k].Translate = pr.Print
-		if x+size[0] > env[0] || y+size[1] > env[1] || size[2] > env[2] {
-			out.Together = false
-		}
-		x += size[0] + spacing
-		row = math.Max(row, size[1])
+	}
+	at, fits, clear := bedRows(sizes, env)
+	out.Together = p.printsTogether(fits && tall <= env[2], clear)
+	for k, lo := range los {
+		out.Pieces[k].Print = [3]float64{at[k][0] - lo[0], at[k][1] - lo[1], -lo[2]}
+		objects[k].Translate = out.Pieces[k].Print
 	}
 	settings, err := json.Marshal(s.q)
 	if err != nil {

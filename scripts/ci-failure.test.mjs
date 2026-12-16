@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { occurrence, outsideTests, parseJobLog } from "./ci-failure.mjs";
+import {
+  occurrence,
+  outsideTests,
+  parseJobLog,
+  timeLimit,
+} from "./ci-failure.mjs";
 
 // A failed job's log as GitHub serves it: a timestamp before every line.
 const stamp = (text) =>
@@ -117,6 +122,54 @@ test("a job that stopped at an upstream outage says to rerun it without an issue
   assert.equal(
     outsideTests({ ...where, upstream: "" }),
     "- 2026-11-20, [run 7, attempt 1](https://github.com/o/r/actions/runs/7/attempts/1), job `chromium (7/10)` on ubuntu-26.04 20261111.82.6: failed outside the tests; read its log.",
+  );
+});
+
+// GitHub cancels a job at its own limit, so its conclusion alone does not
+// tell it from one a newer push or a missing runner canceled; its
+// annotations do. A step at its limit fails the job instead.
+test("a job stopped at a time limit is an occurrence; other canceled jobs are not", () => {
+  const stopped = (...messages) =>
+    timeLimit(messages.map((message) => ({ message })));
+  // Run 49139150273's webkit job (#849) and run 49848205895's go (3/6) (#859).
+  const job = stopped(
+    "The job has exceeded the maximum execution time of 20m0s",
+    "The operation was canceled.",
+    "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+  );
+  assert.equal(job, "the job reached its 20m0s limit");
+  assert.equal(
+    stopped(
+      "The action 'Run make test-go-race RACE_SHARD=3/6' has timed out after 19 minutes.",
+    ),
+    "`make test-go-race RACE_SHARD=3/6` reached its 19-minute limit",
+  );
+  assert.equal(
+    stopped(
+      "Canceling since a higher priority waiting request for Verify-pull_request-862 exists",
+      "The operation was canceled.",
+    ),
+    "",
+  );
+  assert.equal(
+    stopped(
+      "The job was not acquired by Runner of type hosted even after multiple attempts",
+    ),
+    "",
+  );
+  assert.equal(stopped("Process completed with exit code 2."), "");
+  assert.equal(
+    outsideTests({
+      date: "2026-12-13",
+      url: "https://github.com/o/r/actions/runs/7/attempts/1",
+      run: 7,
+      attempt: 1,
+      job: "webkit",
+      image: "macos-26-arm64 20261102.0473.1",
+      upstream: "",
+      limit: job,
+    }),
+    "- 2026-12-13, [run 7, attempt 1](https://github.com/o/r/actions/runs/7/attempts/1), job `webkit` on macos-26-arm64 20261102.0473.1: the job reached its 20m0s limit.",
   );
 });
 

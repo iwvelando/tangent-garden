@@ -41,6 +41,7 @@ func buildFour(c FourCase) (validated bool, failed []string, pkg []byte, summary
 
 // Every corpus case builds (or is refused) as it declares.
 func TestFourCorpusAsDeclared(t *testing.T) {
+	nativeOnly(t)
 	if testing.Short() {
 		t.Skip("the corpus takes a while")
 	}

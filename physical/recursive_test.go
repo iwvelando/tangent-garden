@@ -270,6 +270,7 @@ func TestRecursiveSolidRefusals(t *testing.T) {
 // limits in both stances; one deeper is refused by name before anything
 // is built.
 func TestRecursiveSolidCeilings(t *testing.T) {
+	nativeOnly(t)
 	if testing.Short() {
 		t.Skip("builds generation 4 twice")
 	}

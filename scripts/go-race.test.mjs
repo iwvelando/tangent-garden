@@ -407,8 +407,8 @@ test("local race and coverage use separate timings without changing CI", () => {
   const race = targets(
     pkg,
     ...skipped,
-    "TestSeparateRoutesKeepTheirGap",
-    "TestLaceBowlSlope",
+    "TestTerraceAvailability",
+    "TestPathPackageReadsBack",
   );
   const durations = JSON.parse(readFileSync(durationsFile, "utf8"));
   const ci = packShards(race, durations, 3);
@@ -423,7 +423,7 @@ test("local race and coverage use separate timings without changing CI", () => {
   }
   for (const [pass, a, b] of [
     ["native", skipped[0], skipped[1]],
-    ["race", "TestSeparateRoutesKeepTheirGap", "TestLaceBowlSlope"],
+    ["race", "TestTerraceAvailability", "TestPathPackageReadsBack"],
   ]) {
     assert.ok(
       !plan.some(

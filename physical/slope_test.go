@@ -295,6 +295,7 @@ func sides(t *testing.T, s *LaceSolid, q LaceSolidRequest, limit, far float64) (
 // some of the slope where a gap holds them back). The report's own measure of those
 // sides agrees with this one.
 func TestLaceBowlSlope(t *testing.T) {
+	nativeOnly(t)
 	deg := math.Pi / 180
 	for _, c := range []struct {
 		name      string

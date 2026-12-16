@@ -240,6 +240,7 @@ func TestTerraceTops(t *testing.T) {
 // set. Each is a closed, oriented solid without intersections, with every
 // band at its stated top.
 func TestTerraceCases(t *testing.T) {
+	nativeOnly(t)
 	arcs := terraced(cutArcs())
 	open := arcs
 	open.Design.Floor = 0

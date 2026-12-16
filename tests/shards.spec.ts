@@ -96,6 +96,19 @@ test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
   expect(predicted).toBeLessThanOrEqual(limit - 5);
 });
 
+// WebKit's tests run in one job on one worker, and macOS runners differ: over
+// 62 passing runs the job took 9 to 20 minutes, 14 on average. The slowest
+// (run 49139150273, #849) was stopped at 20.5 minutes with 8 of its 168
+// tests to go, about 21.5 minutes in all. Keep the same 5 minutes over it as
+// the Chromium shards keep; when a slower run comes, record it here.
+test("the webkit job's limit leaves 5 minutes over its slowest run", () => {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  const job = workflow.match(/^  webkit:[\s\S]*?(?=^  \w)/m)![0];
+  const limit = Number(job.match(/^    timeout-minutes: (\d+)$/m)![1]);
+  const slowest = 21.5;
+  expect(slowest).toBeLessThanOrEqual(limit - 5);
+});
+
 // The account runs at most 20 jobs at once, macOS included. A pull request
 // run starts `changes`, `check` and every race and Chromium shard together,
 // and `webkit` takes the runner `changes` leaves, so one more would leave a

@@ -226,6 +226,7 @@ func TestLaceNodeCeiling(t *testing.T) {
 // triangles across its plain regions (the 256 mm crop of both layers was
 // unresolved, its pair tests never begun).
 func TestLargePlaqueResolvesItsMesh(t *testing.T) {
+	nativeOnly(t)
 	if testing.Short() {
 		t.Skip("a 256 mm plaque")
 	}
