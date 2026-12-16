@@ -5303,4 +5303,15 @@ function Notebook() {
     </NotebookContext.Provider>
   );
 }
-createRoot(document.getElementById("root")!).render(<Notebook />);
+// The climbing relief's research preview (#767) opens only from
+// ?research=767.
+const CrownResearch = lazy(() => import("./relief/CrownResearch"));
+createRoot(document.getElementById("root")!).render(
+  new URLSearchParams(location.search).get("research") === "767" ? (
+    <Suspense fallback={null}>
+      <CrownResearch />
+    </Suspense>
+  ) : (
+    <Notebook />
+  ),
+);

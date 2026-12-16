@@ -282,6 +282,8 @@ export type PlanarSolidMessage = {
   profile: Profile;
   // A hidden seat in the back (physical.Mount).
   mount?: Mount;
+  // Lines that rise to their targets (physical.Climb; #767, research).
+  climb?: { high: number; method?: "partition" | "sampled"; levels?: number };
 };
 
 // physical.PlanarSolid: the lace's report's shared parts, with the
@@ -308,6 +310,22 @@ export type PlanarSolid = Pick<
 > & {
   // A stepped relief's highest top (#745), above levels.Plan.
   top?: number;
+  // A climbing relief's report (physical.ClimbReport; #767, research).
+  climb?: {
+    low: number;
+    high: number;
+    regions: number;
+    walls: number;
+    filled?: number[];
+    lines?: {
+      id: string;
+      from: [number, number];
+      to: [number, number];
+      length: number;
+      profile: number[];
+      shown: number;
+    }[];
+  };
   // The package's tg:settings, which a detail's file carries too.
   settings: unknown;
   // The hidden seat, when the request has one.

@@ -242,3 +242,40 @@ func TestSegmentMeetApartOnOneLine(t *testing.T) {
 		t.Errorf("level segments overlapping: %d, want 1", got)
 	}
 }
+
+// Triangles of one tilted plane are apart, though rounding puts a sliver's
+// stored corners either side of it: a corner nearer a plane than the
+// rounding of its own coordinates is not off it (#767, from the climbing
+// crown at 0.2 mm). A corner a nanometer through a tilted face still
+// crosses it.
+func TestTiltedPlaneNeighborsAreApart(t *testing.T) {
+	sliver := []float64{-2.7951195878167598, 59, 9.2683467929773968, -2.7951683919385921, 58.999953773899207, 9.2683527068629346, -2.6682355150580408, 58.800000000000004, 9.3086159939390374}
+	for _, beside := range [][]float64{
+		{-2.7324042816754974, 59.200000000000003, 9.236312694148106, -2.5970345482230188, 58.600000000000001, 9.3464666423347982, -1.452400840818882, 62.200000000000003, 8.7705373084797156},
+	} {
+		m := &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: append(append([]float64(nil), sliver...), beside...)}
+		if k := pair(m, 0, 1); k != 0 {
+			t.Errorf("apart in one plane, read as %d", k)
+		}
+	}
+	// Sharing the sliver's last corner.
+	m := &Mesh{T: []int32{0, 1, 2, 3, 2, 4}, V: append(append([]float64(nil), sliver...),
+		-2.7324042816754974, 59.200000000000003, 9.236312694148106, -2.5970345482230188, 58.600000000000001, 9.3464666423347982)}
+	if k := pair(m, 0, 1); k != 0 {
+		t.Errorf("fans about one corner read as %d", k)
+	}
+	// Two faces of one line, corners a nanometer off its plane: every edge of
+	// the one lies in the plane of the other, so the plane decides, and there
+	// they are 0.3 mm apart.
+	m = &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: []float64{
+		19.800000000000001, -1.7383332407377534, 10.764998438232041, 19.975014639675706, -1.742435189069989, 10.799999999999999, 19.99357551936135, -1.0000000000000004, 10.799999999999999,
+		20, 0.25729166249632596, 10.795001561763662, -6.8000000000000007, 0.92729166163650223, 5.435001561767959, 6.4000000000000004, -1.4033332407377535, 8.0849984382320415}}
+	if k := pair(m, 0, 1); k != 0 {
+		t.Errorf("faces of one line read as %d", k)
+	}
+	m = &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: []float64{60, 60, 2, 61, 60, 2.1, 60, 61, 2.2,
+		60.2, 60.2, 2.06 - 1e-9, 60.3, 60.2, 3, 60.2, 60.3, 3}}
+	if k := pair(m, 0, 1); k != 2 {
+		t.Errorf("a corner through a tilted face reads as %d", k)
+	}
+}
