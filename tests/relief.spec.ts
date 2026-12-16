@@ -262,6 +262,20 @@ test("an ellipse's crowded normals print once their narrow openings are removed"
     "narrowest of 91 kept; 28 narrower than 1 mm filled, 41 more covered by the lines",
   );
   await expect(gaps(removed)).not.toContainText("fail");
+  // On a phone held sideways the settings are narrow: a long check wraps
+  // its name, never its verdict's one word.
+  await page.setViewportSize({ width: 844, height: 390 });
+  const broken = await removed
+    .locator(".lace-check-head strong")
+    .evaluateAll((els) =>
+      els.flatMap((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length > 1 ? [el.textContent] : [];
+      }),
+    );
+  expect(broken).toEqual([]);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const { name, model } = await save(page, d, /^Save 3MF ↓$/);
   expect(name).toBe("ellipse-its-evolute-raised-200mm.3mf");
   expect(model.bodies).toBe(1);
