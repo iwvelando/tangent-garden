@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"testing"
 
 	"tangentgarden/engine/threebody"
@@ -37,6 +38,20 @@ func zoetropeRequest(t testing.TB) ZoetropeSolidRequest {
 func buildZoetrope(t testing.TB, q ZoetropeSolidRequest) *ZoetropeSolid {
 	t.Helper()
 	s, err := BuildZoetropeSolid(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// openingZoetrope is the opening print, built once: no test changes it.
+var openingZoetrope = sync.OnceValues(func() (*ZoetropeSolid, error) {
+	return BuildZoetropeSolid(zoetropeRequest(&testing.T{}))
+})
+
+func opening(t testing.TB) *ZoetropeSolid {
+	t.Helper()
+	s, err := openingZoetrope()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,8 +158,7 @@ func slid(m *Mesh, x, y, z float64) *Mesh {
 }
 
 func TestZoetropeOpeningPrint(t *testing.T) {
-	q := zoetropeRequest(t)
-	s := buildZoetrope(t, q)
+	s := opening(t)
 	for _, c := range s.Checks {
 		if c.Status != StatusPass {
 			t.Errorf("%s is %s: %s", c.ID, c.Status, c.Detail)
@@ -185,7 +199,7 @@ func TestZoetropeOpeningPrint(t *testing.T) {
 // puts it, from the first tile through the last.
 func TestZoetropeTilesShowTheHistory(t *testing.T) {
 	q := zoetropeRequest(t)
-	s := buildZoetrope(t, q)
+	s := opening(t)
 	r := reopen(t, s)
 	history, err := q.Source.History.Integrate()
 	if err != nil {
@@ -224,6 +238,7 @@ func TestZoetropeTilesShowTheHistory(t *testing.T) {
 			{"the triangle's middle", 2, 0, 0, true}, {"the triangle's tip", 2, 0, 0.85 * 3.75, true},
 			{"below the triangle", 2, 0, -0.65 * 3.75, false}, {"the triangle's foot", 2, 0.7 * w, -0.4 * 3.75, true},
 			{"beside its tip", 2, 0.5 * w, 0.5 * 3.75, false},
+			{"inside the ring", 1, 0.63 * w, 0, true}, {"the hole's side", 1, 0.57 * w, 0, false},
 		} {
 			want := 2.0
 			if c.ink {
@@ -232,6 +247,41 @@ func TestZoetropeTilesShowTheHistory(t *testing.T) {
 			if got := heightAt(m, at[c.body][0]+c.dx, at[c.body][1]+c.dy); math.Abs(got-want) > 1e-9 {
 				t.Errorf("tile %d: %s stands at %g mm, not %g", k+1, c.name, got, want)
 			}
+		}
+		// The disk is round as it looks, to 2% of its size, all the way about.
+		for a := range 24 {
+			sin, cos := math.Sincos(float64(a) * math.Pi / 12)
+			for _, r := range []float64{0.98, 1.02} {
+				if got := heightAt(m, at[0][0]+r*w*cos, at[0][1]+r*3.75*sin); (got > 2.3) != (r < 1) {
+					t.Errorf("tile %d: the disk stands at %g mm at %g of its edge, %d°", k+1, got, r, 15*a)
+				}
+			}
+		}
+		// The orbit's line is drawn along the history, and left out within its
+		// own width of each mark.
+		lined, bare := 0, 0
+		for j := range 120 {
+			state, _ := history.State(T * (float64(j) + 0.5) / 120)
+			x, y := -st.Style.Stretch*st.Scale*(state[1]-st.Center.Y), 26+st.Scale*(state[0]-st.Center.X)
+			near := math.Inf(1)
+			for _, b := range at {
+				near = math.Min(near, math.Hypot((x-b[0])/st.Style.Stretch, y-b[1]))
+			}
+			switch got := heightAt(m, x, y); {
+			case near > 3.75+1.2+0.1:
+				lined++
+				if got < 2.3 {
+					t.Errorf("tile %d: no line at (%.2f, %.2f)", k+1, x, y)
+				}
+			case near > 3.75+0.1 && near < 3.75+1.2-0.1:
+				bare++
+				if got > 2.3 {
+					t.Errorf("tile %d: the line runs on to a mark at (%.2f, %.2f)", k+1, x, y)
+				}
+			}
+		}
+		if lined < 40 || bare < 2 {
+			t.Errorf("tile %d: %d points on the line, %d beside marks", k+1, lined, bare)
 		}
 	}
 }
@@ -242,7 +292,7 @@ func TestZoetropeTilesShowTheHistory(t *testing.T) {
 // is the tile's right.
 func TestZoetropeSightlines(t *testing.T) {
 	q := zoetropeRequest(t)
-	s := buildZoetrope(t, q)
+	s := opening(t)
 	r := reopen(t, s)
 	plan, _ := zoetrope.Plan(q.Source)
 	st := plan.Build.Strip
@@ -291,7 +341,7 @@ func TestZoetropeSightlines(t *testing.T) {
 // A tile lifts straight out past its rails, and is held in every other
 // direction: an overlap appears once it moves by more than its play.
 func TestZoetropeTilesSlideAndStay(t *testing.T) {
-	s := buildZoetrope(t, zoetropeRequest(t))
+	s := opening(t)
 	r := reopen(t, s)
 	drum, tile := r.placed["Drum"], r.placed["Tile 01"]
 	cross := func(m *Mesh) int {
@@ -337,7 +387,7 @@ func TestZoetropeTilesSlideAndStay(t *testing.T) {
 // its play all around, and lifts straight off. Its underside clears the
 // stand even leaning as far as the sleeve lets it.
 func TestZoetropeAxle(t *testing.T) {
-	s := buildZoetrope(t, zoetropeRequest(t))
+	s := opening(t)
 	r := reopen(t, s)
 	drum, stand := r.placed["Drum"], r.placed["Stand"]
 	_, top := extent(stand)
@@ -387,7 +437,7 @@ func TestZoetropeAxle(t *testing.T) {
 // Nothing in the drum needs supports: what faces down above the bed is the
 // hub's steep cone, the slits' narrow roofs and the mouth's ledge.
 func TestZoetropePrintsWithoutSupports(t *testing.T) {
-	s := buildZoetrope(t, zoetropeRequest(t))
+	s := opening(t)
 	m := reopen(t, s).own["Drum"]
 	roofs := 0.0
 	for t3 := range len(m.T) / 3 {
@@ -417,7 +467,7 @@ func TestZoetropePrintsWithoutSupports(t *testing.T) {
 // The number on a tile's back reads the right way with its grip up, and the
 // floor before its pocket holds the same one.
 func TestZoetropeNumbers(t *testing.T) {
-	s := buildZoetrope(t, zoetropeRequest(t))
+	s := opening(t)
 	r := reopen(t, s)
 	glyph := map[string]string{
 		"1": ".#.##..#..#.###", "2": "###..#####..###", "4": "#.##.####..#..#", "6": "####..####.####", "9": "####.####..####",
@@ -476,9 +526,11 @@ func TestZoetropeOtherDrums(t *testing.T) {
 			q.Source = zoetropeSource(t, "lagrange-equal")
 			q.Source.Drum = d
 		}, 3},
+		{"a loose spindle", func(q *ZoetropeSolidRequest) { q.Play = 2 }, 3},
 		{"thin tiles", func(q *ZoetropeSolidRequest) { q.Base, q.Relief = 1.2, 0.4 }, 3},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			q := zoetropeRequest(t)
 			c.change(&q)
 			s := buildZoetrope(t, q)
@@ -555,17 +607,121 @@ func TestZoetropeFailingChecks(t *testing.T) {
 		{"wall", func(q *ZoetropeSolidRequest) { q.Source.Drum.Wall = 1 }},
 		{"line", func(q *ZoetropeSolidRequest) { q.Source.Drum.Line = 0.5 }},
 		{"sight", func(q *ZoetropeSolidRequest) { q.Source.Drum.Height = 60 }},
+		// The slits' foot hides the picture's, and none of the bodies.
+		{"sight", func(q *ZoetropeSolidRequest) { q.Source.Drum.Height = 129 }},
 		{"relief", func(q *ZoetropeSolidRequest) { q.Relief = 0.1 }},
 		// With no clearance the tiles and their rails touch.
 		{"assembly", func(q *ZoetropeSolidRequest) { q.Fit = 0 }},
 		{"envelope-stand", func(q *ZoetropeSolidRequest) { q.Profile.Envelope[1] = 120 }},
 		{"envelope-tiles", func(q *ZoetropeSolidRequest) { q.Profile.Envelope[1] = 50 }},
 	} {
+		t.Run(c.id, func(t *testing.T) {
+			t.Parallel()
+			q := zoetropeRequest(t)
+			c.change(&q)
+			s := buildZoetrope(t, q)
+			if f := zcheck(t, s, c.id); f.Status != StatusFail || s.Validated || len(s.Packages) < 3 {
+				t.Errorf("%+v, validated %v", f, s.Validated)
+			}
+		})
+	}
+}
+
+// The slits are as wide as asked and opposite the pictures, over another
+// picture's middle for an even count and over a joint for an odd one.
+func TestZoetropeSlits(t *testing.T) {
+	for _, n := range []int{15, 16} {
 		q := zoetropeRequest(t)
-		c.change(&q)
-		s := buildZoetrope(t, q)
-		if zcheck(t, s, c.id).Status != StatusFail || s.Validated || len(s.Packages) < 3 {
-			t.Errorf("%s: %+v, validated %v", c.id, zcheck(t, s, c.id), s.Validated)
+		q.Source.Drum.Count = float64(n)
+		m := reopen(t, buildZoetrope(t, q)).own["Drum"]
+		open := func(angle, z float64) bool {
+			sin, cos := math.Sincos(angle)
+			// Along the slit's own middle line, beside it by what is asked.
+			which, _, _ := firstHit(vec3{0, 0, z}, vec3{cos, sin, 0}, m)
+			return which < 0
+		}
+		for k := range n {
+			// Opposite picture k + 1.
+			at := -math.Pi/2 - 2*math.Pi*float64(k)/float64(n)
+			for _, c := range []struct {
+				off  float64
+				z    float64
+				open bool
+			}{{0, 76, true}, {1.4, 76, true}, {-1.4, 76, true}, {1.6, 76, false}, {-1.6, 76, false}, {0, 55.9, false}, {0, 56.1, true}, {0, 95.9, true}, {0, 96.1, false}, {18, 76, false}} {
+				if got := open(at+c.off/95.76, c.z); got != c.open {
+					t.Fatalf("%d pictures: slit %d, %g mm aside at %g mm, is open %v", n, k+1, c.off, c.z, got)
+				}
+			}
+		}
+	}
+}
+
+// The change comes after the layers of the ground: ten of 0.2 mm, or a first
+// of 0.2 mm and twelve of 0.15 mm.
+func TestZoetropeChangeLayer(t *testing.T) {
+	for k, want := range []int{11, 14} {
+		q := zoetropeRequest(t)
+		q.Profile = DefaultProfiles()[k]
+		if s := buildZoetrope(t, q); s.Tile.Layer != want {
+			t.Errorf("%s changes before layer %d, not %d", q.Profile.Name, s.Tile.Layer, want)
+		}
+	}
+}
+
+// Tiles put round the drum in another order are seen, though each of them is
+// whole.
+func TestZoetropeSightKnowsTheOrder(t *testing.T) {
+	q := zoetropeRequest(t)
+	s := *opening(t)
+	plan, _ := zoetrope.Plan(q.Source)
+	g, err := fitZoetrope(q, plan.Build)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := newRayTree(s.Assembled.Mesh)
+	for _, swap := range []bool{false, true} {
+		if swap {
+			p := plan.Build.Strip.Places
+			p[3], p[4] = p[4], p[3]
+		}
+		s.Checks = nil
+		s.checkSight(&g, plan.Build, tree)
+		c := zcheck(t, &s, "sight")
+		if (c.Status == StatusFail) != swap || swap && !strings.Contains(c.Detail, "picture 4") {
+			t.Errorf("swapped %v: %+v", swap, c)
+		}
+	}
+}
+
+// A full plate leaves the bed's front left corner clear, which the X1-Carbon
+// keeps for itself, 18 by 28 mm: Bambu Studio refuses a tile there. The tiles
+// stay in order, rows from the back and left to right, 5 mm apart.
+func TestZoetropePlatesKeepTheCornerClear(t *testing.T) {
+	g := zoetropeShape{n: 60, half: 14.84, grip: 3.5}
+	g.drum.TileHeight = 44
+	for _, env := range [][3]float64{{256, 256, 250}, {250, 210, 210}, {100, 60, 100}, {20, 20, 20}} {
+		plate, at := g.plates(env)
+		for k, p := range at {
+			x0, y0, x1 := p[0]-g.half, p[1], p[0]+g.half
+			if x0 < 18 && y0 < 28 && env[0] > 100 {
+				t.Errorf("on %v tile %d stands over the corner at (%g, %g)", env, k+1, x0, y0)
+			}
+			if env[0] >= 100 && (x0 < 0 || x1 > env[0] || y0 < 0 || y0+47.5 > env[1]) {
+				t.Errorf("on %v tile %d runs off the bed at (%g, %g)", env, k+1, x0, y0)
+			}
+			if k == 0 {
+				continue
+			}
+			q := at[k-1]
+			switch {
+			case plate[k] == plate[k-1]+1:
+			case plate[k] != plate[k-1]:
+				t.Errorf("on %v tile %d is on plate %d after %d", env, k+1, plate[k], plate[k-1])
+			case p[1] == q[1] && math.Abs(p[0]-q[0]-2*g.half-5) < 1e-9:
+			case math.Abs(q[1]-p[1]-52.5) < 1e-9 && p[0] < q[0]+1e-9:
+			default:
+				t.Errorf("on %v tile %d at %v follows %v", env, k+1, p, q)
+			}
 		}
 	}
 }
@@ -583,12 +739,15 @@ func TestZoetropeNotes(t *testing.T) {
 		{"change", "Set the tile thickness to 2 mm", func(q *ZoetropeSolidRequest) { q.Base = 2.08 }},
 		{"clearance", "", func(q *ZoetropeSolidRequest) { q.Play = 0.1 }},
 	} {
-		q := zoetropeRequest(t)
-		c.change(&q)
-		s := buildZoetrope(t, q)
-		if n := zcheck(t, s, c.id); n.Status != StatusWarn || n.Required || !strings.Contains(n.Hint, c.says) || !s.Validated {
-			t.Errorf("%s: %+v, validated %v", c.id, n, s.Validated)
-		}
+		t.Run(c.id, func(t *testing.T) {
+			t.Parallel()
+			q := zoetropeRequest(t)
+			c.change(&q)
+			s := buildZoetrope(t, q)
+			if n := zcheck(t, s, c.id); n.Status != StatusWarn || n.Required || !strings.Contains(n.Hint, c.says) || !s.Validated {
+				t.Errorf("%+v, validated %v", n, s.Validated)
+			}
+		})
 	}
 	// Without a grip the tile is the picture's height, and its ink one height.
 	q := zoetropeRequest(t)
@@ -603,7 +762,7 @@ func TestZoetropeNotes(t *testing.T) {
 // ahead stands picture 1, upright and unmirrored, its three bodies by shape.
 func TestZoetropeLook(t *testing.T) {
 	q := zoetropeRequest(t)
-	s := buildZoetrope(t, q)
+	s := opening(t)
 	plan, _ := zoetrope.Plan(q.Source)
 	b := plan.Build
 	at := func(slope, rise float64) byte {
@@ -635,7 +794,7 @@ func TestZoetropeLook(t *testing.T) {
 // A detail of the axle keeps the files' own surface: every uncut corner is a
 // corner of the whole drum or stand.
 func TestZoetropeAxleDetail(t *testing.T) {
-	s := buildZoetrope(t, zoetropeRequest(t))
+	s := opening(t)
 	r := reopen(t, s)
 	settings, _ := json.Marshal(s.Settings)
 	d, err := CutDetail(s.Assembled.Mesh, s.Assembled.Parts, DetailRequest{Version: 1,

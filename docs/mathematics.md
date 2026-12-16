@@ -2361,14 +2361,14 @@ Make physical prints [the three-body zoetrope](#a-three-body-zoetrope) as a drum
 
 **Nothing needs supports.** Above the bed, the only surfaces facing down are the hub's seat, 55° from horizontal, the slits' roofs, a slit wide, and a 0.4 mm ledge at the bore's mouth that allows for a squashed first layer.
 
-**The files.** The drum, the stand and the tiles are separate jobs; tiles that do not fit one bed take more files, in order. Each file's `tg:assembly` gives every part's way back to the drum's frame, the pictures' times, the order, the direction and the eye.
+**The files.** The drum, the stand and the tiles are separate jobs; tiles that do not fit one bed take more files, in order. A plate keeps 23 × 33 mm of the bed's front left corner clear: the X1-Carbon reserves 18 × 28 mm of it, and Bambu Studio refuses an object there. Each file's `tg:assembly` gives every part's way back to the drum's frame, the pictures' times, the order, the direction and the eye.
 
 ### How the zoetrope's print is checked
 
 - **In every build:** each piece is one closed solid; every tile in its pocket, one tile at twelve heights on its way out and the drum on its spindle meet nothing; and lines of sight through the files' own solids. From the eye, through the slit opposite it, each picture's disk and triangle must show ink at their middles and the ring its hole, and the first picture must be whole between its rails. Past 64 pictures, 64 spread through the order are looked at. The walls, rails, ink and bed are compared with the printer.
 - **The traced view** (**Through the slits**) follows a line of sight for each pixel through the same solids, one column at a time as the last slit to cross it stood.
 - **Go** (`physical/zoetrope_test.go`) reopens every file and carries its objects to the drum by the file's own record. A plain search over all triangles follows the lines of sight for all 16 pictures and on to the first again. Each tile's bodies are looked for where the history puts them. A tile slides freely from the floor to the rim, and meets the drum once moved by more than its play. The spindle's gaps are measured along rays, every surface facing down is accounted for, and the numbers are read back from the solids.
-- **Slices.** `ZOETROPE_PRINT_REPORT=1 ZOETROPE_OUT=<dir> go test ./physical -run TestZoetropePrintReport` writes the packages and `scripts/oloid-slices.mjs` slices them. @SLICES@
+- **Slices.** `ZOETROPE_PRINT_REPORT=1 ZOETROPE_OUT=<dir> go test ./physical -run TestZoetropePrintReport` writes the packages and `scripts/oloid-slices.mjs` slices them. Bambu Studio 2.9.2.65's command line (X1-Carbon, 0.20 mm Standard, automatic supports) added none to the figure-eight's drum, stand and tiles at 16 and 24 pictures, nor to Lagrange's triangle at 16. The opening drum took 226 g and 5.1 hours, the stand 33 g and 0.8, the tiles 68 g and 1.9. Its layers show solid rails, a two-wall seat, a bridged roof over each slit, and the ink from layer 11 of 13.
 - **Not observed.** No drum has been printed for these checks. How the tiles slide, how long the drum spins and how the pictures look through the slits are predictions.
 
 ### The zoetrope print's limits and their reasons

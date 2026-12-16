@@ -217,7 +217,7 @@ export const zoetropePrintHelp = {
     "The hub around it must stay under every line of sight to a picture, so a thick spindle leaves it too short to hold the drum upright.",
   ),
   play: tiered(
-    "How much wider the hub's bore is than the spindle, above 0 mm.",
+    "How much wider the hub's bore is, above 0 mm.",
     "The drum turns on the spindle's tip. The bore only keeps it upright, and this play is how far it can lean.",
   ),
   printer: tiered(
@@ -257,7 +257,9 @@ export function printInks(dark: boolean, scheme: ColorScheme) {
   return {
     background: plotPalette(dark, scheme).bg,
     drum: k[0],
-    stand: k[1],
+    // Not the second ink, which a detail's region is drawn in, nor the third,
+    // which is close to the first.
+    stand: k[3],
     tile: paper,
     ink: black,
   };

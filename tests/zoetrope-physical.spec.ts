@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { colorSchemes } from "../web/color-schemes";
+import { detailInks } from "../web/detail/DetailPanel";
 import { threeBodyPresets } from "../web/threebody/model";
 import { defaultZoetrope } from "../web/zoetrope/model";
 import {
@@ -407,8 +408,22 @@ test("the parts keep their own inks under every scheme, and the legend names the
   for (const dark of [false, true])
     for (const { id } of colorSchemes) {
       const { background, ...k } = printInks(dark, id);
-      expect(new Set(Object.values(k)).size).toBe(4);
-      expect(Object.values(k)).not.toContain(background);
+      // Told apart at a glance, and from a detail's region drawn over them.
+      const inks = [k.drum, k.stand, k.tile, k.ink];
+      const apart = (a: string, b: string) =>
+        Math.hypot(
+          ...[1, 3, 5].map(
+            (i) =>
+              parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16),
+          ),
+        );
+      for (const [i, a] of inks.entries())
+        for (const b of inks.slice(i + 1))
+          expect(apart(a, b)).toBeGreaterThan(50);
+      const { region } = detailInks(dark, id);
+      for (const a of [k.drum, k.stand])
+        expect(apart(a, region)).toBeGreaterThan(50);
+      expect(inks).not.toContain(background);
     }
   await openDrum(page);
   const w = await enter(page);

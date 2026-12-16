@@ -82,9 +82,9 @@ func (s *ZoetropeSolid) checkSight(g *zoetropeShape, b *zoetrope.Build, tree *ra
 		c.Detail += fmt.Sprintf("; %d pictures were looked at", zoetropeSights)
 	}
 	if c.Status != StatusPass {
-		c.Detail = fmt.Sprintf("%s of the first picture is hidden from the eye", share(1-float64(clear)/float64(all)))
-		if first != "" {
-			c.Detail += ", and so is " + first
+		c.Detail = first + " is not seen where the study puts it"
+		if clear < all {
+			c.Detail = fmt.Sprintf("%s of the first picture is hidden from the eye", share(1-float64(clear)/float64(all)))
 		}
 		if o := b.Optics; o.EyeLow < o.EyeHigh {
 			c.Hint = fmt.Sprintf("Return to the zoetrope and set the eye's height between %s and %s mm.", mm(o.EyeLow+1), mm(o.EyeHigh))

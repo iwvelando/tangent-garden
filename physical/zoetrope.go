@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -543,22 +544,40 @@ func (s *ZoetropeSolid) envelope(id, label string, d [3]float64, hint string) {
 		Detail: fmt.Sprintf("%s × %s × %s mm on the bed", mm(d[0]), mm(d[1]), mm(d[2])), Hint: hintIf(!fits, hint)})
 }
 
-// plates lays the tiles out in rows, in order, as many to a bed as fit: each
-// tile's plate and its place there.
-func (g *zoetropeShape) plates(env [3]float64) (plate []int, at [][2]float64, per int) {
+// zoetropeCorner is the bed's front left corner, kept clear of tiles: the
+// X1-Carbon reserves 18 by 28 mm of it, and Bambu Studio refuses an object
+// too near.
+var zoetropeCorner = [2]float64{18 + zoetropeSpacing, 28 + zoetropeSpacing}
+
+// plates lays the tiles out in order, as many to a bed as fit clear of its
+// corner: each tile's plate, and the middle of its foot there.
+func (g *zoetropeShape) plates(env [3]float64) (plate []int, at [][2]float64) {
 	w, h := 2*g.half+zoetropeSpacing, g.drum.TileHeight+g.grip+zoetropeSpacing
 	fit := func(room, each float64) int {
 		return max(1, int(math.Floor(math.Min(1e6, (room-zoetropeSpacing)/each))))
 	}
 	cols, rows := fit(env[0], w), fit(env[1], h)
-	per = cols * rows
-	for k := range g.n {
-		on := min(g.n-k/per*per, per)
-		wide, deep := min(on, cols), (on+cols-1)/cols
-		i := k % per
-		plate = append(plate, k/per)
-		// The first at the upper left, as they unfold.
-		at = append(at, [2]float64{env[0]/2 + (float64(i%cols)-float64(wide-1)/2)*w, env[1]/2 + (float64(deep)/2-float64(i/cols)-1)*h + zoetropeSpacing/2})
+	// Rows from the back, each left to right and centered, the last one too
+	// when it is shorter.
+	layout := func(n int) [][2]float64 {
+		deep := (n + cols - 1) / cols
+		out := make([][2]float64, n)
+		for i := range out {
+			row := i / cols
+			wide := min(cols, n-row*cols)
+			out[i] = [2]float64{env[0]/2 + (float64(i%cols)-float64(wide-1)/2)*w, env[1]/2 + (float64(deep)/2-float64(row)-1)*h + zoetropeSpacing/2}
+		}
+		return out
+	}
+	per := cols * rows
+	for per > 1 && slices.ContainsFunc(layout(per), func(p [2]float64) bool { return p[0]-g.half < zoetropeCorner[0] && p[1] < zoetropeCorner[1] }) {
+		per--
+	}
+	for k := 0; k < g.n; k += per {
+		for range min(per, g.n-k) {
+			plate = append(plate, k/per)
+		}
+		at = append(at, layout(min(per, g.n-k))...)
 	}
 	return
 }
@@ -570,7 +589,7 @@ func (s *ZoetropeSolid) write(g *zoetropeShape, plan *zoetrope.Report, drum, sta
 	if err != nil {
 		return err
 	}
-	plate, at, per := g.plates(env)
+	plate, at := g.plates(env)
 	last := plate[len(plate)-1]
 	name := func(p int) string {
 		if last == 0 {
@@ -619,7 +638,11 @@ func (s *ZoetropeSolid) write(g *zoetropeShape, plan *zoetrope.Report, drum, sta
 	for p := range last + 1 {
 		var objects []Object3MF
 		bed := PartMesh{Mesh: &Mesh{}}
-		f := ZoetropeFile{ID: name(p), First: p*per + 1, Last: min(g.n, (p+1)*per)}
+		first := slices.Index(plate, p)
+		f := ZoetropeFile{ID: name(p), First: first + 1, Last: first + 1}
+		for f.Last < g.n && plate[f.Last] == p {
+			f.Last++
+		}
 		for k := f.First - 1; k < f.Last; k++ {
 			o := Object3MF{Name: tile(k), Parts: []*Mesh{tiles[k].Mesh}, Translate: [3]float64{at[k][0], at[k][1], 0}}
 			objects = append(objects, o)
