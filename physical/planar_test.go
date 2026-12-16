@@ -1062,6 +1062,10 @@ func faceCover(m *Mesh, z, h float64, n int) []int {
 // nodes the report says were filled; then a top triangle covers it, and
 // otherwise a floor triangle does, never both.
 func TestPlanarCrownFillsEveryOpening(t *testing.T) {
+	// One goroutine: the race pass learns nothing from it (race_test.go).
+	if raceDetector {
+		t.Skip("eight relief builds")
+	}
 	for _, h := range []float64{0.12, 0.15, 0.2, 0.25} {
 		for _, simplify := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%g/%v", h, simplify), func(t *testing.T) {
@@ -1229,6 +1233,10 @@ func facePieces(m *Mesh, z float64) int {
 // are the finished solid's separate floors; the filled ones are those that
 // fail, or are unresolved, without removal.
 func TestPlanarRemovalSaysWhichOpeningsClosed(t *testing.T) {
+	// One goroutine: the race pass learns nothing from it (race_test.go).
+	if raceDetector {
+		t.Skip("three relief builds")
+	}
 	plain, removed := buildPlanar(t, crown(t, 0.2, false)), buildPlanar(t, crown(t, 0.2, true))
 	covered := plain.Cells.Vanished
 	narrow := plain.Cells.Failed - covered + plain.Cells.Unresolved
@@ -1254,5 +1262,42 @@ func TestPlanarRemovalSaysWhichOpeningsClosed(t *testing.T) {
 	q.Design.Treatment = Recessed
 	if d := planarCheck(t, buildPlanar(t, q), "cells").Detail; !strings.Contains(d, "narrower than 2 mm removed") || !strings.Contains(d, "cut away by the grooves") {
 		t.Errorf("recessed cells %q", d)
+	}
+}
+
+// The cells check fails, or stays unresolved, on the cells kept, with
+// removal on as without it: what removal closed is no failure, and excuses
+// none that is left. A required check that is unresolved never validates.
+func TestCellCheckJudgesEveryCellKept(t *testing.T) {
+	report := func(failed, unresolved, vanished int, radii ...float64) CellReport {
+		r := CellReport{Need: 1, Allowance: 0.1, Count: len(radii), Failed: failed + vanished, Unresolved: unresolved, Vanished: vanished}
+		for _, x := range radii {
+			r.Cells = append(r.Cells, Cell{Radius: x})
+		}
+		for range vanished {
+			r.Cells = append(r.Cells, Cell{Status: CellFail, Vanished: true})
+		}
+		return r
+	}
+	removal := &SimplifyReport{closed: 4, covered: 3}
+	for _, c := range []struct {
+		name       string
+		cells      CellReport
+		simplified *SimplifyReport
+		status     Status
+		value      float64
+		detail     string
+	}{
+		{"all wide", report(0, 0, 0, 0.7, 0.6), nil, StatusPass, 1.2, "2 cells: 0 fail (0 vanished), 0 unresolved;"},
+		{"one unresolved", report(0, 1, 0, 0.7, 0.45), nil, StatusUnresolved, 0.9, "2 cells: 0 fail (0 vanished), 1 unresolved;"},
+		{"one covered", report(0, 0, 1, 0.7), nil, StatusFail, 0, "1 cells: 1 fail (1 vanished), 0 unresolved;"},
+		{"removed, all wide", report(0, 0, 7, 0.7, 0.6), removal, StatusPass, 1.2, "narrowest of 2 kept; 4 narrower than 1 mm filled, 3 more covered by the lines;"},
+		{"removed, one unresolved", report(0, 1, 7, 0.7, 0.45), removal, StatusUnresolved, 0.9, "3 more covered by the lines; 0 kept fail, 1 unresolved;"},
+		{"removed, one narrow", report(1, 1, 7, 0.45, 0.2), removal, StatusFail, 0.4, "3 more covered by the lines; 1 kept fail, 1 unresolved;"},
+	} {
+		got := cellCheck(c.cells, true, c.simplified, "a hint")
+		if got.Status != c.status || math.Abs(got.Value-c.value) > 1e-12 || !strings.Contains(got.Detail, c.detail) || !got.Required {
+			t.Errorf("%s: %s, %g mm, %q; want %s, %g mm, %q", c.name, got.Status, got.Value, got.Detail, c.status, c.value, c.detail)
+		}
 	}
 }
