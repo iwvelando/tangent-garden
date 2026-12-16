@@ -402,11 +402,17 @@ func orient2(a, b, c complex128) int { return sign(cross(b-a, c-a)) }
 
 // segmentMeet classifies closed segments pq and ab: 2 crossing at a point
 // interior to both, 1 meeting otherwise (an end on the other, or
-// collinear overlap), 0 apart.
+// collinear overlap), 0 apart. Two edges apart on one straight run have
+// orientations that are all rounding, whose chance signs can read as a
+// crossing (#766); segments whose boxes are apart never cross.
 func segmentMeet(p, q, a, b complex128) int {
 	d1, d2 := orient2(p, q, a), orient2(p, q, b)
 	d3, d4 := orient2(a, b, p), orient2(a, b, q)
 	if d1*d2 < 0 && d3*d4 < 0 {
+		if math.Max(real(p), real(q)) < math.Min(real(a), real(b)) || math.Max(real(a), real(b)) < math.Min(real(p), real(q)) ||
+			math.Max(imag(p), imag(q)) < math.Min(imag(a), imag(b)) || math.Max(imag(a), imag(b)) < math.Min(imag(p), imag(q)) {
+			return 0
+		}
 		return 2
 	}
 	within := func(p, q, x complex128) bool {

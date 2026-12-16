@@ -1008,3 +1008,296 @@ func TestPlanarSimplifyRefusesLinesItWouldErase(t *testing.T) {
 		t.Fatalf("garden: %v", err)
 	}
 }
+
+// crown is the ellipse and its evolute with the 48 normals between them
+// (#766), raised at 200 mm: normals crowd into narrow openings at the
+// four cusps, and the drawing's symmetry puts their corners on common grid
+// rows.
+func crown(t *testing.T, grid float64, simplify bool) PlanarSolidRequest {
+	t.Helper()
+	st := study("2*cos(t)", "3*sin(t)", 0, 2*math.Pi)
+	st.Samples, st.Lines = 1000, 48
+	q := planarRequest(t, PlanarCurve, st)
+	q.Profile = DefaultProfiles()[0]
+	q.Diameter, q.Grid = 200, grid
+	q.Roles = []string{RoleCurve, RoleConstruction, RoleConstructionLines}
+	q.Design.Simplify = simplify
+	return q
+}
+
+// faceCover counts, at each node of an n × n grid of step h centered on
+// the origin, the mesh's level triangles at height z over it. A node on an
+// edge is counted once for each triangle it touches.
+func faceCover(m *Mesh, z, h float64, n int) []int {
+	cover := make([]int, n*n)
+	x0 := -float64(n-1) / 2 * h
+	for i := 0; i < len(m.T); i += 3 {
+		var p [3]complex128
+		level := true
+		for k := range 3 {
+			v := 3 * int(m.T[i+k])
+			level = level && m.V[v+2] == z
+			p[k] = complex(m.V[v], m.V[v+1])
+		}
+		if !level {
+			continue
+		}
+		lo := complex(min(real(p[0]), real(p[1]), real(p[2])), min(imag(p[0]), imag(p[1]), imag(p[2])))
+		hi := complex(max(real(p[0]), real(p[1]), real(p[2])), max(imag(p[0]), imag(p[1]), imag(p[2])))
+		for j := int(math.Ceil((imag(lo) - x0) / h)); float64(j)*h+x0 <= imag(hi); j++ {
+			for i := int(math.Ceil((real(lo) - x0) / h)); float64(i)*h+x0 <= real(hi); i++ {
+				if inTriangle(p[0], p[1], p[2], complex(x0+float64(i)*h, x0+float64(j)*h)) {
+					cover[j*n+i]++
+				}
+			}
+		}
+	}
+	return cover
+}
+
+// The reference ellipse at the steps where filling its openings failed
+// (#766) and at two beside them. The witness uses neither the contour nor
+// the triangulation: a node of the grid is raised exactly when it lies
+// within half a line of a centerline or in the frame, or is one of the
+// nodes the report says were filled; then a top triangle covers it, and
+// otherwise a floor triangle does, never both.
+func TestPlanarCrownFillsEveryOpening(t *testing.T) {
+	// One goroutine: the race pass learns nothing from it (race_test.go).
+	if raceDetector {
+		t.Skip("eight relief builds")
+	}
+	for _, h := range []float64{0.12, 0.15, 0.2, 0.25} {
+		for _, simplify := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%g/%v", h, simplify), func(t *testing.T) {
+				q := crown(t, h, simplify)
+				s := buildPlanar(t, q)
+				if r := s.Mesh; !r.Closed || !r.Oriented || r.Degenerate != 0 || r.SelfIntersections != 0 || r.Touching != 0 || r.Unresolved || r.Components != 1 {
+					t.Fatalf("mesh %+v", r)
+				}
+				if s.Grid != h {
+					t.Fatalf("the grid became %g", s.Grid)
+				}
+				if simplify {
+					validated(t, s)
+				} else if c := planarCheck(t, s, "cells"); c.Status != StatusFail {
+					// Nothing is filled unasked: the narrow openings stay,
+					// and fail.
+					t.Fatalf("cells %+v", c)
+				}
+				if !simplify && (len(s.SimplifiedAt) != 0 || s.Simplified.FilledArea != 0) {
+					t.Fatal("openings were filled without removal")
+				}
+
+				n := int(math.Ceil(2*s.Radius/h)) + 5
+				x0 := -float64(n-1) / 2 * h
+				dist := make([]float64, n*n)
+				for k := range dist {
+					dist[k] = math.Inf(1)
+				}
+				half := q.Design.Line / 2
+				for _, line := range s.Centerlines {
+					for k := 1; k < len(line); k++ {
+						a, b := line[k-1], line[k]
+						pad := half + 3*h
+						for j := int((min(imag(a), imag(b)) - pad - x0) / h); j <= int((max(imag(a), imag(b))+pad-x0)/h); j++ {
+							for i := int((min(real(a), real(b)) - pad - x0) / h); i <= int((max(real(a), real(b))+pad-x0)/h); i++ {
+								if i >= 0 && j >= 0 && i < n && j < n {
+									z := complex(x0+float64(i)*h, x0+float64(j)*h)
+									dist[j*n+i] = min(dist[j*n+i], segmentDistance(z, a, b)-half)
+								}
+							}
+						}
+					}
+				}
+				filled := map[[2]int]bool{}
+				for k := 0; k < len(s.SimplifiedAt); k += 2 {
+					filled[[2]int{int(math.Round((s.SimplifiedAt[k] - x0) / h)), int(math.Round((s.SimplifiedAt[k+1] - x0) / h))}] = true
+				}
+				if simplify && float64(len(filled))*h*h < 0.99*(s.Simplified.FilledArea+s.Simplified.RemovedArea) {
+					t.Fatal("the report lists only some of the filled nodes")
+				}
+				top, floor := faceCover(s.Solid, s.Levels.Plan, h, n), faceCover(s.Solid, s.Levels.Rest, h, n)
+				wrong, raised, rest := 0, 0, 0
+				for j := range n {
+					for i := range n {
+						z := complex(x0+float64(i)*h, x0+float64(j)*h)
+						f := dist[j*n+i]
+						if r := cmplx.Abs(z); r > s.Clip {
+							f = math.Max(f, r-s.Clip)
+							f = math.Min(f, s.Clip-r)
+							f = math.Max(f, r-s.Radius)
+						} else {
+							f = math.Min(f, s.Clip-r)
+						}
+						// Within a hundredth of a step the field is nudged
+						// off zero; a speck under a step may be filled.
+						if math.Abs(f) < 0.02*h {
+							continue
+						}
+						if cmplx.Abs(z) > s.Radius {
+							if top[j*n+i]+floor[j*n+i] != 0 {
+								wrong++
+							}
+							continue
+						}
+						want := f < 0 || filled[[2]int{i, j}]
+						if want {
+							raised++
+						} else {
+							rest++
+						}
+						if want != (top[j*n+i] > 0) || want == (floor[j*n+i] > 0) {
+							wrong++
+							if wrong <= 5 {
+								t.Logf("node %v: raised %v (%.3g mm), covered by %d top and %d floor triangles", z, want, f, top[j*n+i], floor[j*n+i])
+							}
+						}
+					}
+				}
+				if raised == 0 || rest == 0 {
+					t.Fatalf("the witness saw %d raised and %d open nodes", raised, rest)
+				}
+				if wrong > 3*s.Stats.Specks {
+					t.Errorf("%d of %d nodes disagree with the source, %d specks filled", wrong, raised+rest, s.Stats.Specks)
+				}
+			})
+		}
+	}
+}
+
+// A face that cannot be filled is refused where it is and under the grid
+// step, the setting that moves its corners (#766), never as a bare
+// triangulation error; other errors pass unchanged.
+func TestPlanarFillRefusalNamesThePlace(t *testing.T) {
+	// Two triangles wound into a figure eight: no simple polygon.
+	pts := []complex128{complex(10, 20), complex(14, 24), complex(14, 20), complex(10, 23)}
+	_, err := Triangulate(pts, Polygon{Outer: []int32{0, 1, 2, 3}})
+	if !errors.Is(err, ErrStalled) {
+		t.Fatalf("a figure eight was filled: %v", err)
+	}
+	var st *StalledError
+	if !errors.As(err, &st) || real(st.At) < 10 || real(st.At) > 14 || imag(st.At) < 20 || imag(st.At) > 24 {
+		t.Fatalf("the refusal is placed at %+v", st)
+	}
+	var fe *FieldError
+	if !errors.As(fillRefusal(fmt.Errorf("the plan: %w", err), 0.2), &fe) || fe.Field != "grid" {
+		t.Fatalf("refusal %+v", fe)
+	}
+	for _, want := range []string{"right", "up from the center", "0.2 mm grid step"} {
+		if !strings.Contains(fe.Message, want) {
+			t.Errorf("%q lacks %q", fe.Message, want)
+		}
+	}
+	other := limitError{"number of strokes"}
+	if got := fillRefusal(other, 0.2); got != error(other) {
+		t.Errorf("another error became %v", got)
+	}
+	if fillRefusal(nil, 0.2) != nil {
+		t.Error("no error became one")
+	}
+}
+
+// facePieces counts the mesh's separate level faces at height z, joined
+// through shared sides.
+func facePieces(m *Mesh, z float64) int {
+	parent := map[int32]int32{}
+	var find func(int32) int32
+	find = func(v int32) int32 {
+		if p, ok := parent[v]; ok && p != v {
+			r := find(p)
+			parent[v] = r
+			return r
+		}
+		parent[v] = v
+		return v
+	}
+	for i := 0; i < len(m.T); i += 3 {
+		a, b, c := m.T[i], m.T[i+1], m.T[i+2]
+		if m.V[3*a+2] == z && m.V[3*b+2] == z && m.V[3*c+2] == z {
+			parent[find(a)] = find(b)
+			parent[find(b)] = find(c)
+		}
+	}
+	n := 0
+	for v := range parent {
+		if find(v) == v {
+			n++
+		}
+	}
+	return n
+}
+
+// With removal on, the cells check tells openings kept from openings filled
+// for being narrow and from those the lines cover (#766): a passing check
+// never shows a width below its minimum or counts failures. The kept ones
+// are the finished solid's separate floors; the filled ones are those that
+// fail, or are unresolved, without removal.
+func TestPlanarRemovalSaysWhichOpeningsClosed(t *testing.T) {
+	// One goroutine: the race pass learns nothing from it (race_test.go).
+	if raceDetector {
+		t.Skip("three relief builds")
+	}
+	plain, removed := buildPlanar(t, crown(t, 0.2, false)), buildPlanar(t, crown(t, 0.2, true))
+	covered := plain.Cells.Vanished
+	narrow := plain.Cells.Failed - covered + plain.Cells.Unresolved
+	kept := facePieces(removed.Solid, removed.Levels.Rest)
+	if covered == 0 || narrow == 0 || kept == 0 || facePieces(plain.Solid, plain.Levels.Rest) != kept+narrow {
+		t.Fatalf("the fixture has %d covered, %d narrow and %d kept openings of %d", covered, narrow, kept, facePieces(plain.Solid, plain.Levels.Rest))
+	}
+	c := planarCheck(t, removed, "cells")
+	want := fmt.Sprintf("narrowest of %d kept; %d narrower than 1 mm filled, %d more covered by the lines;", kept, narrow, covered)
+	if c.Status != StatusPass || !strings.HasPrefix(c.Detail, want) {
+		t.Errorf("cells %s %q, want %q", c.Status, c.Detail, want)
+	}
+	if c.Value < c.Limit {
+		t.Errorf("a passing check shows %g mm, needing %g", c.Value, c.Limit)
+	}
+	// Without removal the check is worded as it was.
+	if p := planarCheck(t, plain, "cells"); p.Status != StatusFail || p.Value != 0 ||
+		!strings.HasPrefix(p.Detail, fmt.Sprintf("%d cells: %d fail (%d vanished), %d unresolved;", plain.Cells.Count, plain.Cells.Failed, covered, plain.Cells.Unresolved)) {
+		t.Errorf("cells without removal %+v", p)
+	}
+	// Recessed, the same cells are webs, removed by the grooves.
+	q := crown(t, 0.2, true)
+	q.Design.Treatment = Recessed
+	if d := planarCheck(t, buildPlanar(t, q), "cells").Detail; !strings.Contains(d, "narrower than 2 mm removed") || !strings.Contains(d, "cut away by the grooves") {
+		t.Errorf("recessed cells %q", d)
+	}
+}
+
+// The cells check fails, or stays unresolved, on the cells kept, with
+// removal on as without it: what removal closed is no failure, and excuses
+// none that is left. A required check that is unresolved never validates.
+func TestCellCheckJudgesEveryCellKept(t *testing.T) {
+	report := func(failed, unresolved, vanished int, radii ...float64) CellReport {
+		r := CellReport{Need: 1, Allowance: 0.1, Count: len(radii), Failed: failed + vanished, Unresolved: unresolved, Vanished: vanished}
+		for _, x := range radii {
+			r.Cells = append(r.Cells, Cell{Radius: x})
+		}
+		for range vanished {
+			r.Cells = append(r.Cells, Cell{Status: CellFail, Vanished: true})
+		}
+		return r
+	}
+	removal := &SimplifyReport{closed: 4, covered: 3}
+	for _, c := range []struct {
+		name       string
+		cells      CellReport
+		simplified *SimplifyReport
+		status     Status
+		value      float64
+		detail     string
+	}{
+		{"all wide", report(0, 0, 0, 0.7, 0.6), nil, StatusPass, 1.2, "2 cells: 0 fail (0 vanished), 0 unresolved;"},
+		{"one unresolved", report(0, 1, 0, 0.7, 0.45), nil, StatusUnresolved, 0.9, "2 cells: 0 fail (0 vanished), 1 unresolved;"},
+		{"one covered", report(0, 0, 1, 0.7), nil, StatusFail, 0, "1 cells: 1 fail (1 vanished), 0 unresolved;"},
+		{"removed, all wide", report(0, 0, 7, 0.7, 0.6), removal, StatusPass, 1.2, "narrowest of 2 kept; 4 narrower than 1 mm filled, 3 more covered by the lines;"},
+		{"removed, one unresolved", report(0, 1, 7, 0.7, 0.45), removal, StatusUnresolved, 0.9, "3 more covered by the lines; 0 kept fail, 1 unresolved;"},
+		{"removed, one narrow", report(1, 1, 7, 0.45, 0.2), removal, StatusFail, 0.4, "3 more covered by the lines; 1 kept fail, 1 unresolved;"},
+	} {
+		got := cellCheck(c.cells, true, c.simplified, "a hint")
+		if got.Status != c.status || math.Abs(got.Value-c.value) > 1e-12 || !strings.Contains(got.Detail, c.detail) || !got.Required {
+			t.Errorf("%s: %s, %g mm, %q; want %s, %g mm, %q", c.name, got.Status, got.Value, got.Detail, c.status, c.value, c.detail)
+		}
+	}
+}

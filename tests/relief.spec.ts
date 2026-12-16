@@ -212,6 +212,83 @@ test("Make physical prints the study's curves, saves the 3MF it draws, and retur
   await expect(entry).toBeFocused();
 });
 
+// The ellipse and its normals at 200 mm (#766), whose narrow openings once
+// had no triangulation with removal on. The openings' geometry is
+// physical/planar_test.go's; here the maker is told what fails, what removal
+// did about it, and saves a solid that is whole.
+test("an ellipse's crowded normals print once their narrow openings are removed", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await example(page, "Ellipse & its evolute");
+  for (const [label, value] of [
+    ["x(t)", "2*cos(t)"],
+    ["y(t)", "3*sin(t)"],
+    ["Numerical samples", "1000"],
+    ["Construction lines", "48"],
+  ])
+    await page.getByLabel(label, { exact: true }).first().fill(value);
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const d = relief(page);
+  await prepared(d);
+  await field(d, "Diameter (mm)").fill("200");
+  await d.getByRole("checkbox", { name: "Construction lines" }).check();
+  const again = d.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  await again.click();
+  const gaps = (r: Locator) =>
+    r
+      .getByRole("list", { name: "Against the printer" })
+      .getByRole("listitem")
+      .filter({ hasText: "Gaps between raised lines" });
+  const plain = await prepared(d);
+  await expect(plain).toContainText("50 paths drawn");
+  await expect(gaps(plain)).toContainText(
+    "119 cells: 61 fail (41 vanished), 8 unresolved",
+  );
+  await expect(gaps(plain)).toContainText(
+    "Turn on Remove features below the minimums",
+  );
+  await d
+    .getByRole("checkbox", { name: "Remove features below the minimums" })
+    .check();
+  await again.click();
+  const removed = await prepared(d);
+  await expect(removed.locator(".lace-workshop-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  await expect(gaps(removed)).toContainText("Passes");
+  await expect(gaps(removed)).toContainText(
+    "narrowest of 91 kept; 28 narrower than 1 mm filled, 41 more covered by the lines",
+  );
+  await expect(gaps(removed)).not.toContainText("fail");
+  // On a phone held sideways the settings are narrow: a long check wraps
+  // its name, never its verdict's one word.
+  await page.setViewportSize({ width: 844, height: 390 });
+  const broken = await removed
+    .locator(".lace-check-head strong")
+    .evaluateAll((els) =>
+      els.flatMap((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length > 1 ? [el.textContent] : [];
+      }),
+    );
+  expect(broken).toEqual([]);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const { name, model } = await save(page, d, /^Save 3MF ↓$/);
+  expect(name).toBe("ellipse-its-evolute-raised-200mm.3mf");
+  expect(model.bodies).toBe(1);
+  expect(model.size[0]).toBeCloseTo(200, 1);
+  expect(model.settings).toMatchObject({
+    diameter: 200,
+    design: { simplify: true },
+    roles: ["curve", "construction", "construction-lines"],
+  });
+  // The step is the one asked for, never one chosen to get past a fault.
+  expect(model.settings.grid).toBe(0.2);
+});
+
 test("canceled or superseded relief jobs never apply", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/");

@@ -305,6 +305,8 @@ The report adds **Source approximation**, the bound on the centerlines' distance
 
 With **Remove features below the minimums** on, lines narrower than the minimum wall (or grooves narrower than the minimum gap) are refused under **Line width**, since removing them would remove the whole drawing.
 
+Where construction lines crowd together, as an ellipse's normals do at its evolute's cusps, some openings are too narrow to print. **Gaps between raised lines** then fails, circling each such opening and shading the narrow ones. **Remove features below the minimums** fills them, marked **Simplified**, and the check says how many openings it kept, the width of the narrowest, how many it filled and how many the lines already covered. Wider plaques and narrower lines keep more of them ([a worked example](mathematics.md#a-reference-relief-an-ellipse-and-its-normals)).
+
 ### A hidden keyhole
 
 **Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table; **Hidden keyhole**, a slot cut into the back to hang it on a nail or screw, or two side by side ([definitions](mathematics.md#a-hidden-keyhole-seat)); or a [bonded hanger](#a-bonded-hanger), the same slot in a part of its own. Every relief with a floor offers it, a study's, a garden's or a fractal's, pre-colored or not, except face down. A lace disk with a floor offers it too ([Make a lace physical](#make-a-lace-physical)). The front keeps every height as composed.

@@ -964,7 +964,13 @@ The solid is a two-level height field over a flat bottom at height 0:
 | Raised | floor + relief | floor |
 | Recessed | floor | floor + relief |
 
-Each top is triangulated on its own from the same loop points: ear clipping, with holes bridged to their outer loop, then Lawson flips toward a Delaunay triangulation, leaving loop edges fixed. The flips stop after examining 50 edges per triangle. Ear clipping makes triangles flat to rounding where a loop runs straight through a point (twice the area at most `10⁻⁹` of the longest side squared), and on a large cap the flips can stop before reaching one; each such triangle left then trades its longest side, when inner, for the other diagonal, unless a new triangle would be flat too. A triangulation with no flat triangle is unchanged by this. Vertical walls join the levels along every loop and around the plaque's edge, a regular polygon of at least 64 sides whose chord lies within `0.01h` of the circle. Walls and tops share their edges exactly; nothing is snapped or welded.
+Each top is triangulated on its own from the same loop points: ear clipping, with holes bridged to their outer loop (below), then Lawson flips toward a Delaunay triangulation, leaving loop edges fixed. The flips stop after examining 50 edges per triangle. Ear clipping makes triangles flat to rounding where a loop runs straight through a point (twice the area at most `10⁻⁹` of the longest side squared), and on a large cap the flips can stop before reaching one; each such triangle left then trades its longest side, when inner, for the other diagonal, unless a new triangle would be flat too. Flat triangles side by side on one run give way in turn, until none can. A triangulation with no flat triangle is unchanged by this. Vertical walls join the levels along every loop and around the plaque's edge, a regular polygon of at least 64 sides whose chord lies within `0.01h` of the circle. Walls and tops share their edges exactly; nothing is snapped or welded.
+
+Every polygon `Contour` traces can be filled, though rows of the grid put many loop points on one line, where signs are rounding (`physical/triangulate.go`):
+
+- **Bridges.** A hole's bridge runs from its rightmost point toward the first edge to the right. A vertex inside the triangle between the hole, that edge and the edge's farther end hides the end and takes the bridge instead. Only a vertex within the triangle's width counts: where the ray meets a vertex exactly the triangle is a line, and points farther along the row are not in it.
+- **Ears on straight runs.** A middle point of a straight run turns left or right by rounding. An ear whose new side passes along it can leave the rest of the run as a sliver with no ear. When clipping stalls, the polygon is clipped afresh with such ears refused. One that fills at once keeps its triangles.
+- **Refusal.** A polygon that still has no ear is not simple. A relief refuses it under **Grid step**, giving the place, and never changes the step or fills an opening by itself.
 
 A floor of 0 is openwork: only the plan's region (raised) or the rest (recessed) is extruded, and it must be one body. **Face down** applies `(x, y, z) → (x, −y, H − z)`, where `H` is the higher top. This is a rotation by π about a horizontal axis, so orientation and every check are preserved. The top view undoes it to draw the plaque as designed.
 
@@ -983,7 +989,7 @@ With **Remove features below the minimums** on, two morphological openings run o
 1. The material keeps exactly the points that a disk of the wall's diameter inside the material reaches. These are its nodes within `wall/2` of a node at least `wall/2` deep, found with an exact Euclidean distance transform. Isolated pillars, thin walls and thin corner tips go; everything else keeps its boundary.
 2. The gaps inside the plaque then keep only the points that a disk of the gap's diameter inside them reaches. Narrower slots, cusps and wedge corners fill.
 
-The material is the plan when raised and the rest when recessed. Decisions at nodes carry an allowance of `h/√2`. The region the cell check judges (the webs when recessed, the gaps when raised) is opened strictly, with a core at least `r` deep, so every kept piece provably holds the minimum's disk. The other region is opened leniently, with a core `r − h/√2` deep, so a line exactly at the minimum stays. A trimmed node reads `r − d`, where `d` is its distance to the core, which places the new boundary between nodes. The workshop marks the changed nodes. Cells the openings filled, and separate pieces they joined, become notes rather than failures. Off, the same features fail their checks instead.
+The material is the plan when raised and the rest when recessed. Decisions at nodes carry an allowance of `h/√2`. The region the cell check judges (the webs when recessed, the gaps when raised) is opened strictly, with a core at least `r` deep, so every kept piece provably holds the minimum's disk. The other region is opened leniently, with a core `r − h/√2` deep, so a line exactly at the minimum stays. A trimmed node reads `r − d`, where `d` is its distance to the core, which places the new boundary between nodes. The workshop marks the changed nodes. Cells the openings filled, and separate pieces they joined, become notes rather than failures. The cells check then judges the cells kept, giving the narrowest, and counts apart the cells removed for being narrow and those the lines had already covered. Off, the same features fail their checks instead.
 
 ### Checks
 
@@ -1227,6 +1233,19 @@ Two centerlines meet when they cross, or come within 1 µm of each other. For ci
 - **Lines that removing features would erase.** **Remove features below the minimums** removes raised material thinner than the minimum wall and fills gaps narrower than the minimum gap. With it on, raised lines narrower than the wall, or grooves narrower than the gap, would all go, leaving at most the crowded places where lines merge. Such a request is refused under the line width, for every source; with it off, the same lines are built and fail the line check.
 
 The lace's remaining checks (sizes, layers, the mesh, cells, narrow gap area, envelope, face down) apply unchanged. **Grid fine enough for the minimums** needs a step at most half the smaller of the wall and gap minima, since a curve has no tile scale to resolve. At most 4,000,000 source points enter before simplification, and the ceilings of `DefaultLimits` bound the rest.
+
+### A reference relief: an ellipse and its normals
+
+The ellipse `x = 2 cos t`, `y = 3 sin t` over `[0, 2π]` under the evolute, with 1,000 samples and 48 construction lines, crowds its normals into narrow openings at four cusps. `TestPlanarCrownFillsEveryOpening` builds it at 200 mm with the curve, construction and construction lines, a frame, the automatic disk, 2 mm lines, a 1.6 mm floor, a 1.2 mm relief and the X1-Carbon's minimums:
+
+| Grid step | Without removal | With removal | Gaps filled |
+| --- | --- | --- | --- |
+| 0.12 mm | 18 openings narrower than 1 mm, 8 unresolved, 55 covered by the lines | 91 openings kept | 259 mm² |
+| 0.15 mm | 18, 8, 51 | 91 | 246 mm² |
+| 0.20 mm | 20, 8, 41 | 91 | 238 mm² |
+| 0.25 mm | 14, 10, 35 | 91 | 258 mm² |
+
+Without removal the drawing's own openings stay and the cells check fails, as it should. With **Remove features below the minimums** on, every required check passes at each step, no material is removed, and the narrowest opening kept is 1.19–1.25 mm across. The counts of narrow and covered openings depend on the step, since the grid judges only what it resolves. This flat relief is the control for a relief whose normals rise.
 
 ### A hidden keyhole seat
 

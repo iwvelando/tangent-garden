@@ -316,3 +316,130 @@ func TestUnflattenFlipsFlatTriangles(t *testing.T) {
 		t.Errorf("a lone flat triangle became %v", alone[0])
 	}
 }
+
+// A hole's bridge ray that meets another hole exactly at a vertex, as rows
+// of a grid make them (#766, reduced from the ellipse relief). Both of that
+// vertex's edges meet the ray there, and reaching it along the edge that
+// ends there rounds an ulp short, which once let the bridge run on to the
+// far side of the hole, through it, so that no ear was left.
+func TestTriangulateBridgeMeetsAVertexOnItsRay(t *testing.T) {
+	near, far := complex(0.2626764107345971, -68), complex(1.2479376374504794, -68)
+	before := complex(-0.39135220666974935, -81.2)
+	if x := real(before) + (real(near) - real(before)); x >= real(near) {
+		t.Fatalf("the fixture must round short of its vertex: %g", x)
+	}
+	pts := []complex128{
+		complex(-20, -100), complex(20, -100), complex(20, -50), complex(-20, -50),
+		// The hole whose ray runs right along y = −68.
+		complex(-1.7397770512948585, -68), complex(-1.8, -70), complex(-3, -69),
+		// The hole in its way, with two corners on that row.
+		before, near, complex(0.8, -67.6), far, complex(4.2, -87.8),
+	}
+	// The same figure under the row's mirror image, whose descending and
+	// ascending edges change places.
+	flipped := make([]complex128, len(pts))
+	for k, p := range pts {
+		flipped[k] = complex(real(p), -136-imag(p))
+	}
+	reverse := func(l []int32) []int32 {
+		r := make([]int32, len(l))
+		for k := range l {
+			r[k] = l[len(l)-1-k]
+		}
+		return r
+	}
+	p := Polygon{Outer: []int32{0, 1, 2, 3}, Holes: [][]int32{{4, 5, 6}, {7, 8, 9, 10, 11}}}
+	q := Polygon{Outer: reverse(p.Outer), Holes: [][]int32{reverse(p.Holes[0]), reverse(p.Holes[1])}}
+	for _, c := range []struct {
+		name string
+		pts  []complex128
+		p    Polygon
+	}{{"as drawn", pts, p}, {"mirrored", flipped, q}} {
+		if Area(c.pts, c.p.Outer) <= 0 || Area(c.pts, c.p.Holes[0]) >= 0 || Area(c.pts, c.p.Holes[1]) >= 0 {
+			t.Fatalf("%s: the fixture's loops turn the wrong way", c.name)
+		}
+		tris, err := Triangulate(c.pts, c.p)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if want := len(c.pts) + 2*2 - 2; len(tris) != want {
+			t.Errorf("%s: %d triangles, want %d", c.name, len(tris), want)
+		}
+		checkFill(t, c.pts, []Polygon{c.p}, tris)
+	}
+}
+
+// Flat triangles that share a straight run (#766: four of a frame's
+// crossings along one edge): the first can give way only after its
+// neighbor has, whatever their order.
+func TestUnflattenFlipsNeighboringFlatTriangles(t *testing.T) {
+	pts := []complex128{
+		complex(12.300000000000004, -95.00505100897082),
+		complex(12.660000000000005, -94.89576139417424),
+		complex(12.900000000000006, -94.82290165097652),
+		complex(13.620000000000005, -94.60432242138337),
+		complex(12.7, -94),
+	}
+	outline := []Polygon{{Outer: []int32{0, 1, 2, 3, 4}}}
+	// On the run 0–1–2–3: 1, 2, 3 lies under 0, 1, 3, which lies under the
+	// triangle to the apex.
+	tris := [][3]int32{{3, 1, 2}, {3, 0, 1}, {0, 3, 4}}
+	for _, order := range [][3]int{{0, 1, 2}, {1, 0, 2}, {2, 0, 1}, {2, 1, 0}} {
+		in := [][3]int32{tris[order[0]], tris[order[1]], tris[order[2]]}
+		flats := 0
+		for _, tr := range in {
+			if flat(pts, tr) {
+				flats++
+			}
+		}
+		if flats != 2 {
+			t.Fatalf("the fixture has %d flat triangles, want 2", flats)
+		}
+		unflatten(pts, in)
+		for _, tr := range in {
+			if flat(pts, tr) {
+				t.Errorf("order %v: triangle %v is still flat", order, tr)
+			}
+		}
+		checkFill(t, pts, outline, in)
+	}
+}
+
+// Straight runs of a contour whose middle crossings lean left by rounding
+// (#766, reduced from reliefs refused with no ear). An ear whose new side
+// ran along such a crossing left the rest of the run as a sliver with no
+// area and no ear.
+func TestTriangulateStraightRunsThatLeanByRounding(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		pts  []complex128
+	}{
+		{"an ellipse's normal, grooved", []complex128{
+			complex(2.1875097976312303, -43), complex(16.654805052596856, -64), complex(23.19953385841464, -73.5), complex(23.5, -73.85708060091063)}},
+		{"a parabola's ray", []complex128{
+			complex(1.9805062515873977, -16.200000000000003), complex(2.0182480819242823, -16.6), complex(3.018406585851728, -27.200000000000003), complex(3.5999999999999996, -32.867221405583535)}},
+		{"a circle's ray", []complex128{
+			complex(103.16094172152683, 7.5), complex(53.30779292628304, 92), complex(56.283124370374566, 85), complex(56.7081717195305, 84), complex(64.78407135349323, 65), complex(73.28501833661188, 45),
+			complex(81.78596531973054, 25), complex(82, 24.487449684099186), complex(82.21101266888648, 24), complex(90.71195965200515, 4), complex(98.5, -14.322759484232758)}},
+	} {
+		p := Polygon{}
+		for k := range c.pts {
+			p.Outer = append(p.Outer, int32(k))
+		}
+		if Area(c.pts, p.Outer) <= 0 {
+			t.Fatalf("%s: the fixture turns the wrong way", c.name)
+		}
+		tris, err := Triangulate(c.pts, p)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		for _, tr := range tris {
+			if flat(c.pts, tr) {
+				t.Errorf("%s: triangle %v is flat", c.name, tr)
+			}
+		}
+		checkFill(t, c.pts, []Polygon{p}, tris)
+	}
+}
