@@ -81,6 +81,7 @@ type zoetropeShape struct {
 
 	spindle, bore, hub            float64 // radii
 	top, apex, roof, tip          float64 // heights: the hub's, its seat's, the seat's foot, the spindle's tip
+	eye                           float64 // the lowest eye that sees a whole picture
 	shoulder, lean, stand, gap    float64
 	tileDigit, floorDigit, number float64
 }
@@ -125,19 +126,46 @@ func fitZoetrope(q ZoetropeSolidRequest, b *zoetrope.Build) (zoetropeShape, erro
 	s.half = s.web - q.Fit/2
 	var low, high float64
 	s.ink, low, high = zoetropeReach(b.Strip)
-	hold := math.Min(zoetropeHold, s.half-s.ink-q.Fit/2-zoetropeClear)
+	free := s.half - s.ink - q.Fit/2 - zoetropeClear
+	hold := math.Min(zoetropeHold, free)
+	if p.ExtrusionWidth >= zoetropeHold {
+		return s, &FieldError{"profile.extrusionWidth", fmt.Sprintf("A rail reaches at most %s mm over a tile, so the extrusion width must be below that.", mm(zoetropeHold))}
+	}
 	if least := q.Fit/2 + p.ExtrusionWidth; hold < least {
 		// The ink stands as far in as the margin or farther.
 		need := d.TileWidth()/2 - (s.half - least - q.Fit/2 - zoetropeClear)
-		return s, &FieldError{"source.drum.margin", fmt.Sprintf("The rails that hold the tiles would cover the ink: return to the zoetrope and set the margin to %s mm or more.", atLeast(need))}
+		margin := fmt.Sprintf("return to the zoetrope and set the margin to %s mm or more.", atLeast(need))
+		// With this margin, the loosest groove whose lips still hold: a wider
+		// one brings the lips' reach in from both sides and asks more of it.
+		most, reach := q.Fit+(free-least)/(1.5+tan/2), 2*(zoetropeHold-p.ExtrusionWidth)
+		switch says := "The rails could not hold a tile this loose clear of the ink: it can be %s mm or less"; {
+		case most <= 0:
+			return s, &FieldError{"source.drum.margin", "The rails that hold the tiles would cover the ink: " + margin}
+		case q.Fit <= reach:
+			return s, &FieldError{"fit", fmt.Sprintf(says+", or "+margin, atMost(most))}
+		default:
+			return s, &FieldError{"fit", fmt.Sprintf(says+".", atMost(math.Min(most, reach)))}
+		}
 	}
 	s.lip = s.half - hold
 	if low < 0 || high > d.TileHeight {
 		return s, &FieldError{"source.drum.margin", "The ink runs past the pictures' edge: return to the zoetrope and raise the margin."}
 	}
 	// The groove's back must stand in front of the round wall where the web
-	// meets it.
-	if room := math.Sqrt(d.Shell*d.Shell-s.web*s.web) - zoetropeClear - ground - q.Fit/2; q.Base > room {
+	// meets it: what that leaves for a tile and ink so tall, together.
+	both := func(relief float64) float64 {
+		web := s.web + (relief-q.Relief)*tan
+		return math.Sqrt(math.Max(0, d.Shell*d.Shell-web*web)) - zoetropeClear - d.Radius - q.Fit/2
+	}
+	if room := both(q.Relief) - q.Relief; q.Base > room {
+		// Ink as tall as all the room there is sets the web, and so the room,
+		// for any that fits.
+		switch most := both(both(0)); {
+		case most <= 0:
+			return s, &FieldError{"fit", "This clearance leaves no room for a tile in front of the slit wall: lower it."}
+		case room <= 0:
+			return s, &FieldError{"relief", fmt.Sprintf("Ink this tall reaches the slit wall: with this clearance, it and the tile under it together can be %s mm or less.", atMost(most))}
+		}
 		return s, &FieldError{"base", fmt.Sprintf("A tile this thick reaches the slit wall: with this relief and clearance it can be %s mm or less.", atMost(room))}
 	}
 
@@ -145,6 +173,14 @@ func fitZoetrope(q ZoetropeSolidRequest, b *zoetrope.Build) (zoetropeShape, erro
 		s.grip = 0
 	}
 	s.gripWide = math.Min(zoetropeGripWide, s.half)
+	// The study's lowest eye looks over the slits' foot alone. Inside it the
+	// line falls on past the near tiles: over a grip where the slits stand
+	// over the pictures' middles, and between two over a rail.
+	near, over := d.Radius, d.TileHeight+s.grip
+	if d.OverJoints() {
+		near, over = (s.front-zoetropeLip)/cos, d.TileHeight
+	}
+	s.eye = math.Max(b.Optics.EyeLow, over*(d.Distance+d.Radius)/(d.Radius+near))
 
 	s.spindle = q.Spindle / 2
 	s.bore = s.spindle + q.Play/2
@@ -161,6 +197,9 @@ func fitZoetrope(q ZoetropeSolidRequest, b *zoetrope.Build) (zoetropeShape, erro
 	s.tip = s.apex - tip/math.Tan(zoetropeSeatAngle)
 	s.shoulder = s.tip - (s.spindle-tip)/math.Tan(zoetropeTipAngle)
 	mouth := -zoetropeFloor + zoetropeMouth
+	if (s.hub >= s.front-zoetropeLip-1 || s.shoulder-mouth < zoetropeSleeve || s.roof <= mouth) && q.Play > q.Spindle {
+		return s, &FieldError{"play", "The hub around a bore this loose would hide the pictures or reach the tiles: lower the clearance."}
+	}
 	if s.hub >= s.front-zoetropeLip-1 {
 		return s, &FieldError{"spindle", "The hub around this spindle reaches the tiles: make the spindle thinner."}
 	}

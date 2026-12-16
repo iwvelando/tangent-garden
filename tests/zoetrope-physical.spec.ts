@@ -230,8 +230,18 @@ test("a refusal names its field, and an edit is stale until prepared", async ({
     .locator(".field")
     .filter({ has: page.getByLabel("Spindle diameter (mm)", { exact: true }) });
   await expect(spindle).toContainText("make it thinner");
-  // A check that fails is named, and the file says so.
+  // A groove too loose for the rails is refused by its own field, though a
+  // wider margin back in the zoetrope would do too.
   await setLength(w, "Spindle diameter (mm)", "12");
+  await setLength(w, "Tile clearance (mm)", "1");
+  await w.getByRole("button", { name: "Prepare print" }).click();
+  await expect(
+    w
+      .locator(".field")
+      .filter({ has: page.getByLabel("Tile clearance (mm)", { exact: true }) }),
+  ).toContainText("set the margin to 2.57 mm or more");
+  // A check that fails is named, and the file says so.
+  await setLength(w, "Tile clearance (mm)", "0.3");
   await w.getByText("Printer bed").click();
   await setLength(w, "Bed width (mm)", "190");
   await expect(await prepare(w)).toContainText(

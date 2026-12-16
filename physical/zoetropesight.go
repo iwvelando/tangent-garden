@@ -21,6 +21,13 @@ func (g *zoetropeShape) sightline(slope, rise, turned float64) (o, d vec3) {
 	return
 }
 
+// overRim reports whether a line of sight passes over the drum's wall and not
+// through a slit: the eye then sees the far side all the time, as a blur.
+func (g *zoetropeShape) overRim(slope, rise float64) bool {
+	depth, ok := g.drum.Enter(slope)
+	return ok && g.drum.Height+depth*rise > g.drum.SlitTop+zoetropeRim
+}
+
 // zoetropeSights is the most pictures whose bodies are looked for, spread
 // evenly through the order with the first and the last.
 const zoetropeSights = 64
@@ -31,12 +38,18 @@ const zoetropeSights = 64
 // whole of the first picture between its rails.
 func (s *ZoetropeSolid) checkSight(g *zoetropeShape, b *zoetrope.Build, tree *rayTree) {
 	parts := s.Assembled.Parts
+	over := false
 	// look is the part seen at a point of picture k, its face or the ink's
 	// edge; −1 if something else stands before it.
 	look := func(k int, x, z float64) int32 {
 		slope, turned := b.Drum.Aim(k, x)
 		m := b.Drum.Meet(slope, turned)
-		o, d := g.sightline(slope, (z-g.drum.Height)/m.Depth, turned)
+		rise := (z - g.drum.Height) / m.Depth
+		if g.overRim(slope, rise) {
+			over = true
+			return -1
+		}
+		o, d := g.sightline(slope, rise, turned)
 		t, at := tree.first(o, d)
 		if t < 0 {
 			return -1
@@ -86,8 +99,12 @@ func (s *ZoetropeSolid) checkSight(g *zoetropeShape, b *zoetrope.Build, tree *ra
 		if clear < all {
 			c.Detail = fmt.Sprintf("%s of the first picture is hidden from the eye", share(1-float64(clear)/float64(all)))
 		}
-		if o := b.Optics; o.EyeLow < o.EyeHigh {
-			c.Hint = fmt.Sprintf("Return to the zoetrope and set the eye's height between %s and %s mm.", mm(o.EyeLow+1), mm(o.EyeHigh))
+		if over {
+			c.Detail = "the eye looks over the rim at the pictures rushing past, not through the slits"
+		}
+		// A range narrower than its ends' rounding is none worth aiming for.
+		if high := b.Optics.EyeHigh; high-g.eye > 0.02*high {
+			c.Hint = fmt.Sprintf("Return to the zoetrope and set the eye's height between %s and %s mm.", atLeast(g.eye), atMost(high))
 		} else {
 			c.Hint = "Return to the zoetrope and make the slits taller."
 		}
@@ -101,7 +118,8 @@ func share(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
 const zoetropeLookWide = 960
 
 // look traces the steady view: each column holds what the last slit to cross
-// its line of sight showed, as the drum stands at the study's start.
+// its line of sight showed, as the drum stands at the study's start. Over the
+// rim nothing is ever still, and the far side is drawn as the drum's.
 func (s *ZoetropeSolid) look(g *zoetropeShape, b *zoetrope.Build, tree *rayTree) {
 	d := b.Drum
 	edge := b.Optics.Edge
@@ -125,7 +143,11 @@ func (s *ZoetropeSolid) look(g *zoetropeShape, b *zoetrope.Build, tree *rayTree)
 			rise := high - (high-low)*(float64(j)+0.5)/float64(h)
 			o, dir := g.sightline(slope, rise, turned)
 			if t, _ := tree.first(o, dir); t >= 0 {
-				px[j*w+i] = byte(1 + s.Assembled.Parts[t])
+				part := s.Assembled.Parts[t]
+				if g.overRim(slope, rise) {
+					part = ZoetropePartDrum
+				}
+				px[j*w+i] = byte(1 + part)
 			}
 		}
 	}

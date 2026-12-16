@@ -428,8 +428,9 @@ func TestZoetropeAxle(t *testing.T) {
 		t.Errorf("leaning, the drum is %g mm above the stand", lowest)
 	}
 	// The hub stays under every line from the lowest useful eye to a picture.
-	d := s.Optics.EyeLow / (350 + 90)
-	if line := s.Optics.EyeLow - d*(350+a.Hub); a.Top >= line {
+	// The lowest passes the slits' foot, 56 mm up, at the wall's inside.
+	low := 56 * 440 / (90 + 90/math.Cos(math.Pi/16) + 3)
+	if line := low - low/440*(350+a.Hub); a.Top >= line {
 		t.Errorf("the hub is %g mm tall, under a line at %g", a.Top, line)
 	}
 }
@@ -569,6 +570,12 @@ func TestZoetropeRefusals(t *testing.T) {
 		{"base", "2.35", func(q *ZoetropeSolidRequest) { q.Base = 2.6 }},
 		{"relief", "", func(q *ZoetropeSolidRequest) { q.Relief = -1 }},
 		{"fit", "", func(q *ZoetropeSolidRequest) { q.Fit = -0.1 }},
+		// Nothing is left for the tile under so much ink, whatever its thickness.
+		{"relief", "with this clearance", func(q *ZoetropeSolidRequest) { q.Relief = 3 }},
+		{"fit", "margin", func(q *ZoetropeSolidRequest) { q.Fit = 1 }},
+		{"fit", "", func(q *ZoetropeSolidRequest) { q.Fit, q.Source.Drum.Margin = 4, 8 }},
+		{"profile.extrusionWidth", "1.2", func(q *ZoetropeSolidRequest) { q.Profile.ExtrusionWidth = 1.3 }},
+		{"play", "", func(q *ZoetropeSolidRequest) { q.Play = 30 }},
 		{"spindle", "", func(q *ZoetropeSolidRequest) { q.Spindle = 40 }},
 		{"spindle", "", func(q *ZoetropeSolidRequest) { q.Spindle = 0 }},
 		{"play", "", func(q *ZoetropeSolidRequest) { q.Play = 0 }},
@@ -594,6 +601,126 @@ func TestZoetropeRefusals(t *testing.T) {
 	}
 	if _, err := ParseZoetropeSolidRequest([]byte(`{"version":1,"extra":2}`)); err == nil {
 		t.Error("an unknown field is read")
+	}
+}
+
+// A refusal that names a value is mended by it, and no smaller than it need
+// be: what it says fits, fits, and 5% past it does not. A margin alone may be
+// more than it takes: ink that its height limits stands farther in.
+func TestZoetropeRefusalsNameWhatFits(t *testing.T) {
+	number := func(says, after string) float64 {
+		t.Helper()
+		_, rest, ok := strings.Cut(says, after)
+		var v float64
+		if _, err := fmt.Sscan(rest, &v); !ok || err != nil {
+			t.Fatalf("no number after %q in %q", after, says)
+		}
+		return v
+	}
+	try := func(q ZoetropeSolidRequest) error {
+		plan, err := zoetrope.Plan(q.Source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = fitZoetrope(q, plan.Build)
+		return err
+	}
+	for _, c := range []struct {
+		name, after string
+		refused     func(*ZoetropeSolidRequest)
+		mend        func(*ZoetropeSolidRequest, float64)
+	}{
+		{"a thick tile", "it can be ", func(q *ZoetropeSolidRequest) { q.Base = 2.6 }, func(q *ZoetropeSolidRequest, v float64) { q.Base = v }},
+		{"tall ink", "together can be ", func(q *ZoetropeSolidRequest) { q.Relief = 50 }, func(q *ZoetropeSolidRequest, v float64) { q.Relief, q.Base = v-2, 2 }},
+		{"a loose groove", "it can be ", func(q *ZoetropeSolidRequest) { q.Fit = 1 }, func(q *ZoetropeSolidRequest, v float64) { q.Fit = v }},
+		{"or a wider margin", "margin to ", func(q *ZoetropeSolidRequest) { q.Fit = 1 }, func(q *ZoetropeSolidRequest, v float64) { q.Source.Drum.Margin = v }},
+		{"looser than a lip reaches", "it can be ", func(q *ZoetropeSolidRequest) { q.Fit, q.Base, q.Source.Drum.Margin = 4, 1.5, 8 }, func(q *ZoetropeSolidRequest, v float64) { q.Fit = v }},
+		{"no margin", "margin to ", func(q *ZoetropeSolidRequest) { q.Source.Drum.Margin = 0 }, func(q *ZoetropeSolidRequest, v float64) { q.Source.Drum.Margin = v }},
+	} {
+		q := zoetropeRequest(t)
+		c.refused(&q)
+		err := try(q)
+		if err == nil {
+			t.Errorf("%s is not refused", c.name)
+			continue
+		}
+		v := number(err.Error(), c.after)
+		c.mend(&q, v)
+		if again := try(q); again != nil {
+			t.Errorf("%s: %v; and then: %v", c.name, err, again)
+		}
+		if c.after == "margin to " {
+			continue
+		}
+		c.mend(&q, 1.05*v)
+		if try(q) == nil {
+			t.Errorf("%s: %v, but %g fits too", c.name, err, 1.05*v)
+		}
+	}
+	// A margin is offered only where one would do.
+	q := zoetropeRequest(t)
+	q.Fit, q.Source.Drum.Margin = 4, 8
+	if err := try(q); err == nil || strings.Contains(err.Error(), "margin") {
+		t.Errorf("a groove looser than a lip reaches says %v", err)
+	}
+}
+
+// The lowest eye the report gives sees the foot of the picture on the files'
+// own solids, past the near tile's grip where a slit stands over one; and
+// the heights a failing check asks for pass it.
+func TestZoetropeEyeHeights(t *testing.T) {
+	for _, c := range []struct{ count, gap float64 }{{16, 4}, {16, 8.5}, {16, 1}, {15, 1}, {15, 4}} {
+		t.Run(fmt.Sprintf("%g pictures, gap %g", c.count, c.gap), func(t *testing.T) {
+			t.Parallel()
+			q := zoetropeRequest(t)
+			q.Source.Drum.Count, q.Source.Drum.Gap = c.count, c.gap
+			q.Source.Drum.Height = 60
+			s := buildZoetrope(t, q)
+			r := reopen(t, s)
+			var parts []*Mesh
+			for _, n := range append([]string{"Tile 01", "Drum", "Stand"}, r.names[2][1:]...) {
+				parts = append(parts, r.placed[n])
+			}
+			// Just over the floor, which a line to the ground behind the ink
+			// would meet first.
+			foot := func(height float64) bool {
+				which, _, _ := firstHit(vec3{0, -350, height}, vec3{0, 440, 0.3 - height}, parts...)
+				return which == 0
+			}
+			if low := s.Optics.EyeLow; !foot(low+0.05) || foot(low-1) {
+				t.Errorf("from %g mm the foot is seen %v, from 1 mm lower %v", low, foot(low+0.05), foot(low-1))
+			}
+			hint := zcheck(t, s, "sight").Hint
+			_, text, _ := strings.Cut(hint, "between ")
+			var low, high float64
+			if _, err := fmt.Sscanf(text, "%g and %g mm", &low, &high); err != nil {
+				t.Fatalf("%q: %v", hint, err)
+			}
+			for _, h := range []float64{low, high - 0.5} {
+				q.Source.Drum.Height = h
+				if c := zcheck(t, buildZoetrope(t, q), "sight"); c.Status != StatusPass {
+					t.Errorf("told %q, %g mm gives %s: %s", hint, h, c.Status, c.Detail)
+				}
+			}
+		})
+	}
+}
+
+// An eye high enough to see over the rim sees the pictures rush past, not
+// through the slits: the check fails, and the traced view shows none.
+func TestZoetropeEyeOverTheRim(t *testing.T) {
+	for _, h := range []float64{300, 400} {
+		q := zoetropeRequest(t)
+		q.Source.Drum.Height = h
+		s := buildZoetrope(t, q)
+		if c := zcheck(t, s, "sight"); c.Status != StatusFail || s.Validated || !strings.Contains(c.Detail, "over the rim") || !strings.Contains(c.Hint, "and 155 mm") {
+			t.Errorf("from %g mm: %+v", h, c)
+		}
+		for _, p := range s.Look.Pixels {
+			if p > ZoetropePartTile {
+				t.Fatalf("from %g mm the traced view shows part %d", h, p-1)
+			}
+		}
 	}
 }
 
@@ -735,7 +862,9 @@ func TestZoetropeNotes(t *testing.T) {
 		change   func(*ZoetropeSolidRequest)
 	}{
 		{"grip", "1.5 mm", func(q *ZoetropeSolidRequest) { q.Source.Drum.Gap = 1 }},
-		{"numbers", "", func(q *ZoetropeSolidRequest) { q.Profile.XYGap = 1.5 }},
+		{"numbers", "larger drum", func(q *ZoetropeSolidRequest) { q.Profile.XYGap = 1.5 }},
+		// Room across, but none through a thin tile.
+		{"numbers", "1.2 mm", func(q *ZoetropeSolidRequest) { q.Base, q.Profile.Floor = 1, 0.8 }},
 		{"change", "Set the tile thickness to 2 mm", func(q *ZoetropeSolidRequest) { q.Base = 2.08 }},
 		{"clearance", "", func(q *ZoetropeSolidRequest) { q.Play = 0.1 }},
 	} {

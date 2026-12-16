@@ -194,7 +194,8 @@ func same(part int32, m *Mesh) []int32 {
 	return out
 }
 
-// ZoetropeSolid is a prepared print and its report.
+// ZoetropeSolid is a prepared print and its report. Optics are the study's, but
+// for the lowest eye, which sees over the print's grips and rails too.
 type ZoetropeSolid struct {
 	Validated bool                 `json:"validated"`
 	Checks    []CheckItem          `json:"checks"`
@@ -306,6 +307,7 @@ func BuildZoetropeSolid(q ZoetropeSolidRequest) (*ZoetropeSolid, error) {
 		return nil, err
 	}
 	s := &ZoetropeSolid{Settings: q, Optics: plan.Build.Optics}
+	s.Optics.EyeLow = shape.eye
 	s.describe(&shape, q)
 
 	drum, err := shape.drumMesh()
@@ -491,7 +493,10 @@ func (s *ZoetropeSolid) checkFit(g *zoetropeShape, drum, stand *Mesh, tiles []Pa
 		s.check(CheckItem{ID: "clearance", Label: "Clearances", Evidence: Exact, Status: StatusWarn, Value: math.Min(q.Fit, q.Play), Limit: p.LayerHeight,
 			Detail: "a clearance under a layer's height is likely to bind", Hint: "Print a detail first."})
 	}
-	if s.Tile.Digit == 0 || s.Drum.Digit == 0 {
+	if q.Base < 3*zoetropeDigitDeep && s.Drum.Digit > 0 {
+		s.check(CheckItem{ID: "numbers", Label: "Numbers", Evidence: Exact, Status: StatusWarn, Value: q.Base, Limit: 3 * zoetropeDigitDeep,
+			Detail: "a tile this thin has no room for a number in its back, so keep the tiles in the order they came", Hint: fmt.Sprintf("Set the tile thickness to %s mm or more.", mm(3*zoetropeDigitDeep))})
+	} else if s.Tile.Digit == 0 || s.Drum.Digit == 0 {
 		s.check(CheckItem{ID: "numbers", Label: "Numbers", Evidence: Exact, Status: StatusWarn,
 			Detail: "the numbers would be too small to print here, so keep the tiles in the order they came", Hint: "Use fewer pictures or a larger drum."})
 	}

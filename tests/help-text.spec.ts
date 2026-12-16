@@ -1429,6 +1429,16 @@ test("zoetrope print help fits both tiers and states the engine's limits", async
   await expect(w.locator(".workspace-panel")).toContainText(
     "it can be 2.35 mm or less",
   );
+  expect(text).toContain("about 0.4 mm in the opening drum");
+  await thick.fill("2");
+  await thick.blur();
+  const loose = w.getByLabel("Tile clearance (mm)", { exact: true });
+  await loose.fill("0.5");
+  await loose.blur();
+  await w.getByRole("button", { name: "Prepare print" }).click();
+  await expect(w.locator(".workspace-panel")).toContainText(
+    /this loose clear of the ink: it can be 0\.4\d* mm or less/,
+  );
 });
 
 // The Menger study's help and its workshop's: both tiers within their

@@ -266,3 +266,10 @@ func (d Drum) Aim(tile int, offset float64) (slope, turned float64) {
 	w, _ := d.Window(slope)
 	return slope, w.middle() + float64(tile)*d.step()
 }
+
+// Enter is the depth at which a line of sight reaches the drum's outside, if
+// it does.
+func (d Drum) Enter(slope float64) (float64, bool) {
+	near, _, ok := d.depths(slope, d.Shell+d.Wall)
+	return near, ok
+}

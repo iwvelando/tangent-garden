@@ -210,7 +210,7 @@ export const zoetropePrintHelp = {
   ),
   fit: tiered(
     "How much wider each groove is than a tile, 0 mm or more.",
-    "Half of it is play on each side, so a picture can sit that far off its place. The default is an estimate, not calibrated to your printer: print a pocket first.",
+    "Half of it is play on each side, so a picture can sit that far off its place. The rails must still hold a tile without covering its ink, so it can be about 0.4 mm in the opening drum. The default is an estimate, not calibrated to your printer: print a pocket first.",
   ),
   spindle: tiered(
     "The stand's spindle, above 0 mm.",
