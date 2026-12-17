@@ -1290,7 +1290,7 @@ The evolute's wall, 768 mm of it inside and out, lies within 0.022 mm of the tru
 
 With removal the same 91 openings stay as in the flat relief.
 
-**Limits.** `H` is at most 2,000 mm, the tallest build envelope a profile may carry. The reference crown meets every check but the envelope's up to 1,000 mm; at 2,000 mm the mesh check stops at its pair ceiling and says so. The profile's build envelope is what refuses a relief too tall for its printer.
+**Limits.** `H` is at most 2,000 mm, the tallest build envelope a profile may carry. The reference crown meets every check but the envelope's all the way there. So the profile's build envelope is what refuses a relief too tall for its printer.
 
 ### A hidden keyhole seat
 

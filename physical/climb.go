@@ -37,13 +37,13 @@ import (
 const (
 	// maxClimbHigh is the tallest build envelope a profile may carry, in
 	// millimeters: no printer holds a relief past it. The reference crown
-	// passes every check but the envelope's to 1,000 mm, and at 2,000 its
-	// walls meet so many faces that the mesh check stops unresolved, which
-	// the report says.
+	// passes every check but the envelope's all the way there, so it is the
+	// profile's own envelope that refuses a relief too tall for its
+	// printer.
 	maxClimbHigh = 2000
 	// maxClimbLevels guards against a link's count alone: each level is a
 	// label compared with the others. The mesh's own ceilings refuse the
-	// reference crown sooner, between 150 levels and 200.
+	// reference crown sooner, between 200 levels and 300.
 	maxClimbLevels = 1000
 )
 
