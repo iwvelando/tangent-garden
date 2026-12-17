@@ -15,6 +15,9 @@ attribute vec3 color;
 attribute float part;
 uniform vec3 right, up, back, center;
 uniform float scale, aspect, depth;
+// The light's direction, and how much it does beside the ambient.
+uniform vec3 light;
+uniform float graze;
 // Each piece's motion: the axis's x and y, the turn and the rise.
 uniform vec4 motion[16];
 varying vec3 shade;
@@ -31,13 +34,13 @@ void main() {
   vec3 p = moved - center;
   vec3 n = normalize(vec3(c * normal.x - s * normal.y, s * normal.x + c * normal.y, normal.z));
   float x = dot(p, right) * scale, y = dot(p, up) * scale, z = dot(p, back) * scale;
-  // Light from above the viewer's left shoulder, fixed to the view.
-  vec3 light = normalize(-0.35 * right + 0.6 * up + 0.72 * back);
   float lambert = max(dot(n, light), 0.0);
   float rim = pow(1.0 - abs(dot(n, back)), 2.0);
   // A raised ambient keeps a large flat face (a base) readable in a dark
   // ink; a soft highlight shows where a face turns to the light.
-  shade = color * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
+  shade = graze > 0.5
+    ? color * (0.28 + 1.15 * lambert)
+    : color * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
   gl_Position = vec4(x / max(aspect, 1.0), y * min(aspect, 1.0), -z * depth, 1.0);
 }`;
 const fragmentSource = `
@@ -163,6 +166,9 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     upright = false,
     motions: Float32Array = still,
     cut = false,
+    // A direction in the solid's coordinates to light it from instead, as
+    // a lamp beside it would (#767, research).
+    lamp?: [number, number, number],
   ) => {
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
@@ -182,6 +188,19 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     gl.uniform3fv(u("up"), basis.up);
     gl.uniform3fv(u("back"), basis.back);
     gl.uniform3fv(u("center"), center);
+    // Else from above the viewer's left shoulder, fixed to the view.
+    const light =
+      lamp ??
+      [0, 1, 2].map(
+        (k) =>
+          -0.35 * basis.right[k] + 0.6 * basis.up[k] + 0.72 * basis.back[k],
+      );
+    const long = Math.hypot(...light);
+    gl.uniform3fv(
+      u("light"),
+      light.map((v) => v / long),
+    );
+    gl.uniform1f(u("graze"), lamp ? 1 : 0);
     gl.uniform1f(u("scale"), (0.92 * turn.zoom) / radius);
     gl.uniform1f(u("aspect"), width / Math.max(1, height));
     gl.uniform1f(u("depth"), 0.9 / (0.92 * Math.max(turn.zoom, 1)));
