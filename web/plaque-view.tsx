@@ -45,6 +45,8 @@ const lengths = new Set([
   "envelope",
   "layers-low",
   "layers-high",
+  "layers-peak",
+  "climb",
   "approximation",
 ]);
 

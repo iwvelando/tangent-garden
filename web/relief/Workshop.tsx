@@ -1440,7 +1440,7 @@ function Report({
         {s.climb && (
           <p className="note">
             The top is {plural(s.climb.regions, "region")}, each one plane, with{" "}
-            {readout(s.climb.walls, 3)} mm² of upright wall between them.
+            {count(Math.round(s.climb.walls))} mm² of upright wall between them.
           </p>
         )}
         <p className="note">

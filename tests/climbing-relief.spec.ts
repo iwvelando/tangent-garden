@@ -77,7 +77,13 @@ test("the crown opens from its card, tilted and validated, and saves the solid i
     "The curve and frame stand at 2.8 mm and the evolute at 10.8 mm; each normal climbs from one to the other. The floor's top is at 1.6 mm.",
   );
   await expect(report).toContainText("narrowest of 91 kept");
-  await expect(report).toContainText("Climb from low to high");
+  await expect(
+    report.locator("li", { hasText: "Climb from low to high" }),
+  ).toContainText("8 mm, needs 0.2 mm");
+  await report.getByText("Construction and work").click();
+  await expect(report).toContainText(
+    /The top is \d+ regions, each one plane, with 2\d,\d{3} mm² of upright wall/,
+  );
   await expect(report).toContainText("54 layers");
   await expect(tilted(d)).toHaveAttribute("aria-busy", "false");
   const [download] = await Promise.all([
@@ -387,6 +393,66 @@ test("the climb's inks and legend follow the color scheme in both views", async 
   // 31.87 mm a unit: the cusp at −2.5 and the frame, 99 mm out.
   expect(near(await at(-2.5 * 31.87, 0), rgb(p.derived))).toBeLessThan(12);
   expect(near(await at(0, 99), rgb(p.base))).toBeLessThan(12);
+});
+
+test("a hidden seat goes behind a climb, and a detail cuts through its slopes", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const d = await openCrown(page);
+  await field(d, "Back").selectOption("keyhole");
+  await d.getByRole("checkbox", { name: "Thicken the back" }).check();
+  const report = await prepare(d);
+  await expect(d.locator(".lace-workshop-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  // The floor grew to the seat's backing, 1.6 to 6.6 mm, and every top with
+  // it: the rises above it are as asked.
+  await expect(report).toContainText(
+    /The curve and frame stand at ([\d.]+) mm and the evolute at/,
+  );
+  const [low, high, rest] = (await report.textContent())!
+    .match(
+      /frame stand at ([\d.]+) mm and the evolute at ([\d.]+) mm.*?floor's top is at ([\d.]+) mm/,
+    )!
+    .slice(1)
+    .map(Number);
+  expect(rest).toBeGreaterThan(1.6);
+  expect(low - rest).toBeCloseTo(1.2, 6);
+  expect(high - rest).toBeCloseTo(9.2, 6);
+  // The back is drawn in place of either front view.
+  await d.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(tilted(d)).toHaveCount(0);
+  await expect(d.getByRole("button", { name: "Tilted" })).toHaveCount(0);
+  await d.getByRole("button", { name: "Front", exact: true }).click();
+  await expect(tilted(d)).toBeVisible();
+  // A detail places its region from above, then cuts the crown's middle.
+  await d.getByRole("button", { name: "Print a detail…" }).click();
+  const p = d.getByRole("region", { name: "Print a detail" });
+  await expect(d.locator(".detail-region-overlay polygon")).toHaveCount(1);
+  for (const [name, value] of [
+    ["Center x", "20"],
+    ["Center y", "15"],
+    ["Width", "40"],
+    ["Depth", "40"],
+  ]) {
+    await field(p, name).fill(value);
+    await field(p, name).blur();
+  }
+  await expect(p.getByRole("status")).toHaveText("Cut and validated.", {
+    timeout: 60_000,
+  });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    p.getByRole("button", { name: "Save detail 3MF ↓" }).click(),
+  ]);
+  const model = readModel(readFileSync(await download.path()));
+  expect(model.size[0]).toBeCloseTo(40, 6);
+  expect(model.size[2]).toBeLessThanOrEqual(high + 1e-9);
+  expect(model.size[2]).toBeGreaterThan(low);
+  expect(model.settings.climb).toEqual({ high: 9.2 });
+  await p.getByRole("button", { name: "Back to the whole piece" }).click();
+  await expect(tilted(d)).toBeVisible();
 });
 
 for (const size of splitSizes)

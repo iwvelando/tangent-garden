@@ -2646,7 +2646,7 @@ test("a climbing relief's two rises take constants and refuse variables", async 
   }
   await prepare.click();
   await expect(w.getByRole("region", { name: "Solid report" })).toContainText(
-    "the evolute at 7.883 mm",
+    "the evolute at 7.88319 mm",
     { timeout: 60_000 },
   );
 });
