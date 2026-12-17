@@ -314,11 +314,12 @@ export function ReliefWorkshop({
   const engineError = error?.key === key ? error : undefined;
   const blocked = !!problem || !!scalarError || scalarPending;
 
+  // Why no line may rise here, if none may, and whether they do.
+  const stays = climbUnavailable(source, p);
+  const rising = !!climbOf(source, p);
   // One error under its control: an entry Go cannot read, a required
   // value left empty, then Go's refusal of this request. A refusal of the
   // source names the source.
-  const stays = climbUnavailable(source, p);
-  const rising = !!climbOf(source, p);
   const label = (field?: string) =>
     field
       ? (mountLabels[mountField(field, p.mount)] ??
@@ -1348,15 +1349,27 @@ function climbTops(c: ClimbReport, rest: number) {
   const names: Record<string, string> = {
     curve: "curve",
     construction: "evolute",
+    frame: "frame",
   };
   const at = (z: number) =>
     c.roles
-      .filter((r) => r.from === r.to && r.from === z && names[r.role])
+      .filter((r) => r.from === z && r.to === z && names[r.role])
       .map((r) => names[r.role]);
-  const low = [...at(c.low), "frame"],
+  const low = at(c.low),
     high = at(c.high);
-  const climbs = c.roles.some((r) => r.from !== r.to);
-  return `The ${low.join(" and ")} ${low.length > 1 ? "stand" : "stands"} at ${readout(c.low)} mm${high.length ? ` and the ${high.join(" and ")} at ${readout(c.high)} mm` : ""}${climbs ? `; each normal climbs from ${high.length ? "one to the other" : `there to ${readout(c.high)} mm`}` : ""}. The floor's top is at ${readout(rest)} mm.`;
+  const tops = [
+    low.length &&
+      `the ${low.join(" and ")} ${low.length > 1 ? "stand" : "stands"} at ${readout(c.low)} mm`,
+    high.length &&
+      `the ${high.join(" and ")} ${low.length ? "" : "stands "}at ${readout(c.high)} mm`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const climbs =
+    c.roles.some((r) => r.from !== r.to) &&
+    `each normal climbs from ${low.length && high.length ? "one to the other" : `${readout(c.low)} mm to ${readout(c.high)} mm`}`;
+  const text = [tops, climbs].filter(Boolean).join("; ");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}. The floor's top is at ${readout(rest)} mm.`;
 }
 
 function Report({

@@ -118,7 +118,7 @@ type ClimbReport struct {
 }
 
 // ClimbRole is the top, in millimeters above the bed, at the source and
-// target of a role's lines.
+// target of a role's lines; a frame's role is "frame".
 type ClimbRole struct {
 	Role string  `json:"role"`
 	From float64 `json:"from"`

@@ -195,7 +195,11 @@ test("a study's normals rise when asked, and one height restores its lines", asy
   const high = field(d, "High rise (mm)");
   await high.fill("3+pi");
   await high.blur();
-  await prepare(d);
+  // An open rim has no frame to stand anywhere.
+  await field(d, "Rim").selectOption("open");
+  await expect(await prepare(d)).toContainText(
+    "The curve stands at 2.8 mm and the evolute at 7.74159 mm; each normal climbs from one to the other.",
+  );
   expect((await requests(page)).at(-1)).toMatchObject({
     climb: { high: 3 + Math.PI },
     roles: ["curve", "construction", "construction-lines"],

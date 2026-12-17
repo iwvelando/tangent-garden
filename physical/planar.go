@@ -1909,6 +1909,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 						field.report(s.ClimbReport, p.id, p.role, mm(p.points[0]), mm(p.points[1]), p.climb[0], p.climb[1])
 					}
 				}
+				if base.Framed {
+					s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{"frame", field.low, field.low})
+				}
 			}
 			g = nil
 			runtime.GC()

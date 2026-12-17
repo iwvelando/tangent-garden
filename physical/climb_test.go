@@ -953,8 +953,8 @@ func TestClimbReportsRolesLinesAndChecks(t *testing.T) {
 	q := climbing(t, 0.4, true, 0)
 	s := buildPlanar(t, q)
 	r := s.ClimbReport
-	want := []ClimbRole{{RoleCurve, 2.8, 2.8}, {RoleConstruction, 10.8, 10.8}, {RoleConstructionLines, 2.8, 10.8}}
-	if len(r.Roles) != 3 {
+	want := []ClimbRole{{RoleCurve, 2.8, 2.8}, {RoleConstruction, 10.8, 10.8}, {RoleConstructionLines, 2.8, 10.8}, {"frame", 2.8, 2.8}}
+	if len(r.Roles) != 4 {
 		t.Fatalf("roles %+v", r.Roles)
 	}
 	for i, w := range want {
@@ -987,6 +987,14 @@ func TestClimbReportsRolesLinesAndChecks(t *testing.T) {
 	// 4/3 and 9/2 units, climbing 8 mm in 40 layers.
 	if c := planarCheck(t, s, "climb-steps"); c.Status != StatusWarn || math.Abs(c.Value-4.5*s.Scale/40) > 0.01 || !strings.Contains(c.Detail, fmt.Sprintf("%.3g–%.3g mm", 4.0/3*s.Scale/40, 4.5*s.Scale/40)) {
 		t.Errorf("steps note %+v", c)
+	}
+	// An open rim has no frame to name.
+	open := q
+	open.Rim = RimOpen
+	for _, o := range buildPlanar(t, open).ClimbReport.Roles {
+		if o.Role == "frame" {
+			t.Error("an open rim reports a frame")
+		}
 	}
 	// A rise of less than the finest height step is no climb to print.
 	q.Climb.High = 1.2 + q.Profile.ZDetail/2
