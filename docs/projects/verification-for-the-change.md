@@ -1,0 +1,53 @@
+# Wave X — Verification that scales with the change
+
+A maker should be able to try a new relief, ask for a change and receive a carefully reviewed result while the details of that exploration are still fresh. An unrelated tour of every notebook can take longer than making the change. Keep the evidence that protects the art, including the mathematics, the interactions and the files people take home. Make the cost of obtaining it proportional to what could have broken.
+
+[Wave M](verification-performance-and-art.md#wave-m--verification-that-scales) made exhaustive runs more efficient. Wave X asks which checks belong on each revision, which already ran elsewhere and how we would find out if we chose poorly. This brief describes the intended workflow. The instructions in [AGENTS.md](../../AGENTS.md), [contributing](../contributing.md) and [reviewing](../reviewing.md) govern each assignment as its changes ship. GitHub holds the assignments and decisions.
+
+## A · Measure the work and maintain the schedule
+
+Separate the time an owner waits from the minutes runners spend. Include review revisions, the time to the first actionable failure and overlapping PRs. Distinguish waiting for a runner, setup, useful tests and retries. A faster test can free capacity even when another job still determines the finish.
+
+Discover tests independently of recorded timings. An unknown duration gets an estimate and an opportunity to be measured. Collect timings with normal runs and refresh the versioned schedules in batches when the evidence warrants it. A real timeout, growing imbalance or loss of headroom needs attention immediately. Routine schedule maintenance should no longer create a new feature revision.
+
+## B · Plan once and verify the change
+
+Let an agent ask which behaviors a change reaches and why each check belongs. Use a common planner for local work, review and remote observation. An edit to a shared mesh predicate or viewer may affect prints in three notebooks. Even a small edit can deserve full verification. Include new tests and consumers of changed helpers. Expand to the full suite for unknown scope, missing comparisons or changes to the machinery deciding what runs.
+
+Preserve targeted test-driven iteration and the owner's exploration checkpoint. On approval, the implementer runs affected checks and supplies the evidence available only locally, including artwork, device and fabrication checks where applicable. The reviewer can start while exhaustive remote verification runs. The reviewer independently checks the plan, widens it as needed and reassesses changes on the actual merge candidate. Material product changes return to exploration. Keep a deliberate full local command and require passing final verification before an authorized merge.
+
+### Start observation with the planner
+
+Batch B also starts the evidence collection for Batch F. From the first usable planner, every eligible exhaustive PR run should record what it would have selected and compare that plan with what actually ran. Keep remote verification exhaustive under its established rules. A prediction cannot suppress a job or clear a failure.
+
+Make collection automatic across ordinary PRs as well as Wave X. The implementer supplies a reproducible comparison. The reviewer verifies a real run and records the first usable evidence for F before closing the assignment. Preserve compact evidence beyond routine artifact expiry. Record gaps, canceled attempts and selection misses explicitly. A later agent should be able to find the record from the evaluation issue without the original session.
+
+## C · Make browser checks earn their cost
+
+Preserve a browser journey when the failure depends on real controls, layout, focus, the worker, a renderer or a decoded file. Check exhaustive data contracts at the cheapest layer that can observe the fault. Look for expensive assertions inside tight loops, unrelated workflows sharing a spec and repeated setup that could serve several independent checks. Retain different starting states and interactions that catch different failures.
+
+Use a defect or deliberate fault to demonstrate that a replacement still detects the regression. When the replacement misses a fault, retain or improve the check. A long history of passing tests gives little evidence about the failures a test can catch.
+
+## D · Preserve numerical and concurrency evidence
+
+Audit native and race-instrumented Go work independently. Keep analytic witnesses, convergence, negative cases and realistic physical builds. Distinguish repeated deterministic computation from behavior that can reveal a race in shared state, cancellation or concurrent callers. Show which work remains in each pass, what invalidates the choice and how every target stays accounted for.
+
+## E · Regenerate the right artwork
+
+A thumbnail can change when the preset stays the same. Trace renderer, worker, style, palette and shared dependencies in both themes. Compare incremental output with clean full regeneration, including missing and obsolete files. Where impact is uncertain, regenerate everything. Keep inspection and the gallery check, and preserve a reliable way to reconstruct the whole collection.
+
+## F · Evaluate the evidence and decide
+
+Evaluate once the local workflow and the browser, Go and artwork improvements have settled. Use the comparisons accumulated since B, including changes outside this project. Replay historical regressions and introduce faults across boundaries where real failures are sparse. Separate a tool or timing failure from a missed product regression. Measure the remaining delays and the cost of a late discovery.
+
+The owner can retain exhaustive remote verification, ask for more evidence or approve specific classes of changes for selective verification. Keep the full remote policy until that decision and a verified implementation. An inconclusive sample confers no permission to skip checks.
+
+## G · Narrow remote work only if approved
+
+For an approved class, require the final check to prove the expected work actually ran on the right tree. Protect deployment, dependency updates, shared infrastructure and uncertain changes. Keep independent full audits without deployment privileges, periodic exhaustive PR samples and a tested return to full verification on missing evidence or a missed regression. Keep the existing deployment smoke test.
+
+Retaining exhaustive remote verification is a complete outcome when the owner selects it. The work on measurement, faster local feedback, coverage and artwork remains useful either way.
+
+## Guidance ships with each change
+
+Update the applicable instructions, commands, templates and owner prompts with every delivered change. Preserve explicit review and merge authority. A new implementer must be able to discover the current checks and a new reviewer must be able to reproduce the decision from the repository and GitHub alone. At the final decision or rollout, walk through both roles from a fresh start and reconcile the guides with the behavior that actually shipped.
