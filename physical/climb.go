@@ -163,8 +163,10 @@ type climbField struct {
 	// stands past clip.
 	gap    float64
 	framed bool
-	planes []plane // by label; 0 is the floor's, unused
-	index  map[plane]int32
+	// The frame's outer edge, and the floor's height.
+	outer, floor float64
+	planes       []plane // by label; 0 is the floor's, unused
+	index        map[plane]int32
 	// body, start and end are each stroke's labels, unless terraced.
 	body, start, end []int32
 	// tread is each terrace's label.
@@ -206,8 +208,8 @@ func (c *climbField) top(s float64) float64 {
 	return c.low + (c.high-c.low)*s
 }
 
-func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, framed bool, floor, low, high float64, levels int) *climbField {
-	c := &climbField{strokes: strokes, half: half, clip: clip, radius: radius, gap: gap, framed: framed, low: floor + low, high: floor + high, levels: levels,
+func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, framed bool, outer, floor, low, high float64, levels int) *climbField {
+	c := &climbField{strokes: strokes, half: half, clip: clip, radius: radius, gap: gap, framed: framed, outer: outer, floor: floor, low: floor + low, high: floor + high, levels: levels,
 		planes: []plane{{}}, index: map[plane]int32{}}
 	c.label(plane{z0: c.low})
 	for k := range levels {
@@ -339,11 +341,19 @@ func (c *climbField) before(a, b int32) bool {
 type climbSeg struct{ a, b, l, r int32 }
 
 const (
-	// climbHalvings places a border on a grid edge to the last bit of its
-	// coordinates: stopping at a nanometer leaves corners that far off the
-	// planes of the faces around them, which the mesh check can read as
-	// contacts between neighbors.
+	// climbHalvings places a border to the last bit of its coordinates:
+	// stopping at a nanometer leaves corners that far off the planes of the
+	// faces around them, which the mesh check can read as contacts between
+	// neighbors.
 	climbHalvings = 50
+	// climbCrumb is the most nodes a fragment sweep clears may have, and
+	// climbSweeps the most rounds, since one fragment's leaving can strand
+	// another: a longer run is a line of its own, however thin.
+	climbCrumb  = 24
+	climbSweeps = 8
+	// climbWalkHalvings is how often a walk along a border halves the way
+	// to a junction: to about a picometer of a cell.
+	climbWalkHalvings = 38
 	// climbSame is the difference in height, in millimeters, under which two
 	// planes are one wherever the plaque reaches.
 	climbSame = 1e-6
@@ -354,64 +364,332 @@ const (
 	climbWeld = 1e-3
 	// climbClear keeps a border this share of a step from the grid's
 	// nodes, as snap keeps the outline.
-	climbClear = snap
+	climbClear = 1e-3
 )
 
-// partition traces the regions of the footprint by winner. Each grid edge
-// whose ends differ holds one border point: on the outline the field's own
-// crossing, which is the flat relief's, and inside it where the winner at
-// one end stops winning. A cell whose corners hold three winners, or four,
-// gets a point of its own where they meet; on the outline that point stays
-// on the outline's chord, so the footprint is exactly the flat relief's.
+// covered says whether a band or the frame holds x: the plan as drawn,
+// before removal changed it.
+func (c *climbField) covered(x complex128) bool {
+	r := cmplx.Abs(x)
+	if c.framed && r >= c.clip {
+		return r <= c.outer
+	}
+	return r <= c.clip && c.banded(x)
+}
+
+// banded says whether x lies within a line's width, clipped or not.
+func (c *climbField) banded(x complex128) bool {
+	i, j := c.place(x)
+	for _, s := range c.buckets[j*c.n+i] {
+		if _, d := c.on(s, x); d <= c.half {
+			return true
+		}
+	}
+	return false
+}
+
+// height is label l's at x; the floor's is the floor.
+func (c *climbField) height(l int32, x complex128) float64 {
+	if l == 0 {
+		return c.floor
+	}
+	return c.planes[l].at(x)
+}
+
+// taller says whether label a stands higher than b about x.
+func (c *climbField) taller(a, b int32, x complex128) bool {
+	u, v := c.height(a, x), c.height(b, x)
+	return u > v || u == v && c.before(a, b)
+}
+
+// climbCell is a cell of the grid, or an edge of one, as the tracing reads
+// it: its corner x0, its step and the field at its corners, (0, 0), (1, 0),
+// (1, 1) and (0, 1). Where removal changed nothing at the corners, drawn,
+// the plan there is the bands' own; elsewhere the field decides.
+type climbCell struct {
+	c     *climbField
+	x0    complex128
+	step  float64
+	f     [4]float64
+	drawn bool
+}
+
+// label is the region at a point of the cell: the highest plane, or 0 for
+// the floor.
+func (k *climbCell) label(x complex128) int32 {
+	on := k.c.covered(x)
+	if !k.drawn {
+		u, v := real(x-k.x0)/k.step, imag(x-k.x0)/k.step
+		in := (1-v)*((1-u)*k.f[0]+u*k.f[1])+v*((1-u)*k.f[3]+u*k.f[2]) < 0
+		// Filled, a gap joins the bands beside it; removed, a band's thin
+		// part leaves.
+		filled := false
+		for q, f := range k.f {
+			filled = filled || f < 0 && !k.c.covered(k.corner(q))
+		}
+		on = in || filled && on
+	}
+	if !on {
+		return 0
+	}
+	l, _ := k.c.winner(x)
+	return l
+}
+
+func (k *climbCell) corner(q int) complex128 {
+	return k.x0 + complex(float64((q+1)/2%2)*k.step, float64(q/2)*k.step)
+}
+
+// leaves is where l, holding p, gives way on the way to q, and what is
+// there instead.
+func (k *climbCell) leaves(p, q complex128, l int32, halvings int) (t float64, next int32) {
+	lo, hi := 0.0, 1.0
+	next = -1
+	for range halvings {
+		mid := (lo + hi) / 2
+		if w := k.label(p + complex(mid, 0)*(q-p)); w == l {
+			lo = mid
+		} else {
+			hi, next = mid, w
+		}
+	}
+	if next < 0 {
+		next = k.label(q)
+	}
+	return (lo + hi) / 2, next
+}
+
+// climbWalk follows the border of one region, the tallest of those that
+// meet in a cell, from where it enters the cell to where it leaves. So what
+// meets it does so on its own edge, which is as smooth as its line.
+type climbWalk struct {
+	k        *climbCell
+	from, to complex128
+	h        int32
+	out      complex128 // the unit normal of the chord, away from h
+}
+
+func (k *climbCell) walk(h int32, from, to, inside complex128) *climbWalk {
+	d := to - from
+	out := complex(imag(d), -real(d)) / complex(math.Max(cmplx.Abs(d), 1e-300), 0)
+	if dot(inside-from, out) > 0 {
+		out = -out
+	}
+	return &climbWalk{k, from, to, h, out}
+}
+
+// at is the border's point beside t of the way along the chord, its offset
+// from the chord, and the region beyond it. Guess and reach say where to
+// look first.
+func (w *climbWalk) at(t, guess, reach float64, halvings int) (x complex128, off float64, next int32, ok bool) {
+	p := w.from + complex(t, 0)*(w.to-w.from)
+	for ; ; reach *= 4 {
+		reach = math.Min(reach, w.k.step)
+		lo, hi := p+complex(guess-reach, 0)*w.out, p+complex(guess+reach, 0)*w.out
+		if w.k.label(lo) == w.h && w.k.label(hi) != w.h {
+			u, n := w.k.leaves(lo, hi, w.h, halvings)
+			off = guess + (2*u-1)*reach
+			return p + complex(off, 0)*w.out, off, n, true
+		}
+		if reach == w.k.step {
+			return p, 0, -1, false
+		}
+	}
+}
+
+// until is how far along the border the region beyond it stays l, from its
+// start, or with back from its end.
+func (w *climbWalk) until(l int32, back bool) (t float64, x complex128) {
+	a, b := 0.0, 1.0
+	if back {
+		a, b = b, a
+	}
+	offA, offB := 0.0, 0.0
+	for range climbWalkHalvings {
+		mid := (a + b) / 2
+		size := math.Abs(b-a) * cmplx.Abs(w.to-w.from)
+		_, off, n, ok := w.at(mid, (offA+offB)/2, math.Max(size/8, 1e-9), 14)
+		if !ok {
+			off = (offA + offB) / 2
+		}
+		if ok && n == l {
+			a, offA = mid, off
+		} else {
+			b, offB = mid, off
+		}
+	}
+	t = (a + b) / 2
+	x, _, _, _ = w.at(t, (offA+offB)/2, 1e-7, climbHalvings)
+	return t, x
+}
+
+// sweep clears the crumbs a thinning region leaves on the grid. A line that
+// meets a taller one at a shallow angle narrows to nothing beside it; once
+// it is narrower than a step, nodes catch it only here and there, and each
+// would stand as a rib up the taller line's wall. A fragment nowhere two
+// nodes wide, apart from a larger piece of its region, becomes the highest
+// region below it that it borders, or, between taller ones alone, the
+// lowest of those. So a thinning line ends once.
+func (c *climbField) sweep(g *Grid, lab []int32) {
+	if 2*c.half < 3*g.H {
+		return // the lines themselves are this thin
+	}
+	n, m := g.NX, g.NY
+	around := [4]int{1, n, -1, -n}
+	// The nodes at the grid's own edge are outside every plan.
+	for range climbSweeps {
+		piece := make([]int32, n*m)
+		var members [][]int32
+		largest := map[int32]int{}
+		for k := range lab {
+			if lab[k] == 0 || piece[k] != 0 {
+				continue
+			}
+			members = append(members, []int32{int32(k)})
+			id := int32(len(members))
+			piece[k] = id
+			for i := 0; i < len(members[id-1]); i++ {
+				at := int(members[id-1][i])
+				for _, d := range around {
+					if l := at + d; l >= 0 && l < n*m && piece[l] == 0 && lab[l] == lab[k] {
+						piece[l] = id
+						members[id-1] = append(members[id-1], int32(l))
+					}
+				}
+			}
+			largest[lab[k]] = max(largest[lab[k]], len(members[id-1]))
+		}
+		changed := false
+		for _, nodes := range members {
+			own := lab[nodes[0]]
+			if len(nodes) == largest[own] || len(nodes) > climbCrumb {
+				continue
+			}
+			thin := true
+			for _, k := range nodes {
+				at := int(k)
+				if i, j := at%n, at/n; i+1 < n && j+1 < m && lab[at+1] == own && lab[at+n] == own && lab[at+n+1] == own {
+					thin = false
+					break
+				}
+			}
+			if !thin {
+				continue
+			}
+			x := g.At(int(nodes[0])%n, int(nodes[0])/n)
+			// fits says whether o's plane, carried over the fragment, stays
+			// above the low top and on its own side of the fragment.
+			fits := func(o int32, lower bool) bool {
+				for _, k := range nodes {
+					y := g.At(int(k)%n, int(k)/n)
+					if o != 0 && c.height(o, y) < c.low-climbWeld || c.taller(own, o, y) != lower {
+						return false
+					}
+				}
+				return true
+			}
+			below, above := int32(-1), int32(-1)
+			for _, k := range nodes {
+				for _, d := range around {
+					l := int(k) + d
+					if l < 0 || l >= n*m || lab[l] == own {
+						continue
+					}
+					switch o := lab[l]; {
+					case o == below || o == above:
+					case c.taller(own, o, x):
+						if (below < 0 || c.taller(o, below, x)) && fits(o, true) {
+							below = o
+						}
+					case (above < 0 || c.taller(above, o, x)) && fits(o, false):
+						above = o
+					}
+				}
+			}
+			if below < 0 {
+				below = above
+			}
+			if below < 0 {
+				continue
+			}
+			for _, k := range nodes {
+				lab[k] = below
+			}
+			changed = true
+		}
+		if !changed {
+			return
+		}
+	}
+}
+
+// partition traces the regions of the footprint by highest plane. Each grid
+// edge whose ends differ holds one border point, and a cell whose corners
+// hold three regions, or four, gets points of its own where they meet. All
+// of them lie on the edge of the tallest region there, so every wall
+// follows its own line however many others meet it; only where removal
+// filled or cleared the plan does an outline follow the field instead.
 func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, error) {
 	n, m := g.NX, g.NY
 	lab := make([]int32, n*m)
+	drawn := make([]bool, n*m)
 	for j := range m {
 		for i := range n {
-			if k := j*n + i; g.F[k] < 0 {
-				lab[k], _ = c.winner(g.At(i, j))
+			k := j*n + i
+			x := g.At(i, j)
+			if g.F[k] < 0 {
+				lab[k], _ = c.winner(x)
 			}
+			drawn[k] = c.covered(x) == (g.F[k] < 0)
 		}
 	}
+	c.sweep(g, lab)
 	var pts []complex128
 	add := func(x complex128) int32 {
 		pts = append(pts, x)
 		return int32(len(pts) - 1)
 	}
-	clear := func(t float64) float64 { return math.Max(climbClear, math.Min(1-climbClear, t)) }
-	// leaves is the share of the way from p to q at which l stops
-	// winning; l wins at p.
-	leaves := func(p, q complex128, l int32) float64 {
-		lo, hi := 0.0, 1.0
-		for range climbHalvings {
-			mid := (lo + hi) / 2
-			if w, _ := c.winner(p + complex(mid, 0)*(q-p)); w == l {
-				lo = mid
-			} else {
-				hi = mid
-			}
-		}
-		return clear((lo + hi) / 2)
+	cell := func(k [4]int) *climbCell {
+		return &climbCell{c: c, x0: g.At(k[0]%n, k[0]/n), step: g.H,
+			f: [4]float64{g.F[k[0]], g.F[k[1]], g.F[k[2]], g.F[k[3]]}, drawn: drawn[k[0]] && drawn[k[1]] && drawn[k[2]] && drawn[k[3]]}
 	}
 	vid := make([]int32, 2*n*m)
 	for k := range vid {
 		vid[k] = -1
 	}
-	// edge is the border point between nodes k and l, k the lower.
+	// edge is the border point between nodes k and l, k the lower: where
+	// the taller region there ends, whatever lies between them.
 	edge := func(k, l, e int) int32 {
-		if vid[e] < 0 {
-			p, q := g.At(k%n, k/n), g.At(l%n, l/n)
-			t := 0.0
-			if lab[k] == 0 || lab[l] == 0 {
-				t = g.F[k] / (g.F[k] - g.F[l])
-			} else {
-				t = leaves(p, q, lab[k])
-			}
-			vid[e] = add(p + complex(t, 0)*(q-p))
+		if vid[e] >= 0 {
+			return vid[e]
 		}
+		p, q := g.At(k%n, k/n), g.At(l%n, l/n)
+		// The edge alone, so that both cells beside it read it alike.
+		s := &climbCell{c: c, x0: p, step: g.H, f: [4]float64{g.F[k], g.F[l], g.F[l], g.F[k]}, drawn: drawn[k] && drawn[l]}
+		if l == k+n {
+			s.f = [4]float64{g.F[k], g.F[k], g.F[l], g.F[l]}
+		}
+		// The frame's own circles stay the field's: points exactly on one
+		// circle have no best triangles, and the plaque's bottom would fan
+		// from a single corner.
+		if lab[k] == 0 && !c.banded(q) || lab[l] == 0 && !c.banded(p) {
+			s.drawn = false
+		}
+		var t float64
+		if mid := (p + q) / 2; c.taller(lab[k], lab[l], mid) {
+			t, _ = s.leaves(p, q, lab[k], climbHalvings)
+		} else {
+			t, _ = s.leaves(q, p, lab[l], climbHalvings)
+			t = 1 - t
+		}
+		t = math.Max(climbClear, math.Min(1-climbClear, t))
+		vid[e] = add(p + complex(t, 0)*(q-p))
 		return vid[e]
 	}
 	var segs []climbSeg
+	// taken are the crossings a junction shares: one each, or two regions
+	// could meet across a point alone.
+	taken := map[int32]bool{}
 	for j := 0; j < m-1; j++ {
 		for i := 0; i < n-1; i++ {
 			k := [4]int{j*n + i, j*n + i + 1, (j+1)*n + i + 1, (j+1)*n + i}
@@ -419,6 +697,7 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 			if L[0] == L[1] && L[1] == L[2] && L[2] == L[3] {
 				continue
 			}
+			// v[q] is the border between corners q and q + 1.
 			var v [4]int32
 			var xs []int
 			for q := range 4 {
@@ -441,76 +720,181 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 			if len(pts) > lim.Vertices {
 				return nil, nil, limitError{"number of contour vertices"}
 			}
-			corner := func(q int) complex128 { return g.At(i+(q%4+1)/2%2, j+q%4/2) }
-			spoke := func(q int, to int32) { segs = append(segs, climbSeg{v[q], to, L[q], L[(q+1)%4]}) }
-			// onChord is where winner w gives way along the outline's chord.
-			onChord := func(from, to, w int32) int32 {
-				p, q := pts[from], pts[to]
-				return add(p + complex(leaves(p, q, w), 0)*(q-p))
+			spoke := func(q int, to int32) {
+				if v[q] != to {
+					segs = append(segs, climbSeg{v[q], to, L[q], L[(q+1)%4]})
+				}
 			}
-			switch len(xs) {
-			case 2:
+			if len(xs) == 2 {
 				spoke(xs[0], v[xs[1]])
-			case 3:
-				// Three winners meet, one holding two corners.
-				var x int32
-				zero := slices.Index(L[:], 0)
-				if zero < 0 {
-					x = add(c.meeting(corner, L))
-				} else {
-					// The chord runs from the outline's crossing into the
-					// floor to the one out of it.
-					var ends [2]int32
-					var w int32
-					for _, q := range xs {
-						if L[(q+1)%4] == 0 && L[q] != 0 {
-							ends[0], w = v[q], L[q]
-						}
-						if L[q] == 0 && L[(q+1)%4] != 0 {
-							ends[1] = v[q]
-						}
+				continue
+			}
+			box := cell(k)
+			// held is a junction, inside its cell. One that falls on a
+			// crossing it joins is that crossing: beside it, it would turn
+			// the taller wall for a few micrometers.
+			within := func(x complex128) complex128 {
+				lo, hi := box.x0+complex(climbClear*g.H, climbClear*g.H), box.x0+complex((1-climbClear)*g.H, (1-climbClear)*g.H)
+				return complex(math.Max(real(lo), math.Min(real(hi), real(x))), math.Max(imag(lo), math.Min(imag(hi), imag(x))))
+			}
+			held := func(x complex128, of ...int) int32 {
+				for _, q := range of {
+					if cmplx.Abs(x-pts[v[q]]) < 2*climbClear*g.H && !taken[v[q]] {
+						taken[v[q]] = true
+						return v[q]
 					}
-					x = onChord(ends[0], ends[1], w)
 				}
+				return add(within(x))
+			}
+			// tallest is the corner, of those given, whose region stands
+			// highest about the cell.
+			center := box.x0 + complex(g.H/2, g.H/2)
+			tallest := func(of ...int) int {
+				best := of[0]
+				for _, q := range of[1:] {
+					if c.taller(L[q], L[best], center) {
+						best = q
+					}
+				}
+				return best
+			}
+			if len(xs) == 3 {
+				// Three regions meet, one holding two corners. The tallest's
+				// border runs between the two crossings beside it.
+				h := tallest(0, 1, 2, 3)
+				from, to := h, (h+3)%4
+				if L[(h+1)%4] == L[h] {
+					from = (h + 1) % 4
+				}
+				if L[(h+3)%4] == L[h] {
+					to = (h + 2) % 4
+				}
+				_, x := box.walk(L[h], pts[v[from]], pts[v[to]], box.corner(h)).until(L[(from+1)%4], false)
+				id := held(x, xs...)
 				for _, q := range xs {
-					spoke(q, x)
+					spoke(q, id)
 				}
-			case 4:
-				// Opposite corners p and p+2 join, and cut off the others.
-				p := c.joins(g, k, L, corner)
+				continue
+			}
+			// Four borders. Opposite corners of one region join, and cut off
+			// the others, or the others join between them.
+			p := -1
+			if L[0] == L[2] || L[1] == L[3] {
+				p = c.joins(g, k, L, box.corner)
 				if L[p] == L[p+2] {
 					for _, q := range []int{p + 1, (p + 3) % 4} {
-						segs = append(segs, climbSeg{v[q], v[q-1+4*b2i(q == 0)], L[q], L[p]})
+						segs = append(segs, climbSeg{v[q], v[(q+3)%4], L[q], L[p]})
 					}
 					continue
 				}
-				var mid complex128
-				for q := range 4 {
-					mid += pts[v[q]] / 4
-				}
-				var x [2]int32
-				for s, q := range [2]int{p + 1, (p + 3) % 4} {
-					b := (q + 3) % 4 // the crossing before corner q
-					if L[q] == 0 {
-						x[s] = onChord(v[b], v[q], L[b])
-					} else {
-						x[s] = add((pts[v[b]] + pts[v[q]] + mid) / 3)
-					}
-					spoke(b, x[s])
-					spoke(q, x[s])
-				}
-				segs = append(segs, climbSeg{x[0], x[1], L[p], L[p+2]})
 			}
+			h := tallest(0, 1, 2, 3)
+			next := func(q int) int { return (q + 1) % 4 }
+			across, last := (h+2)%4, (h+3)%4
+			var x [4]complex128 // the junction at each corner cut off
+			w := box.walk(L[h], pts[v[h]], pts[v[last]], box.corner(h))
+			t1, x1 := w.until(L[next(h)], false)
+			t2, x2 := w.until(L[last], true)
+			// Whether the tallest reaches the corner across.
+			meets := t2 > t1+1e-3
+			if p >= 0 {
+				meets = h%2 == p%2
+			}
+			switch {
+			case meets && L[h] != L[across]:
+				if t2 <= t1 {
+					x1, x2 = pts[v[h]]+(x1-pts[v[h]])*complex(1-climbClear, 0), x1
+				}
+				p = h
+				x[next(h)], x[last] = x1, x2
+			case L[h] == L[across]:
+				// The tallest holds two corners, each cut off by the others.
+				p = next(h)
+				x[h] = x1
+				_, x[across] = box.walk(L[h], pts[v[across]], pts[v[next(h)]], box.corner(across)).until(L[last], false)
+			default:
+				p = next(h)
+				x[h] = x1
+				// The other three meet on the taller of them's border.
+				switch a := tallest(next(h), across, last); a {
+				case across:
+					_, x[across] = box.walk(L[a], pts[v[across]], pts[v[next(h)]], box.corner(a)).until(L[last], false)
+				case next(h):
+					_, x[across] = box.walk(L[a], pts[v[a]], x1, box.corner(a)).until(L[across], false)
+				default:
+					_, x[across] = box.walk(L[a], x1, pts[v[across]], box.corner(a)).until(L[next(h)], false)
+				}
+			}
+			// Each junction with the two crossings beside its corner, and
+			// the border between the two junctions. Where they would run
+			// into each other, as when a fifth region passes unseen, they
+			// go to the middle of their own halves.
+			cut := [2]int{(p + 1) % 4, (p + 3) % 4}
+			ends := func(q int) [2]complex128 { return [2]complex128{pts[v[(q+3)%4]], pts[v[q]]} }
+			// clear settles both inside the cell, and parts two that fall
+			// together toward their own crossings.
+			clear := func(a, b [2]complex128) bool {
+				y, z := within(x[cut[0]]), within(x[cut[1]])
+				if cmplx.Abs(y-z) < climbClear*g.H {
+					y += ((a[0]+a[1])/2 - y) * complex(0.01, 0)
+					z += ((b[0]+b[1])/2 - z) * complex(0.01, 0)
+				}
+				x[cut[0]], x[cut[1]] = y, z
+				return cmplx.Abs(y-z) >= climbClear*g.H/10 && apart(y, a, z, b)
+			}
+			if a, b := ends(cut[0]), ends(cut[1]); !clear(a, b) {
+				// Cut the tallest's corner off alone, on its own border,
+				// before giving that up too.
+				if L[h] != L[across] && (L[next(h)] != L[last] || p%2 != h%2) {
+					p = next(h)
+					cut = [2]int{across, h}
+					f := ends(across)
+					for _, u := range []float64{0.5, 0.1, 0.01} {
+						if x[h], x[across] = x1, (f[0]+f[1])/2+complex(u, 0)*(x1-(f[0]+f[1])/2); clear(f, ends(h)) {
+							break
+						}
+					}
+					a, b = ends(cut[0]), ends(cut[1])
+				}
+				if !clear(a, b) {
+					mid := (a[0] + a[1] + b[0] + b[1]) / 4
+					x[cut[0]], x[cut[1]] = (a[0]+a[1]+mid)/3, (b[0]+b[1]+mid)/3
+				}
+			}
+			var id [2]int32
+			for s, q := range cut {
+				id[s] = held(x[q], (q+3)%4, q)
+				spoke((q+3)%4, id[s])
+				spoke(q, id[s])
+			}
+			segs = append(segs, climbSeg{id[0], id[1], L[p], L[(p+2)%4]})
 		}
 	}
 	return pts, segs, nil
 }
 
-func b2i(b bool) int {
-	if b {
-		return 1
+// apart says whether two junctions x and y, each joined to its two
+// crossings and to the other, leave those borders clear of each other.
+func apart(x complex128, a [2]complex128, y complex128, b [2]complex128) bool {
+	meet := func(p, q, r, s complex128) bool {
+		side := func(u, v, w complex128) bool { return cross(v-u, w-u) > 0 }
+		return side(p, q, r) != side(p, q, s) && side(r, s, p) != side(r, s, q)
 	}
-	return 0
+	for _, u := range a {
+		for _, w := range b {
+			if meet(x, u, y, w) {
+				return false
+			}
+		}
+	}
+	// The border between them lies between the two pairs.
+	m := y - x
+	for _, e := range [2][3]complex128{{x, a[0], a[1]}, {y, b[0], b[1]}} {
+		if cross(m, e[1]-e[0])*cross(m, e[2]-e[0]) >= 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // joins says which opposite corners, 0 and 2 or 1 and 3, meet across a
@@ -545,62 +929,6 @@ func (c *climbField) joins(g *Grid, k [4]int, L [4]int32, corner func(int) compl
 	return 1
 }
 
-// meeting is where three winners meet in a cell. Three creases meet where
-// their planes are equal, if that is in the cell and their height stands
-// there. Otherwise a band's edge takes part, and halving finds it: of the
-// cell's quarters, the first whose corners still hold all three. Where none
-// does, the last one's center.
-func (c *climbField) meeting(corner func(int) complex128, L [4]int32) complex128 {
-	a, b := corner(0), corner(2)
-	lo, hi := a, b
-	var three []int32
-	for _, l := range L {
-		if !slices.Contains(three, l) {
-			three = append(three, l)
-		}
-	}
-	d := (b - a) * climbClear
-	within := func(x complex128) bool {
-		return real(x) > real(a+d) && real(x) < real(b-d) && imag(x) > imag(a+d) && imag(x) < imag(b-d)
-	}
-	p, q, r := c.planes[three[0]], c.planes[three[1]], c.planes[three[2]]
-	u, v := complex(p.gx-q.gx, p.gy-q.gy), complex(p.gx-r.gx, p.gy-r.gy)
-	if det := cross(u, v); det != 0 {
-		// u·x = e, v·x = f, about the cell's corner for accuracy.
-		e, f := q.at(a)-p.at(a), r.at(a)-p.at(a)
-		x := a + complex((e*imag(v)-f*imag(u))/det, (f*real(u)-e*real(v))/det)
-		if within(x) {
-			if _, z := c.winner(x); math.Abs(z-p.at(x)) < 1e-9 {
-				return x
-			}
-		}
-	}
-	for range climbHalvings {
-		mid := (lo + hi) / 2
-		step := mid - lo
-		found := false
-		for q := range 4 {
-			o := lo + complex(real(step)*float64(q%2), imag(step)*float64(q/2))
-			held := [3]bool{}
-			for s := range 4 {
-				w, _ := c.winner(o + complex(real(step)*float64(s%2), imag(step)*float64(s/2)))
-				if i := slices.Index(three, w); i >= 0 {
-					held[i] = true
-				}
-			}
-			if held == [3]bool{true, true, true} {
-				lo, hi, found = o, o+step, true
-				break
-			}
-		}
-		if !found {
-			break
-		}
-	}
-	x := (lo + hi) / 2
-	return complex(math.Max(real(a+d), math.Min(real(b-d), real(x))), math.Max(imag(a+d), math.Min(imag(b-d), imag(x))))
-}
-
 // climbSolid builds the partition's solid: the floor and bottom as
 // Solidify's, a plane over each region, and upright walls where regions
 // of different heights border.
@@ -609,12 +937,15 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	if err != nil {
 		return nil, nil, err
 	}
-	z := func(p, l int32) float64 {
+	// A corner may lie a cell past its line's own band, where a steep plane
+	// would leave the range every line keeps to.
+	over := func(x complex128, l int32) float64 {
 		if l == 0 {
 			return rest
 		}
-		return c.planes[l].at(pts[p])
+		return math.Max(c.low, math.Min(c.high, c.planes[l].at(x)))
 	}
+	z := func(p, l int32) float64 { return over(pts[p], l) }
 	segs = straightBorders(pts, segs)
 	// Where the higher side changes along a border, the border gets a point
 	// of equal heights.
@@ -624,7 +955,17 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		if s.l == 0 || s.r == 0 || !(d0 > climbWeld && d1 < -climbWeld || d0 < -climbWeld && d1 > climbWeld) {
 			continue
 		}
-		pts = append(pts, pts[s.a]+complex(d0/(d0-d1), 0)*(pts[s.b]-pts[s.a]))
+		p, q := pts[s.a], pts[s.b]
+		lo, hi := 0.0, 1.0
+		for range climbHalvings {
+			mid := (lo + hi) / 2
+			if x := p + complex(mid, 0)*(q-p); (over(x, s.l)-over(x, s.r) > 0) == (d0 > 0) {
+				lo = mid
+			} else {
+				hi = mid
+			}
+		}
+		pts = append(pts, p+complex((lo+hi)/2, 0)*(q-p))
 		x := int32(len(pts) - 1)
 		segs[i].b = x
 		segs = append(segs, climbSeg{x, s.b, s.l, s.r})

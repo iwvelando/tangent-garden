@@ -455,6 +455,13 @@ func inside2(a, b, c, x complex128) int {
 // its interior, 1 touching it, 0 not at all. Coplanar contact is reported
 // as coplanar.
 func contact(p, q, a, b, c vec3) (kind int, coplanar bool) {
+	// Boxes apart never meet, whatever signs rounding gives a plane's own
+	// points (#768).
+	for k := range 3 {
+		if math.Max(p[k], q[k]) < min(a[k], b[k], c[k]) || math.Min(p[k], q[k]) > max(a[k], b[k], c[k]) {
+			return 0, false
+		}
+	}
 	var sp, sq int
 	if !level(p, q, a, b, c) {
 		sp, sq = sign(orient(a, b, c, p)), sign(orient(a, b, c, q))
@@ -507,13 +514,37 @@ func contact(p, q, a, b, c vec3) (kind int, coplanar bool) {
 		}
 		return 0, false
 	}
+	kind = 0
 	if s1 == s2 && s2 == s3 && s1 != 0 {
-		return 2, false
+		kind = 2
+	} else if (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0) {
+		kind = 1
 	}
-	if (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0) {
-		return 1, false
+	if kind != 0 && aside(drop(n, p), drop(n, q), drop(n, a), drop(n, b), drop(n, c)) {
+		return 0, false
 	}
-	return 0, false
+	return kind, false
+}
+
+// aside says whether segment pq lies clear of triangle abc in the plane,
+// by more than rounding. A segment and a triangle that meet in space meet
+// in every projection, so one clear of the other there never touches it,
+// whatever signs rounding gives two faces of one tilted plane (#768).
+func aside(p, q, a, b, c complex128) bool {
+	if inside2(a, b, c, p) >= 0 || inside2(a, b, c, q) >= 0 {
+		return false
+	}
+	for _, e := range [3][2]complex128{{a, b}, {b, c}, {c, a}} {
+		if segmentMeet(p, q, e[0], e[1]) != 0 {
+			return false
+		}
+		for _, d := range [4]float64{segmentDistance(p, e[0], e[1]), segmentDistance(q, e[0], e[1]), segmentDistance(e[0], p, q), segmentDistance(e[1], p, q)} {
+			if d < 1e-9 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // pair classifies two triangles: 2 crossing or overlapping, 1 touching

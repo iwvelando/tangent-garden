@@ -273,6 +273,26 @@ func TestTiltedPlaneNeighborsAreApart(t *testing.T) {
 	if k := pair(m, 0, 1); k != 0 {
 		t.Errorf("faces of one line read as %d", k)
 	}
+	// Two long slivers of one tilted plane fanning apart from one corner
+	// (#768): every sign is rounding, but the far side of each lies 4 mm
+	// from the other.
+	m = &Mesh{T: []int32{0, 1, 2, 2, 3, 4}, V: []float64{
+		-21.800000000000004, 5.0906291783297801, 5.7234388480883922, -4.6000000000000032, -1.7893708216666986, 3.8523636421872802,
+		-4.400000000000003, -1.7153122447456943, 3.8355360779519994,
+		-2.886579864025407e-15, -3.1819789114140291, 3.3662741678921213, 0.00019999999999711343, -3.0000000000000031, 3.3720774122680042}}
+	if k := pair(m, 0, 1); k != 0 {
+		t.Errorf("slivers fanning apart read as %d", k)
+	}
+	// Two faces of one line either side of its middle, half a millimeter
+	// apart, their boxes overlapping (#768).
+	m = &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: []float64{
+		-16.949999999999999, -9.4066441673167986, 3.6587319642420999, -11.164886262701661, -5.7325586145197178, 10.799999999999999,
+		-17.37807153377144, -9.1499999999999986, 3.3962538498175445,
+		-16.428628642006707, -10.049999999999997, 3.8119742925310436, -16.401662221059716, -10.199999999999998, 3.7611653991831453,
+		-10.201007731513757, -7.4849678638433588, 10.799999999999999}}
+	if k := pair(m, 0, 1); k != 0 {
+		t.Errorf("faces half a millimeter apart read as %d", k)
+	}
 	m = &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: []float64{60, 60, 2, 61, 60, 2.1, 60, 61, 2.2,
 		60.2, 60.2, 2.06 - 1e-9, 60.3, 60.2, 3, 60.2, 60.3, 3}}
 	if k := pair(m, 0, 1); k != 2 {

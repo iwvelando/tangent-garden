@@ -9,7 +9,8 @@
 // supports off, each package where its file places it. For each it reports
 // the header's weight and time; the layers; which layers hold bridges or
 // overhanging walls; the last layer's height and its toolpaths' extent;
-// and how near each of the evolute's four cusps, where the package's own
+// how far the last layer's outer wall runs from the evolute, and how near
+// each of the evolute's four cusps, where the package's own
 // scale puts them, the last layer's extrusion comes.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -104,6 +105,36 @@ const cusps = (scale) => [
   [0, (-5 / 3) * scale],
 ];
 
+// How far, least and most, the crest's printed outer wall runs from the
+// evolute (−5/2 cos³t, 5/3 sin³t), away from its cusps: one distance all
+// along is a smooth wall, whatever joins it.
+function crestWall(scale, path) {
+  const n = 20000;
+  const e = Array.from({ length: n }, (_, k) => {
+    const t = (2 * Math.PI * k) / n;
+    return [
+      -2.5 * Math.cos(t) ** 3 * scale,
+      (5 / 3) * Math.sin(t) ** 3 * scale,
+    ];
+  });
+  const cell = ([x, y]) => `${Math.floor(x / 3)},${Math.floor(y / 3)}`;
+  const at = new Map();
+  for (const p of e) at.set(cell(p), [...(at.get(cell(p)) ?? []), p]);
+  const out = [];
+  for (const [, , x, y] of path) {
+    if (cusps(scale).some((c) => Math.hypot(x - c[0], y - c[1]) < 4)) continue;
+    let d = Infinity;
+    for (const i of [-3, 0, 3])
+      for (const j of [-3, 0, 3])
+        for (const p of at.get(cell([x + i, y + j])) ?? [])
+          d = Math.min(d, Math.hypot(x - p[0], y - p[1]));
+    out.push(d);
+  }
+  // A terraced crest is wider than the evolute's own line.
+  if (!out.every(Number.isFinite)) return undefined;
+  return [Math.min(...out), Math.max(...out)].map((v) => +v.toFixed(3));
+}
+
 // A move as straight pieces: an arc (G2 clockwise, G3 counterclockwise,
 // about its start plus I, J) within 0.2 mm steps.
 function moves(g, x, y, nx, ny, arg) {
@@ -134,7 +165,7 @@ function read(gcode, scale) {
     y = 0;
   for (const line of text.split("\n")) {
     if (line.startsWith("; Z_HEIGHT:")) {
-      layer = { z: Number(line.slice(11)), features: {}, path: [] };
+      layer = { z: Number(line.slice(11)), features: {}, path: [], wall: [] };
       layers.push(layer);
       continue;
     }
@@ -160,6 +191,7 @@ function read(gcode, scale) {
         (layer.features[feature] ?? 0) + Math.hypot(nx - x, ny - y);
       for (const [ax, ay, bx, by] of moves(m[1], x, y, nx, ny, arg)) {
         layer.path.push([ax, ay, bx, by]);
+        if (feature === "Outer wall") layer.wall.push([ax, ay, bx, by]);
         if (layers.length === 1 && feature === "Outer wall") rim.push([bx, by]);
       }
     }
@@ -194,6 +226,7 @@ function read(gcode, scale) {
   const last = {
     ...layers.at(-1),
     path: layers.at(-1).path.map((p) => p.map((v, k) => v - center[k % 2])),
+    wall: layers.at(-1).wall.map((p) => p.map((v, k) => v - center[k % 2])),
   };
   const flat = last.path.flatMap(([a, b, c, d]) => [
     [a, b],
@@ -210,6 +243,7 @@ function read(gcode, scale) {
     lastZ: last.z,
     lastSpan: { x: span(0), y: span(1) },
     cusps: cusps(scale).map((c) => +near(c, last.path).toFixed(2)),
+    crestWall: last.z > 5 ? crestWall(scale, last.wall) : undefined,
     bridges: over(/^(Bridge|Overhang)/),
     supports: over(/^Support/).length,
   };

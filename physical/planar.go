@@ -1895,7 +1895,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				}
 				climbs = append(climbs, climbStroke{st.A, st.B, at(st.A), at(st.B)})
 			}
-			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Climb.Levels)
+			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Climb.Levels)
 			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
 			if err == nil {
 				s.Top = field.high

@@ -216,7 +216,8 @@ func filledNear(s *PlanarSolid) func(complex128) bool {
 
 // The crown against its closed forms: away from walls the partition's
 // heights are the closed form's to a hundredth of a millimeter, with
-// removal and without, and its outline is the flat relief's.
+// removal and without. Its openings are the flat relief's, whose outline
+// cuts their corners by up to a cell where this one follows the lines.
 func TestClimbCrownMatchesClosedForms(t *testing.T) {
 	nativeOnly(t)
 	for _, simplify := range []bool{false, true} {
@@ -231,14 +232,18 @@ func TestClimbCrownMatchesClosedForms(t *testing.T) {
 			}
 			p := newCrownTruth(s, 1.2, 9.2, 1.6).probe(s.Solid, filledNear(s))
 			t.Logf("%+v", p)
-			if p.probes < 100000 || p.probes-p.level > p.probes/200 || p.moved > 5 {
+			// Where two lines part at a shallow angle the wedge between them
+			// and its tips are narrower than the grid, and end early: a few
+			// dozen probes of the 165,549 fall there.
+			// TestClimbWallsAreAsSmoothAsTheirLines holds the walls.
+			if p.probes < 100000 || p.probes-p.level > p.probes/500 || p.moved > p.probes/2500 {
 				t.Fatalf("%d of %d probes off the closed form, %d past 0.1 mm", p.probes-p.level, p.probes, p.moved)
 			}
-			if p.rms > 0.002 || p.lateral > s.Grid {
-				t.Errorf("heights off by %g mm, borders by %g mm", p.rms, p.lateral)
+			if p.rms > 0.002 {
+				t.Errorf("heights off by %g mm", p.rms)
 			}
 			flat := buildPlanar(t, crown(t, 0.2, simplify))
-			if a, b := topArea(flat.Solid, flat.Levels.Rest), topArea(s.Solid, s.Levels.Rest); math.Abs(a-b) > 1e-6*a {
+			if a, b := topArea(flat.Solid, flat.Levels.Rest), topArea(s.Solid, s.Levels.Rest); math.Abs(a-b) > 5e-4*a {
 				t.Errorf("open floor %g mm², flat relief's %g", b, a)
 			}
 			if a, b := facePieces(s.Solid, s.Levels.Rest), facePieces(flat.Solid, flat.Levels.Rest); a != b || a < 91 {
@@ -598,7 +603,7 @@ func TestClimbSlabsStackIntoTheTerraces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slabs, err := newClimbField(climbs, 1, 28, 30, 1, true, 1.6, 1.2, 9.2, 6).slabs(g, 1.6, DefaultLimits)
+	slabs, err := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, 6).slabs(g, 1.6, DefaultLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1034,6 +1039,250 @@ func TestClimbReportMeasuresEachLine(t *testing.T) {
 		}
 		if c := planarCheck(t, s, "climb-steps"); math.Abs(c.Value-1) > 1e-9 || !strings.Contains(c.Detail, "0.25–1 mm") {
 			t.Errorf("steps %+v", c)
+		}
+	}
+}
+
+// wallAt is a piece of a top's edge with an upright wall below it.
+type wallAt struct {
+	a, b complex128
+	z    [2]float64
+}
+
+// wallEdges are the edges of the mesh's tops, above the given height, that
+// a wall drops from.
+func wallEdges(m *Mesh, above float64) (out []wallAt) {
+	top := map[[2]int32]bool{}
+	apex := map[[2]int32]int32{}
+	for i := 0; i < len(m.T); i += 3 {
+		p, q, r := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
+		n := q.sub(p).cross(r.sub(p))
+		for k := range 3 {
+			e := [2]int32{m.T[i+k], m.T[i+(k+1)%3]}
+			if n[2] > 1e-9*n.norm() {
+				top[e] = true
+			} else {
+				apex[e] = m.T[i+(k+2)%3]
+			}
+		}
+	}
+	for e := range top {
+		p, q := m.vertex(e[0]), m.vertex(e[1])
+		a, wall := apex[[2]int32{e[1], e[0]}]
+		if wall && m.vertex(a)[2] < math.Max(p[2], q[2]) && math.Min(p[2], q[2]) > above {
+			out = append(out, wallAt{complex(p[0], p[1]), complex(q[0], q[1]), [2]float64{p[2], q[2]}})
+		}
+	}
+	return
+}
+
+// The evolute's wall is as smooth as the evolute (#768): inside and out, with
+// removal and without, every point of it lies on the true curve's own offset,
+// a line's half width away, to what the source's approximation allows, and
+// every piece of it runs along the curve, but for a few hundredths of a
+// millimeter in all where a normal's round end shows past the evolute's
+// simplified path. A junction placed anywhere else
+// cuts a groove or leaves a rib from the crest to the line that joins it.
+func TestClimbWallsAreAsSmoothAsTheirLines(t *testing.T) {
+	nativeOnly(t)
+	for _, c := range []struct {
+		grid     float64
+		simplify bool
+	}{{0.2, false}, {0.2, true}, {0.4, true}} {
+		s := buildPlanar(t, climbing(t, c.grid, c.simplify, 0))
+		truth := newCrownTruth(s, 1.2, 9.2, 1.6)
+		length, off, turned := 0.0, 0.0, 0.0
+		worst, at := 0.0, complex(0, 0)
+		for _, w := range wallEdges(s.Solid, 10.8-1e-6) {
+			mid := (w.a + w.b) / 2
+			near, along := math.Inf(1), complex(1, 0)
+			for _, g := range truth.evolute[[2]int{int(math.Floor(real(mid) / truthCell)), int(math.Floor(imag(mid) / truthCell))}] {
+				if d := segmentDistance(mid, g[0], g[1]); d < near {
+					near, along = d, g[1]-g[0]
+				}
+			}
+			l := cmplx.Abs(w.b - w.a)
+			length += l
+			d := math.Max(math.Abs(truthDistance(truth.evolute, w.a)-1), math.Abs(truthDistance(truth.evolute, w.b)-1))
+			if d > worst {
+				worst, at = d, mid
+			}
+			if d > s.Approximation.Bound+0.005 {
+				off += l
+			}
+			// The four cusps' round ends turn away from the curve.
+			cusp := false
+			for _, x := range []complex128{complex(2.5*s.Scale, 0), complex(-2.5*s.Scale, 0), complex(0, 5.0/3*s.Scale), complex(0, -5.0/3*s.Scale)} {
+				cusp = cusp || cmplx.Abs(mid-x) < 2
+			}
+			if a := math.Abs(math.Remainder(cmplx.Phase((w.b-w.a)/along), math.Pi)); a > 0.15 && !cusp && l > 1e-3 {
+				turned += l
+			}
+		}
+		t.Logf("grid %g, removal %v: %.0f mm of wall, %.2f mm off its line (worst %.3f mm at %.2f), %.2f mm turned from it", c.grid, c.simplify, length, off, worst, at, turned)
+		if length < 700 || off > 0 || turned > 0.05 {
+			t.Errorf("grid %g, removal %v: the evolute's wall is grooved", c.grid, c.simplify)
+		}
+	}
+}
+
+// topPieces are the areas of the pieces of a mesh's tops above the floor,
+// each one plane: upward faces joined through edges, of one slope.
+func topPieces(m *Mesh, above float64) (areas []float64, at []complex128) {
+	type face struct {
+		n    vec3
+		area float64
+		mid  complex128
+	}
+	faces := map[int]face{}
+	edge := map[[2]int32]int{}
+	for i := 0; i < len(m.T); i += 3 {
+		p, q, r := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
+		n := q.sub(p).cross(r.sub(p))
+		if n[2] <= 1e-9*n.norm() || math.Min(p[2], math.Min(q[2], r[2])) <= above {
+			continue
+		}
+		faces[i] = face{vec3{n[0] / n[2], n[1] / n[2], 0}, n[2] / 2, complex((p[0]+q[0]+r[0])/3, (p[1]+q[1]+r[1])/3)}
+		for k := range 3 {
+			edge[[2]int32{m.T[i+k], m.T[i+(k+1)%3]}] = i
+		}
+	}
+	seen := map[int]bool{}
+	for i := range faces {
+		if seen[i] {
+			continue
+		}
+		seen[i] = true
+		area, stack, where := 0.0, []int{i}, faces[i].mid
+		for len(stack) > 0 {
+			f := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			area += faces[f].area
+			for k := range 3 {
+				g, ok := edge[[2]int32{m.T[f+(k+1)%3], m.T[f+k]}]
+				// A sliver's own slope is rounding, so only faces with one
+				// can part a piece.
+				if !ok || seen[g] || faces[f].area > 1e-3 && faces[g].area > 1e-3 && faces[f].n.sub(faces[g].n).norm() > 1e-3 {
+					continue
+				}
+				seen[g] = true
+				stack = append(stack, g)
+			}
+		}
+		areas, at = append(areas, area), append(at, where)
+	}
+	return
+}
+
+// A line that thins to nothing beside a taller one ends once (#768): where
+// it is narrower than the grid it must not come and go from node to node,
+// which would leave a row of ribs up the taller line's wall.
+func TestClimbThinningLinesEndOnce(t *testing.T) {
+	nativeOnly(t)
+	for _, simplify := range []bool{false, true} {
+		s := buildPlanar(t, climbing(t, 0.2, simplify, 0))
+		areas, at := topPieces(s.Solid, 1.6+1e-6)
+		crumbs := 0
+		for i, a := range areas {
+			if a < 2*s.Grid*s.Grid {
+				crumbs++
+				if crumbs < 4 {
+					t.Logf("a piece of %.4f mm² at %.2f", a, at[i])
+				}
+			}
+		}
+		t.Logf("removal %v: %d pieces, %d of them crumbs", simplify, len(areas), crumbs)
+		if crumbs > 0 {
+			t.Errorf("removal %v: %d crumbs", simplify, crumbs)
+		}
+	}
+}
+
+// The normals' walls lie on the normals' own edges too, but for the blunt
+// end of each wedge that thins out between two lines: no longer than a step
+// and a half, and off its line by less than one.
+func TestClimbNormalsKeepTheirEdges(t *testing.T) {
+	nativeOnly(t)
+	s := buildPlanar(t, climbing(t, 0.2, false, 0))
+	truth := newCrownTruth(s, 1.2, 9.2, 1.6)
+	length, blunt := 0.0, 0.0
+	for _, w := range wallEdges(s.Solid, 2.8+0.01) {
+		l, mid, z := cmplx.Abs(w.b-w.a), (w.a+w.b)/2, (w.z[0]+w.z[1])/2
+		// What stands just outside: an edge the taller neighbor's wall rises
+		// from is that neighbor's.
+		if l < 1e-3 || z-truth.height(mid+(w.b-w.a)/complex(l, 0)*complex(0, -0.05)) < 0.1 || math.Min(w.z[0], w.z[1]) > 10.8-1e-6 {
+			continue
+		}
+		length += l
+		off := math.Inf(1)
+		for _, n := range truth.lines {
+			d := n[1] - n[0]
+			u := math.Max(0, math.Min(1, dot(mid-n[0], d)/dot(d, d)))
+			if math.Abs(2.8+8*u-z) < 0.06 {
+				off = math.Min(off, math.Abs(cmplx.Abs(mid-n[0]-complex(u, 0)*d)-1))
+			}
+		}
+		if off > 0.03 {
+			blunt += l
+			if l > 1.5*s.Grid || off > s.Grid {
+				t.Errorf("%.2f mm of wall %.3f mm off its normal at %.2f", l, off, mid)
+			}
+		}
+	}
+	t.Logf("%.0f mm of the normals' walls, %.1f mm of it blunt ends", length, blunt)
+	if length < 4000 || blunt > length/200 {
+		t.Errorf("%.1f of %.0f mm off the normals", blunt, length)
+	}
+}
+
+// More tangles than heights can be probed on, over steps, terraces, rims and
+// removal: many lines through one point, along the grid's rows, steep and
+// short. Each is one sound solid whose tops keep to the range the lines do.
+func TestClimbTanglesAreSound(t *testing.T) {
+	nativeOnly(t)
+	rng := rand.New(rand.NewPCG(768, 12))
+	for trial := range 240 {
+		var lines []PlanarPolyline
+		at := func() [2]float64 { return [2]float64{rng.Float64()*40 - 20, rng.Float64()*40 - 20} }
+		hub := at()
+		for k := range 3 + rng.IntN(16) {
+			a, b := at(), at()
+			switch rng.IntN(5) {
+			case 0:
+				a = hub
+			case 1:
+				a[1] = math.Round(a[1]*5) / 5
+				b[1] = a[1]
+			case 2:
+				b = hub
+			case 3: // steep: the whole climb within a few millimeters
+				b = [2]float64{a[0] + 1 + 2*rng.Float64(), a[1] + rng.Float64()}
+			}
+			s0, s1 := rng.Float64(), rng.Float64()
+			if rng.IntN(2) == 0 {
+				s0, s1 = 0, 1
+			}
+			lines = append(lines, climbLine(fmt.Sprint(k), s0, s1, a, b))
+		}
+		q := climbCrossing(t, []int{0, 0, 6, 23}[trial%4], lines...)
+		q.Design.Simplify = trial%3 == 1
+		q.Grid = []float64{0.2, 0.4, 0.15}[trial%3]
+		if trial%5 == 0 {
+			q.Rim = RimOpen
+		}
+		s, err := BuildPlanarSolid(q, DefaultLimits)
+		if err != nil {
+			t.Errorf("trial %d: %v", trial, err)
+			continue
+		}
+		if r := s.Mesh; !r.Valid() {
+			t.Errorf("trial %d: %d degenerate, %d crossings, %d contacts, %d pinched corners", trial, r.Degenerate, r.SelfIntersections, r.Touching, r.NonmanifoldVertices)
+		}
+		for i := 2; i < len(s.Solid.V); i += 3 {
+			if z := s.Solid.V[i]; z != 0 && z != 1.6 && (z < 2.8-climbWeld || z > 10.8+climbWeld) {
+				t.Errorf("trial %d: a corner %g mm high", trial, z)
+				break
+			}
 		}
 	}
 }
