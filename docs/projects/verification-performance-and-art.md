@@ -12,6 +12,8 @@ Four changes make this practical. Cancel superseded revisions of the same PR whi
 
 Judge an experiment by time to an actionable failure, time to green and total runner-minutes, comparing both isolated and overlapping PRs. Keep the normal targeted TDD and final verification procedure. Record the selected matrix and how to maintain it in the contributor guide when it ships.
 
+The next [verification project](verification-for-the-change.md) builds on this scheduling work to reduce repeated checks across revisions and preserve coverage of affected behavior.
+
 [Wave M milestone](https://github.com/iwvelando/tangent-garden/milestone/13) · [CI parent](https://github.com/iwvelando/tangent-garden/issues/666)
 
 | Assignment | Outcome |
