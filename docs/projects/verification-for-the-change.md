@@ -4,6 +4,19 @@ A maker should be able to try a new relief, ask for a change and receive a caref
 
 [Wave M](verification-performance-and-art.md#wave-m--verification-that-scales) made exhaustive runs more efficient. Wave X asks which checks belong on each revision, which already ran elsewhere and how we would find out if we chose poorly. This brief describes the intended workflow. The instructions in [AGENTS.md](../../AGENTS.md), [contributing](../contributing.md) and [reviewing](../reviewing.md) govern each assignment as its changes ship. GitHub holds the assignments and decisions.
 
+[Wave X milestone](https://github.com/iwvelando/tangent-garden/milestone/24) · [Project delivery](../contributing.md#project-delivery)
+
+| Batch | Feature |
+| --- | --- |
+| A | [Measure verification and batch scheduling maintenance #871](https://github.com/iwvelando/tangent-garden/issues/871) |
+| B | [Plan affected checks, shorten local handoff and start remote observation #872](https://github.com/iwvelando/tangent-garden/issues/872) |
+| C | [Preserve browser coverage while reducing repeated work #873](https://github.com/iwvelando/tangent-garden/issues/873) |
+| D | [Keep Go verification proportional to the numerical and concurrency risks #874](https://github.com/iwvelando/tangent-garden/issues/874) |
+| E | [Regenerate affected artwork with a full reconstruction check #875](https://github.com/iwvelando/tangent-garden/issues/875) |
+| F and G | [Decide whether to narrow remote verification and protect the release #876](https://github.com/iwvelando/tangent-garden/issues/876) |
+
+Start with [measurement and maintenance #878](https://github.com/iwvelando/tangent-garden/issues/878). One implementer can handle both A and B with an independent review and merge between them. C and D can start independently after A. E uses B’s local workflow. The evidence for F starts in B, even when other work proceeds in parallel.
+
 ## A · Measure the work and maintain the schedule
 
 Separate the time an owner waits from the minutes runners spend. Include review revisions, the time to the first actionable failure and overlapping PRs. Distinguish waiting for a runner, setup, useful tests and retries. A faster test can free capacity even when another job still determines the finish.
@@ -21,6 +34,8 @@ Preserve targeted test-driven iteration and the owner's exploration checkpoint. 
 Batch B also starts the evidence collection for Batch F. From the first usable planner, every eligible exhaustive PR run should record what it would have selected and compare that plan with what actually ran. Keep remote verification exhaustive under its established rules. A prediction cannot suppress a job or clear a failure.
 
 Make collection automatic across ordinary PRs as well as Wave X. The implementer supplies a reproducible comparison. The reviewer verifies a real run and records the first usable evidence for F before closing the assignment. Preserve compact evidence beyond routine artifact expiry. Record gaps, canceled attempts and selection misses explicitly. A later agent should be able to find the record from the evaluation issue without the original session.
+
+[Planner and first comparison #879](https://github.com/iwvelando/tangent-garden/issues/879) · [Local handoff #880](https://github.com/iwvelando/tangent-garden/issues/880) · [Evidence and decision #877](https://github.com/iwvelando/tangent-garden/issues/877)
 
 ## C · Make browser checks earn their cost
 

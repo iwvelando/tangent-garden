@@ -26,6 +26,8 @@ Finish an assignment by linking its merged result, durable documentation, verifi
 
 At research acceptance and downstream implementation handoff, follow [Remote branch cleanup](docs/contributing.md#remote-branch-cleanup). Retire the assignment’s superseded remote branches once the next agent can recover the required work and evidence. Identify any branch still needed and the issue responsible for retiring it.
 
+For [Wave X](docs/projects/verification-for-the-change.md) assignments, ship the relevant guidance with each change. [Batch B](docs/projects/verification-for-the-change.md#start-observation-with-the-planner) must start automatic comparisons with exhaustive PR results as soon as the planner ships. Give the reviewer the retrieval command and expected coverage. The blockers on [#877](https://github.com/iwvelando/tangent-garden/issues/877) defer evaluation only. Keep current verification rules until their replacements land.
+
 ## Procedures for particular changes
 
 Before making one of these changes, read its section of `docs/contributing.md`. Each section lists the files the change touches and the tests it needs:
