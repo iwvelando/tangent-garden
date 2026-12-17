@@ -37,9 +37,10 @@ void main() {
   float lambert = max(dot(n, light), 0.0);
   float rim = pow(1.0 - abs(dot(n, back)), 2.0);
   // A raised ambient keeps a large flat face (a base) readable in a dark
-  // ink; a soft highlight shows where a face turns to the light.
+  // ink; a soft highlight shows where a face turns to the light. A lamp's
+  // light stops short of washing an ink out.
   shade = graze > 0.5
-    ? color * (0.28 + 1.15 * lambert)
+    ? color * min(0.3 + 1.15 * lambert, 1.12)
     : color * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
   gl_Position = vec4(x / max(aspect, 1.0), y * min(aspect, 1.0), -z * depth, 1.0);
 }`;
@@ -103,13 +104,15 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
 
   // Each triangle's three corners carry its own face normal, its piece's
   // ink and its piece: flat shading shows the facets the file holds. Above
-  // raises the frame's top, for pieces drawn above the solid.
+  // raises the frame's top, for pieces drawn above the solid. InkAt gives a
+  // corner its ink by its piece and height instead, for a relief's climb.
   const upload = (
     vertices: Float64Array,
     triangles: Int32Array,
     parts: Int32Array,
     inks: [number, number, number][],
     above = 0,
+    inkAt?: (part: number, z: number) => [number, number, number],
   ) => {
     const n = triangles.length / 3;
     const data = new Float32Array(n * 30);
@@ -135,8 +138,9 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
       const nx = e[1] * f[2] - e[2] * f[1],
         ny = e[2] * f[0] - e[0] * f[2],
         nz = e[0] * f[1] - e[1] * f[0];
-      const ink = inks[parts[t] % inks.length];
+      const flat = inks[parts[t] % inks.length];
       for (const [j, v] of [a, b, c].entries()) {
+        const ink = inkAt ? inkAt(parts[t], vertices[v + 2]) : flat;
         const o = t * 30 + j * 10;
         data[o] = vertices[v];
         data[o + 1] = vertices[v + 1];
@@ -167,7 +171,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     motions: Float32Array = still,
     cut = false,
     // A direction in the solid's coordinates to light it from instead, as
-    // a lamp beside it would (#767, research).
+    // a lamp beside it would, grazing a climbing relief's slopes (#768).
     lamp?: [number, number, number],
   ) => {
     const width = canvas.clientWidth,

@@ -103,6 +103,16 @@ import {
 } from "./KeyholeView";
 import { BondedSide, BondedSideLegend, sideLayout } from "./BondedSide";
 import { FittingSave, WallGuideSave } from "./WallGuide";
+import { TiltedControls, TiltedRelief, useTilted } from "./Tilted";
+import {
+  climbHelp,
+  climbOf,
+  climbRoles,
+  climbUnavailable,
+  openingClimb,
+  type Climb,
+  type ClimbReport,
+} from "./climb";
 import { DetailPanel, detailInks } from "../detail/DetailPanel";
 import { PlaqueRegion } from "../detail/PlaqueRegion";
 import { heldFeatures } from "../detail/model";
@@ -188,6 +198,16 @@ export function ReliefWorkshop({
   const [face, setFace] = useState<Face>(() =>
     faceFor(entry.settings.mount?.kind),
   );
+  // A climbing relief opens tilted, where its slopes show (#768), unless
+  // seen from above or where the browser cannot draw it.
+  const [above, setAbove] = useState(false);
+  const [viewFailed, setViewFailed] = useState("");
+  const tilt = useTilted();
+  // What choosing one height sets aside, and the lines rising chose: the
+  // rise comes back with the next choice, and the lines when they were not
+  // changed since.
+  const levelRise = useRef<Climb | undefined>(undefined);
+  const levelRoles = useRef<{ roles?: ReliefRole[] } | undefined>(undefined);
   const [running, setRunning] = useState(false);
   // A preparation that closed the page last time, said once on opening
   // (a phone closes a page that runs out of memory, with no message).
@@ -297,9 +317,12 @@ export function ReliefWorkshop({
   // One error under its control: an entry Go cannot read, a required
   // value left empty, then Go's refusal of this request. A refusal of the
   // source names the source.
+  const stays = climbUnavailable(source, p);
+  const rising = !!climbOf(source, p);
   const label = (field?: string) =>
     field
-      ? (mountLabels[mountField(field, p.mount)] ?? reliefLabel(field, p))
+      ? (mountLabels[mountField(field, p.mount)] ??
+        reliefLabel(field, p, rising))
       : undefined;
   const shown = scalarError
     ? { label: scalarError.name, message: scalarError.error ?? "" }
@@ -461,6 +484,11 @@ export function ReliefWorkshop({
   useEffect(() => {
     if (holds !== undefined && holds >= 0) setWhich(holds);
   }, [holds]);
+  // A climbing relief's heights, and whether the stage shows it tilted: a
+  // detail's region is placed from above.
+  const climb = s && "climb" in s ? s.climb : undefined;
+  const tilted =
+    !!climb && !above && !viewFailed && !behind && !sideways && !detail;
   // A stepped relief's tops, lowest first, for the top view's inks.
   const tops = useMemo(() => {
     const steps = s && "fractal" in s ? s.fractal.steps : undefined;
@@ -593,6 +621,28 @@ export function ReliefWorkshop({
           ...(choice ?? (["curve", "construction"] as ReliefRole[])),
           ...(extra ? (["construction-lines"] as ReliefRole[]) : []),
         ];
+
+  // Rising draws the curve, the evolute and the normals between them.
+  function rise(choice: string) {
+    if (choice === "centers") {
+      levelRoles.current = { roles: p.roles };
+      update((s) => ({
+        ...s,
+        roles: [...climbRoles],
+        climb: { ...(levelRise.current ?? openingClimb) },
+      }));
+      return;
+    }
+    levelRise.current = p.climb;
+    const before = levelRoles.current;
+    update(({ climb: _, roles, ...s }) => {
+      const next =
+        before && JSON.stringify(roles) === JSON.stringify(climbRoles)
+          ? before.roles
+          : roles;
+      return next ? { ...s, roles: next } : s;
+    });
+  }
 
   // A garden's circles the cutoff left out, faintly.
   const leftOutCircles = useCallback(
@@ -744,9 +794,43 @@ export function ReliefWorkshop({
                         "design.relief",
                         p.relief,
                         (s, v) => ({ ...s, relief: v }),
-                        reliefHelp.relief[p.treatment],
+                        rising ? climbHelp.low : reliefHelp.relief[p.treatment],
                       )}
                     </div>
+                    {!garden && !fractal && (
+                      <>
+                        <Field label="Heights" help={climbHelp.heights}>
+                          <select
+                            value={rising ? "centers" : "one"}
+                            disabled={!!stays}
+                            onChange={(e) => rise(e.currentTarget.value)}
+                          >
+                            <option value="one">One height</option>
+                            <option value="centers">
+                              Rise to the centers of curvature
+                            </option>
+                          </select>
+                        </Field>
+                        {stays && <p className="note">{stays}</p>}
+                        {rising && (
+                          <>
+                            {length(
+                              "climb.high",
+                              p.climb!.high,
+                              (s, v) =>
+                                s.climb ? { ...s, climb: { high: v } } : s,
+                              climbHelp.high,
+                            )}
+                            {!withLines && (
+                              <p className="note">
+                                Turn on Construction lines to draw the normals
+                                that rise.
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </>
+                    )}
                     {steppable(draft, p.treatment) && (
                       <StepControls
                         draft={draft}
@@ -1099,7 +1183,7 @@ export function ReliefWorkshop({
               <div className="workspace-figure">
                 <div
                   ref={viewRef}
-                  className="garden-view workspace-view lace-workshop-view"
+                  className={`garden-view workspace-view lace-workshop-view${tilted ? " tilted" : ""}`}
                   aria-busy={running}
                   style={
                     behind
@@ -1139,6 +1223,16 @@ export function ReliefWorkshop({
                       dark={theme.dark}
                       scheme={theme.scheme}
                     />
+                  ) : tilted ? (
+                    <TiltedRelief
+                      solid={s as PlanarSolid}
+                      tilt={tilt}
+                      stale={!current}
+                      busy={running}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                      onFail={setViewFailed}
+                    />
                   ) : s ? (
                     <div className="detail-plaque">
                       <PlaqueTopView
@@ -1149,6 +1243,7 @@ export function ReliefWorkshop({
                         stale={!current}
                         tops={tops}
                         filaments={filaments}
+                        climb={climb}
                       />
                       {detail && region && (
                         <PlaqueRegion
@@ -1184,11 +1279,40 @@ export function ReliefWorkshop({
                       )}
                     </div>
                   )}
+                  {climb && !behind && !sideways && !detail && (
+                    <div
+                      className="keyhole-faces"
+                      role="group"
+                      aria-label="View"
+                    >
+                      {[false, true].map((v) => (
+                        <button
+                          key={String(v)}
+                          type="button"
+                          aria-pressed={tilted === !v}
+                          disabled={!v && !!viewFailed}
+                          onClick={() => setAbove(v)}
+                        >
+                          {v ? "From above" : "Tilted"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {climb && viewFailed && (
+                    <p className="note">The tilted view: {viewFailed}</p>
+                  )}
                   {behind && <KeyholeMotionControls motion={motion} />}
                   {behind ? (
                     <KeyholeLegend bonded={!!keyhole.bonded} />
                   ) : sideways ? (
                     <BondedSideLegend report={sideways} />
+                  ) : tilted ? (
+                    <TiltedControls
+                      solid={s as PlanarSolid}
+                      tilt={tilt}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                    />
                   ) : (
                     s && (
                       <PlaqueLegend
@@ -1205,6 +1329,7 @@ export function ReliefWorkshop({
                             ? s.fractal.colors?.filaments
                             : undefined
                         }
+                        climbing={!!climb}
                       />
                     )
                   )}
@@ -1216,6 +1341,22 @@ export function ReliefWorkshop({
       </ScalarStatus.Provider>
     </dialog>
   );
+}
+
+// Where a climbing relief's lines stand, by what they are (#768).
+function climbTops(c: ClimbReport, rest: number) {
+  const names: Record<string, string> = {
+    curve: "curve",
+    construction: "evolute",
+  };
+  const at = (z: number) =>
+    c.roles
+      .filter((r) => r.from === r.to && r.from === z && names[r.role])
+      .map((r) => names[r.role]);
+  const low = [...at(c.low), "frame"],
+    high = at(c.high);
+  const climbs = c.roles.some((r) => r.from !== r.to);
+  return `The ${low.join(" and ")} ${low.length > 1 ? "stand" : "stands"} at ${readout(c.low)} mm${high.length ? ` and the ${high.join(" and ")} at ${readout(c.high)} mm` : ""}${climbs ? `; each normal climbs from ${high.length ? "one to the other" : `there to ${readout(c.high)} mm`}` : ""}. The floor's top is at ${readout(rest)} mm.`;
 }
 
 function Report({
@@ -1257,11 +1398,13 @@ function Report({
         {readout(w, 5)} × {readout(d, 5)} × {readout(h, 5)} mm,{" "}
         {plural(s.mesh.components, "body", "bodies")}
         {s.faceDown ? ", turned face down for printing" : ""}. {what}{" "}
-        {terraced
-          ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
-          : s.levels.Plan > s.levels.Rest
-            ? `Lines rise to ${readout(s.levels.Plan)} mm${s.top ? `, stepping by level to ${readout(s.top)} mm` : ""}${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
-            : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
+        {s.climb
+          ? climbTops(s.climb, s.levels.Rest)
+          : terraced
+            ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
+            : s.levels.Plan > s.levels.Rest
+              ? `Lines rise to ${readout(s.levels.Plan)} mm${s.top ? `, stepping by level to ${readout(s.top)} mm` : ""}${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
+              : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
       </p>
       <PlaqueChecks
         title="The solid"
@@ -1292,6 +1435,12 @@ function Report({
             contour within {readout(s.stats.deviation, 3)} mm of their bands;{" "}
             {plural(s.stats.specks, "speck")} under a grid step filled.{" "}
             {plural(s.source.pieces, "separate source piece")}.
+          </p>
+        )}
+        {s.climb && (
+          <p className="note">
+            The top is {plural(s.climb.regions, "region")}, each one plane, with{" "}
+            {readout(s.climb.walls, 3)} mm² of upright wall between them.
           </p>
         )}
         <p className="note">

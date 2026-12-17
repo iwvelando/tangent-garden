@@ -118,6 +118,7 @@ export function readModel(file: Buffer) {
     source: source === undefined ? undefined : JSON.parse(source),
     bodies: new Set(parent.map((_, i) => find(i))).size,
     parts: [...xml.matchAll(/<mesh>/g)].length,
+    triangles: t.length,
     size: [0, 1, 2].map((k) => hi[k] - lo[k]),
     low: lo[2],
   };

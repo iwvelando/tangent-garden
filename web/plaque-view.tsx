@@ -73,6 +73,91 @@ export function filamentInk(p: Palette, f: number): string {
   return inks[f - 1];
 }
 
+// The floor's ink: opaque, mixed toward the background, so that the thin
+// strokes hiding seams between triangles never show as a mesh.
+export const floorInk = (p: Palette) => mix(p.line, p.bg, 0.25);
+
+// A climbing relief's ink at s of the way from its low top to its high one
+// (#768): the curve's, to the derived curve's, whose crest it is.
+export const climbInk = (p: Palette, s: number) => mix(p.derived, p.base, s);
+
+// The ink of a plaque's failures. On a climb the derived curve's is the
+// crest's own.
+const failInk = (p: Palette, climbing: boolean) =>
+  climbing ? p.probeTangent : p.derived;
+
+// The faces of a climb's top, the plan above the floor: each plane's
+// triangles together, filled from the low ink to the high along its slope.
+function drawClimb(
+  g: CanvasRenderingContext2D,
+  X: (x: number) => number,
+  Y: (y: number) => number,
+  p: Palette,
+  v: Float64Array,
+  t: Int32Array,
+  rest: number,
+  { low, high }: { low: number; high: number },
+) {
+  const planes = new Map<
+    string,
+    { gx: number; gy: number; z0: number; t: number[] }
+  >();
+  for (let i = 0; i < t.length; i += 3) {
+    const a = 3 * t[i],
+      b = 3 * t[i + 1],
+      d = 3 * t[i + 2];
+    if (v[a + 2] <= rest || v[b + 2] <= rest || v[d + 2] <= rest) continue;
+    const ux = v[b] - v[a],
+      uy = v[b + 1] - v[a + 1],
+      uz = v[b + 2] - v[a + 2],
+      wx = v[d] - v[a],
+      wy = v[d + 1] - v[a + 1],
+      wz = v[d + 2] - v[a + 2];
+    const cross = ux * wy - uy * wx;
+    // A wall, or a sliver too thin to have a slope of its own: the planes
+    // beside it cover it.
+    if (cross <= 1e-9) continue;
+    const gx = (uz * wy - uy * wz) / cross,
+      gy = (ux * wz - uz * wx) / cross;
+    const z0 = v[a + 2] - gx * v[a] - gy * v[a + 1];
+    const key = `${gx.toFixed(5)} ${gy.toFixed(5)} ${z0.toFixed(3)}`;
+    let plane = planes.get(key);
+    if (!plane) planes.set(key, (plane = { gx, gy, z0, t: [] }));
+    plane.t.push(a, b, d);
+  }
+  g.lineWidth = 0.6;
+  for (const q of planes.values()) {
+    g.beginPath();
+    for (let i = 0; i < q.t.length; i += 3) {
+      const [a, b, d] = [q.t[i], q.t[i + 1], q.t[i + 2]];
+      g.moveTo(X(v[a]), Y(v[a + 1]));
+      g.lineTo(X(v[b]), Y(v[b + 1]));
+      g.lineTo(X(v[d]), Y(v[d + 1]));
+      g.closePath();
+    }
+    const slope = q.gx * q.gx + q.gy * q.gy;
+    let ink: string | CanvasGradient = climbInk(
+      p,
+      Math.max(0, Math.min(1, (q.z0 - low) / (high - low))),
+    );
+    if (slope > 1e-12) {
+      // The points nearest the center where the plane is low and high.
+      const to = (z: number) => {
+        const k = (z - q.z0) / slope;
+        return [X(k * q.gx), Y(k * q.gy)] as const;
+      };
+      const ramp = g.createLinearGradient(...to(low), ...to(high));
+      ramp.addColorStop(0, climbInk(p, 0));
+      ramp.addColorStop(1, climbInk(p, 1));
+      ink = ramp;
+    }
+    g.fillStyle = ink;
+    g.fill();
+    g.strokeStyle = ink;
+    g.stroke();
+  }
+}
+
 // A pre-colored relief's filaments as the top view draws them: each
 // top's, ascending as the tops are, the floor's (0 for openwork), and,
 // when the frame takes the floor's filament through a modifier, the
@@ -96,6 +181,7 @@ export function PlaqueTopView({
   decorate,
   tops,
   filaments,
+  climb,
   extent,
 }: {
   solid: PlaqueShape;
@@ -110,6 +196,9 @@ export function PlaqueTopView({
   // Their filaments, when assigned (#750): the tops, floor and frame in
   // each filament's ink.
   filaments?: TopFilaments;
+  // A climbing relief's lowest and highest tops (#768), between which its
+  // ink runs from the curve's to the derived curve's.
+  climb?: { low: number; high: number };
   // Draws over the tops, in millimeters through X and Y, k pixels to a
   // millimeter.
   decorate?: (
@@ -146,17 +235,17 @@ export function PlaqueTopView({
     const t = solid.triangles;
     const planZ = solid.levels.Plan,
       restZ = solid.levels.Rest;
-    // Opaque inks, the floor's mixed toward the background, so that the
-    // thin strokes hiding seams between triangles never show as a mesh.
     const f = filaments && tops?.length === filaments.tops.length && filaments;
     const inks: [number, string][] = [
-      [restZ, f ? filamentInk(p, f.floor || 1) : mix(p.line, p.bg, 0.25)],
+      [restZ, f ? filamentInk(p, f.floor || 1) : floorInk(p)],
       ...(tops?.length
         ? tops.map((z, r): [number, string] => [
             z,
             f ? filamentInk(p, f.tops[r]) : stepInk(p, r),
           ])
-        : [[planZ, p.base] as [number, string]]),
+        : climb
+          ? []
+          : [[planZ, p.base] as [number, string]]),
     ];
     // The frame's modifier gives the lowest tops past its inner radius
     // the floor's filament: they are drawn again there, clipped.
@@ -194,6 +283,7 @@ export function PlaqueTopView({
       g.stroke();
       g.restore();
     }
+    if (climb) drawClimb(g, X, Y, p, v, t, restZ, climb);
     decorate?.(g, X, Y, k, p);
     // What removing features below the minimums changed.
     if (solid.simplifiedAt) {
@@ -212,7 +302,7 @@ export function PlaqueTopView({
       for (let i = 0; i < solid.narrow.length; i += 2)
         g.fillRect(X(solid.narrow[i]) - 1, Y(solid.narrow[i + 1]) - 1, 2, 2);
     }
-    g.strokeStyle = p.derived;
+    g.strokeStyle = failInk(p, !!climb);
     g.lineWidth = 2;
     for (const c of solid.problems ?? []) {
       g.beginPath();
@@ -220,7 +310,7 @@ export function PlaqueTopView({
       g.stroke();
     }
     if (solid.fusedAt) {
-      g.fillStyle = p.derived;
+      g.fillStyle = failInk(p, !!climb);
       for (let i = 0; i < solid.fusedAt.length; i += 2) {
         g.beginPath();
         g.arc(
@@ -233,7 +323,7 @@ export function PlaqueTopView({
         g.fill();
       }
     }
-  }, [solid, decorate, dark, scheme, tops, filaments, extent]);
+  }, [solid, decorate, dark, scheme, tops, filaments, climb, extent]);
   return (
     <canvas
       ref={canvas}
@@ -269,6 +359,7 @@ export function PlaqueLegend({
   stepped,
   terraced,
   filaments,
+  climbing,
   eye,
 }: {
   solid: PlaqueShape;
@@ -286,6 +377,8 @@ export function PlaqueLegend({
   // How many filaments a pre-colored relief uses (#750): the plan and
   // floor are drawn in their inks instead.
   filaments?: number;
+  // Whether the lines climb, their inks running from low to high (#768).
+  climbing?: boolean;
 }) {
   const p = plotPalette(dark, scheme);
   const raised = solid.levels.Plan > solid.levels.Rest;
@@ -314,7 +407,9 @@ export function PlaqueLegend({
           {
             key: "plan",
             shown: !filaments,
-            content: (
+            content: climbing ? (
+              <>{swatch(climbInk(p, 0))}Low</>
+            ) : (
               <>
                 {swatch(p.base)}
                 {stepped && swatch(stepInk(p, 1))}
@@ -328,12 +423,27 @@ export function PlaqueLegend({
               </>
             ),
           },
+          // Only on a climb, as the eye's entries below.
+          ...(climbing
+            ? [
+                {
+                  key: "high",
+                  shown: true,
+                  content: (
+                    <>
+                      {swatch(climbInk(p, 1))}
+                      High
+                    </>
+                  ),
+                },
+              ]
+            : []),
           {
             key: "rest",
             shown: solid.levels.Rest > 0 && !filaments,
             content: (
               <>
-                {swatch(mix(p.line, p.bg, 0.25))}
+                {swatch(floorInk(p))}
                 {raised ? "Floor" : "Slab"}
               </>
             ),
@@ -363,7 +473,7 @@ export function PlaqueLegend({
             shown: !!solid.problems?.length || !!solid.fusedAt?.length,
             content: (
               <>
-                {swatch(p.derived)}
+                {swatch(failInk(p, !!climbing))}
                 Failing
               </>
             ),

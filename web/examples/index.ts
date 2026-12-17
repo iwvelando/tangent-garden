@@ -12,6 +12,7 @@ import { presets } from "../presets";
 import { loomPresets, maps, presetDefinition } from "../loom/model";
 import { gardenPresets } from "../garden/model";
 import { reliefFormats } from "../relief/model";
+import { reliefPresets } from "../relief/examples";
 import { lacePresets } from "../lace/model";
 import { shortenPresets } from "../shorten/model";
 import { threeBodyPresets } from "../threebody/model";
@@ -92,6 +93,19 @@ export const planarExamples: Example[] = presets.map((p) => ({
         }
       : p.config,
   ),
+}));
+
+// Examples that open Make physical over a study of their own, beside the
+// curves they print. Their thumbnails are the relief as it opens, one
+// picture per theme, since the drawing is shaded pixels.
+export const reliefExamples: Example[] = reliefPresets.map((p) => ({
+  title: p.title,
+  caption: p.note,
+  family: "Evolutes & involutes",
+  keywords:
+    "ellipse evolute normals centers of curvature climb rise height relief printable 3d print plaque 3mf",
+  printable: true,
+  fingerprint: fingerprint(p.study()),
 }));
 
 // The complex loom's authored families open the loom over the study rather

@@ -57,6 +57,8 @@ declare const tangentGardenPlanarSolid: (json: string) =>
       package: Uint8Array;
       // A bonded hanger's parts as their own package (#763).
       fitting?: Uint8Array;
+      // A climbing relief's heights along its lines (#768).
+      profiles?: Float64Array;
     };
 // A finite fractal relief (physical.BuildFractalSolid):
 // replies as tangentGardenPlanarSolid does, with the pre-colored package
@@ -1629,6 +1631,7 @@ self.onmessage = async ({
       result.triangles = raw.triangles;
       result.package = raw.package;
       if (raw.fitting) result.fitting = raw.fitting;
+      if (raw.profiles) result.climb.profiles = raw.profiles;
       self.postMessage(
         {
           id: data.id,

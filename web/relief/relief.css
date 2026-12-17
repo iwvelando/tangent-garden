@@ -22,3 +22,40 @@
 .dark .relief-filament-save:hover:not(:disabled) > span {
   background: #31454b;
 }
+
+/* A climbing relief's tilted view (#768, Tilted.tsx): its frame's aspect is
+   the canvas's, and its sliders share a row where there is room. */
+.garden-view.lace-workshop-view.tilted {
+  --view-aspect: 4 / 3;
+}
+.relief-tilted .paths-canvas[data-stale] {
+  opacity: 0.45;
+}
+.relief-sliders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 8px 0;
+}
+.relief-sliders label {
+  display: flex;
+  align-items: center;
+  flex: 1 1 13rem;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.relief-sliders label > span {
+  flex: none;
+}
+/* Beside its name where there is room to aim, under it where there isn't. */
+.relief-sliders input[type="range"] {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.relief-section {
+  display: block;
+  width: 100%;
+  height: 72px;
+}
