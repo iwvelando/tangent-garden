@@ -1,12 +1,14 @@
 package physical
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"math/cmplx"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"tangentgarden/engine"
@@ -14,10 +16,10 @@ import (
 
 // climbing is the reference ellipse with its normals rising from 1.2 mm at
 // the curve to 9.2 mm at the evolute (#767).
-func climbing(t *testing.T, grid float64, simplify bool, method string, levels int) PlanarSolidRequest {
+func climbing(t *testing.T, grid float64, simplify bool, levels int) PlanarSolidRequest {
 	t.Helper()
 	q := crown(t, grid, simplify)
-	q.Climb = &Climb{High: 9.2, Method: method, Levels: levels}
+	q.Climb = &Climb{High: 9.2, Levels: levels}
 	return q
 }
 
@@ -219,7 +221,7 @@ func TestClimbCrownMatchesClosedForms(t *testing.T) {
 	nativeOnly(t)
 	for _, simplify := range []bool{false, true} {
 		t.Run(fmt.Sprint(simplify), func(t *testing.T) {
-			s := buildPlanar(t, climbing(t, 0.2, simplify, ClimbPartition, 0))
+			s := buildPlanar(t, climbing(t, 0.2, simplify, 0))
 			soundMesh(t, s.Solid)
 			if simplify {
 				validated(t, s)
@@ -251,8 +253,8 @@ func TestClimbCrownMatchesClosedForms(t *testing.T) {
 // wherever no line passes over it.
 func TestClimbCrownKeepsItsCusps(t *testing.T) {
 	nativeOnly(t)
-	for _, method := range []string{ClimbPartition, ClimbSampled} {
-		s := buildPlanar(t, climbing(t, 0.25, true, method, 0))
+	{
+		s := buildPlanar(t, climbing(t, 0.25, true, 0))
 		mm := func(x, y float64) complex128 {
 			return complex((x-s.Disk.X)*s.Scale, (y-s.Disk.Y)*s.Scale)
 		}
@@ -261,16 +263,16 @@ func TestClimbCrownKeepsItsCusps(t *testing.T) {
 			u := 2 * math.Pi * float64(k) / 720
 			e := mm(-2.5*math.Pow(math.Cos(u), 3), 5.0/3*math.Pow(math.Sin(u), 3))
 			if z := at(e); math.Abs(z-10.8) > 1e-3 {
-				t.Fatalf("%s: the evolute at %g is %g mm high", method, u, z)
+				t.Fatalf("the evolute at %g is %g mm high", u, z)
 			}
 			if z := at(mm(2*math.Cos(u), 3*math.Sin(u))); z < 2.8-1e-6 {
-				t.Fatalf("%s: the curve at %g is %g mm high", method, u, z)
+				t.Fatalf("the curve at %g is %g mm high", u, z)
 			}
 		}
 		// Between normals the curve is at its own low height. t = 0.05 is
 		// beside the long normal at 0 and crossed by none.
 		if z := at(mm(2*math.Cos(0.067), 3*math.Sin(0.067))); math.Abs(z-2.8) > 1e-6 {
-			t.Errorf("%s: the curve between normals is %g mm high", method, z)
+			t.Errorf("the curve between normals is %g mm high", z)
 		}
 	}
 }
@@ -295,13 +297,13 @@ func heightOver(m *Mesh, x complex128) float64 {
 
 // crossing is two climbing strokes on a 60 mm plaque, 1 mm per unit, their
 // progress given at each end.
-func climbCrossing(t *testing.T, method string, levels int, lines ...PlanarPolyline) PlanarSolidRequest {
+func climbCrossing(t *testing.T, levels int, lines ...PlanarPolyline) PlanarSolidRequest {
 	t.Helper()
 	q := planarRequest(t, PlanarPolylineKind)
 	q.Source.Polylines = lines
 	q.Diameter, q.Grid, q.Design.Line = 60, 0.2, 2
 	q.Disk = &PlanarDisk{Radius: 28} // the frame is 2 mm wide: 1 mm per unit
-	q.Climb = &Climb{High: 9.2, Method: method, Levels: levels}
+	q.Climb = &Climb{High: 9.2, Levels: levels}
 	return q
 }
 
@@ -321,10 +323,10 @@ func TestClimbCrossingTakesTheHigherLine(t *testing.T) {
 	ar := climbLine("a", 1, 0, [2]float64{20, 0}, [2]float64{-20, 0})
 	br := climbLine("b", 1, 0, [2]float64{-8, 5}, [2]float64{-8, -20})
 	rise := func(s float64) float64 { return 1.6 + 1.2 + 8*s }
-	for _, method := range []string{ClimbPartition, ClimbSampled} {
+	{
 		var first *Mesh
 		for _, lines := range [][]PlanarPolyline{{a, b}, {b, a}, {ar, b}, {br, ar}} {
-			s := buildPlanar(t, climbCrossing(t, method, 0, lines...))
+			s := buildPlanar(t, climbCrossing(t, 0, lines...))
 			soundMesh(t, s.Solid)
 			for _, c := range []struct {
 				x, y, want float64
@@ -343,17 +345,14 @@ func TestClimbCrossingTakesTheHigherLine(t *testing.T) {
 				{0.01, 1.3, 1.6},                //
 				{-8, 5.7, rise(1)},              // b's cap
 			} {
-				if method == ClimbSampled && c.x == -8.9 {
-					continue // within a grid step of b's edge, where it leans
-				}
 				if z := heightOver(s.Solid, complex(c.x, c.y)); math.Abs(z-c.want) > 2e-3 {
-					t.Errorf("%s %s,%s: at (%g, %g) %g mm, want %g", method, lines[0].ID, lines[1].ID, c.x, c.y, z, c.want)
+					t.Errorf("%s,%s: at (%g, %g) %g mm, want %g", lines[0].ID, lines[1].ID, c.x, c.y, z, c.want)
 				}
 			}
 			if first == nil {
 				first = s.Solid
 			} else if v, w := volumeOf(first), volumeOf(s.Solid); math.Abs(v-w) > 1e-6*v {
-				t.Errorf("%s: volume %g after reordering, %g before", method, w, v)
+				t.Errorf("volume %g after reordering, %g before", w, v)
 			}
 		}
 	}
@@ -370,19 +369,13 @@ func volumeOf(m *Mesh) float64 {
 
 // A wall where the higher stroke ends is upright in the partition: no face
 // of it leans, and the crossing's edges lie within a hundredth of a
-// millimeter of the stroke's own edges. The sampled surface leans it over
-// a grid step.
+// millimeter of the stroke's own edges.
 func TestClimbWallsAreUpright(t *testing.T) {
 	a := climbLine("a", 0, 0, [2]float64{-20, 0.03}, [2]float64{20, 0.03})
 	b := climbLine("b", 1, 1, [2]float64{0.07, -20}, [2]float64{0.07, 20})
-	part := buildPlanar(t, climbCrossing(t, ClimbPartition, 0, a, b))
-	samp := buildPlanar(t, climbCrossing(t, ClimbSampled, 0, a, b))
+	part := buildPlanar(t, climbCrossing(t, 0, a, b))
 	if l := leaning(part.Solid); l != 0 {
 		t.Errorf("the partition leans over %g mm²", l)
-	}
-	// Two walls of 8 mm, each 2 mm long, leaning over 0.2 mm.
-	if l := leaning(samp.Solid); l < 0.5 || l > 1.1 {
-		t.Errorf("the sampled surface leans over %g mm²", l)
 	}
 	for _, x := range []float64{1.07 - 0.01, 1.07 + 0.01, -0.93 + 0.01, -0.93 - 0.01} {
 		want := 2.8
@@ -401,7 +394,7 @@ func TestClimbWallsAreUpright(t *testing.T) {
 func TestClimbCreaseIsContinuous(t *testing.T) {
 	a := climbLine("a", 0, 1, [2]float64{-20, -0.5}, [2]float64{20, 0.5})
 	b := climbLine("b", 1, 0, [2]float64{-20, 0.5}, [2]float64{20, -0.5})
-	s := buildPlanar(t, climbCrossing(t, ClimbPartition, 0, a, b))
+	s := buildPlanar(t, climbCrossing(t, 0, a, b))
 	soundMesh(t, s.Solid)
 	// Their planes meet on x = 0, each (800 + y)/1601 of the way up.
 	for y := -0.8; y <= 0.8; y += 0.1 {
@@ -424,7 +417,7 @@ func TestClimbCreasesMeetAtAPoint(t *testing.T) {
 		a, b := at-d, at+d
 		lines = append(lines, climbLine(fmt.Sprint(k), 0, 1, [2]float64{real(a), imag(a)}, [2]float64{real(b), imag(b)}))
 	}
-	s := buildPlanar(t, climbCrossing(t, ClimbPartition, 0, lines...))
+	s := buildPlanar(t, climbCrossing(t, 0, lines...))
 	soundMesh(t, s.Solid)
 	near, found := 0, false
 	for i := int32(0); int(i) < len(s.Solid.V)/3; i++ {
@@ -452,7 +445,7 @@ func TestClimbCoincidentLinesAreOne(t *testing.T) {
 		a := climbLine("a", 0, 1, [2]float64{-20, y}, [2]float64{20, y - 1})
 		b := climbLine("b", 0, 1, [2]float64{-20 + j(), y + j()}, [2]float64{20 + j(), y - 1 + j()})
 		c := climbLine("c", 0, 1, [2]float64{-8, -20}, [2]float64{-8, 5})
-		once, twice := buildPlanar(t, climbCrossing(t, ClimbPartition, 0, a, c)), buildPlanar(t, climbCrossing(t, ClimbPartition, 0, a, b, c))
+		once, twice := buildPlanar(t, climbCrossing(t, 0, a, c)), buildPlanar(t, climbCrossing(t, 0, a, b, c))
 		soundMesh(t, twice.Solid)
 		if once.ClimbReport.Regions != twice.ClimbReport.Regions {
 			t.Fatalf("trial %d: %d regions once, %d twice", trial, once.ClimbReport.Regions, twice.ClimbReport.Regions)
@@ -464,7 +457,7 @@ func TestClimbCoincidentLinesAreOne(t *testing.T) {
 func TestClimbCutCrowns(t *testing.T) {
 	nativeOnly(t)
 	for _, d := range []PlanarDisk{{X: 0.6, Y: 1.2, Radius: 2}, {X: -2.5, Radius: 1}, {Y: 1.6, Radius: 1.3}, {X: 0.31, Y: -0.17, Radius: 1.7}} {
-		q := climbing(t, 0.25, true, ClimbPartition, 0)
+		q := climbing(t, 0.25, true, 0)
 		q.Diameter, q.Disk = 160, &d
 		soundMesh(t, buildPlanar(t, q).Solid)
 	}
@@ -516,7 +509,7 @@ func TestClimbDegenerateSources(t *testing.T) {
 
 // A true gap of the source stays a gap: nothing spans it, at any height.
 func TestClimbKeepsTrueGaps(t *testing.T) {
-	q := climbCrossing(t, ClimbPartition, 0,
+	q := climbCrossing(t, 0,
 		climbLine("a", 0, 0.5, [2]float64{-20, 0}, [2]float64{-3, 0}),
 		climbLine("b", 0.6, 1, [2]float64{3, 0}, [2]float64{20, 0}))
 	s := buildPlanar(t, q)
@@ -533,7 +526,7 @@ func TestClimbKeepsTrueGaps(t *testing.T) {
 // own heights.
 func TestClimbTerraces(t *testing.T) {
 	rises := []float64{1.2, 2.8, 4.4, 6, 7.6, 9.2}
-	s := buildPlanar(t, climbCrossing(t, ClimbPartition, 6, climbLine("a", 0, 1, [2]float64{-20, 0}, [2]float64{20, 0})))
+	s := buildPlanar(t, climbCrossing(t, 6, climbLine("a", 0, 1, [2]float64{-20, 0}, [2]float64{20, 0})))
 	soundMesh(t, s.Solid)
 	for x := -19.9; x < 20; x += 0.37 {
 		p := (x + 20) / 40
@@ -552,10 +545,44 @@ func TestClimbTerraces(t *testing.T) {
 
 const climbTrials = 60
 
+// slabs are a terraced climb's layers as separate solids, lowest first,
+// as steppedParts' are (#750): the plan above each tread's height, from the
+// tread below it. A border bounds a slab when it parts regions on either
+// side of that height, so the slabs share the solid's own borders.
+func (c *climbField) slabs(g *Grid, rest float64, lim Limits) ([]*Mesh, error) {
+	pts, segs, err := c.partition(g, lim)
+	if err != nil {
+		return nil, err
+	}
+	segs = straightBorders(pts, segs)
+	var out []*Mesh
+	count, below := 0, rest
+	for _, l := range c.tread {
+		z := c.planes[l].z0
+		within := func(l int32) bool { return l != 0 && c.planes[l].z0 >= z }
+		var bound [][2]int32
+		for _, s := range segs {
+			switch {
+			case within(s.l) && !within(s.r):
+				bound = append(bound, [2]int32{s.a, s.b})
+			case within(s.r) && !within(s.l):
+				bound = append(bound, [2]int32{s.b, s.a})
+			}
+		}
+		m, err := prism(pts, bound, below, z, &count, lim)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+		below = z
+	}
+	return out, nil
+}
+
 // The terraces' slabs, each a prism of its own for a filament of its own,
 // stack into the terraced solid: their volumes and the floor's make its.
 func TestClimbSlabsStackIntoTheTerraces(t *testing.T) {
-	q := climbCrossing(t, ClimbPartition, 6,
+	q := climbCrossing(t, 6,
 		climbLine("a", 0, 1, [2]float64{-20, -3}, [2]float64{20, 2}), climbLine("b", 1, 0, [2]float64{-9, -20}, [2]float64{5, 20}))
 	s := buildPlanar(t, q)
 	plan := Plan{Clip: 28, Frame: 2, Outer: 30, Plaque: 30}
@@ -569,7 +596,7 @@ func TestClimbSlabsStackIntoTheTerraces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slabs, err := newClimbField(climbs, 1, 28, 30, 1.6, 1.2, 9.2, 6).slabs(g, 1.6, DefaultLimits)
+	slabs, err := newClimbField(climbs, 1, 28, 30, 1, true, 1.6, 1.2, 9.2, 6).slabs(g, 1.6, DefaultLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -634,7 +661,7 @@ func TestClimbRandomTangles(t *testing.T) {
 		if trial%4 == 3 {
 			levels = 6
 		}
-		q := climbCrossing(t, ClimbPartition, levels, lines...)
+		q := climbCrossing(t, levels, lines...)
 		q.Design.Simplify = trial%2 == 1
 		s := buildPlanar(t, q)
 		if r := s.Mesh; !r.Valid() {
@@ -687,7 +714,7 @@ func TestClimbRandomTangles(t *testing.T) {
 // Settings a climb refuses, each under its own field.
 func TestClimbRefusals(t *testing.T) {
 	base := func() PlanarSolidRequest {
-		return climbCrossing(t, ClimbPartition, 0, climbLine("a", 0, 1, [2]float64{-20, 0}, [2]float64{20, 0}))
+		return climbCrossing(t, 0, climbLine("a", 0, 1, [2]float64{-20, 0}, [2]float64{20, 0}))
 	}
 	for _, c := range []struct {
 		field string
@@ -695,9 +722,10 @@ func TestClimbRefusals(t *testing.T) {
 	}{
 		{"climb.high", func(q *PlanarSolidRequest) { q.Climb.High = 0 }},
 		{"climb.high", func(q *PlanarSolidRequest) { q.Climb.High = math.NaN() }},
-		{"climb.method", func(q *PlanarSolidRequest) { q.Climb.Method = "swept" }},
+		{"climb.high", func(q *PlanarSolidRequest) { q.Climb.High = 1.2 }},
+		{"climb.high", func(q *PlanarSolidRequest) { q.Climb.High = 2000.1 }},
 		{"climb.levels", func(q *PlanarSolidRequest) { q.Climb.Levels = 1 }},
-		{"climb.levels", func(q *PlanarSolidRequest) { q.Climb.Levels, q.Climb.Method = 6, ClimbSampled }},
+		{"climb.levels", func(q *PlanarSolidRequest) { q.Climb.Levels = 1001 }},
 		{"design.treatment", func(q *PlanarSolidRequest) { q.Design.Treatment = Recessed }},
 		{"design.floor", func(q *PlanarSolidRequest) { q.Design.Floor = 0 }},
 		{"design.faceDown", func(q *PlanarSolidRequest) { q.Design.FaceDown = true }},
@@ -719,5 +747,247 @@ func TestClimbRefusals(t *testing.T) {
 	var fe *FieldError
 	if _, err := BuildPlanarSolid(q, DefaultLimits); !errors.As(err, &fe) || fe.Field != "source.studies.0.kind" {
 		t.Errorf("a pedal climbs: %v", err)
+	}
+}
+
+// Filling the wedges between a normal and the evolute leaves the evolute's
+// wall where it is without removal (#768): just outside its band the surface
+// falls below the crest at every place it does with nothing filled.
+func TestClimbFilledWedgesKeepTheWall(t *testing.T) {
+	nativeOnly(t)
+	for _, levels := range []int{0, 6} {
+		plain := buildPlanar(t, climbing(t, 0.2, false, levels))
+		s := climbing(t, 0.2, true, levels)
+		s.Disk = &plain.Disk
+		filled := buildPlanar(t, s)
+		soundMesh(t, filled.Solid)
+		const h, n = 0.1, 2001
+		a, b := surface(plain.Solid, h, n), surface(filled.Solid, h, n)
+		truth := newCrownTruth(plain, 1.2, 9.2, 1.6)
+		// A grid step outside the band, within which a border is placed.
+		seen, bulges, first := 0, 0, complex(0, 0)
+		for j := range n {
+			for i := range n {
+				x := complex(float64(i)*h-100, float64(j)*h-100)
+				if cmplx.Abs(x) > 60 {
+					continue
+				}
+				if d := truthDistance(truth.evolute, x); d < 1.2 || d > 2 || a[j*n+i] > 10.8-0.3 {
+					continue
+				}
+				seen++
+				if b[j*n+i] > 10.8-1e-6 {
+					if bulges == 0 {
+						first = x
+					}
+					bulges++
+				}
+			}
+		}
+		if seen < 1000 || bulges > 0 {
+			t.Errorf("%d levels: the wall bulges over %d of %d points, first at %.2f", levels, bulges, seen, first)
+		}
+	}
+}
+
+// A gap that removal fills between a tall line and the low frame stands as
+// low as the frame: the tall line's side stays at its edge.
+func TestClimbFilledGapAtTheFrameStaysLow(t *testing.T) {
+	// The frame is 28 to 30 mm out; the line's edge is 27.4 mm out at x = 0.
+	q := climbCrossing(t, 0, climbLine("a", 1, 1, [2]float64{-5, 26.4}, [2]float64{5, 26.4}))
+	q.Design.Simplify = true
+	s := buildPlanar(t, q)
+	soundMesh(t, s.Solid)
+	for _, c := range []struct{ y, want float64 }{{26.4, 10.8}, {27.1, 10.8}, {27.7, 2.8}, {29, 2.8}} {
+		if z := heightOver(s.Solid, complex(0.03, c.y)); math.Abs(z-c.want) > 1e-9 {
+			t.Errorf("%g mm out: %g mm high, want %g", c.y, z, c.want)
+		}
+	}
+}
+
+// Evolutes besides the ellipse's, their curvature centers from closed forms:
+// a sine wave with three inflections, a parabola, a logarithmic spiral, a
+// limaçon and a hypotrochoid. Each climbing relief is one sound solid, and
+// along every normal inside the disk the surface stands at the highest of
+// the normals and evolute there.
+func TestClimbOtherEvolutes(t *testing.T) {
+	type jet struct{ x, y, dx, dy, ddx, ddy float64 }
+	for _, c := range []struct {
+		name, x, y string
+		lo, hi     float64
+		at         func(t float64) jet
+	}{
+		{"sine", "t", "sin(t)", 0, 2 * math.Pi, func(t float64) jet {
+			return jet{t, math.Sin(t), 1, math.Cos(t), 0, -math.Sin(t)}
+		}},
+		{"parabola", "t", "t^2", -1.5, 1.5, func(t float64) jet { return jet{t, t * t, 1, 2 * t, 0, 2} }},
+		{"spiral", "exp(t/5)*cos(t)", "exp(t/5)*sin(t)", 0, 4 * math.Pi, func(t float64) jet {
+			e, co, si := math.Exp(t/5), math.Cos(t), math.Sin(t)
+			return jet{e * co, e * si, e * (co/5 - si), e * (si/5 + co), e * (co/25 - 2*si/5 - co), e * (si/25 + 2*co/5 - si)}
+		}},
+		{"limaçon", "(1+0.4*cos(t))*cos(t)", "(1+0.4*cos(t))*sin(t)", 0, 2 * math.Pi, func(t float64) jet {
+			co, si, c2, s2 := math.Cos(t), math.Sin(t), math.Cos(2*t), math.Sin(2*t)
+			return jet{co + 0.2 + 0.2*c2, si + 0.2*s2, -si - 0.4*s2, co + 0.4*c2, -co - 0.8*c2, -si - 0.8*s2}
+		}},
+		{"hypotrochoid", "2*cos(t)+0.3*cos(2*t)", "2*sin(t)-0.3*sin(2*t)", 0, 2 * math.Pi, func(t float64) jet {
+			co, si, c2, s2 := math.Cos(t), math.Sin(t), math.Cos(2*t), math.Sin(2*t)
+			return jet{2*co + 0.3*c2, 2*si - 0.3*s2, -2*si - 0.6*s2, 2*co - 0.6*c2, -2*co - 1.2*c2, -2*si + 1.2*s2}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			const samples, count = 601, 13
+			st := study(c.x, c.y, c.lo, c.hi)
+			st.Samples, st.Lines = samples, count
+			q := planarRequest(t, PlanarCurve, st)
+			q.Roles = []string{RoleCurve, RoleConstruction, RoleConstructionLines}
+			q.Design.Simplify = true
+			q.Climb = &Climb{High: 7.2}
+			s := buildPlanar(t, q)
+			soundMesh(t, s.Solid)
+			// end is a curve point and its center of curvature, in
+			// millimeters; ok is false where the curvature vanishes.
+			end := func(u float64) (from, to complex128, ok bool) {
+				j := c.at(u)
+				turn := j.dx*j.ddy - j.dy*j.ddx
+				if math.Abs(turn) < 1e-9 {
+					return
+				}
+				f := (j.dx*j.dx + j.dy*j.dy) / turn
+				from = complex((j.x-s.Disk.X)*s.Scale, (j.y-s.Disk.Y)*s.Scale)
+				return from, from + complex(-f*j.dy*s.Scale, f*j.dx*s.Scale), true
+			}
+			var normals [][2]complex128
+			for k := range count {
+				if a, b, ok := end(c.lo + (c.hi-c.lo)*math.Round(float64(k)*(samples-1)/(count-1))/(samples-1)); ok {
+					normals = append(normals, [2]complex128{a, b})
+				}
+			}
+			var evolute []complex128
+			for k := range 40000 {
+				if _, b, ok := end(c.lo + (c.hi-c.lo)*(float64(k)+0.5)/40000); ok && cmplx.Abs(b) < s.Clip+5 {
+					evolute = append(evolute, b)
+				}
+			}
+			// truth is the highest closed-form line whose band holds x.
+			truth := func(x complex128) float64 {
+				z := 0.0
+				for _, l := range normals {
+					u := math.Max(0, math.Min(1, dot(x-l[0], l[1]-l[0])/dot(l[1]-l[0], l[1]-l[0])))
+					if cmplx.Abs(x-l[0]-complex(u, 0)*(l[1]-l[0])) <= 1 {
+						z = math.Max(z, 2.8+6*u)
+					}
+				}
+				for _, e := range evolute {
+					if cmplx.Abs(x-e) <= 1 {
+						return 8.8
+					}
+				}
+				return z
+			}
+			seen := 0
+			for _, l := range normals {
+				for p := 0.03; p < 1; p += 0.06 {
+					x := l[0] + complex(p, 0)*(l[1]-l[0])
+					if cmplx.Abs(x) > s.Clip-1 {
+						continue
+					}
+					seen++
+					lo, hi := truth(x), truth(x)
+					for k := range 8 { // a border may lie a grid step off
+						z := truth(x + cmplx.Rect(s.Grid, math.Pi*float64(k)/4))
+						lo, hi = math.Min(lo, math.Max(z, 2.8+6*p)), math.Max(hi, z)
+					}
+					if z := heightOver(s.Solid, x); z < 2.8+6*p-0.01 || z < lo-0.03 || z > hi+0.03 {
+						t.Errorf("%g of the way along a normal: %g mm high, want %g to %g", p, z, lo, hi)
+					}
+				}
+			}
+			if seen < 50 {
+				t.Errorf("%d probes", seen)
+			}
+		})
+	}
+}
+
+// A hidden seat under a climb grows the floor to its backing: every top
+// stands that much higher, the two rises above the floor stay as asked, and
+// the package keeps the floor asked for.
+func TestClimbOverAHiddenSeat(t *testing.T) {
+	nativeOnly(t)
+	plain := buildPlanar(t, climbing(t, 0.25, true, 0))
+	q := climbing(t, 0.25, true, 0)
+	q.Mount = issueSeat(panHead)
+	q.Mount.Seat = nil
+	s := buildPlanar(t, q)
+	validated(t, s)
+	soundMesh(t, s.Solid)
+	grown := s.Levels.Rest - 1.6
+	if grown <= 0 || math.Abs(s.ClimbReport.Low-(2.8+grown)) > 1e-12 || math.Abs(s.ClimbReport.High-(10.8+grown)) > 1e-12 || math.Abs(s.Mesh.Max[2]-s.ClimbReport.High) > 1e-12 {
+		t.Errorf("floor at %g mm, tops %g and %g, the solid %g high", s.Levels.Rest, s.ClimbReport.Low, s.ClimbReport.High, s.Mesh.Max[2])
+	}
+	const h, n = 0.7307, 260
+	a, b := surface(plain.Solid, h, n), surface(s.Solid, h, n)
+	for k := range a {
+		if a[k] > 0 && math.Abs(b[k]-a[k]-grown) > 1e-6 {
+			t.Fatalf("a point %g mm high stands %g over the seat's floor", a[k], b[k])
+		}
+	}
+	var back struct{ Design Design }
+	if err := json.Unmarshal(s.Settings, &back); err != nil || back.Design.Floor != 1.6 {
+		t.Errorf("the package keeps a floor of %g mm (%v)", back.Design.Floor, err)
+	}
+}
+
+// The report: what each role's lines rise between, one entry and one
+// profile for each line that climbs, and the checks and notes of the high
+// rise, which the flat relief has none of.
+func TestClimbReportsRolesLinesAndChecks(t *testing.T) {
+	q := climbing(t, 0.4, true, 0)
+	s := buildPlanar(t, q)
+	r := s.ClimbReport
+	want := []ClimbRole{{RoleCurve, 2.8, 2.8}, {RoleConstruction, 10.8, 10.8}, {RoleConstructionLines, 2.8, 10.8}}
+	if len(r.Roles) != 3 {
+		t.Fatalf("roles %+v", r.Roles)
+	}
+	for i, w := range want {
+		g := r.Roles[i]
+		if g.Role != w.Role || math.Abs(g.From-w.From) > 1e-12 || math.Abs(g.To-w.To) > 1e-12 {
+			t.Errorf("role %d is %+v, want %+v", i, g, w)
+		}
+	}
+	if len(r.Lines) != 48 || r.Omitted != 0 || len(r.Profiles) != 48*ClimbSamples {
+		t.Fatalf("%d lines, %d omitted, %d heights", len(r.Lines), r.Omitted, len(r.Profiles))
+	}
+	for i, l := range r.Lines {
+		p := r.Profiles[i*ClimbSamples : (i+1)*ClimbSamples]
+		if l.Role != RoleConstructionLines || p[ClimbSamples-1] < 10.8-1e-9 || p[0] < 2.8-1e-9 {
+			t.Errorf("line %s (%s) runs from %g to %g mm", l.ID, l.Role, p[0], p[ClimbSamples-1])
+		}
+		for k, z := range p {
+			if own := 2.8 + 8*float64(k)/(ClimbSamples-1); z != 0 && z < own-1e-9 {
+				t.Fatalf("line %s: %g mm at %d, below its own %g", l.ID, z, k, own)
+			}
+		}
+	}
+	if c := planarCheck(t, s, "climb"); !c.Required || c.Status != StatusPass || math.Abs(c.Value-8) > 1e-12 {
+		t.Errorf("climb check %+v", c)
+	}
+	if c := planarCheck(t, s, "layers-peak"); c.Required || c.Value != s.Top || !strings.Contains(c.Detail, "54 layers") {
+		t.Errorf("peak note %+v", c)
+	}
+	// The steepest and gentlest normals, the ellipse's at its ends: lengths
+	// 4/3 and 9/2 units, climbing 8 mm in 40 layers.
+	if c := planarCheck(t, s, "climb-steps"); c.Status != StatusWarn || math.Abs(c.Value-4.5*s.Scale/40) > 0.01 || !strings.Contains(c.Detail, fmt.Sprintf("%.3g–%.3g mm", 4.0/3*s.Scale/40, 4.5*s.Scale/40)) {
+		t.Errorf("steps note %+v", c)
+	}
+	// A rise of less than the finest height step is no climb to print.
+	q.Climb.High = 1.2 + q.Profile.ZDetail/2
+	if c := planarCheck(t, buildPlanar(t, q), "climb"); c.Status != StatusFail {
+		t.Errorf("a climb of half a height step: %+v", c)
+	}
+	for _, c := range buildPlanar(t, crown(t, 0.4, true)).Checks {
+		if strings.HasPrefix(c.ID, "climb") || c.ID == "layers-peak" {
+			t.Errorf("the flat relief has %+v", c)
+		}
 	}
 }

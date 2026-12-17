@@ -116,8 +116,8 @@ type PlanarSolidRequest struct {
 	// Mount is a hidden seat cut into the flat back (#757, research),
 	// absent for a flat back. The floor grows to the seat's backing.
 	Mount *Mount `json:"mount,omitempty"`
-	// Climb raises the lines from their sources to their targets (#767,
-	// research), absent for one height.
+	// Climb raises the lines from their sources to their targets (#768),
+	// absent for one height.
 	Climb *Climb `json:"climb,omitempty"`
 }
 
@@ -161,7 +161,7 @@ type PlanarPolyline struct {
 	Points [][2]float64 `json:"points"`
 	Error  float64      `json:"error,omitempty"`
 	// Climb is a segment's progress at its two points, 0–1, in a climbing
-	// relief (#767, research); absent, it stays low.
+	// relief (#768); absent, it stays low.
 	Climb *[2]float64 `json:"climb,omitempty"`
 }
 
@@ -293,7 +293,7 @@ type PlanarSolid struct {
 	Simplified   SimplifyReport `json:"simplified"`
 	SimplifiedAt []float64      `json:"simplifiedAt"`
 
-	// ClimbReport is a climbing relief's (#767).
+	// ClimbReport is a climbing relief's (#768).
 	ClimbReport *ClimbReport `json:"climb,omitempty"`
 
 	// Keyhole is the hidden seat, when the request has one.
@@ -341,7 +341,7 @@ type planarPath struct {
 	// index is a garden circle's index in the packing.
 	index int
 	// climb is the path's progress at its first and last points, in a
-	// climbing relief (#767): 0 and 0, staying low, unless it says more.
+	// climbing relief (#768): 0 and 0, staying low, unless it says more.
 	climb [2]float64
 }
 
@@ -1895,21 +1895,18 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				}
 				climbs = append(climbs, climbStroke{st.A, st.B, at(st.A), at(st.B)})
 			}
-			field := newClimbField(climbs, half, plan.Clip, R, s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Climb.Levels)
-			if q.Climb.Method == ClimbSampled {
-				m, s.ClimbReport, err = field.sampledSolid(g, base, s.Levels.Rest, lim)
-			} else {
-				m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
-			}
+			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Climb.Levels)
+			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
 			if err == nil {
-				s.Top = math.Max(field.low, field.high)
-				for _, x := range s.Simplified.Filled {
-					_, z := field.winner(x)
-					s.ClimbReport.Filled = append(s.ClimbReport.Filled, z)
-				}
+				s.Top = field.high
+				roles := map[string]bool{}
 				for _, p := range paths {
+					if !roles[p.role] {
+						roles[p.role] = true
+						s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{p.role, field.top(p.climb[0]), field.top(p.climb[1])})
+					}
 					if p.climb[0] != p.climb[1] {
-						s.ClimbReport.Lines = append(s.ClimbReport.Lines, field.line(p.id, mm(p.points[0]), mm(p.points[1]), p.climb[0], p.climb[1]))
+						field.report(s.ClimbReport, p.id, p.role, mm(p.points[0]), mm(p.points[1]), p.climb[0], p.climb[1])
 					}
 				}
 			}
@@ -2067,6 +2064,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 
 func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []CheckItem {
 	out := sizeChecks(q.Design, q.Profile)
+	if s.ClimbReport != nil {
+		out = append(out, s.ClimbReport.checks(q)...)
+	}
 	bodyHint := "Add a floor, or choose a frame, so that every piece is held."
 	if !q.Design.Openwork() {
 		bodyHint = ""

@@ -297,8 +297,9 @@ func TestUnflattenFlipsFlatTriangles(t *testing.T) {
 			t.Errorf("triangle %v is still flat", tr)
 		}
 	}
-	// Two flat triangles back to back stay: either diagonal of their
-	// quadrilateral makes flat triangles.
+	// Two flat triangles back to back with no neighbors stay: either
+	// diagonal of their quadrilateral makes flat triangles, and neither
+	// could then give way to another.
 	pair := []complex128{0, complex(1, -1e-12), 2, complex(1, 1e-12)}
 	back := [][3]int32{{0, 1, 2}, {0, 2, 3}}
 	if !flat(pair, back[0]) || !flat(pair, back[1]) {
@@ -441,5 +442,43 @@ func TestTriangulateStraightRunsThatLeanByRounding(t *testing.T) {
 			}
 		}
 		checkFill(t, c.pts, []Polygon{p}, tris)
+	}
+}
+
+// A region of the crown at 80 terraces (#768), pinched where its two sides
+// run along one straight line from opposite ends: four of its corners lie on
+// that line, two on each side, and clipping covered the pinch with two flat
+// triangles back to back, neither of which a neighbor of its own could
+// replace. Every triangle must have an area.
+func TestTriangulatePinchedOnOneLine(t *testing.T) {
+	pts := []complex128{
+		complex(3.0527676098900334, 66.54255106315604), complex(3.1335286123691088, 67.084292061918816),
+		complex(0.39999999999999991, 67.491797699380882), complex(0.28249545976196372, 67.600000000000009),
+		complex(0.27258593525572988, 67.799999999999997), complex(0.1999999999999999, 67.87294337350373),
+		complex(-1.6000000000000001, 67.7837576529476), complex(-1.7072356144426195, 67.76196710764539),
+		complex(-1.7572407496286135, 67.642320232331755), complex(-1.7394840668502232, 67.600000000000009),
+		complex(-1.7100484777613112, 67.400000000000006), complex(-1.702076512437269, 67.239104987960616),
+		complex(0.1999999999999999, 67.333348357024335), complex(0.30231450877443217, 67.200000000000003),
+		complex(0.31222403328066656, 67), complex(0.39999999999999991, 66.938017110599432),
+	}
+	for turn := range pts {
+		var p Polygon
+		for k := range pts {
+			p.Outer = append(p.Outer, int32((k+turn)%len(pts)))
+		}
+		tris, err := Triangulate(pts, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		area := 0.0
+		for _, x := range tris {
+			if flat(pts, x) {
+				t.Errorf("from corner %d: %v is flat", turn, x)
+			}
+			area += cross(pts[x[1]]-pts[x[0]], pts[x[2]]-pts[x[0]]) / 2
+		}
+		if want := Area(pts, p.Outer); len(tris) != len(pts)-2 || math.Abs(area-want) > 1e-12 {
+			t.Errorf("from corner %d: %d triangles of %g mm², want %d of %g", turn, len(tris), area, len(pts)-2, want)
+		}
 	}
 }

@@ -357,15 +357,6 @@ type Contours struct {
 // negative. The loops are simple and pairwise disjoint, and every grid
 // edge is crossed at most once, so they cannot cross.
 func (g *Grid) Contour(lim Limits) (*Contours, error) {
-	c, err := g.contour(lim)
-	if err == nil {
-		c.dropStraight()
-	}
-	return c, err
-}
-
-// contour is Contour with every crossing's vertex kept.
-func (g *Grid) contour(lim Limits) (*Contours, error) {
 	n, m := g.NX, g.NY
 	// Vertex on the edge from node k: horizontal 2k, vertical 2k + 1.
 	vid := make([]int32, 2*n*m)
@@ -473,6 +464,7 @@ func (g *Grid) contour(lim Limits) (*Contours, error) {
 		}
 		c.Loops = append(c.Loops, loop)
 	}
+	c.dropStraight()
 	return c, nil
 }
 

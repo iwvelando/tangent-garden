@@ -10,11 +10,11 @@ import (
 	"time"
 )
 
-// The climbing crown's evidence (#767), not part of the suite:
+// The climbing crown's evidence (#767, #768), not part of the suite:
 //
 //	CLIMB_REPORT=1 CLIMB_OUT=<dir> go test ./physical -run TestClimbReport -v -timeout 30m
 //
-// It prints both constructions' accuracy and cost under refinement, the
+// It prints the construction's accuracy and cost under refinement, the
 // slopes and the share of each normal left showing, and writes the corpus'
 // packages for scripts/climb-slices.mjs.
 func TestClimbReport(t *testing.T) {
@@ -40,15 +40,15 @@ func TestClimbReport(t *testing.T) {
 	// of two steps, so each step would draw its own size of crown.
 	disk := buildPlanar(t, crown(t, 0.2, false)).Disk
 	exact := 0.0
-	fmt.Println("method     grid  triangles  seconds  check   rms mm     lateral  moved  volume      off     leaning mm²  openings  mesh")
-	for _, method := range []string{ClimbPartition, ClimbSampled} {
+	fmt.Println("grid  triangles  seconds  check   rms mm     lateral  moved  volume      off     leaning mm²  openings  mesh")
+	{
 		for _, h := range []float64{0.4, 0.2, 0.1} {
-			q := climbing(t, h, false, method, 0)
+			q := climbing(t, h, false, 0)
 			q.Disk = &disk
 			start := time.Now()
 			s, err := BuildPlanarSolid(q, lim)
 			if err != nil {
-				fmt.Printf("%-10s %g  %v\n", method, h, err)
+				fmt.Printf("%g  %v\n", h, err)
 				continue
 			}
 			took := time.Since(start).Seconds()
@@ -63,13 +63,13 @@ func TestClimbReport(t *testing.T) {
 				fmt.Printf("closed-form volume %.1f mm³ by quadrature at %g mm\n", exact, g)
 			}
 			p := truth.probe(s.Solid, none)
-			fmt.Printf("%-10s %-5g %9d  %7.2f  %5.2f  %.2e  %5.2f  %6d  %.1f  %+.2f%%  %8.1f  %6d    %v (%d contacts)\n", method, h, len(s.Solid.T)/3, took, s.Stats.Millis["check"]/1000,
+			fmt.Printf("%-5g %9d  %7.2f  %5.2f  %.2e  %5.2f  %6d  %.1f  %+.2f%%  %8.1f  %6d    %v (%d contacts)\n", h, len(s.Solid.T)/3, took, s.Stats.Millis["check"]/1000,
 				p.rms, p.lateral, p.probes-p.level, s.Mesh.Volume, 100*(s.Mesh.Volume/exact-1), leaning(s.Solid), facePieces(s.Solid, s.Levels.Rest), s.Mesh.Valid(), s.Mesh.Touching)
 		}
 	}
 
 	// The crown as a maker would have it.
-	s := buildPlanar(t, climbing(t, 0.2, true, ClimbPartition, 0))
+	s := buildPlanar(t, climbing(t, 0.2, true, 0))
 	write("crown-smooth", s)
 	fmt.Printf("\ncrown, removal on: validated %v, %d regions, %.0f mm² of walls, top %g mm\n", s.Validated, s.ClimbReport.Regions, s.ClimbReport.Walls, s.Top)
 	for _, c := range s.Checks {
@@ -84,17 +84,10 @@ func TestClimbReport(t *testing.T) {
 	slices.Sort(slopes)
 	fmt.Printf("  %d normals; slopes %.1f–%.1f°; share showing, least %.2f, median %.2f, most %.2f\n", len(shown), slopes[0], slopes[len(slopes)-1], shown[0], shown[len(shown)/2], shown[len(shown)-1])
 	write("crown-flat", buildPlanar(t, crown(t, 0.2, true)))
-	write("crown-sampled", func() *PlanarSolid {
-		s, err := BuildPlanarSolid(climbing(t, 0.4, true, ClimbSampled, 0), lim)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s
-	}())
 
 	// Six terraces, from the partition and from the shipped stepped path,
 	// which places borders inside the plan by the outline's field.
-	six := buildPlanar(t, climbing(t, 0.2, true, ClimbPartition, 6))
+	six := buildPlanar(t, climbing(t, 0.2, true, 6))
 	write("crown-six", six)
 	tr := newCrownTruth(six, 1.2, 9.2, 1.6)
 	tr.level = func(s float64) float64 { return math.Round(s*5) / 5 }
