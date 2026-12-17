@@ -182,7 +182,7 @@ export function TiltedRelief({
       const dot = (a: number[]) => a[0] * q[0] + a[1] * q[1] + a[2] * q[2];
       const x = (dot(basis.right) * scale) / Math.max(aspect, 1),
         y = dot(basis.up) * scale * Math.min(aspect, 1);
-      d += `${on ? "L" : "M"}${(50 * (x + 1)).toFixed(3)} ${(50 * (1 - y)).toFixed(3)}`;
+      d += `${on ? "L" : "M"}${50 * (x + 1)} ${50 * (1 - y)}`;
       on = true;
     });
     return d;

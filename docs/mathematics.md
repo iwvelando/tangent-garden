@@ -1245,7 +1245,44 @@ The ellipse `x = 2 cos t`, `y = 3 sin t` over `[0, 2π]` under the evolute, with
 | 0.20 mm | 20, 8, 41 | 91 | 238 mm² |
 | 0.25 mm | 14, 10, 35 | 91 | 258 mm² |
 
-Without removal the drawing's own openings stay and the cells check fails, as it should. With **Remove features below the minimums** on, every required check passes at each step, no material is removed, and the narrowest opening kept is 1.19–1.25 mm across. The counts of narrow and covered openings depend on the step, since the grid judges only what it resolves. This flat relief is the control for a relief whose normals rise.
+Without removal the drawing's own openings stay and the cells check fails, as it should. With **Remove features below the minimums** on, every required check passes at each step, no material is removed, and the narrowest opening kept is 1.19–1.25 mm across. The counts of narrow and covered openings depend on the step, since the grid judges only what it resolves. This flat relief is the control for [a relief whose normals rise](#climbing-reliefs).
+
+### Climbing reliefs
+
+An evolute's normals may rise, each from the curve to its own center of curvature (`physical/climb.go`, the request's `climb`). The evolute is where those centers lie, so it becomes a level crest, and the curve and frame stay low. Gallery example **The Crown of Curvature** is the [reference relief](#a-reference-relief-an-ellipse-and-its-normals) at 0.20 mm, rising from 1.2 mm above its floor to 9.2 mm.
+
+**Heights.** Let `F` be the floor, `L` the low rise (the design's `relief`) and `H > L` the high one. A normal runs from `P`, on the curve, to its center of curvature `C`. Its progress at a point is measured along that whole segment, before the disk cuts it:
+
+`s(x) = clamp((x − P)·(C − P) / |C − P|², 0, 1)`, with the top at `z(x) = F + L + (H − L)·s(x)`.
+
+So a line's top is level across its width and an affine function along it, and its round ends keep their end's height. A line cut at the disk keeps the height of its place. The evolute stands at `F + H` throughout; the curve and frame at `F + L`.
+
+| What | Its height |
+| --- | --- |
+| Where lines overlap | The highest, over its whole width. The order and direction of the lines never matter. |
+| Below any line | Solid to the floor: the relief is a height field, and nothing floats. |
+| An opening | The floor, with the flat relief's outline exactly. |
+| A gap that removal fills | The lowest of the lines and frame within the minimum gap of it. The tallest would push that line's wall out over the filling. |
+| An inflection | No normal: its center is at infinity. Normals beside one are very long, so the part inside the disk stays low. |
+| A segment of no length | Not drawn. |
+
+**The solid.** Over a line's body its top is one plane, so nothing inside it needs sampling. The footprint is cut into the regions where each plane is highest, and only their borders carry points. The nodes of the flat relief's grid are labeled with their highest plane. Where neighbors differ, 50 halvings place the border between them. Where three planes are equal at a point of a cell, that point is solved directly. Borders between different heights are upright walls; where two planes meet, the border is a crease with no wall. Planes that agree to 10⁻⁶ mm over the whole plaque are one, as a closed curve's first and last normals are.
+
+**Availability.** Only an evolute's normals climb, raised on a floor and printed face up. Other constructions are refused under their kind: their lines end on no center of curvature.
+
+**Checks.** The relief adds one required check, **Climb from low to high**: `H − L` is at least the finest height step. Two notes give the layers the highest top takes, and how long a step each layer leaves on the gentlest and steepest climbs. A hidden seat that thickens the floor raises every top by the growth.
+
+**Accuracy.** The ellipse's center of curvature at `t` is `(−5/2 cos³t, 5/3 sin³t)`, which gives the whole crown in closed form. Without removal, on one disk, compared at 165,549 points:
+
+| Grid step | Triangles | Height error (RMS) | Worst border error | Volume |
+| --- | --- | --- | --- | --- |
+| 0.4 mm | 45,616 | 0.00007 mm | 0.30 mm | +0.28% |
+| 0.2 mm | 76,358 | 0.00004 mm | 0.16 mm | +0.09% |
+| 0.1 mm | 130,194 | under 0.00001 mm | 0.06 mm | +0.05% |
+
+With removal the same 91 openings stay as in the flat relief, and the evolute's wall stays where it is without removal.
+
+**Limits.** `H` is at most 2,000 mm, the tallest build envelope a profile may carry. The reference crown meets every check but the envelope's up to 1,000 mm; at 2,000 mm the mesh check stops at its pair ceiling and says so. The profile's build envelope is what refuses a relief too tall for its printer.
 
 ### A hidden keyhole seat
 

@@ -83,6 +83,7 @@ import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
+import { climbHelp } from "../web/relief/climb";
 import { eyeHelp } from "../web/lace/eye";
 import { detailHelp } from "../web/detail/model";
 import { guideHelp } from "../web/relief/WallGuide";
@@ -303,6 +304,11 @@ test("every help a setting reveals keeps to the same limits", () => {
   ] as const)
     add(`keyhole ${k}`, mountHelp[k], true);
   add("keyhole turn", mountHelp.turn);
+  // An evolute's normals that rise (#768): the choice, its low rise beside
+  // the floor and its high one below.
+  add("relief heights", climbHelp.heights);
+  add("relief low rise", climbHelp.low, true);
+  add("relief high rise", climbHelp.high);
   // A bonded hanger's (#763), shown once Back is a bonded hanger: its
   // seat in the hanger, bond and spacers sit in pairs.
   for (const k of [
@@ -2064,6 +2070,7 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     "About Line width (mm)",
     "About Floor (mm)",
     "About Relief (mm)",
+    "About Heights",
     "About Wall preset",
     "About Lines",
     "About Construction lines",
@@ -2076,6 +2083,13 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     "About Tolerance (mm)",
     "About Grid step (mm)",
   ]);
+  // The rises, shown once an evolute's normals climb.
+  await w
+    .getByLabel("Heights", { exact: true })
+    .selectOption({ label: "Rise to the centers of curvature" });
+  expect((await fits()).map((e) => e.topic)).toEqual(
+    expect.arrayContaining(["About Low rise (mm)", "About High rise (mm)"]),
+  );
   // Recessed depth is shown only under its treatment.
   await w.getByLabel("Treatment", { exact: true }).selectOption("recessed");
   await fits();
@@ -2130,6 +2144,11 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     "2 or 3 mm",
     "never shrunk",
     "empty is the whole drawing",
+    // physical/climb.go (validate).
+    "The curve's and frame's rise: above 0, at most 20 mm",
+    "above the low rise, at most 2,000 mm",
+    "Only an evolute's raised normals rise",
+    "need a floor and print face up",
     // physical/keyhole.go (validate) and keyhole.ts (mountProblem).
     "above 0, at most 300 mm",
     "at most 300 mm; empty is mid-window",

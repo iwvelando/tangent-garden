@@ -307,6 +307,19 @@ With **Remove features below the minimums** on, lines narrower than the minimum 
 
 Where construction lines crowd together, as an ellipse's normals do at its evolute's cusps, some openings are too narrow to print. **Gaps between raised lines** then fails, circling each such opening and shading the narrow ones. **Remove features below the minimums** fills them, marked **Simplified**, and the check says how many openings it kept, the width of the narrowest, how many it filled and how many the lines already covered. Wider plaques and narrower lines keep more of them ([a worked example](mathematics.md#a-reference-relief-an-ellipse-and-its-normals)).
 
+### Normals that rise
+
+**Heights** chooses how the lines stand. **One height** is the plaque as above. For an evolute, **Rise to the centers of curvature** lets each normal climb from the curve to its own center of curvature, where the evolute stands as a level crest ([definitions](mathematics.md#climbing-reliefs)). Open **The Crown of Curvature** in the examples gallery to start from one that is ready to print.
+
+- **Low rise** and **High rise** are the heights of the curve and frame, and of the evolute, above the floor. The high rise must be above the low one.
+- Choosing to rise turns on the curve, its construction and the construction lines. **One height** brings back the lines you had, unless you changed them since, and keeps the rise for next time.
+- Where lines cross, the higher one stands over its whole width. Everything below is solid.
+- For any other construction, or recessed grooves, **Heights** is off and says why. A rise needs a floor and prints face up.
+
+A prepared climb opens **Tilted**, under a low light. Drag to turn it and scroll or pinch to zoom; on the keyboard use the arrows, **+**, **−** and **Home**. **Light from** moves the light around the plaque. **Follow a normal** picks one normal and marks it on the relief. Below, its own climb is drawn over the surface along it, so you can see where higher lines cover it. **From above** shows the plaque as other reliefs do, inked from low to high, with what was simplified. None of these views changes the solid, the file or the link.
+
+Each printed layer shows as a small step on the slopes; the report's notes give their length. Thinner layers in the slicer make a smoother climb.
+
 ### A hidden keyhole
 
 **Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table; **Hidden keyhole**, a slot cut into the back to hang it on a nail or screw, or two side by side ([definitions](mathematics.md#a-hidden-keyhole-seat)); or a [bonded hanger](#a-bonded-hanger), the same slot in a part of its own. Every relief with a floor offers it, a study's, a garden's or a fractal's, pre-colored or not, except face down. A lace disk with a floor offers it too ([Make a lace physical](#make-a-lace-physical)). The front keeps every height as composed.

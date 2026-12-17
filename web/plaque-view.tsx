@@ -120,7 +120,7 @@ function drawClimb(
     const gx = (uz * wy - uy * wz) / cross,
       gy = (ux * wz - uz * wx) / cross;
     const z0 = v[a + 2] - gx * v[a] - gy * v[a + 1];
-    const key = `${gx.toFixed(5)} ${gy.toFixed(5)} ${z0.toFixed(3)}`;
+    const key = `${Math.round(gx * 1e5)} ${Math.round(gy * 1e5)} ${Math.round(z0 * 1e3)}`;
     let plane = planes.get(key);
     if (!plane) planes.set(key, (plane = { gx, gy, z0, t: [] }));
     plane.t.push(a, b, d);

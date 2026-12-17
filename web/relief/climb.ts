@@ -71,9 +71,9 @@ export const climbOf = (
 export const climbHelp = {
   heights: tiered(
     "One height for every line, or normals that rise to their centers of curvature.",
-    "A normal rises evenly from the curve to its center, where the evolute stands. Where lines cross the higher one shows, solid to the floor. Only an evolute's raised normals have centers to rise to.",
+    "A normal rises evenly from the curve to its center, where the evolute stands. Where lines cross the higher one shows, solid to the floor. Only an evolute's raised normals rise. They need a floor and print face up.",
   ),
-  low: "The curve's and frame's height above the floor: above 0, at most 20 mm.",
+  low: "The curve's and frame's rise: above 0, at most 20 mm.",
   high: tiered(
     "The evolute's height above the floor: above the low rise, at most 2,000 mm.",
     "A top past the printer's build height fails the build envelope check.",

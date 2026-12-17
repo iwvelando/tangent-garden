@@ -6676,6 +6676,43 @@ test("a fractal relief's settings conform under recursive geometry and the Mande
     );
 });
 
+test("a relief's rising normals conform in its settings, older links open at one height, and a damaged rise is refused by its field", async () => {
+  const { defaultRelief } = await import("../web/relief/model");
+  const { reliefPresets } = await import("../web/relief/examples");
+  const ordinary = planarPreset(0);
+  const physical = { ...defaultRelief("curve"), open: true };
+  assert.equal(
+    "climb" in planarStudy({ ...ordinary, physical }).physical!,
+    false,
+  );
+  for (const study of [
+    { ...ordinary, physical: { ...physical, climb: { high: 9.2 } } },
+    ...reliefPresets.map((p) => p.study()),
+  ]) {
+    const saved = planarStudy(study);
+    expect(saved).toEqual(study);
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(study);
+  }
+  for (const [climb, field] of [
+    [{ high: -1 }, "physical.climb.high"],
+    [{ high: 2001 }, "physical.climb.high"],
+    [{ high: "9" }, "physical.climb.high"],
+    [{}, "physical.climb.high"],
+    [{ high: 9, levels: 6 }, "physical.climb.levels"],
+    [null, "physical.climb"],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy({ ...ordinary, physical: { ...physical, climb } });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(field);
+  }
+});
+
 test("a relief's hidden keyhole conforms in a study's, a garden's, a fractal's and a lace disk's settings, older links open with a flat back, and a damaged seat is refused by its field", async () => {
   const { presetRecursive } = await import("../web/recursive/model");
   const { presetGarden } = await import("../web/garden/model");

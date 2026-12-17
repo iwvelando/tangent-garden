@@ -1,4 +1,4 @@
-// The climbing crown's slices (#767, research): slice the report's corpus
+// The climbing crown's slices (#768): slice the report's corpus
 // with Bambu Studio's CLI and read the toolpaths. Usage:
 //
 //   CLIMB_REPORT=1 CLIMB_OUT=<dir> go test ./physical -run TestClimbReport

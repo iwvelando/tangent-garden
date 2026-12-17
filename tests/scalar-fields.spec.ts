@@ -2616,6 +2616,41 @@ test("a fractal relief's ratio and levels take constants and refuse variables", 
   );
 });
 
+test("a climbing relief's two rises take constants and refuse variables", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  await w.getByLabel("Heights", { exact: true }).selectOption("centers");
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  for (const [label, text] of [
+    ["Low rise (mm)", "phi"],
+    ["High rise (mm)", "2*pi"],
+  ] as const) {
+    const input = w.getByLabel(label, { exact: true });
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input.fill(bad);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(prepare).toBeDisabled();
+    }
+    await input.fill("");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(prepare).toBeDisabled();
+    await input.fill(text);
+    await input.blur();
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(prepare).toBeEnabled();
+    await expect(input).toHaveValue(text);
+  }
+  await prepare.click();
+  await expect(w.getByRole("region", { name: "Solid report" })).toContainText(
+    "the evolute at 7.883 mm",
+    { timeout: 60_000 },
+  );
+});
+
 test("a relief's hidden keyhole takes constants in every length and refuses variables; emptied ones are derived or suggested", async ({
   page,
 }) => {

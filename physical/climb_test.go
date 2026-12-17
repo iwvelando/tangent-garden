@@ -438,6 +438,7 @@ func TestClimbCreasesMeetAtAPoint(t *testing.T) {
 // A line drawn twice, its second copy a rounding away, as a closed curve's
 // first and last normals are, stands as one: the same regions as once.
 func TestClimbCoincidentLinesAreOne(t *testing.T) {
+	nativeOnly(t)
 	rng := rand.New(rand.NewPCG(767, 2))
 	for trial := range 12 {
 		j := func() float64 { return (rng.Float64() - 0.5) * 4e-9 }
@@ -468,6 +469,7 @@ func TestClimbCutCrowns(t *testing.T) {
 // what the disk shows of them, ever lower. A segment cut at the disk keeps
 // the progress of the whole segment. A zero-length segment draws nothing.
 func TestClimbDegenerateSources(t *testing.T) {
+	nativeOnly(t)
 	// y = t³: the center lies (1 + 9t⁴)^{3/2}/6t along the unit normal
 	// (−3t², 1)/√(1 + 9t⁴).
 	cubic := func(lo, hi float64) *PlanarSolid {
@@ -811,6 +813,7 @@ func TestClimbFilledGapAtTheFrameStaysLow(t *testing.T) {
 // along every normal inside the disk the surface stands at the highest of
 // the normals and evolute there.
 func TestClimbOtherEvolutes(t *testing.T) {
+	nativeOnly(t)
 	type jet struct{ x, y, dx, dy, ddx, ddy float64 }
 	for _, c := range []struct {
 		name, x, y string

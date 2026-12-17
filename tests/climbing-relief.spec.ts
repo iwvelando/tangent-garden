@@ -6,6 +6,7 @@ import { writeStudyLink } from "../web/study-link";
 import { chooseColorScheme } from "./helpers";
 import { wireStudy } from "./study-link-wire";
 import { readModel } from "./threemf";
+import { checkSplitWorkspace, splitSizes } from "./workspace-checks";
 
 // Normals that rise to their own centers of curvature (#768): the crown's
 // example, the Heights control and when it applies, the tilted view and one
@@ -386,4 +387,67 @@ test("the climb's inks and legend follow the color scheme in both views", async 
   // 31.87 mm a unit: the cusp at −2.5 and the frame, 99 mm out.
   expect(near(await at(-2.5 * 31.87, 0), rgb(p.derived))).toBeLessThan(12);
   expect(near(await at(0, 99), rgb(p.base))).toBeLessThan(12);
+});
+
+for (const size of splitSizes)
+  test(`the tilted crown opens split at ${size.width} × ${size.height}, its settings beside it`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(size);
+    const d = await openCrown(page);
+    await checkSplitWorkspace(page, d, {
+      back: d.getByRole("button", { name: "Return to study", exact: true }),
+      drawings: tilted(d),
+      aspect: 4 / 3,
+      least: 130,
+      inView: [],
+      first: d.locator(".workspace-panel :is(input, select)").first(),
+    });
+  });
+
+test("on a phone the tilted view and its sliders fit the width, and the followed line stays on the relief", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const d = await openCrown(page);
+  expect(
+    await d.evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  const frame = (await tilted(d).boundingBox())!;
+  expect(frame.width / frame.height).toBeCloseTo(4 / 3, 1);
+  for (const name of ["Light from", "Follow a normal"]) {
+    const box = (await d.getByLabel(name).boundingBox())!;
+    expect(box.width).toBeGreaterThan(120);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  }
+  // The overlay shares the canvas's frame, so the marked line runs along
+  // raised lines: every point of it lies on the drawing, not the page.
+  const overlay = (await d.locator(".relief-followed").boundingBox())!;
+  expect(Math.abs(overlay.width - frame.width)).toBeLessThan(1);
+  expect(Math.abs(overlay.height - frame.height)).toBeLessThan(1);
+  // Scrubbing the normal never disables or restyles a button.
+  const changes = await d.evaluateHandle((e) => {
+    const seen: string[] = [];
+    new MutationObserver((m) =>
+      m.forEach((x) => seen.push((x.target as HTMLElement).textContent!)),
+    ).observe(e, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled"],
+    });
+    return seen;
+  });
+  const slider = (await d.getByLabel("Follow a normal").boundingBox())!;
+  const y = slider.y + slider.height / 2;
+  await page.mouse.move(slider.x + slider.width * 0.15, y);
+  await page.mouse.down();
+  for (let k = 2; k < 10; k++)
+    await page.mouse.move(slider.x + (slider.width * k) / 10, y);
+  await page.mouse.up();
+  await expect(d.getByTestId("followed-normal")).toContainText(
+    /^Normal (39|4\d) of 48/,
+  );
+  expect(await changes.jsonValue()).toEqual([]);
 });
