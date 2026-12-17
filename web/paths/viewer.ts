@@ -15,6 +15,9 @@ attribute vec3 color;
 attribute float part;
 uniform vec3 right, up, back, center;
 uniform float scale, aspect, depth;
+// The light's direction, and how much it does beside the ambient.
+uniform vec3 light;
+uniform float graze;
 // Each piece's motion: the axis's x and y, the turn and the rise.
 uniform vec4 motion[16];
 varying vec3 shade;
@@ -31,13 +34,14 @@ void main() {
   vec3 p = moved - center;
   vec3 n = normalize(vec3(c * normal.x - s * normal.y, s * normal.x + c * normal.y, normal.z));
   float x = dot(p, right) * scale, y = dot(p, up) * scale, z = dot(p, back) * scale;
-  // Light from above the viewer's left shoulder, fixed to the view.
-  vec3 light = normalize(-0.35 * right + 0.6 * up + 0.72 * back);
   float lambert = max(dot(n, light), 0.0);
   float rim = pow(1.0 - abs(dot(n, back)), 2.0);
   // A raised ambient keeps a large flat face (a base) readable in a dark
-  // ink; a soft highlight shows where a face turns to the light.
-  shade = color * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
+  // ink; a soft highlight shows where a face turns to the light. A lamp's
+  // light stops short of washing an ink out.
+  shade = graze > 0.5
+    ? color * min(0.3 + 1.15 * lambert, 1.12)
+    : color * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
   gl_Position = vec4(x / max(aspect, 1.0), y * min(aspect, 1.0), -z * depth, 1.0);
 }`;
 const fragmentSource = `
@@ -100,13 +104,15 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
 
   // Each triangle's three corners carry its own face normal, its piece's
   // ink and its piece: flat shading shows the facets the file holds. Above
-  // raises the frame's top, for pieces drawn above the solid.
+  // raises the frame's top, for pieces drawn above the solid. InkAt gives a
+  // corner its ink by its piece and height instead, for a relief's climb.
   const upload = (
     vertices: Float64Array,
     triangles: Int32Array,
     parts: Int32Array,
     inks: [number, number, number][],
     above = 0,
+    inkAt?: (part: number, z: number) => [number, number, number],
   ) => {
     const n = triangles.length / 3;
     const data = new Float32Array(n * 30);
@@ -132,8 +138,9 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
       const nx = e[1] * f[2] - e[2] * f[1],
         ny = e[2] * f[0] - e[0] * f[2],
         nz = e[0] * f[1] - e[1] * f[0];
-      const ink = inks[parts[t] % inks.length];
+      const flat = inks[parts[t] % inks.length];
       for (const [j, v] of [a, b, c].entries()) {
+        const ink = inkAt ? inkAt(parts[t], vertices[v + 2]) : flat;
         const o = t * 30 + j * 10;
         data[o] = vertices[v];
         data[o + 1] = vertices[v + 1];
@@ -163,6 +170,9 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     upright = false,
     motions: Float32Array = still,
     cut = false,
+    // A direction in the solid's coordinates to light it from instead, as
+    // a lamp beside it would, grazing a climbing relief's slopes (#768).
+    lamp?: [number, number, number],
   ) => {
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
@@ -182,6 +192,19 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     gl.uniform3fv(u("up"), basis.up);
     gl.uniform3fv(u("back"), basis.back);
     gl.uniform3fv(u("center"), center);
+    // Else from above the viewer's left shoulder, fixed to the view.
+    const light =
+      lamp ??
+      [0, 1, 2].map(
+        (k) =>
+          -0.35 * basis.right[k] + 0.6 * basis.up[k] + 0.72 * basis.back[k],
+      );
+    const long = Math.hypot(...light);
+    gl.uniform3fv(
+      u("light"),
+      light.map((v) => v / long),
+    );
+    gl.uniform1f(u("graze"), lamp ? 1 : 0);
     gl.uniform1f(u("scale"), (0.92 * turn.zoom) / radius);
     gl.uniform1f(u("aspect"), width / Math.max(1, height));
     gl.uniform1f(u("depth"), 0.9 / (0.92 * Math.max(turn.zoom, 1)));

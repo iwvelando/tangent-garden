@@ -338,12 +338,24 @@ func rayHits(p, d, a, b, c vec3) bool {
 }
 
 // orient is the signed volume (times six) of the tetrahedron a, b, c, d,
-// zero when it is within a relative 10⁻¹² of its edges' scale.
+// zero when it is within a relative 10⁻¹² of its edges' scale, or within
+// what rounding its corners' coordinates to the last bit can make of none
+// (#767): tilted planes are stored rounded, and a sliver's own size can be
+// that small.
 func orient(a, b, c, d vec3) float64 {
 	u, v, w := b.sub(a), c.sub(a), d.sub(a)
 	o := u.cross(v).dot(w)
+	uu, vv, ww := u.dot(u), v.dot(v), w.dot(w)
 	// |o| ≤ 10⁻¹²|u||v||w|, squared: no square roots.
-	if float64(o*o) <= 1e-24*float64(u.dot(u)*v.dot(v))*w.dot(w) {
+	if float64(o*o) <= 1e-24*float64(uu*vv)*ww {
+		return 0
+	}
+	// Moving each corner by r along an axis moves o by at most
+	// 2r(|u||v| + |v||w| + |w||u|), whose square is at most three times
+	// the sum of the squares. Coordinates here are millimeters of a plaque,
+	// the largest of them about a's plus the edges'.
+	r := 0x1p-52 * (math.Abs(a[0]) + math.Abs(a[1]) + math.Abs(a[2]))
+	if float64(o*o) <= 12*r*r*(float64(uu*vv)+float64(vv*ww)+float64(ww*uu)) {
 		return 0
 	}
 	return o
@@ -443,6 +455,13 @@ func inside2(a, b, c, x complex128) int {
 // its interior, 1 touching it, 0 not at all. Coplanar contact is reported
 // as coplanar.
 func contact(p, q, a, b, c vec3) (kind int, coplanar bool) {
+	// Boxes apart never meet, whatever signs rounding gives a plane's own
+	// points (#768).
+	for k := range 3 {
+		if math.Max(p[k], q[k]) < min(a[k], b[k], c[k]) || math.Min(p[k], q[k]) > max(a[k], b[k], c[k]) {
+			return 0, false
+		}
+	}
 	var sp, sq int
 	if !level(p, q, a, b, c) {
 		sp, sq = sign(orient(a, b, c, p)), sign(orient(a, b, c, q))
@@ -451,7 +470,15 @@ func contact(p, q, a, b, c vec3) (kind int, coplanar bool) {
 		return 0, false
 	}
 	n := b.sub(a).cross(c.sub(a))
-	if sp == 0 && sq == 0 {
+	flat := sp == 0 && sq == 0
+	var s1, s2, s3 int
+	if sp != 0 && sq != 0 {
+		// A segment coplanar with every edge lies in the triangle's plane,
+		// though rounding sets its ends a hair either side of it (#767).
+		s1, s2, s3 = sign(orient(p, q, a, b)), sign(orient(p, q, b, c)), sign(orient(p, q, c, a))
+		flat = s1 == 0 && s2 == 0 && s3 == 0
+	}
+	if flat {
 		A, B, C, P, Q := drop(n, a), drop(n, b), drop(n, c), drop(n, p), drop(n, q)
 		ip, iq := inside2(A, B, C, P), inside2(A, B, C, Q)
 		if ip > 0 || iq > 0 {
@@ -487,14 +514,37 @@ func contact(p, q, a, b, c vec3) (kind int, coplanar bool) {
 		}
 		return 0, false
 	}
-	s1, s2, s3 := sign(orient(p, q, a, b)), sign(orient(p, q, b, c)), sign(orient(p, q, c, a))
+	kind = 0
 	if s1 == s2 && s2 == s3 && s1 != 0 {
-		return 2, false
+		kind = 2
+	} else if (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0) {
+		kind = 1
 	}
-	if (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0) {
-		return 1, false
+	if kind != 0 && aside(drop(n, p), drop(n, q), drop(n, a), drop(n, b), drop(n, c)) {
+		return 0, false
 	}
-	return 0, false
+	return kind, false
+}
+
+// aside says whether segment pq lies clear of triangle abc in the plane,
+// by more than rounding. A segment and a triangle that meet in space meet
+// in every projection, so one clear of the other there never touches it,
+// whatever signs rounding gives two faces of one tilted plane (#768).
+func aside(p, q, a, b, c complex128) bool {
+	if inside2(a, b, c, p) >= 0 || inside2(a, b, c, q) >= 0 {
+		return false
+	}
+	for _, e := range [3][2]complex128{{a, b}, {b, c}, {c, a}} {
+		if segmentMeet(p, q, e[0], e[1]) != 0 {
+			return false
+		}
+		for _, d := range [4]float64{segmentDistance(p, e[0], e[1]), segmentDistance(q, e[0], e[1]), segmentDistance(e[0], p, q), segmentDistance(e[1], p, q)} {
+			if d < 1e-9 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // pair classifies two triangles: 2 crossing or overlapping, 1 touching

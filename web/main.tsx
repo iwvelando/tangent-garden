@@ -40,6 +40,7 @@ import {
   studyRoles,
   type ReliefPhysical,
 } from "./relief/model";
+import { reliefPresets } from "./relief/examples";
 import { presetThreeBody } from "./threebody/model";
 import { EscapeContext, type EscapeEntry } from "./escape/Context";
 import { presetEscape } from "./escape/study";
@@ -136,6 +137,7 @@ import {
   escapeExamples,
   newtonExamples,
   recursiveExamples,
+  reliefExamples,
   loomExamples,
   planarExamples,
   planarThumbnail,
@@ -2563,6 +2565,17 @@ function App({
                       via,
                       restoreFocus,
                     }),
+                }}
+                // A relief's example brings its own study, as a preset
+                // does, and opens Make physical over it.
+                reliefs={{
+                  examples: reliefExamples,
+                  open: (index, _, via) => {
+                    const { title, study } = reliefPresets[index];
+                    const incoming = study();
+                    openStudy(-++presetAnimations.current, incoming);
+                    openPhysical(incoming, via, title);
+                  },
                 }}
               />
               <div

@@ -17,8 +17,9 @@ import (
 // (physical.BuildPlanarSolid) and replies as tangentGardenLaceSolid does:
 // { json, vertices, triangles, package }, the report as JSON and the
 // solid's arrays and 3MF bytes as views on one ArrayBuffer, with fitting,
-// a bonded hanger's parts as their own package (#763), on it too when there
-// is one. A refusal is { error, field }. Nothing is retained between calls.
+// a bonded hanger's parts as their own package (#763), and profiles, a
+// climbing relief's heights along its lines (#768), on it too when there
+// are any. A refusal is { error, field }. Nothing is retained between calls.
 func registerPlanarSolid() {
 	js.Global().Set("tangentGardenPlanarSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
@@ -46,7 +47,11 @@ func registerPlanarSolid() {
 			return `{"error":"nonfinite relief report"}`
 		}
 		v, t, p, f := s.Solid.V, s.Solid.T, s.Package, s.Fitting
-		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 4*len(t) + len(p) + len(f))
+		var along []float64
+		if s.ClimbReport != nil {
+			along = s.ClimbReport.Profiles
+		}
+		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 4*len(t) + len(p) + len(f))
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
 		put := func(raw []byte) int {
@@ -56,6 +61,8 @@ func registerPlanarSolid() {
 			return at
 		}
 		vat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(v))), 8*len(v)))
+		// The float64 arrays come first, so every view is aligned.
+		aat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(along))), 8*len(along)))
 		tat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(t))), 4*len(t)))
 		pat := put(p)
 		reply := map[string]any{
@@ -63,6 +70,9 @@ func registerPlanarSolid() {
 			"vertices":  js.Global().Get("Float64Array").New(buffer, vat, len(v)),
 			"triangles": js.Global().Get("Int32Array").New(buffer, tat, len(t)),
 			"package":   js.Global().Get("Uint8Array").New(buffer, pat, len(p)),
+		}
+		if along != nil {
+			reply["profiles"] = js.Global().Get("Float64Array").New(buffer, aat, len(along))
 		}
 		// A bonded hanger's parts, their own package (#763).
 		if f != nil {

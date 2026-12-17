@@ -420,6 +420,57 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
         console.log(`2d ${name}`);
       }
     }
+    // A relief's example opens Make physical over its own study; its
+    // thumbnail is the prepared relief as it opens, tilted under its light.
+    if (notebook === "2d") {
+      await button.click();
+      const reliefs = await gallery
+        .locator("[data-relief-example]")
+        .evaluateAll((cards) =>
+          cards
+            .map((c) => ({ ...c.dataset, index: +c.dataset.reliefExample }))
+            .sort((a, b) => a.index - b.index),
+        );
+      await page.keyboard.press("Escape");
+      for (const example of reliefs) {
+        await button.click();
+        await gallery
+          .locator(`[data-relief-example="${example.index}"]`)
+          .click();
+        await gallery.waitFor({ state: "hidden" });
+        const dialog = page.getByRole("dialog", { name: "A printable relief" });
+        const name = example.exampleSlug;
+        if (name in recorded[notebook])
+          throw new Error(`Two examples are named ${name}.`);
+        recorded[notebook][name] = example.fingerprint;
+        for (const theme of ["light", "dark"]) {
+          await page.emulateMedia({ colorScheme: theme });
+          await dialog
+            .locator("#relief-artwork[aria-busy=false]")
+            .waitFor({ timeout: 120_000 });
+          // Two frames for the theme's colors to reach the canvas.
+          await page.evaluate(
+            () =>
+              new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)),
+              ),
+          );
+          const data = await page.evaluate(spatialThumbnail, {
+            id: "relief-artwork",
+          });
+          writeFileSync(
+            `${out}/2d/${name}-${theme}.webp`,
+            Buffer.from(data.split(",")[1], "base64"),
+          );
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await dialog
+          .getByRole("button", { name: "Return to study", exact: true })
+          .click();
+        await dialog.waitFor({ state: "hidden" });
+        console.log(`2d ${name}`);
+      }
+    }
     // The Menger construction's authored studies open over the 3D study;
     // each thumbnail is the shaded drawing as it opens, a WebP per theme.
     if (notebook === "3d") {

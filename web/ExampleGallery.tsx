@@ -92,7 +92,8 @@ type EntryKind =
   | "newton"
   | "recursive"
   | "solid"
-  | "oloid";
+  | "oloid"
+  | "relief";
 
 export function ExampleGallery({
   examples,
@@ -112,6 +113,7 @@ export function ExampleGallery({
   recursives,
   solids,
   oloids,
+  reliefs,
 }: {
   examples: Example[];
   // null while the study is the reader's own.
@@ -147,6 +149,10 @@ export function ExampleGallery({
   solids?: Overlay;
   // Examples that open the rolling oloid over the 3D study, likewise.
   oloids?: Overlay;
+  // Examples that open Make physical over a study of their own, which
+  // replaces the notebook's. They join the families, search and
+  // thumbnails, but not the previous/next steps.
+  reliefs?: Overlay;
 }) {
   const { scheme } = useTheme();
   const wrap = useRef<HTMLDivElement>(null);
@@ -217,6 +223,11 @@ export function ExampleGallery({
         index,
         kind: "oloid" as EntryKind,
       })),
+      ...(reliefs?.examples ?? []).map((example, index) => ({
+        example,
+        index,
+        kind: "relief" as EntryKind,
+      })),
     ],
     [
       examples,
@@ -230,6 +241,7 @@ export function ExampleGallery({
       recursives?.examples,
       solids?.examples,
       oloids?.examples,
+      reliefs?.examples,
     ],
   );
   const families = useMemo(
@@ -316,6 +328,7 @@ export function ExampleGallery({
         recursive: recursives,
         solid: solids,
         oloid: oloids,
+        relief: reliefs,
       }) as const
     )[kind as Exclude<EntryKind, "curve">]?.open(
       index,
@@ -595,6 +608,9 @@ export function ExampleGallery({
                         }
                         data-oloid-example={
                           kind === "oloid" ? index : undefined
+                        }
+                        data-relief-example={
+                          kind === "relief" ? index : undefined
                         }
                         data-example-title={example.title}
                         data-example-slug={slug(example.title)}

@@ -213,8 +213,19 @@ func Triangulate(pts []complex128, p Polygon) ([][3]int32, error) {
 // degenerate in a solid and touches its neighbors.
 func flat(pts []complex128, t [3]int32) bool {
 	a, b, c := pts[t[0]], pts[t[1]], pts[t[2]]
-	long := math.Max(cmplx.Abs(b-a), math.Max(cmplx.Abs(c-b), cmplx.Abs(a-c)))
+	_, long := longest(pts, t)
 	return cross(b-a, c-a) <= 1e-9*long*long
+}
+
+// longest is a triangle's longest side, from its corner k to the next, and
+// that side's length.
+func longest(pts []complex128, t [3]int32) (k int, long float64) {
+	for j := range 3 {
+		if l := cmplx.Abs(pts[t[(j+1)%3]] - pts[t[j]]); l > long {
+			k, long = j, l
+		}
+	}
+	return k, long
 }
 
 // unflatten replaces each flat triangle's longest side, when it is an inner
@@ -249,12 +260,7 @@ func unflatten(pts []complex128, tris [][3]int32) {
 			return false
 		}
 		// The longest side, from a to b, and the corner c across it.
-		k := 0
-		for j := 1; j < 3; j++ {
-			if cmplx.Abs(pts[t[(j+1)%3]]-pts[t[j]]) > cmplx.Abs(pts[t[(k+1)%3]]-pts[t[k]]) {
-				k = j
-			}
-		}
+		k, _ := longest(pts, t)
 		a, b, c := t[k], t[(k+1)%3], t[(k+2)%3]
 		s, ok := edge[[2]int32{b, a}]
 		if !ok {
@@ -262,7 +268,18 @@ func unflatten(pts []complex128, tris [][3]int32) {
 		}
 		d := tris[s.t][(s.k+2)%3]
 		n1, n2 := [3]int32{c, a, d}, [3]int32{d, b, c}
-		if cross(pts[a]-pts[c], pts[d]-pts[c]) <= 0 || cross(pts[b]-pts[d], pts[c]-pts[d]) <= 0 || flat(pts, n1) || flat(pts, n2) {
+		if flat(pts, tris[s.t]) {
+			// Two flat triangles back to back on one straight run, as where
+			// a polygon pinches (#768): their other diagonal leaves two flat
+			// ones with shorter long sides, each against a neighbor of its
+			// own. Sides only shorten, so this ends too.
+			for _, n := range [][3]int32{n1, n2} {
+				k, l := longest(pts, n)
+				if _, ok := edge[[2]int32{n[(k+1)%3], n[k]}]; !ok || l >= cmplx.Abs(pts[b]-pts[a]) {
+					return false
+				}
+			}
+		} else if cross(pts[a]-pts[c], pts[d]-pts[c]) <= 0 || cross(pts[b]-pts[d], pts[c]-pts[d]) <= 0 || flat(pts, n1) || flat(pts, n2) {
 			return false
 		}
 		for _, x := range [][2]int32{{a, b}, {b, c}, {c, a}, {b, a}, {a, d}, {d, b}} {

@@ -242,3 +242,60 @@ func TestSegmentMeetApartOnOneLine(t *testing.T) {
 		t.Errorf("level segments overlapping: %d, want 1", got)
 	}
 }
+
+// Triangles of one tilted plane are apart, though rounding puts a sliver's
+// stored corners either side of it: a corner nearer a plane than the
+// rounding of its own coordinates is not off it (#767, from the climbing
+// crown at 0.2 mm). A corner a nanometer through a tilted face still
+// crosses it.
+func TestTiltedPlaneNeighborsAreApart(t *testing.T) {
+	sliver := []float64{-2.7951195878167598, 59, 9.2683467929773968, -2.7951683919385921, 58.999953773899207, 9.2683527068629346, -2.6682355150580408, 58.800000000000004, 9.3086159939390374}
+	for _, beside := range [][]float64{
+		{-2.7324042816754974, 59.200000000000003, 9.236312694148106, -2.5970345482230188, 58.600000000000001, 9.3464666423347982, -1.452400840818882, 62.200000000000003, 8.7705373084797156},
+	} {
+		m := &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: append(append([]float64(nil), sliver...), beside...)}
+		if k := pair(m, 0, 1); k != 0 {
+			t.Errorf("apart in one plane, read as %d", k)
+		}
+	}
+	// Sharing the sliver's last corner.
+	m := &Mesh{T: []int32{0, 1, 2, 3, 2, 4}, V: append(append([]float64(nil), sliver...),
+		-2.7324042816754974, 59.200000000000003, 9.236312694148106, -2.5970345482230188, 58.600000000000001, 9.3464666423347982)}
+	if k := pair(m, 0, 1); k != 0 {
+		t.Errorf("fans about one corner read as %d", k)
+	}
+	// Two faces of one line, corners a nanometer off its plane: every edge of
+	// the one lies in the plane of the other, so the plane decides, and there
+	// they are 0.3 mm apart.
+	m = &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: []float64{
+		19.800000000000001, -1.7383332407377534, 10.764998438232041, 19.975014639675706, -1.742435189069989, 10.799999999999999, 19.99357551936135, -1.0000000000000004, 10.799999999999999,
+		20, 0.25729166249632596, 10.795001561763662, -6.8000000000000007, 0.92729166163650223, 5.435001561767959, 6.4000000000000004, -1.4033332407377535, 8.0849984382320415}}
+	if k := pair(m, 0, 1); k != 0 {
+		t.Errorf("faces of one line read as %d", k)
+	}
+	// Two long slivers of one tilted plane fanning apart from one corner
+	// (#768): every sign is rounding, but the far side of each lies 4 mm
+	// from the other.
+	m = &Mesh{T: []int32{0, 1, 2, 2, 3, 4}, V: []float64{
+		-21.800000000000004, 5.0906291783297801, 5.7234388480883922, -4.6000000000000032, -1.7893708216666986, 3.8523636421872802,
+		-4.400000000000003, -1.7153122447456943, 3.8355360779519994,
+		-2.886579864025407e-15, -3.1819789114140291, 3.3662741678921213, 0.00019999999999711343, -3.0000000000000031, 3.3720774122680042}}
+	if k := pair(m, 0, 1); k != 0 {
+		t.Errorf("slivers fanning apart read as %d", k)
+	}
+	// Two faces of one line either side of its middle, half a millimeter
+	// apart, their boxes overlapping (#768).
+	m = &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: []float64{
+		-16.949999999999999, -9.4066441673167986, 3.6587319642420999, -11.164886262701661, -5.7325586145197178, 10.799999999999999,
+		-17.37807153377144, -9.1499999999999986, 3.3962538498175445,
+		-16.428628642006707, -10.049999999999997, 3.8119742925310436, -16.401662221059716, -10.199999999999998, 3.7611653991831453,
+		-10.201007731513757, -7.4849678638433588, 10.799999999999999}}
+	if k := pair(m, 0, 1); k != 0 {
+		t.Errorf("faces half a millimeter apart read as %d", k)
+	}
+	m = &Mesh{T: []int32{0, 1, 2, 3, 4, 5}, V: []float64{60, 60, 2, 61, 60, 2.1, 60, 61, 2.2,
+		60.2, 60.2, 2.06 - 1e-9, 60.3, 60.2, 3, 60.2, 60.3, 3}}
+	if k := pair(m, 0, 1); k != 2 {
+		t.Errorf("a corner through a tilted face reads as %d", k)
+	}
+}

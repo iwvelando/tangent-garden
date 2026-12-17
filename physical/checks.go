@@ -161,16 +161,22 @@ func sizeChecks(d Design, p Profile) []CheckItem {
 		if h.v == 0 {
 			continue
 		}
-		n := layers(h.v, p)
-		st := StatusPass
-		detail := fmt.Sprintf("%.4g layers", n)
-		if math.Abs(n-math.Round(n)) > 1e-6 {
-			st = StatusWarn
-			detail = fmt.Sprintf("%.4g layers: a slicer prints about %.4g mm", n, sliced(h.v, p))
-		}
-		out = append(out, CheckItem{ID: h.id, Label: h.label, Status: st, Evidence: Exact, Value: h.v, Limit: sliced(h.v, p), Detail: detail})
+		out = append(out, layerNote(h.id, h.label, h.v, p))
 	}
 	return out
+}
+
+// layerNote says how many layers a top prints in, and what height a slicer
+// gives it when that is not a whole number.
+func layerNote(id, label string, v float64, p Profile) CheckItem {
+	n := layers(v, p)
+	st := StatusPass
+	detail := fmt.Sprintf("%.4g layers", n)
+	if math.Abs(n-math.Round(n)) > 1e-6 {
+		st = StatusWarn
+		detail = fmt.Sprintf("%.4g layers: a slicer prints about %.4g mm", n, sliced(v, p))
+	}
+	return CheckItem{ID: id, Label: label, Status: st, Evidence: Exact, Value: v, Limit: sliced(v, p), Detail: detail}
 }
 
 // cellCheck is the check of a plaque's cells, the gaps between raised lines

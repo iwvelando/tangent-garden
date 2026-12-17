@@ -562,6 +562,7 @@ test("the 2D gallery's 3D printable filter lists where Make physical is offered"
     .evaluateAll((e) => e.map((x) => (x as HTMLElement).dataset.exampleTitle!));
   for (const p of studies) expect(titles).toContain(p.title);
   for (const p of gardens) expect(titles).toContain(p.title);
+  expect(titles).toContain("The Crown of Curvature");
   expect(titles).not.toContain(unlisted.title);
   for (const p of gardenPresets.filter((p) => p.study.inversion))
     expect(titles).not.toContain(p.title);

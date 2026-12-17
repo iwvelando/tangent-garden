@@ -1137,13 +1137,16 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   const { lacePresets } = await import("../web/lace/model");
   // Every three-body history prints as a space-time braid, or as the drum
   // its example opens over it; and every study with a parameter and garden
-  // without an inverted view as a relief (tests/relief.spec.ts).
+  // without an inverted view as a relief (tests/relief.spec.ts), beside the
+  // reliefs that are examples themselves.
   const { threeBodyPresets } = await import("../web/threebody/model");
   const braids = threeBodyPresets.length;
   const { presets } = await import("../web/presets");
   const { gardenPresets } = await import("../web/garden/model");
   const { reliefFormats } = await import("../web/relief/model");
+  const { reliefPresets } = await import("../web/relief/examples");
   const reliefs =
+    reliefPresets.length +
     presets.filter((p) => reliefFormats(p.config)).length +
     gardenPresets.filter((p) => !p.study.inversion).length;
   const printable = lacePresets.length + braids + reliefs;

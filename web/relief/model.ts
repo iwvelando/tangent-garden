@@ -38,6 +38,7 @@ import {
   type Mount,
   type MountDraft,
 } from "./keyhole";
+import { climbOf, climbSchema, type Climb, type ClimbReport } from "./climb";
 import {
   acrossChoices,
   iterationChoices,
@@ -55,8 +56,9 @@ export type ReliefRim = "frame" | "open";
 // What a study link saves of the workshop (docs/permalinks.md): the
 // plaque's design, the lines and rim, the source disk (absent: automatic),
 // the tolerance and grid (absent: automatic), the profile's values, and
-// whether the workshop is open, and a hidden seat in the back (absent:
-// flat). A garden has no roles, rim or disk.
+// whether the workshop is open, a hidden seat in the back (absent: flat),
+// and lines that rise to their centers of curvature (absent: one height).
+// A garden has no roles, rim or disk.
 export type ReliefPhysical = {
   version: 1;
   open?: boolean;
@@ -74,6 +76,7 @@ export type ReliefPhysical = {
   grid?: number;
   profile: ProfileValues;
   mount?: MountDraft;
+  climb?: Climb;
 };
 
 // The frozen source: a study's or an engraving's members as the notebook
@@ -282,6 +285,8 @@ export type PlanarSolidMessage = {
   profile: Profile;
   // A hidden seat in the back (physical.Mount).
   mount?: Mount;
+  // Lines that rise to their targets (physical.Climb, #768).
+  climb?: Climb;
 };
 
 // physical.PlanarSolid: the lace's report's shared parts, with the
@@ -306,8 +311,11 @@ export type PlanarSolid = Pick<
   | "triangles"
   | "package"
 > & {
-  // A stepped relief's highest top (#745), above levels.Plan.
+  // A stepped or climbing relief's highest top (#745, #768), above
+  // levels.Plan.
   top?: number;
+  // A climbing relief's report (#768).
+  climb?: ClimbReport;
   // The package's tg:settings, which a detail's file carries too.
   settings: unknown;
   // The hidden seat, when the request has one.
@@ -477,6 +485,7 @@ export function reliefRequest(
   p: ReliefPhysical,
 ): PlanarSolidMessage {
   const garden = source.kind === "garden";
+  const climb = climbOf(source, p);
   return {
     version: physicalVersion,
     source: garden
@@ -507,6 +516,7 @@ export function reliefRequest(
       sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
     },
     ...(p.mount && { mount: mountOf(p.mount, p.profile) }),
+    ...(climb && { climb }),
   };
 }
 
@@ -515,6 +525,7 @@ export function reliefRequest(
 export function reliefLabel(
   field: string,
   p: Pick<ReliefPhysical, "treatment">,
+  rising = false,
 ): string | undefined {
   const raised = p.treatment === "raised";
   const labels: Record<string, string> = {
@@ -522,7 +533,13 @@ export function reliefLabel(
     "design.treatment": "Treatment",
     "design.line": raised ? "Line width (mm)" : "Groove width (mm)",
     "design.floor": "Floor (mm)",
-    "design.relief": raised ? "Relief (mm)" : "Depth (mm)",
+    "design.relief": rising
+      ? "Low rise (mm)"
+      : raised
+        ? "Relief (mm)"
+        : "Depth (mm)",
+    "design.faceDown": "Face down",
+    "climb.high": "High rise (mm)",
     roles: "Lines",
     rim: "Rim",
     "disk.x": "Disk center x",
@@ -590,6 +607,7 @@ export function reliefProblem(
     ["design.line", p.line],
     ["design.floor", p.floor],
     ["design.relief", p.relief],
+    ...(p.climb ? ([["climb.high", p.climb.high]] as [string, number][]) : []),
     ...(p.disk
       ? ([
           ["disk.x", p.disk.x],
@@ -708,6 +726,7 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
     grid: { optional: { range: [0.05, 1] } },
     profile: profileLinkSchema,
     mount: { optional: mountSchema },
+    climb: { optional: climbSchema },
   },
 };
 export function reliefLink(value: unknown, path: string): ReliefPhysical {

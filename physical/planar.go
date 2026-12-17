@@ -116,6 +116,9 @@ type PlanarSolidRequest struct {
 	// Mount is a hidden seat cut into the flat back (#757, research),
 	// absent for a flat back. The floor grows to the seat's backing.
 	Mount *Mount `json:"mount,omitempty"`
+	// Climb raises the lines from their sources to their targets (#768),
+	// absent for one height.
+	Climb *Climb `json:"climb,omitempty"`
 }
 
 // PlanarSource is a relief's source.
@@ -157,6 +160,9 @@ type PlanarPolyline struct {
 	Closed bool         `json:"closed,omitempty"`
 	Points [][2]float64 `json:"points"`
 	Error  float64      `json:"error,omitempty"`
+	// Climb is a segment's progress at its two points, 0–1, in a climbing
+	// relief (#768); absent, it stays low.
+	Climb *[2]float64 `json:"climb,omitempty"`
 }
 
 // PlanarCircle is a whole circle of a polyline source, drawn exactly.
@@ -287,6 +293,9 @@ type PlanarSolid struct {
 	Simplified   SimplifyReport `json:"simplified"`
 	SimplifiedAt []float64      `json:"simplifiedAt"`
 
+	// ClimbReport is a climbing relief's (#768).
+	ClimbReport *ClimbReport `json:"climb,omitempty"`
+
 	// Keyhole is the hidden seat, when the request has one.
 	Keyhole *KeyholeReport `json:"keyhole,omitempty"`
 
@@ -331,6 +340,9 @@ type planarPath struct {
 	stopped    bool
 	// index is a garden circle's index in the packing.
 	index int
+	// climb is the path's progress at its first and last points, in a
+	// climbing relief (#768): 0 and 0, staying low, unless it says more.
+	climb [2]float64
 }
 
 func (q *PlanarSolidRequest) validate() error {
@@ -391,6 +403,11 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if err := mountRefusal(q.Mount, q.Design); err != nil {
 		return err
+	}
+	if q.Climb != nil {
+		if err := q.Climb.validate(q); err != nil {
+			return err
+		}
 	}
 	if src.Kind != PlanarPolylineKind && len(src.Polylines)+len(src.Circles) > 0 {
 		return bad("source.polylines", "Only a polyline source has polylines or circles.")
@@ -662,6 +679,14 @@ func studyPaths(q engine.Request, member int, roles map[string]bool, lines bool,
 	}
 	if roles[RoleConstruction] {
 		add(RoleConstruction, fmt.Sprintf("m%d/construction", member), res.Derived, res.Virtual, a.Derived)
+		if q.Kind == "evolute" {
+			// Every normal's target lies on it.
+			for i := range paths {
+				if paths[i].role == RoleConstruction {
+					paths[i].climb = [2]float64{1, 1}
+				}
+			}
+		}
 		for j, f := range res.Family {
 			var r *engine.RefinedPath
 			if j < len(a.Family) {
@@ -720,6 +745,9 @@ func constructionLines(q engine.Request, res engine.Result, member int) []planar
 				t = (z(q.Pole) + t) / 2
 			}
 			add("lines", k, o, t)
+			if q.Kind == "evolute" && len(out) > 0 && out[len(out)-1].points[0] == o {
+				out[len(out)-1].climb = [2]float64{0, 1}
+			}
 			if pole {
 				add("pole", k, z(q.Pole), t)
 			}
@@ -1339,6 +1367,13 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			}
 			return nil
 		}
+		if q.Climb != nil {
+			for i, st := range studies {
+				if st.Kind != "evolute" {
+					return nil, &FieldError{fmt.Sprintf("source.studies.%d.kind", i), "Only an evolute's normals climb, each to its own center of curvature."}
+				}
+			}
+		}
 		if disk == nil {
 			// The plain samples frame the disk, as the notebook frames it.
 			if err := evaluate(func(engine.Request) *engine.View { return nil }); err != nil {
@@ -1411,7 +1446,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			if p.Closed {
 				pts = append(pts, pts[0])
 			}
-			paths = append(paths, planarPath{id: p.ID, label: p.Label, role: RoleLines, points: pts, closed: p.Closed, err: p.Error})
+			path := planarPath{id: p.ID, label: p.Label, role: RoleLines, points: pts, closed: p.Closed, err: p.Error}
+			if p.Climb != nil {
+				path.climb = *p.Climb
+			}
+			paths = append(paths, path)
 			s.Source.Points += len(p.Points)
 		}
 		for _, c := range q.Source.Circles {
@@ -1838,6 +1877,44 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			s.Top = opt.heights[len(opt.heights)-1]
 			g, nodeTiers = nil, nil
 			runtime.GC()
+		} else if q.Climb != nil {
+			lap("contour")
+			cs = nil
+			var climbs []climbStroke
+			for k, st := range plan.Strokes {
+				p := paths[lines[owner[k]].path]
+				// Progress along the source's whole segment, not the part
+				// inside the disk.
+				a, b := mm(p.points[0]), mm(p.points[len(p.points)-1])
+				at := func(x complex128) float64 {
+					if p.climb[0] == p.climb[1] {
+						return p.climb[0]
+					}
+					u := dot(x-a, b-a) / dot(b-a, b-a)
+					return p.climb[0] + math.Max(0, math.Min(1, u))*(p.climb[1]-p.climb[0])
+				}
+				climbs = append(climbs, climbStroke{st.A, st.B, at(st.A), at(st.B)})
+			}
+			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Climb.Levels)
+			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
+			if err == nil {
+				s.Top = field.high
+				roles := map[string]bool{}
+				for _, p := range paths {
+					if !roles[p.role] {
+						roles[p.role] = true
+						s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{p.role, field.top(p.climb[0]), field.top(p.climb[1])})
+					}
+					if p.climb[0] != p.climb[1] {
+						field.report(s.ClimbReport, p.id, p.role, mm(p.points[0]), mm(p.points[1]), p.climb[0], p.climb[1])
+					}
+				}
+				if base.Framed {
+					s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{"frame", field.low, field.low})
+				}
+			}
+			g = nil
+			runtime.GC()
 		} else {
 			g = nil
 			runtime.GC()
@@ -1990,6 +2067,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 
 func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []CheckItem {
 	out := sizeChecks(q.Design, q.Profile)
+	if s.ClimbReport != nil {
+		out = append(out, s.ClimbReport.checks(q)...)
+	}
 	bodyHint := "Add a floor, or choose a frame, so that every piece is held."
 	if !q.Design.Openwork() {
 		bodyHint = ""
