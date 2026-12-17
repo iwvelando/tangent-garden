@@ -69,6 +69,35 @@ test("the recorded durations pack into shards of about equal length", () => {
   }
 });
 
+// A shard's two workers take its files in name order (shardSeconds), so
+// shards of equal sums can still end minutes apart: with every sum within 1%
+// of an even split, the slowest was 10% past it (#864). The packer balances
+// that time, so ordering costs little over an even split among the workers.
+test("ordering keeps every shard near an even split of the workers", () => {
+  const files = specFiles(webkitOnly).filter((f) => f in durations);
+  const total = files.reduce((s, f) => s + durations[f], 0);
+  for (const n of counts(8, 10, 12)) {
+    const times = packShards(files, durations, n).map((shard) =>
+      shardSeconds(shard, durations),
+    );
+    expect(Math.max(...times)).toBeLessThanOrEqual((1.02 * total) / (2 * n));
+  }
+});
+
+test("a long file that would start last trades places", () => {
+  // By sums alone m joins b and c, and starts after both: 30 s. Trading it
+  // for a, which starts first, ends both shards at 20 s.
+  const seconds = {
+    "a.spec.ts": 20,
+    "b.spec.ts": 10,
+    "c.spec.ts": 10,
+    "m.spec.ts": 20,
+    "z.spec.ts": 20,
+  };
+  const shards = packShards(Object.keys(seconds), seconds, 2);
+  expect(Math.max(...shards.map((s) => shardSeconds(s, seconds)))).toBe(20);
+});
+
 test("CI's Chromium shards retain five minutes of slow-runner margin", () => {
   const browser = browserJob();
   const shards = browser.match(/shard: \[([^\]]+)\]/)![1].split(",");
