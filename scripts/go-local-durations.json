@@ -12,6 +12,7 @@
     "TestClimbNormalsKeepTheirEdges": [0, 1.03],
     "TestClimbOtherEvolutes": [0, 2.96],
     "TestClimbOverAHiddenSeat": [0, 2.02],
+    "TestClimbRimLeavesTheCheckRoom": [0, 3.91],
     "TestClimbTanglesAreSound": [0, 23.96],
     "TestClimbThinningLinesEndOnce": [0, 2.25],
     "TestClimbWallsAreAsSmoothAsTheirLines": [0, 2.76],

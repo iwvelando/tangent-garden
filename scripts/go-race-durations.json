@@ -2091,6 +2091,7 @@
       "TestClimbNormalsKeepTheirEdges": 0,
       "TestClimbOtherEvolutes": 0,
       "TestClimbOverAHiddenSeat": 0,
+      "TestClimbRimLeavesTheCheckRoom": 0,
       "TestClimbTanglesAreSound": 0,
       "TestClimbThinningLinesEndOnce": 0,
       "TestClimbWallsAreAsSmoothAsTheirLines": 0,

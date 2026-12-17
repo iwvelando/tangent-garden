@@ -1243,54 +1243,98 @@ func TestClimbNormalsKeepTheirEdges(t *testing.T) {
 	}
 }
 
-// More tangles than heights can be probed on, over steps, terraces, rims and
-// removal: many lines through one point, along the grid's rows, steep and
-// short. Each is one sound solid whose tops keep to the range the lines do.
+// climbTangle is the arrangement a seed names: many lines through one
+// point, along the grid's rows, steep and short, over steps, terraces, rims
+// and removal.
+func climbTangle(t *testing.T, seed uint64) PlanarSolidRequest {
+	rng := rand.New(rand.NewPCG(768, seed))
+	var lines []PlanarPolyline
+	at := func() [2]float64 { return [2]float64{rng.Float64()*40 - 20, rng.Float64()*40 - 20} }
+	hub := at()
+	for k := range 3 + rng.IntN(16) {
+		a, b := at(), at()
+		switch rng.IntN(5) {
+		case 0:
+			a = hub
+		case 1:
+			a[1] = math.Round(a[1]*5) / 5
+			b[1] = a[1]
+		case 2:
+			b = hub
+		case 3: // steep: the whole climb within a few millimeters
+			b = [2]float64{a[0] + 1 + 2*rng.Float64(), a[1] + rng.Float64()}
+		}
+		s0, s1 := rng.Float64(), rng.Float64()
+		if rng.IntN(2) == 0 {
+			s0, s1 = 0, 1
+		}
+		lines = append(lines, climbLine(fmt.Sprint(k), s0, s1, a, b))
+	}
+	q := climbCrossing(t, []int{0, 0, 6, 23}[seed%4], lines...)
+	q.Design.Simplify = seed%3 == 1
+	q.Grid = []float64{0.2, 0.4, 0.15}[seed%3]
+	if seed%5 == 0 {
+		q.Rim = RimOpen
+	}
+	return q
+}
+
+// More tangles than heights can be probed on: each is one sound solid whose
+// tops keep to the range the lines do.
 func TestClimbTanglesAreSound(t *testing.T) {
 	nativeOnly(t)
-	rng := rand.New(rand.NewPCG(768, 12))
-	for trial := range 240 {
-		var lines []PlanarPolyline
-		at := func() [2]float64 { return [2]float64{rng.Float64()*40 - 20, rng.Float64()*40 - 20} }
-		hub := at()
-		for k := range 3 + rng.IntN(16) {
-			a, b := at(), at()
-			switch rng.IntN(5) {
-			case 0:
-				a = hub
-			case 1:
-				a[1] = math.Round(a[1]*5) / 5
-				b[1] = a[1]
-			case 2:
-				b = hub
-			case 3: // steep: the whole climb within a few millimeters
-				b = [2]float64{a[0] + 1 + 2*rng.Float64(), a[1] + rng.Float64()}
-			}
-			s0, s1 := rng.Float64(), rng.Float64()
-			if rng.IntN(2) == 0 {
-				s0, s1 = 0, 1
-			}
-			lines = append(lines, climbLine(fmt.Sprint(k), s0, s1, a, b))
-		}
-		q := climbCrossing(t, []int{0, 0, 6, 23}[trial%4], lines...)
-		q.Design.Simplify = trial%3 == 1
-		q.Grid = []float64{0.2, 0.4, 0.15}[trial%3]
-		if trial%5 == 0 {
-			q.Rim = RimOpen
-		}
-		s, err := BuildPlanarSolid(q, DefaultLimits)
+	// In the first three, two junctions of one cell would cross unless each
+	// were checked against the other.
+	seeds := []uint64{387, 1110, 2332}
+	for seed := range uint64(240) {
+		seeds = append(seeds, seed)
+	}
+	for _, seed := range seeds {
+		s, err := BuildPlanarSolid(climbTangle(t, seed), DefaultLimits)
 		if err != nil {
-			t.Errorf("trial %d: %v", trial, err)
+			t.Errorf("seed %d: %v", seed, err)
 			continue
 		}
 		if r := s.Mesh; !r.Valid() {
-			t.Errorf("trial %d: %d degenerate, %d crossings, %d contacts, %d pinched corners", trial, r.Degenerate, r.SelfIntersections, r.Touching, r.NonmanifoldVertices)
+			t.Errorf("seed %d: %d degenerate, %d crossings, %d contacts, %d pinched corners", seed, r.Degenerate, r.SelfIntersections, r.Touching, r.NonmanifoldVertices)
 		}
 		for i := 2; i < len(s.Solid.V); i += 3 {
 			if z := s.Solid.V[i]; z != 0 && z != 1.6 && (z < 2.8-climbWeld || z > 10.8+climbWeld) {
-				t.Errorf("trial %d: a corner %g mm high", trial, z)
+				t.Errorf("seed %d: a corner %g mm high", seed, z)
 				break
 			}
+		}
+	}
+}
+
+// At finer steps the rim's points keep the field's own places: exactly on one
+// circle they would leave the plaque's bottom a fan of thousands of slivers
+// from one corner, and the mesh check would stop at its ceiling, unresolved.
+func TestClimbRimLeavesTheCheckRoom(t *testing.T) {
+	nativeOnly(t)
+	q := climbing(t, 0.15, true, 0)
+	s := buildPlanar(t, q)
+	validated(t, s)
+	flat := buildPlanar(t, crown(t, 0.15, true))
+	if s.Mesh.Unresolved || s.Mesh.PairTests > 3*flat.Mesh.PairTests {
+		t.Errorf("%d pairs tested (unresolved: %v), the flat relief's %d", s.Mesh.PairTests, s.Mesh.Unresolved, flat.Mesh.PairTests)
+	}
+}
+
+// Lines barely a grid step wide are lines, not crumbs: each piece of one
+// between taller lines that cross it stays at its own height.
+func TestClimbKeepsLinesThinnerThanTwoSteps(t *testing.T) {
+	q := climbCrossing(t, 0, climbLine("thin", 0.25, 0.25, [2]float64{-20, 0.03}, [2]float64{20, 0.03}))
+	for i, x := range []float64{-6, -2, 2, 6} {
+		q.Source.Polylines = append(q.Source.Polylines, climbLine(fmt.Sprint(i), 1, 1, [2]float64{x, -10}, [2]float64{x, 10}))
+	}
+	q.Design.Line, q.Grid = 0.5, 0.4
+	// The frame is a line's width, so the disk keeps 1 mm a unit.
+	q.Disk = &PlanarDisk{Radius: 29.5}
+	s := buildPlanar(t, q)
+	for _, x := range []float64{-10, -4, 0, 4, 10} {
+		if z := heightOver(s.Solid, complex(x, 0.03)); math.Abs(z-4.8) > 1e-9 {
+			t.Errorf("at x = %g the thin line is %g mm high, want 4.8", x, z)
 		}
 	}
 }
