@@ -349,11 +349,13 @@ export function TiltedControls({
             Normal {f.index + 1} of {f.count} runs {mm(f.line.length)} from the
             curve to its center of curvature, from {mm(f.from)} to {mm(f.to)}{" "}
             high.{" "}
-            {f.line.shown === 0
-              ? "Higher lines cover all of it."
-              : f.line.shown === 1
-                ? "No higher line crosses it."
-                : `Higher lines cover ${readout(100 * (1 - f.line.shown), 2)}% of it.`}
+            {f.heights.every((z) => !z)
+              ? "It lies outside the disk."
+              : f.line.shown === 0
+                ? "Higher lines cover all of it."
+                : f.line.shown === 1
+                  ? "No higher line crosses it."
+                  : `Higher lines cover ${readout(100 * (1 - f.line.shown), 2)}% of it.`}
             {climb.omitted
               ? ` ${plural(climb.omitted, "more normal")} ${climb.omitted === 1 ? "is" : "are"} drawn but not listed.`
               : ""}

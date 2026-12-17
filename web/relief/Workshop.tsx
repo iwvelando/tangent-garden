@@ -110,6 +110,7 @@ import {
   climbRoles,
   climbUnavailable,
   openingClimb,
+  settledClimb,
   type Climb,
   type ClimbReport,
 } from "./climb";
@@ -188,7 +189,7 @@ export function ReliefWorkshop({
   );
   const [settings, setSettings] = useState<ReliefPhysical>(() => {
     const { open: _, ...s } = structuredClone(entry.settings);
-    return s;
+    return settledClimb(source, s);
   });
   const [prepared, setPrepared] = useState<Prepared>();
   // The last seat set aside by choosing a flat back, restored by choosing
@@ -545,7 +546,7 @@ export function ReliefWorkshop({
     onReturn(settings, edited, via);
 
   const update = (change: (p: ReliefPhysical) => ReliefPhysical) =>
-    setSettings(change);
+    setSettings((s) => settledClimb(source, change(s)));
   const set = <K extends keyof ReliefPhysical>(k: K, v: ReliefPhysical[K]) =>
     update((s) => ({ ...s, [k]: v }));
   // A length or a coordinate as a constant expression. Empty is NaN,

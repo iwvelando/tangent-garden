@@ -287,7 +287,65 @@ test("Heights says where a rise does not apply, and sends none", async ({
   ).toBeVisible();
   await field(crown, "Treatment").selectOption("raised");
   await expect(field(crown, "Heights")).toHaveValue("centers");
-  await expect(field(crown, "High rise (mm)")).toHaveValue("5");
+  const high = field(crown, "High rise (mm)");
+  await expect(high).toHaveValue("5");
+  // Left empty, it holds the solid back under its own field; where no line
+  // rises that field is gone, and neither the solid nor a link waits for it.
+  const prepares = crown.getByRole("button", {
+    name: /^Prepare (solid|again)$/,
+  });
+  const copy = crown.getByRole("button", { name: "Copy link" });
+  await high.fill("");
+  await high.blur();
+  await expect(high).toHaveAttribute("aria-invalid", "true");
+  await expect(prepares).toBeDisabled();
+  await expect(copy).toBeDisabled();
+  await field(crown, "Treatment").selectOption("recessed");
+  await expect(high).toHaveCount(0);
+  await expect(crown.getByRole("alert")).toHaveCount(0);
+  await expect(prepares).toBeEnabled();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copy.click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("#s=");
+  const url = new URL(
+    await page.evaluate(() => navigator.clipboard.readText()),
+  );
+  expect(wireStudy(url.hash.slice(3)).physical).toMatchObject({
+    treatment: "recessed",
+    climb: { high: 9.2 },
+  });
+  await field(crown, "Treatment").selectOption("raised");
+  await expect(field(crown, "Heights")).toHaveValue("centers");
+  await expect(high).toHaveValue("9.2");
+  await expect(prepares).toBeEnabled();
+});
+
+test("a normal past the disk is said to lie outside it, not under higher lines", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // The ellipse's upper right alone: normal 25 starts at its far end, (−2, 0).
+  const d = await openLink(page, {
+    ...defaultRelief("curve"),
+    roles: ["curve", "construction", "construction-lines"],
+    climb: { high: 5 },
+    disk: { x: 1.2, y: 1.9, radius: 1 },
+  });
+  await prepared(d);
+  const follow = d.getByLabel("Follow a normal");
+  const note = d.getByTestId("followed-normal");
+  const marked = d.locator(".relief-followed path");
+  await follow.fill("25");
+  await expect(note).toContainText("Normal 25 of 48");
+  await expect(note).toContainText("It lies outside the disk.");
+  await expect(note).not.toContainText("Higher lines cover");
+  await expect(marked).toHaveAttribute("d", "");
+  await follow.fill("7");
+  await expect(note).toContainText("Normal 7 of 48");
+  await expect(note).not.toContainText("outside");
+  await expect(marked).toHaveAttribute("d", /^M/);
 });
 
 test("a link carries the edited rise, older links open at one height and a damaged one is refused", async ({

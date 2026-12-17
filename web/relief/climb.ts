@@ -68,6 +68,17 @@ export const climbOf = (
 ): Climb | undefined =>
   p.climb && !climbUnavailable(source, p) ? { ...p.climb } : undefined;
 
+// Settings whose rise can be prepared and linked: where no line may rise its
+// field is gone, so a rise left empty there returns to the opening one
+// rather than hold the solid back with nowhere to enter it.
+export const settledClimb = (
+  source: ReliefSource,
+  p: ReliefPhysical,
+): ReliefPhysical =>
+  p.climb && !Number.isFinite(p.climb.high) && climbUnavailable(source, p)
+    ? { ...p, climb: { ...openingClimb } }
+    : p;
+
 export const climbHelp = {
   heights: tiered(
     "One height for every line, or normals that rise to their centers of curvature.",
