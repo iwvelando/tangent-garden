@@ -994,3 +994,46 @@ func TestClimbReportsRolesLinesAndChecks(t *testing.T) {
 		}
 	}
 }
+
+// A gap wider than the lines, filled because the profile asks for a wide
+// one, still stands as low as its lower side right up to the taller line.
+func TestClimbWideFilledGapTakesItsLowerSide(t *testing.T) {
+	q := climbCrossing(t, 0, climbLine("high", 1, 1, [2]float64{-15, 5.5}, [2]float64{15, 5.5}), climbLine("low", 0, 0, [2]float64{-15, -5.5}, [2]float64{15, -5.5}),
+		climbLine("left", 0, 0, [2]float64{-15, -5.5}, [2]float64{-15, 5.5}), climbLine("right", 0, 0, [2]float64{15, -5.5}, [2]float64{15, 5.5}))
+	q.Profile.Gap = 12
+	q.Grid = 0.4
+	q.Design.Simplify = true
+	s := buildPlanar(t, q)
+	soundMesh(t, s.Solid)
+	for _, y := range []float64{-4, 0.1, 3, 4} {
+		if z := heightOver(s.Solid, complex(0.03, y)); math.Abs(z-2.8) > 1e-9 {
+			t.Errorf("the filling is %g mm high at %g, want 2.8", z, y)
+		}
+	}
+	if z := heightOver(s.Solid, 0.03+5.5i); math.Abs(z-10.8) > 1e-9 {
+		t.Errorf("the high line is %g mm high", z)
+	}
+}
+
+// How much of a line shows, and the treads of the gentlest and steepest
+// climbs whatever order the lines come in.
+func TestClimbReportMeasuresEachLine(t *testing.T) {
+	long := climbLine("long", 0, 1, [2]float64{-20, 10}, [2]float64{20, 10})
+	short := climbLine("short", 0, 1, [2]float64{-5, -10}, [2]float64{5, -10})
+	// Over the middle of long, 4 mm to either side of x = 0 and its caps.
+	over := climbLine("over", 1, 1, [2]float64{-4, 10}, [2]float64{4, 10})
+	for _, lines := range [][]PlanarPolyline{{long, short, over}, {short, over, long}} {
+		s := buildPlanar(t, climbCrossing(t, 0, lines...))
+		shown := map[string]float64{}
+		for _, l := range s.ClimbReport.Lines {
+			shown[l.ID] = l.Shown
+		}
+		// 10 of long's 40 mm lie under over, within a sample at each end.
+		if len(shown) != 2 || shown["short"] != 1 || math.Abs(shown["long"]-0.75) > 0.01 {
+			t.Errorf("shown %v", shown)
+		}
+		if c := planarCheck(t, s, "climb-steps"); math.Abs(c.Value-1) > 1e-9 || !strings.Contains(c.Detail, "0.25–1 mm") {
+			t.Errorf("steps %+v", c)
+		}
+	}
+}
