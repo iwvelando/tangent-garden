@@ -21,8 +21,8 @@
 // leaves no result in its report, so nothing the plan selected can vanish
 // on the way to the runner. The run builds the app once, regenerates the
 // whole gallery when the plan owes artwork (until #875 decides otherwise),
-// rebuilds only when that changed `web/examples`, refuses to test a server
-// it did not start, and fails when the candidate changes under it.
+// rebuilds only when that changed `web/examples`, serves each browser
+// stage its own preview, and fails when the candidate changes under it.
 //
 // It writes a record and the pull request's verification section under
 // .verification/verify-change (ignored by Git). docs/contributing.md,
@@ -35,7 +35,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createConnection } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localPool } from "./go-race.mjs";
@@ -46,15 +45,12 @@ import {
   explain,
   makePlan,
   staleness,
+  widen,
 } from "./verify-plan.mjs";
 import * as defaultPolicy from "./verify-plan-policy.mjs";
 
 export const recordSchema = "tangent-garden/verify-change-record";
 export const recordVersion = 1;
-// The port Playwright's preview serves the build on (playwright.config.ts).
-// Locally Playwright reuses a server already there, which could be another
-// build or checkout.
-export const previewPort = 4173;
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const short = (sha) => (sha ? sha.slice(0, 12) : "unknown");
@@ -86,7 +82,9 @@ export function route(plan) {
         ...asked.map((a) => `the ${a.role} asked for ${a.unit}: ${a.reason}`),
       ],
     };
-  const widened = additions.some((a) => !a.unit.startsWith("local:"));
+  const widened = additions.some(
+    (a) => !a.unit.startsWith("local:") || runnable.has(a.unit.slice(6)),
+  );
   if (plan.class === "durations" && !widened)
     return {
       kind: "durations",
@@ -97,7 +95,8 @@ export function route(plan) {
   const units = [...effectiveUnits(plan)].filter(
     (u) => !u.startsWith("local:"),
   );
-  if (!units.length)
+  const runs = [...owedBy(plan)].some((id) => runnable.has(id));
+  if (!units.length && !runs)
     return {
       kind: "none",
       command: null,
@@ -113,6 +112,10 @@ export function route(plan) {
     reasons: ["the plan's affected checks"],
   };
 }
+
+// Local obligations a command can meet, which a widening asks this run to
+// meet: the gallery, the WebKit spec files and the durations gate.
+const runnable = new Set(["thumbnails", "webkit", "check-durations"]);
 
 // Local obligations a plan owes, by id: the planner's and any added.
 const owedBy = (plan) =>
@@ -186,12 +189,21 @@ export function stagesFor(
   const chromium = of("chromium");
   const extra = thumbnails && !chromium.includes(gallery) ? [gallery] : [];
   const webkit = of("webkit");
+  // WebKit asked for without WebKit units (local:webkit): every WebKit
+  // spec file the plan knows of.
+  const webkitExtra =
+    owed.has("webkit") && !webkit.length
+      ? [...(plan.selected ?? []), ...(plan.excluded ?? [])]
+          .map((x) => x.unit)
+          .filter((u) => u.startsWith("webkit:"))
+          .sort(order)
+      : [];
   const gaps = [];
   const skipped = [];
-  const runsWebkit = webkit.length > 0 && darwin;
-  if (webkit.length && !darwin) {
+  const runsWebkit = webkit.length + webkitExtra.length > 0 && darwin;
+  if (webkit.length + webkitExtra.length && !darwin) {
     gaps.push(
-      `WebKit not run on ${platform}: CI's webkit job runs ${plural(webkit.length, "spec file")} on macOS`,
+      `WebKit not run on ${platform}: CI's webkit job runs ${plural(webkit.length + webkitExtra.length, "spec file")} on macOS`,
     );
     skipped.push(...webkit);
   }
@@ -232,10 +244,11 @@ export function stagesFor(
       env: {
         TEST_FILES: files([...chromium, ...extra]),
         PLAYWRIGHT_JSON_OUTPUT_NAME: join(reportDir, "chromium-report.json"),
-        // This build on its own preview, never a server BASE_URL names.
-        BASE_URL: "",
       },
       browser: "chromium",
+      // This build on a preview of its own (scripts/pre-pr.mjs,
+      // stageEnvironment), never a server already running or BASE_URL.
+      preview: true,
       units: chromium,
       extra,
       stream: true,
@@ -250,13 +263,13 @@ export function stagesFor(
         ...(parallel ? ["LOCAL_WEBKIT_JOBS=3"] : []),
       ],
       env: {
-        TEST_FILES: files(webkit),
+        TEST_FILES: files([...webkit, ...webkitExtra]),
         PLAYWRIGHT_JSON_OUTPUT_NAME: join(reportDir, "webkit-report.json"),
-        BASE_URL: "",
       },
       browser: "webkit",
+      preview: true,
       units: webkit,
-      extra: [],
+      extra: webkitExtra,
       stream: true,
     });
   if (owed.has("check-durations"))
@@ -313,24 +326,6 @@ export function goSeen(record) {
   );
 }
 
-// Whether anything accepts connections on a local port: Playwright would
-// test it instead of this build.
-export function portFree(port, host = "127.0.0.1") {
-  return new Promise((done) => {
-    const socket = createConnection({ port, host });
-    socket.setTimeout(2000);
-    socket.once("connect", () => {
-      socket.destroy();
-      done(false);
-    });
-    socket.once("timeout", () => {
-      socket.destroy();
-      done(false);
-    });
-    socket.once("error", () => done(true));
-  });
-}
-
 // ---------------------------------------------------------------------------
 // The runner. Stages overlap as in make pre-pr (#845): the quick checks,
 // the script tests, Go and the build together, then the engine checks and
@@ -345,7 +340,6 @@ export async function runChange({
   digest,
   dirty,
   changedSince,
-  portFree: free,
   readReport,
   readGo,
   log,
@@ -458,13 +452,6 @@ export async function runChange({
         fail(
           "stale",
           `The candidate changed during the run (${changed.slice(0, 10).join(", ")}${changed.length > 10 ? ", …" : ""}): what ran no longer describes it. Plan and run again.`,
-        );
-        break;
-      }
-      if (!(await free(previewPort))) {
-        fail(
-          "preview",
-          `Something already serves 127.0.0.1:${previewPort}, and Playwright would test it instead of this build. Stop it (a preview for the owner belongs on another port: npm run preview:lan -- --port 4180 --strictPort), then run again.`,
         );
         break;
       }
@@ -741,11 +728,34 @@ export function handoff(record) {
 // ---------------------------------------------------------------------------
 // Plans: a fresh one of the working tree, with what was added to it.
 
-// The current plan, keeping a saved plan's additions when it still
-// describes the same comparison. A stale saved plan is dropped.
-export function preparePlan({ current, saved }) {
-  if (!saved || staleness(saved, current)) return current;
-  return { ...current, additions: saved.additions ?? [] };
+// The current plan with a saved plan's additions, each replayed as a
+// widening of the current plan, which validates it. Nothing else of the
+// saved plan counts: its selection, class and source could describe
+// another state, or have been edited. A stale saved plan, of another tree,
+// base or planner, is dropped; `strict` (--plan) refuses it instead.
+export function preparePlan({
+  current,
+  saved,
+  strict = false,
+  file = "the saved plan",
+}) {
+  if (!saved) return current;
+  const stale = staleness(saved, current);
+  if (stale) {
+    if (strict)
+      throw new Error(
+        `${file} is stale:\n${stale.map((s) => `- ${s}`).join("\n")}\nplan again (make verify-plan) and widen the new plan`,
+      );
+    return current;
+  }
+  let plan = current;
+  for (const a of saved.additions ?? [])
+    try {
+      plan = widen(plan, a);
+    } catch (error) {
+      throw new Error(`${file} adds ${a.unit}: ${error.message}`);
+    }
+  return plan;
 }
 
 function parseArgs(argv) {
@@ -795,7 +805,6 @@ export async function verifyChange({
   parallel = !env.CI && localPool().slots >= 4,
   run,
   now = () => performance.now(),
-  portFree: free = portFree,
   readReport,
   readGo,
   controller = new AbortController(),
@@ -810,20 +819,15 @@ export async function verifyChange({
   const planFile = current.source
     ? join(state, "plans", `${current.source.candidateTree}.json`)
     : null;
-  let plan = current;
-  if (opts.plan) {
-    const saved = JSON.parse(readFileSync(opts.plan, "utf8"));
-    const stale = staleness(saved, current);
-    if (stale)
-      throw new Error(
-        `${opts.plan} is stale:\n${stale.map((s) => `- ${s}`).join("\n")}\nplan again (make verify-plan) and widen the new plan`,
-      );
-    plan = saved;
-  } else if (planFile && existsSync(planFile))
-    plan = preparePlan({
-      current,
-      saved: JSON.parse(readFileSync(planFile, "utf8")),
-    });
+  // The fresh plan decides; a saved one adds only its validated widenings.
+  const savedFile =
+    opts.plan ?? (planFile && existsSync(planFile) ? planFile : null);
+  const plan = preparePlan({
+    current,
+    saved: savedFile ? JSON.parse(readFileSync(savedFile, "utf8")) : null,
+    strict: Boolean(opts.plan),
+    file: opts.plan ?? "the saved plan of this tree",
+  });
   if (planFile) {
     mkdirSync(dirname(planFile), { recursive: true });
     writeFileSync(planFile, JSON.stringify(plan, null, 2) + "\n");
@@ -873,7 +877,6 @@ export async function verifyChange({
           .split("\n")
           .filter(Boolean)
           .filter((p) => !(stages.thumbnails && p.startsWith("web/examples/"))),
-      portFree: free,
       readReport:
         readReport ?? ((s) => readJson(s.env.PLAYWRIGHT_JSON_OUTPUT_NAME)),
       readGo: readGo ?? ((s) => readJson(s.env.RACE_TIMINGS)),
@@ -911,6 +914,26 @@ export async function verifyChange({
       messages: [],
     };
   }
+  // Every route ran a check of the tree it planned. The full route's
+  // gallery may be regenerated, which make pre-pr itself requires to be
+  // committed; anything else changed means what ran describes another tree.
+  const endTree = tree();
+  if (rt.kind !== "affected" && result.ok) {
+    const changed = git(["diff-tree", "-r", "--name-only", startTree, endTree])
+      .split("\n")
+      .filter(Boolean)
+      .filter((p) => !(rt.kind === "full" && p.startsWith("web/examples/")));
+    if (changed.length) {
+      const message = `The candidate changed during the run (${changed.slice(0, 10).join(", ")}${changed.length > 10 ? ", …" : ""}): what ran no longer describes it. Plan and run again.`;
+      log(message);
+      result = {
+        ...result,
+        ok: false,
+        failed: "stale",
+        messages: [...result.messages, message],
+      };
+    }
+  }
   const record = changeRecord(result, {
     plan,
     planFile: planFile && relativeTo(cwd, planFile),
@@ -919,7 +942,7 @@ export async function verifyChange({
     role: opts.role,
     head,
     startTree,
-    endTree: tree(),
+    endTree,
     startedAt,
     darwin,
     parallel,

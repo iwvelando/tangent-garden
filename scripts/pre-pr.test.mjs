@@ -18,7 +18,9 @@ import {
   prePrRecord,
   prePrStages,
   report,
+  makeRunner,
   runPrePr,
+  stageEnvironment,
   workingTree,
   stopGroup,
 } from "./pre-pr.mjs";
@@ -563,6 +565,112 @@ test("the working tree is added to a copy of its own index, as old as the index"
     assert.notEqual(tree, seed, "the edit is part of the working tree");
     git("add", "--all");
     assert.equal(tree, git("write-tree").trim());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A full or planned run sets its stages' selections itself. One left in
+// the environment, or in MAKEFLAGS from an outer `make VAR=…`, silently
+// narrowed or skipped what it runs: TEST_FILES filtered a full Chromium
+// run, SKIP_BUILD tested a stale build, BASE_URL tested another site
+// (#880). Only GO_JOBS, which changes how fast and not what, carries over.
+// A browser stage serves this build on a port of its own.
+test("a stage's environment keeps its own selections and none left outside", () => {
+  const base = {
+    PATH: "/bin",
+    TEST_FILES: "a.spec.ts",
+    TEST_SHARD: "2/12",
+    SKIP_BUILD: "1",
+    BASE_URL: "https://example.com",
+    GO_PACKAGES: "engine",
+    MAKEFLAGS: "w -- SCRIPT_TESTS=scripts/a.test.mjs GO_JOBS=3 SKIP_WASM=1",
+    MAKELEVEL: "1",
+  };
+  const { env, args } = stageEnvironment(
+    base,
+    {
+      args: ["test-browser", "SKIP_BUILD=1"],
+      env: { TEST_FILES: "tests/b.spec.ts" },
+      preview: true,
+    },
+    { previewPort: 5555 },
+  );
+  assert.equal(env.PATH, "/bin");
+  assert.equal(env.TEST_FILES, "tests/b.spec.ts");
+  for (const k of [
+    "TEST_SHARD",
+    "SKIP_BUILD",
+    "BASE_URL",
+    "GO_PACKAGES",
+    "MAKEFLAGS",
+    "MAKELEVEL",
+  ])
+    assert.ok(!(k in env), k);
+  assert.equal(env.PREVIEW_PORT, "5555");
+  assert.deepEqual(args, ["test-browser", "SKIP_BUILD=1", "GO_JOBS=3"]);
+  // GO_JOBS from the environment too; no preview port without a browser.
+  const go = stageEnvironment({ GO_JOBS: "2" }, { args: ["test-go"] }, {});
+  assert.deepEqual(go.args, ["test-go", "GO_JOBS=2"]);
+  assert.ok(!("PREVIEW_PORT" in go.env));
+  // The full route's browser stages serve their own preview too.
+  const { after } = prePrStages({ darwin: true });
+  for (const name of ["test-browser", "test-webkit"])
+    assert.equal(after.find((s) => s.name === name).preview, true, name);
+});
+
+test("a child make sees only its stage's selections, through a real outer make", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pre-pr-env-"));
+  try {
+    writeFileSync(
+      join(dir, "Makefile"),
+      [
+        "outer:",
+        `\t@node runner.mjs`,
+        "show:",
+        "\t@echo 'make: files=$(TEST_FILES) go=$(GO_PACKAGES) scripts=$(SCRIPT_TESTS) skip=$(SKIP_BUILD) jobs=$(GO_JOBS)'",
+        '\t@echo "env: files=$$TEST_FILES base=$$BASE_URL port=$$PREVIEW_PORT"',
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(dir, "runner.mjs"),
+      `import { makeRunner } from ${JSON.stringify(join(import.meta.dirname, "pre-pr.mjs"))};
+const out = [];
+const run = makeRunner((s) => out.push(s), { cwd: process.cwd(), freePort: async () => 6543 });
+const ok = await run(
+  { name: "show", args: ["show"], env: { TEST_FILES: "tests/own.spec.ts" }, preview: true },
+  { stream: false, signal: new AbortController().signal },
+);
+process.stdout.write(out.join("\\n") + "\\n" + (ok ? "ok" : "failed") + "\\n");
+`,
+    );
+    const out = execFileSync(
+      "make",
+      [
+        "--no-print-directory",
+        "outer",
+        "GO_PACKAGES=engine",
+        "SCRIPT_TESTS=scripts/a.test.mjs",
+        "SKIP_BUILD=1",
+        "GO_JOBS=3",
+      ],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TEST_FILES: "tests/outer.spec.ts",
+          BASE_URL: "https://example.com",
+        },
+      },
+    );
+    assert.match(out, /^ok$/m);
+    assert.match(
+      out,
+      /make: files=tests\/own\.spec\.ts go= scripts= skip= jobs=3/,
+    );
+    assert.match(out, /env: files=tests\/own\.spec\.ts base= port=6543/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

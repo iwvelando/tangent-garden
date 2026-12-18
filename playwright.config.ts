@@ -2,8 +2,15 @@ import { cpus } from "node:os";
 import { defineConfig } from "@playwright/test";
 import { shardFiles } from "./tests/shards";
 
-// BASE_URL points the tests at a deployed site instead of a local preview build.
-const remote = process.env.BASE_URL;
+// BASE_URL points the tests at a deployed site instead of a local preview
+// build; empty, it names none.
+const remote = process.env.BASE_URL || undefined;
+// PREVIEW_PORT serves this build on a port of its own and never reuses a
+// server already there: make verify-change and make pre-pr give each browser
+// stage a free one, so a preview left on 4173, perhaps of another checkout,
+// is never what they test (#880).
+const ownPort = Number(process.env.PREVIEW_PORT) || undefined;
+const local = `http://127.0.0.1:${ownPort ?? 4173}`;
 // WEBKIT=1 adds Safari's engine and shared mobile-input checks (`make test-webkit`).
 // It is opt-in so ordinary runs need only Chromium installed.
 const webkit = /webkit\.spec\.ts$/;
@@ -48,7 +55,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 30_000, toPass: { timeout: 30_000 } },
   use: {
-    baseURL: remote ?? "http://127.0.0.1:4173",
+    baseURL: remote ?? local,
     viewport: { width: 1440, height: 1000 },
   },
   projects: [
@@ -80,8 +87,8 @@ export default defineConfig({
   webServer: remote
     ? undefined
     : {
-        command: "npm run preview -- --port 4173 --strictPort",
-        url: "http://127.0.0.1:4173",
-        reuseExistingServer: !process.env.CI,
+        command: `npm run preview -- --port ${ownPort ?? 4173} --strictPort`,
+        url: local,
+        reuseExistingServer: !process.env.CI && !ownPort,
       },
 });

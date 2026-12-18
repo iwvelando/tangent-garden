@@ -17,7 +17,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { treeSource } from "./verify-graph.mjs";
@@ -28,7 +27,6 @@ import {
   changeRecord,
   goSeen,
   handoff,
-  portFree,
   preparePlan,
   route,
   runChange,
@@ -176,8 +174,9 @@ test("an isolated change runs its units, the invariants and the artwork", () => 
   assert.ok(files.includes("tests/gallery.spec.ts"));
   assert.ok(!files.includes("tests/tesseract-loop.spec.ts"));
   assert.ok(chromium.env.PLAYWRIGHT_JSON_OUTPUT_NAME);
-  // Always this build on its own preview, never a server BASE_URL names.
-  assert.equal(chromium.env.BASE_URL, "");
+  // Always this build on a preview of its own, never BASE_URL's site.
+  assert.equal(chromium.preview, true);
+  assert.ok(!("BASE_URL" in chromium.env));
   // The rebuild after regenerated artwork comes before the browsers.
   assert.equal(stages.after[0].onlyIfChanged, true);
   assert.deepEqual(stages.after[0].args, ["build", "SKIP_WASM=1"]);
@@ -238,7 +237,7 @@ test("Go packages, script tests and spec files are named exactly", () => {
   assert.ok(
     webkit.env.TEST_FILES.split(" ").includes("tests/mobile-inputs.spec.ts"),
   );
-  assert.equal(webkit.env.BASE_URL, "");
+  assert.equal(webkit.preview, true);
   // Off macOS, WebKit is a gap left to CI's webkit job, never a pass.
   const linux = stagesFor(plan, { darwin: false, parallel: true });
   assert.equal(stageFor(linux, "test-webkit"), undefined);
@@ -366,7 +365,6 @@ const harness = (plan, over = {}) => {
     digest: () => "same",
     dirty: () => "",
     changedSince: () => [],
-    portFree: async () => true,
     log: () => {},
     ...reportsFor(stages),
     ...over,
@@ -481,32 +479,6 @@ test("a selected spec file or Go package missing from its report fails", async (
   });
   assert.equal(r3.failed, "test-browser");
   assert.ok(r3.vanished.length > 1);
-});
-
-test("a server already on the preview port stops the run before the browsers", async () => {
-  const plan = planOf([m("tests/lace.spec.ts")]);
-  const { run, calls } = fakeRun();
-  const r = await runChange({
-    ...harness(plan),
-    run,
-    portFree: async () => false,
-  });
-  assert.equal(r.ok, false);
-  assert.equal(r.failed, "preview");
-  assert.ok(!calls.includes("test-browser"));
-  assert.match(r.messages.join(" "), /4173/);
-});
-
-test("the preview port check sees a listening server", async () => {
-  const server = createServer().listen(0, "127.0.0.1");
-  await new Promise((done) => server.once("listening", done));
-  const { port } = server.address();
-  try {
-    assert.equal(await portFree(port), false);
-  } finally {
-    await new Promise((done) => server.close(done));
-  }
-  assert.equal(await portFree(port), true);
 });
 
 test("a candidate that changes during the run is stale, not verified", async () => {
@@ -680,7 +652,6 @@ const inRepo = (r, over = {}) => {
         return true;
       },
       now: clock(),
-      portFree: async () => true,
       readReport: (s) => ({
         suites: s.env.TEST_FILES.split(" ").map((f) => ({
           file: f.replace(/^tests\//, ""),
@@ -864,6 +835,155 @@ test("a saved plan's additions run; a stale one is refused", async () => {
   }
 });
 
+// A saved plan is evidence of what someone added, not of what the change
+// needs: the fresh plan decides, and only the saved plan's additions are
+// replayed, each validated as a widening of the fresh one (#880 review).
+test("a saved plan contributes only valid additions; its own selection is never trusted", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "tests/b.spec.ts": "test(2);\n" });
+    const tree = () =>
+      workingTree((args, env) =>
+        execFileSync("git", args, { cwd: r.dir, encoding: "utf8", env }),
+      );
+    const widened = widen(makePlan({ cwd: r.dir, tree }), {
+      unit: "chromium:tests/a.spec.ts",
+      reason: "shares the helper",
+      role: "reviewer",
+      at: "2026-12-18T00:00:00Z",
+    });
+    mkdirSync(join(r.dir, ".verification"), { recursive: true });
+    const file = join(r.dir, ".verification", "plan.json");
+    // Same identities, but the selection emptied and the class changed.
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...widened,
+        full: null,
+        selected: [],
+        obligations: [],
+        class: "docs",
+      }),
+    );
+    const { options } = inRepo(r);
+    const result = await verifyChange({ argv: ["--plan", file], ...options });
+    assert.equal(result.record.route.kind, "affected");
+    assert.ok(result.record.executed.includes("chromium:tests/b.spec.ts"));
+    assert.ok(result.record.executed.includes("chromium:tests/a.spec.ts"));
+    // An addition the fresh plan does not know is refused.
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...widened,
+        additions: [
+          {
+            unit: "chromium:tests/nowhere.spec.ts",
+            reason: "x",
+            role: "reviewer",
+          },
+        ],
+      }),
+    );
+    const bad = inRepo(r);
+    await assert.rejects(
+      verifyChange({ argv: ["--plan", file], ...bad.options }),
+      /nowhere\.spec\.ts/,
+    );
+    assert.deepEqual(bad.ran, []);
+    // Committing the change keeps the tree: the plan still applies, and
+    // the record names the new head with nothing uncommitted.
+    writeFileSync(file, JSON.stringify(widened));
+    r.run("add", "tests/b.spec.ts");
+    r.run("commit", "-q", "-m", "change");
+    const after = inRepo(r);
+    const committed = await verifyChange({
+      argv: ["--plan", file],
+      ...after.options,
+    });
+    assert.equal(committed.record.candidate.head, r.run("rev-parse", "HEAD"));
+    assert.deepEqual(committed.record.candidate.working, {
+      staged: 0,
+      unstaged: 0,
+      untracked: 0,
+    });
+    assert.ok(committed.record.executed.includes("chromium:tests/a.spec.ts"));
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a local addition that a command can run runs, even on a Markdown change", async () => {
+  const r = repo();
+  try {
+    r.commit(
+      {
+        ...seed,
+        "web/examples/thumbnails.json": "{}\n",
+        "tests/webkit.spec.ts": "test();\n",
+      },
+      "seed",
+    );
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "docs/a.md": "edited\n" });
+    const tree = () =>
+      workingTree((args, env) =>
+        execFileSync("git", args, { cwd: r.dir, encoding: "utf8", env }),
+      );
+    const plan = widen(makePlan({ cwd: r.dir, tree }), {
+      unit: "local:thumbnails",
+      reason: "check the gallery",
+      role: "reviewer",
+      at: "2026-12-18T00:00:00Z",
+    });
+    assert.equal(route(plan).kind, "affected");
+    const stages = stagesFor(plan, { darwin: true });
+    assert.equal(stages.thumbnails?.artwork, "full");
+    assert.ok(stages.build);
+    const webkit = widen(makePlan({ cwd: r.dir, tree }), {
+      unit: "local:webkit",
+      reason: "Safari focus",
+      role: "reviewer",
+      at: "2026-12-18T00:00:00Z",
+    });
+    assert.equal(route(webkit).kind, "affected");
+    const w = stagesFor(webkit, { darwin: true }).after.find(
+      (s) => s.name === "test-webkit",
+    );
+    assert.deepEqual(w?.extra, ["webkit:tests/webkit.spec.ts"]);
+    assert.equal(w.env.TEST_FILES, "tests/webkit.spec.ts");
+  } finally {
+    r.cleanup();
+  }
+});
+
+// The full route ran a check of a tree that a stage changed under it: the
+// record must not pass it (#880 review).
+test("a candidate that changes during the full route fails, with its record", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "notes.txt": "a path no rule classifies\n" });
+    const { options } = inRepo(r, {
+      run: async (s) => {
+        if (s.name === "pre-pr") r.write({ "docs/probe.md": "written\n" });
+        return true;
+      },
+    });
+    const result = await verifyChange({ argv: [], ...options });
+    assert.equal(result.record.route.kind, "full");
+    assert.equal(result.code, 1);
+    assert.equal(result.record.failed, "stale");
+    assert.match(result.record.messages.join(" "), /docs\/probe\.md/);
+    const dir = join(r.dir, ".verification", "verify-change");
+    assert.ok(readdirSync(dir).some((f) => f.endsWith(".json")));
+  } finally {
+    r.cleanup();
+  }
+});
+
 test("a dry run shows the route and runs nothing", async () => {
   const r = repo();
   try {
@@ -961,3 +1081,152 @@ test("Playwright runs exactly the named spec files in each project", () => {
     "webkit mobile-inputs.spec.ts",
   ]);
 });
+
+// The web server Playwright would start, as its JSON listing reports it:
+// a preview of this build on the stage's own port, never reusing a server
+// there, and an empty BASE_URL is no remote site (#880). A BASE_URL that
+// names a site still tests that site, as the live smoke test does.
+test("Playwright serves this build on the stage's own port, and BASE_URL only names a site", () => {
+  const server = (env) => {
+    const r = spawnSync(
+      "npx",
+      ["playwright", "test", "--list", "--reporter=json"],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TEST_FILES: "tests/csp.spec.ts",
+          BASE_URL: undefined,
+          PREVIEW_PORT: undefined,
+          ...env,
+        },
+      },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).config.webServer ?? null;
+  };
+  const own = server({ PREVIEW_PORT: "5555", BASE_URL: "" });
+  assert.equal(own.url, "http://127.0.0.1:5555");
+  assert.match(own.command, /--port 5555 --strictPort/);
+  assert.equal(own.reuseExistingServer, false);
+  assert.equal(server({ BASE_URL: "" }).url, "http://127.0.0.1:4173");
+  assert.equal(server({ BASE_URL: "https://example.com" }), null);
+});
+
+// The whole path a browser stage takes, for real: stagesFor's stage, the
+// runner's environment, Make, the Playwright config, Vite's preview and a
+// spec that navigates relatively. An empty BASE_URL gave Playwright an
+// empty base URL, and a server already on 4173 would have been tested in
+// place of this build (#880 review). Here the runner's own environment
+// carries BASE_URL="" and a stray TEST_FILES, and a foreign server holds
+// 4173 when it can. Needs Chromium, which CI's check job does not install.
+const chromiumReady = await (async () => {
+  try {
+    const { chromium } = await import("@playwright/test");
+    return existsSync(chromium.executablePath());
+  } catch {
+    return false;
+  }
+})();
+test(
+  "a browser stage tests this build on its own preview, navigating relatively",
+  {
+    skip: chromiumReady ? false : "Chromium is not installed here",
+    timeout: 120_000,
+  },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "verify-change-browser-"));
+    const { createServer } = await import("node:http");
+    const foreign = createServer((_, res) => res.end("<title>foreign</title>"));
+    const held = await new Promise((done) =>
+      foreign
+        .once("error", () => done(false))
+        .listen(4173, "127.0.0.1", () => done(true)),
+    );
+    try {
+      for (const f of [
+        "Makefile",
+        "package.json",
+        "playwright.config.ts",
+        "vite.config.ts",
+        "tests/shards.ts",
+        "scripts/precompressed-preview.mjs",
+        "deploy/content-security-policy.txt",
+      ]) {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), readFileSync(join(root, f)));
+      }
+      execFileSync("ln", ["-s", join(root, "node_modules"), "node_modules"], {
+        cwd: dir,
+      });
+      mkdirSync(join(dir, "dist"));
+      writeFileSync(
+        join(dir, "dist", "index.html"),
+        "<!doctype html><title>this build</title>",
+      );
+      writeFileSync(
+        join(dir, "tests", "nav.spec.ts"),
+        `import { expect, test } from "@playwright/test";
+test("relative navigation reaches this build", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("this build");
+});
+`,
+      );
+      const plan = {
+        selected: [{ unit: "chromium:tests/nav.spec.ts", reasons: ["x"] }],
+        excluded: [],
+        additions: [],
+        obligations: [],
+      };
+      const stage = stagesFor(plan, {
+        darwin: false,
+        reportDir: join(dir, "reports"),
+      }).after.find((s) => s.name === "test-browser");
+      writeFileSync(
+        join(dir, "run.mjs"),
+        `import { makeRunner } from ${JSON.stringify(join(root, "scripts", "pre-pr.mjs"))};
+const ok = await makeRunner(() => {}, { cwd: process.cwd() })(
+  ${JSON.stringify(stage)},
+  { stream: false, signal: new AbortController().signal },
+);
+process.exit(ok ? 0 : 1);
+`,
+      );
+      // Asynchronously: the foreign server answers from this process.
+      const { spawn } = await import("node:child_process");
+      const r = await new Promise((done) => {
+        const child = spawn(process.execPath, ["run.mjs"], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            BASE_URL: "",
+            TEST_FILES: "tests/elsewhere.spec.ts",
+            CI: "",
+          },
+        });
+        let out = "";
+        child.stdout.on("data", (d) => (out += d));
+        child.stderr.on("data", (d) => (out += d));
+        const limit = setTimeout(() => child.kill("SIGINT"), 90_000);
+        child.on("close", (status) => {
+          clearTimeout(limit);
+          done({ status, stdout: out, stderr: "" });
+        });
+      });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      const report = JSON.parse(
+        readFileSync(join(dir, "reports", "chromium-report.json"), "utf8"),
+      );
+      assert.deepEqual(
+        [...specsSeen(report, "chromium")],
+        ["chromium:tests/nav.spec.ts"],
+      );
+      assert.equal(report.stats.expected, 1);
+    } finally {
+      if (held) await new Promise((done) => foreign.close(done));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

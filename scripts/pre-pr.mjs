@@ -3,6 +3,7 @@
 // Only the light notebooks may overlap Go; both browser suites run alone.
 import { localPool } from "./go-race.mjs";
 import { spawn, execFileSync } from "node:child_process";
+import { createServer } from "node:net";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
@@ -33,15 +34,21 @@ export function prePrStages({ darwin, parallel = true }) {
     thumbnails: stage("thumbnails"),
     after: [
       { ...stage("build", "build", "SKIP_WASM=1"), onlyIfChanged: true },
-      stage("test-browser", "test-browser", "SKIP_BUILD=1"),
+      {
+        ...stage("test-browser", "test-browser", "SKIP_BUILD=1"),
+        preview: true,
+      },
       ...(darwin
         ? [
-            stage(
-              "test-webkit",
-              "test-webkit",
-              "SKIP_BUILD=1",
-              ...(parallel ? ["LOCAL_WEBKIT_JOBS=3"] : []),
-            ),
+            {
+              ...stage(
+                "test-webkit",
+                "test-webkit",
+                "SKIP_BUILD=1",
+                ...(parallel ? ["LOCAL_WEBKIT_JOBS=3"] : []),
+              ),
+              preview: true,
+            },
           ]
         : []),
     ],
@@ -297,10 +304,75 @@ export function stopGroup(
   };
 }
 
-// Make inherits command-line variables through MAKEFLAGS. The gallery
-// runs in this process so that it can wait on the two promises above.
-// A stage's `env` adds to the environment (make verify-change, #880).
-export function makeRunner(log) {
+// Variables that choose what a run selects, skips or tests against. A
+// full or planned run sets its stages' own, in their arguments and `env`;
+// one left in the environment, or in MAKEFLAGS from an outer `make VAR=…`,
+// would silently narrow or skip what it runs (#880): TEST_FILES filtering
+// a full Chromium run, SKIP_BUILD testing a stale build, BASE_URL another
+// site. Only `keptVariables`, which change how fast and not what, carry
+// over from the outer command.
+export const selectionVariables = [
+  "TEST_FILES",
+  "TEST_SHARD",
+  "GO_PACKAGES",
+  "SCRIPT_TESTS",
+  "SKIP_BUILD",
+  "SKIP_WASM",
+  "SKIP_RACE",
+  "SKIP_COVER",
+  "RACE_SHARD",
+  "COVER_SHARD",
+  "REPORTER",
+  "LOCAL_WEBKIT_JOBS",
+  "WEBKIT",
+  "BASE_URL",
+  "PREVIEW_PORT",
+  "PLAYWRIGHT_JSON_OUTPUT_NAME",
+  "RACE_TIMINGS",
+];
+export const keptVariables = ["GO_JOBS"];
+
+// The environment and Make arguments a stage runs with. MAKEFLAGS is
+// dropped: it carries an outer make's command-line variables, and flags
+// such as -n or -k, to every make below it. A browser stage (`preview`)
+// serves this build on a port of its own (PREVIEW_PORT,
+// playwright.config.ts), so it never tests a server already running, on
+// 4173 or anywhere else.
+export function stageEnvironment(base, s, { previewPort } = {}) {
+  const env = { ...base };
+  const flags = base.MAKEFLAGS ?? "";
+  const kept = [];
+  for (const name of keptVariables) {
+    const value =
+      new RegExp(`(?:^|\\s)${name}=(\\S+)`).exec(flags)?.[1] ?? base[name];
+    if (value !== undefined && value !== "") kept.push(`${name}=${value}`);
+  }
+  for (const k of ["MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "MAKELEVEL"])
+    delete env[k];
+  for (const k of [...selectionVariables, ...keptVariables]) delete env[k];
+  for (const [k, v] of Object.entries(s.env ?? {}))
+    if (v === null || v === undefined) delete env[k];
+    else env[k] = v;
+  if (s.preview) env.PREVIEW_PORT = String(previewPort);
+  return { env, args: [...s.args, ...kept] };
+}
+
+// A port no server holds now, for a stage's own preview.
+export function freePort() {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.once("error", fail);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+}
+
+// The gallery runs in this process so that it can wait on the two
+// promises above. Every other stage runs Make in its own process group,
+// with the environment `stageEnvironment` gives it.
+export function makeRunner(log, { cwd, freePort: port = freePort } = {}) {
   return async (s, options) => {
     const { stream, signal } = options;
     if (s.name === "thumbnails") {
@@ -309,13 +381,17 @@ export function makeRunner(log) {
       await buildThumbnails(options);
       return true;
     }
+    const { env, args } = stageEnvironment(process.env, s, {
+      previewPort: s.preview ? await port() : undefined,
+    });
     return new Promise((done, reject) => {
       // A make target can itself start workers. Stop the whole POSIX
       // process group on failure, including grandchildren of Make.
-      const child = spawn("make", ["--no-print-directory", ...s.args], {
+      const child = spawn("make", ["--no-print-directory", ...args], {
         detached: true,
         stdio: stream ? "inherit" : ["ignore", "pipe", "pipe"],
-        ...(s.env && { env: { ...process.env, ...s.env } }),
+        env,
+        ...(cwd && { cwd }),
       });
       child.on("error", reject);
       const out = [];
