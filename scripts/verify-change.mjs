@@ -678,7 +678,7 @@ export function handoff(record) {
           : rt.kind === "durations"
             ? "`make check-durations`, the durations-only gate"
             : "no build or test"
-    }: ${rt.reasons.join("; ")}.`,
+    }${rt.kind === "affected" ? "" : `: ${rt.reasons.join("; ")}`}.`,
   );
   p(
     `- **Additions:** ${

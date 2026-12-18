@@ -245,6 +245,40 @@ export function report({ times, failed, notRun }, darwin, log) {
   );
 }
 
+// Stops a stage's process group as a terminal's Ctrl-C would: SIGINT
+// first, which Playwright handles by stopping the preview server it runs
+// in a process group of its own. SIGTERM to the stage's group alone left
+// that server on port 4173 for the next run to test (#880). SIGTERM then
+// follows for anything still in the group, after `graceMs` or as soon as
+// the stage exits: call the function returned when it does.
+export function stopGroup(
+  pid,
+  {
+    kill = (p, signal) => process.kill(p, signal),
+    later = setTimeout,
+    clear = clearTimeout,
+    graceMs = 10_000,
+    log = () => {},
+  } = {},
+) {
+  const send = (signal) => {
+    try {
+      kill(-pid, signal);
+    } catch (error) {
+      if (error.code !== "ESRCH") log(error.message);
+    }
+  };
+  send("SIGINT");
+  const timer = later(() => send("SIGTERM"), graceMs);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    clear(timer);
+    send("SIGTERM");
+  };
+}
+
 // Make inherits command-line variables through MAKEFLAGS. The gallery
 // runs in this process so that it can wait on the two promises above.
 // A stage's `env` adds to the environment (make verify-change, #880).
@@ -271,17 +305,14 @@ export function makeRunner(log) {
         child.stdout.on("data", (d) => out.push(d));
         child.stderr.on("data", (d) => out.push(d));
       }
+      let stopped;
       const stop = () => {
-        if (!child.pid) return;
-        try {
-          process.kill(-child.pid, "SIGTERM");
-        } catch (error) {
-          if (error.code !== "ESRCH") log(error.message);
-        }
+        if (child.pid) stopped = stopGroup(child.pid, { log });
       };
       signal.addEventListener("abort", stop, { once: true });
       child.on("close", (code) => {
         signal.removeEventListener("abort", stop);
+        stopped?.();
         if (!stream) {
           log(`── ${s.name}`);
           const text = Buffer.concat(out).toString();

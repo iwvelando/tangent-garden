@@ -19,6 +19,7 @@ import {
   report,
   runPrePr,
   workingTree,
+  stopGroup,
 } from "./pre-pr.mjs";
 
 // A runner that records each stage's start and end, lets the event loop
@@ -447,4 +448,42 @@ test("the working tree's hash includes untracked files, leaves out ignored ones 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// A stage is stopped as a terminal's Ctrl-C would stop it: SIGINT first,
+// which Playwright handles by stopping the preview server it runs in a
+// process group of its own. SIGTERM, sent to the stage's group alone, left
+// that server on port 4173 for the next run to test (#880). SIGTERM
+// follows for whatever is left, once the stage exits or after a grace.
+test("a stage is stopped with SIGINT first, then SIGTERM", () => {
+  const sent = [];
+  const timers = [];
+  const kill = (pid, signal) => {
+    sent.push(`${pid} ${signal}`);
+  };
+  const later = (f, ms) => {
+    timers.push({ f, ms, cleared: false });
+    return timers.length - 1;
+  };
+  const clear = (id) => (timers[id].cleared = true);
+  const exited = stopGroup(42, { kill, later, clear, graceMs: 5000 });
+  assert.deepEqual(sent, ["-42 SIGINT"]);
+  assert.equal(timers[0].ms, 5000);
+  // The stage exits: SIGTERM for anything left in its group, and the
+  // grace timer is canceled.
+  exited();
+  assert.deepEqual(sent, ["-42 SIGINT", "-42 SIGTERM"]);
+  assert.equal(timers[0].cleared, true);
+  // A stage that ignores SIGINT gets SIGTERM after the grace.
+  sent.length = 0;
+  stopGroup(43, { kill, later, clear, graceMs: 5000 });
+  timers[1].f();
+  assert.deepEqual(sent, ["-43 SIGINT", "-43 SIGTERM"]);
+  // A group already gone is no error.
+  const gone = () => {
+    throw Object.assign(new Error("no such process"), { code: "ESRCH" });
+  };
+  const logged = [];
+  stopGroup(44, { kill: gone, later, clear, log: (m) => logged.push(m) })();
+  assert.deepEqual(logged, []);
 });
