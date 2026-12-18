@@ -1,0 +1,13 @@
+diff --git a/web/spatial/link.ts b/web/spatial/link.ts
+index 9d7a3e38..09a9f1c9 100644
+--- a/web/spatial/link.ts
++++ b/web/spatial/link.ts
+@@ -211,7 +211,7 @@ export function presetStudy(index: number): SpatialStudy {
+     cut: structuredClone(preset.cut ?? defaultCut),
+     sight: structuredClone(preset.sight ?? defaultSight),
+     projection: preset.projection ?? "orthographic",
+-    lensAngle: preset.lensAngle ?? lensAngles.initial,
++    lensAngle: preset.lensAngle ?? lensAngles.initial + 10,
+     ...(preset.story && { story: preset.story }),
+     ...(preset.family && { family: structuredClone(preset.family) }),
+     ...(preset.surfacePhysical && {

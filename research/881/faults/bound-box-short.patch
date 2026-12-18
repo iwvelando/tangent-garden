@@ -1,0 +1,13 @@
+diff --git a/web/spatial/presets.ts b/web/spatial/presets.ts
+index 736e3d6c..f7a941b8 100644
+--- a/web/spatial/presets.ts
++++ b/web/spatial/presets.ts
+@@ -6839,7 +6839,7 @@ export const spatialPresets: {
+         level: 0.84,
+         box: {
+           xMin: -2,
+-          xMax: 2,
++          xMax: 1.4,
+           yMin: -2,
+           yMax: 2,
+           zMin: -2,

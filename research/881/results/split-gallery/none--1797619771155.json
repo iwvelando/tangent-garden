@@ -1,0 +1,1234 @@
+{
+  "fault": "none",
+  "started": "2026-12-18T18:49:31.155Z",
+  "head": "124bece64b482923a54be3b301594189829d880a",
+  "workers": 4,
+  "grep": null,
+  "specs": [
+    "tests/gallery.spec.ts",
+    "tests/atlas.spec.ts",
+    "tests/finite-engraving.spec.ts"
+  ],
+  "buildSeconds": null,
+  "wallSeconds": 167.172,
+  "tests": [
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas opens nine roulette variants and cancel preserves the original study",
+      "status": "passed",
+      "seconds": 1.066,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas scheduler bounds work, supersedes stale generations and isolates snapshots",
+      "status": "passed",
+      "seconds": 0.472,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas geometry and resolved parameters match ordinary WASM requests in every cell",
+      "status": "passed",
+      "seconds": 0.932,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas expression ranges identify invalid cells and never adopt invalid drafts",
+      "status": "passed",
+      "seconds": 1.155,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas adoption changes only its two parameters and matches copied-link reload and SVG export",
+      "status": "passed",
+      "seconds": 1.606,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas delayed work is serial and cannot revive after regeneration, cancel or notebook switch",
+      "status": "passed",
+      "seconds": 6.122,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas artwork and keyboard controls at 390px in light with alternate colors",
+      "status": "passed",
+      "seconds": 0.909,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas artwork and keyboard controls at 1440px in light with alternate colors",
+      "status": "passed",
+      "seconds": 0.927,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas artwork and keyboard controls at 390px in dark with alternate colors",
+      "status": "passed",
+      "seconds": 0.889,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas artwork and keyboard controls at 1440px in dark with alternate colors",
+      "status": "passed",
+      "seconds": 0.978,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas defaults stay finite and increasing at scalar extremes and zero tracing distance",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas entry stays disabled for invalid and pending scalar edits",
+      "status": "passed",
+      "seconds": 3.157,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas entry uses tiered compatibility help and disables unsupported or excessive studies",
+      "status": "passed",
+      "seconds": 1.146,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas preserves edited layers, probe, animation, raw bounds and refined manual camera on cancel and adoption",
+      "status": "passed",
+      "seconds": 3.947,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas engine timeout stops unsent numerical work instead of queuing behind a timed-out computation",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas center cell keeps the frozen values exactly when rounding moves the midpoint",
+      "status": "passed",
+      "seconds": 0.105,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas treats any engine refusal as an unavailable cell, whatever its wording",
+      "status": "passed",
+      "seconds": 0.103,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas tabs switch between grid and full-quality variant without scrolling at 390px",
+      "status": "passed",
+      "seconds": 1.137,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas tabs switch between grid and full-quality variant without scrolling at 1440px",
+      "status": "passed",
+      "seconds": 1.106,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas reports a worker failure that arrives after an edit and keeps it through later edits",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas stale worker timeout also invalidates a replacement generation",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas owns delivered geometry independently across cells and inspection",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas freezes the whole study before later queued cells or adoption read it",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas pending range replacements and a newer study link discard old work",
+      "status": "passed",
+      "seconds": 4.318,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas entry stops playback and desktop sidebar scrolling leaves the drawing fixed",
+      "status": "passed",
+      "seconds": 0.869,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas entry invalidates a pending still export and never emits its late file",
+      "status": "passed",
+      "seconds": 2.069,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas admission reserves capped previews and original-quality hidden families and refinement",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas refuses delivered geometry beyond its aggregate numeric storage cap",
+      "status": "passed",
+      "seconds": 0.162,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas typing keeps the Generate button and feedback stable between scalar replies",
+      "status": "passed",
+      "seconds": 2.109,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas actions and headers align with their drawings at 390px",
+      "status": "passed",
+      "seconds": 0.831,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas actions and headers align with their drawings at 844px",
+      "status": "passed",
+      "seconds": 0.807,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas actions and headers align with their drawings at 1440px",
+      "status": "passed",
+      "seconds": 0.829,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas Generate spacing is independent of paired-field margins on first portrait open and rotation",
+      "status": "passed",
+      "seconds": 0.591,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas inspection timeout returns to the grid with its failure visible",
+      "status": "passed",
+      "seconds": 0.849,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas keeps focus in a range when editing after inspecting a variant",
+      "status": "passed",
+      "seconds": 0.899,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog supports only active roulette, consumed poles and curated map coefficients",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog roulette 3 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.105,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog roulette 5 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.107,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog pole 3 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.103,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog pole 5 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.107,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog light 3 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.105,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog light 5 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.107,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog clifford 3 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.104,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog clifford 5 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.106,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog dejong 3 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.104,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas catalog dejong 5 samples inclusive values and isolates preview quality from adoption",
+      "status": "passed",
+      "seconds": 0.106,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas twenty-five cell queue discards obsolete storage, coalesces inspection and enforces delivered numeric cap",
+      "status": "passed",
+      "seconds": 0.032,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas shared framing combines robust member fits without discarding distant families",
+      "status": "passed",
+      "seconds": 0.108,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas direct roulette 3 grid matches ordinary WASM at disclosed preview quality",
+      "status": "passed",
+      "seconds": 1.068,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas direct roulette 5 grid matches ordinary WASM at disclosed preview quality",
+      "status": "passed",
+      "seconds": 1.475,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas direct pole 3 grid matches ordinary WASM at disclosed preview quality",
+      "status": "passed",
+      "seconds": 1.052,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas direct pole 5 grid matches ordinary WASM at disclosed preview quality",
+      "status": "passed",
+      "seconds": 1.543,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas direct clifford 3 grid matches ordinary WASM at disclosed preview quality",
+      "status": "passed",
+      "seconds": 2.351,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas direct clifford 5 grid matches ordinary WASM at disclosed preview quality",
+      "status": "passed",
+      "seconds": 2.969,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas pair switching preserves frozen geometry and cannot apply dormant parameter fields",
+      "status": "passed",
+      "seconds": 1.445,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas Clifford full-density adoption survives links and PNG/SVG exports without preview overrides",
+      "status": "passed",
+      "seconds": 3.462,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature roulette light 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.323,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature roulette light 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.357,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature roulette dark 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.325,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature roulette dark 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.375,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature pole light 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.362,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature pole light 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.514,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature pole dark 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.358,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature pole dark 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.513,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature light light 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.468,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature light light 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.539,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature light dark 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.494,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature light dark 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.552,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature dejong light 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 2.06,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature dejong light 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 2.11,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature dejong dark 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 2.078,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature dejong dark 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 2.108,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature clifford light 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 2.078,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature clifford light 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 1.62,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature clifford dark 390px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 2.11,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas signature clifford dark 1440px uses five columns and current palette",
+      "status": "passed",
+      "seconds": 2.142,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas inspection refines to the full-quality fitted camera before enabling adoption",
+      "status": "passed",
+      "seconds": 2.142,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas pole budgets reserve every integrated trajectory's points",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas generated defaults remove endpoint arithmetic tails without rounding the source or entered ranges",
+      "status": "passed",
+      "seconds": 1.065,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas grid size stays chosen across cancel, adoption, another study and reload",
+      "status": "passed",
+      "seconds": 3.525,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas grid size survives denied browser storage in memory",
+      "status": "passed",
+      "seconds": 0.893,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas numeric range text stays clean after adoption and center inspection keeps ordinary WASM geometry",
+      "status": "passed",
+      "seconds": 2.88,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas cancellation-aware values match exact decimal arithmetic through two adoption generations",
+      "status": "passed",
+      "seconds": 0.166,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas reopening the adopted x 1.15 y -0.2 pedal has clean subtraction bounds",
+      "status": "passed",
+      "seconds": 1.525,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas admission and inspection ignore refinement where the definition cannot refine",
+      "status": "passed",
+      "seconds": 1.549,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas names a 5 × 5 limit when the same study fits 3 × 3",
+      "status": "passed",
+      "seconds": 13.337,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas previews request the documented capped quality",
+      "status": "passed",
+      "seconds": 0.643,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas entry refuses an unsupported study that settles after the request",
+      "status": "passed",
+      "seconds": 0.739,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas point light applicability follows consumed Cartesian coordinates and preserves other pairs",
+      "status": "passed",
+      "seconds": 0.027,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas new pairs use clean scale-aware ranges, exact centers and unchanged literal storage limits",
+      "status": "passed",
+      "seconds": 0.011,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas independent light 3 preview and inspection equal ordinary requests",
+      "status": "passed",
+      "seconds": 1.368,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas independent light 5 preview and inspection equal ordinary requests",
+      "status": "passed",
+      "seconds": 2.391,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas independent dejong 3 preview and inspection equal ordinary requests",
+      "status": "passed",
+      "seconds": 1.608,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas independent dejong 5 preview and inspection equal ordinary requests",
+      "status": "passed",
+      "seconds": 1.875,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas light cancel and adoption preserve edited study through playback links and real still exports",
+      "status": "passed",
+      "seconds": 2.562,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas dejong cancel and adoption preserve edited study through playback links and real still exports",
+      "status": "passed",
+      "seconds": 4.21,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas dejong ordinary validation exposes unavailable cells without clamping",
+      "status": "passed",
+      "seconds": 1.903,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas point source coordinate and map transitions admit only the current active pair",
+      "status": "passed",
+      "seconds": 2.636,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas new pair range edits and study replacement retire delayed previews and inspection",
+      "status": "passed",
+      "seconds": 4.095,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas largest admitted new interactions retain quality and cancel alongside existing equivalents",
+      "status": "passed",
+      "seconds": 9.257,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas Light inside a circle waits for scalar settlement and keeps raw drafts",
+      "status": "passed",
+      "seconds": 2.179,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas De Jong attractor waits for scalar settlement and keeps raw drafts",
+      "status": "passed",
+      "seconds": 2.115,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas shared light framing waits for all outcomes and reveals one stable grid",
+      "status": "passed",
+      "seconds": 5.203,
+      "error": null
+    },
+    {
+      "file": "atlas.spec.ts",
+      "title": "atlas shared dejong framing waits for all outcomes and reveals one stable grid",
+      "status": "passed",
+      "seconds": 5.498,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving sampling, curated applicability and literal aggregate ceilings",
+      "status": "passed",
+      "seconds": 0.467,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving scheduler owns full-quality results and retires stale and fatal work",
+      "status": "passed",
+      "seconds": 0.011,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving production overlay, selected construction, recovery and vector still",
+      "status": "passed",
+      "seconds": 1.596,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "lamp lace preset declares a circular polar track and explanatory member",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "lamp lace production WASM members match standalone geometry at their displayed values",
+      "status": "passed",
+      "seconds": 0.836,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving reverse sampling is bit-exact and coincident values preserve entered precision",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving camera is shared independently and disabling restores the source camera",
+      "status": "passed",
+      "seconds": 1.493,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated sourceX uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.44,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated sourceY uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.44,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated sourceRadius uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.445,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated poleX uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.365,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated poleY uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.357,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated a uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.383,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving partial and all-invalid families preserve gaps and disclose missing members",
+      "status": "passed",
+      "seconds": 0.67,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving scalar edits reset target ranges and preserve work on a refused budget",
+      "status": "passed",
+      "seconds": 1.907,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving invalid constants identify their own field",
+      "status": "passed",
+      "seconds": 1.119,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving cancels deferred generations, selection coalesces and notebook replacement retires its worker",
+      "status": "passed",
+      "seconds": 15.438,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving worker deadline stops the queue and re-enable starts a fresh engine",
+      "status": "passed",
+      "seconds": 1.186,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving legend names the members it draws, not the previous study",
+      "status": "passed",
+      "seconds": 0.846,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "choosing an ordinary preset after the lamp's lace leaves no family behind",
+      "status": "passed",
+      "seconds": 0.943,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving caps bind independently at their literal limits and the scheduler retires what it refuses",
+      "status": "passed",
+      "seconds": 0.503,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving survives clearing the member count before typing a new one",
+      "status": "passed",
+      "seconds": 0.816,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving refined to its view keeps its drawing while a zoom recomputes it",
+      "status": "passed",
+      "seconds": 1.735,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "a linked trace animation survives opening with the engraving on",
+      "status": "passed",
+      "seconds": 1.327,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving motion membership has exact boundaries and keeps unavailable slots",
+      "status": "passed",
+      "seconds": 0.262,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving turnaround holds the exact endpoint for visible absolute time",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving uses the normal animation panel and prepared member geometry",
+      "status": "passed",
+      "seconds": 2.012,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving shared playback restores edited camera and vector capture at desktop width",
+      "status": "passed",
+      "seconds": 0.984,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving shared playback restores edited camera and vector capture at phone width",
+      "status": "passed",
+      "seconds": 1.019,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving construction toggles draw only its selected member",
+      "status": "passed",
+      "seconds": 0.814,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "lamp lace opens clean with authored family playback and working construction layers",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "shared ordinary playback keeps its timeline inside the scrolled desktop sidebar",
+      "status": "passed",
+      "seconds": 0.561,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "shared family playback keeps its timeline inside the scrolled desktop sidebar",
+      "status": "passed",
+      "seconds": 0.679,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving reveal once movie decodes with exact timing and held-current endpoint geometry",
+      "status": "passed",
+      "seconds": 9.938,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving window once movie decodes with exact timing and held-current endpoint geometry",
+      "status": "passed",
+      "seconds": 9.526,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving reveal back-and-forth movie decodes with exact timing and held-current endpoint geometry",
+      "status": "passed",
+      "seconds": 14.047,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving window once all-construction movie decodes with exact timing and held-current endpoint geometry",
+      "status": "passed",
+      "seconds": 9.823,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving edits and cancellation discard obsolete shared movie and playback sessions",
+      "status": "passed",
+      "seconds": 1.604,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving all-member construction applies to visible slots and retires stale sessions without resampling",
+      "status": "passed",
+      "seconds": 1.221,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving all-member construction also applies to pedal constructions",
+      "status": "passed",
+      "seconds": 0.734,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "thumbnail readiness reports the card, busy state and both fingerprints",
+      "status": "passed",
+      "seconds": 0.818,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "all journeys are available from the 2d gallery",
+      "status": "passed",
+      "seconds": 1.9,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "all journeys are available from the 3d gallery",
+      "status": "passed",
+      "seconds": 2.825,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "all journeys are available from the 4d gallery",
+      "status": "passed",
+      "seconds": 2.364,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "journeys share one scrolling row at 360px",
+      "status": "passed",
+      "seconds": 0.694,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "journeys share one scrolling row at 390px",
+      "status": "passed",
+      "seconds": 0.767,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "journeys share one scrolling row at 844px",
+      "status": "passed",
+      "seconds": 0.692,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "journeys share one scrolling row at 1440px",
+      "status": "passed",
+      "seconds": 0.71,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the 2D gallery shows every example with a current thumbnail",
+      "status": "passed",
+      "seconds": 3.474,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the 3D gallery shows every example with a current thumbnail",
+      "status": "passed",
+      "seconds": 7.481,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the 4D gallery shows every example with a current thumbnail",
+      "status": "passed",
+      "seconds": 2.581,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "choosing a card loads its example and closes the gallery",
+      "status": "passed",
+      "seconds": 0.765,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "dismissing the gallery keeps the current study",
+      "status": "passed",
+      "seconds": 0.584,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "search and families narrow the gallery",
+      "status": "passed",
+      "seconds": 0.328,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "arrow keys move between cards",
+      "status": "passed",
+      "seconds": 0.301,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "previous and next step through the 2D examples",
+      "status": "passed",
+      "seconds": 0.357,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "previous and next step through the 3D examples",
+      "status": "passed",
+      "seconds": 1.773,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the gallery's families stay one scrolling row on a 390 × 844 phone",
+      "status": "passed",
+      "seconds": 1.423,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the gallery's families stay one scrolling row on a 844 × 390 phone",
+      "status": "passed",
+      "seconds": 1.512,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "complex-map thumbnails pair the source and image planes, twice as wide",
+      "status": "passed",
+      "seconds": 1.396,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "complex-map cards tile their section evenly at 1280 × 800",
+      "status": "passed",
+      "seconds": 0.578,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "complex-map cards tile their section evenly at 390 × 844",
+      "status": "passed",
+      "seconds": 0.583,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "complex-map cards tile their section evenly at 844 × 390",
+      "status": "passed",
+      "seconds": 0.553,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the gallery fills a phone screen without sideways scrolling in light",
+      "status": "passed",
+      "seconds": 0.262,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the gallery fills a phone screen without sideways scrolling in dark",
+      "status": "passed",
+      "seconds": 0.256,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "planar thumbnail fingerprints include authored layer visibility",
+      "status": "passed",
+      "seconds": 0.219,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "construction, entry and journey buttons carry scheme-colored pictures",
+      "status": "passed",
+      "seconds": 0.704,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the harmonic fit entry draws a knot and the chain that traces it",
+      "status": "passed",
+      "seconds": 1.957,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the 3D atlas entry carries the same picture",
+      "status": "passed",
+      "seconds": 1.697,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the 4D atlas entry carries the same picture",
+      "status": "passed",
+      "seconds": 1.289,
+      "error": null
+    }
+  ]
+}

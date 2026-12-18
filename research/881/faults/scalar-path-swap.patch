@@ -1,0 +1,13 @@
+diff --git a/web/spatial/SpatialApp.tsx b/web/spatial/SpatialApp.tsx
+index 8665df79..1388093d 100644
+--- a/web/spatial/SpatialApp.tsx
++++ b/web/spatial/SpatialApp.tsx
+@@ -2113,7 +2113,7 @@ export default function SpatialApp({
+           {vector(`${axis} to`, config.implicit.box[`${axis}Max`], (value) =>
+             setImplicit((q) => ({
+               ...q,
+-              box: { ...q.box, [`${axis}Max`]: value },
++              box: { ...q.box, [`${axis}Min`]: value },
+             })),
+           )}
+         </div>

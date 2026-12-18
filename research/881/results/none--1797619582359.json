@@ -1,0 +1,36 @@
+{
+  "fault": "none",
+  "started": "2026-12-18T18:46:22.359Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": "spatial implicit fields share the bounded scalar parser|x881: implicit fields",
+  "specs": [
+    "tests/scalar-fields.spec.ts",
+    "tests/x881-scalar.spec.ts"
+  ],
+  "buildSeconds": null,
+  "wallSeconds": 13.854,
+  "tests": [
+    {
+      "file": "scalar-fields.spec.ts",
+      "title": "spatial implicit fields share the bounded scalar parser",
+      "status": "passed",
+      "seconds": 6.444,
+      "error": null
+    },
+    {
+      "file": "x881-scalar.spec.ts",
+      "title": "x881: implicit fields refuse t, x and a",
+      "status": "passed",
+      "seconds": 6.446,
+      "error": null
+    },
+    {
+      "file": "x881-scalar.spec.ts",
+      "title": "x881: implicit fields refuse a",
+      "status": "passed",
+      "seconds": 6.25,
+      "error": null
+    }
+  ]
+}

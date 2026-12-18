@@ -1,0 +1,13 @@
+diff --git a/web/spatial/SpatialApp.tsx b/web/spatial/SpatialApp.tsx
+index 8665df79..1f2c570a 100644
+--- a/web/spatial/SpatialApp.tsx
++++ b/web/spatial/SpatialApp.tsx
+@@ -695,7 +695,7 @@ export default function SpatialApp({
+     }
+     setShownEvent(undefined);
+     setConfig(study.config);
+-    setFamily(study.family);
++    if (study.family) setFamily(study.family);
+     setLayers(study.layers);
+     setProbe(study.probe);
+     setCut(study.cut);

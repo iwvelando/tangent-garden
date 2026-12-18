@@ -1,0 +1,32 @@
+{
+  "bound loop: one assertion after the lattice": {
+    "spatial-events.spec.ts": "-341"
+  },
+  "gallery split (no test changes)": {
+    "gallery.spec.ts": 73,
+    "atlas.spec.ts": 325,
+    "finite-engraving.spec.ts": 214
+  },
+  "3D title/help/weight folded into the replacement walk": {
+    "preset-study-3d-first.spec.ts": 307.4931909750201,
+    "preset-study-3d-second.spec.ts": 398.27303787268335,
+    "preset-study-3d-third.spec.ts": 382.01244963738924,
+    "notebook-consistency.spec.ts": "-164",
+    "help-text.spec.ts": "-186",
+    "spatial-strokes.spec.ts": "-100"
+  },
+  "3D replacement walk over representatives (rejected)": {
+    "preset-study-3d-first.spec.ts": 163.41311442385174,
+    "preset-study-3d-second.spec.ts": 211.6568412570508,
+    "preset-study-3d-third.spec.ts": 203.0153706688155
+  },
+  "paired help once per distinct pair": {
+    "layout.spec.ts": "-143"
+  },
+  "_together": [
+    "bound loop: one assertion after the lattice",
+    "gallery split (no test changes)",
+    "3D title/help/weight folded into the replacement walk",
+    "paired help once per distinct pair"
+  ]
+}

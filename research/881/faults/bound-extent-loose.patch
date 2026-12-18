@@ -1,0 +1,13 @@
+diff --git a/web/spatial/story.ts b/web/spatial/story.ts
+index 1501d921..6dc8e5d0 100644
+--- a/web/spatial/story.ts
++++ b/web/spatial/story.ts
+@@ -170,7 +170,7 @@ const handle: Story = {
+   // ρ² ≤ 1 + √c, greatest at z = 0, and z² ≤ c, at ρ² = 1.
+   extent: (c) => {
+     const r = Math.sqrt(1 + Math.sqrt(c));
+-    return { x: r, y: r, z: Math.sqrt(c) };
++    return { x: r, y: r, z: 1.2 * Math.sqrt(c) };
+   },
+ };
+ // The tanglecube F = g(x) + g(y) + g(z) with g(t) = t⁴ − 5t², whose

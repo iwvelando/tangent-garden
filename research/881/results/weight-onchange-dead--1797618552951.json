@@ -1,0 +1,689 @@
+{
+  "fault": "weight-onchange-dead",
+  "started": "2026-12-18T18:29:12.970Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": null,
+  "specs": [
+    "tests/spatial-strokes.spec.ts",
+    "tests/spatial-sight.spec.ts",
+    "tests/export-equivalence.spec.ts",
+    "tests/spatial-cut.spec.ts"
+  ],
+  "buildSeconds": 1.897,
+  "wallSeconds": 245.039,
+  "tests": [
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D Trefoil · (2, 3), hairline, light: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "failed",
+      "seconds": 32.026,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  getByRole('group', { name: 'Lines', exact: true }).getByLabel('Weight', { exact: true })"
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D Trefoil · (2, 3), hairline, dark: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "failed",
+      "seconds": 31.776,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  getByRole('group', { name: 'Lines', exact: true }).getByLabel('Weight', { exact: true })"
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D Trefoil · (2, 3), regular, light: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 2.622,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D Trefoil · (2, 3), regular, dark: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 2.632,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D An engraved trefoil tube, bold, light: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 6.139,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D An engraved trefoil tube, bold, dark: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 6.18,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D A Klein bottle passing through itself, regular, light: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 7.173,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D A Klein bottle passing through itself, regular, dark: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 7.035,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D A coiled tube running into the distance, hairline, light: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "failed",
+      "seconds": 32.437,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  getByRole('group', { name: 'Lines', exact: true }).getByLabel('Weight', { exact: true })"
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D A coiled tube running into the distance, hairline, dark: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "failed",
+      "seconds": 32.537,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  getByRole('group', { name: 'Lines', exact: true }).getByLabel('Weight', { exact: true })"
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D A coiled tube running into the distance, regular, light: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 4.275,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D A coiled tube running into the distance, regular, dark: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 4.153,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D Spiric sections through three nested tori, regular, light: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 11.666,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D Spiric sections through three nested tori, regular, dark: the 1 × PNG is the live canvas, pixel for pixel",
+      "status": "passed",
+      "seconds": 11.565,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D, light: the 1 × line drawing traces the lines the canvas shows",
+      "status": "passed",
+      "seconds": 2.254,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3D, dark: the 1 × line drawing traces the lines the canvas shows",
+      "status": "passed",
+      "seconds": 2.252,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "2D, light: the 1 × PNG and the SVG are the drawing shown",
+      "status": "passed",
+      "seconds": 2.065,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "4D, light: the 1 × PNG and the SVG are the drawing shown",
+      "status": "passed",
+      "seconds": 2.469,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "2D, dark: the 1 × PNG and the SVG are the drawing shown",
+      "status": "passed",
+      "seconds": 2.038,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "4D, dark: the 1 × PNG and the SVG are the drawing shown",
+      "status": "passed",
+      "seconds": 2.554,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "2D engraving, family, light, default: the 1 × PNG and the SVG are the drawing shown",
+      "status": "passed",
+      "seconds": 2.518,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "2D engraving, family, dark, cobalt: the 1 × PNG and the SVG are the drawing shown",
+      "status": "passed",
+      "seconds": 2.487,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "2D engraving, selected, light, cobalt: the 1 × PNG and the SVG are the drawing shown",
+      "status": "passed",
+      "seconds": 2.484,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "2D engraving, selected, dark, default: the 1 × PNG and the SVG are the drawing shown",
+      "status": "passed",
+      "seconds": 2.449,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "4D paired: the 1 × PNG and the SVG are both panels shown",
+      "status": "passed",
+      "seconds": 2.999,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "2d, light: alternate scheme exports match the live drawing",
+      "status": "passed",
+      "seconds": 2.095,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3d, light: alternate scheme exports match the live drawing",
+      "status": "passed",
+      "seconds": 2.826,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "4d, light: alternate scheme exports match the live drawing",
+      "status": "passed",
+      "seconds": 2.533,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "2d, dark: alternate scheme exports match the live drawing",
+      "status": "passed",
+      "seconds": 2.079,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "3d, dark: alternate scheme exports match the live drawing",
+      "status": "passed",
+      "seconds": 2.884,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "4d, dark: alternate scheme exports match the live drawing",
+      "status": "passed",
+      "seconds": 2.571,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "extended engraving rollArm keeps vectors and decoded still output in both presentations",
+      "status": "passed",
+      "seconds": 4.827,
+      "error": null
+    },
+    {
+      "file": "export-equivalence.spec.ts",
+      "title": "extended engraving contourLevel keeps vectors and decoded still output in both presentations",
+      "status": "passed",
+      "seconds": 3.657,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "line drawings of studies without a cut are unchanged",
+      "status": "failed",
+      "seconds": 2.915,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 4\u001b[39m"
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "the plane is n̂·p = d with a unit normal; invalid fields are named",
+      "status": "passed",
+      "seconds": 0.005,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "each scope cuts its own passes, and never the probe or the edge",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "the edge is where the drawn triangles cross the plane",
+      "status": "passed",
+      "seconds": 0.008,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "corners on the plane, coplanar faces and missing corners leave no stray edge",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "the peel runs from the farthest drawn point along n̂ to the nearest, exactly",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "linework without a cut is unchanged by the cut's arguments",
+      "status": "passed",
+      "seconds": 0.031,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "a cut sheet hides nothing where it is cut away",
+      "status": "passed",
+      "seconds": 0.033,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "cutting lines too clips them exactly at the plane",
+      "status": "passed",
+      "seconds": 0.008,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "the edge is drawn on its own sheet and stays visible there",
+      "status": "passed",
+      "seconds": 0.008,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "a sphere cut at z = h has the circle of radius √(R² − h²) as its edge, converging as the mesh refines",
+      "status": "passed",
+      "seconds": 1.436,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "the drawing hides the sheet beyond the plane and draws the edge on it, in the PNG and the lines alike",
+      "status": "passed",
+      "seconds": 2.445,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "the panel's controls set the plane, refuse a zero normal, and reset with a preset",
+      "status": "passed",
+      "seconds": 2.47,
+      "error": null
+    },
+    {
+      "file": "spatial-cut.spec.ts",
+      "title": "the ellipsoid hides its whole focal surface until the cut opens it",
+      "status": "passed",
+      "seconds": 5.568,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "a developable at 4,800 samples exports its visible lines within the work limit",
+      "status": "passed",
+      "seconds": 2.45,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "studies drawn opaque with hidden lines hidden are unchanged",
+      "status": "failed",
+      "seconds": 15.273,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 4\u001b[39m"
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "the default sees nothing through; an invalid opacity is named and leaves sheets opaque",
+      "status": "passed",
+      "seconds": 0.005,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "see-through sheets take two by two samples a pixel on a multisampled canvas when the target fits",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "arc length runs along each polyline in space and restarts where it breaks",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "faint hidden lines are exactly the parts the sampled test leaves out",
+      "status": "passed",
+      "seconds": 0.047,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "hidden lines fade once more behind each further sheet, up to three, only when asked",
+      "status": "passed",
+      "seconds": 0.245,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "dashed hidden lines are dashes measured along the line in space, one per 1% of the page's shorter side",
+      "status": "passed",
+      "seconds": 0.085,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "the probe behind sheets is drawn its own way, or as other lines are when it has none",
+      "status": "passed",
+      "seconds": 0.155,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "an export records the probe's own way only when it differs from other lines'",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "an export records seeing through only when it is on, and states its rule",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "see-through sheets lay the mean of every layer over the background by 1 − (1 − α)ⁿ, whatever their order",
+      "status": "passed",
+      "seconds": 3.5,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "see-through outlines are multisampled like the opaque drawing's",
+      "status": "passed",
+      "seconds": 3.887,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "lines behind sheets are drawn faint or dashed over the sheet in front, and nothing else changes",
+      "status": "passed",
+      "seconds": 4.103,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "the probe behind sheets is drawn its own way over the sheet in front, and nothing else changes",
+      "status": "passed",
+      "seconds": 4.686,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "the panel sets how sheets and lines behind them are drawn, names an invalid opacity, and resets with a preset",
+      "status": "passed",
+      "seconds": 3.535,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "while the probe is on, the panel sets how it is drawn behind sheets, and a preset resets it",
+      "status": "passed",
+      "seconds": 2.21,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "without half-float targets, see-through sheets are drawn opaque and say so, and the lines' setting still applies",
+      "status": "passed",
+      "seconds": 1.714,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "the visible-lines export draws lines behind sheets as the drawing does, and records how",
+      "status": "passed",
+      "seconds": 2.803,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "the Klein bottle opens seen through, its sections inside its wall dashed",
+      "status": "passed",
+      "seconds": 3.935,
+      "error": null
+    },
+    {
+      "file": "spatial-sight.spec.ts",
+      "title": "lines behind several sheets fade again behind each layer, counted as the spheres stack, opaque or seen through",
+      "status": "passed",
+      "seconds": 10.916,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a stroke's width is its weight on a 1000 × 760 page, scaled with the page",
+      "status": "passed",
+      "seconds": 0.005,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "each segment knows the neighbors it joins, so strokes mitre only where a polyline continues",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a stroke is as wide as its weight, live and in a still, and a hairline stays one pixel",
+      "status": "failed",
+      "seconds": 31.2,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  Expected: \u001b[32m{\"weight\": \"fine\"}\u001b[39m"
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a stroke narrower than a pixel keeps its width as coverage, and perspective keeps a stroke's width",
+      "status": "passed",
+      "seconds": 1.491,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "strokes passing behind a perspective eye keep only their visible part",
+      "status": "passed",
+      "seconds": 1.897,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "strokes lying on an oblique sheet stay whole",
+      "status": "passed",
+      "seconds": 2.548,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "strokes ink only lines the vector export finds visible, and ink those, orthographic and close in perspective",
+      "status": "passed",
+      "seconds": 5.186,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "contact rings stay inked from inside the animated trefoil and torus in PNG and vector exports",
+      "status": "passed",
+      "seconds": 10.732,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a round joint keeps the retained arm with one plane",
+      "status": "passed",
+      "seconds": 4.089,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a round joint keeps the retained arm with inside a segment",
+      "status": "passed",
+      "seconds": 3.515,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a round joint keeps the retained arm with perspective inside a segment",
+      "status": "passed",
+      "seconds": 4.245,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a round joint keeps the retained arm with six planes",
+      "status": "passed",
+      "seconds": 3.602,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a round joint keeps the retained arm with beyond every plane",
+      "status": "passed",
+      "seconds": 3.664,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "a round joint keeps the retained arm with beyond any plane",
+      "status": "passed",
+      "seconds": 3.656,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "exports record the weight; vector lines carry each stroke's width; hairlines leave files as they were",
+      "status": "failed",
+      "seconds": 2.736,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeUndefined\u001b[2m()\u001b[22m  Received: \u001b[31m{\"statement\": \"Lines are strokes 1.6 × their layer's weight wide, in pixels of a 1000 × 760 page scaled to the image, with round ends.\", \"weight\": \"bold\"}\u001b[39m"
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "an animation export draws the weight it began with, ending on the still",
+      "status": "passed",
+      "seconds": 4.883,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the weight control offers every weight, and presets bring their own",
+      "status": "passed",
+      "seconds": 45.364,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "strokes behind sheets never pass their opacity where segments meet",
+      "status": "passed",
+      "seconds": 3.583,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "thin strokes crossing in front leave the strokes behind them whole",
+      "status": "passed",
+      "seconds": 2.73,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "strokes turning sharper than 120° are joined round, neither parting nor doubling",
+      "status": "passed",
+      "seconds": 6.22,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the tanglecube's hairline box edges move continuously in an orbit",
+      "status": "passed",
+      "seconds": 2.003,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the tanglecube's fine box edges move continuously in an orbit",
+      "status": "passed",
+      "seconds": 1.908,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the tanglecube's regular box edges move continuously in an orbit",
+      "status": "passed",
+      "seconds": 1.89,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the tanglecube's bold box edges move continuously in an orbit",
+      "status": "passed",
+      "seconds": 1.879,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the tanglecube's hairline box edges move continuously in an orbit",
+      "status": "passed",
+      "seconds": 2.327,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the tanglecube's fine box edges move continuously in an orbit",
+      "status": "passed",
+      "seconds": 2.403,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the tanglecube's regular box edges move continuously in an orbit",
+      "status": "passed",
+      "seconds": 2.346,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the tanglecube's bold box edges move continuously in an orbit",
+      "status": "passed",
+      "seconds": 2.284,
+      "error": null
+    }
+  ]
+}

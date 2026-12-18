@@ -1,0 +1,270 @@
+{
+  "fault": "ride-help-untiered",
+  "started": "2026-12-18T18:00:01.301Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": "replace the whole study|each 3D example names itself|every help in every 3D example|the weight control offers every weight|x881",
+  "specs": [
+    "tests/preset-study-3d-first.spec.ts",
+    "tests/preset-study-3d-second.spec.ts",
+    "tests/preset-study-3d-third.spec.ts",
+    "tests/notebook-consistency.spec.ts",
+    "tests/help-text.spec.ts",
+    "tests/spatial-strokes.spec.ts",
+    "tests/x881-folded-first.spec.ts",
+    "tests/x881-folded-second.spec.ts",
+    "tests/x881-folded-third.spec.ts",
+    "tests/x881-representatives-1.spec.ts",
+    "tests/x881-representatives-2.spec.ts",
+    "tests/x881-residual.spec.ts"
+  ],
+  "buildSeconds": 1.862,
+  "wallSeconds": 401.122,
+  "tests": [
+    {
+      "file": "help-text.spec.ts",
+      "title": "every help in every 3D example opens on a short essentials line",
+      "status": "failed",
+      "seconds": 68.715,
+      "error": "Error: Where a tilted dish focuses sharply · About Animation camera opens with 53 words: Rides one ray in perspective, down the incident ray and then along the outgoing ray. It turns at the surface onto the reflected, refracted or totally reflected ray as drawn, and never follows a virtual ray. The turn is a pitch with no roll. The lens spans 60° across the page's shorter side.  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m"
+    },
+    {
+      "file": "notebook-consistency.spec.ts",
+      "title": "each 3D example names itself above a shared construction title",
+      "status": "passed",
+      "seconds": 58.851,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 0–14 replace the whole study",
+      "status": "passed",
+      "seconds": 27.843,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 15–29 replace the whole study",
+      "status": "passed",
+      "seconds": 34.158,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 30–44 replace the whole study",
+      "status": "passed",
+      "seconds": 35.005,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 45–59 replace the whole study",
+      "status": "passed",
+      "seconds": 41.376,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 60–74 replace the whole study",
+      "status": "passed",
+      "seconds": 31.841,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 75–89 replace the whole study",
+      "status": "passed",
+      "seconds": 41.171,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 90–104 replace the whole study",
+      "status": "passed",
+      "seconds": 52.286,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 105–119 replace the whole study",
+      "status": "passed",
+      "seconds": 54.387,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 120–134 replace the whole study",
+      "status": "passed",
+      "seconds": 45.554,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 135–149 replace the whole study",
+      "status": "passed",
+      "seconds": 65.008,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 150–164 replace the whole study",
+      "status": "passed",
+      "seconds": 54.277,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 165–170 replace the whole study",
+      "status": "passed",
+      "seconds": 13.619,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the weight control offers every weight, and presets bring their own",
+      "status": "passed",
+      "seconds": 48.809,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 0–14 replace the whole study",
+      "status": "passed",
+      "seconds": 28.199,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 15–29 replace the whole study",
+      "status": "passed",
+      "seconds": 32.82,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 30–44 replace the whole study",
+      "status": "passed",
+      "seconds": 35.301,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 45–59 replace the whole study",
+      "status": "passed",
+      "seconds": 40.67,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 60–74 replace the whole study",
+      "status": "failed",
+      "seconds": 31.815,
+      "error": "Error: Riding a ray through coma · About Animation camera: Rides one ray in perspective, down the incident ray and then along the outgoing ray. It turns at the surface onto the reflected, refracted or totally reflected ray as drawn, and never follows a virtual ray. The turn is a pitch with no roll. The lens spans 60° across the page's shorter side.  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m"
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 75–89 replace the whole study",
+      "status": "passed",
+      "seconds": 40.703,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 90–104 replace the whole study",
+      "status": "passed",
+      "seconds": 52.353,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 105–119 replace the whole study",
+      "status": "passed",
+      "seconds": 53.526,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 120–134 replace the whole study",
+      "status": "passed",
+      "seconds": 45.898,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 135–149 replace the whole study",
+      "status": "passed",
+      "seconds": 64.887,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 150–164 replace the whole study",
+      "status": "passed",
+      "seconds": 53.207,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 165–170 replace the whole study",
+      "status": "passed",
+      "seconds": 13.619,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 0–51 replace the whole study",
+      "status": "passed",
+      "seconds": 34.845,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 52–75 replace the whole study",
+      "status": "passed",
+      "seconds": 35.822,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 76–97 replace the whole study",
+      "status": "passed",
+      "seconds": 46.669,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 98–114 replace the whole study",
+      "status": "passed",
+      "seconds": 48.768,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 115–138 replace the whole study",
+      "status": "passed",
+      "seconds": 41.24,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 139–170 replace the whole study",
+      "status": "passed",
+      "seconds": 54.736,
+      "error": null
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: 3D examples carry distinct details, and an edit names your own exploration",
+      "status": "passed",
+      "seconds": 1.817,
+      "error": null
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: the weight control offers every weight, and an example brings its own",
+      "status": "passed",
+      "seconds": 4.761,
+      "error": null
+    }
+  ]
+}

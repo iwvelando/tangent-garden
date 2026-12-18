@@ -1,0 +1,36 @@
+{
+  "fault": "scalar-path-swap",
+  "started": "2026-12-18T18:46:36.324Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": "spatial implicit fields share the bounded scalar parser|x881: implicit fields",
+  "specs": [
+    "tests/scalar-fields.spec.ts",
+    "tests/x881-scalar.spec.ts"
+  ],
+  "buildSeconds": 1.82,
+  "wallSeconds": 65.666,
+  "tests": [
+    {
+      "file": "scalar-fields.spec.ts",
+      "title": "spatial implicit fields share the bounded scalar parser",
+      "status": "failed",
+      "seconds": 31.676,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m  Expected: \u001b[32m1.618033988749895\u001b[39m"
+    },
+    {
+      "file": "x881-scalar.spec.ts",
+      "title": "x881: implicit fields refuse t, x and a",
+      "status": "failed",
+      "seconds": 31.676,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m  Expected: \u001b[32m1.618033988749895\u001b[39m"
+    },
+    {
+      "file": "x881-scalar.spec.ts",
+      "title": "x881: implicit fields refuse a",
+      "status": "failed",
+      "seconds": 32.568,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m  Expected: \u001b[32m1.618033988749895\u001b[39m"
+    }
+  ]
+}

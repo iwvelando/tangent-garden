@@ -1,0 +1,36 @@
+{
+  "fault": "scalar-binds-t",
+  "started": "2026-12-18T18:47:43.930Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": "spatial implicit fields share the bounded scalar parser|x881: implicit fields",
+  "specs": [
+    "tests/scalar-fields.spec.ts",
+    "tests/x881-scalar.spec.ts"
+  ],
+  "buildSeconds": 19.352,
+  "wallSeconds": 39.536,
+  "tests": [
+    {
+      "file": "scalar-fields.spec.ts",
+      "title": "spatial implicit fields share the bounded scalar parser",
+      "status": "failed",
+      "seconds": 31.838,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed  Locator: getByRole('alert')"
+    },
+    {
+      "file": "x881-scalar.spec.ts",
+      "title": "x881: implicit fields refuse t, x and a",
+      "status": "failed",
+      "seconds": 31.843,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed  Locator: getByRole('alert')"
+    },
+    {
+      "file": "x881-scalar.spec.ts",
+      "title": "x881: implicit fields refuse a",
+      "status": "passed",
+      "seconds": 6.269,
+      "error": null
+    }
+  ]
+}

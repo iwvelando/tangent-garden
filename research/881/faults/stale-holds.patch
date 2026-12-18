@@ -1,0 +1,13 @@
+diff --git a/web/spatial/SpatialAnimationPanel.tsx b/web/spatial/SpatialAnimationPanel.tsx
+index d24c314c..65ec4635 100644
+--- a/web/spatial/SpatialAnimationPanel.tsx
++++ b/web/spatial/SpatialAnimationPanel.tsx
+@@ -725,7 +725,7 @@ export function SpatialAnimationPanel({
+     setTracks(restore.settings.tracks);
+     setProbeMotion(restore.settings.probeMotion);
+     setFullRefinement(!!restore.settings.fullRefinement);
+-    setHolds(!!restore.settings.holds);
++    if (restore.settings.holds) setHolds(true);
+     setPhrase(restore.settings.phrase);
+     setPhraseProblem(undefined);
+     setPath(restore.settings.path);

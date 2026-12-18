@@ -1,0 +1,270 @@
+{
+  "fault": "stale-cut",
+  "started": "2026-12-18T18:36:22.113Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": "replace the whole study|each 3D example names itself|every help in every 3D example|the weight control offers every weight|x881",
+  "specs": [
+    "tests/preset-study-3d-first.spec.ts",
+    "tests/preset-study-3d-second.spec.ts",
+    "tests/preset-study-3d-third.spec.ts",
+    "tests/notebook-consistency.spec.ts",
+    "tests/help-text.spec.ts",
+    "tests/spatial-strokes.spec.ts",
+    "tests/x881-folded-first.spec.ts",
+    "tests/x881-folded-second.spec.ts",
+    "tests/x881-folded-third.spec.ts",
+    "tests/x881-representatives-1.spec.ts",
+    "tests/x881-representatives-2.spec.ts",
+    "tests/x881-residual.spec.ts"
+  ],
+  "buildSeconds": 1.872,
+  "wallSeconds": 100.501,
+  "tests": [
+    {
+      "file": "help-text.spec.ts",
+      "title": "every help in every 3D example opens on a short essentials line",
+      "status": "passed",
+      "seconds": 69.351,
+      "error": null
+    },
+    {
+      "file": "notebook-consistency.spec.ts",
+      "title": "each 3D example names itself above a shared construction title",
+      "status": "passed",
+      "seconds": 59.745,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 0–14 replace the whole study",
+      "status": "failed",
+      "seconds": 5.397,
+      "error": "Error: example 0  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 15–29 replace the whole study",
+      "status": "failed",
+      "seconds": 5.775,
+      "error": "Error: example 15  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 30–44 replace the whole study",
+      "status": "failed",
+      "seconds": 5.637,
+      "error": "Error: example 30  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 45–59 replace the whole study",
+      "status": "failed",
+      "seconds": 6.289,
+      "error": "Error: example 45  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 60–74 replace the whole study",
+      "status": "failed",
+      "seconds": 5.576,
+      "error": "Error: example 60  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 75–89 replace the whole study",
+      "status": "failed",
+      "seconds": 5.91,
+      "error": "Error: example 75  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 90–104 replace the whole study",
+      "status": "failed",
+      "seconds": 9.821,
+      "error": "Error: example 90  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 105–119 replace the whole study",
+      "status": "failed",
+      "seconds": 5.916,
+      "error": "Error: example 105  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 120–134 replace the whole study",
+      "status": "failed",
+      "seconds": 7.384,
+      "error": "Error: example 120  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 135–149 replace the whole study",
+      "status": "failed",
+      "seconds": 6.697,
+      "error": "Error: example 135  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 150–164 replace the whole study",
+      "status": "failed",
+      "seconds": 5.511,
+      "error": "Error: example 150  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 165–170 replace the whole study",
+      "status": "failed",
+      "seconds": 6.226,
+      "error": "Error: example 165  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the weight control offers every weight, and presets bring their own",
+      "status": "passed",
+      "seconds": 48.089,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 0–14 replace the whole study",
+      "status": "failed",
+      "seconds": 5.563,
+      "error": "Error: example 0  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 15–29 replace the whole study",
+      "status": "failed",
+      "seconds": 5.449,
+      "error": "Error: example 15  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 30–44 replace the whole study",
+      "status": "failed",
+      "seconds": 6.142,
+      "error": "Error: example 30  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 45–59 replace the whole study",
+      "status": "failed",
+      "seconds": 5.604,
+      "error": "Error: example 45  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 60–74 replace the whole study",
+      "status": "failed",
+      "seconds": 5.595,
+      "error": "Error: example 60  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 75–89 replace the whole study",
+      "status": "failed",
+      "seconds": 5.976,
+      "error": "Error: example 75  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 90–104 replace the whole study",
+      "status": "failed",
+      "seconds": 9.616,
+      "error": "Error: example 90  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 105–119 replace the whole study",
+      "status": "failed",
+      "seconds": 5.989,
+      "error": "Error: example 105  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 120–134 replace the whole study",
+      "status": "failed",
+      "seconds": 7.5,
+      "error": "Error: example 120  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 135–149 replace the whole study",
+      "status": "failed",
+      "seconds": 6.173,
+      "error": "Error: example 135  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 150–164 replace the whole study",
+      "status": "failed",
+      "seconds": 5.673,
+      "error": "Error: example 150  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 165–170 replace the whole study",
+      "status": "failed",
+      "seconds": 5.569,
+      "error": "Error: example 165  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 0–51 replace the whole study",
+      "status": "failed",
+      "seconds": 5.536,
+      "error": "Error: example 0  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 52–75 replace the whole study",
+      "status": "failed",
+      "seconds": 11.022,
+      "error": "Error: example 53  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 76–97 replace the whole study",
+      "status": "failed",
+      "seconds": 4.995,
+      "error": "Error: example 76  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 98–114 replace the whole study",
+      "status": "failed",
+      "seconds": 6.014,
+      "error": "Error: example 98  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 115–138 replace the whole study",
+      "status": "failed",
+      "seconds": 5.587,
+      "error": "Error: example 115  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 139–170 replace the whole study",
+      "status": "failed",
+      "seconds": 5.94,
+      "error": "Error: example 139  \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m"
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: 3D examples carry distinct details, and an edit names your own exploration",
+      "status": "passed",
+      "seconds": 1.792,
+      "error": null
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: the weight control offers every weight, and an example brings its own",
+      "status": "passed",
+      "seconds": 4.285,
+      "error": null
+    }
+  ]
+}

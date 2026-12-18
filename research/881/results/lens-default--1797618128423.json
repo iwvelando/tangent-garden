@@ -1,0 +1,270 @@
+{
+  "fault": "lens-default",
+  "started": "2026-12-18T18:22:08.445Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": "replace the whole study|each 3D example names itself|every help in every 3D example|the weight control offers every weight|x881",
+  "specs": [
+    "tests/preset-study-3d-first.spec.ts",
+    "tests/preset-study-3d-second.spec.ts",
+    "tests/preset-study-3d-third.spec.ts",
+    "tests/notebook-consistency.spec.ts",
+    "tests/help-text.spec.ts",
+    "tests/spatial-strokes.spec.ts",
+    "tests/x881-folded-first.spec.ts",
+    "tests/x881-folded-second.spec.ts",
+    "tests/x881-folded-third.spec.ts",
+    "tests/x881-representatives-1.spec.ts",
+    "tests/x881-representatives-2.spec.ts",
+    "tests/x881-residual.spec.ts"
+  ],
+  "buildSeconds": 1.837,
+  "wallSeconds": 400.644,
+  "tests": [
+    {
+      "file": "help-text.spec.ts",
+      "title": "every help in every 3D example opens on a short essentials line",
+      "status": "passed",
+      "seconds": 69.662,
+      "error": null
+    },
+    {
+      "file": "notebook-consistency.spec.ts",
+      "title": "each 3D example names itself above a shared construction title",
+      "status": "passed",
+      "seconds": 57.866,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 0–14 replace the whole study",
+      "status": "passed",
+      "seconds": 27.699,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 15–29 replace the whole study",
+      "status": "passed",
+      "seconds": 33.233,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 30–44 replace the whole study",
+      "status": "passed",
+      "seconds": 34.764,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-first.spec.ts",
+      "title": "3d: examples 45–59 replace the whole study",
+      "status": "passed",
+      "seconds": 40.685,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 60–74 replace the whole study",
+      "status": "passed",
+      "seconds": 31.627,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 75–89 replace the whole study",
+      "status": "passed",
+      "seconds": 40.788,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 90–104 replace the whole study",
+      "status": "passed",
+      "seconds": 51.85,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-second.spec.ts",
+      "title": "3d: examples 105–119 replace the whole study",
+      "status": "passed",
+      "seconds": 53.72,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 120–134 replace the whole study",
+      "status": "passed",
+      "seconds": 45.259,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 135–149 replace the whole study",
+      "status": "passed",
+      "seconds": 64.549,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 150–164 replace the whole study",
+      "status": "passed",
+      "seconds": 53.922,
+      "error": null
+    },
+    {
+      "file": "preset-study-3d-third.spec.ts",
+      "title": "3d: examples 165–170 replace the whole study",
+      "status": "passed",
+      "seconds": 14.069,
+      "error": null
+    },
+    {
+      "file": "spatial-strokes.spec.ts",
+      "title": "the weight control offers every weight, and presets bring their own",
+      "status": "passed",
+      "seconds": 48.271,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 0–14 replace the whole study",
+      "status": "passed",
+      "seconds": 27.365,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 15–29 replace the whole study",
+      "status": "passed",
+      "seconds": 32.298,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 30–44 replace the whole study",
+      "status": "passed",
+      "seconds": 34.883,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 45–59 replace the whole study",
+      "status": "passed",
+      "seconds": 40.269,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 60–74 replace the whole study",
+      "status": "passed",
+      "seconds": 31.345,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 75–89 replace the whole study",
+      "status": "passed",
+      "seconds": 41.001,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 90–104 replace the whole study",
+      "status": "passed",
+      "seconds": 51.949,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 105–119 replace the whole study",
+      "status": "passed",
+      "seconds": 53.869,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 120–134 replace the whole study",
+      "status": "passed",
+      "seconds": 44.928,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 135–149 replace the whole study",
+      "status": "passed",
+      "seconds": 64.768,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 150–164 replace the whole study",
+      "status": "passed",
+      "seconds": 52.157,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 165–170 replace the whole study",
+      "status": "passed",
+      "seconds": 13.17,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 0–51 replace the whole study",
+      "status": "passed",
+      "seconds": 34.651,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 52–75 replace the whole study",
+      "status": "passed",
+      "seconds": 35.186,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-1.spec.ts",
+      "title": "x881 representatives: examples 76–97 replace the whole study",
+      "status": "passed",
+      "seconds": 46.36,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 98–114 replace the whole study",
+      "status": "passed",
+      "seconds": 48.863,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 115–138 replace the whole study",
+      "status": "passed",
+      "seconds": 42.002,
+      "error": null
+    },
+    {
+      "file": "x881-representatives-2.spec.ts",
+      "title": "x881 representatives: examples 139–170 replace the whole study",
+      "status": "passed",
+      "seconds": 55.566,
+      "error": null
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: 3D examples carry distinct details, and an edit names your own exploration",
+      "status": "passed",
+      "seconds": 1.79,
+      "error": null
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: the weight control offers every weight, and an example brings its own",
+      "status": "passed",
+      "seconds": 4.339,
+      "error": null
+    }
+  ]
+}

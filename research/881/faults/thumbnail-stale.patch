@@ -1,0 +1,13 @@
+diff --git a/web/spatial/presets.ts b/web/spatial/presets.ts
+index 736e3d6c..7d3a7bd4 100644
+--- a/web/spatial/presets.ts
++++ b/web/spatial/presets.ts
+@@ -6836,7 +6836,7 @@ export const spatialPresets: {
+       implicit: {
+         f: "((x-1)^2+y^2+z^2)*((x+1)^2+y^2+z^2)",
+         a: 1,
+-        level: 0.84,
++        level: 0.85,
+         box: {
+           xMin: -2,
+           xMax: 2,

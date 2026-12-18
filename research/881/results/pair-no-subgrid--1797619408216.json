@@ -1,0 +1,99 @@
+{
+  "fault": "pair-no-subgrid",
+  "started": "2026-12-18T18:43:28.231Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": "help text in (distinct )?paired fields moves neither neighbor",
+  "specs": [
+    "tests/layout.spec.ts",
+    "tests/x881-layout.spec.ts"
+  ],
+  "buildSeconds": 1.822,
+  "wallSeconds": 10.064,
+  "tests": [
+    {
+      "file": "layout.spec.ts",
+      "title": "help text in paired fields moves neither neighbor at 1440px in 2D",
+      "status": "failed",
+      "seconds": 0.73,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "layout.spec.ts",
+      "title": "help text in paired fields moves neither neighbor at 1440px in 3D",
+      "status": "failed",
+      "seconds": 1.817,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "layout.spec.ts",
+      "title": "help text in paired fields moves neither neighbor at 1440px in 4D",
+      "status": "failed",
+      "seconds": 1.148,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "layout.spec.ts",
+      "title": "help text in paired fields moves neither neighbor at 390px in 2D",
+      "status": "failed",
+      "seconds": 0.714,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "layout.spec.ts",
+      "title": "help text in paired fields moves neither neighbor at 390px in 3D",
+      "status": "failed",
+      "seconds": 1.749,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "layout.spec.ts",
+      "title": "help text in paired fields moves neither neighbor at 390px in 4D",
+      "status": "failed",
+      "seconds": 1.132,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "x881-layout.spec.ts",
+      "title": "x881: help text in distinct paired fields moves neither neighbor at 1440px in 2D",
+      "status": "failed",
+      "seconds": 0.73,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "x881-layout.spec.ts",
+      "title": "x881: help text in distinct paired fields moves neither neighbor at 1440px in 3D",
+      "status": "failed",
+      "seconds": 1.817,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "x881-layout.spec.ts",
+      "title": "x881: help text in distinct paired fields moves neither neighbor at 1440px in 4D",
+      "status": "failed",
+      "seconds": 1.129,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "x881-layout.spec.ts",
+      "title": "x881: help text in distinct paired fields moves neither neighbor at 390px in 2D",
+      "status": "failed",
+      "seconds": 0.715,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "x881-layout.spec.ts",
+      "title": "x881: help text in distinct paired fields moves neither neighbor at 390px in 3D",
+      "status": "failed",
+      "seconds": 1.749,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "x881-layout.spec.ts",
+      "title": "x881: help text in distinct paired fields moves neither neighbor at 390px in 4D",
+      "status": "failed",
+      "seconds": 1.114,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    }
+  ]
+}

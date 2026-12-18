@@ -1,0 +1,14 @@
+diff --git a/web/spatial/SpatialApp.tsx b/web/spatial/SpatialApp.tsx
+index 8665df79..dc4fa7fe 100644
+--- a/web/spatial/SpatialApp.tsx
++++ b/web/spatial/SpatialApp.tsx
+@@ -698,7 +698,8 @@ export default function SpatialApp({
+     setFamily(study.family);
+     setLayers(study.layers);
+     setProbe(study.probe);
+-    setCut(study.cut);
++    // Keep the reader's cut unless the study brings one of its own.
++    setCut((c) => (study.cut.enabled ? study.cut : c));
+     setSight(study.sight);
+     setLensing(study.projection);
+     setLensAngle(study.lensAngle);

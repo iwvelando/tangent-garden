@@ -1,0 +1,2169 @@
+{
+  "fault": "lens-default",
+  "started": "2026-12-18T18:33:20.028Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": null,
+  "specs": [
+    "tests/spatial-atlas.spec.ts",
+    "tests/spatial-harmonic-fit.spec.ts",
+    "tests/spatial-manual-perspective.spec.ts",
+    "tests/spatial-path.spec.ts",
+    "tests/spatial-projection-ui.spec.ts",
+    "tests/study-link.spec.ts",
+    "tests/spatial-preset-layers.spec.ts"
+  ],
+  "buildSeconds": 1.869,
+  "wallSeconds": 170.949,
+  "tests": [
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas catalog admits torus-knot windings and ellipsoid semi-axes only",
+      "status": "passed",
+      "seconds": 0.023,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas defaults stay within the windings' range and scale semi-axes",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas previews cap only their declared quality fields",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas reservations bound knot points, sheet cells and geodesic points",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas scheduler requests every variant at preview quality and adopts only the pair",
+      "status": "passed",
+      "seconds": 0.059,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas windings 5 × 5 previews and inspection equal direct requests and their definition",
+      "status": "passed",
+      "seconds": 4.924,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas windings 3 × 3 previews and inspection equal direct requests and their definition",
+      "status": "passed",
+      "seconds": 4.885,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas ellipsoid 3 × 3 previews and inspection equal direct requests and their definition",
+      "status": "passed",
+      "seconds": 9.826,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas ellipsoid 5 × 5 previews and inspection equal direct requests and their definition",
+      "status": "passed",
+      "seconds": 11.489,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas framing: each variant about its own bounds, or one sphere holding every variant after all settle",
+      "status": "passed",
+      "seconds": 13.002,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas adoption changes only the pair, keeps the study's state and Reset view, and links and exports the variant",
+      "status": "passed",
+      "seconds": 8.501,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas adopts any coprime windings and the winding control shows them",
+      "status": "passed",
+      "seconds": 3.678,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas cancel writes nothing back and keeps raw text",
+      "status": "passed",
+      "seconds": 3.246,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas navigation during mesh work dismisses it, stops its worker and keeps the study",
+      "status": "passed",
+      "seconds": 3.776,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas ranges: whole-number errors name the endpoint, and invalid variants stay unavailable beside valid ones",
+      "status": "passed",
+      "seconds": 6.023,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas shows a lost drawing apart from an unavailable variant and still adopts it",
+      "status": "passed",
+      "seconds": 2.325,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas entry follows the study's pair and admission",
+      "status": "passed",
+      "seconds": 1.597,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas shared bounds hold every member, touch the farthest and ignore order",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas counts a mesh's typed arrays toward its retained-geometry limit",
+      "status": "passed",
+      "seconds": 0.107,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas: parsed facts match the current F, and only active a admits the pair",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas: defaults and cloned quality preserve the source's non-axis settings",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas: anisotropic and section reservations include the original inspection",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: quality readouts count sections and refinement levels",
+      "status": "passed",
+      "seconds": 2.756,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas: the production queue inspects at source quality and changes only the pair",
+      "status": "passed",
+      "seconds": 0.103,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: ordinary entry, every sphere request and full inspection 3",
+      "status": "passed",
+      "seconds": 5.948,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: ordinary entry, every sphere request and full inspection 5",
+      "status": "passed",
+      "seconds": 6.149,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: a dormant or superseded F cannot enter",
+      "status": "passed",
+      "seconds": 1.872,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "spatial atlas range edits interrupt in-flight work before scalar parsing",
+      "status": "passed",
+      "seconds": 3.57,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: cancel and edit adoption preserve raw drafts, camera home and full study",
+      "status": "passed",
+      "seconds": 7.313,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: entry explains a valid source's section reservation refusal",
+      "status": "passed",
+      "seconds": 3.118,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: mesh diagnostics remain inspectable for sqrt(x-a)+y^2+z^2",
+      "status": "passed",
+      "seconds": 2.465,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: mesh diagnostics remain inspectable for 1/(x-a)+y^2+z^2",
+      "status": "passed",
+      "seconds": 2.934,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "implicit spatial atlas browser: mesh diagnostics remain inspectable for x^2+y^2+z^2-a",
+      "status": "passed",
+      "seconds": 2.146,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "the spatial atlas opens split at 844 × 390: settings beside the grid and the variant",
+      "status": "passed",
+      "seconds": 6.997,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "the spatial atlas opens split at 667 × 375: settings beside the grid and the variant",
+      "status": "passed",
+      "seconds": 6.453,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "the spatial atlas opens split at 1280 × 560: settings beside the grid and the variant",
+      "status": "passed",
+      "seconds": 7.054,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "the spatial atlas opens split at 1440 × 900: settings beside the grid and the variant",
+      "status": "passed",
+      "seconds": 6.558,
+      "error": null
+    },
+    {
+      "file": "spatial-atlas.spec.ts",
+      "title": "the spatial atlas stacks upright on a phone: pair, grid, then settings",
+      "status": "passed",
+      "seconds": 5.964,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the notebook offers the fit with its own picture, except during playback",
+      "status": "passed",
+      "seconds": 3.914,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the fit opens with its drawing, player and Terms together at 844x390",
+      "status": "passed",
+      "seconds": 2.619,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the fit opens with its drawing, player and Terms together at 667x375",
+      "status": "passed",
+      "seconds": 2.615,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the fit opens with its drawing, player and Terms together at 1280x560",
+      "status": "passed",
+      "seconds": 2.653,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the fit opens with its drawing, player and Terms together at 1440x900",
+      "status": "passed",
+      "seconds": 2.633,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "a torus knot is recovered exactly, term by term, by its own parameter",
+      "status": "passed",
+      "seconds": 3.188,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "even pace trades exact recovery for independence from the source's speed",
+      "status": "passed",
+      "seconds": 2.901,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "each term is described as the ellipse it traces, not a circle",
+      "status": "passed",
+      "seconds": 2.487,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the error's explanation matches where the error comes from",
+      "status": "passed",
+      "seconds": 2.477,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "a source no fit can honestly use is refused with its reason",
+      "status": "passed",
+      "seconds": 2.686,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "detail faster than the samples resolve shows between them",
+      "status": "passed",
+      "seconds": 3.367,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "an open curve appears as it is, and is fitted only once closed",
+      "status": "passed",
+      "seconds": 3.035,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "closing an admitted outline still works when a new engine cannot start",
+      "status": "passed",
+      "seconds": 2.898,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "a sampling choice waits for the close, and the close outlasts it",
+      "status": "passed",
+      "seconds": 3.182,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "closing belongs to the excursion: Back forgets it, adoption keeps only terms",
+      "status": "passed",
+      "seconds": 6.598,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "keyboard use keeps focus on Close outline after it closes",
+      "status": "passed",
+      "seconds": 2.831,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "closing keeps the drawing and the view the reader orbited to",
+      "status": "passed",
+      "seconds": 2.97,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "returning keeps the raw study; adoption replaces it with an ordinary one",
+      "status": "passed",
+      "seconds": 4.347,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the preview plays through the ordinary reveal and keeps its framing",
+      "status": "passed",
+      "seconds": 2.514,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "an expression study with a whole number of terms fits through the same path",
+      "status": "passed",
+      "seconds": 2.632,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the source's current settled values are what is fitted",
+      "status": "passed",
+      "seconds": 2.475,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "a derived or integrated study cannot be entered, and says so",
+      "status": "passed",
+      "seconds": 1.764,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "changing terms stops playback, and leaving discards unfinished work",
+      "status": "passed",
+      "seconds": 2.581,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the source and framing never reach an adopted study, its link or its movie",
+      "status": "passed",
+      "seconds": 3.499,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "a curve in any plane opens facing the reader, on the default view when it can",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "a doubled segment takes the view that shows it longest of those it would be thin in",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the closing segment is dashed beneath the fit, the source drawn whole",
+      "status": "passed",
+      "seconds": 0.026,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "A knot shedding filaments opens visibly, with nothing of its camera",
+      "status": "passed",
+      "seconds": 3.439,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "Down a torus's tunnel opens visibly, with nothing of its camera",
+      "status": "passed",
+      "seconds": 4.964,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the dialog stays pending until the chosen fit is drawn",
+      "status": "passed",
+      "seconds": 2.648,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "terms and sampling move nothing at desktop size",
+      "status": "passed",
+      "seconds": 3.111,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "closing an open curve moves nothing at desktop size",
+      "status": "passed",
+      "seconds": 3.074,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the view controls are reachable and leave the study alone at desktop size",
+      "status": "passed",
+      "seconds": 2.946,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "terms and sampling move nothing at short desktop size",
+      "status": "passed",
+      "seconds": 3.13,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "closing an open curve moves nothing at short desktop size",
+      "status": "passed",
+      "seconds": 3.021,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the view controls are reachable and leave the study alone at short desktop size",
+      "status": "passed",
+      "seconds": 2.995,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "terms and sampling move nothing at phone portrait size",
+      "status": "passed",
+      "seconds": 3.176,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "closing an open curve moves nothing at phone portrait size",
+      "status": "passed",
+      "seconds": 3.004,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the view controls are reachable and leave the study alone at phone portrait size",
+      "status": "passed",
+      "seconds": 2.927,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "terms and sampling move nothing at phone landscape size",
+      "status": "passed",
+      "seconds": 3.124,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "closing an open curve moves nothing at phone landscape size",
+      "status": "passed",
+      "seconds": 3.041,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the view controls are reachable and leave the study alone at phone landscape size",
+      "status": "passed",
+      "seconds": 2.914,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the prepared turn is an ordinary path, one whole turn from the opening view",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "the preview's reveal turns once around and ends where it opened",
+      "status": "passed",
+      "seconds": 2.747,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "an adopted study keeps the turn, through a link, and can hold instead",
+      "status": "passed",
+      "seconds": 4.253,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "Back and Escape restore the study whole: drafts, camera, layers, probe, cut, animation",
+      "status": "passed",
+      "seconds": 12.201,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "rapid changes of terms and sampling end on what was asked last",
+      "status": "passed",
+      "seconds": 3.028,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "adoption waits for the current fit, and adopts what it shows",
+      "status": "passed",
+      "seconds": 2.882,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "a refused source can be mended, and nothing of the refusal stays",
+      "status": "passed",
+      "seconds": 3.661,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "history and an incoming link end the excursion, leaving no fit behind",
+      "status": "passed",
+      "seconds": 6.267,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "an adopted study's still and movie match, at the movie's duration, with no source",
+      "status": "passed",
+      "seconds": 4.448,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "opening the sampling help moves neither choice at 320 wide",
+      "status": "passed",
+      "seconds": 2.343,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "opening the sampling help moves neither choice at 390 wide",
+      "status": "passed",
+      "seconds": 2.36,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "opening the sampling help moves neither choice at 430 wide",
+      "status": "passed",
+      "seconds": 2.346,
+      "error": null
+    },
+    {
+      "file": "spatial-harmonic-fit.spec.ts",
+      "title": "opening the sampling help moves neither choice at 700 wide",
+      "status": "passed",
+      "seconds": 2.362,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "the projections are labeled, with orthographic first, three lenses and a chosen angle",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "a chosen angle is a pinhole of that angle behind the panned target",
+      "status": "passed",
+      "seconds": 0.019,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "a chosen angle equal to a named lens's draws as that lens, and its angle is ignored otherwise",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "changing the chosen angle keeps the plane through the target in place: a dolly zoom",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "the clip volume holds the study at either limit of the chosen angle",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "an export records a chosen angle, and a named lens as before",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "an orthographic projection draws exactly as a view without one",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "a perspective manual camera is a pinhole behind the panned target",
+      "status": "passed",
+      "seconds": 0.005,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "on the plane through the target, perspective draws at the orthographic scale",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "zooming dollies the eye toward the target",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "the clip volume holds the study, even with the eye inside it",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "a perspective view taken as a key view about other bounds keeps every point in place",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-manual-perspective.spec.ts",
+      "title": "a camera path flies in the held view's projection, and a loop needs the same projection",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "eased key-view transitions settle both velocity and acceleration at every view",
+      "status": "passed",
+      "seconds": 0.084,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "key-view easing keeps the existing route and is opt-in, including a two-view turn",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "spatial easing factor keeps legacy paths, key times and pivots, and strengthens settling without a hold",
+      "status": "passed",
+      "seconds": 0.477,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "spatial easing factor validation names the field",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "the camera stands exactly at each key view at its share of the duration, in either style",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a full turn between two equal unpanned views is the orbit animation",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "each leg turns the shorter way unless turns are added, and a half turn goes the negative way",
+      "status": "passed",
+      "seconds": 0.124,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "the drawing moves continuously through every view, in either style",
+      "status": "passed",
+      "seconds": 0.513,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "smooth passes through each view without stopping or overshooting it; with two views it is steady",
+      "status": "passed",
+      "seconds": 1.302,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "zooming into a framed point carries it straight to the middle of the page",
+      "status": "passed",
+      "seconds": 0.048,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a turn about a framed point keeps it in the middle of the page",
+      "status": "passed",
+      "seconds": 0.014,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "turning about the geometry keeps an off-plane detail in the middle of the page, orthographic or through a lens",
+      "status": "passed",
+      "seconds": 0.184,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "geometry pivots use visible cut-line remnants within reach",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "geometry pivots choose the nearest visible depth of sight-parallel lines in either vertex order",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "geometry pivots clip lines at every cut plane and the camera before finding their closest point",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a sight-parallel line's nearest eligible depth stops at the reach boundary",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "perspective geometry paths preserve key cameras, interpolate positive eye distances and convert captured views",
+      "status": "passed",
+      "seconds": 0.111,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "the framed point is the geometry nearest the viewer in the middle of a view, a sheet it crosses, or the plane",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a sheet's framed point is where the line of sight crosses it",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "framed depths of 0 fly exactly as the plane does, and every view stands where it was",
+      "status": "passed",
+      "seconds": 0.056,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a path flown with framed depths carries them to the animation camera",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a view becomes a key that draws the same, whatever bounds it was drawn about",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a path names what keeps it from playing",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "the readout names the views a leg flies between, or the view it stands at",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a moved view keeps its turns and leg time, unless it becomes the first",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "smooth never overshoots, however unequal its legs",
+      "status": "passed",
+      "seconds": 2.66,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "the first view has no turns",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a path flown while the geometry moves is the same camera about the study as drawn, whatever each frame's bounds",
+      "status": "passed",
+      "seconds": 0.009,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "in a loop, a smooth closed path passes through the view where it ends and starts again without stopping",
+      "status": "passed",
+      "seconds": 0.485,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a loop changes neither a steady path nor a path of two views",
+      "status": "passed",
+      "seconds": 0.025,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a loop's camera at its seam is the path's own",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "in a loop, a seam that is a turning point rests there instead of overshooting it",
+      "status": "passed",
+      "seconds": 0.552,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "each view is reached at its legs' share of the duration, exactly, in either style",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a leg's time stretches that leg alone; equal times fly as the default",
+      "status": "passed",
+      "seconds": 0.046,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "smooth keeps its rate through a view between a short leg and a long one, and never overshoots",
+      "status": "passed",
+      "seconds": 1.806,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "in a loop, a smooth path with unequal legs passes its seam at one rate",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "leg times are refused outside their limits, and on the first view",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "smooth's slopes at a view and at the ends weigh the legs' times as pchip does",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "only a smooth flight about the geometry changes how its framed point moves: every other flight is the camera it was",
+      "status": "passed",
+      "seconds": 0.557,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "smooth about the geometry moves the framed point at one rate through every view, and through a loop's seam",
+      "status": "passed",
+      "seconds": 3.036,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "smooth about the geometry holds a detail in the middle through several views that frame it",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "smooth about the geometry flies a path backward as its views reversed, open or looped, with a leg that keeps its zoom",
+      "status": "passed",
+      "seconds": 0.05,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "fitted to each frame, a flight draws every frame as the path draws it moved onto the starting study, the fit fading as 1/z once zoomed in",
+      "status": "passed",
+      "seconds": 0.072,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "zoomed in, fitting moves a framed detail on the page no more than it does at the fitted framing",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-path.spec.ts",
+      "title": "a fitted frame with the starting study's own bounds is the path's own camera",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "the Go similarity fixture covers every current spatial preset",
+      "status": "passed",
+      "seconds": 0.017,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "presets that set layers hide only layers their study draws",
+      "status": "passed",
+      "seconds": 0.031,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "every example opens with its own layers over the defaults",
+      "status": "passed",
+      "seconds": 0.691,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "a preset opens with its own layers, and one without shows every layer",
+      "status": "passed",
+      "seconds": 6.548,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "Threads that find the hole opens with its own layers",
+      "status": "passed",
+      "seconds": 4.211,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "A knot remembers opens with its own layers",
+      "status": "passed",
+      "seconds": 2.79,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "smoother surface presets open with their requested u sample counts",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "refined presets open with smooth skins, tapered tube lines and a continuous focal probe",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "a preset's composed opening view survives its default reveal",
+      "status": "passed",
+      "seconds": 0.009,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "parameter presets with composed views retain their opening camera",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "spatial-preset-layers.spec.ts",
+      "title": "detail presets start their flight on the detail and visit the whole geometry",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "Projection is orthographic by default and offers three labeled lenses",
+      "status": "passed",
+      "seconds": 1.556,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "orbit, zoom and Reset view move the camera and keep its projection",
+      "status": "passed",
+      "seconds": 1.282,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "the shaded still and the line drawing share the perspective, unlike the orthographic one",
+      "status": "passed",
+      "seconds": 2.938,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "animations draw in the projection, which cannot change meanwhile, and Stop restores the manual camera",
+      "status": "passed",
+      "seconds": 1.113,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "a camera path flies in the drawing's projection, and a finished one is explored in it",
+      "status": "passed",
+      "seconds": 1.195,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "a link that replaces a preset's study resets to the default view, not the preset's",
+      "status": "passed",
+      "seconds": 2.076,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "a link carries the projection, and a preset without one opens orthographic",
+      "status": "passed",
+      "seconds": 3.204,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "the perspective presets open in their own projection and view, and fly in it",
+      "status": "passed",
+      "seconds": 6.435,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "the chosen angle offers a lens angle beside the named views, from the lens shown before",
+      "status": "passed",
+      "seconds": 1.879,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "the lens angle moves no control as it appears, 1440 px wide",
+      "status": "passed",
+      "seconds": 1.512,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "the lens angle moves no control as it appears, 390 px wide",
+      "status": "passed",
+      "seconds": 1.477,
+      "error": null
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "a link and Reset view keep the chosen angle, an animation holds it, and exports record it",
+      "status": "failed",
+      "seconds": 34.738,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  getByRole('slider', { name: 'Lens angle' })"
+    },
+    {
+      "file": "spatial-projection-ui.spec.ts",
+      "title": "the tunnel opens through its own chosen angle with the eye inside the tube, and loops once around",
+      "status": "passed",
+      "seconds": 10.028,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "expanded journeys adopt complete independent presets with active scalar experiments and ordinary links",
+      "status": "passed",
+      "seconds": 0.025,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "trajectory family scopes round trip and older links retain the first path",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a story and its rests round trip; older links and other studies have neither",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "every preset round-trips through a link unchanged",
+      "status": "passed",
+      "seconds": 0.215,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "every 3D example's opening study round-trips through a link unchanged",
+      "status": "passed",
+      "seconds": 0.229,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 2D link carries a probe between samples; older ones snap it",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "anchored contour normals round trip; older studies retain their drawing",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 3D link carries a probe between samples; older ones snap it",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 3D link carries a patch's probe between grid samples; older ones snap it",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 3D link carries the surface probe's plots; older ones plot along the rows",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries probe playback with its probe",
+      "status": "passed",
+      "seconds": 0.007,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "links made before the surface probe keep their probe as it was",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a mirror's link carries the light or mirror probe; older ones open without it",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the probe on a patch's offset",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the helicoid–catenoid family as a mirror or interface, with no new fields",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the helicoid–catenoid family, its offset and its focal sheets on request",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the probe on a patch's focal sheet",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "links are compact, url-safe, and readable by an independent decoder",
+      "status": "passed",
+      "seconds": 0.134,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "hrefs carry the notebook in the query and the study in the fragment",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "damaged, oversized, and future links are refused without a study",
+      "status": "passed",
+      "seconds": 0.017,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a too-large study is refused when the link is made",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "every invalid field is refused by name",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "3D and 4D fields are refused by name",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "construction subsets round-trip independently and old links preserve their combined visibility",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "every planar preset retains the old construction visibility for all subsets",
+      "status": "passed",
+      "seconds": 0.011,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "fields a link predates take the notebook's defaults",
+      "status": "passed",
+      "seconds": 0.01,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a polar source's missing radius or angle opens as 0",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "links made by version 1 keep opening",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries a cut's other planes and their side, and refuses bad ones",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the cut and a peel; refuses a zero normal and a peel without the cut",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries seeing through, line weight, taper, dashes and fading; refuses an opacity outside its range or an unknown way",
+      "status": "passed",
+      "seconds": 0.046,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "2D and 4D links carry the line weight; older links draw regular strokes; an unknown weight is refused",
+      "status": "passed",
+      "seconds": 0.005,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the manual camera's projection; refuses an unknown one",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the chosen lens angle in whole degrees, the normal lens's in older links; refuses others",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries a lens's target depth; older links have none, and nonfinite ones are refused",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries how the probe moves while parameters vary; a grid's probe stays",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries whether a refined receiver plays at full refinement",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries a camera path, its leg times and its flight; refuses turns, times, views and names outside their limits",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "links preserve optional key-view easing and reject nonboolean values",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "links round-trip easing factors in both notebooks and retain legacy defaults",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries what a camera path turns about; older links turn about the plane",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries a flight that fits each frame; older links draw every frame about the starting study",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries a camera flying its path while the geometry moves; never while orbiting",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries how an animation repeats and paces; older links play once, steadily; never loops what cannot return",
+      "status": "passed",
+      "seconds": 0.007,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "2D and 4D links carry how an animation repeats and paces; older links play once, steadily; never loops what cannot return",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries a camera riding a ray while light is traced; never otherwise",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the curve a construction is built on; older links build on the base",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the involute a construction is built on; older links take the default",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries restarts after a break; older links never restart",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the coil a construction is built on; older links take the default",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries refinement between samples; older links draw on the even samples",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries refining the surface along the curve; older links leave the surface on the even samples",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 3D link carries framing by the points between samples; older links frame the samples alone",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 3D link carries the shadow's plane; older links cast none",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 3D link carries the grid of views beside a shadow; older links draw one",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 3D link carries refinement to the view with its deep zoom; older links refine to the study alone",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 2D link carries refinement between samples; older links draw on the even samples",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 2D link carries a camera path; older links have none",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 2D link carries refinement to the view and its deeper zoom; older links refine to the study alone",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 2D link carries framing by the points between samples; older links frame the samples alone",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a 2D link carries the probe and how it moves; older links open without it; it moves only while on",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a fixed v1 fixture retains historical defaults and probe presence",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "v2 empty deltas use frozen historical snapshots with fresh ownership",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "v2 patches preserve falsy data, whole arrays, added groups and explicit absence",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "restored v2 fields still reach notebook validation by field name",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "v2 refuses malformed envelopes and invalid literal subtrees",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "v2 rejects prototype keys at every patch and array depth",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "v2 bounds depth, traversal work, envelope bytes and reconstruction separately",
+      "status": "passed",
+      "seconds": 0.008,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "compact writing emits exact independent deltas and preserves the click-time snapshot",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "the writer falls back exactly for full winners and ineligible delta data",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "writer candidates enforce independent inflated and reconstructed limits",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "every production preset and edited study restores exactly with measured savings",
+      "status": "passed",
+      "seconds": 0.294,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a delta ignores member order, so reordered unchanged data adds nothing",
+      "status": "failed",
+      "seconds": 0.003,
+      "error": "AssertionError: Expected values to be strictly deep-equal: \u001b[32m+ actual\u001b[39m \u001b[31m- expected\u001b[39m ... Skipped lines"
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "selection prefers v1 on a real compressed tie and accepts compact beyond the full token limit",
+      "status": "passed",
+      "seconds": 0.014,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "hrefs preserve alternate hosts, subpaths and unrelated query values",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "large supported expressions, lists, tracks and camera paths retain every stored value",
+      "status": "passed",
+      "seconds": 0.009,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "published omissions stay historical even when live preset definitions change",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "finite engraving links retain settings and old links remain ordinary",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "finite engraving animation links keep independent saved setup and reject invalid windows",
+      "status": "passed",
+      "seconds": 0.011,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "finite engraving phrase links conform spans, layer events and views within the family",
+      "status": "passed",
+      "seconds": 0.01,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "finite engraving all-member construction links are opt-in and typed",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "planar phrases conform bounded durations, consumed targets and explicit phase events without changing old modes",
+      "status": "passed",
+      "seconds": 0.006,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "phrase links carry further parameters and their keys, and older single-parameter links are unchanged",
+      "status": "passed",
+      "seconds": 0.007,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "phrase camera views round trip by phase, return to the entry view, and refuse malformed keys",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "phrase caption placement is a strictly conformed opt-in and older links keep it off",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom links conform complete settings and keep older planar links unchanged",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom links carry the reveal and keep older links' motion",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom links carry derived paths with the pole or distance they read",
+      "status": "passed",
+      "seconds": 0.007,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "three-body links conform the configuration, an edited state and the presentation, never the history",
+      "status": "passed",
+      "seconds": 0.023,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "Mandelbrot and Julia links conform the parameter, cameras and motion, never the budget",
+      "status": "passed",
+      "seconds": 0.008,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "Newton basin links conform the roots, their identities, the camera and the motion, never the budget",
+      "status": "passed",
+      "seconds": 0.006,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "spatial three-body links conform the configuration, an edited state, the camera and the presentation, never the history",
+      "status": "passed",
+      "seconds": 0.016,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "garden links conform settings, selection and view without geometry, and older planar links stay unchanged",
+      "status": "passed",
+      "seconds": 0.009,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "lace links conform settings, selection and view without geometry, and older planar links stay unchanged",
+      "status": "passed",
+      "seconds": 0.013,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "lace motifs and their sizes round-trip, older links open the star, and invalid ones are refused",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "garden detail and reveal settings round-trip, default to the static garden, and refuse invalid values",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "rational loom links and map motion preserve frozen sources and manual views",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "rational loom performances open at their own motion start without replacing the base curve",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom generated exclusions use source scale without exposing arithmetic tails",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom ownership coalesces changes and rejects stale/canceled replies",
+      "status": "passed",
+      "seconds": 0.088,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "replacing a loom point request settles its superseded sampler",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom live scrubbing publishes completed frames while coalescing the newest intent",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom traversal preserves exact entered endpoints under cancellation in subtraction",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom traversal and map motion samples carry no arithmetic tails",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "loom replaces a timed-out worker before processing coalesced replacement work",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "power loom links carry a whole-number degree and older loom links keep their requests",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "power loom presets open their own degree and selection over the base curve",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "exponential loom links carry no map settings at eᶻ and older loom links keep their requests",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "exponential loom presets open a strip and a nautilus over the base curve",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "general Möbius loom links carry their coefficients and flow, and older loom links keep their requests",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "general Möbius loom presets open their flow at the inverse over the base curve",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "composite loom links carry a whole-number degree, never animate it, and older loom links keep their requests",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "composite loom map motion grows the power into exp(zⁿ) in its own field, and older composite links keep the composite",
+      "status": "passed",
+      "seconds": 0.003,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "composite map-motion presets open on the power at s = 0 and grow into the composite",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "exponential loom map motion grows the identity into eᶻ in its own field, and older exponential links keep eᶻ",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "exponential map-motion preset opens on the identity at s = 0 and curls a strip into rings",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "power loom map motion folds the identity into zⁿ in its own field, and older power and squaring links keep their maps",
+      "status": "passed",
+      "seconds": 0.002,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "power map-motion preset opens on the identity at s = 0 and folds circles into a flower",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "composite loom presets open a shell and a web over the base curve",
+      "status": "passed",
+      "seconds": 0,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "continuous generator and separate contour engraving targets round-trip without enabling native families",
+      "status": "passed",
+      "seconds": 0.007,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "spatial phrases conform tracks, reveal, layer events and key views; older links have none",
+      "status": "passed",
+      "seconds": 0.011,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "disk mixture links retain their sampled position and reject conflicting or invalid fields",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "rectangle links keep the aspect track and reject incompatible fields",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a lace's plaque settings conform, older lace links open without them, and future, damaged or oversized settings are refused by their field",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "three-body links carry Make physical's print, open or closed, and older links open without it",
+      "status": "passed",
+      "seconds": 0.006,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "3D links carry a surface's print settings, open or closed; presets carry the catalog's; older and damaged links are refused by their field",
+      "status": "passed",
+      "seconds": 0.012,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "4D links carry a section's and a framework's print settings, open or closed; presets carry the catalog's; damaged ones are refused by their field",
+      "status": "passed",
+      "seconds": 0.007,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "recursive geometry links conform the figure, generation, ratio, selection and view, never the geometry",
+      "status": "passed",
+      "seconds": 0.007,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a fractal relief's settings conform under recursive geometry and the Mandelbrot and Julia sets, older links open without them, and damaged ones are refused by their field",
+      "status": "passed",
+      "seconds": 0.017,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a relief's rising normals conform in its settings, older links open at one height, and a damaged rise is refused by its field",
+      "status": "passed",
+      "seconds": 0.009,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a relief's hidden keyhole conforms in a study's, a garden's, a fractal's and a lace disk's settings, older links open with a flat back, and a damaged seat is refused by its field",
+      "status": "passed",
+      "seconds": 0.011,
+      "error": null
+    },
+    {
+      "file": "study-link.spec.ts",
+      "title": "a link carries the rolling oloid; refuses an impossible one by its field",
+      "status": "passed",
+      "seconds": 0.009,
+      "error": null
+    }
+  ]
+}

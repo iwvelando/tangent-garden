@@ -1,0 +1,12 @@
+diff --git a/web/style.css b/web/style.css
+index 6b454ea7..9e3af220 100644
+--- a/web/style.css
++++ b/web/style.css
+@@ -698,7 +698,6 @@ input[type="range"] {
+ .pair > .field {
+   display: grid;
+   grid-row: span 4;
+-  grid-template-rows: subgrid;
+   row-gap: 0;
+   margin: 0;
+ }

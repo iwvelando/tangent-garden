@@ -1,0 +1,13 @@
+diff --git a/engine/expr/expr.go b/engine/expr/expr.go
+index 957907cf..e83578c9 100644
+--- a/engine/expr/expr.go
++++ b/engine/expr/expr.go
+@@ -137,7 +137,7 @@ func Scalar(s string) (float64, error) {
+ 	if len(s) > 1024 {
+ 		return 0, fmt.Errorf("expression exceeds 1024 characters")
+ 	}
+-	_, e, err := parse(scalarText(s), nil, nil)
++	_, e, err := parse(scalarText(s), map[string]int{"t": 0}, nil)
+ 	if err != nil {
+ 		return 0, err
+ 	}

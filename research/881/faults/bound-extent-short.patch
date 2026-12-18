@@ -1,0 +1,13 @@
+diff --git a/web/spatial/story.ts b/web/spatial/story.ts
+index 1501d921..f04fb12c 100644
+--- a/web/spatial/story.ts
++++ b/web/spatial/story.ts
+@@ -122,7 +122,7 @@ const drops: Story = {
+   // With u = x² and v = y² + z², F = (u + v + 1)² − 4u. On F = c,
+   // u ≤ 1 + √c, and v = √(c + 4u) − u − 1 is greatest, c/4, at u = 1 − c/4.
+   extent: (c) => {
+-    const x = Math.sqrt(1 + Math.sqrt(c)),
++    const x = 0.95 * Math.sqrt(1 + Math.sqrt(c)),
+       r = Math.sqrt(c) / 2;
+     return { x, y: r, z: r };
+   },

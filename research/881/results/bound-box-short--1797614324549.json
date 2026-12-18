@@ -1,0 +1,155 @@
+{
+  "fault": "bound-box-short",
+  "started": "2026-12-18T17:18:44.569Z",
+  "head": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+  "workers": 4,
+  "grep": null,
+  "specs": [
+    "tests/spatial-events.spec.ts",
+    "tests/x881-spatial-bound.spec.ts"
+  ],
+  "buildSeconds": 1.882,
+  "wallSeconds": 205.139,
+  "tests": [
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "each story's states straddle its one critical level",
+      "status": "passed",
+      "seconds": 0.005,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "the proved region holds every point with F ≤ c up to the story's reach",
+      "status": "failed",
+      "seconds": 1.868,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m  Expected: > \u001b[32m1.4832396974191326\u001b[39m"
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "a story applies while its recipe and an enclosing box remain",
+      "status": "failed",
+      "seconds": 0.003,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoMatchObject\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m  \u001b[32m- Expected  - 2\u001b[39m"
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "the mesh is compared only when it is complete",
+      "status": "passed",
+      "seconds": 0.004,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "story notes compare the mesh and never give the singular surface a genus",
+      "status": "passed",
+      "seconds": 0.007,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "without a story, every note is as before",
+      "status": "passed",
+      "seconds": 0.014,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "the level rests at the bracket's levels, and its ends are exact",
+      "status": "passed",
+      "seconds": 0.029,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "story presets open their before state and their own film",
+      "status": "passed",
+      "seconds": 0.031,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "the resolved handle lattice reads as a sphere after editing its controls",
+      "status": "passed",
+      "seconds": 4.37,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "two-drops: the strip chooses each state, forward and back, changing only the level",
+      "status": "failed",
+      "seconds": 31.761,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveAttribute\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  locator('.event-strip')"
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "handle: the strip chooses each state, forward and back, changing only the level",
+      "status": "passed",
+      "seconds": 8.902,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "two-drops: choosing the base state ends a film and restores the study",
+      "status": "failed",
+      "seconds": 32.582,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveAttribute\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  locator('.event-strip')"
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "handle: choosing the base state ends a film and restores the study",
+      "status": "passed",
+      "seconds": 10.365,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "a level still being evaluated settles before a state applies",
+      "status": "failed",
+      "seconds": 31.8,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveAttribute\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  locator('.event-strip')"
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "an edit that leaves the recipe or its box sets the story aside until restored",
+      "status": "failed",
+      "seconds": 31.839,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveAttribute\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  locator('.event-strip')"
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "too close for the grid, the note says so rather than relabel the mesh",
+      "status": "passed",
+      "seconds": 2.651,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "previews are bounded: three per refresh, none for a level",
+      "status": "passed",
+      "seconds": 7.578,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "a story travels in its link; older links and other studies have none",
+      "status": "passed",
+      "seconds": 6.111,
+      "error": null
+    },
+    {
+      "file": "spatial-events.spec.ts",
+      "title": "the story's film rests beside the event, and its movie decodes with the seeks' levels",
+      "status": "failed",
+      "seconds": 31.774,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveAttribute\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed  Locator:  locator('.event-strip')"
+    },
+    {
+      "file": "x881-spatial-bound.spec.ts",
+      "title": "x881: the proved region holds every point with F ≤ c up to the story's reach",
+      "status": "failed",
+      "seconds": 0.008,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m  Expected: > \u001b[32m1.4832396974191326\u001b[39m"
+    }
+  ]
+}

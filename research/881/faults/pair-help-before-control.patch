@@ -1,0 +1,13 @@
+diff --git a/web/spatial/SightPanel.tsx b/web/spatial/SightPanel.tsx
+index 789f5baa..1035bcfc 100644
+--- a/web/spatial/SightPanel.tsx
++++ b/web/spatial/SightPanel.tsx
+@@ -59,7 +59,7 @@ export function SightPanel({
+               value={sight.weight}
+               onChange={(weight) => onSight((s) => ({ ...s, weight }))}
+             />
+-            <Field label="Depth" help={sightHelp.depth}>
++            <Field label="Depth" help={sightHelp.depth} helpBeforeControl>
+               <select
+                 value={sight.depth ?? "even"}
+                 onChange={(e) => {

@@ -1,0 +1,267 @@
+{
+  "fault": "movie-end-short",
+  "started": "2026-12-18T19:01:06.347Z",
+  "head": "124bece64b482923a54be3b301594189829d880a",
+  "workers": 4,
+  "grep": "finite engraving|current thumbnail",
+  "specs": [
+    "tests/gallery.spec.ts",
+    "tests/finite-engraving.spec.ts"
+  ],
+  "buildSeconds": 1.88,
+  "wallSeconds": 83.646,
+  "tests": [
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving sampling, curated applicability and literal aggregate ceilings",
+      "status": "passed",
+      "seconds": 0.472,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving scheduler owns full-quality results and retires stale and fatal work",
+      "status": "passed",
+      "seconds": 0.01,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving production overlay, selected construction, recovery and vector still",
+      "status": "passed",
+      "seconds": 1.559,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving reverse sampling is bit-exact and coincident values preserve entered precision",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving camera is shared independently and disabling restores the source camera",
+      "status": "passed",
+      "seconds": 1.491,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated sourceX uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.393,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated sourceY uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.452,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated sourceRadius uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.447,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated poleX uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.444,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated poleY uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.409,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving curated a uses real standalone requests",
+      "status": "passed",
+      "seconds": 0.396,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving partial and all-invalid families preserve gaps and disclose missing members",
+      "status": "passed",
+      "seconds": 0.692,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving scalar edits reset target ranges and preserve work on a refused budget",
+      "status": "passed",
+      "seconds": 1.939,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving invalid constants identify their own field",
+      "status": "passed",
+      "seconds": 1.142,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving cancels deferred generations, selection coalesces and notebook replacement retires its worker",
+      "status": "passed",
+      "seconds": 15.989,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving worker deadline stops the queue and re-enable starts a fresh engine",
+      "status": "passed",
+      "seconds": 1.177,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving legend names the members it draws, not the previous study",
+      "status": "passed",
+      "seconds": 0.889,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving caps bind independently at their literal limits and the scheduler retires what it refuses",
+      "status": "passed",
+      "seconds": 0.505,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving survives clearing the member count before typing a new one",
+      "status": "passed",
+      "seconds": 0.836,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving refined to its view keeps its drawing while a zoom recomputes it",
+      "status": "passed",
+      "seconds": 1.849,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving motion membership has exact boundaries and keeps unavailable slots",
+      "status": "passed",
+      "seconds": 0.241,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving turnaround holds the exact endpoint for visible absolute time",
+      "status": "passed",
+      "seconds": 0.001,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving uses the normal animation panel and prepared member geometry",
+      "status": "passed",
+      "seconds": 2.056,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving shared playback restores edited camera and vector capture at desktop width",
+      "status": "passed",
+      "seconds": 1.033,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving shared playback restores edited camera and vector capture at phone width",
+      "status": "passed",
+      "seconds": 1.021,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving construction toggles draw only its selected member",
+      "status": "passed",
+      "seconds": 0.775,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving reveal once movie decodes with exact timing and held-current endpoint geometry",
+      "status": "failed",
+      "seconds": 9.324,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m  Expected: < \u001b[32m2\u001b[39m"
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving window once movie decodes with exact timing and held-current endpoint geometry",
+      "status": "failed",
+      "seconds": 9.242,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m  Expected: < \u001b[32m2\u001b[39m"
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving reveal back-and-forth movie decodes with exact timing and held-current endpoint geometry",
+      "status": "passed",
+      "seconds": 13.462,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving window once all-construction movie decodes with exact timing and held-current endpoint geometry",
+      "status": "passed",
+      "seconds": 9.594,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving edits and cancellation discard obsolete shared movie and playback sessions",
+      "status": "passed",
+      "seconds": 1.623,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving all-member construction applies to visible slots and retires stale sessions without resampling",
+      "status": "passed",
+      "seconds": 1.301,
+      "error": null
+    },
+    {
+      "file": "finite-engraving.spec.ts",
+      "title": "finite engraving all-member construction also applies to pedal constructions",
+      "status": "passed",
+      "seconds": 0.715,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the 2D gallery shows every example with a current thumbnail",
+      "status": "passed",
+      "seconds": 3.482,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the 3D gallery shows every example with a current thumbnail",
+      "status": "passed",
+      "seconds": 7.567,
+      "error": null
+    },
+    {
+      "file": "gallery.spec.ts",
+      "title": "the 4D gallery shows every example with a current thumbnail",
+      "status": "passed",
+      "seconds": 2.633,
+      "error": null
+    }
+  ]
+}

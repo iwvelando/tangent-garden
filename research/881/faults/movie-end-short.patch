@@ -1,0 +1,13 @@
+diff --git a/web/export-quality.ts b/web/export-quality.ts
+index 737ef0f9..2c6de9c1 100644
+--- a/web/export-quality.ts
++++ b/web/export-quality.ts
+@@ -117,7 +117,7 @@ export function exportTiming(seconds: number, fps: number, cyclic = false) {
+     );
+   const milliseconds = Math.round(seconds * 1000);
+   return Array.from({ length: count }, (_, i) => ({
+-    progress: cyclic ? i / count : i / (count - 1),
++    progress: i / count,
+     duration:
+       Math.round(((i + 1) * milliseconds) / count) -
+       Math.round((i * milliseconds) / count),

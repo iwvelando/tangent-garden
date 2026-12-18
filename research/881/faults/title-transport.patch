@@ -1,0 +1,15 @@
+diff --git a/web/spatial/SpatialApp.tsx b/web/spatial/SpatialApp.tsx
+index 8665df79..29b7ee3f 100644
+--- a/web/spatial/SpatialApp.tsx
++++ b/web/spatial/SpatialApp.tsx
+@@ -5068,9 +5068,7 @@ export default function SpatialApp({
+                       : mirroring
+                         ? "A mirror and its caustics"
+                         : surfacing
+-                          ? config.surface.geodesics?.transport
+-                            ? "An arrow carried along a surface"
+-                            : config.surface.geodesics
++                          ? config.surface.geodesics
+                               ? "Threads that go straight on a surface"
+                               : surfaceCapabilities[config.surface.kind].title
+                           : none
