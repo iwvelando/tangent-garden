@@ -25,7 +25,7 @@ import { makePlan, planChanges, widen } from "./verify-plan.mjs";
 import { workingTree } from "./pre-pr.mjs";
 import {
   changeRecord,
-  goSeen,
+  goMissing,
   handoff,
   preparePlan,
   route,
@@ -279,18 +279,28 @@ test("a reviewer's test-only strengthening runs that spec and its format", () =>
 // ---------------------------------------------------------------------------
 // What ran, from the reports.
 
-test("the reports show which spec files and Go packages ran", () => {
+// Evidence that a unit ran is its own project's or pass's result, never
+// another's (#880 review): a spec file counts for WebKit only from WebKit
+// tests, and a Go package only when every pass that lists it ran it in a
+// complete record.
+test("the reports show which spec files ran, in which project", () => {
+  const t = (projectName, status = "expected") => ({
+    status,
+    projectName,
+    results: [],
+    annotations: [],
+  });
   const report = {
     suites: [
       {
         file: "a.spec.ts",
         title: "a.spec.ts",
-        specs: [
-          {
-            title: "t",
-            tests: [{ status: "skipped", results: [], annotations: [] }],
-          },
-        ],
+        specs: [{ title: "t", tests: [t("chromium", "skipped")] }],
+      },
+      {
+        file: "mobile-inputs.spec.ts",
+        title: "mobile-inputs.spec.ts",
+        specs: [{ title: "t", tests: [t("chromium")] }],
       },
       { file: "b.spec.ts", title: "b.spec.ts", specs: [] },
     ],
@@ -298,21 +308,70 @@ test("the reports show which spec files and Go packages ran", () => {
   // A file whose tests were all skipped ran; one with no test did not.
   assert.deepEqual(
     [...specsSeen(report, "chromium")],
-    ["chromium:tests/a.spec.ts"],
+    ["chromium:tests/a.spec.ts", "chromium:tests/mobile-inputs.spec.ts"],
   );
+  // Chromium's results are no evidence for WebKit.
+  assert.deepEqual([...specsSeen(report, "webkit")], []);
+});
+
+test("a Go package ran only when each pass that lists it ran it, completely", () => {
+  const record = (over = {}) => ({
+    complete: true,
+    planned: {
+      race: ["tangentgarden/engine", "tangentgarden/physical"],
+      native: ["tangentgarden/engine", "tangentgarden/physical"],
+    },
+    race: {
+      "tangentgarden/engine": { tests: { TestA: 1 } },
+      "tangentgarden/physical": { tests: { TestP: 1 } },
+    },
+    native: {
+      "tangentgarden/engine": { tests: { TestA: 1 } },
+      "tangentgarden/physical": { tests: { TestP: 1 } },
+    },
+    ...over,
+  });
+  const units = ["go:engine", "go:physical"];
+  assert.deepEqual(goMissing(record(), units), []);
+  // Only the race pass ran: the native pass is missing.
+  assert.deepEqual(goMissing(record({ native: {} }), units), [
+    "go:engine (native)",
+    "go:physical (native)",
+  ]);
+  // A pass that does not list a package (build tags) owes nothing for it.
   assert.deepEqual(
-    [...specsSeen(report, "webkit")],
-    ["webkit:tests/a.spec.ts"],
-  );
-  assert.deepEqual(
-    [
-      ...goSeen({
+    goMissing(
+      record({
+        planned: {
+          race: ["tangentgarden/engine"],
+          native: ["tangentgarden/engine", "tangentgarden/physical"],
+        },
         race: { "tangentgarden/engine": { tests: { TestA: 1 } } },
-        native: { "tangentgarden/engine/newton": { tests: { TestB: 1 } } },
       }),
-    ].sort(),
-    ["go:engine", "go:engine/newton"],
+      units,
+    ),
+    [],
   );
+  // An incomplete record, an empty package, or one Go never listed.
+  assert.deepEqual(goMissing(record({ complete: false }), ["go:engine"]), [
+    "go:engine (the record is incomplete)",
+  ]);
+  assert.deepEqual(
+    goMissing(
+      record({
+        native: {
+          "tangentgarden/engine": { tests: {} },
+          "tangentgarden/physical": { tests: { TestP: 1 } },
+        },
+      }),
+      units,
+    ),
+    ["go:engine (native)"],
+  );
+  assert.deepEqual(goMissing(record(), ["go:nowhere"]), [
+    "go:nowhere (Go listed no tests)",
+  ]);
+  assert.deepEqual(goMissing(null, ["go:engine"]), ["go:engine (no record)"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -339,23 +398,33 @@ function fakeRun({ fail = [], hang = [], onRun = () => {} } = {}) {
   return { run, calls };
 }
 // Reports in which every selected file and package ran.
+const reportOf = (s) => ({
+  suites: s.env.TEST_FILES.split(" ").map((f) => ({
+    file: f.replace(/^tests\//, ""),
+    title: f,
+    specs: [
+      {
+        title: "t",
+        tests: [{ status: "expected", projectName: s.browser, results: [] }],
+      },
+    ],
+  })),
+});
+const goRecordOf = (units) => {
+  const pkgs = units.map((u) => `tangentgarden/${u.slice(3)}`);
+  const pass = Object.fromEntries(
+    pkgs.map((p) => [p, { tests: { TestA: 1 } }]),
+  );
+  return {
+    complete: true,
+    planned: { race: pkgs, native: pkgs },
+    race: pass,
+    native: pass,
+  };
+};
 const reportsFor = (stages) => ({
-  readReport: (s) => ({
-    suites: s.env.TEST_FILES.split(" ").map((f) => ({
-      file: f.replace(/^tests\//, ""),
-      title: f,
-      specs: [{ title: "t", tests: [{ status: "expected", results: [] }] }],
-    })),
-  }),
-  readGo: () => ({
-    race: Object.fromEntries(
-      (stages.go?.units ?? []).map((u) => [
-        `tangentgarden/${u.slice(3)}`,
-        { tests: { TestA: 1 } },
-      ]),
-    ),
-    native: {},
-  }),
+  readReport: reportOf,
+  readGo: () => goRecordOf(stages.go?.units ?? []),
 });
 const harness = (plan, over = {}) => {
   const stages = stagesFor(plan, { darwin: true, parallel: true });
@@ -426,6 +495,10 @@ test("a failure stops the run and names what did not run", async () => {
   );
   for (const x of r.results.filter((x) => x.stopped))
     assert.ok(r.notRun.includes(x.name), x.name);
+  // Stopped (started, then stopped) apart from never started.
+  assert.ok(r.stopped.includes("build"));
+  assert.ok(r.notStarted.includes("test-browser"));
+  assert.ok(!r.notStarted.includes("build"));
 });
 
 test("a canceled run stops every stage and records that it was canceled", async () => {
@@ -467,10 +540,20 @@ test("a selected spec file or Go package missing from its report fails", async (
   const r2 = await runChange({
     ...harness(plan),
     run: fakeRun().run,
-    readGo: () => ({ race: {}, native: {} }),
+    readGo: () => ({ ...goRecordOf(["go:engine/newton"]), native: {} }),
   });
   assert.equal(r2.failed, "test-go");
-  assert.deepEqual(r2.vanished, ["go:engine/newton"]);
+  assert.deepEqual(r2.vanished, ["go:engine/newton (native)"]);
+  // Evidence that cannot be read fails its stage, and stops its peers.
+  const r4 = await runChange({
+    ...harness(plan),
+    run: fakeRun().run,
+    readGo: () => JSON.parse("{"),
+  });
+  assert.equal(r4.ok, false);
+  assert.equal(r4.failed, "test-go");
+  assert.match(r4.messages.join(" "), /could not be read/);
+  assert.ok(r4.notStarted.includes("test-browser"));
   // No report at all is a vanished stage too, not a pass.
   const r3 = await runChange({
     ...harness(plan),
@@ -585,7 +668,7 @@ test("the handoff names the comparison, the plan, the results, the evidence owed
     /policy 2/,
     /reviewer.*chromium:tests\/lace\.spec\.ts.*shares the drawing/,
     /failed at test-browser/,
-    /Not run: test-webkit/,
+    /Never started: test-webkit/,
     /exploration/i,
     /both themes/,
     /pending/i,
@@ -652,13 +735,8 @@ const inRepo = (r, over = {}) => {
         return true;
       },
       now: clock(),
-      readReport: (s) => ({
-        suites: s.env.TEST_FILES.split(" ").map((f) => ({
-          file: f.replace(/^tests\//, ""),
-          specs: [{ title: "t", tests: [{ status: "expected" }] }],
-        })),
-      }),
-      readGo: () => ({ race: {}, native: {} }),
+      readReport: reportOf,
+      readGo: (s) => goRecordOf(s.units),
       ...over,
     },
   };
@@ -981,6 +1059,129 @@ test("a candidate that changes during the full route fails, with its record", as
     assert.ok(readdirSync(dir).some((f) => f.endsWith(".json")));
   } finally {
     r.cleanup();
+  }
+});
+
+test("a named base reaches make check-durations", async () => {
+  const r = repo();
+  try {
+    r.commit(
+      { ...seed, "tests/test-durations.json": '{"a.spec.ts": 1}\n' },
+      "seed",
+    );
+    const base = r.run("rev-parse", "HEAD");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD~0");
+    r.commit({ "docs/a.md": "moved on\n" }, "main moves");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.run("switch", "-q", "-c", "work", base);
+    r.write({ "tests/test-durations.json": '{"a.spec.ts": 2}\n' });
+    const { ran, options } = inRepo(r);
+    const result = await verifyChange({ argv: ["--base", base], ...options });
+    assert.equal(result.record.route.kind, "durations");
+    assert.deepEqual(ran, [`check-durations BASE=${base}`]);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("every full route owes the both-theme inspection, and names make pre-pr's own record", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    // No base at all: an unsafe comparison, which plans the full suite.
+    const { options } = inRepo(r, {
+      run: async (s) => {
+        // make pre-pr writes its record where the stage says, then fails.
+        writeFileSync(
+          s.env.PRE_PR_RECORD,
+          JSON.stringify({
+            schema: "tangent-garden/pre-pr-record",
+            ok: false,
+            failed: "test-browser",
+            notRun: ["test-webkit"],
+            stages: [
+              { name: "test-browser", offset: 9, seconds: 5, ok: false },
+            ],
+          }),
+        );
+        return false;
+      },
+    });
+    const result = await verifyChange({ argv: [], ...options });
+    assert.equal(result.record.route.kind, "full");
+    assert.ok(
+      result.record.evidence.owed.some((o) => /both themes/.test(o.text)),
+    );
+    assert.equal(result.record.inner.failed, "test-browser");
+    assert.deepEqual(result.record.inner.notRun, ["test-webkit"]);
+    const text = handoff(result.record);
+    assert.match(
+      text,
+      /make pre-pr failed at test-browser; not run: test-webkit/,
+    );
+    assert.match(text, /both themes/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("the section keeps every unit run, behind a summary, and tells stopped from never started", () => {
+  const plan = planOf([m("engine/newton/newton.go")]);
+  const stages = stagesFor(plan, { darwin: true, parallel: true });
+  const record = changeRecord(
+    {
+      ok: false,
+      failed: "test-go",
+      canceled: false,
+      notRun: ["build", "test-browser"],
+      stopped: ["build"],
+      notStarted: ["test-browser"],
+      rebuilt: null,
+      times: [{ name: "verify-change", seconds: 9 }],
+      results: [],
+      executed: nonLocal(plan),
+      vanished: [],
+      messages: [],
+    },
+    {
+      plan,
+      route: route(plan),
+      stages,
+      role: "implementer",
+      head: "h".repeat(40),
+      startTree: "c".repeat(40),
+      endTree: "c".repeat(40),
+      darwin: true,
+    },
+  );
+  const text = handoff(record);
+  assert.match(text, /Stopped: build/);
+  assert.match(text, /Never started: test-browser/);
+  assert.match(text, /<details>/);
+  // Every unit is in the section, however many.
+  for (const u of nonLocal(plan))
+    assert.ok(text.includes(u.slice(u.indexOf(":") + 1)), u);
+});
+
+// The gallery spec opens all three notebooks; every product change owes
+// artwork, so its route runs that spec after the regeneration.
+test("every product route runs the gallery check after its artwork", () => {
+  for (const changes of [
+    [m("web/recursive/paths.ts")],
+    [m("web/paths/viewer.ts")],
+    [m("engine/newton/newton.go")],
+    [m("web/engine.worker.ts")],
+    [m("public/robots.txt")],
+  ]) {
+    const plan = planOf(changes);
+    assert.equal(route(plan).kind, "affected", changes[0].path);
+    const stages = stagesFor(plan, { darwin: true });
+    assert.ok(stages.thumbnails, changes[0].path);
+    const chromium = stages.after.find((s) => s.name === "test-browser");
+    assert.ok(
+      chromium.env.TEST_FILES.split(" ").includes("tests/gallery.spec.ts"),
+      changes[0].path,
+    );
   }
 });
 

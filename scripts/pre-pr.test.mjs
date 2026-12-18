@@ -584,6 +584,7 @@ test("a stage's environment keeps its own selections and none left outside", () 
     SKIP_BUILD: "1",
     BASE_URL: "https://example.com",
     GO_PACKAGES: "engine",
+    BASE: "some-other-base",
     MAKEFLAGS: "w -- SCRIPT_TESTS=scripts/a.test.mjs GO_JOBS=3 SKIP_WASM=1",
     MAKELEVEL: "1",
   };
@@ -603,6 +604,7 @@ test("a stage's environment keeps its own selections and none left outside", () 
     "SKIP_BUILD",
     "BASE_URL",
     "GO_PACKAGES",
+    "BASE",
     "MAKEFLAGS",
     "MAKELEVEL",
   ])

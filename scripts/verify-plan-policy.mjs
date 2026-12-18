@@ -422,10 +422,13 @@ export const rules = [
 // types and vet; the production build and the engine's checks, which
 // include the development worker's (scripts/test-dev-worker.mjs); the
 // production CSP with real SVG, PNG, WebP and MP4 exports under it
-// (csp.spec.ts); every notebook opening and computing (browser.spec.ts);
-// and links made by earlier versions (study-link.spec.ts). Each is cheap
-// beside the rest of a product change's checks. Affected Go packages and
-// their consumers are already selected whole.
+// (csp.spec.ts); the engine loading, the planar presets computing and a
+// real SVG export (browser.spec.ts); and links made by earlier versions
+// (study-link.spec.ts). Each is cheap beside the rest of a product
+// change's checks. Opening all three notebooks is gallery.spec.ts, which
+// every product change runs after regenerating the artwork it owes
+// (scripts/verify-change.mjs). Affected Go packages and their consumers
+// are already selected whole.
 export const productInvariants = {
   reason: "an invariant of every product change",
   units: [

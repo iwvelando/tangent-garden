@@ -964,6 +964,12 @@ test("with real Go discovery, the local mode runs every target of both passes ex
     assert.deepEqual(chosen.ran("race"), only(["scratch/a", "scratch/d"]));
     assert.deepEqual(chosen.ran("native"), only(["scratch/a", "scratch/d"]));
     assert.ok(only(["scratch/a"]).length && only(["scratch/d"]).length);
+    // The record names what each pass listed, so a reader can tell a
+    // pass that ran nothing from one that had nothing to run.
+    assert.deepEqual(chosen.record.planned, {
+      race: ["scratch/a", "scratch/d"],
+      native: ["scratch/a", "scratch/d"],
+    });
     // A package Go cannot find fails the run rather than running nothing.
     const missing = local({}, ["--packages", "a nowhere"]);
     assert.notEqual(missing.result.status, 0);

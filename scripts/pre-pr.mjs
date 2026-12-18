@@ -329,6 +329,8 @@ export const selectionVariables = [
   "PREVIEW_PORT",
   "PLAYWRIGHT_JSON_OUTPUT_NAME",
   "RACE_TIMINGS",
+  // make check-durations' comparison, which a stage names when it needs one.
+  "BASE",
 ];
 export const keptVariables = ["GO_JOBS"];
 

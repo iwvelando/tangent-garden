@@ -60,6 +60,13 @@ const nameOf = (unit) => unit.slice(unit.indexOf(":") + 1);
 // ---------------------------------------------------------------------------
 // The route a plan takes.
 
+// The base the plan compared with, for make check-durations, which
+// compares with origin/main unless told otherwise.
+const baseArgs = (plan) =>
+  plan.base?.ref && plan.base.ref !== "origin/main"
+    ? [`BASE=${plan.base.ref}`]
+    : [];
+
 export function route(plan) {
   const additions = plan.additions ?? [];
   const asked = additions.filter(
@@ -89,7 +96,7 @@ export function route(plan) {
     return {
       kind: "durations",
       command: "make check-durations",
-      args: ["check-durations"],
+      args: ["check-durations", ...baseArgs(plan)],
       reasons: ["only shard durations change: #878's whole local gate"],
     };
   const units = [...effectiveUnits(plan)].filter(
@@ -275,7 +282,7 @@ export function stagesFor(
   if (owed.has("check-durations"))
     after.push({
       name: "check-durations",
-      args: ["check-durations"],
+      args: ["check-durations", ...baseArgs(plan)],
       units: [],
     });
   return { quick, scripts, go, build, wasm, thumbnails, after, gaps, skipped };
@@ -305,25 +312,48 @@ export function stageUnits(stages) {
 // ---------------------------------------------------------------------------
 // What ran, from the reports.
 
-// The spec files a Playwright JSON report holds at least one test of.
+// The spec files a Playwright JSON report holds at least one test of, in
+// the given project: Chromium's results are no evidence for WebKit.
 export function specsSeen(report, env) {
-  return new Set(
-    chromiumResults(report ?? {}, { env, attempt: null })
-      .map((r) => r.unit)
-      .sort(order),
-  );
+  const seen = new Set();
+  const walk = (suite, file) => {
+    for (const spec of suite.specs ?? [])
+      for (const t of spec.tests ?? [])
+        if ((t.projectName ?? env) === env) seen.add(`${env}:tests/${file}`);
+    for (const child of suite.suites ?? []) walk(child, file);
+  };
+  for (const suite of report?.suites ?? []) walk(suite, suite.file);
+  return new Set([...seen].sort(order));
 }
 
-// The Go packages a local record (go-race.mjs --local, RACE_TIMINGS) ran
-// in either pass.
-export function goSeen(record) {
+// The selected Go packages a local record (go-race.mjs --local,
+// RACE_TIMINGS) does not show run: in each pass that lists the package
+// (`planned`), at least one of its tests, in a record that finished. A
+// pass whose build leaves a package's tests out owes nothing for it.
+export function goMissing(record, units) {
   const module = defaultPolicy.goModule;
-  return new Set(
-    [
-      ...Object.keys(record?.race ?? {}),
-      ...Object.keys(record?.native ?? {}),
-    ].map((pkg) => `go:${pkg === module ? "" : pkg.replace(`${module}/`, "")}`),
-  );
+  const pkgOf = (u) => {
+    const dir = u.slice(3);
+    return dir ? `${module}/${dir}` : module;
+  };
+  if (!record) return units.map((u) => `${u} (no record)`);
+  if (record.complete !== true)
+    return units.map((u) => `${u} (the record is incomplete)`);
+  const missing = [];
+  for (const u of units) {
+    const pkg = pkgOf(u);
+    const passes = ["race", "native"].filter((pass) =>
+      record.planned ? record.planned[pass]?.includes(pkg) : true,
+    );
+    if (!passes.length) {
+      missing.push(`${u} (Go listed no tests)`);
+      continue;
+    }
+    for (const pass of passes)
+      if (!Object.keys(record[pass]?.[pkg]?.tests ?? {}).length)
+        missing.push(`${u} (${pass})`);
+  }
+  return missing;
 }
 
 // ---------------------------------------------------------------------------
@@ -371,10 +401,7 @@ export async function runChange({
       const seen = specsSeen(readReport(s), s.browser);
       return [...s.units, ...(s.extra ?? [])].filter((u) => !seen.has(u));
     }
-    if (s.name === "test-go") {
-      const seen = goSeen(readGo(s));
-      return s.units.filter((u) => !seen.has(u));
-    }
+    if (s.name === "test-go") return goMissing(readGo(s), s.units);
     return [];
   };
   const timed = async (s, options = {}) => {
@@ -388,7 +415,17 @@ export async function runChange({
     }
     ok = ok && !signal.aborted;
     if (ok) {
-      const missing = lost(s);
+      let missing = [];
+      try {
+        missing = lost(s);
+      } catch (error) {
+        // Evidence that cannot be read fails this stage, which stops the
+        // others, rather than escaping the run with no record.
+        ok = false;
+        const message = `${s.name} passed but its report could not be read (${String(error.message).split("\n")[0]}): what it ran is unknown`;
+        messages.push(message);
+        log(message);
+      }
       if (missing.length) {
         ok = false;
         vanished.push(...missing);
@@ -475,11 +512,16 @@ export async function runChange({
   if (canceled) failed = "interrupted";
   times.sort((a, b) => a.offset - b.offset);
   times.push({ name: "verify-change", seconds: (now() - start) / 1000 });
+  // What did not run to its end: stages started and then stopped, apart
+  // from those never started.
+  const started = new Set(results.map((r) => r.name));
   const notRun = failed
     ? all
         .filter((s) => !s.onlyIfChanged && !done.has(s) && s.name !== failed)
         .map((s) => s.name)
     : [];
+  const stopped = notRun.filter((n) => started.has(n));
+  const notStarted = notRun.filter((n) => !started.has(n));
   return {
     ok: !failed,
     ...(failed && { failed }),
@@ -487,6 +529,8 @@ export async function runChange({
     times,
     results,
     notRun,
+    stopped,
+    notStarted,
     rebuilt,
     executed: [...new Set([...done].flatMap((s) => s.units))].sort(order),
     extra: [...new Set([...done].flatMap((s) => s.extra ?? []))].sort(order),
@@ -553,6 +597,17 @@ export function changeRecord(result, context) {
     }
     evidence.push({ id, text: policyText(id) });
   }
+  // Every full route regenerates the gallery (make pre-pr), whatever its
+  // plan lists: an unsafe comparison or a widening to full owes the
+  // inspection too.
+  if (
+    rt.kind === "full" &&
+    !evidence.some((e) => e.id === "thumbnails-inspection")
+  )
+    evidence.push({
+      id: "thumbnails-inspection",
+      text: evidenceText.thumbnails,
+    });
   const gaps = [...(rt.kind === "affected" ? (stages?.gaps ?? []) : [])];
   if (rt.kind === "full" && !context.darwin)
     gaps.push(
@@ -608,6 +663,9 @@ export function changeRecord(result, context) {
     failed: result.failed ?? null,
     canceled: Boolean(result.canceled),
     notRun: result.notRun,
+    stopped: result.stopped ?? [],
+    notStarted: result.notStarted ?? result.notRun,
+    inner: result.inner ?? null,
     build:
       result.rebuilt === null || result.rebuilt === undefined
         ? null
@@ -682,19 +740,30 @@ export function handoff(record) {
   if (rt.kind === "affected") {
     const of = (kind) =>
       record.executed.filter((u) => u.startsWith(`${kind}:`)).map(nameOf);
+    // A summary line, and every unit behind it, however many.
     const parts = [
       of("check").length && `checks: ${of("check").join(", ")}`,
       of("chromium").length &&
-        `${plural(of("chromium").length, "Chromium spec file")} (${listed(of("chromium"))})`,
-      of("webkit").length &&
-        `${plural(of("webkit").length, "WebKit spec file")} (${listed(of("webkit"))})`,
-      of("go").length && `Go packages, both passes: ${listed(of("go"))}`,
-      of("script").length && `script tests: ${listed(of("script"))}`,
+        plural(of("chromium").length, "Chromium spec file"),
+      of("webkit").length && plural(of("webkit").length, "WebKit spec file"),
+      of("go").length &&
+        `${plural(of("go").length, "Go package")} in both passes`,
+      of("script").length && plural(of("script").length, "script test"),
       record.extra.length &&
         `added for the artwork: ${record.extra.join(", ")}`,
     ].filter(Boolean);
-    p(`- **Ran:** ${parts.length ? parts.join("; ") : "nothing"}.`);
+    p(
+      `- **Ran:** ${parts.length ? parts.join("; ") : "nothing"} (every unit below).`,
+    );
   }
+  if (rt.kind === "full" && record.inner)
+    p(
+      `- **make pre-pr:** ${
+        record.inner.ok
+          ? "passed"
+          : `make pre-pr failed at ${record.inner.failed}${record.inner.notRun.length ? `; not run: ${record.inner.notRun.join(", ")}` : ""}`
+      }.`,
+    );
   p(
     `- **Result:** ${
       record.ok
@@ -702,7 +771,7 @@ export function handoff(record) {
         : record.canceled
           ? "canceled"
           : `failed at ${record.failed}`
-    }.${record.notRun.length ? ` Not run: ${record.notRun.join(", ")}.` : ""}${record.vanished.length ? ` Vanished: ${record.vanished.join(", ")}.` : ""}`,
+    }.${record.stopped.length ? ` Stopped: ${record.stopped.join(", ")}.` : ""}${record.notStarted.length ? ` Never started: ${record.notStarted.join(", ")}.` : ""}${record.vanished.length ? ` Vanished: ${record.vanished.join(", ")}.` : ""}`,
   );
   if (record.stages.length)
     p(
@@ -722,6 +791,15 @@ export function handoff(record) {
   p(
     "- **Remote CI:** pending. Every pull request run is exhaustive, and its `observe` job compares this plan with every result; the reviewer reads both.",
   );
+  if (record.executed.length && rt.kind === "affected") {
+    p();
+    p("<details><summary>Every unit run</summary>");
+    p();
+    for (const u of record.executed) p(`- \`${u}\``);
+    for (const u of record.extra) p(`- \`${u}\` (for the artwork)`);
+    p();
+    p("</details>");
+  }
   return lines.join("\n");
 }
 
@@ -849,6 +927,7 @@ export async function verifyChange({
     for (const file of [
       s.env?.PLAYWRIGHT_JSON_OUTPUT_NAME,
       s.env?.RACE_TIMINGS,
+      s.env?.PRE_PR_RECORD,
     ])
       if (file) {
         mkdirSync(dirname(resolve(cwd, file)), { recursive: true });
@@ -883,14 +962,23 @@ export async function verifyChange({
     });
   } else {
     const start = now();
+    // The full route's make pre-pr writes its own record where this run
+    // can read it, so a failure names what it stopped before.
+    const innerFile = join(reportDir, "pre-pr.json");
     const one =
       rt.kind === "none"
         ? null
-        : { name: rt.args[0], args: rt.args, units: [], stream: true };
+        : {
+            name: rt.args[0],
+            args: rt.args,
+            units: [],
+            stream: true,
+            ...(rt.kind === "full" && { env: { PRE_PR_RECORD: innerFile } }),
+          };
     let ok = true;
     if (one)
       try {
-        ok = await runner(one, { stream: true, signal: controller.signal });
+        ok = await fresh(one, { stream: true, signal: controller.signal });
       } catch (error) {
         log(error.stack ?? String(error));
         ok = false;
@@ -908,6 +996,9 @@ export async function verifyChange({
       ],
       results: one ? [{ name: one.name, units: [], ok, seconds }] : [],
       notRun: [],
+      stopped: [],
+      notStarted: [],
+      ...(rt.kind === "full" && { inner: innerRecord(readJson, innerFile) }),
       rebuilt: null,
       executed: ok && rt.kind === "full" ? ["full"] : [],
       vanished: [],
@@ -971,6 +1062,24 @@ export async function verifyChange({
       : `verify-change: ${record.canceled ? "canceled" : `${record.failed} failed`}${record.notRun.length ? `; not run: ${record.notRun.join(", ")}` : ""}`,
   );
   return { code: record.ok ? 0 : record.canceled ? 130 : 1, record, plan };
+}
+
+// What the full route's make pre-pr recorded of itself, or null.
+function innerRecord(readJson, file) {
+  try {
+    const r = readJson(file);
+    if (r?.schema !== "tangent-garden/pre-pr-record") return null;
+    return {
+      ok: r.ok,
+      failed: r.failed ?? null,
+      notRun: r.notRun ?? [],
+      build: r.build ?? null,
+      totalSeconds: r.totalSeconds ?? null,
+      stages: r.stages ?? [],
+    };
+  } catch {
+    return null;
+  }
 }
 
 const relativeTo = (cwd, path) => {

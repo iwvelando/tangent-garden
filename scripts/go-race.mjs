@@ -599,11 +599,15 @@ async function runLocal(args, durations) {
     `tangent-garden-cover-${createHash("sha256").update(process.cwd()).digest("hex").slice(0, 12)}`,
   );
   mkdirSync(profiles, { recursive: true });
+  // Each pass's listed packages: a package a pass's build leaves no tests
+  // in owes that pass nothing (make verify-change reads this, #880).
+  const listed = (targets) => [...new Set(targets.map((t) => t.pkg))].sort();
   const record = {
     mode: "local",
     slots,
     runSeconds: 0,
     complete: false,
+    planned: { race: listed(race), native: listed(native) },
     race: {},
     native: {},
   };
