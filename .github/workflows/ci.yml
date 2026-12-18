@@ -76,13 +76,31 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # The tree this run tests: a pull request's merge of its head into main.
+      - id: tree
+        run: |
+          sha=$(git rev-parse 'HEAD^{tree}')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$sha" > tested-tree.txt
+      # Names that tree whatever `make check` does, so a run whose check fails
+      # still says which tree it tested (`observe`, make verification-report;
+      # #897). Evidence only: it cannot fail the job, and `reuse` and
+      # `deploy` read only the dist-<tree> build below.
+      - name: Name the tested tree
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-tree-${{ steps.tree.outputs.sha }}
+          path: tested-tree.txt
+          if-no-files-found: warn
+          retention-days: 90
+          overwrite: true
       - run: make install
       # Both Go passes run in the `race` job's shards instead: unsharded, the
       # physical package alone took up to 15 minutes natively, and the job
       # reached its limit (#749).
       - run: make check SKIP_RACE=1 SKIP_COVER=1
-      - id: tree
-        run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       # Pull request runs upload too, so main can deploy a build that already passed.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

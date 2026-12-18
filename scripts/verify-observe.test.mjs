@@ -481,8 +481,17 @@ const artifact = (id, name, created = 100) => ({
   created_at: at(created),
   expired: false,
 });
-const routesFor = (s, { planZip = true, extra = [] } = {}) => [
-  ["actions/runs/900/attempts/1/jobs", { json: { jobs } }],
+const routesFor = (
+  s,
+  {
+    planZip = true,
+    extra = [],
+    dist = true,
+    jobs: runJobs = jobs,
+    planned = plan(),
+  } = {},
+) => [
+  ["actions/runs/900/attempts/1/jobs", { json: { jobs: runJobs } }],
   [
     "actions/runs/900/artifacts",
     {
@@ -492,7 +501,7 @@ const routesFor = (s, { planZip = true, extra = [] } = {}) => [
           artifact(2, "chromium-test-timings-1"),
           artifact(3, "chromium-test-timings-2"),
           artifact(4, "race-test-timings-1"),
-          artifact(5, `dist-${"t".repeat(40)}`),
+          ...(dist ? [artifact(5, `dist-${"t".repeat(40)}`)] : []),
           ...extra,
         ],
       },
@@ -511,11 +520,55 @@ const routesFor = (s, { planZip = true, extra = [] } = {}) => [
       },
     },
   ],
-  ["artifacts/1/zip", { file: s.zip("verification-plan.json", plan()) }],
+  ["artifacts/1/zip", { file: s.zip("verification-plan.json", planned) }],
   ["artifacts/2/zip", { file: s.zip("test-timings.json", shard1) }],
   ["artifacts/3/zip", { file: s.zip("test-timings.json", shard2) }],
   ["artifacts/4/zip", { file: s.zip("native-timings.json", goNative) }],
 ];
+
+// A check job that fails uploads no build, so before #897 its run's
+// tested tree was unknown and its observation never live. The marker it
+// uploads before `make check` names the tree whatever the outcome.
+test("a run whose check failed is live when its tree marker matches the plan", () => {
+  const s = setup();
+  try {
+    const out = join(s.dir, "observation.json");
+    const failedCheck = jobs.map((j) =>
+      j.name === "check" ? { ...j, conclusion: "failure" } : j,
+    );
+    // Artifact names carry real, hexadecimal trees.
+    const tree = "a".repeat(40);
+    const planned = plan({ source: { ...plan().source, candidateTree: tree } });
+    const observeWith = (extra) => {
+      const r = s.command(
+        routesFor(s, { dist: false, jobs: failedCheck, extra, planned }),
+        ["--ci", "--out", out],
+        { RUN_ID: "900", RUN_ATTEMPT: "1" },
+      );
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(readFileSync(out, "utf8"));
+    };
+    const marked = observeWith([artifact(6, `tested-tree-${tree}`, 20)]);
+    assert.equal(marked.run.testedTree, tree);
+    assert.equal(marked.treeMatches, true);
+    assert.equal(marked.live, true);
+    assert.ok(!marked.gaps.includes("the tested tree is unknown"));
+    assert.equal(marked.check.conclusion, "failure");
+    // Without the marker, as before #897: unknown, and not live.
+    const unmarked = observeWith([]);
+    assert.equal(unmarked.run.testedTree, null);
+    assert.equal(unmarked.live, false);
+    assert.ok(unmarked.gaps.includes("the tested tree is unknown"));
+    // A marker for another tree is a mismatch, never live.
+    const other = observeWith([
+      artifact(6, `tested-tree-${"b".repeat(40)}`, 20),
+    ]);
+    assert.equal(other.treeMatches, false);
+    assert.equal(other.live, false);
+  } finally {
+    s.cleanup();
+  }
+});
 
 test("the CI step writes the observation and a summary, and never fails", () => {
   const s = setup();

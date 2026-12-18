@@ -591,17 +591,23 @@ export function stageOverlap(record) {
 
 // The tree a run tested. A pull request run builds and tests the merge of
 // its head into main, not the head, and its check job uploads that build
-// as dist-<tree> (.github/workflows/ci.yml); the name stays in the run's
-// artifact list after the build expires. One such tree is the evidence;
-// none, or two or more, leave it unknown.
+// as dist-<tree> (.github/workflows/ci.yml) when it passes. Before
+// `make check` it also uploads a marker, tested-tree-<tree>, which names
+// the tree whatever the outcome (#897). Both names stay in the run's
+// artifact list after the files expire. One tree among them is the
+// evidence, the build's when there is one; none, or two or more, leave it
+// unknown. Only the build is trusted to deploy (`reuse`, `deploy`).
 export function testedTree(artifacts) {
-  const trees = new Set(
-    artifacts
-      .map((a) => /^dist-([0-9a-f]{40})$/.exec(a.name)?.[1])
-      .filter(Boolean),
-  );
+  const named = (pattern) =>
+    new Set(artifacts.map((a) => pattern.exec(a.name)?.[1]).filter(Boolean));
+  const built = named(/^dist-([0-9a-f]{40})$/);
+  const marked = named(/^tested-tree-([0-9a-f]{40})$/);
+  const trees = new Set([...built, ...marked]);
   if (trees.size === 1)
-    return { tree: [...trees][0], evidence: "build-artifact" };
+    return {
+      tree: [...trees][0],
+      evidence: built.size ? "build-artifact" : "tree-marker",
+    };
   return { tree: null, evidence: trees.size ? "ambiguous" : "none" };
 }
 
