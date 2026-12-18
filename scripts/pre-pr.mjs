@@ -336,7 +336,12 @@ export const keptVariables = ["GO_JOBS"];
 
 // The environment and Make arguments a stage runs with. MAKEFLAGS is
 // dropped: it carries an outer make's command-line variables, and flags
-// such as -n or -k, to every make below it. A browser stage (`preview`)
+// such as -n or -k, to every make below it. Make also exports each of
+// those variables to its recipes' environment, so each one MAKEFLAGS names
+// is dropped from the environment too: `make verify-change ARGS="--role
+// reviewer"` otherwise handed its ARGS to every `$(ARGS)` recipe a stage
+// ran, and a script test's `make verification-replay` refused them (#880
+// review). Only `keptVariables` carry over. A browser stage (`preview`)
 // serves this build on a port of its own (PREVIEW_PORT,
 // playwright.config.ts), so it never tests a server already running, on
 // 4173 or anywhere else.
@@ -351,7 +356,13 @@ export function stageEnvironment(base, s, { previewPort } = {}) {
   }
   for (const k of ["MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "MAKELEVEL"])
     delete env[k];
-  for (const k of [...selectionVariables, ...keptVariables]) delete env[k];
+  // Command-line variables, as MAKEFLAGS lists them (a space within a
+  // value is escaped).
+  const outer = [...flags.matchAll(/(?:^|(?<!\\)\s)([A-Za-z_]\w*)=/g)].map(
+    (m) => m[1],
+  );
+  for (const k of [...selectionVariables, ...keptVariables, ...outer])
+    delete env[k];
   for (const [k, v] of Object.entries(s.env ?? {}))
     if (v === null || v === undefined) delete env[k];
     else env[k] = v;

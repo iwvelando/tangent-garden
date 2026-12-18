@@ -585,8 +585,13 @@ test("a stage's environment keeps its own selections and none left outside", () 
     BASE_URL: "https://example.com",
     GO_PACKAGES: "engine",
     BASE: "some-other-base",
-    MAKEFLAGS: "w -- SCRIPT_TESTS=scripts/a.test.mjs GO_JOBS=3 SKIP_WASM=1",
+    MAKEFLAGS:
+      "w -- SCRIPT_TESTS=scripts/a.test.mjs GO_JOBS=3 SKIP_WASM=1 ARGS=--x\\ KEEP=1",
     MAKELEVEL: "1",
+    // Exported by the outer make with its command line; KEEP is only text
+    // inside ARGS's value, so the environment's own KEEP stays.
+    ARGS: "--x KEEP=1",
+    KEEP: "mine",
   };
   const { env, args } = stageEnvironment(
     base,
@@ -598,6 +603,7 @@ test("a stage's environment keeps its own selections and none left outside", () 
     { previewPort: 5555 },
   );
   assert.equal(env.PATH, "/bin");
+  assert.equal(env.KEEP, "mine");
   assert.equal(env.TEST_FILES, "tests/b.spec.ts");
   for (const k of [
     "TEST_SHARD",
@@ -605,6 +611,7 @@ test("a stage's environment keeps its own selections and none left outside", () 
     "BASE_URL",
     "GO_PACKAGES",
     "BASE",
+    "ARGS",
     "MAKEFLAGS",
     "MAKELEVEL",
   ])
@@ -630,8 +637,8 @@ test("a child make sees only its stage's selections, through a real outer make",
         "outer:",
         `\t@node runner.mjs`,
         "show:",
-        "\t@echo 'make: files=$(TEST_FILES) go=$(GO_PACKAGES) scripts=$(SCRIPT_TESTS) skip=$(SKIP_BUILD) jobs=$(GO_JOBS)'",
-        '\t@echo "env: files=$$TEST_FILES base=$$BASE_URL port=$$PREVIEW_PORT"',
+        "\t@echo 'make: files=$(TEST_FILES) go=$(GO_PACKAGES) scripts=$(SCRIPT_TESTS) skip=$(SKIP_BUILD) jobs=$(GO_JOBS) args=$(ARGS) pr=$(PR)'",
+        '\t@echo "env: files=$$TEST_FILES base=$$BASE_URL port=$$PREVIEW_PORT args=$$ARGS"',
         "",
       ].join("\n"),
     );
@@ -656,6 +663,12 @@ process.stdout.write(out.join("\\n") + "\\n" + (ok ? "ok" : "failed") + "\\n");
         "SCRIPT_TESTS=scripts/a.test.mjs",
         "SKIP_BUILD=1",
         "GO_JOBS=3",
+        // The outer command's own options (make verify-change ARGS="--role
+        // reviewer"): Make exports them to every recipe's environment, and
+        // a script test's `make verification-replay` then passed them on
+        // to verify-observe, which refused --role (#880 review).
+        "ARGS=--role reviewer",
+        "PR=898",
       ],
       {
         cwd: dir,
@@ -670,9 +683,12 @@ process.stdout.write(out.join("\\n") + "\\n" + (ok ? "ok" : "failed") + "\\n");
     assert.match(out, /^ok$/m);
     assert.match(
       out,
-      /make: files=tests\/own\.spec\.ts go= scripts= skip= jobs=3/,
+      /make: files=tests\/own\.spec\.ts go= scripts= skip= jobs=3 args= pr=$/m,
     );
-    assert.match(out, /env: files=tests\/own\.spec\.ts base= port=6543/);
+    assert.match(
+      out,
+      /env: files=tests\/own\.spec\.ts base= port=6543 args=$/m,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
