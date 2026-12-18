@@ -55,6 +55,17 @@ Usually make a slice one independently mergeable, deployable PR including its ne
 
 Fully specify near-term work against the current code. Keep later feature parents concise and `stage:needs-design` until their dependencies and design questions are settled. For research, specify a bounded experiment, independent checks and a go/no-go decision. Completing an experiment does not complete its parent feature or authorize silently abandoning its intended outcome.
 
+### Research evidence and decisions
+
+Make the recommendation reproducible before asking for a decision. Scale the evidence to the question. A negative result can finish the experiment.
+
+- **State the comparison.** Name the decision, the current behavior, the candidate and what would change the recommendation. Give the tested revisions, inputs, settings, commands and a way to recover the fixtures and results. Trace headline numbers to those results.
+- **Account for the work.** Compare like inputs and outputs. Separate measured costs from estimates and projections. For example, time saved in one test and the predicted finish of the slowest shard are different quantities. Show the current schedule separately from a hypothetical refresh. Report regressions, uncertainty and cases with no saving.
+- **Show what ran.** For a matrix of cases, distinguish passed, failed, timed out, skipped and never run. Explain gaps that could affect the decision. A command that stopped early supplies no verdict for the remaining cases.
+- **Try to disprove the claim.** Check the behavior independently. When replacing a check or simplifying a path, try a realistic fault outside the examples used to design the replacement where practical. Compare what the old and proposed paths actually detect. Identify misses and the coverage to keep. For example, a layout can move while its text stays identical.
+
+Give the owner the recommendation, alternatives, remaining risks and effects on existing assignments. Obtain the required go/no-go decision before treating it as settled. Record the accepted outcome and reproducible evidence in the research issue. [Update affected assignments](#keeping-assignments-current) and their blocking relationships, reusing existing children where they cover the work. Keep unmet parent obligations explicit, including after a no-go. Follow [Remote branch cleanup](#remote-branch-cleanup) so the next contributor can recover the evidence. Accepting research alone does not start dependent delivery.
+
 ### Application integration and user walkthrough
 
 Before building a substantial interface, add a short integration plan to the issue's implementation plan. Identify the entry and return/adoption flow, ownership of the source study and views, global preferences, and the existing controls, renderers, gestures, link and export paths to reuse. Name concrete application precedents and deliberate departures. Inspect those precedents in code and in the running app where behavior matters. Sharing an encoder alone does not establish a consistent export experience. Keep this plan in the issue, not a new permanent design document.
