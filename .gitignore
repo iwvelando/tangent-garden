@@ -27,6 +27,8 @@ coverage/
 .vscode/
 .idea/
 /.codex/
+# make pre-pr's stage records and make verification-report's cache.
+/.verification/
 /.claude/
 CLAUDE.local.md
 *.swp

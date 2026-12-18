@@ -1,4 +1,4 @@
-.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
+.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
 
 install:
 	npm ci
@@ -27,7 +27,7 @@ test-wasm: $(if $(SKIP_WASM),,wasm)
 	node scripts/test-dev-worker.mjs
 # Tests of the project scripts that need no engine.
 test-scripts:
-	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs
+	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs
 # Times large implicit surfaces and curve meshes; ARGS="--compare <site or directory>" adds another engine.
 bench: wasm
 	node scripts/bench-spatial.mjs $(ARGS)
@@ -57,15 +57,31 @@ test-webkit: $(if $(SKIP_BUILD),,build)
 ci-failure:
 	@test -n "$(RUN)" || { echo 'usage: make ci-failure RUN=<CI run id>'; exit 2; }
 	@node scripts/ci-failure.mjs $(RUN)
+# What verification cost and where the wait went: pull request timelines
+# (PR="867 865"), a range of run numbers (RUNS=1245-1300), or more through
+# ARGS (docs/contributing.md, Verification cost). Read-only; needs `gh`.
+verification-report:
+	@node scripts/verification-report.mjs $(if $(PR),--pr "$(PR)") $(if $(RUNS),--runs $(RUNS)) $(ARGS)
+# Whether the shard schedules need attention, from the latest comparable
+# runs or RUN="<id>..." (docs/contributing.md, Schedule maintenance).
+schedule-report:
+	@node scripts/verification-report.mjs schedule $(if $(RUN),--run "$(RUN)") $(ARGS)
+# The whole local gate of a standalone pull request that only refreshes the
+# durations: its change against BASE (origin/main) and the files' contents
+# (docs/contributing.md, Schedule maintenance).
+check-durations:
+	@node scripts/check-durations.mjs $(if $(BASE),--base $(BASE))
 # Records each spec file's mean duration over CI runs' timing reports, which
-# CI's Chromium shards are packed by (tests/shards.ts).
+# CI's Chromium shards are packed by (tests/shards.ts). For maintenance
+# when make schedule-report calls for it, not after each new spec file.
 test-durations:
 	@test -n "$(RUN)" || { echo 'usage: make test-durations RUN="<CI run id>..."'; exit 2; }
 	@dir=$$(mktemp -d) && for run in $(RUN); do \
 		gh run download $$run -p 'chromium-test-timings-*' -D "$$dir/$$run" || { rm -rf "$$dir"; exit 1; }; \
 	done && node scripts/test-durations.mjs $(addprefix "$$dir"/,$(RUN)); status=$$?; rm -rf "$$dir"; exit $$status
 # Records each Go test's mean race-pass duration over CI runs' timing
-# records, which CI's race shards are packed by (scripts/go-race.mjs).
+# records, which CI's race shards are packed by (scripts/go-race.mjs). For
+# maintenance when make schedule-report calls for it.
 race-durations:
 	@test -n "$(RUN)" || { echo 'usage: make race-durations RUN="<CI run id>..."'; exit 2; }
 	@dir=$$(mktemp -d) && for run in $(RUN); do \

@@ -48,6 +48,69 @@ test("a file with no recorded duration is placed, at the average", () => {
   ]);
 });
 
+// Discovery never depends on the record (#878): whatever durations say,
+// every spec file on disk runs in exactly one shard and no shard is empty.
+// Records go stale between maintenance refreshes, so each case here is one
+// a pull request can meet: a new or renamed file, one split in two, a
+// deleted file still recorded, a refresh that missed a shard, a file far
+// heavier than recorded, or measured at zero.
+test("every spec file runs in exactly one shard, whatever the durations record", () => {
+  const all = specFiles(webkitOnly);
+  const records: Record<string, Record<string, number>> = {
+    missing: {},
+    partial: Object.fromEntries(
+      Object.entries(durations).filter((_, i) => i % 2),
+    ),
+    renamed: Object.fromEntries(
+      Object.entries(durations).map(([file, s]) => [`old-${file}`, s]),
+    ),
+    deleted: { ...durations, "gone.spec.ts": 5000 },
+    heavy: {
+      ...durations,
+      [all[0]]: 100 * Math.max(...Object.values(durations)),
+    },
+    zero: Object.fromEntries(all.map((file) => [file, 0])),
+  };
+  for (const [name, record] of Object.entries(records))
+    for (const total of counts(2, 12)) {
+      const shards = packShards(all, record, total);
+      expect(shards.flat().sort(), `${name}, ${total} shards`).toEqual(all);
+      for (const shard of shards)
+        expect(shard.length, `${name}, ${total} shards`).toBeGreaterThan(0);
+    }
+});
+
+// A file split in two, or renamed, takes the average of the files still on
+// disk until a refresh records it; the old name's duration counts for
+// nothing, so a stale record neither inflates nor deflates the estimate.
+test("split and renamed files are placed at the average of the files on disk", () => {
+  const record = { "a.spec.ts": 30, "b.spec.ts": 10, "whole.spec.ts": 600 };
+  const split = [
+    "a.spec.ts",
+    "b.spec.ts",
+    "whole-1.spec.ts",
+    "whole-2.spec.ts",
+  ];
+  // The parts count 20 each: a (30) first, then the parts and b.
+  expect(packShards(split, record, 2)).toEqual([
+    ["a.spec.ts", "b.spec.ts"],
+    ["whole-1.spec.ts", "whole-2.spec.ts"],
+  ]);
+});
+
+// A slower or faster runner scales every duration alike, and the packing
+// compares only sums and orders, so it places every file where it did.
+test("a uniformly slower runner leaves the packing unchanged", () => {
+  const files = specFiles(webkitOnly);
+  const slower = Object.fromEntries(
+    Object.entries(durations).map(([file, s]) => [file, s * 1.5]),
+  );
+  for (const total of counts(2, 6, 12))
+    expect(packShards(files, slower, total)).toEqual(
+      packShards(files, durations, total),
+    );
+});
+
 test("packing is the same every time, whatever order files are listed in", () => {
   const files = specFiles(webkitOnly);
   const once = packShards(files, durations, 6);
@@ -57,7 +120,8 @@ test("packing is the same every time, whatever order files are listed in", () =>
 // Only recorded files are packed here: a new file has no duration to
 // balance, and the packer would place it at the average while the loads
 // counted it as nothing, judging a packing the shards don't run. A new
-// file is recorded by refreshing the durations (docs/contributing.md).
+// file runs at the average until maintenance records it (docs/contributing.md,
+// Schedule maintenance); the margin test below counts it at that average.
 test("the recorded durations pack into shards of about equal length", () => {
   const files = specFiles(webkitOnly).filter((f) => f in durations);
   const total = files.reduce((s, f) => s + durations[f], 0);

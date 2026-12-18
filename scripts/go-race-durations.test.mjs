@@ -138,3 +138,61 @@ test("a native share's records average into their own map, apart from the race d
     native: { a: { TestB: 3, TestSkipped: 70 } },
   });
 });
+
+// A refresh can miss a shard: canceled, cut off at its limit, or never
+// acquired. Until every shard of a pass has a complete record, a test no
+// run saw may simply have been in the missing shard, so it keeps its
+// previous seconds rather than falling back to its package's mean (#878).
+// Once every shard is covered, a test no run saw was renamed or deleted.
+test("a refresh missing a shard keeps the previous seconds of tests it did not see", () => {
+  const native = (shard, packages, complete = true) => ({
+    ...record(shard, packages),
+    mode: "native",
+    complete,
+  });
+  const previous = {
+    serial: { a: { TestKept: 90, TestSeen: 5 } },
+    parallel: { b: { TestParallelKept: 40 } },
+    native: { a: { TestKept: 30, TestSeen: 1 } },
+  };
+  const partial = [
+    record("1/2", { a: { tests: { TestSeen: 7 } } }),
+    native("1/2", { a: { tests: { TestSeen: 2 } } }),
+    // Cut off at its limit: what it never reached is missing too.
+    native("2/2", { c: { tests: { TestOther: 3 } } }, false),
+  ];
+  assert.deepEqual(averageRuns([partial], previous), {
+    serial: { a: { TestKept: 90, TestSeen: 7 } },
+    parallel: { b: { TestParallelKept: 40 } },
+    native: { a: { TestKept: 30, TestSeen: 2 }, c: { TestOther: 3 } },
+  });
+  const whole = [
+    ...partial,
+    record("2/2", { c: { tests: { TestOther: 9 } } }),
+    native("2/2", { c: { tests: { TestOther: 3 } } }),
+  ];
+  assert.deepEqual(averageRuns([whole], previous), {
+    serial: { a: { TestSeen: 7 }, c: { TestOther: 9 } },
+    parallel: {},
+    native: { a: { TestSeen: 2 }, c: { TestOther: 3 } },
+  });
+});
+
+// Shards from different runs are no complete record: the plan can change
+// between runs, so a test can sit in the missing shard both times. Only a
+// run that recorded every shard of a pass shows a test no run saw is gone.
+test("a test is dropped only when one run recorded every shard of its pass", () => {
+  const previous = { serial: { a: { TestKept: 200 } }, parallel: {} };
+  const first = [record("1/2", { b: { tests: { TestB: 1 } } })];
+  const second = [record("2/2", { c: { tests: { TestC: 2 } } })];
+  assert.deepEqual(averageRuns([first, second], previous).serial, {
+    a: { TestKept: 200 },
+    b: { TestB: 1 },
+    c: { TestC: 2 },
+  });
+  const whole = [...first, ...second];
+  assert.deepEqual(averageRuns([whole], previous).serial, {
+    b: { TestB: 1 },
+    c: { TestC: 2 },
+  });
+});

@@ -4,8 +4,18 @@
 import { localPool } from "./go-race.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const stage = (name, ...args) => ({ name, args: args.length ? args : [name] });
@@ -91,6 +101,7 @@ export async function runPrePr({
       name: s.name,
       seconds: (now() - t0) / 1000,
       offset: (t0 - start) / 1000,
+      ok: ok && !signal.aborted,
     });
     if (ok && !signal.aborted) done.add(s);
     else if (!signal.aborted) {
@@ -114,9 +125,15 @@ export async function runPrePr({
     timed(thumbnails, { stream: true, goDone, checksDone, parallel }),
   ]);
   times.sort((a, b) => a.offset - b.offset);
+  // Whether the browsers needed a new build after the gallery changed, or
+  // reused the first; null when the run never got that far.
+  let rebuilt = null;
   for (const s of after) {
     if (signal.aborted) break;
-    if (s.onlyIfChanged && digest() === built) continue;
+    if (s.onlyIfChanged) {
+      rebuilt = digest() !== built;
+      if (!rebuilt) continue;
+    }
     await timed(s, { stream: true });
   }
   if (signal.aborted && !failed) failed = "interrupted";
@@ -134,7 +151,72 @@ export async function runPrePr({
         .filter((s) => !s.onlyIfChanged && !done.has(s) && s.name !== failed)
         .map((s) => s.name)
     : [];
-  return { ok: !failed, times, ...(failed && { failed }), notRun };
+  return { ok: !failed, times, ...(failed && { failed }), notRun, rebuilt };
+}
+
+// What `make verification-report` reads of a run (#878): each stage's
+// start offset, wall time and outcome, the commit and the tree tested at
+// the start and end (thumbnails can change it), and whether the browsers
+// reused the first build. Stages overlap, so their seconds never add up
+// to the total. Nothing here names the machine.
+export function prePrRecord(result, context) {
+  const { head, startTree, endTree, startedAt, darwin, parallel } = context;
+  return {
+    schema: "tangent-garden/pre-pr-record",
+    version: 1,
+    head,
+    startTree,
+    endTree,
+    startedAt,
+    webkit: darwin,
+    parallel,
+    ok: result.ok,
+    failed: result.failed ?? null,
+    notRun: result.notRun,
+    build:
+      result.rebuilt === null ? null : result.rebuilt ? "rebuilt" : "reused",
+    totalSeconds:
+      result.times.find((t) => t.name === "pre-pr")?.seconds ?? null,
+    stages: result.times
+      .filter((t) => t.name !== "pre-pr")
+      .map(({ name, offset, seconds, ok }) => ({ name, offset, seconds, ok })),
+  };
+}
+
+// The tree a working directory holds, its untracked files included and
+// ignored ones left out: the tree a commit of exactly this state would
+// have, which is how the report finds the CI runs of what ran here. A
+// copy of the index keeps the real one untouched.
+export function workingTree(git = gitCommand) {
+  const index = git(["rev-parse", "--git-path", "index"]).trim();
+  const dir = mkdtempSync(join(tmpdir(), "pre-pr-index-"));
+  const copy = join(dir, "index");
+  try {
+    if (existsSync(index)) copyFileSync(index, copy);
+    const env = { ...process.env, GIT_INDEX_FILE: copy };
+    git(["add", "--all"], env);
+    return git(["write-tree"], env).trim();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function gitCommand(args, env = process.env) {
+  return execFileSync("git", args, { encoding: "utf8", env });
+}
+
+// Records go to .verification/pre-pr (ignored by Git), or PRE_PR_RECORD.
+function writeRecord(record, log) {
+  const path =
+    process.env.PRE_PR_RECORD ??
+    join(
+      ".verification",
+      "pre-pr",
+      `${record.startedAt.replace(/[:.]/g, "-")}-${record.head.slice(0, 8)}.json`,
+    );
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(record, null, 2) + "\n");
+  log(`pre-pr: stage record in ${path}`);
 }
 
 export function report({ times, failed, notRun }, darwin, log) {
@@ -220,10 +302,14 @@ async function main() {
       process.exitCode = signal === "SIGINT" ? 130 : 143;
       controller.abort();
     });
+  const parallel = !process.env.CI && localPool().slots >= 4;
+  const startedAt = new Date().toISOString();
+  const head = gitCommand(["rev-parse", "HEAD"]).trim();
+  const startTree = workingTree();
   const result = await runPrePr({
     darwin,
     controller,
-    parallel: !process.env.CI && localPool().slots >= 4,
+    parallel,
     run: makeRunner(log),
     digest: () => digestTree(examples),
     dirty: () =>
@@ -234,6 +320,21 @@ async function main() {
     now: () => performance.now(),
   });
   report(result, darwin, log);
+  try {
+    writeRecord(
+      prePrRecord(result, {
+        head,
+        startTree,
+        endTree: workingTree(),
+        startedAt,
+        darwin,
+        parallel,
+      }),
+      log,
+    );
+  } catch (error) {
+    log(`pre-pr: no stage record: ${error.message}`);
+  }
   if (!result.ok) process.exitCode ??= 1;
 }
 
