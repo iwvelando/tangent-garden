@@ -312,6 +312,25 @@ test("the reports show which spec files ran, in which project", () => {
   );
   // Chromium's results are no evidence for WebKit.
   assert.deepEqual([...specsSeen(report, "webkit")], []);
+  // An entry with no project, or no reported outcome, is evidence of
+  // nothing; a skip that was reported counts.
+  const bare = (tests) => ({
+    suites: [{ file: "mobile-inputs.spec.ts", specs: [{ tests }] }],
+  });
+  assert.deepEqual([...specsSeen(bare([{}]), "webkit")], []);
+  assert.deepEqual(
+    [...specsSeen(bare([{ projectName: "webkit" }]), "webkit")],
+    [],
+  );
+  assert.deepEqual(
+    [
+      ...specsSeen(
+        bare([{ projectName: "webkit", status: "skipped" }]),
+        "webkit",
+      ),
+    ],
+    ["webkit:tests/mobile-inputs.spec.ts"],
+  );
 });
 
 test("a Go package ran only when each pass that lists it ran it, completely", () => {
@@ -1125,6 +1144,72 @@ test("every full route owes the both-theme inspection, and names make pre-pr's o
   }
 });
 
+// The full route's cost is make pre-pr's: its stages, overlap and build go
+// into the record that make verification-report reads, under this run's
+// verdict and identities (#880 review).
+test("the full route's record carries make pre-pr's own stages to the cost report", async () => {
+  const { localStages } = await import("./verification-cost.mjs");
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "notes.txt": "a path no rule classifies\n" });
+    const inner = (extra = {}) => ({
+      schema: "tangent-garden/pre-pr-record",
+      ok: true,
+      failed: null,
+      notRun: [],
+      build: "reused",
+      totalSeconds: 100,
+      stages: [
+        { name: "build", offset: 0, seconds: 80, ok: true },
+        { name: "test-go", offset: 0, seconds: 90, ok: true },
+        { name: "test-browser", offset: 90, seconds: 10, ok: true },
+      ],
+      ...extra,
+    });
+    const runWith = (record, write = () => {}) =>
+      inRepo(r, {
+        run: async (s) => {
+          if (record)
+            writeFileSync(s.env.PRE_PR_RECORD, JSON.stringify(record));
+          write();
+          return record ? record.ok : true;
+        },
+      }).options;
+    const passed = await verifyChange({ argv: [], ...runWith(inner()) });
+    const local = localStages(passed.record, []);
+    assert.equal(local.kind, "verify-change");
+    assert.equal(local.route, "full");
+    assert.equal(local.stageSeconds, 180);
+    assert.equal(local.wallSeconds, 100);
+    assert.equal(local.overlapSeconds, 80);
+    assert.equal(local.build, "reused");
+    assert.deepEqual(
+      passed.record.stages.map((s) => s.name),
+      ["build", "test-go", "test-browser"],
+    );
+    // The outer verdict stands: the inner run passed, the tree changed.
+    const stale = await verifyChange({
+      argv: [],
+      ...runWith(inner(), () => r.write({ "docs/probe.md": "x\n" })),
+    });
+    assert.equal(stale.record.ok, false);
+    assert.equal(stale.record.failed, "stale");
+    assert.equal(localStages(stale.record, []).stageSeconds, 180);
+    rmSync(join(r.dir, "docs", "probe.md"));
+    // Without a usable inner record, the wrapper's own stage stands.
+    const bare = await verifyChange({ argv: [], ...runWith(null) });
+    assert.deepEqual(
+      bare.record.stages.map((s) => s.name),
+      ["pre-pr"],
+    );
+    assert.equal(bare.record.build, null);
+  } finally {
+    r.cleanup();
+  }
+});
+
 test("the section keeps every unit run, behind a summary, and tells stopped from never started", () => {
   const plan = planOf([m("engine/newton/newton.go")]);
   const stages = stagesFor(plan, { darwin: true, parallel: true });
@@ -1163,9 +1248,26 @@ test("the section keeps every unit run, behind a summary, and tells stopped from
     assert.ok(text.includes(u.slice(u.indexOf(":") + 1)), u);
 });
 
-// The gallery spec opens all three notebooks; every product change owes
-// artwork, so its route runs that spec after the regeneration.
-test("every product route runs the gallery check after its artwork", () => {
+// The gallery spec opens all three notebooks; every change that reaches
+// what the app loads owes artwork, so its route runs that spec after the
+// regeneration. A product input the app never loads owes none, and still
+// runs the product invariants (#880 review).
+test("every route that reaches the app runs the gallery check after its artwork", () => {
+  for (const changes of [
+    [m("LICENSE")],
+    [{ status: "A", path: "web/not-yet-imported.ts" }],
+  ]) {
+    const plan = planOf(changes);
+    assert.equal(plan.class, "product", changes[0].path);
+    assert.ok(!plan.obligations.some((o) => o.id === "thumbnails"));
+    const stages = stagesFor(plan, { darwin: true });
+    assert.equal(stages.thumbnails, null, changes[0].path);
+    const files = stages.after
+      .find((s) => s.name === "test-browser")
+      .env.TEST_FILES.split(" ");
+    assert.ok(!files.includes("tests/gallery.spec.ts"), changes[0].path);
+    assert.ok(files.includes("tests/csp.spec.ts"), changes[0].path);
+  }
   for (const changes of [
     [m("web/recursive/paths.ts")],
     [m("web/paths/viewer.ts")],

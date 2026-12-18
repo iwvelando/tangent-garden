@@ -313,13 +313,16 @@ export function stageUnits(stages) {
 // What ran, from the reports.
 
 // The spec files a Playwright JSON report holds at least one test of, in
-// the given project: Chromium's results are no evidence for WebKit.
+// the given project and with a reported outcome (a skip counts):
+// Chromium's results are no evidence for WebKit, and an entry naming no
+// project or outcome is evidence of nothing.
 export function specsSeen(report, env) {
   const seen = new Set();
   const walk = (suite, file) => {
     for (const spec of suite.specs ?? [])
       for (const t of spec.tests ?? [])
-        if ((t.projectName ?? env) === env) seen.add(`${env}:tests/${file}`);
+        if (t.projectName === env && typeof t.status === "string")
+          seen.add(`${env}:tests/${file}`);
     for (const child of suite.suites ?? []) walk(child, file);
   };
   for (const suite of report?.suites ?? []) walk(suite, suite.file);
@@ -608,6 +611,13 @@ export function changeRecord(result, context) {
       id: "thumbnails-inspection",
       text: evidenceText.thumbnails,
     });
+  // The full route's cost is make pre-pr's own: its stages, their overlap
+  // and its build, which make verification-report reads from this record.
+  // Without a usable record of its own, the wrapper's stage stands.
+  const own = rt.kind === "full" && result.inner?.stages?.length;
+  const wrapper = result.times
+    .filter((t) => t.name !== "verify-change")
+    .map(({ name, offset, seconds, ok }) => ({ name, offset, seconds, ok }));
   const gaps = [...(rt.kind === "affected" ? (stages?.gaps ?? []) : [])];
   if (rt.kind === "full" && !context.darwin)
     gaps.push(
@@ -666,17 +676,24 @@ export function changeRecord(result, context) {
     stopped: result.stopped ?? [],
     notStarted: result.notStarted ?? result.notRun,
     inner: result.inner ?? null,
-    build:
-      result.rebuilt === null || result.rebuilt === undefined
+    build: own
+      ? (result.inner.build ?? null)
+      : result.rebuilt === null || result.rebuilt === undefined
         ? null
         : result.rebuilt
           ? "rebuilt"
           : "reused",
     totalSeconds:
       result.times.find((t) => t.name === "verify-change")?.seconds ?? null,
-    stages: result.times
-      .filter((t) => t.name !== "verify-change")
-      .map(({ name, offset, seconds, ok }) => ({ name, offset, seconds, ok })),
+    stages: own
+      ? result.inner.stages.map(({ name, offset, seconds, ok }) => ({
+          name,
+          offset,
+          seconds,
+          ok,
+        }))
+      : wrapper,
+    ...(own && { wrapper }),
     results: result.results,
     executed: result.executed,
     extra: result.extra ?? [],

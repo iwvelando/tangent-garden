@@ -426,8 +426,9 @@ export const rules = [
 // real SVG export (browser.spec.ts); and links made by earlier versions
 // (study-link.spec.ts). Each is cheap beside the rest of a product
 // change's checks. Opening all three notebooks is gallery.spec.ts, which
-// every product change runs after regenerating the artwork it owes
-// (scripts/verify-change.mjs). Affected Go packages and their consumers
+// every change that reaches what the app loads runs after regenerating the
+// artwork it owes (scripts/verify-change.mjs); a product input the app
+// never loads, such as LICENSE or a module nothing imports yet, owes none. Affected Go packages and their consumers
 // are already selected whole.
 export const productInvariants = {
   reason: "an invariant of every product change",
