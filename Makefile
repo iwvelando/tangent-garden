@@ -125,7 +125,8 @@ build:
 share-card: build
 	node scripts/build-share-card.mjs
 check: format-check vet test build
-# Everything a pull request needs locally (AGENTS.md, Verification):
+# The deliberate full local run (AGENTS.md, Verification), which make
+# verify-change takes when a plan expands to the full suite (#880):
 # Scripts, vet, formatting, types, Go and build can overlap. The build
 # supplies WASM and thumbnails. Each browser suite runs alone (#845).
 # The browser suites rebuild only when thumbnails rewrote web/examples, and

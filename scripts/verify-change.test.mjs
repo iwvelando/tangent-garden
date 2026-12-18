@@ -176,6 +176,8 @@ test("an isolated change runs its units, the invariants and the artwork", () => 
   assert.ok(files.includes("tests/gallery.spec.ts"));
   assert.ok(!files.includes("tests/tesseract-loop.spec.ts"));
   assert.ok(chromium.env.PLAYWRIGHT_JSON_OUTPUT_NAME);
+  // Always this build on its own preview, never a server BASE_URL names.
+  assert.equal(chromium.env.BASE_URL, "");
   // The rebuild after regenerated artwork comes before the browsers.
   assert.equal(stages.after[0].onlyIfChanged, true);
   assert.deepEqual(stages.after[0].args, ["build", "SKIP_WASM=1"]);
@@ -236,6 +238,7 @@ test("Go packages, script tests and spec files are named exactly", () => {
   assert.ok(
     webkit.env.TEST_FILES.split(" ").includes("tests/mobile-inputs.spec.ts"),
   );
+  assert.equal(webkit.env.BASE_URL, "");
   // Off macOS, WebKit is a gap left to CI's webkit job, never a pass.
   const linux = stagesFor(plan, { darwin: false, parallel: true });
   assert.equal(stageFor(linux, "test-webkit"), undefined);

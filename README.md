@@ -28,7 +28,8 @@ make dev          # then open the localhost URL Vite prints
 ```sh
 make check        # formatting, vet, Go tests, WASM, types, production build
 make test-browser # the production app in Chromium (npx playwright install chromium)
-make pre-pr       # everything a pull request needs, including thumbnails and WebKit on macOS
+make verify-change # a change's final local verification: what its plan selects
+make pre-pr       # the deliberate full run, including thumbnails and WebKit on macOS
 ```
 
 [Development, building and hosting](docs/development.md) covers trying the app on a phone, the test environment, the remaining targets, and how the site is built, hosted and deployed.

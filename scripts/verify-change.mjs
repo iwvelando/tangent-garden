@@ -232,6 +232,8 @@ export function stagesFor(
       env: {
         TEST_FILES: files([...chromium, ...extra]),
         PLAYWRIGHT_JSON_OUTPUT_NAME: join(reportDir, "chromium-report.json"),
+        // This build on its own preview, never a server BASE_URL names.
+        BASE_URL: "",
       },
       browser: "chromium",
       units: chromium,
@@ -250,6 +252,7 @@ export function stagesFor(
       env: {
         TEST_FILES: files(webkit),
         PLAYWRIGHT_JSON_OUTPUT_NAME: join(reportDir, "webkit-report.json"),
+        BASE_URL: "",
       },
       browser: "webkit",
       units: webkit,
