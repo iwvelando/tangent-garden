@@ -27,6 +27,12 @@ const webkit = /webkit\.spec\.ts$/;
 const shard = process.env.TEST_SHARD;
 const exact = (file: string) =>
   new RegExp(`/${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+// TEST_FILES="a.spec.ts b.spec.ts" runs only those spec files, by exact
+// name, in each project that would run them: `make verify-change` runs the
+// files its plan selects this way (#880), and checks the report for each.
+const files = process.env.TEST_FILES?.split(/\s+/)
+  .filter(Boolean)
+  .map((f) => f.replace(/^tests\//, ""));
 
 export default defineConfig({
   testDir: "./tests",
@@ -51,6 +57,7 @@ export default defineConfig({
       use: { browserName: "chromium" },
       testIgnore: webkit,
       ...(shard && { testMatch: shardFiles(shard, webkit).map(exact) }),
+      ...(files && { testMatch: files.map(exact) }),
     },
     ...(process.env.WEBKIT
       ? [
@@ -58,6 +65,11 @@ export default defineConfig({
             name: "webkit",
             use: { browserName: "webkit" as const },
             testMatch: /(?:webkit|mobile-inputs)\.spec\.ts$/,
+            ...(files && {
+              testMatch: files
+                .filter((f) => /(?:webkit|mobile-inputs)\.spec\.ts$/.test(f))
+                .map(exact),
+            }),
             // Spent only on page or engine loss, or a page setup timeout
             // (tests/crash-retry.ts).
             retries: 1,

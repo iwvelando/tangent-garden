@@ -24,6 +24,7 @@ import {
   explain,
   makePlan,
   planChanges,
+  policyInForce,
   revisions,
   staleness,
   widen,
@@ -55,6 +56,18 @@ const lacks = (plan, ...unexpected) => {
 const count = (plan, kind) =>
   plan.selected.filter((s) => s.unit.startsWith(`${kind}:`)).length;
 const obligations = (plan) => plan.obligations.map((o) => o.id).sort();
+const reasonsOf = (plan, unit) =>
+  plan.selected.find((s) => s.unit === unit)?.reasons ?? [];
+// A unit selected only as an invariant of every product change, not by
+// anything the change reaches.
+const onlyInvariant = (plan, ...units) => {
+  for (const u of units)
+    assert.deepEqual(
+      reasonsOf(plan, u),
+      [policy.productInvariants.reason],
+      `${u} is selected only as an invariant`,
+    );
+};
 const m = (path) => ({ status: "M", path });
 
 // ---------------------------------------------------------------------------
@@ -93,9 +106,10 @@ test("an isolated calculation reaches its area, its spec and the catalogs", () =
     "chromium:tests/planar-path.spec.ts",
     "chromium:tests/mp4.spec.ts",
     "webkit:tests/webkit.spec.ts",
-    "check:wasm",
-    "check:vet",
   );
+  // Nothing the change reaches needs the engine's checks or vet; they run
+  // as invariants of every product change (#880).
+  onlyInvariant(plan, "check:wasm", "check:vet");
   assert.equal(count(plan, "go"), 0);
   assert.ok(count(plan, "chromium") < 120, `${count(plan, "chromium")} specs`);
   assert.deepEqual(obligations(plan), ["exploration", "thumbnails"]);
@@ -279,7 +293,8 @@ test("a shared renderer reaches every workshop that draws with it", () => {
     "chromium:tests/lace-physical.spec.ts",
     "chromium:tests/climbing-relief.spec.ts",
   );
-  lacks(plan, "chromium:tests/tesseract-loop.spec.ts", "check:wasm");
+  lacks(plan, "chromium:tests/tesseract-loop.spec.ts");
+  onlyInvariant(plan, "check:wasm");
   assert.ok(plan.capabilities.some((c) => c.name === "renderers"));
 });
 
@@ -388,6 +403,48 @@ test("#768's change reaches physical mesh validation and the shared viewer's use
     assert.ok(obligations(plan).includes(o), o);
 });
 
+// Every product change runs a few cheap checks whatever it reaches: the
+// format, types, vet, the build and the engine's and worker's checks, the
+// production CSP with real exports under it, every notebook opening, and
+// older links (#880). A change to tests alone carries none of them.
+test("a product change carries the invariants; a test change does not", () => {
+  const product = planOf([m("web/recursive/paths.ts")]);
+  has(product, ...policy.productInvariants.units);
+  for (const u of policy.productInvariants.units)
+    assert.ok(reasonsOf(product, u).includes(policy.productInvariants.reason));
+  assert.deepEqual([...policy.productInvariants.units].sort(), [
+    "check:build",
+    "check:format",
+    "check:typecheck",
+    "check:vet",
+    "check:wasm",
+    "chromium:tests/browser.spec.ts",
+    "chromium:tests/csp.spec.ts",
+    "chromium:tests/study-link.spec.ts",
+  ]);
+  const testsOnly = planOf([m("tests/png.ts")]);
+  for (const u of ["check:vet", "check:wasm", "chromium:tests/csp.spec.ts"])
+    assert.ok(!units(testsOnly).has(u), u);
+  // Artwork and documentation are not product changes either.
+  lacks(planOf([m("docs/usage.md")]), ...policy.productInvariants.units);
+  // A product change to Go carries them too.
+  has(planOf([m("engine/newton/newton.go")]), "chromium:tests/csp.spec.ts");
+});
+
+// The plan names the local route `make verify-change` takes (#880).
+test("the gate in force follows the plan's route", () => {
+  const gate = (changes) => {
+    const plan = planOf(changes);
+    return policyInForce(changes, plan).command;
+  };
+  assert.equal(gate([m("docs/usage.md")]), null);
+  assert.equal(gate([m("tests/test-durations.json")]), "make check-durations");
+  assert.equal(gate([m("web/recursive/paths.ts")]), "make verify-change");
+  assert.equal(gate([m("tests/png.ts")]), "make verify-change");
+  assert.equal(gate([m("package.json")]), "make pre-pr");
+  assert.equal(gate([m("scripts/verify-change.mjs")]), "make pre-pr");
+});
+
 test("durations alone are #878's maintenance class with its own gate", () => {
   const plan = planOf([m("tests/test-durations.json")]);
   assert.equal(plan.class, "durations");
@@ -399,6 +456,7 @@ test("durations alone are #878's maintenance class with its own gate", () => {
 test("machinery, CI and unclassified paths expand to the full suite", () => {
   for (const [path, reason] of [
     ["scripts/verify-plan-policy.mjs", /machinery/],
+    ["scripts/verify-change.mjs", /machinery/],
     ["tests/shards.ts", /machinery/],
     [".github/workflows/ci.yml", /CI/],
     ["vite.config.ts", /build/],
@@ -946,7 +1004,7 @@ test("the command plans this repository and writes a manifest", () => {
       ],
       { cwd: root, encoding: "utf8" },
     );
-    assert.match(out, /^Verification plan \(planner 1 /);
+    assert.match(out, /^Verification plan \(planner 2 /);
     const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
     assert.equal(plan.schema, "tangent-garden/verification-plan");
     assert.equal(plan.version, 1);

@@ -1,0 +1,960 @@
+// The local verification of a change (scripts/verify-change.mjs, #880):
+// the route a plan takes, the stages its units map onto, and the runner's
+// behavior on a pass, a failure, a cancellation, a vanished test, a busy
+// preview port, a candidate that changes during the run and regenerated
+// artwork. Git fixtures start it from an untracked file, a moved base and
+// an unknown dependency; real plans of this repository check that no
+// selected unit is lost between the planner and the runner.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { treeSource } from "./verify-graph.mjs";
+import * as policy from "./verify-plan-policy.mjs";
+import { makePlan, planChanges, widen } from "./verify-plan.mjs";
+import { workingTree } from "./pre-pr.mjs";
+import {
+  changeRecord,
+  goSeen,
+  handoff,
+  portFree,
+  preparePlan,
+  route,
+  runChange,
+  specsSeen,
+  stagesFor,
+  stageUnits,
+  verifyChange,
+} from "./verify-change.mjs";
+
+const root = join(import.meta.dirname, "..");
+const repoSource = (() => {
+  let cached;
+  return () =>
+    (cached ??= treeSource(
+      workingTree((args, env) =>
+        execFileSync("git", args, { cwd: root, encoding: "utf8", env }),
+      ),
+      root,
+    ));
+})();
+const m = (path) => ({ status: "M", path });
+// A plan of this repository for the given changes, as makePlan writes it.
+const planOf = (changes, over = {}) => {
+  const core = planChanges({ changes, source: repoSource(), policy });
+  return {
+    schema: "tangent-garden/verification-plan",
+    version: 1,
+    planner: { version: 2, revision: "p" },
+    policy: { version: policy.policyVersion, revision: "q" },
+    mode: "local",
+    source: {
+      head: "h".repeat(40),
+      candidateTree: "c".repeat(40),
+      working: { staged: 0, unstaged: 1, untracked: 0 },
+    },
+    base: {
+      ref: "origin/main",
+      commit: "b".repeat(40),
+      mergeBase: "b".repeat(40),
+      tree: "d".repeat(40),
+      moved: 0,
+    },
+    changes,
+    ...core,
+    additions: [],
+    ...over,
+  };
+};
+const nonLocal = (plan) =>
+  [
+    ...new Set([
+      ...plan.selected.map((s) => s.unit),
+      ...plan.additions.map((a) => a.unit),
+    ]),
+  ]
+    .filter((u) => u !== "full" && !u.startsWith("local:"))
+    .sort();
+
+// ---------------------------------------------------------------------------
+// The route.
+
+test("each kind of plan takes its own route", () => {
+  assert.equal(route(planOf([m("docs/usage.md")])).kind, "none");
+  const durations = route(planOf([m("tests/test-durations.json")]));
+  assert.equal(durations.kind, "durations");
+  assert.equal(durations.command, "make check-durations");
+  assert.equal(route(planOf([m("web/recursive/paths.ts")])).kind, "affected");
+  assert.equal(route(planOf([m("tests/png.ts")])).kind, "affected");
+  const full = route(planOf([m("package.json")]));
+  assert.equal(full.kind, "full");
+  assert.equal(full.command, "make pre-pr");
+  assert.match(full.reasons.join(" "), /dependencies/);
+  // A plan with no trustworthy comparison has no source.
+  const unsafe = route({
+    ...planOf([m("docs/usage.md")]),
+    source: null,
+    full: { reasons: [{ path: null, reason: "unsafe comparison: x" }] },
+  });
+  assert.equal(unsafe.kind, "full");
+});
+
+test("a reviewer's widening changes the route: full, or more than durations", () => {
+  const at = "2026-12-18T00:00:00Z";
+  const isolated = planOf([m("web/recursive/paths.ts")]);
+  const asked = widen(isolated, {
+    unit: "full",
+    reason: "shared risk",
+    role: "reviewer",
+    at,
+  });
+  assert.equal(route(asked).kind, "full");
+  assert.match(route(asked).reasons.join(" "), /reviewer.*shared risk/);
+  const prePr = widen(isolated, {
+    unit: "local:pre-pr",
+    reason: "deliberate full run",
+    role: "reviewer",
+    at,
+  });
+  assert.equal(route(prePr).kind, "full");
+  const durations = widen(planOf([m("tests/test-durations.json")]), {
+    unit: "chromium:tests/gallery.spec.ts",
+    reason: "check",
+    role: "reviewer",
+    at,
+  });
+  assert.equal(route(durations).kind, "affected");
+});
+
+// ---------------------------------------------------------------------------
+// Stages: every selected unit in exactly one stage.
+
+const stageFor = (stages, name) =>
+  [
+    ...stages.quick,
+    stages.scripts,
+    stages.go,
+    stages.build,
+    stages.wasm,
+    stages.thumbnails,
+    ...stages.after,
+  ].find((s) => s?.name === name);
+
+test("an isolated change runs its units, the invariants and the artwork", () => {
+  const plan = planOf([m("web/recursive/paths.ts")]);
+  const stages = stagesFor(plan, { darwin: true, parallel: true });
+  assert.deepEqual(
+    stages.quick.map((s) => s.args),
+    [["format-check"], ["typecheck"], ["vet"]],
+  );
+  assert.equal(stages.go, null);
+  assert.deepEqual(stages.build.args, ["build"]);
+  assert.deepEqual(stages.wasm.args, ["test-wasm", "SKIP_WASM=1"]);
+  // Full regeneration stays until #875 decides otherwise.
+  assert.equal(stages.thumbnails.name, "thumbnails");
+  assert.equal(stages.thumbnails.artwork, "full");
+  const chromium = stageFor(stages, "test-browser");
+  assert.deepEqual(chromium.args, [
+    "test-browser",
+    "SKIP_BUILD=1",
+    "REPORTER=dot,json",
+  ]);
+  const files = chromium.env.TEST_FILES.split(" ");
+  assert.ok(files.includes("tests/recursive.spec.ts"));
+  assert.ok(files.includes("tests/csp.spec.ts"));
+  assert.ok(files.includes("tests/gallery.spec.ts"));
+  assert.ok(!files.includes("tests/tesseract-loop.spec.ts"));
+  assert.ok(chromium.env.PLAYWRIGHT_JSON_OUTPUT_NAME);
+  // The rebuild after regenerated artwork comes before the browsers.
+  assert.equal(stages.after[0].onlyIfChanged, true);
+  assert.deepEqual(stages.after[0].args, ["build", "SKIP_WASM=1"]);
+  assert.equal(stageFor(stages, "test-webkit"), undefined);
+  assert.deepEqual(stages.gaps, []);
+});
+
+test("no selected unit is lost between the plan and the stages", () => {
+  for (const changes of [
+    [m("web/recursive/paths.ts")],
+    [m("web/paths/viewer.ts")],
+    [m("tests/png.ts")],
+    [m("engine/expr/expr.go")],
+    [m("web/engine.worker.ts")],
+    [m("scripts/verification-cost.mjs")],
+    [m("tests/test-durations.json")],
+    // #768's change set: physical mesh validation and the shared viewer.
+    [
+      m("physical/mesh.go"),
+      m("physical/mesh_test.go"),
+      m("web/paths/viewer.ts"),
+      m("web/relief/model.ts"),
+    ],
+  ]) {
+    const plan = planOf(changes);
+    const stages = stagesFor(plan, { darwin: true, parallel: true });
+    assert.deepEqual(
+      stageUnits(stages),
+      nonLocal(plan),
+      changes.map((c) => c.path).join(" "),
+    );
+  }
+});
+
+test("Go packages, script tests and spec files are named exactly", () => {
+  const plan = planOf([
+    m("physical/mesh.go"),
+    m("scripts/verification-cost.mjs"),
+    m("tests/mobile-inputs.spec.ts"),
+  ]);
+  const stages = stagesFor(plan, { darwin: true, parallel: false });
+  const go = plan.selected
+    .filter((s) => s.unit.startsWith("go:"))
+    .map((s) => s.unit.slice(3));
+  assert.ok(go.includes("physical"));
+  assert.deepEqual(stages.go.args, ["test-go", `GO_PACKAGES=${go.join(" ")}`]);
+  assert.ok(stages.go.env.RACE_TIMINGS);
+  assert.ok(
+    stages.scripts.args[1].startsWith("SCRIPT_TESTS=") &&
+      stages.scripts.args[1].includes("scripts/verification-cost.test.mjs"),
+  );
+  const webkit = stageFor(stages, "test-webkit");
+  assert.deepEqual(webkit.args.slice(0, 3), [
+    "test-webkit",
+    "SKIP_BUILD=1",
+    "REPORTER=dot,json",
+  ]);
+  assert.ok(
+    webkit.env.TEST_FILES.split(" ").includes("tests/mobile-inputs.spec.ts"),
+  );
+  // Off macOS, WebKit is a gap left to CI's webkit job, never a pass.
+  const linux = stagesFor(plan, { darwin: false, parallel: true });
+  assert.equal(stageFor(linux, "test-webkit"), undefined);
+  assert.match(linux.gaps.join(" "), /WebKit.*CI/);
+  assert.ok(linux.skipped.some((u) => u.startsWith("webkit:")));
+});
+
+test("a reviewer's test-only strengthening runs that spec and its format", () => {
+  const plan = widen(planOf([m("tests/lace.spec.ts")]), {
+    unit: "chromium:tests/lace-view.spec.ts",
+    reason: "shares the lace drawing",
+    role: "reviewer",
+    at: "2026-12-18T00:00:00Z",
+  });
+  const stages = stagesFor(plan, { darwin: true, parallel: true });
+  assert.deepEqual(
+    stages.quick.map((s) => s.args[0]),
+    ["format-check"],
+  );
+  assert.equal(stages.thumbnails, null);
+  assert.equal(stages.wasm, null);
+  const files = stageFor(stages, "test-browser").env.TEST_FILES.split(" ");
+  // The plan's own selection (the spec, and any that name it) and the
+  // reviewer's addition, and nothing more.
+  assert.deepEqual(
+    files,
+    nonLocal(plan)
+      .filter((u) => u.startsWith("chromium:"))
+      .map((u) => u.slice(9)),
+  );
+  assert.ok(files.includes("tests/lace.spec.ts"));
+  assert.ok(files.includes("tests/lace-view.spec.ts"));
+  assert.ok(files.length < 6, files.join(" "));
+  // Browsers need a build; no artwork means no rebuild either.
+  assert.deepEqual(stages.build.args, ["build"]);
+  assert.ok(!stages.after.some((s) => s.onlyIfChanged));
+});
+
+// ---------------------------------------------------------------------------
+// What ran, from the reports.
+
+test("the reports show which spec files and Go packages ran", () => {
+  const report = {
+    suites: [
+      {
+        file: "a.spec.ts",
+        title: "a.spec.ts",
+        specs: [
+          {
+            title: "t",
+            tests: [{ status: "skipped", results: [], annotations: [] }],
+          },
+        ],
+      },
+      { file: "b.spec.ts", title: "b.spec.ts", specs: [] },
+    ],
+  };
+  // A file whose tests were all skipped ran; one with no test did not.
+  assert.deepEqual(
+    [...specsSeen(report, "chromium")],
+    ["chromium:tests/a.spec.ts"],
+  );
+  assert.deepEqual(
+    [...specsSeen(report, "webkit")],
+    ["webkit:tests/a.spec.ts"],
+  );
+  assert.deepEqual(
+    [
+      ...goSeen({
+        race: { "tangentgarden/engine": { tests: { TestA: 1 } } },
+        native: { "tangentgarden/engine/newton": { tests: { TestB: 1 } } },
+      }),
+    ].sort(),
+    ["go:engine", "go:engine/newton"],
+  );
+});
+
+// ---------------------------------------------------------------------------
+// The runner, with stand-ins for the commands.
+
+const clock = () => {
+  let t = 0;
+  return () => (t += 1000);
+};
+// A stand-in for the commands: each stage passes unless named in `fail`,
+// and one named in `hang` waits until the run is stopped.
+function fakeRun({ fail = [], hang = [], onRun = () => {} } = {}) {
+  const calls = [];
+  const run = async (s, { signal }) => {
+    calls.push(s.name);
+    onRun(s);
+    if (hang.includes(s.name))
+      await new Promise((done) =>
+        signal.addEventListener("abort", done, { once: true }),
+      );
+    await new Promise((done) => setImmediate(done));
+    return !fail.includes(s.name);
+  };
+  return { run, calls };
+}
+// Reports in which every selected file and package ran.
+const reportsFor = (stages) => ({
+  readReport: (s) => ({
+    suites: s.env.TEST_FILES.split(" ").map((f) => ({
+      file: f.replace(/^tests\//, ""),
+      title: f,
+      specs: [{ title: "t", tests: [{ status: "expected", results: [] }] }],
+    })),
+  }),
+  readGo: () => ({
+    race: Object.fromEntries(
+      (stages.go?.units ?? []).map((u) => [
+        `tangentgarden/${u.slice(3)}`,
+        { tests: { TestA: 1 } },
+      ]),
+    ),
+    native: {},
+  }),
+});
+const harness = (plan, over = {}) => {
+  const stages = stagesFor(plan, { darwin: true, parallel: true });
+  return {
+    stages,
+    now: clock(),
+    digest: () => "same",
+    dirty: () => "",
+    changedSince: () => [],
+    portFree: async () => true,
+    log: () => {},
+    ...reportsFor(stages),
+    ...over,
+  };
+};
+const goPlan = () =>
+  planOf([m("engine/newton/newton.go"), m("scripts/verification-cost.mjs")]);
+
+test("a passing run runs every stage once and records what ran", async () => {
+  const plan = planOf([m("web/recursive/paths.ts")]);
+  const { run, calls } = fakeRun();
+  const h = harness(plan);
+  const r = await runChange({ ...h, run });
+  assert.equal(r.ok, true, r.failed);
+  assert.deepEqual(r.notRun, []);
+  assert.equal(r.rebuilt, false);
+  assert.ok(!calls.includes("rebuild"));
+  // The build comes before the checks that read it, the browsers last.
+  assert.ok(calls.indexOf("build") < calls.indexOf("test-wasm"));
+  assert.ok(calls.indexOf("build") < calls.indexOf("thumbnails"));
+  assert.ok(calls.indexOf("thumbnails") < calls.indexOf("test-browser"));
+  assert.deepEqual(r.vanished, []);
+  assert.deepEqual(r.executed, nonLocal(plan));
+});
+
+test("regenerated artwork rebuilds the app before the browsers", async () => {
+  const plan = planOf([m("web/recursive/paths.ts")]);
+  let digest = "before";
+  const { run, calls } = fakeRun({
+    onRun: (s) => {
+      if (s.name === "thumbnails") digest = "after";
+    },
+  });
+  const r = await runChange({ ...harness(plan), run, digest: () => digest });
+  assert.equal(r.ok, true);
+  assert.equal(r.rebuilt, true);
+  assert.ok(calls.indexOf("rebuild") > calls.indexOf("thumbnails"));
+  assert.ok(calls.indexOf("rebuild") < calls.indexOf("test-browser"));
+});
+
+test("a failure stops the run and names what did not run", async () => {
+  const plan = goPlan();
+  const { run, calls } = fakeRun({ fail: ["test-go"], hang: ["build"] });
+  const r = await runChange({ ...harness(plan), run });
+  assert.equal(r.ok, false);
+  assert.equal(r.failed, "test-go");
+  assert.equal(r.canceled, false);
+  // The build was stopped when Go failed, and nothing after it started.
+  assert.ok(!calls.includes("test-wasm"));
+  assert.ok(!calls.includes("test-browser"));
+  assert.ok(r.notRun.includes("test-browser"));
+  assert.ok(r.notRun.includes("build"));
+  assert.ok(!r.notRun.includes("test-go"));
+  // Only Go failed; what its failure stopped is recorded as stopped.
+  const failed = r.results.filter((x) => !x.ok && !x.stopped);
+  assert.deepEqual(
+    failed.map((x) => x.name),
+    ["test-go"],
+  );
+  for (const x of r.results.filter((x) => x.stopped))
+    assert.ok(r.notRun.includes(x.name), x.name);
+});
+
+test("a canceled run stops every stage and records that it was canceled", async () => {
+  const plan = goPlan();
+  const controller = new AbortController();
+  const { run, calls } = fakeRun({
+    hang: ["test-go"],
+    onRun: (s) => {
+      if (s.name === "test-go") setImmediate(() => controller.abort());
+    },
+  });
+  const r = await runChange({ ...harness(plan), run, controller });
+  assert.equal(r.ok, false);
+  assert.equal(r.canceled, true);
+  assert.equal(r.failed, "interrupted");
+  assert.ok(!calls.includes("test-browser"));
+  assert.ok(r.notRun.includes("test-browser"));
+  assert.ok(r.notRun.includes("test-go"));
+});
+
+test("a selected spec file or Go package missing from its report fails", async () => {
+  const plan = goPlan();
+  const h = harness(plan);
+  const { run } = fakeRun();
+  const lost = "tests/csp.spec.ts";
+  const r = await runChange({
+    ...h,
+    run,
+    readReport: (s) => {
+      const report = h.readReport(s);
+      report.suites = report.suites.filter((x) => x.title !== lost);
+      return report;
+    },
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.failed, "test-browser");
+  assert.deepEqual(r.vanished, [`chromium:${lost}`]);
+
+  const r2 = await runChange({
+    ...harness(plan),
+    run: fakeRun().run,
+    readGo: () => ({ race: {}, native: {} }),
+  });
+  assert.equal(r2.failed, "test-go");
+  assert.deepEqual(r2.vanished, ["go:engine/newton"]);
+  // No report at all is a vanished stage too, not a pass.
+  const r3 = await runChange({
+    ...harness(plan),
+    run: fakeRun().run,
+    readReport: () => null,
+  });
+  assert.equal(r3.failed, "test-browser");
+  assert.ok(r3.vanished.length > 1);
+});
+
+test("a server already on the preview port stops the run before the browsers", async () => {
+  const plan = planOf([m("tests/lace.spec.ts")]);
+  const { run, calls } = fakeRun();
+  const r = await runChange({
+    ...harness(plan),
+    run,
+    portFree: async () => false,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.failed, "preview");
+  assert.ok(!calls.includes("test-browser"));
+  assert.match(r.messages.join(" "), /4173/);
+});
+
+test("the preview port check sees a listening server", async () => {
+  const server = createServer().listen(0, "127.0.0.1");
+  await new Promise((done) => server.once("listening", done));
+  const { port } = server.address();
+  try {
+    assert.equal(await portFree(port), false);
+  } finally {
+    await new Promise((done) => server.close(done));
+  }
+  assert.equal(await portFree(port), true);
+});
+
+test("a candidate that changes during the run is stale, not verified", async () => {
+  const plan = planOf([m("tests/lace.spec.ts")]);
+  let changed = [];
+  const { run } = fakeRun({
+    onRun: (s) => {
+      if (s.name === "build") changed = ["web/recursive/paths.ts"];
+    },
+  });
+  const r = await runChange({
+    ...harness(plan),
+    run,
+    changedSince: () => changed,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.failed, "stale");
+  assert.match(r.messages.join(" "), /web\/recursive\/paths\.ts/);
+});
+
+test("regenerated gallery files must be committed", async () => {
+  const plan = planOf([m("web/recursive/paths.ts")]);
+  const r = await runChange({
+    ...harness(plan),
+    run: fakeRun().run,
+    dirty: () => " M web/examples/thumbnails.json\n",
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.failed, "gallery");
+});
+
+// ---------------------------------------------------------------------------
+// The record and the handoff.
+
+test("the handoff names the comparison, the plan, the results, the evidence owed and CI", () => {
+  const plan = widen(
+    planOf([m("web/recursive/paths.ts")], {
+      base: {
+        ref: "origin/main",
+        commit: "b".repeat(40),
+        mergeBase: "e".repeat(40),
+        tree: "d".repeat(40),
+        moved: 2,
+      },
+    }),
+    {
+      unit: "chromium:tests/lace.spec.ts",
+      reason: "shares the drawing",
+      role: "reviewer",
+      at: "2026-12-18T00:00:00Z",
+    },
+  );
+  plan.additions.push({
+    unit: "webkit:tests/webkit.spec.ts",
+    reason: "focus after a tap",
+    role: "reviewer",
+    at: "2026-12-18T00:00:00Z",
+  });
+  const stages = stagesFor(plan, {
+    darwin: false,
+    parallel: true,
+    platform: "linux",
+  });
+  const record = changeRecord(
+    {
+      ok: false,
+      failed: "test-browser",
+      canceled: false,
+      notRun: ["test-webkit"],
+      rebuilt: false,
+      times: [
+        { name: "build", seconds: 40, offset: 0, ok: true },
+        { name: "test-browser", seconds: 90, offset: 60, ok: false },
+        { name: "verify-change", seconds: 150 },
+      ],
+      results: [],
+      executed: ["check:build"],
+      vanished: [],
+      messages: [],
+    },
+    {
+      plan,
+      planFile: ".verification/plans/x.json",
+      route: route(plan),
+      stages,
+      role: "reviewer",
+      head: "h".repeat(40),
+      startTree: "c".repeat(40),
+      endTree: "c".repeat(40),
+      startedAt: "2026-12-18T00:00:00.000Z",
+      darwin: false,
+    },
+  );
+  assert.equal(record.schema, "tangent-garden/verify-change-record");
+  assert.equal(record.ok, false);
+  assert.equal(record.base.moved, 2);
+  assert.match(record.gaps.join(" "), /moved 2 commits/);
+  assert.match(record.gaps.join(" "), /WebKit/);
+  const text = handoff(record);
+  for (const pattern of [
+    /cccccccccccc/, // candidate tree
+    /bbbbbbbbbbbb/, // base
+    /eeeeeeeeeeee/, // merge base
+    /policy 2/,
+    /reviewer.*chromium:tests\/lace\.spec\.ts.*shares the drawing/,
+    /failed at test-browser/,
+    /Not run: test-webkit/,
+    /exploration/i,
+    /both themes/,
+    /pending/i,
+    /CI/,
+  ])
+    assert.match(text, pattern);
+  // Nothing private: no absolute paths.
+  assert.doesNotMatch(text, /\/Users\/|\/home\/|\/private\//);
+});
+
+// ---------------------------------------------------------------------------
+// From a Git working tree, end to end, with stand-ins for the commands.
+
+function repo() {
+  const dir = mkdtempSync(join(tmpdir(), "verify-change-"));
+  const run = (...args) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  run("init", "-q", "-b", "main");
+  run("config", "user.email", "test@example.com");
+  run("config", "user.name", "Test");
+  run("config", "commit.gpgsign", "false");
+  const write = (files) => {
+    for (const [path, text] of Object.entries(files)) {
+      const full = join(dir, path);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, text);
+    }
+  };
+  const commit = (files, message) => {
+    write(files);
+    run("add", "--all");
+    run("commit", "-q", "-m", message);
+  };
+  return {
+    dir,
+    run,
+    write,
+    commit,
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+const seed = {
+  // The records go where Git ignores them, as in this repository.
+  ".gitignore": "/.verification/\n",
+  Makefile: "test-scripts:\n\tnode --test scripts/a.test.mjs\n",
+  "docs/a.md": "a\n",
+  "tests/helper.ts": "export const h = 1;\n",
+  "tests/a.spec.ts": 'import { h } from "./helper";\n',
+  "tests/b.spec.ts": "test();\n",
+  "scripts/a.test.mjs": "1;\n",
+};
+const inRepo = (r, over = {}) => {
+  const ran = [];
+  return {
+    ran,
+    options: {
+      cwd: r.dir,
+      env: { VERIFICATION_DIR: join(r.dir, ".verification") },
+      log: () => {},
+      darwin: true,
+      parallel: false,
+      run: async (s) => {
+        ran.push(s.args.join(" "));
+        return true;
+      },
+      now: clock(),
+      portFree: async () => true,
+      readReport: (s) => ({
+        suites: s.env.TEST_FILES.split(" ").map((f) => ({
+          file: f.replace(/^tests\//, ""),
+          specs: [{ title: "t", tests: [{ status: "expected" }] }],
+        })),
+      }),
+      readGo: () => ({ race: {}, native: {} }),
+      ...over,
+    },
+  };
+};
+
+test("an untracked spec file is planned and run, and the record and handoff are written", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "tests/new.spec.ts": "test();\n" });
+    const { ran, options } = inRepo(r);
+    const result = await verifyChange({ argv: [], ...options });
+    assert.equal(result.code, 0, result.record?.failed);
+    assert.equal(result.record.route.kind, "affected");
+    assert.equal(result.record.candidate.working.untracked, 1);
+    assert.ok(
+      ran.some((c) => c.startsWith("test-browser")),
+      ran.join("\n"),
+    );
+    const dir = join(r.dir, ".verification", "verify-change");
+    const files = readdirSync(dir);
+    assert.ok(files.some((f) => f.endsWith(".json")));
+    assert.ok(files.some((f) => f.endsWith(".md")));
+    const record = JSON.parse(
+      readFileSync(
+        join(
+          dir,
+          files.find((f) => f.endsWith(".json")),
+        ),
+        "utf8",
+      ),
+    );
+    assert.ok(record.executed.includes("chromium:tests/new.spec.ts"));
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a moved base is a gap in the record, with the change still its own", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("switch", "-q", "-c", "work");
+    r.commit({ "tests/b.spec.ts": "test(2);\n" }, "mine");
+    r.run("switch", "-q", "main");
+    r.commit({ "docs/a.md": "moved on\n" }, "main moves");
+    r.run("update-ref", "refs/remotes/origin/main", "main");
+    r.run("switch", "-q", "work");
+    const { options } = inRepo(r);
+    const result = await verifyChange({ argv: [], ...options });
+    assert.equal(result.record.base.moved, 1);
+    assert.match(result.record.gaps.join(" "), /moved 1 commit/);
+    assert.deepEqual(
+      result.record.plan.changes.map((c) => c.path),
+      ["tests/b.spec.ts"],
+    );
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("an unknown dependency falls back to make pre-pr, the deliberate full route", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "notes.txt": "a path no rule classifies\n" });
+    const { ran, options } = inRepo(r);
+    const result = await verifyChange({ argv: [], ...options });
+    assert.equal(result.record.route.kind, "full");
+    assert.deepEqual(ran, ["pre-pr"]);
+    assert.match(handoff(result.record), /make pre-pr/);
+    // And with no base to compare with at all.
+    r.run("update-ref", "-d", "refs/remotes/origin/main");
+    const again = inRepo(r);
+    const unsafe = await verifyChange({ argv: [], ...again.options });
+    assert.deepEqual(again.ran, ["pre-pr"]);
+    assert.match(unsafe.record.route.reasons.join(" "), /unsafe/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("Markdown alone runs nothing; durations alone run make check-durations", async () => {
+  const r = repo();
+  try {
+    r.commit(
+      { ...seed, "tests/test-durations.json": '{"a.spec.ts": 1}\n' },
+      "seed",
+    );
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "docs/a.md": "edited\n" });
+    const docs = inRepo(r);
+    const result = await verifyChange({ argv: [], ...docs.options });
+    assert.equal(result.code, 0);
+    assert.deepEqual(docs.ran, []);
+    assert.match(handoff(result.record), /links/);
+    r.run("checkout", "--", "docs/a.md");
+    r.write({ "tests/test-durations.json": '{"a.spec.ts": 2}\n' });
+    const durations = inRepo(r);
+    await verifyChange({ argv: [], ...durations.options });
+    assert.deepEqual(durations.ran, ["check-durations"]);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a failing stage makes the command fail, with a truthful record", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "tests/helper.ts": "export const h = 2;\n" });
+    const { options } = inRepo(r, {
+      run: async (s) => s.name !== "test-browser",
+    });
+    const result = await verifyChange({ argv: [], ...options });
+    assert.equal(result.code, 1);
+    assert.equal(result.record.ok, false);
+    assert.equal(result.record.failed, "test-browser");
+    assert.match(handoff(result.record), /failed at test-browser/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a saved plan's additions run; a stale one is refused", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "tests/b.spec.ts": "test(2);\n" });
+    const tree = () =>
+      workingTree((args, env) =>
+        execFileSync("git", args, { cwd: r.dir, encoding: "utf8", env }),
+      );
+    const current = makePlan({ cwd: r.dir, tree });
+    const widened = widen(current, {
+      unit: "chromium:tests/a.spec.ts",
+      reason: "shares the helper",
+      role: "reviewer",
+      at: "2026-12-18T00:00:00Z",
+    });
+    // Kept from the saved plan of the same tree.
+    const kept = preparePlan({ current, saved: widened });
+    assert.deepEqual(
+      kept.additions.map((a) => a.unit),
+      ["chromium:tests/a.spec.ts"],
+    );
+    // Named with --plan, it must still describe this tree. It is kept
+    // where Git ignores it, or it would change the tree itself.
+    mkdirSync(join(r.dir, ".verification"), { recursive: true });
+    const file = join(r.dir, ".verification", "plan.json");
+    writeFileSync(file, JSON.stringify(widened));
+    const { ran, options } = inRepo(r);
+    const ok = await verifyChange({
+      argv: ["--plan", file, "--role", "reviewer"],
+      ...options,
+    });
+    assert.equal(ok.code, 0);
+    assert.equal(ok.record.role, "reviewer");
+    assert.ok(ok.record.executed.includes("chromium:tests/a.spec.ts"));
+    assert.ok(ran.length > 0);
+    r.write({ "tests/b.spec.ts": "test(3);\n" });
+    const stale = inRepo(r);
+    await assert.rejects(
+      verifyChange({ argv: ["--plan", file], ...stale.options }),
+      /stale.*plan again/s,
+    );
+    assert.deepEqual(stale.ran, []);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a dry run shows the route and runs nothing", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "tests/b.spec.ts": "test(2);\n" });
+    const lines = [];
+    const { ran, options } = inRepo(r, { log: (s) => lines.push(s) });
+    const result = await verifyChange({ argv: ["--dry-run"], ...options });
+    assert.equal(result.code, 0);
+    assert.deepEqual(ran, []);
+    assert.match(lines.join("\n"), /test-browser.*tests\/b\.spec\.ts/s);
+    assert.ok(!existsSync(join(r.dir, ".verification", "verify-change")));
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a dry run can show a commit's route; running one is refused", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.commit({ "tests/b.spec.ts": "test(2);\n" }, "change");
+    const commit = r.run("rev-parse", "HEAD");
+    r.run("checkout", "-q", "HEAD~1");
+    const lines = [];
+    const { ran, options } = inRepo(r, { log: (s) => lines.push(s) });
+    const result = await verifyChange({
+      argv: ["--dry-run", "--head", commit],
+      ...options,
+    });
+    assert.equal(result.code, 0);
+    assert.deepEqual(ran, []);
+    assert.equal(result.plan.source.head, commit);
+    assert.match(lines.join("\n"), /tests\/b\.spec\.ts/);
+    // A commit other than the working tree cannot be run here.
+    await assert.rejects(
+      verifyChange({ argv: ["--head", commit], ...options }),
+      /--head.*--dry-run/,
+    );
+    assert.deepEqual(ran, []);
+  } finally {
+    r.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The boundaries with Make and Playwright, for real.
+
+test("Make passes the selection to Go, the script tests and the browsers", () => {
+  const dry = (...args) =>
+    execFileSync("make", ["-n", "--no-print-directory", ...args], {
+      cwd: root,
+      encoding: "utf8",
+    });
+  assert.match(
+    dry("test-go-local", "GO_PACKAGES=engine engine/newton"),
+    /go-race\.mjs --local\s.*--packages "engine engine\/newton"/,
+  );
+  const scripts = dry("test-scripts", "SCRIPT_TESTS=scripts/a.test.mjs");
+  assert.match(scripts, /node --test scripts\/a\.test\.mjs\s*$/m);
+  // With no selection, every script test runs, this file included.
+  assert.match(dry("test-scripts"), /scripts\/verify-change\.test\.mjs/);
+  assert.match(
+    dry("test-browser", "SKIP_BUILD=1", "REPORTER=dot,json"),
+    /npx playwright test --reporter=dot,json/,
+  );
+});
+
+test("Playwright runs exactly the named spec files in each project", () => {
+  const list = (env) => {
+    const r = spawnSync("npx", ["playwright", "test", "--list"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, ...env },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return [...r.stdout.matchAll(/^\s*\[(\w+)\] › ([\w.-]+):\d+/gm)].map(
+      (x) => `${x[1]} ${x[2]}`,
+    );
+  };
+  // export.spec.ts as a pattern would also match mp4-export.spec.ts.
+  const files = new Set(list({ TEST_FILES: "tests/export.spec.ts" }));
+  assert.deepEqual([...files], ["chromium export.spec.ts"]);
+  const both = new Set(
+    list({
+      WEBKIT: "1",
+      TEST_FILES: "tests/mobile-inputs.spec.ts tests/csp.spec.ts",
+    }),
+  );
+  assert.deepEqual([...both].sort(), [
+    "chromium csp.spec.ts",
+    "chromium mobile-inputs.spec.ts",
+    "webkit mobile-inputs.spec.ts",
+  ]);
+});

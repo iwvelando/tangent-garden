@@ -491,6 +491,75 @@ test("the schedule report is unknown when the timings it reads record nothing", 
   }
 });
 
+// Local records of both commands are read: make pre-pr's and make
+// verify-change's (#880), each named for its command, so stage times of
+// the local workflow can be compared with the baseline's.
+test("local records of make verify-change are read beside make pre-pr's", () => {
+  const { dir, done } = setup();
+  try {
+    const record = (schema, extra = {}) => ({
+      schema,
+      version: 1,
+      head: "a".repeat(40),
+      startTree: "s".repeat(40),
+      endTree: "s".repeat(40),
+      startedAt: at(0),
+      ok: true,
+      failed: null,
+      build: "reused",
+      totalSeconds: 100,
+      stages: [
+        { name: "build", offset: 0, seconds: 60, ok: true },
+        { name: "test-browser", offset: 60, seconds: 40, ok: true },
+      ],
+      ...extra,
+    });
+    const files = [
+      ["pre-pr.json", record("tangent-garden/pre-pr-record")],
+      [
+        "verify-change.json",
+        record("tangent-garden/verify-change-record", {
+          route: { kind: "affected", command: "make verify-change" },
+        }),
+      ],
+      ["other.json", { schema: "something-else" }],
+    ].map(([name, json]) => {
+      writeFileSync(join(dir, name), JSON.stringify(json));
+      return join(dir, name);
+    });
+    const out = join(dir, "out.json");
+    const result = spawnSync(
+      process.execPath,
+      [
+        "scripts/verification-report.mjs",
+        "--from-summary",
+        "scripts/fixtures/verification/baseline-runs-1245-1300.json.gz",
+        ...files.flatMap((f) => ["--pre-pr", f]),
+        "--json",
+        out,
+      ],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, VERIFICATION_DIR: join(dir, "state") },
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const local = JSON.parse(readFileSync(out, "utf8")).local;
+    assert.deepEqual(
+      local.map((l) => [l.kind, l.route ?? null, l.wallSeconds]),
+      [
+        ["pre-pr", null, 100],
+        ["verify-change", "affected", 100],
+      ],
+    );
+    assert.match(result.stdout, /local verify-change on aaaaaaaa/);
+    assert.match(result.stdout, /local pre-pr on aaaaaaaa/);
+  } finally {
+    done();
+  }
+});
+
 // Saving a summary read back from a summary keeps the source's totals.
 test("a summary saved from a replay keeps the baseline's totals", () => {
   const { dir, done } = setup();

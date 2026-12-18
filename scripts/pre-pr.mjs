@@ -247,7 +247,8 @@ export function report({ times, failed, notRun }, darwin, log) {
 
 // Make inherits command-line variables through MAKEFLAGS. The gallery
 // runs in this process so that it can wait on the two promises above.
-function makeRunner(log) {
+// A stage's `env` adds to the environment (make verify-change, #880).
+export function makeRunner(log) {
   return async (s, options) => {
     const { stream, signal } = options;
     if (s.name === "thumbnails") {
@@ -262,6 +263,7 @@ function makeRunner(log) {
       const child = spawn("make", ["--no-print-directory", ...s.args], {
         detached: true,
         stdio: stream ? "inherit" : ["ignore", "pipe", "pipe"],
+        ...(s.env && { env: { ...process.env, ...s.env } }),
       });
       child.on("error", reject);
       const out = [];

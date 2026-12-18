@@ -1,4 +1,4 @@
-.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations verify-plan verification-observations verification-replay ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
+.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations verify-plan verify-change verification-observations verification-replay ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
 
 install:
 	npm ci
@@ -13,9 +13,11 @@ wasm:
 # `check`. Locally both passes run from one pool, each packed into one shard
 # per default slot (about three quarters of the CPUs, at most one per 4 GiB).
 # GO_JOBS changes active concurrency without repartitioning tests (#845).
+# GO_PACKAGES="engine engine/newton" runs only those packages, both passes,
+# as make verify-change does for the packages its plan selects (#880).
 test-go: $(if $(SKIP_RACE)$(SKIP_COVER),$(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_COVER),,test-go-cover),test-go-local)
 test-go-local:
-	node scripts/go-race.mjs --local $(if $(GO_JOBS),--jobs $(GO_JOBS))
+	node scripts/go-race.mjs --local $(if $(GO_JOBS),--jobs $(GO_JOBS)) $(if $(GO_PACKAGES),--packages "$(GO_PACKAGES)")
 # Each pass alone, unsharded: the physical corpus can take over 20 minutes.
 test-go-race:
 	$(if $(RACE_SHARD),node scripts/go-race.mjs $(RACE_SHARD),go test -race -timeout 30m ./...)
@@ -25,9 +27,10 @@ test-wasm: $(if $(SKIP_WASM),,wasm)
 	node --test scripts/preset-hashes.test.mjs
 	node scripts/test-wasm.mjs
 	node scripts/test-dev-worker.mjs
-# Tests of the project scripts that need no engine.
+# Tests of the project scripts that need no engine. SCRIPT_TESTS="<file>..."
+# runs only those, as make verify-change does for the ones its plan selects.
 test-scripts:
-	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs
+	node --test $(or $(SCRIPT_TESTS),scripts/verify-change.test.mjs scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs)
 # Times large implicit surfaces and curve meshes; ARGS="--compare <site or directory>" adds another engine.
 bench: wasm
 	node scripts/bench-spatial.mjs $(ARGS)
@@ -46,9 +49,11 @@ format-check:
 	@files=$$(gofmt -l engine engine3 engine4 cmd); if [ -n "$$files" ]; then printf 'Run gofmt on:\n%s\n' "$$files"; exit 1; fi
 	npm run format:check
 test: test-go test-wasm test-scripts typecheck
-# SKIP_BUILD=1 reuses a build already current, as pre-pr does.
+# SKIP_BUILD=1 reuses a build already current, as pre-pr does. The
+# TEST_FILES environment variable ("a.spec.ts b.spec.ts") runs only those
+# spec files, matched by exact name (playwright.config.ts).
 test-browser: $(if $(SKIP_BUILD),,build)
-	npx playwright test
+	npx playwright test $(if $(REPORTER),--reporter=$(REPORTER))
 test-webkit: $(if $(SKIP_BUILD),,build)
 	WEBKIT=1 npx playwright test --project=webkit $(if $(LOCAL_WEBKIT_JOBS),--fully-parallel --workers=$(LOCAL_WEBKIT_JOBS)) $(if $(REPORTER),--reporter=$(REPORTER))
 # Lists a CI run's failed tests as occurrence lines for an issue, with the
@@ -65,10 +70,19 @@ verification-report:
 # The checks a change could need and why: the working tree (committed,
 # staged, unstaged and untracked work) against its merge base with
 # origin/main, or ARGS="--head <rev>", "--add <unit> --reason <why> --role
-# reviewer" or "--check <plan.json>". A prediction beside the gate in force
-# until #880 (docs/contributing.md, Verification plan). Reads only Git.
+# reviewer" or "--check <plan.json>" (docs/contributing.md, Verification
+# plan). Reads only Git.
 verify-plan:
 	@node scripts/verify-plan.mjs $(ARGS)
+# The local verification of a change (AGENTS.md, Verification; #880): plans
+# the working tree and runs what the plan selects, or make pre-pr when it
+# expands to the full suite, make check-durations for durations alone and
+# nothing for Markdown alone. Writes a record and the PR's verification
+# section under .verification/verify-change. ARGS="--dry-run" only shows
+# the route; "--role reviewer"; "--plan <plan.json>" runs a saved,
+# widened plan of this tree.
+verify-change:
+	@node scripts/verify-change.mjs $(ARGS)
 # Pull request runs' comparisons of their plan with every test's outcome,
 # as a compact summary: RUNS=1400-1500, PR=<n>, or ARGS="--days 14";
 # --summary FILE, --merge FILE, --from-summary FILE, --from-branch

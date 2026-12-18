@@ -27,6 +27,10 @@
 // coverage profiles merge into one line a package. --jobs n sets the
 // active slots without changing which tests share a cache entry.
 //
+// With --local --packages "<dir> <dir>" it runs only those packages, both
+// passes and every target of each: `make verify-change` runs the packages
+// its plan selects this way (#880). A package Go cannot list fails the run.
+//
 // RACE_TIMINGS=<file> records the listing time, the run time and each
 // test's seconds there, in either pass (CI uploads both;
 // scripts/go-race-durations.mjs averages runs into the durations file). RACE_DURATIONS=<file> reads
@@ -398,6 +402,24 @@ export function runPattern(names) {
   return `^(${names.join("|")})$`;
 }
 
+// A plan's Go packages (directories of this module) as `go test`
+// patterns: each one directory, never a pattern that could widen it
+// (`...`) or leave the module.
+export function packagePatterns(dirs) {
+  if (!dirs.length) throw new Error("--packages needs at least one package");
+  return dirs.map((dir) => {
+    if (dir === ".") return ".";
+    if (
+      !/^[\w-]+(?:\/[\w.-]+)*$/.test(dir) ||
+      dir
+        .split("/")
+        .some((part) => part === "." || part === ".." || part.includes("..."))
+    )
+      throw new Error(`not a package directory of this module: "${dir}"`);
+    return `./${dir}`;
+  });
+}
+
 export function checkRan(planned, ran) {
   const p = new Set(planned);
   const r = new Set(ran);
@@ -527,11 +549,11 @@ function runPackage(
 
 // `go test -list .` for every package, building the pass's test binaries,
 // which its runs then reuse.
-function listTargets(native) {
+function listTargets(native, patterns = ["./..."]) {
   return new Promise((done, fail) => {
     const child = spawn(
       "go",
-      ["test", native ? "-cover" : "-race", "-list", ".", "./..."],
+      ["test", native ? "-cover" : "-race", "-list", ".", ...patterns],
       { stdio: ["ignore", "pipe", "inherit"] },
     );
     let out = "";
@@ -553,10 +575,15 @@ async function runLocal(args, durations) {
   const { slots, shards } = localPool(
     at >= 0 ? Number(args[at + 1]) : undefined,
   );
+  const chosen = args.indexOf("--packages");
+  const patterns =
+    chosen >= 0
+      ? packagePatterns((args[chosen + 1] ?? "").split(/\s+/).filter(Boolean))
+      : undefined;
   const started = performance.now();
   const [race, native] = await Promise.all([
-    listTargets(false),
-    listTargets(true),
+    listTargets(false, patterns),
+    listTargets(true, patterns),
   ]);
   if (!race.length) throw new Error("go test -list found no tests");
   const runs = localPlan(race, native, durations, shards);

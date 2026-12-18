@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -24,6 +25,7 @@ import {
   nativeEstimator,
   nativeShare,
   packShards,
+  packagePatterns,
   packageRuns,
   parseShard,
   runPattern,
@@ -878,6 +880,20 @@ test("with real Go discovery, the shards together run every target exactly once"
   }
 });
 
+// The packages a verification plan selects, as `go test` patterns: each
+// one directory of this module, never a pattern that could widen or
+// escape it (#880).
+test("selected packages become exact package patterns", () => {
+  assert.deepEqual(packagePatterns(["engine", "engine/newton", "cmd/wasm"]), [
+    "./engine",
+    "./engine/newton",
+    "./cmd/wasm",
+  ]);
+  assert.deepEqual(packagePatterns(["."]), ["."]);
+  for (const bad of [[], ["../x"], ["/abs"], ["engine/..."], ["a b"], [""]])
+    assert.throws(() => packagePatterns(bad), /package/, JSON.stringify(bad));
+});
+
 test("with real Go discovery, the local mode runs every target of both passes exactly once", () => {
   const dir = mkdtempSync(join(tmpdir(), "tangent-go-local-"));
   try {
@@ -886,11 +902,12 @@ test("with real Go discovery, the local mode runs every target of both passes ex
       writeFileSync(join(dir, file), text);
     }
     writeFileSync(join(dir, "durations.json"), "{}");
-    const local = (env = {}) => {
+    const local = (env = {}, flags = []) => {
       const timings = join(dir, "local.json");
+      rmSync(timings, { force: true });
       const result = spawnSync(
         process.execPath,
-        [script, "--local", "--jobs", "3"],
+        [script, "--local", "--jobs", "3", ...flags],
         {
           cwd: dir,
           encoding: "utf8",
@@ -902,7 +919,10 @@ test("with real Go discovery, the local mode runs every target of both passes ex
           },
         },
       );
-      const record = JSON.parse(readFileSync(timings, "utf8"));
+      // A run that fails while listing writes no record.
+      const record = existsSync(timings)
+        ? JSON.parse(readFileSync(timings, "utf8"))
+        : null;
       const ran = (pass) =>
         Object.entries(record[pass])
           .flatMap(([pkg, p]) => Object.keys(p.tests).map((n) => `${pkg} ${n}`))
@@ -934,6 +954,20 @@ test("with real Go discovery, the local mode runs every target of both passes ex
     assert.match(failing.result.stdout, /--- FAIL: TestB/);
     assert.match(failing.result.stdout, /failing on request/);
     assert.match(failing.result.stdout, /FAIL\s+scratch\/b/);
+
+    // `make verify-change` runs the packages a plan selects, both passes
+    // and every target of each, and nothing else (#880).
+    const chosen = local({}, ["--packages", "a d"]);
+    assert.equal(chosen.result.status, 0, chosen.result.stdout);
+    const only = (pkgs) =>
+      everyTarget.filter((t) => pkgs.includes(t.split(" ")[0]));
+    assert.deepEqual(chosen.ran("race"), only(["scratch/a", "scratch/d"]));
+    assert.deepEqual(chosen.ran("native"), only(["scratch/a", "scratch/d"]));
+    assert.ok(only(["scratch/a"]).length && only(["scratch/d"]).length);
+    // A package Go cannot find fails the run rather than running nothing.
+    const missing = local({}, ["--packages", "a nowhere"]);
+    assert.notEqual(missing.result.status, 0);
+    assert.equal(missing.record, null);
 
     const dropped = local({ SCRATCH_DROP: "1", GOFLAGS: "-count=1" });
     assert.notEqual(dropped.result.status, 0, dropped.result.stdout);

@@ -641,6 +641,12 @@ export function localStages(record, summaries) {
     });
   }
   return {
+    // make pre-pr's record, or make verify-change's with its route (#880).
+    kind:
+      record.schema === "tangent-garden/verify-change-record"
+        ? "verify-change"
+        : "pre-pr",
+    ...(record.route && { route: record.route.kind }),
     head: record.head,
     startTree: record.startTree,
     endTree: record.endTree,

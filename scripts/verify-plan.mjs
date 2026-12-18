@@ -11,10 +11,11 @@
 //   make verify-plan ARGS="--add <unit> --reason <why> --role reviewer"
 //   make verify-plan ARGS="--check <plan.json>"
 //
-// Until #880 adopts it, a plan is a prediction: the verification policy in
-// force (AGENTS.md, Verification) still decides what runs, and every pull
-// request run compares the plan with the exhaustive results
-// (scripts/verify-observe.mjs). docs/contributing.md, Verification plan,
+// Locally, `make verify-change` (scripts/verify-change.mjs, #880) runs
+// what the plan selects, or the full route when it expands to the full
+// suite. Remote CI stays exhaustive: every pull request run compares the
+// plan with its results (scripts/verify-observe.mjs), and a plan never
+// decides what CI runs. docs/contributing.md, Verification plan,
 // describes the manifest and explanation.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -34,7 +35,9 @@ import { workingTree } from "./pre-pr.mjs";
 
 export const planSchema = "tangent-garden/verification-plan";
 export const planVersion = 1;
-export const plannerVersion = 1;
+// Version 2 names the route `make verify-change` takes as the gate in force
+// (#880); version 1 described the plan as a prediction beside make pre-pr.
+export const plannerVersion = 2;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const hashFiles = (names) => {
@@ -529,6 +532,9 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
 
   const fullPlan = full.length > 0;
   const allUnits = unitsOf(inv);
+  if (classes.has("product") && policy.productInvariants)
+    for (const u of policy.productInvariants.units)
+      if (allUnits.includes(u)) select(u, policy.productInvariants.reason);
   if (fullPlan) {
     oblige("pre-pr", "the plan expands to the full suite");
     oblige("thumbnails", "the full suite regenerates the artwork");
@@ -609,7 +615,10 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
 }
 
 // The local gate in force for this kind of change (AGENTS.md,
-// Verification), which a plan does not replace until #880.
+// Verification): the route `make verify-change` takes (#880). Markdown
+// alone needs no build or test, durations alone are #878's maintenance
+// class, a plan that expands to the full suite runs the deliberate full
+// route, and anything else runs the plan's affected checks.
 export function policyInForce(changes, plan) {
   const docsOnly =
     changes.length > 0 &&
@@ -628,9 +637,14 @@ export function policyInForce(changes, plan) {
       command: "make check-durations",
       reason: "durations-only maintenance (#878)",
     };
+  if (plan.full)
+    return {
+      command: "make pre-pr",
+      reason: "the plan expands to the full suite, the deliberate full route",
+    };
   return {
-    command: "make pre-pr",
-    reason: "the full local gate until #880 adopts the plan",
+    command: "make verify-change",
+    reason: "the plan's affected checks and local evidence (#880)",
   };
 }
 
@@ -958,7 +972,7 @@ export function explain(plan) {
   );
   const gate = plan.policyInForce;
   p(
-    `Prediction only: the local gate in force is ${gate.command ? `\`${gate.command}\`` : "no build or test"} (${gate.reason}).`,
+    `Local gate: ${gate.command ? `\`${gate.command}\`` : "no build or test"} (${gate.reason}); CI runs everything.`,
   );
   if (plan.source) {
     const w = plan.source.working;
