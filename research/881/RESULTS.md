@@ -17,20 +17,20 @@ inventory is kept as `ci-means-1300-1316.json.gz`:
 - **Totals:** a mean run costs 21,478 Chromium test-seconds across 12 shards, two workers each.
 - **Not counted:** the WebKit job, the Go native and race shards, `check`, job setup, runner queue and the `observe` job.
 
-**Most expensive checks.** The ten costliest tests take 7.1% of that time, and the fifty costliest take 17.8%. Nine of the top ten are per-example walks, the paired sweep and the bound loop:
+**Most expensive checks.** The ten costliest tests take 7.1% of that time, and the fifty costliest take 17.8%. All ten are the bound loop, the per-example 3D walks and the 3D paired sweep. The table lists the top ten individually, with each multi-test check's full cost:
 
-| CI s                        | Test                                                                                                                   |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 342                         | `spatial-events` › the proved region holds every point with F ≤ c                                                      |
-| 186                         | `help-text` › every help in every 3D example opens on a short essentials line                                          |
-| 173                         | `notebook-consistency` › each 3D example names itself above a shared construction title                                |
-| 129, 121, 115, 113, 100, 90 | `preset-study-3d-*` › examples … replace the whole study: 12 tests, 1,074 s                                            |
-| 116, 116                    | `layout` › help text in paired fields moves neither neighbor, 3D at 1440 and 390 px: 6 tests over 2D, 3D and 4D, 426 s |
-| 108                         | `spatial-strokes` › the weight control offers every weight, and presets bring their own                                |
+| CI s               | Test                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| 342                | `spatial-events` › the proved region holds every point with F ≤ c                                                               |
+| 186                | `help-text` › every help in every 3D example opens on a short essentials line                                                   |
+| 173                | `notebook-consistency` › each 3D example names itself above a shared construction title                                         |
+| 129, 121, 115, 113 | `preset-study-3d-*` › examples … replace the whole study (the four costliest of its 12 tests; all 12 take 1,074 s)              |
+| 116, 116           | `layout` › help text in paired fields moves neither neighbor, 3D at 1440 and 390 px (all 6 tests over 2D, 3D and 4D take 426 s) |
+| 108                | `spatial-strokes` › the weight control offers every weight, and presets bring their own                                         |
 
 **Setup shared or unique.**
 
-- **3D walks.** Every walk opens every 3D example (171). The replacement walk costs 6.28 CI s per example, with two pages and a link copy for each. The title walk costs 1.01 s per example and the 3D help walk 1.09 s; their cost is choosing and drawing the example. The weight walk costs 2.78 s per weighted example (39). Their own assertions are cheap: attaching all three to the replacement walk's settled page added 1.25% locally, 502.6 s against 496.4 s.
+- **3D walks.** The replacement, title and help walks each open every 3D example (171); the weight walk opens the 39 with a weight of their own. The replacement walk costs 6.28 CI s per example, with two pages and a link copy for each. The title walk costs 1.01 s per example and the 3D help walk 1.09 s; their cost is choosing and drawing the example. The weight walk costs 2.78 s per weighted example (39). Their own assertions are cheap: attaching all three to the replacement walk's settled page added 1.25% locally (the first prototype, 502.6 s against 496.4 s, measured side by side; the projections use this ratio). The corrected fold (F004) was measured only in an unpaired clean control: 15 tests, 175.7 s wall.
 - **Paired sweep.** It costs its setups plus a click and measurement for every help of every visible pair after every setup. In the 3D sweep at 1440 px, the distinct-pair key skipped 278 pair visits and opened 70 helps.
 - **Bound loop.** It has no page. Its cost is about 300,000 matcher calls inside the loop: 79.339 s against 0.014 s, measured in the same local run.
 
@@ -44,17 +44,17 @@ D means detected and – means passed with the fault. Each patch is in `faults/`
 
 ### 3D example walks (#884)
 
-| Fault                     | Replacement walk               | Title walk          | Help walk (3D) | Weight walk | Folded walk                         | Residual           | Representative walk      |
-| ------------------------- | ------------------------------ | ------------------- | -------------- | ----------- | ----------------------------------- | ------------------ | ------------------------ |
-| `stale-cut`               | D (12/12)                      | –                   | –              | –           | D (12/12)                           | –                  | D (6/6)                  |
-| `stale-holds`             | D                              | –                   | –              | –           | D                                   | –                  | D                        |
-| `stale-family`            | **timeout only** (180 s limit) | D (title assertion) | –              | –           | D (title assertion)                 | –                  | timeout only (predicate) |
-| `title-transport`         | –                              | D                   | –              | –           | D                                   | –                  | –                        |
-| `eyebrow-no-uppercase`    | –                              | D                   | –              | –           | D after correction, – before (F004) | D after correction | not run                  |
-| `ride-help-untiered`      | –                              | –                   | D              | –           | D                                   | –                  | –                        |
-| `weight-display-constant` | –                              | –                   | –              | D           | D                                   | D                  | –                        |
-| `weight-onchange-dead`    | –                              | –                   | –              | –           | –                                   | D                  | –                        |
-| `lens-default`            | –                              | –                   | –              | –           | –                                   | –                  | –                        |
+| Fault                     | Replacement walk               | Title walk          | Help walk (3D) | Weight walk | Folded walk                                                                  | Residual           | Representative walk      |
+| ------------------------- | ------------------------------ | ------------------- | -------------- | ----------- | ---------------------------------------------------------------------------- | ------------------ | ------------------------ |
+| `stale-cut`               | D (12/12)                      | –                   | –              | –           | D (12/12)                                                                    | –                  | D (6/6)                  |
+| `stale-holds`             | D                              | –                   | –              | –           | D                                                                            | –                  | D                        |
+| `stale-family`            | **timeout only** (180 s limit) | D (title assertion) | –              | –           | D (title assertion)                                                          | –                  | timeout only (predicate) |
+| `title-transport`         | –                              | D                   | –              | –           | D                                                                            | –                  | –                        |
+| `eyebrow-no-uppercase`    | not run                        | D                   | not run        | not run     | D after correction (examples 0–14 only), – before (F004, the reviewer's run) | D after correction | not run                  |
+| `ride-help-untiered`      | –                              | –                   | D              | –           | D                                                                            | –                  | –                        |
+| `weight-display-constant` | –                              | –                   | –              | D           | D                                                                            | D                  | –                        |
+| `weight-onchange-dead`    | –                              | –                   | –              | –           | –                                                                            | D                  | –                        |
+| `lens-default`            | –                              | –                   | –              | –           | –                                                                            | –                  | –                        |
 
 - **Faults the walks miss.** Eight other tests catch `weight-onchange-dead`: `export-equivalence` ×4, `spatial-strokes` ×2, `spatial-cut` and `spatial-sight`. `spatial-projection-ui` and `study-link` catch `lens-default`.
 - **A check that has to stay.** The replacement walk compares links, which read state rather than the control, so `weight-display-constant` passes it. The weight check must stay, attached to the visit.
