@@ -27,8 +27,12 @@ coverage/
 .vscode/
 .idea/
 /.codex/
-# make pre-pr's stage records and make verification-report's cache.
+# make pre-pr's and make verify-change's records, and make
+# verification-report's cache.
 /.verification/
+# The gallery generator's staging directory, which replaces web/examples
+# only once every drawing and check has succeeded.
+/web/.gallery-*/
 /.claude/
 CLAUDE.local.md
 *.swp

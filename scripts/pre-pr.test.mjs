@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -486,4 +486,21 @@ test("a stage is stopped with SIGINT first, then SIGTERM", () => {
   const logged = [];
   stopGroup(44, { kill: gone, later, clear, log: (m) => logged.push(m) })();
   assert.deepEqual(logged, []);
+});
+
+// The gallery generator stages new images beside web/examples in
+// web/.gallery-*/ (scripts/thumbnail-gallery.mjs) while the script tests
+// run. Unignored, they changed the working tree under a planner test that
+// plans it twice, which then found its own plan stale (#880). The tree a
+// run tests must not include another stage's scratch files.
+test("the gallery's staging directory is outside the working tree", () => {
+  const ignored = (path) =>
+    spawnSync("git", ["check-ignore", "--no-index", "-q", path], {
+      cwd: join(import.meta.dirname, ".."),
+    }).status === 0;
+  assert.ok(ignored("web/.gallery-AbC123/2d/a-study.svg"));
+  assert.ok(ignored("web/.gallery-AbC123/thumbnails.json"));
+  // The gallery itself is tracked.
+  assert.ok(!ignored("web/examples/thumbnails.json"));
+  assert.ok(!ignored("web/examples/2d/a-study-dark.webp"));
 });
