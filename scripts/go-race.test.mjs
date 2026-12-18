@@ -175,6 +175,127 @@ test("a test that skips under race is packed by its native seconds, so such test
   assert.equal(shardSeconds(first, estimator(all, durations), ciCores), 10);
 });
 
+// Discovery never depends on the record (#878): Go lists the targets, and
+// whatever the durations say, every one is planned in exactly one shard.
+// Records go stale between maintenance refreshes, so each case is one a
+// pull request can meet: new and renamed tests, a deleted test still
+// recorded, a refresh that missed a shard, a test far heavier than
+// recorded, tests measured at 0 s, and race-skipped tests.
+const recordedTargets = (durations) =>
+  ["serial", "parallel"].flatMap((group) =>
+    Object.entries(durations[group] ?? {}).flatMap(([pkg, t]) =>
+      Object.keys(t).map((name) => ({ pkg, name })),
+    ),
+  );
+const mapDurations = (durations, f) =>
+  Object.fromEntries(
+    Object.entries(durations).map(([group, packages]) => [
+      group,
+      Object.fromEntries(
+        Object.entries(packages).map(([pkg, t]) => [
+          pkg,
+          Object.fromEntries(
+            Object.entries(t).map(([name, s]) => f(group, pkg, name, s)),
+          ),
+        ]),
+      ),
+    ]),
+  );
+
+test("every Go target is planned exactly once, whatever the durations record", () => {
+  const recorded = JSON.parse(readFileSync(durationsFile, "utf8"));
+  const all = [
+    ...recordedTargets(recorded),
+    ...targets("tangentgarden/physical", "TestBrandNew"),
+    ...targets("tangentgarden/fresh", "TestFresh"),
+  ];
+  const [heavy] = recordedTargets(recorded);
+  const records = {
+    missing: {},
+    partial: mapDurations(recorded, (g, pkg, name, s) => [
+      name,
+      pkg.length % 2 ? s : undefined,
+    ]),
+    renamed: mapDurations(recorded, (g, pkg, name, s) => [`Old${name}`, s]),
+    deleted: {
+      ...recorded,
+      serial: { ...recorded.serial, gone: { TestGone: 5000 } },
+    },
+    heavy: mapDurations(recorded, (g, pkg, name, s) => [
+      name,
+      pkg === heavy.pkg && name === heavy.name ? s * 100 : s,
+    ]),
+    zero: mapDurations(recorded, (g, pkg, name) => [name, 0]),
+    raceSkipped: mapDurations(recorded, (g, pkg, name, s) => [
+      name,
+      g !== "native" && pkg === "tangentgarden/physical" ? 0 : s,
+    ]),
+  };
+  const want = all.map(key).sort();
+  for (const [name, durations] of Object.entries(records))
+    for (const n of [2, 6])
+      assert.deepEqual(
+        packShards(all, durations, n).flat().map(key).sort(),
+        want,
+        `${name}, ${n} shards`,
+      );
+});
+
+// A slower or faster runner scales every recorded second alike, and the
+// plan compares only sums, maxima and orders, so it does not move. Twice
+// as slow scales every sum exactly; another factor rounds sums of
+// hundredths differently and can break an exact tie the other way, which
+// moves a test between shards but never out of the plan.
+test("a uniformly slower runner leaves the Go plan unchanged", () => {
+  const recorded = JSON.parse(readFileSync(durationsFile, "utf8"));
+  const all = recordedTargets(recorded);
+  const twice = mapDurations(recorded, (g, pkg, name, s) => [name, s * 2]);
+  assert.deepEqual(packShards(all, twice, 6), packShards(all, recorded, 6));
+  const slower = mapDurations(recorded, (g, pkg, name, s) => [name, s * 1.5]);
+  assert.deepEqual(
+    packShards(all, slower, 6).flat().map(key).sort(),
+    all.map(key).sort(),
+  );
+});
+
+// A test that skips its work under race records about 0 s there, which
+// says nothing of its native work. Without native seconds of its own it
+// takes its package's native mean, as an unrecorded test takes its
+// package's race mean, never 0: thirteen such tests from #768 were packed
+// as no native work and all landed in one native shard, which ran 390 s
+// against a predicted 231 s (#878).
+test("a test at 0 s under race with no native seconds still counts natively", () => {
+  const all = targets("p", "Skips", "A", "B");
+  const durations = {
+    serial: { p: { Skips: 0, A: 8, B: 16 }, q: { Q: 40 } },
+    native: { p: { A: 2, B: 4 }, q: { Q: 10 } },
+  };
+  const native = nativeEstimator(all, durations);
+  assert.equal(native.time({ pkg: "p", name: "Skips" }), 3);
+  // Recorded native seconds still win, 0 included.
+  assert.equal(native.time({ pkg: "p", name: "A" }), 2);
+  assert.equal(
+    nativeEstimator(all, {
+      ...durations,
+      native: { ...durations.native, p: { ...durations.native.p, Skips: 0 } },
+    }).time({ pkg: "p", name: "Skips" }),
+    0,
+  );
+  // A package with no native seconds takes the mean of all recorded ones.
+  const elsewhere = { ...durations, native: { q: { Q: 10 } } };
+  assert.equal(
+    nativeEstimator(all, elsewhere).time({ pkg: "p", name: "Skips" }),
+    10,
+  );
+  // With no native seconds anywhere, nativeShare of its package's race
+  // mean, as for a test not recorded at all.
+  const raceOnly = { serial: durations.serial };
+  assert.equal(
+    nativeEstimator(all, raceOnly).time({ pkg: "p", name: "Skips" }),
+    8 * nativeShare,
+  );
+});
+
 test("with no native seconds recorded, a plan is the race durations' alone", () => {
   const race = {
     serial: { a: { T10: 10, T9: 9, T8: 8, T1: 1 }, b: { U6: 6 } },

@@ -12,7 +12,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { generateGallery } from "./thumbnail-gallery.mjs";
-import { digestTree, prePrStages, report, runPrePr } from "./pre-pr.mjs";
+import {
+  digestTree,
+  prePrRecord,
+  prePrStages,
+  report,
+  runPrePr,
+  workingTree,
+} from "./pre-pr.mjs";
 
 // A runner that records each stage's start and end, lets the event loop
 // turn between them so that stages side by side interleave, and fails the
@@ -350,5 +357,94 @@ test("a successful report includes only the browser suites run on this platform"
       lines.some((s) => s.includes("WebKit not run")),
       !darwin,
     );
+  }
+});
+
+// Each run leaves a record of its stages for `make verification-report`
+// (#878): when each started, how long it took and whether it passed, the
+// revision and tree it tested, and whether the browsers reused the build.
+// The stages overlap, so their seconds never add up to the total.
+test("a run's record gives each stage's offset, length and outcome, its tree and the build's reuse", async () => {
+  const context = {
+    head: "abc123",
+    startTree: "t1",
+    endTree: "t1",
+    startedAt: "2026-12-17T00:00:00.000Z",
+    darwin: true,
+    parallel: true,
+  };
+  const reused = await runPrePr({ darwin: true, ...fake().deps });
+  assert.equal(reused.rebuilt, false);
+  const record = prePrRecord(reused, context);
+  assert.equal(record.schema, "tangent-garden/pre-pr-record");
+  assert.equal(record.version, 1);
+  assert.equal(record.head, "abc123");
+  assert.equal(record.build, "reused");
+  assert.equal(record.ok, true);
+  assert.deepEqual(record.notRun, []);
+  assert.deepEqual(
+    record.stages.map((s) => s.name),
+    reused.times.filter((t) => t.name !== "pre-pr").map((t) => t.name),
+  );
+  for (const s of record.stages) {
+    assert.equal(typeof s.offset, "number", s.name);
+    assert.equal(typeof s.seconds, "number", s.name);
+    assert.equal(s.ok, true, s.name);
+  }
+  assert.equal(
+    record.totalSeconds,
+    reused.times.find((t) => t.name === "pre-pr").seconds,
+  );
+  const sum = record.stages.reduce((total, s) => total + s.seconds, 0);
+  assert.ok(sum > record.totalSeconds, "stages overlap");
+
+  const rebuilt = await runPrePr({
+    darwin: true,
+    ...fake({ digests: ["a", "b"] }).deps,
+  });
+  assert.equal(prePrRecord(rebuilt, context).build, "rebuilt");
+
+  const failed = await runPrePr({
+    darwin: true,
+    ...fake({ fail: ["test-browser"] }).deps,
+  });
+  const failedRecord = prePrRecord(failed, context);
+  assert.equal(failedRecord.ok, false);
+  assert.equal(failedRecord.failed, "test-browser");
+  assert.deepEqual(failedRecord.notRun, ["test-webkit"]);
+  assert.equal(
+    failedRecord.stages.find((s) => s.name === "test-browser").ok,
+    false,
+  );
+});
+
+// The record names the tree a commit of the tested state would have, so a
+// run made before committing still matches the CI runs of that commit.
+test("the working tree's hash includes untracked files, leaves out ignored ones and keeps the index", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pre-pr-tree-"));
+  try {
+    const git = (args, env = process.env) =>
+      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env });
+    git(["init", "-q"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "Test"]);
+    // A contributor's global signing setup must not reach this repository.
+    git(["config", "commit.gpgsign", "false"]);
+    writeFileSync(join(dir, ".gitignore"), "ignored.txt\n");
+    writeFileSync(join(dir, "a.txt"), "a\n");
+    git(["add", "."]);
+    git(["commit", "-qm", "base"]);
+    assert.equal(workingTree(git), git(["rev-parse", "HEAD^{tree}"]).trim());
+    writeFileSync(join(dir, "a.txt"), "changed\n");
+    writeFileSync(join(dir, "new.txt"), "new\n");
+    writeFileSync(join(dir, "ignored.txt"), "ignored\n");
+    const tree = workingTree(git);
+    assert.equal(git(["status", "--porcelain"]), " M a.txt\n?? new.txt\n");
+    git(["add", "--all"]);
+    git(["commit", "-qm", "next"]);
+    assert.equal(tree, git(["rev-parse", "HEAD^{tree}"]).trim());
+    assert.equal(git(["ls-files"]).split("\n").includes("ignored.txt"), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

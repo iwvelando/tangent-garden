@@ -1,0 +1,63 @@
+{
+  "about": "Wave X baseline (#878): Verify runs 1245–1300 and eight pull requests, kept as a compact summary after their timing artifacts expire. Batch F compares with these numbers (#877).",
+  "summary": "baseline-runs-1245-1300.json.gz",
+  "replay": "make verification-report ARGS=\"--from-summary scripts/fixtures/verification/baseline-runs-1245-1300.json.gz\"",
+  "collection": {
+    "repository": "iwvelando/tangent-garden",
+    "collectedAt": "2026-12-18T00:18:46.503Z",
+    "toolRevision": "a879354e94519bc1d78e97aec5b92c135f513a5f",
+    "toolHash": "ea3c5dabfd9cca40c5c7b7029648c3b9831e1f87def8e18c6744c5a945664bef",
+    "cohort": {
+      "runNumbers": [1245, 1300],
+      "runIds": [],
+      "prs": [846, 852, 856, 857, 862, 863, 865, 867],
+      "approved": {},
+      "timings": true
+    },
+    "limits": {
+      "reuse": 5,
+      "check": 20,
+      "go": 30,
+      "go:native": 9,
+      "go:race": 19,
+      "chromium": 28,
+      "chromium:install": 9,
+      "changes": 5,
+      "webkit": 30,
+      "verify": 5,
+      "deploy": 15,
+      "smoke": 10,
+      "smoke:install": 9,
+      "alert": 5
+    },
+    "weights": {
+      "tests/test-durations.json": "07bdbeb0471c5ab03025cca646f8ad0a6cdd325c53e32109a2fa0d4f1f4ce98a",
+      "scripts/go-race-durations.json": "6783ae3aaadce96d88b34e1b7dde1518e5620908aefe99e96254805413b40ecd"
+    },
+    "command": "make verification-report RUNS=1245-1300 PR=\"846 852 856 857 862 863 865 867\" ARGS=\"--summary <file>.json.gz\""
+  },
+  "cohorts": {
+    "runs": 56,
+    "completedPullRequestFirstAttempts": 35,
+    "pullRequestTimelines": 8,
+    "timelinesWithAnActionableFailure": 5,
+    "intervalStart": "pr-opened for every timeline: no exploration approval time was recorded for these PRs"
+  },
+  "inventory": {
+    "totals": {
+      "specFiles": 241,
+      "tests": 4207,
+      "goTests": 2461
+    },
+    "kept": {
+      "tests": 100,
+      "goTests": 100
+    },
+    "rule": "every spec file; the costliest tests and Go tests up to the kept counts"
+  },
+  "controls": {
+    "isolated": 867,
+    "overlapping": 856,
+    "checkedByHand": "against the GitHub API, #878"
+  }
+}

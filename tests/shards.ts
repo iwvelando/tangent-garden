@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 // spec file goes, longest first, to the shard with the least time so far, and
 // the slowest shards then trade files until none ends sooner for it.
 // Every spec file on disk is placed, so a new file is never left out; one
-// with no recorded duration counts as the average. Refresh the durations
-// with `make test-durations RUN=<run id>` when shards drift apart.
+// with no recorded duration counts as the average until maintenance records
+// it. `make schedule-report` says when a refresh is warranted
+// (docs/contributing.md, Schedule maintenance).
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -40,8 +41,17 @@ export function packShards(
     files: [] as string[],
   }));
   for (const f of order) {
-    // The least loaded shard, the first of equals.
-    const shard = shards.reduce((best, s) => (s.load < best.load ? s : best));
+    // The least loaded shard, the first of equals. Of shards still at 0 s,
+    // the one with fewest files: files recorded at 0 s would otherwise all
+    // join the first, leaving others nothing to run, which Playwright fails
+    // as "No tests found" (#878). Only such files leave a shard with files
+    // at 0 s, so this changes no packing of positive durations.
+    const shard = shards.reduce((best, s) =>
+      s.load < best.load ||
+      (s.load === 0 && best.load === 0 && s.files.length < best.files.length)
+        ? s
+        : best,
+    );
     shard.load += time(f);
     shard.files.push(f);
   }

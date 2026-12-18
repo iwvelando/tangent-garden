@@ -50,7 +50,10 @@ Excluded:
 
 <!-- Feature-specific checks plus the normal repository requirements.
      Targeted checks are the default during product iteration; the implementing session owns
-     final full verification after iteration settles. Additional deferrals need user authorization. -->
+     final full verification after iteration settles. Additional deferrals need user authorization.
+     A new test that adds material time names its fault, layer and estimated cost
+     (docs/contributing.md, Choosing a test's layer); new spec files and Go tests need no
+     duration refresh (Schedule maintenance). -->
 
 ## Documentation and downstream effects
 

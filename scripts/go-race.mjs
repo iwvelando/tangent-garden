@@ -11,7 +11,10 @@
 // package's share: each target goes, heaviest first, to the shard where
 // its own package has run least so far in either pass (packShards). A
 // target without a recorded race duration counts as its package's mean,
-// and one without a native duration as nativeShare of its race estimate. Every shard computes the same plan from the same listing,
+// and one without a native duration as nativeShare of its race estimate,
+// or its package's native mean when it records 0 s under race (#878).
+// Durations decide only how evenly shards end; every shard computes the
+// same plan from the same listing,
 // so together they run each target exactly once, and a shard checks that
 // the tests Go actually ran are the ones it planned.
 //
@@ -129,16 +132,43 @@ export function estimator(all, durations) {
 // seconds (the durations file's native map, from the native steps' own
 // records, #853), or else nativeShare of its race estimate. A test that
 // skips its work under race records about 0 there, yet can be among its
-// package's heaviest natively.
+// package's heaviest natively, so a race record of 0 says nothing of its
+// native work: without native seconds of its own, such a test takes its
+// package's native mean, else the mean of all native seconds, else
+// nativeShare of its package's race mean, as if unrecorded. Missing data
+// never counts as no work (#878).
 export function nativeEstimator(all, durations) {
   const race = estimator(all, durations);
   const native = durations.native ?? {};
+  const recorded = (t) =>
+    Object.hasOwn(native, t.pkg) && Object.hasOwn(native[t.pkg], t.name)
+      ? native[t.pkg][t.name]
+      : undefined;
+  const mean = (values) =>
+    values.length
+      ? values.reduce((sum, s) => sum + s, 0) / values.length
+      : undefined;
+  const packageMeans = new Map(
+    Object.entries(native).map(([pkg, tests]) => [
+      pkg,
+      mean(Object.values(tests)),
+    ]),
+  );
+  const overall = mean(Object.values(native).flatMap(Object.values));
   return {
     parallel: race.parallel,
-    time: (t) =>
-      Object.hasOwn(native, t.pkg) && Object.hasOwn(native[t.pkg], t.name)
-        ? native[t.pkg][t.name]
-        : race.time(t) * nativeShare,
+    time: (t) => {
+      const seconds = recorded(t);
+      if (seconds !== undefined) return seconds;
+      const raceSeconds = race.time(t);
+      if (raceSeconds > 0) return raceSeconds * nativeShare;
+      return (
+        packageMeans.get(t.pkg) ??
+        overall ??
+        // No Go test is named "", so this is the package's race mean.
+        race.time({ pkg: t.pkg, name: "" }) * nativeShare
+      );
+    },
   };
 }
 
