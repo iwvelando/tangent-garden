@@ -932,6 +932,75 @@ test("a saved plan's additions run; a stale one is refused", async () => {
   }
 });
 
+// The saved plan of this tree goes stale when only the base moves (a
+// fetch). Its additions then cannot run, so the run says which, in its log
+// and its gaps, and leaves the saved plan as it was: overwriting it with
+// the fresh plan erased a reviewer's widening without a word, even on a
+// dry run (#880 review).
+test("a stale saved plan's additions are named as not run, and the saved plan is kept", async () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "tests/b.spec.ts": "test(2);\n" });
+    const tree = () =>
+      workingTree((args, env) =>
+        execFileSync("git", args, { cwd: r.dir, encoding: "utf8", env }),
+      );
+    const current = makePlan({ cwd: r.dir, tree });
+    const widened = widen(current, {
+      unit: "chromium:tests/a.spec.ts",
+      reason: "shares the helper",
+      role: "reviewer",
+      at: "2026-12-18T00:00:00Z",
+    });
+    // Where make verify-plan keeps the plan of this tree.
+    const file = join(
+      r.dir,
+      ".verification",
+      "plans",
+      `${current.source.candidateTree}.json`,
+    );
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(widened));
+    // main moves on; the working tree and its merge base do not.
+    const moved = r.run(
+      "commit-tree",
+      "-p",
+      "HEAD",
+      "-m",
+      "moved",
+      "HEAD^{tree}",
+    );
+    r.run("update-ref", "refs/remotes/origin/main", moved);
+    const logged = [];
+    const dry = inRepo(r, { log: (s) => logged.push(s) });
+    await verifyChange({ argv: ["--dry-run"], ...dry.options });
+    assert.match(
+      logged.join("\n"),
+      /chromium:tests\/a\.spec\.ts.*stale|stale.*chromium:tests\/a\.spec\.ts/s,
+    );
+    assert.deepEqual(
+      JSON.parse(readFileSync(file, "utf8")).additions.map((a) => a.unit),
+      ["chromium:tests/a.spec.ts"],
+    );
+    const { options } = inRepo(r);
+    const result = await verifyChange({ argv: [], ...options });
+    assert.ok(!result.record.executed.includes("chromium:tests/a.spec.ts"));
+    assert.match(
+      result.record.gaps.join(" "),
+      /chromium:tests\/a\.spec\.ts.*not run/,
+    );
+    assert.match(handoff(result.record), /chromium:tests\/a\.spec\.ts/);
+    assert.deepEqual(
+      JSON.parse(readFileSync(file, "utf8")).additions.map((a) => a.unit),
+      ["chromium:tests/a.spec.ts"],
+    );
+  } finally {
+    r.cleanup();
+  }
+});
+
 // A saved plan is evidence of what someone added, not of what the change
 // needs: the fresh plan decides, and only the saved plan's additions are
 // replayed, each validated as a widening of the fresh one (#880 review).

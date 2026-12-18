@@ -623,6 +623,10 @@ export function changeRecord(result, context) {
     gaps.push(
       `WebKit not run on ${context.platform ?? process.platform}: CI's webkit job runs it on macOS`,
     );
+  if (context.notApplied)
+    gaps.push(
+      `The saved plan of this tree added ${context.notApplied.units.join(", ")}, not run: it is stale (${context.notApplied.stale.join("; ")}), so widen the new plan again`,
+    );
   if (plan.base?.moved)
     gaps.push(
       `The base has moved ${plural(plan.base.moved, "commit")} since the merge base: CI tests the merge with current main, so integrate it and run again before the handoff`,
@@ -827,12 +831,14 @@ export function handoff(record) {
 // widening of the current plan, which validates it. Nothing else of the
 // saved plan counts: its selection, class and source could describe
 // another state, or have been edited. A stale saved plan, of another tree,
-// base or planner, is dropped; `strict` (--plan) refuses it instead.
+// base or planner, is dropped, and `onStale` hears of its additions, which
+// then do not run; `strict` (--plan) refuses it instead.
 export function preparePlan({
   current,
   saved,
   strict = false,
   file = "the saved plan",
+  onStale = () => {},
 }) {
   if (!saved) return current;
   const stale = staleness(saved, current);
@@ -841,6 +847,7 @@ export function preparePlan({
       throw new Error(
         `${file} is stale:\n${stale.map((s) => `- ${s}`).join("\n")}\nplan again (make verify-plan) and widen the new plan`,
       );
+    if (saved.additions?.length) onStale(saved.additions, stale);
     return current;
   }
   let plan = current;
@@ -917,13 +924,22 @@ export async function verifyChange({
   // The fresh plan decides; a saved one adds only its validated widenings.
   const savedFile =
     opts.plan ?? (planFile && existsSync(planFile) ? planFile : null);
+  // A stale saved plan's additions do not run. Say so, and keep that plan
+  // as it is: it is the only record of what was added (#880 review).
+  let notApplied = null;
   const plan = preparePlan({
     current,
     saved: savedFile ? JSON.parse(readFileSync(savedFile, "utf8")) : null,
     strict: Boolean(opts.plan),
     file: opts.plan ?? "the saved plan of this tree",
+    onStale: (additions, stale) => {
+      notApplied = { units: additions.map((a) => a.unit), stale };
+      log(
+        `verify-change: the saved plan of this tree is stale (${stale.join("; ")}), so its additions are not run: ${notApplied.units.join(", ")}. Plan again (make verify-plan) and widen the new plan.`,
+      );
+    },
   });
-  if (planFile) {
+  if (planFile && !notApplied) {
     mkdirSync(dirname(planFile), { recursive: true });
     writeFileSync(planFile, JSON.stringify(plan, null, 2) + "\n");
   }
@@ -1054,6 +1070,7 @@ export async function verifyChange({
     startedAt,
     darwin,
     parallel,
+    notApplied,
   });
   const text = handoff(record);
   log("");
