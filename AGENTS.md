@@ -26,7 +26,7 @@ Finish an assignment by linking its merged result, durable documentation, verifi
 
 At research acceptance and downstream implementation handoff, follow [Remote branch cleanup](docs/contributing.md#remote-branch-cleanup). Retire the assignment’s superseded remote branches once the next agent can recover the required work and evidence. Identify any branch still needed and the issue responsible for retiring it.
 
-For [Wave X](docs/projects/verification-for-the-change.md) assignments, ship the relevant guidance with each change. [Batch B](docs/projects/verification-for-the-change.md#start-observation-with-the-planner) must start automatic comparisons with exhaustive PR results as soon as the planner ships. Give the reviewer the retrieval command and expected coverage. The blockers on [#877](https://github.com/iwvelando/tangent-garden/issues/877) defer evaluation only. Keep current verification rules until their replacements land.
+For [Wave X](docs/projects/verification-for-the-change.md) assignments, ship the relevant guidance with each change. `make verify-plan` explains which checks a change could need ([Verification plan](docs/contributing.md#verification-plan)); until #880 adopts it, it is a prediction and the verification rules below still decide what runs. Every pull request run compares its plan with the exhaustive results, and the evidence for [#877](https://github.com/iwvelando/tangent-garden/issues/877) is kept on the `verification-evidence` branch. Give the reviewer the retrieval command and expected coverage. The blockers on #877 defer evaluation only.
 
 ## Procedures for particular changes
 
@@ -44,6 +44,7 @@ Before making one of these changes, read its section of `docs/contributing.md`. 
 - adding, splitting or removing a spec file (CI shards);
 - running a mutation pass;
 - measuring what verification cost, or maintaining the shard schedules (verification cost, schedule maintenance);
+- asking which checks a change could need, or adding a rule for a path the planner does not classify (verification plan);
 - choosing whether a regression test needs the browser, or retiring a repeated browser check (choosing a test's layer);
 - changing focus, menus or form inputs, which Safari and iOS treat differently;
 - adding side-by-side fields;

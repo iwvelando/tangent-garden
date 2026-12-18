@@ -1,0 +1,1302 @@
+// The verification planner (scripts/verify-plan.mjs, #879): independent
+// expected-scope fixtures against this repository's own tree, omission
+// tests that remove a mapping or change a consumer, and Git fixtures for
+// every state a comparison can start from. Each expected scope below was
+// worked out by hand from the imports and rules it names, not copied from
+// the planner's output.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { memorySource, treeSource } from "./verify-graph.mjs";
+import * as policy from "./verify-plan-policy.mjs";
+import {
+  comparison,
+  effectiveUnits,
+  explain,
+  makePlan,
+  planChanges,
+  revisions,
+  staleness,
+  widen,
+} from "./verify-plan.mjs";
+import { workingTree } from "./pre-pr.mjs";
+
+const root = join(import.meta.dirname, "..");
+const repoSource = (() => {
+  let cached;
+  return () =>
+    (cached ??= treeSource(
+      workingTree((args, env) =>
+        execFileSync("git", args, { cwd: root, encoding: "utf8", env }),
+      ),
+      root,
+    ));
+})();
+const planOf = (changes, p = policy) =>
+  planChanges({ changes, source: repoSource(), policy: p });
+const units = (plan) => new Set(plan.selected.map((s) => s.unit));
+const has = (plan, ...expected) => {
+  const got = units(plan);
+  for (const u of expected) assert.ok(got.has(u), `expected ${u}`);
+};
+const lacks = (plan, ...unexpected) => {
+  const got = units(plan);
+  for (const u of unexpected) assert.ok(!got.has(u), `did not expect ${u}`);
+};
+const count = (plan, kind) =>
+  plan.selected.filter((s) => s.unit.startsWith(`${kind}:`)).length;
+const obligations = (plan) => plan.obligations.map((o) => o.id).sort();
+const m = (path) => ({ status: "M", path });
+
+// ---------------------------------------------------------------------------
+// Expected scopes, on this repository.
+
+test("a documentation edit selects nothing and keeps its own gate", () => {
+  const changes = [m("docs/usage.md"), m("README.md")];
+  const plan = planOf(changes);
+  assert.equal(plan.class, "docs");
+  assert.equal(plan.full, null);
+  assert.equal(plan.selected.length, 0);
+  assert.deepEqual(obligations(plan), ["docs-links"]);
+  assert.equal(plan.excluded.length > 250, true);
+});
+
+test("an isolated calculation reaches its area, its spec and the catalogs", () => {
+  // web/recursive/paths.ts is imported by web/recursive/Drawing.tsx, which
+  // only the lazily loaded recursive preview loads, and directly by
+  // tests/recursive.spec.ts.
+  const plan = planOf([m("web/recursive/paths.ts")]);
+  assert.equal(plan.full, null);
+  assert.equal(plan.class, "product");
+  has(
+    plan,
+    "chromium:tests/recursive.spec.ts",
+    "chromium:tests/recursive-solid.spec.ts", // names "recursive"
+    "chromium:tests/gallery.spec.ts", // walks every example
+    "chromium:tests/help-text.spec.ts",
+    "check:typecheck",
+    "check:build",
+    "check:format",
+  );
+  lacks(
+    plan,
+    "chromium:tests/tesseract-loop.spec.ts",
+    "chromium:tests/planar-path.spec.ts",
+    "chromium:tests/mp4.spec.ts",
+    "webkit:tests/webkit.spec.ts",
+    "check:wasm",
+    "check:vet",
+  );
+  assert.equal(count(plan, "go"), 0);
+  assert.ok(count(plan, "chromium") < 120, `${count(plan, "chromium")} specs`);
+  assert.deepEqual(obligations(plan), ["exploration", "thumbnails"]);
+  assert.ok(plan.capabilities.some((c) => c.name === "area recursive"));
+});
+
+test("an isolated Go calculation runs its package and every browser spec", () => {
+  // engine/newton is imported only by cmd/wasm, so its own tests are the
+  // only Go tests that build it; the engine reaches every page.
+  const plan = planOf([m("engine/newton/newton.go")]);
+  assert.equal(plan.full, null);
+  has(plan, "go:engine/newton", "check:wasm", "check:vet", "check:build");
+  assert.equal(count(plan, "go"), 1);
+  assert.equal(count(plan, "chromium"), plan.inventory.chromium);
+  assert.equal(count(plan, "webkit"), plan.inventory.webkit);
+  assert.ok(obligations(plan).includes("numerical"));
+  assert.ok(!obligations(plan).includes("transport"));
+});
+
+test("a shared Go package runs every package whose tests build it", () => {
+  // engine/expr is imported by engine, engine3 and cmd/wasm; engine3/
+  // recursive and engine4 build engine3 or engine, and so on outward.
+  const plan = planOf([m("engine/expr/parse.go")]);
+  has(
+    plan,
+    "go:engine/expr",
+    "go:engine",
+    "go:engine3",
+    "go:cmd/wasm/lift",
+    "go:engine/fourierimport", // its tests import engine
+  );
+  lacks(plan, "go:oloid", "go:engine/ode", "go:engine4");
+  assert.ok(count(plan, "go") > 3);
+  const reasons = plan.selected.find((s) => s.unit === "go:engine3").reasons;
+  assert.match(reasons.join(" "), /its tests build engine\/expr/);
+});
+
+// Go's own view of which tests build which packages is the independent
+// oracle: the planner ignores build constraints, so it may select more,
+// never less.
+test("Go dependents include every package go list says builds them into its tests", () => {
+  const lines = execFileSync(
+    "go",
+    ["list", "-test", "-f", '{{.ImportPath}} {{join .Deps " "}}', "./..."],
+    { cwd: root, encoding: "utf8", maxBuffer: 64 * 2 ** 20 },
+  )
+    .trim()
+    .split("\n");
+  const prefix = `${policy.goModule}/`;
+  for (const dir of [
+    "engine/expr",
+    "physical",
+    "engine3",
+    "engine4/quaternion",
+  ]) {
+    const expected = new Set();
+    for (const line of lines) {
+      const [path, ...deps] = line.split(" ");
+      // Test binaries are "pkg.test" or "pkg [pkg.test]".
+      const owner = path.replace(/ \[.*$/, "").replace(/\.test$/, "");
+      if (!owner.startsWith(prefix) && owner !== policy.goModule) continue;
+      if (deps.includes(prefix + dir) || owner === prefix + dir)
+        expected.add(owner.slice(prefix.length));
+    }
+    const plan = planOf([m(`${dir}/zz_probe.go`)]);
+    const got = new Set(
+      plan.selected
+        .filter((x) => x.unit.startsWith("go:"))
+        .map((x) => x.unit.slice(3)),
+    );
+    const withTests = new Set(plan.inventory ? [...got] : []);
+    for (const e of expected)
+      if (
+        repoSource().paths.some(
+          (p) =>
+            p.startsWith(`${e}/`) &&
+            p.endsWith("_test.go") &&
+            !p.slice(e.length + 1).includes("/"),
+        )
+      )
+        assert.ok(
+          withTests.has(e),
+          `${dir}: go list says ${e}'s tests build it`,
+        );
+  }
+});
+
+test("a Go test file alone runs its package and the specs that read it", () => {
+  // tests/planar-field-errors.spec.ts and its 3D and 4D siblings read
+  // each engine's fielderror_test.go to compare field paths.
+  const plan = planOf([m("engine/fielderror_test.go")]);
+  assert.equal(plan.class, "tests");
+  has(plan, "go:engine", "check:vet");
+  assert.equal(count(plan, "go"), 1);
+  const specs = plan.selected
+    .filter((s) => s.unit.startsWith("chromium:"))
+    .map((s) => s.unit);
+  assert.ok(specs.length >= 1 && specs.length < 5, specs.join(" "));
+  lacks(plan, "check:wasm", "check:build");
+  assert.deepEqual(obligations(plan), []);
+});
+
+test("a test helper edit selects the specs that import it and nothing else", () => {
+  // tests/png.ts is imported by the specs listed here, among others, and
+  // through tests/overlay-viewport.ts; it reaches no app code.
+  const plan = planOf([m("tests/png.ts")]);
+  assert.equal(plan.class, "tests");
+  has(
+    plan,
+    "chromium:tests/lace.spec.ts",
+    "chromium:tests/gallery.spec.ts",
+    "chromium:tests/zoetrope.spec.ts",
+    "webkit:tests/webkit.spec.ts",
+    "check:format",
+  );
+  lacks(
+    plan,
+    "chromium:tests/tesseract-loop.spec.ts",
+    "check:build",
+    "check:typecheck",
+  );
+  assert.equal(count(plan, "go"), 0);
+  assert.deepEqual(obligations(plan), ["webkit"]);
+});
+
+test("a preset addition reaches every spec through the shell's catalogs", () => {
+  // The example gallery lists every notebook's presets, so the catalogs
+  // load with the shell.
+  const plan = planOf([
+    m("web/spatial/presets.ts"),
+    { status: "A", path: "web/examples/3d/a-new-knot-dark.webp" },
+    { status: "A", path: "web/examples/3d/a-new-knot-light.webp" },
+    m("web/examples/thumbnails.json"),
+  ]);
+  assert.equal(plan.full, null);
+  assert.equal(count(plan, "chromium"), plan.inventory.chromium);
+  has(plan, "chromium:tests/gallery.spec.ts", "check:build");
+  assert.ok(obligations(plan).includes("thumbnails"));
+  assert.ok(plan.capabilities.some((c) => c.name === "presets"));
+});
+
+test("artwork alone reaches the gallery and the catalog specs", () => {
+  const plan = planOf([m("web/examples/2d/the-crown-of-curvature-dark.webp")]);
+  assert.equal(plan.class, "artwork");
+  has(
+    plan,
+    "chromium:tests/gallery.spec.ts",
+    "chromium:tests/help-text.spec.ts",
+  );
+  lacks(plan, "chromium:tests/tesseract-loop.spec.ts", "check:typecheck");
+  assert.deepEqual(obligations(plan), ["thumbnails"]);
+});
+
+test("a shared renderer reaches every workshop that draws with it", () => {
+  // web/paths/viewer.ts is imported by the paths, sections, surfaces,
+  // relief, oloid, recursive-solid and zoetrope workshops and lace's
+  // bowl view.
+  const plan = planOf([m("web/paths/viewer.ts")]);
+  assert.equal(plan.full, null);
+  const areas = plan.capabilities
+    .filter((c) => c.name.startsWith("area "))
+    .map((c) => c.name.slice(5));
+  for (const a of [
+    "paths",
+    "sections",
+    "surfaces",
+    "lace",
+    "relief",
+    "oloid",
+    "recursive-solid",
+    "zoetrope",
+  ])
+    assert.ok(areas.includes(a), `area ${a} in ${areas}`);
+  has(
+    plan,
+    "chromium:tests/path-workshop.spec.ts",
+    "chromium:tests/surface-workshop.spec.ts",
+    "chromium:tests/oloid-physical.spec.ts",
+    "chromium:tests/recursive-solid-physical.spec.ts",
+    "chromium:tests/zoetrope-physical.spec.ts",
+    "chromium:tests/lace-physical.spec.ts",
+    "chromium:tests/climbing-relief.spec.ts",
+  );
+  lacks(plan, "chromium:tests/tesseract-loop.spec.ts", "check:wasm");
+  assert.ok(plan.capabilities.some((c) => c.name === "renderers"));
+});
+
+test("a worker dispatch change reaches every spec and the engine checks", () => {
+  const plan = planOf([m("web/engine.worker.ts")]);
+  assert.equal(plan.full, null);
+  assert.equal(count(plan, "chromium"), plan.inventory.chromium);
+  assert.equal(count(plan, "webkit"), plan.inventory.webkit);
+  // scripts/test-dev-worker.mjs and preset-hashes run the worker.
+  has(plan, "check:wasm", "check:typecheck", "check:build");
+  assert.ok(plan.capabilities.some((c) => c.name === "worker messages"));
+});
+
+test("a dependency update expands to the full suite", () => {
+  const plan = planOf([m("package.json"), m("package-lock.json")]);
+  assert.equal(plan.class, "full");
+  assert.match(plan.full.reasons[0].reason, /dependencies/);
+  assert.equal(count(plan, "go"), plan.inventory.go);
+  assert.ok(obligations(plan).includes("notices"));
+  assert.ok(obligations(plan).includes("pre-pr"));
+});
+
+test("#768's change reaches physical mesh validation and the shared viewer's users", () => {
+  // The paths #869 changed (git show --stat 20d31747), against today's tree.
+  const changes = [
+    ...[
+      "cmd/wasm/planarsolid.go",
+      "physical/checks.go",
+      "physical/mesh.go",
+      "physical/mesh_test.go",
+      "physical/planar.go",
+      "physical/triangulate.go",
+      "physical/triangulate_test.go",
+      "scripts/build-thumbnails.mjs",
+      "scripts/go-local-durations.json",
+      "scripts/go-race-durations.json",
+      "tests/help-text.spec.ts",
+      "tests/lace-physical.spec.ts",
+      "tests/relief.spec.ts",
+      "tests/scalar-fields.spec.ts",
+      "tests/study-link.spec.ts",
+      "tests/test-durations.json",
+      "tests/threemf.ts",
+      "web/ExampleGallery.tsx",
+      "web/engine.worker.ts",
+      "web/examples/index.ts",
+      "web/examples/thumbnails.json",
+      "web/main.tsx",
+      "web/paths/viewer.ts",
+      "web/plaque-view.tsx",
+      "web/relief/Workshop.tsx",
+      "web/relief/model.ts",
+      "web/relief/relief.css",
+      "docs/architecture.md",
+      "docs/mathematics.md",
+    ].map(m),
+    ...[
+      "physical/climb.go",
+      "physical/climb_test.go",
+      "physical/climbreport_test.go",
+      "scripts/climb-slices.mjs",
+      "tests/climbing-relief.spec.ts",
+      "web/examples/2d/the-crown-of-curvature-dark.webp",
+      "web/relief/Tilted.tsx",
+      "web/relief/climb.ts",
+      "web/relief/examples.ts",
+    ].map((path) => ({ status: "A", path })),
+  ];
+  const plan = planOf(changes);
+  assert.equal(plan.full, null);
+  assert.equal(plan.class, "mixed");
+  const caps = plan.capabilities.map((c) => c.name);
+  for (const c of [
+    "physical mesh validation",
+    "WASM engine and transport",
+    "Go package physical",
+    "worker messages",
+    "renderers",
+    "area paths",
+    "area sections",
+    "area surfaces",
+    "area lace",
+    "area relief",
+  ])
+    assert.ok(caps.includes(c), `${c} in ${caps.join(", ")}`);
+  has(
+    plan,
+    "go:physical",
+    "chromium:tests/climbing-relief.spec.ts",
+    "chromium:tests/path-workshop.spec.ts",
+    "chromium:tests/shards.spec.ts",
+    "script:scripts/go-race.test.mjs",
+    "check:wasm",
+  );
+  assert.equal(count(plan, "chromium"), plan.inventory.chromium);
+  for (const o of [
+    "exploration",
+    "numerical",
+    "transport",
+    "physical",
+    "thumbnails",
+    "run-tool",
+    "docs-links",
+    "webkit",
+  ])
+    assert.ok(obligations(plan).includes(o), o);
+});
+
+test("durations alone are #878's maintenance class with its own gate", () => {
+  const plan = planOf([m("tests/test-durations.json")]);
+  assert.equal(plan.class, "durations");
+  has(plan, "chromium:tests/shards.spec.ts", "script:scripts/go-race.test.mjs");
+  assert.deepEqual(obligations(plan), ["check-durations"]);
+  assert.equal(plan.selected.length, 2);
+});
+
+test("machinery, CI and unclassified paths expand to the full suite", () => {
+  for (const [path, reason] of [
+    ["scripts/verify-plan-policy.mjs", /machinery/],
+    ["tests/shards.ts", /machinery/],
+    [".github/workflows/ci.yml", /CI/],
+    ["vite.config.ts", /build/],
+    ["notes.txt", /no rule/],
+    ["web/notes.md", /no rule/],
+    ["docs/figure.png", /no rule/],
+  ]) {
+    const plan = planOf([m("docs/usage.md"), m(path)]);
+    assert.equal(plan.class, "full", path);
+    assert.match(
+      plan.full.reasons.map((r) => r.reason).join(" "),
+      reason,
+      path,
+    );
+    assert.equal(count(plan, "chromium"), plan.inventory.chromium, path);
+  }
+});
+
+test("a new or moved spec file also runs the shard checks", () => {
+  const added = planOf([{ status: "A", path: "tests/lace-view.spec.ts" }]);
+  has(
+    added,
+    "chromium:tests/lace-view.spec.ts",
+    "chromium:tests/shards.spec.ts",
+  );
+  const edited = planOf([m("tests/lace-view.spec.ts")]);
+  lacks(edited, "chromium:tests/shards.spec.ts");
+  // A rename counts both paths: the old one leaves the shards.
+  const moved = planOf([
+    {
+      status: "R",
+      from: "tests/lace-old.spec.ts",
+      path: "tests/lace-view.spec.ts",
+    },
+  ]);
+  has(
+    moved,
+    "chromium:tests/lace-view.spec.ts",
+    "chromium:tests/shards.spec.ts",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Omissions: a mapping removed, a consumer changed.
+
+test("an area the policy does not name expands to the full suite", () => {
+  const { lace, ...markers } = policy.areaMarkers;
+  const without = { ...policy, areaMarkers: markers };
+  const plan = planOf([m("web/lace/EyeView.tsx")], without);
+  assert.equal(plan.class, "full");
+  assert.match(
+    plan.full.reasons[0].reason,
+    /web\/lace\/Preview\.tsx, which no area/,
+  );
+  // With the mapping, the same change stays narrow.
+  assert.equal(planOf([m("web/lace/EyeView.tsx")]).full, null);
+
+  const { ["web/planar-loop.tsx"]: _, ...areas } = policy.topLevelAreas;
+  const plan2 = planOf([m("web/planar-loop.tsx")], {
+    ...policy,
+    topLevelAreas: areas,
+  });
+  assert.equal(plan2.class, "full");
+});
+
+test("a path no rule classifies expands to the full suite", () => {
+  const without = {
+    ...policy,
+    rules: policy.rules.filter((r) => r.id !== "markdown"),
+  };
+  const plan = planOf([m("docs/usage.md")], without);
+  assert.equal(plan.class, "full");
+  assert.match(plan.full.reasons[0].reason, /no rule classifies it/);
+});
+
+const mini = (extra = {}) =>
+  memorySource({
+    Makefile: "test-scripts:\n\tnode --test scripts/a.test.mjs\n",
+    "index.html": '<script type="module" src="/web/main.tsx"></script>',
+    "web/main.tsx":
+      'import { shared } from "./shared";\nconst Far = () => import("./far/Preview");\n',
+    "web/shared.ts": "export const shared = 1;\n",
+    "web/far/Preview.tsx":
+      'import { calc } from "./calc";\nexport default calc;\n',
+    "web/far/calc.ts": "export const calc = 2;\n",
+    "tests/helper.ts": "export const help = 1;\n",
+    "tests/a.spec.ts": 'import { help } from "./helper";\n',
+    "tests/b.spec.ts": 'test("far", () => page.goto("/far"));\n',
+    "tests/c.spec.ts": 'test("plain", () => page.goto("/"));\n',
+    "scripts/a.test.mjs": 'import x from "./tool.mjs";\n',
+    "scripts/tool.mjs": "export default 1;\n",
+    ...extra,
+  });
+// A spec that walks every example, and the shell naming an area's module
+// only as a type, which loads nothing at run time.
+const miniBroad = () =>
+  mini({
+    "tests/d.spec.ts": 'test("every example", () => {});\n',
+    "web/main.tsx":
+      'import { shared } from "./shared";\nimport type { Calc } from "./far/calc";\nconst Far = () => import("./far/Preview");\n',
+  });
+const miniPolicy = {
+  ...policy,
+  topLevelAreas: {},
+  areaMarkers: { far: /\/far/ },
+  catalogs: [],
+  broadSpecs: [],
+};
+
+test("changing a consumer changes the selection", () => {
+  const before = planChanges({
+    changes: [m("tests/helper.ts")],
+    source: mini(),
+    policy: miniPolicy,
+  });
+  assert.deepEqual(
+    before.selected
+      .filter((s) => s.unit.startsWith("chromium:"))
+      .map((s) => s.unit),
+    ["chromium:tests/a.spec.ts"],
+  );
+  const after = planChanges({
+    changes: [m("tests/helper.ts")],
+    source: mini({ "tests/c.spec.ts": 'import { help } from "./helper";\n' }),
+    policy: miniPolicy,
+  });
+  assert.deepEqual(
+    after.selected
+      .filter((s) => s.unit.startsWith("chromium:"))
+      .map((s) => s.unit),
+    ["chromium:tests/a.spec.ts", "chromium:tests/c.spec.ts"],
+  );
+});
+
+test("an area's module reaches its specs; a shell module reaches all", () => {
+  const far = planChanges({
+    changes: [m("web/far/calc.ts")],
+    source: mini(),
+    policy: miniPolicy,
+  });
+  assert.deepEqual(
+    far.selected
+      .filter((s) => /^(chromium|webkit):/.test(s.unit))
+      .map((s) => s.unit),
+    ["chromium:tests/b.spec.ts"],
+  );
+  assert.match(
+    far.excluded.find((e) => e.unit === "chromium:tests/c.spec.ts").reason,
+    /none of the areas reached \(far\)/,
+  );
+  const shell = planChanges({
+    changes: [m("web/shared.ts")],
+    source: mini(),
+    policy: miniPolicy,
+  });
+  assert.equal(
+    shell.selected.filter((s) => s.unit.startsWith("chromium:")).length,
+    3,
+  );
+});
+
+test("a walk of every example reaches every area; a type import reaches none", () => {
+  const plan = planChanges({
+    changes: [m("web/far/calc.ts")],
+    source: miniBroad(),
+    policy: { ...miniPolicy, broadSpecs: ["tests/d.spec.ts"] },
+  });
+  assert.deepEqual(
+    plan.selected
+      .filter((s) => s.unit.startsWith("chromium:"))
+      .map((s) => s.unit),
+    ["chromium:tests/b.spec.ts", "chromium:tests/d.spec.ts"],
+  );
+  assert.match(
+    plan.selected.find((s) => s.unit === "chromium:tests/d.spec.ts").reasons[0],
+    /walks every example/,
+  );
+  // In this repository the shell names a 4D module only as a type.
+  const fourD = planOf([m("web/tesseract/App.tsx")]);
+  assert.ok(count(fourD, "chromium") < fourD.inventory.chromium);
+});
+
+test("a removed module selects what still imports it", () => {
+  const files = Object.fromEntries(
+    mini().paths.map((p) => [p, mini().read(p)]),
+  );
+  delete files["tests/helper.ts"];
+  const gone = planChanges({
+    changes: [{ status: "D", path: "tests/helper.ts" }],
+    source: memorySource(files),
+    policy: miniPolicy,
+  });
+  assert.ok(units(gone).has("chromium:tests/a.spec.ts"));
+  assert.equal(gone.full, null);
+});
+
+test("a helper nothing imports or names expands to the full suite", () => {
+  const plan = planChanges({
+    changes: [{ status: "A", path: "tests/orphan.ts" }],
+    source: mini({ "tests/orphan.ts": "export const x = 1;\n" }),
+    policy: miniPolicy,
+  });
+  assert.equal(plan.class, "full");
+  assert.match(plan.full.reasons[0].reason, /no test imports or names it/);
+});
+
+test("a script test no recipe runs is reported, not silently selected", () => {
+  const plan = planChanges({
+    changes: [{ status: "A", path: "scripts/b.test.mjs" }],
+    source: mini({ "scripts/b.test.mjs": "1;\n" }),
+    policy: miniPolicy,
+  });
+  assert.deepEqual(plan.inventory.unrunScriptTests, ["scripts/b.test.mjs"]);
+  assert.match(plan.notes.join(" "), /does not run it/);
+  const tool = planChanges({
+    changes: [m("scripts/tool.mjs")],
+    source: mini(),
+    policy: {
+      ...miniPolicy,
+      rules: [
+        {
+          id: "tool",
+          test: (p) => p === "scripts/tool.mjs",
+          effect: "module",
+          class: "tooling",
+        },
+        ...policy.rules,
+      ],
+    },
+  });
+  assert.ok(units(tool).has("script:scripts/a.test.mjs"));
+});
+
+// ---------------------------------------------------------------------------
+// Git: where a comparison starts.
+
+function repo() {
+  const dir = mkdtempSync(join(tmpdir(), "verify-plan-"));
+  const run = (...args) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  run("init", "-q", "-b", "main");
+  run("config", "user.email", "test@example.com");
+  run("config", "user.name", "Test");
+  run("config", "commit.gpgsign", "false");
+  const write = (files) => {
+    for (const [path, text] of Object.entries(files)) {
+      const full = join(dir, path);
+      if (text === null) rmSync(full, { force: true });
+      else {
+        mkdirSync(dirname(full), { recursive: true });
+        writeFileSync(full, text);
+      }
+    }
+  };
+  const commit = (files, message) => {
+    write(files);
+    run("add", "--all");
+    run("commit", "-q", "-m", message);
+    return run("rev-parse", "HEAD");
+  };
+  return {
+    dir,
+    run,
+    write,
+    commit,
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+const seed = {
+  Makefile: "test-scripts:\n\tnode --test scripts/a.test.mjs\n",
+  "docs/a.md": "a\n",
+  "tests/helper.ts": "export const h = 1;\n",
+  "tests/a.spec.ts": 'import { h } from "./helper";\n',
+  "tests/b.spec.ts": "test();\n",
+  "scripts/a.test.mjs": "1;\n",
+};
+const tree = (r) => () =>
+  workingTree((args, env) =>
+    execFileSync("git", args, { cwd: r.dir, encoding: "utf8", env }),
+  );
+
+test("a local plan sees committed, staged, unstaged and untracked work", () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.run("switch", "-q", "-c", "work");
+    r.commit({ "docs/committed.md": "c\n" }, "committed");
+    r.write({ "docs/staged.md": "s\n" });
+    r.run("add", "docs/staged.md");
+    r.write({ "docs/a.md": "unstaged\n", "docs/untracked.md": "u\n" });
+    const plan = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.deepEqual(
+      plan.changes.map((c) => `${c.status} ${c.path}`),
+      [
+        "M docs/a.md",
+        "A docs/committed.md",
+        "A docs/staged.md",
+        "A docs/untracked.md",
+      ],
+    );
+    assert.deepEqual(plan.source.working, {
+      staged: 1,
+      unstaged: 1,
+      untracked: 1,
+    });
+    assert.equal(plan.class, "docs");
+    assert.equal(plan.base.moved, 0);
+    assert.equal(plan.policyInForce.command, null);
+    // The tree is the one a commit of exactly this state would have.
+    r.run("add", "--all");
+    assert.equal(plan.source.candidateTree, r.run("write-tree"));
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("renames count both paths; deletions select what still imports them", () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.run("mv", "tests/b.spec.ts", "tests/c.spec.ts");
+    r.run("rm", "-q", "tests/helper.ts");
+    const plan = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.deepEqual(
+      plan.changes,
+      [
+        { status: "R", from: "tests/b.spec.ts", path: "tests/c.spec.ts" },
+        { status: "D", path: "tests/helper.ts" },
+      ].sort((a, b) => (a.path < b.path ? -1 : 1)),
+    );
+    const got = effectiveUnits(plan);
+    assert.ok(got.has("chromium:tests/c.spec.ts"));
+    assert.ok(
+      got.has("chromium:tests/a.spec.ts"),
+      "a.spec still imports the removed helper",
+    );
+    assert.ok(!got.has("chromium:tests/b.spec.ts"));
+    // A mixed change: documentation beside them changes nothing else.
+    r.write({ "docs/a.md": "b\n" });
+    const mixed = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.equal(mixed.class, "mixed");
+    assert.deepEqual(mixed.classes, ["docs", "tests"]);
+    assert.equal(mixed.changes.length, 3);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a base that moved is reported, and the change stays its own", () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("switch", "-q", "-c", "work");
+    r.commit({ "docs/mine.md": "m\n" }, "mine");
+    r.run("switch", "-q", "main");
+    r.commit({ "tests/b.spec.ts": "moved on\n" }, "main moves");
+    r.run("update-ref", "refs/remotes/origin/main", "main");
+    r.run("switch", "-q", "work");
+    const plan = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.equal(plan.base.moved, 1);
+    assert.deepEqual(
+      plan.changes.map((c) => c.path),
+      ["docs/mine.md"],
+    );
+    assert.match(explain(plan), /moved 1 commit since, so replan/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("missing or shallow history is an unsafe comparison and a full plan", () => {
+  const r = repo();
+  const shallow = mkdtempSync(join(tmpdir(), "verify-plan-shallow-"));
+  try {
+    r.commit(seed, "seed");
+    const noBase = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.equal(noBase.class, "full");
+    assert.match(
+      noBase.full.reasons[0].reason,
+      /origin\/main is not in this clone/,
+    );
+    assert.deepEqual([...effectiveUnits(noBase)], ["full"]);
+    assert.equal(noBase.policyInForce.command, "make pre-pr");
+
+    r.commit({ "docs/b.md": "b\n" }, "second");
+    r.run("switch", "-q", "-c", "side", "HEAD~1");
+    r.commit({ "docs/c.md": "c\n" }, "side");
+    execFileSync("git", [
+      "clone",
+      "-q",
+      "--depth",
+      "1",
+      "--branch",
+      "side",
+      `file://${r.dir}`,
+      shallow,
+    ]);
+    execFileSync(
+      "git",
+      [
+        "fetch",
+        "-q",
+        "--depth",
+        "1",
+        "origin",
+        "main:refs/remotes/origin/main",
+      ],
+      { cwd: shallow },
+    );
+    const cut = makePlan({
+      cwd: shallow,
+      tree: () =>
+        execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
+          cwd: shallow,
+          encoding: "utf8",
+        }).trim(),
+    });
+    assert.equal(cut.class, "full");
+    assert.match(cut.full.reasons[0].reason, /shallow clone/);
+  } finally {
+    r.cleanup();
+    rmSync(shallow, { recursive: true, force: true });
+  }
+});
+
+test("a CI plan compares the merge commit with its first parent", () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("switch", "-q", "-c", "work");
+    r.commit({ "tests/helper.ts": "export const h = 2;\n" }, "helper");
+    r.run("switch", "-q", "main");
+    r.commit({ "docs/b.md": "b\n" }, "main moves");
+    r.run("merge", "-q", "--no-ff", "-m", "merge", "work");
+    const plan = makePlan({
+      cwd: r.dir,
+      mode: "ci",
+      run: { id: 1, attempt: 1 },
+    });
+    assert.equal(plan.mode, "ci");
+    assert.deepEqual(plan.changes, [{ status: "M", path: "tests/helper.ts" }]);
+    assert.equal(plan.source.candidateTree, r.run("rev-parse", "HEAD^{tree}"));
+    assert.equal(plan.base.commit, r.run("rev-parse", "HEAD^1"));
+    assert.ok(effectiveUnits(plan).has("chromium:tests/a.spec.ts"));
+
+    // A past merge, planned later the same way: a replay's plan.
+    const mergeSha = r.run("rev-parse", "HEAD");
+    r.commit({ "docs/c.md": "c\n" }, "not a merge");
+    const past = makePlan({ cwd: r.dir, mode: "merge", head: mergeSha });
+    assert.equal(past.mode, "merge");
+    assert.deepEqual(past.changes, plan.changes);
+    assert.equal(past.source.candidateTree, plan.source.candidateTree);
+    const notMerge = makePlan({ cwd: r.dir, mode: "merge", head: "HEAD" });
+    assert.equal(notMerge.class, "full");
+    const single = makePlan({ cwd: r.dir, mode: "ci" });
+    assert.equal(single.class, "full");
+    assert.match(single.full.reasons[0].reason, /not a pull request's merge/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("a stale plan is named stale for its tree, base and policy", () => {
+  const r = repo();
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.run("switch", "-q", "-c", "work");
+    r.write({ "docs/a.md": "edit\n" });
+    const plan = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.equal(
+      staleness(plan, makePlan({ cwd: r.dir, tree: tree(r) })),
+      null,
+    );
+
+    r.write({ "docs/a.md": "edited again\n" });
+    const edited = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.match(staleness(plan, edited).join(" "), /candidate tree/);
+
+    r.run("switch", "-q", "main");
+    r.run("stash", "-q");
+    r.commit({ "docs/z.md": "z\n" }, "main moves");
+    r.run("update-ref", "refs/remotes/origin/main", "main");
+    r.run("switch", "-q", "work");
+    r.run("stash", "pop", "-q");
+    const moved = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.match(staleness(edited, moved).join(" "), /base moved/);
+
+    const other = { ...plan, policy: { ...plan.policy, revision: "0" } };
+    assert.match(staleness(other, plan).join(" "), /policy has changed/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("widening keeps the prediction and records who added what", () => {
+  const plan = planOf([m("docs/usage.md")]);
+  const base = {
+    ...plan,
+    ...revisions(),
+    additions: [],
+  };
+  const wider = widen(base, {
+    unit: "chromium:tests/gallery.spec.ts",
+    reason: "the change renames a gallery card",
+    role: "reviewer",
+    at: "2026-12-17T00:00:00Z",
+  });
+  assert.deepEqual(wider.selected, base.selected);
+  assert.deepEqual(wider.additions, [
+    {
+      unit: "chromium:tests/gallery.spec.ts",
+      reason: "the change renames a gallery card",
+      role: "reviewer",
+      at: "2026-12-17T00:00:00Z",
+    },
+  ]);
+  assert.ok(effectiveUnits(wider).has("chromium:tests/gallery.spec.ts"));
+  assert.throws(
+    () =>
+      widen(base, { unit: "chromium:gallery", reason: "x", role: "reviewer" }),
+    /not a unit/,
+  );
+  assert.throws(
+    () => widen(base, { unit: "full", role: "reviewer" }),
+    /--reason/,
+  );
+  assert.throws(
+    () => widen(base, { unit: "full", reason: "x", role: "owner" }),
+    /--role/,
+  );
+});
+
+test("the command plans this repository and writes a manifest", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-plan-cmd-"));
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [
+        join(import.meta.dirname, "verify-plan.mjs"),
+        "--json",
+        join(dir, "plan.json"),
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    assert.match(out, /^Verification plan \(planner 1 /);
+    const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
+    assert.equal(plan.schema, "tangent-garden/verification-plan");
+    assert.equal(plan.version, 1);
+    for (const key of [
+      "planner",
+      "policy",
+      "createdAt",
+      "source",
+      "base",
+      "changes",
+      "inventory",
+      "capabilities",
+      "class",
+      "selected",
+      "excluded",
+      "obligations",
+      "additions",
+      "policyInForce",
+    ])
+      assert.ok(key in plan, key);
+    // The plan checks out against the tree it was made from.
+    const check = execFileSync(
+      process.execPath,
+      [
+        join(import.meta.dirname, "verify-plan.mjs"),
+        "--check",
+        join(dir, "plan.json"),
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    assert.match(check, /still describes this tree/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the policy names an area for every lazily loaded module, and each area's specs exist", () => {
+  const plan = planOf([m("docs/usage.md")]);
+  assert.deepEqual(plan.inventory.unmappedAreas, []);
+  assert.deepEqual(plan.inventory.unrunScriptTests, []);
+  for (const spec of policy.broadSpecs)
+    assert.ok(repoSource().has(spec), `${spec} exists`);
+  for (const c of policy.catalogs)
+    assert.ok(repoSource().has(c), `${c} exists`);
+  const used = new Set(plan.inventory.areas);
+  for (const name of Object.keys(policy.areaMarkers))
+    assert.ok(used.has(name), `area ${name} still loads lazily`);
+});
+
+test("in CI the planner writes a manifest and never fails the job", () => {
+  const r = repo();
+  const outside = mkdtempSync(join(tmpdir(), "verify-plan-nogit-"));
+  try {
+    r.commit(seed, "seed");
+    const run = (cwd) => {
+      const out = join(outside, "plan.json");
+      const summary = join(outside, "summary.md");
+      const result = spawnSync(
+        process.execPath,
+        [join(import.meta.dirname, "verify-plan.mjs"), "--ci", "--json", out],
+        {
+          cwd,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            RUN_ID: "77",
+            RUN_ATTEMPT: "2",
+            EVENT: "pull_request",
+            GITHUB_STEP_SUMMARY: summary,
+          },
+        },
+      );
+      return {
+        result,
+        plan: JSON.parse(readFileSync(out, "utf8")),
+        summary: readFileSync(summary, "utf8"),
+      };
+    };
+    // Not a merge: an unsafe comparison, so the full plan.
+    const single = run(r.dir);
+    assert.equal(single.result.status, 0);
+    assert.equal(single.plan.class, "full");
+    assert.deepEqual(single.plan.run, {
+      id: 77,
+      attempt: 2,
+      event: "pull_request",
+      pr: null,
+    });
+    assert.match(single.summary, /### Verification plan/);
+    // Not a repository at all: no comparison, the full plan, still exit 0.
+    const none = run(outside);
+    assert.equal(none.result.status, 0);
+    assert.equal(none.plan.class, "full");
+    assert.match(none.plan.full.reasons[0].reason, /unsafe comparison/);
+  } finally {
+    r.cleanup();
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// From the exploration review: project membership, helpers, uncertain
+// globs, staleness of the comparison itself, kept additions, classes and
+// local obligations of the TypeScript side.
+
+test("project membership matches what Playwright discovers, both projects of a shared file included", () => {
+  const listed = execFileSync(
+    join(root, "node_modules", ".bin", "playwright"),
+    ["test", "--list", "--reporter=json"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, WEBKIT: "1" },
+      maxBuffer: 256 * 2 ** 20,
+    },
+  );
+  const discovered = new Set();
+  for (const suite of JSON.parse(listed).suites) {
+    const walk = (s) => {
+      for (const spec of s.specs ?? [])
+        for (const t of spec.tests ?? [])
+          discovered.add(`${t.projectName}:tests/${suite.file}`);
+      for (const c of s.suites ?? []) walk(c);
+    };
+    walk(suite);
+  }
+  const plan = planOf([m("web/main.tsx")]);
+  const selected = new Set(
+    plan.selected
+      .map((s) => s.unit)
+      .filter((u) => /^(chromium|webkit):/.test(u)),
+  );
+  assert.deepEqual([...selected].sort(), [...discovered].sort());
+  assert.ok(selected.has("chromium:tests/mobile-inputs.spec.ts"));
+  assert.ok(selected.has("webkit:tests/mobile-inputs.spec.ts"));
+  // A change to the shared file runs it in both projects.
+  has(
+    planOf([m("tests/mobile-inputs.spec.ts")]),
+    "chromium:tests/mobile-inputs.spec.ts",
+    "webkit:tests/mobile-inputs.spec.ts",
+  );
+});
+
+test("a helper's own words count as area evidence; an omnibus helper's do not", () => {
+  const visit = 'export const visit = (page) => page.goto("/far");\n';
+  const viaHelper = planChanges({
+    changes: [m("web/far/calc.ts")],
+    source: mini({
+      "tests/visit.ts": visit,
+      "tests/c.spec.ts":
+        'import { visit } from "./visit";\ntest("x", () => visit(page));\n',
+    }),
+    policy: miniPolicy,
+  });
+  assert.ok(units(viaHelper).has("chromium:tests/c.spec.ts"));
+  const inSpec = planChanges({
+    changes: [m("web/far/calc.ts")],
+    source: mini({
+      "tests/c.spec.ts": `${visit}test("x", () => visit(page));\n`,
+    }),
+    policy: miniPolicy,
+  });
+  assert.ok(units(inSpec).has("chromium:tests/c.spec.ts"));
+  // A helper the policy names as omnibus speaks for no area.
+  const omnibus = planChanges({
+    changes: [m("web/far/calc.ts")],
+    source: mini({
+      "tests/visit.ts": visit,
+      "tests/c.spec.ts":
+        'import { visit } from "./visit";\ntest("x", () => {});\n',
+    }),
+    policy: { ...miniPolicy, omnibusHelpers: ["tests/visit.ts"] },
+  });
+  assert.ok(!units(omnibus).has("chromium:tests/c.spec.ts"));
+});
+
+test("every helper that names many areas is listed as omnibus, with the rest followed", () => {
+  const source = repoSource();
+  const crowded = source.paths
+    .filter((p) => /^tests\/[^/]+\.tsx?$/.test(p) && !p.endsWith(".spec.ts"))
+    .filter(
+      (p) =>
+        Object.values(policy.areaMarkers).filter((re) =>
+          re.test(source.read(p)),
+        ).length > policy.omnibusAreas,
+    );
+  assert.deepEqual(
+    crowded.filter((p) => !policy.omnibusHelpers.includes(p)),
+    [],
+    "name these in omnibusHelpers or narrow them",
+  );
+  for (const h of policy.omnibusHelpers) assert.ok(source.has(h), h);
+});
+
+test("a glob the planner cannot read expands to the full suite, promptly", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { globPattern } from ${JSON.stringify(join(import.meta.dirname, "verify-graph.mjs"))};
+       console.log(String(globPattern("web/main.tsx", "./a/{one.ts")));`,
+    ],
+    { encoding: "utf8", timeout: 5000 },
+  );
+  assert.equal(result.status, 0, "globPattern returned");
+  assert.match(result.stdout, /^null/);
+  const plan = planChanges({
+    changes: [m("web/shared.ts")],
+    source: mini({
+      "web/shared.ts":
+        'export const all = import.meta.glob("./x/" + "{a.ts");\n'.replace(
+          '" + "',
+          "",
+        ),
+    }),
+    policy: miniPolicy,
+  });
+  assert.equal(plan.class, "full");
+  assert.match(plan.full.reasons.map((r) => r.reason).join(" "), /cannot read/);
+});
+
+test("a plan for another merge base is stale even with the same tree and target", () => {
+  const r = repo();
+  try {
+    const a = r.commit(seed, "A");
+    r.run("switch", "-q", "-c", "work");
+    const b = r.commit({ "tests/helper.ts": "export const h = 2;\n" }, "B");
+    r.commit({ "docs/readme.md": "r\n" }, "C");
+    r.run("update-ref", "refs/remotes/origin/main", b);
+    const onB = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.deepEqual(
+      onB.changes.map((c) => c.path),
+      ["docs/readme.md"],
+    );
+    // D: C's exact tree, with A as its parent. Same target and tree; the
+    // merge base, and so the change, is different.
+    const d = r.run(
+      "commit-tree",
+      r.run("rev-parse", "HEAD^{tree}"),
+      "-p",
+      a,
+      "-m",
+      "D",
+    );
+    r.run("reset", "-q", "--hard", d);
+    const onA = makePlan({ cwd: r.dir, tree: tree(r) });
+    assert.equal(onA.source.candidateTree, onB.source.candidateTree);
+    assert.equal(onA.base.commit, onB.base.commit);
+    assert.match(staleness(onB, onA).join(" "), /merge base/);
+    // A plan missing what makes it checkable fails closed.
+    const { base, ...bare } = onB;
+    assert.ok(staleness(bare, onB));
+    // Two plans with no comparison at all agree on nothing checkable.
+    const unsafe = { ...onB, source: null, base: null };
+    assert.ok(staleness(unsafe, unsafe));
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("the policy's revision covers every policy input it imports", () => {
+  assert.ok(revisions().policy.files.includes("webkit-relevance.mjs"));
+  assert.ok(revisions().planner.files.includes("pre-pr.mjs"));
+});
+
+test("re-planning an unchanged tree keeps its additions; a changed tree starts again", () => {
+  const r = repo();
+  const state = mkdtempSync(join(tmpdir(), "verify-plan-state-"));
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.write({ "tests/helper.ts": "export const h = 3;\n" });
+    const cli = (...args) =>
+      execFileSync(
+        process.execPath,
+        [join(import.meta.dirname, "verify-plan.mjs"), "--quiet", ...args],
+        {
+          cwd: r.dir,
+          encoding: "utf8",
+          env: { ...process.env, VERIFICATION_DIR: state },
+        },
+      );
+    cli(
+      "--add",
+      "chromium:tests/b.spec.ts",
+      "--reason",
+      "cross-check",
+      "--role",
+      "reviewer",
+    );
+    const file = cli().match(/Manifest: (.*)/)[1];
+    const kept = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(
+      kept.additions.map((a) => a.unit),
+      ["chromium:tests/b.spec.ts"],
+    );
+    assert.ok(
+      !kept.selected.some((s) => s.unit === "chromium:tests/b.spec.ts"),
+    );
+    r.write({ "tests/helper.ts": "export const h = 4;\n" });
+    const fresh = JSON.parse(
+      readFileSync(cli().match(/Manifest: (.*)/)[1], "utf8"),
+    );
+    assert.deepEqual(fresh.additions, []);
+  } finally {
+    r.cleanup();
+    rmSync(state, { recursive: true, force: true });
+  }
+});
+
+test("a change's classes do not depend on the order of its paths", () => {
+  const a = planOf([
+    m("engine/newton/newton.go"),
+    m("engine/newton/newton_test.go"),
+  ]);
+  const b = planOf([
+    m("engine/newton/newton_test.go"),
+    m("engine/newton/newton.go"),
+  ]);
+  assert.deepEqual(a.classes, ["product", "tests"]);
+  assert.deepEqual(b.classes, a.classes);
+  assert.equal(a.class, "mixed");
+});
+
+test("printable output and the transport call for their local checks from TypeScript too", () => {
+  for (const path of [
+    "web/threebody/print.ts",
+    "web/lace/physical.ts",
+    "web/relief/model.ts",
+  ])
+    assert.ok(obligations(planOf([m(path)])).includes("physical"), path);
+  for (const path of ["web/engine-client.ts", "web/lifted.ts"])
+    assert.ok(obligations(planOf([m(path)])).includes("transport"), path);
+  assert.ok(
+    !obligations(planOf([m("web/recursive/paths.ts")])).includes("physical"),
+  );
+});
+
+test("an addition must name a unit of this plan or a known obligation", () => {
+  const plan = {
+    ...planOf([m("docs/usage.md")]),
+    ...revisions(),
+    additions: [],
+  };
+  const add = (unit) =>
+    widen(plan, { unit, reason: "r", role: "reviewer", at: "t" });
+  assert.throws(() => add("go:physcial"), /not a unit of this plan/);
+  assert.throws(() => add("local:slicer"), /not a unit of this plan/);
+  assert.equal(add("go:physical").additions.length, 1);
+  assert.equal(add("local:physical").additions.length, 1);
+  assert.equal(add("full").additions.length, 1);
+});

@@ -44,6 +44,7 @@ export function jobKind(name) {
     };
   const known = [
     "changes",
+    "observe",
     "check",
     "webkit",
     "verify",
@@ -202,6 +203,17 @@ function failureOf(job, normalized, limits, runCreated, runCancelled = false) {
   };
 }
 
+// Why one job did not succeed, by the classes above, or null when it did:
+// for a reader that has a job but no run summary (scripts/verify-observe.mjs).
+export function jobFailure(job, { limits = {}, runCreated } = {}) {
+  return failureOf(
+    job,
+    normalizeJob(job),
+    limits,
+    runCreated ?? job.created_at ?? job.started_at,
+  );
+}
+
 // A job no runner took (no runner name, no steps) spent its whole span
 // waiting: queue, and no runner time.
 function normalizeJob(job) {
@@ -257,7 +269,14 @@ export function summarizeRun({ run, attempts, limits = {} }) {
     (a, b) => a.attempt - b.attempt,
   )) {
     const carried = attempt > 1 ? jobs.filter(carriedOver) : [];
-    const own = jobs.filter((j) => !carried.includes(j));
+    // The `observe` job (#879) collects evidence after the tests and can
+    // fail without failing the run: it stays out of every measure of
+    // verification, and its runner seconds are reported apart.
+    const isObserve = (j) => jobKind(j.name).kind === "observe";
+    const observation = jobs.filter(
+      (j) => !carried.includes(j) && isObserve(j) && j.started_at,
+    );
+    const own = jobs.filter((j) => !carried.includes(j) && !isObserve(j));
     const skipped = own
       .filter((j) => j.conclusion === "skipped")
       .map((j) => j.name);
@@ -326,6 +345,13 @@ export function summarizeRun({ run, attempts, limits = {} }) {
       runnerSeconds: sum((j) => j.seconds),
       queueSeconds: sum((j) => j.queue),
       testSeconds: sum((j) => j.phases?.tests),
+      observeSeconds: observation.length
+        ? round(
+            observation
+              .map(normalizeJob)
+              .reduce((t, j) => t + (j.seconds ?? 0), 0),
+          )
+        : null,
       unknownPhases: normalized
         .filter((j) => j.phases === null)
         .map((j) => j.name),
