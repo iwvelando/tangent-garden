@@ -711,6 +711,15 @@ func TestB(t *testing.T) {
 }
 `,
   "c/c.go": "package c\n",
+  "e/e_test.go": `package e
+
+import "testing"
+
+// Skipped with a reason, which the record keeps (scripts/verify-observe.mjs).
+func TestSkipped(t *testing.T) {
+	t.Skip("needs a printer")
+}
+`,
   "d/d_test.go": `package d
 
 import (
@@ -743,6 +752,7 @@ const everyTarget = [
   "scratch/b TestShared",
   "scratch/b TestTopParallel",
   "scratch/d TestD",
+  "scratch/e TestSkipped",
 ];
 const script = fileURLToPath(new URL("./go-race.mjs", import.meta.url));
 
@@ -816,6 +826,17 @@ test("with real Go discovery, the shards together run every target exactly once"
     assert.match(failing.result.stdout, /failing on request/);
     assert.match(failing.result.stdout, /FAIL\s+scratch\/b/);
     assert.match(failing.result.stdout, /ok\s+scratch\/a/);
+    // A skipped test keeps its seconds and is named, with its reason.
+    const skips = runShard(dir, "1/1").record.packages["scratch/e"];
+    assert.deepEqual(skips.skipped, { TestSkipped: "needs a printer" });
+    assert.equal(typeof skips.tests.TestSkipped, "number");
+    assert.equal(skips.ok, true);
+    // The record names each package's outcome and its failing tests, which
+    // the verification plan's comparison joins (scripts/verify-observe.mjs).
+    assert.equal(failing.record.packages["scratch/b"].ok, false);
+    assert.deepEqual(failing.record.packages["scratch/b"].failed, ["TestB"]);
+    assert.equal(failing.record.packages["scratch/a"].ok, true);
+    assert.equal(failing.record.packages["scratch/a"].failed, undefined);
 
     // A package that passes without running a planned test fails its shard.
     // TestMain reads SCRATCH_DROP before m.Run, where Go's test cache does
@@ -830,6 +851,9 @@ test("with real Go discovery, the shards together run every target exactly once"
       /scratch\/d: the tests run differ from the plan; not run: TestD\n/,
     );
     assert.match(dropped.result.stdout, /ok\s+scratch\/a/);
+    // No test failed, but the package did.
+    assert.equal(dropped.record.packages["scratch/d"].ok, false);
+    assert.deepEqual(dropped.record.packages["scratch/d"].failed, []);
 
     // The native pass runs the same plan without race detection, with
     // coverage: together its shards run every target once.

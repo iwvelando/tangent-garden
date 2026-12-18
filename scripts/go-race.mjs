@@ -442,6 +442,7 @@ function runPackage(
   const lines = [];
   const failed = new Set();
   const ran = new Set();
+  const notes = new Map();
   entry.running = new Map();
   createInterface({ input: child.stdout }).on("line", (line) => {
     let event;
@@ -452,9 +453,15 @@ function runPackage(
       return;
     }
     const { Action: action, Test: test } = event;
-    if (action === "output" || action === "build-output")
+    if (action === "output" || action === "build-output") {
       lines.push({ test, text: event.Output });
-    else if (!test) {
+      // A top-level test's last message line: a skip's reason.
+      const said = /^\s+\S+\.go:\d+: (.*)$/.exec(
+        (event.Output ?? "").trimEnd(),
+      );
+      if (test && !test.includes("/") && said)
+        notes.set(test, said[1].trim().slice(0, 200));
+    } else if (!test) {
       if (["pass", "fail", "skip"].includes(action))
         entry.seconds = event.Elapsed;
     } else if (!test.includes("/")) {
@@ -477,6 +484,8 @@ function runPackage(
         entry.tests[test] = round(active(span, at));
         entry.running.delete(test);
         if (action === "fail") failed.add(test);
+        if (action === "skip")
+          (entry.skipped ??= {})[test] = notes.get(test) || "skipped";
       }
     }
   });
@@ -504,6 +513,13 @@ function runPackage(
         }
       }
       process.stdout.write(shown.map(({ text }) => text).join(""));
+      // The package's outcome and its failing top-level tests, for the
+      // record (a build failure or a plan mismatch fails it with none).
+      entry.ok = ok;
+      entry.failed = [...failed]
+        .map(top)
+        .filter((t, i, all) => all.indexOf(t) === i)
+        .sort();
       done(ok);
     });
   });
@@ -718,8 +734,10 @@ async function main() {
     if (!timings) return;
     const packages = Object.fromEntries(
       Object.entries(record.packages).map(([pkg, e]) => {
-        const { running, parallel, ...entry } = e;
+        const { running, parallel, failed, ok, ...entry } = e;
         if (parallel.size) entry.parallel = [...parallel].sort();
+        if (ok !== undefined) entry.ok = ok;
+        if (ok === false) entry.failed = failed;
         const unfinished = Object.fromEntries(
           [...running].map(([name, span]) => [
             name,

@@ -249,11 +249,20 @@ jobs:
   # manual run, or anything the script cannot read, runs it. A pull request
   # also skips it when WebKit passed on an earlier head (the `webkit-passed-*`
   # artifact below) and only skip-listed paths changed since, on the head or
-  # on main. History is fetched without file contents, which a diff of names
-  # does not need.
+  # on main. History is fetched without the contents of earlier commits,
+  # which a diff of names does not need.
+  #
+  # In a pull request run it also makes the verification plan of the merge
+  # tree (scripts/verify-plan.mjs, #879): what a plan would have selected,
+  # recorded before any test result exists, for `observe` to compare with
+  # what the exhaustive jobs find. It reads the tree as text and runs none
+  # of it; it decides nothing here, and its failure is a gap in the
+  # evidence, never a failed run.
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # 5 minutes for the checkout and the WebKit decision, as before, and 2
+    # for each optional observation step after them.
+    timeout-minutes: 11
     permissions:
       # Earlier runs' artifacts, for WebKit's last pass.
       actions: read
@@ -267,7 +276,6 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-          sparse-checkout: scripts
           persist-credentials: false
       - id: decide
         run: node scripts/webkit-relevance.mjs
@@ -279,6 +287,38 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_BRANCH: ${{ github.head_ref }}
           RUN_ID: ${{ github.run_id }}
+      # Observation only, from here on: each step is bounded and cannot
+      # fail the job, whose decision above `verify` relies on.
+      - if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node scripts/verify-plan.mjs --ci --json verification-plan.json
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-plan
+          path: verification-plan.json
+          if-no-files-found: warn
+          # The longest GitHub keeps one: the evidence for #877 is
+          # collected from it (make verification-observations).
+          retention-days: 90
+          # A rerun of every job plans the same merge again; the manifest
+          # names the attempt that made it.
+          overwrite: true
 
   # Safari's engine, which every iOS browser also uses: no canvas WebP, and its
   # own H.264 encoder and VideoFrame behavior. Standard macOS runners are free
@@ -311,7 +351,11 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
-      - run: make test-webkit
+      # The JSON report names every test's outcome for `observe`; the dot
+      # reporter is what CI shows anyway.
+      - run: make test-webkit REPORTER=dot,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: webkit-test-report.json
       # Names the commits this pull request run's merge joined, so a later
       # head whose change since is skip-listed can skip this job (`changes`).
       - if: needs.changes.outputs.base != ''
@@ -321,6 +365,17 @@ jobs:
         with:
           name: webkit-passed-${{ needs.changes.outputs.base }}-${{ needs.changes.outputs.head }}
           path: webkit-passed.txt
+          retention-days: 30
+          overwrite: true
+      # For `observe` only: bounded, and it cannot fail the job.
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webkit-test-report
+          path: webkit-test-report.json
+          if-no-files-found: ignore
           retention-days: 30
           overwrite: true
       # A "Page crashed" failure leaves no trace in the log. macOS writes the
@@ -349,6 +404,48 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  # Compares this pull request run's verification plan, made by `changes`
+  # before any result, with every test's outcome: Chromium and WebKit from
+  # their JSON reports, Go from the race shards' records, `check` as one
+  # job (scripts/verify-observe.mjs, #879). It is evidence for the remote
+  # verification decision (#877): nothing waits for it, it cannot fail the
+  # run, and it reads the run's own artifacts as data. A problem collecting
+  # them is a gap in the observation it uploads, not a failure.
+  observe:
+    needs: [changes, check, race, browser, webkit]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      # The comparison's scripts, and tests/shards.ts, which they import.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            tests
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/verify-observe.mjs --ci --out verification-observation.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-observation-${{ github.run_attempt }}
+          path: verification-observation.json
+          if-no-files-found: warn
+          retention-days: 90
+          overwrite: true
 
   # The one required status check. Every test job must pass, except on main when
   # `reuse` found a passing run of this exact tree and the tests were skipped,

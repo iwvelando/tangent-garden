@@ -1,0 +1,72 @@
+name: Record verification observations
+# Keeps the evidence for the remote verification decision (#877) after
+# the artifacts expire. Each pull request run of `Verify` uploads its
+# verification plan and the comparison of that plan with every test's
+# outcome (`observe`, scripts/verify-observe.mjs). When a pull request's
+# run completes, this records that run's attempts; daily, it reconciles
+# the last 14 days, fetching only what the branch does not hold yet. It
+# merges compact records into observations.json.gz on the
+# `verification-evidence` branch, outside main's history: a record already
+# there is never dropped, and an unchanged branch is not written. A manual
+# run takes any window (docs/contributing.md, Verification plan).
+#
+# Runs on workflow_run, in the context of main with main's script, and
+# never checks out or runs pull request code: the artifacts are read as
+# data, and only typed, bounded fields of them are stored.
+on:
+  workflow_run:
+    workflows: [Verify]
+    types: [completed]
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: How many days of runs to collect
+        required: false
+        default: "14"
+permissions: {}
+# One collection at a time; a newer one pending replaces an older one,
+# which loses nothing, since each collects the whole window.
+concurrency:
+  group: verification-observations
+  cancel-in-progress: false
+jobs:
+  record:
+    # A push to main runs no plan; only pull request runs have evidence.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # Reads the runs, their jobs and their artifacts.
+      actions: read
+      # Pushes the evidence branch; nothing else is written.
+      contents: write
+    steps:
+      # The collector's scripts, and tests/shards.ts, which they import.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            tests
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DAYS: ${{ inputs.days || '14' }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          case "$DAYS" in ''|*[!0-9]*) echo "::error::days must be a whole number"; exit 1 ;; esac
+          if [ -n "$RUN_ID" ]; then
+            node scripts/verify-observe.mjs collect --run-id "$RUN_ID" --publish verification-evidence >> "$GITHUB_STEP_SUMMARY"
+          else
+            node scripts/verify-observe.mjs collect --days "$DAYS" --publish verification-evidence >> "$GITHUB_STEP_SUMMARY"
+          fi

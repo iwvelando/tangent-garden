@@ -53,7 +53,8 @@ Excluded:
      final full verification after iteration settles. Additional deferrals need user authorization.
      A new test that adds material time names its fault, layer and estimated cost
      (docs/contributing.md, Choosing a test's layer); new spec files and Go tests need no
-     duration refresh (Schedule maintenance). -->
+     duration refresh (Schedule maintenance). `make verify-plan` explains which checks
+     the change could need; until #880 adopts it, the gate in force still decides. -->
 
 ## Documentation and downstream effects
 

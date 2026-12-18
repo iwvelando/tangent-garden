@@ -169,6 +169,40 @@ test("a run separates elapsed time from aggregate job time, and acquisition from
   assert.equal(a.conclusion, "success");
 });
 
+// The `observe` job compares the run with its verification plan after the
+// tests (#879). It is evidence collection, not verification: it ends after
+// everything else and can fail without failing the run, so it stays out of
+// the elapsed time, runner time, failures and verdict, and its own runner
+// seconds are reported apart.
+test("the observe job's time and failures stay apart from verification", () => {
+  const observeJob = (conclusion) =>
+    job("observe", { created: 770, started: 775, completed: 830, conclusion });
+  for (const conclusion of ["success", "failure"]) {
+    const summary = summarizeRun({
+      run: run(1, 100),
+      attempts: [
+        {
+          attempt: 1,
+          jobs: [
+            chromium(1, 10, 600),
+            chromium(2, 40, 300),
+            verifyJob(763),
+            observeJob(conclusion),
+          ],
+        },
+      ],
+    });
+    const [a] = summary.attempts;
+    assert.equal(jobKind("observe").kind, "observe");
+    assert.equal(a.elapsed, 763, conclusion);
+    assert.equal(a.runnerSeconds, 723 + 423 + 3, conclusion);
+    assert.equal(a.observeSeconds, 55, conclusion);
+    assert.deepEqual(a.failures, [], conclusion);
+    assert.equal(a.lastJob, "chromium (1/12)");
+    assert.equal(a.conclusion, "success");
+  }
+});
+
 // A rerun of failed jobs lists every job again under the new attempt;
 // those it carried over keep the earlier attempt's times, so they end
 // before the new attempt created them. They count once, in the attempt

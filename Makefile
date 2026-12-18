@@ -1,4 +1,4 @@
-.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
+.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations verify-plan verification-observations verification-replay ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
 
 install:
 	npm ci
@@ -27,7 +27,7 @@ test-wasm: $(if $(SKIP_WASM),,wasm)
 	node scripts/test-dev-worker.mjs
 # Tests of the project scripts that need no engine.
 test-scripts:
-	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs
+	node --test scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs
 # Times large implicit surfaces and curve meshes; ARGS="--compare <site or directory>" adds another engine.
 bench: wasm
 	node scripts/bench-spatial.mjs $(ARGS)
@@ -50,7 +50,7 @@ test: test-go test-wasm test-scripts typecheck
 test-browser: $(if $(SKIP_BUILD),,build)
 	npx playwright test
 test-webkit: $(if $(SKIP_BUILD),,build)
-	WEBKIT=1 npx playwright test --project=webkit $(if $(LOCAL_WEBKIT_JOBS),--fully-parallel --workers=$(LOCAL_WEBKIT_JOBS))
+	WEBKIT=1 npx playwright test --project=webkit $(if $(LOCAL_WEBKIT_JOBS),--fully-parallel --workers=$(LOCAL_WEBKIT_JOBS)) $(if $(REPORTER),--reporter=$(REPORTER))
 # Lists a CI run's failed tests as occurrence lines for an issue, with the
 # issues that already mention each test (docs/contributing.md, Recording
 # failures and bugs).
@@ -62,6 +62,25 @@ ci-failure:
 # ARGS (docs/contributing.md, Verification cost). Read-only; needs `gh`.
 verification-report:
 	@node scripts/verification-report.mjs $(if $(PR),--pr "$(PR)") $(if $(RUNS),--runs $(RUNS)) $(ARGS)
+# The checks a change could need and why: the working tree (committed,
+# staged, unstaged and untracked work) against its merge base with
+# origin/main, or ARGS="--head <rev>", "--add <unit> --reason <why> --role
+# reviewer" or "--check <plan.json>". A prediction beside the gate in force
+# until #880 (docs/contributing.md, Verification plan). Reads only Git.
+verify-plan:
+	@node scripts/verify-plan.mjs $(ARGS)
+# Pull request runs' comparisons of their plan with every test's outcome,
+# as a compact summary: RUNS=1400-1500, PR=<n>, or ARGS="--days 14";
+# --summary FILE, --merge FILE, --from-summary FILE, --from-branch
+# verification-evidence, --publish verification-evidence. Needs `gh`.
+verification-observations:
+	@node scripts/verify-observe.mjs collect $(if $(RUNS),--runs $(RUNS)) $(if $(PR),--pr $(PR)) $(ARGS)
+# Compares a plan made now (PLAN=plan.json) with a past run (RUN=<id>,
+# ATTEMPT=<n>): the recovery for a run without a plan of its own. OUT=FILE
+# keeps the observation; ARGS="--publish verification-evidence" records it.
+verification-replay:
+	@test -n "$(RUN)" -a -n "$(PLAN)" || { echo 'usage: make verification-replay RUN=<run id> PLAN=<plan.json> [ATTEMPT=n] [OUT=file]'; exit 2; }
+	@node scripts/verify-observe.mjs replay --run $(RUN) --plan $(PLAN) $(if $(ATTEMPT),--attempt $(ATTEMPT)) $(if $(OUT),--out $(OUT)) $(ARGS)
 # Whether the shard schedules need attention, from the latest comparable
 # runs or RUN="<id>..." (docs/contributing.md, Schedule maintenance).
 schedule-report:
