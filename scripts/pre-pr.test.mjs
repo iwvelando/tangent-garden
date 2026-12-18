@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 import { generateGallery } from "./thumbnail-gallery.mjs";
 import {
@@ -17,8 +18,11 @@ import {
   prePrRecord,
   prePrStages,
   report,
+  makeRunner,
   runPrePr,
+  stageEnvironment,
   workingTree,
+  stopGroup,
 } from "./pre-pr.mjs";
 
 // A runner that records each stage's start and end, lets the event loop
@@ -444,6 +448,247 @@ test("the working tree's hash includes untracked files, leaves out ignored ones 
     git(["commit", "-qm", "next"]);
     assert.equal(tree, git(["rev-parse", "HEAD^{tree}"]).trim());
     assert.equal(git(["ls-files"]).split("\n").includes("ignored.txt"), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A stage is stopped as a terminal's Ctrl-C would stop it: SIGINT first,
+// which Playwright handles by stopping the preview server it runs in a
+// process group of its own. SIGTERM, sent to the stage's group alone, left
+// that server on port 4173 for the next run to test (#880). SIGTERM
+// follows for whatever is left, once the stage exits or after a grace.
+test("a stage is stopped with SIGINT first, then SIGTERM", () => {
+  const sent = [];
+  const timers = [];
+  const kill = (pid, signal) => {
+    sent.push(`${pid} ${signal}`);
+  };
+  const later = (f, ms) => {
+    timers.push({ f, ms, cleared: false });
+    return timers.length - 1;
+  };
+  const clear = (id) => (timers[id].cleared = true);
+  const exited = stopGroup(42, { kill, later, clear, graceMs: 5000 });
+  assert.deepEqual(sent, ["-42 SIGINT"]);
+  assert.equal(timers[0].ms, 5000);
+  // The stage exits: SIGTERM for anything left in its group, and the
+  // grace timer is canceled.
+  exited();
+  assert.deepEqual(sent, ["-42 SIGINT", "-42 SIGTERM"]);
+  assert.equal(timers[0].cleared, true);
+  // A stage that ignores SIGINT gets SIGTERM after the grace.
+  sent.length = 0;
+  stopGroup(43, { kill, later, clear, graceMs: 5000 });
+  timers[1].f();
+  assert.deepEqual(sent, ["-43 SIGINT", "-43 SIGTERM"]);
+  // A group already gone is no error.
+  const gone = () => {
+    throw Object.assign(new Error("no such process"), { code: "ESRCH" });
+  };
+  const logged = [];
+  stopGroup(44, { kill: gone, later, clear, log: (m) => logged.push(m) })();
+  assert.deepEqual(logged, []);
+});
+
+// The gallery generator stages new images beside web/examples in
+// web/.gallery-*/ (scripts/thumbnail-gallery.mjs) while the script tests
+// run. Unignored, they changed the working tree under a planner test that
+// plans it twice, which then found its own plan stale (#880). The tree a
+// run tests must not include another stage's scratch files.
+test("the gallery's staging directory is outside the working tree", () => {
+  const ignored = (path) =>
+    spawnSync("git", ["check-ignore", "--no-index", "-q", path], {
+      cwd: join(import.meta.dirname, ".."),
+    }).status === 0;
+  assert.ok(ignored("web/.gallery-AbC123/2d/a-study.svg"));
+  assert.ok(ignored("web/.gallery-AbC123/thumbnails.json"));
+  // The gallery itself is tracked.
+  assert.ok(!ignored("web/examples/thumbnails.json"));
+  assert.ok(!ignored("web/examples/2d/a-study-dark.webp"));
+});
+
+// Git trusts an index entry's size and modification time unless the entry
+// is "racily clean", no older than the index file itself, when it compares
+// contents instead. workingTree adds the working directory to a copy of
+// the index, so the copy must be that repository's index and no newer than
+// it. A copy made later lost the racy check: under load the planner's own
+// test planned the base tree in place of an edit (#880). And the index's
+// path, which Git can give relative to the repository, was read relative
+// to this process, so a caller planning another directory copied the
+// wrong index. Here an edit of the same size keeps the entry's time to the
+// nanosecond and the index is as old as the entry, so only the racy check
+// can see it; ctime is left out, since a test cannot set it.
+test("the working tree is added to a copy of its own index, as old as the index", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pre-pr-racy-"));
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  try {
+    git("init", "-q");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    git("config", "commit.gpgsign", "false");
+    git("config", "core.trustctime", "false");
+    const file = join(dir, "f.ts");
+    const ref = join(dir, "..", `${basename(dir)}-ref`);
+    writeFileSync(file, "export const h = 1;\n");
+    // An index written a second later than the file: the entry is not
+    // racy then, so Git records its size rather than smudging it.
+    const later = Date.now() + 1100;
+    while (Date.now() < later);
+    git("add", "--all");
+    git("commit", "-q", "-m", "seed");
+    const seed = git("rev-parse", "HEAD^{tree}").trim();
+    execFileSync("touch", ["-r", file, ref]);
+    writeFileSync(file, "export const h = 3;\n");
+    const index = join(dir, ".git", "index");
+    execFileSync("touch", ["-r", ref, file, index]);
+    rmSync(ref);
+    const copied = {};
+    const tree = workingTree((args, env) => {
+      if (args[0] === "add") {
+        copied.bytes = readFileSync(env.GIT_INDEX_FILE);
+        copied.mtime = statSync(env.GIT_INDEX_FILE, { bigint: true }).mtimeNs;
+      }
+      return execFileSync("git", args, { cwd: dir, encoding: "utf8", env });
+    });
+    assert.ok(
+      copied.bytes.equals(readFileSync(index)),
+      "the copy is this repository's index",
+    );
+    assert.ok(
+      copied.mtime <= statSync(index, { bigint: true }).mtimeNs,
+      "the copy is no newer than the index",
+    );
+    // Git itself, on the real index, sees the edit.
+    assert.match(git("status", "--porcelain"), /^ M f\.ts$/m);
+    assert.notEqual(tree, seed, "the edit is part of the working tree");
+    git("add", "--all");
+    assert.equal(tree, git("write-tree").trim());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A full or planned run sets its stages' selections itself. One left in
+// the environment, or in MAKEFLAGS from an outer `make VAR=…`, silently
+// narrowed or skipped what it runs: TEST_FILES filtered a full Chromium
+// run, SKIP_BUILD tested a stale build, BASE_URL tested another site
+// (#880). Only GO_JOBS, which changes how fast and not what, carries over.
+// A browser stage serves this build on a port of its own.
+test("a stage's environment keeps its own selections and none left outside", () => {
+  const base = {
+    PATH: "/bin",
+    TEST_FILES: "a.spec.ts",
+    TEST_SHARD: "2/12",
+    SKIP_BUILD: "1",
+    BASE_URL: "https://example.com",
+    GO_PACKAGES: "engine",
+    BASE: "some-other-base",
+    MAKEFLAGS:
+      "w -- SCRIPT_TESTS=scripts/a.test.mjs GO_JOBS=3 SKIP_WASM=1 ARGS=--x\\ KEEP=1",
+    MAKELEVEL: "1",
+    // Exported by the outer make with its command line; KEEP is only text
+    // inside ARGS's value, so the environment's own KEEP stays.
+    ARGS: "--x KEEP=1",
+    KEEP: "mine",
+  };
+  const { env, args } = stageEnvironment(
+    base,
+    {
+      args: ["test-browser", "SKIP_BUILD=1"],
+      env: { TEST_FILES: "tests/b.spec.ts" },
+      preview: true,
+    },
+    { previewPort: 5555 },
+  );
+  assert.equal(env.PATH, "/bin");
+  assert.equal(env.KEEP, "mine");
+  assert.equal(env.TEST_FILES, "tests/b.spec.ts");
+  for (const k of [
+    "TEST_SHARD",
+    "SKIP_BUILD",
+    "BASE_URL",
+    "GO_PACKAGES",
+    "BASE",
+    "ARGS",
+    "MAKEFLAGS",
+    "MAKELEVEL",
+  ])
+    assert.ok(!(k in env), k);
+  assert.equal(env.PREVIEW_PORT, "5555");
+  assert.deepEqual(args, ["test-browser", "SKIP_BUILD=1", "GO_JOBS=3"]);
+  // GO_JOBS from the environment too; no preview port without a browser.
+  const go = stageEnvironment({ GO_JOBS: "2" }, { args: ["test-go"] }, {});
+  assert.deepEqual(go.args, ["test-go", "GO_JOBS=2"]);
+  assert.ok(!("PREVIEW_PORT" in go.env));
+  // The full route's browser stages serve their own preview too.
+  const { after } = prePrStages({ darwin: true });
+  for (const name of ["test-browser", "test-webkit"])
+    assert.equal(after.find((s) => s.name === name).preview, true, name);
+});
+
+test("a child make sees only its stage's selections, through a real outer make", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pre-pr-env-"));
+  try {
+    writeFileSync(
+      join(dir, "Makefile"),
+      [
+        "outer:",
+        `\t@node runner.mjs`,
+        "show:",
+        "\t@echo 'make: files=$(TEST_FILES) go=$(GO_PACKAGES) scripts=$(SCRIPT_TESTS) skip=$(SKIP_BUILD) jobs=$(GO_JOBS) args=$(ARGS) pr=$(PR)'",
+        '\t@echo "env: files=$$TEST_FILES base=$$BASE_URL port=$$PREVIEW_PORT args=$$ARGS"',
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(dir, "runner.mjs"),
+      `import { makeRunner } from ${JSON.stringify(join(import.meta.dirname, "pre-pr.mjs"))};
+const out = [];
+const run = makeRunner((s) => out.push(s), { cwd: process.cwd(), freePort: async () => 6543 });
+const ok = await run(
+  { name: "show", args: ["show"], env: { TEST_FILES: "tests/own.spec.ts" }, preview: true },
+  { stream: false, signal: new AbortController().signal },
+);
+process.stdout.write(out.join("\\n") + "\\n" + (ok ? "ok" : "failed") + "\\n");
+`,
+    );
+    const out = execFileSync(
+      "make",
+      [
+        "--no-print-directory",
+        "outer",
+        "GO_PACKAGES=engine",
+        "SCRIPT_TESTS=scripts/a.test.mjs",
+        "SKIP_BUILD=1",
+        "GO_JOBS=3",
+        // The outer command's own options (make verify-change ARGS="--role
+        // reviewer"): Make exports them to every recipe's environment, and
+        // a script test's `make verification-replay` then passed them on
+        // to verify-observe, which refused --role (#880 review).
+        "ARGS=--role reviewer",
+        "PR=898",
+      ],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TEST_FILES: "tests/outer.spec.ts",
+          BASE_URL: "https://example.com",
+        },
+      },
+    );
+    assert.match(out, /^ok$/m);
+    assert.match(
+      out,
+      /make: files=tests\/own\.spec\.ts go= scripts= skip= jobs=3 args= pr=$/m,
+    );
+    assert.match(
+      out,
+      /env: files=tests\/own\.spec\.ts base= port=6543 args=$/m,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

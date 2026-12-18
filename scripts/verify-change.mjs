@@ -1,0 +1,1138 @@
+// The local verification of a change (#880): plan the working tree with
+// the verification planner (scripts/verify-plan.mjs, #879) and run what
+// the plan selects, the evidence only a local run supplies, and nothing
+// else. Remote CI stays exhaustive and compares the same plan with every
+// test's outcome (scripts/verify-observe.mjs), so the reviewer can start
+// while it runs.
+//
+//   make verify-change                         plan and run the working tree
+//   make verify-change ARGS="--dry-run"        show the route, run nothing
+//   make verify-change ARGS="--dry-run --head <rev>"  a commit's route
+//   make verify-change ARGS="--role reviewer"  record who ran it
+//   make verify-change ARGS="--plan <plan.json>"  a saved, widened plan
+//
+// A plan takes one of four routes (`route`): Markdown alone runs nothing;
+// durations alone run `make check-durations`, #878's whole gate; a plan
+// that expands to the full suite (an unknown path, the machinery that
+// decides what runs, the toolchain, no trustworthy comparison, or a
+// widening to `full`) runs `make pre-pr`, the deliberate full route; and
+// anything else runs the plan's units (`stagesFor`). Each unit runs by its
+// exact name, and the run fails when a selected spec file or Go package
+// leaves no result in its report, so nothing the plan selected can vanish
+// on the way to the runner. The run builds the app once, regenerates the
+// whole gallery when the plan owes artwork (until #875 decides otherwise),
+// rebuilds only when that changed `web/examples`, serves each browser
+// stage its own preview, and fails when the candidate changes under it.
+//
+// It writes a record and the pull request's verification section under
+// .verification/verify-change (ignored by Git). docs/contributing.md,
+// Verification plan, describes the routes and the handoff.
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { localPool } from "./go-race.mjs";
+import { digestTree, makeRunner, workingTree } from "./pre-pr.mjs";
+import { chromiumResults } from "./verify-observe.mjs";
+import {
+  effectiveUnits,
+  explain,
+  makePlan,
+  staleness,
+  widen,
+} from "./verify-plan.mjs";
+import * as defaultPolicy from "./verify-plan-policy.mjs";
+
+export const recordSchema = "tangent-garden/verify-change-record";
+export const recordVersion = 1;
+
+const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const short = (sha) => (sha ? sha.slice(0, 12) : "unknown");
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const nameOf = (unit) => unit.slice(unit.indexOf(":") + 1);
+
+// ---------------------------------------------------------------------------
+// The route a plan takes.
+
+// The base the plan compared with, for make check-durations, which
+// compares with origin/main unless told otherwise.
+const baseArgs = (plan) =>
+  plan.base?.ref && plan.base.ref !== "origin/main"
+    ? [`BASE=${plan.base.ref}`]
+    : [];
+
+export function route(plan) {
+  const additions = plan.additions ?? [];
+  const asked = additions.filter(
+    (a) => a.unit === "full" || a.unit === "local:pre-pr",
+  );
+  if (
+    !plan.source ||
+    plan.full ||
+    asked.length ||
+    (plan.selected ?? []).some((s) => s.unit === "full")
+  )
+    return {
+      kind: "full",
+      command: "make pre-pr",
+      args: ["pre-pr"],
+      reasons: [
+        ...(plan.full?.reasons ?? []).map(
+          (r) => `${r.path ? `${r.path} ` : ""}${r.reason}`,
+        ),
+        ...asked.map((a) => `the ${a.role} asked for ${a.unit}: ${a.reason}`),
+      ],
+    };
+  const widened = additions.some(
+    (a) => !a.unit.startsWith("local:") || runnable.has(a.unit.slice(6)),
+  );
+  if (plan.class === "durations" && !widened)
+    return {
+      kind: "durations",
+      command: "make check-durations",
+      args: ["check-durations", ...baseArgs(plan)],
+      reasons: ["only shard durations change: #878's whole local gate"],
+    };
+  const units = [...effectiveUnits(plan)].filter(
+    (u) => !u.startsWith("local:"),
+  );
+  const runs = [...owedBy(plan)].some((id) => runnable.has(id));
+  if (!units.length && !runs)
+    return {
+      kind: "none",
+      command: null,
+      reasons: [
+        plan.class === "docs"
+          ? "documentation and settings that no build or test reads"
+          : "the plan selects no check",
+      ],
+    };
+  return {
+    kind: "affected",
+    command: "make verify-change",
+    reasons: ["the plan's affected checks"],
+  };
+}
+
+// Local obligations a command can meet, which a widening asks this run to
+// meet: the gallery, the WebKit spec files and the durations gate.
+const runnable = new Set(["thumbnails", "webkit", "check-durations"]);
+
+// Local obligations a plan owes, by id: the planner's and any added.
+const owedBy = (plan) =>
+  new Set([
+    ...(plan.obligations ?? []).map((o) => o.id),
+    ...(plan.additions ?? [])
+      .filter((a) => a.unit.startsWith("local:"))
+      .map((a) => a.unit.slice(6)),
+  ]);
+
+// ---------------------------------------------------------------------------
+// The stages a plan's units map onto, each unit in exactly one.
+
+export function stagesFor(
+  plan,
+  {
+    darwin,
+    parallel = true,
+    reportDir = join(".verification", "verify-change", "reports"),
+    platform = process.platform,
+  },
+) {
+  const units = [...effectiveUnits(plan)]
+    .filter((u) => u !== "full" && !u.startsWith("local:"))
+    .sort(order);
+  const of = (kind) => units.filter((u) => u.startsWith(`${kind}:`));
+  const checks = of("check").map(nameOf);
+  const owed = owedBy(plan);
+  const quick = [
+    ["format", "format-check"],
+    ["typecheck", "typecheck"],
+    ["vet", "vet"],
+  ]
+    .filter(([c]) => checks.includes(c))
+    .map(([c, target]) => ({
+      name: target,
+      args: [target],
+      units: [`check:${c}`],
+    }));
+  const scripts = of("script").length
+    ? {
+        name: "test-scripts",
+        args: [
+          "test-scripts",
+          `SCRIPT_TESTS=${of("script").map(nameOf).join(" ")}`,
+        ],
+        units: of("script"),
+      }
+    : null;
+  const go = of("go").length
+    ? {
+        name: "test-go",
+        args: ["test-go", `GO_PACKAGES=${of("go").map(nameOf).join(" ")}`],
+        env: { RACE_TIMINGS: join(reportDir, "go-timings.json") },
+        units: of("go"),
+        stream: true,
+      }
+    : null;
+  // Full regeneration until #875 decides otherwise: the artwork interface
+  // a narrower generator would replace. Its gallery check runs after it.
+  const thumbnails = owed.has("thumbnails")
+    ? {
+        name: "thumbnails",
+        args: ["thumbnails"],
+        artwork: "full",
+        units: [],
+        stream: true,
+      }
+    : null;
+  const gallery = "chromium:tests/gallery.spec.ts";
+  const chromium = of("chromium");
+  const extra = thumbnails && !chromium.includes(gallery) ? [gallery] : [];
+  const webkit = of("webkit");
+  // WebKit asked for without WebKit units (local:webkit): every WebKit
+  // spec file the plan knows of.
+  const webkitExtra =
+    owed.has("webkit") && !webkit.length
+      ? [...(plan.selected ?? []), ...(plan.excluded ?? [])]
+          .map((x) => x.unit)
+          .filter((u) => u.startsWith("webkit:"))
+          .sort(order)
+      : [];
+  const gaps = [];
+  const skipped = [];
+  const runsWebkit = webkit.length + webkitExtra.length > 0 && darwin;
+  if (webkit.length + webkitExtra.length && !darwin) {
+    gaps.push(
+      `WebKit not run on ${platform}: CI's webkit job runs ${plural(webkit.length + webkitExtra.length, "spec file")} on macOS`,
+    );
+    skipped.push(...webkit);
+  }
+  const needsBuild =
+    checks.includes("build") ||
+    checks.includes("wasm") ||
+    chromium.length + extra.length > 0 ||
+    runsWebkit ||
+    Boolean(thumbnails);
+  const build = needsBuild
+    ? {
+        name: "build",
+        args: ["build"],
+        units: checks.includes("build") ? ["check:build"] : [],
+      }
+    : null;
+  const wasm = checks.includes("wasm")
+    ? {
+        name: "test-wasm",
+        args: ["test-wasm", "SKIP_WASM=1"],
+        units: ["check:wasm"],
+      }
+    : null;
+  const after = [];
+  if (thumbnails)
+    after.push({
+      name: "rebuild",
+      args: ["build", "SKIP_WASM=1"],
+      onlyIfChanged: true,
+      units: [],
+      stream: true,
+    });
+  const files = (list) => list.map(nameOf).sort(order).join(" ");
+  if (chromium.length + extra.length)
+    after.push({
+      name: "test-browser",
+      args: ["test-browser", "SKIP_BUILD=1", "REPORTER=dot,json"],
+      env: {
+        TEST_FILES: files([...chromium, ...extra]),
+        PLAYWRIGHT_JSON_OUTPUT_NAME: join(reportDir, "chromium-report.json"),
+      },
+      browser: "chromium",
+      // This build on a preview of its own (scripts/pre-pr.mjs,
+      // stageEnvironment), never a server already running or BASE_URL.
+      preview: true,
+      units: chromium,
+      extra,
+      stream: true,
+    });
+  if (runsWebkit)
+    after.push({
+      name: "test-webkit",
+      args: [
+        "test-webkit",
+        "SKIP_BUILD=1",
+        "REPORTER=dot,json",
+        ...(parallel ? ["LOCAL_WEBKIT_JOBS=3"] : []),
+      ],
+      env: {
+        TEST_FILES: files([...webkit, ...webkitExtra]),
+        PLAYWRIGHT_JSON_OUTPUT_NAME: join(reportDir, "webkit-report.json"),
+      },
+      browser: "webkit",
+      preview: true,
+      units: webkit,
+      extra: webkitExtra,
+      stream: true,
+    });
+  if (owed.has("check-durations"))
+    after.push({
+      name: "check-durations",
+      args: ["check-durations", ...baseArgs(plan)],
+      units: [],
+    });
+  return { quick, scripts, go, build, wasm, thumbnails, after, gaps, skipped };
+}
+
+const stageList = (stages) =>
+  [
+    ...stages.quick,
+    stages.scripts,
+    stages.go,
+    stages.build,
+    stages.wasm,
+    stages.thumbnails,
+    ...stages.after,
+  ].filter(Boolean);
+
+// Every plan unit the stages account for: run, or left to CI as a gap.
+export function stageUnits(stages) {
+  return [
+    ...new Set([
+      ...stageList(stages).flatMap((s) => s.units),
+      ...stages.skipped,
+    ]),
+  ].sort(order);
+}
+
+// ---------------------------------------------------------------------------
+// What ran, from the reports.
+
+// The spec files a Playwright JSON report holds at least one test of, in
+// the given project and with a reported outcome (a skip counts):
+// Chromium's results are no evidence for WebKit, and an entry naming no
+// project or outcome is evidence of nothing.
+export function specsSeen(report, env) {
+  const seen = new Set();
+  const walk = (suite, file) => {
+    for (const spec of suite.specs ?? [])
+      for (const t of spec.tests ?? [])
+        if (t.projectName === env && typeof t.status === "string")
+          seen.add(`${env}:tests/${file}`);
+    for (const child of suite.suites ?? []) walk(child, file);
+  };
+  for (const suite of report?.suites ?? []) walk(suite, suite.file);
+  return new Set([...seen].sort(order));
+}
+
+// The selected Go packages a local record (go-race.mjs --local,
+// RACE_TIMINGS) does not show run: in each pass that lists the package
+// (`planned`), at least one of its tests, in a record that finished. A
+// pass whose build leaves a package's tests out owes nothing for it.
+export function goMissing(record, units) {
+  const module = defaultPolicy.goModule;
+  const pkgOf = (u) => {
+    const dir = u.slice(3);
+    return dir ? `${module}/${dir}` : module;
+  };
+  if (!record) return units.map((u) => `${u} (no record)`);
+  if (record.complete !== true)
+    return units.map((u) => `${u} (the record is incomplete)`);
+  const missing = [];
+  for (const u of units) {
+    const pkg = pkgOf(u);
+    const passes = ["race", "native"].filter((pass) =>
+      record.planned ? record.planned[pass]?.includes(pkg) : true,
+    );
+    if (!passes.length) {
+      missing.push(`${u} (Go listed no tests)`);
+      continue;
+    }
+    for (const pass of passes)
+      if (!Object.keys(record[pass]?.[pkg]?.tests ?? {}).length)
+        missing.push(`${u} (${pass})`);
+  }
+  return missing;
+}
+
+// ---------------------------------------------------------------------------
+// The runner. Stages overlap as in make pre-pr (#845): the quick checks,
+// the script tests, Go and the build together, then the engine checks and
+// the gallery, which may start its 2D and 4D pages beside Go; the browser
+// suites run one at a time afterward. A failure stops everything still
+// running, and a stop (Ctrl-C) is recorded as such.
+
+export async function runChange({
+  stages,
+  run,
+  now,
+  digest,
+  dirty,
+  changedSince,
+  readReport,
+  readGo,
+  log,
+  parallel = true,
+  controller = new AbortController(),
+}) {
+  const all = stageList(stages);
+  const start = now();
+  const times = [];
+  const results = [];
+  const messages = [];
+  const vanished = [];
+  const done = new Set();
+  const { signal } = controller;
+  let failed;
+  const fail = (name, message) => {
+    if (failed) return;
+    failed = name;
+    if (message) {
+      messages.push(message);
+      log(message);
+    }
+    controller.abort();
+  };
+  // A stage that passed must also show a result for each spec file or Go
+  // package it was given.
+  const lost = (s) => {
+    if (s.browser) {
+      const seen = specsSeen(readReport(s), s.browser);
+      return [...s.units, ...(s.extra ?? [])].filter((u) => !seen.has(u));
+    }
+    if (s.name === "test-go") return goMissing(readGo(s), s.units);
+    return [];
+  };
+  const timed = async (s, options = {}) => {
+    if (signal.aborted) return;
+    const t0 = now();
+    let ok = false;
+    try {
+      ok = await run(s, { stream: Boolean(s.stream), signal, ...options });
+    } catch (error) {
+      if (!signal.aborted) log(error.stack ?? String(error));
+    }
+    ok = ok && !signal.aborted;
+    if (ok) {
+      let missing = [];
+      try {
+        missing = lost(s);
+      } catch (error) {
+        // Evidence that cannot be read fails this stage, which stops the
+        // others, rather than escaping the run with no record.
+        ok = false;
+        const message = `${s.name} passed but its report could not be read (${String(error.message).split("\n")[0]}): what it ran is unknown`;
+        messages.push(message);
+        log(message);
+      }
+      if (missing.length) {
+        ok = false;
+        vanished.push(...missing);
+        const message = `${s.name} passed but left no result for ${missing.join(", ")}: a selected test vanished between the plan and the runner`;
+        messages.push(message);
+        log(message);
+      }
+    }
+    const seconds = (now() - t0) / 1000;
+    // A stage still running when another failed, or the run was stopped,
+    // did not fail: it was stopped, and did not run to its end.
+    const stopped = !ok && signal.aborted;
+    times.push({ name: s.name, seconds, offset: (t0 - start) / 1000, ok });
+    results.push({
+      name: s.name,
+      units: s.units,
+      ok,
+      ...(stopped && { stopped }),
+      seconds,
+    });
+    if (ok) done.add(s);
+    else if (!signal.aborted) fail(s.name);
+  };
+
+  const before = stages.thumbnails ? digest() : null;
+  const goDone = stages.go ? timed(stages.go, { stream: true }) : undefined;
+  const checks = [...stages.quick, stages.scripts].filter(Boolean);
+  const sequence = async () => {
+    for (const s of checks) await timed(s);
+  };
+  const quickDone = parallel
+    ? Promise.all(checks.map((s) => timed(s)))
+    : sequence();
+  if (!parallel) await quickDone;
+  if (stages.build) await timed(stages.build);
+  const checksDone = Promise.all([
+    goDone,
+    quickDone,
+    stages.wasm ? timed(stages.wasm) : undefined,
+  ]);
+  if (!parallel) await checksDone;
+  await Promise.all([
+    checksDone,
+    stages.thumbnails
+      ? timed(stages.thumbnails, { stream: true, goDone, checksDone, parallel })
+      : undefined,
+  ]);
+
+  let rebuilt = null;
+  let guarded = false;
+  for (const s of stages.after) {
+    if (signal.aborted) break;
+    if (s.onlyIfChanged) {
+      rebuilt = digest() !== before;
+      if (!rebuilt) continue;
+    }
+    if (s.browser && !guarded) {
+      guarded = true;
+      const changed = changedSince();
+      if (changed.length) {
+        fail(
+          "stale",
+          `The candidate changed during the run (${changed.slice(0, 10).join(", ")}${changed.length > 10 ? ", …" : ""}): what ran no longer describes it. Plan and run again.`,
+        );
+        break;
+      }
+    }
+    await timed(s, { stream: true });
+  }
+  if (!signal.aborted) {
+    const changed = changedSince();
+    if (changed.length)
+      fail(
+        "stale",
+        `The candidate changed during the run (${changed.slice(0, 10).join(", ")}): what ran no longer describes it. Plan and run again.`,
+      );
+  }
+  if (!signal.aborted && stages.thumbnails) {
+    const files = dirty();
+    if (files)
+      fail("gallery", `Commit the regenerated gallery files:\n${files}`);
+  }
+  const canceled = signal.aborted && !failed;
+  if (canceled) failed = "interrupted";
+  times.sort((a, b) => a.offset - b.offset);
+  times.push({ name: "verify-change", seconds: (now() - start) / 1000 });
+  // What did not run to its end: stages started and then stopped, apart
+  // from those never started.
+  const started = new Set(results.map((r) => r.name));
+  const notRun = failed
+    ? all
+        .filter((s) => !s.onlyIfChanged && !done.has(s) && s.name !== failed)
+        .map((s) => s.name)
+    : [];
+  const stopped = notRun.filter((n) => started.has(n));
+  const notStarted = notRun.filter((n) => !started.has(n));
+  return {
+    ok: !failed,
+    ...(failed && { failed }),
+    canceled,
+    times,
+    results,
+    notRun,
+    stopped,
+    notStarted,
+    rebuilt,
+    executed: [...new Set([...done].flatMap((s) => s.units))].sort(order),
+    extra: [...new Set([...done].flatMap((s) => s.extra ?? []))].sort(order),
+    vanished: vanished.sort(order),
+    messages,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The record and the handoff.
+
+const evidenceText = {
+  thumbnails: "Inspect the regenerated thumbnails in both themes",
+};
+
+export function changeRecord(result, context) {
+  const {
+    plan,
+    planFile,
+    route: rt,
+    stages,
+    role,
+    head,
+    startTree,
+    endTree,
+  } = context;
+  const owed = owedBy(plan);
+  const ran = new Set(result.results.filter((r) => r.ok).map((r) => r.name));
+  const done = [];
+  const evidence = [];
+  if (rt.kind === "full" && result.ok)
+    done.push(
+      context.darwin
+        ? "make pre-pr: check, thumbnails and the full Chromium and WebKit suites"
+        : "make pre-pr: check, thumbnails and the full Chromium suite",
+    );
+  if (ran.has("thumbnails"))
+    done.push(
+      `Thumbnails regenerated in full${ran.has("test-browser") ? ", the gallery spec passed" : ""}${result.ok ? " and the gallery files are committed" : ""}`,
+    );
+  if (ran.has("test-webkit")) done.push("WebKit spec files on macOS");
+  if (ran.has("check-durations")) done.push("make check-durations");
+  const policyText = (id) =>
+    defaultPolicy.obligations[id]?.text ??
+    plan.obligations?.find((o) => o.id === id)?.text ??
+    id;
+  for (const id of [...owed].sort(order)) {
+    if (id === "pre-pr" && rt.kind === "full" && result.ok) continue;
+    if (id === "check-durations" && ran.has("check-durations")) continue;
+    if (
+      id === "webkit" &&
+      (ran.has("test-webkit") ||
+        (rt.kind === "full" && result.ok && context.darwin))
+    )
+      continue;
+    if (id === "thumbnails") {
+      if (!(ran.has("thumbnails") || (rt.kind === "full" && result.ok)))
+        evidence.push({ id, text: policyText(id) });
+      evidence.push({
+        id: "thumbnails-inspection",
+        text: evidenceText.thumbnails,
+      });
+      continue;
+    }
+    evidence.push({ id, text: policyText(id) });
+  }
+  // Every full route regenerates the gallery (make pre-pr), whatever its
+  // plan lists: an unsafe comparison or a widening to full owes the
+  // inspection too.
+  if (
+    rt.kind === "full" &&
+    !evidence.some((e) => e.id === "thumbnails-inspection")
+  )
+    evidence.push({
+      id: "thumbnails-inspection",
+      text: evidenceText.thumbnails,
+    });
+  // The full route's cost is make pre-pr's own: its stages, their overlap
+  // and its build, which make verification-report reads from this record.
+  // Without a usable record of its own, the wrapper's stage stands.
+  const own = rt.kind === "full" && result.inner?.stages?.length;
+  const wrapper = result.times
+    .filter((t) => t.name !== "verify-change")
+    .map(({ name, offset, seconds, ok }) => ({ name, offset, seconds, ok }));
+  const gaps = [...(rt.kind === "affected" ? (stages?.gaps ?? []) : [])];
+  if (rt.kind === "full" && !context.darwin)
+    gaps.push(
+      `WebKit not run on ${context.platform ?? process.platform}: CI's webkit job runs it on macOS`,
+    );
+  if (context.notApplied)
+    gaps.push(
+      `The saved plan of this tree added ${context.notApplied.units.join(", ")}, not run: it is stale (${context.notApplied.stale.join("; ")}), so widen the new plan again`,
+    );
+  if (plan.base?.moved)
+    gaps.push(
+      `The base has moved ${plural(plan.base.moved, "commit")} since the merge base: CI tests the merge with current main, so integrate it and run again before the handoff`,
+    );
+  if (!result.ok)
+    gaps.push(
+      result.canceled
+        ? "The run was canceled: it verifies nothing past that point"
+        : `The run failed at ${result.failed}: it verifies nothing past that point`,
+    );
+  return {
+    schema: recordSchema,
+    version: recordVersion,
+    role,
+    startedAt: context.startedAt,
+    head,
+    startTree,
+    endTree,
+    candidate: {
+      tree: plan.source?.candidateTree ?? startTree,
+      head: plan.source?.head ?? head,
+      working: plan.source?.working ?? null,
+    },
+    base: plan.base
+      ? {
+          ref: plan.base.ref,
+          commit: plan.base.commit,
+          mergeBase: plan.base.mergeBase,
+          moved: plan.base.moved,
+        }
+      : null,
+    plan: {
+      file: planFile ?? null,
+      planner: plan.planner ?? null,
+      policy: plan.policy ?? null,
+      class: plan.class,
+      classes: plan.classes ?? [],
+      full: plan.full?.reasons ?? null,
+      changes: (plan.changes ?? []).slice(0, 500),
+      changeCount: (plan.changes ?? []).length,
+      selected: (plan.selected ?? []).length,
+      additions: plan.additions ?? [],
+    },
+    route: rt,
+    webkit: Boolean(context.darwin),
+    parallel: context.parallel ?? null,
+    ok: result.ok,
+    failed: result.failed ?? null,
+    canceled: Boolean(result.canceled),
+    notRun: result.notRun,
+    stopped: result.stopped ?? [],
+    notStarted: result.notStarted ?? result.notRun,
+    inner: result.inner ?? null,
+    build: own
+      ? (result.inner.build ?? null)
+      : result.rebuilt === null || result.rebuilt === undefined
+        ? null
+        : result.rebuilt
+          ? "rebuilt"
+          : "reused",
+    totalSeconds:
+      result.times.find((t) => t.name === "verify-change")?.seconds ?? null,
+    stages: own
+      ? result.inner.stages.map(({ name, offset, seconds, ok }) => ({
+          name,
+          offset,
+          seconds,
+          ok,
+        }))
+      : wrapper,
+    ...(own && { wrapper }),
+    results: result.results,
+    executed: result.executed,
+    extra: result.extra ?? [],
+    skipped: rt.kind === "affected" ? (stages?.skipped ?? []) : [],
+    vanished: result.vanished,
+    messages: result.messages,
+    evidence: { done, owed: evidence },
+    gaps,
+    ci: "pending",
+  };
+}
+
+const listed = (items, n = 30) =>
+  items.length > n
+    ? `${items.slice(0, n).join(", ")} and ${items.length - n} more`
+    : items.join(", ");
+
+// The pull request's verification section: what was compared, what ran
+// and how it went, the evidence still owed, the gaps and CI.
+export function handoff(record) {
+  const lines = [];
+  const p = (s = "") => lines.push(s);
+  const w = record.candidate.working;
+  p("### Local verification");
+  p();
+  p(
+    `\`make verify-change\` (${record.role}) on candidate tree \`${short(record.candidate.tree)}\` from \`${short(record.candidate.head)}\`` +
+      (w
+        ? ` (${w.staged} staged, ${w.unstaged} unstaged, ${w.untracked} untracked)`
+        : "") +
+      (record.base
+        ? `, base \`${record.base.ref}\` at \`${short(record.base.commit)}\`, merge base \`${short(record.base.mergeBase)}\`.`
+        : ", with no trustworthy base."),
+  );
+  p();
+  const pl = record.plan;
+  p(
+    `- **Plan:** planner ${pl.planner?.version ?? "?"} \`${pl.planner?.revision ?? "?"}\`, policy ${pl.policy?.version ?? "?"} \`${pl.policy?.revision ?? "?"}\`; class \`${pl.class}\`${pl.classes.length > 1 ? ` (${pl.classes.join(", ")})` : ""}; ${plural(pl.changeCount, "changed path")}.`,
+  );
+  const rt = record.route;
+  p(
+    `- **Route:** ${
+      rt.kind === "affected"
+        ? "the plan's affected checks"
+        : rt.kind === "full"
+          ? "the full suite, `make pre-pr`"
+          : rt.kind === "durations"
+            ? "`make check-durations`, the durations-only gate"
+            : "no build or test"
+    }${rt.kind === "affected" ? "" : `: ${rt.reasons.join("; ")}`}.`,
+  );
+  p(
+    `- **Additions:** ${
+      pl.additions.length
+        ? pl.additions
+            .map((a) => `the ${a.role} added \`${a.unit}\`: ${a.reason}`)
+            .join("; ")
+        : "none"
+    }.`,
+  );
+  if (rt.kind === "affected") {
+    const of = (kind) =>
+      record.executed.filter((u) => u.startsWith(`${kind}:`)).map(nameOf);
+    // A summary line, and every unit behind it, however many.
+    const parts = [
+      of("check").length && `checks: ${of("check").join(", ")}`,
+      of("chromium").length &&
+        plural(of("chromium").length, "Chromium spec file"),
+      of("webkit").length && plural(of("webkit").length, "WebKit spec file"),
+      of("go").length &&
+        `${plural(of("go").length, "Go package")} in both passes`,
+      of("script").length && plural(of("script").length, "script test"),
+      record.extra.length &&
+        `added for the artwork: ${record.extra.join(", ")}`,
+    ].filter(Boolean);
+    p(
+      `- **Ran:** ${parts.length ? parts.join("; ") : "nothing"} (every unit below).`,
+    );
+  }
+  if (rt.kind === "full" && record.inner)
+    p(
+      `- **make pre-pr:** ${
+        record.inner.ok
+          ? "passed"
+          : `make pre-pr failed at ${record.inner.failed}${record.inner.notRun.length ? `; not run: ${record.inner.notRun.join(", ")}` : ""}`
+      }.`,
+    );
+  p(
+    `- **Result:** ${
+      record.ok
+        ? "passed"
+        : record.canceled
+          ? "canceled"
+          : `failed at ${record.failed}`
+    }.${record.stopped.length ? ` Stopped: ${record.stopped.join(", ")}.` : ""}${record.notStarted.length ? ` Never started: ${record.notStarted.join(", ")}.` : ""}${record.vanished.length ? ` Vanished: ${record.vanished.join(", ")}.` : ""}`,
+  );
+  if (record.stages.length)
+    p(
+      `- **Stage times (wall clock, overlapping):** ${record.stages
+        .map(
+          (s) =>
+            `${s.name} ${Math.round(s.seconds)} s (+${Math.round(s.offset)} s)`,
+        )
+        .join(", ")}; ${Math.round(record.totalSeconds ?? 0)} s in all.`,
+    );
+  p("- **Local evidence:**");
+  for (const d of record.evidence.done) p(`  - Done: ${d}.`);
+  for (const o of record.evidence.owed) p(`  - Owed: ${o.text}.`);
+  if (!record.evidence.done.length && !record.evidence.owed.length)
+    p("  - None owed.");
+  p(`- **Gaps:** ${record.gaps.length ? record.gaps.join("; ") : "none"}.`);
+  p(
+    "- **Remote CI:** pending. Every pull request run is exhaustive, and its `observe` job compares this plan with every result; the reviewer reads both.",
+  );
+  if (record.executed.length && rt.kind === "affected") {
+    p();
+    p("<details><summary>Every unit run</summary>");
+    p();
+    for (const u of record.executed) p(`- \`${u}\``);
+    for (const u of record.extra) p(`- \`${u}\` (for the artwork)`);
+    p();
+    p("</details>");
+  }
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Plans: a fresh one of the working tree, with what was added to it.
+
+// The current plan with a saved plan's additions, each replayed as a
+// widening of the current plan, which validates it. Nothing else of the
+// saved plan counts: its selection, class and source could describe
+// another state, or have been edited. A stale saved plan, of another tree,
+// base or planner, is dropped, and `onStale` hears of its additions, which
+// then do not run; `strict` (--plan) refuses it instead.
+export function preparePlan({
+  current,
+  saved,
+  strict = false,
+  file = "the saved plan",
+  onStale = () => {},
+}) {
+  if (!saved) return current;
+  const stale = staleness(saved, current);
+  if (stale) {
+    if (strict)
+      throw new Error(
+        `${file} is stale:\n${stale.map((s) => `- ${s}`).join("\n")}\nplan again (make verify-plan) and widen the new plan`,
+      );
+    if (saved.additions?.length) onStale(saved.additions, stale);
+    return current;
+  }
+  let plan = current;
+  for (const a of saved.additions ?? [])
+    try {
+      plan = widen(plan, a);
+    } catch (error) {
+      throw new Error(`${file} adds ${a.unit}: ${error.message}`);
+    }
+  return plan;
+}
+
+function parseArgs(argv) {
+  const opts = { role: "implementer" };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const value = () => {
+      if (i + 1 >= argv.length) throw new Error(`${a} needs a value`);
+      return argv[++i];
+    };
+    if (a === "--dry-run") opts.dryRun = true;
+    else if (a === "--base") opts.base = value();
+    else if (a === "--head") opts.head = value();
+    else if (a === "--plan") opts.plan = value();
+    else if (a === "--role") opts.role = value();
+    else throw new Error(`unknown option ${a}`);
+  }
+  if (!["implementer", "reviewer"].includes(opts.role))
+    throw new Error("--role is implementer or reviewer");
+  // Only the working tree can be run; a commit's route can be shown.
+  if (opts.head && !opts.dryRun)
+    throw new Error(
+      "--head shows a commit's route and needs --dry-run: only the working tree runs",
+    );
+  return opts;
+}
+
+const gitIn = (cwd) => (args, env) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", env });
+
+const describe = (s) => {
+  const files = s.env?.TEST_FILES?.split(" ") ?? [];
+  return `${s.name}: make ${s.args.join(" ")}${
+    files.length
+      ? ` (${plural(files.length, "spec file")}: ${listed(files, 8)})`
+      : ""
+  }`;
+};
+
+// The command, with every effect injectable for the tests.
+export async function verifyChange({
+  argv = [],
+  cwd = process.cwd(),
+  env = process.env,
+  log = (s) => console.log(s),
+  darwin = process.platform === "darwin",
+  parallel = !env.CI && localPool().slots >= 4,
+  run,
+  now = () => performance.now(),
+  readReport,
+  readGo,
+  controller = new AbortController(),
+} = {}) {
+  const opts = parseArgs(argv);
+  const state = resolve(cwd, env.VERIFICATION_DIR ?? ".verification");
+  const git = gitIn(cwd);
+  const tree = () => workingTree(git);
+  const startedAt = new Date().toISOString();
+  const head = git(["rev-parse", "HEAD"]).trim();
+  const current = makePlan({ cwd, base: opts.base, head: opts.head, tree });
+  const planFile = current.source
+    ? join(state, "plans", `${current.source.candidateTree}.json`)
+    : null;
+  // The fresh plan decides; a saved one adds only its validated widenings.
+  const savedFile =
+    opts.plan ?? (planFile && existsSync(planFile) ? planFile : null);
+  // A stale saved plan's additions do not run. Say so, and keep that plan
+  // as it is: it is the only record of what was added (#880 review).
+  let notApplied = null;
+  const plan = preparePlan({
+    current,
+    saved: savedFile ? JSON.parse(readFileSync(savedFile, "utf8")) : null,
+    strict: Boolean(opts.plan),
+    file: opts.plan ?? "the saved plan of this tree",
+    onStale: (additions, stale) => {
+      notApplied = { units: additions.map((a) => a.unit), stale };
+      log(
+        `verify-change: the saved plan of this tree is stale (${stale.join("; ")}), so its additions are not run: ${notApplied.units.join(", ")}. Plan again (make verify-plan) and widen the new plan.`,
+      );
+    },
+  });
+  if (planFile && !notApplied) {
+    mkdirSync(dirname(planFile), { recursive: true });
+    writeFileSync(planFile, JSON.stringify(plan, null, 2) + "\n");
+  }
+  const rt = route(plan);
+  const reportDir = join(state, "verify-change", "reports");
+  const stages =
+    rt.kind === "affected"
+      ? stagesFor(plan, { darwin, parallel, reportDir })
+      : null;
+  log(explain(plan));
+  log(`Route: ${rt.command ?? "nothing to run"} (${rt.reasons.join("; ")})`);
+  if (stages) for (const s of stageList(stages)) log(`  ${describe(s)}`);
+  if (opts.dryRun) return { code: 0, plan, route: rt, stages };
+
+  const runner = run ?? makeRunner(log);
+  // A report left by an earlier run must never stand for this one.
+  const fresh = async (s, options) => {
+    for (const file of [
+      s.env?.PLAYWRIGHT_JSON_OUTPUT_NAME,
+      s.env?.RACE_TIMINGS,
+      s.env?.PRE_PR_RECORD,
+    ])
+      if (file) {
+        mkdirSync(dirname(resolve(cwd, file)), { recursive: true });
+        rmSync(resolve(cwd, file), { force: true });
+      }
+    return runner(s, options);
+  };
+  const readJson = (file) => {
+    const path = resolve(cwd, file);
+    return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+  };
+  const startTree = current.source?.candidateTree ?? tree();
+  let result;
+  if (rt.kind === "affected") {
+    result = await runChange({
+      stages,
+      run: fresh,
+      now,
+      parallel,
+      controller,
+      log,
+      digest: () => digestTree(join(cwd, "web", "examples")),
+      dirty: () => git(["status", "--porcelain", "web/examples"]),
+      changedSince: () =>
+        git(["diff-tree", "-r", "--name-only", startTree, tree()])
+          .split("\n")
+          .filter(Boolean)
+          .filter((p) => !(stages.thumbnails && p.startsWith("web/examples/"))),
+      readReport:
+        readReport ?? ((s) => readJson(s.env.PLAYWRIGHT_JSON_OUTPUT_NAME)),
+      readGo: readGo ?? ((s) => readJson(s.env.RACE_TIMINGS)),
+    });
+  } else {
+    const start = now();
+    // The full route's make pre-pr writes its own record where this run
+    // can read it, so a failure names what it stopped before.
+    const innerFile = join(reportDir, "pre-pr.json");
+    const one =
+      rt.kind === "none"
+        ? null
+        : {
+            name: rt.args[0],
+            args: rt.args,
+            units: [],
+            stream: true,
+            ...(rt.kind === "full" && { env: { PRE_PR_RECORD: innerFile } }),
+          };
+    let ok = true;
+    if (one)
+      try {
+        ok = await fresh(one, { stream: true, signal: controller.signal });
+      } catch (error) {
+        log(error.stack ?? String(error));
+        ok = false;
+      }
+    const canceled = controller.signal.aborted;
+    ok = ok && !canceled;
+    const seconds = (now() - start) / 1000;
+    result = {
+      ok,
+      ...(!ok && { failed: canceled ? "interrupted" : one.name }),
+      canceled,
+      times: [
+        ...(one ? [{ name: one.name, seconds, offset: 0, ok }] : []),
+        { name: "verify-change", seconds },
+      ],
+      results: one ? [{ name: one.name, units: [], ok, seconds }] : [],
+      notRun: [],
+      stopped: [],
+      notStarted: [],
+      ...(rt.kind === "full" && { inner: innerRecord(readJson, innerFile) }),
+      rebuilt: null,
+      executed: ok && rt.kind === "full" ? ["full"] : [],
+      vanished: [],
+      messages: [],
+    };
+  }
+  // Every route ran a check of the tree it planned. The full route's
+  // gallery may be regenerated, which make pre-pr itself requires to be
+  // committed; anything else changed means what ran describes another tree.
+  const endTree = tree();
+  if (rt.kind !== "affected" && result.ok) {
+    const changed = git(["diff-tree", "-r", "--name-only", startTree, endTree])
+      .split("\n")
+      .filter(Boolean)
+      .filter((p) => !(rt.kind === "full" && p.startsWith("web/examples/")));
+    if (changed.length) {
+      const message = `The candidate changed during the run (${changed.slice(0, 10).join(", ")}${changed.length > 10 ? ", …" : ""}): what ran no longer describes it. Plan and run again.`;
+      log(message);
+      result = {
+        ...result,
+        ok: false,
+        failed: "stale",
+        messages: [...result.messages, message],
+      };
+    }
+  }
+  const record = changeRecord(result, {
+    plan,
+    planFile: planFile && relativeTo(cwd, planFile),
+    route: rt,
+    stages,
+    role: opts.role,
+    head,
+    startTree,
+    endTree,
+    startedAt,
+    darwin,
+    parallel,
+    notApplied,
+  });
+  const text = handoff(record);
+  log("");
+  log(text);
+  try {
+    const dir = join(state, "verify-change");
+    mkdirSync(dir, { recursive: true });
+    const base = join(
+      dir,
+      `${startedAt.replace(/[:.]/g, "-")}-${head.slice(0, 8)}`,
+    );
+    writeFileSync(`${base}.json`, JSON.stringify(record, null, 2) + "\n");
+    writeFileSync(`${base}.md`, text + "\n");
+    log(
+      `\nverify-change: record and verification section in ${relativeTo(cwd, base)}.{json,md}`,
+    );
+  } catch (error) {
+    log(`verify-change: no record: ${error.message}`);
+  }
+  log(
+    record.ok
+      ? `verify-change: ${rt.kind === "none" ? "nothing to run" : "passed"}`
+      : `verify-change: ${record.canceled ? "canceled" : `${record.failed} failed`}${record.notRun.length ? `; not run: ${record.notRun.join(", ")}` : ""}`,
+  );
+  return { code: record.ok ? 0 : record.canceled ? 130 : 1, record, plan };
+}
+
+// What the full route's make pre-pr recorded of itself, or null.
+function innerRecord(readJson, file) {
+  try {
+    const r = readJson(file);
+    if (r?.schema !== "tangent-garden/pre-pr-record") return null;
+    return {
+      ok: r.ok,
+      failed: r.failed ?? null,
+      notRun: r.notRun ?? [],
+      build: r.build ?? null,
+      totalSeconds: r.totalSeconds ?? null,
+      stages: r.stages ?? [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+const relativeTo = (cwd, path) => {
+  const r = resolve(path);
+  const c = resolve(cwd);
+  return r.startsWith(`${c}/`) ? r.slice(c.length + 1) : r;
+};
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  const controller = new AbortController();
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.on(signal, () => controller.abort());
+  verifyChange({ argv: process.argv.slice(2), controller })
+    .then(({ code }) => (process.exitCode = code))
+    .catch((error) => {
+      console.error(`verify-change: ${error.message}`);
+      process.exitCode = 2;
+    });
+}

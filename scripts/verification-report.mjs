@@ -1,6 +1,7 @@
 // Reports what verification cost and where the wait went (#878), from
 // Verify runs, their attempts, jobs and steps, the timing artifacts CI
-// uploads, and local `make pre-pr` records. Read-only: it only sends GET
+// uploads, and local `make pre-pr` and `make verify-change` records.
+// Read-only: it only sends GET
 // requests through `gh api`, and reads JSON out of artifact archives with
 // `unzip -p`, never extracting or running anything from them.
 //
@@ -14,8 +15,9 @@
 // reads back after the artifacts expire, independent of this machine's
 // history; --no-timings skips the timing artifacts; --approved PR=TIME
 // counts a PR's interval from its exploration approval. A live report
-// includes the local `make pre-pr` records under .verification/pre-pr that
-// match a run's trees; --pre-pr FILE adds one whatever it matches, and
+// includes the local records under .verification/pre-pr and
+// .verification/verify-change that match a run's trees; --pre-pr FILE adds
+// one of either whatever it matches, and
 // --all-local shows the rest. For the schedule, --count N comparable runs
 // (5) from at most --examine N recent ones (20). Completed attempts,
 // commits and artifact contents are cached under .verification/cache
@@ -275,20 +277,27 @@ async function collect(repo, runs, { timings, limits, gaps, trees = false }) {
   });
 }
 
-// Local pre-PR records: those named, or every one in the state directory.
+// Local records: those named, or every one in the state directory, of
+// make pre-pr and of make verify-change (#880).
+const localSchemas = [
+  "tangent-garden/pre-pr-record",
+  "tangent-garden/verify-change-record",
+];
 function localRecords(paths) {
-  const dir = join(stateDir(), "pre-pr");
   const files = paths.length
     ? paths
-    : existsSync(dir)
-      ? readdirSync(dir)
-          .filter((f) => f.endsWith(".json"))
-          .sort()
-          .map((f) => join(dir, f))
-      : [];
+    : ["pre-pr", "verify-change"].flatMap((name) => {
+        const dir = join(stateDir(), name);
+        return existsSync(dir)
+          ? readdirSync(dir)
+              .filter((f) => f.endsWith(".json"))
+              .sort()
+              .map((f) => join(dir, f))
+          : [];
+      });
   return files
     .map((f) => JSON.parse(readFileSync(f, "utf8")))
-    .filter((r) => r.schema === "tangent-garden/pre-pr-record");
+    .filter((r) => localSchemas.includes(r.schema));
 }
 
 const minutes = (s) =>
@@ -348,7 +357,7 @@ function printReport(report, log) {
   }
   for (const l of report.local)
     log(
-      `  local pre-pr on ${l.head.slice(0, 8)}: ${minutes(l.wallSeconds)} wall, ${minutes(l.stageSeconds)} of stages (${minutes(l.overlapSeconds)} overlapping); build ${l.build ?? "unknown"}; ${l.ok ? "passed" : `failed at ${l.failed}`}` +
+      `  local ${l.kind} on ${l.head.slice(0, 8)}: ${minutes(l.wallSeconds)} wall, ${minutes(l.stageSeconds)} of stages (${minutes(l.overlapSeconds)} overlapping); build ${l.build ?? "unknown"}; ${l.ok ? "passed" : `failed at ${l.failed}`}` +
         (l.matches.length
           ? `; CI runs: ${l.matches
               .map(

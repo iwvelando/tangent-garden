@@ -1247,6 +1247,86 @@ test("a run's tested tree comes from its build artifact, never from its head", (
   assert.deepEqual(testedTree([]), { tree: null, evidence: "none" });
 });
 
+// A check job that fails uploads no build, but names its tree first in a
+// marker that cannot fail the job (#897). The marker and the build must
+// agree; anything else is never a single tested tree.
+test("a run's tested tree comes from its tree marker when check uploaded no build", () => {
+  const tree = (n) => n.repeat(40);
+  const named = (name, expired = false) => ({
+    id: 1,
+    name,
+    created_at: at(0),
+    expired,
+  });
+  assert.deepEqual(testedTree([named(`tested-tree-${tree("a")}`, true)]), {
+    tree: tree("a"),
+    evidence: "tree-marker",
+  });
+  // With the build too, the build is the evidence: they name one tree.
+  assert.deepEqual(
+    testedTree([named(`tested-tree-${tree("a")}`), named(`dist-${tree("a")}`)]),
+    { tree: tree("a"), evidence: "build-artifact" },
+  );
+  assert.deepEqual(
+    testedTree([named(`tested-tree-${tree("a")}`), named(`dist-${tree("b")}`)]),
+    { tree: null, evidence: "ambiguous" },
+  );
+  assert.deepEqual(
+    testedTree([
+      named(`tested-tree-${tree("a")}`),
+      named(`tested-tree-${tree("b")}`),
+    ]),
+    { tree: null, evidence: "ambiguous" },
+  );
+  // Only whole names count: a short or suffixed one is no tree.
+  assert.deepEqual(testedTree([named(`tested-tree-${"a".repeat(12)}`)]), {
+    tree: null,
+    evidence: "none",
+  });
+});
+
+// Deployment and main's reuse of a pull request's build trust only the
+// build a passing check uploaded, never the marker (#897).
+test("reuse and deploy read only dist-<tree>; the marker cannot fail check", () => {
+  const workflow = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
+    "utf8",
+  );
+  const job = (name) => {
+    const m = new RegExp(
+      `^  ${name}:\\n([\\s\\S]*?)(?=^  [\\w-]+:\\n|(?![\\s\\S]))`,
+      "m",
+    ).exec(workflow);
+    assert.ok(m, `job ${name}`);
+    return m[1];
+  };
+  const reuse = job("reuse");
+  assert.match(reuse, /actions\/artifacts\?name=dist-\$tree&/);
+  assert.doesNotMatch(reuse, /tested-tree/);
+  const deploy = job("deploy");
+  assert.match(deploy, /name: dist-\$\{\{ needs\.check\.outputs\.tree/);
+  assert.doesNotMatch(deploy, /tested-tree/);
+  const check = job("check");
+  const steps = check.split(/\n      - /).slice(1);
+  const at = (pattern) => steps.findIndex((s) => pattern.test(s));
+  const marker = at(/name: tested-tree-/);
+  assert.ok(marker > 0, "check uploads a tree marker");
+  assert.ok(marker < at(/run: make install/), "before installation");
+  assert.ok(marker < at(/run: make check /), "before make check");
+  assert.match(steps[marker], /continue-on-error: true/);
+  assert.match(steps[marker], /timeout-minutes: \d/);
+  // The marker names the tree the build is uploaded under.
+  const tree = at(/id: tree/);
+  assert.ok(tree >= 0 && tree < marker);
+  assert.match(
+    steps[marker],
+    /tested-tree-\$\{\{ steps\.tree\.outputs\.sha \}\}/,
+  );
+  const dist = at(/name: dist-/);
+  assert.match(steps[dist], /dist-\$\{\{ steps\.tree\.outputs\.sha \}\}/);
+  assert.doesNotMatch(steps[dist], /continue-on-error|if:/);
+});
+
 // A local record matches a run that tested one of its trees. A run whose
 // head has the tree but whose merge tree differs, or is unknown, is the
 // same branch state, never proof that CI verified that tree.

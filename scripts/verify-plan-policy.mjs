@@ -8,9 +8,10 @@
 // a lazily loaded module no area names, a change to this file or to the
 // machinery that decides what runs, and a build or toolchain change. Add a
 // rule here, with its reason, rather than letting such a path through.
-// Bump `policyVersion` when a rule's meaning changes.
+// Bump `policyVersion` when a rule's meaning changes: version 2 adds the
+// product invariants below (#880).
 
-export const policyVersion = 1;
+export const policyVersion = 2;
 
 export const goModule = "tangentgarden";
 
@@ -161,6 +162,7 @@ const exact =
 const machinery = exact(
   "scripts/verify-plan.mjs",
   "scripts/verify-plan-policy.mjs",
+  "scripts/verify-change.mjs",
   "scripts/verify-graph.mjs",
   "scripts/verify-observe.mjs",
   "scripts/go-race.mjs",
@@ -415,6 +417,32 @@ export const rules = [
     reason: "orders the local Go pool, which go-race's tests check",
   },
 ];
+
+// What every product change runs, whatever it reaches (#880): the format,
+// types and vet; the production build and the engine's checks, which
+// include the development worker's (scripts/test-dev-worker.mjs); the
+// production CSP with real SVG, PNG, WebP and MP4 exports under it
+// (csp.spec.ts); the engine loading, the planar presets computing and a
+// real SVG export (browser.spec.ts); and links made by earlier versions
+// (study-link.spec.ts). Each is cheap beside the rest of a product
+// change's checks. Opening all three notebooks is gallery.spec.ts, which
+// every change that reaches what the app loads runs after regenerating the
+// artwork it owes (scripts/verify-change.mjs); a product input the app
+// never loads, such as LICENSE or a module nothing imports yet, owes none. Affected Go packages and their consumers
+// are already selected whole.
+export const productInvariants = {
+  reason: "an invariant of every product change",
+  units: [
+    "check:format",
+    "check:typecheck",
+    "check:vet",
+    "check:build",
+    "check:wasm",
+    "chromium:tests/csp.spec.ts",
+    "chromium:tests/browser.spec.ts",
+    "chromium:tests/study-link.spec.ts",
+  ],
+};
 
 // Modules whose change calls for local checks only a person can make:
 // printable output (requests, geometry and export of a print) asks for a

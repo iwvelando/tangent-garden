@@ -54,7 +54,8 @@ Excluded:
      A new test that adds material time names its fault, layer and estimated cost
      (docs/contributing.md, Choosing a test's layer); new spec files and Go tests need no
      duration refresh (Schedule maintenance). `make verify-plan` explains which checks
-     the change could need; until #880 adopts it, the gate in force still decides. -->
+     the change could need, and `make verify-change` runs them as final verification;
+     name any local evidence beyond the plan's obligations (a slicer, a device). -->
 
 ## Documentation and downstream effects
 
