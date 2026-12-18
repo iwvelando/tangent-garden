@@ -6,10 +6,11 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 import { generateGallery } from "./thumbnail-gallery.mjs";
 import {
@@ -503,4 +504,66 @@ test("the gallery's staging directory is outside the working tree", () => {
   // The gallery itself is tracked.
   assert.ok(!ignored("web/examples/thumbnails.json"));
   assert.ok(!ignored("web/examples/2d/a-study-dark.webp"));
+});
+
+// Git trusts an index entry's size and modification time unless the entry
+// is "racily clean", no older than the index file itself, when it compares
+// contents instead. workingTree adds the working directory to a copy of
+// the index, so the copy must be that repository's index and no newer than
+// it. A copy made later lost the racy check: under load the planner's own
+// test planned the base tree in place of an edit (#880). And the index's
+// path, which Git can give relative to the repository, was read relative
+// to this process, so a caller planning another directory copied the
+// wrong index. Here an edit of the same size keeps the entry's time to the
+// nanosecond and the index is as old as the entry, so only the racy check
+// can see it; ctime is left out, since a test cannot set it.
+test("the working tree is added to a copy of its own index, as old as the index", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pre-pr-racy-"));
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  try {
+    git("init", "-q");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    git("config", "commit.gpgsign", "false");
+    git("config", "core.trustctime", "false");
+    const file = join(dir, "f.ts");
+    const ref = join(dir, "..", `${basename(dir)}-ref`);
+    writeFileSync(file, "export const h = 1;\n");
+    // An index written a second later than the file: the entry is not
+    // racy then, so Git records its size rather than smudging it.
+    const later = Date.now() + 1100;
+    while (Date.now() < later);
+    git("add", "--all");
+    git("commit", "-q", "-m", "seed");
+    const seed = git("rev-parse", "HEAD^{tree}").trim();
+    execFileSync("touch", ["-r", file, ref]);
+    writeFileSync(file, "export const h = 3;\n");
+    const index = join(dir, ".git", "index");
+    execFileSync("touch", ["-r", ref, file, index]);
+    rmSync(ref);
+    const copied = {};
+    const tree = workingTree((args, env) => {
+      if (args[0] === "add") {
+        copied.bytes = readFileSync(env.GIT_INDEX_FILE);
+        copied.mtime = statSync(env.GIT_INDEX_FILE, { bigint: true }).mtimeNs;
+      }
+      return execFileSync("git", args, { cwd: dir, encoding: "utf8", env });
+    });
+    assert.ok(
+      copied.bytes.equals(readFileSync(index)),
+      "the copy is this repository's index",
+    );
+    assert.ok(
+      copied.mtime <= statSync(index, { bigint: true }).mtimeNs,
+      "the copy is no newer than the index",
+    );
+    // Git itself, on the real index, sees the edit.
+    assert.match(git("status", "--porcelain"), /^ M f\.ts$/m);
+    assert.notEqual(tree, seed, "the edit is part of the working tree");
+    git("add", "--all");
+    assert.equal(tree, git("write-tree").trim());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

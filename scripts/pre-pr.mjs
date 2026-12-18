@@ -12,6 +12,8 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -186,13 +188,29 @@ export function prePrRecord(result, context) {
 // The tree a working directory holds, its untracked files included and
 // ignored ones left out: the tree a commit of exactly this state would
 // have, which is how the report finds the CI runs of what ran here. A
-// copy of the index keeps the real one untouched.
+// copy of the index keeps the real one untouched. Its path is asked for
+// absolute, since `git` may run in another directory than this process.
+// Git trusts an entry's recorded size and time unless the entry is no
+// older than the index file ("racily clean"), so the copy takes the
+// index's time, floored to the second: never newer than the index, so Git
+// compares contents for at least the entries it would there. A copy with
+// its own, later time missed an edit of the same size made in the same
+// moment as the last commit (#880).
 export function workingTree(git = gitCommand) {
-  const index = git(["rev-parse", "--git-path", "index"]).trim();
+  const index = git([
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-path",
+    "index",
+  ]).trim();
   const dir = mkdtempSync(join(tmpdir(), "pre-pr-index-"));
   const copy = join(dir, "index");
   try {
-    if (existsSync(index)) copyFileSync(index, copy);
+    if (existsSync(index)) {
+      copyFileSync(index, copy);
+      const second = Math.floor(statSync(index).mtimeMs / 1000);
+      utimesSync(copy, second, second);
+    }
     const env = { ...process.env, GIT_INDEX_FILE: copy };
     git(["add", "--all"], env);
     return git(["write-tree"], env).trim();
