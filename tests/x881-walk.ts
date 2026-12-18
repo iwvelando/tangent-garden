@@ -79,9 +79,11 @@ async function folded(page: Page, i: number) {
   await expect
     .soft(heading.locator("h1"), label)
     .toHaveText(expectedTitle(label));
+  // The eyebrow as displayed: innerText applies the stylesheet's
+  // text-transform, as notebook-consistency.spec.ts reads it (#881 F004).
   await expect
-    .soft(heading.locator(".eyebrow"), label)
-    .toHaveText(p.detail, { ignoreCase: true });
+    .poll(() => heading.locator(".eyebrow").innerText(), { message: label })
+    .toBe(p.detail.toUpperCase());
   let checked = 0;
   for (const { topic, paired, essentials, more } of await helps(page)) {
     expect
@@ -140,7 +142,8 @@ function walkList(name: string, list: number[], fold: boolean) {
 }
 
 const every = spatialPresets.map((_, i) => i);
-export function walkFolded(first: number, last: number) {
+// Through the last example when no end is named, so new examples join.
+export function walkFolded(first: number, last = every.length - 1) {
   walkList("folded", every.slice(first, last + 1), true);
 }
 export function walkRepresentatives(part: number, parts: number) {

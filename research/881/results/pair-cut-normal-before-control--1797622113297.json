@@ -1,0 +1,43 @@
+{
+  "fault": "pair-cut-normal-before-control",
+  "started": "2026-12-18T19:28:33.318Z",
+  "head": "a31e52e0a36e9b33d019542251a717d34f95f8ca",
+  "workers": 4,
+  "grep": "help text in .*paired fields moves neither neighbor at .* in 3D",
+  "specs": [
+    "tests/layout.spec.ts",
+    "tests/x881-layout.spec.ts"
+  ],
+  "buildSeconds": 1.902,
+  "wallSeconds": 133.977,
+  "tests": [
+    {
+      "file": "layout.spec.ts",
+      "title": "help text in paired fields moves neither neighbor at 1440px in 3D",
+      "status": "failed",
+      "seconds": 66.269,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "layout.spec.ts",
+      "title": "help text in paired fields moves neither neighbor at 390px in 3D",
+      "status": "failed",
+      "seconds": 66.153,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m  \u001b[32m- Expected  - 1\u001b[39m"
+    },
+    {
+      "file": "x881-layout.spec.ts",
+      "title": "x881: help text in distinct paired fields moves neither neighbor at 1440px in 3D",
+      "status": "passed",
+      "seconds": 48.801,
+      "error": null
+    },
+    {
+      "file": "x881-layout.spec.ts",
+      "title": "x881: help text in distinct paired fields moves neither neighbor at 390px in 3D",
+      "status": "passed",
+      "seconds": 47.84,
+      "error": null
+    }
+  ]
+}

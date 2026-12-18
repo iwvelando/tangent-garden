@@ -2,6 +2,13 @@
 
     python3 research/881/pack.py <report.json[.gz]> [proposals.json] [--check <tests/test-durations.json>]
 
+--as-scheduled packs each case as CI would before any refresh: by the
+committed tests/test-durations.json, a file it lacks at the mean of the known
+files (packShards' rule for an unrecorded file), and scores each shard with
+the measured seconds. Without it, each case is packed by its own measured
+seconds: the schedule a refresh would give, a scenario rather than an
+expected delivery step.
+
 The branch keeps the report's inventory as research/881/ci-means-1300-1316.json.gz
 and the proposals as research/881/proposals.json.
 
@@ -71,8 +78,17 @@ def pack(d, total=12):
     return balance(packed, d)
 
 
+SCHEDULE = None  # committed durations: when set, pack as CI would before a refresh
+
+
 def describe(name, d):
-    shards = pack(d)
+    if SCHEDULE is not None:
+        known = [SCHEDULE[f] for f in d if f in SCHEDULE]
+        mean = sum(known) / len(known)
+        sched = {f: SCHEDULE.get(f, mean) for f in d}
+        shards = pack(sched)
+    else:
+        shards = pack(d)
     ends = sorted((shard_seconds(s, d) for s in shards), reverse=True)
     print(f"{name:44s} total {sum(d.values()):7.0f} s  slowest {ends[0]:5.0f} s  next {ends[1]:5.0f} s  mean {sum(ends)/len(ends):5.0f} s")
     return ends
@@ -100,8 +116,11 @@ def main():
     opener = gzip.open if args[0].endswith(".gz") else open
     report = json.load(opener(args[0], "rt"))
     base = {f["file"]: f["seconds"] for f in report["inventory"]["specFiles"]}
+    global SCHEDULE
     if check:
         describe("committed durations (check)", json.load(open(check)))
+    if "--as-scheduled" in sys.argv:
+        SCHEDULE = json.load(open("tests/test-durations.json"))
     describe("measured means (runs in report)", base)
     if len(args) > 1:
         proposals = json.load(open(args[1]))

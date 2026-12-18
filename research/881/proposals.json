@@ -20,13 +20,12 @@
     "preset-study-3d-second.spec.ts": 211.6568412570508,
     "preset-study-3d-third.spec.ts": 203.0153706688155
   },
-  "paired help once per distinct pair": {
-    "layout.spec.ts": "-143"
-  },
   "_together": [
     "bound loop: one assertion after the lattice",
     "gallery split (no test changes)",
-    "3D title/help/weight folded into the replacement walk",
-    "paired help once per distinct pair"
-  ]
+    "3D title/help/weight folded into the replacement walk"
+  ],
+  "paired help once per distinct pair (declined: F002)": {
+    "layout.spec.ts": "-159"
+  }
 }

@@ -1,0 +1,123 @@
+{
+  "fault": "none",
+  "started": "2026-12-18T19:24:44.845Z",
+  "head": "a31e52e0a36e9b33d019542251a717d34f95f8ca",
+  "workers": 4,
+  "grep": "x881 folded|x881:|each 3D example names itself",
+  "specs": [
+    "tests/notebook-consistency.spec.ts",
+    "tests/x881-folded-first.spec.ts",
+    "tests/x881-folded-second.spec.ts",
+    "tests/x881-folded-third.spec.ts",
+    "tests/x881-residual.spec.ts"
+  ],
+  "buildSeconds": null,
+  "wallSeconds": 175.735,
+  "tests": [
+    {
+      "file": "notebook-consistency.spec.ts",
+      "title": "each 3D example names itself above a shared construction title",
+      "status": "passed",
+      "seconds": 59.615,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 0–14 replace the whole study",
+      "status": "passed",
+      "seconds": 27.967,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 15–29 replace the whole study",
+      "status": "passed",
+      "seconds": 33.332,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 30–44 replace the whole study",
+      "status": "passed",
+      "seconds": 33.007,
+      "error": null
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 45–59 replace the whole study",
+      "status": "passed",
+      "seconds": 39.158,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 60–74 replace the whole study",
+      "status": "passed",
+      "seconds": 31.718,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 75–89 replace the whole study",
+      "status": "passed",
+      "seconds": 40.855,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 90–104 replace the whole study",
+      "status": "passed",
+      "seconds": 50.75,
+      "error": null
+    },
+    {
+      "file": "x881-folded-second.spec.ts",
+      "title": "x881 folded: examples 105–119 replace the whole study",
+      "status": "passed",
+      "seconds": 51.101,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 120–134 replace the whole study",
+      "status": "passed",
+      "seconds": 45.801,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 135–149 replace the whole study",
+      "status": "passed",
+      "seconds": 62.859,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 150–164 replace the whole study",
+      "status": "passed",
+      "seconds": 50.772,
+      "error": null
+    },
+    {
+      "file": "x881-folded-third.spec.ts",
+      "title": "x881 folded: examples 165–170 replace the whole study",
+      "status": "passed",
+      "seconds": 13.317,
+      "error": null
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: 3D examples carry distinct details, and an edit names your own exploration",
+      "status": "passed",
+      "seconds": 2.215,
+      "error": null
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: the weight control offers every weight, and an example brings its own",
+      "status": "passed",
+      "seconds": 4.787,
+      "error": null
+    }
+  ]
+}

@@ -15,6 +15,15 @@ test("x881: 3D examples carry distinct details, and an edit names your own explo
   expect(details).toContain("THREE HARMONICS; THE THREAD PAUSES TWICE");
   await page.goto("/?study=3d");
   const heading = page.locator(".app:visible .plot-heading");
+  // One known eyebrow as displayed, independently of the folded walk.
+  const harmonic = spatialPresets.find(
+    (p) =>
+      p.detail.toUpperCase() === "THREE HARMONICS; THE THREAD PAUSES TWICE",
+  )!;
+  await choosePreset(page, { label: harmonic.name });
+  await expect
+    .poll(() => heading.locator(".eyebrow").innerText())
+    .toBe("THREE HARMONICS; THE THREAD PAUSES TWICE");
   await choosePreset(page, { label: "Helix · a ribbon staircase" });
   await page.getByRole("textbox", { name: "z(t)", exact: true }).fill("t/4");
   await expect(heading.locator(".eyebrow")).toHaveText("YOUR OWN EXPLORATION");

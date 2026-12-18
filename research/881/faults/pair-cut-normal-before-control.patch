@@ -1,0 +1,12 @@
+diff --git a/web/spatial/CutPanel.tsx b/web/spatial/CutPanel.tsx
+index 926983c6..134af6a4 100644
+--- a/web/spatial/CutPanel.tsx
++++ b/web/spatial/CutPanel.tsx
+@@ -93,6 +93,7 @@ export function CutPanel({
+                         label={`Normal ${axis}`}
+                         help={axis === "x" ? cutHelp.normal : undefined}
+                         topic="the cut's normal"
++                        helpBeforeControl={several}
+                       >
+                         <ScalarInput
+                           name={names[axis]}

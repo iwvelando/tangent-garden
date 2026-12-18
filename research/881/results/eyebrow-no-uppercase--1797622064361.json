@@ -1,0 +1,37 @@
+{
+  "fault": "eyebrow-no-uppercase",
+  "started": "2026-12-18T19:27:44.386Z",
+  "head": "a31e52e0a36e9b33d019542251a717d34f95f8ca",
+  "workers": 4,
+  "grep": "x881 folded: examples 0–14|x881: 3D examples carry distinct details|each 3D example names itself",
+  "specs": [
+    "tests/notebook-consistency.spec.ts",
+    "tests/x881-folded-first.spec.ts",
+    "tests/x881-residual.spec.ts"
+  ],
+  "buildSeconds": 1.957,
+  "wallSeconds": 46.843,
+  "tests": [
+    {
+      "file": "notebook-consistency.spec.ts",
+      "title": "each 3D example names itself above a shared construction title",
+      "status": "failed",
+      "seconds": 45.626,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m  Expected value: \u001b[32m\"THREE HARMONICS; THE THREAD PAUSES TWICE\"\u001b[39m"
+    },
+    {
+      "file": "x881-folded-first.spec.ts",
+      "title": "x881 folded: examples 0–14 replace the whole study",
+      "status": "failed",
+      "seconds": 33.615,
+      "error": "Error: Trefoil · (2, 3)  Trefoil · (2, 3)"
+    },
+    {
+      "file": "x881-residual.spec.ts",
+      "title": "x881: 3D examples carry distinct details, and an edit names your own exploration",
+      "status": "failed",
+      "seconds": 31.658,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m  Expected: \u001b[32m\"T\u001b[7mHREE HARMONICS; THE THREAD PAUSES TWICE\u001b[27m\"\u001b[39m"
+    }
+  ]
+}
