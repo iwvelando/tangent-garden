@@ -967,8 +967,10 @@ test("the command plans this repository and writes a manifest", () => {
       "policyInForce",
     ])
       assert.ok(key in plan, key);
-    // The plan checks out against the tree it was made from.
-    const check = execFileSync(
+    // CI's checkout is shallow and has no origin/main, so whether this
+    // checkout yields a comparison depends on its clone: `--check` must
+    // pass a plan with one and refuse a plan without one.
+    const check = spawnSync(
       process.execPath,
       [
         join(import.meta.dirname, "verify-plan.mjs"),
@@ -977,9 +979,45 @@ test("the command plans this repository and writes a manifest", () => {
       ],
       { cwd: root, encoding: "utf8" },
     );
-    assert.match(check, /still describes this tree/);
+    if (plan.base?.mergeBase) {
+      assert.equal(check.status, 0, check.stdout + check.stderr);
+      assert.match(check.stdout, /still describes this tree/);
+    } else {
+      assert.equal(check.status, 1, check.stdout + check.stderr);
+      assert.match(check.stdout, /records no comparison/);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a plan from the command checks out against its tree, and not after an edit", () => {
+  const r = repo();
+  const outside = mkdtempSync(join(tmpdir(), "verify-plan-check-"));
+  const cli = (...args) =>
+    spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, "verify-plan.mjs"), ...args],
+      { cwd: r.dir, encoding: "utf8" },
+    );
+  try {
+    r.commit(seed, "seed");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.run("switch", "-q", "-c", "work");
+    r.commit({ "docs/b.md": "b\n" }, "work");
+    const out = join(outside, "plan.json");
+    assert.equal(cli("--json", out).status, 0);
+    assert.ok(JSON.parse(readFileSync(out, "utf8")).base.mergeBase);
+    const fresh = cli("--check", out);
+    assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr);
+    assert.match(fresh.stdout, /still describes this tree/);
+    r.write({ "docs/b.md": "edited\n" });
+    const edited = cli("--check", out);
+    assert.equal(edited.status, 1, edited.stdout + edited.stderr);
+    assert.match(edited.stdout, /candidate tree/);
+  } finally {
+    r.cleanup();
+    rmSync(outside, { recursive: true, force: true });
   }
 });
 
