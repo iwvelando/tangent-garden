@@ -210,6 +210,10 @@ test("the drawings show the files' solids, and the traced view the pictures", as
 test("a refusal names its field, and an edit is stale until prepared", async ({
   page,
 }) => {
+  // Four preparations and two saves: when a CI shard runs zoetrope.spec.ts
+  // beside this file, each takes about twice as long and the default 60 s
+  // runs out (#903).
+  test.setTimeout(120_000);
   await openDrum(page);
   const w = await enter(page);
   await prepared(w);
