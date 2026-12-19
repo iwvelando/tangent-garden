@@ -364,7 +364,13 @@ Preset fingerprints cover definitions, not numerical or rendering output, so unc
 ## Side-by-side fields
 
 - Side-by-side fields go in `.pair` as `Field`s, whose CSS subgrid gives labels, controls and help their own shared rows. Do not bottom-align or otherwise couple them.
-- `tests/layout.spec.ts` opens every paired help toggle in every preset at desktop and phone widths. Extend its setups when a pair appears only under another setting.
+- Each notebook has its own paired-help sweep: `tests/layout-pairs-2d.spec.ts`, `-3d` and `-4d`, sharing `tests/pair-sweep.ts`. After each setup, a sweep checks that paired controls sharing a row are level. It then opens every visible pair's help toggles, and each help's Show more, and checks that no control in the pair moved. It runs at 1440 and 390 px. A change to one notebook's pairs can run that notebook's file alone. The 2D sweep visits every 2D example by itself. The 3D and 4D sweeps visit listed examples. When a pair appears only under another setting (the cut, a probe, a camera path, motion endpoints), add a named setup. A failure names the notebook, setup, pair, help and Show more state, with each control's offsets. The report records how many helps each sweep opened.
+- Use a browser only for what a page shows:
+  - **Help words and tiers are data.** The replacement walk reads every example's helps (`tests/help-tiers.ts`). `tests/help-text.spec.ts` reads the helps a setting reveals. Neither check depends on layout.
+  - **Movement needs the page, and the setting.** A help can move its neighbor because of where it opens, not what it says. The multi-plane cut opens its normals' help above the control, with the same text as a single plane's. So the sweep keeps every setup rather than one visit per distinct pair, which missed that fault in #881.
+  - **Both widths are distinct paths.** A rule under a media query, or a label wrapping in a narrower column, moves a control at one width only. #885's seeded fault under `max-width: 600px` failed only the 390 px sweeps, and its fault under `min-width: 900px` only the 1440 px sweeps.
+  - **Themes change colors, not geometry.** The sweep runs in one theme. A theme's colors on a help toggle are checked in `tests/layout.spec.ts`.
+  - **iOS first paint is not in Chromium.** See the last bullet of this section.
 - Put clearance between a pair and neighboring controls on a containing block's padding or grid gap, not on the subgrid `Field` children. First-open portrait layouts on iOS have omitted clearance from those margins until a dropdown or another native action triggers layout again, and Safari leaves them out entirely. Every pair of fields therefore owns 14px of padding above and below (`.pair:has(> .field)` in `web/style.css`) and its `Field` children have no margins, so a checkbox or note after a pair keeps its clearance. Padding does not collapse, so pairs and fields keep the spacing the children's margins gave them in Chromium. A context that needs other clearance overrides that padding with the same `:has(> .field)` selector (animation tracks, the engraving range, the sight panel, the atlas and the loom). In `web/atlas.css`, `.atlas-ranges` owns both its leading padding after Grid size/Framing and its trailing padding before Generate; its child fields have zero margins. Do not repair only the trailing gap when adding a new pair above it.
 - Do not stack a block field's bottom margin with the next pair's child top margins. The atlas's Parameter pair field has zero margins and owns 16px of trailing padding; Grid size/Framing children have zero margins. This gives the same 16px gap as the following range boundary, instead of 14px + 14px. Help outside a `.field`, such as atlas-entry help, also needs an explicit 8px control-to-help margin; `.field .hint` styles only help inside a Field. Compare its brief and expanded forms with an ordinary field at both widths.
 - Check both boundaries immediately after opening, before focusing or opening a native control, and after portrait/landscape transitions. `tests/webkit.spec.ts` covers these atlas gaps, including a constructed stylesheet that suppresses the preceding pair's child bottom margins. That controlled reproduction proves spacing no longer depends on them; it does not replace checking the first paint on an actual phone over HTTPS.
@@ -399,7 +405,16 @@ Compute a 3D preset's `view` rather than adjusting it by screenshot. The turntab
 
 ## Adding a numeric field
 
-- Use `ScalarInput` (`web/ScalarInput.tsx`), never `<input type="number">`, and add the field to `tests/scalar-fields.spec.ts`.
+- Use `ScalarInput` (`web/ScalarInput.tsx`), never `<input type="number">`, and add the field to its notebook's scalar-field spec:
+  - `tests/scalar-fields.spec.ts` for the 2D notebook and the previews its examples open;
+  - `tests/scalar-fields-3d.spec.ts` for the 3D notebook, its cut and the surface workshop;
+  - `tests/scalar-fields-4d.spec.ts` for the 4D notebook, its journeys and the section workshop;
+  - `tests/scalar-fields-relief.spec.ts` for the relief workshop.
+- What a scalar parses is Go's to test, without a page: constants, functions and refusing `t`, `x` and `a` (`engine/expr`). A field's browser test checks the wiring the parser cannot see:
+  - the field's text reaches the parser, and its value reaches its own path in the study. #881's `scalar-path-swap`, an upper bound written to its lower bound's path, passes every parser test.
+  - each of `t`, `x` and `a` is refused in that field.
+  - the error appears under that field. A message that names the field can still land under another control, or in the notebook's alert after the controls. `errorsStayUnderTheirFields` (`tests/scalar-field-helpers.ts`) checks where it lands. It refuses each paired scalar field of one study per notebook, at both widths. In #885, with the control's id left out of the report, every older test passed while the 2D test caught Rolling radius r's error leaving its field.
+  - a newer edit wins over an evaluation still pending, and replacing the study drops a pending one. The worker answers in order, but emptying a field takes effect at once, so the earlier text's evaluation can still arrive. `a pending evaluation never overwrites a newer edit of its field` holds the worker's replies back to show this. Without `ScalarInput`'s request check, only that test failed.
 - Only whole-number counts (samples, lines, offsets) and animation settings stay numeric.
 
 ## Generated numeric defaults

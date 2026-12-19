@@ -1,6 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { choosePreset, examplesButton } from "./helpers";
-import { ready, settled, definition, field, phi } from "./scalar-field-helpers";
+import {
+  ready,
+  settled,
+  definition,
+  field,
+  phi,
+  errorsStayUnderTheirFields,
+} from "./scalar-field-helpers";
 import { wireStudy } from "./study-link-wire";
 
 // Scalar fields of the 2D notebook and the previews its examples open:
@@ -918,4 +925,62 @@ test("Newton roots and their motion ends share scalar parsing and preserve overl
   await page.waitForTimeout(400);
   await expect(field("Re r₁")).toHaveValue("-1");
   await expect(d.locator(".field-error")).toHaveCount(0);
+});
+
+// Where a refusal is shown is wiring, not parsing: each field passes its own
+// control to the notebook, which shows the error under it. A phone's
+// narrower pair must not move either.
+for (const width of [1440, 390])
+  test(`a refused 2D scalar shows its error under its own field at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await ready(page, "Hypotrochoid & its evolute");
+    expect(await errorsStayUnderTheirFields(page, "2D")).toBeGreaterThanOrEqual(
+      2,
+    );
+  });
+
+// An evaluation still pending when the field changes again is dropped. The
+// worker answers in order, but emptying a field takes effect at once with
+// no evaluation, so the text before it is still on its way; and an
+// evaluation held back must not land after a later one.
+test("a pending evaluation never overwrites a newer edit of its field", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    const w = window as any;
+    w.pendingScalars = 0;
+    w.holdScalar = "";
+    Worker.prototype.postMessage = function (q: any, ...rest: any[]) {
+      if (q.action !== "scalars") return send.call(this, q, ...rest);
+      w.pendingScalars++;
+      const finished = ({ data }: MessageEvent) => {
+        if (data.id !== q.id) return;
+        w.pendingScalars--;
+        this.removeEventListener("message", finished);
+      };
+      this.addEventListener("message", finished);
+      const hold = q.expressions[0] === w.holdScalar ? 800 : 200;
+      setTimeout(() => send.call(this, q, ...rest), hold);
+    };
+  });
+  await ready(page, "Hypotrochoid & its evolute");
+  const phase = field(page, "Phase φ (radians)");
+  const pending = () => page.evaluate(() => (window as any).pendingScalars);
+  // Emptied while its text is evaluated: it stays empty and unfilled.
+  await phase.fill("pi/3");
+  await phase.fill("");
+  await expect.poll(pending).toBe(0);
+  await expect(phase).toHaveValue("");
+  await expect(page.getByRole("alert")).toContainText("finite number");
+  // Answered out of order: the later text wins.
+  await page.evaluate(() => ((window as any).holdScalar = "pi/5"));
+  await phase.fill("pi/5");
+  await phase.fill("pi/7");
+  await expect.poll(pending).toBe(0);
+  await settled(page);
+  await expect(phase).toHaveValue("pi/7");
+  expect((await definition(page)).curve.roulette.phase).toBe(Math.PI / 7);
 });

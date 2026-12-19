@@ -1,6 +1,6 @@
 import { test, expect, type Locator } from "@playwright/test";
 import { choosePreset } from "./helpers";
-import { field, phi } from "./scalar-field-helpers";
+import { errorsStayUnderTheirFields, field, phi } from "./scalar-field-helpers";
 
 // Scalar fields of the 3D notebook, its cut and the surface workshop.
 // The parser's contract is in tests/scalar-field-helpers.ts.
@@ -910,3 +910,22 @@ test("the surface workshop's lengths share scalar parsing and preserve overlappi
   ).surfacePhysical;
   expect("cells" in again).toBe(false);
 });
+
+// Where a refusal is shown is wiring, not parsing (scalar-fields.spec.ts):
+// here the coil input's radius and angle. A cut's normals are left out
+// while their refusal also shows in the cut panel (#904).
+for (const width of [1440, 390])
+  test(`a refused 3D scalar shows its error under its own field at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/?study=3d");
+    await choosePreset(page, { label: "A coiled cord round a trefoil" });
+    await expect(page.locator(".spatial-stage")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    expect(await errorsStayUnderTheirFields(page, "3D")).toBeGreaterThanOrEqual(
+      2,
+    );
+  });

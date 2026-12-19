@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { choosePreset } from "./helpers";
-import { field, phi } from "./scalar-field-helpers";
+import { errorsStayUnderTheirFields, field, phi } from "./scalar-field-helpers";
 
 // Scalar fields of the 4D notebook, its journeys and the section workshop.
 // The parser's contract is in tests/scalar-field-helpers.ts.
@@ -584,3 +584,20 @@ test("a quaternion slice's c, window and level take constants and refuse variabl
       await field(name).fill(name === "Parameter c k" ? "0" : "phi");
     }
 });
+
+// Where a refusal is shown is wiring, not parsing (scalar-fields.spec.ts):
+// here the tesseract's paired rotation angles.
+for (const width of [1440, 390])
+  test(`a refused 4D scalar shows its error under its own field at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/?study=4d");
+    await expect(page.locator(".tesseract-stage")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    expect(await errorsStayUnderTheirFields(page, "4D")).toBeGreaterThanOrEqual(
+      6,
+    );
+  });
