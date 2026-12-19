@@ -943,44 +943,83 @@ for (const width of [1440, 390])
 
 // An evaluation still pending when the field changes again is dropped. The
 // worker answers in order, but emptying a field takes effect at once with
-// no evaluation, so the text before it is still on its way; and an
-// evaluation held back must not land after a later one.
+// no evaluation, so the text before it is still on its way; and a reply
+// held back, a value or a refusal, must not land after a later one. The
+// test holds the earlier request itself and releases it only once the newer
+// edit has taken effect, so no timing decides the order.
 test("a pending evaluation never overwrites a newer edit of its field", async ({
   page,
 }) => {
   await page.addInitScript(() => {
     const send = Worker.prototype.postMessage;
     const w = window as any;
-    w.pendingScalars = 0;
-    w.holdScalar = "";
+    w.hold = new Set<string>();
+    w.held = [];
+    w.delivered = 0;
     Worker.prototype.postMessage = function (q: any, ...rest: any[]) {
-      if (q.action !== "scalars") return send.call(this, q, ...rest);
-      w.pendingScalars++;
-      const finished = ({ data }: MessageEvent) => {
+      if (q.action !== "scalars" || !w.hold.has(q.expressions[0]))
+        return send.call(this, q, ...rest);
+      w.hold.delete(q.expressions[0]);
+      const delivered = ({ data }: MessageEvent) => {
         if (data.id !== q.id) return;
-        w.pendingScalars--;
-        this.removeEventListener("message", finished);
+        w.delivered++;
+        this.removeEventListener("message", delivered);
       };
-      this.addEventListener("message", finished);
-      const hold = q.expressions[0] === w.holdScalar ? 800 : 200;
-      setTimeout(() => send.call(this, q, ...rest), hold);
+      this.addEventListener("message", delivered);
+      w.held.push(() => send.call(this, q, ...rest));
+    };
+    w.release = () => {
+      for (const go of w.held.splice(0)) go();
     };
   });
   await ready(page, "Hypotrochoid & its evolute");
   const phase = field(page, "Phase φ (radians)");
-  const pending = () => page.evaluate(() => (window as any).pendingScalars);
+  const alert = page.getByRole("alert");
+  const drawn = () => definition(page).then((d) => d.curve.roulette.phase);
+  const hold = (text: string) =>
+    page.evaluate((t) => (window as any).hold.add(t), text);
+  const held = () => page.evaluate(() => (window as any).held.length);
+  const delivered = () => page.evaluate(() => (window as any).delivered);
+  // Releases the held request, waits for its reply, then for React to have
+  // applied whatever it would apply.
+  const release = async (replies: number) => {
+    await page.evaluate(() => (window as any).release());
+    await expect.poll(delivered).toBe(replies);
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+  };
   // Emptied while its text is evaluated: it stays empty and unfilled.
+  await hold("pi/3");
   await phase.fill("pi/3");
+  await expect.poll(held).toBe(1);
   await phase.fill("");
-  await expect.poll(pending).toBe(0);
+  await expect(alert).toContainText("finite number");
+  await release(1);
   await expect(phase).toHaveValue("");
-  await expect(page.getByRole("alert")).toContainText("finite number");
-  // Answered out of order: the later text wins.
-  await page.evaluate(() => ((window as any).holdScalar = "pi/5"));
+  await expect(alert).toContainText("finite number");
+  // Answered out of order: the later text is drawn first and stays.
+  await hold("pi/5");
   await phase.fill("pi/5");
+  await expect.poll(held).toBe(1);
   await phase.fill("pi/7");
-  await expect.poll(pending).toBe(0);
+  await expect.poll(drawn).toBe(Math.PI / 7);
+  await release(2);
   await settled(page);
   await expect(phase).toHaveValue("pi/7");
-  expect((await definition(page)).curve.roulette.phase).toBe(Math.PI / 7);
+  expect(await drawn()).toBe(Math.PI / 7);
+  // A refusal held back does not land on the valid text after it.
+  await hold("x");
+  await phase.fill("x");
+  await expect.poll(held).toBe(1);
+  await phase.fill("pi/9");
+  await expect.poll(drawn).toBe(Math.PI / 9);
+  await release(3);
+  await settled(page);
+  await expect(phase).toHaveValue("pi/9");
+  await expect(alert).toHaveCount(0);
+  expect(await drawn()).toBe(Math.PI / 9);
 });

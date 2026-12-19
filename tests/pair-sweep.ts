@@ -23,16 +23,21 @@ type Box = { control: string; row: number; x: number; y: number };
 // Opens every help toggle of every visible pair after each setup, and its
 // Show more, and returns how many it opened. A failure names the notebook,
 // the setup, the pair, the help and whether its Show more was open, with
-// every control's offset before and after.
+// every control's offset before and after. `time`, when given, receives the
+// milliseconds spent in setups and in the sweep after them.
 export async function sweepPairs(
   page: Page,
   notebook: string,
   setups: Setup[],
   scope = "aside",
+  time?: { setup: number; sweep: number },
 ) {
   let checked = 0;
   for (const setup of setups) {
+    const start = performance.now();
     await setup.run();
+    const ready = performance.now();
+    if (time) time.setup += ready - start;
     for (const pair of await page.locator(`${scope} .pair`).all()) {
       if (!(await pair.isVisible())) continue;
       const controls = pair.locator(":scope > .field > :is(input, select)");
@@ -103,6 +108,7 @@ export async function sweepPairs(
         checked++;
       }
     }
+    if (time) time.sweep += performance.now() - ready;
   }
   return checked;
 }
@@ -119,15 +125,23 @@ export async function sweepNotebook(
   const list = await setups(page);
   // The sweep grows with every example; a fixed limit runs out as the
   // gallery grows. A setup and its sweep take up to about two and a half
-  // seconds locally and four and a half on CI, whose software WebGL
-  // makes each reload of the 3D notebook slow, so six is ample.
+  // seconds locally and 4.5 on CI, whose software WebGL makes each
+  // reload of a WebGL notebook slow, so six is ample. This helper names no
+  // notebook, so that the planner selects each notebook's sweep by its own
+  // words (docs/contributing.md, Verification plan).
   test.setTimeout(60_000 + 6_000 * list.length);
-  const opened = await sweepPairs(page, notebook, list);
+  const time = { setup: 0, sweep: 0 };
+  const opened = await sweepPairs(page, notebook, list, "aside", time);
   // The count is in the report, to compare runs and notice a sweep that
-  // stops reaching pairs.
+  // stops reaching pairs, with the time its setups took apart from the
+  // helps it opened.
   test.info().annotations.push({
     type: "helps opened",
     description: `${opened} after ${list.length} setups`,
+  });
+  test.info().annotations.push({
+    type: "seconds",
+    description: `setups ${(time.setup / 1000).toFixed(1)}, sweep ${(time.sweep / 1000).toFixed(1)}`,
   });
   // Guard against a sweep that silently finds nothing.
   expect(

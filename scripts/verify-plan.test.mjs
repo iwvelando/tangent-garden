@@ -238,11 +238,12 @@ test("a test helper edit selects the specs that import it and nothing else", () 
   assert.deepEqual(obligations(plan), ["webkit"]);
 });
 
-test("the paired sweep's and scalar fields' helpers select only their own notebooks' specs", () => {
-  // #885 gave each notebook its own paired-help sweep and scalar-field
-  // file, with one helper for each kind. Editing a helper runs its kind in
-  // every notebook and leaves the other kind and the rest of the layout
-  // checks alone.
+test("the paired sweep and scalar fields are selected per notebook", () => {
+  // #885 gave each notebook its own paired-help sweep and scalar-field file.
+  // The sweep's helper is imported by the three sweeps and by the atlas
+  // check in layout.spec.ts; the scalar helper by the 2D, 3D and 4D files
+  // (the relief's uses none of it). Neither helper names a notebook, so
+  // that each spec is selected by its own words.
   const sweep = planOf([m("tests/pair-sweep.ts")]);
   assert.equal(sweep.class, "tests");
   has(
@@ -250,10 +251,10 @@ test("the paired sweep's and scalar fields' helpers select only their own notebo
     "chromium:tests/layout-pairs-2d.spec.ts",
     "chromium:tests/layout-pairs-3d.spec.ts",
     "chromium:tests/layout-pairs-4d.spec.ts",
+    "chromium:tests/layout.spec.ts",
   );
   lacks(
     sweep,
-    "chromium:tests/layout.spec.ts",
     "chromium:tests/scalar-fields.spec.ts",
     "chromium:tests/scalar-fields-3d.spec.ts",
   );
@@ -264,12 +265,27 @@ test("the paired sweep's and scalar fields' helpers select only their own notebo
     "chromium:tests/scalar-fields.spec.ts",
     "chromium:tests/scalar-fields-3d.spec.ts",
     "chromium:tests/scalar-fields-4d.spec.ts",
-    "chromium:tests/scalar-fields-relief.spec.ts",
   );
   lacks(
     scalar,
+    "chromium:tests/scalar-fields-relief.spec.ts",
     "chromium:tests/layout.spec.ts",
     "chromium:tests/layout-pairs-3d.spec.ts",
+  );
+  // A change only the 3D notebook loads runs its sweep and scalar fields,
+  // not the 2D ones.
+  const spatial = planOf([m("web/spatial/CutPanel.tsx")]);
+  has(
+    spatial,
+    "chromium:tests/layout-pairs-3d.spec.ts",
+    "chromium:tests/scalar-fields-3d.spec.ts",
+  );
+  lacks(
+    spatial,
+    "chromium:tests/layout-pairs-2d.spec.ts",
+    "chromium:tests/layout-pairs-4d.spec.ts",
+    "chromium:tests/scalar-fields.spec.ts",
+    "chromium:tests/scalar-fields-relief.spec.ts",
   );
 });
 

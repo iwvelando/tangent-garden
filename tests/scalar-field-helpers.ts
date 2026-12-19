@@ -4,8 +4,9 @@ import { choosePreset } from "./helpers";
 // Every numeric curve and construction parameter is a constant expression
 // resolved by the Go parser, like the domain bounds: pi, e, phi, arithmetic,
 // and functions, but never t, x, or a. Whole-number counts stay numeric.
-// The scalar-field specs check this per notebook: scalar-fields.spec.ts for
-// the 2D notebook, scalar-fields-3d, -4d and -relief for the rest.
+// The scalar-field specs check this per notebook. This helper names no
+// part of the app, so that the planner selects each spec by its own words
+// (docs/contributing.md, Verification plan).
 export async function ready(page: Page, preset: string) {
   await page.goto("/");
   await expect(page.locator("#artwork")).toBeVisible();
