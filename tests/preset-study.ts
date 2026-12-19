@@ -51,6 +51,9 @@ export type Notebook<Study> = {
 };
 export const app = (page: Page) => page.locator(".app:visible");
 const soft = expect.configure({ soft: true });
+// The example has settled before it is read, so each item is read once,
+// not waited for: a wrong value fails at once with the example's name, and
+// the chunk goes on to the next example rather than spending its budget.
 // Every example's sidebar holds help, so a sweep that finds none is a fault.
 async function observeHelp(page: Page, where: string) {
   soft(
@@ -58,14 +61,25 @@ async function observeHelp(page: Page, where: string) {
     `${where} has helps`,
   ).toBeGreaterThan(0);
 }
-// The eyebrow as displayed: innerText applies the stylesheet's
-// text-transform, so a lost uppercase fails as well as a wrong line.
-async function observeEyebrow(page: Page, where: string, line: string) {
-  await soft
-    .poll(() => app(page).locator(".plot-heading .eyebrow").innerText(), {
-      message: `${where} eyebrow`,
-    })
-    .toBe(line.toUpperCase());
+// The heading: the eyebrow as displayed, since innerText applies the
+// stylesheet's text-transform, so a lost uppercase fails as well as a wrong
+// line, and the title's text. A missing item reads as null.
+async function heading(page: Page) {
+  const none = { eyebrow: null, title: null };
+  return app(page)
+    .locator(".plot-heading")
+    .evaluate(
+      (h) => ({
+        eyebrow:
+          h.querySelector<HTMLElement>(".eyebrow")?.innerText.trim() ?? null,
+        title:
+          h.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim() ??
+          null,
+      }),
+      undefined,
+      { timeout: 1_000 },
+    )
+    .catch(() => none);
 }
 
 export const planar: Notebook<PlanarStudy> = {
@@ -118,7 +132,8 @@ export const planar: Notebook<PlanarStudy> = {
   // Each 2D example names itself in its own words above the construction.
   observe: async (page, i) => {
     const where = `2d example ${i} (${presets[i].title})`;
-    await observeEyebrow(page, where, presets[i].note);
+    const { eyebrow } = await heading(page);
+    soft(eyebrow, `${where} eyebrow`).toBe(presets[i].note.toUpperCase());
     await observeHelp(page, where);
   },
 };
@@ -226,18 +241,17 @@ export const spatial: Notebook<SpatialStudy> = {
   observe: async (page, i) => {
     const p = spatialPresets[i],
       where = `3d example ${i} (${p.name})`;
-    await soft(
-      app(page).locator(".plot-heading h1"),
-      `${where} title`,
-    ).toHaveText(spatialTitle(p.name));
-    await observeEyebrow(page, where, p.detail);
+    const { eyebrow, title } = await heading(page);
+    soft(title, `${where} title`).toBe(spatialTitle(p.name));
+    soft(eyebrow, `${where} eyebrow`).toBe(p.detail.toUpperCase());
     await observeHelp(page, where);
-    await soft(
-      app(page)
-        .getByRole("group", { name: "Lines" })
-        .getByLabel("Weight", { exact: true }),
-      `${where} weight`,
-    ).toHaveValue(p.sight?.weight ?? "regular");
+    // The control's own value, read once; a missing control reads as null.
+    const weight = await app(page)
+      .getByRole("group", { name: "Lines" })
+      .getByLabel("Weight", { exact: true })
+      .inputValue({ timeout: 1_000 })
+      .catch(() => null);
+    soft(weight, `${where} weight`).toBe(p.sight?.weight ?? "regular");
   },
 };
 export const tesseract: Notebook<TesseractStudy> = {
@@ -281,10 +295,8 @@ export const tesseract: Notebook<TesseractStudy> = {
   // A 4D example is titled by its own name.
   observe: async (page, i) => {
     const where = `4d example ${i} (${tesseractPresets[i].name})`;
-    await soft(
-      app(page).locator(".plot-heading h1"),
-      `${where} title`,
-    ).toHaveText(tesseractPresets[i].name);
+    const { title } = await heading(page);
+    soft(title, `${where} title`).toBe(tesseractPresets[i].name);
     await observeHelp(page, where);
   },
 };

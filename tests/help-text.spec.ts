@@ -3,7 +3,13 @@ import { atlasPathHelp } from "../web/atlas-dialog";
 import { spatialAtlasEntryHelp } from "../web/spatial/atlas";
 import { test, expect, type Locator } from "@playwright/test";
 import { choosePreset } from "./helpers";
-import { briefWords, moreWords, pairedBriefWords, words } from "./help-tiers";
+import {
+  briefWords,
+  helps,
+  moreWords,
+  pairedBriefWords,
+  words,
+} from "./help-tiers";
 import { helpText, isTiered, withMore, type Help } from "../web/help";
 import { svgWeightHelp } from "../web/line-weight";
 import {

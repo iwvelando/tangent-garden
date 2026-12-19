@@ -12,37 +12,60 @@ export const words = (text: string) =>
   text.trim().split(/\s+/).filter(Boolean).length;
 
 // Reads every help in the sidebar, open or not, folded sections included,
-// and returns each one's topic, essentials and more.
-export async function helps(page: Page) {
-  return page.locator(".app:visible aside").evaluate((aside) =>
-    Array.from(aside.querySelectorAll(".help-toggle"), (toggle) => {
-      const help = document.getElementById(
-        toggle.getAttribute("aria-controls")!,
-      )!;
-      const brief = help.querySelector(".hint-brief");
-      let essentials = help.textContent ?? "";
-      if (brief) {
-        const copy = brief.cloneNode(true) as HTMLElement;
-        copy.querySelector(".help-more")?.remove();
-        essentials = copy.textContent ?? "";
-      }
-      return {
-        topic: toggle.getAttribute("aria-label")!,
-        paired: toggle.closest(".pair") !== null,
-        essentials: essentials.trim(),
-        more: help.querySelector(".hint-more")?.textContent?.trim() ?? null,
-      };
-    }),
+// and returns each one's topic, essentials and more. A toggle whose help is
+// not in the page returns `missing`, so the caller can name it and read on.
+export async function helps(page: Page, options?: { timeout: number }) {
+  return page.locator(".app:visible aside").evaluate(
+    (aside) =>
+      Array.from(aside.querySelectorAll(".help-toggle"), (toggle) => {
+        const topic = toggle.getAttribute("aria-label")!;
+        const paired = toggle.closest(".pair") !== null;
+        const controls = toggle.getAttribute("aria-controls");
+        const help = controls ? document.getElementById(controls) : null;
+        if (!help)
+          return {
+            topic,
+            paired,
+            missing: controls ?? "(no aria-controls)",
+            essentials: "",
+            more: null,
+          };
+        const brief = help.querySelector(".hint-brief");
+        let essentials = help.textContent ?? "";
+        if (brief) {
+          const copy = brief.cloneNode(true) as HTMLElement;
+          copy.querySelector(".help-more")?.remove();
+          essentials = copy.textContent ?? "";
+        }
+        return {
+          topic,
+          paired,
+          missing: null,
+          essentials: essentials.trim(),
+          more: help.querySelector(".hint-more")?.textContent?.trim() ?? null,
+        };
+      }),
+    undefined,
+    options,
   );
 }
 
 // Checks every help the page's sidebar holds against the limits above,
 // softly, so one long help names itself without hiding the next. Each
 // message starts with `where`, the example being read. Returns how many
-// helps were read, so a caller can tell a sweep that found none.
+// toggles were read, so a caller can tell a sweep that found none.
 export async function expectHelpTiers(page: Page, where: string) {
   let checked = 0;
-  for (const { topic, paired, essentials, more } of await helps(page)) {
+  // A sidebar that isn't there reads as no helps, which the caller names.
+  const entries = await helps(page, { timeout: 1_000 }).catch(() => []);
+  for (const { topic, paired, missing, essentials, more } of entries) {
+    checked++;
+    if (missing !== null) {
+      expect
+        .soft(missing, `${where} · ${topic} controls a help in the page`)
+        .toBeNull();
+      continue;
+    }
     expect
       .soft(
         words(essentials),
@@ -59,7 +82,6 @@ export async function expectHelpTiers(page: Page, where: string) {
         )
         .toBeLessThanOrEqual(moreWords);
     }
-    checked++;
   }
   return checked;
 }
