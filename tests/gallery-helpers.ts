@@ -3,9 +3,10 @@ import { wireStudy } from "./study-link-wire";
 import { examplesButton } from "./helpers";
 import { installLiftedRestore } from "./lifted-page";
 
-// Shared by gallery.spec.ts (the gallery and its atlas) and the journey specs
-// (journeys-*.spec.ts), split so that no one file holds a CI shard near its
-// time limit (docs/contributing.md, CI shards).
+// Shared by the gallery, atlas and finite engraving specs, split from one
+// file by behavior (#883), the journey specs (journeys-*.spec.ts), split so
+// that no one file holds a CI shard near its time limit, and the specs that
+// open an atlas or copy a study's link (docs/contributing.md, CI shards).
 
 export const gallery = (page: Page) =>
   page.getByRole("dialog", { name: "Notebook examples" });
