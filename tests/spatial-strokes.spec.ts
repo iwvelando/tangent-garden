@@ -7,6 +7,7 @@ import {
   defaultSight,
   inkWeight,
   lineWeights,
+  sightHelp,
   strokeRecord,
   strokeUnit,
   strokeJoins,
@@ -22,6 +23,7 @@ import { lineColor, palette } from "../web/spatial/palette";
 import { defaultCut, type Cut } from "../web/spatial/cut";
 import { decodePng } from "./png";
 import { pageBytes } from "./page-bytes";
+import { helpText } from "../web/help";
 
 // Line weights: strokes drawn as screen-space quads whose width is a share
 // of the page, as the 2D notebook's strokes are, or hairlines one device
@@ -974,14 +976,17 @@ test("an animation export draws the weight it began with, ending on the still", 
   }
 });
 
+// Every example's weight control is read by the replacement walk
+// (preset-study.ts), which shows each example's own weight or the default.
+// What stays here is the control itself: it offers every weight, opens on
+// the default, and a weight chosen reaches it, which the walk never does;
+// then an example with its own weight replaces the chosen one, and one
+// without returns to the default. The walk reads only the helps a page
+// holds, so it can't miss one: the Depth beside the weight, in the same
+// pair, opens its own help here.
 test("the weight control offers every weight, and presets bring their own", async ({
   page,
 }) => {
-  // The sweep grows with the examples: 27 of them took 43–78 s on CI and
-  // passed 120 s on its slowest runners. Each gets 10 s of the budget, about
-  // four times what it takes there; a stuck step still fails at its own wait.
-  const weighted = spatialPresets.filter((p) => p.sight?.weight);
-  test.setTimeout(60_000 + 10_000 * weighted.length);
   await page.goto("/?study=3d");
   await settled(page);
   const select = weightBox(page).getByLabel("Weight", { exact: true });
@@ -990,16 +995,22 @@ test("the weight control offers every weight, and presets bring their own", asyn
     lineWeights.map((w) => w.label),
   );
   await select.selectOption("bold");
-  for (const p of weighted) {
-    await test.step(p.name, async () => {
-      await choosePreset(page, { label: p.name });
-      // Implicit surfaces such as the Klein bottle take more than five
-      // seconds on CI. Keep waiting for the actual completed drawing.
-      await settled(page, 30_000);
-      await expect(select, p.name).toHaveValue(p.sight!.weight);
-    });
-  }
-  // A preset without its own sight returns to the default weight.
+  await expect(select).toHaveValue("bold");
+  const depth = weightBox(page).getByRole("button", {
+    name: "About Depth",
+    exact: true,
+  });
+  await expect(depth, "the Depth field has its help").toBeVisible();
+  await depth.click();
+  await expect(
+    page.locator(`#${await depth.getAttribute("aria-controls")}`),
+  ).toContainText(helpText(sightHelp.depth).split(" ").slice(0, 6).join(" "));
+  const weighted = spatialPresets.find(
+    (p) => p.sight?.weight && p.sight.weight !== "bold",
+  )!;
+  await choosePreset(page, { label: weighted.name });
+  await settled(page, 30_000);
+  await expect(select).toHaveValue(weighted.sight!.weight);
   await choosePreset(page, 0);
   await expect(select).toHaveValue("regular");
 });
