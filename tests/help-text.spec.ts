@@ -1592,6 +1592,8 @@ test("surface engraving help states its scope within the sidebar word limits", a
   const entries = await helps(page);
   expect(entries.some((h) => h.topic === "About finite engraving")).toBe(true);
   for (const h of entries) {
+    // A toggle whose help isn't in the page has nothing to measure.
+    expect(h.missing, `${h.topic} controls a help in the page`).toBeNull();
     expect(words(h.essentials), h.topic).toBeLessThanOrEqual(
       h.paired ? pairedBriefWords : briefWords,
     );
