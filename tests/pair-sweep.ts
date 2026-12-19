@@ -14,7 +14,11 @@ export type Setup = { name: string; run: () => Promise<unknown> };
 
 // A visible pair's controls, named by their labels, at their offsets from
 // the pair, since clicking may scroll the sidebar.
-type Box = { control: string; x: number; y: number };
+// Its row comes from the pair's structure, not its offset, so a control
+// displaced however far is still compared with the others in its row: a
+// pair's columns are fixed and each field spans the same rows, so the n-th
+// field of a pair with c columns is in row floor(n / c).
+type Box = { control: string; row: number; x: number; y: number };
 
 // Opens every help toggle of every visible pair after each setup, and its
 // Show more, and returns how many it opened. A failure names the notebook,
@@ -41,10 +45,19 @@ export async function sweepPairs(
               e.getAttribute("aria-label") ||
               e.id ||
               e.tagName.toLowerCase();
+            const field = e.closest(".field")!;
+            const pair = field.parentElement!;
+            const columns = getComputedStyle(pair)
+              .gridTemplateColumns.split(" ")
+              .filter(Boolean).length;
+            const cells = [...pair.children].filter(
+              (c) => getComputedStyle(c).display !== "none",
+            );
             const r = e.getBoundingClientRect();
-            const p = e.closest(".pair")!.getBoundingClientRect();
+            const p = pair.getBoundingClientRect();
             return {
               control,
+              row: Math.floor(cells.indexOf(field) / columns),
               x: Math.round(r.x - p.x),
               y: Math.round(r.y - p.y),
             };
@@ -57,7 +70,7 @@ export async function sweepPairs(
       // Controls sharing a row are level.
       for (const a of before)
         for (const b of before)
-          if (a.x !== b.x && Math.abs(a.y - b.y) < 30)
+          if (a !== b && a.row === b.row)
             expect(
               b.y,
               `${where}: ${b.control} is not level with ${a.control} on first paint`,
