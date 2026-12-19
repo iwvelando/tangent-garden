@@ -238,6 +238,41 @@ test("a test helper edit selects the specs that import it and nothing else", () 
   assert.deepEqual(obligations(plan), ["webkit"]);
 });
 
+test("the paired sweep's and scalar fields' helpers select only their own notebooks' specs", () => {
+  // #885 gave each notebook its own paired-help sweep and scalar-field
+  // file, with one helper for each kind. Editing a helper runs its kind in
+  // every notebook and leaves the other kind and the rest of the layout
+  // checks alone.
+  const sweep = planOf([m("tests/pair-sweep.ts")]);
+  assert.equal(sweep.class, "tests");
+  has(
+    sweep,
+    "chromium:tests/layout-pairs-2d.spec.ts",
+    "chromium:tests/layout-pairs-3d.spec.ts",
+    "chromium:tests/layout-pairs-4d.spec.ts",
+  );
+  lacks(
+    sweep,
+    "chromium:tests/layout.spec.ts",
+    "chromium:tests/scalar-fields.spec.ts",
+    "chromium:tests/scalar-fields-3d.spec.ts",
+  );
+  const scalar = planOf([m("tests/scalar-field-helpers.ts")]);
+  assert.equal(scalar.class, "tests");
+  has(
+    scalar,
+    "chromium:tests/scalar-fields.spec.ts",
+    "chromium:tests/scalar-fields-3d.spec.ts",
+    "chromium:tests/scalar-fields-4d.spec.ts",
+    "chromium:tests/scalar-fields-relief.spec.ts",
+  );
+  lacks(
+    scalar,
+    "chromium:tests/layout.spec.ts",
+    "chromium:tests/layout-pairs-3d.spec.ts",
+  );
+});
+
 test("a preset addition reaches every spec through the shell's catalogs", () => {
   // The example gallery lists every notebook's presets, so the catalogs
   // load with the shell.
