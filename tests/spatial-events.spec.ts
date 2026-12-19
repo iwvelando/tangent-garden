@@ -21,6 +21,15 @@ import { implicitNote } from "../web/spatial/implicit";
 import { spatialPresets } from "../web/spatial/presets";
 import { presetStudy } from "../web/spatial/link";
 import type { ImplicitResult, SpatialConfig } from "../web/spatial/types";
+import {
+  boundFaults,
+  latticeReach,
+  reachOf,
+  type Axis,
+  type BoundFault,
+  type Field,
+  type Point,
+} from "./proved-region";
 
 // The topology theater's two curated events (web/spatial/story.ts): Cassini
 // drops that join at c = 1, and a sphere that gains a handle as c falls
@@ -115,44 +124,267 @@ test("each story's states straddle its one critical level", () => {
   expect(stories.handle.sides[1].pieces).toEqual([2]);
 });
 
+// The proved region's lattice: 81 samples a side of [−3, 3]³, a box much
+// larger than either region, with step h.
+const latticeSide = 81,
+  latticeStep = 6 / (latticeSide - 1),
+  lattice = Array.from({ length: latticeSide }, (_, i) => -3 + i * latticeStep);
+const axes = ["x", "y", "z"] as const;
+// The next double above a positive v.
+const nextUp = (v: number) => {
+  const b = new Float64Array([v]);
+  new BigInt64Array(b.buffer)[0] += 1n;
+  return b[0];
+};
+
 test("the proved region holds every point with F ≤ c up to the story's reach", () => {
   // Every level set F = c lies in the solid F ≤ c. Sample that solid
-  // densely in a box much larger than the region and check the bound.
+  // densely and compare each axis's greatest reach with the story's extent
+  // once, over every accepted sample (tests/proved-region.ts): no sample lies
+  // beyond it, and the lattice reaches within two steps of it (the extreme
+  // need not lie on the lattice). A broken bound names its story, axis and
+  // the sample that breaks it.
+  const faults: (BoundFault & { story: StoryId })[] = [];
   for (const id of ids) {
     const s = stories[id],
       c = s.range[1],
       e = s.extent(c);
-    let inside = 0;
-    let reached = { x: 0, y: 0, z: 0 };
-    const n = 81,
-      h = 6 / (n - 1);
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++)
-        for (let k = 0; k < n; k++) {
-          const x = -3 + i * h,
-            y = -3 + j * h,
-            z = -3 + k * h;
-          if (field(id)(x, y, z) > c) continue;
-          inside++;
-          expect(Math.abs(x)).toBeLessThanOrEqual(e.x);
-          expect(Math.abs(y)).toBeLessThanOrEqual(e.y);
-          expect(Math.abs(z)).toBeLessThanOrEqual(e.z);
-          reached = {
-            x: Math.max(reached.x, Math.abs(x)),
-            y: Math.max(reached.y, Math.abs(y)),
-            z: Math.max(reached.z, Math.abs(z)),
-          };
-        }
-    expect(inside).toBeGreaterThan(1000);
-    // The bound is tight: the solid's lattice points reach within two
-    // steps of it (the extreme need not lie on the lattice).
-    for (const axis of ["x", "y", "z"] as const)
-      expect(e[axis] - reached[axis]).toBeLessThan(2 * h);
+    const reach = latticeReach(field(id), c, lattice);
+    expect
+      .soft(reach.samples, `${id}: samples with F ≤ ${c}`)
+      .toBeGreaterThan(1000);
+    for (const fault of boundFaults(reach, e, 2 * latticeStep))
+      faults.push({ story: id, ...fault });
     // The story's box encloses it with room to spare.
     const box = storyConfig(id).implicit.box;
-    expect(box.xMin).toBeLessThan(-e.x);
-    expect(box.xMax).toBeGreaterThan(e.x);
-    expect(box.zMin).toBeLessThan(-e.z);
+    expect.soft(box.xMin, `${id}: box xMin`).toBeLessThan(-e.x);
+    expect.soft(box.xMax, `${id}: box xMax`).toBeGreaterThan(e.x);
+    expect.soft(box.zMin, `${id}: box zMin`).toBeLessThan(-e.z);
+  }
+  expect(faults, "bounds the solid breaks or falls short of").toEqual([]);
+});
+
+// What the reduction replaced: one matcher per accepted sample and axis,
+// expect(|v|).toBeLessThanOrEqual(e), failing on the axes it names.
+function perSampleBeyond(
+  samples: readonly Point[],
+  extent: Record<Axis, number>,
+): Axis[] {
+  return axes.filter((axis, a) =>
+    samples.some((p) => {
+      try {
+        expect(Math.abs(p[a])).toBeLessThanOrEqual(extent[axis]);
+        return false;
+      } catch {
+        return true;
+      }
+    }),
+  );
+}
+const beyondAxes = (faults: BoundFault[]) =>
+  faults.filter((f) => f.kind === "beyond").map((f) => f.axis);
+
+test("one comparison per axis fails exactly where a matcher per sample did", () => {
+  const unit = { x: 1, y: 1, z: 1 },
+    above = 1 + 2 ** -52;
+  const cases: [string, Point[], Record<Axis, number>, Axis[]][] = [
+    [
+      "finite samples inside",
+      [
+        [0.5, -0.2, 0.1],
+        [-0.9, 0.3, -0.4],
+      ],
+      unit,
+      [],
+    ],
+    [
+      "on the bound, inclusive",
+      [
+        [1, -1, 1],
+        [-1, 0, 0],
+      ],
+      unit,
+      [],
+    ],
+    ["just beyond x", [[above, 0, 0]], unit, ["x"]],
+    ["just beyond y, negative", [[0, -above, 0]], unit, ["y"]],
+    [
+      "just beyond z",
+      [
+        [0, 0, above],
+        [0.5, 0.5, 0.5],
+      ],
+      unit,
+      ["z"],
+    ],
+    ["signed zero at a zero bound", [[-0, -0, -0]], { x: 0, y: -0, z: 0 }, []],
+    ["zero under a negative bound", [[0, 0, 0]], { x: 1, y: -1, z: 1 }, ["y"]],
+    [
+      "NaN before a larger sample",
+      [
+        [NaN, 0, 0],
+        [2, 0, 0],
+      ],
+      unit,
+      ["x"],
+    ],
+    [
+      "NaN after a sample inside",
+      [
+        [0.5, 0, 0],
+        [0, NaN, 0],
+      ],
+      unit,
+      ["y"],
+    ],
+    [
+      "NaN, then a larger sample, under an infinite bound",
+      [
+        [NaN, 0, 0],
+        [2, 0, 0],
+      ],
+      { x: Infinity, y: 1, z: 1 },
+      ["x"],
+    ],
+    ["NaN extent", [[0, 0, 0]], { x: NaN, y: 1, z: 1 }, ["x"]],
+    ["infinite sample", [[Infinity, 0, -Infinity]], unit, ["x", "z"]],
+    [
+      "infinite sample, infinite bound",
+      [[Infinity, 0, 0]],
+      { x: Infinity, y: 1, z: 1 },
+      [],
+    ],
+    ["empty, vacuous", [], { x: NaN, y: -1, z: 0 }, []],
+  ];
+  for (const [what, samples, extent, beyond] of cases) {
+    // The expected axes, written by hand, are the old matchers' verdict.
+    expect(perSampleBeyond(samples, extent), `matchers: ${what}`).toEqual(
+      beyond,
+    );
+    const faults = boundFaults(reachOf(samples), extent, Infinity);
+    expect(beyondAxes(faults), what).toEqual(beyond);
+    // Each broken bound's witness is a sample that breaks it.
+    for (const f of faults.filter((f) => f.kind === "beyond")) {
+      expect(samples, `${what}: ${f.axis} witness`).toContainEqual(f.at);
+      expect(
+        perSampleBeyond([f.at!], extent),
+        `${what}: ${f.axis} witness`,
+      ).toContain(f.axis);
+    }
+  }
+  // A bound the samples fall short of by the slack or more is loose; so is
+  // every bound of an empty set, which reaches nothing.
+  const near: Point[] = [[0.9, -0.5, 0.95]];
+  expect(boundFaults(reachOf(near), unit, 0.6)).toEqual([]);
+  expect(boundFaults(reachOf(near), unit, 0.2)).toEqual([
+    { axis: "y", kind: "loose", extent: 1, reached: 0.5, at: near[0] },
+  ]);
+  // Short by exactly the slack is loose, as e − reached < slack failed; a
+  // slack per axis applies to its own axis.
+  expect(
+    boundFaults(reachOf(near), unit, 0.5).map((f) => [f.axis, f.kind]),
+  ).toEqual([["y", "loose"]]);
+  expect(
+    boundFaults(reachOf(near), unit, { x: 0.6, y: 0.2, z: 0.6 }).map((f) => [
+      f.axis,
+      f.kind,
+    ]),
+  ).toEqual([["y", "loose"]]);
+  expect(boundFaults(reachOf([[NaN, 0.95, 0.95]]), unit, 0.1)).toEqual([
+    {
+      axis: "x",
+      kind: "beyond",
+      extent: 1,
+      reached: NaN,
+      at: [NaN, 0.95, 0.95],
+    },
+    {
+      axis: "x",
+      kind: "loose",
+      extent: 1,
+      reached: NaN,
+      at: [NaN, 0.95, 0.95],
+    },
+  ]);
+  expect(
+    boundFaults(reachOf([]), unit, 0.1).map((f) => [f.axis, f.kind, f.at]),
+  ).toEqual(axes.map((axis) => [axis, "loose", null]));
+});
+
+test("the proved-region check finds each broken bound on the stories' own lattices", () => {
+  // The lattice's samples, accepted as the proved-region test accepts them.
+  const accepted = (f: Field, c: number) => {
+    const out: Point[] = [];
+    for (const x of lattice)
+      for (const y of lattice)
+        for (const z of lattice) if (!(f(x, y, z) > c)) out.push([x, y, z]);
+    return out;
+  };
+  const beyond = (samples: Point[], e: Record<Axis, number>) =>
+    axes.filter((axis, a) => samples.some((p) => !(Math.abs(p[a]) <= e[axis])));
+  for (const id of ids) {
+    const s = stories[id],
+      c = s.range[1],
+      e = s.extent(c),
+      f = field(id);
+    const reach = latticeReach(f, c, lattice),
+      samples = accepted(f, c);
+    expect(reach.samples).toBe(samples.length);
+    expect(boundFaults(reach, e, 2 * latticeStep), id).toEqual([]);
+    for (const axis of axes) {
+      // An extent two steps short on one axis, which the tightness check
+      // puts inside the lattice's reach, breaks that bound alone, as the
+      // per-sample comparison does, at an accepted sample beyond it.
+      const short = { ...e, [axis]: e[axis] - 2 * latticeStep };
+      const faults = boundFaults(reach, short, 2 * latticeStep);
+      expect(
+        faults.map((f) => [f.axis, f.kind]),
+        `${id} ${axis} short`,
+      ).toEqual([[axis, "beyond"]]);
+      expect(beyond(samples, short), `${id} ${axis} short`).toEqual([axis]);
+      const at = faults[0].at!;
+      expect(f(...at), `${id} ${axis} witness`).toBeLessThanOrEqual(c);
+      expect(Math.abs(at[axes.indexOf(axis)])).toBeGreaterThan(short[axis]);
+      // A 5% shortfall can fall between samples (two-drops' y and z, the
+      // handle's z); either way both comparisons agree.
+      const slight = { ...e, [axis]: 0.95 * e[axis] };
+      expect(
+        beyondAxes(boundFaults(reach, slight, Infinity)),
+        `${id} ${axis} 5% short`,
+      ).toEqual(beyond(samples, slight));
+      // One 20% too large leaves the lattice short of it: loose, not beyond.
+      const loose = { ...e, [axis]: 1.2 * e[axis] };
+      expect(
+        boundFaults(reach, loose, 2 * latticeStep).map((f) => [f.axis, f.kind]),
+        `${id} ${axis} loose`,
+      ).toEqual([[axis, "loose"]]);
+    }
+    // An extreme sample beyond the bound counts only while F ≤ c holds
+    // there: F = c is accepted, the next value up excluded, and NaN, which
+    // F > c does not reject, accepted as before.
+    const [end, middle] = [lattice[latticeSide - 1], lattice[latticeSide >> 1]];
+    const corner =
+      (value: number): Field =>
+      (x, y, z) =>
+        x === end && y === middle && z === middle ? value : f(x, y, z);
+    const far = (value: number) =>
+      beyondAxes(
+        boundFaults(latticeReach(corner(value), c, lattice), e, Infinity),
+      );
+    expect(far(c), `${id}: extreme at F = c`).toEqual(["x"]);
+    expect(far(nextUp(c)), `${id}: extreme excluded`).toEqual([]);
+    expect(far(NaN), `${id}: extreme at NaN`).toEqual(["x"]);
+    expect(beyond(accepted(corner(NaN), c), e)).toEqual(["x"]);
+    // A field that accepts nothing breaks no bound but reaches none, and
+    // fails the test's nonempty witness.
+    const none = latticeReach(() => c + 1, c, lattice);
+    expect(none.samples).toBe(0);
+    expect(beyondAxes(boundFaults(none, e, 2 * latticeStep))).toEqual([]);
+    expect(boundFaults(none, e, 2 * latticeStep).map((f) => f.kind)).toEqual([
+      "loose",
+      "loose",
+      "loose",
+    ]);
   }
 });
 
