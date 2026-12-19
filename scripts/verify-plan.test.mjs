@@ -238,6 +238,57 @@ test("a test helper edit selects the specs that import it and nothing else", () 
   assert.deepEqual(obligations(plan), ["webkit"]);
 });
 
+test("the paired sweep and scalar fields are selected per notebook", () => {
+  // #885 gave each notebook its own paired-help sweep and scalar-field file.
+  // The sweep's helper is imported by the three sweeps and by the atlas
+  // check in layout.spec.ts; the scalar helper by the 2D, 3D and 4D files
+  // (the relief's uses none of it). Neither helper names a notebook, so
+  // that each spec is selected by its own words.
+  const sweep = planOf([m("tests/pair-sweep.ts")]);
+  assert.equal(sweep.class, "tests");
+  has(
+    sweep,
+    "chromium:tests/layout-pairs-2d.spec.ts",
+    "chromium:tests/layout-pairs-3d.spec.ts",
+    "chromium:tests/layout-pairs-4d.spec.ts",
+    "chromium:tests/layout.spec.ts",
+  );
+  lacks(
+    sweep,
+    "chromium:tests/scalar-fields.spec.ts",
+    "chromium:tests/scalar-fields-3d.spec.ts",
+  );
+  const scalar = planOf([m("tests/scalar-field-helpers.ts")]);
+  assert.equal(scalar.class, "tests");
+  has(
+    scalar,
+    "chromium:tests/scalar-fields.spec.ts",
+    "chromium:tests/scalar-fields-3d.spec.ts",
+    "chromium:tests/scalar-fields-4d.spec.ts",
+  );
+  lacks(
+    scalar,
+    "chromium:tests/scalar-fields-relief.spec.ts",
+    "chromium:tests/layout.spec.ts",
+    "chromium:tests/layout-pairs-3d.spec.ts",
+  );
+  // A change only the 3D notebook loads runs its sweep and scalar fields,
+  // not the 2D ones.
+  const spatial = planOf([m("web/spatial/CutPanel.tsx")]);
+  has(
+    spatial,
+    "chromium:tests/layout-pairs-3d.spec.ts",
+    "chromium:tests/scalar-fields-3d.spec.ts",
+  );
+  lacks(
+    spatial,
+    "chromium:tests/layout-pairs-2d.spec.ts",
+    "chromium:tests/layout-pairs-4d.spec.ts",
+    "chromium:tests/scalar-fields.spec.ts",
+    "chromium:tests/scalar-fields-relief.spec.ts",
+  );
+});
+
 test("a preset addition reaches every spec through the shell's catalogs", () => {
   // The example gallery lists every notebook's presets, so the catalogs
   // load with the shell.
