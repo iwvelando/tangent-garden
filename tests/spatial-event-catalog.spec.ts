@@ -19,6 +19,7 @@ import {
 import { spatialPresets } from "../web/spatial/presets";
 import { presetStudy } from "../web/spatial/link";
 import type { ImplicitResult, SpatialConfig } from "../web/spatial/types";
+import { boundFaults, latticeReach } from "./proved-region";
 
 // The topology theater's stories with several events (web/spatial/story.ts
 // and docs/mathematics.md, Curated events): the tanglecube's three, and
@@ -184,28 +185,21 @@ test("the proved region holds every point with F ≤ c up to the story's reach",
       box = storyConfig(id).implicit.box;
     // A sample box half again as large as the region.
     const r = { x: 1.5 * e.x, y: 1.5 * e.y, z: 1.5 * e.z };
-    let inside = 0;
-    const reached = { x: 0, y: 0, z: 0 };
     const n = 91;
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++)
-        for (let k = 0; k < n; k++) {
-          const x = -r.x + (2 * r.x * i) / (n - 1),
-            y = -r.y + (2 * r.y * j) / (n - 1),
-            z = -r.z + (2 * r.z * k) / (n - 1);
-          if (fields[id](x, y, z) > c) continue;
-          inside++;
-          reached.x = Math.max(reached.x, Math.abs(x));
-          reached.y = Math.max(reached.y, Math.abs(y));
-          reached.z = Math.max(reached.z, Math.abs(z));
-        }
-    expect(inside).toBeGreaterThan(1000);
+    const side = (r: number) =>
+      Array.from({ length: n }, (_, i) => -r + (2 * r * i) / (n - 1));
+    const reach = latticeReach(fields[id], c, side(r.x), side(r.y), side(r.z));
+    expect(reach.samples).toBeGreaterThan(1000);
     // Every sample of the solid lies within the half-widths, which the
-    // lattice reaches within a few steps (the extreme need not lie on it).
-    for (const axis of ["x", "y", "z"] as const) {
-      expect(reached[axis]).toBeLessThanOrEqual(e[axis]);
-      expect(e[axis] - reached[axis]).toBeLessThan((6 * r[axis]) / (n - 1));
-    }
+    // lattice reaches within a few steps (the extreme need not lie on it):
+    // one comparison per axis (tests/proved-region.ts), naming the sample
+    // that breaks a bound.
+    const slack = {
+      x: (6 * r.x) / (n - 1),
+      y: (6 * r.y) / (n - 1),
+      z: (6 * r.z) / (n - 1),
+    };
+    expect(boundFaults(reach, e, slack), id).toEqual([]);
     // Each half-width is reached exactly, at the analysis's extreme
     // points: on F = c, at that coordinate.
     for (const level of [s.range[0], c]) {
