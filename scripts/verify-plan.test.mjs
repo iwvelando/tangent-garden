@@ -214,13 +214,14 @@ test("a Go test file alone runs its package and the specs that read it", () => {
 
 test("a test helper edit selects the specs that import it and nothing else", () => {
   // tests/png.ts is imported by the specs listed here, among others, and
-  // through tests/overlay-viewport.ts; it reaches no app code.
+  // through tests/overlay-viewport.ts; it reaches no app code. Of the specs
+  // split from one file (#883), only the atlas's decodes a PNG.
   const plan = planOf([m("tests/png.ts")]);
   assert.equal(plan.class, "tests");
   has(
     plan,
     "chromium:tests/lace.spec.ts",
-    "chromium:tests/gallery.spec.ts",
+    "chromium:tests/atlas.spec.ts",
     "chromium:tests/zoetrope.spec.ts",
     "webkit:tests/webkit.spec.ts",
     "check:format",
@@ -228,6 +229,8 @@ test("a test helper edit selects the specs that import it and nothing else", () 
   lacks(
     plan,
     "chromium:tests/tesseract-loop.spec.ts",
+    "chromium:tests/gallery.spec.ts",
+    "chromium:tests/finite-engraving.spec.ts",
     "check:build",
     "check:typecheck",
   );
@@ -259,7 +262,15 @@ test("artwork alone reaches the gallery and the catalog specs", () => {
     "chromium:tests/gallery.spec.ts",
     "chromium:tests/help-text.spec.ts",
   );
-  lacks(plan, "chromium:tests/tesseract-loop.spec.ts", "check:typecheck");
+  // The atlas and finite engraving left the gallery's file (#883): artwork
+  // runs neither.
+  lacks(
+    plan,
+    "chromium:tests/tesseract-loop.spec.ts",
+    "chromium:tests/atlas.spec.ts",
+    "chromium:tests/finite-engraving.spec.ts",
+    "check:typecheck",
+  );
   assert.deepEqual(obligations(plan), ["thumbnails"]);
 });
 
