@@ -1,8 +1,15 @@
 import { tesseractAtlasEntryHelp } from "../web/tesseract/atlas";
 import { atlasPathHelp } from "../web/atlas-dialog";
 import { spatialAtlasEntryHelp } from "../web/spatial/atlas";
-import { test, expect, type Locator, type Page } from "@playwright/test";
-import { chooseNotebook, choosePreset, exampleTitles } from "./helpers";
+import { test, expect, type Locator } from "@playwright/test";
+import { choosePreset } from "./helpers";
+import {
+  briefWords,
+  helps,
+  moreWords,
+  pairedBriefWords,
+  words,
+} from "./help-tiers";
 import { helpText, isTiered, withMore, type Help } from "../web/help";
 import { svgWeightHelp } from "../web/line-weight";
 import {
@@ -122,41 +129,6 @@ import { tesseractPresets } from "../web/tesseract/presets";
 import { motions } from "../web/tesseract/types";
 import { flightHelp } from "../web/tesseract/path";
 
-// Help opens on its essentials: one short line, shorter still in a paired
-// column. Whatever more a reader may want waits behind Show more, and is
-// itself a short paragraph, so a narrow sidebar column never opens onto a
-// page of text (AGENTS.md, Help text).
-const briefWords = 20;
-const pairedBriefWords = 12;
-const moreWords = 60;
-
-const words = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
-
-// Reads every help in the sidebar, open or not, folded sections included,
-// and returns each one's topic, essentials and more.
-async function helps(page: Page) {
-  return page.locator(".app:visible aside").evaluate((aside) =>
-    Array.from(aside.querySelectorAll(".help-toggle"), (toggle) => {
-      const help = document.getElementById(
-        toggle.getAttribute("aria-controls")!,
-      )!;
-      const brief = help.querySelector(".hint-brief");
-      let essentials = help.textContent ?? "";
-      if (brief) {
-        const copy = brief.cloneNode(true) as HTMLElement;
-        copy.querySelector(".help-more")?.remove();
-        essentials = copy.textContent ?? "";
-      }
-      return {
-        topic: toggle.getAttribute("aria-label")!,
-        paired: toggle.closest(".pair") !== null,
-        essentials: essentials.trim(),
-        more: help.querySelector(".hint-more")?.textContent?.trim() ?? null,
-      };
-    }),
-  );
-}
-
 test("a tiered help opens on its essentials, and Show more reveals the rest", async ({
   page,
 }) => {
@@ -200,59 +172,10 @@ test("a tiered help opens on its essentials, and Show more reveals the rest", as
   await expect(help.getByRole("button", { name: "Show more" })).toBeVisible();
 });
 
-const notebooks: Record<string, (page: Page) => Promise<string[]>> = {
-  "2D": async (page) => {
-    await page.goto("/");
-    await expect(page.locator("#artwork")).toBeVisible();
-    return exampleTitles(page);
-  },
-  "3D": async (page) => {
-    await page.goto("/");
-    await chooseNotebook(page, "3d");
-    return exampleTitles(page);
-  },
-  "4D": async (page) => {
-    await page.goto("/");
-    await chooseNotebook(page, "4d");
-    return exampleTitles(page);
-  },
-};
-
-for (const [notebook, titles] of Object.entries(notebooks))
-  test(`every help in every ${notebook} example opens on a short essentials line`, async ({
-    page,
-  }) => {
-    const labels = await titles(page);
-    test.setTimeout(60_000 + 3_000 * labels.length);
-    let checked = 0;
-    for (const label of labels) {
-      await choosePreset(page, { label });
-      for (const { topic, paired, essentials, more } of await helps(page)) {
-        expect
-          .soft(
-            words(essentials),
-            `${label} · ${topic} opens with ${words(essentials)} words: ${essentials}`,
-          )
-          .toBeLessThanOrEqual(paired ? pairedBriefWords : briefWords);
-        // A second tier has something to show, and stays short.
-        if (more !== null) {
-          expect.soft(words(more), `${label} · ${topic}`).toBeGreaterThan(0);
-          expect
-            .soft(
-              words(more),
-              `${label} · ${topic} shows ${words(more)} more words: ${more}`,
-            )
-            .toBeLessThanOrEqual(moreWords);
-        }
-        checked++;
-      }
-    }
-    // Guard against a sweep that silently finds nothing.
-    expect(checked).toBeGreaterThan(labels.length);
-  });
-
-// Helps that only another setting shows, which no example opens on, so the
-// sweep above never reads them: Loop, Ease, a camera flight or ride, the
+// Every help each example opens with is checked against the limits in
+// help-tiers.ts by the replacement walk (preset-study.ts), on its visit to
+// each 2D, 3D and 4D example. Helps that only another setting shows, which
+// no example opens on, so that walk never reads them: Loop, Ease, a camera flight or ride, the
 // cut's options, every probe target, and 4D motions. They are checked from
 // the tables the notebooks show them from, at the paired limit where a
 // table's help sits in a pair.
@@ -1669,6 +1592,8 @@ test("surface engraving help states its scope within the sidebar word limits", a
   const entries = await helps(page);
   expect(entries.some((h) => h.topic === "About finite engraving")).toBe(true);
   for (const h of entries) {
+    // A toggle whose help isn't in the page has nothing to measure.
+    expect(h.missing, `${h.topic} controls a help in the page`).toBeNull();
     expect(words(h.essentials), h.topic).toBeLessThanOrEqual(
       h.paired ? pairedBriefWords : briefWords,
     );
