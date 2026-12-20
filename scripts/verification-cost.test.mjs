@@ -1505,6 +1505,170 @@ test("sustained imbalance in a Go pass calls for maintenance", () => {
   assert.ok(health.go.race.gain >= 60);
 });
 
+// The race shards' records carry the plan they ran (#888): targets the
+// race pass leaves out, and each package's parallel group. Once a refresh
+// drops an exempt target's race seconds, it must not count as an
+// unrecorded race test at its package's mean, in a step it never runs in.
+test("a Go schedule is judged by the plan its runs recorded", () => {
+  const plan = { exempt: { p: ["E"] }, groups: {} };
+  const records = (k, race, withPlan) => [
+    {
+      shard: `${k}/2`,
+      mode: "race",
+      complete: true,
+      ...(withPlan && { plan }),
+      packages: {
+        p: { tests: race, ...(withPlan && k === 1 && { exempt: ["E"] }) },
+      },
+    },
+    {
+      shard: `${k}/2`,
+      mode: "native",
+      complete: true,
+      ...(withPlan && { plan }),
+      packages: {
+        p: {
+          tests: Object.fromEntries(
+            [...Object.keys(race), ...(k === 1 ? ["E"] : [])].map((t) => [
+              t,
+              1,
+            ]),
+          ),
+        },
+      },
+    },
+  ];
+  const health = (withPlan) => {
+    const run = [
+      ...records(1, { A: 100 }, withPlan),
+      ...records(2, { B: 100 }, withPlan),
+    ];
+    return scheduleHealth({
+      files: [],
+      durations: {},
+      shards: 12,
+      limitMinutes: 28,
+      runs: [],
+      go: {
+        durations: {
+          serial: { p: { A: 100, B: 100 } },
+          native: { p: { A: 1, B: 1, E: 1 } },
+        },
+        runs: [run, run, run],
+        shards: 2,
+        limits: { race: 19, native: 9 },
+      },
+    });
+  };
+  // Without the plan, E counts at p's race mean beside A or B.
+  const unplanned = health(false);
+  assert.equal(unplanned.go.race.before.slowest, 200);
+  assert.deepEqual(unplanned.go.unrecorded, ["p E"]);
+  const judged = health(true);
+  assert.equal(
+    judged.go.race.before.slowest,
+    100,
+    JSON.stringify(judged.go.race),
+  );
+  assert.deepEqual(judged.go.unrecorded, []);
+});
+
+// Runs come newest first, so a changed plan is the newest run's (#888
+// review): an older run's exemption must not hide a test the newest raced.
+// A plan the caller passes (the guard on the checkout) wins over both.
+test("a Go schedule is judged by the newest plan, or the one it is given", () => {
+  const run = (plan, raced) => [
+    {
+      shard: "1/1",
+      mode: "race",
+      complete: true,
+      plan,
+      packages: {
+        p: { tests: raced, ...(plan.exempt.p && { exempt: ["E"] }) },
+      },
+    },
+    {
+      shard: "1/1",
+      mode: "native",
+      complete: true,
+      plan,
+      packages: { p: { tests: { A: 1, E: 1 } } },
+    },
+  ];
+  const none = run({ exempt: {}, groups: {} }, { A: 10, E: 800 });
+  const older = run({ exempt: { p: ["E"] }, groups: {} }, { A: 10 });
+  const health = (runs, plan) =>
+    scheduleHealth({
+      files: [],
+      durations: {},
+      shards: 12,
+      limitMinutes: 28,
+      runs: [],
+      go: {
+        durations: {
+          serial: { p: { A: 10, E: 800 } },
+          native: { p: { A: 1, E: 1 } },
+        },
+        runs,
+        shards: 1,
+        limits: { race: 19, native: 9 },
+        ...(plan && { plan }),
+      },
+    });
+  const newest = health([none, older]);
+  assert.equal(newest.go.race.before.slowest, 810);
+  assert.equal(newest.recommendation, "act-now");
+  assert.equal(health([older, none]).go.race.before.slowest, 10);
+  const given = health([none, older], {
+    exempt: new Set(["p E"]),
+    groups: new Map(),
+  });
+  assert.equal(given.go.race.before.slowest, 10);
+});
+
+// A package whose targets all run natively only appears in the durations'
+// native map alone; a run that missed its shard must not drop its native
+// share from the prediction.
+test("a target known only from native durations keeps its native share", () => {
+  const plan = { exempt: { q: ["N"] }, groups: {} };
+  const partial = [
+    {
+      shard: "1/2",
+      mode: "race",
+      complete: true,
+      plan,
+      packages: { p: { tests: { A: 10 } } },
+    },
+    {
+      shard: "1/2",
+      mode: "native",
+      complete: true,
+      plan,
+      packages: { p: { tests: { A: 1 } } },
+    },
+  ];
+  const health = scheduleHealth({
+    files: [],
+    durations: {},
+    shards: 12,
+    limitMinutes: 28,
+    runs: [],
+    go: {
+      durations: {
+        serial: { p: { A: 10 } },
+        native: { p: { A: 1 }, q: { N: 300 } },
+      },
+      runs: [partial, partial, partial],
+      shards: 2,
+      limits: { race: 19, native: 9 },
+    },
+  });
+  assert.ok(
+    health.go.native.before.slowest >= 300,
+    JSON.stringify(health.go.native),
+  );
+});
+
 // GitHub can report a run in progress before its jobs list shows anything
 // unfinished: the latest attempt stays pending until the run completes,
 // and green needs verify's success, not merely no visible failure.

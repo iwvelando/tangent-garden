@@ -10,7 +10,6 @@ import (
 
 // Every corpus case builds (or is refused) as it declares.
 func TestSurfaceCorpusAsDeclared(t *testing.T) {
-	nativeOnly(t)
 	if testing.Short() {
 		t.Skip("the corpus takes a while")
 	}

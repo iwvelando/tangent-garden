@@ -13,10 +13,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  checkDiscovery,
   checkRan,
   ciCores,
   durationsFile,
   estimator,
+  exemptFile,
   inventory,
   localPlan,
   localPool,
@@ -28,8 +30,12 @@ import {
   packagePatterns,
   packageRuns,
   parseShard,
+  planFromGuard,
+  raceShare,
+  runGuard,
   runPattern,
   shardSeconds,
+  strayParallel,
 } from "./go-race.mjs";
 
 // `go test -list .` prints a package's names and then its status line.
@@ -58,6 +64,167 @@ test("the inventory names each test, example and fuzz target with its package, i
     "tangentgarden/engine3 TestC_underscore",
   ]);
   assert.throws(() => inventory("TestOrphan\n"), /no package/);
+});
+
+// What the guard (scripts/raceguard) reports for each package: the
+// targets in its test files, its proved exemptions and its top-level
+// parallel group.
+const guarded = (packages) => ({
+  packages: Object.fromEntries(
+    Object.entries(packages).map(([pkg, p]) => [
+      pkg,
+      {
+        targets: p.targets ?? [],
+        exempt: p.exempt ?? [],
+        parallel: p.parallel ?? [],
+        concurrent: p.parallel ?? [],
+      },
+    ]),
+  ),
+  problems: [],
+});
+
+test("Go's listing and the guard's reading of the test files must name the same targets", () => {
+  const listed = inventory(
+    "TestA\nTestΔ\nok  \tm/p\t0.1s\nTestB\nok  \tm/q\t0.1s\n",
+  );
+  const report = guarded({
+    "m/p": { targets: ["TestA", "TestΔ"] },
+    "m/q": { targets: ["TestB"] },
+    "m/r": { targets: [] },
+  });
+  assert.doesNotThrow(() => checkDiscovery(listed, report));
+  // A name one side drops, as inventory() once dropped non-ASCII names.
+  const dropped = inventory("TestA\nok  \tm/p\t0.1s\nTestB\nok  \tm/q\t0.1s\n");
+  assert.throws(
+    () => checkDiscovery(dropped, report),
+    /m\/p: the listing and the test files differ; in the test files only: TestΔ/,
+  );
+  assert.throws(
+    () =>
+      checkDiscovery(
+        listed,
+        guarded({ "m/p": { targets: ["TestA", "TestΔ"] } }),
+      ),
+    /m\/q: the listing and the test files differ; listed only: TestB/,
+  );
+});
+
+const planOf = (packages) => planFromGuard(guarded(packages));
+
+test("a package's top-level parallel tests share a shard, whatever their durations", () => {
+  const all = [
+    ...targets("p", "TestP1", "TestP2", "TestP3", "TestS1", "TestS2"),
+    ...targets("q", "TestQ1", "TestQ2"),
+  ];
+  const plan = planOf({
+    p: { parallel: ["TestP1", "TestP2", "TestP3"] },
+    q: { parallel: ["TestQ1", "TestQ2"] },
+  });
+  const records = {
+    // Each alone would go to a shard of its own.
+    heavy: {
+      serial: {
+        p: { TestP1: 50, TestP2: 50, TestP3: 50 },
+        q: { TestQ1: 9, TestQ2: 9 },
+      },
+    },
+    // No timings at all: a new group.
+    blank: {},
+    // Stale: recorded serial, or recorded under other names.
+    stale: {
+      serial: { p: { TestP1: 1, TestOld: 90 } },
+      parallel: { q: { TestQ9: 5 } },
+    },
+  };
+  for (const [name, durations] of Object.entries(records))
+    for (const n of [2, 3, 6, 12]) {
+      const shards = packShards(all, durations, n, plan);
+      for (const [pkg, group] of [
+        ["p", ["TestP1", "TestP2", "TestP3"]],
+        ["q", ["TestQ1", "TestQ2"]],
+      ]) {
+        const homes = shards
+          .map((s, k) =>
+            s.some((t) => t.pkg === pkg && group.includes(t.name)) ? k : -1,
+          )
+          .filter((k) => k >= 0);
+        assert.equal(
+          homes.length,
+          1,
+          `${name}, ${n} shards: ${pkg}'s group in ${homes}`,
+        );
+      }
+      assert.deepEqual(shards.flat().map(key).sort(), all.map(key).sort());
+    }
+});
+
+test("a test recorded serial that now joins its package's group is charged as parallel there", () => {
+  const all = targets("p", "TestHeavy", "TestP");
+  const plan = planOf({ p: { parallel: ["TestHeavy", "TestP"] } });
+  const durations = {
+    serial: { p: { TestHeavy: 100 } },
+    parallel: { p: { TestP: 40 } },
+  };
+  const estimate = estimator(all, durations, plan);
+  assert.equal(estimate.parallel({ pkg: "p", name: "TestHeavy" }), true);
+  const [only] = packShards(all, durations, 1, plan);
+  // Together they take their longest, as Go overlaps them.
+  assert.equal(shardSeconds(only, estimate, 4), 100);
+});
+
+test("an exempt target runs natively only: its race seconds never weigh, its native seconds do", () => {
+  const all = [
+    ...targets("p", "TestHeavy", "TestA", "TestB"),
+    ...targets("q", "TestQ"),
+  ];
+  const plan = planOf({ p: { exempt: ["TestHeavy"] } });
+  assert.deepEqual(raceShare(all, plan).map(key), [
+    "p TestA",
+    "p TestB",
+    "q TestQ",
+  ]);
+  // Recorded at 900 s under race before it was exempt: stale, and ignored.
+  const durations = {
+    serial: { p: { TestHeavy: 900, TestA: 10, TestB: 10 }, q: { TestQ: 10 } },
+    native: { p: { TestHeavy: 100, TestA: 2, TestB: 2 }, q: { TestQ: 2 } },
+  };
+  const shards = packShards(all, durations, 2, plan);
+  const race = estimator(all, durations, plan);
+  const native = nativeEstimator(all, durations, plan);
+  assert.equal(race.time({ pkg: "p", name: "TestHeavy" }), 0);
+  assert.equal(native.time({ pkg: "p", name: "TestHeavy" }), 100);
+  // Its 100 native seconds over nativeShare (400) still outweigh the rest,
+  // so it gets a shard to itself; nothing else waits on its race time.
+  const heavy = shards.find((s) => s.some((t) => t.name === "TestHeavy"));
+  assert.deepEqual(heavy.map(key), ["p TestHeavy"]);
+  assert.equal(shardSeconds(raceShare(heavy, plan), race, 4), 0);
+  // An unrecorded exempt test counts at its package's native mean, never 0.
+  const fresh = [...all, ...targets("p", "TestNew")];
+  const freshPlan = planOf({ p: { exempt: ["TestHeavy", "TestNew"] } });
+  assert.equal(
+    nativeEstimator(fresh, durations, freshPlan).time({
+      pkg: "p",
+      name: "TestNew",
+    }),
+    (100 + 2 + 2) / 3,
+  );
+  assert.equal(
+    estimator(fresh, durations, freshPlan).time({ pkg: "p", name: "TestNew" }),
+    0,
+  );
+  // Without a plan, nothing is exempt: today's estimates.
+  assert.equal(
+    estimator(all, durations).time({ pkg: "p", name: "TestHeavy" }),
+    900,
+  );
+});
+
+test("a test that pauses for t.Parallel outside its package's planned group fails the run", () => {
+  const plan = planOf({ p: { parallel: ["TestP1", "TestP2"] } });
+  assert.deepEqual(strayParallel("p", ["TestP1", "TestP2"], plan), []);
+  assert.deepEqual(strayParallel("p", ["TestP1", "TestX"], plan), ["TestX"]);
+  assert.deepEqual(strayParallel("q", ["TestQ"], plan), ["TestQ"]);
 });
 
 test("the shards together plan every target exactly once, whatever the order it was listed in", () => {
@@ -416,7 +583,27 @@ const listingSeconds = 60;
 // fastest 0.77 times (#670).
 const slowRunner = 1.5;
 
-test("the recorded durations pack into CI's race shards inside the step's limit on a slow runner", () => {
+// The plan this checkout makes, as CI makes it: the guard's targets, its
+// proved exemptions and its parallel groups (scripts/raceguard), whatever
+// the durations record. Typing the module takes a few seconds; nothing is
+// compiled.
+let guardReport;
+async function committedPlan() {
+  guardReport ??= runGuard();
+  const report = await guardReport;
+  const all = Object.entries(report.packages).flatMap(([pkg, p]) =>
+    p.targets.map((name) => ({ pkg, name })),
+  );
+  return { all, plan: planFromGuard(report) };
+}
+
+// A target that runs under race now but recorded little or nothing there
+// (it skipped its work under race before #888) until a refresh records it:
+// charged at this many times its native seconds, in the placement the
+// committed durations make.
+const newlyRaced = 5;
+
+test("the recorded durations pack into CI's race shards inside the step's limit on a slow runner", async () => {
   const workflow = readFileSync(
     fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
     "utf8",
@@ -432,21 +619,44 @@ test("the recorded durations pack into CI's race shards inside the step's limit 
     "the step stops before the job, so it uploads",
   );
   const durations = JSON.parse(readFileSync(durationsFile, "utf8"));
-  const all = ["serial", "parallel"].flatMap((group) =>
-    Object.entries(durations[group]).flatMap(([pkg, t]) =>
-      Object.keys(t).map((name) => ({ pkg, name })),
+  const { all, plan } = await committedPlan();
+  assert.ok(plan.exempt.size > 0 && plan.groups.size > 0);
+  const estimate = estimator(all, durations, plan);
+  const placed = packShards(all, durations, total, plan);
+  const fits = (slowest, label) => {
+    const predicted = setupSeconds + listingSeconds + slowest * slowRunner;
+    assert.ok(
+      predicted <= stepLimit * 60,
+      `${label}, ${total} shards: slowest ${Math.round(slowest)} s, ${(predicted / 60).toFixed(1)} min on a slow runner`,
+    );
+  };
+  fits(
+    Math.max(
+      ...placed.map((s) => shardSeconds(raceShare(s, plan), estimate, ciCores)),
     ),
+    "as recorded",
   );
-  const estimate = estimator(all, durations);
-  const slowest = Math.max(
-    ...packShards(all, durations, total).map((s) =>
-      shardSeconds(s, estimate, ciCores),
+  // The same placement, with every raced target whose race record is
+  // missing or below its native seconds charged at newlyRaced times them.
+  const charged = {
+    ...estimate,
+    time: (t) => {
+      const race =
+        durations.serial?.[t.pkg]?.[t.name] ??
+        durations.parallel?.[t.pkg]?.[t.name];
+      const native = durations.native?.[t.pkg]?.[t.name];
+      return native !== undefined &&
+        !(race >= native) &&
+        !plan.exempt.has(key(t))
+        ? native * newlyRaced
+        : estimate.time(t);
+    },
+  };
+  fits(
+    Math.max(
+      ...placed.map((s) => shardSeconds(raceShare(s, plan), charged, ciCores)),
     ),
-  );
-  const predicted = setupSeconds + listingSeconds + slowest * slowRunner;
-  assert.ok(
-    predicted <= stepLimit * 60,
-    `${total} shards: slowest ${Math.round(slowest)} s, ${(predicted / 60).toFixed(1)} min on a slow runner`,
+    `newly raced at ${newlyRaced}× native`,
   );
 });
 
@@ -455,7 +665,7 @@ test("the recorded durations pack into CI's race shards inside the step's limit 
 // nativeShare of its race time. physical, which sets the shards' length,
 // took 474 to 912 s natively in a whole pass, against 3,795 s recorded
 // under race.
-test("each race shard's native share fits its own step on a slow runner", () => {
+test("each race shard's native share fits its own step on a slow runner", async () => {
   const workflow = readFileSync(
     fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
     "utf8",
@@ -477,14 +687,10 @@ test("each race shard's native share fits its own step on a slow runner", () => 
   );
   assert.ok(nativeShare >= 912 / 3795);
   const durations = JSON.parse(readFileSync(durationsFile, "utf8"));
-  const all = ["serial", "parallel"].flatMap((group) =>
-    Object.entries(durations[group]).flatMap(([pkg, t]) =>
-      Object.keys(t).map((name) => ({ pkg, name })),
-    ),
-  );
-  const estimate = nativeEstimator(all, durations);
+  const { all, plan } = await committedPlan();
+  const estimate = nativeEstimator(all, durations, plan);
   const slowest = Math.max(
-    ...packShards(all, durations, total).map((s) =>
+    ...packShards(all, durations, total, plan).map((s) =>
       shardSeconds(s, estimate, ciCores),
     ),
   );
@@ -623,6 +829,45 @@ test("a local plan runs every target of each pass exactly once, longest run firs
   assert.equal(nativeLong.seconds, 100 * nativeShare);
 });
 
+test("locally too, exempt targets run natively only and a parallel group shares one run", () => {
+  const race = [
+    ...targets("p", "TestHeavy", "TestP1", "TestP2", "TestP3", "TestS"),
+    ...targets("q", "TestQ"),
+  ];
+  const plan = planOf({
+    p: { exempt: ["TestHeavy"], parallel: ["TestP1", "TestP2", "TestP3"] },
+  });
+  const durations = {
+    serial: { p: { TestHeavy: 500, TestS: 5 } },
+    parallel: { p: { TestP1: 40, TestP2: 40, TestP3: 40 } },
+  };
+  for (const n of [2, 3, 6]) {
+    const runs = localPlan(race, race, durations, n, plan);
+    const names = (pass) =>
+      runs
+        .filter((r) => r.pass === pass)
+        .flatMap((r) => r.names.map((name) => `${r.pkg} ${name}`))
+        .sort();
+    assert.deepEqual(names("native"), race.map(key).sort(), `${n}`);
+    assert.deepEqual(
+      names("race"),
+      race
+        .map(key)
+        .filter((k) => k !== "p TestHeavy")
+        .sort(),
+      `${n}`,
+    );
+    const group = runs.filter(
+      (r) => r.pass === "race" && r.names.some((x) => x.startsWith("TestP")),
+    );
+    assert.equal(group.length, 1, `${n}: the group in ${group.length} runs`);
+    assert.deepEqual(
+      group[0].names.filter((x) => x.startsWith("TestP")),
+      ["TestP1", "TestP2", "TestP3"],
+    );
+  }
+});
+
 test("coverage profiles of one package's runs merge into the package's coverage", () => {
   const a = `mode: set
 m/p/a.go:1.1,2.2 3 1
@@ -713,6 +958,21 @@ func TestB(t *testing.T) {
 }
 `,
   "c/c.go": "package c\n",
+  // Names past ASCII, which the listing's parser once dropped (#888).
+  "u/u_test.go": `package u
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestΔ(t *testing.T)  {}
+func Test𝔸２(t *testing.T) {}
+func Test中文(t *testing.T) {}
+func FuzzΣ(f *testing.F)  { f.Fuzz(func(t *testing.T, b []byte) {}) }
+func Example_κι()         { fmt.Println("κ") // Output: κ
+}
+`,
   "e/e_test.go": `package e
 
 import "testing"
@@ -755,21 +1015,31 @@ const everyTarget = [
   "scratch/b TestTopParallel",
   "scratch/d TestD",
   "scratch/e TestSkipped",
+  "scratch/u Example_κι",
+  "scratch/u FuzzΣ",
+  "scratch/u TestΔ",
+  "scratch/u Test中文",
+  "scratch/u Test𝔸２",
 ];
 const script = fileURLToPath(new URL("./go-race.mjs", import.meta.url));
 
 function runShard(dir, shard, env = {}, flags = []) {
   const timings = join(dir, `timings-${shard.replace("/", "-")}.json`);
-  const result = spawnSync(process.execPath, [script, ...flags, shard], {
-    cwd: dir,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      RACE_DURATIONS: join(dir, "durations.json"),
-      RACE_TIMINGS: timings,
-      ...env,
+  const result = spawnSync(
+    process.execPath,
+    [script, "--exempt", join(dir, "exempt.json"), ...flags, shard],
+    {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        RACE_DURATIONS: join(dir, "durations.json"),
+        RACE_TIMINGS: timings,
+        ...env,
+      },
     },
-  });
+  );
+  if (!existsSync(timings)) return { result, record: null, ran: [] };
   const record = JSON.parse(readFileSync(timings, "utf8"));
   const ran = Object.entries(record.packages).flatMap(([pkg, p]) =>
     Object.keys(p.tests).map((name) => `${pkg} ${name}`),
@@ -784,6 +1054,7 @@ test("with real Go discovery, the shards together run every target exactly once"
       mkdirSync(join(dir, file, ".."), { recursive: true });
       writeFileSync(join(dir, file), text);
     }
+    writeFileSync(join(dir, "exempt.json"), '{"exempt":{},"joined":{}}');
     // Both TestShared lead their packages, so the two go to different
     // shards: a's to shard 1, then b's to the emptier shard 2.
     writeFileSync(
@@ -902,12 +1173,21 @@ test("with real Go discovery, the local mode runs every target of both passes ex
       writeFileSync(join(dir, file), text);
     }
     writeFileSync(join(dir, "durations.json"), "{}");
+    writeFileSync(join(dir, "exempt.json"), '{"exempt":{},"joined":{}}');
     const local = (env = {}, flags = []) => {
       const timings = join(dir, "local.json");
       rmSync(timings, { force: true });
       const result = spawnSync(
         process.execPath,
-        [script, "--local", "--jobs", "3", ...flags],
+        [
+          script,
+          "--local",
+          "--jobs",
+          "3",
+          "--exempt",
+          join(dir, "exempt.json"),
+          ...flags,
+        ],
         {
           cwd: dir,
           encoding: "utf8",
@@ -949,8 +1229,25 @@ test("with real Go discovery, the local mode runs every target of both passes ex
     assert.equal(run.result.stdout.match(/^ok\s+scratch\/a\s/gm).length, 2);
     assert.match(run.result.stdout, /^ok\s+scratch\/d\s.*race/m);
 
+    // The record keeps each package's outcome, as a shard's does: what was
+    // due, whether it passed, and its skips (#888 review).
+    assert.equal(run.record.race["scratch/e"].ok, true);
+    assert.deepEqual(run.record.race["scratch/e"].skipped, {
+      TestSkipped: "needs a printer",
+    });
+    assert.deepEqual(run.record.native["scratch/a"].planned, [
+      "ExampleHello",
+      "FuzzSeeds",
+      "TestA",
+      "TestAB",
+      "TestShared",
+    ]);
     const failing = local({ SCRATCH_FAIL: "1" });
     assert.notEqual(failing.result.status, 0);
+    for (const pass of ["race", "native"]) {
+      assert.equal(failing.record[pass]["scratch/b"].ok, false, pass);
+      assert.deepEqual(failing.record[pass]["scratch/b"].failed, ["TestB"]);
+    }
     assert.match(failing.result.stdout, /--- FAIL: TestB/);
     assert.match(failing.result.stdout, /failing on request/);
     assert.match(failing.result.stdout, /FAIL\s+scratch\/b/);
@@ -980,6 +1277,126 @@ test("with real Go discovery, the local mode runs every target of both passes ex
     assert.match(
       dropped.result.stdout,
       /scratch\/d: the tests run differ from the plan; not run: TestD\n/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The guard's record with real Go: exempt targets run in the native pass
+// alone and are named in the race pass's records; a package's top-level
+// parallel group runs in one race invocation; and a record the guard
+// cannot prove stops the pass before anything runs (#888).
+test("with real Go discovery, recorded exemptions run natively only and a refused record runs nothing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tangent-go-exempt-"));
+  try {
+    for (const [file, text] of Object.entries(scratch)) {
+      mkdirSync(join(dir, file, ".."), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
+    writeFileSync(join(dir, "durations.json"), "{}");
+    const exempt = [
+      "scratch/a ExampleHello",
+      "scratch/a TestA",
+      "scratch/u TestΔ",
+    ];
+    const record = (entries) =>
+      writeFileSync(
+        join(dir, "exempt.json"),
+        JSON.stringify({
+          exempt: Object.groupBy(entries, (k) => k.split(" ")[0]),
+          joined: {},
+        }).replace(/"scratch\/[a-z] ([^"]+)"/g, '"$1"'),
+      );
+    record(exempt);
+    const raced = [];
+    const named = [];
+    for (let k = 1; k <= 3; k++) {
+      const shard = runShard(dir, `${k}/3`);
+      assert.equal(
+        shard.result.status,
+        0,
+        shard.result.stdout + shard.result.stderr,
+      );
+      raced.push(...shard.ran);
+      for (const [pkg, p] of Object.entries(shard.record.packages))
+        named.push(...(p.exempt ?? []).map((n) => `${pkg} ${n}`));
+      assert.deepEqual(shard.record.plan.groups, {
+        "scratch/b": ["TestTopParallel"],
+      });
+      assert.deepEqual(shard.record.plan.exempt, {
+        "scratch/a": ["ExampleHello", "TestA"],
+        "scratch/u": ["TestΔ"],
+      });
+    }
+    assert.deepEqual(
+      raced.sort(),
+      everyTarget.filter((t) => !exempt.includes(t)),
+    );
+    assert.deepEqual(named.sort(), exempt);
+    const native = [];
+    for (let k = 1; k <= 3; k++)
+      native.push(...runShard(dir, `${k}/3`, {}, ["--native"]).ran);
+    assert.deepEqual(native.sort(), everyTarget);
+
+    // Locally too, and the record names them where the race results go.
+    const timings = join(dir, "local.json");
+    const local = spawnSync(
+      process.execPath,
+      [script, "--local", "--jobs", "2", "--exempt", join(dir, "exempt.json")],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          RACE_DURATIONS: join(dir, "durations.json"),
+          RACE_TIMINGS: timings,
+        },
+      },
+    );
+    assert.equal(local.status, 0, local.stdout + local.stderr);
+    const localRecord = JSON.parse(readFileSync(timings, "utf8"));
+    const localRan = (pass) =>
+      Object.entries(localRecord[pass])
+        .flatMap(([pkg, p]) => Object.keys(p.tests).map((n) => `${pkg} ${n}`))
+        .sort();
+    assert.deepEqual(
+      localRan("race"),
+      everyTarget.filter((t) => !exempt.includes(t)),
+    );
+    assert.deepEqual(localRan("native"), everyTarget);
+    assert.deepEqual(localRecord.race["scratch/a"].exempt, [
+      "ExampleHello",
+      "TestA",
+    ]);
+    assert.match(local.stdout, /3 run natively only/);
+
+    // A record of a test that calls t.Parallel: refused, and nothing runs.
+    record([...exempt, "scratch/b TestTopParallel"]);
+    for (const flags of [[], ["--native"]]) {
+      const refused = runShard(dir, "1/1", {}, flags);
+      assert.notEqual(refused.result.status, 0);
+      assert.match(
+        refused.result.stderr,
+        /scratch\/b TestTopParallel cannot be exempt from race: it reaches testing Parallel/,
+      );
+      assert.equal(refused.record, null);
+    }
+    // The record comes from the argument alone: an inherited RACE_EXEMPT
+    // naming another record changes nothing (#888 review).
+    writeFileSync(join(dir, "fine.json"), '{"exempt":{},"joined":{}}');
+    const inherited = runShard(dir, "1/1", {
+      RACE_EXEMPT: join(dir, "fine.json"),
+    });
+    assert.notEqual(inherited.result.status, 0);
+    assert.match(inherited.result.stderr, /TestTopParallel cannot be exempt/);
+    // A renamed or removed test still recorded: refused too.
+    record([...exempt, "scratch/a TestRenamed"]);
+    const stale = runShard(dir, "1/1");
+    assert.notEqual(stale.result.status, 0);
+    assert.match(
+      stale.result.stderr,
+      /TestRenamed is recorded as exempt, but Go does not list it/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

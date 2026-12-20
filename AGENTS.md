@@ -42,6 +42,7 @@ Before making one of these changes, read its section of `docs/contributing.md`. 
 - changing a shared evaluator, parser transformation or retained state (shared paths and state);
 - changing the WASM transport, a result's arrays, or anything whose speed matters;
 - adding, splitting or removing a spec file (CI shards);
+- adding a heavy Go test, or one that starts goroutines, calls `t.Parallel` or uses `unsafe`, or editing a test the race pass leaves out (race eligibility): `scripts/go-race-exempt.json` and `scripts/raceguard` decide which targets skip race detection, and the guard fails a pass it cannot prove;
 - running a mutation pass;
 - measuring what verification cost, or maintaining the shard schedules (verification cost, schedule maintenance);
 - asking which checks a change could need, or adding a rule for a path the planner does not classify (verification plan);

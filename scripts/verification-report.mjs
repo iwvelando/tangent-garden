@@ -40,6 +40,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { specFiles } from "../tests/shards.ts";
+import { planFromGuard, runGuard } from "./go-race.mjs";
 import {
   baseline,
   chromiumTimings,
@@ -692,6 +693,16 @@ async function schedule(opts, log) {
     gaps.push(
       `only ${chosen.length} of the ${opts.count} comparable runs wanted among the ${examined.length} examined`,
     );
+  // The race pass's plan as this checkout makes it (scripts/raceguard,
+  // #888): its exemptions and groups, which the durations do not decide.
+  let plan;
+  try {
+    plan = planFromGuard(await runGuard());
+  } catch (error) {
+    gaps.push(
+      `the guard could not plan the race pass (${String(error.message).split("\n")[0]}); judged by the newest run's recorded plan`,
+    );
+  }
   const health = scheduleHealth({
     files: specFiles(/webkit\.spec\.ts$/),
     durations: JSON.parse(readFileSync("tests/test-durations.json", "utf8")),
@@ -704,8 +715,12 @@ async function schedule(opts, log) {
       durations: JSON.parse(
         readFileSync("scripts/go-race-durations.json", "utf8"),
       ),
-      runs: chosen.map((c) => c.timings?.go ?? []),
+      // Newest first, named runs too: a fallback plan is the newest run's.
+      runs: [...chosen]
+        .sort((a, b) => b.summary.id - a.summary.id)
+        .map((c) => c.timings?.go ?? []),
       shards: goShards,
+      plan,
       limits: { race: limits["go:race"], native: limits["go:native"] },
     },
   });

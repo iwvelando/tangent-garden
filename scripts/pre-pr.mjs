@@ -329,6 +329,9 @@ export const selectionVariables = [
   "PREVIEW_PORT",
   "PLAYWRIGHT_JSON_OUTPUT_NAME",
   "RACE_TIMINGS",
+  // An exemption record (#888): scripts/go-race.mjs takes one only as an
+  // argument, and a stage never inherits one.
+  "RACE_EXEMPT",
   // make check-durations' comparison, which a stage names when it needs one.
   "BASE",
 ];

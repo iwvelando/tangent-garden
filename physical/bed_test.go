@@ -40,7 +40,6 @@ func laidOut(t *testing.T, name string, lo, hi [][2]float64, env [3]float64) (a,
 // the X1-Carbon reserves, where Bambu Studio refuses an object (#850), and
 // about the bed's center.
 func TestSeparateFileClearsTheReservedCorner(t *testing.T) {
-	nativeOnly(t)
 	pair := PathSeparate{Fit: 0.15, End: 0.2, Together: [][]string{{"body/1", "body/2"}}}
 	for _, c := range []struct {
 		name string

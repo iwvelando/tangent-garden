@@ -350,7 +350,6 @@ func TestBondedChecksCatchMisplacedParts(t *testing.T) {
 }
 
 func TestBondedHangerFollowsTheCenterOfMass(t *testing.T) {
-	nativeOnly(t)
 	// An asymmetric plaque, the rabbit's levels off its center, hung a
 	// third of a turn: the hanger rises on the line up the wall through
 	// the center of mass, and the spacers straddle it.
@@ -515,7 +514,6 @@ func TestBondedSideSection(t *testing.T) {
 }
 
 func TestBondedOnEveryBacking(t *testing.T) {
-	nativeOnly(t)
 	// Engraved, face down and on a lace disk: the plaque is the flat
 	// one's, the kit is offered and the parts lie wholly on the back.
 	eng := func(k *Mount) PlanarSolidRequest {

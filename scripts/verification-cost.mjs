@@ -20,6 +20,7 @@ import {
   estimator,
   nativeEstimator,
   packShards as packTargets,
+  planFromGuard,
   shardSeconds as goShardSeconds,
 } from "./go-race.mjs";
 import { meanDurations } from "./test-durations.mjs";
@@ -1327,16 +1328,37 @@ export function scheduleHealth({
   };
 }
 
+// The plan the newest run recorded (scripts/go-race.mjs, #888): the
+// targets its race pass left out and each package's parallel group. Runs
+// come newest first. Runs from before the guard recorded none, and ran
+// every target in both passes.
+function recordedPlan(runs) {
+  for (const run of runs)
+    for (const r of run)
+      if (r.plan) {
+        const packages = {};
+        for (const [pkg, names] of Object.entries(r.plan.exempt ?? {}))
+          (packages[pkg] ??= {}).exempt = names;
+        for (const [pkg, names] of Object.entries(r.plan.groups ?? {}))
+          (packages[pkg] ??= {}).parallel = names;
+        return planFromGuard({ packages });
+      }
+  return undefined;
+}
+
 // The Go half: race and native shares of each of CI's race shards, each
 // pass from the runs that recorded it.
-function goHealth({ durations, runs, shards, limits }, signals) {
+function goHealth({ durations, runs, shards, limits, plan: given }, signals) {
+  // The checkout's own plan, when the caller could make it, else the
+  // newest run's.
+  const plan = given ?? recordedPlan(runs);
   const key = (t) => `${t.pkg} ${t.name}`;
   const seen = new Map();
   for (const run of runs)
     for (const r of run)
       for (const t of goTimings(r).tests)
         seen.set(key(t), { pkg: t.pkg, name: t.name });
-  for (const group of ["serial", "parallel"])
+  for (const group of ["serial", "parallel", "native"])
     for (const [pkg, tests] of Object.entries(durations[group] ?? {}))
       for (const name of Object.keys(tests))
         if (!seen.has(`${pkg} ${name}`))
@@ -1355,8 +1377,8 @@ function goHealth({ durations, runs, shards, limits }, signals) {
     (r.mode === "native" ? "native" : "race") === pass && measures(r);
   const usable = runs.filter((run) => run.some(measures));
   const refreshed = averageRuns(usable, durations);
-  const before = packTargets(all, durations, shards);
-  const after = packTargets(all, refreshed, shards);
+  const before = packTargets(all, durations, shards, plan);
+  const after = packTargets(all, refreshed, shards, plan);
   for (const pass of ["race", "native"]) {
     const passRuns = usable.filter((run) => run.some(isPass(pass)));
     out[pass] = { runs: passRuns.length };
@@ -1365,8 +1387,8 @@ function goHealth({ durations, runs, shards, limits }, signals) {
       continue;
     }
     const make = pass === "race" ? estimator : nativeEstimator;
-    const planned = make(all, durations);
-    const truth = make(all, refreshed);
+    const planned = make(all, durations, plan);
+    const truth = make(all, refreshed, plan);
     const slow = (packing) =>
       Math.max(...packing.map((s) => goShardSeconds(s, truth, ciCores)));
     const b = slow(before);
@@ -1380,7 +1402,7 @@ function goHealth({ durations, runs, shards, limits }, signals) {
         detail: `the slowest Go ${pass} share is predicted at ${minutes1(round(goPredicted[pass](b)))} min on a slow runner, past its ${limit}-minute step limit`,
       });
     const gaps = passRuns.map((run) => {
-      const own = make(all, averageRuns([run], refreshed));
+      const own = make(all, averageRuns([run], refreshed), plan);
       const each = before.map((s) => goShardSeconds(s, own, ciCores));
       return Math.max(...each) - mean(each);
     });
@@ -1420,7 +1442,13 @@ function goHealth({ durations, runs, shards, limits }, signals) {
   const recordedRace = (t) =>
     durations.serial?.[t.pkg]?.[t.name] ??
     durations.parallel?.[t.pkg]?.[t.name];
-  out.unrecorded = all.filter((t) => recordedRace(t) === undefined).map(key);
+  out.unrecorded = all
+    .filter(
+      (t) =>
+        recordedRace(t) === undefined &&
+        !plan?.exempt.has(`${t.pkg} ${t.name}`),
+    )
+    .map(key);
   for (const run of runs)
     for (const r of run)
       if (r.complete === false)

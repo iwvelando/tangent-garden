@@ -347,10 +347,6 @@ func TestKeyholePairWidestSpread(t *testing.T) {
 }
 
 func TestKeyholePairOnALaceDisk(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if raceDetector {
-		t.Skip("a lace disk build")
-	}
 	k := pairSeat(0, 0, 0)
 	k.Seat = nil
 	s := buildLace(t, laceSeat(k))
@@ -365,9 +361,6 @@ func TestKeyholePairOnALaceDisk(t *testing.T) {
 }
 
 func TestColoredReliefCarriesBothSeats(t *testing.T) {
-	if raceDetector {
-		t.Skip("two stepped relief builds")
-	}
 	plain := stepped(juliaSource(3, 4, 5), 2, false)
 	plain.Disk = &PlanarDisk{X: 0.7, Y: 0.1, Radius: 1.1}
 	plain.Tolerance = 0.5

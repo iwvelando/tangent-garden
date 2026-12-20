@@ -117,7 +117,9 @@ jobs:
   # about as long as its longest package's share. scripts/go-race.mjs packs
   # each package's tests by their recorded race and native durations
   # (scripts/go-race-durations.json, #853) so every shard gets about a sixth
-  # of each; together the shards run every test once in each pass.
+  # of each; together the shards run every test once natively, and every test
+  # but the exemptions scripts/raceguard proves (scripts/go-race-exempt.json,
+  # #888) once under race.
   # scripts/go-race.test.mjs checks that the slowest shard's race tests and
   # its native share fit their steps on a slow runner. Dealing out every nth name instead left shards
   # 6 to 20 minutes long, as added names moved slow tests together (#610, #616,

@@ -9,9 +9,11 @@
 // machinery that decides what runs, and a build or toolchain change. Add a
 // rule here, with its reason, rather than letting such a path through.
 // Bump `policyVersion` when a rule's meaning changes: version 2 adds the
-// product invariants below (#880).
+// product invariants below (#880); version 3 counts the race pass's record
+// and guard as machinery, and finds Go packages as `go list ./...` does,
+// leaving out testdata and nested modules (#888).
 
-export const policyVersion = 2;
+export const policyVersion = 3;
 
 export const goModule = "tangentgarden";
 
@@ -158,8 +160,13 @@ const exact =
     paths.includes(path);
 
 // Changes to the machinery that decides what runs: the plan cannot judge
-// its own rules, so these expand to the full suite.
-const machinery = exact(
+// its own rules, so these expand to the full suite. The race pass's
+// record and its guard (#888) decide which targets it runs.
+const machinery = (path) =>
+  path === "scripts/go-race-exempt.json" ||
+  path.startsWith("scripts/raceguard/") ||
+  machineryFiles(path);
+const machineryFiles = exact(
   "scripts/verify-plan.mjs",
   "scripts/verify-plan-policy.mjs",
   "scripts/verify-change.mjs",

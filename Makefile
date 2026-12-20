@@ -15,12 +15,17 @@ wasm:
 # GO_JOBS changes active concurrency without repartitioning tests (#845).
 # GO_PACKAGES="engine engine/newton" runs only those packages, both passes,
 # as make verify-change does for the packages its plan selects (#880).
+# The race pass leaves out the targets scripts/go-race-exempt.json records,
+# once scripts/raceguard proves from the source that race detection could
+# find nothing in them; the native pass runs every target (#888).
 test-go: $(if $(SKIP_RACE)$(SKIP_COVER),$(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_COVER),,test-go-cover),test-go-local)
 test-go-local:
 	node scripts/go-race.mjs --local $(if $(GO_JOBS),--jobs $(GO_JOBS)) $(if $(GO_PACKAGES),--packages "$(GO_PACKAGES)")
 # Each pass alone, unsharded: the physical corpus can take over 20 minutes.
+# The race pass goes through scripts/go-race.mjs either way, so it keeps the
+# guard's exemptions; plain `go test -race ./...` runs every heavy build.
 test-go-race:
-	$(if $(RACE_SHARD),node scripts/go-race.mjs $(RACE_SHARD),go test -race -timeout 30m ./...)
+	node scripts/go-race.mjs $(or $(RACE_SHARD),1/1)
 test-go-cover:
 	$(if $(COVER_SHARD),node scripts/go-race.mjs --native $(COVER_SHARD),go test -cover -timeout 20m ./...)
 test-wasm: $(if $(SKIP_WASM),,wasm)

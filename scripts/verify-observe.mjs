@@ -88,6 +88,17 @@ export function chromiumResults(report, { env, attempt }) {
 export function goResults(record, { attempt }) {
   const env = record.mode === "native" ? "go-native" : "go-race";
   const out = [];
+  // A record that did not finish says so itself, for its whole shard: the
+  // packages it never reached are not in it, and another shard's results
+  // or exemptions for the same package must not speak for it (#888).
+  if (record.complete !== true)
+    out.push({
+      unit: null,
+      env,
+      test: `shard ${record.shard ?? "?"}`,
+      status: "incomplete",
+      attempt,
+    });
   for (const [pkg, p] of Object.entries(record.packages ?? {})) {
     const dir = pkg === goModule ? "" : pkg.replace(`${goModule}/`, "");
     const unit = `go:${dir}`;
@@ -111,6 +122,28 @@ export function goResults(record, { attempt }) {
           reason: String(skipped[name] || "skipped"),
         }),
       });
+    // A target the race pass leaves out by design (scripts/go-race-exempt.json,
+    // proved by scripts/raceguard): evidence the pass accounted for it,
+    // not a result of running it, and only from a record that finished.
+    if (record.complete === true)
+      for (const name of p.exempt ?? [])
+        out.push({ unit, env, test: name, status: "exempt", attempt });
+    // A test the package planned that left no result, in a record that
+    // finished, was never run.
+    if (record.complete === true && p.ok !== undefined)
+      for (const name of p.planned ?? [])
+        if (
+          !Object.hasOwn(p.tests ?? {}, name) &&
+          !Object.hasOwn(p.unfinished ?? {}, name)
+        )
+          out.push({
+            unit,
+            env,
+            test: name,
+            status: "failed",
+            attempt,
+            reason: "planned, but no result",
+          });
     // A test the step's limit cut off failed with its shard.
     for (const name of Object.keys(p.unfinished ?? {}))
       out.push({
@@ -288,6 +321,11 @@ export function observe({
   const flaky = [];
   const skips = [];
   for (const r of all) {
+    if (r.status === "exempt") continue;
+    if (r.status === "incomplete") {
+      gaps.push(`${r.env} ${r.test} stopped before it finished`);
+      continue;
+    }
     const selected = chosen(r.unit, effective);
     counts[selected ? "selected" : "omitted"][r.status] += 1;
     if (r.status === "failed")
@@ -1033,7 +1071,9 @@ export function collectAttempt(repo, id, attempt) {
           const r = goResults(json, { attempt: source });
           entry.passes.push(json.mode === "native" ? "native" : "race");
           results.go.push(...r);
-          n += r.length + Object.keys(json.packages ?? {}).length;
+          n +=
+            r.filter((x) => x.status !== "incomplete").length +
+            Object.keys(json.packages ?? {}).length;
         } else {
           const env = name.startsWith("webkit") ? "webkit" : "chromium";
           const r = chromiumResults(json, { env, attempt: source });

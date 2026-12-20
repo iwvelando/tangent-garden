@@ -119,7 +119,6 @@ func bowlSlope(sp Sphere, raised bool, stand string, limit, rise, gap float64) S
 // by the run its normal needs; elsewhere by the least inset. Raised, the
 // foot widens the line; recessed, it narrows the groove's floor.
 func TestSlopeFootOfARing(t *testing.T) {
-	nativeOnly(t)
 	sp := Sphere{R: 40}
 	const w, rise, h = 2.0, 1.2, 0.1
 	limit := math.Pi / 4
@@ -296,7 +295,6 @@ func sides(t *testing.T, s *LaceSolid, q LaceSolidRequest, limit, far float64) (
 // some of the slope where a gap holds them back). The report's own measure of those
 // sides agrees with this one.
 func TestLaceBowlSlope(t *testing.T) {
-	nativeOnly(t)
 	deg := math.Pi / 180
 	for _, c := range []struct {
 		name      string
@@ -322,9 +320,6 @@ func TestLaceBowlSlope(t *testing.T) {
 			if c.diameter > 0 {
 				// One goroutine: a larger bowl teaches the race pass
 				// nothing and costs it the most.
-				if raceDetector {
-					t.Skip("a larger bowl, left to the coverage pass")
-				}
 				q.Diameter = c.diameter
 			}
 			q.Foot, q.Stand = c.foot, c.stand
@@ -371,7 +366,6 @@ func TestLaceBowlSlope(t *testing.T) {
 // field; a package records it only when it is set, so a bowl or disk
 // without one keeps its settings, and its file, as they were.
 func TestLaceSlopeRequest(t *testing.T) {
-	nativeOnly(t)
 	disk := solidRequest(starLace(3, 1000), 80, 2, Raised, RimMotif)
 	disk.Slope = 45
 	for _, c := range []struct {

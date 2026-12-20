@@ -118,7 +118,6 @@ func TestLaceSolidIgnoresTheCamera(t *testing.T) {
 }
 
 func TestLaceRecessedAndRim(t *testing.T) {
-	nativeOnly(t)
 	for _, q := range []LaceSolidRequest{
 		solidRequest(starLace(5, 1000), 120, 2, Recessed, RimMotif),
 		solidRequest(starLace(5, 1000), 120, 2, Raised, RimClean),
@@ -205,7 +204,6 @@ func TestLaceRefusals(t *testing.T) {
 // An explicit grid step past the node ceiling is refused, asking for a
 // coarser one; an automatic step adapts (TestAutomaticGrid).
 func TestLaceNodeCeiling(t *testing.T) {
-	nativeOnly(t)
 	lim := DefaultLimits
 	lim.Nodes = 820_000
 	q := solidRequest(starLace(2, 1000), 180, 2, Raised, RimMotif)
@@ -228,7 +226,6 @@ func TestLaceNodeCeiling(t *testing.T) {
 // triangles across its plain regions (the 256 mm crop of both layers was
 // unresolved, its pair tests never begun).
 func TestLargePlaqueResolvesItsMesh(t *testing.T) {
-	nativeOnly(t)
 	if testing.Short() {
 		t.Skip("a 256 mm plaque")
 	}

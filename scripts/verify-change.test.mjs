@@ -391,6 +391,35 @@ test("a Go package ran only when each pass that lists it ran it, completely", ()
     "go:nowhere (Go listed no tests)",
   ]);
   assert.deepEqual(goMissing(null, ["go:engine"]), ["go:engine (no record)"]);
+  // A package whose race-pass targets are all exempt (#888) ran nothing
+  // there by design: the record names them, so it owes nothing more.
+  const exempt = record({
+    race: {
+      "tangentgarden/engine": { tests: {}, exempt: ["TestA"] },
+      "tangentgarden/physical": { tests: {} },
+    },
+  });
+  assert.deepEqual(goMissing(exempt, units), ["go:physical (race)"]);
+  // A planned test that never ran is still due, exemptions or not, and a
+  // native pass owes every target.
+  const due = record({
+    race: {
+      "tangentgarden/engine": {
+        tests: { TestA: 1 },
+        planned: ["TestA", "TestB"],
+        exempt: ["TestC"],
+      },
+      "tangentgarden/physical": { tests: { TestP: 1 }, planned: ["TestP"] },
+    },
+    native: {
+      "tangentgarden/engine": { tests: {}, exempt: ["TestA"] },
+      "tangentgarden/physical": { tests: { TestP: 1 } },
+    },
+  });
+  assert.deepEqual(goMissing(due, units), [
+    "go:engine (race)",
+    "go:engine (native)",
+  ]);
 });
 
 // ---------------------------------------------------------------------------
@@ -684,7 +713,7 @@ test("the handoff names the comparison, the plan, the results, the evidence owed
     /cccccccccccc/, // candidate tree
     /bbbbbbbbbbbb/, // base
     /eeeeeeeeeeee/, // merge base
-    /policy 2/,
+    new RegExp(`policy ${policy.policyVersion}`),
     /reviewer.*chromium:tests\/lace\.spec\.ts.*shares the drawing/,
     /failed at test-browser/,
     /Never started: test-webkit/,

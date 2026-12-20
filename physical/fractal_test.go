@@ -563,8 +563,7 @@ func TestFractalGenerationCeiling(t *testing.T) {
 // incidence ceiling refuses it under the generation, with advice that
 // applies, before the field (#563).
 func TestFractalSmallDeepTriangle(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if testing.Short() || raceDetector {
+	if testing.Short() {
 		t.Skip("deep generation")
 	}
 	q := fractalRequest(sierpinski(12, 0.5))
@@ -585,8 +584,7 @@ func TestFractalSmallDeepTriangle(t *testing.T) {
 // 200,000 strokes; it builds under the fractal relief's own ceilings
 // (about 20 s and 974 MiB in WebAssembly).
 func TestFractalDeepTriangleBuilds(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if testing.Short() || raceDetector {
+	if testing.Short() {
 		t.Skip("deep generation")
 	}
 	s, err := BuildFractalSolid(fractalRequest(sierpinski(11, 0.5)), FractalLimits)
@@ -628,7 +626,6 @@ func TestFractalRecursiveIsCentered(t *testing.T) {
 // The package records the fractal request, not the polylines it expands
 // to, and those settings rebuild the very same package (#563).
 func TestFractalSettingsReproduceThePackage(t *testing.T) {
-	nativeOnly(t)
 	koch := fractalRequest(FractalSource{Kind: FractalRecursive, Name: "Koch snowflake generation 4",
 		Recursive: &recursive.Request{Family: recursive.Koch, Generation: 4}})
 	julia := fractalRequest(juliaSource(3, 4))
@@ -663,8 +660,7 @@ func TestFractalSettingsReproduceThePackage(t *testing.T) {
 // The snowflake's deepest generation has 3,145,728 points; its package
 // records the request, so it stays far under the package ceiling.
 func TestFractalDeepKochPackage(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if testing.Short() || raceDetector {
+	if testing.Short() {
 		t.Skip("deep generation")
 	}
 	q := fractalRequest(FractalSource{Kind: FractalRecursive, Recursive: &recursive.Request{Family: recursive.Koch, Generation: 10}})
@@ -678,8 +674,7 @@ func TestFractalDeepKochPackage(t *testing.T) {
 // keeps every piece, rather than being refused as drawing nothing (#563);
 // its detail merges into the lines, which the detail note says.
 func TestFractalDeepTriangleKeepsItsPieces(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if testing.Short() || raceDetector {
+	if testing.Short() {
 		t.Skip("deep generation")
 	}
 	// At 120 mm each generation-10 triangle is about 0.09 mm across.

@@ -95,10 +95,6 @@ func kept(t *testing.T, whole *Mesh, d *Detail) {
 // the parts' volumes add up to the whole's, and the faces cut on a shared
 // plane have equal areas from both sides.
 func TestDetailOfLacePlaques(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if raceDetector {
-		t.Skip("lace plaque builds")
-	}
 	for i, q := range fingerprintRequests() {
 		s, err := BuildLaceSolid(q, DefaultLimits)
 		if err != nil {
@@ -146,10 +142,6 @@ func TestDetailOfLacePlaques(t *testing.T) {
 // the strand's foot and tube and the disk's pocket, each printed apart at
 // its own height, in the frame they assemble in.
 func TestDetailOfSeparatePieces(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if raceDetector {
-		t.Skip("a separate path solid build")
-	}
 	s := separateSolid(t, "lagrange-routh", defaultSeparate)
 	labels, src := pathDetailSource(t, s)
 	f := s.Separate.Feet[0]
@@ -180,10 +172,6 @@ func TestDetailOfSeparatePieces(t *testing.T) {
 // first, and its layer lines fall by the remainder of a layer off the
 // bowl's.
 func TestDetailOfABowlCrown(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if raceDetector {
-		t.Skip("a lace bowl build")
-	}
 	q := bowlRequest(Raised, RimMotif, 1.6)
 	s, err := BuildLaceSolid(q, BowlLimits)
 	if err != nil {

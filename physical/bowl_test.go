@@ -187,7 +187,6 @@ func TestLaceBowlRaised(t *testing.T) {
 // Every cutoff policy and both treatments give a validated bowl with its
 // invariants, the lace cut where the policy says and framed by the band.
 func TestLaceBowlPolicies(t *testing.T) {
-	nativeOnly(t)
 	for _, c := range []struct {
 		treatment, rim string
 		clip           float64
@@ -218,7 +217,6 @@ func TestLaceBowlPolicies(t *testing.T) {
 // bowl, an engraving that breaches the shell, leave the webs the star
 // encloses loose: not validated either.
 func TestLaceBowlOpenwork(t *testing.T) {
-	nativeOnly(t)
 	q := bowlRequest(Raised, RimMotif, 0)
 	s, err := BuildLaceSolid(q, DefaultLimits)
 	if err != nil {
@@ -301,7 +299,6 @@ func TestLaceBowlLipAndBand(t *testing.T) {
 // envelope from its own bounds, the crown's support named; and its
 // settings round-trip through the package to the same file.
 func TestLaceBowlChecksAndSettings(t *testing.T) {
-	nativeOnly(t)
 	q := bowlRequest(Raised, RimMotif, 1.6)
 	s, err := BuildLaceSolid(q, DefaultLimits)
 	if err != nil {
@@ -367,7 +364,7 @@ func TestLaceBowlChecksAndSettings(t *testing.T) {
 // The widest bowl the bed takes builds at the automatic 0.2 mm step
 // under the bowl's own ceilings, which the disk's would refuse.
 func TestLaceBowlLargestAtFullDetail(t *testing.T) {
-	if testing.Short() || raceDetector {
+	if testing.Short() {
 		t.Skip("a 300 mm bowl takes a while")
 	}
 	q := bowlRequest(Raised, RimMotif, 1.6)
@@ -432,7 +429,6 @@ func TestBowlShapeMeasuresConservatively(t *testing.T) {
 // above it, the foot plain, the shell rising from the cut with no step,
 // and the lip on top with the mouth open.
 func TestLaceBowlOnItsFoot(t *testing.T) {
-	nativeOnly(t)
 	q := footRequest(40, StandFoot)
 	s, err := BuildLaceSolid(q, DefaultLimits)
 	if err != nil {

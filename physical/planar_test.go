@@ -1062,10 +1062,6 @@ func faceCover(m *Mesh, z, h float64, n int) []int {
 // nodes the report says were filled; then a top triangle covers it, and
 // otherwise a floor triangle does, never both.
 func TestPlanarCrownFillsEveryOpening(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if raceDetector {
-		t.Skip("eight relief builds")
-	}
 	for _, h := range []float64{0.12, 0.15, 0.2, 0.25} {
 		for _, simplify := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%g/%v", h, simplify), func(t *testing.T) {
@@ -1233,10 +1229,6 @@ func facePieces(m *Mesh, z float64) int {
 // are the finished solid's separate floors; the filled ones are those that
 // fail, or are unresolved, without removal.
 func TestPlanarRemovalSaysWhichOpeningsClosed(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if raceDetector {
-		t.Skip("three relief builds")
-	}
 	plain, removed := buildPlanar(t, crown(t, 0.2, false)), buildPlanar(t, crown(t, 0.2, true))
 	covered := plain.Cells.Vanished
 	narrow := plain.Cells.Failed - covered + plain.Cells.Unresolved

@@ -619,7 +619,13 @@ test("a stage's environment keeps its own selections and none left outside", () 
   assert.equal(env.PREVIEW_PORT, "5555");
   assert.deepEqual(args, ["test-browser", "SKIP_BUILD=1", "GO_JOBS=3"]);
   // GO_JOBS from the environment too; no preview port without a browser.
-  const go = stageEnvironment({ GO_JOBS: "2" }, { args: ["test-go"] }, {});
+  // An exemption record left in the environment never reaches Go (#888).
+  const go = stageEnvironment(
+    { GO_JOBS: "2", RACE_EXEMPT: "/tmp/other.json" },
+    { args: ["test-go"] },
+    {},
+  );
+  assert.ok(!("RACE_EXEMPT" in go.env));
   assert.deepEqual(go.args, ["test-go", "GO_JOBS=2"]);
   assert.ok(!("PREVIEW_PORT" in go.env));
   // The full route's browser stages serve their own preview too.
