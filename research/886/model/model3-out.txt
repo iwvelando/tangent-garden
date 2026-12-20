@@ -1,0 +1,10 @@
+S1 steady state (known = actual): worst race 352 s = 10.1/19 slow min; worst native 272 s = 7.8/9 (threshold 320 s); runner 54 min
+S2 zoetrope race unrecorded, actual 3.5x native: worst race 352 s = 10.1/19 slow min; worst native 272 s = 7.8/9 (threshold 320 s); runner 54 min
+S3 13 new TestClimb, default race 5x, unrecorded: worst race 464 s = 12.9/19 slow min; worst native 332 s = 9.3/9 (threshold 320 s); runner 63 min  <-- EXCEEDS
+S3b same, exemption recorded in their PR, native unrecorded: worst race 352 s = 10.1/19 slow min; worst native 329 s = 9.2/9 (threshold 320 s); runner 55 min  <-- EXCEEDS
+C0 today with the same 13 native unrecorded (the #768 case): worst race 662 s = 17.9/19 slow min; worst native 328 s = 9.2/9 (threshold 320 s); runner 88 min  <-- EXCEEDS
+S4 physical falls back to full race (skipped tests at 3.16x native, packed as recorded): worst race 1270 s = 33.1/19 slow min; worst native 272 s = 7.8/9 (threshold 320 s); runner 144 min  <-- EXCEEDS
+S4' same, after maintenance records it: worst race 1108 s = 29.0/19 slow min; worst native 277 s = 7.9/9 (threshold 320 s); runner 144 min  <-- EXCEEDS
+S4 physical falls back to full race (skipped tests at 5x native, packed as recorded): worst race 1603 s = 41.4/19 slow min; worst native 272 s = 7.8/9 (threshold 320 s); runner 180 min  <-- EXCEEDS
+S4' same, after maintenance records it: worst race 1456 s = 37.7/19 slow min; worst native 310 s = 8.8/9 (threshold 320 s); runner 180 min  <-- EXCEEDS
+S5 engine3 falls back to full race (recorded): worst race 501 s = 13.9/19 slow min; worst native 272 s = 7.8/9 (threshold 320 s); runner 85 min

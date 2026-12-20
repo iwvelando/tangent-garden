@@ -1,0 +1,733 @@
+diff --git a/engine/apollonian.go b/engine/apollonian.go
+index 2e0bd94f..75052e75 100644
+--- a/engine/apollonian.go
++++ b/engine/apollonian.go
+@@ -119,6 +119,7 @@ type gardenCircle struct{ b, x, y qr }
+ var gardenSeed = [4]gardenCircle{{z(-1), z(0), z(0)}, {z(2), z(-1), z(0)}, {z(2), z(1), z(0)}, {z(3), z(0), z(2)}}
+ 
+ func ComputeGarden(q GardenRequest) (GardenResult, error) {
++	defer fpRecord("engine.ComputeGarden", q)()
+ 	return computeGarden(q, gardenLimits{GardenMaxConfigurations})
+ }
+ 
+diff --git a/engine/apollonian_inversion.go b/engine/apollonian_inversion.go
+index a0f46d0d..696b7d90 100644
+--- a/engine/apollonian_inversion.go
++++ b/engine/apollonian_inversion.go
+@@ -347,6 +347,7 @@ type GardenSource struct {
+ 
+ // NewGardenSource validates an inverted request and generates its packing.
+ func NewGardenSource(q GardenRequest) (*GardenSource, error) {
++	defer fpRecord("engine.NewGardenSource", q)()
+ 	if q.Inversion == nil {
+ 		return nil, fieldErr("inversion", "a frame needs an inverted view")
+ 	}
+diff --git a/engine/engine.go b/engine/engine.go
+index 8a51be36..8471c498 100644
+--- a/engine/engine.go
++++ b/engine/engine.go
+@@ -156,6 +156,7 @@ type Result struct {
+ }
+ 
+ func Compute(q Request) (Result, error) {
++	defer fpRecord("engine.Compute", q)()
+ 	out := Result{Rays: []Ray{}, Family: []Path{}, Circles: []Circle{}, Rolling: []Rolling{}, Warnings: []string{}}
+ 	optical := q.Kind == "catacaustic" || q.Kind == "diacaustic"
+ 	if !optical && q.Kind != "evolute" && q.Kind != "involute" && q.Kind != "offset" && q.Kind != "rolling" && q.Kind != "envelope" && q.Kind != "inversion" && !usesPole(q.Kind) {
+diff --git a/engine/lace.go b/engine/lace.go
+index f67409b7..dc25e605 100644
+--- a/engine/lace.go
++++ b/engine/lace.go
+@@ -218,6 +218,7 @@ type laceLimits struct {
+ // ComputeLace generates the patch and places it under the request's
+ // isometry, or in place when there is none.
+ func ComputeLace(q LaceRequest) (LaceResult, error) {
++	defer fpRecord("engine.ComputeLace", q)()
+ 	src, err := NewLaceSource(q)
+ 	if err != nil {
+ 		return LaceResult{}, err
+@@ -657,6 +658,7 @@ func (g diskGrid) near(z complex128, d float64, at func(int) complex128) (int, f
+ }
+ 
+ func computeLace(q LaceRequest, limits laceLimits) LaceResult {
++	defer fpRecord("engine.computeLace", q, limits)()
+ 	r, err := generateLace(q, limits).result(LaceIsometry{})
+ 	if err != nil {
+ 		// The unmoved patch passed the precision policy as it grew.
+diff --git a/engine/lace_move.go b/engine/lace_move.go
+index d95ceda6..eca36f8d 100644
+--- a/engine/lace_move.go
++++ b/engine/lace_move.go
+@@ -29,6 +29,7 @@ type LaceSource struct {
+ // NewLaceSource validates the request and generates its patch, unmoved;
+ // the request's isometry is checked but not applied.
+ func NewLaceSource(q LaceRequest) (*LaceSource, error) {
++	defer fpRecord("engine.NewLaceSource", q)()
+ 	if err := q.validate(); err != nil {
+ 		return nil, err
+ 	}
+diff --git a/engine/loom.go b/engine/loom.go
+index 0a78ca10..a42b837e 100644
+--- a/engine/loom.go
++++ b/engine/loom.go
+@@ -286,6 +286,7 @@ func (q LoomRequest) prepared() LoomRequest {
+ 	return q
+ }
+ func ComputeLoom(q LoomRequest) (LoomResult, error) {
++	defer fpRecord("engine.ComputeLoom", q)()
+ 	return computeLoom(q, loomLimits{LoomMaxPoints, LoomMaxEvaluations, LoomMaxDepth})
+ }
+ 
+@@ -331,6 +332,7 @@ type loomSettled struct {
+ // one end is bisected toward that end only, its midpoint alone evaluated.
+ // Reaching the depth limit there is a settled break, not exhaustion.
+ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
++	defer fpRecord("engine.computeLoom", q, limits)()
+ 	cs, err := q.sources()
+ 	if err != nil {
+ 		return LoomResult{}, err
+diff --git a/engine/shorten/bloom.go b/engine/shorten/bloom.go
+index eeb05686..c5e43f0e 100644
+--- a/engine/shorten/bloom.go
++++ b/engine/shorten/bloom.go
+@@ -105,6 +105,7 @@ func validateBloom(q BloomRequest) error {
+ // SolveBloom validates q and evolves its flower to the horizon or the
+ // first limit.
+ func SolveBloom(q BloomRequest) (*Film, error) {
++	defer fpRecord("shorten.SolveBloom", q)()
+ 	if err := validateBloom(q); err != nil {
+ 		return nil, err
+ 	}
+diff --git a/engine/shorten/loop.go b/engine/shorten/loop.go
+index 062fc7a1..763ae1b0 100644
+--- a/engine/shorten/loop.go
++++ b/engine/shorten/loop.go
+@@ -883,6 +883,7 @@ func (f *LoopFilm) End() float64 {
+ // "polar", is a comparison arm of #409's research, run only when named: it
+ // stops when a loop drifts off its star center.
+ func SolveLoop(q LoopRequest) (*LoopFilm, error) {
++	defer fpRecord("shorten.SolveLoop", q)()
+ 	if !(q.Horizon > 0 && q.Horizon <= 0.999) {
+ 		return nil, field("horizon", "Horizon must be above 0 and at most 0.999 of the extinction time.")
+ 	}
+diff --git a/engine/shorten/shorten.go b/engine/shorten/shorten.go
+index 1a518657..51f0855a 100644
+--- a/engine/shorten/shorten.go
++++ b/engine/shorten/shorten.go
+@@ -531,6 +531,7 @@ func validate(q Request) error {
+ 
+ // Solve validates q and evolves its seed to the horizon or the first limit.
+ func Solve(q Request) (*Film, error) {
++	defer fpRecord("shorten.Solve", q)()
+ 	if err := validate(q); err != nil {
+ 		return nil, err
+ 	}
+diff --git a/engine/shorten/zz_fingerprint.go b/engine/shorten/zz_fingerprint.go
+new file mode 100644
+index 00000000..2deb3f26
+--- /dev/null
++++ b/engine/shorten/zz_fingerprint.go
+@@ -0,0 +1,75 @@
++package shorten
++
++// Research instrumentation for #886, never committed: records each call of
++// an expensive entry point with a fingerprint of its arguments, its seconds
++// and the test that made it, to the file FP_OUT names.
++
++import (
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"fmt"
++	"os"
++	"runtime"
++	"strings"
++	"sync"
++	"time"
++)
++
++var fpMu sync.Mutex
++
++var fpEntries = []string{"physical.Build", "engine.Compute", "engine.Track", "engine.Work", "engine3.Compute", "engine3.RunScan", "shorten.Solve", "engine4.Compute", "engine3.compute", "engine.computeLace", "engine.computeLoom", "shorten.Solve", "engine3.NewScan", "engine.NewLaceSource", "engine.NewGardenSource", "engine3.ImplicitMesh", "engine3.PatchEvaluator"}
++
++func fpRecord(name string, args ...any) func() {
++	out := os.Getenv("FP_OUT")
++	if out == "" {
++		return func() {}
++	}
++	j, jerr := json.Marshal(args)
++	jh := sha256.Sum256(j)
++	vh := sha256.Sum256([]byte(fmt.Sprintf("%#v", args)))
++	jhash := hex.EncodeToString(jh[:8])
++	if jerr != nil {
++		jhash = "jsonerr"
++	}
++	pcs := make([]uintptr, 64)
++	n := runtime.Callers(2, pcs)
++	frames := runtime.CallersFrames(pcs[:n])
++	test, nested := "", 0
++	first := true
++	for {
++		f, more := frames.Next()
++		fn := f.Function
++		if !first {
++			for _, e := range fpEntries {
++				if strings.Contains(fn, e) && !strings.Contains(fn, "_test") {
++					nested++
++					break
++				}
++			}
++		}
++		first = false
++		if i := strings.LastIndex(fn, "/"); i >= 0 {
++			fn = fn[i+1:]
++		}
++		parts := strings.Split(fn, ".")
++		if len(parts) > 1 && strings.HasPrefix(parts[1], "Test") {
++			test = parts[0] + "." + parts[1]
++		}
++		if !more {
++			break
++		}
++	}
++	start := time.Now()
++	return func() {
++		s := time.Since(start).Seconds()
++		fpMu.Lock()
++		defer fpMu.Unlock()
++		f, err := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
++		if err != nil {
++			return
++		}
++		fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%d\t%.4f\t%d\n", name, jhash, hex.EncodeToString(vh[:8]), test, nested, s, len(j))
++		f.Close()
++	}
++}
+diff --git a/engine/track.go b/engine/track.go
+index 6cde511f..25809294 100644
+--- a/engine/track.go
++++ b/engine/track.go
+@@ -66,6 +66,7 @@ func (t *PositionTrack) chain(j int, s Epicycles) {
+ // refinement, diagnostics nor a probe changes the samples, so the run leaves
+ // them out. The study's result is not returned and is not changed.
+ func Track(q Request) (ConstructionTrack, error) {
++	defer fpRecord("engine.Track", q)()
+ 	q.Adaptive, q.AdaptiveFrame, q.Diagnostics, q.Probe, q.View = false, false, false, nil, nil
+ 	q.tracking = true
+ 	out, err := Compute(q)
+diff --git a/engine/work.go b/engine/work.go
+index ec8e731e..5d992409 100644
+--- a/engine/work.go
++++ b/engine/work.go
+@@ -176,6 +176,7 @@ func (q Request) work() float64 {
+ // Work: an engraving's members within MaxFamilyWork, and an atlas's
+ // variants within MaxWork (docs/mathematics.md, Admission by work).
+ func Work(q Request) float64 {
++	defer fpRecord("engine.Work", q)()
+ 	return q.work()
+ }
+ 
+diff --git a/engine/zz_fingerprint.go b/engine/zz_fingerprint.go
+new file mode 100644
+index 00000000..b0239347
+--- /dev/null
++++ b/engine/zz_fingerprint.go
+@@ -0,0 +1,75 @@
++package engine
++
++// Research instrumentation for #886, never committed: records each call of
++// an expensive entry point with a fingerprint of its arguments, its seconds
++// and the test that made it, to the file FP_OUT names.
++
++import (
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"fmt"
++	"os"
++	"runtime"
++	"strings"
++	"sync"
++	"time"
++)
++
++var fpMu sync.Mutex
++
++var fpEntries = []string{"physical.Build", "engine.Compute", "engine.Track", "engine.Work", "engine3.Compute", "engine3.RunScan", "shorten.Solve", "engine4.Compute", "engine3.compute", "engine.computeLace", "engine.computeLoom", "shorten.Solve", "engine3.NewScan", "engine.NewLaceSource", "engine.NewGardenSource", "engine3.ImplicitMesh", "engine3.PatchEvaluator"}
++
++func fpRecord(name string, args ...any) func() {
++	out := os.Getenv("FP_OUT")
++	if out == "" {
++		return func() {}
++	}
++	j, jerr := json.Marshal(args)
++	jh := sha256.Sum256(j)
++	vh := sha256.Sum256([]byte(fmt.Sprintf("%#v", args)))
++	jhash := hex.EncodeToString(jh[:8])
++	if jerr != nil {
++		jhash = "jsonerr"
++	}
++	pcs := make([]uintptr, 64)
++	n := runtime.Callers(2, pcs)
++	frames := runtime.CallersFrames(pcs[:n])
++	test, nested := "", 0
++	first := true
++	for {
++		f, more := frames.Next()
++		fn := f.Function
++		if !first {
++			for _, e := range fpEntries {
++				if strings.Contains(fn, e) && !strings.Contains(fn, "_test") {
++					nested++
++					break
++				}
++			}
++		}
++		first = false
++		if i := strings.LastIndex(fn, "/"); i >= 0 {
++			fn = fn[i+1:]
++		}
++		parts := strings.Split(fn, ".")
++		if len(parts) > 1 && strings.HasPrefix(parts[1], "Test") {
++			test = parts[0] + "." + parts[1]
++		}
++		if !more {
++			break
++		}
++	}
++	start := time.Now()
++	return func() {
++		s := time.Since(start).Seconds()
++		fpMu.Lock()
++		defer fpMu.Unlock()
++		f, err := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
++		if err != nil {
++			return
++		}
++		fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%d\t%.4f\t%d\n", name, jhash, hex.EncodeToString(vh[:8]), test, nested, s, len(j))
++		f.Close()
++	}
++}
+diff --git a/engine3/developable.go b/engine3/developable.go
+index 7f642213..382dd164 100644
+--- a/engine3/developable.go
++++ b/engine3/developable.go
+@@ -253,6 +253,7 @@ func jumps(a, b, middle Vec3, step, size float64) bool {
+ }
+ 
+ func Compute(c Request) (Result, error) {
++	defer fpRecord("engine3.Compute", c)()
+ 	if (c.Format == "field" || c.Format == "pursuit") && (c.AllPaths && c.Construction != "none" || c.shadowed() && c.Shadow.AllPaths) {
+ 		return computeFamily(c)
+ 	}
+@@ -327,6 +328,7 @@ func (c Request) binormal(v, a Vec3, lo, hi float64) (Vec3, bool) {
+ }
+ 
+ func compute(c Request) (Result, error) {
++	defer fpRecord("engine3.compute", c)()
+ 	if c.Format == "surface" {
+ 		return surfaces(c.Surface, c.SurfaceDiagnostics, c.OffsetDiagnostics, c.FocalDiagnostics)
+ 	}
+diff --git a/engine3/scan.go b/engine3/scan.go
+index 8993a573..f5227606 100644
+--- a/engine3/scan.go
++++ b/engine3/scan.go
+@@ -234,6 +234,7 @@ func (q ScanRequest) validate() error {
+ // NewScan validates the request and the study, and parses F once to learn
+ // whether it reads a.
+ func NewScan(q ScanRequest) (*Scan, error) {
++	defer fpRecord("engine3.NewScan", q)()
+ 	if err := q.validate(); err != nil {
+ 		return nil, err
+ 	}
+@@ -266,6 +267,7 @@ func parseField(q ImplicitRequest) (bool, error) {
+ 
+ // RunScan steps a scan to its end.
+ func RunScan(q ScanRequest) (ScanResult, error) {
++	defer fpRecord("engine3.RunScan", q)()
+ 	s, err := NewScan(q)
+ 	if err != nil {
+ 		return ScanResult{}, err
+diff --git a/engine3/solidsource.go b/engine3/solidsource.go
+index 37e8794b..b5bc4369 100644
+--- a/engine3/solidsource.go
++++ b/engine3/solidsource.go
+@@ -41,6 +41,7 @@ func atAngle(v, a float64) bool { return math.Abs(v-a) <= 1e-12 }
+ // and returns it (see Patch). Its sampling, curves, offset and lighting
+ // are the study's own and ignored here.
+ func PatchEvaluator(q SurfaceRequest) (Patch, error) {
++	defer fpRecord("engine3.PatchEvaluator", q)()
+ 	if err := q.validatePatch(); err != nil {
+ 		return Patch{}, err
+ 	}
+@@ -65,6 +66,7 @@ func PatchEvaluator(q SurfaceRequest) (Patch, error) {
+ // its topology and diagnostics, and F − c, the field it was meshed from,
+ // which is NaN where F is not finite.
+ func ImplicitMesh(q ImplicitRequest) (*ImplicitResult, func(Vec3) float64, error) {
++	defer fpRecord("engine3.ImplicitMesh", q)()
+ 	q.Sections = SectionRequest{Normal: Vec3{0, 0, 1}}
+ 	r, err := implicit(q)
+ 	if err != nil {
+diff --git a/engine3/zz_fingerprint.go b/engine3/zz_fingerprint.go
+new file mode 100644
+index 00000000..260a40a0
+--- /dev/null
++++ b/engine3/zz_fingerprint.go
+@@ -0,0 +1,75 @@
++package engine3
++
++// Research instrumentation for #886, never committed: records each call of
++// an expensive entry point with a fingerprint of its arguments, its seconds
++// and the test that made it, to the file FP_OUT names.
++
++import (
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"fmt"
++	"os"
++	"runtime"
++	"strings"
++	"sync"
++	"time"
++)
++
++var fpMu sync.Mutex
++
++var fpEntries = []string{"physical.Build", "engine.Compute", "engine.Track", "engine.Work", "engine3.Compute", "engine3.RunScan", "shorten.Solve", "engine4.Compute", "engine3.compute", "engine.computeLace", "engine.computeLoom", "shorten.Solve", "engine3.NewScan", "engine.NewLaceSource", "engine.NewGardenSource", "engine3.ImplicitMesh", "engine3.PatchEvaluator"}
++
++func fpRecord(name string, args ...any) func() {
++	out := os.Getenv("FP_OUT")
++	if out == "" {
++		return func() {}
++	}
++	j, jerr := json.Marshal(args)
++	jh := sha256.Sum256(j)
++	vh := sha256.Sum256([]byte(fmt.Sprintf("%#v", args)))
++	jhash := hex.EncodeToString(jh[:8])
++	if jerr != nil {
++		jhash = "jsonerr"
++	}
++	pcs := make([]uintptr, 64)
++	n := runtime.Callers(2, pcs)
++	frames := runtime.CallersFrames(pcs[:n])
++	test, nested := "", 0
++	first := true
++	for {
++		f, more := frames.Next()
++		fn := f.Function
++		if !first {
++			for _, e := range fpEntries {
++				if strings.Contains(fn, e) && !strings.Contains(fn, "_test") {
++					nested++
++					break
++				}
++			}
++		}
++		first = false
++		if i := strings.LastIndex(fn, "/"); i >= 0 {
++			fn = fn[i+1:]
++		}
++		parts := strings.Split(fn, ".")
++		if len(parts) > 1 && strings.HasPrefix(parts[1], "Test") {
++			test = parts[0] + "." + parts[1]
++		}
++		if !more {
++			break
++		}
++	}
++	start := time.Now()
++	return func() {
++		s := time.Since(start).Seconds()
++		fpMu.Lock()
++		defer fpMu.Unlock()
++		f, err := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
++		if err != nil {
++			return
++		}
++		fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%d\t%.4f\t%d\n", name, jhash, hex.EncodeToString(vh[:8]), test, nested, s, len(j))
++		f.Close()
++	}
++}
+diff --git a/engine4/tesseract.go b/engine4/tesseract.go
+index 41eacb17..02fb101e 100644
+--- a/engine4/tesseract.go
++++ b/engine4/tesseract.go
+@@ -115,6 +115,7 @@ func norm(v Vec4) float64 {
+ }
+ func finite(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }
+ func Compute(q Request) (r Result, err error) {
++	defer fpRecord("engine4.Compute", q)()
+ 	r = Result{Paths: []Path{}, Faces: []Face{}, Points: []Vec3{}, Sections: []Section{}, Radius: 2}
+ 	if q.Object == "" {
+ 		q.Object = "tesseract"
+diff --git a/engine4/zz_fingerprint.go b/engine4/zz_fingerprint.go
+new file mode 100644
+index 00000000..01507bfc
+--- /dev/null
++++ b/engine4/zz_fingerprint.go
+@@ -0,0 +1,75 @@
++package engine4
++
++// Research instrumentation for #886, never committed: records each call of
++// an expensive entry point with a fingerprint of its arguments, its seconds
++// and the test that made it, to the file FP_OUT names.
++
++import (
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"fmt"
++	"os"
++	"runtime"
++	"strings"
++	"sync"
++	"time"
++)
++
++var fpMu sync.Mutex
++
++var fpEntries = []string{"physical.Build", "engine.Compute", "engine.Track", "engine.Work", "engine3.Compute", "engine3.RunScan", "shorten.Solve", "engine4.Compute", "engine3.compute", "engine.computeLace", "engine.computeLoom", "shorten.Solve", "engine3.NewScan", "engine.NewLaceSource", "engine.NewGardenSource", "engine3.ImplicitMesh", "engine3.PatchEvaluator"}
++
++func fpRecord(name string, args ...any) func() {
++	out := os.Getenv("FP_OUT")
++	if out == "" {
++		return func() {}
++	}
++	j, jerr := json.Marshal(args)
++	jh := sha256.Sum256(j)
++	vh := sha256.Sum256([]byte(fmt.Sprintf("%#v", args)))
++	jhash := hex.EncodeToString(jh[:8])
++	if jerr != nil {
++		jhash = "jsonerr"
++	}
++	pcs := make([]uintptr, 64)
++	n := runtime.Callers(2, pcs)
++	frames := runtime.CallersFrames(pcs[:n])
++	test, nested := "", 0
++	first := true
++	for {
++		f, more := frames.Next()
++		fn := f.Function
++		if !first {
++			for _, e := range fpEntries {
++				if strings.Contains(fn, e) && !strings.Contains(fn, "_test") {
++					nested++
++					break
++				}
++			}
++		}
++		first = false
++		if i := strings.LastIndex(fn, "/"); i >= 0 {
++			fn = fn[i+1:]
++		}
++		parts := strings.Split(fn, ".")
++		if len(parts) > 1 && strings.HasPrefix(parts[1], "Test") {
++			test = parts[0] + "." + parts[1]
++		}
++		if !more {
++			break
++		}
++	}
++	start := time.Now()
++	return func() {
++		s := time.Since(start).Seconds()
++		fpMu.Lock()
++		defer fpMu.Unlock()
++		f, err := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
++		if err != nil {
++			return
++		}
++		fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%d\t%.4f\t%d\n", name, jhash, hex.EncodeToString(vh[:8]), test, nested, s, len(j))
++		f.Close()
++	}
++}
+diff --git a/physical/fractal.go b/physical/fractal.go
+index 2628fac0..fccae351 100644
+--- a/physical/fractal.go
++++ b/physical/fractal.go
+@@ -800,6 +800,7 @@ func fractalProvenance(rep FractalReport) (json.RawMessage, error) {
+ // BuildFractalSolid builds a fractal source's relief through
+ // BuildPlanarSolid, and adds the source's own required check.
+ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error) {
++	defer fpRecord("physical.BuildFractalSolid", q, lim)()
+ 	if q.Version != 0 && q.Version != SettingsVersion {
+ 		return nil, &FieldError{"version", fmt.Sprintf("Relief settings version %d is not supported; this version of Tangent Garden reads version %d.", q.Version, SettingsVersion)}
+ 	}
+diff --git a/physical/lace.go b/physical/lace.go
+index 23f247e4..7a997912 100644
+--- a/physical/lace.go
++++ b/physical/lace.go
+@@ -460,6 +460,7 @@ func bandLevel(d Design) float64 {
+ // builds the solid, checks it as a mesh and against the profile, and
+ // writes the 3MF package.
+ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
++	defer fpRecord("physical.BuildLaceSolid", q, lim)()
+ 	if err := q.validate(); err != nil {
+ 		return nil, err
+ 	}
+diff --git a/physical/oloid.go b/physical/oloid.go
+index 4f5591d9..993bbca8 100644
+--- a/physical/oloid.go
++++ b/physical/oloid.go
+@@ -352,6 +352,7 @@ func (q *OloidSolidRequest) validate() error {
+ // package. A refusal names its field; a print failing a required check is
+ // still built and written, not validated.
+ func BuildOloidSolid(q OloidSolidRequest) (*OloidSolid, error) {
++	defer fpRecord("physical.BuildOloidSolid", q)()
+ 	start := time.Now()
+ 	if err := q.validate(); err != nil {
+ 		return nil, err
+diff --git a/physical/pathsolid.go b/physical/pathsolid.go
+index a8d6e4b5..c45a7182 100644
+--- a/physical/pathsolid.go
++++ b/physical/pathsolid.go
+@@ -296,6 +296,7 @@ func insideParity(m *Mesh, parts []int32, pieces int, p vec3) []bool {
+ // is a *FieldError; a ceiling wraps ErrLimit. Once the sources are read, a
+ // refusal is a *PathRefusal holding what they offered.
+ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error) {
++	defer fpRecord("physical.BuildPathSolid", q, lim)()
+ 	var reports []PathSourceReport
+ 	defer func() {
+ 		if err != nil && reports != nil {
+diff --git a/physical/planar.go b/physical/planar.go
+index 65c71214..09d0677e 100644
+--- a/physical/planar.go
++++ b/physical/planar.go
+@@ -1202,6 +1202,7 @@ func linesCross(a, b, c, d complex128) bool {
+ // the plaque within the approximation budget, builds the solid, checks it
+ // as a mesh and against the profile, and writes the 3MF package.
+ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
++	defer fpRecord("physical.BuildPlanarSolid", q, lim)()
+ 	return buildPlanarSolid(q, lim, planarOptions{})
+ }
+ 
+diff --git a/physical/recursive.go b/physical/recursive.go
+index a187ca5b..154417dd 100644
+--- a/physical/recursive.go
++++ b/physical/recursive.go
+@@ -206,6 +206,7 @@ func cornerBasis() [3][3]float64 {
+ // profile, and writes the package. A refusal names its field; a solid
+ // failing a required check is still built and written, not validated.
+ func BuildRecursiveSolid(q RecursiveSolidRequest, lim RecursiveLimits) (*RecursiveSolid, error) {
++	defer fpRecord("physical.BuildRecursiveSolid", q, lim)()
+ 	start := time.Now()
+ 	if q.Version == 0 {
+ 		q.Version = RecursiveSettingsVersion
+diff --git a/physical/section.go b/physical/section.go
+index 79398d68..26ce4fa3 100644
+--- a/physical/section.go
++++ b/physical/section.go
+@@ -201,6 +201,7 @@ func solidName(object, configuration string) string {
+ // profile, and writes the package. A refusal names its field; a solid
+ // failing a required check is still built and written, not validated.
+ func BuildSectionSolid(q SectionSolidRequest, lim SectionLimits) (*SectionSolid, error) {
++	defer fpRecord("physical.BuildSectionSolid", q, lim)()
+ 	start := time.Now()
+ 	if q.Version == 0 {
+ 		q.Version = SectionSettingsVersion
+diff --git a/physical/surface.go b/physical/surface.go
+index f4f096bc..df533210 100644
+--- a/physical/surface.go
++++ b/physical/surface.go
+@@ -310,6 +310,7 @@ func (b *surfaceBuild) mark(kind string, at vec3, detail string) {
+ // a ceiling wraps ErrLimit. A solid that fails or leaves unresolved a
+ // required check is still built and written, and is not validated.
+ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid, error) {
++	defer fpRecord("physical.BuildSurfaceSolid", q, lim)()
+ 	start := time.Now()
+ 	last := start
+ 	phase := func() float64 {
+diff --git a/physical/zoetrope.go b/physical/zoetrope.go
+index f8b92a33..943b0553 100644
+--- a/physical/zoetrope.go
++++ b/physical/zoetrope.go
+@@ -284,6 +284,7 @@ const zoetropeRest = 0.02
+ // their checks and the files. A refusal names its field; a print failing a
+ // required check is still built and written, not validated.
+ func BuildZoetropeSolid(q ZoetropeSolidRequest) (*ZoetropeSolid, error) {
++	defer fpRecord("physical.BuildZoetropeSolid", q)()
+ 	start := time.Now()
+ 	if err := q.validate(); err != nil {
+ 		return nil, err
+diff --git a/physical/zz_fingerprint.go b/physical/zz_fingerprint.go
+new file mode 100644
+index 00000000..b07bbd94
+--- /dev/null
++++ b/physical/zz_fingerprint.go
+@@ -0,0 +1,75 @@
++package physical
++
++// Research instrumentation for #886, never committed: records each call of
++// an expensive entry point with a fingerprint of its arguments, its seconds
++// and the test that made it, to the file FP_OUT names.
++
++import (
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"fmt"
++	"os"
++	"runtime"
++	"strings"
++	"sync"
++	"time"
++)
++
++var fpMu sync.Mutex
++
++var fpEntries = []string{"physical.Build", "engine.Compute", "engine.Track", "engine.Work", "engine3.Compute", "engine3.RunScan", "shorten.Solve", "engine4.Compute", "engine3.compute", "engine.computeLace", "engine.computeLoom", "shorten.Solve", "engine3.NewScan", "engine.NewLaceSource", "engine.NewGardenSource", "engine3.ImplicitMesh", "engine3.PatchEvaluator"}
++
++func fpRecord(name string, args ...any) func() {
++	out := os.Getenv("FP_OUT")
++	if out == "" {
++		return func() {}
++	}
++	j, jerr := json.Marshal(args)
++	jh := sha256.Sum256(j)
++	vh := sha256.Sum256([]byte(fmt.Sprintf("%#v", args)))
++	jhash := hex.EncodeToString(jh[:8])
++	if jerr != nil {
++		jhash = "jsonerr"
++	}
++	pcs := make([]uintptr, 64)
++	n := runtime.Callers(2, pcs)
++	frames := runtime.CallersFrames(pcs[:n])
++	test, nested := "", 0
++	first := true
++	for {
++		f, more := frames.Next()
++		fn := f.Function
++		if !first {
++			for _, e := range fpEntries {
++				if strings.Contains(fn, e) && !strings.Contains(fn, "_test") {
++					nested++
++					break
++				}
++			}
++		}
++		first = false
++		if i := strings.LastIndex(fn, "/"); i >= 0 {
++			fn = fn[i+1:]
++		}
++		parts := strings.Split(fn, ".")
++		if len(parts) > 1 && strings.HasPrefix(parts[1], "Test") {
++			test = parts[0] + "." + parts[1]
++		}
++		if !more {
++			break
++		}
++	}
++	start := time.Now()
++	return func() {
++		s := time.Since(start).Seconds()
++		fpMu.Lock()
++		defer fpMu.Unlock()
++		f, err := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
++		if err != nil {
++			return
++		}
++		fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%d\t%.4f\t%d\n", name, jhash, hex.EncodeToString(vh[:8]), test, nested, s, len(j))
++		f.Close()
++	}
++}

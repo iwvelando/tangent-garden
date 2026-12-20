@@ -1,0 +1,6 @@
+arm64 native: hash 52ea3733a936d08a --- PASS: TestZZDeterminism (0
+arm64 cover: hash 52ea3733a936d08a --- PASS: TestZZDeterminism (0
+arm64 race: hash 3b1bfa94346c9bca --- PASS: TestZZDeterminism (6
+amd64 native: hash f794ae2c30cb074a --- PASS: TestZZDeterminism (0
+amd64 cover: hash f794ae2c30cb074a --- PASS: TestZZDeterminism (1
+amd64 race: hash f794ae2c30cb074a --- PASS: TestZZDeterminism (8

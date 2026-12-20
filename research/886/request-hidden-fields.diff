@@ -1,0 +1,47 @@
+diff --git a/cmd/zzfields/main.go b/cmd/zzfields/main.go
+new file mode 100644
+index 00000000..1e5d203d
+--- /dev/null
++++ b/cmd/zzfields/main.go
+@@ -0,0 +1,41 @@
++// Research tool for #886, never committed: lists unexported or untagged-out
++// fields reachable from each request type, which a JSON fingerprint ignores.
++package main
++
++import (
++	"fmt"
++	"reflect"
++	"strings"
++
++	"tangentgarden/engine"
++	"tangentgarden/engine/shorten"
++	"tangentgarden/engine3"
++	"tangentgarden/engine4"
++	"tangentgarden/physical"
++)
++
++func walk(t reflect.Type, path string, seen map[reflect.Type]bool, out *[]string) {
++	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
++		t = t.Elem()
++	}
++	if t.Kind() != reflect.Struct || seen[t] {
++		return
++	}
++	seen[t] = true
++	for i := range t.NumField() {
++		f := t.Field(i)
++		tag := f.Tag.Get("json")
++		if !f.IsExported() || tag == "-" || f.Type.Kind() == reflect.Func || f.Type.Kind() == reflect.Interface {
++			*out = append(*out, fmt.Sprintf("%s.%s (%s, json %q)", path, f.Name, f.Type, tag))
++		}
++		walk(f.Type, path+"."+f.Name, seen, out)
++	}
++}
++
++func main() {
++	for _, v := range []any{physical.PlanarSolidRequest{}, physical.LaceSolidRequest{}, physical.PathSolidRequest{}, physical.FractalSolidRequest{}, physical.ZoetropeSolidRequest{}, physical.SurfaceSolidRequest{}, physical.Limits{}, engine.Request{}, engine3.Request{}, engine3.ScanRequest{}, shorten.LoopRequest{}, shorten.Request{}, engine4.Request{}} {
++		var out []string
++		walk(reflect.TypeOf(v), reflect.TypeOf(v).Name(), map[reflect.Type]bool{}, &out)
++		fmt.Printf("%s: %d hidden: %s\n", reflect.TypeOf(v).Name(), len(out), strings.Join(out, "; "))
++	}
++}

@@ -1,0 +1,20 @@
+denominator: 68132 top-level entry calls, 645.5 s (local arm64, native, no cover)
+unknowns: 330 calls (0.0 s) with unmarshalable arguments, excluded; 410 calls with no Test frame; tests without a CI native shard: none
+duplicate arguments (whole-package binary): 87.53 s (13.6%), exact fingerprints 61.09 s
+per-binary cache potential under CI native placement: 39.36 s (6.1%), exact 22.49 s; unsafe to share 8.56 s; exact and not known unsafe 13.93 s (2.2%)
+largest per-binary potentials:
+    4.72 s  engine3.RunScan 75c4169f141451ec x3 mean 2.36 [6:3] exact UNSAFE: TestScanRecheckReserve lowers maxScanCells then maxScanCalls  engine3.TestScanRecheckReserve
+    3.20 s  engine3.RunScan 17999b48d86d414f x4 mean 1.60 [4:3 2:1] exact UNSAFE: TestScanBudgets lowers maxScanCalls/maxScanCells between calls  engine3.TestScanBudgets engine3.TestScanStories
+    1.24 s  physical.BuildLaceSolid bd6be4be93a9a84d x3 mean 1.24 [1:2 2:1] exact  physical.TestLaceBowlRaised physical.TestLaceBowlChecksAndSettings physical.TestLaceSlopeRequest
+    1.19 s  physical.BuildPathSolid fdd5b2501d6a6e21 x3 mean 1.19 [1:2 6:1] upper-bound  physical.TestFrameworkTesseractSchlegel physical.TestFrameworkRestsOnItsHull physical.TestFrameworkFollowsTheSource
+    1.19 s  physical.BuildPathSolid bd440e22eb55e5ef x3 mean 1.19 [1:2 5:1] upper-bound  physical.TestFourCorpusAsDeclared physical.TestFrameworkRestsOnItsHull physical.TestFrameworkCreasePocketFilled
+    1.12 s  physical.BuildPlanarSolid a0eea01fd7f6f6bd x13 mean 0.11 [4:8 3:3 5:2] exact  physical.TestKeyholeCutsBesideAnyEdge physical.TestKeyholeChamberBarelyWiderThanTheEntry physical.TestSeatSampleKeepsTheSeat
+    1.07 s  physical.BuildPlanarSolid 27b333214ab8a5bf x5 mean 1.07 [6:1 4:2 3:1 2:1] exact  physical.TestClimbCrownMatchesClosedForms physical.TestClimbFilledWedgesKeepTheWall physical.TestClimbWallsAreAsSmoothAsTheirLines physical.TestClimbThinningLinesEndOnce physical.TestClimbNormalsKeepTheirEdges
+    1.05 s  physical.BuildZoetropeSolid e25c28c3ca3e502c x2 mean 1.05 [3:2] exact  physical.TestZoetropeOtherDrums physical.TestZoetropeChangeLayer
+    1.05 s  physical.BuildZoetropeSolid db5d38048dc93bcc x2 mean 1.05 [6:2] exact  physical.TestZoetropeNotes
+    0.97 s  physical.BuildFractalSolid 0807f0b816e52a95 x3 mean 0.97 [1:1 5:2] exact  physical.TestColoredTerraceParts physical.TestTerraceTops physical.TestTerraceRecord
+    0.87 s  physical.BuildPlanarSolid 6d5e12179c3e873a x3 mean 0.87 [6:2 5:1] exact  physical.TestClimbCrownMatchesClosedForms physical.TestPlanarCrownFillsEveryOpening physical.TestPlanarRemovalSaysWhichOpeningsClosed
+    0.79 s  physical.BuildPlanarSolid aca2a7bc9d0eab86 x3 mean 0.79 [6:2 5:1] exact  physical.TestClimbCrownMatchesClosedForms physical.TestPlanarCrownFillsEveryOpening physical.TestPlanarRemovalSaysWhichOpeningsClosed
+existing keyed cache openingZoetrope (physical): 10 active user tests placed in 5 native binaries (1,2,4,5,6)
+existing keyed cache separateCache (physical): 8 active user tests placed in 5 native binaries (1,2,4,5,6)
+existing keyed cache references (shorten): 4 active user tests placed in 3 native binaries (3,4,5)

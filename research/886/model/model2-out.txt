@@ -1,0 +1,42 @@
+weights committed, new-race factor 3.5; groups: engine3: 12 tests, race 331 s, native 59 s as one unit
+aggregate: race 1451 s, native 3022 s
+  6 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 272 s (slow 7.8/9), runner 54 min, fits current steps
+  5 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 327 s (slow 9.2/9), runner 53 min, EXCEEDS current steps
+  4 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 408 s (slow 11.2/9), runner 46 min, EXCEEDS current steps
+  3 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 544 s (slow 14.6/9), runner 46 min, EXCEEDS current steps
+
+weights committed, new-race factor unknown; groups: engine3: 12 tests, race 331 s, native 59 s as one unit
+aggregate: race 913 s, native 3022 s
+  6 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 272 s (slow 7.8/9), runner 48 min, fits current steps
+  5 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 327 s (slow 9.2/9), runner 47 min, EXCEEDS current steps
+  4 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 408 s (slow 11.2/9), runner 46 min, EXCEEDS current steps
+  3 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 544 s (slow 14.6/9), runner 44 min, EXCEEDS current steps
+
+weights committed, new-race factor 5; groups: engine3: 12 tests, race 331 s, native 59 s as one unit
+aggregate: race 1681 s, native 3022 s
+  6 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 272 s (slow 7.8/9), runner 56 min, fits current steps
+  5 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 327 s (slow 9.2/9), runner 53 min, EXCEEDS current steps
+  4 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 408 s (slow 11.2/9), runner 51 min, EXCEEDS current steps
+  3 shards: worst race 352 s (slow 10.1/19, ×1.34 late on means 9.2), worst native 544 s (slow 14.6/9), runner 48 min, EXCEEDS current steps
+
+weights recent, new-race factor 3.5; groups: engine3: 12 tests, race 247 s, native 58 s as one unit
+aggregate: race 1654 s, native 3056 s
+  6 shards: worst race 397 s (slow 11.3/19, ×1.34 late on means 10.2), worst native 276 s (slow 7.9/9), runner 56 min, fits current steps
+  5 shards: worst race 397 s (slow 11.3/19, ×1.34 late on means 10.2), worst native 331 s (slow 9.3/9), runner 53 min, EXCEEDS current steps
+  4 shards: worst race 407 s (slow 11.5/19, ×1.34 late on means 10.4), worst native 413 s (slow 11.3/9), runner 51 min, EXCEEDS current steps
+  3 shards: worst race 534 s (slow 14.7/19, ×1.34 late on means 13.3), worst native 551 s (slow 14.8/9), runner 47 min, EXCEEDS current steps
+
+weights recent, new-race factor unknown; groups: engine3: 12 tests, race 247 s, native 58 s as one unit
+aggregate: race 893 s, native 3056 s
+  6 shards: worst race 397 s (slow 11.3/19, ×1.34 late on means 10.2), worst native 276 s (slow 7.9/9), runner 47 min, fits current steps
+  5 shards: worst race 397 s (slow 11.3/19, ×1.34 late on means 10.2), worst native 331 s (slow 9.3/9), runner 47 min, EXCEEDS current steps
+  4 shards: worst race 397 s (slow 11.3/19, ×1.34 late on means 10.2), worst native 413 s (slow 11.3/9), runner 45 min, EXCEEDS current steps
+  3 shards: worst race 405 s (slow 11.5/19, ×1.34 late on means 10.4), worst native 551 s (slow 14.8/9), runner 42 min, EXCEEDS current steps
+
+weights recent, new-race factor 5; groups: engine3: 12 tests, race 247 s, native 58 s as one unit
+aggregate: race 1980 s, native 3056 s
+  6 shards: worst race 397 s (slow 11.3/19, ×1.34 late on means 10.2), worst native 276 s (slow 7.9/9), runner 58 min, fits current steps
+  5 shards: worst race 397 s (slow 11.3/19, ×1.34 late on means 10.2), worst native 331 s (slow 9.3/9), runner 57 min, EXCEEDS current steps
+  4 shards: worst race 397 s (slow 11.3/19, ×1.34 late on means 10.2), worst native 413 s (slow 11.3/9), runner 54 min, EXCEEDS current steps
+  3 shards: worst race 526 s (slow 14.5/19, ×1.34 late on means 13.1), worst native 551 s (slow 14.8/9), runner 52 min, EXCEEDS current steps
+

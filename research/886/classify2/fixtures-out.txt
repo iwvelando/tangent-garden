@@ -1,0 +1,19 @@
+example: 1 roots, 1 concurrent; per-test
+     ExampleSpread
+fixture: 0 roots, 0 concurrent; per-test
+funcvalue: 2 roots, 1 concurrent; per-test
+     TestValue
+fuzz: 1 roots, 1 concurrent; per-test
+     FuzzSpread
+helperpkg: 0 roots, 0 concurrent; per-test
+initspawn: 1 roots, 0 concurrent; FULL: spawner reachable from init or a package-level initializer
+methods: 2 roots, 2 concurrent; per-test
+     TestParallelBuild
+     TestSerial
+parseerr: 0 roots, 0 concurrent; FULL: parse error: fixtures/parseerr/p.go:3:14: expected ')', found '{'
+safe: 1 roots, 0 concurrent; per-test
+subject: 1 roots, 0 concurrent; FULL: spawner or parse error in imported fixtures/fixture
+testinit: 1 roots, 0 concurrent; FULL: spawner reachable from init or a package-level initializer
+unlisted: 1 roots, 0 concurrent; FULL: unlisted import net/http in fixtures/unlisted
+unsafealias: 1 roots, 0 concurrent; FULL: unsafe in fixtures/unsafealias
+usespkg: 1 roots, 0 concurrent; FULL: spawner or parse error in imported fixtures/helperpkg

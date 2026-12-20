@@ -1,0 +1,36 @@
+native	cold	physical	3.65
+native	cold	engine3	1.53
+native	cold	engine	1.00
+native	cold	engine/shorten	0.30
+native	cold	cmd/wasm/lift	0.24
+native	warm	physical	0.25
+native	warm	engine3	0.23
+native	warm	engine	0.21
+native	warm	engine/shorten	0.17
+native	warm	cmd/wasm/lift	0.18
+native	cold	LIST ./...	4.65
+native	warm	LIST ./...	0.47
+cover	cold	physical	4.01
+cover	cold	engine3	1.87
+cover	cold	engine	1.20
+cover	cold	engine/shorten	0.36
+cover	cold	cmd/wasm/lift	0.27
+cover	warm	physical	0.27
+cover	warm	engine3	0.25
+cover	warm	engine	0.23
+cover	warm	engine/shorten	0.17
+cover	warm	cmd/wasm/lift	0.19
+cover	cold	LIST ./...	5.03
+cover	warm	LIST ./...	0.51
+race	cold	physical	8.14
+race	cold	engine3	3.94
+race	cold	engine	2.52
+race	cold	engine/shorten	0.54
+race	cold	cmd/wasm/lift	0.31
+race	warm	physical	0.27
+race	warm	engine3	0.26
+race	warm	engine	0.23
+race	warm	engine/shorten	0.18
+race	warm	cmd/wasm/lift	0.20
+race	cold	LIST ./...	10.41
+race	warm	LIST ./...	2.60

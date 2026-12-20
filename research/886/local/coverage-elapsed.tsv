@@ -1,0 +1,15 @@
+nocover	tangentgarden/cmd/wasm/lift	2.916
+nocover	tangentgarden/engine/shorten	56.234
+nocover	tangentgarden/engine	87.449
+nocover	tangentgarden/engine3	99.799
+nocover	tangentgarden/physical	119.02
+cover	tangentgarden/cmd/wasm/lift	2.906
+cover	tangentgarden/engine/shorten	61.432
+cover	tangentgarden/engine	96.201
+cover	tangentgarden/engine3	121.154
+cover	tangentgarden/physical	139.867
+nocover2	tangentgarden/cmd/wasm/lift	2.916
+nocover2	tangentgarden/engine/shorten	56.58
+nocover2	tangentgarden/engine	87.318
+nocover2	tangentgarden/engine3	100.27
+nocover2	tangentgarden/physical	118.34

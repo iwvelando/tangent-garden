@@ -1,0 +1,339 @@
+diff --git a/engine/shorten/zz_determinism_test.go b/engine/shorten/zz_determinism_test.go
+new file mode 100644
+index 00000000..a981fc10
+--- /dev/null
++++ b/engine/shorten/zz_determinism_test.go
+@@ -0,0 +1,36 @@
++package shorten
++
++// Research witness for #886, never committed: one heavy single-goroutine
++// solve, hashed, so the native and race builds can be compared bit for bit.
++
++import (
++	"encoding/json"
++	"os"
++	"crypto/sha256"
++	"fmt"
++	"runtime"
++	"testing"
++	"time"
++)
++
++func TestZZDeterminism(t *testing.T) {
++	start := time.Now()
++	before := runtime.NumGoroutine()
++	f, err := SolveLoop(LoopRequest{Loop: Loop{Points: drawnOutline(1800, 0, 0.015)}, Solver: "bgn", Horizon: 0.999})
++	if err != nil {
++		t.Fatal(err)
++	}
++	r, err := f.Frames([]float64{0, f.End() * 0.25, f.End() * 0.5, f.End() * 0.75, f.End()})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(r.Contours) != 5 || len(r.Contours[2].X) < 100 {
++		t.Fatalf("%d contours", len(r.Contours))
++	}
++	if out := os.Getenv("ZZ_OUT"); out != "" {
++		b, _ := json.Marshal(r.Contours)
++		os.WriteFile(out, b, 0o600)
++	}
++	h := sha256.Sum256(fmt.Appendf(nil, "%v|%v|%v|%v|%+v", r.End, r.Extinction, r.Stats, r.Contours, *r.Admission))
++	t.Logf("hash %x goroutines %d→%d seconds %.2f", h[:8], before, runtime.NumGoroutine(), time.Since(start).Seconds())
++}
+diff --git a/engine3/developable.go b/engine3/developable.go
+index 7f642213..3ded8b87 100644
+--- a/engine3/developable.go
++++ b/engine3/developable.go
+@@ -327,6 +327,7 @@ func (c Request) binormal(v, a Vec3, lo, hi float64) (Vec3, bool) {
+ }
+ 
+ func compute(c Request) (Result, error) {
++	faultHook()
+ 	if c.Format == "surface" {
+ 		return surfaces(c.Surface, c.SurfaceDiagnostics, c.OffsetDiagnostics, c.FocalDiagnostics)
+ 	}
+diff --git a/engine3/zz_fault_afterfunc.go b/engine3/zz_fault_afterfunc.go
+new file mode 100644
+index 00000000..5816b2f6
+--- /dev/null
++++ b/engine3/zz_fault_afterfunc.go
+@@ -0,0 +1,5 @@
++//go:build fault_afterfunc
++
++package engine3
++
++func faultHook() {}
+diff --git a/engine3/zz_fault_none.go b/engine3/zz_fault_none.go
+new file mode 100644
+index 00000000..ef298046
+--- /dev/null
++++ b/engine3/zz_fault_none.go
+@@ -0,0 +1,6 @@
++//go:build !fault_unsync && !fault_sync && !fault_afterfunc && !fault_wggo
++
++package engine3
++
++// Research fixture for #886, never committed: no fault.
++func faultHook() {}
+diff --git a/engine3/zz_fault_sync.go b/engine3/zz_fault_sync.go
+new file mode 100644
+index 00000000..0b276e8f
+--- /dev/null
++++ b/engine3/zz_fault_sync.go
+@@ -0,0 +1,11 @@
++//go:build fault_sync
++
++package engine3
++
++import "sync/atomic"
++
++// Research fixture for #886, never committed: the same statistic,
++// synchronized (the control).
++var faultCalls atomic.Int64
++
++func faultHook() { faultCalls.Add(1) }
+diff --git a/engine3/zz_fault_unsync.go b/engine3/zz_fault_unsync.go
+new file mode 100644
+index 00000000..cac114c5
+--- /dev/null
++++ b/engine3/zz_fault_unsync.go
+@@ -0,0 +1,9 @@
++//go:build fault_unsync
++
++package engine3
++
++// Research fixture for #886, never committed: a package-level statistic
++// updated without synchronization, the pattern of an unguarded memo.
++var faultCalls int
++
++func faultHook() { faultCalls++ }
+diff --git a/engine3/zz_fault_wggo.go b/engine3/zz_fault_wggo.go
+new file mode 100644
+index 00000000..18c4bde5
+--- /dev/null
++++ b/engine3/zz_fault_wggo.go
+@@ -0,0 +1,5 @@
++//go:build fault_wggo
++
++package engine3
++
++func faultHook() {}
+diff --git a/physical/planar.go b/physical/planar.go
+index 65c71214..8c1ca7af 100644
+--- a/physical/planar.go
++++ b/physical/planar.go
+@@ -1202,6 +1202,7 @@ func linesCross(a, b, c, d complex128) bool {
+ // the plaque within the approximation budget, builds the solid, checks it
+ // as a mesh and against the profile, and writes the 3MF package.
+ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
++	faultHook()
+ 	return buildPlanarSolid(q, lim, planarOptions{})
+ }
+ 
+diff --git a/physical/zoetrope.go b/physical/zoetrope.go
+index f8b92a33..6dbf108d 100644
+--- a/physical/zoetrope.go
++++ b/physical/zoetrope.go
+@@ -284,6 +284,7 @@ const zoetropeRest = 0.02
+ // their checks and the files. A refusal names its field; a print failing a
+ // required check is still built and written, not validated.
+ func BuildZoetropeSolid(q ZoetropeSolidRequest) (*ZoetropeSolid, error) {
++	faultHook()
+ 	start := time.Now()
+ 	if err := q.validate(); err != nil {
+ 		return nil, err
+diff --git a/physical/zoetrope_test.go b/physical/zoetrope_test.go
+index ed5e7b1c..a16cc3f1 100644
+--- a/physical/zoetrope_test.go
++++ b/physical/zoetrope_test.go
+@@ -38,7 +38,7 @@ func zoetropeRequest(t testing.TB) ZoetropeSolidRequest {
+ func buildZoetrope(t testing.TB, q ZoetropeSolidRequest) *ZoetropeSolid {
+ 	t.Helper()
+ 	// One goroutine: the race pass learns nothing from it (race_test.go).
+-	if raceDetector {
++	if raceDetector && !raceZoetrope {
+ 		t.Skip("a zoetrope build")
+ 	}
+ 	s, err := BuildZoetropeSolid(q)
+diff --git a/physical/zz_afterfunc_count_test.go b/physical/zz_afterfunc_count_test.go
+new file mode 100644
+index 00000000..94846a82
+--- /dev/null
++++ b/physical/zz_afterfunc_count_test.go
+@@ -0,0 +1,10 @@
++//go:build fault_afterfunc
++
++package physical
++
++import "testing"
++
++func TestZZCount(t *testing.T) {
++	TestZZTwoBuilds(t)
++	t.Logf("faultCalls %d", faultCalls)
++}
+diff --git a/physical/zz_afterfunc_test.go b/physical/zz_afterfunc_test.go
+new file mode 100644
+index 00000000..5938be26
+--- /dev/null
++++ b/physical/zz_afterfunc_test.go
+@@ -0,0 +1,19 @@
++package physical
++
++// Research witness for #886, never committed: two ordinary builds in turn.
++// With the fault_afterfunc fixture, the first build's callback runs on a
++// goroutine the standard library starts, beside the second build.
++
++import (
++	"testing"
++	"time"
++)
++
++func TestZZTwoBuilds(t *testing.T) {
++	for _, seed := range []uint64{1, 2} {
++		if _, err := BuildPlanarSolid(climbTangle(t, seed), DefaultLimits); err != nil {
++			t.Fatal(err)
++		}
++		time.Sleep(20 * time.Millisecond)
++	}
++}
+diff --git a/physical/zz_determinism_test.go b/physical/zz_determinism_test.go
+new file mode 100644
+index 00000000..dc31f3a1
+--- /dev/null
++++ b/physical/zz_determinism_test.go
+@@ -0,0 +1,23 @@
++package physical
++
++// Research witness for #886, never committed: one heavy single-goroutine
++// relief build, hashed, so the native and race builds can be compared.
++
++import (
++	"crypto/sha256"
++	"fmt"
++	"runtime"
++	"testing"
++	"time"
++)
++
++func TestZZDeterminism(t *testing.T) {
++	start := time.Now()
++	before := runtime.NumGoroutine()
++	s, err := BuildPlanarSolid(climbTangle(t, 387), DefaultLimits)
++	if err != nil {
++		t.Fatal(err)
++	}
++	h := sha256.Sum256(fmt.Appendf(nil, "%v|%v|%v", s.Solid.V, s.Solid.T, s.Mesh))
++	t.Logf("hash %x goroutines %d→%d seconds %.2f", h[:8], before, runtime.NumGoroutine(), time.Since(start).Seconds())
++}
+diff --git a/physical/zz_fault_afterfunc.go b/physical/zz_fault_afterfunc.go
+new file mode 100644
+index 00000000..5ae0560d
+--- /dev/null
++++ b/physical/zz_fault_afterfunc.go
+@@ -0,0 +1,15 @@
++//go:build fault_afterfunc
++
++package physical
++
++import "time"
++
++// Research fixture for #886, never committed: production code that hands a
++// callback to the standard library, which runs it on a goroutine of its
++// own. No go statement appears.
++var faultCalls int
++
++func faultHook() {
++	faultCalls++
++	time.AfterFunc(0, func() { faultCalls++ })
++}
+diff --git a/physical/zz_fault_none.go b/physical/zz_fault_none.go
+new file mode 100644
+index 00000000..65b753ef
+--- /dev/null
++++ b/physical/zz_fault_none.go
+@@ -0,0 +1,6 @@
++//go:build !fault_unsync && !fault_sync && !fault_afterfunc && !fault_wggo
++
++package physical
++
++// Research fixture for #886, never committed: no fault.
++func faultHook() {}
+diff --git a/physical/zz_fault_sync.go b/physical/zz_fault_sync.go
+new file mode 100644
+index 00000000..6ecc8a91
+--- /dev/null
++++ b/physical/zz_fault_sync.go
+@@ -0,0 +1,11 @@
++//go:build fault_sync
++
++package physical
++
++import "sync/atomic"
++
++// Research fixture for #886, never committed: the same statistic,
++// synchronized (the control).
++var faultCalls atomic.Int64
++
++func faultHook() { faultCalls.Add(1) }
+diff --git a/physical/zz_fault_unsync.go b/physical/zz_fault_unsync.go
+new file mode 100644
+index 00000000..76826072
+--- /dev/null
++++ b/physical/zz_fault_unsync.go
+@@ -0,0 +1,9 @@
++//go:build fault_unsync
++
++package physical
++
++// Research fixture for #886, never committed: a package-level statistic
++// updated without synchronization, the pattern of an unguarded memo.
++var faultCalls int
++
++func faultHook() { faultCalls++ }
+diff --git a/physical/zz_fault_wggo.go b/physical/zz_fault_wggo.go
+new file mode 100644
+index 00000000..6b9e72f9
+--- /dev/null
++++ b/physical/zz_fault_wggo.go
+@@ -0,0 +1,18 @@
++//go:build fault_wggo
++
++package physical
++
++import "sync"
++
++// Research fixture for #886, never committed: production code that splits
++// work across goroutines with sync.WaitGroup.Go, so no go statement appears,
++// and updates a shared statistic from both without synchronization.
++var faultCalls int
++
++func faultHook() {
++	var wg sync.WaitGroup
++	for range 2 {
++		wg.Go(func() { faultCalls++ })
++	}
++	wg.Wait()
++}
+diff --git a/physical/zz_racezoe_off_test.go b/physical/zz_racezoe_off_test.go
+new file mode 100644
+index 00000000..d25cf7b7
+--- /dev/null
++++ b/physical/zz_racezoe_off_test.go
+@@ -0,0 +1,5 @@
++//go:build !race_zoetrope
++
++package physical
++
++const raceZoetrope = false
+diff --git a/physical/zz_racezoe_on_test.go b/physical/zz_racezoe_on_test.go
+new file mode 100644
+index 00000000..f9982adc
+--- /dev/null
++++ b/physical/zz_racezoe_on_test.go
+@@ -0,0 +1,6 @@
++//go:build race_zoetrope
++
++package physical
++
++// Research fixture for #886: run the zoetrope builds under race.
++const raceZoetrope = true

@@ -1,0 +1,76 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func main() {
+	root := os.Args[1]
+	type agg struct{ goProd, goTest, par, unsafeProd, syncProd, afterFunc, finalizer int }
+	res := map[string]*agg{}
+	filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if info.IsDir() && (info.Name() == "node_modules" || strings.HasPrefix(info.Name(), ".") && p != root) {
+			return filepath.SkipDir
+		}
+		if !strings.HasSuffix(p, ".go") {
+			return nil
+		}
+		dir, _ := filepath.Rel(root, filepath.Dir(p))
+		a := res[dir]
+		if a == nil {
+			a = &agg{}
+			res[dir] = a
+		}
+		test := strings.HasSuffix(p, "_test.go")
+		fs := token.NewFileSet()
+		f, err := parser.ParseFile(fs, p, nil, 0)
+		if err != nil {
+			fmt.Println("ERR", p, err)
+			return nil
+		}
+		for _, im := range f.Imports {
+			v := strings.Trim(im.Path.Value, `"`)
+			if !test && v == "unsafe" {
+				a.unsafeProd++
+			}
+			if !test && (v == "sync" || v == "sync/atomic") {
+				a.syncProd++
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.GoStmt:
+				if test {
+					a.goTest++
+					fmt.Println("  go(test)", fs.Position(x.Pos()))
+				} else {
+					a.goProd++
+					fmt.Println("  go(prod)", fs.Position(x.Pos()))
+				}
+			case *ast.SelectorExpr:
+				if x.Sel.Name == "Parallel" && test {
+					a.par++
+				}
+				switch x.Sel.Name {
+				case "AfterFunc", "SetFinalizer", "AddCleanup", "Go", "Pull", "Pull2", "Notify", "Command":
+					kind := "prod"
+					if test {
+						kind = "test"
+					}
+					fmt.Println("  api("+kind+")", x.Sel.Name, fs.Position(x.Pos()))
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	for d, a := range res {
+		fmt.Printf("%-28s goProd=%d goTest=%d tParallel=%d unsafe=%d sync=%d\n", d, a.goProd, a.goTest, a.par, a.unsafeProd, a.syncProd)
+	}
+}

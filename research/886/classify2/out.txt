@@ -1,0 +1,43 @@
+cmd/wasm: 0 roots, 0 concurrent; FULL: unsafe in cmd/wasm; unsafe in cmd/wasm/lift
+cmd/wasm/lift: 18 roots, 0 concurrent; FULL: unsafe in cmd/wasm/lift
+engine: 647 roots, 2 concurrent; per-test
+     TestScaledPresetsDrawTheOriginalsImage
+     TestTranslatedPresetsDrawTheOriginalsImage
+engine/closure: 3 roots, 0 concurrent; per-test
+engine/cyclic: 4 roots, 0 concurrent; per-test
+engine/escape: 29 roots, 0 concurrent; per-test
+engine/expr: 24 roots, 0 concurrent; per-test
+engine/fourierimport: 4 roots, 0 concurrent; per-test
+engine/newton: 31 roots, 0 concurrent; per-test
+engine/ode: 3 roots, 0 concurrent; per-test
+engine/recursive: 15 roots, 0 concurrent; per-test
+engine/refine: 17 roots, 0 concurrent; per-test
+engine/shorten: 49 roots, 0 concurrent; per-test
+engine/threebody: 95 roots, 0 concurrent; per-test
+engine3: 790 roots, 15 concurrent; per-test
+     TestHotLoopsInlineMinMaxOnWASM
+     TestScanBoxEvents
+     TestScanCancellingPair
+     TestScanChangeBesideCut
+     TestScanCritical
+     TestScanCriticalGroups
+     TestScanMergedBox
+     TestScanRecheckReach
+     TestScanResolutionShift
+     TestScanResultBeforeRechecks
+     TestScanShapeParameter
+     TestScanSingularSample
+     TestScanStories
+     TestSimilarPresets
+     TestStencilWeightCacheConcurrent
+engine3/recursive: 11 roots, 0 concurrent; per-test
+engine4: 254 roots, 0 concurrent; per-test
+engine4/quaternion: 38 roots, 0 concurrent; per-test
+oloid: 21 roots, 0 concurrent; per-test
+physical: 435 roots, 5 concurrent; per-test
+     TestResearchReport
+     TestZoetropeEyeHeights
+     TestZoetropeFailingChecks
+     TestZoetropeNotes
+     TestZoetropeOtherDrums
+zoetrope: 29 roots, 0 concurrent; per-test
