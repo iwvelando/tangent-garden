@@ -100,7 +100,7 @@ jobs:
       # Both Go passes run in the `race` job's shards instead: unsharded, the
       # physical package alone took up to 15 minutes natively, and the job
       # reached its limit (#749).
-      - run: make check SKIP_RACE=1 SKIP_COVER=1
+      - run: make check SKIP_RACE=1 SKIP_NATIVE=1
       # Pull request runs upload too, so main can deploy a build that already passed.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -110,9 +110,10 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # Both Go passes, native with coverage and then under race detection, split
-  # across runners: on its own, one engine3 package took 15 of the 20 minutes
-  # `check` allows under race, and physical up to 15 natively (#749). Packages
+  # Both Go passes, native and then under race detection, split across
+  # runners: on its own, one engine3 package took 15 of the 20 minutes `check`
+  # allows under race, and physical up to 15 natively with coverage (#749),
+  # which the native pass no longer builds with (#887). Packages
   # run side by side and a package's tests one after another, so a shard lasts
   # about as long as its longest package's share. scripts/go-race.mjs packs
   # each package's tests by their recorded race and native durations
@@ -145,7 +146,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-      - run: make test-go-cover COVER_SHARD=${{ matrix.shard }}/${{ matrix.total }}
+      - run: make test-go-native NATIVE_SHARD=${{ matrix.shard }}/${{ matrix.total }}
         timeout-minutes: 9
         env:
           RACE_TIMINGS: native-timings.json
