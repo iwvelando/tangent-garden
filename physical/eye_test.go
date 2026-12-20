@@ -143,7 +143,6 @@ func TestEyeFollowsTheTurn(t *testing.T) {
 // on a clean rim the frame grows outward and the lace keeps its cut; on a
 // crop the lace is drawn smaller inside it.
 func TestEyeInTheRim(t *testing.T) {
-	nativeOnly(t)
 	for _, rim := range []string{RimClean, RimCrop} {
 		t.Run(rim, func(t *testing.T) {
 			plain := openLace(rim)
@@ -229,7 +228,6 @@ func TestEyeHangsAboveTheCenterOfMass(t *testing.T) {
 // width, half a line into it, and reports what of the lace's openings it
 // covers. Another motif moves it to that motif's edge.
 func TestEyeOnWholeTilesFollowsTheMotif(t *testing.T) {
-	nativeOnly(t)
 	var rims []float64
 	for _, lines := range []string{LinesMotif, LinesSides} {
 		q := openLace(RimMotif)
@@ -278,7 +276,6 @@ func TestEyeOnWholeTilesFollowsTheMotif(t *testing.T) {
 // on a line thinner than the wall, or on a point, fails its check and
 // never validates.
 func TestEyeJointMustHoldTheWall(t *testing.T) {
-	nativeOnly(t)
 	// The snowflake ornament's own 2 mm arm holds its default bail: the
 	// neck is the arm, exactly the wall, read within its two sides'
 	// sampling.
@@ -489,7 +486,6 @@ func syntheticGrid(half, h float64, f func(complex128) float64) *Grid {
 // Simplifying and scaling never close the opening into the lace: it stays
 // its own hole, apart from the lace's openings.
 func TestEyeStaysClearOfTheLace(t *testing.T) {
-	nativeOnly(t)
 	for _, d := range []float64{80, 200} {
 		q := openLace(RimMotif)
 		q.Diameter = d
@@ -548,7 +544,6 @@ func TestEyeRefusals(t *testing.T) {
 // Off is the plaque as it was: the request records no eye, and building
 // one first leaves nothing behind.
 func TestEyeOffIsThePlaqueAsItWas(t *testing.T) {
-	nativeOnly(t)
 	q := openLace(RimClean)
 	before, err := BuildLaceSolid(q, DefaultLimits)
 	if err != nil {

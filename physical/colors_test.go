@@ -137,10 +137,6 @@ func zRange(m *Mesh) (float64, float64) {
 // over the frame, which no other slicer prints, gives it the floor's
 // filament. The core package is the uncolored relief's, byte for byte.
 func TestColoredTerraceParts(t *testing.T) {
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if raceDetector {
-		t.Skip("pre-colored terrace builds")
-	}
 	plain := terraced(stepped(juliaSource(3, 4, 5), 2, false))
 	q := colored(plain, 3, true)
 	s := buildFractal(t, q)
@@ -278,7 +274,6 @@ func TestColoredRecord(t *testing.T) {
 // the levels alternate 1, 2, 1 and the floor and frame are 1, so no
 // modifier is needed; the slabs are the solid. Openwork has no floor slab.
 func TestColoredLinesAndOpenwork(t *testing.T) {
-	nativeOnly(t)
 	q := colored(stepped(juliaSource(3, 4, 5), 2, false), 2, false)
 	s := buildFractal(t, q)
 	parts, _, _ := readColored(t, s.Project)

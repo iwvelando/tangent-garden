@@ -240,7 +240,6 @@ func TestTerraceTops(t *testing.T) {
 // set. Each is a closed, oriented solid without intersections, with every
 // band at its stated top.
 func TestTerraceCases(t *testing.T) {
-	nativeOnly(t)
 	arcs := terraced(cutArcs())
 	open := arcs
 	open.Design.Floor = 0
@@ -289,7 +288,6 @@ func TestTerraceCases(t *testing.T) {
 // Every contour relief says whether its levels can fill as terraces, and
 // why not; asked anyway, a relief is refused under steps.terraces.
 func TestTerraceAvailability(t *testing.T) {
-	nativeOnly(t)
 	if s := buildFractal(t, fractalRequest(juliaSource(3, 4, 5))); s.Fractal.Terraces == nil || !s.Fractal.Terraces.Available || s.Fractal.Terraces.Reason != "" {
 		t.Errorf("the rabbit: %+v", s.Fractal.Terraces)
 	}

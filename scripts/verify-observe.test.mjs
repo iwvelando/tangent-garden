@@ -1286,6 +1286,172 @@ test("Go skips stay skips, with their reasons", () => {
   );
 });
 
+// A target scripts/go-race-exempt.json records runs in the native pass
+// alone (#888). The race record names it, so a package whose targets are
+// all exempt is accounted for in the race pass by design, without
+// counting as a passed or skipped test.
+test("Go exemptions from race are explicit evidence, apart from passes and skips", () => {
+  const record = goRecord("race", {
+    "tangentgarden/engine": { tests: {}, ok: true, exempt: ["TestA"] },
+    "tangentgarden/physical": {
+      tests: { TestX: 2 },
+      ok: true,
+      exempt: ["TestY"],
+    },
+  });
+  assert.deepEqual(
+    goResults(record, { attempt: 1 }).map(
+      (r) => `${r.unit} ${r.test} ${r.status}`,
+    ),
+    [
+      "go:engine TestA exempt",
+      "go:physical TestX passed",
+      "go:physical TestY exempt",
+    ],
+  );
+  const o = observe({
+    plan: plan(),
+    run,
+    jobs,
+    results: {
+      ...results(),
+      go: [
+        ...goResults(goNative, { attempt: 1 }),
+        ...goResults(record, { attempt: 1 }),
+      ],
+    },
+  });
+  assert.equal(
+    o.unobserved.filter((u) => u.env === "go-race").length,
+    0,
+    JSON.stringify(o.unobserved),
+  );
+  const all = { ...o.counts.selected };
+  for (const [k, v] of Object.entries(o.counts.omitted)) all[k] += v;
+  assert.equal(all.exempt, undefined);
+  assert.ok(Object.values(all).every(Number.isFinite), JSON.stringify(all));
+  // A missing race record is still a gap, exemptions or not.
+  const missing = observe({
+    plan: plan(),
+    run,
+    jobs,
+    results: { ...results(), go: goResults(goNative, { attempt: 1 }) },
+  });
+  assert.ok(missing.unobserved.some((u) => u.env === "go-race"));
+});
+
+// An exemption is evidence only from a record that finished, and a
+// finished record still owes every test it planned (#888 review).
+test("an exemption never masks unfinished or missing race work", () => {
+  const native = goResults(
+    goRecord("native", {
+      "tangentgarden/engine": { tests: { TestA: 1, TestB: 1 }, ok: true },
+    }),
+    { attempt: 1 },
+  );
+  const observeRace = (record) =>
+    observe({
+      plan: plan(),
+      run,
+      jobs,
+      results: {
+        ...results(),
+        go: [...native, ...goResults(record, { attempt: 1 })],
+      },
+    });
+  // Cut off before engine ran: TestB never ran under race.
+  const cut = observeRace({
+    ...goRecord("race", {
+      "tangentgarden/engine": { tests: {}, exempt: ["TestA"] },
+    }),
+    complete: false,
+  });
+  assert.ok(
+    cut.unobserved.some((u) => u.unit === "go:engine" && u.env === "go-race"),
+    JSON.stringify(cut.unobserved),
+  );
+  // Finished, but TestB, planned, has no result.
+  const short = goResults(
+    goRecord("race", {
+      "tangentgarden/engine": {
+        tests: {},
+        ok: true,
+        planned: ["TestB"],
+        exempt: ["TestA"],
+      },
+    }),
+    { attempt: 1 },
+  );
+  assert.deepEqual(
+    short.map((r) => `${r.test} ${r.status}`),
+    ["TestA exempt", "TestB failed"],
+  );
+});
+
+// One finished shard must not speak for another that stopped (#888
+// review, round 2): its exemption covers the package's unit, but TestB was
+// due in the shard cut short.
+test("a shard record cut short is a gap, whatever the other shards hold", () => {
+  const engine = "tangentgarden/engine";
+  const shard = (k, complete, packages) => ({
+    shard: `${k}/2`,
+    mode: "race",
+    complete,
+    packages,
+  });
+  const native = goResults(
+    goRecord("native", {
+      [engine]: { tests: { TestA: 1, TestB: 1 }, ok: true },
+    }),
+    { attempt: 1 },
+  );
+  const first = { tests: {}, planned: [], exempt: ["TestA"], ok: true };
+  const gapsOf = (second) =>
+    observe({
+      plan: plan(),
+      run,
+      jobs,
+      results: {
+        ...results(),
+        go: [
+          ...native,
+          ...goResults(shard(1, true, { [engine]: first }), { attempt: 1 }),
+          ...goResults(second, { attempt: 1 }),
+        ],
+      },
+    });
+  for (const [label, packages] of Object.entries({
+    "stopped while starting the package": {
+      [engine]: { tests: {}, planned: ["TestB"] },
+    },
+    "stopped before reaching it": {},
+    "stopped after another package": {
+      "tangentgarden/physical": { tests: { TestX: 1 }, ok: true },
+    },
+  })) {
+    const cut = gapsOf(shard(2, false, packages));
+    assert.equal(cut.verdict, "partial", label);
+    assert.match(
+      cut.gaps.join(" "),
+      /go-race shard 2\/2 stopped before it finished/,
+      label,
+    );
+  }
+  // What a stopped shard did finish still counts.
+  const kept = gapsOf(
+    shard(2, false, {
+      [engine]: { tests: { TestB: 1 }, planned: ["TestB"], ok: true },
+    }),
+  );
+  assert.ok(!kept.unobserved.some((u) => u.unit === "go:engine"));
+  const whole = gapsOf(
+    shard(2, true, {
+      [engine]: { tests: { TestB: 1 }, planned: ["TestB"], ok: true },
+    }),
+  );
+  assert.ok(!whole.gaps.some((g) => /stopped/.test(g)), whole.gaps.join("; "));
+});
+
 test("coverage is checked per environment: an empty archive or a missing pass is a gap", () => {
   const empty = observe({
     plan: plan(),

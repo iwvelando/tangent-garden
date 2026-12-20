@@ -342,9 +342,22 @@ export function buildGraph(source, { roots, goModule }) {
     }
   }
 
+  // Go's packages, as `go list ./...` finds them: it skips testdata, "_"
+  // and "." directories and every nested module (the guard's fixtures,
+  // #888), none of which is a package of this module.
+  const nested = source.paths
+    .filter((p) => p !== "go.mod" && p.endsWith("/go.mod"))
+    .map((p) => posix.dirname(p) + "/");
+  const goPackageFile = (path) =>
+    !path
+      .split("/")
+      .slice(0, -1)
+      .some(
+        (d) => d === "testdata" || d.startsWith("_") || d.startsWith("."),
+      ) && !nested.some((dir) => path.startsWith(dir));
   const go = new Map();
   for (const path of source.paths) {
-    if (!path.endsWith(".go")) continue;
+    if (!path.endsWith(".go") || !goPackageFile(path)) continue;
     const text = source.read(path);
     if (text === null) continue;
     const dir = posix.dirname(path) === "." ? "" : posix.dirname(path);

@@ -16,12 +16,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { memorySource, treeSource } from "./verify-graph.mjs";
+import { buildGraph, memorySource, treeSource } from "./verify-graph.mjs";
 import * as policy from "./verify-plan-policy.mjs";
 import {
   comparison,
   effectiveUnits,
   explain,
+  inventory,
   makePlan,
   planChanges,
   policyInForce,
@@ -515,11 +516,47 @@ test("durations alone are #878's maintenance class with its own gate", () => {
   assert.equal(plan.selected.length, 2);
 });
 
+// The planner's Go packages are Go's own: testdata, "_" and "." trees and
+// nested modules (the guard's fixtures, #888) are no packages of this
+// module, so no plan may owe results for them.
+test("the plan's Go inventory is go list ./... with tests", () => {
+  const listed = execFileSync(
+    "go",
+    [
+      "list",
+      "-f",
+      "{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}",
+      "./...",
+    ],
+    { cwd: root, encoding: "utf8" },
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((p) =>
+      p === policy.goModule ? "" : p.slice(policy.goModule.length + 1),
+    )
+    .sort();
+  const graph = buildGraph(repoSource(), {
+    roots: policy.literalRoots,
+    goModule: policy.goModule,
+  });
+  const go = inventory(repoSource(), graph, policy).go;
+  assert.deepEqual([...go].sort(), listed);
+  assert.equal(
+    planOf([m("scripts/raceguard/guard.go")]).inventory.go,
+    listed.length,
+  );
+});
+
 test("machinery, CI and unclassified paths expand to the full suite", () => {
   for (const [path, reason] of [
     ["scripts/verify-plan-policy.mjs", /machinery/],
     ["scripts/verify-change.mjs", /machinery/],
     ["tests/shards.ts", /machinery/],
+    // What the race pass leaves out, and the guard that proves it (#888).
+    ["scripts/go-race-exempt.json", /machinery/],
+    ["scripts/raceguard/guard.go", /machinery/],
+    ["scripts/raceguard/testdata/mod/safe/s_test.go", /machinery/],
     [".github/workflows/ci.yml", /CI/],
     ["vite.config.ts", /build/],
     ["notes.txt", /no rule/],

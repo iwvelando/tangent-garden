@@ -332,7 +332,9 @@ export function specsSeen(report, env) {
 // The selected Go packages a local record (go-race.mjs --local,
 // RACE_TIMINGS) does not show run: in each pass that lists the package
 // (`planned`), at least one of its tests, in a record that finished. A
-// pass whose build leaves a package's tests out owes nothing for it.
+// pass whose build leaves a package's tests out owes nothing for it, and
+// the race pass owes nothing for the targets the record names as exempt
+// (scripts/go-race-exempt.json, #888).
 export function goMissing(record, units) {
   const module = defaultPolicy.goModule;
   const pkgOf = (u) => {
@@ -352,9 +354,18 @@ export function goMissing(record, units) {
       missing.push(`${u} (Go listed no tests)`);
       continue;
     }
-    for (const pass of passes)
-      if (!Object.keys(record[pass]?.[pkg]?.tests ?? {}).length)
-        missing.push(`${u} (${pass})`);
+    for (const pass of passes) {
+      const entry = record[pass]?.[pkg];
+      const ran = Object.keys(entry?.tests ?? {});
+      // A record that names what was due owes all of it; an older one, at
+      // least one test. Only the race pass leaves exempt targets out.
+      const due = entry?.planned;
+      const exempt = pass === "race" && entry?.exempt?.length > 0;
+      const owed = due
+        ? due.some((name) => !ran.includes(name))
+        : !ran.length && !exempt;
+      if (owed) missing.push(`${u} (${pass})`);
+    }
   }
   return missing;
 }

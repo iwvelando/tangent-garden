@@ -37,10 +37,6 @@ func zoetropeRequest(t testing.TB) ZoetropeSolidRequest {
 
 func buildZoetrope(t testing.TB, q ZoetropeSolidRequest) *ZoetropeSolid {
 	t.Helper()
-	// One goroutine: the race pass learns nothing from it (race_test.go).
-	if raceDetector {
-		t.Skip("a zoetrope build")
-	}
 	s, err := BuildZoetropeSolid(q)
 	if err != nil {
 		t.Fatal(err)
@@ -55,9 +51,6 @@ var openingZoetrope = sync.OnceValues(func() (*ZoetropeSolid, error) {
 
 func opening(t testing.TB) *ZoetropeSolid {
 	t.Helper()
-	if raceDetector {
-		t.Skip("a zoetrope build")
-	}
 	s, err := openingZoetrope()
 	if err != nil {
 		t.Fatal(err)

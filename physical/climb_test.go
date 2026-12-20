@@ -219,7 +219,6 @@ func filledNear(s *PlanarSolid) func(complex128) bool {
 // removal and without. Its openings are the flat relief's, whose outline
 // cuts their corners by up to a cell where this one follows the lines.
 func TestClimbCrownMatchesClosedForms(t *testing.T) {
-	nativeOnly(t)
 	for _, simplify := range []bool{false, true} {
 		t.Run(fmt.Sprint(simplify), func(t *testing.T) {
 			s := buildPlanar(t, climbing(t, 0.2, simplify, 0))
@@ -257,7 +256,6 @@ func TestClimbCrownMatchesClosedForms(t *testing.T) {
 // them, stands at the high rise, and the curve stands at the low one
 // wherever no line passes over it.
 func TestClimbCrownKeepsItsCusps(t *testing.T) {
-	nativeOnly(t)
 	{
 		s := buildPlanar(t, climbing(t, 0.25, true, 0))
 		mm := func(x, y float64) complex128 {
@@ -443,7 +441,6 @@ func TestClimbCreasesMeetAtAPoint(t *testing.T) {
 // A line drawn twice, its second copy a rounding away, as a closed curve's
 // first and last normals are, stands as one: the same regions as once.
 func TestClimbCoincidentLinesAreOne(t *testing.T) {
-	nativeOnly(t)
 	rng := rand.New(rand.NewPCG(767, 2))
 	for trial := range 12 {
 		j := func() float64 { return (rng.Float64() - 0.5) * 4e-9 }
@@ -461,7 +458,6 @@ func TestClimbCoincidentLinesAreOne(t *testing.T) {
 
 // The crown cut by disks of its own: every cut is a sound solid.
 func TestClimbCutCrowns(t *testing.T) {
-	nativeOnly(t)
 	for _, d := range []PlanarDisk{{X: 0.6, Y: 1.2, Radius: 2}, {X: -2.5, Radius: 1}, {Y: 1.6, Radius: 1.3}, {X: 0.31, Y: -0.17, Radius: 1.7}} {
 		q := climbing(t, 0.25, true, 0)
 		q.Diameter, q.Disk = 160, &d
@@ -474,7 +470,6 @@ func TestClimbCutCrowns(t *testing.T) {
 // what the disk shows of them, ever lower. A segment cut at the disk keeps
 // the progress of the whole segment. A zero-length segment draws nothing.
 func TestClimbDegenerateSources(t *testing.T) {
-	nativeOnly(t)
 	// y = t³: the center lies (1 + 9t⁴)^{3/2}/6t along the unit normal
 	// (−3t², 1)/√(1 + 9t⁴).
 	cubic := func(lo, hi float64) *PlanarSolid {
@@ -642,9 +637,6 @@ func (m *Mesh) top() float64 {
 func TestClimbRandomTangles(t *testing.T) {
 	rng := rand.New(rand.NewPCG(767, 1))
 	trials := climbTrials
-	if raceDetector {
-		trials = 4
-	}
 	for trial := range trials {
 		var lines []PlanarPolyline
 		at := func() [2]float64 { return [2]float64{rng.Float64()*36 - 18, rng.Float64()*36 - 18} }
@@ -761,7 +753,6 @@ func TestClimbRefusals(t *testing.T) {
 // wall where it is without removal (#768): just outside its band the surface
 // falls below the crest at every place it does with nothing filled.
 func TestClimbFilledWedgesKeepTheWall(t *testing.T) {
-	nativeOnly(t)
 	for _, levels := range []int{0, 6} {
 		plain := buildPlanar(t, climbing(t, 0.2, false, levels))
 		s := climbing(t, 0.2, true, levels)
@@ -818,7 +809,6 @@ func TestClimbFilledGapAtTheFrameStaysLow(t *testing.T) {
 // along every normal inside the disk the surface stands at the highest of
 // the normals and evolute there.
 func TestClimbOtherEvolutes(t *testing.T) {
-	nativeOnly(t)
 	type jet struct{ x, y, dx, dy, ddx, ddy float64 }
 	for _, c := range []struct {
 		name, x, y string
@@ -921,7 +911,6 @@ func TestClimbOtherEvolutes(t *testing.T) {
 // stands that much higher, the two rises above the floor stay as asked, and
 // the package keeps the floor asked for.
 func TestClimbOverAHiddenSeat(t *testing.T) {
-	nativeOnly(t)
 	plain := buildPlanar(t, climbing(t, 0.25, true, 0))
 	q := climbing(t, 0.25, true, 0)
 	q.Mount = issueSeat(panHead)
@@ -1092,7 +1081,6 @@ func wallEdges(m *Mesh, above float64) (out []wallAt) {
 // simplified path. A junction placed anywhere else
 // cuts a groove or leaves a rib from the crest to the line that joins it.
 func TestClimbWallsAreAsSmoothAsTheirLines(t *testing.T) {
-	nativeOnly(t)
 	for _, c := range []struct {
 		grid     float64
 		simplify bool
@@ -1186,7 +1174,6 @@ func topPieces(m *Mesh, above float64) (areas []float64, at []complex128) {
 // it is narrower than the grid it must not come and go from node to node,
 // which would leave a row of ribs up the taller line's wall.
 func TestClimbThinningLinesEndOnce(t *testing.T) {
-	nativeOnly(t)
 	for _, simplify := range []bool{false, true} {
 		s := buildPlanar(t, climbing(t, 0.2, simplify, 0))
 		areas, at := topPieces(s.Solid, 1.6+1e-6)
@@ -1210,7 +1197,6 @@ func TestClimbThinningLinesEndOnce(t *testing.T) {
 // end of each wedge that thins out between two lines: no longer than a step
 // and a half, and off its line by less than one.
 func TestClimbNormalsKeepTheirEdges(t *testing.T) {
-	nativeOnly(t)
 	s := buildPlanar(t, climbing(t, 0.2, false, 0))
 	truth := newCrownTruth(s, 1.2, 9.2, 1.6)
 	length, blunt := 0.0, 0.0
@@ -1282,7 +1268,6 @@ func climbTangle(t *testing.T, seed uint64) PlanarSolidRequest {
 // More tangles than heights can be probed on: each is one sound solid whose
 // tops keep to the range the lines do.
 func TestClimbTanglesAreSound(t *testing.T) {
-	nativeOnly(t)
 	// In the first three, two junctions of one cell would cross unless each
 	// were checked against the other.
 	seeds := []uint64{387, 1110, 2332}
@@ -1311,7 +1296,6 @@ func TestClimbTanglesAreSound(t *testing.T) {
 // circle they would leave the plaque's bottom a fan of thousands of slivers
 // from one corner, and the mesh check would stop at its ceiling, unresolved.
 func TestClimbRimLeavesTheCheckRoom(t *testing.T) {
-	nativeOnly(t)
 	q := climbing(t, 0.15, true, 0)
 	s := buildPlanar(t, q)
 	validated(t, s)

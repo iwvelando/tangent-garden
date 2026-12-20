@@ -85,7 +85,6 @@ func pathCheck(t *testing.T, s *PathSolid, id string) CheckItem {
 // joint. Refused, the pairs fail the clearance; joined on request,
 // those that truly overlap become manufactured joints, listed apart.
 func TestFrameworkCrossingPolicy(t *testing.T) {
-	nativeOnly(t)
 	q := frameworkRequest(cubeWithinACube(), "both", "refuse")
 	q.Diameter, q.Size = 4, 80
 	refused := buildFramework(t, q)
@@ -222,7 +221,6 @@ func TestFrameworkCellView(t *testing.T) {
 // Resting on the hull: a facet of the shadow's hull on the bed, the edges
 // in it lying flat; the 4D source and the turn are recorded.
 func TestFrameworkRestsOnItsHull(t *testing.T) {
-	nativeOnly(t)
 	q := frameworkRequest(cubeWithinACube(), "primal", "refuse")
 	q.Sources[0].Framework.Rest = "hull"
 	s := buildFramework(t, q)
@@ -249,7 +247,6 @@ func TestFrameworkRestsOnItsHull(t *testing.T) {
 
 // The 4D rotation decides the framework; the request has no camera.
 func TestFrameworkFollowsTheSource(t *testing.T) {
-	nativeOnly(t)
 	a := buildFramework(t, frameworkRequest(cubeWithinACube(), "primal", "refuse"))
 	turned := cubeWithinACube()
 	turned.Angles[4] = 0.2
@@ -356,7 +353,6 @@ func TestFrameworkThinNeckNotJoined(t *testing.T) {
 // the edges lying on the bed sink into one exact disk, a second part of
 // the file that the slicer joins to them.
 func TestFrameworkOnADiskBase(t *testing.T) {
-	nativeOnly(t)
 	q := frameworkRequest(cubeWithinACube(), "primal", "refuse")
 	q.Sources[0].Framework.Rest = "hull"
 	q.Base = &PathBase{Thickness: 3, Sink: 0.75, Margin: 4}

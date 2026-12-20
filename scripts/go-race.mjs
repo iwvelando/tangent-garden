@@ -15,8 +15,11 @@
 // or its package's native mean when it records 0 s under race (#878).
 // Durations decide only how evenly shards end; every shard computes the
 // same plan from the same listing,
-// so together they run each target exactly once, and a shard checks that
-// the tests Go actually ran are the ones it planned.
+// so together they run each target exactly once natively, and once under
+// race unless the record scripts/go-race-exempt.json exempts it and the
+// guard (scripts/raceguard) proves the exemption from the source on this
+// run (#888). A package's top-level parallel tests are placed together. A
+// shard checks that the tests Go actually ran are the ones it planned.
 //
 // With --local (#752) it runs both passes on this machine instead, as
 // `make test-go` does: each pass is packed into as many shards as the
@@ -67,12 +70,15 @@ const byTarget = (a, b) => order(a.pkg, b.pkg) || order(a.name, b.name);
 
 // `go test -list .` prints each package's names and then its status line
 // (ok, ?, or FAIL and the package). Benchmarks are left out: -run never
-// starts them. Go lists only the examples it runs, those with output.
+// starts them. Go lists only the examples it runs, those with output. A
+// Go name is Unicode letters, digits and underscores: JavaScript's \w is
+// ASCII alone, even with the u flag, and once dropped TestΔ from both
+// passes (#888).
 export function inventory(listing) {
   const found = new Map();
   let pending = [];
   for (const line of listing.split("\n")) {
-    if (/^(Test|Example|Fuzz)\w*$/.test(line)) {
+    if (/^(Test|Example|Fuzz)[\p{L}\p{Nd}_]*$/u.test(line)) {
       pending.push(line);
       continue;
     }
@@ -85,6 +91,66 @@ export function inventory(listing) {
   if (pending.length)
     throw new Error(`go test -list printed ${pending[0]} under no package`);
   return [...found.values()].sort(byTarget);
+}
+
+// Go's listing against the guard's own reading of the test files
+// (scripts/raceguard): each package must name the same targets, so a
+// target the listing's parser drops, or one the guard cannot see, stops
+// the pass instead of going unrun or unproved.
+export function checkDiscovery(listed, report, pass = "race") {
+  const byPkg = new Map();
+  for (const t of listed) {
+    if (!byPkg.has(t.pkg)) byPkg.set(t.pkg, new Set());
+    byPkg.get(t.pkg).add(t.name);
+  }
+  const pkgs = new Set([...byPkg.keys(), ...Object.keys(report.packages)]);
+  const problems = [];
+  for (const pkg of [...pkgs].sort()) {
+    const names = byPkg.get(pkg) ?? new Set();
+    const p = report.packages[pkg];
+    const source = new Set(
+      (pass === "native" ? p?.nativeTargets : p?.targets) ?? [],
+    );
+    const listedOnly = [...names].filter((n) => !source.has(n)).sort();
+    const sourceOnly = [...source].filter((n) => !names.has(n)).sort();
+    if (listedOnly.length || sourceOnly.length)
+      problems.push(
+        `${pkg}: the ${pass === "native" ? "native " : ""}listing and the test files differ` +
+          (listedOnly.length ? `; listed only: ${listedOnly.join(" ")}` : "") +
+          (sourceOnly.length
+            ? `; in the test files only: ${sourceOnly.join(" ")}`
+            : ""),
+      );
+  }
+  if (problems.length) throw new Error(problems.join("\n"));
+}
+
+// The plan's inputs from the guard's report: the targets that run in the
+// native pass alone, and each package's top-level parallel group, which
+// runs in one race invocation. Recorded durations decide neither.
+export function planFromGuard(report) {
+  const exempt = new Set();
+  const groups = new Map();
+  for (const [pkg, p] of Object.entries(report.packages)) {
+    for (const name of p.exempt ?? []) exempt.add(`${pkg} ${name}`);
+    if (p.parallel?.length) groups.set(pkg, new Set(p.parallel));
+  }
+  return { exempt, groups };
+}
+
+const isExempt = (plan, t) => plan?.exempt.has(`${t.pkg} ${t.name}`) ?? false;
+const inGroup = (plan, t) => plan?.groups.get(t.pkg)?.has(t.name) ?? false;
+
+// A shard's targets that run under race: all but the exempt.
+export function raceShare(targets, plan) {
+  return targets.filter((t) => !isExempt(plan, t));
+}
+
+// The top-level tests that paused for t.Parallel outside the package's
+// planned group: tests Go overlaps, that could have been placed apart.
+export function strayParallel(pkg, paused, plan) {
+  const group = plan?.groups.get(pkg) ?? new Set();
+  return [...paused].filter((name) => !group.has(name)).sort();
 }
 
 // The share of a test's race time it takes natively, for a native shard's
@@ -103,7 +169,7 @@ export const ciCores = 4;
 // none; an unrecorded target runs in turn. The durations file holds
 // { serial: { package: { test: seconds } }, parallel: { ... } }. Durations
 // of names Go no longer lists count for none.
-export function estimator(all, durations) {
+export function estimator(all, durations, plan) {
   const find = (group, { pkg, name }) => {
     const packages = durations[group] ?? {};
     return Object.hasOwn(packages, pkg) && Object.hasOwn(packages[pkg], name)
@@ -117,7 +183,8 @@ export function estimator(all, durations) {
   let known = 0;
   for (const t of all) {
     const s = recorded(t);
-    if (s === undefined) continue;
+    // An exempt target's race seconds are stale: it no longer runs there.
+    if (s === undefined || isExempt(plan, t)) continue;
     sum.set(t.pkg, (sum.get(t.pkg) ?? 0) + s);
     count.set(t.pkg, (count.get(t.pkg) ?? 0) + 1);
     total += s;
@@ -126,9 +193,11 @@ export function estimator(all, durations) {
   const overall = known ? total / known : 1;
   return {
     time: (t) =>
-      recorded(t) ??
-      (count.has(t.pkg) ? sum.get(t.pkg) / count.get(t.pkg) : overall),
-    parallel: (t) => find("parallel", t) !== undefined,
+      isExempt(plan, t)
+        ? 0
+        : (recorded(t) ??
+          (count.has(t.pkg) ? sum.get(t.pkg) / count.get(t.pkg) : overall)),
+    parallel: (t) => inGroup(plan, t) || find("parallel", t) !== undefined,
   };
 }
 
@@ -141,8 +210,8 @@ export function estimator(all, durations) {
 // package's native mean, else the mean of all native seconds, else
 // nativeShare of its package's race mean, as if unrecorded. Missing data
 // never counts as no work (#878).
-export function nativeEstimator(all, durations) {
-  const race = estimator(all, durations);
+export function nativeEstimator(all, durations, plan) {
+  const race = estimator(all, durations, plan);
   const native = durations.native ?? {};
   const recorded = (t) =>
     Object.hasOwn(native, t.pkg) && Object.hasOwn(native[t.pkg], t.name)
@@ -210,46 +279,79 @@ function chains(targets, { time, parallel }) {
 // with the least weight in all, then the lowest one. Without native
 // records the native share is nativeShare of the race share, and the plan
 // is the race durations' alone.
-export function packShards(all, durations, n) {
+//
+// With a plan from the guard, an exempt target weighs only its native
+// seconds, and a package's top-level parallel group is placed as one unit,
+// so Go can overlap all of it in one race invocation.
+export function packShards(all, durations, n, plan) {
   return packTargets(
     all,
-    estimator(all, durations),
+    estimator(all, durations, plan),
     n,
-    nativeEstimator(all, durations),
+    nativeEstimator(all, durations, plan),
+    plan,
   );
 }
 
-function packTargets(all, { time, parallel }, n, native) {
+// The units packing places: each package's parallel group together, and
+// every other target alone.
+function units(all, plan) {
+  const out = [];
+  const groups = new Map();
+  for (const t of [...all].sort(byTarget)) {
+    if (!inGroup(plan, t)) {
+      out.push([t]);
+      continue;
+    }
+    if (!groups.has(t.pkg)) {
+      groups.set(t.pkg, []);
+      out.push(groups.get(t.pkg));
+    }
+    groups.get(t.pkg).push(t);
+  }
+  return out;
+}
+
+function packTargets(all, { time, parallel }, n, native, plan) {
   const nativeTime = native ? (t) => native.time(t) / nativeShare : time;
-  const weight = (t) => Math.max(time(t), nativeTime(t));
+  const growAll = (chains, unit, seconds) => {
+    let chain = chains.get(unit[0].pkg) ?? emptyChain;
+    for (const t of unit) chain = extend(chain, seconds(t), parallel(t));
+    return chain;
+  };
+  const alone = (unit, seconds) =>
+    chainSeconds(growAll(new Map(), unit, seconds), ciCores);
+  const weight = (unit) => Math.max(alone(unit, time), alone(unit, nativeTime));
   const shards = Array.from({ length: n }, () => ({
     total: 0,
     chains: new Map(),
     nativeChains: new Map(),
     targets: [],
   }));
-  const longest = [...all].sort(
-    (a, b) => weight(b) - weight(a) || byTarget(a, b),
+  const weighed = units(all, plan).map((unit) => ({ unit, w: weight(unit) }));
+  const longest = weighed.sort(
+    (a, b) => b.w - a.w || byTarget(a.unit[0], b.unit[0]),
   );
-  const grow = (chains, t, seconds) =>
-    extend(chains.get(t.pkg) ?? emptyChain, seconds, parallel(t));
-  for (const t of longest) {
+  for (const { unit, w } of longest) {
     let best;
     let bestEnd;
     for (const s of shards) {
       const end = Math.max(
-        chainSeconds(grow(s.chains, t, time(t)), ciCores),
-        chainSeconds(grow(s.nativeChains, t, nativeTime(t)), ciCores),
+        chainSeconds(growAll(s.chains, unit, time), ciCores),
+        chainSeconds(growAll(s.nativeChains, unit, nativeTime), ciCores),
       );
       if (!best || end < bestEnd || (end === bestEnd && s.total < best.total)) {
         best = s;
         bestEnd = end;
       }
     }
-    best.chains.set(t.pkg, grow(best.chains, t, time(t)));
-    best.nativeChains.set(t.pkg, grow(best.nativeChains, t, nativeTime(t)));
-    best.total += weight(t);
-    best.targets.push(t);
+    best.chains.set(unit[0].pkg, growAll(best.chains, unit, time));
+    best.nativeChains.set(
+      unit[0].pkg,
+      growAll(best.nativeChains, unit, nativeTime),
+    );
+    best.total += w;
+    best.targets.push(...unit);
   }
   return shards.map((s) => s.targets.sort(byTarget));
 }
@@ -318,9 +420,9 @@ export function localPool(
 const localTimes = JSON.parse(
   readFileSync(new URL("./go-local-durations.json", import.meta.url), "utf8"),
 );
-function localEstimator(all, durations, pass) {
-  const fallback = estimator(all, durations);
-  const nativeFallback = nativeEstimator(all, durations);
+function localEstimator(all, durations, pass, plan) {
+  const fallback = estimator(all, durations, plan);
+  const nativeFallback = nativeEstimator(all, durations, plan);
   return {
     parallel: fallback.parallel,
     time: (t) => {
@@ -337,14 +439,14 @@ function localEstimator(all, durations, pass) {
 // Both passes' runs for the local pool: each pass packed into n shards as
 // CI packs it, each shard's share of a package one run, with its estimated
 // seconds, longest first.
-export function localPlan(race, native, durations, n) {
+export function localPlan(race, native, durations, n, plan) {
   const runs = [];
   for (const [pass, all] of [
-    ["race", race],
+    ["race", raceShare(race, plan)],
     ["native", native],
   ]) {
-    const estimate = localEstimator(all, durations, pass);
-    packTargets(all, estimate, n).forEach((targets, k) => {
+    const estimate = localEstimator(all, durations, pass, plan);
+    packTargets(all, estimate, n, undefined, plan).forEach((targets, k) => {
       for (const [pkg, chain] of chains(targets, estimate))
         runs.push({
           pass,
@@ -443,7 +545,7 @@ function runPackage(
   entry,
   children,
   native,
-  { profile, quiet } = {},
+  { profile, quiet, plan } = {},
 ) {
   const child = spawn(
     "go",
@@ -521,6 +623,15 @@ function runPackage(
           ? !quiet && !test && !/^(PASS|=== |coverage: )/.test(text)
           : (!test || failed.has(top(test))) && !text.startsWith("=== "),
       );
+      // A test Go overlapped with others that was planned apart from its
+      // package's parallel group: races between them could go unseen.
+      const stray = strayParallel(pkg, entry.parallel, plan);
+      if (stray.length) {
+        ok = false;
+        shown.push({
+          text: `${pkg}: ${stray.join(" ")} ran in parallel but was planned outside the package's parallel group; scripts/raceguard did not see how it reaches t.Parallel\n`,
+        });
+      }
       if (ok) {
         const { missing, extra } = checkRan(names, ran);
         if (missing.length || extra.length) {
@@ -566,6 +677,74 @@ function listTargets(native, patterns = ["./..."]) {
   });
 }
 
+// The guard's report for the patterns (scripts/raceguard): it proves the
+// recorded exemptions from current source, finds each package's parallel
+// group, and reads each pass's targets from the test files. Any problem
+// stops the pass before it runs anything. `--exempt <file>` reads the
+// record from another file, for the runner's own tests: an argument, never
+// the environment, so nothing an outer command leaves set can change which
+// targets a verification runs under race (#888 review).
+export const exemptFile = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "go-race-exempt.json",
+);
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+export function runGuard(patterns, record = exemptFile) {
+  return new Promise((done, fail) => {
+    const child = spawn("go", guardArgs(patterns, record), {
+      cwd: repoRoot,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let out = "";
+    let err = "";
+    child.stdout.setEncoding("utf8").on("data", (d) => (out += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (err += d));
+    child.on("close", (code) =>
+      code === 0
+        ? done(JSON.parse(out))
+        : fail(
+            new Error(
+              `scripts/raceguard refused the plan:\n${(err || out).trim()}`,
+            ),
+          ),
+    );
+  });
+}
+
+function guardArgs(patterns, record) {
+  return [
+    "run",
+    "./scripts/raceguard",
+    "-C",
+    process.cwd(),
+    "-record",
+    resolve(record),
+    ...(patterns ?? []),
+  ];
+}
+
+// The record `--exempt <file>` names, else the repository's.
+function recordArg(args) {
+  const at = args.indexOf("--exempt");
+  if (at < 0) return exemptFile;
+  if (!args[at + 1]) throw new Error("--exempt needs a file");
+  return args[at + 1];
+}
+
+// The plan's exemptions and groups by package, for the timing records.
+function planRecord(plan) {
+  const exempt = {};
+  for (const k of [...plan.exempt].sort()) {
+    const i = k.indexOf(" ");
+    (exempt[k.slice(0, i)] ??= []).push(k.slice(i + 1));
+  }
+  const groups = Object.fromEntries(
+    [...plan.groups].sort().map(([pkg, names]) => [pkg, [...names].sort()]),
+  );
+  return { exempt, groups };
+}
+
 // Strips the timing record's working state from a package entry.
 const recorded = ({ running, parallel, ...entry }) =>
   parallel?.size ? { ...entry, parallel: [...parallel].sort() } : entry;
@@ -581,16 +760,24 @@ async function runLocal(args, durations) {
       ? packagePatterns((args[chosen + 1] ?? "").split(/\s+/).filter(Boolean))
       : undefined;
   const started = performance.now();
-  const [race, native] = await Promise.all([
+  const [race, native, report] = await Promise.all([
     listTargets(false, patterns),
     listTargets(true, patterns),
+    runGuard(patterns, recordArg(args)),
   ]);
   if (!race.length) throw new Error("go test -list found no tests");
-  const runs = localPlan(race, native, durations, shards);
+  checkDiscovery(race, report, "race");
+  checkDiscovery(native, report, "native");
+  const plan = planFromGuard(report);
+  const runs = localPlan(race, native, durations, shards, plan);
   const packages = new Set(race.map((t) => t.pkg)).size;
+  const exempt = race.length - raceShare(race, plan).length;
   console.log(
-    `Go race and native passes: ${race.length} and ${native.length} tests in ${packages} packages, ` +
-      `${runs.length} runs on ${slots} slots; listing took ${Math.round((performance.now() - started) / 1000)} s`,
+    `Go race and native passes: ${race.length - exempt} and ${native.length} tests in ${packages} packages` +
+      (exempt
+        ? ` (${exempt} run natively only, scripts/go-race-exempt.json)`
+        : "") +
+      `, ${runs.length} runs on ${slots} slots; listing took ${Math.round((performance.now() - started) / 1000)} s`,
   );
   // Profiles at paths fixed by the checkout and the run, so that Go's
   // test cache can answer a run that has not changed.
@@ -608,9 +795,19 @@ async function runLocal(args, durations) {
     runSeconds: 0,
     complete: false,
     planned: { race: listed(race), native: listed(native) },
+    plan: planRecord(plan),
     race: {},
     native: {},
   };
+  // The race pass's exempt targets, named where its results go: what it
+  // did not run by design, apart from what it ran or skipped.
+  // What each package owes each pass is named too (`planned`), so a reader
+  // can tell a package that ran everything due from one cut short.
+  for (const t of race)
+    if (!raceShare([t], plan).length)
+      ((record.race[t.pkg] ??= { tests: {}, planned: [] }).exempt ??= []).push(
+        t.name,
+      );
   // Each package's runs left in each pass, and its native profiles.
   const left = new Map();
   for (const r of runs) {
@@ -668,12 +865,22 @@ async function runLocal(args, durations) {
       const ok = await runPackage(r, entry, children, native, {
         profile: native ? profileOf(r) : undefined,
         quiet: true,
+        plan,
       });
       const k = `${r.pass} ${r.pkg}`;
       if (!ok) failed.add(k);
       seconds.set(k, Math.max(seconds.get(k) ?? 0, entry.seconds ?? 0));
       const kept = (pass[r.pkg] ??= { tests: {} });
       Object.assign(kept.tests, entry.tests);
+      // The package's outcome over its runs: what was due, whether every run
+      // passed, and which tests failed or skipped.
+      kept.planned = [...new Set([...(kept.planned ?? []), ...r.names])].sort();
+      kept.ok = (kept.ok ?? true) && ok;
+      if (entry.failed?.length)
+        kept.failed = [
+          ...new Set([...(kept.failed ?? []), ...entry.failed]),
+        ].sort();
+      if (entry.skipped) kept.skipped = { ...kept.skipped, ...entry.skipped };
       if (entry.parallel.size)
         kept.parallel = [
           ...new Set([...(kept.parallel ?? []), ...entry.parallel]),
@@ -705,41 +912,64 @@ async function main() {
     return runLocal(args, durations);
   }
   const native = args.includes("--native");
-  const [k, n] = parseShard(args.find((a) => !a.startsWith("--")));
+  const [k, n] = parseShard(
+    args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--exempt"),
+  );
   const pass = native ? "Native" : "Race";
   const durationsPath = process.env.RACE_DURATIONS ?? durationsFile;
   const durations = existsSync(durationsPath)
     ? JSON.parse(readFileSync(durationsPath, "utf8"))
     : {};
   const started = performance.now();
-  // Listing builds the test binaries the run then reuses.
-  const listing = execFileSync(
-    "go",
-    ["test", native ? "-cover" : "-race", "-list", ".", "./..."],
-    {
-      encoding: "utf8",
-      maxBuffer: 1 << 24,
-      stdio: ["ignore", "pipe", "inherit"],
-    },
+  // The guard types the module while Go lists it.
+  const guard = runGuard(undefined, recordArg(args)).then(
+    (report) => ({ report }),
+    (error) => ({ error }),
   );
+  // Listing builds the test binaries the run then reuses.
+  const listing = await new Promise((done, fail) => {
+    const child = spawn(
+      "go",
+      ["test", native ? "-cover" : "-race", "-list", ".", "./..."],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    let out = "";
+    child.stdout.setEncoding("utf8").on("data", (d) => (out += d));
+    child.on("close", (code) =>
+      code === 0
+        ? done(out)
+        : fail(new Error(`go test -list failed (${code})`)),
+    );
+  });
+  const { report, error } = await guard;
+  if (error) throw error;
   const listSeconds = (performance.now() - started) / 1000;
   const all = inventory(listing);
   if (!all.length) throw new Error("go test -list found no tests");
-  const estimate = (native ? nativeEstimator : estimator)(all, durations);
-  const mine = packShards(all, durations, n)[k - 1];
-  const runs = packageRuns(mine, estimate);
+  checkDiscovery(all, report, native ? "native" : "race");
+  const plan = planFromGuard(report);
+  const estimate = (native ? nativeEstimator : estimator)(all, durations, plan);
+  const mine = packShards(all, durations, n, plan)[k - 1];
+  const share = native ? mine : raceShare(mine, plan);
+  const runs = packageRuns(share, estimate);
   const slots = availableParallelism();
-  const predicted = shardSeconds(mine, estimate, slots);
-  const unseen = mine.filter(({ pkg, name }) =>
+  const predicted = shardSeconds(share, estimate, slots);
+  const unseen = share.filter(({ pkg, name }) =>
     native
       ? durations.native?.[pkg]?.[name] === undefined
       : durations.serial?.[pkg]?.[name] === undefined &&
         durations.parallel?.[pkg]?.[name] === undefined,
   ).length;
+  const exempt = mine.length - raceShare(mine, plan).length;
   console.log(
-    `${pass} shard ${k}/${n}: ${mine.length} of ${all.length} tests in ${runs.length} packages, ` +
+    `${pass} shard ${k}/${n}: ${share.length} of ${all.length} tests in ${runs.length} packages, ` +
       `about ${Math.round(predicted)} s on ${slots} cores` +
       (unseen ? ` (${unseen} with no recorded duration)` : "") +
+      (exempt
+        ? native
+          ? ` (${exempt} run in this pass alone)`
+          : `; ${exempt} more run natively only (scripts/go-race-exempt.json)`
+        : "") +
       `; listing took ${Math.round(listSeconds)} s`,
   );
 
@@ -752,8 +982,16 @@ async function main() {
     predictedSeconds: round(predicted),
     runSeconds: 0,
     complete: false,
+    plan: planRecord(plan),
     packages: {},
   };
+  // The race pass's exempt targets in this shard, named where its results
+  // go: what it did not run by design, apart from what it ran or skipped.
+  const exemptHere = new Map();
+  if (!native)
+    for (const t of mine)
+      if (!share.includes(t))
+        exemptHere.set(t.pkg, [...(exemptHere.get(t.pkg) ?? []), t.name]);
   const runStart = performance.now();
   const timings = process.env.RACE_TIMINGS;
   // Written as packages finish and every half minute, so a shard stopped at
@@ -765,7 +1003,8 @@ async function main() {
     if (!timings) return;
     const packages = Object.fromEntries(
       Object.entries(record.packages).map(([pkg, e]) => {
-        const { running, parallel, failed, ok, ...entry } = e;
+        const { running, parallel, failed, ok, exempt, ...entry } = e;
+        if (exempt?.length) entry.exempt = exempt;
         if (parallel.size) entry.parallel = [...parallel].sort();
         if (ok !== undefined) entry.ok = ok;
         if (ok === false) entry.failed = failed;
@@ -795,6 +1034,14 @@ async function main() {
     });
   const timer = setInterval(save, 30_000).unref();
 
+  for (const [pkg, names] of exemptHere)
+    record.packages[pkg] = {
+      tests: {},
+      running: new Map(),
+      parallel: new Set(),
+      exempt: names.sort(),
+      ...(runs.some((r) => r.pkg === pkg) ? {} : { ok: true, planned: [] }),
+    };
   const queue = [...runs];
   let ok = true;
   const worker = async () => {
@@ -803,8 +1050,11 @@ async function main() {
         tests: {},
         running: new Map(),
         parallel: new Set(),
+        planned: run.names,
+        ...(exemptHere.has(run.pkg) && { exempt: exemptHere.get(run.pkg) }),
       });
-      if (!(await runPackage(run, entry, children, native))) ok = false;
+      if (!(await runPackage(run, entry, children, native, { plan })))
+        ok = false;
       save();
     }
   };
