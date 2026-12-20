@@ -74,6 +74,7 @@ type graph struct {
 	pkgs     []*modPkg
 	funcs    map[*types.Func]*node
 	lits     map[*ast.FuncLit]*node
+	inOrder  []*node            // the literals, as walking finds them
 	byName   map[string][]*node // module methods by name
 	methods  map[*types.TypeName][]*node
 	addr     map[string][]*node // address-taken functions by signature
@@ -163,11 +164,7 @@ func newGraph(w *world, pkgs []*modPkg, std bool) *graph {
 					}
 					g.funcs[obj] = n
 					if sig, ok := obj.Type().(*types.Signature); ok && sig.Recv() != nil {
-						t := sig.Recv().Type()
-						if p, ok := t.(*types.Pointer); ok {
-							t = p.Elem()
-						}
-						if named, ok := t.(*types.Named); ok {
+						if named, ok := recvType(sig).(*types.Named); ok {
 							n.recv = named.Origin()
 						}
 					}
@@ -234,8 +231,10 @@ func newGraph(w *world, pkgs []*modPkg, std bool) *graph {
 	for _, n := range all {
 		g.walk(n)
 	}
-	for i := 0; i < len(g.anyAddr); i++ {
-		g.walk(g.anyAddr[i])
+	// Literals too, those called where they stand included. Walking one
+	// finds the literals inside it, which join the end of the list.
+	for i := 0; i < len(g.inOrder); i++ {
+		g.walk(g.inOrder[i])
 	}
 	return g
 }
@@ -256,6 +255,7 @@ func (g *graph) lit(at *node, f *ast.FuncLit) *node {
 	}
 	n := &node{pkg: at.pkg, label: at.label + " (func literal at " + g.w.fset.Position(f.Pos()).String() + ")", site: at.site, decl: at.decl, body: f.Body, file: at.file}
 	g.lits[f] = n
+	g.inOrder = append(g.inOrder, n)
 	return n
 }
 

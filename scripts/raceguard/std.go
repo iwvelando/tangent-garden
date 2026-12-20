@@ -148,26 +148,9 @@ func (s *stdWorld) derive() {
 
 func (s *stdWorld) derivePackage(m *modPkg) {
 	g := newGraph(s.w, []*modPkg{m}, true)
-	nodes := []*node{}
-	for _, n := range g.funcs {
-		nodes = append(nodes, n)
-	}
-	for _, n := range g.ambient {
-		nodes = append(nodes, n)
-	}
-	for _, n := range g.lits {
-		nodes = append(nodes, n)
-	}
+	nodes := g.nodes()
 	callers := map[*node][]*node{}
 	link := func(from, to *node) { callers[to] = append(callers[to], from) }
-	for _, n := range nodes {
-		g.walk(n)
-	}
-	// Walking can find more literals, and method values.
-	for _, n := range g.lits {
-		nodes = append(nodes, n)
-	}
-	nodes = append(nodes, g.values...)
 	seen := map[*node]bool{}
 	why := map[*node]string{}
 	queue := []*node{}
@@ -176,7 +159,6 @@ func (s *stdWorld) derivePackage(m *modPkg) {
 			continue
 		}
 		seen[n] = true
-		g.walk(n)
 		for _, e := range n.edges {
 			link(n, e.to)
 		}

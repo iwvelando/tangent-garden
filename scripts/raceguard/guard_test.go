@@ -121,6 +121,8 @@ func TestConcurrencyFound(t *testing.T) {
 		{"cryptorand", []string{"TestRead"}, nil},
 		// A standard value with a spawning method, handed to fmt.
 		{"stdvalue", []string{"TestHoldCmd"}, nil},
+		// Methods declared on an alias of their type, which fmt calls.
+		{"aliasrecv", []string{"TestChosen", "TestPointer", "TestThird"}, nil},
 		{"nettest", nil, nil},
 	} {
 		pr := rep.Packages[p(c.pkg)]
@@ -467,6 +469,27 @@ func TestHiddenEffectsRefuseExemptions(t *testing.T) {
 	// Helpers entered by name alone are followed exactly.
 	if got := rep.Packages[p("named")].Exempt; !slices.Equal(got, []string{"TestSerial"}) {
 		t.Errorf("named exempt %q, problems %q", got, problemsOf(rep, "named", ""))
+	}
+}
+
+// The rule covers literals that run where they stand, at any depth, in
+// code nothing seems to reach: what one calls by name, and the work one
+// starts, are found there too.
+func TestLiteralsCalledInPlaceAreFollowed(t *testing.T) {
+	rep := analyzeWith(t, exempt(map[string][]string{
+		"inplace":   {"TestChosen"},
+		"inplacego": {"TestChosen"},
+	}))
+	for pkg, why := range map[string]string{
+		"inplace":   `inplace\.quiet\.Hidden reaches sync\.WaitGroup\.Go .* and is a method`,
+		"inplacego": `: nested starts work beside a test through a go statement`,
+	} {
+		if got := strings.Join(problemsOf(rep, pkg, ""), "\n"); !regexp.MustCompile(why).MatchString(got) {
+			t.Errorf("%s: problems %q, want %s", pkg, got, why)
+		}
+		if got := rep.Packages[p(pkg)].Exempt; len(got) != 0 {
+			t.Errorf("%s: exempt %q", pkg, got)
+		}
 	}
 }
 

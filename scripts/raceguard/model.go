@@ -70,17 +70,20 @@ func recvOf(f *types.Func) string {
 	if !ok || sig.Recv() == nil {
 		return ""
 	}
-	t := sig.Recv().Type()
-	if p, ok := t.(*types.Pointer); ok {
-		t = p.Elem()
-	}
-	switch t := t.(type) {
-	case *types.Named:
+	if t, ok := recvType(sig).(*types.Named); ok {
 		return t.Origin().Obj().Name()
-	case *types.Alias:
-		return t.Obj().Name()
 	}
 	return ""
+}
+
+// A method's receiver type without its pointer, under its own name: a
+// method may be declared on an alias of its type, or of a pointer to it.
+func recvType(sig *types.Signature) types.Type {
+	t := types.Unalias(sig.Recv().Type())
+	if p, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(p.Elem())
+	}
+	return t
 }
 
 type judged struct {
