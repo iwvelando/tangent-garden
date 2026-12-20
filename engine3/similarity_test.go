@@ -1038,8 +1038,8 @@ func TestSimilarPresets(t *testing.T) {
 			t.Run(m.name+"/"+name, func(t *testing.T) {
 				// The cases are independent, and over half of engine3's
 				// time: run in parallel, they keep its race pass well
-				// within CI's limit. (Race and coverage run as separate
-				// passes, so no atomic coverage counters contend.)
+				// within CI's limit. (Neither routine pass builds with
+				// coverage, so no coverage counters contend, #887.)
 				t.Parallel()
 				if chaotic[name] && m.shift != (Vec3{}) {
 					t.Skip("chaotic: a far copy's trajectories separate from the original's")
