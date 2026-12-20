@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { stageEnvironment } from "./pre-pr.mjs";
 import {
   checkDiscovery,
   checkRan,
@@ -702,11 +703,16 @@ test("each race shard's native share fits its own step on a slow runner", async 
 
 // The routine native pass builds without coverage wherever it runs, and
 // coverage stays one command away (#887): what each Make target would run.
+// The dry runs see only their own arguments: CI's check job runs this test
+// under `make check SKIP_RACE=1 SKIP_NATIVE=1`, which an inherited
+// environment or MAKEFLAGS would hand to every target here (#887 review).
 test("routine Go passes build without coverage, and make test-go-cover measures it on request", () => {
+  const { env } = stageEnvironment(process.env, { args: [] });
   const dry = (...args) => {
     const r = spawnSync("make", ["-n", ...args], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
       encoding: "utf8",
+      env,
     });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
@@ -780,7 +786,7 @@ test("each race job records its native share's timings and uploads them with the
   for (const file of [native, race]) assert.match(upload, new RegExp(file));
 });
 
-test("local race and coverage use separate timings without changing CI", () => {
+test("local race and native passes use separate timings without changing CI", () => {
   const pkg = "tangentgarden/physical";
   const skipped = [
     "TestLaceBowlLargestAtFullDetail",

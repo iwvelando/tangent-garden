@@ -4,7 +4,7 @@
 // pass `make check` otherwise runs whole (#749): each race job runs its
 // share of both. `make test-go` runs both with --local. The native pass
 // builds without coverage instrumentation, which nothing read and which
-// cost 9 to 21% of its time (#886, #887); --native --cover adds it back for
+// made it 1.09 to 1.21 times as long (#886, #887); --native --cover adds it back for
 // one shard on request (`make test-go-cover COVER_SHARD=k/n`).
 //
 // Go lists every test, example and fuzz target of every package, and each
@@ -502,8 +502,8 @@ export function checkRan(planned, ran) {
 
 // Each pass's build flags: race detection, or none for the native pass.
 // Coverage instruments the native build only on request (#887): nothing
-// read the routine pass's percentages, and the counters cost it 9 to 21%
-// of its time (#886). Listing builds with the same flags as the runs, so
+// read the routine pass's percentages, and the counters made it 1.09 to
+// 1.21 times as long (#886). Listing builds with the same flags as the runs, so
 // the runs reuse its test binaries.
 export function buildFlags(native, cover = false) {
   if (cover && !native)

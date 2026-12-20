@@ -5,8 +5,8 @@ install:
 wasm:
 	npm run wasm
 # Go tests run in two passes: under race detection, and natively, without
-# coverage instrumentation, which nothing read and which cost the native
-# pass 9 to 21% of its time (#886, #887). Both passes run every test.
+# coverage instrumentation, which nothing read and which made the native
+# pass 1.09 to 1.21 times as long (#886, #887).
 # CI runs both passes in shards beside `check`: RACE_SHARD=k/n and
 # NATIVE_SHARD=k/n run the kth of n, packed by recorded test durations
 # (scripts/go-race.mjs), and SKIP_RACE=1 and SKIP_NATIVE=1 leave them out of
@@ -30,7 +30,9 @@ test-go-native:
 	$(if $(NATIVE_SHARD),node scripts/go-race.mjs --native $(NATIVE_SHARD),go test -timeout 20m ./...)
 # Coverage on request, which no routine pass measures: each package's share
 # of statements its tests run, for the whole module, GO_PACKAGES="engine
-# physical", or one CI shard's native share (COVER_SHARD=k/n).
+# physical", or one CI shard's native share (COVER_SHARD=k/n, which takes
+# precedence over GO_PACKAGES). SKIP_COVER, which once left the native
+# pass out of `check`, is retired: use SKIP_NATIVE.
 test-go-cover:
 	$(if $(COVER_SHARD),node scripts/go-race.mjs --native --cover $(COVER_SHARD),go test -cover -timeout 20m $(if $(GO_PACKAGES),$(addprefix ./,$(GO_PACKAGES)),./...))
 test-wasm: $(if $(SKIP_WASM),,wasm)

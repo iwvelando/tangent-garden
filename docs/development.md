@@ -23,7 +23,8 @@ To try the app on a phone or tablet, run `make dev-lan` and open the Network URL
 
 ```sh
 make format       # gofmt and Prettier
-make check        # formatting, vet, race and coverage tests, WASM, types, production build
+make check        # formatting, vet, Go tests (race and native), WASM, script tests, types, production build
+make test-go-cover # Go coverage on request (GO_PACKAGES="<dir>..." for some packages)
 npx playwright install chromium
 make test-browser # builds and tests the production app in Chromium
 npx playwright install webkit
