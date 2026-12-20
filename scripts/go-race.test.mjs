@@ -23,7 +23,6 @@ import {
   localPlan,
   localPool,
   localSlots,
-  mergeCoverage,
   nativeEstimator,
   nativeShare,
   packShards,
@@ -678,7 +677,7 @@ test("each race shard's native share fits its own step on a slow runner", async 
         `run: make ${target}[^\\n]*\\n\\s+timeout-minutes: (\\d+)`,
       ).exec(job)[1],
     );
-  const nativeLimit = step("test-go-cover");
+  const nativeLimit = step("test-go-native");
   const raceLimit = step("test-go-race");
   const jobLimit = Number(/\n    timeout-minutes: (\d+)/.exec(job)[1]);
   assert.ok(
@@ -701,6 +700,64 @@ test("each race shard's native share fits its own step on a slow runner", async 
   );
 });
 
+// The routine native pass builds without coverage wherever it runs, and
+// coverage stays one command away (#887): what each Make target would run.
+test("routine Go passes build without coverage, and make test-go-cover measures it on request", () => {
+  const dry = (...args) => {
+    const r = spawnSync("make", ["-n", ...args], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const workflow = readFileSync(
+    fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
+    "utf8",
+  );
+  // CI's native step and its check job, as the workflow writes them.
+  const nativeStep = /run: make (test-go-native NATIVE_SHARD=)\$\{\{/.exec(
+    workflow,
+  );
+  assert.ok(nativeStep, "the race job's native step runs test-go-native");
+  const checkStep = /run: make check (SKIP_RACE=1 SKIP_NATIVE=1)\n/.exec(
+    workflow,
+  );
+  assert.ok(checkStep, "check leaves both Go passes to the race job");
+  for (const args of [
+    ["test-go-native", "NATIVE_SHARD=2/6"],
+    ["test-go-native"],
+    ["test-go"],
+    ["test-go", "SKIP_RACE=1"],
+    ["test-go", "GO_PACKAGES=engine physical"],
+  ]) {
+    const commands = dry(...args);
+    assert.match(commands, /go test|go-race\.mjs/, args.join(" "));
+    assert.doesNotMatch(commands, /-cover\b/, args.join(" "));
+  }
+  assert.match(
+    dry("test-go-native", "NATIVE_SHARD=2/6"),
+    /^node scripts\/go-race\.mjs --native 2\/6$/m,
+  );
+  assert.doesNotMatch(
+    dry("test-go", ...checkStep[1].split(" ")),
+    /go test|go-race\.mjs/,
+  );
+  // On request: the whole module, chosen packages, or one CI shard's share.
+  assert.match(
+    dry("test-go-cover"),
+    /^go test -cover -timeout 20m \.\/\.\.\.$/m,
+  );
+  assert.match(
+    dry("test-go-cover", "GO_PACKAGES=engine physical"),
+    /^go test -cover -timeout 20m \.\/engine \.\/physical$/m,
+  );
+  assert.match(
+    dry("test-go-cover", "COVER_SHARD=2/6"),
+    /^node scripts\/go-race\.mjs --native --cover 2\/6$/m,
+  );
+});
+
 test("each race job records its native share's timings and uploads them with the race step's", () => {
   const workflow = readFileSync(
     fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)),
@@ -713,7 +770,7 @@ test("each race job records its native share's timings and uploads them with the
         job,
       )[1],
     )?.[1];
-  const native = env("test-go-cover");
+  const native = env("test-go-native");
   const race = env("test-go-race");
   assert.ok(native && race && native !== race, `${native} ${race}`);
   const upload =
@@ -868,25 +925,6 @@ test("locally too, exempt targets run natively only and a parallel group shares 
   }
 });
 
-test("coverage profiles of one package's runs merge into the package's coverage", () => {
-  const a = `mode: set
-m/p/a.go:1.1,2.2 3 1
-m/p/a.go:3.1,4.2 2 0
-m/p/b.go:1.1,2.2 5 0
-m/q/q.go:1.1,2.2 4 0
-`;
-  const b = `mode: set
-m/p/a.go:1.1,2.2 3 0
-m/p/a.go:3.1,4.2 2 1
-m/p/b.go:1.1,2.2 5 0
-m/q/q.go:1.1,2.2 4 0
-`;
-  const merged = mergeCoverage([a, b]);
-  assert.deepEqual(merged.get("m/p"), { covered: 5, total: 10 });
-  assert.deepEqual(merged.get("m/q"), { covered: 0, total: 4 });
-  assert.deepEqual(mergeCoverage(["mode: set\n"]), new Map());
-});
-
 // A scratch module for real Go discovery: one test name in two packages,
 // names that prefix each other, examples with and without output (Go lists
 // and runs only the first), a fuzz target with seeds, a benchmark, a
@@ -975,11 +1013,22 @@ func Example_κι()         { fmt.Println("κ") // Output: κ
 `,
   "e/e_test.go": `package e
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 // Skipped with a reason, which the record keeps (scripts/verify-observe.mjs).
 func TestSkipped(t *testing.T) {
 	t.Skip("needs a printer")
+}
+
+// Fails when SCRATCH_COVER names another coverage mode than the binary was
+// built with ("" for none). Go's test cache keys on the variable.
+func TestCoverMode(t *testing.T) {
+	if want, ok := os.LookupEnv("SCRATCH_COVER"); ok && testing.CoverMode() != want {
+		t.Fatalf("coverage mode %q, want %q", testing.CoverMode(), want)
+	}
 }
 `,
   "d/d_test.go": `package d
@@ -1014,6 +1063,7 @@ const everyTarget = [
   "scratch/b TestShared",
   "scratch/b TestTopParallel",
   "scratch/d TestD",
+  "scratch/e TestCoverMode",
   "scratch/e TestSkipped",
   "scratch/u Example_κι",
   "scratch/u FuzzΣ",
@@ -1128,24 +1178,44 @@ test("with real Go discovery, the shards together run every target exactly once"
     assert.equal(dropped.record.packages["scratch/d"].ok, false);
     assert.deepEqual(dropped.record.packages["scratch/d"].failed, []);
 
-    // The native pass runs the same plan without race detection, with
-    // coverage: together its shards run every target once.
+    // The native pass runs the same plan without race detection or
+    // coverage (#887): together its shards run every target once.
     const native = [];
     for (let k = 1; k <= 3; k++) {
-      const shard = runShard(dir, `${k}/3`, {}, ["--native"]);
+      const shard = runShard(dir, `${k}/3`, { SCRATCH_COVER: "" }, [
+        "--native",
+      ]);
       assert.equal(shard.result.status, 0, shard.result.stdout);
       assert.match(shard.result.stdout, new RegExp(`^Native shard ${k}/3: `));
       assert.equal(shard.record.mode, "native");
+      assert.equal(shard.record.cover, undefined);
+      assert.doesNotMatch(shard.result.stdout, /coverage: /);
       native.push(...shard.ran);
     }
     assert.deepEqual(native.sort(), everyTarget);
-    const covered = runShard(dir, "1/1", {}, ["--native"]);
+    // Coverage on request (make test-go-cover COVER_SHARD=k/n): the same
+    // targets, built with coverage and marked so in the record.
+    const covered = runShard(dir, "1/1", { SCRATCH_COVER: "set" }, [
+      "--native",
+      "--cover",
+    ]);
+    assert.equal(covered.result.status, 0, covered.result.stdout);
+    assert.match(covered.result.stdout, /^Native \(coverage\) shard 1\/1: /);
     assert.match(covered.result.stdout, /ok\s+scratch\/a\s.*coverage: /);
-    assert.doesNotMatch(
-      runShard(dir, "1/1").result.stdout,
-      /coverage: /,
-      "the race pass leaves coverage to the native pass",
-    );
+    assert.equal(covered.record.cover, true);
+    assert.deepEqual(covered.ran.sort(), everyTarget);
+    // The probe sees the difference: the routine pass would fail it.
+    const probe = runShard(dir, "1/1", { SCRATCH_COVER: "set" }, ["--native"]);
+    assert.notEqual(probe.result.status, 0, probe.result.stdout);
+    assert.match(probe.result.stdout, /coverage mode "", want "set"/);
+    const raced = runShard(dir, "1/1", { SCRATCH_COVER: "" });
+    assert.equal(raced.result.status, 0, raced.result.stdout);
+    assert.doesNotMatch(raced.result.stdout, /coverage: /);
+    // The race pass never measures coverage, and a refused flag runs nothing.
+    const refused = runShard(dir, "1/1", {}, ["--cover"]);
+    assert.notEqual(refused.result.status, 0);
+    assert.match(refused.result.stderr, /--cover needs --native/);
+    assert.doesNotMatch(refused.result.stdout, /shard 1\/1: /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1209,25 +1279,24 @@ test("with real Go discovery, the local mode runs every target of both passes ex
           .sort();
       return { result, record, ran };
     };
-    const run = local();
+    // Neither pass builds with coverage (#887).
+    const run = local({ SCRATCH_COVER: "" });
     assert.equal(run.result.status, 0, run.result.stdout);
     assert.equal(run.record.mode, "local");
     assert.equal(run.record.slots, 3);
     assert.deepEqual(run.ran("race"), everyTarget);
     assert.deepEqual(run.ran("native"), everyTarget);
-    // One line a package and pass, the native one with the package's
-    // coverage, as go test -cover prints it unsharded.
-    const whole = spawnSync("go", ["test", "-cover", "./a"], {
-      cwd: dir,
-      encoding: "utf8",
-    }).stdout;
-    const coverage = /coverage: [\d.]+% of statements/.exec(whole)[0];
-    assert.match(
-      run.result.stdout,
-      new RegExp(`^ok\\s+scratch/a\\s.*${coverage.replace(".", "\\.")}$`, "m"),
-    );
+    // One line a package and pass, naming the pass.
+    assert.doesNotMatch(run.result.stdout, /coverage/);
+    assert.match(run.result.stdout, /^ok\s+scratch\/a\s+[\d.]+s\tnative$/m);
+    assert.match(run.result.stdout, /^ok\s+scratch\/a\s+[\d.]+s\trace$/m);
     assert.equal(run.result.stdout.match(/^ok\s+scratch\/a\s/gm).length, 2);
     assert.match(run.result.stdout, /^ok\s+scratch\/d\s.*race/m);
+    // Coverage is a native shard's on request, not the pool's.
+    const covering = local({}, ["--cover"]);
+    assert.notEqual(covering.result.status, 0);
+    assert.match(covering.result.stderr, /make test-go-cover/);
+    assert.equal(covering.record, null);
 
     // The record keeps each package's outcome, as a shard's does: what was
     // due, whether it passed, and its skips (#888 review).

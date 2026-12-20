@@ -1,15 +1,15 @@
-.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations verify-plan verify-change verification-observations verification-replay ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
+.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-native test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations verify-plan verify-change verification-observations verification-replay ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
 
 install:
 	npm ci
 wasm:
 	npm run wasm
-# Race detection forces atomic coverage counters. Instrumenting those counter
-# accesses under -race makes the numerical suites much slower than
-# running race detection and coverage separately. Both passes run every test.
+# Go tests run in two passes: under race detection, and natively, without
+# coverage instrumentation, which nothing read and which cost the native
+# pass 9 to 21% of its time (#886, #887). Both passes run every test.
 # CI runs both passes in shards beside `check`: RACE_SHARD=k/n and
-# COVER_SHARD=k/n run the kth of n, packed by recorded test durations
-# (scripts/go-race.mjs), and SKIP_RACE=1 and SKIP_COVER=1 leave them out of
+# NATIVE_SHARD=k/n run the kth of n, packed by recorded test durations
+# (scripts/go-race.mjs), and SKIP_RACE=1 and SKIP_NATIVE=1 leave them out of
 # `check`. Locally both passes run from one pool, each packed into one shard
 # per default slot (about three quarters of the CPUs, at most one per 4 GiB).
 # GO_JOBS changes active concurrency without repartitioning tests (#845).
@@ -18,7 +18,7 @@ wasm:
 # The race pass leaves out the targets scripts/go-race-exempt.json records,
 # once scripts/raceguard proves from the source that race detection could
 # find nothing in them; the native pass runs every target (#888).
-test-go: $(if $(SKIP_RACE)$(SKIP_COVER),$(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_COVER),,test-go-cover),test-go-local)
+test-go: $(if $(SKIP_RACE)$(SKIP_NATIVE),$(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_NATIVE),,test-go-native),test-go-local)
 test-go-local:
 	node scripts/go-race.mjs --local $(if $(GO_JOBS),--jobs $(GO_JOBS)) $(if $(GO_PACKAGES),--packages "$(GO_PACKAGES)")
 # Each pass alone, unsharded: the physical corpus can take over 20 minutes.
@@ -26,8 +26,13 @@ test-go-local:
 # guard's exemptions; plain `go test -race ./...` runs every heavy build.
 test-go-race:
 	node scripts/go-race.mjs $(or $(RACE_SHARD),1/1)
+test-go-native:
+	$(if $(NATIVE_SHARD),node scripts/go-race.mjs --native $(NATIVE_SHARD),go test -timeout 20m ./...)
+# Coverage on request, which no routine pass measures: each package's share
+# of statements its tests run, for the whole module, GO_PACKAGES="engine
+# physical", or one CI shard's native share (COVER_SHARD=k/n).
 test-go-cover:
-	$(if $(COVER_SHARD),node scripts/go-race.mjs --native $(COVER_SHARD),go test -cover -timeout 20m ./...)
+	$(if $(COVER_SHARD),node scripts/go-race.mjs --native --cover $(COVER_SHARD),go test -cover -timeout 20m $(if $(GO_PACKAGES),$(addprefix ./,$(GO_PACKAGES)),./...))
 test-wasm: $(if $(SKIP_WASM),,wasm)
 	node --test scripts/preset-hashes.test.mjs
 	node scripts/test-wasm.mjs

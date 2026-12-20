@@ -117,6 +117,11 @@ test("jobs and steps are classified by name, unknown names as other", () => {
   assert.deepEqual(jobKind("lint"), { kind: "other" });
   assert.equal(stepPhase("chromium", "Run npx playwright test --x"), "tests");
   assert.equal(
+    stepPhase("go", "Run make test-go-native NATIVE_SHARD=1/6"),
+    "native",
+  );
+  // The native step's name in archived runs before #887.
+  assert.equal(
     stepPhase("go", "Run make test-go-cover COVER_SHARD=1/6"),
     "native",
   );
@@ -871,10 +876,10 @@ test("the fixtures' shapes match the workflow's job and step names", () => {
   );
   for (const name of [
     "npx playwright test --reporter=dot,json",
-    "make test-go-cover COVER_SHARD",
+    "make test-go-native NATIVE_SHARD",
     "make test-go-race RACE_SHARD",
     "make test-webkit",
-    "make check SKIP_RACE=1 SKIP_COVER=1",
+    "make check SKIP_RACE=1 SKIP_NATIVE=1",
     "name: Install Chromium",
     "name: Install ffmpeg",
     "name: chromium (${{ matrix.shard }}/${{ matrix.total }})",

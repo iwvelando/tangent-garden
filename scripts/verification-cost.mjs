@@ -61,7 +61,9 @@ export function jobKind(name) {
 // tests (for a Go shard, its native or race pass), uploads, teardown, or
 // other for a step no rule knows.
 export function stepPhase(kind, name) {
-  if (kind === "go" && /^Run make test-go-cover\b/.test(name)) return "native";
+  // test-go-cover is the native step's name in runs before #887.
+  if (kind === "go" && /^Run make test-go-(native|cover)\b/.test(name))
+    return "native";
   if (kind === "go" && /^Run make test-go-race\b/.test(name)) return "race";
   if (
     (kind === "chromium" || kind === "smoke") &&
