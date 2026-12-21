@@ -350,7 +350,9 @@ func TestBandsMatchTheWholeView(t *testing.T) {
 // iterate with its monic residual, and the disk or trap that decided it.
 func TestOrbitMatchesItsSample(t *testing.T) {
 	rng := rand.New(rand.NewPCG(23, 24))
-	for name, rs := range corpus() {
+	polys := corpus()
+	for _, name := range names(polys) {
+		rs := polys[name]
 		e := NewEvaluator(rs, 512)
 		for range 60 {
 			x, y := rng.Float64()*6-3, rng.Float64()*6-3

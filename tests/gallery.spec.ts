@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { test, expect, type Locator } from "@playwright/test";
 import { choosePreset, examplesButton } from "./helpers";
 import { gallery, heading, journeyTitles, settled } from "./gallery-helpers";
@@ -234,14 +235,72 @@ for (const [width, height] of [
     ).toBeVisible();
   });
 
-for (const [path, count] of [
-  ["/", 88],
-  ["/?study=3d", 171],
-  ["/?study=4d", 45],
+// The cards whose picture is missing or unreadable: an image that does not
+// decode or has no width, or an inline drawing with nothing drawn. A
+// thumbnail is "ready" once a file of its name and fingerprint exists, which
+// says nothing about its contents (#909).
+function unreadable(cards: Locator) {
+  return cards.evaluateAll((all) =>
+    Promise.all(
+      all.map(async (card) => {
+        const slug = card.getAttribute("data-example-slug");
+        const img = card.querySelector<HTMLImageElement>(
+          ".example-thumb > img",
+        );
+        if (img) {
+          try {
+            await img.decode();
+          } catch {
+            return `${slug}: its image does not decode`;
+          }
+          return img.naturalWidth > 0 ? null : `${slug}: its image is empty`;
+        }
+        const svg = card.querySelector<SVGSVGElement>(
+          ".example-thumb-art > svg",
+        );
+        if (!svg) return `${slug}: no picture`;
+        const box = svg.getBBox();
+        return box.width > 0 && box.height > 0
+          ? null
+          : `${slug}: its drawing is empty`;
+      }),
+    ).then((found) => found.filter((f) => f !== null)),
+  );
+}
+
+// A notebook's thumbnails are its directory under web/examples: for each
+// example the gallery lists, one SVG or a WebP for each theme. A stray file
+// is a picture no card shows, and a slug with both kinds shows whichever its
+// notebook's loader prefers, which the generator never leaves.
+function thumbnailFiles(dir: string, slugs: string[]) {
+  const listed = new Set(slugs);
+  const owned = new Map<string, string[]>();
+  const stray: string[] = [];
+  for (const file of readdirSync(`web/examples/${dir}`).sort()) {
+    const slug = /^(.+?)(?:\.svg|-light\.webp|-dark\.webp)$/.exec(file)?.[1];
+    if (slug === undefined || !listed.has(slug)) stray.push(file);
+    else owned.set(slug, [...(owned.get(slug) ?? []), file]);
+  }
+  const mixed = slugs
+    .map((slug) => [slug, (owned.get(slug) ?? []).join(" ")])
+    .filter(
+      ([slug, files]) =>
+        files !== `${slug}.svg` &&
+        files !== `${slug}-dark.webp ${slug}-light.webp`,
+    )
+    .map(([slug, files]) => `${slug}: ${files || "no file"}`);
+  return { stray, mixed };
+}
+
+for (const [path, dir, curves, count] of [
+  ["/", "2d", 88, 174],
+  ["/?study=3d", "3d", 171, 187],
+  ["/?study=4d", "4d", 45, 45],
 ] as const)
-  test(`the ${path === "/" ? "2D" : path.endsWith("4d") ? "4D" : "3D"} gallery shows every example with a current thumbnail`, async ({
+  test(`the ${dir.toUpperCase()} gallery shows every example with a current thumbnail`, async ({
     page,
   }) => {
+    await page.emulateMedia({ colorScheme: "light" });
     await page.goto(path);
     const button = examplesButton(page);
     await expect(button).toHaveAttribute("aria-haspopup", "dialog");
@@ -251,12 +310,14 @@ for (const [path, count] of [
     await expect(
       dialog.getByRole("searchbox", { name: "Search examples" }),
     ).toBeFocused();
-    const cards = dialog.locator("[data-example]");
-    await expect(cards).toHaveCount(count);
+    await expect(dialog.locator("[data-example]")).toHaveCount(curves);
     await expect(
       dialog.locator('[data-example][aria-current="true"]'),
     ).toHaveAttribute("data-example", "0");
-    // Each preset's thumbnail was rendered from its current definition.
+    // Every card, a curve example or one that opens over the study, shows
+    // a thumbnail rendered from its current definition.
+    const cards = dialog.locator("[data-example-slug]");
+    await expect(cards).toHaveCount(count);
     for (const card of await cards.all()) {
       await card.scrollIntoViewIfNeeded();
       await expect(
@@ -264,6 +325,42 @@ for (const [path, count] of [
         (await card.getAttribute("data-example-title")) ?? "",
       ).toHaveAttribute("data-state", "ready");
     }
+    // Each picture decodes, in both themes: a card shows one theme's file
+    // at a time, and keeps its thumbnail once loaded.
+    expect(await unreadable(cards), "light theme").toEqual([]);
+    const images = dialog.locator(".example-thumb > img");
+    const light = await images.evaluateAll((all) =>
+      all.map((img) => img.getAttribute("src")),
+    );
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect
+      .poll(
+        () =>
+          images.evaluateAll(
+            (all, light) =>
+              all.filter((img) => light.includes(img.getAttribute("src")))
+                .length,
+            light,
+          ),
+        { message: "images still showing their light-theme file" },
+      )
+      .toBe(0);
+    expect(await unreadable(cards), "dark theme").toEqual([]);
+    // The notebook's files are exactly the listed examples' pictures, and
+    // the manifest records exactly those examples.
+    const slugs = await cards.evaluateAll((all) =>
+      all.map((card) => card.getAttribute("data-example-slug")!),
+    );
+    expect(new Set(slugs).size, "examples sharing a slug").toBe(count);
+    const { stray, mixed } = thumbnailFiles(dir, slugs);
+    expect(stray, "files no listed example owns").toEqual([]);
+    expect(mixed, "examples without exactly one SVG or WebP pair").toEqual([]);
+    const manifest = JSON.parse(
+      readFileSync("web/examples/thumbnails.json", "utf8"),
+    ) as Record<string, Record<string, string>>;
+    expect(Object.keys(manifest[dir]).sort(), "manifest entries").toEqual(
+      [...slugs].sort(),
+    );
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(button).toBeFocused();

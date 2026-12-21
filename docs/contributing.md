@@ -361,6 +361,15 @@ The generator checks the selected card's opening fingerprint against the ready d
 
 Preset fingerprints cover definitions, not numerical or rendering output, so unchanged fingerprints do not prove thumbnails are current. The gallery hides a thumbnail whose fingerprint no longer matches its preset, and `tests/gallery.spec.ts` fails until it is redrawn.
 
+Each notebook's current-thumbnail test in `tests/gallery.spec.ts` checks every card its gallery lists, curve examples and those that open over the study alike:
+
+- Each card's thumbnail is ready, meaning a file of its name exists and the manifest's fingerprint matches.
+- Its picture decodes in both themes: an image with a width, or an inline SVG that draws something.
+- The notebook's directory under `web/examples` holds exactly one SVG or one light and dark WebP pair for each listed example, and nothing else.
+- `thumbnails.json` lists exactly those examples.
+
+A stray, doubled or undecodable file fails the test, as a stale fingerprint does. Another card's pixels under a card's name pass it, since nothing short of regeneration can tell. Full regeneration, the clean `git status --porcelain web/examples` check and inspection in both themes cover that.
+
 ## Side-by-side fields
 
 - Side-by-side fields go in `.pair` as `Field`s, whose CSS subgrid gives labels, controls and help their own shared rows. Do not bottom-align or otherwise couple them.
@@ -384,7 +393,7 @@ Draw the subject's real geometry rather than a generic symbol, in a 24 × 24 box
 ## Adding a preset
 
 - A new 2D or 3D preset needs its engine's copy of the presets regenerated, `engine/testdata/presets.json` and `engine3/testdata/presets.json`: run `make preset-fixtures`.
-- Raise every count of the notebook's presets: in `tests/gallery.spec.ts`, and wherever else a spec counts them (2D: `tests/contour.spec.ts`, `tests/loom.spec.ts`), so search `tests/` for the old total.
+- Raise every count of the notebook's presets: in `tests/gallery.spec.ts` (the current-thumbnail test counts the curve examples and every card, so an example that opens over the study raises the second), and wherever else a spec counts them (2D: `tests/contour.spec.ts`, `tests/loom.spec.ts`), so search `tests/` for the old total.
 - A 3D preset drawing a construction other than the tangent-line ribbon needs its name in that construction's list in `spatialTitle` (`tests/preset-study.ts`), which the replacement walk reads its title from.
 - Choosing a preset replaces the whole study, as a link does. Each notebook's `presetStudy` (`planar-link.ts`, `spatial/link.ts`, `tesseract/link.ts`) returns its full link study, the preset's own fields over the notebook's defaults, so nothing of the previous study (animation, probe, layers, line weight) carries over. The replacement walk in `tests/preset-study.ts` checks every preset against that, and reads what each one shows of itself on the same visit (see [Choosing a test's layer](#choosing-a-tests-layer)). A new preset joins it without a test of its own.
 - Tests choose presets through `choosePreset` in `tests/helpers.ts`.

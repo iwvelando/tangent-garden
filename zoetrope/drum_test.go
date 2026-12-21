@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"math/rand"
+	"slices"
 	"testing"
 
 	"tangentgarden/engine"
@@ -20,6 +21,19 @@ func drums() map[string]Drum {
 	thin.Wall = 0.3
 	thick.Wall = 6
 	return map[string]Drum{"printed": printed(), "odd": odd, "thin": thin, "thick": thick}
+}
+
+// names lists a map's keys in sorted order. A test that draws from one
+// seeded generator across several drums takes them in this order, so every
+// run tries the same lines on the same drum (#907): Go's map order would
+// pair them differently each time.
+func names[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 type xy = [2]float64
@@ -57,7 +71,9 @@ func wallOutline(d Drum, j int, turned float64) []xy {
 // tile it meets crosses no part of the near wall.
 func TestSightAgainstTheWallsOutline(t *testing.T) {
 	rng := rand.New(rand.NewSource(734))
-	for name, d := range drums() {
+	all := drums()
+	for _, name := range names(all) {
+		d := all[name]
 		eye := xy{0, -d.Distance}
 		opened, closed := 0, 0
 		for range 6000 {
@@ -112,7 +128,8 @@ func TestMeetLiesOnItsTile(t *testing.T) {
 	all, few := drums(), printed()
 	few.Count = 3
 	all["few"] = few
-	for name, d := range all {
+	for _, name := range names(all) {
+		d := all[name]
 		step := 2 * math.Pi / float64(d.Count)
 		for range 2000 {
 			slope, turned := (rng.Float64()-0.5)*0.4, rng.Float64()*20-10
