@@ -3,6 +3,8 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { choosePreset, examplesButton } from "./helpers";
 import { gallery, heading, journeyTitles, settled } from "./gallery-helpers";
 import { presets } from "../web/presets";
+import { spatialPresets } from "../web/spatial/presets";
+import { tesseractPresets } from "../web/tesseract/presets";
 import { waitForThumbnail } from "../scripts/thumbnail-readiness.mjs";
 
 test("thumbnail readiness reports the card, busy state and both fingerprints", async ({
@@ -369,10 +371,10 @@ function thumbnailFiles(dir: string, slugs: string[]) {
   return { stray, mixed };
 }
 
-for (const [path, dir, curves, count] of [
-  ["/", "2d", 88, 174],
-  ["/?study=3d", "3d", 171, 187],
-  ["/?study=4d", "4d", 45, 45],
+for (const [path, dir, curves, count, titles] of [
+  ["/", "2d", 88, 174, presets.map((p) => p.title)],
+  ["/?study=3d", "3d", 171, 187, spatialPresets.map((p) => p.name)],
+  ["/?study=4d", "4d", 45, 45, tesseractPresets.map((p) => p.name)],
 ] as const)
   test(`the ${dir.toUpperCase()} gallery shows every example with a current thumbnail`, async ({
     page,
@@ -388,6 +390,21 @@ for (const [path, dir, curves, count] of [
       dialog.getByRole("searchbox", { name: "Search examples" }),
     ).toBeFocused();
     await expect(dialog.locator("[data-example]")).toHaveCount(curves);
+    // Each curve card is named for the example its number opens. The walks
+    // choose an example by that number, so a card that showed another
+    // example's name and picture would pass them (#873).
+    const named = await dialog
+      .locator("[data-example]")
+      .evaluateAll((all) =>
+        all.map((card) => [
+          Number(card.getAttribute("data-example")),
+          card.getAttribute("aria-label"),
+        ]),
+      );
+    expect(
+      named.sort(([a], [b]) => Number(a) - Number(b)).map(([, title]) => title),
+      "each card's name, by the example it opens",
+    ).toEqual(titles);
     await expect(
       dialog.locator('[data-example][aria-current="true"]'),
     ).toHaveAttribute("data-example", "0");
