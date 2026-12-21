@@ -59,24 +59,24 @@ Lossy WebP does not change symmetrically: s4 changed 97 light and 108 dark files
 
 Each scenario was applied to a disposable worktree of `4cc7ba4f`, built, planned and regenerated in full (the oracle). The candidate (`incremental.mjs`) redrew whole notebooks named by hand and kept the others from the committed gallery. The notebooks were chosen three ways, kept apart below.
 
-| Scenario                                                                                   | Plan           | Oracle: what changed                                    | Candidate redrew | Candidate against oracle | Oracle / candidate time |
-| ------------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------- | ---------------- | ------------------------ | ----------------------- |
-| **Chosen by the path-prefix rule** (`upper-bound.mjs`)                                     |                |                                                         |                  |                          |                         |
-| s1 one 3D preset's tube width                                                              | shell          | 2 files, 1 fingerprint                                  | 3D               | identical                | 199 s / 201 s           |
-| s2 3D renderer's key light                                                                 | shell          | 260 files (3D and 4D)                                   | 3D               | **12 4D files stale**    | 198 s / 201 s           |
-| s3 3D canvas height                                                                        | area `spatial` | 334 3D files                                            | 3D               | identical                | 199 s / 197 s           |
-| s6 3D rename, delete, add, reorder                                                         | shell          | as above                                                | 3D               | identical                | 199 s / 215 s           |
-| s8 refinement tolerance                                                                    | shell          | 36 files (2D and 3D)                                    | 2D               | **28 3D files stale**    | 199 s / 75 s            |
-| **Negative controls: nothing redrawn on purpose** (the prefix rule would redraw all three) |                |                                                         |                  |                          |                         |
-| s0 no-op                                                                                   | none           | nothing                                                 | nothing          | identical                | 201 s / 0 s             |
-| s4 shell sidebar width                                                                     | shell          | 205 files (3D and 4D)                                   | nothing          | 205 files stale          | 202 s / 0 s             |
-| s5 one dark palette ink                                                                    | shell          | 19 files (4D and 2D raster)                             | nothing          | 19 files stale           | 199 s / 0 s             |
-| **Generation failed**                                                                      |                |                                                         |                  |                          |                         |
-| s7, s7b ODE error estimate                                                                 | shell          | a zoetrope card's wait timed out; destination untouched | not run          | not compared             | failed                  |
+| Scenario                                               | Plan           | Oracle: what changed                                    | Candidate redrew | Candidate against oracle | Oracle / candidate time |
+| ------------------------------------------------------ | -------------- | ------------------------------------------------------- | ---------------- | ------------------------ | ----------------------- |
+| **Chosen by the path-prefix rule** (`upper-bound.mjs`) |                |                                                         |                  |                          |                         |
+| s1 one 3D preset's tube width                          | shell          | 2 files, 1 fingerprint                                  | 3D               | identical                | 199 s / 201 s           |
+| s2 3D renderer's key light                             | shell          | 260 files (3D and 4D)                                   | 3D               | **12 4D files stale**    | 198 s / 201 s           |
+| s3 3D canvas height                                    | area `spatial` | 334 3D files                                            | 3D               | identical                | 199 s / 197 s           |
+| s6 3D rename, delete, add, reorder                     | shell          | as above                                                | 3D               | identical                | 199 s / 215 s           |
+| s8 refinement tolerance                                | shell          | 36 files (2D and 3D)                                    | 2D               | **28 3D files stale**    | 199 s / 75 s            |
+| **Nothing redrawn on purpose**                         |                |                                                         |                  |                          |                         |
+| s0 no-op                                               | none           | nothing                                                 | nothing          | identical                | 201 s / 0 s             |
+| s4 shell sidebar width                                 | shell          | 205 files (3D and 4D)                                   | nothing          | 205 files stale          | 202 s / 0 s             |
+| s5 one dark palette ink                                | shell          | 19 files (4D and 2D raster)                             | nothing          | 19 files stale           | 199 s / 0 s             |
+| **Generation failed**                                  |                |                                                         |                  |                          |                         |
+| s7, s7b ODE error estimate                             | shell          | a zoetrope card's wait timed out; destination untouched | not run          | not compared             | failed                  |
 
 Build provenance. These scenarios ran before the scripts gained their guards (`worktree-guard.sh`), in this order: s0, then s1–s6, each built with `npm run build:site` over the engine of the worktree's first clean `make build`; then s7, s7b and s8, each built with `make build` from its own patched source. So no Go patch preceded a site-only build. The guarded runner, which builds afresh for every case, reproduced s0 exactly, and the independent reviewer reproduced s2 on the frozen tree (260 paths changed, 12 4D files stale in the candidate). The gallery faults below were rerun under the guards, after an earlier run had reused a patched engine.
 
-The candidate was exact whenever a change stayed inside the notebooks it redrew, including the structural case: redrawing a whole notebook removes its obsolete files and keeps its order. It left stale files whenever a change crossed into a notebook it kept (s2, s8). The negative controls show the size of a miss outside every notebook directory. A selector driven by the planner's reach would have sent s1, s2, s4–s8 to full and narrowed only s3, where redrawing 3D saves nothing; that rule itself was not implemented or tested.
+The candidate was exact whenever a change stayed inside the notebooks it redrew, including the structural case: redrawing a whole notebook removes its obsolete files and keeps its order. It left stale files whenever a change crossed into a notebook it kept (s2, s8). s0 is the no-op control. s4 and s5 are negative controls, redrawn nothing on purpose although the prefix rule would redraw all three notebooks for them; they show the size of a miss outside every notebook directory. A selector driven by the planner's reach would have sent s1, s2, s4–s8 to full and narrowed only s3, where redrawing 3D saves nothing; that rule itself was not implemented or tested.
 
 ## Gallery check faults
 
@@ -86,7 +86,8 @@ Each fault was seeded into the committed gallery of a disposable worktree, the e
 | ----------------------------------------------------- | ------------------------------------------------------------------ |
 | f1 a 3D card's dark WebP deleted                      | yes: "the 3D gallery shows every example with a current thumbnail" |
 | f7 a 3D card's manifest fingerprint stale             | yes: same test                                                     |
-| f10 a loom card's SVG deleted                         | yes: "complex-map thumbnails pair the source and image planes"     |
+| f10 a 2D curve card's SVG deleted                     | yes: "the 2D gallery shows every example with a current thumbnail" |
+| f13 a loom card's SVG deleted                         | yes: "complex-map thumbnails pair the source and image planes"     |
 | f2 a recursive-geometry card's SVG deleted            | **no**                                                             |
 | f3 an oloid card's dark WebP deleted                  | **no**                                                             |
 | f9 an oloid card's manifest fingerprint stale         | **no**                                                             |
@@ -115,12 +116,12 @@ The full regeneration, the `git status --porcelain web/examples` check after it 
 
 ## What a kept gallery carries
 
-`seed-base.sh` made a faulted copy of the committed gallery: two deleted 2D cards (one recursive, one loom), a truncated 3D WebP, a 3D WebP with another card's pixels, a 2D SVG with another card's drawing, an obsolete 3D pair and a spurious 3D SVG. Compared with the clean oracle (the committed gallery):
+`seed-base.sh` made a faulted copy of the committed gallery: two deleted 2D cards (one recursive-geometry overlay, one curve card), a truncated 3D WebP, a 3D WebP with another card's pixels, a 2D SVG with another card's drawing, an obsolete 3D pair and a spurious 3D SVG. Compared with the clean oracle (the committed gallery):
 
 - Redrawing nothing kept every one: 2 files missing, 3 extra and 3 with wrong bytes, the manifest unchanged.
 - Redrawing 3D alone (197 s) cleared the four 3D faults, including the obsolete pair and the spurious SVG, since the 3D directory is replaced whole. The three 2D faults remained: 2 files missing and 1 with another card's drawing.
 
-A kept notebook keeps whatever is wrong in it, and nothing in the candidate or the gallery checks notices (`results/kept.json`).
+A kept notebook keeps whatever is wrong in it, and the candidate does not notice (`results/kept.json`). Of these faults, the gallery checks would catch only the deleted curve card (f10); the others are among those they miss.
 
 ## Stale builds and planner inputs
 
@@ -131,7 +132,7 @@ A kept notebook keeps whatever is wrong in it, and nothing in the candidate or t
 ## Failure and recovery
 
 - **A failed generation** (s7, s7b) left its destination as it was. `scripts/thumbnail-gallery.mjs` stages every notebook beside the destination and swaps them in only after all succeed, and removes the staging directory when the generation throws.
-- **A stopped process.** A generation stopped by `SIGTERM` or `SIGKILL` 40 s in left its destination byte-identical and its staging directory behind (in `web/` that is `web/.gallery-*`, which `.gitignore` covers). Each time the script had listed 5 processes descended from the generator, and none survived it. In a separate `SIGKILL` run, an unrelated process named `chrome-headless-shell`, started beforehand, survived. A clean run afterwards reproduced the committed gallery and does not remove the earlier staging directory. (`results/interrupts.json`.)
+- **A stopped process.** A generation stopped by `SIGTERM` or `SIGKILL` 40 s in left its destination byte-identical and its staging directory behind (in `web/` that is `web/.gallery-*`, which `.gitignore` covers). Each time the script had listed 5 processes descended from the generator, and none survived it. In a separate `SIGKILL` run, an unrelated process named `chrome-headless-shell`, started beforehand, survived. A clean run afterwards reproduced the committed gallery and does not remove the earlier staging directory. Each recovery is counted only because the second run succeeded and wrote its own timings for all 406 cards, which the seeded copy did not hold (for these three runs, from the generator's final log line and that file; the harness now also requires its exit status, and a stand-in generator that failed on its second run was reported as a failed recovery, not scored). (`results/interrupts.json`.)
 - **The swap is not atomic against an exit.** Over an existing gallery it is eight renames: each of 2D, 3D, 4D and the manifest moves aside, then its replacement moves in. `swap-kill.mjs` ran the production `generateGallery` over a tiny gallery and stopped it before each rename in turn. An exception from any rename rolled the destination back to the old gallery entirely. An exit before rename 2, 4, 6 or 8 left one notebook or the manifest missing; before rename 3, 5 or 7, new notebooks beside old ones and the old manifest. A clean rerun restored a complete new gallery. The swap is synchronous, so a signal handler cannot interrupt it; an uncaught signal with the default action, `SIGKILL` or a crash in that window can. (`results/swap.json`.)
 
 ## History replay

@@ -28,7 +28,8 @@ fault() {
     f7-stale-fingerprint) sed -i '' 's/"trefoil-2-3": "[0-9a-f]*"/"trefoil-2-3": "00000000"/' "$e/thumbnails.json" ;;
     f8-obsolete-file) cp "$e/3d/trefoil-2-3-light.webp" "$e/3d/no-such-card-light.webp" && cp "$e/3d/trefoil-2-3-dark.webp" "$e/3d/no-such-card-dark.webp" ;;
     f9-overlay-fingerprint) sed -i '' 's/"an-oloid-rolling-over-its-footprint": "[0-9a-f]*"/"an-oloid-rolling-over-its-footprint": "00000000"/' "$e/thumbnails.json" ;;
-    f10-loom-delete) rm "$e/2d/a-lattice-stretches.svg" ;;
+    f10-delete-2d-card) rm "$e/2d/a-lattice-stretches.svg" ;;
+    f13-loom-delete) rm "$e/2d/circles-opening-into-a-rosette.svg" ;;
     f11-spurious-3d-svg) cp "$e/2d/ellipse-its-evolute.svg" "$e/3d/trefoil-2-3.svg" ;;
     f12-corrupt-manifest) printf '{"2d": ' >"$e/thumbnails.json" ;;
     *) echo "unknown fault $1" >&2; return 1 ;;

@@ -11,7 +11,7 @@
   ]
  },
  {
-  "fault": "f10-loom-delete",
+  "fault": "f10-delete-2d-card",
   "seeded": [
    "D web/examples/2d/a-lattice-stretches.svg"
   ],
@@ -113,6 +113,17 @@
   "passed": 30,
   "failed": 0,
   "failing": []
+ },
+ {
+  "fault": "f13-loom-delete",
+  "seeded": [
+   "D web/examples/2d/circles-opening-into-a-rosette.svg"
+  ],
+  "passed": 29,
+  "failed": 1,
+  "failing": [
+   "tests/gallery.spec.ts:451:1 › complex-map thumbnails pair the source and image planes, twice as wide"
+  ]
  },
  {
   "fault": "f12-corrupt-manifest",

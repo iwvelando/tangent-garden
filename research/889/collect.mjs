@@ -63,53 +63,65 @@ writeFileSync(
   JSON.stringify(scenarios, null, 1) + "\n",
 );
 const faults = [];
-const fd = join(s, "r2", "faults");
-for (const f of readdirSync(fd)
-  .filter((f) => /^f\d.*\.log$/.test(f) && !f.includes(".build."))
-  .sort()) {
-  const log = readFileSync(join(fd, f), "utf8");
-  faults.push({
-    fault: f.replace(/\.log$/, ""),
-    seeded: readFileSync(join(fd, f.replace(/\.log$/, ".status")), "utf8")
-      .trim()
-      .split("\n"),
-    passed: +(/(\d+) passed/.exec(log)?.[1] ?? 0),
-    failed: +(/(\d+) failed/.exec(log)?.[1] ?? 0),
-    failing: [...log.matchAll(/^\s+\d+\) \[chromium\] › (.*?)\s*$/gm)].map(
-      (m) => m[1],
-    ),
-  });
-}
-for (const f of readdirSync(fd)
-  .filter((f) => f.endsWith(".status"))
-  .sort()) {
-  const name = f.replace(/\.status$/, "");
-  if (faults.some((x) => x.fault === name)) continue;
-  faults.push({
-    fault: name,
-    seeded: readFileSync(join(fd, f), "utf8").trim().split("\n"),
-    scored: false,
-    reason: "the build failed, so the gallery spec did not run",
-  });
-}
+for (const fd of [join(s, "r2", "faults"), join(s, "r2", "faults-loom")])
+  for (const f of readdirSync(fd)
+    .filter((f) => /^f\d.*\.log$/.test(f) && !f.includes(".build."))
+    .sort()) {
+    const log = readFileSync(join(fd, f), "utf8");
+    faults.push({
+      fault: f.replace(/\.log$/, ""),
+      seeded: readFileSync(join(fd, f.replace(/\.log$/, ".status")), "utf8")
+        .trim()
+        .split("\n"),
+      passed: +(/(\d+) passed/.exec(log)?.[1] ?? 0),
+      failed: +(/(\d+) failed/.exec(log)?.[1] ?? 0),
+      failing: [...log.matchAll(/^\s+\d+\) \[chromium\] › (.*?)\s*$/gm)].map(
+        (m) => m[1],
+      ),
+    });
+  }
+for (const fd of [join(s, "r2", "faults"), join(s, "r2", "faults-loom")])
+  for (const f of readdirSync(fd)
+    .filter((f) => f.endsWith(".status"))
+    .sort()) {
+    const name = f.replace(/\.status$/, "");
+    if (faults.some((x) => x.fault === name)) continue;
+    faults.push({
+      fault: name,
+      seeded: readFileSync(join(fd, f), "utf8").trim().split("\n"),
+      scored: false,
+      reason: "the build failed, so the gallery spec did not run",
+    });
+  }
 writeFileSync(join(out, "faults.json"), JSON.stringify(faults, null, 1) + "\n");
 const interrupts = [];
-for (const d of ["int-term", "int-kill", "int-kill2"]) {
+for (const d of ["int-term", "int-kill", "int-kill2", "int-stub"]) {
   const dir = join(s, "r2", d);
   if (!existsSync(dir)) continue;
   const text = (f) =>
     existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8").trim() : null;
   interrupts.push({
     run: d,
-    signal: d === "int-term" ? "TERM" : "KILL",
+    signal: d === "int-kill" || d === "int-kill2" ? "KILL" : "TERM",
+    afterSeconds: d === "int-stub" ? 2 : 40,
+    harnessTest:
+      d === "int-stub"
+        ? "a stand-in generator that fails on its second call"
+        : undefined,
     unrelatedProcess: text("unrelated.txt"),
-    afterSeconds: 40,
     exit: text("generate.log")?.split("\n").at(-1),
     destinationAgainstCommitted: text("compare.txt")?.split("\n")[0],
     stagingLeft: text("leftover.txt")?.split("\n").filter(Boolean).length ?? 0,
     orphanBrowsers:
       text("orphans.txt")?.split("\n").filter(Boolean).length ?? 0,
     ownedProcesses: text("owned.txt")?.split("\n").filter(Boolean).length ?? 0,
+    // Recovery counts only with a successful second run that wrote its own
+    // timings for every card (the seeded copy held none).
+    recoveryExit:
+      /^exit (\d+)$/m.exec(text("recover.log") ?? "")?.[1] ??
+      `not recorded; the log ends: ${text("recover.log")?.split("\n").at(-1)}`,
+    recoveryCards:
+      read(join(dir, "gallery", "timings.json"))?.cards?.length ?? 0,
     recovery: text("recover-compare.txt")?.split("\n")[0] ?? null,
   });
 }
