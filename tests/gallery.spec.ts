@@ -390,21 +390,29 @@ for (const [path, dir, curves, count, titles] of [
       dialog.getByRole("searchbox", { name: "Search examples" }),
     ).toBeFocused();
     await expect(dialog.locator("[data-example]")).toHaveCount(curves);
-    // Each curve card is named for the example its number opens. The walks
-    // choose an example by that number, so a card that showed another
+    // Each curve card is named for the example its number opens: in its
+    // visible title, its accessible name and the title the tests read. The
+    // walks choose an example by that number, so a card that showed another
     // example's name and picture would pass them (#873).
-    const named = await dialog
-      .locator("[data-example]")
-      .evaluateAll((all) =>
-        all.map((card) => [
-          Number(card.getAttribute("data-example")),
-          card.getAttribute("aria-label"),
-        ]),
-      );
+    const named = await dialog.locator("[data-example]").evaluateAll((all) =>
+      all
+        .map((card) => ({
+          n: Number(card.getAttribute("data-example")),
+          shown: card.querySelector(".example-card-title")?.textContent,
+          label: card.getAttribute("aria-label"),
+          data: card.getAttribute("data-example-title"),
+        }))
+        .sort((a, b) => a.n - b.n),
+    );
     expect(
-      named.sort(([a], [b]) => Number(a) - Number(b)).map(([, title]) => title),
-      "each card's name, by the example it opens",
-    ).toEqual(titles);
+      named.map((c) => c.n),
+      "curve card numbers",
+    ).toEqual(titles.map((_, i) => i));
+    for (const key of ["shown", "label", "data"] as const)
+      expect(
+        named.map((c) => c[key]),
+        `each card's ${key} title, by the example it opens`,
+      ).toEqual(titles);
     await expect(
       dialog.locator('[data-example][aria-current="true"]'),
     ).toHaveAttribute("data-example", "0");
