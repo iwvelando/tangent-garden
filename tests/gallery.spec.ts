@@ -346,12 +346,14 @@ function truncated(dir: string) {
 // A notebook's thumbnails are its directory under web/examples: for each
 // example the gallery lists, one SVG or a WebP for each theme. A stray file
 // is a picture no card shows, and a slug with both kinds shows whichever its
-// notebook's loader prefers, which the generator never leaves.
+// notebook's loader prefers, which the generator never leaves. Finder's
+// .DS_Store, which Git ignores, is the one file passed over.
 function thumbnailFiles(dir: string, slugs: string[]) {
   const listed = new Set(slugs);
   const owned = new Map<string, string[]>();
   const stray: string[] = [];
   for (const file of readdirSync(`web/examples/${dir}`).sort()) {
+    if (file === ".DS_Store") continue;
     const slug = /^(.+?)(?:\.svg|-light\.webp|-dark\.webp)$/.exec(file)?.[1];
     if (slug === undefined || !listed.has(slug)) stray.push(file);
     else owned.set(slug, [...(owned.get(slug) ?? []), file]);
