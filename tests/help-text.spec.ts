@@ -232,6 +232,8 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("relief heights", climbHelp.heights);
   add("relief low rise", climbHelp.low, true);
   add("relief high rise", climbHelp.high);
+  add("relief climb", climbHelp.shape, true);
+  add("relief landings", climbHelp.levels, true);
   // A bonded hanger's (#763), shown once Back is a bonded hanger: its
   // seat in the hanger, bond and spacers sit in pairs.
   for (const k of [
@@ -2013,7 +2015,16 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     .getByLabel("Heights", { exact: true })
     .selectOption({ label: "Rise to the centers of curvature" });
   expect((await fits()).map((e) => e.topic)).toEqual(
-    expect.arrayContaining(["About Low rise (mm)", "About High rise (mm)"]),
+    expect.arrayContaining([
+      "About Low rise (mm)",
+      "About High rise (mm)",
+      "About Climb",
+    ]),
+  );
+  // Its landings, once it is cut into them.
+  await w.getByLabel("Climb", { exact: true }).selectOption("terraces");
+  expect((await fits()).map((e) => e.topic)).toEqual(
+    expect.arrayContaining(["About Climb", "About Landings"]),
   );
   // Recessed depth is shown only under its treatment.
   await w.getByLabel("Treatment", { exact: true }).selectOption("recessed");
@@ -2074,6 +2085,7 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     "above the low rise, at most 2,000 mm",
     "Only an evolute's raised normals rise",
     "need a floor and print face up",
+    "How many landings, an equal rise apart: 2–1,000",
     // physical/keyhole.go (validate) and keyhole.ts (mountProblem).
     "above 0, at most 300 mm",
     "at most 300 mm; empty is mid-window",

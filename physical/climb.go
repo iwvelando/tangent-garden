@@ -52,8 +52,9 @@ const (
 //   - High is the rise above the floor at a line's target, in millimeters;
 //     the design's relief is the rise at its source, and of the curve and
 //     frame. The construction stands at High throughout.
-//   - Levels, when not 0, makes the climb that many equal rises, first and
-//     last at the two ends' heights; each point takes the nearest.
+//   - Levels, when not 0, cuts the climb into that many landings an equal
+//     rise apart, first and last at the two ends' heights, each ending on a
+//     whole layer; each point takes the nearest (landings.go).
 type Climb struct {
 	High   float64 `json:"high"`
 	Levels int     `json:"levels,omitempty"`
@@ -68,7 +69,7 @@ func (c *Climb) validate(q *PlanarSolidRequest) error {
 		return bad("climb.high", "The high rise must be above the low rise.")
 	}
 	if c.Levels != 0 && (c.Levels < 2 || c.Levels > maxClimbLevels) {
-		return bad("climb.levels", fmt.Sprintf("Terraces must be 2–%d, or 0 for a smooth climb.", maxClimbLevels))
+		return bad("climb.levels", fmt.Sprintf("Landings must be a whole number, 2–%s.", grouped(maxClimbLevels)))
 	}
 	switch {
 	case q.Design.Treatment != Raised:
@@ -112,9 +113,25 @@ type ClimbReport struct {
 	// shows, a higher line's where one stands over it, and 0 past the disk.
 	// It travels with the mesh, not in the JSON.
 	Profiles []float64 `json:"-"`
+	// A terraced climb's (#769): the levels asked for, the layer the floor's
+	// top ends on, the landings something stands at, lowest first, and the
+	// levels nothing does.
+	Levels     int            `json:"levels,omitempty"`
+	FloorLayer int            `json:"floorLayer,omitempty"`
+	Landings   []ClimbLanding `json:"landings,omitempty"`
+	Empty      []int          `json:"empty,omitempty"`
+	// Smooth holds the smooth climb's heights beside Profiles, and Between
+	// the way from it to the landings (climbField.between). Both travel with
+	// the mesh.
+	Smooth  []float64 `json:"-"`
+	Between []float32 `json:"-"`
 	// gentlest and steepest are the most and the least a climbing line runs
-	// in the plan for each millimeter it rises, every line counted.
-	gentlest, steepest float64
+	// in the plan for each millimeter it rises, every line counted, and
+	// shortest the least landing along one.
+	gentlest, steepest, shortest float64
+	// The raised pieces too thin to print, and the level each stands on.
+	fins     []Cell
+	finLevel []int
 }
 
 // ClimbRole is the top, in millimeters above the bed, at the source and
@@ -158,7 +175,10 @@ type climbField struct {
 	clip      float64
 	radius    float64
 	low, high float64
-	levels    int
+	// levels is a terraced climb's, nil for a smooth one, and rise the climb
+	// as asked, before its ends move to whole layers.
+	levels *climbLevels
+	rise   float64
 	// gap is the widest gap removal fills, and framed whether the frame
 	// stands past clip.
 	gap    float64
@@ -171,6 +191,9 @@ type climbField struct {
 	body, start, end []int32
 	// tread is each terrace's label.
 	tread []int32
+	// lab is each grid node's label once partition has swept them, 0 outside
+	// the plan.
+	lab []int32
 	// The strokes by place.
 	x0, cell float64
 	n        int
@@ -198,8 +221,8 @@ func (c *climbField) label(p plane) int32 {
 
 // top is the height at progress s.
 func (c *climbField) top(s float64) float64 {
-	if c.levels > 0 {
-		s = math.Round(s*float64(c.levels-1)) / float64(c.levels-1)
+	if c.levels != nil {
+		return c.levels.tops[c.levels.of(s)]
 	}
 	// Exact at both ends, so that every line's end shares one plane.
 	if s == 1 {
@@ -208,14 +231,18 @@ func (c *climbField) top(s float64) float64 {
 	return c.low + (c.high-c.low)*s
 }
 
-func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, framed bool, outer, floor, low, high float64, levels int) *climbField {
-	c := &climbField{strokes: strokes, half: half, clip: clip, radius: radius, gap: gap, framed: framed, outer: outer, floor: floor, low: floor + low, high: floor + high, levels: levels,
+func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, framed bool, outer, floor, low, high float64, levels *climbLevels) *climbField {
+	c := &climbField{strokes: strokes, half: half, clip: clip, radius: radius, gap: gap, framed: framed, outer: outer, floor: floor, low: floor + low, high: floor + high, levels: levels, rise: high - low,
 		planes: []plane{{}}, index: map[plane]int32{}}
-	c.label(plane{z0: c.low})
-	for k := range levels {
-		c.tread = append(c.tread, c.label(plane{z0: c.top(float64(k) / float64(levels-1))}))
+	if levels != nil {
+		c.low, c.high = levels.tops[0], levels.tops[len(levels.tops)-1]
 	}
-	if levels == 0 {
+	c.label(plane{z0: c.low})
+	if levels != nil {
+		for _, z := range levels.tops {
+			c.tread = append(c.tread, c.label(plane{z0: z}))
+		}
+	} else {
 		for _, s := range strokes {
 			c.start = append(c.start, c.label(plane{z0: c.top(s.s0)}))
 			c.end = append(c.end, c.label(plane{z0: c.top(s.s1)}))
@@ -269,11 +296,12 @@ func (c *climbField) on(i int32, x complex128) (u, d float64) {
 func (c *climbField) face(i int32, u float64) (int32, float64) {
 	s := &c.strokes[i]
 	v := math.Max(0, math.Min(1, u))
-	z := c.top(s.s0 + v*(s.s1-s.s0))
-	if c.levels > 0 {
-		k := int(math.Round((z - c.low) / (c.high - c.low) * float64(c.levels-1)))
-		return c.tread[k], z
+	at := s.s0 + v*(s.s1-s.s0)
+	if c.levels != nil {
+		k := c.levels.of(at)
+		return c.tread[k], c.levels.tops[k]
 	}
+	z := c.top(at)
 	switch {
 	case u <= 0:
 		return c.start[i], z
@@ -644,6 +672,7 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 		}
 	}
 	c.sweep(g, lab)
+	c.lab = lab
 	var pts []complex128
 	add := func(x complex128) int32 {
 		pts = append(pts, x)
@@ -1029,10 +1058,14 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		m.V = append(m.V, real(pts[p]), imag(pts[p]), h)
 		return v
 	}
+	fewer := ""
+	if c.levels != nil {
+		fewer = "fewer landings, "
+	}
 	tri := func(a, b, c int32) error {
 		m.T = append(m.T, a, b, c)
 		if len(m.T)/3 > lim.Triangles {
-			return fmt.Errorf("the solid would pass its ceiling of %d triangles: choose a smaller plaque, wider lines or a coarser grid step: %w", lim.Triangles, ErrLimit)
+			return fmt.Errorf("the solid would pass its ceiling of %d triangles: choose %sa smaller plaque, wider lines or a coarser grid step: %w", lim.Triangles, fewer, ErrLimit)
 		}
 		return nil
 	}
@@ -1062,6 +1095,7 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		bounds[s.r] = append(bounds[s.r], [2]int32{s.b, s.a})
 	}
 	rep := &ClimbReport{Low: c.low, High: c.high}
+	area := make([]float64, len(c.planes))
 	for l := 1; l < len(bounds); l++ {
 		if len(bounds[l]) == 0 {
 			continue
@@ -1075,9 +1109,16 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 			return nil, nil, errors.New("a hole of a climbing region lies in no piece of it")
 		}
 		rep.Regions += len(polys)
+		for _, l2 := range loops {
+			area[l] += Area(pts, l2)
+		}
 		if err := face(polys, func(p int32) int { return level[at{p, int32(l)}] }, false); err != nil {
 			return nil, nil, err
 		}
+	}
+
+	if c.levels != nil {
+		c.landings(rep, area)
 	}
 
 	// The floor and the bottom. Label 0 bounds the openings and, framed,
@@ -1267,10 +1308,13 @@ const maxClimbLines = 2048
 // report lists one line from its source a to its target b, its progress
 // s0 and s1 there.
 func (c *climbField) report(r *ClimbReport, id, role string, a, b complex128, s0, s1 float64) {
-	run := cmplx.Abs(b-a) / math.Abs(c.top(s1)-c.top(s0))
+	run := cmplx.Abs(b-a) / (c.rise * math.Abs(s1-s0))
 	r.gentlest = math.Max(r.gentlest, run)
 	if r.steepest == 0 || run < r.steepest {
 		r.steepest = run
+		if c.levels != nil {
+			r.shortest = c.levels.shortestLanding(run * c.rise)
+		}
 	}
 	if len(r.Lines) >= maxClimbLines {
 		r.Omitted++
@@ -1307,7 +1351,10 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 			Value: rise, Limit: q.Profile.ZDetail, Hint: "Raise the high rise, or lower the low one, until they differ by the finest height step."},
 		layerNote("layers-peak", "Highest top in layers", r.High, q.Profile),
 	}
-	if q.Climb.Levels == 0 && r.gentlest > 0 {
+	if q.Climb.Levels > 0 {
+		return append(out, r.landingChecks(q)...)
+	}
+	if r.gentlest > 0 {
 		h := q.Profile.LayerHeight
 		out = append(out, CheckItem{ID: "climb-steps", Label: "Smooth climb in layers", Status: StatusWarn, Evidence: Exact, Value: h * r.gentlest,
 			Detail: fmt.Sprintf("each %.3g mm layer shows as a step %.3g–%.3g mm long; thinner layers make it smoother", h, h*r.steepest, h*r.gentlest)})

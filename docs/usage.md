@@ -314,11 +314,14 @@ Where construction lines crowd together, as an ellipse's normals do at its evolu
 - **Low rise** and **High rise** are the heights of the curve and frame, and of the evolute, above the floor. The high rise must be above the low one.
 - Choosing to rise turns on the curve, its construction and the construction lines. **One height** brings back the lines you had, unless you changed them since, and keeps the rise for next time.
 - Where lines cross, the higher one stands over its whole width. Everything below is solid.
+- **Climb** shapes the slopes: **Smooth slopes**, or **Terraces**, which cut each climb into **Landings** an equal rise apart ([definitions](mathematics.md#landings)). Each landing ends on a whole printed layer. Going back to smooth slopes keeps the rises, and the count for next time.
 - For any other construction, or recessed grooves, **Heights** is off and says why. A rise needs a floor and prints face up.
 
 A prepared climb opens **Tilted**, under a low light. Drag to turn it and scroll or pinch to zoom; on the keyboard use the arrows, **+**, **−** and **Home**. **Light from** moves the light around the plaque. **Follow a normal** picks one normal and marks it on the relief. Below, its own climb is drawn over the surface along it, so you can see where higher lines cover it. **From above** shows the plaque as other reliefs do, inked from low to high, with what was simplified. None of these views changes the solid, the file or the link.
 
-Each printed layer shows as a small step on the slopes; the report's notes give their length. Thinner layers in the slicer make a smoother climb.
+Terraces add two sliders. **Smooth to terraced** moves the drawing between the smooth climb and its landings without turning it. **Show a landing** keeps one landing in its ink, tilted or from above, and fades the rest; the note below gives its height, the layers it prints on and how much of it shows. The report lists every landing. When layers are too coarse for the landings asked for, those that share a layer become one, and both the note and the report say which. A piece too thin to print, such as a line cut by the disk just past a landing's edge, fails its check and is circled from above.
+
+Each printed layer shows as a small step on smooth slopes; the report's notes give their length. Thinner layers in the slicer make a smoother climb.
 
 ### A hidden keyhole
 

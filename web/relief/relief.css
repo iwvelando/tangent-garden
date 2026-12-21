@@ -54,6 +54,16 @@
   flex: 1 1 8rem;
   min-width: 0;
 }
+/* A note over an unseen copy of its longest text, which keeps its height. */
+.relief-steady {
+  display: grid;
+}
+.relief-steady > * {
+  grid-area: 1 / 1;
+}
+.relief-steady > [aria-hidden] {
+  visibility: hidden;
+}
 .relief-section {
   display: block;
   width: 100%;

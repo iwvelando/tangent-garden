@@ -13,6 +13,17 @@ attribute vec3 position;
 attribute vec3 normal;
 attribute vec3 color;
 attribute float part;
+// A second shape of the same triangles (between, below): each corner's other
+// height, its normal's other x and y, and its other ink. Blend is the way
+// from the first to the second; 0, and so nothing, for a plain solid.
+attribute vec3 to;
+attribute vec3 inkTo;
+uniform float blend;
+// The one height whose level faces keep their ink, with everything else
+// faint: x the height, y whether there is one, z whether the second shape's
+// faces are the ones asked about.
+uniform vec3 lit;
+uniform vec3 faint;
 uniform vec3 right, up, back, center;
 uniform float scale, aspect, depth;
 // The light's direction, and how much it does beside the ambient.
@@ -27,12 +38,20 @@ uniform vec3 cutNormal;
 varying float side;
 void main() {
   side = dot(position.xy, cutNormal.xy);
+  vec3 at = vec3(position.xy, mix(position.z, to.x, blend));
+  vec3 facing = vec3(mix(normal.xy, to.yz, blend), normal.z);
+  vec3 ink = mix(color, inkTo, blend);
+  if (lit.y > 0.5) {
+    bool level = length(mix(normal.xy, to.yz, lit.z)) < 1e-4 * normal.z;
+    if (!level || abs(mix(position.z, to.x, lit.z) - lit.x) > 1e-3)
+      ink = mix(ink, faint, 0.72);
+  }
   vec4 m = motion[int(min(part, 15.0))];
   float c = cos(m.z), s = sin(m.z);
-  vec2 d = position.xy - m.xy;
-  vec3 moved = vec3(m.xy + vec2(c * d.x - s * d.y, s * d.x + c * d.y), position.z + m.w);
+  vec2 d = at.xy - m.xy;
+  vec3 moved = vec3(m.xy + vec2(c * d.x - s * d.y, s * d.x + c * d.y), at.z + m.w);
   vec3 p = moved - center;
-  vec3 n = normalize(vec3(c * normal.x - s * normal.y, s * normal.x + c * normal.y, normal.z));
+  vec3 n = normalize(vec3(c * facing.x - s * facing.y, s * facing.x + c * facing.y, facing.z));
   float x = dot(p, right) * scale, y = dot(p, up) * scale, z = dot(p, back) * scale;
   float lambert = max(dot(n, light), 0.0);
   float rim = pow(1.0 - abs(dot(n, back)), 2.0);
@@ -40,8 +59,8 @@ void main() {
   // ink; a soft highlight shows where a face turns to the light. A lamp's
   // light stops short of washing an ink out.
   shade = graze > 0.5
-    ? color * min(0.3 + 1.15 * lambert, 1.12)
-    : color * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
+    ? ink * min(0.3 + 1.15 * lambert, 1.12)
+    : ink * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
   gl_Position = vec4(x / max(aspect, 1.0), y * min(aspect, 1.0), -z * depth, 1.0);
 }`;
 const fragmentSource = `
@@ -73,6 +92,70 @@ export function turnBasis(turn: Turn, upright = false) {
   return { right: turned(b.right), up: turned(b.up), back: turned(b.back) };
 }
 
+// A corner's ink by its height and its triangle's highest.
+type InkAt = (z: number, highest: number) => [number, number, number];
+
+// The way from one shape to another (physical/landings.go, between): loose
+// triangles of corners x, y, z, z′ as the shader reads them, 44 bytes a
+// corner: its place, its normal, its other height and its normal's other x
+// and y, then an ink for each end. Heights, normals and inks are linear in
+// the way from one to the other, so the shader blends them.
+export function pairedCorners(corners: Float32Array, inkAt: InkAt) {
+  const n = corners.length / 12;
+  const data = new ArrayBuffer(n * 132);
+  const f = new Float32Array(data),
+    ink = new Uint8Array(data);
+  const cross = (t: number, k: number) => {
+    const ex = corners[t + 4] - corners[t],
+      ey = corners[t + 5] - corners[t + 1],
+      ez = corners[t + 4 + k] - corners[t + k],
+      gx = corners[t + 8] - corners[t],
+      gy = corners[t + 9] - corners[t + 1],
+      gz = corners[t + 8 + k] - corners[t + k];
+    // Corners of an upright wall, cut and rounded to 32 bits, no longer
+    // stand on one line: what that leaves of an upward normal is none.
+    const up = ex * gy - ey * gx,
+      noise =
+        2e-5 * (Math.abs(ex) + Math.abs(ey) + Math.abs(gx) + Math.abs(gy));
+    return [
+      ey * gz - ez * gy,
+      ez * gx - ex * gz,
+      Math.abs(up) > noise ? up : 0,
+    ];
+  };
+  for (let i = 0; i < n; i++) {
+    const t = 12 * i;
+    let a = cross(t, 2),
+      b = cross(t, 3);
+    // A wall of no height at one end faces as it does at the other.
+    if (!a[0] && !a[1] && !a[2]) a = b;
+    if (!b[0] && !b[1] && !b[2]) b = a;
+    const highest = [2, 3].map((k) =>
+      Math.max(corners[t + k], corners[t + 4 + k], corners[t + 8 + k]),
+    );
+    for (let j = 0; j < 3; j++) {
+      const o = 33 * i + 11 * j,
+        v = t + 4 * j;
+      f[o] = corners[v];
+      f[o + 1] = corners[v + 1];
+      f[o + 2] = corners[v + 2];
+      f[o + 3] = a[0];
+      f[o + 4] = a[1];
+      f[o + 5] = a[2];
+      f[o + 6] = corners[v + 3];
+      f[o + 7] = b[0];
+      f[o + 8] = b[1];
+      const from = inkAt(corners[v + 2], highest[0]),
+        to = inkAt(corners[v + 3], highest[1]);
+      for (let k = 0; k < 3; k++) {
+        ink[4 * o + 36 + k] = Math.round(255 * from[k]);
+        ink[4 * o + 40 + k] = Math.round(255 * to[k]);
+      }
+    }
+  }
+  return data;
+}
+
 export function createMeshViewer(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext("webgl", {
     antialias: true,
@@ -97,8 +180,10 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     throw new Error("The preview could not start.");
   const at = (n: string) => gl.getAttribLocation(program, n);
   const u = (n: string) => gl.getUniformLocation(program, n);
-  const buffer = gl.createBuffer();
-  let count = 0;
+  const buffer = gl.createBuffer(),
+    second = gl.createBuffer();
+  let count = 0,
+    pairs = 0;
   let center: [number, number, number] = [0, 0, 0];
   let radius = 1;
 
@@ -159,6 +244,15 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     count = n * 3;
   };
 
+  // The way from one shape to another, drawn by draw's blend. The frame stays
+  // the solid's (upload).
+  const between = (corners: Float32Array, inkAt: InkAt) => {
+    const data = pairedCorners(corners, inkAt);
+    gl.bindBuffer(gl.ARRAY_BUFFER, second);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    pairs = data.byteLength / 44;
+  };
+
   // Motions are four numbers a piece (axis x, axis y, turn, rise); a piece
   // not listed stays where Go put it. Cut hides the half of the solid
   // nearer the viewer, beyond a vertical plane through its axis
@@ -173,6 +267,14 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     // A direction in the solid's coordinates to light it from instead, as
     // a lamp beside it would, grazing a climbing relief's slopes (#768).
     lamp?: [number, number, number],
+    // How far to draw between's shapes from the first to the second, below 1
+    // (the solid itself), and the height whose level faces alone keep their
+    // ink, with the ink the rest fade to.
+    shape: {
+      blend?: number;
+      lit?: number;
+      faint?: [number, number, number];
+    } = {},
   ) => {
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
@@ -213,7 +315,36 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     gl.uniform4fv(u("motion"), all);
     gl.uniform1f(u("cut"), cut ? 1 : 0);
     gl.uniform3fv(u("cutNormal"), [basis.back[0], basis.back[1], 0]);
+    const blending = pairs > 0 && (shape.blend ?? 1) < 1;
+    gl.uniform1f(u("blend"), blending ? shape.blend! : 0);
+    gl.uniform3fv(u("lit"), [
+      shape.lit ?? 0,
+      shape.lit === undefined ? 0 : 1,
+      blending ? 1 : 0,
+    ]);
+    gl.uniform3fv(u("faint"), shape.faint ?? background);
+    if (blending) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, second);
+      for (const [name, size, type, from] of [
+        ["position", 3, gl.FLOAT, 0],
+        ["normal", 3, gl.FLOAT, 12],
+        ["to", 3, gl.FLOAT, 24],
+        ["color", 3, gl.UNSIGNED_BYTE, 36],
+        ["inkTo", 3, gl.UNSIGNED_BYTE, 40],
+      ] as const) {
+        gl.enableVertexAttribArray(at(name));
+        gl.vertexAttribPointer(at(name), size, type, true, 44, from);
+      }
+      gl.disableVertexAttribArray(at("part"));
+      gl.vertexAttrib1f(at("part"), 0);
+      gl.drawArrays(gl.TRIANGLES, 0, pairs);
+      return;
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    for (const name of ["to", "inkTo"]) {
+      gl.disableVertexAttribArray(at(name));
+      gl.vertexAttrib3f(at(name), 0, 0, 0);
+    }
     const stride = 40;
     for (const [i, name] of ["position", "normal", "color"].entries()) {
       gl.enableVertexAttribArray(at(name));
@@ -226,9 +357,11 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
 
   return {
     upload,
+    between,
     draw,
     dispose: () => {
       gl.deleteBuffer(buffer);
+      gl.deleteBuffer(second);
       gl.deleteProgram(program);
       gl.deleteShader(vs);
       gl.deleteShader(fs);

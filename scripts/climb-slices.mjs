@@ -8,7 +8,8 @@
 // (the CLI does not resolve `inherits` or `include`), 15% sparse infill,
 // supports off, each package where its file places it. For each it reports
 // the header's weight and time; the layers; which layers hold bridges or
-// overhanging walls; the last layer's height and its toolpaths' extent;
+// overhanging walls; the layers whose outer wall is a twentieth longer or
+// shorter than the one below; the last layer's height and its toolpaths' extent;
 // how far the last layer's outer wall runs from the evolute, and how near
 // each of the evolute's four cusps, where the package's own
 // scale puts them, the last layer's extrusion comes.
@@ -246,6 +247,14 @@ function read(gcode, scale) {
     crestWall: last.z > 5 ? crestWall(scale, last.wall) : undefined,
     bridges: over(/^(Bridge|Overhang)/),
     supports: over(/^Support/).length,
+    // A terraced crown's cross-section changes only where a landing ends:
+    // these are the first layers its report names (#769).
+    changes: layers.flatMap((l, i) => {
+      const [a, b] = [layers[i - 1], l].map(
+        (x) => x?.features["Outer wall"] ?? 0,
+      );
+      return i && Math.abs(a - b) > 0.05 * a ? [i + 1] : [];
+    }),
   };
 }
 

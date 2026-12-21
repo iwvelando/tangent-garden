@@ -162,6 +162,320 @@ test("turning, lighting and following a normal change only the view", async ({
   expect((await requests(page)).length).toBe(asked);
 });
 
+test("a wall that closes on the way to the landings never passes for level ground", async () => {
+  const { pairedCorners } = await import("../web/paths/viewer");
+  const read = (points: number[][]) => {
+    const f = new Float32Array(
+      pairedCorners(new Float32Array(points.flat()), () => [0, 0, 0]),
+    );
+    return { normal: [...f.slice(3, 6)], to: [...f.slice(7, 9)] };
+  };
+  // Corners along one upright wall about 97 mm out, as 32-bit numbers round
+  // them: flat at the landings' end, where it must keep the wall's normal.
+  const on = (u: number) => [97.1234567 - 0.3 * u, 12.7654321 + 0.7 * u];
+  let rounded = 0;
+  for (let k = 1; k < 40; k++) {
+    const [a, b, c] = [on(0), on(k / 41), on(k / 57 + 0.2)];
+    const [p, q, r] = [a, b, c].map((x) => x.map(Math.fround));
+    if ((q[0] - p[0]) * (r[1] - p[1]) !== (q[1] - p[1]) * (r[0] - p[0]))
+      rounded++;
+    const wall = read([
+      [...a, 5, 6],
+      [...b, 5.5, 6],
+      [...c, 5.9, 6],
+    ]);
+    expect(wall.normal[2]).toBe(0);
+    expect(wall.to).toEqual(wall.normal.slice(0, 2));
+  }
+  expect(rounded).toBeGreaterThan(10);
+  // A slope turns level, and a riser of no height faces as it will.
+  const slope = read([
+    [0, 0, 5, 6],
+    [2, 0, 5.4, 6],
+    [0, 2, 5, 6],
+  ]);
+  expect(slope.normal[2]).toBeCloseTo(4, 5);
+  expect(slope.normal[0]).toBeCloseTo(-0.8, 5);
+  expect(slope.to.map(Math.abs)).toEqual([0, 0]);
+  const riser = read([
+    [90, 1, 5, 4],
+    [90, 3, 5, 4],
+    [90, 3, 5, 6],
+  ]);
+  expect(riser.normal).toEqual([4, 0, 0]);
+  expect(riser.to).toEqual([4, 0]);
+});
+
+// Two pictures of one size, as the share of pixels that differ by more than
+// a tenth of the range in any channel.
+const differing = (page: Page, a: string, b: string) =>
+  page.evaluate(
+    async ([a, b]) => {
+      const read = async (url: string) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const c = document.createElement("canvas");
+        c.width = image.width;
+        c.height = image.height;
+        const g = c.getContext("2d")!;
+        g.drawImage(image, 0, 0);
+        return g.getImageData(0, 0, c.width, c.height).data;
+      };
+      const [x, y] = [await read(a), await read(b)];
+      if (x.length !== y.length) return 1;
+      let off = 0;
+      for (let i = 0; i < x.length; i += 4)
+        if ([0, 1, 2].some((k) => Math.abs(x[i + k] - y[i + k]) > 25)) off++;
+      return (4 * off) / x.length;
+    },
+    [a, b],
+  );
+
+test("terraces cut the climb into landings, and a slider runs from the smooth slopes to them under one camera", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await watchRequests(page);
+  const d = await openCrown(page);
+  const picture = () =>
+    tilted(d).evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  await expect(field(d, "Climb")).toHaveValue("smooth");
+  await expect(field(d, "Landings")).toHaveCount(0);
+  await expect(d.getByLabel("Smooth to terraced")).toHaveCount(0);
+  await expect(d.getByLabel("Show a landing")).toHaveCount(0);
+  await expect(d.getByTestId("landing-note")).toHaveCount(0);
+  // A view of the maker's own, kept throughout.
+  await tilted(d).focus();
+  for (const key of ["ArrowLeft", "ArrowLeft", "ArrowUp", "+"])
+    await page.keyboard.press(key);
+  // Beside the terraces' own notes the drawing is smaller: hold its size.
+  await tilted(d).evaluate((c) => {
+    Object.assign((c.parentElement as HTMLElement).style, {
+      width: "480px",
+      height: "360px",
+    });
+  });
+  await page.waitForTimeout(100);
+  const slopes = await picture();
+  await field(d, "Climb").selectOption("terraces");
+  await expect(field(d, "Landings")).toHaveValue("6");
+  const report = await prepare(d);
+  expect((await requests(page)).at(-1)).toMatchObject({
+    climb: { high: 9.2, levels: 6 },
+  });
+  await expect(d.locator(".lace-workshop-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  await expect(report).toContainText(
+    "The curve and frame stand at 2.8 mm and the evolute at 10.8 mm; each normal climbs from one to the other in 6 landings.",
+  );
+  await expect(
+    report.locator("li", { hasText: "Rise per landing" }),
+  ).toContainText("1.6 mm, needs 0.2 mm");
+  await report.getByText("Each landing's layers").click();
+  await expect(
+    report.getByRole("list", { name: "Each landing" }).locator("li"),
+  ).toHaveText([
+    /^2\.8 mm high, layers 9–14; 2,9\d\d mm² shows\.$/,
+    /^4\.4 mm high, layers 15–22; 1,5\d\d mm² shows\.$/,
+    /^6 mm high, layers 23–30; 1,4\d\d mm² shows\.$/,
+    /^7\.6 mm high, layers 31–38; 1,6\d\d mm² shows\.$/,
+    /^9\.2 mm high, layers 39–46; 1,3\d\d mm² shows\.$/,
+    /^10\.8 mm high, layers 47–54; 8\d\d mm² shows\.$/,
+  ]);
+  // The slider's smooth end is the smooth solid as it was, its last step
+  // all but the landings' own solid, and the frame never moves.
+  const slide = d.getByLabel("Smooth to terraced");
+  const note = d.getByTestId("landing-note");
+  await expect(slide).toHaveValue("100");
+  const landings = await picture();
+  const frame = await tilted(d).boundingBox();
+  await slide.fill("0");
+  await expect(note).toContainText(
+    "Drawn as the smooth climb; the file holds the landings.",
+  );
+  // Measured: 0.06%, against 4.3% between the two solids.
+  expect(await differing(page, slopes, await picture())).toBeLessThan(0.003);
+  expect(await differing(page, slopes, landings)).toBeGreaterThan(0.02);
+  await slide.fill("50");
+  await expect(note).toContainText("Drawn 50% terraced");
+  const between = await picture();
+  expect(await differing(page, slopes, between)).toBeGreaterThan(0.008);
+  expect(await differing(page, landings, between)).toBeGreaterThan(0.008);
+  await slide.fill("99");
+  expect(await differing(page, landings, await picture())).toBeLessThan(0.006);
+  expect(await tilted(d).boundingBox()).toEqual(frame);
+  // None of it reaches the file, which holds the landings on whole layers.
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    d.getByRole("button", { name: "Save 3MF ↓" }).click(),
+  ]);
+  const model = readModel(readFileSync(await download.path()));
+  expect(model.bodies).toBe(1);
+  expect(model.size[2]).toBeCloseTo(10.8, 9);
+  expect(model.settings.climb).toEqual({ high: 9.2, levels: 6 });
+  expect(String(model.triangles)).toBe(
+    await tilted(d).getAttribute("data-triangles"),
+  );
+  // Smooth again, with the same view.
+  await d.getByRole("button", { name: "Reset view" }).click();
+  await expect(slide).toHaveValue("100");
+  await field(d, "Climb").selectOption("smooth");
+  await expect(field(d, "Landings")).toHaveCount(0);
+  await prepare(d);
+  expect((await requests(page)).at(-1).climb).toEqual({ high: 9.2 });
+  await expect(slide).toHaveCount(0);
+});
+
+test("a landing is shown alone in either view, with its height, layers and area", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const d = await openLink(page, {
+    ...defaultRelief("curve"),
+    simplify: true,
+    roles: ["curve", "construction", "construction-lines"],
+    climb: { high: 9.2, levels: 6 },
+  });
+  await prepared(d);
+  const picture = () =>
+    tilted(d).evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const show = d.getByLabel("Show a landing");
+  const note = d.getByTestId("landing-note");
+  await expect(note).toHaveText(
+    "6 landings, from 2.8 mm to 10.8 mm high. Show one to see its height, layers and area.",
+  );
+  const all = await picture();
+  const frame = await tilted(d).boundingBox();
+  await show.fill("6");
+  await expect(note).toContainText(
+    /^Landing 6 of 6 stands 10\.8 mm high\. It prints on layers 47–54, and [\d.,]+ mm² of it shows\.$/,
+  );
+  await expect.poll(picture).not.toBe(all);
+  // The landing keeps its ink all along the way from the smooth climb.
+  await d.getByLabel("Smooth to terraced").fill("30");
+  await expect(note).toContainText("Landing 6 of 6");
+  await expect(note).toContainText("Drawn 30% terraced");
+  await d.getByLabel("Smooth to terraced").fill("100");
+  expect(await tilted(d).boundingBox()).toEqual(frame);
+  // From above: the crest in its ink, the frame faded toward the page.
+  await d.getByRole("button", { name: "From above" }).click();
+  await expect(show).toHaveValue("6");
+  const { plotPalette } = await import("../web/palette");
+  const p = plotPalette(false);
+  const { climbInk, mix } = await import("../web/plaque-view");
+  const at = (x: number, y: number) =>
+    d.locator(".lace-workshop-canvas").evaluate(
+      (c: HTMLCanvasElement, [x, y]) => {
+        const k = (c.width / 2 - 8) / 60;
+        return [
+          ...c
+            .getContext("2d")!
+            .getImageData(c.width / 2 + x * k, c.height / 2 - y * k, 1, 1).data,
+        ].slice(0, 3);
+      },
+      [x, y] as const,
+    );
+  const rgb = (hex: string) =>
+    [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const near = (a: number[], b: number[]) =>
+    Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+  // The evolute's cusp, 2.5 units out where the 200 mm crown has 31.87 mm a
+  // unit within its 98 mm.
+  const cusp = [-2.5 * 31.87 * (58 / 98), 0] as const;
+  const frameAt = [0, 59] as const;
+  expect(near(await at(...cusp), rgb(climbInk(p, 1)))).toBeLessThan(12);
+  expect(
+    near(await at(...frameAt), rgb(mix(climbInk(p, 0), p.bg, 0.28))),
+  ).toBeLessThan(12);
+  await show.fill("1");
+  await expect(note).toContainText("Landing 1 of 6 stands 2.8 mm high.");
+  expect(near(await at(...frameAt), rgb(climbInk(p, 0)))).toBeLessThan(12);
+  // Coarser layers: some levels share one, which the note and report say.
+  // 2.8 mm is 7.5 layers after a 0.2 mm first one, and a half goes up.
+  await field(d, "Landings").fill("41");
+  await d.getByText("Printer bed and slicing").click();
+  const layer = field(d, "Layer height (mm)");
+  await layer.fill("0.4");
+  await layer.blur();
+  const report = await prepare(d);
+  await show.fill("0");
+  await expect(note).toContainText(
+    "21 landings of the 41 asked for, from 3 mm to 11 mm high.",
+  );
+  await expect(
+    report.locator("li", { hasText: "levels asked:" }),
+  ).toContainText("share layer");
+  await show.fill("2");
+  await expect(note).toContainText(
+    /It holds levels \d to \d, asked for at [\d.]+ to [\d.]+ mm, which share its top layer\./,
+  );
+});
+
+test("landings are a whole number, kept through a smooth climb, and a link carries them", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const d = await openCrown(page);
+  await field(d, "Climb").selectOption("terraces");
+  const landings = field(d, "Landings");
+  const prepares = d.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  const copy = d.getByRole("button", { name: "Copy link" });
+  for (const bad of ["", "1", "2.5", "1001"]) {
+    await landings.fill(bad);
+    await expect(landings).toHaveAttribute("aria-invalid", "true");
+    await expect(d.getByRole("alert")).toHaveText(
+      "Landings must be a whole number, 2–1,000.",
+    );
+    await expect(prepares).toBeDisabled();
+    await expect(copy).toBeDisabled();
+  }
+  // Smooth has no count to be wrong about; the last good one returns.
+  await landings.fill("4");
+  await field(d, "Climb").selectOption("smooth");
+  await expect(d.getByRole("alert")).toHaveCount(0);
+  await expect(prepares).toBeEnabled();
+  await field(d, "Climb").selectOption("terraces");
+  await expect(landings).toHaveValue("4");
+  // One height sets the whole climb aside, landings included.
+  await field(d, "Heights").selectOption("one");
+  await field(d, "Heights").selectOption("centers");
+  await expect(landings).toHaveValue("4");
+  // The high rise keeps the count.
+  const high = field(d, "High rise (mm)");
+  await high.fill("6");
+  await high.blur();
+  await expect(landings).toHaveValue("4");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copy.click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("#s=");
+  const url = new URL(
+    await page.evaluate(() => navigator.clipboard.readText()),
+  );
+  expect(wireStudy(url.hash.slice(3)).physical).toMatchObject({
+    climb: { high: 6, levels: 4 },
+  });
+  await page.goto("about:blank");
+  await page.goto(url.pathname + url.search + url.hash);
+  const again = relief(page);
+  await prepared(again);
+  await expect(field(again, "Climb")).toHaveValue("terraces");
+  await expect(field(again, "Landings")).toHaveValue("4");
+  await expect(again.getByTestId("landing-note")).toContainText("4 landings");
+  // Where no line may rise the count goes with its field.
+  await field(again, "Landings").fill("");
+  await expect(
+    again.getByRole("button", { name: /^Prepare (solid|again)$/ }),
+  ).toBeDisabled();
+  await field(again, "Treatment").selectOption("recessed");
+  await expect(again.getByRole("alert")).toHaveCount(0);
+  await field(again, "Treatment").selectOption("raised");
+  await expect(field(again, "Landings")).toHaveValue("6");
+});
+
 test("a study's normals rise when asked, and one height restores its lines", async ({
   page,
 }) => {
@@ -578,4 +892,65 @@ test("on a phone the tilted view and its sliders fit the width, and the followed
     /^Normal (39|4\d) of 48/,
   );
   expect(await changes.jsonValue()).toEqual([]);
+});
+
+test("on a phone a slow drag from smooth to terraced draws as it goes, and leaves every control in place", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const d = await openLink(page, {
+    ...defaultRelief("curve"),
+    roles: ["curve", "construction", "construction-lines"],
+    climb: { high: 9.2, levels: 6 },
+  });
+  await prepared(d);
+  expect(
+    await d.evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  const names = [
+    "Light from",
+    "Smooth to terraced",
+    "Show a landing",
+    "Follow a normal",
+  ];
+  const boxes = () =>
+    Promise.all(names.map(async (n) => (await d.getByLabel(n).boundingBox())!));
+  const slide = d.getByLabel("Smooth to terraced");
+  await slide.scrollIntoViewIfNeeded();
+  const before = await boxes();
+  for (const box of before) {
+    expect(box.width).toBeGreaterThan(120);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  }
+  const heading = d.getByRole("heading", { name: "Make physical" });
+  const below = (await heading.boundingBox())!.y;
+  // Reset view follows the slider off its end, once; nothing else changes.
+  const changes = await d.evaluateHandle((e) => {
+    const seen: string[] = [];
+    new MutationObserver((m) =>
+      m.forEach((x) => seen.push((x.target as HTMLElement).textContent!)),
+    ).observe(e, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled"],
+    });
+    return seen;
+  });
+  const box = before[1];
+  const y = box.y + box.height / 2;
+  const line = d.locator(".relief-followed path");
+  const drawn = new Set<string>();
+  await page.mouse.move(box.x + box.width - 8, y);
+  await page.mouse.down();
+  for (let k = 9; k >= 1; k--) {
+    await page.mouse.move(box.x + (box.width * k) / 10, y);
+    await page.waitForTimeout(60);
+    drawn.add((await line.getAttribute("d"))!);
+  }
+  expect(drawn.size).toBeGreaterThan(7);
+  await page.mouse.up();
+  expect(await boxes()).toEqual(before);
+  expect((await heading.boundingBox())!.y).toBeCloseTo(below, 1);
+  expect(await changes.jsonValue()).toEqual(["Reset view"]);
 });

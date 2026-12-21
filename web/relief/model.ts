@@ -38,7 +38,13 @@ import {
   type Mount,
   type MountDraft,
 } from "./keyhole";
-import { climbOf, climbSchema, type Climb, type ClimbReport } from "./climb";
+import {
+  climbOf,
+  climbSchema,
+  wholeLevels,
+  type Climb,
+  type ClimbReport,
+} from "./climb";
 import {
   acrossChoices,
   iterationChoices,
@@ -540,6 +546,7 @@ export function reliefLabel(
         : "Depth (mm)",
     "design.faceDown": "Face down",
     "climb.high": "High rise (mm)",
+    "climb.levels": "Landings",
     roles: "Lines",
     rim: "Rim",
     "disk.x": "Disk center x",
@@ -630,6 +637,11 @@ export function reliefProblem(
           ? "Enter a number in the study's units, or clear every disk field for the whole drawing."
           : "Enter a length in millimeters.",
       };
+  if (!wholeLevels(p.climb?.levels))
+    return {
+      field: "climb.levels",
+      message: "Landings must be a whole number, 2–1,000.",
+    };
   return undefined;
 }
 
@@ -733,6 +745,11 @@ export function reliefLink(value: unknown, path: string): ReliefPhysical {
   const out = conform<ReliefPhysical>(value, reliefSchema, undefined, path);
   profileText(out.profile, `${path}.profile`);
   mountText(out.mount, `${path}.mount`);
+  if (!wholeLevels(out.climb?.levels))
+    throw new LinkError(
+      `${path}.climb.levels`,
+      `${path}.climb.levels must be a whole number of landings.`,
+    );
   return out;
 }
 

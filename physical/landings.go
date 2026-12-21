@@ -1,0 +1,407 @@
+package physical
+
+// Landings (#769): a climb cut into level terraces that end on the
+// printer's own layers.
+//
+// The levels asked for are places along the climb, s₀ = 0 < … < sₙ₋₁ = 1.
+// A point of progress s takes the nearest of them, the higher on a tie:
+// its level is the number of thresholds (sₖ + sₖ₊₁)/2 at or below s. The
+// thresholds come from the climb and the levels asked, never from the
+// printer. Each level's top then moves to the nearest whole layer, at
+// least one above the floor's, so the solid stands where a slicer ends its
+// layers. Levels that share a layer are one landing.
+//
+// The step from a height to its landing never decreases, so it can follow
+// the climb's own rule: the highest line's landing is the highest landing.
+// The terraced solid is therefore the smooth one with every height moved to
+// its landing, which is also how between draws the way from one to the
+// other. Docs: docs/mathematics.md, Landings.
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+)
+
+// climbLevels are the levels a terraced climb asks for, lowest first: each
+// one's progress, its height as asked, the layer its top ends on and that
+// layer's height, above the bed. Layers count from 1, the first.
+type climbLevels struct {
+	at, asked, tops []float64
+	layer           []int
+	floor           int // the layer the floor's top ends on
+}
+
+// equalLevels are n levels an equal rise apart.
+func equalLevels(n int) []float64 {
+	at := make([]float64, n)
+	for k := range at {
+		at[k] = float64(k) / float64(n-1)
+	}
+	return at
+}
+
+// newClimbLevels places levels at the given progress, ascending from 0 to
+// 1, between the low and high rises over a floor. A half layer goes up,
+// a rounding error short of one included.
+func newClimbLevels(at []float64, floor, low, high float64, p Profile) *climbLevels {
+	onLayer := func(h float64) int { return max(1, int(math.Floor(layers(h, p)+0.5+1e-9))) }
+	// To the picometer, so that a file and a report say 4.4, not the sum's
+	// 4.3999999999999995.
+	plain := func(h float64) float64 { return math.Round(h*1e9) / 1e9 }
+	l := &climbLevels{at: at, floor: onLayer(floor)}
+	for _, s := range at {
+		asked := plain(floor + low + (high-low)*s)
+		n := max(l.floor+1, onLayer(asked))
+		top := plain(p.FirstLayer + float64(n-1)*p.LayerHeight)
+		l.asked, l.tops, l.layer = append(l.asked, asked), append(l.tops, top), append(l.layer, n)
+	}
+	return l
+}
+
+// threshold is the progress from which a point takes level k + 1.
+func (l *climbLevels) threshold(k int) float64 { return (l.at[k] + l.at[k+1]) / 2 }
+
+// of is the level a point of progress s takes.
+func (l *climbLevels) of(s float64) int {
+	k := 0
+	for k < len(l.at)-1 && s >= l.threshold(k)-1e-12 {
+		k++
+	}
+	return k
+}
+
+// ClimbLanding is one landing: the levels it holds, From to To, counted
+// from 1; the heights asked for the first and the last of them; its top as
+// built, all in millimeters above the bed; the layers it prints on, First
+// just above the landing below, or the floor, and Layer the one its top
+// ends on, counted from 1, the first layer; and the area of its top left
+// showing, in square millimeters, the frame's with the lowest.
+type ClimbLanding struct {
+	From  int        `json:"from"`
+	To    int        `json:"to"`
+	Asked [2]float64 `json:"asked"`
+	Top   float64    `json:"top"`
+	First int        `json:"first"`
+	Layer int        `json:"layer"`
+	Area  float64    `json:"area"`
+}
+
+// landings lists the landings something stands at, lowest first, and the
+// levels nothing does; area holds each label's top.
+func (c *climbField) landings(r *ClimbReport, area []float64) {
+	l := c.levels
+	r.Levels, r.FloorLayer = len(l.at), l.floor
+	below := l.floor
+	for k := 0; k < len(l.at); {
+		to := k
+		for to+1 < len(l.at) && l.layer[to+1] == l.layer[k] {
+			to++
+		}
+		if a := area[c.tread[k]]; a > 0 {
+			r.Landings = append(r.Landings, ClimbLanding{From: k + 1, To: to + 1, Asked: [2]float64{l.asked[k], l.asked[to]},
+				Top: l.tops[k], First: below + 1, Layer: l.layer[k], Area: a})
+			below = l.layer[k]
+		} else {
+			for e := k; e <= to; e++ {
+				r.Empty = append(r.Empty, e+1)
+			}
+		}
+		k = to + 1
+	}
+}
+
+// fins are the raised pieces of the plan, above each landing's foot, that
+// hold no disk of the finest wall: a line cut by the disk just past a
+// threshold leaves one against the frame, too thin to print. They are
+// sought on the grid's nodes: a disk counts as held when every node within
+// three quarters of a step of its edge is, so a wall of exactly the need
+// always passes. Each piece is reported once, on its lowest landing.
+func (c *climbField) fins(g *Grid, need float64) (at []Cell, level []int) {
+	n := g.NX
+	reach := need/2 - 0.75*g.H
+	var disk []int
+	for w, j := int(math.Max(0, reach/g.H)), -int(math.Max(0, reach/g.H)); j <= w; j++ {
+		for i := -w; i <= w; i++ {
+			if math.Hypot(float64(i), float64(j))*g.H <= math.Max(0, reach) {
+				disk = append(disk, j*n+i)
+			}
+		}
+	}
+	rank := make([]int, len(c.planes)) // by label; 0 is the floor
+	tops := 0
+	for k := range c.tread {
+		if k == 0 || c.tread[k] != c.tread[k-1] {
+			tops++
+			rank[c.tread[k]] = tops
+		}
+	}
+	first := make([]int, tops+1) // the first level of each rank
+	for k := len(c.tread) - 1; k >= 0; k-- {
+		first[rank[c.tread[k]]] = k + 1
+	}
+	seen := make([]int32, len(c.lab))
+	thin := make([]bool, len(c.lab))
+	var piece []int
+	for t := 2; t <= tops; t++ {
+		for from := range c.lab {
+			if rank[c.lab[from]] < t || seen[from] == int32(t) || thin[from] {
+				continue
+			}
+			piece = append(piece[:0], from)
+			seen[from] = int32(t)
+			wide := false
+			for q := 0; q < len(piece); q++ {
+				k := piece[q]
+				if !wide {
+					wide = true
+					for _, d := range disk {
+						if l := k + d; l < 0 || l >= len(c.lab) || rank[c.lab[l]] < t {
+							wide = false
+							break
+						}
+					}
+				}
+				// The grid's own edge is outside every plan.
+				for _, d := range [4]int{1, n, -1, -n} {
+					if l := k + d; rank[c.lab[l]] >= t && seen[l] != int32(t) {
+						seen[l] = int32(t)
+						piece = append(piece, l)
+					}
+				}
+			}
+			if wide {
+				continue
+			}
+			var sum complex128
+			for _, k := range piece {
+				thin[k] = true
+				sum += g.At(k%n, k/n)
+			}
+			mid := sum / complex(float64(len(piece)), 0)
+			at = append(at, Cell{Center: mid, X: real(mid), Y: imag(mid), Radius: need / 2, Nodes: len(piece), Status: CellFail})
+			level = append(level, first[t])
+		}
+	}
+	return at, level
+}
+
+// maxBetween bounds the triangles between makes, against memory: each takes
+// 48 bytes on its way to the page and 132 in its drawing, 72 MB together at
+// the bound. The reference crown takes 96,000 at six landings and 391,000 at
+// 41, one a layer. Past it the view has no way from the climb to its
+// landings; the solid is unchanged.
+const maxBetween = 400_000
+
+// between is the way from the smooth solid m to its landings, as loose
+// triangles of corners x, y, z, z′: the same point on the smooth surface
+// and on the landings'. Each face is cut where the climb passes from one
+// landing to the next, and a wall of no height on the smooth side opens
+// there, so any blend of the two heights is closed. It is a view's: the
+// file holds the landings' own solid. It is nil past maxBetween.
+func (c *climbField) between(m *Mesh, low, high float64) []float32 {
+	l := c.levels
+	// The heights of the climb where its landing changes, and the landing
+	// each interval between them has.
+	var cuts []float64
+	tops := []float64{l.tops[0]}
+	for k := range len(l.at) - 1 {
+		if l.tops[k+1] != l.tops[k] {
+			cuts = append(cuts, low+(high-low)*l.threshold(k))
+			tops = append(tops, l.tops[k+1])
+		}
+	}
+	const eps = 1e-9
+	out := make([]float32, 0, 12*len(m.T)/3*2)
+	type corner = [3]float64
+	put := func(p corner, to float64) {
+		out = append(out, float32(p[0]), float32(p[1]), float32(p[2]), float32(to))
+	}
+	face := func(poly []corner, k int) {
+		on := func(p corner) float64 {
+			if p[2] < low-1e-6 {
+				return p[2] // the floor and the bed stay
+			}
+			return tops[k]
+		}
+		for i := 2; i < len(poly); i++ {
+			for _, p := range []corner{poly[0], poly[i-1], poly[i]} {
+				put(p, on(p))
+			}
+		}
+	}
+	for i := 0; i < len(m.T); i += 3 {
+		poly := []corner{m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])}
+		a, b, d := poly[0], poly[1], poly[2]
+		nx := (b[1]-a[1])*(d[2]-a[2]) - (b[2]-a[2])*(d[1]-a[1])
+		ny := (b[2]-a[2])*(d[0]-a[0]) - (b[0]-a[0])*(d[2]-a[2])
+		lo, hi := min(a[2], b[2], d[2]), max(a[2], b[2], d[2])
+		k := 0
+		for k < len(cuts) && cuts[k] <= lo+eps {
+			k++
+		}
+		for ; k < len(cuts) && cuts[k] < hi-eps; k++ {
+			// Below and above the cut, and where it runs.
+			var under, over, edge []corner
+			for q := range poly {
+				p, r := poly[q], poly[(q+1)%len(poly)]
+				if p[2] <= cuts[k] {
+					under = append(under, p)
+				}
+				if p[2] >= cuts[k] {
+					over = append(over, p)
+				}
+				if (p[2] < cuts[k]) != (r[2] < cuts[k]) && p[2] != cuts[k] && r[2] != cuts[k] {
+					u := (cuts[k] - p[2]) / (r[2] - p[2])
+					x := corner{p[0] + u*(r[0]-p[0]), p[1] + u*(r[1]-p[1]), cuts[k]}
+					under, over, edge = append(under, x), append(over, x), append(edge, x)
+				} else if p[2] == cuts[k] {
+					edge = append(edge, p)
+				}
+			}
+			face(under, k)
+			if len(edge) == 2 {
+				// The riser faces downhill, or as its wall does.
+				p, r := edge[0], edge[1]
+				if (r[1]-p[1])*nx-(r[0]-p[0])*ny < 0 {
+					p, r = r, p
+				}
+				z0, z1 := tops[k], tops[k+1]
+				put(p, z0)
+				put(r, z0)
+				put(r, z1)
+				put(p, z0)
+				put(r, z1)
+				put(p, z1)
+			}
+			poly = over
+		}
+		face(poly, k)
+		if len(out) > 12*maxBetween {
+			return nil
+		}
+	}
+	return out
+}
+
+// spread writes levels as runs: 2, 5–7.
+func spread(levels []int) string {
+	var out []string
+	for i := 0; i < len(levels); {
+		j := i
+		for j+1 < len(levels) && levels[j+1] == levels[j]+1 {
+			j++
+		}
+		if j-i > 3 {
+			out = append(out, fmt.Sprintf("%d–%d", levels[i], levels[j]))
+		} else {
+			for _, l := range levels[i : j+1] {
+				out = append(out, fmt.Sprint(l))
+			}
+		}
+		i = j + 1
+	}
+	return strings.Join(out, ", ")
+}
+
+// landingChecks are a terraced climb's own checks: each landing's rise and
+// every raised piece's width, required, and notes on the levels that merge
+// or stand empty, how far the tops moved to end on whole layers, and the
+// shortest landing along a line.
+func (r *ClimbReport) landingChecks(q PlanarSolidRequest) []CheckItem {
+	n := len(r.Landings)
+	ends := make([]string, 0, n)
+	step, moved, shares := math.Inf(1), 0.0, []string{}
+	for i, l := range r.Landings {
+		ends = append(ends, fmt.Sprint(l.Layer))
+		if i > 0 {
+			step = math.Min(step, float64(l.Layer-r.Landings[i-1].Layer)*q.Profile.LayerHeight)
+		}
+		for _, z := range l.Asked {
+			moved = math.Max(moved, math.Abs(z-l.Top))
+		}
+		if l.To > l.From {
+			shares = append(shares, fmt.Sprintf("%d–%d share layer %d", l.From, l.To, l.Layer))
+		}
+	}
+	if n < 2 {
+		step = 0
+	}
+	if n > 12 {
+		ends = []string{ends[0] + " to " + ends[n-1]}
+	}
+	hint := "Ask for fewer landings, or a higher high rise."
+	out := []CheckItem{{ID: "landing-rise", Label: "Rise per landing", Required: true, Evidence: Exact, Status: pass(step >= q.Profile.ZDetail-1e-9),
+		Value: step, Limit: q.Profile.ZDetail, Hint: hint, Detail: fmt.Sprintf("the least of %d landings, ending on layers %s", n, strings.Join(ends, ", "))}}
+	pieces := CheckItem{ID: "landing-pieces", Label: "Raised pieces too thin to print", Required: true, Evidence: Sampled, Status: pass(len(r.fins) == 0),
+		Value: float64(len(r.fins)), Detail: fmt.Sprintf("every raised piece holds a disk %.3g mm across, the finest wall", q.Profile.XYDetail),
+		Hint: "Change the number of landings, or choose a disk that does not cut a line just past one's edge."}
+	if len(r.fins) > 0 {
+		pieces.Detail = fmt.Sprintf("thinner than %.3g mm where they stand on landing %s", q.Profile.XYDetail, strings.Join(r.finLandings(), ", "))
+	}
+	out = append(out, pieces)
+	kept := CheckItem{ID: "landings", Label: "Landings", Evidence: Exact, Status: StatusPass, Value: float64(n), Limit: float64(r.Levels), Detail: "every level asked for has its own"}
+	if n < r.Levels {
+		kept.Status = StatusWarn
+		says := shares
+		if len(shares) > 4 {
+			says = append(append([]string{}, shares[:4]...), fmt.Sprintf("%d more layers are shared", len(shares)-4))
+		}
+		if len(r.Empty) > 0 {
+			says = append(says, "nothing stands at "+spread(r.Empty))
+		}
+		kept.Detail = fmt.Sprintf("%d levels asked: %s", r.Levels, strings.Join(says, "; "))
+	}
+	out = append(out, kept)
+	heights := CheckItem{ID: "landing-heights", Label: "Landing heights", Evidence: Exact, Status: StatusPass, Value: moved, Limit: q.Profile.LayerHeight / 2, Detail: "each as asked, on a whole layer"}
+	if moved > 1e-6 {
+		heights.Status = StatusWarn
+		heights.Detail = fmt.Sprintf("moved up to %.3g mm from the heights asked, to end on whole layers", moved)
+	}
+	out = append(out, heights)
+	if r.shortest > 0 {
+		c := CheckItem{ID: "landing-length", Label: "Shortest landing along a line", Evidence: Exact, Status: StatusPass, Value: r.shortest, Limit: q.Profile.XYDetail,
+			Detail: fmt.Sprintf("%.3g mm on the steepest line, between its two ends", r.shortest)}
+		if r.shortest < q.Profile.XYDetail {
+			c.Status = StatusWarn
+			c.Detail += ": narrower than the finest wall, it reads as a slope"
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// finLandings are the landings the thin pieces stand on, each once, by their
+// place among those that print.
+func (r *ClimbReport) finLandings() []string {
+	var out []string
+	for i, l := range r.Landings {
+		if slices.ContainsFunc(r.finLevel, func(k int) bool { return l.From <= k && k <= l.To }) {
+			out = append(out, fmt.Sprint(i+1))
+		}
+	}
+	return out
+}
+
+// shortestLanding is the least length, along a line that climbs the whole
+// way in run millimeters, of a landing between the first and the last,
+// which run on into the curve and the crest. Levels sharing a layer are one.
+func (l *climbLevels) shortestLanding(run float64) float64 {
+	least := math.Inf(1)
+	from := -1.0
+	for k := range len(l.at) - 1 {
+		if l.layer[k] == l.layer[k+1] {
+			continue
+		}
+		at := l.threshold(k)
+		if from >= 0 {
+			least = math.Min(least, (at-from)*run)
+		}
+		from = at
+	}
+	if math.IsInf(least, 1) {
+		return 0
+	}
+	return least
+}

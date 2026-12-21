@@ -598,7 +598,7 @@ func TestClimbSlabsStackIntoTheTerraces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slabs, err := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, 6).slabs(g, 1.6, DefaultLimits)
+	slabs, err := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, newClimbLevels(equalLevels(6), 1.6, 1.2, 9.2, q.Profile)).slabs(g, 1.6, DefaultLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
