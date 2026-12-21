@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { choosePreset, examplesButton } from "./helpers";
 import { gallery, heading, journeyTitles, settled } from "./gallery-helpers";
 import { presets } from "../web/presets";
@@ -235,37 +235,101 @@ for (const [width, height] of [
     ).toBeVisible();
   });
 
+// What a thumbnail drawing draws: every SVG thumbnail opens with a
+// background rectangle (`f-bg`), which alone shows nothing.
+const marks =
+  "path, line, polyline, polygon, circle, ellipse, image, rect:not(.f-bg)";
+
 // The cards whose picture is missing or unreadable: an image that does not
-// decode or has no width, or an inline drawing with nothing drawn. A
-// thumbnail is "ready" once a file of its name and fingerprint exists, which
-// says nothing about its contents (#909).
+// decode or has no width, or an inline drawing with nothing but its
+// background. A thumbnail is "ready" once a file of its name and fingerprint
+// exists, which says nothing about its contents (#909).
 function unreadable(cards: Locator) {
-  return cards.evaluateAll((all) =>
-    Promise.all(
-      all.map(async (card) => {
-        const slug = card.getAttribute("data-example-slug");
-        const img = card.querySelector<HTMLImageElement>(
-          ".example-thumb > img",
-        );
-        if (img) {
-          try {
-            await img.decode();
-          } catch {
-            return `${slug}: its image does not decode`;
+  return cards.evaluateAll(
+    (all, marks) =>
+      Promise.all(
+        all.map(async (card) => {
+          const slug = card.getAttribute("data-example-slug");
+          const img = card.querySelector<HTMLImageElement>(
+            ".example-thumb > img",
+          );
+          if (img) {
+            try {
+              await img.decode();
+            } catch {
+              return `${slug}: its image does not decode`;
+            }
+            return img.naturalWidth > 0 ? null : `${slug}: its image is empty`;
           }
-          return img.naturalWidth > 0 ? null : `${slug}: its image is empty`;
-        }
-        const svg = card.querySelector<SVGSVGElement>(
-          ".example-thumb-art > svg",
-        );
-        if (!svg) return `${slug}: no picture`;
-        const box = svg.getBBox();
-        return box.width > 0 && box.height > 0
-          ? null
-          : `${slug}: its drawing is empty`;
-      }),
-    ).then((found) => found.filter((f) => f !== null)),
+          const svg = card.querySelector(".example-thumb-art > svg");
+          if (!svg) return `${slug}: no picture`;
+          return svg.querySelector(marks)
+            ? null
+            : `${slug}: its drawing shows only its background`;
+        }),
+      ).then((found) => found.filter((f) => f !== null)),
+    marks,
   );
+}
+
+// The SVG files that are not a whole drawing: XML that does not parse, a
+// drawing with nothing but its background, or an embedded picture that does
+// not decode. The gallery's inline drawing cannot show a truncated file,
+// since the HTML parser closes whatever the file leaves open.
+async function unfinished(page: Page, dir: string) {
+  const files = readdirSync(`web/examples/${dir}`)
+    .filter((file) => file.endsWith(".svg"))
+    .map((file) => [file, readFileSync(`web/examples/${dir}/${file}`, "utf8")]);
+  return page.evaluate(
+    ([files, marks]) =>
+      Promise.all(
+        files.map(async ([file, text]) => {
+          const svg = new DOMParser().parseFromString(text, "image/svg+xml");
+          if (svg.querySelector("parsererror"))
+            return `${file}: does not parse`;
+          if (svg.documentElement.localName !== "svg")
+            return `${file}: is not an SVG`;
+          if (!svg.querySelector(marks))
+            return `${file}: shows only its background`;
+          for (const image of svg.querySelectorAll("image")) {
+            const picture = new Image();
+            picture.src = image.getAttribute("href") ?? "";
+            try {
+              await picture.decode();
+            } catch {
+              return `${file}: its embedded picture does not decode`;
+            }
+          }
+          return null;
+        }),
+      ).then((found) => found.filter((f) => f !== null)),
+    [files, marks] as const,
+  );
+}
+
+// The pictures cut short: a WebP whose RIFF header gives another length, or
+// a PNG embedded in an SVG that does not end with its IEND chunk. Chromium
+// draws what a truncated image holds, so one cut in half still decodes.
+const iend = Buffer.from("0000000049454e44ae426082", "hex");
+function truncated(dir: string) {
+  const found: string[] = [];
+  for (const file of readdirSync(`web/examples/${dir}`).sort()) {
+    const bytes = readFileSync(`web/examples/${dir}/${file}`);
+    if (
+      file.endsWith(".webp") &&
+      (bytes.toString("latin1", 0, 4) !== "RIFF" ||
+        bytes.toString("latin1", 8, 12) !== "WEBP" ||
+        bytes.readUInt32LE(4) !== bytes.length - 8)
+    )
+      found.push(file);
+    if (file.endsWith(".svg"))
+      for (const [, data] of bytes
+        .toString("utf8")
+        .matchAll(/href="data:image\/png;base64,([^"]*)"/g))
+        if (!Buffer.from(data, "base64").subarray(-12).equals(iend))
+          found.push(`${file}: its embedded PNG`);
+  }
+  return found;
 }
 
 // A notebook's thumbnails are its directory under web/examples: for each
@@ -355,6 +419,8 @@ for (const [path, dir, curves, count] of [
     const { stray, mixed } = thumbnailFiles(dir, slugs);
     expect(stray, "files no listed example owns").toEqual([]);
     expect(mixed, "examples without exactly one SVG or WebP pair").toEqual([]);
+    expect(await unfinished(page, dir), "SVG files").toEqual([]);
+    expect(truncated(dir), "pictures cut short").toEqual([]);
     const manifest = JSON.parse(
       readFileSync("web/examples/thumbnails.json", "utf8"),
     ) as Record<string, Record<string, string>>;
