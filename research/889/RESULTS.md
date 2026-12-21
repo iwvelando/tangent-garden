@@ -126,6 +126,11 @@ The last column assumes no thumbnail work at all; a narrowed generator that keep
 
 **Expected saving per artwork-owing pull request**, projecting from the history: a safe area-only selector, 1 in 125 commits × at most about 130 s ≈ 1 s; the unsafe prefix selector, 4 in 125 × about 120–130 s ≈ 4 s. Both are under 0.2% of a full local run.
 
+Two hazards would grow with a finer selector than whole notebooks, by reading `scripts/build-thumbnails.mjs` and `web/examples/index.ts`:
+
+- **Order within a page.** The generator draws a notebook's cards in one page in a fixed order (the 3D notebook in fresh pages of 15), and overlays open over the study the earlier cards left. Lazily loaded styles and state carried from one capture to the next are part of what a card's bytes depend on. Redrawing a subset changes that sequence, so a per-card or per-kind selector would first need evidence that each capture is independent of what was drawn before it. The notebook-level candidate redraws whole notebooks in the usual order and so kept it.
+- **Alternate representations.** The 2D loader prefers a WebP pair to an SVG for the same name, and the 3D loader an SVG to a WebP pair. A kept obsolete file of the preferred kind would show in place of a current one, and the gallery spec would pass (compare f8). Full regeneration replaces each notebook's directory whole, so it leaves no such file.
+
 ## Operating cost
 
 A narrowed generator would need an area-to-card map kept in step with every new overlay kind and notebook (twelve 2D and three 3D overlay kinds today), a full fallback for every unclassified input, a check that kept files still match their fingerprints, and a periodic full regeneration to catch what the map missed. Its misses would be silent (above). Against a saving of seconds per pull request, the cost is not repaid.
