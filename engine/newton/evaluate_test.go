@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/cmplx"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"tangentgarden/engine"
@@ -67,6 +68,19 @@ func corpus() map[string][]Root {
 	}
 }
 
+// names lists a map's keys in sorted order. A test that draws from one
+// seeded generator across several polynomials takes them in this order, so
+// every run checks the same starts against the same polynomial (#907): Go's
+// map order would pair them differently each time.
+func names[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
 // cycleRoots are float64 approximations of the roots of z³ − 2z + 2, for
 // which Newton's map has a superattracting 2-cycle {0, 1}. The roots given
 // define a nearby polynomial, whose cycle is attracting and near {0, 1}.
@@ -86,7 +100,9 @@ func cycleRoots() []complex128 {
 // the evaluator carries, and closely in ordinary cases.
 func TestStepMatchesReference(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	for name, rs := range corpus() {
+	polys := corpus()
+	for _, name := range names(polys) {
+		rs := polys[name]
 		pts := points(rs)
 		checked := 0
 		for range 200 {
@@ -119,7 +135,9 @@ func TestStepMatchesReference(t *testing.T) {
 // reference orbit of the same float64 start.
 func TestBoundsHoldAlongOrbits(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 4))
-	for name, rs := range corpus() {
+	polys := corpus()
+	for _, name := range names(polys) {
+		rs := polys[name]
 		pts := points(rs)
 		for range 60 {
 			z := complex(rng.Float64()*5-2.5, rng.Float64()*5-2.5)
@@ -141,7 +159,9 @@ func TestBoundsHoldAlongOrbits(t *testing.T) {
 // into its trap every period.
 func TestDecisionsAgreeWithReference(t *testing.T) {
 	rng := rand.New(rand.NewPCG(5, 6))
-	for name, rs := range corpus() {
+	polys := corpus()
+	for _, name := range names(polys) {
+		rs := polys[name]
 		pts := points(rs)
 		e := evaluator(t, rs, 512)
 		disks := map[int]Disk{}
@@ -484,7 +504,9 @@ func TestFarThrownOrbitReturns(t *testing.T) {
 // classification depends on the polynomial's shape, never its scale.
 func TestScaleInvariance(t *testing.T) {
 	rng := rand.New(rand.NewPCG(11, 12))
-	for name, rs := range corpus() {
+	polys := corpus()
+	for _, name := range names(polys) {
+		rs := polys[name]
 		big := make([]Root, len(rs))
 		for k, r := range rs {
 			big[k] = Root{ID: r.ID, At: engine.Vec{X: r.At.X / 2, Y: r.At.Y / 2}}
@@ -601,7 +623,9 @@ func TestConjugation(t *testing.T) {
 // short leaves it pending.
 func TestCapsOnlyExtend(t *testing.T) {
 	rng := rand.New(rand.NewPCG(19, 20))
-	for name, rs := range corpus() {
+	polys := corpus()
+	for _, name := range names(polys) {
+		rs := polys[name]
 		short, long := evaluator(t, rs, 64), evaluator(t, rs, MaxIterations)
 		for range 300 {
 			x, y := rng.Float64()*6-3, rng.Float64()*6-3
@@ -659,7 +683,9 @@ func TestSmoothing(t *testing.T) {
 // samples carry a smoothed count.
 func TestFieldsAreFinite(t *testing.T) {
 	rng := rand.New(rand.NewPCG(21, 22))
-	for name, rs := range corpus() {
+	polys := corpus()
+	for _, name := range names(polys) {
+		rs := polys[name]
 		e := evaluator(t, rs, 256)
 		for range 500 {
 			s := e.Sample(rng.Float64()*16-8, rng.Float64()*16-8, 256)
@@ -824,7 +850,9 @@ func TestCapAndLimit(t *testing.T) {
 // nearest root.
 func TestStepEnclosesTheDisk(t *testing.T) {
 	rng := rand.New(rand.NewPCG(29, 30))
-	for name, rs := range corpus() {
+	polys := corpus()
+	for _, name := range names(polys) {
+		rs := polys[name]
 		e := evaluator(t, rs, 64)
 		pts := points(rs)
 		checked := 0
