@@ -1,0 +1,31 @@
+file	title	status	seconds	message
+gallery.spec.ts	thumbnail readiness reports the card, busy state and both fingerprints	passed	0.81	
+gallery.spec.ts	all journeys are available from the 2d gallery	passed	2.76	
+gallery.spec.ts	all journeys are available from the 3d gallery	passed	2.85	
+gallery.spec.ts	all journeys are available from the 4d gallery	passed	2.31	
+gallery.spec.ts	journeys share one scrolling row at 360px	passed	0.68	
+gallery.spec.ts	journeys share one scrolling row at 390px	passed	0.77	
+gallery.spec.ts	journeys share one scrolling row at 844px	passed	0.65	
+gallery.spec.ts	journeys share one scrolling row at 1440px	passed	0.66	
+gallery.spec.ts	the 2D gallery shows every example with a current thumbnail	failed	0.3	Error: each card's shown title, by the example it opens
+gallery.spec.ts	the 3D gallery shows every example with a current thumbnail	passed	8.07	
+gallery.spec.ts	the 4D gallery shows every example with a current thumbnail	passed	2.77	
+gallery.spec.ts	choosing a card loads its example and closes the gallery	passed	0.81	
+gallery.spec.ts	dismissing the gallery keeps the current study	passed	0.56	
+gallery.spec.ts	search and families narrow the gallery	passed	0.3	
+gallery.spec.ts	arrow keys move between cards	passed	0.27	
+gallery.spec.ts	previous and next step through the 2D examples	passed	0.32	
+gallery.spec.ts	previous and next step through the 3D examples	passed	1.8	
+gallery.spec.ts	the gallery's families stay one scrolling row on a 390 × 844 phone	passed	1.47	
+gallery.spec.ts	the gallery's families stay one scrolling row on a 844 × 390 phone	passed	1.46	
+gallery.spec.ts	complex-map thumbnails pair the source and image planes, twice as wide	passed	1.38	
+gallery.spec.ts	complex-map cards tile their section evenly at 1280 × 800	passed	0.56	
+gallery.spec.ts	complex-map cards tile their section evenly at 390 × 844	passed	0.56	
+gallery.spec.ts	complex-map cards tile their section evenly at 844 × 390	passed	0.55	
+gallery.spec.ts	the gallery fills a phone screen without sideways scrolling in light	passed	0.24	
+gallery.spec.ts	the gallery fills a phone screen without sideways scrolling in dark	passed	0.25	
+gallery.spec.ts	planar thumbnail fingerprints include authored layer visibility	passed	0.22	
+gallery.spec.ts	construction, entry and journey buttons carry scheme-colored pictures	passed	0.68	
+gallery.spec.ts	the harmonic fit entry draws a knot and the chain that traces it	passed	1.88	
+gallery.spec.ts	the 3D atlas entry carries the same picture	passed	1.67	
+gallery.spec.ts	the 4D atlas entry carries the same picture	passed	1.27	

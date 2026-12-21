@@ -1,0 +1,13 @@
+file	title	status	seconds	message
+preset-study-3d-first.spec.ts	3d: examples 0–14 replace the whole study	passed	26.52	
+preset-study-3d-first.spec.ts	3d: examples 15–29 replace the whole study	passed	31.66	
+preset-study-3d-first.spec.ts	3d: examples 30–44 replace the whole study	passed	32.75	
+preset-study-3d-first.spec.ts	3d: examples 45–59 replace the whole study	passed	39.37	
+preset-study-3d-second.spec.ts	3d: examples 60–74 replace the whole study	passed	30.17	
+preset-study-3d-second.spec.ts	3d: examples 75–89 replace the whole study	passed	39.03	
+preset-study-3d-second.spec.ts	3d: examples 90–104 replace the whole study	passed	50.64	
+preset-study-3d-second.spec.ts	3d: examples 105–119 replace the whole study	passed	50.81	
+preset-study-3d-third.spec.ts	3d: examples 120–134 replace the whole study	passed	42.94	
+preset-study-3d-third.spec.ts	3d: examples 135–149 replace the whole study	passed	63.01	
+preset-study-3d-third.spec.ts	3d: examples 150–164 replace the whole study	passed	50.69	
+preset-study-3d-third.spec.ts	3d: examples 165–170 replace the whole study	failed	180.03	Error: 3d example 166 (A helicoid staircase) title

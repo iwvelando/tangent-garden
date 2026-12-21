@@ -1,0 +1,4 @@
+file	title	status	seconds	message
+gallery.spec.ts	the 2D gallery shows every example with a current thumbnail	passed	7.35	
+gallery.spec.ts	the 3D gallery shows every example with a current thumbnail	passed	8.34	
+gallery.spec.ts	the 4D gallery shows every example with a current thumbnail	passed	2.74	

@@ -1,0 +1,13 @@
+diff --git a/web/examples/index.ts b/web/examples/index.ts
+index 3f7c0147..87f9ccd7 100644
+--- a/web/examples/index.ts
++++ b/web/examples/index.ts
+@@ -250,7 +250,7 @@ export const oloidExamples: Example[] = oloidPresets.map((p) => ({
+   fingerprint: fingerprint(p.study),
+ }));
+ 
+-export const spatialExamples: Example[] = spatialPresets.map((p) => ({
++export const spatialExamples: Example[] = spatialPresets.map((p, i) => (i === 8 ? spatialPresets[11] : i === 11 ? spatialPresets[8] : p)).map((p) => ({
+   title: p.name,
+   caption: p.detail,
+   // Make physical is offered for this study's curve, surface or level set.

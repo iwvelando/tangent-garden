@@ -1,0 +1,444 @@
+file	title	status	seconds	message
+export-equivalence.spec.ts	3D Trefoil · (2, 3), hairline, light: the 1 × PNG is the live canvas, pixel for pixel	passed	2.46	
+export-equivalence.spec.ts	3D Trefoil · (2, 3), hairline, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	2.45	
+export-equivalence.spec.ts	3D Trefoil · (2, 3), regular, light: the 1 × PNG is the live canvas, pixel for pixel	passed	2.85	
+export-equivalence.spec.ts	3D Trefoil · (2, 3), regular, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	2.79	
+export-equivalence.spec.ts	3D An engraved trefoil tube, bold, light: the 1 × PNG is the live canvas, pixel for pixel	passed	6.81	
+export-equivalence.spec.ts	3D An engraved trefoil tube, bold, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	6.69	
+export-equivalence.spec.ts	3D A Klein bottle passing through itself, regular, light: the 1 × PNG is the live canvas, pixel for pixel	passed	7.49	
+export-equivalence.spec.ts	3D A Klein bottle passing through itself, regular, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	7.61	
+export-equivalence.spec.ts	3D A coiled tube running into the distance, hairline, light: the 1 × PNG is the live canvas, pixel for pixel	passed	3.33	
+export-equivalence.spec.ts	3D A coiled tube running into the distance, hairline, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	3.27	
+export-equivalence.spec.ts	3D A coiled tube running into the distance, regular, light: the 1 × PNG is the live canvas, pixel for pixel	passed	4.47	
+export-equivalence.spec.ts	3D A coiled tube running into the distance, regular, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	4.51	
+export-equivalence.spec.ts	3D Spiric sections through three nested tori, regular, light: the 1 × PNG is the live canvas, pixel for pixel	passed	12.7	
+export-equivalence.spec.ts	3D Spiric sections through three nested tori, regular, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	12.94	
+export-equivalence.spec.ts	3D, light: the 1 × line drawing traces the lines the canvas shows	passed	2.36	
+export-equivalence.spec.ts	3D, dark: the 1 × line drawing traces the lines the canvas shows	passed	2.32	
+export-equivalence.spec.ts	2D, light: the 1 × PNG and the SVG are the drawing shown	passed	2.12	
+export-equivalence.spec.ts	4D, light: the 1 × PNG and the SVG are the drawing shown	passed	2.55	
+export-equivalence.spec.ts	2D, dark: the 1 × PNG and the SVG are the drawing shown	passed	2.1	
+export-equivalence.spec.ts	4D, dark: the 1 × PNG and the SVG are the drawing shown	passed	2.46	
+export-equivalence.spec.ts	2D engraving, family, light, default: the 1 × PNG and the SVG are the drawing shown	passed	2.54	
+export-equivalence.spec.ts	2D engraving, family, dark, cobalt: the 1 × PNG and the SVG are the drawing shown	passed	1.46	
+export-equivalence.spec.ts	2D engraving, selected, light, cobalt: the 1 × PNG and the SVG are the drawing shown	passed	2.45	
+export-equivalence.spec.ts	2D engraving, selected, dark, default: the 1 × PNG and the SVG are the drawing shown	passed	2.37	
+export-equivalence.spec.ts	4D paired: the 1 × PNG and the SVG are both panels shown	passed	3.02	
+export-equivalence.spec.ts	2d, light: alternate scheme exports match the live drawing	passed	2.07	
+export-equivalence.spec.ts	3d, light: alternate scheme exports match the live drawing	passed	3.12	
+export-equivalence.spec.ts	4d, light: alternate scheme exports match the live drawing	passed	2.51	
+export-equivalence.spec.ts	2d, dark: alternate scheme exports match the live drawing	passed	2.06	
+export-equivalence.spec.ts	3d, dark: alternate scheme exports match the live drawing	passed	3.04	
+export-equivalence.spec.ts	4d, dark: alternate scheme exports match the live drawing	passed	2.5	
+export-equivalence.spec.ts	extended engraving rollArm keeps vectors and decoded still output in both presentations	passed	4.86	
+export-equivalence.spec.ts	extended engraving contourLevel keeps vectors and decoded still output in both presentations	passed	3.59	
+finite-engraving.spec.ts	finite engraving sampling, curated applicability and literal aggregate ceilings	passed	0.03	
+finite-engraving.spec.ts	finite engraving scheduler owns full-quality results and retires stale and fatal work	passed	0.01	
+finite-engraving.spec.ts	finite engraving production overlay, selected construction, recovery and vector still	passed	1.56	
+finite-engraving.spec.ts	lamp lace preset declares a circular polar track and explanatory member	passed	0.0	
+finite-engraving.spec.ts	lamp lace production WASM members match standalone geometry at their displayed values	passed	0.81	
+finite-engraving.spec.ts	finite engraving reverse sampling is bit-exact and coincident values preserve entered precision	passed	0.0	
+finite-engraving.spec.ts	finite engraving camera is shared independently and disabling restores the source camera	passed	1.51	
+finite-engraving.spec.ts	finite engraving curated sourceX uses real standalone requests	passed	0.44	
+finite-engraving.spec.ts	finite engraving curated sourceY uses real standalone requests	passed	0.44	
+finite-engraving.spec.ts	finite engraving curated sourceRadius uses real standalone requests	passed	0.46	
+finite-engraving.spec.ts	finite engraving curated poleX uses real standalone requests	passed	0.39	
+finite-engraving.spec.ts	finite engraving curated poleY uses real standalone requests	passed	0.38	
+finite-engraving.spec.ts	finite engraving curated a uses real standalone requests	passed	0.38	
+finite-engraving.spec.ts	finite engraving partial and all-invalid families preserve gaps and disclose missing members	passed	0.67	
+finite-engraving.spec.ts	finite engraving scalar edits reset target ranges and preserve work on a refused budget	passed	1.94	
+finite-engraving.spec.ts	finite engraving invalid constants identify their own field	passed	1.3	
+finite-engraving.spec.ts	finite engraving cancels deferred generations, selection coalesces and notebook replacement retires its worker	passed	15.45	
+finite-engraving.spec.ts	finite engraving worker deadline stops the queue and re-enable starts a fresh engine	passed	1.16	
+finite-engraving.spec.ts	finite engraving legend names the members it draws, not the previous study	passed	0.84	
+finite-engraving.spec.ts	choosing an ordinary preset after the lamp's lace leaves no family behind	passed	0.99	
+finite-engraving.spec.ts	finite engraving caps bind independently at their literal limits and the scheduler retires what it refuses	passed	0.57	
+finite-engraving.spec.ts	finite engraving survives clearing the member count before typing a new one	passed	0.85	
+finite-engraving.spec.ts	finite engraving refined to its view keeps its drawing while a zoom recomputes it	passed	1.81	
+finite-engraving.spec.ts	a linked trace animation survives opening with the engraving on	passed	1.33	
+finite-engraving.spec.ts	finite engraving motion membership has exact boundaries and keeps unavailable slots	passed	0.29	
+finite-engraving.spec.ts	finite engraving turnaround holds the exact endpoint for visible absolute time	passed	0.0	
+finite-engraving.spec.ts	finite engraving uses the normal animation panel and prepared member geometry	passed	2.06	
+finite-engraving.spec.ts	finite engraving shared playback restores edited camera and vector capture at desktop width	passed	1.08	
+finite-engraving.spec.ts	finite engraving shared playback restores edited camera and vector capture at phone width	passed	1.03	
+finite-engraving.spec.ts	finite engraving construction toggles draw only its selected member	passed	0.8	
+finite-engraving.spec.ts	lamp lace opens clean with authored family playback and working construction layers	passed	0.0	
+finite-engraving.spec.ts	shared ordinary playback keeps its timeline inside the scrolled desktop sidebar	passed	0.59	
+finite-engraving.spec.ts	shared family playback keeps its timeline inside the scrolled desktop sidebar	passed	0.68	
+finite-engraving.spec.ts	finite engraving reveal once movie decodes with exact timing and held-current endpoint geometry	passed	10.9	
+finite-engraving.spec.ts	finite engraving window once movie decodes with exact timing and held-current endpoint geometry	passed	10.81	
+finite-engraving.spec.ts	finite engraving reveal back-and-forth movie decodes with exact timing and held-current endpoint geometry	passed	16.47	
+finite-engraving.spec.ts	finite engraving window once all-construction movie decodes with exact timing and held-current endpoint geometry	passed	11.78	
+finite-engraving.spec.ts	finite engraving edits and cancellation discard obsolete shared movie and playback sessions	passed	1.67	
+finite-engraving.spec.ts	finite engraving all-member construction applies to visible slots and retires stale sessions without resampling	passed	1.34	
+finite-engraving.spec.ts	finite engraving all-member construction also applies to pedal constructions	passed	0.69	
+gallery.spec.ts	thumbnail readiness reports the card, busy state and both fingerprints	passed	0.82	
+gallery.spec.ts	all journeys are available from the 2d gallery	passed	1.95	
+gallery.spec.ts	all journeys are available from the 3d gallery	passed	2.88	
+gallery.spec.ts	all journeys are available from the 4d gallery	passed	2.42	
+gallery.spec.ts	journeys share one scrolling row at 360px	passed	0.71	
+gallery.spec.ts	journeys share one scrolling row at 390px	passed	0.71	
+gallery.spec.ts	journeys share one scrolling row at 844px	passed	0.68	
+gallery.spec.ts	journeys share one scrolling row at 1440px	passed	0.69	
+gallery.spec.ts	the 2D gallery shows every example with a current thumbnail	passed	7.53	
+gallery.spec.ts	the 3D gallery shows every example with a current thumbnail	passed	8.31	
+gallery.spec.ts	the 4D gallery shows every example with a current thumbnail	passed	2.78	
+gallery.spec.ts	choosing a card loads its example and closes the gallery	passed	0.77	
+gallery.spec.ts	dismissing the gallery keeps the current study	passed	0.58	
+gallery.spec.ts	search and families narrow the gallery	passed	0.33	
+gallery.spec.ts	arrow keys move between cards	passed	0.27	
+gallery.spec.ts	previous and next step through the 2D examples	passed	0.32	
+gallery.spec.ts	previous and next step through the 3D examples	passed	1.84	
+gallery.spec.ts	the gallery's families stay one scrolling row on a 390 × 844 phone	passed	1.49	
+gallery.spec.ts	the gallery's families stay one scrolling row on a 844 × 390 phone	passed	1.52	
+gallery.spec.ts	complex-map thumbnails pair the source and image planes, twice as wide	passed	1.46	
+gallery.spec.ts	complex-map cards tile their section evenly at 1280 × 800	passed	0.57	
+gallery.spec.ts	complex-map cards tile their section evenly at 390 × 844	passed	0.6	
+gallery.spec.ts	complex-map cards tile their section evenly at 844 × 390	passed	0.59	
+gallery.spec.ts	the gallery fills a phone screen without sideways scrolling in light	passed	0.29	
+gallery.spec.ts	the gallery fills a phone screen without sideways scrolling in dark	passed	0.29	
+gallery.spec.ts	planar thumbnail fingerprints include authored layer visibility	passed	0.27	
+gallery.spec.ts	construction, entry and journey buttons carry scheme-colored pictures	passed	0.71	
+gallery.spec.ts	the harmonic fit entry draws a knot and the chain that traces it	passed	1.93	
+gallery.spec.ts	the 3D atlas entry carries the same picture	passed	1.72	
+gallery.spec.ts	the 4D atlas entry carries the same picture	passed	1.28	
+layout-pairs-2d.spec.ts	help text in paired fields moves neither neighbor at 1440px in 2D	passed	49.76	
+layout-pairs-2d.spec.ts	help text in paired fields moves neither neighbor at 390px in 2D	passed	49.75	
+layout-pairs-3d.spec.ts	help text in paired fields moves neither neighbor at 1440px in 3D	passed	81.62	
+layout-pairs-3d.spec.ts	help text in paired fields moves neither neighbor at 390px in 3D	passed	80.49	
+layout-pairs-4d.spec.ts	help text in paired fields moves neither neighbor at 1440px in 4D	passed	20.53	
+layout-pairs-4d.spec.ts	help text in paired fields moves neither neighbor at 390px in 4D	passed	20.42	
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 1440px in light	passed	2.19	
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 1440px in dark	passed	2.16	
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 390px in light	passed	2.11	
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 390px in dark	passed	2.11	
+notebook-consistency.spec.ts	3D examples name themselves distinctly, and an edit names your own exploration	passed	2.01	
+notebook-consistency.spec.ts	custom study is an edit status, not a preset action, in both notebooks	passed	2.15	
+notebook-consistency.spec.ts	playing on a phone snaps the drawing into view in both notebooks	passed	2.05	
+notebook-consistency.spec.ts	every 2D example names itself in its own words	passed	0.29	
+notebook-consistency.spec.ts	the export menu stays on screen when the header wraps at 280px	passed	2.75	
+notebook-consistency.spec.ts	the export menu stays on screen when the header wraps at 320px	passed	2.77	
+notebook-consistency.spec.ts	each notebook ends its sidebar with About this site at 1440px	passed	2.45	
+notebook-consistency.spec.ts	each notebook ends its sidebar with About this site at 390px	passed	2.57	
+scalar-fields-3d.spec.ts	spatial radii and tangent reach accept constants and reject variables	passed	2.83	
+scalar-fields-3d.spec.ts	spatial custom domain and shape fields share the bounded scalar parser	passed	2.71	
+scalar-fields-3d.spec.ts	spatial involute anchor and string lengths share the bounded scalar parser	passed	3.17	
+scalar-fields-3d.spec.ts	spatial tangent-foot pole coordinates share the bounded scalar parser	passed	2.55	
+scalar-fields-3d.spec.ts	spatial orthotomic pole coordinates share the bounded scalar parser	passed	2.48	
+scalar-fields-3d.spec.ts	spatial involute input anchor and string share the bounded scalar parser	passed	2.1	
+scalar-fields-3d.spec.ts	spatial coil input radius, angle and turns share the bounded scalar parser	passed	2.48	
+scalar-fields-3d.spec.ts	the shadow's plane shares the bounded scalar parser	passed	2.11	
+scalar-fields-3d.spec.ts	spatial inversion center, radius and derived pole share the bounded scalar parser	passed	3.27	
+scalar-fields-3d.spec.ts	spatial harmonic center, term, and domain fields share the bounded scalar parser	passed	6.79	
+scalar-fields-3d.spec.ts	spatial frame reference, angle, twist, width and distance share the bounded scalar parser	passed	4.07	
+scalar-fields-3d.spec.ts	spatial canal radius shares the bounded scalar parser	passed	2.54	
+scalar-fields-3d.spec.ts	spatial vector-field seeds, escape and time share the bounded scalar parser	passed	3.53	
+scalar-fields-3d.spec.ts	spatial polygon vertices and the arrow's angle share the bounded scalar parser	passed	3.3	
+scalar-fields-3d.spec.ts	spatial pursuer starts, speeds, capture and time share the bounded scalar parser	passed	3.58	
+scalar-fields-3d.spec.ts	spatial surface shape, domain, offset and reach share the bounded scalar parser	passed	9.0	
+scalar-fields-3d.spec.ts	spatial mirror light, source and ray length share the bounded scalar parser	passed	7.15	
+scalar-fields-3d.spec.ts	spatial implicit fields share the bounded scalar parser	passed	6.49	
+scalar-fields-3d.spec.ts	spatial ruled shift and rate share the bounded scalar parser	passed	2.17	
+scalar-fields-3d.spec.ts	the cut plane's normal and offset share the bounded scalar parser	passed	2.41	
+scalar-fields-3d.spec.ts	a cut's other planes share the bounded scalar parser	passed	2.47	
+scalar-fields-3d.spec.ts	the see-through opacity shares the bounded scalar parser	passed	2.07	
+scalar-fields-3d.spec.ts	spatial engraving endpoints share scalar expressions and preserve source drafts	passed	3.35	
+scalar-fields-3d.spec.ts	the surface workshop's lengths share scalar parsing and preserve overlapping edits	passed	18.11	
+scalar-fields-3d.spec.ts	a refused 3D scalar shows its error under its own field at 1440px	passed	2.13	
+scalar-fields-3d.spec.ts	a refused 3D scalar shows its error under its own field at 390px	passed	2.08	
+scalar-fields-4d.spec.ts	tesseract parameters accept constants, reject variables, and discard stale edits	passed	1.41	
+scalar-fields-4d.spec.ts	square-root journey fields share scalar parsing, preserve overlapping edits and discard replaced evaluations	passed	11.87	
+scalar-fields-4d.spec.ts	curved 4D radii share scalar parsing and invalidate superseded definitions	passed	1.47	
+scalar-fields-4d.spec.ts	every localized lift geometric field accepts constants and rejects variables	passed	2.71	
+scalar-fields-4d.spec.ts	every shell bypass geometric field shares scalar parsing and supersedes stale edits	passed	2.25	
+scalar-fields-4d.spec.ts	every spherical weave geometric field shares scalar parsing and supersedes stale edits	passed	1.95	
+scalar-fields-4d.spec.ts	flower geometry fields share scalar parsing and preserve overlapping edits	passed	3.08	
+scalar-fields-4d.spec.ts	a carried point's starting phase shares scalar parsing, and an example drops its pending entry	passed	2.86	
+scalar-fields-4d.spec.ts	a Hopf neighborhood's width shares scalar parsing, and an example drops its pending entry	passed	2.33	
+scalar-fields-4d.spec.ts	the section workshop's lengths share scalar parsing and preserve overlapping edits	passed	2.92	
+scalar-fields-4d.spec.ts	a quaternion slice's c, window and level take constants and refuse variables	passed	2.08	
+scalar-fields-4d.spec.ts	a refused 4D scalar shows its error under its own field at 1440px	passed	1.06	
+scalar-fields-4d.spec.ts	a refused 4D scalar shows its error under its own field at 390px	passed	1.09	
+scalar-fields-relief.spec.ts	the plaque workshop's lengths share scalar parsing, preserve overlapping edits and keep their text across a return	passed	12.88	
+scalar-fields-relief.spec.ts	a fractal relief's ratio and levels take constants and refuse variables	passed	18.21	
+scalar-fields-relief.spec.ts	a climbing relief's two rises take constants and refuse variables	passed	4.53	
+scalar-fields-relief.spec.ts	a relief's hidden keyhole takes constants in every length and refuses variables; emptied ones are derived or suggested	passed	2.48	
+scalar-fields.spec.ts	loom map, exclusion and motion endpoints share Go scalar expressions	passed	2.96	
+scalar-fields.spec.ts	the composite's map parameter shares Go scalar expressions in its own field	passed	1.65	
+scalar-fields.spec.ts	the exponential's map parameter shares Go scalar expressions in its own field	passed	1.55	
+scalar-fields.spec.ts	the power's map parameter shares Go scalar expressions in its own field	passed	1.51	
+scalar-fields.spec.ts	general Möbius coefficients share Go scalar expressions	passed	1.55	
+scalar-fields.spec.ts	Fixed radius R, Rolling radius r, Tracing distance d, Phase φ (radians) accept constant expressions	passed	1.5	
+scalar-fields.spec.ts	Circle radius ρ, Tracing distance ℓ, Phase ψ (radians) accept constant expressions	passed	1.33	
+scalar-fields.spec.ts	Rolling t from, Rolling t to, Contact starts at t, Tracing point x, Tracing point y accept constant expressions	passed	1.7	
+scalar-fields.spec.ts	Shape parameter a accept constant expressions	passed	0.75	
+scalar-fields.spec.ts	Pole x, Pole y accept constant expressions	passed	1.16	
+scalar-fields.spec.ts	Source x, Source y accept constant expressions	passed	1.15	
+scalar-fields.spec.ts	Source radius r, Source theta θ (radians) accept constant expressions	passed	1.18	
+scalar-fields.spec.ts	Travel direction (degrees) accept constant expressions	passed	0.88	
+scalar-fields.spec.ts	Incident index n₁, Transmitted n₂ accept constant expressions	passed	1.14	
+scalar-fields.spec.ts	Offset distance d accept constant expressions	passed	0.95	
+scalar-fields.spec.ts	First offset distance, Last offset distance accept constant expressions	passed	1.19	
+scalar-fields.spec.ts	Inversion center x, Inversion center y, Inversion radius R accept constant expressions	passed	1.34	
+scalar-fields.spec.ts	Amplitude A, Amplitude B, Frequency m, Frequency n, Phase φ (radians) accept constant expressions	passed	1.7	
+scalar-fields.spec.ts	Frequency k₁, Radius r₂, Phase φ₃ accept constant expressions	passed	1.32	
+scalar-fields.spec.ts	Start x₁, Start y₃, Speed v₄, Capture distance ε accept constant expressions	passed	2.08	
+scalar-fields.spec.ts	Seed x₁, Seed y₂, Escape radius R accept constant expressions	passed	1.84	
+scalar-fields.spec.ts	Level c, Window y to, Levels from accept constant expressions	passed	1.31	
+scalar-fields.spec.ts	Pole y accept constant expressions	passed	1.17	
+scalar-fields.spec.ts	Offset distance d, Inversion radius R accept constant expressions	passed	0.99	
+scalar-fields.spec.ts	Coefficient a, Coefficient d, Start y₀, Window y to accept constant expressions	passed	2.18	
+scalar-fields.spec.ts	Initial string offset c accept constant expressions	passed	0.94	
+scalar-fields.spec.ts	invalid constant expressions name their field and recover	passed	1.39	
+scalar-fields.spec.ts	fields show new values set elsewhere, replacing an expression	passed	2.73	
+scalar-fields.spec.ts	rectangle aspect accepts constants and rejects shape variables	passed	1.71	
+scalar-fields.spec.ts	a three-body twin's size shares scalar parsing, lands beside overlapping edits and yields to a configuration	passed	3.92	
+scalar-fields.spec.ts	three-body masses, starting state and duration share scalar parsing and preserve overlapping edits	passed	3.97	
+scalar-fields.spec.ts	Newton roots and their motion ends share scalar parsing and preserve overlapping edits	passed	2.57	
+scalar-fields.spec.ts	a refused 2D scalar shows its error under its own field at 1440px	passed	1.63	
+scalar-fields.spec.ts	a refused 2D scalar shows its error under its own field at 390px	passed	1.61	
+scalar-fields.spec.ts	a pending evaluation never overwrites a newer edit of its field	passed	1.93	
+spatial-cut.spec.ts	line drawings of studies without a cut are unchanged	passed	2.91	
+spatial-cut.spec.ts	the plane is n̂·p = d with a unit normal; invalid fields are named	passed	0.0	
+spatial-cut.spec.ts	each scope cuts its own passes, and never the probe or the edge	passed	0.0	
+spatial-cut.spec.ts	the edge is where the drawn triangles cross the plane	passed	0.01	
+spatial-cut.spec.ts	corners on the plane, coplanar faces and missing corners leave no stray edge	passed	0.0	
+spatial-cut.spec.ts	the peel runs from the farthest drawn point along n̂ to the nearest, exactly	passed	0.0	
+spatial-cut.spec.ts	linework without a cut is unchanged by the cut's arguments	passed	0.03	
+spatial-cut.spec.ts	a cut sheet hides nothing where it is cut away	passed	0.04	
+spatial-cut.spec.ts	cutting lines too clips them exactly at the plane	passed	0.01	
+spatial-cut.spec.ts	the edge is drawn on its own sheet and stays visible there	passed	0.01	
+spatial-cut.spec.ts	a sphere cut at z = h has the circle of radius √(R² − h²) as its edge, converging as the mesh refines	passed	1.38	
+spatial-cut.spec.ts	the drawing hides the sheet beyond the plane and draws the edge on it, in the PNG and the lines alike	passed	2.5	
+spatial-cut.spec.ts	the panel's controls set the plane, refuse a zero normal, and reset with a preset	passed	2.52	
+spatial-cut.spec.ts	the ellipsoid hides its whole focal surface until the cut opens it	passed	5.91	
+spatial-event-catalog.spec.ts	each story's events and sides are the analysis's, in order	passed	0.01	
+spatial-event-catalog.spec.ts	the proved region holds every point with F ≤ c up to the story's reach	passed	0.04	
+spatial-event-catalog.spec.ts	each event's bracket is its neighboring sides and its critical level, in the story's order	passed	0.0	
+spatial-event-catalog.spec.ts	a new level moves the shown event onto the event whose state it is, and keeps a shared one	passed	0.0	
+spatial-event-catalog.spec.ts	a multi-event story applies while its recipe and an enclosing box remain	passed	0.0	
+spatial-event-catalog.spec.ts	notes name the critical levels on each side, with true minus signs	passed	0.0	
+spatial-event-catalog.spec.ts	the passage rests at every side it passes, and its ends are exact	passed	0.03	
+spatial-event-catalog.spec.ts	multi-event presets open their first state and their own film	passed	0.0	
+spatial-event-catalog.spec.ts	the tanglecube's chooser shows each event's states, and a state changes only the level	passed	14.81	
+spatial-event-catalog.spec.ts	typing a state's level is choosing it, and the chooser follows it	passed	12.8	
+spatial-event-catalog.spec.ts	previews stay serial across event changes: one in flight, three kept	passed	12.32	
+spatial-event-catalog.spec.ts	the double torus has one event, two handles, and no chooser	passed	4.06	
+spatial-event-catalog.spec.ts	a multi-event story travels in its link with its level, and the chooser opens at it	passed	9.68	
+spatial-event-catalog.spec.ts	a rest's frames reuse one calculation while the camera flies on	passed	6.18	
+spatial-event-catalog.spec.ts	the tanglecube's film rests at each side, its seeks are exact, and its movie decodes	passed	11.43	
+spatial-events.spec.ts	each story's states straddle its one critical level	passed	0.0	
+spatial-events.spec.ts	the proved region holds every point with F ≤ c up to the story's reach	passed	0.01	
+spatial-events.spec.ts	one comparison per axis fails exactly where a matcher per sample did	passed	0.01	
+spatial-events.spec.ts	the proved-region check finds each broken bound on the stories' own lattices	passed	0.08	
+spatial-events.spec.ts	a story applies while its recipe and an enclosing box remain	passed	0.0	
+spatial-events.spec.ts	the mesh is compared only when it is complete	passed	0.0	
+spatial-events.spec.ts	story notes compare the mesh and never give the singular surface a genus	passed	0.01	
+spatial-events.spec.ts	without a story, every note is as before	passed	0.01	
+spatial-events.spec.ts	the level rests at the bracket's levels, and its ends are exact	passed	0.03	
+spatial-events.spec.ts	story presets open their before state and their own film	passed	0.03	
+spatial-events.spec.ts	the resolved handle lattice reads as a sphere after editing its controls	passed	5.36	
+spatial-events.spec.ts	two-drops: the strip chooses each state, forward and back, changing only the level	passed	7.57	
+spatial-events.spec.ts	handle: the strip chooses each state, forward and back, changing only the level	passed	9.18	
+spatial-events.spec.ts	two-drops: choosing the base state ends a film and restores the study	passed	10.25	
+spatial-events.spec.ts	handle: choosing the base state ends a film and restores the study	passed	10.82	
+spatial-events.spec.ts	a level still being evaluated settles before a state applies	passed	5.3	
+spatial-events.spec.ts	an edit that leaves the recipe or its box sets the story aside until restored	passed	6.61	
+spatial-events.spec.ts	too close for the grid, the note says so rather than relabel the mesh	passed	3.04	
+spatial-events.spec.ts	previews are bounded: three per refresh, none for a level	passed	8.32	
+spatial-events.spec.ts	a story travels in its link; older links and other studies have none	passed	6.43	
+spatial-events.spec.ts	the story's film rests beside the event, and its movie decodes with the seeks' levels	passed	9.23	
+spatial-projection-ui.spec.ts	Projection is orthographic by default and offers three labeled lenses	passed	1.48	
+spatial-projection-ui.spec.ts	orbit, zoom and Reset view move the camera and keep its projection	passed	1.26	
+spatial-projection-ui.spec.ts	the shaded still and the line drawing share the perspective, unlike the orthographic one	passed	3.0	
+spatial-projection-ui.spec.ts	animations draw in the projection, which cannot change meanwhile, and Stop restores the manual camera	passed	1.16	
+spatial-projection-ui.spec.ts	a camera path flies in the drawing's projection, and a finished one is explored in it	passed	1.23	
+spatial-projection-ui.spec.ts	a link that replaces a preset's study resets to the default view, not the preset's	passed	2.04	
+spatial-projection-ui.spec.ts	a link carries the projection, and a preset without one opens orthographic	passed	3.25	
+spatial-projection-ui.spec.ts	the perspective presets open in their own projection and view, and fly in it	passed	6.56	
+spatial-projection-ui.spec.ts	the chosen angle offers a lens angle beside the named views, from the lens shown before	passed	1.87	
+spatial-projection-ui.spec.ts	the lens angle moves no control as it appears, 1440 px wide	passed	1.57	
+spatial-projection-ui.spec.ts	the lens angle moves no control as it appears, 390 px wide	passed	1.51	
+spatial-projection-ui.spec.ts	a link and Reset view keep the chosen angle, an animation holds it, and exports record it	passed	4.93	
+spatial-projection-ui.spec.ts	the tunnel opens through its own chosen angle with the eye inside the tube, and loops once around	passed	10.41	
+spatial-sight.spec.ts	a developable at 4,800 samples exports its visible lines within the work limit	passed	2.27	
+spatial-sight.spec.ts	studies drawn opaque with hidden lines hidden are unchanged	passed	11.79	
+spatial-sight.spec.ts	the default sees nothing through; an invalid opacity is named and leaves sheets opaque	passed	0.0	
+spatial-sight.spec.ts	see-through sheets take two by two samples a pixel on a multisampled canvas when the target fits	passed	0.0	
+spatial-sight.spec.ts	arc length runs along each polyline in space and restarts where it breaks	passed	0.0	
+spatial-sight.spec.ts	faint hidden lines are exactly the parts the sampled test leaves out	passed	0.05	
+spatial-sight.spec.ts	hidden lines fade once more behind each further sheet, up to three, only when asked	passed	0.31	
+spatial-sight.spec.ts	dashed hidden lines are dashes measured along the line in space, one per 1% of the page's shorter side	passed	0.1	
+spatial-sight.spec.ts	the probe behind sheets is drawn its own way, or as other lines are when it has none	passed	0.18	
+spatial-sight.spec.ts	an export records the probe's own way only when it differs from other lines'	passed	0.0	
+spatial-sight.spec.ts	an export records seeing through only when it is on, and states its rule	passed	0.0	
+spatial-sight.spec.ts	see-through sheets lay the mean of every layer over the background by 1 − (1 − α)ⁿ, whatever their order	passed	3.82	
+spatial-sight.spec.ts	see-through outlines are multisampled like the opaque drawing's	passed	4.35	
+spatial-sight.spec.ts	lines behind sheets are drawn faint or dashed over the sheet in front, and nothing else changes	passed	4.73	
+spatial-sight.spec.ts	the probe behind sheets is drawn its own way over the sheet in front, and nothing else changes	passed	5.05	
+spatial-sight.spec.ts	the panel sets how sheets and lines behind them are drawn, names an invalid opacity, and resets with a preset	passed	3.78	
+spatial-sight.spec.ts	while the probe is on, the panel sets how it is drawn behind sheets, and a preset resets it	passed	2.37	
+spatial-sight.spec.ts	without half-float targets, see-through sheets are drawn opaque and say so, and the lines' setting still applies	passed	1.74	
+spatial-sight.spec.ts	the visible-lines export draws lines behind sheets as the drawing does, and records how	passed	2.85	
+spatial-sight.spec.ts	the Klein bottle opens seen through, its sections inside its wall dashed	passed	4.03	
+spatial-sight.spec.ts	lines behind several sheets fade again behind each layer, counted as the spheres stack, opaque or seen through	passed	11.62	
+spatial-strokes.spec.ts	a stroke's width is its weight on a 1000 × 760 page, scaled with the page	passed	0.0	
+spatial-strokes.spec.ts	each segment knows the neighbors it joins, so strokes mitre only where a polyline continues	passed	0.0	
+spatial-strokes.spec.ts	a stroke is as wide as its weight, live and in a still, and a hairline stays one pixel	passed	2.89	
+spatial-strokes.spec.ts	a stroke narrower than a pixel keeps its width as coverage, and perspective keeps a stroke's width	passed	1.52	
+spatial-strokes.spec.ts	strokes passing behind a perspective eye keep only their visible part	passed	1.96	
+spatial-strokes.spec.ts	strokes lying on an oblique sheet stay whole	passed	2.66	
+spatial-strokes.spec.ts	strokes ink only lines the vector export finds visible, and ink those, orthographic and close in perspective	passed	5.45	
+spatial-strokes.spec.ts	contact rings stay inked from inside the animated trefoil and torus in PNG and vector exports	passed	10.57	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with one plane	passed	4.0	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with inside a segment	passed	3.63	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with perspective inside a segment	passed	3.85	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with six planes	passed	3.47	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with beyond every plane	passed	3.48	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with beyond any plane	passed	3.49	
+spatial-strokes.spec.ts	exports record the weight; vector lines carry each stroke's width; hairlines leave files as they were	passed	3.07	
+spatial-strokes.spec.ts	an animation export draws the weight it began with, ending on the still	passed	4.81	
+spatial-strokes.spec.ts	the weight control offers every weight, and presets bring their own	passed	3.96	
+spatial-strokes.spec.ts	strokes behind sheets never pass their opacity where segments meet	passed	3.44	
+spatial-strokes.spec.ts	thin strokes crossing in front leave the strokes behind them whole	passed	2.74	
+spatial-strokes.spec.ts	strokes turning sharper than 120° are joined round, neither parting nor doubling	passed	6.19	
+spatial-strokes.spec.ts	the tanglecube's hairline box edges move continuously in an orbit	passed	1.91	
+spatial-strokes.spec.ts	the tanglecube's fine box edges move continuously in an orbit	passed	1.89	
+spatial-strokes.spec.ts	the tanglecube's regular box edges move continuously in an orbit	passed	1.9	
+spatial-strokes.spec.ts	the tanglecube's bold box edges move continuously in an orbit	passed	1.9	
+spatial-strokes.spec.ts	the tanglecube's hairline box edges move continuously in an orbit	passed	2.38	
+spatial-strokes.spec.ts	the tanglecube's fine box edges move continuously in an orbit	passed	2.38	
+spatial-strokes.spec.ts	the tanglecube's regular box edges move continuously in an orbit	passed	2.34	
+spatial-strokes.spec.ts	the tanglecube's bold box edges move continuously in an orbit	passed	2.36	
+study-link.spec.ts	expanded journeys adopt complete independent presets with active scalar experiments and ordinary links	passed	0.02	
+study-link.spec.ts	trajectory family scopes round trip and older links retain the first path	passed	0.0	
+study-link.spec.ts	a story and its rests round trip; older links and other studies have neither	passed	0.0	
+study-link.spec.ts	every preset round-trips through a link unchanged	passed	0.22	
+study-link.spec.ts	every 3D example's opening study round-trips through a link unchanged	passed	0.22	
+study-link.spec.ts	a 2D link carries a probe between samples; older ones snap it	passed	0.0	
+study-link.spec.ts	anchored contour normals round trip; older studies retain their drawing	passed	0.0	
+study-link.spec.ts	a 3D link carries a probe between samples; older ones snap it	passed	0.0	
+study-link.spec.ts	a 3D link carries a patch's probe between grid samples; older ones snap it	passed	0.0	
+study-link.spec.ts	a 3D link carries the surface probe's plots; older ones plot along the rows	passed	0.0	
+study-link.spec.ts	a link carries probe playback with its probe	passed	0.01	
+study-link.spec.ts	links made before the surface probe keep their probe as it was	passed	0.0	
+study-link.spec.ts	a mirror's link carries the light or mirror probe; older ones open without it	passed	0.0	
+study-link.spec.ts	a link carries the probe on a patch's offset	passed	0.0	
+study-link.spec.ts	a link carries the helicoid–catenoid family as a mirror or interface, with no new fields	passed	0.0	
+study-link.spec.ts	a link carries the helicoid–catenoid family, its offset and its focal sheets on request	passed	0.0	
+study-link.spec.ts	a link carries the probe on a patch's focal sheet	passed	0.0	
+study-link.spec.ts	links are compact, url-safe, and readable by an independent decoder	passed	0.12	
+study-link.spec.ts	hrefs carry the notebook in the query and the study in the fragment	passed	0.0	
+study-link.spec.ts	damaged, oversized, and future links are refused without a study	passed	0.02	
+study-link.spec.ts	a too-large study is refused when the link is made	passed	0.0	
+study-link.spec.ts	every invalid field is refused by name	passed	0.0	
+study-link.spec.ts	3D and 4D fields are refused by name	passed	0.01	
+study-link.spec.ts	construction subsets round-trip independently and old links preserve their combined visibility	passed	0.0	
+study-link.spec.ts	every planar preset retains the old construction visibility for all subsets	passed	0.01	
+study-link.spec.ts	fields a link predates take the notebook's defaults	passed	0.01	
+study-link.spec.ts	a polar source's missing radius or angle opens as 0	passed	0.0	
+study-link.spec.ts	links made by version 1 keep opening	passed	0.0	
+study-link.spec.ts	a link carries a cut's other planes and their side, and refuses bad ones	passed	0.0	
+study-link.spec.ts	a link carries the cut and a peel; refuses a zero normal and a peel without the cut	passed	0.0	
+study-link.spec.ts	a link carries seeing through, line weight, taper, dashes and fading; refuses an opacity outside its range or an unknown way	passed	0.04	
+study-link.spec.ts	2D and 4D links carry the line weight; older links draw regular strokes; an unknown weight is refused	passed	0.0	
+study-link.spec.ts	a link carries the manual camera's projection; refuses an unknown one	passed	0.0	
+study-link.spec.ts	a link carries the chosen lens angle in whole degrees, the normal lens's in older links; refuses others	passed	0.0	
+study-link.spec.ts	a link carries a lens's target depth; older links have none, and nonfinite ones are refused	passed	0.0	
+study-link.spec.ts	a link carries how the probe moves while parameters vary; a grid's probe stays	passed	0.0	
+study-link.spec.ts	a link carries whether a refined receiver plays at full refinement	passed	0.0	
+study-link.spec.ts	a link carries a camera path, its leg times and its flight; refuses turns, times, views and names outside their limits	passed	0.0	
+study-link.spec.ts	links preserve optional key-view easing and reject nonboolean values	passed	0.0	
+study-link.spec.ts	links round-trip easing factors in both notebooks and retain legacy defaults	passed	0.01	
+study-link.spec.ts	a link carries what a camera path turns about; older links turn about the plane	passed	0.0	
+study-link.spec.ts	a link carries a flight that fits each frame; older links draw every frame about the starting study	passed	0.0	
+study-link.spec.ts	a link carries a camera flying its path while the geometry moves; never while orbiting	passed	0.0	
+study-link.spec.ts	a link carries how an animation repeats and paces; older links play once, steadily; never loops what cannot return	passed	0.01	
+study-link.spec.ts	2D and 4D links carry how an animation repeats and paces; older links play once, steadily; never loops what cannot return	passed	0.01	
+study-link.spec.ts	a link carries a camera riding a ray while light is traced; never otherwise	passed	0.0	
+study-link.spec.ts	a link carries the curve a construction is built on; older links build on the base	passed	0.01	
+study-link.spec.ts	a link carries the involute a construction is built on; older links take the default	passed	0.0	
+study-link.spec.ts	a link carries restarts after a break; older links never restart	passed	0.0	
+study-link.spec.ts	a link carries the coil a construction is built on; older links take the default	passed	0.0	
+study-link.spec.ts	a link carries refinement between samples; older links draw on the even samples	passed	0.0	
+study-link.spec.ts	a link carries refining the surface along the curve; older links leave the surface on the even samples	passed	0.0	
+study-link.spec.ts	a 3D link carries framing by the points between samples; older links frame the samples alone	passed	0.0	
+study-link.spec.ts	a 3D link carries the shadow's plane; older links cast none	passed	0.0	
+study-link.spec.ts	a 3D link carries the grid of views beside a shadow; older links draw one	passed	0.0	
+study-link.spec.ts	a 3D link carries refinement to the view with its deep zoom; older links refine to the study alone	passed	0.0	
+study-link.spec.ts	a 2D link carries refinement between samples; older links draw on the even samples	passed	0.0	
+study-link.spec.ts	a 2D link carries a camera path; older links have none	passed	0.0	
+study-link.spec.ts	a 2D link carries refinement to the view and its deeper zoom; older links refine to the study alone	passed	0.0	
+study-link.spec.ts	a 2D link carries framing by the points between samples; older links frame the samples alone	passed	0.0	
+study-link.spec.ts	a 2D link carries the probe and how it moves; older links open without it; it moves only while on	passed	0.0	
+study-link.spec.ts	a fixed v1 fixture retains historical defaults and probe presence	passed	0.0	
+study-link.spec.ts	v2 empty deltas use frozen historical snapshots with fresh ownership	passed	0.0	
+study-link.spec.ts	v2 patches preserve falsy data, whole arrays, added groups and explicit absence	passed	0.0	
+study-link.spec.ts	restored v2 fields still reach notebook validation by field name	passed	0.0	
+study-link.spec.ts	v2 refuses malformed envelopes and invalid literal subtrees	passed	0.0	
+study-link.spec.ts	v2 rejects prototype keys at every patch and array depth	passed	0.0	
+study-link.spec.ts	v2 bounds depth, traversal work, envelope bytes and reconstruction separately	passed	0.01	
+study-link.spec.ts	compact writing emits exact independent deltas and preserves the click-time snapshot	passed	0.0	
+study-link.spec.ts	the writer falls back exactly for full winners and ineligible delta data	passed	0.0	
+study-link.spec.ts	writer candidates enforce independent inflated and reconstructed limits	passed	0.0	
+study-link.spec.ts	every production preset and edited study restores exactly with measured savings	passed	0.25	
+study-link.spec.ts	a delta ignores member order, so reordered unchanged data adds nothing	passed	0.0	
+study-link.spec.ts	selection prefers v1 on a real compressed tie and accepts compact beyond the full token limit	passed	0.0	
+study-link.spec.ts	hrefs preserve alternate hosts, subpaths and unrelated query values	passed	0.0	
+study-link.spec.ts	large supported expressions, lists, tracks and camera paths retain every stored value	passed	0.0	
+study-link.spec.ts	published omissions stay historical even when live preset definitions change	passed	0.0	
+study-link.spec.ts	finite engraving links retain settings and old links remain ordinary	passed	0.0	
+study-link.spec.ts	finite engraving animation links keep independent saved setup and reject invalid windows	passed	0.01	
+study-link.spec.ts	finite engraving phrase links conform spans, layer events and views within the family	passed	0.01	
+study-link.spec.ts	finite engraving all-member construction links are opt-in and typed	passed	0.0	
+study-link.spec.ts	planar phrases conform bounded durations, consumed targets and explicit phase events without changing old modes	passed	0.0	
+study-link.spec.ts	phrase links carry further parameters and their keys, and older single-parameter links are unchanged	passed	0.0	
+study-link.spec.ts	phrase camera views round trip by phase, return to the entry view, and refuse malformed keys	passed	0.0	
+study-link.spec.ts	phrase caption placement is a strictly conformed opt-in and older links keep it off	passed	0.0	
+study-link.spec.ts	loom links conform complete settings and keep older planar links unchanged	passed	0.0	
+study-link.spec.ts	loom links carry the reveal and keep older links' motion	passed	0.0	
+study-link.spec.ts	loom links carry derived paths with the pole or distance they read	passed	0.0	
+study-link.spec.ts	three-body links conform the configuration, an edited state and the presentation, never the history	passed	0.01	
+study-link.spec.ts	Mandelbrot and Julia links conform the parameter, cameras and motion, never the budget	passed	0.0	
+study-link.spec.ts	Newton basin links conform the roots, their identities, the camera and the motion, never the budget	passed	0.0	
+study-link.spec.ts	spatial three-body links conform the configuration, an edited state, the camera and the presentation, never the history	passed	0.01	
+study-link.spec.ts	garden links conform settings, selection and view without geometry, and older planar links stay unchanged	passed	0.01	
+study-link.spec.ts	lace links conform settings, selection and view without geometry, and older planar links stay unchanged	passed	0.01	
+study-link.spec.ts	lace motifs and their sizes round-trip, older links open the star, and invalid ones are refused	passed	0.0	
+study-link.spec.ts	garden detail and reveal settings round-trip, default to the static garden, and refuse invalid values	passed	0.0	
+study-link.spec.ts	rational loom links and map motion preserve frozen sources and manual views	passed	0.0	
+study-link.spec.ts	rational loom performances open at their own motion start without replacing the base curve	passed	0.0	
+study-link.spec.ts	loom generated exclusions use source scale without exposing arithmetic tails	passed	0.0	
+study-link.spec.ts	loom ownership coalesces changes and rejects stale/canceled replies	passed	0.08	
+study-link.spec.ts	replacing a loom point request settles its superseded sampler	passed	0.0	
+study-link.spec.ts	loom live scrubbing publishes completed frames while coalescing the newest intent	passed	0.0	
+study-link.spec.ts	loom traversal preserves exact entered endpoints under cancellation in subtraction	passed	0.0	
+study-link.spec.ts	loom traversal and map motion samples carry no arithmetic tails	passed	0.0	
+study-link.spec.ts	loom replaces a timed-out worker before processing coalesced replacement work	passed	0.0	
+study-link.spec.ts	power loom links carry a whole-number degree and older loom links keep their requests	passed	0.0	
+study-link.spec.ts	power loom presets open their own degree and selection over the base curve	passed	0.0	
+study-link.spec.ts	exponential loom links carry no map settings at eᶻ and older loom links keep their requests	passed	0.0	
+study-link.spec.ts	exponential loom presets open a strip and a nautilus over the base curve	passed	0.0	
+study-link.spec.ts	general Möbius loom links carry their coefficients and flow, and older loom links keep their requests	passed	0.0	
+study-link.spec.ts	general Möbius loom presets open their flow at the inverse over the base curve	passed	0.0	
+study-link.spec.ts	composite loom links carry a whole-number degree, never animate it, and older loom links keep their requests	passed	0.0	
+study-link.spec.ts	composite loom map motion grows the power into exp(zⁿ) in its own field, and older composite links keep the composite	passed	0.0	
+study-link.spec.ts	composite map-motion presets open on the power at s = 0 and grow into the composite	passed	0.0	
+study-link.spec.ts	exponential loom map motion grows the identity into eᶻ in its own field, and older exponential links keep eᶻ	passed	0.0	
+study-link.spec.ts	exponential map-motion preset opens on the identity at s = 0 and curls a strip into rings	passed	0.0	
+study-link.spec.ts	power loom map motion folds the identity into zⁿ in its own field, and older power and squaring links keep their maps	passed	0.0	
+study-link.spec.ts	power map-motion preset opens on the identity at s = 0 and folds circles into a flower	passed	0.0	
+study-link.spec.ts	composite loom presets open a shell and a web over the base curve	passed	0.0	
+study-link.spec.ts	continuous generator and separate contour engraving targets round-trip without enabling native families	passed	0.01	
+study-link.spec.ts	spatial phrases conform tracks, reveal, layer events and key views; older links have none	passed	0.01	
+study-link.spec.ts	disk mixture links retain their sampled position and reject conflicting or invalid fields	passed	0.0	
+study-link.spec.ts	rectangle links keep the aspect track and reject incompatible fields	passed	0.0	
+study-link.spec.ts	a lace's plaque settings conform, older lace links open without them, and future, damaged or oversized settings are refused by their field	passed	0.0	
+study-link.spec.ts	three-body links carry Make physical's print, open or closed, and older links open without it	passed	0.0	
+study-link.spec.ts	3D links carry a surface's print settings, open or closed; presets carry the catalog's; older and damaged links are refused by their field	passed	0.01	
+study-link.spec.ts	4D links carry a section's and a framework's print settings, open or closed; presets carry the catalog's; damaged ones are refused by their field	passed	0.0	
+study-link.spec.ts	recursive geometry links conform the figure, generation, ratio, selection and view, never the geometry	passed	0.0	
+study-link.spec.ts	a fractal relief's settings conform under recursive geometry and the Mandelbrot and Julia sets, older links open without them, and damaged ones are refused by their field	passed	0.01	
+study-link.spec.ts	a relief's rising normals conform in its settings, older links open at one height, and a damaged rise is refused by its field	passed	0.01	
+study-link.spec.ts	a relief's hidden keyhole conforms in a study's, a garden's, a fractal's and a lace disk's settings, older links open with a flat back, and a damaged seat is refused by its field	passed	0.01	
+study-link.spec.ts	a link carries the rolling oloid; refuses an impossible one by its field	passed	0.01	

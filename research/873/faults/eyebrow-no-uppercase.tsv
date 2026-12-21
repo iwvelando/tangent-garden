@@ -1,0 +1,4 @@
+file	title	status	seconds	message
+preset-study-3d-first.spec.ts	3d: examples 0–14 replace the whole study	failed	27.71	Error: 3d example 0 (Trefoil · (2, 3)) eyebrow
+preset-study-3d-second.spec.ts	3d: examples 60–74 replace the whole study	interrupted	27.78	
+preset-study-3d-third.spec.ts	3d: examples 120–134 replace the whole study	interrupted	29.5	

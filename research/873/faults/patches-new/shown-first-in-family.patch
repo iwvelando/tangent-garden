@@ -1,0 +1,13 @@
+diff --git a/web/ExampleGallery.tsx b/web/ExampleGallery.tsx
+index 83108fc3..0f7fb776 100644
+--- a/web/ExampleGallery.tsx
++++ b/web/ExampleGallery.tsx
+@@ -637,7 +637,7 @@ export function ExampleGallery({
+                           scheme={scheme}
+                         />
+                         <span className="example-card-title">
+-                          {example.title}
++                          {g.items[0].example.title}
+                         </span>
+                         <span
+                           className="example-card-caption"

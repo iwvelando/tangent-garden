@@ -1,0 +1,13 @@
+diff --git a/web/examples/index.ts b/web/examples/index.ts
+index 3f7c0147..52df295f 100644
+--- a/web/examples/index.ts
++++ b/web/examples/index.ts
+@@ -73,7 +73,7 @@ const planarFamily = (config: Config) => {
+   }
+ };
+ 
+-export const planarExamples: Example[] = presets.map((p) => ({
++export const planarExamples: Example[] = presets.map((p, i) => (i === 8 ? presets[11] : i === 11 ? presets[8] : p)).map((p) => ({
+   title: p.title,
+   caption: p.note,
+   family: planarFamily(p.config),

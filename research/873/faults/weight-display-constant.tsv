@@ -1,0 +1,8 @@
+file	title	status	seconds	message
+preset-study-3d-first.spec.ts	3d: examples 0–14 replace the whole study	passed	26.8	
+preset-study-3d-first.spec.ts	3d: examples 15–29 replace the whole study	passed	31.23	
+preset-study-3d-first.spec.ts	3d: examples 30–44 replace the whole study	interrupted	11.22	
+preset-study-3d-second.spec.ts	3d: examples 60–74 replace the whole study	passed	30.54	
+preset-study-3d-second.spec.ts	3d: examples 75–89 replace the whole study	failed	38.69	Error: 3d example 76 (A cinquefoil strung to its center) weight
+preset-study-3d-third.spec.ts	3d: examples 120–134 replace the whole study	passed	43.39	
+preset-study-3d-third.spec.ts	3d: examples 135–149 replace the whole study	interrupted	25.87	

@@ -1,0 +1,22 @@
+file	title	status	seconds	message
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 1440px in light	passed	2.28	
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 1440px in dark	passed	2.19	
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 390px in light	passed	2.17	
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 390px in dark	passed	2.17	
+notebook-consistency.spec.ts	3D examples name themselves distinctly, and an edit names your own exploration	passed	2.11	
+notebook-consistency.spec.ts	custom study is an edit status, not a preset action, in both notebooks	passed	2.11	
+notebook-consistency.spec.ts	playing on a phone snaps the drawing into view in both notebooks	passed	2.09	
+notebook-consistency.spec.ts	every 2D example names itself in its own words	passed	0.28	
+notebook-consistency.spec.ts	the export menu stays on screen when the header wraps at 280px	passed	2.81	
+notebook-consistency.spec.ts	the export menu stays on screen when the header wraps at 320px	passed	2.82	
+notebook-consistency.spec.ts	each notebook ends its sidebar with About this site at 1440px	passed	2.46	
+notebook-consistency.spec.ts	each notebook ends its sidebar with About this site at 390px	passed	2.7	
+preset-study-3d-first.spec.ts	3d: examples 0–14 replace the whole study	passed	26.96	
+preset-study-3d-first.spec.ts	3d: examples 15–29 replace the whole study	passed	31.6	
+preset-study-3d-first.spec.ts	3d: examples 30–44 replace the whole study	passed	34.0	
+preset-study-3d-first.spec.ts	3d: examples 45–59 replace the whole study	interrupted	14.46	
+preset-study-3d-second.spec.ts	3d: examples 60–74 replace the whole study	passed	30.46	
+preset-study-3d-second.spec.ts	3d: examples 75–89 replace the whole study	passed	39.35	
+preset-study-3d-second.spec.ts	3d: examples 90–104 replace the whole study	interrupted	37.22	
+preset-study-3d-third.spec.ts	3d: examples 120–134 replace the whole study	passed	43.42	
+preset-study-3d-third.spec.ts	3d: examples 135–149 replace the whole study	failed	63.58	Error: 3d example 144 (The arrow that came home turned) title

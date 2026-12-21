@@ -1,0 +1,3 @@
+file	title	status	seconds	message
+layout-pairs-3d.spec.ts	help text in paired fields moves neither neighbor at 1440px in 3D	failed	67.05	Error: 3D · An ellipsoid with a corner cut away, three planes · pair [Normal x | Normal y | Normal z]: opening About the cut's normal moved a control in the pair
+layout-pairs-3d.spec.ts	help text in paired fields moves neither neighbor at 390px in 3D	failed	66.44	Error: 3D · An ellipsoid with a corner cut away, three planes · pair [Normal x | Normal y | Normal z]: opening About the cut's normal moved a control in the pair

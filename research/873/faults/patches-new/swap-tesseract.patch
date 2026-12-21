@@ -1,0 +1,13 @@
+diff --git a/web/examples/index.ts b/web/examples/index.ts
+index 3f7c0147..f9912af0 100644
+--- a/web/examples/index.ts
++++ b/web/examples/index.ts
+@@ -359,7 +359,7 @@ export const spatialThumbnail: ThumbnailSource = async (example) => {
+   return { kind: "image", light, dark };
+ };
+ 
+-export const tesseractExamples: Example[] = tesseractPresets.map((p) => ({
++export const tesseractExamples: Example[] = tesseractPresets.map((p, i) => (i === 8 ? tesseractPresets[11] : i === 11 ? tesseractPresets[8] : p)).map((p) => ({
+   title: p.name,
+   caption: p.detail,
+   // Make physical is offered for this weave's complete rings, and for a

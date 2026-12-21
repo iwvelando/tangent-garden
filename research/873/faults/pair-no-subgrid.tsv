@@ -1,0 +1,7 @@
+file	title	status	seconds	message
+layout-pairs-2d.spec.ts	help text in paired fields moves neither neighbor at 1440px in 2D	failed	0.72	Error: 2D · Ellipse & its evolute · pair [Repeat | Pace]: opening About Repeat moved a control in the pair
+layout-pairs-2d.spec.ts	help text in paired fields moves neither neighbor at 390px in 2D	failed	0.63	Error: 2D · Ellipse & its evolute · pair [Repeat | Pace]: opening About Repeat moved a control in the pair
+layout-pairs-3d.spec.ts	help text in paired fields moves neither neighbor at 1440px in 3D	failed	1.8	Error: 3D · example 0, its parameter track · pair [Weight | Depth]: opening About Weight moved a control in the pair
+layout-pairs-3d.spec.ts	help text in paired fields moves neither neighbor at 390px in 3D	failed	1.68	Error: 3D · example 0, its parameter track · pair [Weight | Depth]: opening About Weight moved a control in the pair
+layout-pairs-4d.spec.ts	help text in paired fields moves neither neighbor at 1440px in 4D	failed	1.1	Error: 4D · A cube beyond a cube · pair [xy angle | xz angle]: opening About xy angle moved a control in the pair
+layout-pairs-4d.spec.ts	help text in paired fields moves neither neighbor at 390px in 4D	failed	1.13	Error: 4D · A cube beyond a cube · pair [xy angle | xz angle]: opening About xy angle moved a control in the pair

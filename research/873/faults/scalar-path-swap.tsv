@@ -1,0 +1,27 @@
+file	title	status	seconds	message
+scalar-fields-3d.spec.ts	spatial radii and tangent reach accept constants and reject variables	passed	2.89	
+scalar-fields-3d.spec.ts	spatial custom domain and shape fields share the bounded scalar parser	passed	2.75	
+scalar-fields-3d.spec.ts	spatial involute anchor and string lengths share the bounded scalar parser	passed	3.16	
+scalar-fields-3d.spec.ts	spatial tangent-foot pole coordinates share the bounded scalar parser	passed	2.53	
+scalar-fields-3d.spec.ts	spatial orthotomic pole coordinates share the bounded scalar parser	passed	2.54	
+scalar-fields-3d.spec.ts	spatial involute input anchor and string share the bounded scalar parser	passed	2.14	
+scalar-fields-3d.spec.ts	spatial coil input radius, angle and turns share the bounded scalar parser	passed	2.52	
+scalar-fields-3d.spec.ts	the shadow's plane shares the bounded scalar parser	passed	2.12	
+scalar-fields-3d.spec.ts	spatial inversion center, radius and derived pole share the bounded scalar parser	passed	3.33	
+scalar-fields-3d.spec.ts	spatial harmonic center, term, and domain fields share the bounded scalar parser	passed	6.81	
+scalar-fields-3d.spec.ts	spatial frame reference, angle, twist, width and distance share the bounded scalar parser	passed	4.07	
+scalar-fields-3d.spec.ts	spatial canal radius shares the bounded scalar parser	passed	2.5	
+scalar-fields-3d.spec.ts	spatial vector-field seeds, escape and time share the bounded scalar parser	passed	3.5	
+scalar-fields-3d.spec.ts	spatial polygon vertices and the arrow's angle share the bounded scalar parser	passed	3.15	
+scalar-fields-3d.spec.ts	spatial pursuer starts, speeds, capture and time share the bounded scalar parser	passed	3.46	
+scalar-fields-3d.spec.ts	spatial surface shape, domain, offset and reach share the bounded scalar parser	passed	9.09	
+scalar-fields-3d.spec.ts	spatial mirror light, source and ray length share the bounded scalar parser	passed	7.19	
+scalar-fields-3d.spec.ts	spatial implicit fields share the bounded scalar parser	failed	31.61	Error: expect(received).toBe(expected) // Object.is equality
+scalar-fields-3d.spec.ts	spatial ruled shift and rate share the bounded scalar parser	passed	2.15	
+scalar-fields-3d.spec.ts	the cut plane's normal and offset share the bounded scalar parser	passed	2.18	
+scalar-fields-3d.spec.ts	a cut's other planes share the bounded scalar parser	passed	2.36	
+scalar-fields-3d.spec.ts	the see-through opacity shares the bounded scalar parser	passed	1.86	
+scalar-fields-3d.spec.ts	spatial engraving endpoints share scalar expressions and preserve source drafts	passed	3.24	
+scalar-fields-3d.spec.ts	the surface workshop's lengths share scalar parsing and preserve overlapping edits	passed	17.31	
+scalar-fields-3d.spec.ts	a refused 3D scalar shows its error under its own field at 1440px	passed	1.95	
+scalar-fields-3d.spec.ts	a refused 3D scalar shows its error under its own field at 390px	passed	1.94	

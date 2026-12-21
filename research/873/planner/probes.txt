@@ -1,0 +1,22 @@
+tests/preset-study.ts class=tests full=None 5 chromium files
+    all: detail.spec.ts preset-study-3d-first.spec.ts preset-study-3d-second.spec.ts preset-study-3d-third.spec.ts preset-study.spec.ts
+tests/help-tiers.ts class=tests full=None 6 chromium files
+    all: detail.spec.ts help-text.spec.ts preset-study-3d-first.spec.ts preset-study-3d-second.spec.ts preset-study-3d-third.spec.ts preset-study.spec.ts
+tests/pair-sweep.ts class=tests full=None 5 chromium files
+    all: detail.spec.ts layout-pairs-2d.spec.ts layout-pairs-3d.spec.ts layout-pairs-4d.spec.ts layout.spec.ts
+tests/scalar-field-helpers.ts class=tests full=None 4 chromium files
+    all: detail.spec.ts scalar-fields-3d.spec.ts scalar-fields-4d.spec.ts scalar-fields.spec.ts
+tests/proved-region.ts class=tests full=None 3 chromium files
+    all: detail.spec.ts spatial-event-catalog.spec.ts spatial-events.spec.ts
+tests/gallery-helpers.ts class=tests full=None 25 chromium files
+    all: atlas-generators.spec.ts atlas-path.spec.ts atlas-sheet.spec.ts atlas.spec.ts crystal-journey.spec.ts detail.spec.ts engraving-flight.spec.ts engraving-generators.spec.ts engraving-phrase.spec.ts excursion-flight.spec.ts finite-engraving.spec.ts fourier-import.spec.ts gallery.spec.ts hopf-journey.spec.ts journeys-adoption.spec.ts journeys-failures.spec.ts journeys-layout.spec.ts journeys-steps.spec.ts journeys-walkthrough.spec.ts number-format.spec.ts overlay-journeys.spec.ts spatial-atlas.spec.ts spatial-family.spec.ts spatial-minimal-optics.spec.ts spatial-surface-family.spec.ts
+web/spatial/CutPanel.tsx class=product full=None 228 chromium files
+    among the Batch C files: atlas.spec.ts finite-engraving.spec.ts gallery.spec.ts help-text.spec.ts layout-pairs-3d.spec.ts layout.spec.ts notebook-consistency.spec.ts preset-study-3d-first.spec.ts preset-study-3d-second.spec.ts preset-study-3d-third.spec.ts preset-study.spec.ts scalar-fields-3d.spec.ts scalar-fields-4d.spec.ts spatial-event-catalog.spec.ts spatial-events.spec.ts spatial-strokes.spec.ts (16 of 20)
+web/spatial/SightPanel.tsx class=product full=None 228 chromium files
+    among the Batch C files: atlas.spec.ts finite-engraving.spec.ts gallery.spec.ts help-text.spec.ts layout-pairs-3d.spec.ts layout.spec.ts notebook-consistency.spec.ts preset-study-3d-first.spec.ts preset-study-3d-second.spec.ts preset-study-3d-third.spec.ts preset-study.spec.ts scalar-fields-3d.spec.ts scalar-fields-4d.spec.ts spatial-event-catalog.spec.ts spatial-events.spec.ts spatial-strokes.spec.ts (16 of 20)
+web/export-quality.ts class=product full=None 250 chromium files
+    among the Batch C files: atlas.spec.ts finite-engraving.spec.ts gallery.spec.ts help-text.spec.ts layout-pairs-2d.spec.ts layout-pairs-3d.spec.ts layout-pairs-4d.spec.ts layout.spec.ts notebook-consistency.spec.ts preset-study-3d-first.spec.ts preset-study-3d-second.spec.ts preset-study-3d-third.spec.ts preset-study.spec.ts scalar-fields-3d.spec.ts scalar-fields-4d.spec.ts scalar-fields-relief.spec.ts scalar-fields.spec.ts spatial-event-catalog.spec.ts spatial-events.spec.ts spatial-strokes.spec.ts (20 of 20)
+web/spatial/story.ts class=product full=None 250 chromium files
+    among the Batch C files: atlas.spec.ts finite-engraving.spec.ts gallery.spec.ts help-text.spec.ts layout-pairs-2d.spec.ts layout-pairs-3d.spec.ts layout-pairs-4d.spec.ts layout.spec.ts notebook-consistency.spec.ts preset-study-3d-first.spec.ts preset-study-3d-second.spec.ts preset-study-3d-third.spec.ts preset-study.spec.ts scalar-fields-3d.spec.ts scalar-fields-4d.spec.ts scalar-fields-relief.spec.ts scalar-fields.spec.ts spatial-event-catalog.spec.ts spatial-events.spec.ts spatial-strokes.spec.ts (20 of 20)
+web/examples/2d/a-dendrite-dark.webp class=artwork full=None 20 chromium files
+    all: browser.spec.ts crystal-journey.spec.ts csp.spec.ts gallery.spec.ts help-text.spec.ts hopf-journey.spec.ts journeys-adoption.spec.ts journeys-failures.spec.ts journeys-layout.spec.ts journeys-steps.spec.ts journeys-walkthrough.spec.ts notebook-consistency.spec.ts overlay-journeys.spec.ts preset-study-3d-first.spec.ts preset-study-3d-second.spec.ts preset-study-3d-third.spec.ts preset-study.spec.ts sitemap.spec.ts smoke.spec.ts study-link.spec.ts

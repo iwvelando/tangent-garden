@@ -1,0 +1,172 @@
+  [webkit] › mobile-inputs.spec.ts › desktop retains compact input typography
+  [webkit] › mobile-inputs.spec.ts › the page opts out of iOS text autosizing
+  [webkit] › mobile-inputs.spec.ts › touch input typography › focusing gallery search leaves the phone study at its scroll position
+  [webkit] › mobile-inputs.spec.ts › touch input typography › inputs avoid the focus-zoom trigger at 390px
+  [webkit] › mobile-inputs.spec.ts › touch input typography › inputs avoid the focus-zoom trigger at 844px
+  [webkit] › webkit.spec.ts › 24-cell section controls and stills survive scalar click and blur in WebKit
+  [webkit] › webkit.spec.ts › 2d atlas pointer adoption keeps quiet focus on the atlas button
+  [webkit] › webkit.spec.ts › 3d atlas pointer adoption keeps quiet focus on the atlas button
+  [webkit] › webkit.spec.ts › 4D atlas scalar blur, paired inspection and quiet return in WebKit 390
+  [webkit] › webkit.spec.ts › 4D atlas scalar blur, paired inspection and quiet return in WebKit 844
+  [webkit] › webkit.spec.ts › a 10 s parameter animation exports every frame with exact timing
+  [webkit] › webkit.spec.ts › a 4D phrase keys the base sphere's camera and cuts the selection in WebKit at phone width
+  [webkit] › webkit.spec.ts › a 60 fps MP4 decodes with exact timing
+  [webkit] › webkit.spec.ts › a button its own press disables keeps keyboard focus
+  [webkit] › webkit.spec.ts › a carried Hopf point turns on, edits and turns off after click and blur in WebKit
+  [webkit] › webkit.spec.ts › a checkbox below a surface's pair keeps its clearance (margin suppression false)
+  [webkit] › webkit.spec.ts › a checkbox below a surface's pair keeps its clearance (margin suppression true)
+  [webkit] › webkit.spec.ts › a drawn stroke's closing segment can be corrected
+  [webkit] › webkit.spec.ts › a Hopf neighborhood opens, edits and moves after click and blur in WebKit
+  [webkit] › webkit.spec.ts › a Hopf polygon's vertices edit, add and remove after click and blur in WebKit
+  [webkit] › webkit.spec.ts › A knot remembers: engraving scalar blur, label clicks and range spacing work in WebKit
+  [webkit] › webkit.spec.ts › a link to a fitted study opens with its turn in WebKit
+  [webkit] › webkit.spec.ts › a loop's round trip between Draw a loop and curves that smooth themselves keeps its place and focus by clicks
+  [webkit] › webkit.spec.ts › a pinch or a scroll zooms the outline about the pointer, as on the loom's panes
+  [webkit] › webkit.spec.ts › a press near the outline selects; only a deliberate drag corrects
+  [webkit] › webkit.spec.ts › a receiver view inset draws and exports through WebKit
+  [webkit] › webkit.spec.ts › a rectangle aspect edit, field switch and blur stay reachable in WebKit
+  [webkit] › webkit.spec.ts › a relief's wall guide saves in Safari as a PDF that rereads at true size
+  [webkit] › webkit.spec.ts › A surface remembers its bending: engraving scalar blur, label clicks and range spacing work in WebKit
+  [webkit] › webkit.spec.ts › A thread learns the surface keeps Safari experiment focus, keyboard return and ordinary adoption
+  [webkit] › webkit.spec.ts › an adopted harmonic fit plays its turn and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › an atlas path is planned by taps, adopted, and brings Play into view, focusing it after keyboard use, in WebKit at phone width
+  [webkit] › webkit.spec.ts › an engraving left without a target hands on keyboard focus, not a click's, and Probe heads its own section in Safari
+  [webkit] › webkit.spec.ts › an open current curve waits for Close outline, then behaves as any outline
+  [webkit] › webkit.spec.ts › an open spatial curve closes by click and by keyboard in WebKit
+  [webkit] › webkit.spec.ts › anchoring contour normals preserves checkbox clicks and scalar blur in WebKit
+  [webkit] › webkit.spec.ts › Apollonian garden entry, scalar blur, phone controls and return preserve focus
+  [webkit] › webkit.spec.ts › atlas curated De Jong attractor pair, size, framing and range controls preserve focus at 1440px
+  [webkit] › webkit.spec.ts › atlas curated De Jong attractor pair, size, framing and range controls preserve focus at 390px
+  [webkit] › webkit.spec.ts › atlas curated Ellipse & its pedal pair, size, framing and range controls preserve focus at 1440px
+  [webkit] › webkit.spec.ts › atlas curated Ellipse & its pedal pair, size, framing and range controls preserve focus at 390px
+  [webkit] › webkit.spec.ts › atlas curated Light inside a circle pair, size, framing and range controls preserve focus at 1440px
+  [webkit] › webkit.spec.ts › atlas curated Light inside a circle pair, size, framing and range controls preserve focus at 390px
+  [webkit] › webkit.spec.ts › atlas first range has independent portrait clearance before native UI relayout (margin suppression false)
+  [webkit] › webkit.spec.ts › atlas first range has independent portrait clearance before native UI relayout (margin suppression true)
+  [webkit] › webkit.spec.ts › atlas pointer blur and keyboard focus preserve the study at 1440px
+  [webkit] › webkit.spec.ts › atlas pointer blur and keyboard focus preserve the study at 390px
+  [webkit] › webkit.spec.ts › atlas portrait Generate clearance survives first open and landscape rotation
+  [webkit] › webkit.spec.ts › atlas sheet export and return at 390 × 844
+  [webkit] › webkit.spec.ts › atlas sheet export and return at 844 × 390
+  [webkit] › webkit.spec.ts › complex loom entry, scalar blur, paired phone controls and return preserve focus
+  [webkit] › webkit.spec.ts › complex loom threads stay selectable through hidden hit paths in WebKit
+  [webkit] › webkit.spec.ts › construction layer labels work by click, keyboard and scalar blur at phone width in WebKit
+  [webkit] › webkit.spec.ts › correction recomputation keeps controls and measurements steady in WebKit
+  [webkit] › webkit.spec.ts › crystal journey selection, scalar blur and return focus in WebKit at 1280x600
+  [webkit] › webkit.spec.ts › crystal journey selection, scalar blur and return focus in WebKit at 390x844
+  [webkit] › webkit.spec.ts › crystal journey selection, scalar blur and return focus in WebKit at 844x390
+  [webkit] › webkit.spec.ts › current-curve import preserves focus, labels and scroll ownership in WebKit
+  [webkit] › webkit.spec.ts › curved 4D A ring in passing renders and exports through WebKit
+  [webkit] › webkit.spec.ts › curved 4D A sphere in passing renders and exports through WebKit
+  [webkit] › webkit.spec.ts › curves that smooth themselves: entry, scalar blur, phone playback and return preserve focus
+  [webkit] › webkit.spec.ts › drawn Fourier adoption stays prominent and visible while scrolling in WebKit
+  [webkit] › webkit.spec.ts › drawn Fourier controls fit, play, scrub and adopt from label clicks in WebKit
+  [webkit] › webkit.spec.ts › drawn Fourier input preserves drafts and camera across click, blur and keyboard return in WebKit
+  [webkit] › webkit.spec.ts › drawn Fourier playback stays with the visible drawing through phone rotations in WebKit
+  [webkit] › webkit.spec.ts › each drawing pane keeps its own zoom and trackpad behavior in Safari's engine
+  [webkit] › webkit.spec.ts › easing factor accepts edits and preserves them across checkbox click and blur in both notebooks
+  [webkit] › webkit.spec.ts › engraving phrase spans and arranging work in WebKit at phone width
+  [webkit] › webkit.spec.ts › finite engraving all-member construction label clicks work in WebKit
+  [webkit] › webkit.spec.ts › finite engraving controls work from label clicks and scalar blur in WebKit
+  [webkit] › webkit.spec.ts › finite engraving member stepper clicks and keys work in WebKit
+  [webkit] › webkit.spec.ts › finite engraving range pair has ordinary field gaps on first open (margin suppression false)
+  [webkit] › webkit.spec.ts › finite engraving range pair has ordinary field gaps on first open (margin suppression true)
+  [webkit] › webkit.spec.ts › finite engraving shares Safari playback, slider keys and selected construction clicks
+  [webkit] › webkit.spec.ts › fit refusals read as errors beside the action that caused them
+  [webkit] › webkit.spec.ts › fitting action help stays centered and immediately below its button across layouts
+  [webkit] › webkit.spec.ts › fitting an outline moves no control above it
+  [webkit] › webkit.spec.ts › flower controls, pole selection and paired still work after click and blur in WebKit
+  [webkit] › webkit.spec.ts › full-screen lace follows a panned keyboard viewport at 440px
+  [webkit] › webkit.spec.ts › full-screen lace follows a panned keyboard viewport at 956px
+  [webkit] › webkit.spec.ts › Hopf journey selection and Base path keep focus and choice in WebKit at 390x844
+  [webkit] › webkit.spec.ts › Hopf journey selection and Base path keep focus and choice in WebKit at 844x390
+  [webkit] › webkit.spec.ts › hyperbolic lace entry, scalar blur, phone controls and return preserve focus
+  [webkit] › webkit.spec.ts › implicit atlas entry, scalar blur, inspection and return in WebKit 390
+  [webkit] › webkit.spec.ts › implicit atlas entry, scalar blur, inspection and return in WebKit 844
+  [webkit] › webkit.spec.ts › implicit engraving scalar blur, selection and native-stack refusal work in Safari
+  [webkit] › webkit.spec.ts › journey control keeps focus and its text while its drawing updates
+  [webkit] › webkit.spec.ts › journey cross-notebook controls and adoption preserve Safari focus from 3d
+  [webkit] › webkit.spec.ts › journey cross-notebook controls and adoption preserve Safari focus from 4d
+  [webkit] › webkit.spec.ts › journey navigation and playback keep the viewport and buttons steady in WebKit
+  [webkit] › webkit.spec.ts › journey pointer and keyboard navigation restore focus without Safari rings
+  [webkit] › webkit.spec.ts › journey row fades, snaps and reveals focus in WebKit at 390px
+  [webkit] › webkit.spec.ts › journey row fades, snaps and reveals focus in WebKit at 844px
+  [webkit] › webkit.spec.ts › line weights draw strokes in WebKit WebGL
+  [webkit] › webkit.spec.ts › localized lift lifted renders and exports through WebKit
+  [webkit] › webkit.spec.ts › localized lift reference renders and exports through WebKit
+  [webkit] › webkit.spec.ts › loom drawings update during uninterrupted scrubbing in WebKit: A square grid, curved
+  [webkit] › webkit.spec.ts › loom drawings update during uninterrupted scrubbing in WebKit: Circles through infinity
+  [webkit] › webkit.spec.ts › Make physical for a 2D study opens, prepares and returns by clicks in WebKit
+  [webkit] › webkit.spec.ts › Make physical opens, prepares and returns by clicks in WebKit
+  [webkit] › webkit.spec.ts › Make physical over a three-body study returns focus to that study in WebKit
+  [webkit] › webkit.spec.ts › Mandelbrot and Julia sets: a click entry focuses Return to study without a ring, as does the progress help's export link
+  [webkit] › webkit.spec.ts › Newton basins: removing a root by click moves focus to Add root without a ring, and a root field keeps its text on blur
+  [webkit] › webkit.spec.ts › on an iPhone › every 2d select keeps the fields' height
+  [webkit] › webkit.spec.ts › on an iPhone › every 3d select keeps the fields' height
+  [webkit] › webkit.spec.ts › on an iPhone › every 4d select keeps the fields' height
+  [webkit] › webkit.spec.ts › on an iPhone › notebook drawings own their touches with no mode to enter
+  [webkit] › webkit.spec.ts › on an iPhone › the harmonic fit's sampling help and view controls leave the study alone
+  [webkit] › webkit.spec.ts › on an iPhone, a study arriving after Drawing › leaves the page at the drawing
+  [webkit] › webkit.spec.ts › outline close-up zoom preserves geometry and separates multitouch from correction
+  [webkit] › webkit.spec.ts › outline correction handles pointer, keyboard, history and rotations in WebKit
+  [webkit] › webkit.spec.ts › outline drags pan open space and reserve nearby strokes for correction
+  [webkit] › webkit.spec.ts › overlay journey focus, scalar blur and stable navigation in WebKit at 390x844
+  [webkit] › webkit.spec.ts › overlay journey focus, scalar blur and stable navigation in WebKit at 844x390
+  [webkit] › webkit.spec.ts › overlay viewport contains the whole page in WebKit at 440x860
+  [webkit] › webkit.spec.ts › overlay viewport contains the whole page in WebKit at 956x376
+  [webkit] › webkit.spec.ts › paired bypass 1440px exports synchronized geometry through WebKit
+  [webkit] › webkit.spec.ts › paired bypass 390px exports synchronized geometry through WebKit
+  [webkit] › webkit.spec.ts › phrase camera buttons set and show a key view in WebKit at phone width
+  [webkit] › webkit.spec.ts › phrase keys survive scalar blur, invalid drafts and seek in WebKit at phone width
+  [webkit] › webkit.spec.ts › phrase phases are arranged and a second parameter keyed in WebKit at phone width
+  [webkit] › webkit.spec.ts › PNG export keeps an iterated map's embedded density in WebKit
+  [webkit] › webkit.spec.ts › PNG export works in WebKit
+  [webkit] › webkit.spec.ts › portrait loom playback remains visible in WebKit: A square grid, curved
+  [webkit] › webkit.spec.ts › portrait loom playback remains visible in WebKit: Circles through infinity
+  [webkit] › webkit.spec.ts › pressing the drawing focuses it without a ring
+  [webkit] › webkit.spec.ts › Print a detail moves focus in and back out quietly after a click, ringed from the keyboard, and takes a region typed and left
+  [webkit] › webkit.spec.ts › riding a ray draws in perspective and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › see-through sheets and dashed hidden lines draw and export through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › shell bypass diagram renders and exports through WebKit
+  [webkit] › webkit.spec.ts › shell bypass shadow renders and exports through WebKit
+  [webkit] › webkit.spec.ts › spatial canal surface with a vanishing envelope renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial custom developable renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial framed ribbon with an exposed seam renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial harmonic generator with vectors and ellipses renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial level surface with its sections renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial mirror with its caustic sheets renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial phrase layers, turns and arranging work in WebKit at phone width
+  [webkit] › webkit.spec.ts › spatial refracting dome with its receiver renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial ruled harmonic loom renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial spatial cyclic pursuit with connecting polygons renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial sphere inversion of a projection renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial surface with its focal sheets renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial tangent-foot projection renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial tangent-line orthotomic renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spatial vector-field trajectories standing alone renders and exports through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › spherical weave Rings from a sphere renders and exports through WebKit
+  [webkit] › webkit.spec.ts › spherical weave Tori between two circles renders and exports through WebKit
+  [webkit] › webkit.spec.ts › staircase journey recovers its animation after an out-of-range typing intermediate in WebKit
+  [webkit] › webkit.spec.ts › the cut plane draws, exports and peels through WebKit WebGL and H.264
+  [webkit] › webkit.spec.ts › the export sliders stay put while their formats are checked again
+  [webkit] › webkit.spec.ts › the harmonic fit returns focus to its entry by click and by keyboard in WebKit
+  [webkit] › webkit.spec.ts › the keyboard steps through outline points
+  [webkit] › webkit.spec.ts › the loop's round trip between Draw a loop and the lace keeps its place and focus by clicks
+  [webkit] › webkit.spec.ts › the manual camera draws through a perspective lens in WebKit WebGL
+  [webkit] › webkit.spec.ts › the palette button closes its open menu in WebKit
+  [webkit] › webkit.spec.ts › the plaque workshop moves focus in and back out without Safari rings after a click, and with them from the keyboard
+  [webkit] › webkit.spec.ts › the zoetrope opens over a three-body study, turns and returns the focus in WebKit
+  [webkit] › webkit.spec.ts › Threads becoming surfaces keeps Next step still from opening through every step in WebKit at 1440px
+  [webkit] › webkit.spec.ts › Threads becoming surfaces keeps Next step still from opening through every step in WebKit at 390px
+  [webkit] › webkit.spec.ts › three bodies in space: entry, a z value's blur, named views, restore, phone playback and return preserve focus
+  [webkit] › webkit.spec.ts › three bodies: entry, scalar blur, restore, phone playback and return preserve focus
+  [webkit] › webkit.spec.ts › WebKit decodes exact MP4 endpoints without paused presentation notifications
+  [webkit] › webkit.spec.ts › WebKit offers MP4 only, with 60 fps and no loop setting
+  [webkit] › webkit.spec.ts › WebKit opens a study link made elsewhere and copies its own
+  [webkit] › webkit.spec.ts › What a shadow leaves out keeps Next step still from opening through every step in WebKit at 1440px
+  [webkit] › webkit.spec.ts › What a shadow leaves out keeps Next step still from opening through every step in WebKit at 390px
+  [webkit] › webkit.spec.ts › What a shadow leaves out keeps Safari experiment focus, keyboard return and ordinary adoption
+  [webkit] › webkit.spec.ts › zoomed overlays paint the whole WebKit viewport at 768x1024
+  [webkit] › webkit.spec.ts › zoomed overlays paint the whole WebKit viewport at 956x376
+Listing tests:
+Total: 170 tests in 2 files

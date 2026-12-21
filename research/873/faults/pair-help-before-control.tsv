@@ -1,0 +1,3 @@
+file	title	status	seconds	message
+layout-pairs-3d.spec.ts	help text in paired fields moves neither neighbor at 1440px in 3D	failed	1.89	Error: 3D · example 0, its parameter track · pair [Weight | Depth]: opening About Depth moved a control in the pair
+layout-pairs-3d.spec.ts	help text in paired fields moves neither neighbor at 390px in 3D	failed	1.85	Error: 3D · example 0, its parameter track · pair [Weight | Depth]: opening About Depth moved a control in the pair

@@ -1,0 +1,12 @@
+Schedule report from 5 runs, newest first: 50321174340 50230592639 50204556706 50199664857 49986734348 (5 examined for timeouts)
+  runs with usable timings: Chromium 5, Go race 5, Go native 5
+  Chromium, 12 shards: slowest predicted 16.1 min now, 14.9 min after a refresh (23.0 and 21.3 min with setup and a slow runner; margin line 23 min)
+    spatial-geodesics.spec.ts: packed at 356 s, measured 407 s
+    spatial-events.spec.ts: packed at 536 s, measured 497 s
+    spatial-family.spec.ts: packed at 220 s, measured 255 s
+    scalar-fields.spec.ts: packed at 366 s, measured 399 s
+    layout.spec.ts: packed at 554 s, measured 522 s
+  Go race, 6 shards: slowest share 10.8 min now, 9.2 min after a refresh (17.6 and 15.1 min on a slow runner; step limit 19)
+  Go native, 6 shards: slowest share 5.3 min now, 4.7 min after a refresh (8.9 and 8.1 min on a slow runner; step limit 9)
+  maintenance: imbalance: in each of the latest 3 runs the slowest Chromium shard ran 230 s or more past the mean; a refresh is predicted to save 75 s
+A maintenance refresh is warranted, in one narrow pull request: make test-durations RUN="50321174340 50230592639 50204556706 50199664857 49986734348" and make race-durations RUN="50321174340 50230592639 50204556706 50199664857 49986734348", then make schedule-report RUN="50321174340 50230592639 50204556706 50199664857 49986734348" again for the prediction after.

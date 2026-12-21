@@ -1,0 +1,146 @@
+file	title	status	seconds	message
+spatial-projection-ui.spec.ts	Projection is orthographic by default and offers three labeled lenses	passed	1.36	
+spatial-projection-ui.spec.ts	orbit, zoom and Reset view move the camera and keep its projection	passed	1.21	
+spatial-projection-ui.spec.ts	the shaded still and the line drawing share the perspective, unlike the orthographic one	passed	2.67	
+spatial-projection-ui.spec.ts	animations draw in the projection, which cannot change meanwhile, and Stop restores the manual camera	passed	1.08	
+spatial-projection-ui.spec.ts	a camera path flies in the drawing's projection, and a finished one is explored in it	passed	1.16	
+spatial-projection-ui.spec.ts	a link that replaces a preset's study resets to the default view, not the preset's	passed	1.91	
+spatial-projection-ui.spec.ts	a link carries the projection, and a preset without one opens orthographic	passed	3.1	
+spatial-projection-ui.spec.ts	the perspective presets open in their own projection and view, and fly in it	passed	6.4	
+spatial-projection-ui.spec.ts	the chosen angle offers a lens angle beside the named views, from the lens shown before	passed	1.65	
+spatial-projection-ui.spec.ts	the lens angle moves no control as it appears, 1440 px wide	passed	1.49	
+spatial-projection-ui.spec.ts	the lens angle moves no control as it appears, 390 px wide	passed	1.42	
+spatial-projection-ui.spec.ts	a link and Reset view keep the chosen angle, an animation holds it, and exports record it	failed	34.45	Error: expect(locator).toHaveValue(expected) failed
+spatial-projection-ui.spec.ts	the tunnel opens through its own chosen angle with the eye inside the tube, and loops once around	passed	10.93	
+study-link.spec.ts	expanded journeys adopt complete independent presets with active scalar experiments and ordinary links	passed	0.02	
+study-link.spec.ts	trajectory family scopes round trip and older links retain the first path	passed	0.0	
+study-link.spec.ts	a story and its rests round trip; older links and other studies have neither	passed	0.0	
+study-link.spec.ts	every preset round-trips through a link unchanged	passed	0.17	
+study-link.spec.ts	every 3D example's opening study round-trips through a link unchanged	passed	0.16	
+study-link.spec.ts	a 2D link carries a probe between samples; older ones snap it	passed	0.0	
+study-link.spec.ts	anchored contour normals round trip; older studies retain their drawing	passed	0.0	
+study-link.spec.ts	a 3D link carries a probe between samples; older ones snap it	passed	0.0	
+study-link.spec.ts	a 3D link carries a patch's probe between grid samples; older ones snap it	passed	0.0	
+study-link.spec.ts	a 3D link carries the surface probe's plots; older ones plot along the rows	passed	0.0	
+study-link.spec.ts	a link carries probe playback with its probe	passed	0.0	
+study-link.spec.ts	links made before the surface probe keep their probe as it was	passed	0.0	
+study-link.spec.ts	a mirror's link carries the light or mirror probe; older ones open without it	passed	0.0	
+study-link.spec.ts	a link carries the probe on a patch's offset	passed	0.0	
+study-link.spec.ts	a link carries the helicoid–catenoid family as a mirror or interface, with no new fields	passed	0.0	
+study-link.spec.ts	a link carries the helicoid–catenoid family, its offset and its focal sheets on request	passed	0.0	
+study-link.spec.ts	a link carries the probe on a patch's focal sheet	passed	0.0	
+study-link.spec.ts	links are compact, url-safe, and readable by an independent decoder	passed	0.09	
+study-link.spec.ts	hrefs carry the notebook in the query and the study in the fragment	passed	0.0	
+study-link.spec.ts	damaged, oversized, and future links are refused without a study	passed	0.01	
+study-link.spec.ts	a too-large study is refused when the link is made	passed	0.0	
+study-link.spec.ts	every invalid field is refused by name	passed	0.0	
+study-link.spec.ts	3D and 4D fields are refused by name	passed	0.0	
+study-link.spec.ts	construction subsets round-trip independently and old links preserve their combined visibility	passed	0.0	
+study-link.spec.ts	every planar preset retains the old construction visibility for all subsets	passed	0.01	
+study-link.spec.ts	fields a link predates take the notebook's defaults	passed	0.01	
+study-link.spec.ts	a polar source's missing radius or angle opens as 0	passed	0.0	
+study-link.spec.ts	links made by version 1 keep opening	passed	0.0	
+study-link.spec.ts	a link carries a cut's other planes and their side, and refuses bad ones	passed	0.0	
+study-link.spec.ts	a link carries the cut and a peel; refuses a zero normal and a peel without the cut	passed	0.0	
+study-link.spec.ts	a link carries seeing through, line weight, taper, dashes and fading; refuses an opacity outside its range or an unknown way	passed	0.03	
+study-link.spec.ts	2D and 4D links carry the line weight; older links draw regular strokes; an unknown weight is refused	passed	0.0	
+study-link.spec.ts	a link carries the manual camera's projection; refuses an unknown one	passed	0.0	
+study-link.spec.ts	a link carries the chosen lens angle in whole degrees, the normal lens's in older links; refuses others	passed	0.01	
+study-link.spec.ts	a link carries a lens's target depth; older links have none, and nonfinite ones are refused	passed	0.0	
+study-link.spec.ts	a link carries how the probe moves while parameters vary; a grid's probe stays	passed	0.0	
+study-link.spec.ts	a link carries whether a refined receiver plays at full refinement	passed	0.0	
+study-link.spec.ts	a link carries a camera path, its leg times and its flight; refuses turns, times, views and names outside their limits	passed	0.0	
+study-link.spec.ts	links preserve optional key-view easing and reject nonboolean values	passed	0.0	
+study-link.spec.ts	links round-trip easing factors in both notebooks and retain legacy defaults	passed	0.01	
+study-link.spec.ts	a link carries what a camera path turns about; older links turn about the plane	passed	0.0	
+study-link.spec.ts	a link carries a flight that fits each frame; older links draw every frame about the starting study	passed	0.0	
+study-link.spec.ts	a link carries a camera flying its path while the geometry moves; never while orbiting	passed	0.0	
+study-link.spec.ts	a link carries how an animation repeats and paces; older links play once, steadily; never loops what cannot return	passed	0.01	
+study-link.spec.ts	2D and 4D links carry how an animation repeats and paces; older links play once, steadily; never loops what cannot return	passed	0.01	
+study-link.spec.ts	a link carries a camera riding a ray while light is traced; never otherwise	passed	0.0	
+study-link.spec.ts	a link carries the curve a construction is built on; older links build on the base	passed	0.0	
+study-link.spec.ts	a link carries the involute a construction is built on; older links take the default	passed	0.0	
+study-link.spec.ts	a link carries restarts after a break; older links never restart	passed	0.0	
+study-link.spec.ts	a link carries the coil a construction is built on; older links take the default	passed	0.0	
+study-link.spec.ts	a link carries refinement between samples; older links draw on the even samples	passed	0.0	
+study-link.spec.ts	a link carries refining the surface along the curve; older links leave the surface on the even samples	passed	0.0	
+study-link.spec.ts	a 3D link carries framing by the points between samples; older links frame the samples alone	passed	0.0	
+study-link.spec.ts	a 3D link carries the shadow's plane; older links cast none	passed	0.0	
+study-link.spec.ts	a 3D link carries the grid of views beside a shadow; older links draw one	passed	0.0	
+study-link.spec.ts	a 3D link carries refinement to the view with its deep zoom; older links refine to the study alone	passed	0.0	
+study-link.spec.ts	a 2D link carries refinement between samples; older links draw on the even samples	passed	0.0	
+study-link.spec.ts	a 2D link carries a camera path; older links have none	passed	0.0	
+study-link.spec.ts	a 2D link carries refinement to the view and its deeper zoom; older links refine to the study alone	passed	0.0	
+study-link.spec.ts	a 2D link carries framing by the points between samples; older links frame the samples alone	passed	0.0	
+study-link.spec.ts	a 2D link carries the probe and how it moves; older links open without it; it moves only while on	passed	0.0	
+study-link.spec.ts	a fixed v1 fixture retains historical defaults and probe presence	passed	0.0	
+study-link.spec.ts	v2 empty deltas use frozen historical snapshots with fresh ownership	passed	0.0	
+study-link.spec.ts	v2 patches preserve falsy data, whole arrays, added groups and explicit absence	passed	0.0	
+study-link.spec.ts	restored v2 fields still reach notebook validation by field name	passed	0.0	
+study-link.spec.ts	v2 refuses malformed envelopes and invalid literal subtrees	passed	0.0	
+study-link.spec.ts	v2 rejects prototype keys at every patch and array depth	passed	0.0	
+study-link.spec.ts	v2 bounds depth, traversal work, envelope bytes and reconstruction separately	passed	0.01	
+study-link.spec.ts	compact writing emits exact independent deltas and preserves the click-time snapshot	passed	0.0	
+study-link.spec.ts	the writer falls back exactly for full winners and ineligible delta data	passed	0.0	
+study-link.spec.ts	writer candidates enforce independent inflated and reconstructed limits	passed	0.0	
+study-link.spec.ts	every production preset and edited study restores exactly with measured savings	passed	0.18	
+study-link.spec.ts	a delta ignores member order, so reordered unchanged data adds nothing	failed	0.0	AssertionError: Expected values to be strictly deep-equal:
+study-link.spec.ts	selection prefers v1 on a real compressed tie and accepts compact beyond the full token limit	passed	0.01	
+study-link.spec.ts	hrefs preserve alternate hosts, subpaths and unrelated query values	passed	0.0	
+study-link.spec.ts	large supported expressions, lists, tracks and camera paths retain every stored value	passed	0.01	
+study-link.spec.ts	published omissions stay historical even when live preset definitions change	passed	0.0	
+study-link.spec.ts	finite engraving links retain settings and old links remain ordinary	passed	0.0	
+study-link.spec.ts	finite engraving animation links keep independent saved setup and reject invalid windows	passed	0.01	
+study-link.spec.ts	finite engraving phrase links conform spans, layer events and views within the family	passed	0.01	
+study-link.spec.ts	finite engraving all-member construction links are opt-in and typed	passed	0.0	
+study-link.spec.ts	planar phrases conform bounded durations, consumed targets and explicit phase events without changing old modes	passed	0.0	
+study-link.spec.ts	phrase links carry further parameters and their keys, and older single-parameter links are unchanged	passed	0.01	
+study-link.spec.ts	phrase camera views round trip by phase, return to the entry view, and refuse malformed keys	passed	0.0	
+study-link.spec.ts	phrase caption placement is a strictly conformed opt-in and older links keep it off	passed	0.0	
+study-link.spec.ts	loom links conform complete settings and keep older planar links unchanged	passed	0.0	
+study-link.spec.ts	loom links carry the reveal and keep older links' motion	passed	0.0	
+study-link.spec.ts	loom links carry derived paths with the pole or distance they read	passed	0.01	
+study-link.spec.ts	three-body links conform the configuration, an edited state and the presentation, never the history	passed	0.03	
+study-link.spec.ts	Mandelbrot and Julia links conform the parameter, cameras and motion, never the budget	passed	0.01	
+study-link.spec.ts	Newton basin links conform the roots, their identities, the camera and the motion, never the budget	passed	0.01	
+study-link.spec.ts	spatial three-body links conform the configuration, an edited state, the camera and the presentation, never the history	passed	0.02	
+study-link.spec.ts	garden links conform settings, selection and view without geometry, and older planar links stay unchanged	passed	0.01	
+study-link.spec.ts	lace links conform settings, selection and view without geometry, and older planar links stay unchanged	passed	0.01	
+study-link.spec.ts	lace motifs and their sizes round-trip, older links open the star, and invalid ones are refused	passed	0.0	
+study-link.spec.ts	garden detail and reveal settings round-trip, default to the static garden, and refuse invalid values	passed	0.0	
+study-link.spec.ts	rational loom links and map motion preserve frozen sources and manual views	passed	0.0	
+study-link.spec.ts	rational loom performances open at their own motion start without replacing the base curve	passed	0.0	
+study-link.spec.ts	loom generated exclusions use source scale without exposing arithmetic tails	passed	0.0	
+study-link.spec.ts	loom ownership coalesces changes and rejects stale/canceled replies	passed	0.07	
+study-link.spec.ts	replacing a loom point request settles its superseded sampler	passed	0.0	
+study-link.spec.ts	loom live scrubbing publishes completed frames while coalescing the newest intent	passed	0.0	
+study-link.spec.ts	loom traversal preserves exact entered endpoints under cancellation in subtraction	passed	0.0	
+study-link.spec.ts	loom traversal and map motion samples carry no arithmetic tails	passed	0.0	
+study-link.spec.ts	loom replaces a timed-out worker before processing coalesced replacement work	passed	0.0	
+study-link.spec.ts	power loom links carry a whole-number degree and older loom links keep their requests	passed	0.0	
+study-link.spec.ts	power loom presets open their own degree and selection over the base curve	passed	0.0	
+study-link.spec.ts	exponential loom links carry no map settings at eᶻ and older loom links keep their requests	passed	0.0	
+study-link.spec.ts	exponential loom presets open a strip and a nautilus over the base curve	passed	0.0	
+study-link.spec.ts	general Möbius loom links carry their coefficients and flow, and older loom links keep their requests	passed	0.0	
+study-link.spec.ts	general Möbius loom presets open their flow at the inverse over the base curve	passed	0.0	
+study-link.spec.ts	composite loom links carry a whole-number degree, never animate it, and older loom links keep their requests	passed	0.0	
+study-link.spec.ts	composite loom map motion grows the power into exp(zⁿ) in its own field, and older composite links keep the composite	passed	0.0	
+study-link.spec.ts	composite map-motion presets open on the power at s = 0 and grow into the composite	passed	0.0	
+study-link.spec.ts	exponential loom map motion grows the identity into eᶻ in its own field, and older exponential links keep eᶻ	passed	0.0	
+study-link.spec.ts	exponential map-motion preset opens on the identity at s = 0 and curls a strip into rings	passed	0.0	
+study-link.spec.ts	power loom map motion folds the identity into zⁿ in its own field, and older power and squaring links keep their maps	passed	0.0	
+study-link.spec.ts	power map-motion preset opens on the identity at s = 0 and folds circles into a flower	passed	0.0	
+study-link.spec.ts	composite loom presets open a shell and a web over the base curve	passed	0.0	
+study-link.spec.ts	continuous generator and separate contour engraving targets round-trip without enabling native families	passed	0.01	
+study-link.spec.ts	spatial phrases conform tracks, reveal, layer events and key views; older links have none	passed	0.01	
+study-link.spec.ts	disk mixture links retain their sampled position and reject conflicting or invalid fields	passed	0.0	
+study-link.spec.ts	rectangle links keep the aspect track and reject incompatible fields	passed	0.0	
+study-link.spec.ts	a lace's plaque settings conform, older lace links open without them, and future, damaged or oversized settings are refused by their field	passed	0.0	
+study-link.spec.ts	three-body links carry Make physical's print, open or closed, and older links open without it	passed	0.01	
+study-link.spec.ts	3D links carry a surface's print settings, open or closed; presets carry the catalog's; older and damaged links are refused by their field	passed	0.01	
+study-link.spec.ts	4D links carry a section's and a framework's print settings, open or closed; presets carry the catalog's; damaged ones are refused by their field	passed	0.0	
+study-link.spec.ts	recursive geometry links conform the figure, generation, ratio, selection and view, never the geometry	passed	0.0	
+study-link.spec.ts	a fractal relief's settings conform under recursive geometry and the Mandelbrot and Julia sets, older links open without them, and damaged ones are refused by their field	passed	0.01	
+study-link.spec.ts	a relief's rising normals conform in its settings, older links open at one height, and a damaged rise is refused by its field	passed	0.01	
+study-link.spec.ts	a relief's hidden keyhole conforms in a study's, a garden's, a fractal's and a lace disk's settings, older links open with a flat back, and a damaged seat is refused by its field	passed	0.01	
+study-link.spec.ts	a link carries the rolling oloid; refuses an impossible one by its field	passed	0.01	

@@ -1,0 +1,97 @@
+file	title	status	seconds	message
+export-equivalence.spec.ts	3D Trefoil · (2, 3), hairline, light: the 1 × PNG is the live canvas, pixel for pixel	failed	31.96	Error: expect(locator).toHaveValue(expected) failed
+export-equivalence.spec.ts	3D Trefoil · (2, 3), hairline, dark: the 1 × PNG is the live canvas, pixel for pixel	failed	31.73	Error: expect(locator).toHaveValue(expected) failed
+export-equivalence.spec.ts	3D Trefoil · (2, 3), regular, light: the 1 × PNG is the live canvas, pixel for pixel	passed	2.62	
+export-equivalence.spec.ts	3D Trefoil · (2, 3), regular, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	2.6	
+export-equivalence.spec.ts	3D An engraved trefoil tube, bold, light: the 1 × PNG is the live canvas, pixel for pixel	passed	6.39	
+export-equivalence.spec.ts	3D An engraved trefoil tube, bold, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	6.36	
+export-equivalence.spec.ts	3D A Klein bottle passing through itself, regular, light: the 1 × PNG is the live canvas, pixel for pixel	passed	6.95	
+export-equivalence.spec.ts	3D A Klein bottle passing through itself, regular, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	6.92	
+export-equivalence.spec.ts	3D A coiled tube running into the distance, hairline, light: the 1 × PNG is the live canvas, pixel for pixel	failed	32.37	Error: expect(locator).toHaveValue(expected) failed
+export-equivalence.spec.ts	3D A coiled tube running into the distance, hairline, dark: the 1 × PNG is the live canvas, pixel for pixel	failed	32.37	Error: expect(locator).toHaveValue(expected) failed
+export-equivalence.spec.ts	3D A coiled tube running into the distance, regular, light: the 1 × PNG is the live canvas, pixel for pixel	passed	4.25	
+export-equivalence.spec.ts	3D A coiled tube running into the distance, regular, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	4.24	
+export-equivalence.spec.ts	3D Spiric sections through three nested tori, regular, light: the 1 × PNG is the live canvas, pixel for pixel	passed	11.86	
+export-equivalence.spec.ts	3D Spiric sections through three nested tori, regular, dark: the 1 × PNG is the live canvas, pixel for pixel	passed	11.96	
+export-equivalence.spec.ts	3D, light: the 1 × line drawing traces the lines the canvas shows	passed	2.25	
+export-equivalence.spec.ts	3D, dark: the 1 × line drawing traces the lines the canvas shows	passed	2.32	
+export-equivalence.spec.ts	2D, light: the 1 × PNG and the SVG are the drawing shown	passed	2.08	
+export-equivalence.spec.ts	4D, light: the 1 × PNG and the SVG are the drawing shown	passed	2.52	
+export-equivalence.spec.ts	2D, dark: the 1 × PNG and the SVG are the drawing shown	passed	2.02	
+export-equivalence.spec.ts	4D, dark: the 1 × PNG and the SVG are the drawing shown	passed	2.5	
+export-equivalence.spec.ts	2D engraving, family, light, default: the 1 × PNG and the SVG are the drawing shown	passed	2.5	
+export-equivalence.spec.ts	2D engraving, family, dark, cobalt: the 1 × PNG and the SVG are the drawing shown	passed	2.48	
+export-equivalence.spec.ts	2D engraving, selected, light, cobalt: the 1 × PNG and the SVG are the drawing shown	passed	2.45	
+export-equivalence.spec.ts	2D engraving, selected, dark, default: the 1 × PNG and the SVG are the drawing shown	passed	2.46	
+export-equivalence.spec.ts	4D paired: the 1 × PNG and the SVG are both panels shown	passed	3.03	
+export-equivalence.spec.ts	2d, light: alternate scheme exports match the live drawing	passed	2.08	
+export-equivalence.spec.ts	3d, light: alternate scheme exports match the live drawing	passed	2.84	
+export-equivalence.spec.ts	4d, light: alternate scheme exports match the live drawing	passed	2.55	
+export-equivalence.spec.ts	2d, dark: alternate scheme exports match the live drawing	passed	2.04	
+export-equivalence.spec.ts	3d, dark: alternate scheme exports match the live drawing	passed	2.87	
+export-equivalence.spec.ts	4d, dark: alternate scheme exports match the live drawing	passed	2.53	
+export-equivalence.spec.ts	extended engraving rollArm keeps vectors and decoded still output in both presentations	passed	4.73	
+export-equivalence.spec.ts	extended engraving contourLevel keeps vectors and decoded still output in both presentations	passed	3.58	
+spatial-cut.spec.ts	line drawings of studies without a cut are unchanged	failed	2.88	Error: expect(received).toEqual(expected) // deep equality
+spatial-cut.spec.ts	the plane is n̂·p = d with a unit normal; invalid fields are named	passed	0.01	
+spatial-cut.spec.ts	each scope cuts its own passes, and never the probe or the edge	passed	0.0	
+spatial-cut.spec.ts	the edge is where the drawn triangles cross the plane	passed	0.01	
+spatial-cut.spec.ts	corners on the plane, coplanar faces and missing corners leave no stray edge	passed	0.0	
+spatial-cut.spec.ts	the peel runs from the farthest drawn point along n̂ to the nearest, exactly	passed	0.0	
+spatial-cut.spec.ts	linework without a cut is unchanged by the cut's arguments	passed	0.03	
+spatial-cut.spec.ts	a cut sheet hides nothing where it is cut away	passed	0.03	
+spatial-cut.spec.ts	cutting lines too clips them exactly at the plane	passed	0.01	
+spatial-cut.spec.ts	the edge is drawn on its own sheet and stays visible there	passed	0.01	
+spatial-cut.spec.ts	a sphere cut at z = h has the circle of radius √(R² − h²) as its edge, converging as the mesh refines	passed	1.41	
+spatial-cut.spec.ts	the drawing hides the sheet beyond the plane and draws the edge on it, in the PNG and the lines alike	passed	2.38	
+spatial-cut.spec.ts	the panel's controls set the plane, refuse a zero normal, and reset with a preset	passed	2.41	
+spatial-cut.spec.ts	the ellipsoid hides its whole focal surface until the cut opens it	passed	5.54	
+spatial-sight.spec.ts	a developable at 4,800 samples exports its visible lines within the work limit	passed	2.39	
+spatial-sight.spec.ts	studies drawn opaque with hidden lines hidden are unchanged	failed	15.08	Error: expect(received).toEqual(expected) // deep equality
+spatial-sight.spec.ts	the default sees nothing through; an invalid opacity is named and leaves sheets opaque	passed	0.01	
+spatial-sight.spec.ts	see-through sheets take two by two samples a pixel on a multisampled canvas when the target fits	passed	0.0	
+spatial-sight.spec.ts	arc length runs along each polyline in space and restarts where it breaks	passed	0.0	
+spatial-sight.spec.ts	faint hidden lines are exactly the parts the sampled test leaves out	passed	0.04	
+spatial-sight.spec.ts	hidden lines fade once more behind each further sheet, up to three, only when asked	passed	0.25	
+spatial-sight.spec.ts	dashed hidden lines are dashes measured along the line in space, one per 1% of the page's shorter side	passed	0.09	
+spatial-sight.spec.ts	the probe behind sheets is drawn its own way, or as other lines are when it has none	passed	0.15	
+spatial-sight.spec.ts	an export records the probe's own way only when it differs from other lines'	passed	0.0	
+spatial-sight.spec.ts	an export records seeing through only when it is on, and states its rule	passed	0.0	
+spatial-sight.spec.ts	see-through sheets lay the mean of every layer over the background by 1 − (1 − α)ⁿ, whatever their order	passed	3.38	
+spatial-sight.spec.ts	see-through outlines are multisampled like the opaque drawing's	passed	3.87	
+spatial-sight.spec.ts	lines behind sheets are drawn faint or dashed over the sheet in front, and nothing else changes	passed	4.03	
+spatial-sight.spec.ts	the probe behind sheets is drawn its own way over the sheet in front, and nothing else changes	passed	4.35	
+spatial-sight.spec.ts	the panel sets how sheets and lines behind them are drawn, names an invalid opacity, and resets with a preset	passed	3.53	
+spatial-sight.spec.ts	while the probe is on, the panel sets how it is drawn behind sheets, and a preset resets it	passed	2.24	
+spatial-sight.spec.ts	without half-float targets, see-through sheets are drawn opaque and say so, and the lines' setting still applies	passed	1.71	
+spatial-sight.spec.ts	the visible-lines export draws lines behind sheets as the drawing does, and records how	passed	2.78	
+spatial-sight.spec.ts	the Klein bottle opens seen through, its sections inside its wall dashed	passed	3.78	
+spatial-sight.spec.ts	lines behind several sheets fade again behind each layer, counted as the spheres stack, opaque or seen through	passed	10.99	
+spatial-strokes.spec.ts	a stroke's width is its weight on a 1000 × 760 page, scaled with the page	passed	0.01	
+spatial-strokes.spec.ts	each segment knows the neighbors it joins, so strokes mitre only where a polyline continues	passed	0.0	
+spatial-strokes.spec.ts	a stroke is as wide as its weight, live and in a still, and a hairline stays one pixel	failed	31.2	Error: expect(received).toEqual(expected) // deep equality
+spatial-strokes.spec.ts	a stroke narrower than a pixel keeps its width as coverage, and perspective keeps a stroke's width	passed	1.46	
+spatial-strokes.spec.ts	strokes passing behind a perspective eye keep only their visible part	passed	1.86	
+spatial-strokes.spec.ts	strokes lying on an oblique sheet stay whole	passed	2.53	
+spatial-strokes.spec.ts	strokes ink only lines the vector export finds visible, and ink those, orthographic and close in perspective	passed	5.04	
+spatial-strokes.spec.ts	contact rings stay inked from inside the animated trefoil and torus in PNG and vector exports	passed	10.48	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with one plane	passed	3.96	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with inside a segment	passed	3.46	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with perspective inside a segment	passed	3.82	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with six planes	passed	3.6	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with beyond every plane	passed	3.4	
+spatial-strokes.spec.ts	a round joint keeps the retained arm with beyond any plane	passed	3.54	
+spatial-strokes.spec.ts	exports record the weight; vector lines carry each stroke's width; hairlines leave files as they were	failed	2.59	Error: expect(received).toBeUndefined()
+spatial-strokes.spec.ts	an animation export draws the weight it began with, ending on the still	passed	4.78	
+spatial-strokes.spec.ts	the weight control offers every weight, and presets bring their own	failed	31.36	Error: expect(locator).toHaveValue(expected) failed
+spatial-strokes.spec.ts	strokes behind sheets never pass their opacity where segments meet	passed	3.46	
+spatial-strokes.spec.ts	thin strokes crossing in front leave the strokes behind them whole	passed	2.72	
+spatial-strokes.spec.ts	strokes turning sharper than 120° are joined round, neither parting nor doubling	passed	6.18	
+spatial-strokes.spec.ts	the tanglecube's hairline box edges move continuously in an orbit	passed	1.99	
+spatial-strokes.spec.ts	the tanglecube's fine box edges move continuously in an orbit	passed	1.85	
+spatial-strokes.spec.ts	the tanglecube's regular box edges move continuously in an orbit	passed	1.84	
+spatial-strokes.spec.ts	the tanglecube's bold box edges move continuously in an orbit	passed	1.83	
+spatial-strokes.spec.ts	the tanglecube's hairline box edges move continuously in an orbit	passed	2.35	
+spatial-strokes.spec.ts	the tanglecube's fine box edges move continuously in an orbit	passed	2.28	
+spatial-strokes.spec.ts	the tanglecube's regular box edges move continuously in an orbit	passed	2.34	
+spatial-strokes.spec.ts	the tanglecube's bold box edges move continuously in an orbit	passed	2.26	

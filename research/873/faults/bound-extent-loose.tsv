@@ -1,0 +1,37 @@
+file	title	status	seconds	message
+spatial-event-catalog.spec.ts	each story's events and sides are the analysis's, in order	passed	0.01	
+spatial-event-catalog.spec.ts	the proved region holds every point with F ≤ c up to the story's reach	passed	0.03	
+spatial-event-catalog.spec.ts	each event's bracket is its neighboring sides and its critical level, in the story's order	passed	0.0	
+spatial-event-catalog.spec.ts	a new level moves the shown event onto the event whose state it is, and keeps a shared one	passed	0.0	
+spatial-event-catalog.spec.ts	a multi-event story applies while its recipe and an enclosing box remain	passed	0.0	
+spatial-event-catalog.spec.ts	notes name the critical levels on each side, with true minus signs	passed	0.0	
+spatial-event-catalog.spec.ts	the passage rests at every side it passes, and its ends are exact	passed	0.03	
+spatial-event-catalog.spec.ts	multi-event presets open their first state and their own film	passed	0.0	
+spatial-event-catalog.spec.ts	the tanglecube's chooser shows each event's states, and a state changes only the level	passed	12.83	
+spatial-event-catalog.spec.ts	typing a state's level is choosing it, and the chooser follows it	passed	10.52	
+spatial-event-catalog.spec.ts	previews stay serial across event changes: one in flight, three kept	passed	10.81	
+spatial-event-catalog.spec.ts	the double torus has one event, two handles, and no chooser	passed	4.18	
+spatial-event-catalog.spec.ts	a multi-event story travels in its link with its level, and the chooser opens at it	passed	7.76	
+spatial-event-catalog.spec.ts	a rest's frames reuse one calculation while the camera flies on	passed	5.38	
+spatial-event-catalog.spec.ts	the tanglecube's film rests at each side, its seeks are exact, and its movie decodes	passed	10.11	
+spatial-events.spec.ts	each story's states straddle its one critical level	passed	0.01	
+spatial-events.spec.ts	the proved region holds every point with F ≤ c up to the story's reach	failed	0.02	Error: bounds the solid breaks or falls short of
+spatial-events.spec.ts	one comparison per axis fails exactly where a matcher per sample did	passed	0.02	
+spatial-events.spec.ts	the proved-region check finds each broken bound on the stories' own lattices	failed	0.05	Error: handle
+spatial-events.spec.ts	a story applies while its recipe and an enclosing box remain	passed	0.01	
+spatial-events.spec.ts	the mesh is compared only when it is complete	passed	0.0	
+spatial-events.spec.ts	story notes compare the mesh and never give the singular surface a genus	passed	0.0	
+spatial-events.spec.ts	without a story, every note is as before	passed	0.02	
+spatial-events.spec.ts	the level rests at the bracket's levels, and its ends are exact	passed	0.03	
+spatial-events.spec.ts	story presets open their before state and their own film	passed	0.03	
+spatial-events.spec.ts	the resolved handle lattice reads as a sphere after editing its controls	passed	4.36	
+spatial-events.spec.ts	two-drops: the strip chooses each state, forward and back, changing only the level	passed	7.44	
+spatial-events.spec.ts	handle: the strip chooses each state, forward and back, changing only the level	passed	8.8	
+spatial-events.spec.ts	two-drops: choosing the base state ends a film and restores the study	passed	8.58	
+spatial-events.spec.ts	handle: choosing the base state ends a film and restores the study	passed	10.21	
+spatial-events.spec.ts	a level still being evaluated settles before a state applies	passed	5.21	
+spatial-events.spec.ts	an edit that leaves the recipe or its box sets the story aside until restored	passed	6.34	
+spatial-events.spec.ts	too close for the grid, the note says so rather than relabel the mesh	passed	2.71	
+spatial-events.spec.ts	previews are bounded: three per refresh, none for a level	passed	7.76	
+spatial-events.spec.ts	a story travels in its link; older links and other studies have none	passed	6.23	
+spatial-events.spec.ts	the story's film rests beside the event, and its movie decodes with the seeks' levels	passed	8.47	

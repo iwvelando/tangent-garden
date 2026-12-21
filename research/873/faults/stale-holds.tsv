@@ -1,0 +1,12 @@
+file	title	status	seconds	message
+preset-study-3d-first.spec.ts	3d: examples 0–14 replace the whole study	passed	26.57	
+preset-study-3d-first.spec.ts	3d: examples 15–29 replace the whole study	passed	32.31	
+preset-study-3d-first.spec.ts	3d: examples 30–44 replace the whole study	passed	34.25	
+preset-study-3d-first.spec.ts	3d: examples 45–59 replace the whole study	passed	39.8	
+preset-study-3d-second.spec.ts	3d: examples 60–74 replace the whole study	passed	30.62	
+preset-study-3d-second.spec.ts	3d: examples 75–89 replace the whole study	passed	40.23	
+preset-study-3d-second.spec.ts	3d: examples 90–104 replace the whole study	passed	52.04	
+preset-study-3d-second.spec.ts	3d: examples 105–119 replace the whole study	passed	51.25	
+preset-study-3d-third.spec.ts	3d: examples 120–134 replace the whole study	passed	43.65	
+preset-study-3d-third.spec.ts	3d: examples 135–149 replace the whole study	passed	64.33	
+preset-study-3d-third.spec.ts	3d: examples 150–164 replace the whole study	failed	71.41	Error: expect(received).toEqual(expected) // deep equality

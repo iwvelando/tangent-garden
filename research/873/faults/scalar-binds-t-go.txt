@@ -1,0 +1,12 @@
+    --- FAIL: FuzzCompiledMatchesClosureEvaluator/seed#87 (0.00s)
+        equivalence_test.go:215: "(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((t)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))": error <nil>, the closure evaluator gives t is not allowed in a constant expression
+    --- FAIL: FuzzCompiledMatchesClosureEvaluator/seed#89 (0.00s)
+        equivalence_test.go:215: "---------------------------------------------------------------t": error <nil>, the closure evaluator gives t is not allowed in a constant expression
+    --- FAIL: FuzzCompiledMatchesClosureEvaluator/seed#90 (0.00s)
+        equivalence_test.go:215: "t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t": error expression nesting exceeds 64, the closure evaluator gives t is not allowed in a constant expression
+    --- FAIL: FuzzCompiledMatchesClosureEvaluator/seed#91 (0.00s)
+        equivalence_test.go:215: "t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t^t": error <nil>, the closure evaluator gives t is not allowed in a constant expression
+FAIL
+FAIL	tangentgarden/engine/expr	0.295s
+FAIL
+go test exit 1

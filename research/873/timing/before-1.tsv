@@ -1,0 +1,414 @@
+file	title	status	seconds
+gallery.spec.ts	thumbnail readiness reports the card, busy state and both fingerprints	passed	0.82
+gallery.spec.ts	all journeys are available from the 2d gallery	passed	1.95
+gallery.spec.ts	all journeys are available from the 3d gallery	passed	2.89
+gallery.spec.ts	all journeys are available from the 4d gallery	passed	2.4
+gallery.spec.ts	journeys share one scrolling row at 360px	passed	0.71
+gallery.spec.ts	journeys share one scrolling row at 390px	passed	0.83
+gallery.spec.ts	journeys share one scrolling row at 844px	passed	0.73
+gallery.spec.ts	journeys share one scrolling row at 1440px	passed	0.83
+gallery.spec.ts	the 2D gallery shows every example with a current thumbnail	passed	3.58
+gallery.spec.ts	the 3D gallery shows every example with a current thumbnail	passed	7.3
+gallery.spec.ts	the 4D gallery shows every example with a current thumbnail	passed	2.62
+gallery.spec.ts	choosing a card loads its example and closes the gallery	passed	0.81
+gallery.spec.ts	dismissing the gallery keeps the current study	passed	0.6
+gallery.spec.ts	search and families narrow the gallery	passed	0.36
+gallery.spec.ts	arrow keys move between cards	passed	0.3
+gallery.spec.ts	previous and next step through the 2D examples	passed	0.36
+gallery.spec.ts	previous and next step through the 3D examples	passed	1.92
+gallery.spec.ts	the gallery's families stay one scrolling row on a 390 × 844 phone	passed	1.55
+gallery.spec.ts	the gallery's families stay one scrolling row on a 844 × 390 phone	passed	1.58
+gallery.spec.ts	complex-map thumbnails pair the source and image planes, twice as wide	passed	1.78
+gallery.spec.ts	complex-map cards tile their section evenly at 1280 × 800	passed	0.61
+gallery.spec.ts	complex-map cards tile their section evenly at 390 × 844	passed	0.61
+gallery.spec.ts	complex-map cards tile their section evenly at 844 × 390	passed	0.62
+gallery.spec.ts	the gallery fills a phone screen without sideways scrolling in light	passed	0.3
+gallery.spec.ts	the gallery fills a phone screen without sideways scrolling in dark	passed	0.31
+gallery.spec.ts	atlas opens nine roulette variants and cancel preserves the original study	passed	1.0
+gallery.spec.ts	atlas scheduler bounds work, supersedes stale generations and isolates snapshots	passed	0.05
+gallery.spec.ts	atlas geometry and resolved parameters match ordinary WASM requests in every cell	passed	0.86
+gallery.spec.ts	atlas expression ranges identify invalid cells and never adopt invalid drafts	passed	1.18
+gallery.spec.ts	atlas adoption changes only its two parameters and matches copied-link reload and SVG export	passed	1.65
+gallery.spec.ts	atlas delayed work is serial and cannot revive after regeneration, cancel or notebook switch	passed	6.28
+gallery.spec.ts	atlas artwork and keyboard controls at 390px in light with alternate colors	passed	0.98
+gallery.spec.ts	atlas artwork and keyboard controls at 1440px in light with alternate colors	passed	1.04
+gallery.spec.ts	atlas artwork and keyboard controls at 390px in dark with alternate colors	passed	0.98
+gallery.spec.ts	atlas artwork and keyboard controls at 1440px in dark with alternate colors	passed	0.93
+gallery.spec.ts	atlas defaults stay finite and increasing at scalar extremes and zero tracing distance	passed	0.0
+gallery.spec.ts	atlas entry stays disabled for invalid and pending scalar edits	passed	3.24
+gallery.spec.ts	atlas entry uses tiered compatibility help and disables unsupported or excessive studies	passed	1.28
+gallery.spec.ts	atlas preserves edited layers, probe, animation, raw bounds and refined manual camera on cancel and adoption	passed	4.25
+gallery.spec.ts	atlas engine timeout stops unsent numerical work instead of queuing behind a timed-out computation	passed	0.0
+gallery.spec.ts	atlas center cell keeps the frozen values exactly when rounding moves the midpoint	passed	0.11
+gallery.spec.ts	atlas treats any engine refusal as an unavailable cell, whatever its wording	passed	0.1
+gallery.spec.ts	atlas tabs switch between grid and full-quality variant without scrolling at 390px	passed	1.22
+gallery.spec.ts	atlas tabs switch between grid and full-quality variant without scrolling at 1440px	passed	1.36
+gallery.spec.ts	atlas reports a worker failure that arrives after an edit and keeps it through later edits	passed	0.0
+gallery.spec.ts	atlas stale worker timeout also invalidates a replacement generation	passed	0.0
+gallery.spec.ts	atlas owns delivered geometry independently across cells and inspection	passed	0.0
+gallery.spec.ts	atlas freezes the whole study before later queued cells or adoption read it	passed	0.0
+gallery.spec.ts	atlas pending range replacements and a newer study link discard old work	passed	4.38
+gallery.spec.ts	atlas entry stops playback and desktop sidebar scrolling leaves the drawing fixed	passed	0.95
+gallery.spec.ts	atlas entry invalidates a pending still export and never emits its late file	passed	2.12
+gallery.spec.ts	atlas admission reserves capped previews and original-quality hidden families and refinement	passed	0.0
+gallery.spec.ts	atlas refuses delivered geometry beyond its aggregate numeric storage cap	passed	0.2
+gallery.spec.ts	atlas typing keeps the Generate button and feedback stable between scalar replies	passed	2.14
+gallery.spec.ts	atlas actions and headers align with their drawings at 390px	passed	0.9
+gallery.spec.ts	atlas actions and headers align with their drawings at 844px	passed	0.88
+gallery.spec.ts	atlas actions and headers align with their drawings at 1440px	passed	0.93
+gallery.spec.ts	atlas Generate spacing is independent of paired-field margins on first portrait open and rotation	passed	0.64
+gallery.spec.ts	atlas inspection timeout returns to the grid with its failure visible	passed	0.95
+gallery.spec.ts	atlas keeps focus in a range when editing after inspecting a variant	passed	1.03
+gallery.spec.ts	atlas catalog supports only active roulette, consumed poles and curated map coefficients	passed	0.0
+gallery.spec.ts	atlas catalog roulette 3 samples inclusive values and isolates preview quality from adoption	passed	0.11
+gallery.spec.ts	atlas catalog roulette 5 samples inclusive values and isolates preview quality from adoption	passed	0.11
+gallery.spec.ts	atlas catalog pole 3 samples inclusive values and isolates preview quality from adoption	passed	0.1
+gallery.spec.ts	atlas catalog pole 5 samples inclusive values and isolates preview quality from adoption	passed	0.11
+gallery.spec.ts	atlas catalog light 3 samples inclusive values and isolates preview quality from adoption	passed	0.11
+gallery.spec.ts	atlas catalog light 5 samples inclusive values and isolates preview quality from adoption	passed	0.11
+gallery.spec.ts	atlas catalog clifford 3 samples inclusive values and isolates preview quality from adoption	passed	0.11
+gallery.spec.ts	atlas catalog clifford 5 samples inclusive values and isolates preview quality from adoption	passed	0.11
+gallery.spec.ts	atlas catalog dejong 3 samples inclusive values and isolates preview quality from adoption	passed	0.1
+gallery.spec.ts	atlas catalog dejong 5 samples inclusive values and isolates preview quality from adoption	passed	0.11
+gallery.spec.ts	atlas twenty-five cell queue discards obsolete storage, coalesces inspection and enforces delivered numeric cap	passed	0.04
+gallery.spec.ts	atlas shared framing combines robust member fits without discarding distant families	passed	0.01
+gallery.spec.ts	atlas direct roulette 3 grid matches ordinary WASM at disclosed preview quality	passed	1.15
+gallery.spec.ts	atlas direct roulette 5 grid matches ordinary WASM at disclosed preview quality	passed	1.46
+gallery.spec.ts	atlas direct pole 3 grid matches ordinary WASM at disclosed preview quality	passed	1.05
+gallery.spec.ts	atlas direct pole 5 grid matches ordinary WASM at disclosed preview quality	passed	1.51
+gallery.spec.ts	atlas direct clifford 3 grid matches ordinary WASM at disclosed preview quality	passed	2.53
+gallery.spec.ts	atlas direct clifford 5 grid matches ordinary WASM at disclosed preview quality	passed	3.07
+gallery.spec.ts	atlas pair switching preserves frozen geometry and cannot apply dormant parameter fields	passed	1.47
+gallery.spec.ts	atlas Clifford full-density adoption survives links and PNG/SVG exports without preview overrides	passed	3.55
+gallery.spec.ts	atlas signature roulette light 390px uses five columns and current palette	passed	1.36
+gallery.spec.ts	atlas signature roulette light 1440px uses five columns and current palette	passed	1.43
+gallery.spec.ts	atlas signature roulette dark 390px uses five columns and current palette	passed	1.36
+gallery.spec.ts	atlas signature roulette dark 1440px uses five columns and current palette	passed	1.46
+gallery.spec.ts	atlas signature pole light 390px uses five columns and current palette	passed	1.53
+gallery.spec.ts	atlas signature pole light 1440px uses five columns and current palette	passed	1.55
+gallery.spec.ts	atlas signature pole dark 390px uses five columns and current palette	passed	1.52
+gallery.spec.ts	atlas signature pole dark 1440px uses five columns and current palette	passed	1.54
+gallery.spec.ts	atlas signature light light 390px uses five columns and current palette	passed	1.49
+gallery.spec.ts	atlas signature light light 1440px uses five columns and current palette	passed	1.59
+gallery.spec.ts	atlas signature light dark 390px uses five columns and current palette	passed	1.52
+gallery.spec.ts	atlas signature light dark 1440px uses five columns and current palette	passed	1.61
+gallery.spec.ts	atlas signature dejong light 390px uses five columns and current palette	passed	2.12
+gallery.spec.ts	atlas signature dejong light 1440px uses five columns and current palette	passed	2.18
+gallery.spec.ts	atlas signature dejong dark 390px uses five columns and current palette	passed	2.1
+gallery.spec.ts	atlas signature dejong dark 1440px uses five columns and current palette	passed	2.15
+gallery.spec.ts	atlas signature clifford light 390px uses five columns and current palette	passed	2.13
+gallery.spec.ts	atlas signature clifford light 1440px uses five columns and current palette	passed	2.14
+gallery.spec.ts	atlas signature clifford dark 390px uses five columns and current palette	passed	2.11
+gallery.spec.ts	atlas signature clifford dark 1440px uses five columns and current palette	passed	2.12
+gallery.spec.ts	atlas inspection refines to the full-quality fitted camera before enabling adoption	passed	2.15
+gallery.spec.ts	atlas pole budgets reserve every integrated trajectory's points	passed	0.0
+gallery.spec.ts	atlas generated defaults remove endpoint arithmetic tails without rounding the source or entered ranges	passed	1.04
+gallery.spec.ts	atlas grid size stays chosen across cancel, adoption, another study and reload	passed	3.81
+gallery.spec.ts	atlas grid size survives denied browser storage in memory	passed	0.92
+gallery.spec.ts	atlas numeric range text stays clean after adoption and center inspection keeps ordinary WASM geometry	passed	2.92
+gallery.spec.ts	atlas cancellation-aware values match exact decimal arithmetic through two adoption generations	passed	0.2
+gallery.spec.ts	atlas reopening the adopted x 1.15 y -0.2 pedal has clean subtraction bounds	passed	1.58
+gallery.spec.ts	atlas admission and inspection ignore refinement where the definition cannot refine	passed	1.59
+gallery.spec.ts	atlas names a 5 × 5 limit when the same study fits 3 × 3	passed	13.89
+gallery.spec.ts	atlas previews request the documented capped quality	passed	0.63
+gallery.spec.ts	atlas entry refuses an unsupported study that settles after the request	passed	0.76
+gallery.spec.ts	finite engraving sampling, curated applicability and literal aggregate ceilings	passed	0.0
+gallery.spec.ts	finite engraving scheduler owns full-quality results and retires stale and fatal work	passed	0.01
+gallery.spec.ts	finite engraving production overlay, selected construction, recovery and vector still	passed	1.6
+gallery.spec.ts	lamp lace preset declares a circular polar track and explanatory member	passed	0.0
+gallery.spec.ts	lamp lace production WASM members match standalone geometry at their displayed values	passed	0.89
+gallery.spec.ts	finite engraving reverse sampling is bit-exact and coincident values preserve entered precision	passed	0.0
+gallery.spec.ts	finite engraving camera is shared independently and disabling restores the source camera	passed	1.53
+gallery.spec.ts	finite engraving curated sourceX uses real standalone requests	passed	0.46
+gallery.spec.ts	finite engraving curated sourceY uses real standalone requests	passed	0.46
+gallery.spec.ts	finite engraving curated sourceRadius uses real standalone requests	passed	0.46
+gallery.spec.ts	finite engraving curated poleX uses real standalone requests	passed	0.39
+gallery.spec.ts	finite engraving curated poleY uses real standalone requests	passed	0.4
+gallery.spec.ts	finite engraving curated a uses real standalone requests	passed	0.45
+gallery.spec.ts	finite engraving partial and all-invalid families preserve gaps and disclose missing members	passed	0.71
+gallery.spec.ts	finite engraving scalar edits reset target ranges and preserve work on a refused budget	passed	2.14
+gallery.spec.ts	finite engraving invalid constants identify their own field	passed	1.3
+gallery.spec.ts	finite engraving cancels deferred generations, selection coalesces and notebook replacement retires its worker	passed	15.45
+gallery.spec.ts	finite engraving worker deadline stops the queue and re-enable starts a fresh engine	passed	1.19
+gallery.spec.ts	finite engraving legend names the members it draws, not the previous study	passed	0.88
+gallery.spec.ts	choosing an ordinary preset after the lamp's lace leaves no family behind	passed	1.02
+gallery.spec.ts	finite engraving caps bind independently at their literal limits and the scheduler retires what it refuses	passed	0.57
+gallery.spec.ts	finite engraving survives clearing the member count before typing a new one	passed	0.83
+gallery.spec.ts	finite engraving refined to its view keeps its drawing while a zoom recomputes it	passed	1.86
+gallery.spec.ts	a linked trace animation survives opening with the engraving on	passed	1.35
+gallery.spec.ts	finite engraving motion membership has exact boundaries and keeps unavailable slots	passed	0.25
+gallery.spec.ts	finite engraving turnaround holds the exact endpoint for visible absolute time	passed	0.0
+gallery.spec.ts	finite engraving uses the normal animation panel and prepared member geometry	passed	2.02
+gallery.spec.ts	finite engraving shared playback restores edited camera and vector capture at desktop width	passed	1.02
+gallery.spec.ts	finite engraving shared playback restores edited camera and vector capture at phone width	passed	1.03
+gallery.spec.ts	finite engraving construction toggles draw only its selected member	passed	0.82
+gallery.spec.ts	lamp lace opens clean with authored family playback and working construction layers	passed	0.0
+gallery.spec.ts	shared ordinary playback keeps its timeline inside the scrolled desktop sidebar	passed	0.58
+gallery.spec.ts	shared family playback keeps its timeline inside the scrolled desktop sidebar	passed	0.73
+gallery.spec.ts	finite engraving reveal once movie decodes with exact timing and held-current endpoint geometry	passed	11.32
+gallery.spec.ts	finite engraving window once movie decodes with exact timing and held-current endpoint geometry	passed	11.23
+gallery.spec.ts	finite engraving reveal back-and-forth movie decodes with exact timing and held-current endpoint geometry	passed	16.23
+gallery.spec.ts	finite engraving window once all-construction movie decodes with exact timing and held-current endpoint geometry	passed	11.58
+gallery.spec.ts	planar thumbnail fingerprints include authored layer visibility	passed	0.25
+gallery.spec.ts	finite engraving edits and cancellation discard obsolete shared movie and playback sessions	passed	1.67
+gallery.spec.ts	finite engraving all-member construction applies to visible slots and retires stale sessions without resampling	passed	1.35
+gallery.spec.ts	finite engraving all-member construction also applies to pedal constructions	passed	0.72
+gallery.spec.ts	atlas point light applicability follows consumed Cartesian coordinates and preserves other pairs	passed	0.03
+gallery.spec.ts	atlas new pairs use clean scale-aware ranges, exact centers and unchanged literal storage limits	passed	0.01
+gallery.spec.ts	atlas independent light 3 preview and inspection equal ordinary requests	passed	1.44
+gallery.spec.ts	atlas independent light 5 preview and inspection equal ordinary requests	passed	2.45
+gallery.spec.ts	atlas independent dejong 3 preview and inspection equal ordinary requests	passed	1.67
+gallery.spec.ts	atlas independent dejong 5 preview and inspection equal ordinary requests	passed	1.95
+gallery.spec.ts	atlas light cancel and adoption preserve edited study through playback links and real still exports	passed	2.62
+gallery.spec.ts	atlas dejong cancel and adoption preserve edited study through playback links and real still exports	passed	4.27
+gallery.spec.ts	atlas dejong ordinary validation exposes unavailable cells without clamping	passed	1.94
+gallery.spec.ts	atlas point source coordinate and map transitions admit only the current active pair	passed	2.69
+gallery.spec.ts	atlas new pair range edits and study replacement retire delayed previews and inspection	passed	4.13
+gallery.spec.ts	atlas largest admitted new interactions retain quality and cancel alongside existing equivalents	passed	9.67
+gallery.spec.ts	atlas Light inside a circle waits for scalar settlement and keeps raw drafts	passed	2.13
+gallery.spec.ts	atlas De Jong attractor waits for scalar settlement and keeps raw drafts	passed	2.12
+gallery.spec.ts	atlas shared light framing waits for all outcomes and reveals one stable grid	passed	5.1
+gallery.spec.ts	atlas shared dejong framing waits for all outcomes and reveals one stable grid	passed	5.5
+gallery.spec.ts	construction, entry and journey buttons carry scheme-colored pictures	passed	0.72
+gallery.spec.ts	the harmonic fit entry draws a knot and the chain that traces it	passed	2.02
+gallery.spec.ts	the 3D atlas entry carries the same picture	passed	1.77
+gallery.spec.ts	the 4D atlas entry carries the same picture	passed	1.3
+help-text.spec.ts	a tiered help opens on its essentials, and Show more reveals the rest	passed	0.71
+help-text.spec.ts	every help in every 2D example opens on a short essentials line	passed	7.98
+help-text.spec.ts	every help in every 3D example opens on a short essentials line	passed	65.37
+help-text.spec.ts	every help in every 4D example opens on a short essentials line	passed	5.15
+help-text.spec.ts	every help a setting reveals keeps to the same limits	passed	0.72
+help-text.spec.ts	path help distinguishes zero, partial and fully settling easing factors	passed	0.01
+help-text.spec.ts	phrase pace help explains interpolation within phases rather than retiming the complete phrase	passed	0.0
+help-text.spec.ts	Apollonian garden help fits both tiers: A rose window made only of circles	passed	1.13
+help-text.spec.ts	Apollonian garden help fits both tiers: Six circles around a seventh	passed	1.12
+help-text.spec.ts	Apollonian garden help fits both tiers: Pearls in a crescent	passed	1.08
+help-text.spec.ts	Apollonian garden help fits both tiers: A rose window unrolled into a strip	passed	1.11
+help-text.spec.ts	hyperbolic lace help fits both tiers and states the engine's limits	passed	1.84
+help-text.spec.ts	complex loom help fits both tiers in every source family	passed	11.43
+help-text.spec.ts	curves that smooth themselves help fits both tiers and states the engine's limits	passed	4.1
+help-text.spec.ts	three-body help fits both tiers and states the engine's limits	passed	1.1
+help-text.spec.ts	zoetrope help fits both tiers and states the engine's limits	passed	1.6
+help-text.spec.ts	Mandelbrot and Julia help fits both tiers and states the engine's limits	passed	1.14
+help-text.spec.ts	Newton basin help fits both tiers and states the engine's limits	passed	1.14
+help-text.spec.ts	recursive geometry help fits both tiers and states the engine's limits	passed	1.1
+help-text.spec.ts	oloid print help fits both tiers and states the engine's limits	passed	3.14
+help-text.spec.ts	zoetrope print help fits both tiers and states the engine's limits	passed	6.25
+help-text.spec.ts	recursive solid help fits both tiers and states the engine's limits	passed	3.61
+help-text.spec.ts	spatial three-body help fits both tiers and states the engine's limits	passed	2.39
+help-text.spec.ts	three-body twin help fits both tiers and states its limits	passed	1.12
+help-text.spec.ts	surface engraving help states its scope within the sidebar word limits	passed	1.95
+help-text.spec.ts	a tiered help's Show more toggle stays where it is when it becomes Show less	passed	4.58
+help-text.spec.ts	the plaque workshop's help fits both tiers and states the engine's limits	passed	1.31
+help-text.spec.ts	the path workshop's help fits both tiers and states the engine's limits	passed	4.42
+help-text.spec.ts	the 4D workshops' help fits both tiers and states the engine's limits	passed	7.18
+help-text.spec.ts	the relief workshop's help fits both tiers and states the engine's limits	passed	2.36
+help-text.spec.ts	a fractal relief's help fits both tiers and states the engine's limits	passed	3.69
+help-text.spec.ts	a history print's help fits both tiers and states the engine's limits	passed	2.01
+help-text.spec.ts	the surface workshop's help fits both tiers and states the engine's limits	passed	12.81
+layout.spec.ts	phones show the drawing, then the controls, then the explanation	passed	0.56
+layout.spec.ts	wide screens keep the explanation and closing line under the drawing	passed	0.49
+layout.spec.ts	the explanation follows the layout when the window is resized	passed	0.53
+layout.spec.ts	help text in paired fields moves neither neighbor at 1440px in 2D	passed	50.76
+layout.spec.ts	help text in paired fields moves neither neighbor at 1440px in 3D	passed	81.59
+layout.spec.ts	help text in paired fields moves neither neighbor at 1440px in 4D	passed	20.72
+layout.spec.ts	help text in paired fields moves neither neighbor at 390px in 2D	passed	49.31
+layout.spec.ts	help text in paired fields moves neither neighbor at 390px in 3D	passed	80.63
+layout.spec.ts	help text in paired fields moves neither neighbor at 390px in 4D	passed	20.5
+layout.spec.ts	construction tabs fill every row, with no gap, at 1440px	passed	0.21
+layout.spec.ts	construction tabs fill every row, with no gap, at 390px	passed	0.21
+layout.spec.ts	every header control is the same height in every notebook	passed	5.17
+layout.spec.ts	every notebook starts its controls at the same height on a desktop	passed	2.61
+layout.spec.ts	section headings and their rules stand apart from field labels in every notebook and theme	passed	5.05
+layout.spec.ts	3D subsections open the same distance under their headings	passed	1.42
+layout.spec.ts	phones order every notebook's heading, drawing, controls and explanation alike	passed	2.6
+layout.spec.ts	every notebook's drawing has the same frame at 1440px	passed	2.58
+layout.spec.ts	every notebook's drawing has the same frame at 390px	passed	2.56
+layout.spec.ts	the surface probe's plots fit a phone, and their help moves nothing above	passed	2.64
+layout.spec.ts	probe fields keep their labels on their help toggles' line · Helix · a ribbon staircase	passed	1.95
+layout.spec.ts	probe fields keep their labels on their help toggles' line · A sphere collapsing to one focus	passed	1.98
+layout.spec.ts	an open help toggle stays filled under the pointer in every theme	passed	0.92
+layout.spec.ts	atlas help and range errors never move paired controls at 390px	passed	3.3
+layout.spec.ts	atlas help and range errors never move paired controls at 1440px	passed	2.89
+layout.spec.ts	atlas entry help and parameter pair use ordinary spacing at 390px in light	passed	0.68
+layout.spec.ts	atlas entry help and parameter pair use ordinary spacing at 390px in dark	passed	0.54
+layout.spec.ts	atlas entry help and parameter pair use ordinary spacing at 1440px in light	passed	0.49
+layout.spec.ts	atlas entry help and parameter pair use ordinary spacing at 1440px in dark	passed	0.57
+layout.spec.ts	refinement's checkboxes are evenly spaced	passed	0.23
+layout.spec.ts	the 3D probe's switches line up and keep their gap below an open help (1440px)	passed	1.9
+layout.spec.ts	the 3D probe's switches line up and keep their gap below an open help (390px)	passed	1.83
+layout.spec.ts	the 3D title takes the column's width at 844px	passed	1.64
+layout.spec.ts	the 3D title takes the column's width at 1024px	passed	1.63
+layout.spec.ts	the 3D title shares its row at 1440px	passed	1.66
+layout.spec.ts	every 4D example's readouts fit their columns at 1440×650	passed	9.27
+layout.spec.ts	every 4D example's readouts fit their columns at 844×390	passed	9.11
+layout.spec.ts	the garden's Circle help moves none of the step buttons beside it	passed	1.49
+layout.spec.ts	the lace's Tile help moves none of the step buttons beside it	passed	1.42
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 1440px in light	passed	2.27
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 1440px in dark	passed	2.19
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 390px in light	passed	2.08
+notebook-consistency.spec.ts	notebooks share menus, explanation styles and paper at 390px in dark	passed	2.15
+notebook-consistency.spec.ts	each 3D example names itself above a shared construction title	passed	59.33
+notebook-consistency.spec.ts	custom study is an edit status, not a preset action, in both notebooks	passed	2.19
+notebook-consistency.spec.ts	playing on a phone snaps the drawing into view in both notebooks	passed	2.16
+notebook-consistency.spec.ts	every 2D example names itself in its own words	passed	7.78
+notebook-consistency.spec.ts	the export menu stays on screen when the header wraps at 280px	passed	2.88
+notebook-consistency.spec.ts	the export menu stays on screen when the header wraps at 320px	passed	2.83
+notebook-consistency.spec.ts	each notebook ends its sidebar with About this site at 1440px	passed	2.46
+notebook-consistency.spec.ts	each notebook ends its sidebar with About this site at 390px	passed	2.6
+preset-study-3d-first.spec.ts	3d: examples 0–14 replace the whole study	passed	25.63
+preset-study-3d-first.spec.ts	3d: examples 15–29 replace the whole study	passed	29.97
+preset-study-3d-first.spec.ts	3d: examples 30–44 replace the whole study	passed	31.55
+preset-study-3d-first.spec.ts	3d: examples 45–59 replace the whole study	passed	37.42
+preset-study-3d-second.spec.ts	3d: examples 60–74 replace the whole study	passed	28.85
+preset-study-3d-second.spec.ts	3d: examples 75–89 replace the whole study	passed	38.15
+preset-study-3d-second.spec.ts	3d: examples 90–104 replace the whole study	passed	49.7
+preset-study-3d-second.spec.ts	3d: examples 105–119 replace the whole study	passed	51.84
+preset-study-3d-third.spec.ts	3d: examples 120–134 replace the whole study	passed	42.53
+preset-study-3d-third.spec.ts	3d: examples 135–149 replace the whole study	passed	60.83
+preset-study-3d-third.spec.ts	3d: examples 150–164 replace the whole study	passed	51.16
+preset-study-3d-third.spec.ts	3d: examples 165–170 replace the whole study	passed	13.16
+preset-study.spec.ts	2d: examples 0–14 replace the whole study	passed	14.29
+preset-study.spec.ts	2d: examples 15–29 replace the whole study	passed	14.55
+preset-study.spec.ts	2d: examples 30–44 replace the whole study	passed	16.42
+preset-study.spec.ts	2d: examples 45–59 replace the whole study	passed	14.81
+preset-study.spec.ts	2d: examples 60–74 replace the whole study	passed	16.62
+preset-study.spec.ts	2d: examples 75–87 replace the whole study	passed	12.84
+preset-study.spec.ts	4d: examples 0–14 replace the whole study	passed	10.52
+preset-study.spec.ts	4d: examples 15–29 replace the whole study	passed	11.31
+preset-study.spec.ts	4d: examples 30–44 replace the whole study	passed	15.7
+preset-study.spec.ts	3d: an example without an animation of its own does not keep the previous one	passed	2.96
+preset-study.spec.ts	3d: the first example chosen opens with its own animation	passed	1.89
+scalar-fields.spec.ts	loom map, exclusion and motion endpoints share Go scalar expressions	passed	2.94
+scalar-fields.spec.ts	the composite's map parameter shares Go scalar expressions in its own field	passed	1.65
+scalar-fields.spec.ts	the exponential's map parameter shares Go scalar expressions in its own field	passed	1.53
+scalar-fields.spec.ts	the power's map parameter shares Go scalar expressions in its own field	passed	1.66
+scalar-fields.spec.ts	general Möbius coefficients share Go scalar expressions	passed	1.56
+scalar-fields.spec.ts	Fixed radius R, Rolling radius r, Tracing distance d, Phase φ (radians) accept constant expressions	passed	1.57
+scalar-fields.spec.ts	Circle radius ρ, Tracing distance ℓ, Phase ψ (radians) accept constant expressions	passed	1.32
+scalar-fields.spec.ts	Rolling t from, Rolling t to, Contact starts at t, Tracing point x, Tracing point y accept constant expressions	passed	1.75
+scalar-fields.spec.ts	Shape parameter a accept constant expressions	passed	0.79
+scalar-fields.spec.ts	Pole x, Pole y accept constant expressions	passed	1.19
+scalar-fields.spec.ts	Source x, Source y accept constant expressions	passed	1.19
+scalar-fields.spec.ts	Source radius r, Source theta θ (radians) accept constant expressions	passed	1.16
+scalar-fields.spec.ts	Travel direction (degrees) accept constant expressions	passed	0.98
+scalar-fields.spec.ts	Incident index n₁, Transmitted n₂ accept constant expressions	passed	1.18
+scalar-fields.spec.ts	Offset distance d accept constant expressions	passed	1.01
+scalar-fields.spec.ts	First offset distance, Last offset distance accept constant expressions	passed	1.21
+scalar-fields.spec.ts	Inversion center x, Inversion center y, Inversion radius R accept constant expressions	passed	1.38
+scalar-fields.spec.ts	Amplitude A, Amplitude B, Frequency m, Frequency n, Phase φ (radians) accept constant expressions	passed	1.75
+scalar-fields.spec.ts	Frequency k₁, Radius r₂, Phase φ₃ accept constant expressions	passed	1.32
+scalar-fields.spec.ts	Start x₁, Start y₃, Speed v₄, Capture distance ε accept constant expressions	passed	1.98
+scalar-fields.spec.ts	Seed x₁, Seed y₂, Escape radius R accept constant expressions	passed	1.85
+scalar-fields.spec.ts	Level c, Window y to, Levels from accept constant expressions	passed	1.22
+scalar-fields.spec.ts	Pole y accept constant expressions	passed	1.08
+scalar-fields.spec.ts	Offset distance d, Inversion radius R accept constant expressions	passed	0.99
+scalar-fields.spec.ts	Coefficient a, Coefficient d, Start y₀, Window y to accept constant expressions	passed	1.69
+scalar-fields.spec.ts	Initial string offset c accept constant expressions	passed	0.98
+scalar-fields.spec.ts	invalid constant expressions name their field and recover	passed	1.34
+scalar-fields.spec.ts	fields show new values set elsewhere, replacing an expression	passed	2.72
+scalar-fields.spec.ts	spatial radii and tangent reach accept constants and reject variables	passed	2.89
+scalar-fields.spec.ts	spatial custom domain and shape fields share the bounded scalar parser	passed	2.74
+scalar-fields.spec.ts	spatial involute anchor and string lengths share the bounded scalar parser	passed	3.14
+scalar-fields.spec.ts	spatial tangent-foot pole coordinates share the bounded scalar parser	passed	2.57
+scalar-fields.spec.ts	spatial orthotomic pole coordinates share the bounded scalar parser	passed	2.51
+scalar-fields.spec.ts	spatial involute input anchor and string share the bounded scalar parser	passed	2.14
+scalar-fields.spec.ts	spatial coil input radius, angle and turns share the bounded scalar parser	passed	2.52
+scalar-fields.spec.ts	the shadow's plane shares the bounded scalar parser	passed	2.12
+scalar-fields.spec.ts	spatial inversion center, radius and derived pole share the bounded scalar parser	passed	3.29
+scalar-fields.spec.ts	spatial harmonic center, term, and domain fields share the bounded scalar parser	passed	6.71
+scalar-fields.spec.ts	spatial frame reference, angle, twist, width and distance share the bounded scalar parser	passed	4.03
+scalar-fields.spec.ts	spatial canal radius shares the bounded scalar parser	passed	2.49
+scalar-fields.spec.ts	spatial vector-field seeds, escape and time share the bounded scalar parser	passed	3.45
+scalar-fields.spec.ts	spatial polygon vertices and the arrow's angle share the bounded scalar parser	passed	3.21
+scalar-fields.spec.ts	spatial pursuer starts, speeds, capture and time share the bounded scalar parser	passed	3.42
+scalar-fields.spec.ts	spatial surface shape, domain, offset and reach share the bounded scalar parser	passed	9.01
+scalar-fields.spec.ts	spatial mirror light, source and ray length share the bounded scalar parser	passed	7.12
+scalar-fields.spec.ts	spatial implicit fields share the bounded scalar parser	passed	6.41
+scalar-fields.spec.ts	spatial ruled shift and rate share the bounded scalar parser	passed	2.13
+scalar-fields.spec.ts	tesseract parameters accept constants, reject variables, and discard stale edits	passed	1.44
+scalar-fields.spec.ts	square-root journey fields share scalar parsing, preserve overlapping edits and discard replaced evaluations	passed	11.87
+scalar-fields.spec.ts	curved 4D radii share scalar parsing and invalidate superseded definitions	passed	1.47
+scalar-fields.spec.ts	every localized lift geometric field accepts constants and rejects variables	passed	2.75
+scalar-fields.spec.ts	every shell bypass geometric field shares scalar parsing and supersedes stale edits	passed	2.25
+scalar-fields.spec.ts	every spherical weave geometric field shares scalar parsing and supersedes stale edits	passed	1.98
+scalar-fields.spec.ts	flower geometry fields share scalar parsing and preserve overlapping edits	passed	3.09
+scalar-fields.spec.ts	a carried point's starting phase shares scalar parsing, and an example drops its pending entry	passed	2.88
+scalar-fields.spec.ts	a Hopf neighborhood's width shares scalar parsing, and an example drops its pending entry	passed	2.52
+scalar-fields.spec.ts	the cut plane's normal and offset share the bounded scalar parser	passed	2.19
+scalar-fields.spec.ts	a cut's other planes share the bounded scalar parser	passed	2.33
+scalar-fields.spec.ts	the see-through opacity shares the bounded scalar parser	passed	1.94
+scalar-fields.spec.ts	spatial engraving endpoints share scalar expressions and preserve source drafts	passed	3.22
+scalar-fields.spec.ts	rectangle aspect accepts constants and rejects shape variables	passed	1.6
+scalar-fields.spec.ts	the plaque workshop's lengths share scalar parsing, preserve overlapping edits and keep their text across a return	passed	13.02
+scalar-fields.spec.ts	a three-body twin's size shares scalar parsing, lands beside overlapping edits and yields to a configuration	passed	3.9
+scalar-fields.spec.ts	three-body masses, starting state and duration share scalar parsing and preserve overlapping edits	passed	3.92
+scalar-fields.spec.ts	Newton roots and their motion ends share scalar parsing and preserve overlapping edits	passed	2.51
+scalar-fields.spec.ts	the section workshop's lengths share scalar parsing and preserve overlapping edits	passed	2.92
+scalar-fields.spec.ts	the surface workshop's lengths share scalar parsing and preserve overlapping edits	passed	17.09
+scalar-fields.spec.ts	a quaternion slice's c, window and level take constants and refuse variables	passed	2.1
+scalar-fields.spec.ts	a fractal relief's ratio and levels take constants and refuse variables	passed	18.36
+scalar-fields.spec.ts	a climbing relief's two rises take constants and refuse variables	passed	4.54
+scalar-fields.spec.ts	a relief's hidden keyhole takes constants in every length and refuses variables; emptied ones are derived or suggested	passed	2.42
+spatial-event-catalog.spec.ts	each story's events and sides are the analysis's, in order	passed	0.02
+spatial-event-catalog.spec.ts	the proved region holds every point with F ≤ c up to the story's reach	passed	0.04
+spatial-event-catalog.spec.ts	each event's bracket is its neighboring sides and its critical level, in the story's order	passed	0.0
+spatial-event-catalog.spec.ts	a new level moves the shown event onto the event whose state it is, and keeps a shared one	passed	0.0
+spatial-event-catalog.spec.ts	a multi-event story applies while its recipe and an enclosing box remain	passed	0.0
+spatial-event-catalog.spec.ts	notes name the critical levels on each side, with true minus signs	passed	0.0
+spatial-event-catalog.spec.ts	the passage rests at every side it passes, and its ends are exact	passed	0.03
+spatial-event-catalog.spec.ts	multi-event presets open their first state and their own film	passed	0.0
+spatial-event-catalog.spec.ts	the tanglecube's chooser shows each event's states, and a state changes only the level	passed	14.39
+spatial-event-catalog.spec.ts	typing a state's level is choosing it, and the chooser follows it	passed	11.17
+spatial-event-catalog.spec.ts	previews stay serial across event changes: one in flight, three kept	passed	11.38
+spatial-event-catalog.spec.ts	the double torus has one event, two handles, and no chooser	passed	3.89
+spatial-event-catalog.spec.ts	a multi-event story travels in its link with its level, and the chooser opens at it	passed	8.32
+spatial-event-catalog.spec.ts	a rest's frames reuse one calculation while the camera flies on	passed	5.77
+spatial-event-catalog.spec.ts	the tanglecube's film rests at each side, its seeks are exact, and its movie decodes	passed	10.59
+spatial-events.spec.ts	each story's states straddle its one critical level	passed	0.0
+spatial-events.spec.ts	the proved region holds every point with F ≤ c up to the story's reach	passed	169.94
+spatial-events.spec.ts	a story applies while its recipe and an enclosing box remain	passed	0.01
+spatial-events.spec.ts	the mesh is compared only when it is complete	passed	0.0
+spatial-events.spec.ts	story notes compare the mesh and never give the singular surface a genus	passed	0.0
+spatial-events.spec.ts	without a story, every note is as before	passed	0.01
+spatial-events.spec.ts	the level rests at the bracket's levels, and its ends are exact	passed	0.03
+spatial-events.spec.ts	story presets open their before state and their own film	passed	0.03
+spatial-events.spec.ts	the resolved handle lattice reads as a sphere after editing its controls	passed	5.64
+spatial-events.spec.ts	two-drops: the strip chooses each state, forward and back, changing only the level	passed	7.3
+spatial-events.spec.ts	handle: the strip chooses each state, forward and back, changing only the level	passed	8.38
+spatial-events.spec.ts	two-drops: choosing the base state ends a film and restores the study	passed	8.96
+spatial-events.spec.ts	handle: choosing the base state ends a film and restores the study	passed	10.4
+spatial-events.spec.ts	a level still being evaluated settles before a state applies	passed	5.3
+spatial-events.spec.ts	an edit that leaves the recipe or its box sets the story aside until restored	passed	6.33
+spatial-events.spec.ts	too close for the grid, the note says so rather than relabel the mesh	passed	2.69
+spatial-events.spec.ts	previews are bounded: three per refresh, none for a level	passed	7.72
+spatial-events.spec.ts	a story travels in its link; older links and other studies have none	passed	6.21
+spatial-events.spec.ts	the story's film rests beside the event, and its movie decodes with the seeks' levels	passed	8.47
+spatial-strokes.spec.ts	a stroke's width is its weight on a 1000 × 760 page, scaled with the page	passed	0.0
+spatial-strokes.spec.ts	each segment knows the neighbors it joins, so strokes mitre only where a polyline continues	passed	0.0
+spatial-strokes.spec.ts	a stroke is as wide as its weight, live and in a still, and a hairline stays one pixel	passed	2.82
+spatial-strokes.spec.ts	a stroke narrower than a pixel keeps its width as coverage, and perspective keeps a stroke's width	passed	1.48
+spatial-strokes.spec.ts	strokes passing behind a perspective eye keep only their visible part	passed	1.93
+spatial-strokes.spec.ts	strokes lying on an oblique sheet stay whole	passed	2.61
+spatial-strokes.spec.ts	strokes ink only lines the vector export finds visible, and ink those, orthographic and close in perspective	passed	5.17
+spatial-strokes.spec.ts	contact rings stay inked from inside the animated trefoil and torus in PNG and vector exports	passed	10.76
+spatial-strokes.spec.ts	a round joint keeps the retained arm with one plane	passed	4.1
+spatial-strokes.spec.ts	a round joint keeps the retained arm with inside a segment	passed	3.46
+spatial-strokes.spec.ts	a round joint keeps the retained arm with perspective inside a segment	passed	3.83
+spatial-strokes.spec.ts	a round joint keeps the retained arm with six planes	passed	3.54
+spatial-strokes.spec.ts	a round joint keeps the retained arm with beyond every plane	passed	3.57
+spatial-strokes.spec.ts	a round joint keeps the retained arm with beyond any plane	passed	3.69
+spatial-strokes.spec.ts	exports record the weight; vector lines carry each stroke's width; hairlines leave files as they were	passed	3.02
+spatial-strokes.spec.ts	an animation export draws the weight it began with, ending on the still	passed	4.88
+spatial-strokes.spec.ts	the weight control offers every weight, and presets bring their own	passed	44.14
+spatial-strokes.spec.ts	strokes behind sheets never pass their opacity where segments meet	passed	3.71
+spatial-strokes.spec.ts	thin strokes crossing in front leave the strokes behind them whole	passed	2.7
+spatial-strokes.spec.ts	strokes turning sharper than 120° are joined round, neither parting nor doubling	passed	6.1
+spatial-strokes.spec.ts	the tanglecube's hairline box edges move continuously in an orbit	passed	1.84
+spatial-strokes.spec.ts	the tanglecube's fine box edges move continuously in an orbit	passed	1.88
+spatial-strokes.spec.ts	the tanglecube's regular box edges move continuously in an orbit	passed	1.85
+spatial-strokes.spec.ts	the tanglecube's bold box edges move continuously in an orbit	passed	1.88
+spatial-strokes.spec.ts	the tanglecube's hairline box edges move continuously in an orbit	passed	2.3
+spatial-strokes.spec.ts	the tanglecube's fine box edges move continuously in an orbit	passed	2.27
+spatial-strokes.spec.ts	the tanglecube's regular box edges move continuously in an orbit	passed	2.27
+spatial-strokes.spec.ts	the tanglecube's bold box edges move continuously in an orbit	passed	2.29

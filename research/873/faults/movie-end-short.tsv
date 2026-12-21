@@ -1,0 +1,41 @@
+file	title	status	seconds	message
+finite-engraving.spec.ts	finite engraving sampling, curated applicability and literal aggregate ceilings	passed	0.03	
+finite-engraving.spec.ts	finite engraving scheduler owns full-quality results and retires stale and fatal work	passed	0.01	
+finite-engraving.spec.ts	finite engraving production overlay, selected construction, recovery and vector still	passed	1.58	
+finite-engraving.spec.ts	lamp lace preset declares a circular polar track and explanatory member	passed	0.0	
+finite-engraving.spec.ts	lamp lace production WASM members match standalone geometry at their displayed values	passed	0.78	
+finite-engraving.spec.ts	finite engraving reverse sampling is bit-exact and coincident values preserve entered precision	passed	0.0	
+finite-engraving.spec.ts	finite engraving camera is shared independently and disabling restores the source camera	passed	1.52	
+finite-engraving.spec.ts	finite engraving curated sourceX uses real standalone requests	passed	0.38	
+finite-engraving.spec.ts	finite engraving curated sourceY uses real standalone requests	passed	0.38	
+finite-engraving.spec.ts	finite engraving curated sourceRadius uses real standalone requests	passed	0.38	
+finite-engraving.spec.ts	finite engraving curated poleX uses real standalone requests	passed	0.36	
+finite-engraving.spec.ts	finite engraving curated poleY uses real standalone requests	passed	0.36	
+finite-engraving.spec.ts	finite engraving curated a uses real standalone requests	passed	0.35	
+finite-engraving.spec.ts	finite engraving partial and all-invalid families preserve gaps and disclose missing members	passed	0.66	
+finite-engraving.spec.ts	finite engraving scalar edits reset target ranges and preserve work on a refused budget	passed	1.94	
+finite-engraving.spec.ts	finite engraving invalid constants identify their own field	passed	1.08	
+finite-engraving.spec.ts	finite engraving cancels deferred generations, selection coalesces and notebook replacement retires its worker	passed	16.0	
+finite-engraving.spec.ts	finite engraving worker deadline stops the queue and re-enable starts a fresh engine	passed	1.17	
+finite-engraving.spec.ts	finite engraving legend names the members it draws, not the previous study	passed	0.86	
+finite-engraving.spec.ts	choosing an ordinary preset after the lamp's lace leaves no family behind	passed	0.96	
+finite-engraving.spec.ts	finite engraving caps bind independently at their literal limits and the scheduler retires what it refuses	passed	0.46	
+finite-engraving.spec.ts	finite engraving survives clearing the member count before typing a new one	passed	0.76	
+finite-engraving.spec.ts	finite engraving refined to its view keeps its drawing while a zoom recomputes it	passed	1.79	
+finite-engraving.spec.ts	a linked trace animation survives opening with the engraving on	passed	1.31	
+finite-engraving.spec.ts	finite engraving motion membership has exact boundaries and keeps unavailable slots	passed	0.23	
+finite-engraving.spec.ts	finite engraving turnaround holds the exact endpoint for visible absolute time	passed	0.0	
+finite-engraving.spec.ts	finite engraving uses the normal animation panel and prepared member geometry	passed	2.05	
+finite-engraving.spec.ts	finite engraving shared playback restores edited camera and vector capture at desktop width	passed	0.98	
+finite-engraving.spec.ts	finite engraving shared playback restores edited camera and vector capture at phone width	passed	0.98	
+finite-engraving.spec.ts	finite engraving construction toggles draw only its selected member	passed	0.75	
+finite-engraving.spec.ts	lamp lace opens clean with authored family playback and working construction layers	passed	0.0	
+finite-engraving.spec.ts	shared ordinary playback keeps its timeline inside the scrolled desktop sidebar	passed	0.53	
+finite-engraving.spec.ts	shared family playback keeps its timeline inside the scrolled desktop sidebar	passed	0.67	
+finite-engraving.spec.ts	finite engraving reveal once movie decodes with exact timing and held-current endpoint geometry	failed	9.34	Error: expect(received).toBeLessThan(expected)
+finite-engraving.spec.ts	finite engraving window once movie decodes with exact timing and held-current endpoint geometry	failed	9.17	Error: expect(received).toBeLessThan(expected)
+finite-engraving.spec.ts	finite engraving reveal back-and-forth movie decodes with exact timing and held-current endpoint geometry	passed	13.98	
+finite-engraving.spec.ts	finite engraving window once all-construction movie decodes with exact timing and held-current endpoint geometry	passed	9.62	
+finite-engraving.spec.ts	finite engraving edits and cancellation discard obsolete shared movie and playback sessions	passed	1.62	
+finite-engraving.spec.ts	finite engraving all-member construction applies to visible slots and retires stale sessions without resampling	passed	1.23	
+finite-engraving.spec.ts	finite engraving all-member construction also applies to pedal constructions	passed	0.69	

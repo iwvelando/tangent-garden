@@ -1,0 +1,4 @@
+file	title	status	seconds	message
+preset-study-3d-first.spec.ts	3d: examples 0–14 replace the whole study	failed	5.22	Error: example 0
+preset-study-3d-second.spec.ts	3d: examples 60–74 replace the whole study	interrupted	5.25	
+preset-study-3d-third.spec.ts	3d: examples 120–134 replace the whole study	interrupted	5.25	
