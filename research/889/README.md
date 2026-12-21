@@ -23,31 +23,46 @@ model reads. The generator, planner and verification routes are unchanged.
 | `upper-bound.mjs paths.json OUT`        | The notebooks an optimistic, unsafe path-prefix selector would redraw, against the notebooks whose files each commit changed.                                                                                               |
 | `run-interrupt.sh OUT SIGNAL SECONDS`   | Stops a full generation into a copy of the committed gallery and checks the copy, the staging directory and leftover browsers.                                                                                              |
 | `collect.mjs SCRATCH`                   | Gathers the compact results below into `results/`.                                                                                                                                                                          |
+| `worktree-guard.sh`                     | Sourced by the two scripts above: refuses a missing, main, dirty or wrongly based worktree and an existing output directory, clears the caller's test selection, and builds afresh with the engine's checksum.              |
+| `seed-base.sh GALLERY OUT`              | A faulted copy of a gallery for the candidate to start from.                                                                                                                                                                |
+| `swap-kill.mjs SCRATCH`                 | The production `generateGallery` over a tiny gallery, exiting before or throwing from each rename of the swap.                                                                                                              |
+| `count-cards.mjs`                       | The built gallery's cards by kind in each notebook.                                                                                                                                                                         |
+| `critical-path.mjs`                     | The thumbnail stage's place on the critical path of each recorded local run.                                                                                                                                                |
 | `local-stage-records.json`              | Stage offsets and wall times of the successful local `make pre-pr` and `make verify-change` runs that regenerated thumbnails (paths removed).                                                                               |
 
 ## Reproducing
 
-From a checkout of the base commit:
+The harness lives only on this research branch; the base it measures is `4cc7ba4f`. Work from a checkout of this branch, whose application files are the base's, and run the scenarios and faults in a disposable worktree of the base. The scenario and fault scripts refuse anything else (`worktree-guard.sh`: a clean, linked worktree detached at `4cc7ba4f`, and output directories that do not exist yet), build the engine and site afresh for every case, and undo only their own changes.
 
 ```sh
+git switch claude/889-incremental-thumbnails
 npm ci && make build
-node research/889/generate.mjs /tmp/889/a          # about 200 s
+node research/889/generate.mjs /tmp/889/a          # about 200 s, one Chromium
 node research/889/compare.mjs web/examples /tmp/889/a
 
-git worktree add --detach /tmp/889/wt <base>
+git worktree add --detach /tmp/889/wt 4cc7ba4f
 ln -s "$PWD/node_modules" /tmp/889/wt/node_modules
-(cd /tmp/889/wt && make build)
-research/889/run-scenario.sh /tmp/889/wt /tmp/889/scen s2-renderer-3d 3d
-research/889/run-faults.sh /tmp/889/wt /tmp/889/faults f4-corrupt-3d-card
+research/889/run-scenario.sh /tmp/889/wt /tmp/889/s2 s2-renderer-3d 3d
+research/889/run-faults.sh /tmp/889/wt /tmp/889/faults f4-corrupt-3d-card f11-spurious-3d-svg
 
-base=$(git log --first-parent --format=%H origin/main | sed -n 150p)
-node research/889/classify-paths.mjs "$base..origin/main" /tmp/889/paths.json
+research/889/seed-base.sh web/examples /tmp/889/seeded
+node research/889/incremental.mjs /tmp/889/seeded /tmp/889/kept ""
+node research/889/compare.mjs web/examples /tmp/889/kept
+
+research/889/run-interrupt.sh /tmp/889/int KILL 40
+node research/889/swap-kill.mjs /tmp/889/swap      # no browser, seconds
+node research/889/count-cards.mjs
+node research/889/critical-path.mjs
+
+node research/889/classify-paths.mjs 0e556440..4cc7ba4f /tmp/889/paths.json   # about 6 min, no browser
 node research/889/upper-bound.mjs /tmp/889/paths.json /tmp/889/upper.json
 ```
 
+A full generation takes one Chromium for about 200 s; run one at a time and not beside a browser suite. `run-faults.sh` serves its build on port 4191. `compare.mjs` exits 0 when the galleries are identical, 1 when they differ and 2 when either side holds no gallery.
+
 ## Results
 
-`results/scenarios.json` (each scenario's plan, oracle and candidate comparisons and times), `results/faults.json`, `results/interrupts.json`, `results/timings.json` (per-notebook times of the determinism runs), `results/history-plans.json.gz` and `results/history-paths.json.gz` (the replay), and `results/upper-bound.json`. The full galleries themselves are not kept: each is reproduced byte for byte by `generate.mjs` on the same environment.
+`results/scenarios.json` (each scenario's plan, oracle and candidate comparisons and times), `results/faults.json`, `results/interrupts.json`, `results/kept.json`, `results/stale-build.json`, `results/planner-probes.json`, `results/swap.json`, `results/guards.txt` (the scripts' refusals), `results/timings.json` (per-notebook times of the determinism runs), `results/history-plans.json.gz` and `results/history-paths.json.gz` (the replay), and `results/upper-bound.json`. The full galleries themselves are not kept: each is reproduced byte for byte by `generate.mjs` on the same environment.
 
 A full generation takes one Chromium for about 200 s; run one at a time and
 not beside a browser suite. `run-faults.sh` serves its build on port 4191.

@@ -63,7 +63,7 @@ writeFileSync(
   JSON.stringify(scenarios, null, 1) + "\n",
 );
 const faults = [];
-const fd = join(s, "faults");
+const fd = join(s, "r2", "faults");
 for (const f of readdirSync(fd)
   .filter((f) => /^f\d.*\.log$/.test(f) && !f.includes(".build."))
   .sort()) {
@@ -80,21 +80,36 @@ for (const f of readdirSync(fd)
     ),
   });
 }
+for (const f of readdirSync(fd)
+  .filter((f) => f.endsWith(".status"))
+  .sort()) {
+  const name = f.replace(/\.status$/, "");
+  if (faults.some((x) => x.fault === name)) continue;
+  faults.push({
+    fault: name,
+    seeded: readFileSync(join(fd, f), "utf8").trim().split("\n"),
+    scored: false,
+    reason: "the build failed, so the gallery spec did not run",
+  });
+}
 writeFileSync(join(out, "faults.json"), JSON.stringify(faults, null, 1) + "\n");
 const interrupts = [];
-for (const d of ["int-term", "int-kill"]) {
-  const dir = join(s, d);
+for (const d of ["int-term", "int-kill", "int-kill2"]) {
+  const dir = join(s, "r2", d);
   if (!existsSync(dir)) continue;
   const text = (f) =>
     existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8").trim() : null;
   interrupts.push({
+    run: d,
     signal: d === "int-term" ? "TERM" : "KILL",
+    unrelatedProcess: text("unrelated.txt"),
     afterSeconds: 40,
     exit: text("generate.log")?.split("\n").at(-1),
     destinationAgainstCommitted: text("compare.txt")?.split("\n")[0],
     stagingLeft: text("leftover.txt")?.split("\n").filter(Boolean).length ?? 0,
     orphanBrowsers:
       text("orphans.txt")?.split("\n").filter(Boolean).length ?? 0,
+    ownedProcesses: text("owned.txt")?.split("\n").filter(Boolean).length ?? 0,
     recovery: text("recover-compare.txt")?.split("\n")[0] ?? null,
   });
 }
@@ -137,5 +152,63 @@ writeFileSync(
 writeFileSync(
   join(out, "upper-bound.json"),
   readFileSync(join(s, "upper-bound.json")),
+);
+// The probes added for the second round: what a kept gallery carries, a
+// stale build, the planner's inputs, the swap and the guards. Local paths
+// are replaced by placeholders.
+const scrub = (t) =>
+  t.replaceAll(s, "<scratch>").replaceAll(process.cwd(), "<checkout>");
+const r2 = (f) => join(s, "r2", f);
+const kept = {};
+for (const k of ["keep-none", "keep-3d"]) {
+  const t = existsSync(r2(`${k}.txt`))
+    ? readFileSync(r2(`${k}.txt`), "utf8")
+    : null;
+  if (t) kept[k] = scrub(t).trim().split("\n");
+}
+writeFileSync(join(out, "kept.json"), JSON.stringify(kept, null, 1) + "\n");
+if (existsSync(r2("stale.txt")))
+  writeFileSync(
+    join(out, "stale-build.json"),
+    JSON.stringify(
+      scrub(readFileSync(r2("stale.txt"), "utf8"))
+        .trim()
+        .split("\n"),
+      null,
+      1,
+    ) + "\n",
+  );
+const probes = {};
+for (const f of readdirSync(r2("planner")).sort()) {
+  const p = read(join(r2("planner"), f));
+  const rs = (p.selected ?? []).flatMap((u) => u.reasons ?? []);
+  probes[f.replace(/\.json$/, "")] = {
+    class: p.class,
+    full: (p.full?.reasons ?? []).map((r) => r.reason),
+    shell: rs.some((r) => r.startsWith("every spec: ")),
+    areas: [
+      ...new Set(
+        rs.flatMap((r) =>
+          [...r.matchAll(/is loaded by area (\S+)/g)].map((m) => m[1]),
+        ),
+      ),
+    ],
+    obligations: (p.obligations ?? []).map((o) => o.id),
+    changes: (p.changes ?? []).map((c) => `${c.status} ${c.path}`),
+    chromium: (p.selected ?? []).filter((u) => u.unit.startsWith("chromium:"))
+      .length,
+  };
+}
+writeFileSync(
+  join(out, "planner-probes.json"),
+  JSON.stringify(probes, null, 1) + "\n",
+);
+writeFileSync(
+  join(out, "swap.json"),
+  scrub(readFileSync(r2("swap.json"), "utf8")),
+);
+writeFileSync(
+  join(out, "guards.txt"),
+  scrub(readFileSync(r2("guards.txt"), "utf8")),
 );
 console.log(`${scenarios.length} scenarios, ${faults.length} faults`);

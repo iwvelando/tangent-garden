@@ -1,0 +1,62 @@
+{
+ "p1": {
+  "class": "full",
+  "full": [
+   "unsafe comparison: the base refs/heads/no-such-base is not in this clone; fetch it"
+  ],
+  "shell": false,
+  "areas": [],
+  "obligations": [
+   "pre-pr"
+  ],
+  "changes": [],
+  "chromium": 0
+ },
+ "p2": {
+  "class": "product",
+  "full": [],
+  "shell": false,
+  "areas": [
+   "spatial"
+  ],
+  "obligations": [
+   "exploration",
+   "phone",
+   "thumbnails",
+   "webkit"
+  ],
+  "changes": [
+   "M web/spatial/SpatialApp.tsx",
+   "A web/spatial/x889.css"
+  ],
+  "chromium": 228
+ },
+ "p3": {
+  "class": "product",
+  "full": [],
+  "shell": true,
+  "areas": [],
+  "obligations": [
+   "exploration",
+   "phone",
+   "thumbnails",
+   "webkit"
+  ],
+  "changes": [
+   "M web/main.tsx",
+   "A web/x889.ts"
+  ],
+  "chromium": 250
+ },
+ "p4": {
+  "class": "product",
+  "full": [],
+  "shell": false,
+  "areas": [],
+  "obligations": [],
+  "changes": [
+   "A web/spatial/x889.ts"
+  ],
+  "chromium": 4
+ }
+}

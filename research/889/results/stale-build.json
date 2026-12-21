@@ -1,0 +1,16 @@
+[
+ "s2 built, source reverted, 4D redrawn: DIFFERENT: 648 vs 648 files; only in A 0, only in B 0, bytes differ 12; manifest bytes equal; keys only A 0, only B 0, fingerprint 0, order same",
+ "  bytes differ: 4d/a-cardioid-s-julia-body-dark.webp",
+ "  bytes differ: 4d/a-cardioid-s-julia-body-light.webp",
+ "  bytes differ: 4d/a-dendrite-in-passing-dark.webp",
+ "  bytes differ: 4d/a-dendrite-in-passing-light.webp",
+ "  bytes differ: 4d/a-tilted-slice-dark.webp",
+ "  bytes differ: 4d/a-tilted-slice-light.webp",
+ "  bytes differ: 4d/four-components-dark.webp",
+ "  bytes differ: 4d/four-components-light.webp",
+ "  bytes differ: 4d/the-basilica-turned-dark.webp",
+ "  bytes differ: 4d/the-basilica-turned-light.webp",
+ "  bytes differ: 4d/the-rabbit-turning-dark.webp",
+ "  bytes differ: 4d/the-rabbit-turning-light.webp",
+ "rebuilt from the reverted source, 4D redrawn: SAME: 648 vs 648 files; only in A 0, only in B 0, bytes differ 0; manifest bytes equal; keys only A 0, only B 0, fingerprint 0, order same"
+]

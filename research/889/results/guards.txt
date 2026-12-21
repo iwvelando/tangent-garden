@@ -1,0 +1,22 @@
+## typo worktree
+refusing: <scratch>/wtt is not a directory
+exit 1
+## main checkout as worktree
+refusing: <checkout> is a main checkout, not a linked worktree
+exit 1
+## dirty worktree (an edit to README.md)
+refusing: <scratch>/wt has changes:
+ M README.md
+exit 1
+edit preserved: local edit
+## existing output directory
+refusing: <scratch>/r2/g4 already exists; give a new output directory
+exit 1
+## outputs created by refusals
+g4
+guards.txt
+## a scenario whose build fails (a temporary patch adding `export const broken = ;` to web/palette.ts, not kept)
+zz-broken-build: build failed (see <scratch>/r2/g5/build.log); nothing scored
+exit 1
+outputs: build.log 
+worktree changes after: 0

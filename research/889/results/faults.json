@@ -11,6 +11,26 @@
   ]
  },
  {
+  "fault": "f10-loom-delete",
+  "seeded": [
+   "D web/examples/2d/a-lattice-stretches.svg"
+  ],
+  "passed": 29,
+  "failed": 1,
+  "failing": [
+   "tests/gallery.spec.ts:242:3 › the 2D gallery shows every example with a current thumbnail"
+  ]
+ },
+ {
+  "fault": "f11-spurious-3d-svg",
+  "seeded": [
+   "?? web/examples/3d/trefoil-2-3.svg"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ },
+ {
   "fault": "f2-delete-2d-overlay",
   "seeded": [
    "D web/examples/2d/triangles-made-of-triangles.svg"
@@ -93,5 +113,13 @@
   "passed": 30,
   "failed": 0,
   "failing": []
+ },
+ {
+  "fault": "f12-corrupt-manifest",
+  "seeded": [
+   "M web/examples/thumbnails.json"
+  ],
+  "scored": false,
+  "reason": "the build failed, so the gallery spec did not run"
  }
 ]

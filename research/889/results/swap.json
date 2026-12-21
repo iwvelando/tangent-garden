@@ -1,0 +1,246 @@
+[
+ {
+  "case": "exit before rename 1",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [
+   ".gallery-XKFxcw"
+  ],
+  "log": [
+   "exit 9"
+  ]
+ },
+ {
+  "case": "exit before rename 2",
+  "destination": {
+   "2d": "missing",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [
+   ".gallery-7XARvw"
+  ],
+  "log": [
+   "exit 9"
+  ]
+ },
+ {
+  "case": "exit before rename 3",
+  "destination": {
+   "2d": "new",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [
+   ".gallery-wIveea"
+  ],
+  "log": [
+   "exit 9"
+  ]
+ },
+ {
+  "case": "exit before rename 4",
+  "destination": {
+   "2d": "new",
+   "3d": "missing",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [
+   ".gallery-MgfgkL"
+  ],
+  "log": [
+   "exit 9"
+  ]
+ },
+ {
+  "case": "exit before rename 5",
+  "destination": {
+   "2d": "new",
+   "3d": "new",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [
+   ".gallery-5NecBU"
+  ],
+  "log": [
+   "exit 9"
+  ]
+ },
+ {
+  "case": "exit before rename 6",
+  "destination": {
+   "2d": "new",
+   "3d": "new",
+   "4d": "missing",
+   "manifest": "old"
+  },
+  "beside": [
+   ".gallery-Ub1Pgp"
+  ],
+  "log": [
+   "exit 9"
+  ]
+ },
+ {
+  "case": "exit before rename 7",
+  "destination": {
+   "2d": "new",
+   "3d": "new",
+   "4d": "new",
+   "manifest": "old"
+  },
+  "beside": [
+   ".gallery-RFvkcJ"
+  ],
+  "log": [
+   "exit 9"
+  ]
+ },
+ {
+  "case": "exit before rename 8",
+  "destination": {
+   "2d": "new",
+   "3d": "new",
+   "4d": "new",
+   "manifest": "missing"
+  },
+  "beside": [
+   ".gallery-B6GNGI"
+  ],
+  "log": [
+   "exit 9"
+  ]
+ },
+ {
+  "case": "throw from rename 1",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [],
+  "log": [
+   "threw: rename 1 failed",
+   "renames attempted: 1"
+  ]
+ },
+ {
+  "case": "throw from rename 2",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [],
+  "log": [
+   "threw: rename 2 failed",
+   "renames attempted: 3"
+  ]
+ },
+ {
+  "case": "throw from rename 3",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [],
+  "log": [
+   "threw: rename 3 failed",
+   "renames attempted: 5"
+  ]
+ },
+ {
+  "case": "throw from rename 4",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [],
+  "log": [
+   "threw: rename 4 failed",
+   "renames attempted: 7"
+  ]
+ },
+ {
+  "case": "throw from rename 5",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [],
+  "log": [
+   "threw: rename 5 failed",
+   "renames attempted: 9"
+  ]
+ },
+ {
+  "case": "throw from rename 6",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [],
+  "log": [
+   "threw: rename 6 failed",
+   "renames attempted: 11"
+  ]
+ },
+ {
+  "case": "throw from rename 7",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [],
+  "log": [
+   "threw: rename 7 failed",
+   "renames attempted: 13"
+  ]
+ },
+ {
+  "case": "throw from rename 8",
+  "destination": {
+   "2d": "old",
+   "3d": "old",
+   "4d": "old",
+   "manifest": "old"
+  },
+  "beside": [],
+  "log": [
+   "threw: rename 8 failed",
+   "renames attempted: 15"
+  ]
+ },
+ {
+  "case": "clean rerun over the mixed result of exit before rename 3",
+  "destination": {
+   "2d": "new",
+   "3d": "new",
+   "4d": "new",
+   "manifest": "new"
+  },
+  "beside": [
+   ".gallery-wIveea"
+  ]
+ }
+]

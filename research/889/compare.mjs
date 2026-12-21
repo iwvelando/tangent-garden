@@ -6,7 +6,8 @@
 // as web/examples or generate.mjs's OUT). Prints each path only in A, only
 // in B or with different bytes, and each manifest difference: a key only on
 // one side, a different fingerprint, and a different key order. Exits 1
-// when anything differs.
+// when anything differs, and 2 when either side is no gallery at all (no
+// readable manifest or no files), which is never reported as the same.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -75,6 +76,7 @@ export function compare(a, b) {
       a: A.manifest !== undefined,
       b: B.manifest !== undefined,
     },
+    manifestMissing: { a: A.manifestText === null, b: B.manifestText === null },
     keys,
   };
 }
@@ -82,6 +84,14 @@ export function compare(a, b) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [a, b, ...rest] = process.argv.slice(2);
   const r = compare(a, b);
+  const empty = (side) =>
+    !r.manifestParsed[side] || r.counts[side] === 0 || r.manifestMissing[side];
+  if (empty("a") || empty("b")) {
+    console.log(
+      `INCOMPLETE: ${empty("a") ? a : b} holds no gallery (manifest ${r.manifestMissing[empty("a") ? "a" : "b"] ? "missing" : r.manifestParsed[empty("a") ? "a" : "b"] ? "present" : "unreadable"}, ${r.counts[empty("a") ? "a" : "b"]} files)`,
+    );
+    process.exit(2);
+  }
   const json = rest[rest.indexOf("--json") + 1];
   if (rest.includes("--json"))
     writeFileSync(json, JSON.stringify(r, null, 1) + "\n");

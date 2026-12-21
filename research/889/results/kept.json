@@ -1,0 +1,19 @@
+{
+ "keep-none": [
+  "DIFFERENT: 648 vs 649 files; only in A 2, only in B 3, bytes differ 3; manifest bytes equal; keys only A 0, only B 0, fingerprint 0, order same",
+  "  only in A: 2d/a-lattice-stretches.svg",
+  "  only in A: 2d/triangles-made-of-triangles.svg",
+  "  only in B: 3d/no-such-card-dark.webp",
+  "  only in B: 3d/no-such-card-light.webp",
+  "  only in B: 3d/trefoil-2-3.svg",
+  "  bytes differ: 2d/ellipse-its-evolute.svg",
+  "  bytes differ: 3d/cinquefoil-2-5-light.webp",
+  "  bytes differ: 3d/woven-orbit-3-4-dark.webp"
+ ],
+ "keep-3d": [
+  "DIFFERENT: 648 vs 646 files; only in A 2, only in B 0, bytes differ 1; manifest bytes equal; keys only A 0, only B 0, fingerprint 0, order same",
+  "  only in A: 2d/a-lattice-stretches.svg",
+  "  only in A: 2d/triangles-made-of-triangles.svg",
+  "  bytes differ: 2d/ellipse-its-evolute.svg"
+ ]
+}
