@@ -1,0 +1,65 @@
+{
+ "main-a": {
+  "parallel": true,
+  "total": 200.4,
+  "notebooks": {
+   "2d": {
+    "cards": 174,
+    "first": 0.7,
+    "last": 80.2
+   },
+   "4d": {
+    "cards": 45,
+    "first": 0.9,
+    "last": 13.7
+   },
+   "3d": {
+    "cards": 187,
+    "first": 2,
+    "last": 200.3
+   }
+  }
+ },
+ "main-b": {
+  "parallel": true,
+  "total": 201.3,
+  "notebooks": {
+   "2d": {
+    "cards": 174,
+    "first": 0.7,
+    "last": 82.9
+   },
+   "4d": {
+    "cards": 45,
+    "first": 1.7,
+    "last": 13.8
+   },
+   "3d": {
+    "cards": 187,
+    "first": 2,
+    "last": 201.3
+   }
+  }
+ },
+ "main-serial": {
+  "parallel": false,
+  "total": 291.2,
+  "notebooks": {
+   "2d": {
+    "cards": 174,
+    "first": 0.6,
+    "last": 74.6
+   },
+   "3d": {
+    "cards": 187,
+    "first": 76.4,
+    "last": 279.4
+   },
+   "4d": {
+    "cards": 45,
+    "first": 280.5,
+    "last": 291.1
+   }
+  }
+ }
+}

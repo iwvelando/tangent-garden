@@ -1,0 +1,97 @@
+[
+ {
+  "fault": "f1-delete-3d-card",
+  "seeded": [
+   "D web/examples/3d/trefoil-2-3-dark.webp"
+  ],
+  "passed": 29,
+  "failed": 1,
+  "failing": [
+   "tests/gallery.spec.ts:242:3 › the 3D gallery shows every example with a current thumbnail"
+  ]
+ },
+ {
+  "fault": "f2-delete-2d-overlay",
+  "seeded": [
+   "D web/examples/2d/triangles-made-of-triangles.svg"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ },
+ {
+  "fault": "f3-delete-3d-overlay",
+  "seeded": [
+   "D web/examples/3d/an-oloid-rolling-over-its-footprint-dark.webp"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ },
+ {
+  "fault": "f4-corrupt-3d-card",
+  "seeded": [
+   "M web/examples/3d/cinquefoil-2-5-light.webp"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ },
+ {
+  "fault": "f5-stale-3d-dark",
+  "seeded": [
+   "M web/examples/3d/woven-orbit-3-4-dark.webp"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ },
+ {
+  "fault": "f5-stale-3d-light",
+  "seeded": [
+   "M web/examples/3d/cinquefoil-2-5-light.webp"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ },
+ {
+  "fault": "f6-stale-2d-svg",
+  "seeded": [
+   "M web/examples/2d/ellipse-its-evolute.svg"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ },
+ {
+  "fault": "f7-stale-fingerprint",
+  "seeded": [
+   "M web/examples/thumbnails.json"
+  ],
+  "passed": 29,
+  "failed": 1,
+  "failing": [
+   "tests/gallery.spec.ts:242:3 › the 3D gallery shows every example with a current thumbnail"
+  ]
+ },
+ {
+  "fault": "f8-obsolete-file",
+  "seeded": [
+   "?? web/examples/3d/no-such-card-dark.webp",
+   "?? web/examples/3d/no-such-card-light.webp"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ },
+ {
+  "fault": "f9-overlay-fingerprint",
+  "seeded": [
+   "M web/examples/thumbnails.json"
+  ],
+  "passed": 30,
+  "failed": 0,
+  "failing": []
+ }
+]

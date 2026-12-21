@@ -1,0 +1,13 @@
+diff --git a/web/palette.ts b/web/palette.ts
+index 8a49575e..7a20a4a9 100644
+--- a/web/palette.ts
++++ b/web/palette.ts
+@@ -7,7 +7,7 @@ const defaultPalette = (dark: boolean) =>
+     ? {
+         bg: "#0b1517",
+         base: "#72c9c4",
+-        derived: "#f3bc83",
++        derived: "#f3bc84",
+         line: "#86b5b6",
+         incident: "#9aaab9",
+         axis: "#2b3b41",

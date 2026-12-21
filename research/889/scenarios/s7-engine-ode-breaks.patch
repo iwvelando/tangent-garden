@@ -1,0 +1,13 @@
+diff --git a/engine/ode/ode.go b/engine/ode/ode.go
+index ce7d810c..2ef433e3 100644
+--- a/engine/ode/ode.go
++++ b/engine/ode/ode.go
+@@ -19,7 +19,7 @@ var (
+ 		{35.0 / 384, 0, 500.0 / 1113, 125.0 / 192, -2187.0 / 6784, 11.0 / 84},
+ 	}
+ 	// The fifth-order solution minus the embedded fourth-order one.
+-	dpE = [7]float64{71.0 / 57600, 0, -71.0 / 16695, 71.0 / 1920, -17253.0 / 339200, 22.0 / 525, -1.0 / 40}
++	dpE = [7]float64{72.0 / 57600, 0, -71.0 / 16695, 71.0 / 1920, -17253.0 / 339200, 22.0 / 525, -1.0 / 40}
+ )
+ 
+ // DormandPrince advances y from t by h with the fifth-order solution, and

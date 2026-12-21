@@ -1,0 +1,13 @@
+diff --git a/web/style.css b/web/style.css
+index 6b454ea7..b299b7c2 100644
+--- a/web/style.css
++++ b/web/style.css
+@@ -458,7 +458,7 @@ header {
+ }
+ main {
+   display: grid;
+-  grid-template-columns: 302px 1fr;
++  grid-template-columns: 310px 1fr;
+   max-width: 1920px;
+   margin: auto;
+ }

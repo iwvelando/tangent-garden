@@ -1,0 +1,20 @@
+[
+ {
+  "signal": "TERM",
+  "afterSeconds": 40,
+  "exit": "exit 143",
+  "destinationAgainstCommitted": "SAME: 648 vs 648 files; only in A 0, only in B 0, bytes differ 0; manifest bytes equal; keys only A 0, only B 0, fingerprint 0, order same",
+  "stagingLeft": 1,
+  "orphanBrowsers": 0,
+  "recovery": null
+ },
+ {
+  "signal": "KILL",
+  "afterSeconds": 40,
+  "exit": "exit 137",
+  "destinationAgainstCommitted": "SAME: 648 vs 648 files; only in A 0, only in B 0, bytes differ 0; manifest bytes equal; keys only A 0, only B 0, fingerprint 0, order same",
+  "stagingLeft": 1,
+  "orphanBrowsers": 0,
+  "recovery": "SAME: 648 vs 648 files; only in A 0, only in B 0, bytes differ 0; manifest bytes equal; keys only A 0, only B 0, fingerprint 0, order same"
+ }
+]

@@ -1,0 +1,13 @@
+diff --git a/engine/refine/refine.go b/engine/refine/refine.go
+index 93be3581..e611a724 100644
+--- a/engine/refine/refine.go
++++ b/engine/refine/refine.go
+@@ -23,7 +23,7 @@ const (
+ 	Budget = 16384
+ 	// The tolerance is this fraction of the radius fitted to the path's
+ 	// own uniform samples.
+-	Epsilon = 2e-4
++	Epsilon = 2.2e-4
+ 	// A chord still longer than this many tolerances at the finest step
+ 	// cannot belong to a continuous curve there: a jump through a pole.
+ 	Jump = 50

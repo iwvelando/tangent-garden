@@ -1,0 +1,52 @@
+diff --git a/web/spatial/presets.ts b/web/spatial/presets.ts
+index 736e3d6c..e12af341 100644
+--- a/web/spatial/presets.ts
++++ b/web/spatial/presets.ts
+@@ -391,38 +391,26 @@ export const spatialPresets: {
+   // (surfaces/model.ts); every other study starts from the defaults.
+   surfacePhysical?: SurfacePhysical;
+ }[] = [
++  {
++    name: "Cinquefoil · (2, 5)",
++    detail: "A five-fold tangle of tangent silk",
++    config: { ...base, q: 5, tube: 0.7, length: 1.8 },
++  },
+   {
+     name: "Trefoil · (2, 3)",
+     detail: "Three folds, one continuous thread",
+     config: base,
+   },
+   {
+-    name: "Cinquefoil · (2, 5)",
+-    detail: "A five-fold tangle of tangent silk",
+-    config: { ...base, q: 5, tube: 0.7, length: 1.8 },
++    name: "Septafoil · (2, 7)",
++    detail: "A new example for the #889 scenario",
++    config: { ...base, q: 7, tube: 0.6, length: 1.8 },
+   },
+   {
+-    name: "Woven orbit · (3, 4)",
++    name: "Woven orbit renamed · (3, 4)",
+     detail: "Three turns around, four through",
+     config: { ...base, p: 3, q: 4, tube: 1.1, length: 2.1 },
+   },
+-  {
+-    name: "Helix · a ribbon staircase",
+-    detail: "A rising curve and its unfolding tangents",
+-    config: {
+-      ...base,
+-      format: "parametric",
+-      length: 1.5,
+-      curve: {
+-        x: "2*cos(t)",
+-        y: "2*sin(t)",
+-        z: "a*t/3",
+-        a: 1,
+-        min: -3 * Math.PI,
+-        max: 3 * Math.PI,
+-      },
+-    },
+-  },
+   {
+     name: "Lissajous · a spatial weave",
+     detail: "Three harmonics; the thread pauses twice",

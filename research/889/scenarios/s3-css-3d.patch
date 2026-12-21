@@ -1,0 +1,13 @@
+diff --git a/web/spatial/spatial.css b/web/spatial/spatial.css
+index 9390eb93..6fef871b 100644
+--- a/web/spatial/spatial.css
++++ b/web/spatial/spatial.css
+@@ -76,7 +76,7 @@
+    frame, footer, and drawing height; only the drawing itself differs. */
+ .spatial-canvas-wrap {
+   position: relative;
+-  height: calc(100vh - 325px);
++  height: calc(100vh - 335px);
+   min-height: 420px;
+   max-height: 880px;
+ }

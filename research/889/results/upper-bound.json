@@ -1,0 +1,1590 @@
+{
+ "summary": {
+  "owing": 125,
+  "full": 34,
+  "skips3d": 4,
+  "skipsAny": 9,
+  "predictedNone": 0,
+  "withMiss": 0,
+  "changedAny": 46
+ },
+ "result": [
+  {
+   "commit": "16eacea0fe940446245b46451cd0f39de2e773b7",
+   "subject": "Add the tesseract and its dual 16-cell as a 4D dual pair (#403) (#457)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "fa6316e48e347902cd74ecff26f128607bc325e5",
+   "subject": "Add a journey comparing 4D dual crystals (#404) (#458)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "87f2700da09daff16047bf9bd8e7a62a8402835a",
+   "subject": "Engrave roulette, Lissajous and implicit-level families (#372) (#459)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "6cd8caaaa2a6b0f7622d10f13c5e361842b953b7",
+   "subject": "Engrave finite families of spatial curves (#373) (#460)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "19987ff7bd76b95d04b285936d13de839e816277",
+   "subject": "Format displayed numbers through one shared module (#462, stage 1) (#463)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "e5af27af79ce2f348a3e9db50431b2a4f9ebf92d",
+   "subject": "Unify remaining number readouts and live formatting (#462, stage 2) (#464)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "c602e664055136f6c9de72fb29d31f0d21051212",
+   "subject": "Fix three intermittent Chromium test failures at their source (#461) (#465)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "89a7a9671a4a1b424fac7d9286ba8cbe1a9f9225",
+   "subject": "Retry a WebKit test only when it lost its page; record intermittent failures in issues (#423) (#467)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "4571e0cdd2419d46004404cea1724c64272850d2",
+   "subject": "Engrave finite analytic surface grids (#374) (#466)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "1bb30026853768d25db5b85814c9adf34af17c0e",
+   "subject": "Arrange planar phrases and move up to three parameters (#375) (#470)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "40eaf3ef60ff18ee8103b6ad1660040bf2bfe30c",
+   "subject": "Compose spatial motion, reveals and camera flights as phrases (#376) (#473)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "5446cffc977ad7876c6b51595181bca6b05aafd8",
+   "subject": "Compose descriptor-owned 4D phrases and paired-view films (#377) (#475)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "c67d2658e6a913b815dcba59da6b8119a0f6a471",
+   "subject": "Compose engraving reveals with animation phrases (#420) (#476)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "ae3d560bbb077c4b9300df6ffa1cae9904482749",
+   "subject": "Turn a planned atlas path into ordinary phrase motion (#419) (#481)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "b0ac03f0dba02295d03ba717a2109e2c837be813",
+   "subject": "Carry geodesics across cylinders and the helicoid–catenoid patch (#393) (#482)",
+   "full": false,
+   "predicted": [
+    "3d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "bcc2acf5acaae24d9d58900837ec7e1e9495d6a6",
+   "subject": "Trace geodesics on ellipsoids and paraboloids (#394) (#486)",
+   "full": false,
+   "predicted": [
+    "3d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "0acb714f69ae95073cd982137ed5e5a6557071d4",
+   "subject": "Carry the arrow along every admitted route and round sphere polygons (#395) (#487)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "da70c952112e9a81a0833fe924f55c0d1f43e161",
+   "subject": "Offer offsets and focal sheets on the helicoid–catenoid family (#396) (#488)",
+   "full": false,
+   "predicted": [
+    "3d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "23a30c15d5e90910f5cab603fcd5f433b6caebf1",
+   "subject": "Build(deps-dev): bump the npm-minor-and-patch group across 1 directory with 3 updates (#479)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "851c86e289417b426beda3e26640ad01396256f6",
+   "subject": "Light the helicoid–catenoid family as a mirror or interface (#398) (#491)",
+   "full": false,
+   "predicted": [
+    "3d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "4d2e5502380ff2b2f596868997dba12813a4c2ec",
+   "subject": "Lift great circles and spherical Lissajous curves into Hopf bouquets (#399) (#493)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "bc5ffe2787fe98c24f3df88082e75813f29c0a3f",
+   "subject": "Fix the open CI flakes and stop issues for upstream failures (#495)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "4872a5e4abbbd234ec85c00790e52f4d2dae9eb9",
+   "subject": "Fix the four open bugs: geodesic defaults, atlas focus, point caustics, journey layout (#496)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "8e4eb50d0b0da80d4ea32b513cb461a0cbfe97e9",
+   "subject": "Lift bounded geodesic polygons into Hopf fibers (#400) (#497)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "5ea658a853f6ce6a954233bae708587baaf6757e",
+   "subject": "Sample Hopf fibers over a neighborhood of the moving point (#401) (#499)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "31f435d70a799d532df29261219c1886a4458751",
+   "subject": "Carry a marked point along the moving Hopf fiber (#402) (#500)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "a1dd1e59a034d8e76754457d602dc4a5cf6765bc",
+   "subject": "Navigate several analytically known topology events (#405) (#503)",
+   "full": false,
+   "predicted": [
+    "3d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "9442fafe0726fa054d20f8351b0641088bcf7f69",
+   "subject": "Inspect and adopt sampled topology-event candidates (#407) (#505)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "e9f06c10b5b7d9c512b108af0d84537878b694b3",
+   "subject": "Stage analytic topology events in planar contours (#408) (#508)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "da13a225a36d0f2983a08b59774e559c953f2ce4",
+   "subject": "Deliver a catalog of distinct Apollonian gardens (#386) (#513)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "c653aea5cbb0c587f8298ff1a7f17e83b0f30ef9",
+   "subject": "Grow the garden from an editable split diameter (#387) (#520)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "2e712c41b80cf02204086173c5e2d1cb97e81c5e",
+   "subject": "Round up CI flakes: hold Pause, wait 30 s, four race shards, report a mid-call Go exit (#522)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "e889a0d5676668a1a3002e4350c139b3eecb0940",
+   "subject": "Turn the garden inside out with an inversive view and glide (#388) (#524)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "93a0fb56b39e87d10a83f39638418f804806e9e4",
+   "subject": "Deliver the hyperbolic tiling catalog: pentagons, squares and triangles beside the heptagons (#390) (#525)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "a338cd0f11af4e97e7245cff4b9acac3e0e40cbc",
+   "subject": "Build(deps): bump actions/setup-go from 7.0.0 to 7.1.0 in the actions-minor-and-patch group (#526)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "a765c4eb3ef966c9916c126eaf280909ca2736fe",
+   "subject": "Build(deps-dev): bump @playwright/test from 1.65.0 to 1.65.1 in the npm-minor-and-patch group (#527)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "220b7cd0b099f24b3127f5900da7d602c56f893b",
+   "subject": "Grow a contained vocabulary of hyperbolic motifs: petals, leaves and rings (#391) (#529)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "8a5fdc31316ac5492521ba75bab30ae01d5e328d",
+   "subject": "Grow deeper lace tiles for a zoomed view, reaching the rim at every zoom (#392) (#532)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "cd9eb27d16969a4828dca93bb249cd0cf551567b",
+   "subject": "Weave a lace motif from your own loop: Draw a loop's curve in every triangle (#528) (#536)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "1662c348312f4313f509b855700e6067c25b2113",
+   "subject": "Evolve your own loop in curves that smooth themselves (#410) (#537)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "4a2b173247436f747bde4152f338b2abc0731016",
+   "subject": "Compare root journeys around translated source circles (#411) (#538)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "39a83f94dc468cde4611f78f1d3f79ca140cc1a3",
+   "subject": "Follow higher-root sheet permutations in the root journey (#412) (#539)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "78ef8b274f034946579114ee292114125eaf3981",
+   "subject": "Deliver noncircular root-journey paths and the Draw a loop entry (S14.4, #414) (#591)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "62e025799d658ab727d9a45349addd8b86de3e3e",
+   "subject": "Draw and explore a curated disk nodal garden (S15.2, #416) (#593)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "c3ec75e3c9a38906080b5729a0b44bca565a1cfb",
+   "subject": "Mix circular disk modes with artistic and physical motion (S15.3, #417) (#595)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "6b31ba4a4b159d3196649f3eb37f64d242a7efea",
+   "subject": "Add rectangular nodal studies (#597)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "bf2d08d96c8d453eaff2b24aac48408f476fdd66",
+   "subject": "Make physical: printable raised and engraved lace (#544) (#601)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "c4671a6a92a9b4f070bca247b32823e4af24d7f1",
+   "subject": "Precompress the engine and serve it by Accept-Encoding (#604) (#605)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "21b3389cadbc130941f68356c2a66f665cfa01b3",
+   "subject": "Three bodies: planar choreography and encounters (#553) (#606)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "5a96d58e4809e6e9d73f8a3f69a5c96d3c4d7994",
+   "subject": "Three bodies: compare a history with a perturbed twin (#554) (#608)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "332aac14193f1eb942b49f8bdc10053f3f62dee6",
+   "subject": "Three bodies in space: the spatial study over the 3D notebook (#556) (#609)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "d668ff8b3c5560443d59401665b4b33169900853",
+   "subject": "Make physical for spatial linework: printable knots, trajectories and linked fibers (#547) (#610)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "ed60c91de694bfa477df88baab036055dd10f6b0",
+   "subject": "Let printable solids finish without the calculation time limit (#613) (#614)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "742e939fa9f3f61167e82f39a2d44d64cdac8234",
+   "subject": "Address the open CI flakes (#612)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "02bb18e3e72081b66c6051bb8dd2c906b0db712b",
+   "subject": "Fix study links, keyboard panning, disk diagnostics, and box flicker (#616)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "2fdef9c048db36c7e622ffba1174ff06ba7c42bd",
+   "subject": "Print three-body histories: orbital sculptures and space-time braids (#557) (#617)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "6762ca5e45d5005d2b82c6462157fe42aa3c0885",
+   "subject": "Give standalone workspaces one responsive layout (#572) (#619)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "5ecd1efbbb1ec77b33733a8d2a7d77fed0bfa36e",
+   "subject": "Move the garden family onto the workspace shell (#573) (#622)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "18d99c1fb088e461d98a10220d7ea5e3e2d392e5",
+   "subject": "Build(deps): bump aws-actions/configure-aws-credentials from 6.3.0 to 6.3.1 in the actions-minor-and-patch group (#624)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "1b99bec4d43dc09fab6861f6b5b6aa03f0060837",
+   "subject": "Build(deps-dev): bump @types/react from 19.3.0 to 19.3.3 in the npm-minor-and-patch group (#625)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "48904f6e96f3da6586894d53038d98c20f5f29a2",
+   "subject": "Move guided journeys onto the workspace shell (#621) (#627)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "4e4f03d0fc54877bb4b0a321841fe64125542baa",
+   "subject": "Move the planar, spatial and 4D atlases onto the workspace shell (#620) (#628)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "bfdb30c0b1de60da188ce716cd8024eacc90cd4d",
+   "subject": "Remove the portrait Adjust view gate from all notebooks (#574) (#631)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "817f6b284f1e79d8f0926c7771131be018944376",
+   "subject": "Offer finite engraving only where a study admits a target; give Probe its own section (#575) (#633)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "9d334f12da46d856bbe8620b2fbe467cdbeb6483",
+   "subject": "Browse finite engraving members with one stepper above the drawing (#576) (#635)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7740ba3aa56148b342e129c99fbb598dd00766a2",
+   "subject": "Fly through key views over finite engravings (#577) (#636)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "57ab6d9f50148a67adcd526afe0aaea878d6ddd4",
+   "subject": "Fly the 4D notebook's camera through key views (#578) (#637)",
+   "full": false,
+   "predicted": [
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "555e65b28fb4d9b7ae694703042ee1103ec8fb89",
+   "subject": "Fly key views over paired Loom and harmonic-fit panes (#579) (#642)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "56826794499e9e9a658d8b2ca81586d826106442",
+   "subject": "Fly key views over the lace, garden and curve shortening (#580) (#643)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "17371e3cf35744c9ce02ad595949f333680be3a0",
+   "subject": "Fly key views through journeys and atlas inspections (#581) (#644)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "d372f0f100f4da2efb469cce43f67b74850ca5a4",
+   "subject": "Reveal the complex loom's source and image thread by thread (#582) (#645)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "c4e98b88132d775e66491b17f36e05a432f464a4",
+   "subject": "Print orbital braids as separate keyed pieces (#639) (#646)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "8f0e1b91dd6cb4c91952dc31187471738ee151f4",
+   "subject": "Print planar curves, engravings and the garden as reliefs (#545) (#648)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "239d933819f4496e3627177aa120de5c58b30554",
+   "subject": "Make physical for the 3D notebook's surfaces and level sets (#549) (#649)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "c3488f7204550fe26099bf89af8477243ea572e5",
+   "subject": "Make physical for the 4D notebook's dual pairs (#551) (#652)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7d574598d3c7a6b1ea577b6a374b2b8e916162e5",
+   "subject": "Wrap printable hyperbolic lace around a hollow hemisphere (#629) (#656)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7cd986474f0e88dabb251cf61aeb46f3feff6d20",
+   "subject": "Slope a lace bowl's relief edges so it prints without support (#655) (#657)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "bdb0066f3e8f0908dade98b53e9ccc6963d581d1",
+   "subject": "Fix the open bugs and CI flakes (#659)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "89fc5ed72d1bc90363c2ac35f86d4b3895e6a592",
+   "subject": "Deliver linked Mandelbrot and Julia exploration (#559) (#663)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "25ba78d5ed41be64b602ce963ccaed32a037ec7e",
+   "subject": "Import a current curve in its own parameter, with exact terms and an independent error (#584) (#664)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "20e0eb7c45a9122d68dc5edc15f1fa8721fa5eca",
+   "subject": "Deliver validated planar capacity: lace to 2,000 tiles, admission by work, a leaner loom (#588) (#684)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7b612a6efc34a3d6572092b28a47b88dd868cb83",
+   "subject": "Admit engravings and atlases by Go's summed work; deliver the Loom and Julia movie trials (#686) (#687)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "9ef6be42415a7ab3c5249755996d91a2c38cea43",
+   "subject": "Cancel superseded Verify runs of the same pull request (#667) (#688)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "0c993fe359617641399cff34344ec837c3e8c409",
+   "subject": "Keep twelve Chromium shards with a 28-minute limit after a ten-shard trial (#668) (#689)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "33fec1527e59b3f2c2589d2b5d8a0ad27c901348",
+   "subject": "Pack native race shards by recorded test durations (#670) (#698)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "794d124122f8fc73c0297eda15fc73eababf7eb6",
+   "subject": "Build(deps): bump the actions-minor-and-patch group across 1 directory with 2 updates (#694)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "9d63f3006fa66189f9fc6240ef12acacdab312ce",
+   "subject": "Stabilize WebKit MP4 decoding, outline closure and loaded local runs (#429, #634, #661, #662, #693, #697) (#700)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "3ad4164ee63fc38abc8127d935486ffb242d16dc",
+   "subject": "Deliver validated spatial and 4D capacity: 4,800 samples, 400,000 geodesic steps, 64 fibers, root atlases by the engine's count (#589) (#701)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "fd7c8cb35e7db11f9d6254a36eb604a38ab22b39",
+   "subject": "Allow long engravings, showing their progress and the wait left (#590) (#703)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "1e99319458cf6ad7229cf88c8449e0d35b474f19",
+   "subject": "Follow three-body histories to 10,000 time units, with seven long examples (#705) (#707)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d",
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "f66624aaa486dc13f0e98e9de603576d57383310",
+   "subject": "Explore Newton basins through certified root-controlled studies (#560) (#711)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "91eb2ef17d21f464ea2407d57937e34f888e26cc",
+   "subject": "Escape-time motion follows Newton basins; a pool of up to twelve workers (#708, #709, #710) (#712)",
+   "full": false,
+   "predicted": [
+    "2d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "9d371465e3a462f7d128487fdf693589ec1a9c5b",
+   "subject": "Reveal finite recursive geometry and its generating maps (#561) (#713)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "223750d35228ceea2b5a4267017d4de4685e2017",
+   "subject": "Build(deps-dev): bump the npm-minor-and-patch group across 1 directory with 3 updates (#702)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "dbbb60be1815766f3d263d1a4372d1bb32200d0b",
+   "subject": "Carve and print finite Menger generations as a 3D study (#565) (#737)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "86b21084df0f62e2c21d397d20fa1d4038d485d0",
+   "subject": "Run webkit only when relevant, and rerun jobs no runner acquired (#738) (#740)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "3cc1cda66f8500ad85b38c23768495e99681454c",
+   "subject": "Deliver quaternion Julia slices in the 4D notebook (#567) (#741)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "4d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "db7a06565c9ca7454a9d129025e96b128acc9be0",
+   "subject": "Fly through key views over the Mandelbrot and Julia planes (#660) (#742)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "f70193545f86cd65e8cd5f9a37241975cec29a2a",
+   "subject": "Deliver fractal reliefs through the relief workshop (#563) (#746)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "f2815899cecb23cb7f74db4bdbf851b88149373c",
+   "subject": "Step field-contour reliefs by level for alternating colors (#745) (#748)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "c6319ed746621d48809d6b656c8d0e922862c9b4",
+   "subject": "Fill field-contour reliefs as stepped terraces; run the native Go pass in the race shards (#747, #749) (#751)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7123581626e994b550b7e901634477f0ce83e15f",
+   "subject": "Save stepped contour reliefs with their filaments for Bambu Studio (#750); run make pre-pr's stages side by side (#752) (#753)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "ea6af9052c4db274932deb00d8d647df7806e49c",
+   "subject": "Copy piece files straight into their spans; keep long 3MF records in parts of their own (#682, #744, #754) (#844)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "a9f0589400ab7073b44369799108202c181c6eb2",
+   "subject": "Hang a planar relief from a hidden keyhole seat; overlap pre-PR stages (#758, #845) (#846)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "9226b33ef7dc06ac70c684aa9c7d6913ae72db0b",
+   "subject": "Carry the hidden keyhole through every eligible backing and color export (#759) (#847)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7192f68ab6b845316bfc54380fac9753b0c79daa",
+   "subject": "Level two hidden seats and print a true-size wall guide (#760) (#848)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "ca65cdc175910331892612109d963979d0920858",
+   "subject": "Print a selected detail of a prepared solid at its actual size (#717) (#851)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "edb53c47f453f93296349a257412445599148a71",
+   "subject": "Pack race shards by native seconds too, so race-skipped tests spread out (#853) (#854)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "d552d688e84748fa2ed40d9e09715b4f4bab50fe",
+   "subject": "Print a seat's fit sample from the relief and lace workshops (#761) (#852)",
+   "full": false,
+   "predicted": [
+    "2d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "8383d89747b19d044c2fff21e2e7c19bd22140af",
+   "subject": "Print a bonded rear hanger, its spacers and a placement template (#763) (#856)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "6cb2312999a9b7499abc0fc995a05dfec2c3cda5",
+   "subject": "Build(deps-dev): bump vite from 8.4.1 to 8.4.2 in the npm-minor-and-patch group (#857)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "639ed2b750287da53f2d164d52b0def552628bdf",
+   "subject": "Grow a hanging eye from an openwork lace disk's rim (#764) (#858)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "68033b202eee0dcef389ca820fc200c47f6b35bf",
+   "subject": "Roll the oloid over its footprint in the 3D notebook (#732) (#860)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "3d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "06536a208b62f9470e78b7c022b4564643a38ff0",
+   "subject": "Print the rolling oloid in halves or one piece (#733) (#861)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7822e2d9604485f9ac700620b243aa1d66b3a62a",
+   "subject": "Play a three-body period in a slotted drum (#735) (#862)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "74ad3bec22a2879d1fd1dfac86c4eacad8d84f37",
+   "subject": "Print a hand-spun zoetrope drum and its orbit tiles (#736) (#863)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7d175aefd4ddd116e42336c9f0791554e2036e48",
+   "subject": "Fill every opening of the ellipse's relief, and say which ones closed (#766) (#865)",
+   "full": false,
+   "predicted": [
+    "2d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "7106872b0dbada91a883c6ff5420ec6818f701a1",
+   "subject": "Keep separate pieces' joint file off the X1C's reserved corner, and fix three CI limits (#850, #859, #855, #849) (#866)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "ad2dff9eb05ef6deb7435692f40bf9f8d197d62c",
+   "subject": "Pack CI's Chromium shards by the order their workers take files (#864) (#867)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "20d3174783226a91defd08045fd440020def2bc5",
+   "subject": "Print smooth normals rising to their own centers of curvature (#768) (#869)",
+   "full": false,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [
+    "2d"
+   ],
+   "missed": []
+  },
+  {
+   "commit": "50008d4a19d5edd96693ff13d4f2b606ede2dc4d",
+   "subject": "Report verification cost and move schedule refreshes into maintenance (#878) (#893)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "e3931ff07373c56ef35e97cec4b5fa22f7f640e2",
+   "subject": "Plan affected checks and compare every PR run with its plan (#879) (#896)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+   "subject": "Run a change's planned checks locally, and name the tested tree when check fails (#880, #897) (#898)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "6711bd5c14bfb27f8a53cfc106abfdbb7f772f97",
+   "subject": "Prove which Go targets may skip race detection, and group parallel tests (#888) (#906)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  },
+  {
+   "commit": "4cc7ba4f83292b6aa5646994ac844b57083daac9",
+   "subject": "Run the routine native Go pass without coverage, and measure it on request (#887) (#908)",
+   "full": true,
+   "predicted": [
+    "2d",
+    "3d",
+    "4d"
+   ],
+   "changed": [],
+   "missed": []
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+diff --git a/web/spatial/presets.ts b/web/spatial/presets.ts
+index 736e3d6c..ad1e900d 100644
+--- a/web/spatial/presets.ts
++++ b/web/spatial/presets.ts
+@@ -399,7 +399,7 @@ export const spatialPresets: {
+   {
+     name: "Cinquefoil · (2, 5)",
+     detail: "A five-fold tangle of tangent silk",
+-    config: { ...base, q: 5, tube: 0.7, length: 1.8 },
++    config: { ...base, q: 5, tube: 0.75, length: 1.8 },
+   },
+   {
+     name: "Woven orbit · (3, 4)",
