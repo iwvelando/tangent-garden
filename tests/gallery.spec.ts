@@ -235,14 +235,14 @@ for (const [width, height] of [
     ).toBeVisible();
   });
 
-// What a thumbnail drawing draws: every SVG thumbnail opens with a
-// background rectangle (`f-bg`), which alone shows nothing.
+// The elements a thumbnail drawing draws with: every SVG thumbnail opens
+// with a background rectangle (`f-bg`), which alone shows nothing.
 const marks =
   "path, line, polyline, polygon, circle, ellipse, image, rect:not(.f-bg)";
 
 // The cards whose picture is missing or unreadable: an image that does not
-// decode or has no width, or an inline drawing with nothing but its
-// background. A thumbnail is "ready" once a file of its name and fingerprint
+// decode or has no width, or an inline drawing with no mark of any extent
+// beyond its background. A thumbnail is "ready" once a file of its name and fingerprint
 // exists, which says nothing about its contents (#909).
 function unreadable(cards: Locator) {
   return cards.evaluateAll(
@@ -263,7 +263,18 @@ function unreadable(cards: Locator) {
           }
           const svg = card.querySelector(".example-thumb-art > svg");
           if (!svg) return `${slug}: no picture`;
-          return svg.querySelector(marks)
+          // A mark draws something when it has extent: a line has width or
+          // height, and an empty path has neither. Marks that only define
+          // a clip, mask or pattern draw nothing themselves.
+          const drawn = [
+            ...svg.querySelectorAll<SVGGraphicsElement>(marks),
+          ].some((mark) => {
+            if (mark.closest("defs, clipPath, mask, pattern, marker, symbol"))
+              return false;
+            const box = mark.getBBox();
+            return box.width > 0 || box.height > 0;
+          });
+          return drawn
             ? null
             : `${slug}: its drawing shows only its background`;
         }),

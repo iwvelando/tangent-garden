@@ -364,7 +364,7 @@ Preset fingerprints cover definitions, not numerical or rendering output, so unc
 Each notebook's current-thumbnail test in `tests/gallery.spec.ts` checks every card its gallery lists, curve examples and those that open over the study alike:
 
 - Each card's thumbnail is ready, meaning a file of its name exists and the manifest's fingerprint matches.
-- Its picture decodes in both themes: an image with a width, or an inline SVG that draws more than its background.
+- Its picture decodes in both themes: an image with a width, or an inline SVG with a mark of some extent beyond its background.
 - Each SVG file parses as XML and any picture it embeds decodes. No picture is cut short: each WebP's header gives its length, and each embedded PNG ends with its last chunk. Chromium draws a truncated image without complaint, so decoding alone would pass one.
 - The notebook's directory under `web/examples` holds exactly one SVG or one light and dark WebP pair for each listed example, and nothing else.
 - `thumbnails.json` lists exactly those examples.
