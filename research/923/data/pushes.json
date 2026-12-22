@@ -1,0 +1,305 @@
+[
+  {
+    "pr": 701,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "27846620d8d8",
+        "files": 14,
+        "application": 3
+      }
+    ]
+  },
+  {
+    "pr": 703,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "e770216532ae",
+        "files": 7,
+        "application": 3
+      }
+    ]
+  },
+  {
+    "pr": 707,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "dd8be9b9e3ea",
+        "files": 11,
+        "application": 6
+      }
+    ]
+  },
+  {
+    "pr": 711,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "c41b560fdb2e",
+        "files": 3,
+        "application": 1
+      },
+      {
+        "head": "785fbd7a0604",
+        "files": 1,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 712,
+    "refused": [],
+    "pushes": []
+  },
+  {
+    "pr": 713,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "86782b409770",
+        "files": 4,
+        "application": 1
+      }
+    ]
+  },
+  {
+    "pr": 737,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "20f64c0e366e",
+        "files": 4,
+        "application": 2
+      },
+      {
+        "head": "32f09fdfd5db",
+        "files": 1,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 741,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "2ca4d363f022",
+        "files": 9,
+        "application": 5
+      }
+    ]
+  },
+  {
+    "pr": 742,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "d32668960a6c",
+        "files": 1,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 746,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "b1b8d09fc697",
+        "files": 4,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 748,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "4eafe63e74c6",
+        "files": 4,
+        "application": 2
+      }
+    ]
+  },
+  {
+    "pr": 844,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "2458fdbe2b78",
+        "files": 1,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 847,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "b374114da916",
+        "files": 7,
+        "application": 0
+      },
+      {
+        "head": "7c96e3a000ae",
+        "files": 1,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 848,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "3f17a5bb0c65",
+        "files": 5,
+        "application": 1
+      }
+    ]
+  },
+  {
+    "pr": 851,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "af9d95ef6854",
+        "files": 8,
+        "application": 4
+      },
+      {
+        "head": "d65da8ecb9ba",
+        "files": 3,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 852,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "5daa856dee26",
+        "files": 3,
+        "application": 2
+      },
+      {
+        "head": "1d256fe7b765",
+        "files": 8,
+        "application": 3
+      }
+    ]
+  },
+  {
+    "pr": 856,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "b4b10cd36c08",
+        "files": 3,
+        "application": 1
+      }
+    ]
+  },
+  {
+    "pr": 858,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "d09122320a2f",
+        "files": 4,
+        "application": 1
+      }
+    ]
+  },
+  {
+    "pr": 860,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "8901ae0468a3",
+        "files": 18,
+        "application": 11
+      }
+    ]
+  },
+  {
+    "pr": 861,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "c4260bda527d",
+        "files": 8,
+        "application": 4
+      }
+    ]
+  },
+  {
+    "pr": 862,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "6e5eb0757ddc",
+        "files": 11,
+        "application": 5
+      },
+      {
+        "head": "b6a05027bbd7",
+        "files": 2,
+        "application": 1
+      },
+      {
+        "head": "8792ab50031a",
+        "files": 1,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 863,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "7ba47b31acf2",
+        "files": 9,
+        "application": 5
+      },
+      {
+        "head": "30368a63da42",
+        "files": 1,
+        "application": 0
+      },
+      {
+        "head": "8de4fe0c9e5b",
+        "files": 1,
+        "application": 0
+      }
+    ]
+  },
+  {
+    "pr": 869,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "6becc9e79f8a",
+        "files": 5,
+        "application": 3
+      }
+    ]
+  },
+  {
+    "pr": 916,
+    "refused": [],
+    "pushes": [
+      {
+        "head": "a2a50dea06d8",
+        "files": 7,
+        "application": 4
+      }
+    ]
+  }
+]

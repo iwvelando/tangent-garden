@@ -111,6 +111,30 @@ export function replay(row, { artworkFirst = false } = {}) {
       );
   }
   if (!corrected) merge.early = Math.max(merge.early, handoff.early);
+  // The replay keeps a review's length whatever CI does, so a head start is
+  // worth 0 on a corrected PR by construction. It is worth more where the
+  // review waited for the first run: at most the part of that run already
+  // over when the review began, and nothing where a push came sooner.
+  const waited = corrected && row.heads[1].pushed >= chromium;
+  const bound = Object.fromEntries(
+    Object.keys(handoff).map((k) => {
+      const lead = (k === "early" ? 0 : handoff[k]) + handoffWork - ciStart[k];
+      return [k, waited ? Math.min(lead, verify) : 0];
+    }),
+  );
+  // When a test failure in the first run shows, from the approval.
+  const red = (seen?.failed ?? []).filter(
+    (x) =>
+      x.conclusion === "failure" && /^(chromium|go|webkit|check)/.test(x.job),
+  );
+  const shown = red.length
+    ? Object.fromEntries(
+        Object.keys(handoff).map((k) => [
+          k,
+          ciStart[k] + Math.min(...red.map((x) => x.at)) / 60,
+        ]),
+      )
+    : null;
   // What #920 already saves after the last push, in every order alike.
   const lastCi = last.ended - last.pushed;
   const reuse = Math.max(lastCi, outside + browser) - Math.max(lastCi, outside);
@@ -123,6 +147,9 @@ export function replay(row, { artworkFirst = false } = {}) {
     handoff,
     merge,
     reuse,
+    bound,
+    shown,
+    lastCi,
   };
 }
 
@@ -189,6 +216,51 @@ console.log(
   }.`,
 );
 
+const could = fixed.filter((r) => r.firstPush >= r.firstCi.chromium);
+console.log(
+  `\nMost a head start could add on a corrected PR, where the first push came after the first run's Chromium (${could.length} of ${fixed.length}):`,
+);
+for (const k of orders)
+  console.log(
+    `  ${k.padEnd(9)} up to ${f(median(could.map((r) => r.bound[k])))} median, ${f(Math.max(...could.map((r) => r.bound[k])))} most`,
+  );
+console.log(
+  "\nA test failure in the handoff's run, minutes from the approval:",
+);
+for (const r of out.filter((x) => x.shown))
+  console.log(
+    `  #${r.pr}: ${["current", "nodraft", "transfer"].map((k) => `${k} ${f(r.shown[k])}`).join(", ")}`,
+  );
+const local = prodFailures();
+for (const g of local)
+  console.log(
+    `  #${g.pr}, caught here: current ${f(g.at)}, no draft at most ${f(g.outside + handoffWork + usualCi.chromium)}, a draft at most ${f(usualCi.chromium)}`,
+  );
+const pushes = data("pushes.json");
+const only = (p) => p.pushes.length && p.pushes.every((x) => !x.application);
+console.log(
+  `\nReview pushes: no application file in any for ${pushes
+    .filter(only)
+    .map((p) => `#${p.pr}`)
+    .join(
+      ", ",
+    )}; none in the last for ${pushes.filter((p) => p.pushes.length && !p.pushes.at(-1).application).length} of ${pushes.length}. Refused outright by the shipped rule: ${pushes.filter((p) => p.refused.length).length}.`,
+);
+const sooner = fixed.filter((r) => r.lastCi < r.local.outside).length;
+console.log(
+  `The last head's CI outlasts the reviewer's local work in ${fixed.length - sooner} of ${fixed.length}.`,
+);
+
+function prodFailures() {
+  return gates
+    .filter((g) => g.role === "implementer" && /failed/.test(g.outcome))
+    .map((g) => {
+      const { outside } = localOf(g.pr);
+      const start = g.chromiumStart || outside * 60 - 111;
+      return { pr: g.pr, outside, at: (start + g.chromium) / 60 };
+    });
+}
+
 // How the last 60 merges divide.
 const all = [...plans.values()];
 const broad = all.filter(broadly);
@@ -221,7 +293,7 @@ const extraProduct = extra.filter((r) =>
   rows.some((t) => t.heads.some((h) => h.sha === r.head)),
 );
 console.log(
-  `Implementer gates that reached Chromium, on product changes: ${prod.length} in the logs and ${extraProduct.length} more in records; ${failed.length} failed there: ${failed.map((g) => `#${g.pr} ${g.failed[0]}`).join(", ")}.`,
+  `Implementer gates that reached Chromium, on product changes: ${prod.length} in the logs and ${extraProduct.length} more in records; on ${new Set(prod.map((g) => g.pr)).size} pull requests; ${failed.length} failed there: ${failed.map((g) => `#${g.pr} ${g.failed[0]}`).join(", ")}.`,
 );
 console.log(
   `On other changes: ${own.length - prod.length + extra.length - extraProduct.length}, none failed there.`,

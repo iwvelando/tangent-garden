@@ -2668,5 +2668,97 @@
         "runnerSeconds": 18740
       }
     ]
+  },
+  {
+    "run": 48887150643,
+    "number": 1226,
+    "head": "ac953d33980a",
+    "conclusion": "failure",
+    "tested": "b1398cec1e60",
+    "files": 230,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 210,
+        "the shard ended failure": 20
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 210,
+        "the shard ended failure": 20
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1253,
+        "goEnd": 895,
+        "webkitEnd": 534,
+        "verifyEnd": 1259,
+        "queueMax": 2,
+        "failed": [
+          {
+            "job": "chromium (12/12)",
+            "conclusion": "failure",
+            "at": 1115,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1259,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 17751
+      }
+    ]
+  },
+  {
+    "run": 48367667661,
+    "number": 1198,
+    "head": "c05395a9a249",
+    "conclusion": "failure",
+    "tested": "e7e695403ff1",
+    "files": 224,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 224
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 224
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1162,
+        "goEnd": 855,
+        "webkitEnd": 901,
+        "verifyEnd": 1167,
+        "queueMax": 2,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 901,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1167,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 17770
+      }
+    ]
   }
 ]

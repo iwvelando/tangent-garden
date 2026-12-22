@@ -94,13 +94,11 @@ async function one(id) {
   };
 }
 const out = await Promise.all(
-  process.argv
-    .slice(2)
-    .map((id) =>
-      one(id).catch((e) => ({
-        run: Number(id),
-        error: String(e.stderr || e.message).split("\n")[0],
-      })),
-    ),
+  process.argv.slice(2).map((id) =>
+    one(id).catch((e) => ({
+      run: Number(id),
+      error: String(e.stderr || e.message).split("\n")[0],
+    })),
+  ),
 );
 console.log(JSON.stringify(out, null, 1));

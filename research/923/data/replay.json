@@ -36,7 +36,18 @@
         "nodraft": 52.275000000000006,
         "early": 41.900000000000006
       },
-      "reuse": 35.358333333333334
+      "reuse": 35.358333333333334,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 21.400000000000002
     },
     {
       "pr": 703,
@@ -70,7 +81,18 @@
         "nodraft": 47.175,
         "early": 36.8
       },
-      "reuse": 36.25833333333333
+      "reuse": 36.25833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 20.5
     },
     {
       "pr": 707,
@@ -104,7 +126,18 @@
         "nodraft": 70.375,
         "early": 60
       },
-      "reuse": 37.15833333333333
+      "reuse": 37.15833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 20.9,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 19.6
     },
     {
       "pr": 711,
@@ -116,15 +149,15 @@
       "corrected": true,
       "firstPush": 58.8,
       "firstCi": {
-        "chromium": 21,
-        "verify": 22,
+        "chromium": 19.366666666666667,
+        "verify": 19.45,
         "conclusion": "failure"
       },
       "handoff": {
         "current": 56.75833333333333,
         "overlap": 56.75833333333333,
-        "take": 21.5,
-        "verify": 22,
+        "take": 19.866666666666667,
+        "verify": 19.45,
         "transfer": 10.375,
         "nodraft": 10.375,
         "early": 56.75833333333333
@@ -132,13 +165,24 @@
       "merge": {
         "current": 176.15833333333333,
         "overlap": 176.15833333333333,
-        "take": 140.89999999999998,
-        "verify": 141.39999999999998,
+        "take": 139.26666666666665,
+        "verify": 138.85,
         "transfer": 129.77499999999998,
         "nodraft": 129.77499999999998,
         "early": 119.39999999999999
       },
-      "reuse": 31.058333333333344
+      "reuse": 31.058333333333344,
+      "bound": {
+        "current": 0,
+        "overlap": 19.45,
+        "take": 19.45,
+        "verify": 19.45,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 25.69999999999999
     },
     {
       "pr": 712,
@@ -172,7 +216,18 @@
         "nodraft": 47.675,
         "early": 56.75833333333333
       },
-      "reuse": 20.758333333333333
+      "reuse": 20.758333333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 36
     },
     {
       "pr": 713,
@@ -206,7 +261,18 @@
         "nodraft": 124.875,
         "early": 114.5
       },
-      "reuse": 20.258333333333333
+      "reuse": 20.258333333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 21.3,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 36.5
     },
     {
       "pr": 737,
@@ -240,7 +306,18 @@
         "nodraft": 175.875,
         "early": 165.5
       },
-      "reuse": 0
+      "reuse": 0,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 22,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 69.89999999999999
     },
     {
       "pr": 741,
@@ -274,7 +351,18 @@
         "nodraft": 106.27499999999999,
         "early": 95.89999999999999
       },
-      "reuse": 34.958333333333336
+      "reuse": 34.958333333333336,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 21,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 21.799999999999997
     },
     {
       "pr": 742,
@@ -308,7 +396,18 @@
         "nodraft": 55.475,
         "early": 45.099999999999994
       },
-      "reuse": 36.05833333333334
+      "reuse": 36.05833333333334,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 22,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 20.699999999999996
     },
     {
       "pr": 746,
@@ -320,15 +419,15 @@
       "corrected": true,
       "firstPush": 29,
       "firstCi": {
-        "chromium": 21,
-        "verify": 22,
+        "chromium": 20.883333333333333,
+        "verify": 20.983333333333334,
         "conclusion": "failure"
       },
       "handoff": {
         "current": 56.75833333333333,
         "overlap": 56.75833333333333,
-        "take": 21.5,
-        "verify": 22,
+        "take": 21.383333333333333,
+        "verify": 20.983333333333334,
         "transfer": 10.375,
         "nodraft": 10.375,
         "early": 56.75833333333333
@@ -336,13 +435,32 @@
       "merge": {
         "current": 108.15833333333333,
         "overlap": 108.15833333333333,
-        "take": 72.9,
-        "verify": 73.4,
+        "take": 72.78333333333333,
+        "verify": 72.38333333333333,
         "transfer": 61.775,
         "nodraft": 61.775,
         "early": 51.400000000000006
       },
-      "reuse": 35.65833333333333
+      "reuse": 35.65833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 20.983333333333334,
+        "take": 20.983333333333334,
+        "verify": 20.983333333333334,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": {
+        "current": 76.64166666666667,
+        "overlap": 18.583333333333332,
+        "take": 18.583333333333332,
+        "verify": 18.583333333333332,
+        "transfer": 18.583333333333332,
+        "nodraft": 30.258333333333333,
+        "early": 18.583333333333332
+      },
+      "lastCi": 21.1
     },
     {
       "pr": 748,
@@ -376,7 +494,18 @@
         "nodraft": 103.375,
         "early": 93
       },
-      "reuse": 0
+      "reuse": 0,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 78
     },
     {
       "pr": 844,
@@ -410,7 +539,18 @@
         "nodraft": 45.075,
         "early": 34.7
       },
-      "reuse": 35.25833333333333
+      "reuse": 35.25833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 21.5
     },
     {
       "pr": 847,
@@ -444,7 +584,18 @@
         "nodraft": 68.56666666666666,
         "early": 57.4
       },
-      "reuse": 35.4
+      "reuse": 35.4,
+      "bound": {
+        "current": 0,
+        "overlap": 20.15,
+        "take": 20.15,
+        "verify": 20.15,
+        "transfer": 12.466666666666667,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 20.9
     },
     {
       "pr": 848,
@@ -478,7 +629,18 @@
         "nodraft": 75.775,
         "early": 65.39999999999999
       },
-      "reuse": 34.25833333333334
+      "reuse": 34.25833333333334,
+      "bound": {
+        "current": 0,
+        "overlap": 21.416666666666668,
+        "take": 21.416666666666668,
+        "verify": 21.416666666666668,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 22.499999999999993
     },
     {
       "pr": 851,
@@ -512,7 +674,18 @@
         "nodraft": 129.26666666666665,
         "early": 120.5
       },
-      "reuse": 33.533333333333324
+      "reuse": 33.533333333333324,
+      "bound": {
+        "current": 0,
+        "overlap": 22.5,
+        "take": 21.883333333333333,
+        "verify": 22.5,
+        "transfer": 10.066666666666668,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 20.900000000000006
     },
     {
       "pr": 852,
@@ -546,7 +719,26 @@
         "nodraft": 219.5,
         "early": 207.5
       },
-      "reuse": 36.65
+      "reuse": 36.65,
+      "bound": {
+        "current": 0,
+        "overlap": 18.916666666666668,
+        "take": 18.916666666666668,
+        "verify": 18.916666666666668,
+        "transfer": 13.3,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": {
+        "current": 66.48333333333333,
+        "overlap": 7.533333333333333,
+        "take": 7.533333333333333,
+        "verify": 7.533333333333333,
+        "transfer": 7.533333333333333,
+        "nodraft": 20.833333333333336,
+        "early": 7.533333333333333
+      },
+      "lastCi": 21
     },
     {
       "pr": 856,
@@ -580,7 +772,18 @@
         "nodraft": 135.43333333333334,
         "early": 123.6
       },
-      "reuse": 0
+      "reuse": 0,
+      "bound": {
+        "current": 0,
+        "overlap": 20.9,
+        "take": 20.9,
+        "verify": 20.9,
+        "transfer": 13.133333333333335,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 63.5
     },
     {
       "pr": 858,
@@ -614,7 +817,18 @@
         "nodraft": 132.56666666666666,
         "early": 122
       },
-      "reuse": 17
+      "reuse": 17,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 22,
+        "transfer": 11.866666666666667,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 39.400000000000006
     },
     {
       "pr": 860,
@@ -648,7 +862,18 @@
         "nodraft": 102.2,
         "early": 96.5
       },
-      "reuse": 30.049999999999997
+      "reuse": 30.049999999999997,
+      "bound": {
+        "current": 0,
+        "overlap": 21.7,
+        "take": 21.7,
+        "verify": 21.7,
+        "transfer": 7,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 22.400000000000006
     },
     {
       "pr": 861,
@@ -682,7 +907,18 @@
         "nodraft": 90.38333333333334,
         "early": 80.2
       },
-      "reuse": 17.133333333333333
+      "reuse": 17.133333333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 23.65,
+        "take": 21.566666666666666,
+        "verify": 23.65,
+        "transfer": 11.483333333333334,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 39.00000000000001
     },
     {
       "pr": 862,
@@ -716,7 +952,18 @@
         "nodraft": 138.11666666666667,
         "early": 128.3
       },
-      "reuse": 35.16666666666667
+      "reuse": 35.16666666666667,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 21.299999999999997
     },
     {
       "pr": 863,
@@ -750,7 +997,26 @@
         "nodraft": 149.9,
         "early": 139.3
       },
-      "reuse": 34.03333333333333
+      "reuse": 34.03333333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 24.383333333333333,
+        "take": 23.266666666666666,
+        "verify": 24.383333333333333,
+        "transfer": 11.9,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": {
+        "current": 83.33333333333333,
+        "overlap": 24.3,
+        "take": 24.3,
+        "verify": 24.3,
+        "transfer": 24.3,
+        "nodraft": 36.2,
+        "early": 24.3
+      },
+      "lastCi": 23.700000000000003
     },
     {
       "pr": 869,
@@ -784,7 +1050,18 @@
         "nodraft": 121.77499999999999,
         "early": 111.39999999999999
       },
-      "reuse": 35.25833333333333
+      "reuse": 35.25833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 21.25,
+        "take": 21.25,
+        "verify": 21.25,
+        "transfer": 11.675,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 21.5
     },
     {
       "pr": 916,
@@ -818,7 +1095,18 @@
         "nodraft": 55.83333333333333,
         "early": 47.8
       },
-      "reuse": 30.083333333333332
+      "reuse": 30.083333333333332,
+      "bound": {
+        "current": 0,
+        "overlap": 20.333333333333332,
+        "take": 20.333333333333332,
+        "verify": 20.333333333333332,
+        "transfer": 9.333333333333334,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 24.7
     }
   ],
   "late": [
@@ -854,7 +1142,18 @@
         "nodraft": 52.275000000000006,
         "early": 41.900000000000006
       },
-      "reuse": 35.358333333333334
+      "reuse": 35.358333333333334,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 21.400000000000002
     },
     {
       "pr": 703,
@@ -888,7 +1187,18 @@
         "nodraft": 47.175,
         "early": 36.8
       },
-      "reuse": 36.25833333333333
+      "reuse": 36.25833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 20.5
     },
     {
       "pr": 707,
@@ -922,7 +1232,18 @@
         "nodraft": 70.375,
         "early": 60
       },
-      "reuse": 37.15833333333333
+      "reuse": 37.15833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 20.9,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 19.6
     },
     {
       "pr": 711,
@@ -934,15 +1255,15 @@
       "corrected": true,
       "firstPush": 58.8,
       "firstCi": {
-        "chromium": 21,
-        "verify": 22,
+        "chromium": 19.366666666666667,
+        "verify": 19.45,
         "conclusion": "failure"
       },
       "handoff": {
         "current": 56.75833333333333,
         "overlap": 56.75833333333333,
-        "take": 30.025,
-        "verify": 30.525,
+        "take": 28.391666666666666,
+        "verify": 27.975,
         "transfer": 10.375,
         "nodraft": 10.375,
         "early": 56.75833333333333
@@ -950,13 +1271,24 @@
       "merge": {
         "current": 176.15833333333333,
         "overlap": 176.15833333333333,
-        "take": 149.425,
-        "verify": 149.925,
+        "take": 147.79166666666666,
+        "verify": 147.375,
         "transfer": 129.77499999999998,
         "nodraft": 129.77499999999998,
         "early": 119.39999999999999
       },
-      "reuse": 31.058333333333344
+      "reuse": 31.058333333333344,
+      "bound": {
+        "current": 0,
+        "overlap": 19.45,
+        "take": 19.45,
+        "verify": 19.45,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 25.69999999999999
     },
     {
       "pr": 712,
@@ -990,7 +1322,18 @@
         "nodraft": 47.675,
         "early": 56.75833333333333
       },
-      "reuse": 20.758333333333333
+      "reuse": 20.758333333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 36
     },
     {
       "pr": 713,
@@ -1024,7 +1367,18 @@
         "nodraft": 124.875,
         "early": 114.5
       },
-      "reuse": 20.258333333333333
+      "reuse": 20.258333333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 21.299999999999997,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 36.5
     },
     {
       "pr": 737,
@@ -1058,7 +1412,18 @@
         "nodraft": 175.875,
         "early": 165.5
       },
-      "reuse": 0
+      "reuse": 0,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 22,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 69.89999999999999
     },
     {
       "pr": 741,
@@ -1092,7 +1457,18 @@
         "nodraft": 106.27499999999999,
         "early": 95.89999999999999
       },
-      "reuse": 34.958333333333336
+      "reuse": 34.958333333333336,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 21,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 21.799999999999997
     },
     {
       "pr": 742,
@@ -1126,7 +1502,18 @@
         "nodraft": 55.475,
         "early": 45.099999999999994
       },
-      "reuse": 36.05833333333334
+      "reuse": 36.05833333333334,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 22,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 20.699999999999996
     },
     {
       "pr": 746,
@@ -1138,15 +1525,15 @@
       "corrected": true,
       "firstPush": 29,
       "firstCi": {
-        "chromium": 21,
-        "verify": 22,
+        "chromium": 20.883333333333333,
+        "verify": 20.983333333333334,
         "conclusion": "failure"
       },
       "handoff": {
         "current": 56.75833333333333,
         "overlap": 56.75833333333333,
-        "take": 30.025,
-        "verify": 30.525,
+        "take": 29.90833333333333,
+        "verify": 29.508333333333333,
         "transfer": 10.375,
         "nodraft": 10.375,
         "early": 56.75833333333333
@@ -1154,13 +1541,32 @@
       "merge": {
         "current": 108.15833333333333,
         "overlap": 108.15833333333333,
-        "take": 81.42500000000001,
-        "verify": 81.92500000000001,
+        "take": 81.30833333333334,
+        "verify": 80.90833333333333,
         "transfer": 61.775,
         "nodraft": 61.775,
         "early": 51.400000000000006
       },
-      "reuse": 35.65833333333333
+      "reuse": 35.65833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 20.983333333333334,
+        "take": 20.983333333333334,
+        "verify": 20.983333333333334,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": {
+        "current": 76.64166666666667,
+        "overlap": 27.108333333333334,
+        "take": 27.108333333333334,
+        "verify": 27.108333333333334,
+        "transfer": 27.108333333333334,
+        "nodraft": 30.258333333333333,
+        "early": 18.583333333333332
+      },
+      "lastCi": 21.1
     },
     {
       "pr": 748,
@@ -1194,7 +1600,18 @@
         "nodraft": 103.375,
         "early": 93
       },
-      "reuse": 0
+      "reuse": 0,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 78
     },
     {
       "pr": 844,
@@ -1228,7 +1645,18 @@
         "nodraft": 45.075,
         "early": 34.7
       },
-      "reuse": 35.25833333333333
+      "reuse": 35.25833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 21.5
     },
     {
       "pr": 847,
@@ -1262,7 +1690,18 @@
         "nodraft": 68.56666666666666,
         "early": 57.4
       },
-      "reuse": 35.4
+      "reuse": 35.4,
+      "bound": {
+        "current": 0,
+        "overlap": 20.15,
+        "take": 20.15,
+        "verify": 20.15,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 20.9
     },
     {
       "pr": 848,
@@ -1296,7 +1735,18 @@
         "nodraft": 75.775,
         "early": 65.39999999999999
       },
-      "reuse": 34.25833333333334
+      "reuse": 34.25833333333334,
+      "bound": {
+        "current": 0,
+        "overlap": 21.416666666666668,
+        "take": 21.416666666666668,
+        "verify": 21.416666666666668,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 22.499999999999993
     },
     {
       "pr": 851,
@@ -1330,7 +1780,18 @@
         "nodraft": 129.26666666666665,
         "early": 120.5
       },
-      "reuse": 33.533333333333324
+      "reuse": 33.533333333333324,
+      "bound": {
+        "current": 0,
+        "overlap": 22.5,
+        "take": 21.883333333333333,
+        "verify": 22.5,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 20.900000000000006
     },
     {
       "pr": 852,
@@ -1364,7 +1825,26 @@
         "nodraft": 219.5,
         "early": 207.5
       },
-      "reuse": 36.65
+      "reuse": 36.65,
+      "bound": {
+        "current": 0,
+        "overlap": 18.916666666666668,
+        "take": 18.916666666666668,
+        "verify": 18.916666666666668,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": {
+        "current": 66.48333333333333,
+        "overlap": 17.683333333333334,
+        "take": 17.683333333333334,
+        "verify": 17.683333333333334,
+        "transfer": 17.683333333333334,
+        "nodraft": 20.833333333333336,
+        "early": 7.533333333333333
+      },
+      "lastCi": 21
     },
     {
       "pr": 856,
@@ -1398,7 +1878,18 @@
         "nodraft": 135.43333333333334,
         "early": 123.6
       },
-      "reuse": 0
+      "reuse": 0,
+      "bound": {
+        "current": 0,
+        "overlap": 20.9,
+        "take": 20.9,
+        "verify": 20.9,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 63.5
     },
     {
       "pr": 858,
@@ -1432,7 +1923,18 @@
         "nodraft": 132.56666666666666,
         "early": 122
       },
-      "reuse": 17
+      "reuse": 17,
+      "bound": {
+        "current": 0,
+        "overlap": 22,
+        "take": 22,
+        "verify": 22,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 39.400000000000006
     },
     {
       "pr": 860,
@@ -1466,7 +1968,18 @@
         "nodraft": 102.2,
         "early": 96.5
       },
-      "reuse": 30.049999999999997
+      "reuse": 30.049999999999997,
+      "bound": {
+        "current": 0,
+        "overlap": 21.7,
+        "take": 21.7,
+        "verify": 21.7,
+        "transfer": 3.15,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 22.400000000000006
     },
     {
       "pr": 861,
@@ -1500,7 +2013,18 @@
         "nodraft": 90.38333333333334,
         "early": 80.2
       },
-      "reuse": 17.133333333333333
+      "reuse": 17.133333333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 23.65,
+        "take": 21.56666666666667,
+        "verify": 23.65,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 39.00000000000001
     },
     {
       "pr": 862,
@@ -1534,7 +2058,18 @@
         "nodraft": 138.11666666666667,
         "early": 128.3
       },
-      "reuse": 35.16666666666667
+      "reuse": 35.16666666666667,
+      "bound": {
+        "current": 0,
+        "overlap": 0,
+        "take": 0,
+        "verify": 0,
+        "transfer": 0,
+        "nodraft": 0,
+        "early": 0
+      },
+      "shown": null,
+      "lastCi": 21.299999999999997
     },
     {
       "pr": 863,
@@ -1568,7 +2103,26 @@
         "nodraft": 149.9,
         "early": 139.3
       },
-      "reuse": 34.03333333333333
+      "reuse": 34.03333333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 24.383333333333333,
+        "take": 23.266666666666666,
+        "verify": 24.383333333333333,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": {
+        "current": 83.33333333333333,
+        "overlap": 33.05,
+        "take": 33.05,
+        "verify": 33.05,
+        "transfer": 33.05,
+        "nodraft": 36.2,
+        "early": 24.3
+      },
+      "lastCi": 23.700000000000003
     },
     {
       "pr": 869,
@@ -1602,7 +2156,18 @@
         "nodraft": 121.77499999999999,
         "early": 111.39999999999999
       },
-      "reuse": 35.25833333333333
+      "reuse": 35.25833333333333,
+      "bound": {
+        "current": 0,
+        "overlap": 21.25,
+        "take": 21.25,
+        "verify": 21.25,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 21.5
     },
     {
       "pr": 916,
@@ -1636,7 +2201,18 @@
         "nodraft": 55.83333333333333,
         "early": 47.8
       },
-      "reuse": 30.083333333333332
+      "reuse": 30.083333333333332,
+      "bound": {
+        "current": 0,
+        "overlap": 20.333333333333332,
+        "take": 20.333333333333332,
+        "verify": 20.333333333333332,
+        "transfer": 3.1500000000000004,
+        "nodraft": 0,
+        "early": 1.3
+      },
+      "shown": null,
+      "lastCi": 24.7
     }
   ]
 }

@@ -6,7 +6,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   assess,
@@ -15,7 +22,13 @@ import {
   reader,
   settle,
 } from "../../scripts/verify-reuse.mjs";
-import { route, runChange, stagesFor } from "../../scripts/verify-change.mjs";
+import { workingTree } from "../../scripts/pre-pr.mjs";
+import {
+  route,
+  runChange,
+  stagesFor,
+  verifyChange,
+} from "../../scripts/verify-change.mjs";
 import { effectiveUnits, makePlan, widen } from "../../scripts/verify-plan.mjs";
 import { load } from "./capture.mjs";
 
@@ -360,4 +373,56 @@ test("today an implementer's run asks CI nothing", () => {
     { cwd: root, encoding: "utf8" },
   );
   assert.match(src, /if \(opts\.role === "reviewer"\) \{\n {4}const units/);
+});
+
+test("closing and reopening a draft mid-run costs its canceled shards their proof for good", () => {
+  const s = spoil(HANDOFF, (st) => {
+    st.others = [
+      {
+        ...st.byAttempt.get(1).find((j) => j.name === "chromium (3/12)"),
+        conclusion: "cancelled",
+        run: 1,
+        attempt: 1,
+      },
+    ];
+  });
+  assert.equal(count(s), 250 - s.state.packed(12)[2].length);
+});
+
+test("before a merge, only a reviewer's record of exactly this tree counts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "recheck-"));
+  try {
+    const lines = [];
+    const records = join(dir, "verify-change");
+    mkdirSync(records);
+    const tree = workingTree((args, env) =>
+      execFileSync("git", args, { cwd: root, encoding: "utf8", env }),
+    );
+    const record = {
+      schema: "tangent-garden/verify-change-record",
+      role: "implementer",
+      ok: true,
+      candidate: { tree },
+    };
+    const ask = async (r) => {
+      writeFileSync(join(records, "a.json"), JSON.stringify(r));
+      return verifyChange({
+        argv: ["--recheck"],
+        cwd: root,
+        env: { ...process.env, VERIFICATION_DIR: dir },
+        log: (l) => lines.push(l),
+        evidence: () => assert.fail("CI is not asked"),
+      });
+    };
+    assert.equal((await ask(record)).code, 1);
+    assert.match(lines.at(-1), /only an implementer's/);
+    const other = { tree: "0".repeat(40) };
+    assert.equal(
+      (await ask({ ...record, role: "reviewer", candidate: other })).code,
+      1,
+    );
+    assert.match(lines.at(-1), /no reviewer's record/);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
