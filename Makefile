@@ -17,7 +17,8 @@ wasm:
 # as make verify-change does for the packages its plan selects (#880).
 # The race pass leaves out the targets scripts/go-race-exempt.json records,
 # once scripts/raceguard proves from the source that race detection could
-# find nothing in them; the native pass runs every target (#888).
+# find nothing in them; the native pass runs every target (#888). The guard
+# checks the whole record, with GO_PACKAGES too (#919).
 test-go: $(if $(SKIP_RACE)$(SKIP_NATIVE),$(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_NATIVE),,test-go-native),test-go-local)
 test-go-local:
 	node scripts/go-race.mjs --local $(if $(GO_JOBS),--jobs $(GO_JOBS)) $(if $(GO_PACKAGES),--packages "$(GO_PACKAGES)")

@@ -34,6 +34,9 @@ import {
   summaryMarkdown,
   validObservation,
 } from "./verify-observe.mjs";
+import { treeSource } from "./verify-graph.mjs";
+import * as policy from "./verify-plan-policy.mjs";
+import { planChanges } from "./verify-plan.mjs";
 
 const root = join(import.meta.dirname, "..");
 const t0 = Date.parse("2026-12-17T10:00:00Z");
@@ -1338,6 +1341,62 @@ test("Go exemptions from race are explicit evidence, apart from passes and skips
     results: { ...results(), go: goResults(goNative, { attempt: 1 }) },
   });
   assert.ok(missing.unobserved.some((u) => u.env === "go-race"));
+});
+
+// A change to which targets the race pass leaves out is no longer planned
+// as everything (#919), so exhaustive CI can catch what its plan missed: a
+// failure of a package it names is one the plan would have run, and a
+// failure anywhere else is a miss.
+test("a failure outside the packages a record change names is a selection miss", () => {
+  const source = treeSource("HEAD", root);
+  const recordPath = "scripts/go-race-exempt.json";
+  const after = JSON.parse(source.read(recordPath));
+  const returned = after.exempt["tangentgarden/physical"].pop();
+  const { selected, excluded, raceRecord } = planChanges({
+    changes: [{ status: "M", path: recordPath }],
+    source: {
+      ...source,
+      read: (p) => (p === recordPath ? JSON.stringify(after) : source.read(p)),
+    },
+    base: () => source,
+    policy,
+  });
+  assert.deepEqual(raceRecord.removed, {
+    "tangentgarden/physical": [returned],
+  });
+  const o = observe({
+    plan: plan({ class: "tests", selected, excluded }),
+    run,
+    jobs,
+    results: {
+      ...results(),
+      go: [
+        ...goResults(goNative, { attempt: 1 }),
+        ...goResults(
+          goRecord("race", {
+            "tangentgarden/physical": {
+              tests: { TestX: 1, [returned]: 9 },
+              ok: false,
+              failed: [returned],
+            },
+            "tangentgarden/engine": {
+              tests: { TestA: 1 },
+              ok: false,
+              failed: ["TestA"],
+            },
+          }),
+          { attempt: 1 },
+        ),
+      ],
+    },
+  });
+  const race = (list) =>
+    list.filter((f) => f.env === "go-race").map((f) => `${f.unit} ${f.test}`);
+  assert.deepEqual(race(o.failures).sort(), [
+    "go:engine TestA",
+    `go:physical ${returned}`,
+  ]);
+  assert.deepEqual(race(o.misses), ["go:engine TestA"]);
 });
 
 // An exemption is evidence only from a record that finished, and a

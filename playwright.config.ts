@@ -61,7 +61,20 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { browserName: "chromium" },
+      // A failed test keeps the times and outcomes of its steps, the
+      // console and the requests (trace.zip, among CI's
+      // chromium-test-results): a page that stopped answering left nothing
+      // to say which step it stopped at (#868). Without page snapshots or
+      // screenshots, which slow every step of every test, this costs little.
+      use: {
+        browserName: "chromium",
+        trace: {
+          mode: "retain-on-failure",
+          screenshots: false,
+          snapshots: false,
+          sources: false,
+        },
+      },
       testIgnore: webkit,
       ...(shard && { testMatch: shardFiles(shard, webkit).map(exact) }),
       ...(files && { testMatch: files.map(exact) }),
