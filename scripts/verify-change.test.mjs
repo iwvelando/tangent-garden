@@ -50,7 +50,12 @@ const repoSource = (() => {
 const m = (path) => ({ status: "M", path });
 // A plan of this repository for the given changes, as makePlan writes it.
 const planOf = (changes, over = {}) => {
-  const core = planChanges({ changes, source: repoSource(), policy });
+  const core = planChanges({
+    changes,
+    source: repoSource(),
+    base: repoSource,
+    policy,
+  });
   return {
     schema: "tangent-garden/verification-plan",
     version: 1,
@@ -190,6 +195,8 @@ test("no selected unit is lost between the plan and the stages", () => {
     [m("web/paths/viewer.ts")],
     [m("tests/png.ts")],
     [m("engine/expr/expr.go")],
+    // Go only the print functions reach (#918): part of the browsers.
+    [m("physical/climb.go")],
     [m("web/engine.worker.ts")],
     [m("scripts/verification-cost.mjs")],
     [m("tests/test-durations.json")],

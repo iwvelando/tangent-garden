@@ -2202,3 +2202,61 @@ test("a spec or script that names a bridge call itself is selected with it", () 
   // c names the function; a imports the helper that names the action.
   assert.deepEqual(specsOf(plan), ["a", "c", "cups"]);
 });
+
+test("a plan from Git reads both trees: renames, deletions and a partial clone", () => {
+  const r = repo();
+  const partial = mkdtempSync(join(tmpdir(), "verify-plan-partial-"));
+  const plan = (cwd, options) =>
+    makePlan({ cwd, policy: enginePolicy, ...options });
+  const local = () => plan(r.dir, { tree: tree(r) });
+  try {
+    r.run("config", "uploadpack.allowFilter", "true");
+    r.run("config", "uploadpack.allowAnySHA1InWant", "true");
+    const app = mini(engineApp);
+    r.commit(
+      Object.fromEntries(app.paths.map((p) => [p, app.read(p)])),
+      "seed",
+    );
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    // Renamed: the old file's declarations and the new one's are the same.
+    r.run("mv", "solid/cup.go", "solid/mug.go");
+    assert.deepEqual(specsOf(local()), ["cups"]);
+    assert.deepEqual(
+      local().engine.map((e) => e.path),
+      ["solid/cup.go", "solid/mug.go"],
+    );
+    r.run("reset", "-q", "--hard");
+    // Deleted, with its caller's use of it.
+    r.run("rm", "-q", "solid/rim.go");
+    r.write({
+      "solid/dish.go": "package solid\n\nfunc Dish() int { return wall(3) }\n",
+    });
+    assert.deepEqual(specsOf(local()), ["dishes"]);
+    r.run("reset", "-q", "--hard");
+    // CI's changes job: a merge in a clone without the base's old blobs.
+    r.run("switch", "-q", "-c", "work");
+    r.commit(
+      {
+        "solid/cup.go": "package solid\n\nfunc Cup() int { return wall(9) }\n",
+      },
+      "work",
+    );
+    r.run("switch", "-q", "main");
+    r.commit({ "docs/other.md": "o\n" }, "main moves");
+    r.run("merge", "-q", "--no-ff", "-m", "merge", "work");
+    execFileSync("git", [
+      "clone",
+      "-q",
+      "--filter=blob:none",
+      `file://${r.dir}`,
+      partial,
+    ]);
+    const ci = plan(partial, { mode: "ci" });
+    assert.equal(ci.full, null);
+    assert.deepEqual(specsOf(ci), ["cups"]);
+    assert.equal(ci.engine[0].broad, undefined);
+  } finally {
+    r.cleanup();
+    rmSync(partial, { recursive: true, force: true });
+  }
+});
