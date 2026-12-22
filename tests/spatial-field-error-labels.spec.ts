@@ -525,9 +525,8 @@ test("a label shared with the cut panel does not take the study's error", async 
       })
       .getByRole("alert"),
   ).toHaveCount(1);
-  // And the cut's own unparsable offset stands under the cut's field (the
-  // cut panel also reports the value it lacks), not under the surface's
-  // field of the same name.
+  // And the cut's own unparsable offset stands under the cut's field, not
+  // under the surface's field of the same name.
   await page
     .locator(".spatial-cut")
     .getByRole("textbox", { name: "Offset d", exact: true })

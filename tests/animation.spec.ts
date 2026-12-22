@@ -10,6 +10,7 @@ import {
   playAndPause,
   exportImage,
   choosePreset,
+  holdFrames,
   stalePause,
 } from "./helpers";
 import { applyTracks, reveal } from "../web/animation";
@@ -612,8 +613,11 @@ test("a completed animation releases pan and zoom without Reset view", async ({
 test("pausing as the animation ends leaves it complete", async ({ page }) => {
   await ready(page);
   await page.getByRole("spinbutton", { name: "Duration (seconds)" }).fill("1");
+  // Held, so playback cannot end before Pause's handler is read (#914).
+  const release = await holdFrames(page);
   await page.getByRole("button", { name: "Play animation" }).click();
   const pause = await stalePause(page);
+  await release();
   await expect(
     page.getByRole("button", { name: "Replay", exact: true }),
   ).toBeVisible();

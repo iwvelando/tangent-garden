@@ -28,6 +28,8 @@ import {
   consumers,
   goClosure,
   goDependents,
+  goProgram,
+  goReaches,
   treeSource,
 } from "./verify-graph.mjs";
 import * as defaultPolicy from "./verify-plan-policy.mjs";
@@ -37,7 +39,9 @@ export const planSchema = "tangent-garden/verification-plan";
 export const planVersion = 1;
 // Version 2 names the route `make verify-change` takes as the gate in force
 // (#880); version 1 described the plan as a prediction beside make pre-pr.
-export const plannerVersion = 2;
+// Version 3 follows Go's declarations to the engine's bridge functions
+// (#918); version 2 took every page to reach the whole engine.
+export const plannerVersion = 3;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const hashFiles = (names) => {
@@ -176,6 +180,8 @@ export function specProfile(spec, source, graph, app, policy = defaultPolicy) {
     .join("\n");
   const areas = new Set();
   const why = new Map();
+  // Whether the same words show it opening something.
+  const says = (pattern) => pattern.test(texts);
   for (const [name, pattern] of Object.entries(policy.areaMarkers))
     if (app.areas.has(name) && pattern.test(texts)) {
       areas.add(name);
@@ -192,7 +198,281 @@ export function specProfile(spec, source, graph, app, policy = defaultPolicy) {
     : catalog
       ? `imports the catalog ${catalog}`
       : null;
-  return { areas, why, broad };
+  return { areas, why, broad, says };
+}
+
+// ---------------------------------------------------------------------------
+// The engine's boundaries (#918): which bridge functions can run each Go
+// file, and whether a reviewed one's callers are still only those reviewed.
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// A block of formatted source: from this line to the first that closes it
+// at the same indentation, alone on its line.
+function blockOf(text, opening) {
+  const at = text.indexOf(opening);
+  if (at === -1 || text.indexOf(opening, at + 1) !== -1) return null;
+  const indent = /^[ \t]*/.exec(opening.slice(1))[0];
+  const end = text.indexOf(`\n${indent}}\n`, at + opening.length);
+  return end === -1 ? null : { from: at, to: end };
+}
+const scriptText = /\.(?:[cm]?[jt]sx?)$/;
+
+// Why a boundary's chain does not hold, or null while it does. `registered`
+// is what registers each global.
+function boundaryProblem(source, graph, policy, name, boundary, registered) {
+  const { action, consumers: reviewed = [], opened } = boundary;
+  if (!opened) return "its boundary names nothing that opens its consumers";
+  const by = registered.get(name) ?? [];
+  if (by.length !== 1) return `it is registered ${by.length} times`;
+  // The registration alone, so nothing of its file runs at the start:
+  // func registerX() { js.Global().Set("name", js.FuncOf(func(…) any {…})) }
+  const body = by[0].code
+    .slice(0, by[0].code.lastIndexOf("}") + 1)
+    .replace(/\s+/g, " ")
+    .trim();
+  const opening = new RegExp(
+    `^func \\w+\\(\\) \\{ js\\.Global\\(\\)\\.Set\\("${escapeRegex(name)}", js\\.FuncOf\\(func\\(this js\\.Value, args \\[\\]js\\.Value\\) any \\{`,
+  );
+  if (!opening.test(body) || !registersOnly(by[0].text))
+    return "its register function does more than register it";
+  const worker = source.read(policy.engineWorker) ?? "";
+  const block = blockOf(worker, `\n    if (data.action === "${action}") {`);
+  if (!block) return `the worker gives "${action}" no block of its own`;
+  // Its declaration and the comments that name it call nothing.
+  const calls = [...worker.matchAll(new RegExp(`\\b${name}\\b`, "g"))].filter(
+    (m) =>
+      !/(?:declare const |^[ \t]*\/\/.*)$/m.test(
+        worker.slice(worker.lastIndexOf("\n", m.index) + 1, m.index),
+      ),
+  );
+  if (
+    !calls.length ||
+    calls.some((m) => m.index < block.from || m.index > block.to)
+  )
+    return "the worker calls it outside its own action";
+  const importers = graph.importers.get(policy.engineWorker);
+  for (const kind of ["static", "dynamic"])
+    for (const from of importers?.[kind] ?? [])
+      if (from !== policy.engineClient && from.startsWith("web/"))
+        return `${from} also loads the worker`;
+  // One method of the client sends the action, by the action's own name.
+  const client = source.read(policy.engineClient) ?? "";
+  const method = blockOf(client, `\n  async ${action}(`);
+  const sends = [
+    ...client.matchAll(/\baction\b\s*[:,}]\s*(?:"([^"]*)"(?=\s*[,}]))?/g),
+  ];
+  if (
+    !method ||
+    sends.some((m) => m[1] === undefined) ||
+    sends.filter((m) => m[1] === action).length !== 1 ||
+    !sends.some(
+      (m) => m[1] === action && m.index > method.from && m.index < method.to,
+    )
+  )
+    return `the client does not send "${action}" from that method alone`;
+  // A call, or the method taken from what is named a client or an engine: a
+  // study's setting of the same name is neither.
+  const holder = "\\w*(?:[Cc]lient|[Ee]ngine)\\w*(?:\\s*[?!]?\\.\\s*current)?";
+  const called = new RegExp(
+    [
+      `\\.\\s*${action}\\s*(?:\\?\\.\\s*)?\\(`,
+      `\\[\\s*["'\`]${action}["'\`]\\s*\\]`,
+      `\\b${holder}\\s*[?!]?\\.\\s*${action}\\b`,
+      `\\{[^{}]*\\b${action}\\b[^{}]*\\}\\s*=\\s*(?:await\\s+)?${holder}\\b`,
+    ].join("|"),
+  );
+  const consumers = source.paths.filter(
+    (p) =>
+      p.startsWith("web/") &&
+      scriptText.test(p) &&
+      p !== policy.engineClient &&
+      p !== policy.engineWorker &&
+      called.test(source.read(p) ?? ""),
+  );
+  const extra = consumers.find((p) => !reviewed.includes(p));
+  if (extra) return `${extra} calls it, outside its reviewed consumers`;
+  const gone = reviewed.find((p) => !consumers.includes(p));
+  if (gone) return `${gone} no longer calls it`;
+  if (!consumers.length) return "it has no reviewed consumer";
+  // Its name as a string could be looked up to call it, wherever it is not
+  // reviewed as meaning something else.
+  const quoted = new RegExp(`["'\`]${action}["'\`]`);
+  const named = source.paths.find(
+    (p) =>
+      p.startsWith("web/") &&
+      scriptText.test(p) &&
+      ![policy.engineClient, policy.engineWorker].includes(p) &&
+      !reviewed.includes(p) &&
+      !(boundary.alsoNamed ?? []).includes(p) &&
+      quoted.test(source.read(p) ?? ""),
+  );
+  if (named) return `${named} names it, outside its reviewed consumers`;
+  const borrowed = consumers.find((p) => !onOwnEngine(source.read(p), action));
+  return borrowed ? `${borrowed} calls it on no engine of its own` : null;
+}
+
+// Whether each call of the method in a module is on an engine the module
+// made: a name whose nearest introduction before the call gives it one, and
+// which is given nothing else anywhere, or a ref's `current` that holds one.
+// A parameter or a destructured name may be anyone's.
+function onOwnEngine(text, action) {
+  const given = (held) =>
+    [
+      ...text.matchAll(
+        new RegExp(
+          `(?<![\\w$.])${escapeRegex(held)}\\s*(?:\\?\\?|\\|\\|)?=(?![=>])\\s*([^;\\n]*)`,
+          "g",
+        ),
+      ),
+    ].map((m) => ({ at: m.index, value: m[1].trim() }));
+  const made = (value) => value === "new EngineClient()";
+  const own = (value) => {
+    if (made(value)) return true;
+    if (!/^[\w$]+\.current$/.test(value)) return false;
+    const kept = given(value).filter((g) => g.value !== "null");
+    return kept.length > 0 && kept.every((g) => made(g.value));
+  };
+  const isOwn = (name, call) => {
+    const n = `(?<![\\w$.])${escapeRegex(name)}\\b`;
+    const handed = new RegExp(
+      [
+        `\\bfunction\\b[^{(]*\\([^)]*${n}[^)]*\\)`,
+        `\\([^()]*${n}[^()]*\\)\\s*(?::[^=;{}]*)?=>`,
+        `${n}\\s*=>`,
+        `\\{[^{}]*${n}[^{}]*\\}\\s*=(?!=)`,
+      ].join("|"),
+      "g",
+    );
+    const before = text.slice(0, call);
+    const values = given(name);
+    const bound = values.filter((g) => g.at < call).at(-1)?.at ?? -1;
+    const last = [...before.matchAll(handed)].at(-1)?.index ?? -1;
+    return bound > last && values.every((g) => own(g.value));
+  };
+  return [...text.matchAll(new RegExp(`\\.\\s*${action}\\s*\\(`, "g"))].every(
+    (m) => {
+      const on = /(?<![\w$.])([\w$]+)\s*$/.exec(text.slice(0, m.index));
+      return !!on && isOwn(on[1], m.index);
+    },
+  );
+}
+
+// Whether a register function's body is one statement: its text, comments
+// and strings blanked, opens four brackets on the way to the function it
+// registers and closes them one after another.
+function registersOnly(text) {
+  const body = text.slice(text.indexOf("{") + 1, text.lastIndexOf("}"));
+  let depth = 0;
+  const outer = [...body]
+    .map((c) => {
+      if (/[)}\]]/.test(c)) depth--;
+      const kept = depth === 0 ? c : "";
+      if (/[({[]/.test(c)) depth++;
+      return kept;
+    })
+    .join("");
+  return /^\s*js\.Global\(\)\.Set\(\)\s*;?\s*$/.test(outer);
+}
+
+// Calls a package-level initializer may make and still run nothing of the
+// module's and change nothing another request reads.
+const inertCalls = /\b(?:errors\.New|strings\.NewReplacer|math\.\w+)\s*\(/g;
+const runsAtStart = (d) =>
+  (d.kind === "func" && !d.recv && d.names[0] === "init") ||
+  (d.kind === "var" &&
+    /\(/.test(d.text.replace(/^var\s*\(/, "").replace(inertCalls, "")));
+
+// The engine as its Go declares it: `reach(declarations)` gives the bridge
+// functions that can run any of them, or why they reach every page, and
+// `boundaries` each reviewed function's chain.
+export function engineReach(
+  source,
+  policy = defaultPolicy,
+  graph = buildGraph(source, {
+    roots: policy.literalRoots,
+    goModule: policy.goModule,
+  }),
+) {
+  const program = goProgram(source, graph, {
+    entry: policy.wasmEntry,
+    goModule: policy.goModule,
+  });
+  const all = [...program.files.values()].flatMap((f) => f.decls);
+  const main = all.find(
+    (d) => d.dir === policy.wasmEntry && !d.recv && d.names[0] === "main",
+  );
+  // A register function main calls, and what it registers.
+  const registers = main
+    ? [...main.uses].filter((d) => /^register[A-Z]/.test(d.names[0]))
+    : [];
+  const registered = new Map();
+  for (const d of all)
+    for (const m of d.code.matchAll(/"(tangentGarden\w+)"/g)) {
+      if (!registered.has(m[1])) registered.set(m[1], []);
+      registered.get(m[1]).push(d);
+    }
+  // Lazily, since most plans change no Go.
+  let closures;
+  const follow = () =>
+    (closures ??= {
+      main: goReaches(
+        program,
+        main ? [main] : [],
+        (from, to) => from === main && registers.includes(to),
+      ),
+      start: goReaches(program, all.filter(runsAtStart)),
+      functions: registers.map((d) => ({
+        names: [...registered]
+          .filter(([, by]) => by.includes(d))
+          .map(([n]) => n),
+        declarations: goReaches(program, [d]),
+      })),
+    });
+  const reach = (decls) => {
+    if (program.problems.size) {
+      const [at, why] = [...program.problems][0];
+      return { broad: `${at} has ${why}, which the planner cannot follow` };
+    }
+    if (!main) return { broad: "the engine has no main function to follow" };
+    const { main: page, start, functions } = follow();
+    const within = (set) => decls.some((d) => set.has(d));
+    if (within(page))
+      return {
+        broad: `it is reached from ${policy.wasmEntry}'s main, which every page runs`,
+      };
+    if (within(start)) return { broad: "it runs as the engine starts" };
+    const found = functions.filter((f) => within(f.declarations));
+    if (found.some((f) => !f.names.length))
+      return {
+        broad: "it is reached by a register function that names nothing",
+      };
+    return { functions: sorted(new Set(found.flatMap((f) => f.names))) };
+  };
+  const boundaries = new Map(
+    Object.entries(policy.engineBoundaries ?? {}).map(([name, b]) => [
+      name,
+      {
+        ...b,
+        problem: boundaryProblem(source, graph, policy, name, b, registered),
+      },
+    ]),
+  );
+  return { reach, boundaries, file: (path) => program.files.get(path) };
+}
+
+// The declarations of a file that another version of it does not hold as
+// they are. A new import can change what every name in the file means, and a
+// file that differs in no declaration (in a comment, say, or their order)
+// is not looked into further: then it is all of them.
+function changedDeclarations(file, other) {
+  if (!file) return [];
+  if (!other || other.header !== file.header) return file.decls;
+  const same = new Set(other.decls.map((d) => d.code));
+  const own = new Set(file.decls.map((d) => d.code));
+  const changed = file.decls.filter((d) => !same.has(d.code));
+  return changed.length || other.decls.some((d) => !own.has(d.code))
+    ? changed
+    : file.decls;
 }
 
 // ---------------------------------------------------------------------------
@@ -230,8 +510,14 @@ function literalConsumers(graph, path) {
 }
 
 // The plan's core: the changes and the candidate tree in, the selection
-// out. Pure apart from reading `source`.
-export function planChanges({ changes, source, policy = defaultPolicy }) {
+// out. Pure apart from reading `source` and `base`, a call for the tree the
+// changes start from: without it, a change to the engine reaches every page.
+export function planChanges({
+  changes,
+  source,
+  base = null,
+  policy = defaultPolicy,
+}) {
   const graph = buildGraph(source, {
     roots: policy.literalRoots,
     goModule: policy.goModule,
@@ -259,6 +545,9 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
   const notes = [];
   let shellReason = null;
   const areaReasons = new Map(); // area -> reason
+  // Engine code only a module of an area runs (#918): area and what opens
+  // that module -> reason.
+  const openedReasons = new Map();
   let broadReason = null;
 
   const reachShell = (reason) => {
@@ -356,6 +645,111 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
     }
   };
 
+  // The bridge functions a change to a Go file can alter, before or after
+  // it, with the modules that call them; or why it reaches every page.
+  const engine = [];
+  let sides = null;
+  const engineSides = () => {
+    if (sides) return sides;
+    try {
+      if (!base) throw new Error("no base tree was given");
+      const before = base();
+      const own = before && engineReach(before, policy);
+      sides = { before: own, after: engineReach(source, policy, graph) };
+    } catch (error) {
+      sides = {
+        problem: `the base tree could not be read (${String(error.message).split("\n")[0]})`,
+      };
+    }
+    return sides;
+  };
+  const callersOf = (path) => {
+    const { before, after, problem } = engineSides();
+    if (problem) return { broad: problem };
+    const functions = new Set();
+    for (const [side, other] of [
+      [before, after],
+      [after, before],
+    ]) {
+      const found = side.reach(
+        changedDeclarations(side.file(path), other.file(path)),
+      );
+      if (found.broad) return found;
+      for (const f of found.functions) functions.add(f);
+    }
+    // Go nothing appears to reach may be Go the reading missed.
+    if (!functions.size)
+      return { broad: "no bridge function appears to reach it" };
+    const callers = new Set();
+    for (const f of sorted(functions)) {
+      const b = after.boundaries.get(f);
+      if (!b)
+        return { broad: `${f} reaches it, which no reviewed boundary covers` };
+      if (b.problem) return { broad: `${f} reaches it, and ${b.problem}` };
+      for (const c of b.consumers) {
+        if (app.shell.has(c))
+          return { broad: `${f} reaches it, and every page loads ${c}` };
+        if (!app.areaOf.has(c))
+          return { broad: `${f} reaches it, and no area loads ${c}` };
+        callers.add(c);
+      }
+    }
+    return { functions: sorted(functions), consumers: sorted(callers) };
+  };
+  // Tests and scripts that make a bridge call themselves, by its function,
+  // its action or its method, and what imports them.
+  const directCalls = (functions, why) => {
+    const names = functions.flatMap((f) => {
+      const { action } = policy.engineBoundaries[f];
+      return [
+        `\\b${f}\\b`,
+        `\\.\\s*${action}\\s*\\(`,
+        `\\baction\\b["']?\\s*[:=]+\\s*["'\`]${action}["'\`]`,
+      ];
+    });
+    const calls = new RegExp(names.join("|"));
+    for (const p of source.paths) {
+      if (!/^(?:tests|scripts)\//.test(p) || !scriptText.test(p)) continue;
+      if (!calls.test(source.read(p) ?? "")) continue;
+      for (const f of [p, ...consumers(graph, p).keys()]) {
+        if (specPattern.test(f))
+          for (const u of specUnits(f, policy)) select(u, `calls it: ${why}`);
+        if (inv.scripts.includes(f)) select(`script:${f}`, `calls it: ${why}`);
+      }
+    }
+  };
+  const followEngine = (path, dir) => {
+    const found = callersOf(path);
+    engine.push({ path, ...found });
+    if (found.broad) {
+      reachShell(
+        `${dir} is built into the engine every page loads, and ${found.broad}`,
+      );
+      return;
+    }
+    const why = `${path} is reached only through ${found.functions.join(", ")}`;
+    for (const f of found.functions) {
+      const { consumers: callers, opened } = policy.engineBoundaries[f];
+      for (const c of callers)
+        for (const area of app.areaOf.get(c)) {
+          const key = `${area} ${opened}`;
+          if (!openedReasons.has(key))
+            openedReasons.set(key, {
+              area,
+              opened,
+              reason: `${path} runs only through ${f}, which ${c} calls`,
+            });
+          reachCap(`area ${area}`, c);
+        }
+    }
+    for (const c of found.consumers)
+      for (const [spec] of consumers(graph, c))
+        if (specPattern.test(spec))
+          for (const u of specUnits(spec, policy))
+            select(u, `imports ${c}: ${why}`);
+    directCalls(found.functions, why);
+  };
+
   const followGo = (path, deleted) => {
     const dir = goPackageOf(path, graph);
     const testOnly =
@@ -391,7 +785,7 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
     if (wasm.has(dir)) {
       reachCap("WASM engine and transport", path);
       if (dir === "physical") reachCap("physical mesh validation", path);
-      reachShell(`${dir} is built into the engine every page loads`);
+      followEngine(path, dir);
       product(path);
       select("check:wasm", `${dir} is built into the engine`);
       select("check:build", `${dir} is built into the engine`);
@@ -408,10 +802,10 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
   };
 
   for (const change of changes) {
-    const sides = [];
-    if (change.from) sides.push({ path: change.from, deleted: true });
-    sides.push({ path: change.path, deleted: change.status === "D" });
-    for (const { path, deleted } of sides) {
+    const paths = [];
+    if (change.from) paths.push({ path: change.from, deleted: true });
+    paths.push({ path: change.path, deleted: change.status === "D" });
+    for (const { path, deleted } of paths) {
       const rule = classify(path, policy);
       if (!rule) {
         full.push({ path, reason: "no rule classifies it" });
@@ -519,6 +913,20 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
           for (const u of specUnits(s, policy))
             select(u, `${p.broad}: ${[...areaReasons.values()][0]}`);
       }
+    if (openedReasons.size)
+      for (const s of allSpecs) {
+        const p = profile(s);
+        for (const { area, opened, reason } of openedReasons.values()) {
+          const how = p.broad
+            ? p.broad
+            : p.areas.has(area) && p.says(opened)
+              ? `opens what calls it in area ${area}`
+              : null;
+          if (how)
+            for (const u of specUnits(s, policy))
+              select(u, `${how}: ${reason}`);
+        }
+      }
     if (broadReason)
       for (const s of allSpecs) {
         const p = profile(s);
@@ -557,6 +965,8 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
       u.slice(u.indexOf(":") + 1),
     ];
     if (kind === "chromium" || kind === "webkit") {
+      if (openedReasons.size && !areaReasons.size && !broadReason)
+        return "neither opens nor calls what runs the changed engine code, and walks no catalog";
       if (!areaReasons.size && !broadReason)
         return "no change reaches the app, and the spec neither imports nor names a changed file";
       const p = profile(name);
@@ -587,6 +997,7 @@ export function planChanges({ changes, source, policy = defaultPolicy }) {
       name,
       paths: sorted(capabilities.get(name)).slice(0, 20),
     })),
+    engine,
     selected: ordered(units).map(({ id, reasons }) => ({
       unit: id,
       reasons: reasons.slice(0, 5),
@@ -871,7 +1282,14 @@ export function makePlan({
   }
   const changes = treeChanges(cmp.base.tree, cmp.candidateTree, cwd);
   const source = treeSource(cmp.candidateTree, cwd);
-  const core = planChanges({ changes, source, policy });
+  const core = planChanges({
+    changes,
+    source,
+    // Its Go alone: in CI's partial clone a blob the change replaced is
+    // fetched when it is read.
+    base: () => treeSource(cmp.base.tree, cwd, /\.go$/),
+    policy,
+  });
   const plan = {
     ...header,
     source: {
@@ -1024,6 +1442,14 @@ export function explain(plan) {
     ];
     p(`Reaches: ${parts.join("; ")}`);
   }
+  for (const e of (plan.engine ?? []).slice(0, 12))
+    p(
+      e.broad
+        ? `Engine: ${e.path} reaches every page: ${e.broad}`
+        : `Engine: ${e.path} is reached only through ${e.functions.join(", ")}, called by ${e.consumers.join(", ")}`,
+    );
+  if (plan.engine?.length > 12)
+    p(`Engine: and ${plan.engine.length - 12} more files in the manifest`);
   const inv = plan.inventory;
   if (inv) {
     const kinds = [

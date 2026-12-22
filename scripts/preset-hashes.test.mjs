@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   assertMatchingPresets,
@@ -124,4 +125,34 @@ test("a child's reply reaches its parent whole through a pipe", () => {
     { encoding: "utf8", maxBuffer: 1 << 24 },
   );
   assert.deepEqual(JSON.parse(out), results);
+});
+
+// The worker runs in a sandbox that must hold every global its paths use.
+// A quaternion slice takes one no other example does (#915), and it reports
+// timings, which must stay out of the hash: with two runs, a hash that
+// changed between them would refuse the example.
+test("a quaternion example is hashed through the worker's own path", () => {
+  const out = execFileSync(
+    process.execPath,
+    [
+      "scripts/preset-hashes.mjs",
+      "--child",
+      "public/",
+      "--only",
+      "A cardioid's Julia body",
+      "--runs",
+      "2",
+    ],
+    {
+      cwd: join(import.meta.dirname, ".."),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  const rows = JSON.parse(out);
+  assert.deepEqual(
+    rows.map((r) => r.name),
+    ["4D A cardioid's Julia body"],
+  );
+  assert.match(rows[0].hash, /^[0-9a-f]{64}$/);
 });

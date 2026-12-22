@@ -1,6 +1,6 @@
 import { chooseNotebook } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
-import { choosePreset, stalePause } from "./helpers";
+import { choosePreset, holdFrames, stalePause } from "./helpers";
 import { readFile } from "node:fs/promises";
 import { probe, decodeVideo } from "./video";
 import { pageBytes } from "./page-bytes";
@@ -481,10 +481,13 @@ test("pausing as a 3D animation ends leaves it complete", async ({ page }) => {
   await animation(page);
   await page.getByLabel("Animate", { exact: true }).selectOption("orbit");
   await page.getByLabel("Duration (seconds)").fill("1");
+  // Held, so playback cannot end before Pause's handler is read (#914).
+  const release = await holdFrames(page);
   await page
     .getByRole("button", { name: "Play animation", exact: true })
     .click();
   const pause = await stalePause(page);
+  await release();
   await expect(
     page.getByRole("button", { name: "Replay", exact: true }),
   ).toBeVisible();

@@ -912,8 +912,8 @@ test("the surface workshop's lengths share scalar parsing and preserve overlappi
 });
 
 // Where a refusal is shown is wiring, not parsing (scalar-fields.spec.ts):
-// here the coil input's radius and angle. A cut's normals are left out
-// while their refusal also shows in the cut panel (#904).
+// here the coil input's radius and angle, and a cut's normals and offset,
+// which the cut's own check also refuses (#904).
 for (const width of [1440, 390])
   test(`a refused 3D scalar shows its error under its own field at ${width}px`, async ({
     page,
@@ -928,4 +928,61 @@ for (const width of [1440, 390])
     expect(await errorsStayUnderTheirFields(page, "3D")).toBeGreaterThanOrEqual(
       2,
     );
+    // The cut and the see-through sheets are checked in the browser too. A
+    // second plane's fields have names of their own.
+    const cut = page.locator(".spatial-cut");
+    await cut.getByRole("checkbox", { name: "Cut with a plane" }).check();
+    await cut.getByRole("button", { name: "Add a plane" }).click();
+    expect(await errorsStayUnderTheirFields(page, "Cut", ".spatial-cut")).toBe(
+      8,
+    );
+    // A value only that check refuses stands under its field as well.
+    const second = cut.getByRole("group", { name: "Plane 2" });
+    for (const [name, text, message] of [
+      ["Normal y", "2e5", "Cut plane 2 normal y: must be within ±100000."],
+      ["Offset d", "", "Cut plane 2 offset d: must be a finite number."],
+    ]) {
+      const input = second.getByLabel(name, { exact: true });
+      const was = await input.inputValue();
+      await input.fill(text);
+      await expect(page.getByRole("alert")).toHaveText([message]);
+      await expect(
+        second
+          .locator(".field")
+          .filter({ has: page.getByLabel(name, { exact: true }) })
+          .getByRole("alert"),
+      ).toHaveText(message);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await input.fill(was);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    }
+    // Text that does not parse hides no other refusal: a zero normal is
+    // still named at the panel's foot, and another field's under itself.
+    await second.getByLabel("Offset d", { exact: true }).fill("t");
+    for (const axis of ["x", "y", "z"])
+      await second.getByLabel(`Normal ${axis}`, { exact: true }).fill("0");
+    await expect(page.getByRole("alert")).toHaveText([
+      /^Cut plane 2 offset d: t is not allowed/,
+      "Cut plane 2 normal: must not be zero.",
+    ]);
+    await second.getByLabel("Normal x", { exact: true }).fill("2e5");
+    await expect(page.getByRole("alert")).toHaveText([
+      "Cut plane 2 normal x: must be within ±100000.",
+      /^Cut plane 2 offset d: t is not allowed/,
+    ]);
+    await second.getByLabel("Normal x", { exact: true }).fill("1");
+    await second.getByLabel("Offset d", { exact: true }).fill("0");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await page.getByLabel("Sheets", { exact: true }).selectOption("through");
+    const opacity = field(page, "Opacity α");
+    for (const [text, message] of [
+      ["t", /^Sheet opacity α: t is not allowed/],
+      ["0.9", /^Sheet opacity α: must be from 0\.05 to 0\.8\.$/],
+    ] as const) {
+      await opacity.fill(text);
+      await expect(page.getByRole("alert")).toHaveText([message]);
+      await expect(
+        page.locator(".field").filter({ has: opacity }).getByRole("alert"),
+      ).toHaveText(message);
+    }
   });

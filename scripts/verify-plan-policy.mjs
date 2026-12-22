@@ -11,9 +11,10 @@
 // Bump `policyVersion` when a rule's meaning changes: version 2 adds the
 // product invariants below (#880); version 3 counts the race pass's record
 // and guard as machinery, and finds Go packages as `go list ./...` does,
-// leaving out testdata and nested modules (#888).
+// leaving out testdata and nested modules (#888); version 4 adds the engine
+// boundaries (#918).
 
-export const policyVersion = 3;
+export const policyVersion = 4;
 
 export const goModule = "tangentgarden";
 
@@ -95,6 +96,89 @@ export const areaMarkers = {
   zoetrope: new RegExp(`zoetrope|Zoetrope|${workshop.source}`),
 };
 
+// Go that only these bridge functions reach is planned as an edit of the
+// modules that call them, not of every page that loads the engine (#918).
+// Each entry is a reviewed claim, and the planner proves its whole chain
+// from the sources on every plan (scripts/verify-plan.mjs, engineReach):
+//
+// - one function of cmd/wasm registers the global, and does nothing else;
+// - the worker calls it only in the block of `action`;
+// - one method of the client, of the same name, sends that action;
+// - exactly `consumers` call that method, each on an engine it made, and no
+//   other module holds the method's name in a string that could look it up,
+//   except `alsoNamed`, reviewed as meaning something else by it.
+//
+// A spec can run it when it exercises an area that loads a consumer and its
+// words, or a helper's, match `opened`, what shows the consumer: a workshop
+// prepares its solid as it opens. So can one that walks every example, or
+// makes the call itself. An edit of the consumer still reaches every spec of
+// its area.
+//
+// The last step is why a print cannot disturb a drawing: its Go runs in a
+// worker the workshop made for itself, so no state, memory or panic of its reaches another
+// request. A step that does not hold leaves the function's Go reaching
+// every spec, with the reason; so does any function not listed here. Add one
+// only with evidence that every spec that can run it is selected
+// (docs/contributing.md, Engine boundaries).
+export const engineClient = "web/engine-client.ts";
+export const engineWorker = "web/engine.worker.ts";
+export const engineBoundaries = {
+  tangentGardenPlanarSolid: {
+    action: "planarSolid",
+    consumers: ["web/relief/Workshop.tsx"],
+    opened: workshop,
+  },
+  tangentGardenFractalSolid: {
+    action: "fractalSolid",
+    consumers: ["web/relief/Workshop.tsx"],
+    opened: workshop,
+  },
+  tangentGardenLaceSolid: {
+    action: "laceSolid",
+    consumers: ["web/lace/Workshop.tsx"],
+    opened: workshop,
+  },
+  tangentGardenPathSolid: {
+    action: "pathSolid",
+    consumers: ["web/paths/Workshop.tsx"],
+    opened: workshop,
+  },
+  tangentGardenSurfaceSolid: {
+    action: "surfaceSolid",
+    consumers: ["web/surfaces/Workshop.tsx"],
+    opened: workshop,
+  },
+  tangentGardenSectionSolid: {
+    action: "sectionSolid",
+    consumers: ["web/sections/Workshop.tsx"],
+    opened: workshop,
+  },
+  tangentGardenRecursiveSolid: {
+    action: "recursiveSolid",
+    consumers: ["web/recursive-solid/Workshop.tsx"],
+    // The study link's field of that name.
+    alsoNamed: ["web/recursive-solid/Context.ts", "web/spatial/link.ts"],
+    opened: workshop,
+  },
+  tangentGardenOloidSolid: {
+    action: "oloidSolid",
+    consumers: ["web/oloid/Workshop.tsx"],
+    opened: workshop,
+  },
+  tangentGardenZoetropeSolid: {
+    action: "zoetropeSolid",
+    consumers: ["web/zoetrope/Workshop.tsx"],
+    opened: workshop,
+  },
+  // A detail of any prepared solid.
+  tangentGardenDetail: {
+    action: "detail",
+    consumers: ["web/detail/DetailPanel.tsx"],
+    // The drum's view of a detail, and a shader's uniform.
+    alsoNamed: ["web/zoetrope/Workshop.tsx", "web/zoetrope/observer.ts"],
+    opened: workshop,
+  },
+};
 // A spec's area evidence includes the words of the test helpers it
 // imports, except helpers that name more than `omnibusAreas` areas: they
 // serve many specs and would make each of them exercise everything. Such a

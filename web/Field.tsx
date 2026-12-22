@@ -117,6 +117,10 @@ type FieldProps = {
   // Names the help toggle when the label is not plain text.
   topic?: string;
   className?: string;
+  // Why its panel refused the value itself, such as a cut's offset out of
+  // range. The notebook's error for this field, such as text that does not
+  // parse, is shown in its place (#904).
+  refusal?: string;
   children: ReactElement<{
     id?: string;
     "aria-describedby"?: string;
@@ -125,8 +129,9 @@ type FieldProps = {
 };
 
 // The error a control claims from its notebook: the one whose target is
-// this control's id, or else its name.
-function useFieldError(id: string, name: string) {
+// this control's id, or else its name. Without one, it shows its panel's own
+// refusal, if any.
+function useFieldError(id: string, name: string, refusal = "") {
   const target = useContext(FieldErrorContext);
   const own =
     !!target &&
@@ -150,7 +155,7 @@ function useFieldError(id: string, name: string) {
     claim(id, true);
     return () => claim(id, false);
   }, [own, claim, id]);
-  const error = own && shown ? target!.message : "";
+  const error = own ? (shown ? target!.message : "") : refusal;
   // An error just below a control at the edge of the screen, as one typed
   // into on a phone, is brought into view; one already in view stays put.
   const errorBox = useRef<HTMLParagraphElement>(null);
@@ -167,12 +172,13 @@ export function Field({
   helpBeforeControl = false,
   topic,
   className,
+  refusal,
   children,
 }: FieldProps) {
   const id = useId();
   const state = useHelp();
   const name = topic ?? (typeof label === "string" ? label : "");
-  const { target, box, error, errorBox } = useFieldError(id, name);
+  const { target, box, error, errorBox } = useFieldError(id, name, refusal);
   const described = [
     help && state.open ? state.id : "",
     error ? `${id}-error` : "",

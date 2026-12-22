@@ -176,8 +176,12 @@ export async function holdFrames(page: Page) {
     const held = new Map<number, FrameRequestCallback>(),
       released = new Map<number, number>();
     // Below any id the browser gives, so the two never meet.
-    let next = -1;
+    let next = -1,
+      holding = true;
+    // Playback keeps the function it started with, so once released this
+    // one must ask for real frames too, or the animation stands still.
     window.requestAnimationFrame = (callback) => {
+      if (!holding) return request.call(window, callback);
       held.set(next, callback);
       return next--;
     };
@@ -185,6 +189,7 @@ export async function holdFrames(page: Page) {
       if (!held.delete(id)) cancel.call(window, released.get(id) ?? id);
     };
     (window as unknown as { releaseFrames: () => void }).releaseFrames = () => {
+      holding = false;
       window.requestAnimationFrame = request;
       for (const [id, callback] of held)
         released.set(id, request.call(window, callback));

@@ -46,6 +46,7 @@ Before making one of these changes, read its section of `docs/contributing.md`. 
 - running a mutation pass;
 - measuring what verification cost, or maintaining the shard schedules (verification cost, schedule maintenance);
 - asking which checks a change could need, or adding a rule for a path the planner does not classify (verification plan);
+- adding, renaming or calling a bridge function that makes a printable solid, or changing which engine changes the planner narrows (engine boundaries): the policy lists each one's callers, and a script test fails when they differ;
 - choosing whether a regression test needs the browser, or retiring a repeated browser check (choosing a test's layer);
 - changing focus, menus or form inputs, which Safari and iOS treat differently;
 - adding side-by-side fields;
