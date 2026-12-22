@@ -1307,7 +1307,7 @@ A climb can be cut into `n` level landings (`physical/landings.go`, the request'
 | Tops with a first layer of 0.28 mm | 2.88 | 4.48 | 6.08 | 7.68 | 9.28 | 10.88 |
 | Layers over a floor of 6.6 mm (33 layers) | 34–39 | 40–47 | 48–55 | 56–63 | 64–71 | 72–79 |
 
-**Merged and empty.** Levels that share a layer are one landing, over the points of all of them. A level nothing stands at has none, as when only the curve and the evolute are drawn. The report lists the landings that print, `climb.landings[{from, to, asked, top, first, layer, area}]`: the levels each holds, the heights asked for the first and last of them, its top, its first and last layers, and the area of its top that shows, the frame's with the lowest. A landing's layers start just above the one below it that prints, or above the floor. `climb.empty` lists the levels nothing stands at. Layers count from 1, and nothing about them depends on filaments.
+**Merged and empty.** Levels that share a layer are one landing, over the points of all of them. A level nothing stands at has none, as when only the curve and the evolute are drawn. The report lists the landings that print, `climb.landings[{from, to, asked, top, first, layer, area}]`: the levels each holds, the heights asked for the first and last of them, its top, its first and last layers, and the area of its top that shows, the frame's with the lowest. A landing's layers start just above the one below it that prints, or above the floor. `climb.empty` lists the levels nothing stands at. Layers count from 1, and nothing about them depends on [filaments](#filaments-by-band).
 
 **The solid.** Moving a height to its landing never reverses two heights. So the highest line's landing is the highest landing, and the terraced crown is the smooth one with every height moved: the same footprint, and solid below. It is built as the same partition, whose planes are now level.
 
@@ -1374,7 +1374,7 @@ The pair hangs from both anchors `a_L` and `a_R`, as turned; its tilt is 0. With
 | --- | --- | --- |
 | A study, engraving, Apollonian garden or recursive figure, raised or engraved, framed or open | One flat face | Offered |
 | Mandelbrot and Julia levels: continuous, stepped, terraced, framed | One flat face; the steps rise from the grown floor | Offered |
-| The same with filaments assigned | The Floor part and one part per band | Offered: the seat is cut into the Floor part (below) |
+| The same, or a terraced climb, with filaments assigned | The Floor part and one part per band or level | Offered: the seat is cut into the Floor part (below) |
 | A lace disk with a floor | One flat face | Offered |
 | Openwork, or printed face down | No back, or the back faces up | Refused under the back |
 | A lace bowl | A hollow, curved wall | No **Back** control; a request with a seat is refused under the back |
@@ -1554,30 +1554,57 @@ Vertices stay at least 1% of a step from a node.
 
 #### Filaments by band
 
-With `colors{filaments, base}` (`physical/colors.go`), a stepped relief, its lines or its terraces, is saved a second time with each band's filament assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
+With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, or a climb cut into [landings](#landings), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
+
+Each level of a contour, or each landing of a climb that prints, has a **rank** in the rise order, 0 the lowest. Filaments go to ranks one of two ways: they cycle over every rank (`colors{filaments, base}`), or neighbors share one as a band (`colors{bands, floor}`). A climb counts its landings after levels that share a layer have merged.
 
 **Parts.** The stepped solid is a stack of slabs (Stepped contour reliefs, above):
 
 - the **floor**, the plaque within its edge from the bed to the floor's top (none in openwork);
-- for each rank `t`, the **slab** over `U_t` from the top below it (the floor's, or the bed in openwork) to its own top.
+- for each rank `t`, the **slab** over `U_t` from the top below it (the floor's, or the bed in openwork) to its own top; or, with bands, one part for each band: the union of its ranks' slabs, with their own tops and the risers between them over one flat bottom. For a climb `U_t` is the plan on landing `t` and higher.
 
 Each slab is a prism: one triangulation of `U_t`'s boundary loops as its top and, reversed, its bottom, and a wall along each boundary segment. Each is closed and outward on its own, and their volumes sum to the solid's. A disk can leave out a level's lines, and with them its band's slab and those above it: such a slab is empty, so the package has no part for it and its layers make no change. A slab's top covers its band's top and every band above it, which the slabs above stand on. The frame stands in the lowest band's slab.
 
-**Filaments.** Filaments count from 1. With `n` filaments the band of rank `r` takes filament `1 + (r mod n)`, cycling in the rise order. With `base`, the floor takes filament 1 of its own and each band's moves up by one; without it, the floor takes the lowest band's. Where the floor has its own filament and the plaque is framed, a **modifier** gives the frame the floor's filament: a ring from a grid step inside the clip radius to a grid step past the plaque's edge, from the floor's top to the lowest band's. Lines and terraces inside that ring take the floor's filament too, up to that height. The ring passes the floor's top and the frame's by 0.01 mm, so that Bambu Studio doesn't draw its faces flickering through theirs. That changes no layer, since Bambu Studio slices each layer at its middle, at least 0.02 mm from its ends. Since the parts carry the colors rather than layer numbers, any layer height colors them the same.
+**Filaments, cycling.** Filaments count from 1. With `n` filaments the band of rank `r` takes filament `1 + (r mod n)`, cycling in the rise order. With `base`, the floor takes filament 1 of its own and each band's moves up by one; without it, the floor takes the lowest band's. Where the floor has its own filament and the plaque is framed, a **modifier** gives the frame the floor's filament: a ring from a grid step inside the clip radius to a grid step past the plaque's edge, from the floor's top to the lowest band's. Lines and terraces inside that ring take the floor's filament too, up to that height. The ring passes the floor's top and the frame's by 0.01 mm, so that Bambu Studio doesn't draw its faces flickering through theirs. That changes no layer, since Bambu Studio slices each layer at its middle, at least 0.02 mm from its ends. Since the parts carry the colors rather than layer numbers, the colors stay at their heights whatever the layer height. With `frame: "layer"` there is no modifier: the frame prints in its own layers' filament, the lowest rank's.
 
-**Filament changes.** Bambu Studio prints each layer's filaments in turn, starting with the one it ended the last layer on. At the profile's layers, the floor's layers hold one filament and each band's layers its own, plus the floor's in the lowest band when the modifier is there. The report counts the changes going up. With the frame in the floor's filament, every layer of the lowest band costs a change. With 0.2 mm layers, three terraces two layers apart, three filaments and the floor's own make 8 changes (6 of them in the lowest band), and 2 without the floor's own.
+**Bands.** `bands[{from, filament}]` lists them lowest first. A band runs from its `from`, counted from 1, to just below the next band's, and the last to the top. The first starts at 1, and each later one above the one before. `floor` is the floor's own filament. Filaments may come in any order and repeat: neighbors in one filament make no change. A band that starts past the last rank that prints has no part and makes no change, and the report lists it as missing. A framed plaque takes the same modifier, or `frame: "layer"`, where the floor's filament differs from the lowest band's.
+
+The workshop opens a climb on a ground in filament 1 and three bands. Over `n` landings they start at 1, `⌊n/2⌋ + 1` and `⌊5n/6⌋ + 1`, so six landings group as 1–3, 4–5 and 6. With 0.2 mm layers those change filament before these layers:
+
+| Six landings from 1.2 to 9.2 mm | Band 1 | Band 2 | Band 3 |
+| --- | --- | --- | --- |
+| Over a 1.6 mm floor, with a first layer of 0.2 or 0.28 mm | 9 | 31 | 47 |
+| Over a floor of 6.6 mm | 34 | 56 | 72 |
+
+**Whole layers.** A change goes before the first layer of its part, whose bottom is at `h₁ + (m − 2)·h` for layer `m`. Landings end on whole layers. A floor, or a contour's levels, may end inside one, and a slicer then gives that whole layer to the filament at its middle. The note **Colors on whole layers** (`color-layers`, for bands and climbs) says when a part does. The layer numbers hold for the profile's first layer and layer height alone. Other heights, or variable ones, put the same change before another layer: at 0.12 mm layers, Bambu Studio 2.9.2 changed the six-landing crown's filament before layers 14, 50 and 77.
+
+**Filament changes.** Bambu Studio prints each layer's filaments in turn, starting with the one it ended the last layer on. At the profile's layers, the floor's layers hold one filament and each band's layers its own, plus the floor's in the lowest band when the modifier is there. The report counts the changes going up, leaving out the filament loaded before the first layer. It lists those between two layers (`at`), which a person can also enter by hand for the core package, and counts the layers that hold two filaments (`within`). With the frame in the floor's filament, every layer of the lowest band costs a change. With 0.2 mm layers, three terraces two layers apart, three filaments and the floor's own make 8 changes (6 of them in the lowest band), and 2 without the floor's own.
 
 **Purge estimate.** Each change purges between 123 and 623 mm³: the least and most of the flush volumes Bambu Studio 2.9.2 computed for black, white, gray and green PLA Basic on the X1C. At PLA Basic's 1.26 g/cm³ that is 0.15–0.78 g a change. The flush depends on the colors chosen in Bambu Studio, and its prime tower is extra. For the Julia distance contours as terraces (100 mm, three levels), Bambu Studio flushed 3.65 g over 8 changes and 0.95 g over 2, inside the estimates of 1.2–6.3 g and 0.31–1.6 g.
 
+The 200 mm crown of six landings, sliced with Bambu Studio 2.9.2's command line (X1C, 0.20 mm Standard, 15% infill), changed filament in exactly the layers reported:
+
+| Filaments | Changes | Flushed | Prime tower | Time |
+| --- | --- | --- | --- | --- |
+| One, the core package | 0 | – | – | 2 h 47 min |
+| Three bands, the frame in its layers' | 3 | 0.90 g | 1.67 g | 2 h 50 min |
+| Three bands, the frame in the floor's | 9 | 3.68 g | 2.75 g | 3 h 2 min |
+| Cycling three, the frame in its layers' | 6 | 1.82 g | 1.98 g | 2 h 55 min |
+| Cycling three, the frame in the floor's | 11 | 4.08 g | 2.50 g | 3 h 4 min |
+
+What the filaments look like together is not predicted: the previews use the drawing's inks.
+
 **Limits and refusals.** Each names its field:
 
-- `colors` without stepped levels;
+- `colors` without stepped levels, or on a climb without landings;
 - `colors.filaments` for fewer than 2 filaments, more than the levels, more than 32, or more than 31 beside the floor's own, since Bambu Studio 2.9 holds at most 32 filaments (`MaxFilaments`, its `MAX_PHYSICAL_FILAMENT_COUNT`), and a part past them has none to print with;
-- `colors.base` for openwork, which has no floor.
+- `colors.base`, or a band's `colors.floor`, for openwork, which has no floor;
+- `colors.bands` beside a cycle; `colors.bands.N.from` for a first band that does not start at 1, one that does not start above the band below, or a start past 1,000, the most landings a climb may ask for; and `colors.bands.N.filament` and `colors.floor` for a filament outside 1–32;
+- `colors.frame` for anything but `layer`.
 
-The parts count toward the solid's triangle ceiling together, and the package toward the package's.
+The parts count toward the solid's triangle ceiling together, and the package toward the package's. Banded, the crown is saved with 200 landings, about as many as the plain one takes. Cycling makes a part of every landing, each with a top and bottom of its own: 20 landings pass and 41, one a layer, are refused.
 
-**Record.** The pre-colored package's settings record `colors{filaments, base}`, and its source record adds `colors{filaments, floor, frame, levels, policy}`. The core package records neither.
+**Record.** The pre-colored package's settings record `colors` as asked, and its source record adds `colors{filaments, floor, frame, levels, policy}`. The core package records neither.
 
 ### Fractal relief limits and their reasons
 

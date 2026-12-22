@@ -38,21 +38,21 @@
   gap: 8px 16px;
   margin: 8px 0;
 }
+/* Each name stands above its track, whatever its length: a row that let each
+   put the two side by side where they fit would set neighbors' tracks at
+   different heights. */
 .relief-sliders label {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   flex: 1 1 13rem;
-  flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: 2px;
   min-width: 0;
 }
-.relief-sliders label > span {
-  flex: none;
-}
-/* Beside its name where there is room to aim, under it where there isn't. */
 .relief-sliders input[type="range"] {
-  flex: 1 1 8rem;
+  width: 100%;
   min-width: 0;
+  /* The browser's own margins would push the track past its column. */
+  margin-inline: 0;
 }
 /* A note over an unseen copy of its longest text, which keeps its height. */
 .relief-steady {

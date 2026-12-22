@@ -119,6 +119,10 @@ type PlanarSolidRequest struct {
 	// Climb raises the lines from their sources to their targets (#768),
 	// absent for one height.
 	Climb *Climb `json:"climb,omitempty"`
+	// Colors, with a climb cut into landings, saves the relief a second time
+	// with each landing's filament assigned, for Bambu Studio (#770). The
+	// portable package and its settings leave them out.
+	Colors *StepColors `json:"colors,omitempty"`
 }
 
 // PlanarSource is a relief's source.
@@ -295,6 +299,9 @@ type PlanarSolid struct {
 
 	// ClimbReport is a climbing relief's (#768).
 	ClimbReport *ClimbReport `json:"climb,omitempty"`
+	// Colors are a terraced climb's filaments (#770); a stepped contour's are
+	// in its own report.
+	Colors *ColorsReport `json:"colors,omitempty"`
 
 	// Keyhole is the hidden seat, when the request has one.
 	Keyhole *KeyholeReport `json:"keyhole,omitempty"`
@@ -304,6 +311,9 @@ type PlanarSolid struct {
 	// Fitting is a bonded hanger's parts as their own package (#763):
 	// the hanger and its spacers, each in its print orientation.
 	Fitting []byte `json:"-"`
+	// Project is the pre-colored package, when the request asks for
+	// filaments (#750, #770).
+	Project []byte `json:"-"`
 	// Settings are the package's tg:settings, which a detail's file
 	// carries too (#761).
 	Settings json.RawMessage `json:"settings"`
@@ -408,6 +418,9 @@ func (q *PlanarSolidRequest) validate() error {
 		if err := q.Climb.validate(q); err != nil {
 			return err
 		}
+	}
+	if err := q.validateColors(); err != nil {
+		return err
 	}
 	if src.Kind != PlanarPolylineKind && len(src.Polylines)+len(src.Circles) > 0 {
 		return bad("source.polylines", "Only a polyline source has polylines or circles.")
@@ -1222,8 +1235,9 @@ type planarOptions struct {
 	// known it reports whether they bound regions there, and when it
 	// fills, the plan is its bands, at heights[band − 1].
 	terrace *terraceSource
-	// parts, with a stepped plan, keeps its slabs as well (#750).
-	parts bool
+	// parts, with a stepped plan, are the runs of tiers to keep as slabs as
+	// well (#750).
+	parts []stepRun
 }
 
 // fillRefusal turns a face that could not be filled with triangles into a
@@ -1900,7 +1914,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				lv = newClimbLevels(equalLevels(n), s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Profile)
 			}
 			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, lv)
+			field.keep = q.Colors != nil
 			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
+			if err == nil && field.keep {
+				s.parts, err = field.slabs(s.ClimbReport.Landings, q.Colors.runs(len(s.ClimbReport.Landings)), s.Levels.Rest, lim)
+			}
 			// The smooth climb a terraced one was cut from, for the view.
 			var smooth *climbField
 			var whole ClimbReport
@@ -2002,7 +2020,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	var settings, record []byte
 	var err error
 	asked := q
-	asked.Design.Floor = flat
+	asked.Design.Floor, asked.Colors = flat, nil
 	if opt.record != nil {
 		settings, record, err = opt.record(asked)
 	} else {
@@ -2028,6 +2046,13 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		if s.Fitting, err = s.Keyhole.kitPackage(title, settings, q.Profile.Envelope, lim); err != nil {
 			return nil, err
 		}
+	}
+	if q.Colors != nil {
+		asked.Colors = q.Colors
+		if err := s.coloredClimb(asked, lim); err != nil {
+			return nil, err
+		}
+		s.parts = nil
 	}
 	lap("package")
 
@@ -2090,6 +2115,9 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 	out := sizeChecks(q.Design, q.Profile)
 	if s.ClimbReport != nil {
 		out = append(out, s.ClimbReport.checks(q)...)
+		if s.Colors != nil {
+			out = append(out, s.Colors.check())
+		}
 	}
 	bodyHint := "Add a floor, or choose a frame, so that every piece is held."
 	if !q.Design.Openwork() {

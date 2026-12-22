@@ -36,7 +36,6 @@ import {
   geometryChecks,
   plaqueVerdict,
   filamentInk,
-  type TopFilaments,
 } from "../plaque-view";
 import { plotPalette } from "../palette";
 import { useQuietFocus } from "../quiet-focus";
@@ -66,7 +65,6 @@ import {
   fractalRequest,
   type FractalSolid,
   type FractalSolidMessage,
-  type ColorsReport,
   type StepsReport,
   type PlanarSolidMessage,
   reliefFileName,
@@ -127,6 +125,14 @@ import {
   type Climb,
   type ClimbReport,
 } from "./climb";
+import { ColorControls } from "./ColorControls";
+import { ColorPlan, LayerNote, LayerSlider, topFilaments } from "./ColorPlan";
+import {
+  filamentNames,
+  usedFilaments,
+  type ColorsReport,
+  type StepColors,
+} from "./colors";
 import { DetailPanel, detailInks } from "../detail/DetailPanel";
 import { PlaqueRegion } from "../detail/PlaqueRegion";
 import { heldFeatures } from "../detail/model";
@@ -223,6 +229,8 @@ export function ReliefWorkshop({
   const levelRise = useRef<Climb | undefined>(undefined);
   // The count of landings a smooth climb set aside.
   const lastLevels = useRef(openingLevels);
+  // And its landings' filaments.
+  const lastColors = useRef<StepColors | undefined>(undefined);
   const levelRoles = useRef<{ roles?: ReliefRole[] } | undefined>(undefined);
   const [running, setRunning] = useState(false);
   // A preparation that closed the page last time, said once on opening
@@ -506,50 +514,51 @@ export function ReliefWorkshop({
   const climb = s && "climb" in s ? s.climb : undefined;
   const tilted =
     !!climb && !above && !viewFailed && !behind && !sideways && !detail;
-  // A stepped relief's tops, lowest first, for the top view's inks.
-  const tops = useMemo(() => {
-    const steps = s && "fractal" in s ? s.fractal.steps : undefined;
-    return steps?.levels.map((l) => l.top).sort((a, b) => a - b);
-  }, [s]);
-  // A pre-colored relief's filaments for the top view (#750): each top's,
-  // lowest first, the floor's, and the frame's modifier, which gives the
-  // frame the floor's filament from a grid step inside the clip radius.
-  const filaments = useMemo((): TopFilaments | undefined => {
-    const f = s && "fractal" in s ? s.fractal : undefined;
-    if (!f?.colors || !f.steps) return undefined;
-    const c = f.colors;
-    const byRank = f.steps.levels
-      .map((l, i) => ({ rank: l.rank, filament: c.levels[i] }))
-      .sort((a, b) => a.rank - b.rank);
-    return {
-      tops: byRank.map((l) => l.filament),
-      floor: c.floor,
-      ...(c.base &&
-        c.frame && {
-          frame: { filament: c.frame, inner: s!.clip - s!.grid },
-        }),
-    };
-  }, [s]);
+  // A stepped relief's tops, or a pre-colored climb's landings, lowest first,
+  // for the top view's inks.
+  const steps = s && "fractal" in s ? s.fractal.steps : undefined;
+  const assigned =
+    s && ("fractal" in s ? s.fractal.colors : (s as PlanarSolid).colors);
+  const levels = useMemo(
+    () =>
+      (steps?.levels ?? (assigned && climb?.landings))
+        ?.map((l) => ({ top: l.top, last: l.layer }))
+        .sort((a, b) => a.top - b.top),
+    [s],
+  );
+  const tops = useMemo(() => levels?.map((l) => l.top), [levels]);
+  // Their filaments as printed so far (#750, #770), and the frame's modifier,
+  // which gives the frame the floor's from a grid step inside the clip
+  // radius.
+  const filaments = useMemo(
+    () =>
+      assigned &&
+      topFilaments(
+        assigned,
+        levels!.map((l) => l.last),
+        tilt.layer,
+        s!.clip - s!.grid,
+      ),
+    [levels, tilt.layer],
+  );
   // The filaments this request asks for, which a second file holds; its
   // button carries a stripe of each filament's ink, as the top view and
   // legend draw them, behind a label on the panel's color.
-  const colors = "colors" in request ? request.colors : undefined;
-  const colored = !!colors;
+  const colors = request.colors;
+  const used = colors ? usedFilaments(colors) : [];
   const ribbon = useMemo(() => {
-    if (!colors) return undefined;
-    const p = plotPalette(theme.dark, theme.scheme);
-    const n = colors.filaments + (colors.base ? 1 : 0);
+    const n = used.length;
     if (!(n >= 1 && n <= 32)) return undefined;
-    const stops = Array.from(
-      { length: n },
-      (_, i) =>
-        `${filamentInk(p, i + 1)} ${(100 * i) / n}% ${(100 * (i + 1)) / n}%`,
+    const p = plotPalette(theme.dark, theme.scheme);
+    const stops = used.map(
+      (f, i) =>
+        `${filamentInk(p, f)} ${(100 * i) / n}% ${(100 * (i + 1)) / n}%`,
     );
     return `linear-gradient(90deg, ${stops.join(", ")})`;
-  }, [colors?.filaments, colors?.base, theme.dark, theme.scheme]);
+  }, [used.join(), theme.dark, theme.scheme]);
   function save(project?: boolean) {
     if (!s || !current) return;
-    const bytes = project && "project" in s ? s.project : s.package;
+    const bytes = project ? s.project : s.package;
     if (!bytes) return;
     const file = reliefFileName(name, p, s.validated);
     saveFile(
@@ -667,13 +676,17 @@ export function ReliefWorkshop({
     const levels = p.climb?.levels;
     if (levels !== undefined && wholeLevels(levels))
       lastLevels.current = levels;
+    if (levels !== undefined) lastColors.current = p.climb!.colors;
     update((s) =>
       s.climb
         ? {
             ...s,
             climb: {
               high: s.climb.high,
-              ...(choice === "terraces" && { levels: lastLevels.current }),
+              ...(choice === "terraces" && {
+                levels: lastLevels.current,
+                ...(lastColors.current && { colors: lastColors.current }),
+              }),
             },
           }
         : s,
@@ -903,6 +916,28 @@ export function ReliefWorkshop({
                                 </Field>
                               )}
                             </div>
+                            {p.climb!.levels !== undefined && (
+                              <ColorControls
+                                colors={p.climb!.colors}
+                                levels={p.climb!.levels}
+                                what="landing"
+                                floor={p.floor}
+                                framed={p.rim !== "open"}
+                                onChange={(change) =>
+                                  update((s) => {
+                                    if (!s.climb) return s;
+                                    const { colors, ...climb } = s.climb;
+                                    const next = change(colors);
+                                    return {
+                                      ...s,
+                                      climb: next
+                                        ? { ...climb, colors: next }
+                                        : climb,
+                                    };
+                                  })
+                                }
+                              />
+                            )}
                             {!withLines && (
                               <p className="note">
                                 Turn on Construction lines to draw the normals
@@ -926,6 +961,7 @@ export function ReliefWorkshop({
                             : undefined
                         }
                         floor={p.floor}
+                        framed={p.rim !== "open"}
                       />
                     )}
                     <Field label="Wall preset" help={reliefHelp.preset}>
@@ -1162,16 +1198,12 @@ export function ReliefWorkshop({
                         ? "Save 3MF (not validated) ↓"
                         : "Save 3MF ↓"}
                     </button>
-                    {colored && (
+                    {colors && (
                       <button
                         type="button"
                         className="lace-workshop-save relief-filament-save"
                         style={ribbon ? { backgroundImage: ribbon } : undefined}
-                        disabled={
-                          !current ||
-                          running ||
-                          !(s && "project" in s && s.project)
-                        }
+                        disabled={!current || running || !s?.project}
                         onClick={() => save(true)}
                       >
                         <span>
@@ -1399,12 +1431,26 @@ export function ReliefWorkshop({
                   ) : (
                     s && (
                       <>
-                        {climb?.landings && !detail && (
+                        {(climb?.landings || assigned) && !detail && (
                           <>
                             <div className="relief-sliders">
-                              <LandingSlider climb={climb} tilt={tilt} />
+                              {climb && (
+                                <LandingSlider climb={climb} tilt={tilt} />
+                              )}
+                              {assigned && (
+                                <LayerSlider
+                                  colors={assigned}
+                                  layer={tilt.layer}
+                                  onLayer={tilt.setLayer}
+                                />
+                              )}
                             </div>
-                            <LandingNote climb={climb} tilt={tilt} above />
+                            {climb && (
+                              <LandingNote climb={climb} tilt={tilt} above />
+                            )}
+                            {assigned && (
+                              <LayerNote colors={assigned} layer={tilt.layer} />
+                            )}
                           </>
                         )}
                         <PlaqueLegend
@@ -1412,13 +1458,17 @@ export function ReliefWorkshop({
                           dark={theme.dark}
                           scheme={theme.scheme}
                           leftOut={!!s.cutoff?.circles?.length}
-                          stepped={!!tops}
+                          stepped={!!steps}
                           terraced={
                             "fractal" in s! && !!s.fractal.steps?.terraces
                           }
-                          filaments={
-                            "fractal" in s!
-                              ? s.fractal.colors?.filaments
+                          filaments={assigned?.filaments}
+                          bands={
+                            assigned && !assigned.cycles
+                              ? filamentNames(
+                                  assigned,
+                                  steps ? "level" : "landing",
+                                )
                               : undefined
                           }
                           climbing={!!climb}
@@ -1532,15 +1582,18 @@ function Report({
               : ""}
           </p>
           <ol className="fractal-levels" aria-label="Each landing">
-            {s.climb.landings.map((l) => (
+            {s.climb.landings.map((l, i) => (
               <li key={l.from}>
-                {readout(l.top, 4)} mm high, {landingLayers(l)};{" "}
-                {landingArea(l)} shows.{landingAsked(l)}
+                {readout(l.top, 4)} mm high, {landingLayers(l)}
+                {s.colors
+                  ? `, filament ${count(s.colors.levels[i])}`
+                  : ""}; {landingArea(l)} shows.{landingAsked(l)}
               </li>
             ))}
           </ol>
         </details>
       )}
+      {s.colors && <ColorPlan colors={s.colors} what="landing" />}
       <details className="lace-workshop-work">
         <summary>Construction and work</summary>
         {terraced ? (
@@ -1642,9 +1695,13 @@ function FractalReport({
             {count(c.classes.unsmoothed)} escaped without a value.
           </p>
           {steps && <StepBands steps={steps} />}
-          {steps && f.colors && (
-            <FilamentNote steps={steps} colors={f.colors} />
-          )}
+          {steps &&
+            f.colors &&
+            (f.colors.cycles ? (
+              <FilamentNote steps={steps} colors={f.colors} />
+            ) : (
+              <ColorPlan colors={f.colors} what="level" />
+            ))}
           <ul className="fractal-levels" aria-label="Contour levels">
             {c.levels.map((l, i) => (
               <li key={i} data-level={l.level}>
@@ -1691,7 +1748,9 @@ function FilamentNote({
   const rest = !holder
     ? ""
     : c.base
-      ? `; filament 1 prints the ${holder}`
+      ? c.frame > 1
+        ? "; filament 1 prints the floor, and the frame prints in the lowest's"
+        : `; filament 1 prints the ${holder}`
       : `; the ${holder} print${holder.includes(" and ") ? "" : "s"} in the lowest's`;
   return (
     <p className="note" data-testid="filament-note">
@@ -1701,7 +1760,7 @@ function FilamentNote({
       filament {plural(c.changes, "time")}, purging about{" "}
       {readout(c.purge[0], 2)}–{readout(c.purge[1], 2)} g besides its prime
       tower.
-      {c.base && c.frame
+      {c.within
         ? " Each layer of the lowest level, beside the frame, takes one, so finer layers take more."
         : ""}
     </p>

@@ -8,7 +8,15 @@
 // triangle comes from Go, and the camera never reaches the request.
 import { initialView, viewBasis } from "../spatial/scene";
 
-const vertexSource = `
+// How finely a fragment knows its height: enough for thousands of layers
+// where the graphics chip allows it.
+const fine = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define FINE highp
+#else
+#define FINE mediump
+#endif`;
+const vertexSource = `${fine}
 attribute vec3 position;
 attribute vec3 normal;
 attribute vec3 color;
@@ -36,15 +44,24 @@ varying vec3 shade;
 // point lies on (unmoved pieces).
 uniform vec3 cutNormal;
 varying float side;
+// A print stopped at this height: whatever stands higher ends there.
+uniform float printed;
+// For layers in inks of their own (below): a point's place in the solid, the
+// light on it and whether it is faint.
+varying FINE vec3 place;
+varying float lamp;
+varying float dim;
 void main() {
   side = dot(position.xy, cutNormal.xy);
-  vec3 at = vec3(position.xy, mix(position.z, to.x, blend));
+  vec3 at = vec3(position.xy, min(mix(position.z, to.x, blend), printed));
+  place = at;
+  dim = 0.0;
   vec3 facing = vec3(mix(normal.xy, to.yz, blend), normal.z);
   vec3 ink = mix(color, inkTo, blend);
   if (lit.y > 0.5) {
     bool level = length(mix(normal.xy, to.yz, lit.z)) < 1e-4 * normal.z;
     if (!level || abs(mix(position.z, to.x, lit.z) - lit.x) > 1e-3)
-      ink = mix(ink, faint, 0.72);
+      { ink = mix(ink, faint, 0.72); dim = 0.72; }
   }
   vec4 m = motion[int(min(part, 15.0))];
   float c = cos(m.z), s = sin(m.z);
@@ -58,20 +75,61 @@ void main() {
   // A raised ambient keeps a large flat face (a base) readable in a dark
   // ink; a soft highlight shows where a face turns to the light. A lamp's
   // light stops short of washing an ink out.
+  lamp = min(0.3 + 1.15 * lambert, 1.12);
   shade = graze > 0.5
-    ? ink * min(0.3 + 1.15 * lambert, 1.12)
+    ? ink * lamp
     : ink * (0.45 + 0.7 * lambert) + 0.1 * rim + 0.12 * pow(lambert, 12.0);
   gl_Position = vec4(x / max(aspect, 1.0), y * min(aspect, 1.0), -z * depth, 1.0);
 }`;
-const fragmentSource = `
+// Under a lamp a print's layers can each have an ink (a relief's filaments,
+// #770), read by the fragment's own height, so that a wall through several
+// changes ink between two layers and nowhere else.
+const fragmentSource = `${fine}
 precision mediump float;
 varying vec3 shade;
 varying float side;
 uniform float cut;
+varying FINE vec3 place;
+varying float lamp;
+varying float dim;
+// The inks, a texel a layer in rows of layerRows.x texels; the first layer's
+// height, the others', and their number, 0 for a solid without them.
+uniform sampler2D layerInks;
+uniform FINE vec2 layerRows;
+uniform FINE vec3 layering;
+// The floor's top and the layer it ends on: a floor that ends inside a layer,
+// below its middle, is printed on none of it.
+uniform FINE vec2 ground;
+// A ring from the radius x out in an ink of its own, through layers y to z.
+uniform FINE vec3 ring;
+uniform vec3 ringInk;
+uniform vec3 dimTo;
 void main() {
   if (cut > 0.5 && side > 0.0) discard;
+  if (layering.z > 0.5) {
+    FINE float n = clamp(ceil((place.z - layering.x) / layering.y - 0.02) + 1.0, 1.0, layering.z);
+    if (place.z < ground.x + 0.02 * layering.y) n = min(n, ground.y);
+    FINE float row = floor((n - 0.5) / layerRows.x);
+    vec3 ink = texture2D(layerInks, vec2((n - 0.5 - row * layerRows.x) / layerRows.x, (row + 0.5) / layerRows.y)).rgb;
+    if (n > ring.y - 0.5 && n < ring.z + 0.5 && length(place.xy) > ring.x) ink = ringInk;
+    gl_FragColor = vec4(mix(ink, dimTo, dim) * lamp, 1.0);
+    return;
+  }
   gl_FragColor = vec4(shade, 1.0);
 }`;
+
+type Rgb = [number, number, number];
+// A print's layers in inks of their own, the first at 0: the first layer's
+// height and the others', each layer's ink, the floor's top with the layer it
+// ends on, and a ring from a radius out, through the layers from and to,
+// counted from 1, in another.
+export type LayerInks = {
+  first: number;
+  height: number;
+  inks: Rgb[];
+  floor: { top: number; layer: number };
+  ring?: { radius: number; from: number; to: number; ink: Rgb };
+};
 
 export type Turn = { yaw: number; pitch: number; zoom: number };
 
@@ -253,6 +311,37 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     pairs = data.byteLength / 44;
   };
 
+  // The layers' inks, or none. They show under a lamp.
+  let layers: LayerInks | undefined;
+  let rows: [number, number] = [1, 1];
+  const texture = gl.createTexture();
+  const layered = (next?: LayerInks) => {
+    layers = next;
+    const n = next?.inks.length ?? 1;
+    rows = [Math.min(n, 1024), Math.ceil(n / 1024)];
+    const texels = new Uint8Array(4 * rows[0] * rows[1]);
+    next?.inks.forEach((ink, i) =>
+      texels.set([...ink.map((v) => Math.round(255 * v)), 255], 4 * i),
+    );
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      rows[0],
+      rows[1],
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      texels,
+    );
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+      gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+      gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  };
+  layered();
+
   // Motions are four numbers a piece (axis x, axis y, turn, rise); a piece
   // not listed stays where Go put it. Cut hides the half of the solid
   // nearer the viewer, beyond a vertical plane through its axis
@@ -269,11 +358,12 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     lamp?: [number, number, number],
     // How far to draw between's shapes from the first to the second, below 1
     // (the solid itself), and the height whose level faces alone keep their
-    // ink, with the ink the rest fade to.
+    // ink, with the ink the rest fade to; printed stops the print there.
     shape: {
       blend?: number;
       lit?: number;
       faint?: [number, number, number];
+      printed?: number;
     } = {},
   ) => {
     const width = canvas.clientWidth,
@@ -323,6 +413,27 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
       blending ? 1 : 0,
     ]);
     gl.uniform3fv(u("faint"), shape.faint ?? background);
+    gl.uniform3fv(u("dimTo"), shape.faint ?? background);
+    gl.uniform1f(u("printed"), shape.printed ?? 1e9);
+    const inked = lamp ? layers : undefined;
+    gl.uniform3fv(
+      u("layering"),
+      inked ? [inked.first, inked.height, inked.inks.length] : [0, 1, 0],
+    );
+    gl.uniform2fv(
+      u("ground"),
+      inked ? [inked.floor.top, inked.floor.layer] : [0, 1],
+    );
+    gl.uniform2fv(u("layerRows"), rows);
+    gl.uniform1i(u("layerInks"), 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    const ring = inked?.ring;
+    gl.uniform3fv(
+      u("ring"),
+      ring ? [ring.radius, ring.from, ring.to] : [0, 2, 1],
+    );
+    gl.uniform3fv(u("ringInk"), ring?.ink ?? [0, 0, 0]);
     if (blending) {
       gl.bindBuffer(gl.ARRAY_BUFFER, second);
       for (const [name, size, type, from] of [
@@ -358,8 +469,10 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
   return {
     upload,
     between,
+    layered,
     draw,
     dispose: () => {
+      gl.deleteTexture(texture);
       gl.deleteBuffer(buffer);
       gl.deleteBuffer(second);
       gl.deleteProgram(program);

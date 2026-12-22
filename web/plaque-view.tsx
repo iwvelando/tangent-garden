@@ -247,12 +247,18 @@ export function PlaqueTopView({
     const planZ = solid.levels.Plan,
       restZ = solid.levels.Rest;
     const f = filaments && tops?.length === filaments.tops.length && filaments;
+    // With one landing picked, the others' filaments fade as their own inks
+    // do (drawClimb).
+    const shown = (ink: string, z: number) =>
+      landing === undefined || Math.abs(z - landing) < 1e-6
+        ? ink
+        : mix(ink, p.bg, 0.28);
     const inks: [number, string][] = [
       [restZ, f ? filamentInk(p, f.floor || 1) : floorInk(p)],
       ...(tops?.length
         ? tops.map((z, r): [number, string] => [
             z,
-            f ? filamentInk(p, f.tops[r]) : stepInk(p, r),
+            f ? shown(filamentInk(p, f.tops[r]), z) : stepInk(p, r),
           ])
         : climb
           ? []
@@ -262,7 +268,10 @@ export function PlaqueTopView({
     // the floor's filament: they are drawn again there, clipped.
     const overlay =
       f && f.frame && tops?.length
-        ? inks.push([tops[0], filamentInk(p, f.frame.filament)]) - 1
+        ? inks.push([
+            tops[0],
+            shown(filamentInk(p, f.frame.filament), tops[0]),
+          ]) - 1
         : -1;
     for (const [n, [z, ink]] of inks.entries()) {
       g.save();
@@ -294,7 +303,7 @@ export function PlaqueTopView({
       g.stroke();
       g.restore();
     }
-    if (climb) drawClimb(g, X, Y, p, v, t, restZ, climb, landing);
+    if (climb && !f) drawClimb(g, X, Y, p, v, t, restZ, climb, landing);
     decorate?.(g, X, Y, k, p);
     // What removing features below the minimums changed.
     if (solid.simplifiedAt) {
@@ -362,6 +371,26 @@ export function mix(a: string, b: string, t: number) {
   return `#${ch(0)}${ch(1)}${ch(2)}`;
 }
 
+// A filament and what it prints, and its legend entry.
+export type FilamentName = { filament: number; name: string };
+export const filamentEntries = (p: Palette, names: FilamentName[]) =>
+  names.map(({ filament, name }) => ({
+    key: `filament-${filament}`,
+    shown: true,
+    content: (
+      <>
+        <span
+          className="base-dot"
+          style={{
+            background: filamentInk(p, filament),
+            borderColor: filamentInk(p, filament),
+          }}
+        />
+        {name ? `${filament}: ${name}` : filament}
+      </>
+    ),
+  }));
+
 export function PlaqueLegend({
   solid,
   dark,
@@ -370,6 +399,7 @@ export function PlaqueLegend({
   stepped,
   terraced,
   filaments,
+  bands,
   climbing,
   eye,
 }: {
@@ -388,6 +418,8 @@ export function PlaqueLegend({
   // How many filaments a pre-colored relief uses (#750): the plan and
   // floor are drawn in their inks instead.
   filaments?: number;
+  // Or what each prints, where bands share them (#770).
+  bands?: FilamentName[];
   // Whether the lines climb, their inks running from low to high (#768).
   climbing?: boolean;
 }) {
@@ -405,7 +437,7 @@ export function PlaqueLegend({
         entries={[
           {
             key: "filaments",
-            shown: !!filaments,
+            shown: !!filaments && !bands,
             content: (
               <>
                 {Array.from({ length: filaments ?? 0 }, (_, i) => (
@@ -415,6 +447,7 @@ export function PlaqueLegend({
               </>
             ),
           },
+          ...filamentEntries(p, bands ?? []),
           {
             key: "plan",
             shown: !filaments,
@@ -435,7 +468,7 @@ export function PlaqueLegend({
             ),
           },
           // Only on a climb, as the eye's entries below.
-          ...(climbing
+          ...(climbing && !filaments
             ? [
                 {
                   key: "high",

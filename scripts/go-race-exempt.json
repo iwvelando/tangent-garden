@@ -188,6 +188,9 @@
     "tangentgarden/engine4/quaternion": ["TestReachIsWhereSlicesRunOut"],
     "tangentgarden/physical": [
       "TestAutomaticGrid",
+      "TestBandedContour",
+      "TestBandedLandingInEveryLayer",
+      "TestBandedSeat",
       "TestBondedChecksCatchMisplacedParts",
       "TestBondedHangerFollowsTheCenterOfMass",
       "TestBondedHangerKeepsThePlaque",

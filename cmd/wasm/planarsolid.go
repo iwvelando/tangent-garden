@@ -20,7 +20,9 @@ import (
 // a bonded hanger's parts as their own package (#763), and profiles, a
 // climbing relief's heights along its lines (#768), on it too when there
 // are any. A terraced one's (#769) smooth, the same heights before it was
-// cut, and between, the way from one to the other, are there as well. A refusal is { error, field }. Nothing is retained between calls.
+// cut, and between, the way from one to the other, are there as well, and
+// project, the pre-colored package, when its landings take filaments (#770).
+// A refusal is { error, field }. Nothing is retained between calls.
 func registerPlanarSolid() {
 	js.Global().Set("tangentGardenPlanarSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) != 1 {
@@ -47,13 +49,13 @@ func registerPlanarSolid() {
 		if err != nil {
 			return `{"error":"nonfinite relief report"}`
 		}
-		v, t, p, f := s.Solid.V, s.Solid.T, s.Package, s.Fitting
+		v, t, p, c, f := s.Solid.V, s.Solid.T, s.Package, s.Project, s.Fitting
 		var along, smooth []float64
 		var between []float32
 		if r := s.ClimbReport; r != nil {
 			along, smooth, between = r.Profiles, r.Smooth, r.Between
 		}
-		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 8*len(smooth) + 4*len(t) + 4*len(between) + len(p) + len(f))
+		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 8*len(smooth) + 4*len(t) + 4*len(between) + len(p) + len(c) + len(f))
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
 		put := func(raw []byte) int {
@@ -83,6 +85,10 @@ func registerPlanarSolid() {
 		}
 		if between != nil {
 			reply["between"] = js.Global().Get("Float32Array").New(buffer, bat, len(between))
+		}
+		if c != nil {
+			cat := put(c)
+			reply["project"] = js.Global().Get("Uint8Array").New(buffer, cat, len(c))
 		}
 		// A bonded hanger's parts, their own package (#763).
 		if f != nil {

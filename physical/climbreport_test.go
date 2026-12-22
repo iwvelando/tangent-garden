@@ -104,6 +104,48 @@ func TestClimbReport(t *testing.T) {
 	}
 }
 
+// The crown with its landings' filaments assigned (#770), for
+// scripts/climb-slices.mjs, which reads each change back from the toolpaths:
+//
+//	CLIMB_REPORT=1 CLIMB_OUT=<dir> go test ./physical -run TestBandReport -v
+//
+// Bands and a cycle, each with the frame in its layers' filament and in the
+// floor's; the bands over the 6.6 mm of a seat's backing; and filaments out
+// of order, with two neighbors in one and a band past the last landing.
+func TestBandReport(t *testing.T) {
+	if os.Getenv("CLIMB_REPORT") == "" {
+		t.Skip("set CLIMB_REPORT=1")
+	}
+	apart := banded(1, 4, 6)
+	apart.Frame = ""
+	for _, c := range []struct {
+		name   string
+		floor  float64
+		colors *StepColors
+	}{
+		{"bands", 1.6, banded(1, 4, 6)},
+		{"bands-frame-apart", 1.6, apart},
+		{"cycle", 1.6, &StepColors{Filaments: 3, Base: true, Frame: FrameLayer}},
+		{"cycle-frame-apart", 1.6, &StepColors{Filaments: 3, Base: true}},
+		{"bands-over-backing", 6.6, banded(1, 4, 6)},
+		{"bands-reordered", 1.6, &StepColors{Floor: 4, Frame: FrameLayer, Bands: []ColorBand{{1, 2}, {3, 2}, {5, 1}, {9, 3}}}},
+	} {
+		q := climbing(t, 0.2, true, 6)
+		q.Design.Floor, q.Colors = c.floor, c.colors
+		s := buildPlanar(t, q)
+		if out := os.Getenv("CLIMB_OUT"); out != "" {
+			if err := os.WriteFile(filepath.Join(out, "crown-"+c.name+".3mf"), s.Project, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fmt.Printf("%-20s validated %v, %d changes, %d layers of two, purge %.2f–%.2f g, at", c.name, s.Validated, s.Colors.Changes, s.Colors.Within, s.Colors.Purge[0], s.Colors.Purge[1])
+		for _, a := range s.Colors.At {
+			fmt.Printf(" %d (%d to %d)", a.Layer, a.From, a.To)
+		}
+		fmt.Println()
+	}
+}
+
 // leaning is the plan area of faces between 45 degrees and upright: none
 // of the true surface is steeper than its slopes or short of a wall.
 func leaning(m *Mesh) (a float64) {

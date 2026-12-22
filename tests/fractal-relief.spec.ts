@@ -26,6 +26,8 @@ const field = (w: Locator, name: string) => w.getByLabel(name, { exact: true });
 const validated = "Validated: every required check passes.";
 const prepareButton = (w: Locator) =>
   w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+const rgbOf = (h: string) =>
+  [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const report = (w: Locator) => w.getByRole("region", { name: "Solid report" });
 
 async function prepared(w: Locator) {
@@ -608,6 +610,74 @@ test("a stepped contour's levels take filaments of their own in a file for Bambu
   // Turned off, no second file is offered.
   await assign.uncheck();
   await expect(bambu).toHaveCount(0);
+});
+
+// Its levels take bands of filament as a climb's landings do (#770), and a
+// cycle can leave the frame in its own layers'.
+test("a stepped contour's levels group in bands, printed layer by layer from above", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await openExample(page, "escape", "Douady's rabbit");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = workshop(page);
+  await prepared(w);
+  await field(w, "Field").selectOption("smooth");
+  await field(w, "Samples across").selectOption("1280");
+  await w.getByRole("checkbox", { name: "Step the levels" }).check();
+  await w.getByRole("checkbox", { name: "Assign filaments" }).check();
+  await expect(field(w, "Coloring")).toHaveValue("cycle");
+  await field(w, "Floor and frame").selectOption("floor");
+  await prepareButton(w).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(w.getByTestId("filament-note")).toHaveText(
+    "The levels cycle through filaments 2–4, lowest first; filament 1 prints the floor, and the frame prints in the lowest's. At 0.2 mm layers, Bambu Studio changes filament 3 times, purging about 0.46–2.4 g besides its prime tower.",
+  );
+  await field(w, "Coloring").selectOption("bands");
+  await expect(field(w, "Frame")).toHaveValue("layer");
+  await w.getByRole("button", { name: "Remove the top band" }).click();
+  await field(w, "Band 2 starts at").fill("3");
+  const { filamentInk: ink } = await import("../web/plaque-view");
+  await expect(field(w, "Band 2 starts at")).toHaveValue("3");
+  await prepareButton(w).click();
+  await expect(await prepared(w)).toHaveText(validated);
+  await expect(w.getByTestId("filament-note")).toHaveCount(0);
+  await expect(
+    w.getByRole("list", { name: "Each color change" }).locator("li"),
+  ).toHaveText([
+    "Start with filament 1 for the floor, layers 1–8.",
+    "Before layer 9, at 1.6 mm, change to filament 2 for levels 1–2 and the frame.",
+    "Before layer 17, at 3.2 mm, change to filament 3 for level 3.",
+  ]);
+  const top = rgbOf(ink(plotPalette(false), 3));
+  const drawn = () =>
+    w
+      .locator(".lace-workshop-canvas")
+      .evaluate((c: HTMLCanvasElement, [r, g, b]) => {
+        const d = c
+          .getContext("2d")!
+          .getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4)
+          if (d[i] === r && d[i + 1] === g && d[i + 2] === b) n++;
+        return n;
+      }, top);
+  expect(await drawn()).toBeGreaterThan(200);
+  await w.getByLabel("Print to layer").fill("16");
+  expect(await drawn()).toBe(0);
+  await w.getByLabel("Print to layer").fill("17");
+  expect(await drawn()).toBeGreaterThan(200);
+  const link = await copiedLink(page, w);
+  expect(
+    wireStudy(link.hash.slice(3)).escape.physical.contour.rise.colors,
+  ).toEqual({
+    floor: 1,
+    frame: "layer",
+    bands: [
+      { from: 1, filament: 2 },
+      { from: 3, filament: 3 },
+    ],
+  });
 });
 
 // A contour left with one level has nothing to step: the setting hides

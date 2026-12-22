@@ -4,12 +4,20 @@
 import { tiered } from "../help";
 import { count, readout } from "../number-format";
 import type { SchemaOf } from "../study-link";
+import {
+  askedColors,
+  colorsProblem,
+  colorsSchema,
+  openingBands,
+  type StepColors,
+} from "./colors";
 import type { ReliefPhysical, ReliefRole, ReliefSource } from "./model";
 
 // The rise above the floor at a center of curvature, in millimeters; the
 // relief is then the rise at the curve. Levels, absent for a smooth climb,
-// cuts it into that many landings (#769, physical/landings.go).
-export type Climb = { high: number; levels?: number };
+// cuts it into that many landings (#769, physical/landings.go), whose
+// filaments are colors (#770).
+export type Climb = { high: number; levels?: number; colors?: StepColors };
 
 // One landing: the levels it holds, counted from 1, the heights asked for
 // the first and last of them, its top as built, the layers it prints on and
@@ -77,6 +85,7 @@ export const climbSchema: SchemaOf<Climb> = {
   fields: {
     high: { range: [0, 2000] },
     levels: { optional: { range: [2, maxClimbLevels] } },
+    colors: { optional: colorsSchema },
   },
 };
 
@@ -104,8 +113,19 @@ export function climbUnavailable(
 export const climbOf = (
   source: ReliefSource,
   p: Pick<ReliefPhysical, "treatment" | "climb">,
-): Climb | undefined =>
-  p.climb && !climbUnavailable(source, p) ? { ...p.climb } : undefined;
+): Omit<Climb, "colors"> | undefined => {
+  if (!p.climb || climbUnavailable(source, p)) return undefined;
+  const { colors: _, ...climb } = p.climb;
+  return climb;
+};
+// Its landings' filaments, asked for beside it.
+export const climbColors = (
+  source: ReliefSource,
+  p: Pick<ReliefPhysical, "treatment" | "climb" | "floor">,
+): StepColors | undefined =>
+  climbOf(source, p)?.levels !== undefined && p.climb!.colors
+    ? askedColors(p.climb!.colors, p.floor)
+    : undefined;
 
 // Settings whose rise can be prepared and linked: where no line may rise its
 // fields are gone, so a rise or a count of landings left unusable there
@@ -116,18 +136,26 @@ export function settledClimb(
   p: ReliefPhysical,
 ): ReliefPhysical {
   const c = p.climb;
+  const bad =
+    c?.colors &&
+    wholeLevels(c.levels) &&
+    colorsProblem(c.colors, c.levels ?? openingLevels, "landing");
   if (
     !c ||
-    (Number.isFinite(c.high) && wholeLevels(c.levels)) ||
+    (Number.isFinite(c.high) && wholeLevels(c.levels) && !bad) ||
     !climbUnavailable(source, p)
   )
     return p;
+  const levels = wholeLevels(c.levels) ? c.levels : openingLevels;
   return {
     ...p,
     climb: {
       high: Number.isFinite(c.high) ? c.high : openingClimb.high,
-      ...(c.levels !== undefined && {
-        levels: wholeLevels(c.levels) ? c.levels : openingLevels,
+      ...(levels !== undefined && { levels }),
+      ...(c.colors && {
+        colors: colorsProblem(c.colors, levels ?? openingLevels, "landing")
+          ? openingBands(levels ?? openingLevels)
+          : c.colors,
       }),
     },
   };

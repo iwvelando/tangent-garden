@@ -18,6 +18,7 @@ package physical
 // other. Docs: docs/mathematics.md, Landings.
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -310,6 +311,58 @@ func (c *climbField) between(m *Mesh, low, high float64) []float32 {
 		}
 	}
 	return out
+}
+
+// slabs are a terraced climb's parts for filaments of their own (#770): the
+// floor, and a slab for each run of the landings that print, as a stepped
+// solid's are (slabParts), from the solid's own borders. A border bounds the
+// plan above each landing past its lower side's, up to its higher side's.
+func (c *climbField) slabs(landings []ClimbLanding, runs []stepRun, rest float64, lim Limits) (*steppedParts, error) {
+	b := c.borders
+	c.borders = nil
+	heights := make([]float64, len(landings))
+	for i, l := range landings {
+		heights[i] = l.Top
+	}
+	// A label's landing, −1 the floor.
+	rank := make([]int32, len(c.planes))
+	for l := range rank {
+		rank[l] = int32(slices.Index(heights, c.planes[l].z0))
+	}
+	rank[0] = -1
+	segs := make([]stepSeg, 0, len(b.segs))
+	for _, s := range b.segs {
+		l, r := rank[s.l], rank[s.r]
+		switch {
+		case l > r:
+			segs = append(segs, stepSeg{a: s.a, b: s.b, runs: []stepRun{{r + 1, l}}})
+		case r > l:
+			segs = append(segs, stepSeg{a: s.b, b: s.a, runs: []stepRun{{l + 1, r}}})
+		}
+	}
+	return slabParts(b.pts, segs, b.edge, rest, heights, runs, lim)
+}
+
+// coloredClimb assigns the landings their filaments and writes the
+// pre-colored package, a part a band or a landing; q is the request the package
+// records.
+func (s *PlanarSolid) coloredClimb(q PlanarSolidRequest, lim Limits) error {
+	r := s.ClimbReport
+	levels := make([]colorLevel, len(r.Landings))
+	for i, l := range r.Landings {
+		levels[i] = colorLevel{l.First, l.Layer, l.Top}
+	}
+	s.Colors = q.Colors.report(colorLevel{1, r.FloorLayer, s.Levels.Rest}, levels, s.framed, q.Profile)
+	settings, err := json.Marshal(q)
+	if err != nil {
+		return err
+	}
+	record, err := json.Marshal(map[string]any{"colors": s.Colors.record()})
+	if err != nil {
+		return err
+	}
+	s.Project, err = s.colored(s.parts, *q.Colors, s.Colors, r.Landings[0].Top, "Landing", q.Mount, q.Profile, settings, record, lim)
+	return err
 }
 
 // spread writes levels as runs: 2, 5–7.

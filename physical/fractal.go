@@ -645,9 +645,6 @@ type FractalWork struct {
 type FractalSolid struct {
 	*PlanarSolid
 	Fractal FractalReport `json:"fractal"`
-	// Project is the pre-colored package, when the request asks for
-	// filaments (#750).
-	Project []byte `json:"-"`
 }
 
 // fractalSource turns a fractal source into polylines and its report.
@@ -791,8 +788,7 @@ func fractalProvenance(rep FractalReport) (json.RawMessage, error) {
 		p["steps"] = steps
 	}
 	if c := rep.Colors; c != nil {
-		p["colors"] = map[string]any{"filaments": c.Filaments, "floor": c.Floor, "frame": c.Frame, "levels": c.Levels,
-			"policy": "each band's slab, from the top below it to its own, is a part in its band's filament, cycling over the bands in the rise order after the floor's own when it has one; a modifier over the frame gives it the floor's filament; filaments count from 1, the first"}
+		p["colors"] = c.record()
 	}
 	return json.Marshal(p)
 }
@@ -873,7 +869,9 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 			settings, err := json.Marshal(out)
 			return settings, prov, err
 		},
-		parts: q.Colors != nil,
+	}
+	if q.Colors != nil {
+		opt.parts = q.Colors.runs(len(rep.Steps.Levels))
 	}
 	if rep.Recursive != nil {
 		// The seed's center, the origin of its model units.
@@ -919,49 +917,21 @@ func BuildFractalSolid(q FractalSolidRequest, lim Limits) (*FractalSolid, error)
 	return out, nil
 }
 
-// colored writes the pre-colored package (#750): the floor's slab, each
-// band's in rank order, and the frame's modifier when the floor has a
-// filament of its own, with the settings that rebuild it and the source
-// record, the filaments added.
+// colored writes the pre-colored package (#750), each level's slab or each
+// band's a part.
 func (s *FractalSolid) colored(q FractalSolidRequest, lim Limits) error {
 	rep, sp := &s.Fractal, s.parts
-	// A disk can leave a level's lines out, and with them its band and
-	// those above it: a part with no triangles is no solid, so the
-	// package leaves it out.
-	empty := func(t int) bool { return len(sp.slabs[t].T) == 0 }
-	rep.Colors = colorsReport(rep.Steps, *q.Colors, s.framed, empty)
-	var parts []coloredPart
-	if sp.floor != nil {
-		if s.Keyhole != nil && s.Keyhole.Bonded == nil {
-			// The portable solid's seat, where it was placed, cut into the
-			// floor's slab: the slabs above it stand on the grown floor.
-			if _, err := cutKeyhole(sp.floor, placedMount(q.Mount, s.Keyhole), lim, seatAsk{}); err != nil {
-				return err
-			}
-		}
-		parts = append(parts, coloredPart{mesh: sp.floor, name: "Floor", filament: rep.Colors.Floor})
-	}
+	empty := func(t int) bool { return !sp.stands[t] }
+	rep.Colors = colorsReport(rep.Steps, *q.Colors, s.framed, empty, s.Levels.Rest, q.Profile)
 	what := "Level"
 	if rep.Steps.Terraces {
 		what = "Terrace"
 	}
-	for t, m := range sp.slabs {
-		if empty(t) {
-			continue
+	lowest := 0.0
+	for _, l := range rep.Steps.Levels {
+		if l.Rank == 0 {
+			lowest = l.Top
 		}
-		parts = append(parts, coloredPart{mesh: m, name: what + " " + strconv.Itoa(t+1), filament: q.Colors.bandFilament(t)})
-	}
-	if q.Colors.Base && s.framed {
-		// From a grid step inside the frame to one past the plaque's
-		// edge, from the floor's top to the frame's, each passed by
-		// frameClearance.
-		lo, hi := s.Levels.Rest, rep.Steps.Levels[0].Top
-		for _, l := range rep.Steps.Levels {
-			if l.Rank == 0 {
-				hi = l.Top
-			}
-		}
-		parts = append(parts, coloredPart{mesh: annulus(s.Clip-s.Grid, s.Radius+s.Grid, lo-frameClearance, hi+frameClearance, frameSides), name: "Frame", filament: rep.Colors.Frame, modifier: true})
 	}
 	settings, err := json.Marshal(q)
 	if err != nil {
@@ -971,13 +941,11 @@ func (s *FractalSolid) colored(q FractalSolidRequest, lim Limits) error {
 	if err != nil {
 		return err
 	}
-	var pkg bytes.Buffer
-	if err := writeColored3MF(&pkg, parts, PackageInfo{Title: s.title, Settings: settings, Source: prov,
-		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
-		return err
+	if len(q.Colors.Bands) > 0 {
+		s.Checks = append(s.Checks, rep.Colors.check())
 	}
-	s.Project = pkg.Bytes()
-	return nil
+	s.Project, err = s.PlanarSolid.colored(sp, *q.Colors, rep.Colors, lowest, what, q.Mount, q.Profile, settings, prov, lim)
+	return err
 }
 
 func fractalCheck(rep FractalReport) CheckItem {
