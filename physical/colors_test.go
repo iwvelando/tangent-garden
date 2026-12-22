@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -251,7 +252,7 @@ func TestColoredRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Colors == nil || *again.Colors != *q.Colors {
+	if !reflect.DeepEqual(again.Colors, q.Colors) {
 		t.Fatalf("recorded colors %+v", again.Colors)
 	}
 	if r := buildFractal(t, again); !bytes.Equal(r.Project, s.Project) || !bytes.Equal(r.Package, s.Package) {
@@ -349,7 +350,7 @@ func TestFilamentChanges(t *testing.T) {
 		{3, true, false, 4},     // 1 | 2 3 4 2
 		{4, true, false, 3 + 1}, // 1 | 2 3 4 5
 	} {
-		r := colorsReport(steps, StepColors{Filaments: c.filaments, Base: c.base}, c.framed, nil)
+		r := colorsReport(steps, StepColors{Filaments: c.filaments, Base: c.base}, c.framed, nil, 1.6, DefaultProfiles()[0])
 		if r.Changes != c.want {
 			t.Errorf("%+v: %d changes", c, r.Changes)
 		}
@@ -359,7 +360,7 @@ func TestFilamentChanges(t *testing.T) {
 	open.Floor = 0
 	open.Levels = append([]LevelStep(nil), steps.Levels...)
 	open.Levels[0].From = 1
-	if r := colorsReport(&open, StepColors{Filaments: 2}, true, nil); r.Changes != 3 || r.Floor != 0 {
+	if r := colorsReport(&open, StepColors{Filaments: 2}, true, nil, 0, DefaultProfiles()[0]); r.Changes != 3 || r.Floor != 0 {
 		t.Errorf("openwork %+v", r)
 	}
 }

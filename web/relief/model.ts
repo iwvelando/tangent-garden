@@ -39,6 +39,7 @@ import {
   type MountDraft,
 } from "./keyhole";
 import {
+  climbColors,
   climbOf,
   climbSchema,
   wholeLevels,
@@ -48,12 +49,17 @@ import {
 import {
   acrossChoices,
   iterationChoices,
-  maxFilaments,
   maxLevels,
   type ContourSettings,
   type LevelRise,
-  type StepColors,
 } from "./fractal";
+import {
+  colorsProblem,
+  colorsSchema,
+  colorsText,
+  type ColorsReport,
+  type StepColors,
+} from "./colors";
 
 export type ReliefKind = "curve" | "engraving" | "garden";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
@@ -165,20 +171,6 @@ export type StepsReport = {
   }[];
 };
 
-// A pre-colored relief's filaments (physical.ColorsReport): how many the
-// package uses, the floor's and the frame's (0 without one), each level's
-// in the request's order, and the filament changes Bambu Studio makes at
-// the profile's layers, with their purge in grams, least and most.
-export type ColorsReport = {
-  filaments: number;
-  base?: boolean;
-  floor: number;
-  frame: number;
-  levels: number[];
-  changes: number;
-  purge: [number, number];
-};
-
 // A contour level's report (physical.LevelContour).
 export type LevelReport = {
   level: number;
@@ -200,8 +192,6 @@ export type LevelReport = {
 // physical.FractalSolid: a planar relief's report and the source's.
 export type FractalSolid = Omit<PlanarSolid, "source"> & {
   source: Omit<PlanarSolid["source"], "kind"> & { kind: string };
-  // The pre-colored package, when the request asked for filaments (#750).
-  project?: Uint8Array;
   fractal: {
     version: string;
     kind: "recursive" | "contour";
@@ -292,7 +282,9 @@ export type PlanarSolidMessage = {
   // A hidden seat in the back (physical.Mount).
   mount?: Mount;
   // Lines that rise to their targets (physical.Climb, #768).
-  climb?: Climb;
+  climb?: Omit<Climb, "colors">;
+  // Its landings' filaments (physical.StepColors, #770).
+  colors?: StepColors;
 };
 
 // physical.PlanarSolid: the lace's report's shared parts, with the
@@ -322,6 +314,10 @@ export type PlanarSolid = Pick<
   top?: number;
   // A climbing relief's report (#768).
   climb?: ClimbReport;
+  // Its landings' filaments (#770); a contour's are in its source's report.
+  colors?: ColorsReport;
+  // The pre-colored package, when the request asked for filaments (#750).
+  project?: Uint8Array;
   // The package's tg:settings, which a detail's file carries too.
   settings: unknown;
   // The hidden seat, when the request has one.
@@ -491,7 +487,8 @@ export function reliefRequest(
   p: ReliefPhysical,
 ): PlanarSolidMessage {
   const garden = source.kind === "garden";
-  const climb = climbOf(source, p);
+  const climb = climbOf(source, p),
+    colors = climbColors(source, p);
   return {
     version: physicalVersion,
     source: garden
@@ -523,6 +520,7 @@ export function reliefRequest(
     },
     ...(p.mount && { mount: mountOf(p.mount, p.profile) }),
     ...(climb && { climb }),
+    ...(colors && { colors }),
   };
 }
 
@@ -585,7 +583,13 @@ export function reliefLabel(
     colors: "Assign filaments",
     "colors.filaments": "Filaments",
     "colors.base": "Floor and frame",
+    "colors.bands": "Coloring",
+    "colors.floor": "Floor filament",
+    "colors.frame": "Frame",
   };
+  const band = field.match(/^colors\.bands\.(\d+)\.(from|filament)$/);
+  if (band)
+    return `Band ${Number(band[1]) + 1} ${band[2] === "from" ? "starts at" : "filament"}`;
   if (field.startsWith("source.contour.levels.")) return "First level";
   return labels[field];
 }
@@ -642,7 +646,9 @@ export function reliefProblem(
       field: "climb.levels",
       message: "Landings must be a whole number, 2–1,000.",
     };
-  return undefined;
+  return p.climb?.levels !== undefined && p.climb.colors
+    ? colorsProblem(p.climb.colors, p.climb.levels, "landing")
+    : undefined;
 }
 
 // Each control's help: the essentials first, the engine's limits stated
@@ -750,6 +756,7 @@ export function reliefLink(value: unknown, path: string): ReliefPhysical {
       `${path}.climb.levels`,
       `${path}.climb.levels must be a whole number of landings.`,
     );
+  colorsText(out.climb?.colors, `${path}.climb.colors`);
   return out;
 }
 
@@ -773,14 +780,7 @@ const contourSchema: SchemaOf<ContourSettings> = {
           layers: { range: [1, 1e6] },
           away: { optional: "boolean" },
           terraces: { optional: "boolean" },
-          colors: {
-            optional: {
-              fields: {
-                filaments: { range: [2, maxFilaments] },
-                base: { optional: "boolean" },
-              },
-            },
-          },
+          colors: { optional: colorsSchema },
         },
       },
     },
@@ -812,11 +812,7 @@ export function escapeReliefLink(value: unknown, path: string): EscapePhysical {
         `${path}.contour.rise.layers`,
         `${path}.contour.rise.layers must be a whole number of layers.`,
       );
-    if (c.rise?.colors && !Number.isInteger(c.rise.colors.filaments))
-      throw new LinkError(
-        `${path}.contour.rise.colors.filaments`,
-        `${path}.contour.rise.colors.filaments must be a whole number of filaments.`,
-      );
+    colorsText(c.rise?.colors, `${path}.contour.rise.colors`);
     whole("across", acrossChoices.includes(c.across));
     whole("iterations", iterationChoices.includes(c.iterations));
   }

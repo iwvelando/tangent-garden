@@ -288,23 +288,25 @@ func chainLoops(pts []complex128, segs [][2]int32) ([][]int32, error) {
 // (ascending), the rest of the plaque up to rest (0 for openwork), and the
 // bottom at zero, as Solidify builds the two-level plaque.
 func steppedSolid(g *Grid, tier []int16, b Base, rest float64, heights []float64, lim Limits) (*Mesh, error) {
-	m, _, err := steppedSolidParts(g, tier, b, rest, heights, lim, false)
+	m, _, err := steppedSolidParts(g, tier, b, rest, heights, lim, nil)
 	return m, err
 }
 
 // steppedParts are the stepped solid as the stack of slabs it is (#750):
 // the floor, the plaque from the bottom to the rest (nil for openwork),
-// and each tier's slab, U_t from the top below it (the rest, or the
-// bottom in openwork) to heights[t]. Each is closed on its own; together
-// they are the solid, meeting along flat faces.
+// and a slab for each run of tiers asked for: U_t from the top below the
+// run (the rest, or the bottom in openwork) to heights[t], for each t in it.
+// Each is closed on its own; together they are the solid, meeting along
+// flat faces. Stands says whether a tier has anything to print.
 type steppedParts struct {
-	floor *Mesh
-	slabs []*Mesh
+	floor  *Mesh
+	slabs  []*Mesh
+	stands []bool
 }
 
-// steppedSolidParts builds the stepped solid and, when parts is set, its
-// slabs as well, from the same segments.
-func steppedSolidParts(g *Grid, tier []int16, b Base, rest float64, heights []float64, lim Limits, parts bool) (*Mesh, *steppedParts, error) {
+// steppedSolidParts builds the stepped solid and, for runs that cover the
+// tiers in order, its slabs as well, from the same segments.
+func steppedSolidParts(g *Grid, tier []int16, b Base, rest float64, heights []float64, lim Limits, runs []stepRun) (*Mesh, *steppedParts, error) {
 	for t := range heights {
 		if !(heights[t] > rest) || t > 0 && !(heights[t] > heights[t-1]) || math.IsInf(heights[t], 0) {
 			return nil, nil, errors.New("the stepped tops need ascending heights above the rest")
@@ -315,10 +317,10 @@ func steppedSolidParts(g *Grid, tier []int16, b Base, rest float64, heights []fl
 		return nil, nil, err
 	}
 	m, pts, edge, err := steppedMesh(pts, segs, b, rest, heights, lim)
-	if err != nil || !parts {
+	if err != nil || runs == nil {
 		return m, nil, err
 	}
-	sp, err := slabParts(pts, segs, edge, rest, heights, lim)
+	sp, err := slabParts(pts, segs, edge, rest, heights, runs, lim)
 	return m, sp, err
 }
 
@@ -561,14 +563,16 @@ func steppedMesh(pts []complex128, segs []stepSeg, b Base, rest float64, heights
 }
 
 // slabParts builds the stepped solid's slabs (#750): the floor over the
-// plaque's edge loop, from the bottom to the rest, then each tier's U_t,
-// bounded by the segments with a run through t, from the top below it to
-// its own. Each is a prism: one triangulation as its top and, reversed,
-// its bottom, and a wall along each boundary segment. Its triangles count
-// toward lim.Triangles together.
-func slabParts(pts []complex128, segs []stepSeg, edge []int32, rest float64, heights []float64, lim Limits) (*steppedParts, error) {
+// plaque's edge loop, from the bottom to the rest, then each run of tiers,
+// bounded by the segments with a run through any of them, from the top below
+// it. A run of one tier is a prism: one triangulation as its top and,
+// reversed, its bottom, and a wall along each boundary segment. A longer one
+// (#770) keeps its tiers' own tops and the risers between them, as the
+// solid's openwork would, over a flat bottom. Their triangles count toward
+// lim.Triangles together.
+func slabParts(pts []complex128, segs []stepSeg, edge []int32, rest float64, heights []float64, runs []stepRun, lim Limits) (*steppedParts, error) {
 	count := 0
-	out := &steppedParts{}
+	out := &steppedParts{stands: make([]bool, len(heights))}
 	if rest > 0 {
 		bound := make([][2]int32, len(edge))
 		for k := range edge {
@@ -581,26 +585,57 @@ func slabParts(pts []complex128, segs []stepSeg, edge []int32, rest float64, hei
 		out.floor = m
 	}
 	below := rest
-	for t := range heights {
-		var bound [][2]int32
+	for _, run := range runs {
+		// The segments bounding the run's tiers, those counted from its first.
+		var within []stepSeg
 		for _, s := range segs {
 			if s.dead {
 				continue
 			}
+			var in []stepRun
 			for _, r := range s.runs {
-				if int(r.lo) <= t && t <= int(r.hi) {
-					bound = append(bound, [2]int32{s.a, s.b})
+				if lo, hi := max(r.lo, run.lo), min(r.hi, run.hi); lo <= hi {
+					in = append(in, stepRun{lo - run.lo, hi - run.lo})
+					for t := lo; t <= hi; t++ {
+						out.stands[t] = true
+					}
 				}
 			}
+			if in != nil {
+				within = append(within, stepSeg{a: s.a, b: s.b, runs: in})
+			}
 		}
-		m, err := prism(pts, bound, below, heights[t], &count, lim)
+		var m *Mesh
+		var err error
+		if run.lo == run.hi {
+			bound := make([][2]int32, len(within))
+			for k, s := range within {
+				bound[k] = [2]int32{s.a, s.b}
+			}
+			m, err = prism(pts, bound, below, heights[run.lo], &count, lim)
+		} else if m, _, _, err = steppedMesh(pts, within, Base{}, 0, heights[run.lo:run.hi+1], lim); err == nil {
+			// Its bottom stands on the top below, not on the bed.
+			for k := 2; k < len(m.V); k += 3 {
+				if m.V[k] == 0 {
+					m.V[k] = below
+				}
+			}
+			if count += len(m.T) / 3; count > lim.Triangles {
+				err = partsLimit(lim)
+			}
+		}
 		if err != nil {
 			return nil, err
 		}
 		out.slabs = append(out.slabs, m)
-		below = heights[t]
+		below = heights[run.hi]
 	}
 	return out, nil
+}
+
+// partsLimit refuses parts past the solid's ceiling.
+func partsLimit(lim Limits) error {
+	return fmt.Errorf("the pre-colored parts would pass the solid's ceiling of %d triangles: choose a smaller plaque, fewer levels or a coarser grid step: %w", lim.Triangles, ErrLimit)
 }
 
 // prism is the solid over the region on the left of the directed
@@ -637,7 +672,7 @@ func prism(pts []complex128, bound [][2]int32, z0, z1 float64, count *int, lim L
 	tri := func(a, b, c int32) error {
 		m.T = append(m.T, a, b, c)
 		if *count++; *count > lim.Triangles {
-			return fmt.Errorf("the pre-colored parts would pass the solid's ceiling of %d triangles: choose a smaller plaque, fewer levels or a coarser grid step: %w", lim.Triangles, ErrLimit)
+			return partsLimit(lim)
 		}
 		return nil
 	}

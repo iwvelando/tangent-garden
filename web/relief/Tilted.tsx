@@ -8,7 +8,24 @@ import { LegendEntries } from "../Legend";
 import { count, plural, readout } from "../number-format";
 import { plotPalette } from "../palette";
 import { createMeshViewer, turnBasis, type Turn } from "../paths/viewer";
-import { climbInk, floorInk, mix } from "../plaque-view";
+import {
+  climbInk,
+  filamentEntries,
+  filamentInk,
+  floorInk,
+  mix,
+} from "../plaque-view";
+import {
+  colorLayers,
+  filamentAt,
+  filamentNames,
+  frameApart,
+  frameLayers,
+  layerTop,
+  type ColorsReport,
+} from "./colors";
+import { LayerNote, LayerSlider, shownLayer } from "./ColorPlan";
+import { SteadyNote } from "./SteadyNote";
 import {
   landingArea,
   landingAsked,
@@ -42,6 +59,9 @@ export function useTilted() {
   // (#769), and the landing shown alone, counted from 1; 0 is none.
   const [blend, setBlend] = useState(1);
   const [landing, setLanding] = useState(0);
+  // The layer a pre-colored print is stopped at (#770), counted from 1; 0 is
+  // the whole print.
+  const [layer, setLayer] = useState(0);
   return {
     turn,
     setTurn,
@@ -53,12 +73,16 @@ export function useTilted() {
     setBlend,
     landing,
     setLanding,
+    layer,
+    setLayer,
     reset: () => {
       setTurn(opening);
       setLight(openingLight);
       setBlend(1);
+      setLayer(0);
     },
-    moved: turn !== opening || light !== openingLight || blend !== 1,
+    moved:
+      turn !== opening || light !== openingLight || blend !== 1 || layer !== 0,
   };
 }
 export type Tilt = ReturnType<typeof useTilted>;
@@ -121,6 +145,10 @@ export function TiltedRelief({
   const p = plotPalette(dark, scheme);
   const blend = drawnBlend(climb, tilt);
   const landing = shownLanding(climb, tilt.landing);
+  const colors = solid.colors;
+  const stopped = shownLayer(colors, tilt.layer);
+  // Heights past the layer the print is stopped at end there.
+  const printed = stopped ? layerTop(colors!, stopped) : undefined;
   useEffect(() => {
     const c = canvas.current!;
     try {
@@ -148,7 +176,7 @@ export function TiltedRelief({
         Math.sin(b) * Math.cos(lampHeight),
         Math.sin(lampHeight),
       ],
-      { blend, lit: landing?.top },
+      { blend, lit: landing?.top, printed },
     );
   };
   useEffect(() => {
@@ -182,6 +210,25 @@ export function TiltedRelief({
     viewer.current?.between(
       climb.between ?? new Float32Array(),
       (z, highest) => (highest > floor ? inkAt(z) : ground),
+    );
+    // A pre-colored print's layers, each in its filament's ink.
+    const filament = (f: number) => rgb(filamentInk(p, f));
+    viewer.current?.layered(
+      colors && {
+        first: colors.layering[0],
+        height: colors.layering[1],
+        inks: Array.from({ length: colorLayers(colors) }, (_, i) =>
+          filament(filamentAt(colors, i + 1)),
+        ),
+        ...(frameApart(colors) && {
+          ring: {
+            radius: solid.clip - solid.grid,
+            from: frameLayers(colors)[0],
+            to: frameLayers(colors)[1],
+            ink: filament(colors.frame),
+          },
+        }),
+      },
     );
   }, [solid, dark, scheme]);
   const redraw = useRef(draw);
@@ -220,7 +267,7 @@ export function TiltedRelief({
       const q = [
         from[0] + (i / n) * (to[0] - from[0]) - c[0],
         from[1] + (i / n) * (to[1] - from[1]) - c[1],
-        z - c[2],
+        Math.min(z, printed ?? Infinity) - c[2],
       ];
       const dot = (a: number[]) => a[0] * q[0] + a[1] * q[1] + a[2] * q[2];
       const x = (dot(basis.right) * scale) / Math.max(aspect, 1),
@@ -229,7 +276,7 @@ export function TiltedRelief({
       on = true;
     });
     return d;
-  }, [solid, turn, tilt.followed, aspect, blend]);
+  }, [solid, turn, tilt.followed, aspect, blend, printed]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -369,7 +416,12 @@ export function TiltedControls({
   );
   return (
     <>
-      <ClimbLegend dark={dark} scheme={scheme} followed={!!f} />
+      <ClimbLegend
+        dark={dark}
+        scheme={scheme}
+        followed={!!f}
+        colors={solid.colors}
+      />
       <div className="relief-sliders">
         <button type="button" disabled={!tilt.moved} onClick={tilt.reset}>
           Reset view
@@ -409,6 +461,13 @@ export function TiltedControls({
           </label>
         )}
         <LandingSlider climb={climb} tilt={tilt} />
+        {solid.colors && (
+          <LayerSlider
+            colors={solid.colors}
+            layer={tilt.layer}
+            onLayer={tilt.setLayer}
+          />
+        )}
         {f && f.count > 1 && (
           <label>
             <span>Follow a normal</span>
@@ -427,6 +486,7 @@ export function TiltedControls({
         )}
       </div>
       <LandingNote climb={climb} tilt={tilt} />
+      {solid.colors && <LayerNote colors={solid.colors} layer={tilt.layer} />}
       {f && (
         <>
           <ClimbSection
@@ -475,28 +535,6 @@ export function LandingSlider({
   );
 }
 
-// A note that keeps the height of the longest of its texts, so that a slider
-// changing it never resizes the drawing above.
-function SteadyNote({
-  text,
-  longest,
-  testid,
-}: {
-  text: string;
-  longest: string;
-  testid: string;
-}) {
-  return (
-    <div className="relief-steady">
-      <p className="note" data-testid={testid}>
-        {text}
-      </p>
-      <p className="note" aria-hidden="true">
-        {longest}
-      </p>
-    </div>
-  );
-}
 const longer = (a: string, b: string) => (b.length > a.length ? b : a);
 
 // The landing shown: its height, its layers and what shows of it.
@@ -548,10 +586,12 @@ function ClimbLegend({
   dark,
   scheme,
   followed,
+  colors,
 }: {
   dark: boolean;
   scheme: Scheme;
   followed: boolean;
+  colors?: ColorsReport;
 }) {
   const p = plotPalette(dark, scheme);
   const entry = (key: string, color: string, name: string, shown = true) => ({
@@ -571,9 +611,22 @@ function ClimbLegend({
     <div className="legend garden-legend">
       <LegendEntries
         entries={[
-          entry("low", climbInk(p, 0), "Low"),
-          entry("high", climbInk(p, 1), "High"),
-          entry("rest", floorInk(p), "Floor"),
+          // Filaments that cycle are too many to say what each prints.
+          ...(colors
+            ? filamentEntries(
+                p,
+                colors.cycles
+                  ? Array.from({ length: colors.filaments }, (_, i) => ({
+                      filament: i + 1,
+                      name: "",
+                    }))
+                  : filamentNames(colors, "landing"),
+              )
+            : [
+                entry("low", climbInk(p, 0), "Low"),
+                entry("high", climbInk(p, 1), "High"),
+                entry("rest", floorInk(p), "Floor"),
+              ]),
           entry("followed", p.probe, "Normal followed", followed),
         ]}
       />

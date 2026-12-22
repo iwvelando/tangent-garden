@@ -13,9 +13,16 @@
 // how far the last layer's outer wall runs from the evolute, and how near
 // each of the evolute's four cusps, where the package's own
 // scale puts them, the last layer's extrusion comes.
+//
+// TestBandReport writes the same crown with its landings' filaments assigned
+// (#770). Each package's parts then get a PLA Basic of their own color, and
+// the report adds every change of filament and the layer it is made in, the
+// layers holding two, apart from the filament loaded before the first layer,
+// with what the header says was flushed and spent on the prime tower.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 
 const dir = path.resolve(process.argv[2] ?? ".");
 const app = process.argv[3] ?? "/Applications/BambuStudio.app";
@@ -63,8 +70,62 @@ const machine = flatten("machine", "Bambu Lab X1 Carbon 0.4 nozzle").file;
 const proc = flatten("process", "0.20mm Standard @BBL X1C", {
   sparse_infill_density: "15%",
   enable_support: "0",
+  // Such as {"initial_layer_print_height": "0.28"}, for a file made for it.
+  ...JSON.parse(process.env.CLIMB_PROCESS ?? "{}"),
 });
 const filament = flatten("filament", "Bambu PLA Basic @BBL X1C");
+
+// One zip entry's text, by the archive's directory.
+function unzipText(data, name) {
+  let at = data.readUInt32LE(data.lastIndexOf("PK\x05\x06") + 16);
+  while (data.readUInt32LE(at) === 0x02014b50) {
+    const [size, n, extra, comment, local] = [
+      data.readUInt32LE(at + 20),
+      data.readUInt16LE(at + 28),
+      data.readUInt16LE(at + 30),
+      data.readUInt16LE(at + 32),
+      data.readUInt32LE(at + 42),
+    ];
+    if (data.toString("utf8", at + 46, at + 46 + n) === name) {
+      const from =
+        local +
+        30 +
+        data.readUInt16LE(local + 26) +
+        data.readUInt16LE(local + 28);
+      const raw = data.subarray(from, from + size);
+      return (
+        data.readUInt16LE(at + 10) === 8 ? zlib.inflateRawSync(raw) : raw
+      ).toString("utf8");
+    }
+    at += 46 + n + extra + comment;
+  }
+  return "";
+}
+
+// A profile for each filament a package's parts name. Identical ones fail
+// the CLI's grouping, so each has a color of its own.
+const spools = ["#FFFFFF", "#161616", "#898989", "#00AE42", "#0A2989"];
+function filaments(file) {
+  const config = unzipText(
+    fs.readFileSync(file),
+    "Metadata/model_settings.config",
+  );
+  const used = [...config.matchAll(/key="extruder" value="(\d+)"/g)].map((m) =>
+    Number(m[1]),
+  );
+  if (!used.length) return filament.file;
+  return Array.from({ length: Math.max(...used) }, (_, i) => {
+    const at = path.join(dir, "profiles", `filament-${i + 1}.json`);
+    fs.writeFileSync(
+      at,
+      JSON.stringify({
+        ...filament.profile,
+        filament_colour: [spools[i % spools.length]],
+      }),
+    );
+    return at;
+  }).join(";");
+}
 function slice(file) {
   const work = path.join(dir, "slices", path.basename(file, ".3mf"));
   fs.rmSync(work, { recursive: true, force: true });
@@ -82,7 +143,7 @@ function slice(file) {
       "--load-settings",
       `${machine};${proc.file}`,
       "--load-filaments",
-      filament.file,
+      filaments(file),
       "--outputdir",
       work,
       file,
@@ -164,7 +225,30 @@ function read(gcode, scale) {
     feature = "",
     x = 0,
     y = 0;
+  // Filaments, counted from 1: the one loaded before the first layer, each
+  // change after it, and the millimeters extruded to flush at those changes.
+  let loaded,
+    now,
+    flushing = false,
+    flushed = 0,
+    tower = 0;
+  const swaps = [];
   for (const line of text.split("\n")) {
+    // T255 unloads at the end, and T1000 up are the machine's own.
+    const tool =
+      line.match(/^T(\d{1,2})\s*$/) ?? line.match(/^M620 S(\d{1,2})A/);
+    if (tool) {
+      const next = Number(tool[1]) + 1;
+      if (!layer) loaded = next;
+      else if (next !== now)
+        swaps.push({ layer: layers.length, from: now, to: next });
+      now = next;
+    }
+    if (/^; FLUSH_(START|END)/.test(line)) flushing = line.includes("START");
+    if (flushing && layer) {
+      const e = line.match(/^G1 .*?E(-?[\d.]+)/);
+      if (e) flushed += Number(e[1]);
+    }
     if (line.startsWith("; Z_HEIGHT:")) {
       layer = { z: Number(line.slice(11)), features: {}, path: [], wall: [] };
       layers.push(layer);
@@ -183,6 +267,7 @@ function read(gcode, scale) {
     const nx = arg("X") ?? x,
       ny = arg("Y") ?? y,
       e = arg("E");
+    if (e > 0 && /Prime/i.test(feature) && !flushing) tower += e;
     if (
       e > 0 &&
       (nx !== x || ny !== y) &&
@@ -237,8 +322,19 @@ function read(gcode, scale) {
     [0, 1].map(
       (s) => +Math[s ? "max" : "min"](...flat.map((p) => p[k])).toFixed(2),
     );
+  const weights = header(/; total filament weight \[g\] : ([\d.,]+)/)
+    .split(",")
+    .map(Number);
+  const grams = (mm) => +((mm * Math.PI * 0.875 ** 2 * 1.26) / 1000).toFixed(2);
   return {
-    weight: Number(header(/; total filament weight \[g\] : ([\d.]+)/)),
+    weight: +weights.reduce((a, b) => a + b).toFixed(2),
+    ...(weights.length > 1 && {
+      weights,
+      loaded,
+      swaps: swaps.map((s) => `${s.layer}: ${s.from} to ${s.to}`),
+      flushed: grams(flushed),
+      tower: grams(tower),
+    }),
     total: header(/total estimated time: ([^;\n]+)/)?.trim(),
     layers: layers.length,
     lastZ: last.z,

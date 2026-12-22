@@ -200,6 +200,17 @@ type climbField struct {
 	x0, cell float64
 	n        int
 	buckets  [][]int32
+	// keep has climbSolid leave the borders its solid was built from, which
+	// slabs cuts into parts (#770).
+	keep    bool
+	borders *climbBorders
+}
+
+// climbBorders are the plan's points and borders, and the plaque's edge.
+type climbBorders struct {
+	pts  []complex128
+	segs []climbSeg
+	edge []int32
 }
 
 func (c *climbField) label(p plane) int32 {
@@ -1172,6 +1183,10 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	}
 	if err := face([]Polygon{{Outer: edge}}, func(int32) int { return -1 }, true); err != nil {
 		return nil, nil, err
+	}
+
+	if c.keep {
+		c.borders = &climbBorders{pts, segs, edge}
 	}
 
 	// wall joins a to b from levels la and lb up to ha and hb, facing

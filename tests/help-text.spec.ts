@@ -91,6 +91,7 @@ import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
 import { climbHelp } from "../web/relief/climb";
+import { colorHelp } from "../web/relief/colors";
 import { eyeHelp } from "../web/lace/eye";
 import { detailHelp } from "../web/detail/model";
 import { guideHelp } from "../web/relief/WallGuide";
@@ -268,6 +269,11 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("assign filaments", fractalHelp.colors);
   add("filaments", fractalHelp.filaments, true);
   add("floor and frame filament", fractalHelp.base, true);
+  // Bands of filament (#770), on a contour's levels or a climb's landings;
+  // all but the climb's own switch sit in pairs.
+  add("assign landings' filaments", colorHelp.climb);
+  for (const k of ["coloring", "frame", "floor", "filament", "from"] as const)
+    add(`filament ${k}`, colorHelp[k], true);
   // Printing a braid separately, shown once a base and the option are on.
   add("print separately", solidHelp.separate);
   add("separate fit", solidHelp.fit, true);
@@ -2025,6 +2031,18 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
   await w.getByLabel("Climb", { exact: true }).selectOption("terraces");
   expect((await fits()).map((e) => e.topic)).toEqual(
     expect.arrayContaining(["About Climb", "About Landings"]),
+  );
+  // And their filaments, once assigned (#770).
+  await w.getByRole("checkbox", { name: "Assign filaments" }).check();
+  expect((await fits()).map((e) => e.topic)).toEqual(
+    expect.arrayContaining([
+      "About assigning filaments",
+      "About Coloring",
+      "About Frame",
+      "About Floor filament",
+      "About Band 2 starts at",
+      "About Band 3 filament",
+    ]),
   );
   // Recessed depth is shown only under its treatment.
   await w.getByLabel("Treatment", { exact: true }).selectOption("recessed");

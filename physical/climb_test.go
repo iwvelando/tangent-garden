@@ -547,40 +547,6 @@ func TestClimbTerraces(t *testing.T) {
 
 const climbTrials = 60
 
-// slabs are a terraced climb's layers as separate solids, lowest first,
-// as steppedParts' are (#750): the plan above each tread's height, from the
-// tread below it. A border bounds a slab when it parts regions on either
-// side of that height, so the slabs share the solid's own borders.
-func (c *climbField) slabs(g *Grid, rest float64, lim Limits) ([]*Mesh, error) {
-	pts, segs, err := c.partition(g, lim)
-	if err != nil {
-		return nil, err
-	}
-	segs = straightBorders(pts, segs)
-	var out []*Mesh
-	count, below := 0, rest
-	for _, l := range c.tread {
-		z := c.planes[l].z0
-		within := func(l int32) bool { return l != 0 && c.planes[l].z0 >= z }
-		var bound [][2]int32
-		for _, s := range segs {
-			switch {
-			case within(s.l) && !within(s.r):
-				bound = append(bound, [2]int32{s.a, s.b})
-			case within(s.r) && !within(s.l):
-				bound = append(bound, [2]int32{s.b, s.a})
-			}
-		}
-		m, err := prism(pts, bound, below, z, &count, lim)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-		below = z
-	}
-	return out, nil
-}
-
 // The terraces' slabs, each a prism of its own for a filament of its own,
 // stack into the terraced solid: their volumes and the floor's make its.
 func TestClimbSlabsStackIntoTheTerraces(t *testing.T) {
@@ -598,10 +564,17 @@ func TestClimbSlabsStackIntoTheTerraces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slabs, err := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, newClimbLevels(equalLevels(6), 1.6, 1.2, 9.2, q.Profile)).slabs(g, 1.6, DefaultLimits)
+	field := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, newClimbLevels(equalLevels(6), 1.6, 1.2, 9.2, q.Profile))
+	field.keep = true
+	_, r, err := field.climbSolid(g, Base{Radius: 30, Framed: true}, 1.6, DefaultLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
+	sp, err := field.slabs(r.Landings, StepColors{Filaments: 2}.runs(6), 1.6, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slabs := sp.slabs
 	if len(slabs) != 6 {
 		t.Fatalf("%d slabs", len(slabs))
 	}
