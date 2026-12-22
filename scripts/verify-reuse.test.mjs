@@ -579,7 +579,7 @@ test("the case list names each case by file, position and full title", () => {
 // Reading GitHub, with stand-ins for its replies.
 
 // Every reply the clean run's reader asks for, by path, from real archives.
-function github() {
+function github(candidate = clean().candidate) {
   const dir = mkdtempSync(join(tmpdir(), "verify-reuse-api-"));
   const archive = (member, json) => {
     const work = mkdtempSync(join(dir, "zip-"));
@@ -639,7 +639,7 @@ function github() {
   let listed = 0;
   const r = reader({
     repo: REPO,
-    candidate: async () => clean().candidate,
+    candidate: async () => structuredClone(candidate),
     listing: async () => (listed++, clean().listing),
     packed: () => shardsOf,
     api: async (path) => {
@@ -693,6 +693,72 @@ test("the reader looks for a failure in every run of the head", async () => {
     const a = assess(await g.r.gather(), wanted);
     assert.deepEqual(credited(a), [unit("one"), unit("two")]);
     assert.match(a.units.get(unit("three")).reason, /run 6, attempt 1/);
+  } finally {
+    g.cleanup();
+  }
+});
+
+// Before a merge, a run that took nothing (--local, a slow CI, the full
+// route) still asks whether main, the head and Verify stand.
+test("with no spec file in question, only what a credit rests on is left out", async () => {
+  const g = github();
+  const ask = async (change = () => {}) => {
+    const { gather } = g.r;
+    return settle({
+      wanted: [],
+      limit: 0,
+      localSeconds: () => 0,
+      ciSeconds: () => 0,
+      gather: async (list) => {
+        const state = await gather(list);
+        change(state);
+        return state;
+      },
+    });
+  };
+  try {
+    const r = await ask();
+    assert.deepEqual(r.refused, []);
+    assert.equal(r.run.conclusion, "success");
+    // Playwright calls an empty list an error, so it is not asked for one.
+    assert.equal(g.listed(), 0);
+    for (const [name, change, reason] of [
+      ["the checking code", (s) => s.candidate.untrusted.push("Makefile")],
+      [
+        "a fork",
+        (s) => {
+          s.live.pulls[0].headRepo = "someone/garden";
+          s.run.headRepo = "someone/garden";
+        },
+      ],
+      ["an edit", (s) => (s.candidate.dirty = true), /uncommitted/],
+      ["main", (s) => (s.live.base = sha("9")), /main is now at/],
+      ["the head", (s) => (s.live.pulls = []), /push it first/],
+      ["no run", (s) => (s.run = null), /no Verify run/],
+      ["a stop", (s) => (s.run.conclusion = "cancelled"), /canceled/],
+      [
+        "the tree",
+        (s) => (s.artifacts = [{ id: 1, name: `tested-tree-${sha("8")}` }]),
+        /another tested tree/,
+      ],
+    ]) {
+      const { refused } = await ask(change);
+      if (reason) assert.match(refused.join(), reason, name);
+      else assert.deepEqual(refused, [], name);
+    }
+  } finally {
+    g.cleanup();
+  }
+});
+
+test("a change to the checking code still has CI's failures read before a merge", async () => {
+  const g = github({ ...clean().candidate, untrusted: ["Makefile"] });
+  try {
+    const jobs = `${g.at}/actions/runs/7/attempts/1/jobs?per_page=100`;
+    g.replies[jobs] = { jobs: [job(1), job(2, { conclusion: "failure" })] };
+    const a = assess(await g.r.gather([]), []);
+    assert.deepEqual(a.refused, []);
+    assert.match(a.failures.join(), /chromium \(2\/2\), attempt 1, failure/);
   } finally {
     g.cleanup();
   }
@@ -997,6 +1063,9 @@ test("a wait of zero takes what is finished now and runs the rest", async () => 
   assert.equal(r.waited, 0);
   assert.equal(r.credited.length, 2);
   assert.equal(r.owed.length, 1);
+  // It was told not to wait, whatever running the file here would take.
+  assert.match(r.owed[0].reason, /not finished it after 0 s/);
+  assert.doesNotMatch(r.owed[0].reason, /sooner/);
 });
 
 test("GitHub unreachable: everything runs here, with the reason", async () => {

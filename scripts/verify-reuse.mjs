@@ -237,11 +237,17 @@ function reportProblem(json, { run, pr, listing }) {
 // ---------------------------------------------------------------------------
 // The decision.
 
-// Problems that leave nothing to credit, the first kind found.
-function refusals({ candidate: c, live, run, artifacts }, { early } = {}) {
+// Problems that leave nothing to credit, the first kind found. With no spec
+// file in question (`crediting` false: --recheck after a run that took
+// nothing), whose code decides a credit, or wrote the reports, does not
+// matter; where main, the head and the run stand still does.
+function refusals(
+  { candidate: c, live, run, artifacts },
+  { early, crediting = true } = {},
+) {
   if (c.dirty)
     return ["the candidate has uncommitted or untracked work CI never saw"];
-  if (c.untrusted.length)
+  if (crediting && c.untrusted.length)
     return [
       `what decides a credit is not the base's: ${c.untrusted.slice(0, 5).join(", ")}${c.untrusted.length > 5 ? ` and ${c.untrusted.length - 5} more` : ""}`,
     ];
@@ -262,11 +268,12 @@ function refusals({ candidate: c, live, run, artifacts }, { early } = {}) {
     ];
   if (pulls.length > 1)
     return [`more than one open pull request has the head ${short(c.head)}`];
-  if (pulls[0].headRepo !== c.repository)
+  if (crediting && pulls[0].headRepo !== c.repository)
     return ["the pull request comes from a fork"];
   if (early) return [];
   if (!run) return [`no Verify run of ${short(c.head)} yet`];
-  if (run.headRepo !== c.repository) return ["the run is a fork's"];
+  if (crediting && run.headRepo !== c.repository)
+    return ["the run is a fork's"];
   if (run.path !== workflow) return [`the run is of ${run.path}`];
   if (run.event !== "pull_request")
     return [`the run was started by ${run.event}, not the pull request`];
@@ -412,7 +419,7 @@ export function groupReasons(owed) {
 export function assess(state, wanted) {
   const units = new Map();
   const { candidate, live, run } = state;
-  const refused = refusals(state);
+  const refused = refusals(state, { crediting: wanted.length > 0 });
   const pr = live.pulls.find(
     (p) => p.state === "open" && p.head === candidate.head,
   )?.number;
@@ -610,7 +617,7 @@ export async function settle({
     if (signal?.aborted) return none("the run was stopped", true);
     let a;
     try {
-      a = assess(await gather(), wanted);
+      a = assess(await gather(wanted), wanted);
       failed = 0;
     } catch (error) {
       if (error.final) return none(error.message);
@@ -642,7 +649,7 @@ export async function settle({
     if (limit === null ? waited() + remaining >= budget : waited() >= budget)
       return give(
         a,
-        `CI had not finished it after ${waited()} s, and it is expected sooner here`,
+        `CI had not finished it after ${waited()} s, ${limit === null ? "and it is expected sooner here" : "all the wait it was given"}`,
       );
     log(
       `verify-change: ${plural(pending.length, "spec file")} still running in CI, about ${Math.ceil(remaining / 60)} min; waiting up to ${Math.ceil((budget - waited()) / 60)} min more rather than running them here`,
@@ -916,12 +923,14 @@ export function reader({
     async refusal() {
       return refusals(await standing(), { early: true });
     },
-    async gather() {
+    async gather(wanted) {
+      const crediting = wanted?.length !== 0;
       const state = await standing();
       // Nothing more to read when these alone refuse.
-      if (refusals(state).length) return state;
+      if (refusals(state, { crediting }).length) return state;
       const [cases, others, read] = await Promise.all([
-        listing(),
+        // Playwright reports a list of no files as an error.
+        crediting ? listing() : {},
         shardsOf(state.older),
         readRun(state.run),
       ]);
