@@ -619,6 +619,186 @@ test("a selected spec file or Go package missing from its report fails", async (
   assert.ok(r3.vanished.length > 1);
 });
 
+// A change to which targets the race pass leaves out (#919): the run must
+// bear out each one, from what the passes recorded rather than what they
+// planned.
+const recordPath = "scripts/go-race-exempt.json";
+const exemptionPlan = (edit, others = []) => {
+  const source = repoSource();
+  const before = source.read(recordPath);
+  const after = JSON.parse(before);
+  edit(after.exempt);
+  const changes = [m(recordPath), ...others.map(m)];
+  return planOf(changes, {
+    ...planChanges({
+      changes,
+      source: {
+        ...source,
+        read: (p) =>
+          p === recordPath ? JSON.stringify(after) : source.read(p),
+      },
+      base: repoSource,
+      policy,
+    }),
+  });
+};
+const zoetrope = "tangentgarden/zoetrope";
+// Both passes' record of the plan's packages, with zoetrope's targets as
+// the change leaves them: `exempt` natively only, `raced` in both.
+const zoetropeRan = (plan, { exempt, raced }) => {
+  const record = goRecordOf(
+    plan.selected.map((s) => s.unit).filter((u) => u.startsWith("go:")),
+  );
+  const tests = (names) => Object.fromEntries(names.map((n) => [n, 1]));
+  record.race = {
+    ...record.race,
+    [zoetrope]: { tests: tests(raced), planned: raced, exempt, ok: true },
+  };
+  record.native = {
+    ...record.native,
+    [zoetrope]: {
+      tests: tests([...exempt, ...raced]),
+      planned: [...exempt, ...raced],
+      ok: true,
+    },
+  };
+  return record;
+};
+
+test("a record change takes the affected route: its Go packages, the guard and the runner's tests", () => {
+  const plan = exemptionPlan((e) => e[zoetrope].push("TestDrum"));
+  assert.equal(route(plan).kind, "affected");
+  const stages = stagesFor(plan, { darwin: true, parallel: true });
+  assert.deepEqual(stages.go.args, [
+    "test-go",
+    "GO_PACKAGES=scripts/raceguard zoetrope",
+  ]);
+  assert.equal(stages.build, null);
+  assert.equal(stages.thumbnails, null);
+  assert.deepEqual(stages.after, []);
+  // Beside product code it keeps that code's route, artwork and browsers.
+  const mixed = exemptionPlan(
+    (e) => e[zoetrope].push("TestDrum"),
+    ["web/recursive/paths.ts"],
+  );
+  const both = stagesFor(mixed, { darwin: true, parallel: true });
+  assert.ok(both.thumbnails && both.build);
+  assert.ok(both.after.some((s) => s.name === "test-browser"));
+  assert.match(both.go.args[1], /zoetrope/);
+  // Anyone can still ask for everything.
+  for (const role of ["implementer", "reviewer"])
+    assert.equal(
+      route({
+        ...plan,
+        additions: [{ unit: "full", reason: "shared risk", role }],
+      }).kind,
+      "full",
+    );
+});
+
+test("a run must show each changed exemption, by what ran", async () => {
+  const kept = JSON.parse(repoSource().read(recordPath)).exempt[zoetrope];
+  const added = exemptionPlan((e) => e[zoetrope].push("TestDrum"));
+  const run = async (plan, record) =>
+    runChange({
+      ...harness(plan),
+      run: fakeRun().run,
+      readGo: () => record,
+    });
+  const exempt = [...kept, "TestDrum"];
+  const fine = await run(
+    added,
+    zoetropeRan(added, { exempt, raced: ["TestA"] }),
+  );
+  assert.equal(fine.ok, true, fine.messages.join(" "));
+  assert.equal(fine.go.race.exempt, exempt.length);
+  // The race pass still ran it.
+  const raced = await run(
+    added,
+    zoetropeRan(added, { exempt: kept, raced: ["TestA", "TestDrum"] }),
+  );
+  assert.equal(raced.failed, "test-go");
+  assert.match(raced.vanished.join(" "), /zoetrope TestDrum/);
+
+  const returned = exemptionPlan((e) => {
+    e[zoetrope] = [kept[0]];
+  });
+  const back = await run(
+    returned,
+    zoetropeRan(returned, { exempt: [kept[0]], raced: [kept[1]] }),
+  );
+  assert.equal(back.ok, true, back.messages.join(" "));
+  // Dropped from the record, and lost by the race pass.
+  const lost = await run(
+    returned,
+    zoetropeRan(returned, { exempt: kept, raced: ["TestA"] }),
+  );
+  assert.equal(lost.failed, "test-go");
+  assert.match(
+    lost.vanished.join(" "),
+    new RegExp(`${kept[1]} \\(returned to race, but no race result\\)`),
+  );
+  // A run cut short proves nothing of it, and says so.
+  const cut = zoetropeRan(added, { exempt, raced: ["TestA"] });
+  const stopped = await run(added, { ...cut, complete: false });
+  assert.equal(stopped.failed, "test-go");
+  assert.equal(stopped.go.complete, false);
+});
+
+test("the record and the section count each pass's targets apart", async () => {
+  const kept = JSON.parse(repoSource().read(recordPath)).exempt[zoetrope];
+  const plan = exemptionPlan((e) => e[zoetrope].push("TestDrum"));
+  const go = zoetropeRan(plan, {
+    exempt: [...kept, "TestDrum"],
+    raced: ["TestA", "TestS"],
+  });
+  go.race[zoetrope].skipped = { TestS: "needs a printer" };
+  const h = harness(plan, { readGo: () => go });
+  const result = await runChange({ ...h, run: fakeRun().run });
+  const record = changeRecord(result, {
+    plan,
+    route: route(plan),
+    stages: h.stages,
+    role: "implementer",
+    head: "h".repeat(40),
+    startTree: "c".repeat(40),
+    endTree: "c".repeat(40),
+    startedAt: "2026-12-22T00:00:00.000Z",
+    darwin: true,
+  });
+  assert.deepEqual(record.plan.raceRecord, plan.raceRecord);
+  assert.deepEqual(record.go.race, {
+    discovered: 6,
+    exempt: 3,
+    passed: 2,
+    skipped: 1,
+    failed: 0,
+    missing: 0,
+  });
+  const text = handoff(record);
+  assert.match(text, /Race record.*natively only from now.*zoetrope TestDrum/);
+  assert.match(
+    text,
+    /race: 6 targets, 3 exempt, 2 passed, 1 skipped, 0 failed, 0 with no result/,
+  );
+  assert.match(text, /native: 6 targets, 0 exempt/);
+  // A refused record is a reason of the full route, never a narrowing.
+  const joined = planOf([m(recordPath)], {
+    ...planChanges({
+      changes: [m(recordPath)],
+      source: {
+        ...repoSource(),
+        read: (p) =>
+          p === recordPath ? '{"exempt":{}}' : repoSource().read(p),
+      },
+      base: repoSource,
+      policy,
+    }),
+  });
+  assert.equal(route(joined).kind, "full");
+  assert.match(route(joined).reasons.join(" "), /reviewed as joining/);
+});
+
 test("a candidate that changes during the run is stale, not verified", async () => {
   const plan = planOf([m("tests/lace.spec.ts")]);
   let changed = [];

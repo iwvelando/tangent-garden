@@ -34,7 +34,9 @@
 //
 // With --local --packages "<dir> <dir>" it runs only those packages, both
 // passes and every target of each: `make verify-change` runs the packages
-// its plan selects this way (#880). A package Go cannot list fails the run.
+// its plan selects this way (#880). A package Go cannot list fails the run,
+// and so does an entry of the record the guard cannot prove, whichever
+// package it is of (#919).
 //
 // RACE_TIMINGS=<file> records the listing time, the run time and each
 // test's seconds there, in either pass (CI uploads both;
@@ -741,10 +743,14 @@ async function runLocal(args, durations) {
       ? packagePatterns((args[chosen + 1] ?? "").split(/\s+/).filter(Boolean))
       : undefined;
   const started = performance.now();
+  // Given packages, the guard proves only their entries of the record, so
+  // it also reads the whole module: an entry that no longer holds anywhere
+  // stops this run as it would a whole one (#919). It takes a few seconds.
   const [race, native, report] = await Promise.all([
     listTargets(false, patterns),
     listTargets(true, patterns),
     runGuard(patterns, recordArg(args)),
+    patterns && runGuard(undefined, recordArg(args)),
   ]);
   if (!race.length) throw new Error("go test -list found no tests");
   checkDiscovery(race, report, "race");
