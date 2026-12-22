@@ -12,9 +12,10 @@
 // product invariants below (#880); version 3 counts the race pass's record
 // and guard as machinery, and finds Go packages as `go list ./...` does,
 // leaving out testdata and nested modules (#888); version 4 adds the engine
-// boundaries (#918).
+// boundaries (#918); version 5 takes a change to which targets that record
+// exempts out of the machinery (#919).
 
-export const policyVersion = 4;
+export const policyVersion = 5;
 
 export const goModule = "tangentgarden";
 
@@ -243,13 +244,28 @@ const exact =
   (path) =>
     paths.includes(path);
 
+// The race pass's record (#919). A change to which targets it exempts is
+// one of data that the guard proves again on every run, so it is planned as
+// both passes of each package it names, with the guard's and the race
+// runner's own tests (the `race-record` rule's units). Any other change to
+// it expands to the full suite, and so does a change beside it to a file
+// `checkedBy` names: the tests and durations that judge its margins, which
+// it must not bring with it.
+export const raceRecord = {
+  path: "scripts/go-race-exempt.json",
+  checkedBy: [
+    "scripts/go-race.test.mjs",
+    "scripts/race-record.test.mjs",
+    "scripts/go-race-durations.json",
+    "scripts/go-local-durations.json",
+  ],
+};
+
 // Changes to the machinery that decides what runs: the plan cannot judge
-// its own rules, so these expand to the full suite. The race pass's
-// record and its guard (#888) decide which targets it runs.
+// its own rules, so these expand to the full suite. The race pass's guard
+// (#888) decides which exemptions hold.
 const machinery = (path) =>
-  path === "scripts/go-race-exempt.json" ||
-  path.startsWith("scripts/raceguard/") ||
-  machineryFiles(path);
+  path.startsWith("scripts/raceguard/") || machineryFiles(path);
 const machineryFiles = exact(
   "scripts/verify-plan.mjs",
   "scripts/verify-plan-policy.mjs",
@@ -257,6 +273,7 @@ const machineryFiles = exact(
   "scripts/verify-graph.mjs",
   "scripts/verify-observe.mjs",
   "scripts/go-race.mjs",
+  "scripts/race-record.mjs",
   "scripts/pre-pr.mjs",
   "scripts/webkit-relevance.mjs",
   "scripts/check-durations.mjs",
@@ -272,6 +289,7 @@ const machineryFiles = exact(
 // - none: nothing runs it (`reason`); `obligations` still apply;
 // - durations: a shard schedule (#878's maintenance class);
 // - go, module, spec, helper: followed through the graphs;
+// - race-record: the race pass's record, read on both sides (`raceRecord`);
 // - select: the named `units`, `obligations` and `reach` ("shell" or
 //   "engine" for everything the app or engine reaches).
 export const rules = [
@@ -280,6 +298,19 @@ export const rules = [
     test: machinery,
     effect: "full",
     reason: "changes the machinery that decides what runs",
+  },
+  {
+    id: "race-record",
+    test: exact(raceRecord.path),
+    effect: "race-record",
+    class: "tests",
+    units: [
+      "check:format",
+      "go:scripts/raceguard",
+      "script:scripts/go-race.test.mjs",
+      "script:scripts/race-record.test.mjs",
+    ],
+    reason: "records which Go targets run natively only",
   },
   {
     id: "durations",

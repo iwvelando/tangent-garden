@@ -1342,6 +1342,31 @@ test("with real Go discovery, the local mode runs every target of both passes ex
       race: ["scratch/a", "scratch/d"],
       native: ["scratch/a", "scratch/d"],
     });
+    // The record holds as a whole or not at all: an entry of a package the
+    // run was not given stops it too, before anything runs (#919).
+    const recordOf = (record) =>
+      writeFileSync(join(dir, "exempt.json"), JSON.stringify(record));
+    for (const [record, why] of [
+      [
+        { exempt: { "scratch/b": ["TestTopParallel"] } },
+        /scratch\/b TestTopParallel cannot be exempt from race/,
+      ],
+      [
+        { exempt: { "scratch/b": ["TestGone"] } },
+        /scratch\/b TestGone is recorded as exempt, but Go does not list it/,
+      ],
+      [
+        { exempt: { "scratch/gone": ["TestA"] } },
+        /scratch\/gone is recorded, but Go does not list it/,
+      ],
+    ]) {
+      recordOf(record);
+      const refused = local({}, ["--packages", "a d"]);
+      assert.notEqual(refused.result.status, 0, String(why));
+      assert.match(refused.result.stderr, why);
+      assert.equal(refused.record, null);
+    }
+    recordOf({ exempt: {}, joined: {} });
     // A package Go cannot find fails the run rather than running nothing.
     const missing = local({}, ["--packages", "a nowhere"]);
     assert.notEqual(missing.result.status, 0);

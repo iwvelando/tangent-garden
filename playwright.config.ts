@@ -61,7 +61,21 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { browserName: "chromium" },
+      // A failed test keeps its steps, with their times and outcomes, and
+      // the console (trace.zip, among CI's chromium-test-results): a page
+      // that stopped answering left nothing to say which step it stopped at
+      // (#868). Page snapshots and screenshots stay off, being the parts
+      // that grow with every step; Playwright records requests only with
+      // snapshots, so the trace's network list is always empty.
+      use: {
+        browserName: "chromium",
+        trace: {
+          mode: "retain-on-failure",
+          screenshots: false,
+          snapshots: false,
+          sources: false,
+        },
+      },
       testIgnore: webkit,
       ...(shard && { testMatch: shardFiles(shard, webkit).map(exact) }),
       ...(files && { testMatch: files.map(exact) }),

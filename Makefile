@@ -17,7 +17,8 @@ wasm:
 # as make verify-change does for the packages its plan selects (#880).
 # The race pass leaves out the targets scripts/go-race-exempt.json records,
 # once scripts/raceguard proves from the source that race detection could
-# find nothing in them; the native pass runs every target (#888).
+# find nothing in them; the native pass runs every target (#888). The guard
+# checks the whole record, with GO_PACKAGES too (#919).
 test-go: $(if $(SKIP_RACE)$(SKIP_NATIVE),$(if $(SKIP_RACE),,test-go-race) $(if $(SKIP_NATIVE),,test-go-native),test-go-local)
 test-go-local:
 	node scripts/go-race.mjs --local $(if $(GO_JOBS),--jobs $(GO_JOBS)) $(if $(GO_PACKAGES),--packages "$(GO_PACKAGES)")
@@ -42,7 +43,7 @@ test-wasm: $(if $(SKIP_WASM),,wasm)
 # Tests of the project scripts that need no engine. SCRIPT_TESTS="<file>..."
 # runs only those, as make verify-change does for the ones its plan selects.
 test-scripts:
-	node --test $(or $(SCRIPT_TESTS),scripts/verify-change.test.mjs scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs)
+	node --test $(or $(SCRIPT_TESTS),scripts/verify-change.test.mjs scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/race-record.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs)
 # Times large implicit surfaces and curve meshes; ARGS="--compare <site or directory>" adds another engine.
 bench: wasm
 	node scripts/bench-spatial.mjs $(ARGS)

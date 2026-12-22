@@ -18,8 +18,9 @@
 // widening to `full`) runs `make pre-pr`, the deliberate full route; and
 // anything else runs the plan's units (`stagesFor`). Each unit runs by its
 // exact name, and the run fails when a selected spec file or Go package
-// leaves no result in its report, so nothing the plan selected can vanish
-// on the way to the runner. The run builds the app once, regenerates the
+// leaves no result in its report, or a target the change exempts from the
+// race pass or returns to it ran otherwise (#919), so nothing the plan
+// selected can vanish on the way to the runner. The run builds the app once, regenerates the
 // whole gallery when the plan owes artwork (until #875 decides otherwise),
 // rebuilds only when that changed `web/examples`, serves each browser
 // stage its own preview, and fails when the candidate changes under it.
@@ -48,6 +49,13 @@ import {
   widen,
 } from "./verify-plan.mjs";
 import * as defaultPolicy from "./verify-plan-policy.mjs";
+import {
+  changedPackages,
+  describeChange,
+  exemptionGaps,
+  exemptionSkips,
+  goCounts,
+} from "./race-record.mjs";
 
 export const recordSchema = "tangent-garden/verify-change-record";
 export const recordVersion = 1;
@@ -178,6 +186,9 @@ export function stagesFor(
         args: ["test-go", `GO_PACKAGES=${of("go").map(nameOf).join(" ")}`],
         env: { RACE_TIMINGS: join(reportDir, "go-timings.json") },
         units: of("go"),
+        // The exemptions the change adds or returns, which the run's record
+        // must bear out (scripts/race-record.mjs, #919).
+        raceRecord: plan.raceRecord ?? null,
         stream: true,
       }
     : null;
@@ -415,7 +426,13 @@ export async function runChange({
       const seen = specsSeen(readReport(s), s.browser);
       return [...s.units, ...(s.extra ?? [])].filter((u) => !seen.has(u));
     }
-    if (s.name === "test-go") return goMissing(readGo(s), s.units);
+    if (s.name === "test-go") {
+      const record = readGo(s);
+      return [
+        ...goMissing(record, s.units),
+        ...(s.raceRecord ? exemptionGaps(record, s.raceRecord) : []),
+      ];
+    }
     return [];
   };
   const timed = async (s, options = {}) => {
@@ -536,6 +553,18 @@ export async function runChange({
     : [];
   const stopped = notRun.filter((n) => started.has(n));
   const notStarted = notRun.filter((n) => !started.has(n));
+  // Each pass's targets, from whatever record Go left, finished or not.
+  let go = null;
+  let raceSkips = [];
+  if (stages.go && started.has("test-go"))
+    try {
+      const record = readGo(stages.go);
+      go = goCounts(record);
+      if (stages.go.raceRecord && !stages.go.raceRecord.refused)
+        raceSkips = exemptionSkips(record, stages.go.raceRecord);
+    } catch {
+      // Unreadable: the stage has failed for it above.
+    }
   return {
     ok: !failed,
     ...(failed && { failed }),
@@ -549,6 +578,8 @@ export async function runChange({
     executed: [...new Set([...done].flatMap((s) => s.units))].sort(order),
     extra: [...new Set([...done].flatMap((s) => s.extra ?? []))].sort(order),
     vanished: vanished.sort(order),
+    go,
+    raceSkips,
     messages,
   };
 }
@@ -679,6 +710,7 @@ export function changeRecord(result, context) {
       changes: (plan.changes ?? []).slice(0, 500),
       changeCount: (plan.changes ?? []).length,
       selected: (plan.selected ?? []).length,
+      raceRecord: plan.raceRecord ?? null,
       additions: plan.additions ?? [],
     },
     route: rt,
@@ -714,6 +746,9 @@ export function changeRecord(result, context) {
     extra: result.extra ?? [],
     skipped: rt.kind === "affected" ? (stages?.skipped ?? []) : [],
     vanished: result.vanished,
+    go: result.go ?? null,
+    // Exemptions the change adds or returns that a pass only skipped.
+    raceSkips: result.raceSkips ?? [],
     messages: result.messages,
     evidence: { done, owed: evidence },
     gaps,
@@ -786,6 +821,32 @@ export function handoff(record) {
     ].filter(Boolean);
     p(
       `- **Ran:** ${parts.length ? parts.join("; ") : "nothing"} (every unit below).`,
+    );
+  }
+  if (rt.kind === "affected" && pl.raceRecord)
+    p(
+      `- **Race record:** ${describeChange(pl.raceRecord)}.${
+        record.raceSkips.length
+          ? ` Skipped, so not shown to run: ${record.raceSkips
+              .map(
+                (x) =>
+                  `${x.pkg.slice(x.pkg.indexOf("/") + 1)} ${x.test} (${x.pass}: ${x.reason})`,
+              )
+              .join(", ")}.`
+          : ""
+      }${
+        record.ok && changedPackages(pl.raceRecord).length
+          ? ` Every ${record.raceSkips.length ? "other " : ""}changed target has the results it owes.`
+          : ""
+      }`,
+    );
+  if (record.go) {
+    const pass = (name) => {
+      const n = record.go[name];
+      return `${name}: ${n.discovered} targets, ${n.exempt} exempt, ${n.passed} passed, ${n.skipped} skipped, ${n.failed} failed, ${n.missing} with no result`;
+    };
+    p(
+      `- **Go targets:** ${pass("race")}; ${pass("native")}${record.go.complete ? "" : " (the record is incomplete)"}.`,
     );
   }
   if (rt.kind === "full" && record.inner)

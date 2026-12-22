@@ -554,8 +554,9 @@ test("machinery, CI and unclassified paths expand to the full suite", () => {
     ["scripts/verify-plan-policy.mjs", /machinery/],
     ["scripts/verify-change.mjs", /machinery/],
     ["tests/shards.ts", /machinery/],
-    // What the race pass leaves out, and the guard that proves it (#888).
-    ["scripts/go-race-exempt.json", /machinery/],
+    // The guard that proves what the race pass leaves out (#888), and the
+    // planner's reading of its record (#919).
+    ["scripts/race-record.mjs", /machinery/],
     ["scripts/raceguard/guard.go", /machinery/],
     ["scripts/raceguard/testdata/mod/safe/s_test.go", /machinery/],
     [".github/workflows/ci.yml", /CI/],
@@ -1104,7 +1105,7 @@ test("the command plans this repository and writes a manifest", () => {
       ],
       { cwd: root, encoding: "utf8" },
     );
-    assert.match(out, /^Verification plan \(planner 3 /);
+    assert.match(out, /^Verification plan \(planner 4 /);
     const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
     assert.equal(plan.schema, "tangent-garden/verification-plan");
     assert.equal(plan.version, 1);
@@ -1616,7 +1617,7 @@ test("a mixed change keeps the union: one shared file reaches every spec", () =>
     ...units(engineOf("physical/climb.go")),
     ...units(engineOf("web/recursive/paths.ts")),
   );
-  const full = engineOf("physical/climb.go", "scripts/go-race-exempt.json");
+  const full = engineOf("physical/climb.go", "scripts/raceguard/guard.go");
   assert.ok(full.full);
   assert.equal(full.excluded.length, 0);
 });
@@ -2451,8 +2452,20 @@ test("a plan from Git reads both trees: renames, deletions and a partial clone",
     r.run("config", "uploadpack.allowFilter", "true");
     r.run("config", "uploadpack.allowAnySHA1InWant", "true");
     const app = mini(engineApp);
+    const solidRecord = (...names) =>
+      JSON.stringify({ exempt: { "tangentgarden/solid": names }, joined: {} });
     r.commit(
-      Object.fromEntries(app.paths.map((p) => [p, app.read(p)])),
+      {
+        ...Object.fromEntries(app.paths.map((p) => [p, app.read(p)])),
+        // What a record edit is checked with, and a package it can name.
+        Makefile:
+          "test-scripts:\n\tnode --test scripts/a.test.mjs scripts/go-race.test.mjs scripts/race-record.test.mjs\n",
+        "scripts/go-race.test.mjs": "1;\n",
+        "scripts/race-record.test.mjs": "1;\n",
+        "scripts/raceguard/guard_test.go": "package main\n",
+        "solid/solid_test.go": "package solid\n",
+        [recordPath]: solidRecord("TestA"),
+      },
       "seed",
     );
     r.run("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -2476,6 +2489,7 @@ test("a plan from Git reads both trees: renames, deletions and a partial clone",
     r.commit(
       {
         "solid/cup.go": "package solid\n\nfunc Cup() int { return wall(9) }\n",
+        [recordPath]: solidRecord("TestA", "TestB"),
       },
       "work",
     );
@@ -2493,8 +2507,278 @@ test("a plan from Git reads both trees: renames, deletions and a partial clone",
     assert.equal(ci.full, null);
     assert.deepEqual(specsOf(ci), ["cups"]);
     assert.equal(ci.engine[0].broad, undefined);
+    // The race pass's record is read on both sides there too (#919).
+    assert.deepEqual(ci.raceRecord.added, { "tangentgarden/solid": ["TestB"] });
   } finally {
     r.cleanup();
     rmSync(partial, { recursive: true, force: true });
   }
+});
+
+// ---------------------------------------------------------------------------
+// The race pass's record (#919): which Go targets run natively only.
+
+// A record of the tests' own, on both sides: an ordinary edit of the
+// committed one must not change what these expect.
+const recordPath = policy.raceRecord.path;
+const fixtureRecord = JSON.stringify({
+  exempt: {
+    "tangentgarden/engine/expr": ["TestExpr"],
+    "tangentgarden/engine4": ["TestFour", "TestFourMore"],
+    "tangentgarden/physical": ["TestSolid", "TestSolidMore"],
+    "tangentgarden/zoetrope": ["TestSight", "TestStrip"],
+  },
+  joined: { "tangentgarden/physical": { TestReport: "sha256:1" } },
+});
+// This repository with another record on either side, and other files.
+const withFiles = (files) => {
+  const source = repoSource();
+  return {
+    ...source,
+    paths: [
+      ...new Set([
+        ...source.paths.filter((p) => files[p] !== null),
+        ...Object.keys(files).filter((p) => files[p] !== null),
+      ]),
+    ].sort(),
+    has: (p) => (Object.hasOwn(files, p) ? files[p] !== null : source.has(p)),
+    read: (p) => (Object.hasOwn(files, p) ? files[p] : source.read(p)),
+  };
+};
+const fixture = () => JSON.parse(fixtureRecord);
+const edited = (edit) => {
+  const r = fixture();
+  edit(r);
+  return JSON.stringify(r, null, 2);
+};
+const recordPlan = (
+  after,
+  { changes = [m(recordPath)], before, base = {}, candidate = {} } = {},
+) =>
+  planChanges({
+    changes,
+    source: withFiles({ [recordPath]: after, ...candidate }),
+    base: () =>
+      withFiles({
+        ...base,
+        [recordPath]: before === undefined ? edited(() => {}) : before,
+      }),
+    policy,
+  });
+const addFlat = (r) =>
+  r.exempt["tangentgarden/physical"].push("TestSomethingHeavy");
+const refusedFor = (plan, why) => {
+  assert.equal(plan.class, "full");
+  assert.match(
+    plan.full.reasons
+      .filter((r) => r.path === recordPath)
+      .map((r) => r.reason)
+      .join(" "),
+    why,
+  );
+  assert.equal(plan.excluded.length, 0);
+  assert.match(plan.raceRecord.refused, why);
+};
+
+test("an added exemption is planned as its package, the guard and the race runner's checks", () => {
+  const plan = recordPlan(edited(addFlat));
+  assert.equal(plan.full, null);
+  assert.deepEqual(plan.classes, ["tests"]);
+  assert.deepEqual(
+    [...units(plan)].filter((u) => !u.startsWith("script:")).sort(),
+    ["check:format", "go:physical", "go:scripts/raceguard"],
+  );
+  // The tests that read the committed record, and no others.
+  assert.deepEqual(
+    [...units(plan)].filter((u) => u.startsWith("script:")).sort(),
+    ["script:scripts/go-race.test.mjs", "script:scripts/race-record.test.mjs"],
+  );
+  // No page, picture or printed file reads it.
+  assert.deepEqual(obligations(plan), []);
+  assert.deepEqual(plan.raceRecord, {
+    path: recordPath,
+    added: { "tangentgarden/physical": ["TestSomethingHeavy"] },
+    removed: {},
+    exempt: {
+      "tangentgarden/physical":
+        fixture().exempt["tangentgarden/physical"].length + 1,
+    },
+  });
+  assert.match(
+    explained(plan),
+    /Race record: natively only from now: physical TestSomethingHeavy/,
+  );
+  assert.equal(
+    policyInForce([m(recordPath)], plan).command,
+    "make verify-change",
+  );
+});
+
+test("a target returned to race, a rename and a move between packages run every package named", () => {
+  const plan = recordPlan(
+    edited((r) => {
+      r.exempt["tangentgarden/engine4"].shift();
+      delete r.exempt["tangentgarden/zoetrope"];
+      r.exempt["tangentgarden/engine/expr"].push("TestMovedHere");
+    }),
+  );
+  assert.equal(plan.full, null);
+  assert.deepEqual([...units(plan)].filter((u) => u.startsWith("go:")).sort(), [
+    "go:engine/expr",
+    "go:engine4",
+    "go:scripts/raceguard",
+    "go:zoetrope",
+  ]);
+  assert.match(explained(plan), /back under race: .*zoetrope/);
+});
+
+test("a record laid out differently still runs the guard and the runner's checks", () => {
+  const plan = recordPlan(`\n${JSON.stringify(fixture())}\n`);
+  assert.equal(plan.full, null);
+  assert.deepEqual(plan.raceRecord.added, {});
+  assert.deepEqual(
+    [...units(plan)].filter((u) => u.startsWith("go:")),
+    ["go:scripts/raceguard"],
+  );
+  has(plan, "script:scripts/go-race.test.mjs");
+});
+
+test("the rest of a change keeps every check of its own beside the record's", () => {
+  const paths = ["physical/climb.go", "web/recursive/paths.ts"];
+  const plan = recordPlan(edited(addFlat), {
+    changes: [...paths, recordPath].map(m),
+  });
+  assert.equal(plan.full, null);
+  const alone = engineOf(...paths);
+  has(plan, ...units(alone), ...units(recordPlan(edited(addFlat))));
+  assert.deepEqual(obligations(plan), obligations(alone));
+  // Neither side adds more than its own.
+  assert.equal(
+    units(plan).size,
+    new Set([...units(alone), ...units(recordPlan(edited(addFlat)))]).size,
+  );
+  // Shared code still reaches every spec.
+  allBrowsers(
+    recordPlan(edited(addFlat), {
+      changes: [m("web/engine.worker.ts"), m(recordPath)],
+    }),
+  );
+});
+
+test("a record change the planner cannot take for membership alone keeps the full suite", () => {
+  const same = edited(() => {});
+  const joins = (r) => {
+    r.joined["tangentgarden/physical"].TestReport = "sha256:0";
+  };
+  refusedFor(recordPlan(edited(joins)), /join/);
+  refusedFor(
+    recordPlan(
+      edited((r) => {
+        addFlat(r);
+        joins(r);
+      }),
+    ),
+    /join/,
+  );
+  refusedFor(recordPlan(edited((r) => (r.version = 2))), /version/);
+  // A duplicate key: JSON.parse would drop the first block unnoticed.
+  refusedFor(
+    recordPlan(
+      same.replace(
+        '"exempt": {',
+        '"exempt": {\n    "tangentgarden/physical": ["TestA"],',
+      ),
+    ),
+    /twice/,
+  );
+  refusedFor(recordPlan("{"), /candidate/);
+  refusedFor(recordPlan(same, { before: "{" }), /base/);
+  // Added, deleted or moved, and a base that cannot be read.
+  for (const change of [
+    { status: "A", path: recordPath },
+    { status: "D", path: recordPath },
+    { status: "T", path: recordPath },
+    { status: "R", path: recordPath, from: "scripts/old.json" },
+    { status: "R", from: recordPath, path: "scripts/new.json" },
+  ])
+    assert.equal(
+      recordPlan(same, { changes: [change] }).class,
+      "full",
+      JSON.stringify(change),
+    );
+  const unread = planChanges({
+    changes: [m(recordPath)],
+    source: withFiles({}),
+    policy,
+  });
+  refusedFor(unread, /base/);
+});
+
+test("an exemption in a package without tests on both sides keeps the full suite", () => {
+  const named = (pkg) =>
+    edited((r) => (r.exempt[`tangentgarden/${pkg}`] = ["TestNew"]));
+  refusedFor(recordPlan(named("nowhere")), /nowhere/);
+  const born = { "fresh/fresh_test.go": "package fresh\n" };
+  refusedFor(recordPlan(named("fresh"), { candidate: born }), /fresh/);
+  refusedFor(recordPlan(named("fresh"), { base: born }), /fresh/);
+  // With tests on both sides, the same entry is membership.
+  assert.equal(
+    recordPlan(named("fresh"), { base: born, candidate: born }).full,
+    null,
+  );
+  // Another module's package is none of this one's.
+  refusedFor(
+    recordPlan(edited((r) => (r.exempt["elsewhere/engine"] = ["TestNew"]))),
+    /elsewhere/,
+  );
+});
+
+test("a record never narrows beside a change to what checks it", () => {
+  // Named here, so that one the policy loses is missed.
+  for (const path of [
+    "scripts/go-race.test.mjs",
+    "scripts/race-record.test.mjs",
+    "scripts/go-race-durations.json",
+    "scripts/go-local-durations.json",
+  ]) {
+    assert.ok(repoSource().has(path), path);
+    refusedFor(
+      recordPlan(edited(addFlat), { changes: [m(path), m(recordPath)] }),
+      new RegExp(path.replaceAll(".", "\\.")),
+    );
+  }
+  for (const path of [
+    "scripts/raceguard/guard.go",
+    "scripts/raceguard/testdata/mod/safe/s_test.go",
+    "scripts/go-race.mjs",
+    "scripts/race-record.mjs",
+    "scripts/verify-change.mjs",
+    ".github/workflows/ci.yml",
+    "go.mod",
+  ]) {
+    const plan = recordPlan(edited(addFlat), {
+      changes: [m(path), m(recordPath)],
+    });
+    assert.equal(plan.class, "full", path);
+    assert.equal(plan.excluded.length, 0, path);
+  }
+  // Without the guard's own tests to run, nothing would check the guard.
+  refusedFor(
+    recordPlan(edited(addFlat), {
+      candidate: { "scripts/raceguard/guard_test.go": null },
+    }),
+    /go:scripts\/raceguard/,
+  );
+});
+
+test("a saved plan goes stale when any module the planner is made of changes", () => {
+  const { planner, policy: rules } = revisions();
+  const files = new Set([...planner.files, ...rules.files]);
+  const imported = [
+    ...readFileSync(join(root, "scripts/verify-plan.mjs"), "utf8").matchAll(
+      /from "\.\/([\w-]+\.mjs)"/g,
+    ),
+  ].map((x) => x[1]);
+  assert.ok(imported.includes("race-record.mjs"));
+  for (const f of imported) assert.ok(files.has(f), f);
 });

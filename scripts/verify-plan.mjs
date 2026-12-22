@@ -34,6 +34,11 @@ import {
 } from "./verify-graph.mjs";
 import * as defaultPolicy from "./verify-plan-policy.mjs";
 import { workingTree } from "./pre-pr.mjs";
+import {
+  changedPackages,
+  describeChange,
+  raceRecordChange,
+} from "./race-record.mjs";
 
 export const planSchema = "tangent-garden/verification-plan";
 export const planVersion = 1;
@@ -41,7 +46,9 @@ export const planVersion = 1;
 // (#880); version 1 described the plan as a prediction beside make pre-pr.
 // Version 3 follows Go's declarations to the engine's bridge functions
 // (#918); version 2 took every page to reach the whole engine.
-export const plannerVersion = 3;
+// Version 4 reads what a change to the race pass's record says (#919);
+// version 3 took any for a change to the machinery.
+export const plannerVersion = 4;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const hashFiles = (names) => {
@@ -51,7 +58,12 @@ const hashFiles = (names) => {
 };
 // What decided a plan: the planner's code and the reviewed rules, each by
 // version and the content of every file it is made of.
-const plannerFiles = ["verify-plan.mjs", "verify-graph.mjs", "pre-pr.mjs"];
+const plannerFiles = [
+  "verify-plan.mjs",
+  "verify-graph.mjs",
+  "race-record.mjs",
+  "pre-pr.mjs",
+];
 const policyFiles = ["verify-plan-policy.mjs", "webkit-relevance.mjs"];
 export const revisions = () => ({
   planner: {
@@ -649,11 +661,15 @@ export function planChanges({
   // it, with the modules that call them; or why it reaches every page.
   const engine = [];
   let sides = null;
+  let baseTree = null;
+  const baseSource = () => {
+    if (!base) throw new Error("no base tree was given");
+    return (baseTree ??= base());
+  };
   const engineSides = () => {
     if (sides) return sides;
     try {
-      if (!base) throw new Error("no base tree was given");
-      const before = base();
+      const before = baseSource();
       const own = before && engineReach(before, policy);
       sides = { before: own, after: engineReach(source, policy, graph) };
     } catch (error) {
@@ -801,6 +817,63 @@ export function planChanges({
       oblige("physical", `${path} changes printable output`);
   };
 
+  // The race pass's record (#919): the targets a change exempts or returns,
+  // or why the change is more than that.
+  let raceRecord = null;
+  const followRaceRecord = (change, rule) => {
+    const { path, checkedBy } = policy.raceRecord;
+    const said = (() => {
+      if (change.status !== "M")
+        return { refused: "it is added, removed or moved" };
+      const judge = changes
+        .flatMap((c) => [c.path, c.from])
+        .find((p) => checkedBy.includes(p));
+      if (judge) return { refused: `${judge}, which checks it, changes too` };
+      const lost = rule.units.find((u) => !unitsOf(inv).includes(u));
+      if (lost) return { refused: `nothing would run ${lost}` };
+      let before;
+      try {
+        before = baseSource();
+      } catch (error) {
+        return {
+          refused: `the base tree could not be read (${String(error.message).split("\n")[0]})`,
+        };
+      }
+      const found = raceRecordChange(before.read(path), source.read(path));
+      if (found.refused) return found;
+      for (const pkg of changedPackages(found)) {
+        const dir = pkg.startsWith(`${policy.goModule}/`)
+          ? pkg.slice(policy.goModule.length + 1)
+          : null;
+        const tested = before.paths.some(
+          (p) => p.endsWith("_test.go") && posix.dirname(p) === dir,
+        );
+        if (!inv.go.includes(dir) || !tested)
+          return {
+            refused: `it changes the exemptions of ${pkg}, which has no tests in the ${tested ? "candidate" : "base"}`,
+          };
+      }
+      return found;
+    })();
+    raceRecord = { path, ...said };
+    if (said.refused) {
+      full.push({
+        path,
+        reason: `changes more than which targets it exempts: ${said.refused}`,
+      });
+      classes.add("infrastructure");
+      return;
+    }
+    for (const pkg of changedPackages(said))
+      select(
+        `go:${pkg.slice(policy.goModule.length + 1)}`,
+        `${path} changes which of its targets run natively only`,
+      );
+    for (const c of literalConsumers(graph, path))
+      if (inv.scripts.includes(c))
+        select(`script:${c}`, `${path} is named here`);
+  };
+
   for (const change of changes) {
     const paths = [];
     if (change.from) paths.push({ path: change.from, deleted: true });
@@ -833,6 +906,9 @@ export function planChanges({
           classes.add("durations");
           select("chromium:tests/shards.spec.ts", `${path} ${rule.reason}`);
           select("script:scripts/go-race.test.mjs", `${path} ${rule.reason}`);
+          break;
+        case "race-record":
+          followRaceRecord(change, rule);
           break;
         case "go":
           followGo(path, deleted);
@@ -998,6 +1074,7 @@ export function planChanges({
       paths: sorted(capabilities.get(name)).slice(0, 20),
     })),
     engine,
+    raceRecord,
     selected: ordered(units).map(({ id, reasons }) => ({
       unit: id,
       reasons: reasons.slice(0, 5),
@@ -1285,9 +1362,10 @@ export function makePlan({
   const core = planChanges({
     changes,
     source,
-    // Its Go alone: in CI's partial clone a blob the change replaced is
-    // fetched when it is read.
-    base: () => treeSource(cmp.base.tree, cwd, /\.go$/),
+    // Its Go and the race pass's record alone: in CI's partial clone a blob
+    // the change replaced is fetched when it is read.
+    base: () =>
+      treeSource(cmp.base.tree, cwd, /\.go$|^scripts\/go-race-exempt\.json$/),
     policy,
   });
   const plan = {
@@ -1450,6 +1528,10 @@ export function explain(plan) {
     );
   if (plan.engine?.length > 12)
     p(`Engine: and ${plan.engine.length - 12} more files in the manifest`);
+  if (plan.raceRecord && !plan.raceRecord.refused)
+    p(
+      `Race record: ${describeChange(plan.raceRecord)}; scripts/raceguard proves the whole record before Go runs`,
+    );
   const inv = plan.inventory;
   if (inv) {
     const kinds = [

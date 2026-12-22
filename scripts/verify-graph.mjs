@@ -61,8 +61,10 @@ export function readBlobs(oids, cwd = process.cwd()) {
   return texts;
 }
 
-// Sources the graphs read: scripts, styles, markup and Go.
-export const sourcePattern = /(?:\.(?:[cm]?[jt]sx?|css|html|go)|^Makefile)$/;
+// Sources the graphs read: scripts, styles, markup and Go; and the race
+// pass's record, whose changes the planner reads (scripts/race-record.mjs).
+export const sourcePattern =
+  /(?:\.(?:[cm]?[jt]sx?|css|html|go)|^Makefile|^scripts\/go-race-exempt\.json)$/;
 
 // A tree's files as a source: its paths, and the text of each source file
 // whose path matches.

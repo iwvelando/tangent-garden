@@ -56,6 +56,7 @@ Excluded:
      duration refresh (Schedule maintenance). `make verify-plan` explains which checks
      the change could need, and `make verify-change` runs them as final verification;
      a new caller of a printable-solid bridge function needs its engine boundary reviewed;
+     a heavy Go test exempted from the race pass is recorded in the same PR (Race eligibility);
      name any local evidence beyond the plan's obligations (a slicer, a device). -->
 
 ## Documentation and downstream effects
