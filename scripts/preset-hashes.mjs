@@ -227,16 +227,17 @@ async function measure(source) {
   }
   let answer;
   const self = { postMessage: (reply) => answer(reply) };
+  // Every function the engine registered, so a new one needs no entry here.
   const context = createContext({
     importScripts: () => {},
     self,
-    tangentGardenCompute: globalThis.tangentGardenCompute,
-    tangentGardenProbe: globalThis.tangentGardenProbe,
-    tangentGardenScalars: globalThis.tangentGardenScalars,
-    tangentGardenSpatial: globalThis.tangentGardenSpatial,
-    tangentGardenSpatialProbe: globalThis.tangentGardenSpatialProbe,
-    tangentGardenTesseract: globalThis.tangentGardenTesseract,
+    performance,
     structuredClone,
+    ...Object.fromEntries(
+      Object.entries(globalThis).filter(([name]) =>
+        name.startsWith("tangentGarden"),
+      ),
+    ),
   });
   new Script(`${worker.code}\nready = Promise.resolve();`).runInContext(
     context,
@@ -256,7 +257,8 @@ async function measure(source) {
       const t1 = performance.now();
       assertReply(name, reply);
       if (run > 0) times.push(t1 - t0);
-      const { id: _, lifted, ...rest } = reply;
+      // The worker's own timings differ between runs of one engine.
+      const { id: _, timings: __, lifted, ...rest } = reply;
       if (rest.result) restore(rest.result, lifted);
       const h = digest(rest);
       if (hash && h !== hash)
