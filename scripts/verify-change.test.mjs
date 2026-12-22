@@ -2155,7 +2155,12 @@ test("a change to WebGL code says CI cannot draw it as this machine does", async
     const run = (argv) =>
       verifyChange({ argv, ...f.options, log: (l) => lines.push(l) });
     const { record } = await run(reviewer());
-    assert.match(lines.join("\n"), /tests\/a\.spec\.ts.*software/);
+    // Said before anything runs, while there is time to add a spec.
+    assert.ok(
+      lines.some((l) =>
+        /^Before taking CI's results: tests\/a\.spec\.ts.*software/.test(l),
+      ),
+    );
     assert.match(handoff(record), /Owed: .*tests\/a\.spec\.ts.*software/);
     // Everything runs here, so nothing is owed.
     const local = await run(reviewer("--local"));
