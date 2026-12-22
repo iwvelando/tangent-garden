@@ -548,12 +548,10 @@ export function goDeclarations(source) {
     const d = { kind, names: [], recv: null, text: part };
     d.code = code.slice(at, end).trim();
     // A line that ends in an operator goes on, as Go reads it: a function
-    // type or literal on the next is part of the same declaration.
+    // type or literal on the next is part of the same declaration. A dot
+    // there ends a number (1.), since no function follows a selector's.
     const last = decls.at(-1);
-    if (
-      last &&
-      /[^\s)}\]"'`;\p{L}\p{Nd}_]$/u.test(text.slice(0, at).trimEnd())
-    ) {
+    if (last && /[-=,+*/%&|^<>!:]$/.test(text.slice(0, at).trimEnd())) {
       last.text += `\n${part}`;
       last.code += `\n${d.code}`;
       continue;

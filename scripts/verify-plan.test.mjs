@@ -1972,6 +1972,27 @@ test("a function on a line of its own continues a declaration only as Go would",
     { before: { "solid/cup.go": split(1) } },
   );
   broadPlan(plan, /starts/);
+  // A literal ends its line however it is written: what follows is a
+  // function of its own, here one the drawing calls.
+  for (const literal of ["1.", "2 * 1.", "0x1p4", "'='", '"="', "`+`", "1i"]) {
+    const file = (n) =>
+      `package solid\n\nfunc Cup() any { return k }\n\nconst k = ${literal}\nfunc Lid() int { return ${n} }\n`;
+    broadPlan(
+      enginePlan(
+        "solid/cup.go",
+        { "solid/cup.go": file(2) },
+        {
+          before: {
+            "solid/cup.go": file(1),
+            "draw/draw.go":
+              'package draw\n\nimport "tangentgarden/solid"\n\nfunc Curve() int { return solid.Lid() }\n',
+          },
+        },
+      ),
+      /main/,
+      literal,
+    );
+  }
   // After a complete declaration, a function must have a name.
   for (const text of [
     "package solid\n\nvar a = 1\nfunc (n int) int { return n }\n",
