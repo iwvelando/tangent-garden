@@ -2559,17 +2559,26 @@ test("an added exemption is planned as its package, the guard and the race runne
   const plan = recordPlan(edited(addFlat));
   assert.equal(plan.full, null);
   assert.deepEqual(plan.classes, ["tests"]);
-  assert.deepEqual([...units(plan)].sort(), [
-    "check:format",
-    "go:physical",
-    "go:scripts/raceguard",
+  assert.deepEqual(
+    [...units(plan)].filter((u) => !u.startsWith("script:")).sort(),
+    ["check:format", "go:physical", "go:scripts/raceguard"],
+  );
+  // The race runner's tests and the reader's, and whichever others read the
+  // committed record; no more.
+  has(
+    plan,
     "script:scripts/go-race.test.mjs",
     "script:scripts/race-record.test.mjs",
-    "script:scripts/verify-change.test.mjs",
     "script:scripts/verify-plan.test.mjs",
-  ]);
-  // The last two read the committed record in their own cases. No page,
-  // picture or printed file reads it.
+  );
+  for (const u of units(plan))
+    if (u.startsWith("script:"))
+      assert.match(
+        repoSource().read(u.slice(7)),
+        /go-race-exempt\.json|exemptFile/,
+        u,
+      );
+  // No page, picture or printed file reads it.
   assert.deepEqual(obligations(plan), []);
   assert.deepEqual(plan.raceRecord, {
     path: recordPath,
