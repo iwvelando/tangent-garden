@@ -103,14 +103,27 @@ import {
 } from "./KeyholeView";
 import { BondedSide, BondedSideLegend, sideLayout } from "./BondedSide";
 import { FittingSave, WallGuideSave } from "./WallGuide";
-import { TiltedControls, TiltedRelief, useTilted } from "./Tilted";
+import {
+  LandingNote,
+  LandingSlider,
+  shownLanding,
+  TiltedControls,
+  TiltedRelief,
+  useTilted,
+} from "./Tilted";
 import {
   climbHelp,
   climbOf,
   climbRoles,
   climbUnavailable,
+  landingArea,
+  landingAsked,
+  landingLayers,
   openingClimb,
+  openingLevels,
   settledClimb,
+  maxClimbLevels,
+  wholeLevels,
   type Climb,
   type ClimbReport,
 } from "./climb";
@@ -208,6 +221,8 @@ export function ReliefWorkshop({
   // rise comes back with the next choice, and the lines when they were not
   // changed since.
   const levelRise = useRef<Climb | undefined>(undefined);
+  // The count of landings a smooth climb set aside.
+  const lastLevels = useRef(openingLevels);
   const levelRoles = useRef<{ roles?: ReliefRole[] } | undefined>(undefined);
   const [running, setRunning] = useState(false);
   // A preparation that closed the page last time, said once on opening
@@ -408,7 +423,7 @@ export function ReliefWorkshop({
       const message = e instanceof Error ? e.message : String(e);
       setError({
         message: / would pass its ceiling$/.test(message)
-          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : "fewer lines"}.`
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
@@ -646,6 +661,25 @@ export function ReliefWorkshop({
     });
   }
 
+  // Terraces cut the same climb into landings; smooth slopes keep their
+  // count for the next time.
+  function terrace(choice: string) {
+    const levels = p.climb?.levels;
+    if (levels !== undefined && wholeLevels(levels))
+      lastLevels.current = levels;
+    update((s) =>
+      s.climb
+        ? {
+            ...s,
+            climb: {
+              high: s.climb.high,
+              ...(choice === "terraces" && { levels: lastLevels.current }),
+            },
+          }
+        : s,
+    );
+  }
+
   // A garden's circles the cutoff left out, faintly.
   const leftOutCircles = useCallback(
     (
@@ -820,9 +854,55 @@ export function ReliefWorkshop({
                               "climb.high",
                               p.climb!.high,
                               (s, v) =>
-                                s.climb ? { ...s, climb: { high: v } } : s,
+                                s.climb
+                                  ? { ...s, climb: { ...s.climb, high: v } }
+                                  : s,
                               climbHelp.high,
                             )}
+                            <div className="pair">
+                              <Field label="Climb" help={climbHelp.shape}>
+                                <select
+                                  value={
+                                    p.climb!.levels === undefined
+                                      ? "smooth"
+                                      : "terraces"
+                                  }
+                                  onChange={(e) =>
+                                    terrace(e.currentTarget.value)
+                                  }
+                                >
+                                  <option value="smooth">Smooth slopes</option>
+                                  <option value="terraces">Terraces</option>
+                                </select>
+                              </Field>
+                              {p.climb!.levels !== undefined && (
+                                <Field label="Landings" help={climbHelp.levels}>
+                                  <input
+                                    type="number"
+                                    min={2}
+                                    max={maxClimbLevels}
+                                    step={1}
+                                    value={
+                                      Number.isNaN(p.climb!.levels)
+                                        ? ""
+                                        : p.climb!.levels
+                                    }
+                                    onChange={(e) => {
+                                      const levels =
+                                        e.currentTarget.valueAsNumber;
+                                      update((s) =>
+                                        s.climb
+                                          ? {
+                                              ...s,
+                                              climb: { ...s.climb, levels },
+                                            }
+                                          : s,
+                                      );
+                                    }}
+                                  />
+                                </Field>
+                              )}
+                            </div>
                             {!withLines && (
                               <p className="note">
                                 Turn on Construction lines to draw the normals
@@ -1246,6 +1326,7 @@ export function ReliefWorkshop({
                         tops={tops}
                         filaments={filaments}
                         climb={climb}
+                        landing={shownLanding(climb, tilt.landing)?.top}
                       />
                       {detail && region && (
                         <PlaqueRegion
@@ -1317,22 +1398,32 @@ export function ReliefWorkshop({
                     />
                   ) : (
                     s && (
-                      <PlaqueLegend
-                        solid={s as PlanarSolid}
-                        dark={theme.dark}
-                        scheme={theme.scheme}
-                        leftOut={!!s.cutoff?.circles?.length}
-                        stepped={!!tops}
-                        terraced={
-                          "fractal" in s! && !!s.fractal.steps?.terraces
-                        }
-                        filaments={
-                          "fractal" in s!
-                            ? s.fractal.colors?.filaments
-                            : undefined
-                        }
-                        climbing={!!climb}
-                      />
+                      <>
+                        {climb?.landings && !detail && (
+                          <>
+                            <div className="relief-sliders">
+                              <LandingSlider climb={climb} tilt={tilt} />
+                            </div>
+                            <LandingNote climb={climb} tilt={tilt} above />
+                          </>
+                        )}
+                        <PlaqueLegend
+                          solid={s as PlanarSolid}
+                          dark={theme.dark}
+                          scheme={theme.scheme}
+                          leftOut={!!s.cutoff?.circles?.length}
+                          stepped={!!tops}
+                          terraced={
+                            "fractal" in s! && !!s.fractal.steps?.terraces
+                          }
+                          filaments={
+                            "fractal" in s!
+                              ? s.fractal.colors?.filaments
+                              : undefined
+                          }
+                          climbing={!!climb}
+                        />
+                      </>
                     )
                   )}
                 </div>
@@ -1368,7 +1459,7 @@ function climbTops(c: ClimbReport, rest: number) {
     .join(" and ");
   const climbs =
     c.roles.some((r) => r.from !== r.to) &&
-    `each normal climbs from ${low.length && high.length ? "one to the other" : `${readout(c.low)} mm to ${readout(c.high)} mm`}`;
+    `each normal climbs from ${low.length && high.length ? "one to the other" : `${readout(c.low)} mm to ${readout(c.high)} mm`}${c.landings ? ` in ${plural(c.landings.length, "landing")}` : ""}`;
   const text = [tops, climbs].filter(Boolean).join("; ");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}. The floor's top is at ${readout(rest)} mm.`;
 }
@@ -1432,6 +1523,24 @@ function Report({
         title="Notes"
         checks={s.checks.filter((c) => !c.required)}
       />
+      {s.climb?.landings && (
+        <details className="lace-workshop-work">
+          <summary>Each landing's layers</summary>
+          <p className="note">
+            {s.climb.floorLayer
+              ? `The floor ends on layer ${count(s.climb.floorLayer)}. Layers count from 1, the first.`
+              : ""}
+          </p>
+          <ol className="fractal-levels" aria-label="Each landing">
+            {s.climb.landings.map((l) => (
+              <li key={l.from}>
+                {readout(l.top, 4)} mm high, {landingLayers(l)};{" "}
+                {landingArea(l)} shows.{landingAsked(l)}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       <details className="lace-workshop-work">
         <summary>Construction and work</summary>
         {terraced ? (

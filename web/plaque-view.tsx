@@ -47,6 +47,7 @@ const lengths = new Set([
   "layers-high",
   "layers-peak",
   "climb",
+  "landing-rise",
   "approximation",
 ]);
 
@@ -99,6 +100,8 @@ function drawClimb(
   t: Int32Array,
   rest: number,
   { low, high }: { low: number; high: number },
+  // The one landing to show, by its top; the rest fades (#769).
+  landing?: number,
 ) {
   const planes = new Map<
     string,
@@ -138,9 +141,12 @@ function drawClimb(
       g.closePath();
     }
     const slope = q.gx * q.gx + q.gy * q.gy;
-    let ink: string | CanvasGradient = climbInk(
-      p,
-      Math.max(0, Math.min(1, (q.z0 - low) / (high - low))),
+    const shade = (s: number) =>
+      landing === undefined || Math.abs(q.z0 - landing) < 1e-6
+        ? climbInk(p, s)
+        : mix(climbInk(p, s), p.bg, 0.28);
+    let ink: string | CanvasGradient = shade(
+      Math.max(0, Math.min(1, (q.z0 - low) / Math.max(1e-9, high - low))),
     );
     if (slope > 1e-12) {
       // The points nearest the center where the plane is low and high.
@@ -184,6 +190,7 @@ export function PlaqueTopView({
   tops,
   filaments,
   climb,
+  landing,
   extent,
 }: {
   solid: PlaqueShape;
@@ -201,6 +208,8 @@ export function PlaqueTopView({
   // A climbing relief's lowest and highest tops (#768), between which its
   // ink runs from the curve's to the derived curve's.
   climb?: { low: number; high: number };
+  // The top of the one landing it shows, when one is picked (#769).
+  landing?: number;
   // Draws over the tops, in millimeters through X and Y, k pixels to a
   // millimeter.
   decorate?: (
@@ -285,7 +294,7 @@ export function PlaqueTopView({
       g.stroke();
       g.restore();
     }
-    if (climb) drawClimb(g, X, Y, p, v, t, restZ, climb);
+    if (climb) drawClimb(g, X, Y, p, v, t, restZ, climb, landing);
     decorate?.(g, X, Y, k, p);
     // What removing features below the minimums changed.
     if (solid.simplifiedAt) {
@@ -325,7 +334,7 @@ export function PlaqueTopView({
         g.fill();
       }
     }
-  }, [solid, decorate, dark, scheme, tops, filaments, climb, extent]);
+  }, [solid, decorate, dark, scheme, tops, filaments, climb, landing, extent]);
   return (
     <canvas
       ref={canvas}

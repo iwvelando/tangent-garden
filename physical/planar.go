@@ -1895,8 +1895,22 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				}
 				climbs = append(climbs, climbStroke{st.A, st.B, at(st.A), at(st.B)})
 			}
-			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Climb.Levels)
+			var lv *climbLevels
+			if n := q.Climb.Levels; n > 0 {
+				lv = newClimbLevels(equalLevels(n), s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Profile)
+			}
+			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, lv)
 			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
+			// The smooth climb a terraced one was cut from, for the view.
+			var smooth *climbField
+			var whole ClimbReport
+			if err == nil && lv != nil {
+				s.ClimbReport.fins, s.ClimbReport.finLevel = field.fins(g, q.Profile.XYDetail)
+				smooth = newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, nil)
+				if slope, _, err := smooth.climbSolid(g, base, s.Levels.Rest, lim); err == nil {
+					s.ClimbReport.Between = field.between(slope, smooth.low, smooth.high)
+				}
+			}
 			if err == nil {
 				s.Top = field.high
 				roles := map[string]bool{}
@@ -1907,8 +1921,12 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					}
 					if p.climb[0] != p.climb[1] {
 						field.report(s.ClimbReport, p.id, p.role, mm(p.points[0]), mm(p.points[1]), p.climb[0], p.climb[1])
+						if smooth != nil {
+							smooth.report(&whole, p.id, p.role, mm(p.points[0]), mm(p.points[1]), p.climb[0], p.climb[1])
+						}
 					}
 				}
+				s.ClimbReport.Smooth = whole.Profiles
 				if base.Framed {
 					s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{"frame", field.low, field.low})
 				}
@@ -2020,6 +2038,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		if c.Status != CellPass && len(s.Problems) < 2000 {
 			s.Problems = append(s.Problems, c)
 		}
+	}
+	if s.ClimbReport != nil {
+		s.Problems = append(s.Problems, s.ClimbReport.fins...)
 	}
 	for k, p := range s.Cells.Narrow {
 		if k >= 20000 || q.Design.Simplify {

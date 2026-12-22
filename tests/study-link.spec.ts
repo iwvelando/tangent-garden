@@ -6687,6 +6687,10 @@ test("a relief's rising normals conform in its settings, older links open at one
   );
   for (const study of [
     { ...ordinary, physical: { ...physical, climb: { high: 9.2 } } },
+    {
+      ...ordinary,
+      physical: { ...physical, climb: { high: 9.2, levels: 6 } },
+    },
     ...reliefPresets.map((p) => p.study()),
   ]) {
     const saved = planarStudy(study);
@@ -6699,7 +6703,12 @@ test("a relief's rising normals conform in its settings, older links open at one
     [{ high: 2001 }, "physical.climb.high"],
     [{ high: "9" }, "physical.climb.high"],
     [{}, "physical.climb.high"],
-    [{ high: 9, levels: 6 }, "physical.climb.levels"],
+    // Landings (#769) are a whole number, 2 to 1,000.
+    [{ high: 9, levels: 1 }, "physical.climb.levels"],
+    [{ high: 9, levels: 2.5 }, "physical.climb.levels"],
+    [{ high: 9, levels: 1001 }, "physical.climb.levels"],
+    [{ high: 9, levels: "6" }, "physical.climb.levels"],
+    [{ high: 9, landings: 6 }, "physical.climb.landings"],
     [null, "physical.climb"],
   ] as const) {
     let error: unknown;

@@ -1292,6 +1292,39 @@ With removal the same 91 openings stay as in the flat relief.
 
 **Limits.** `H` is at most 2,000 mm, the tallest build envelope a profile may carry. The reference crown meets every check but the envelope's all the way there. So the profile's build envelope is what refuses a relief too tall for its printer.
 
+#### Landings
+
+A climb can be cut into `n` level landings (`physical/landings.go`, the request's `climb.levels`). Without it the climb is smooth, and the two rises mean the same either way.
+
+**Which landing.** The levels asked for stand at progress `sₖ = k/(n − 1)`, so their heights are `F + L + (H − L)·sₖ`. A point of progress `s` takes the nearest level, the higher one on a tie: its level is the number of thresholds `(sₖ + sₖ₊₁)/2` at or below `s`. Every point therefore stays within half a rise of the smooth climb, and the first and last landings are half as long as the others. The thresholds come from the climb and the levels alone, never from the printer.
+
+**Which layer.** Each level's top then moves to the nearest whole layer. With first layer `h₁` and layer height `h`, layer `m` ends at `h₁ + (m − 1)·h`, and a height `z` goes to layer `round(1 + (z − h₁)/h)`, a half going up. The lowest landing stands at least one layer above the floor's. So the solid stands where a slicer ends its layers, at most half a layer from the height asked, unless the floor holds the lowest up. The floor's own top is not moved.
+
+| Six landings from 1.2 to 9.2 mm | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Asked over a 1.6 mm floor (mm) | 2.8 | 4.4 | 6.0 | 7.6 | 9.2 | 10.8 |
+| Layers, all of 0.2 mm, over the floor's 8 | 9–14 | 15–22 | 23–30 | 31–38 | 39–46 | 47–54 |
+| Tops with a first layer of 0.28 mm | 2.88 | 4.48 | 6.08 | 7.68 | 9.28 | 10.88 |
+| Layers over a floor of 6.6 mm (33 layers) | 34–39 | 40–47 | 48–55 | 56–63 | 64–71 | 72–79 |
+
+**Merged and empty.** Levels that share a layer are one landing, over the points of all of them. A level nothing stands at has none, as when only the curve and the evolute are drawn. The report lists the landings that print, `climb.landings[{from, to, asked, top, first, layer, area}]`: the levels each holds, the heights asked for the first and last of them, its top, its first and last layers, and the area of its top that shows, the frame's with the lowest. A landing's layers start just above the one below it that prints, or above the floor. `climb.empty` lists the levels nothing stands at. Layers count from 1, and nothing about them depends on filaments.
+
+**The solid.** Moving a height to its landing never reverses two heights. So the highest line's landing is the highest landing, and the terraced crown is the smooth one with every height moved: the same footprint, and solid below. It is built as the same partition, whose planes are now level.
+
+**The way between.** The tilted view can stand anywhere from the smooth climb to its landings. Its surface is the smooth solid's, cut where the climb crosses a threshold, with a riser of no height in each cut. At `w` of the way a point smooth at `z` stands at `(1 − w)·z + w·T(z)`, `T(z)` its landing's top. Both ends are the two solids' own surfaces. It is a drawing: the file holds the landings.
+
+**Checks.** These replace the smooth climb's note on the steps its layers leave:
+
+- **Rise per landing** (required): the least rise from one landing to the next is at least the finest height step. A plaque with lines of one height alone, as the evolute without its normals or frame, has no such rise and no such check.
+- **Raised pieces too thin to print** (required, sampled): above each landing, every separate piece of the plan holds a disk of the finest wall. A line cut by the disk just past a threshold fails it, leaving a fin against the frame. The disk counts as held when the grid's nodes within it, less three quarters of a step, all are, so a wall of exactly the finest width passes. Where a step is more than a quarter of the finest wall, the points halfway between nodes count too, at half the step.
+- **Landings**, **Landing heights** and **Shortest landing along a line** are notes. They name merged and empty levels, say how far tops moved to end on whole layers, and warn when the steepest line's inner landings are shorter than the finest wall, where they read as a slope.
+
+**Accuracy.** The six-landing reference crown at a 0.2 mm step without removal, read again from its 3MF and cut inside each landing's layers, has the closed form's area within 0.4%. The rest is the tips of wedges narrower than the grid: on the fifth landing 0.98% at 0.4 mm and 0.37% at 0.2 mm.
+
+**Beside a contour's terraces.** [Filled terraces](#terraces) take a point's band from the levels its field has passed, because each level is a line someone chose to see: the edge belongs at the level. A climb's levels are heights to stand at, so its edges fall halfway between them. Given the same landings node by node, the two constructions make the same solid but for where an edge runs within the grid. Neither changes the other's files.
+
+**Limits.** `n` is 2 to 1,000, a guard against a link's count alone. The mesh's ceiling on contour vertices refuses the reference crown between 200 landings and 400. The view's way between is drawn up to 400,000 triangles, against memory: 72 MB at that bound. The crown takes 96,000 at six landings and 391,000 at 41, one a layer.
+
 ### A hidden keyhole seat
 
 A relief or a backed lace disk may hang from one headed nail or screw through a keyhole cut into its flat back (`physical/keyhole.go`, the request's `mount`). The relief is pressed over the head at the seat's round **entry**, lowered so the shank slides up a narrower **throat**, and the **lip** either side of the throat holds the head. Printed art up, with the back on the bed, it needs no support. The opening rises straight from the bed, and the **chamber** stands on the lip. The chamber's roof is one bridge across its width.
