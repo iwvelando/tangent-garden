@@ -467,6 +467,7 @@ export default function DensityResearch() {
                     aria-busy={!!shown && shown.settings !== settings}
                     data-triangles={s ? s.triangles.length / 3 : undefined}
                     data-blur={shown?.settings.blur}
+                    data-zoom={turn.zoom.toFixed(3)}
                     data-ms={shown ? Math.round(shown.ms) : undefined}
                     tabIndex={0}
                     style={{ touchAction: "none" }}
