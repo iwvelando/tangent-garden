@@ -142,7 +142,11 @@ export function SightPanel({
           {(through || dashed) && (
             <div className="pair">
               {through && (
-                <Field label="Opacity α" help={sightHelp.opacity}>
+                <Field
+                  label="Opacity α"
+                  help={sightHelp.opacity}
+                  refusal={error && `${error.field}: ${error.message}`}
+                >
                   <ScalarInput
                     name={sightFields.opacity}
                     value={sight.opacity}
@@ -185,11 +189,6 @@ export function SightPanel({
                 ))}
               </select>
             </Field>
-          )}
-          {through && error && (
-            <p className="animation-error cut-error" role="alert">
-              {error.field}: {error.message}
-            </p>
           )}
           {through && unavailable && (
             <p className="spatial-caption">{sightHelp.unavailable}</p>

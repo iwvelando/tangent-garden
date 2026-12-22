@@ -43,6 +43,16 @@ export function CutPanel({
     edgeHelp = useHelp();
   const planes = cutPlaneInputs(cut),
     several = planes.length > 1;
+  // A refusal of one value stands under its field; one that names no single
+  // field, such as a zero normal's, at the panel's foot.
+  const refusal = (field: string) =>
+    error?.field === field ? `${error.field}: ${error.message}` : undefined;
+  const placed =
+    !!error &&
+    planes.some((_, k) => {
+      const { x, y, z, offset } = k ? otherCutFields(k + 1) : cutFields;
+      return [x, y, z, offset].includes(error.field);
+    });
   // Plane k's change, against the latest cut.
   const changePlane = (
     k: number,
@@ -93,6 +103,7 @@ export function CutPanel({
                         label={`Normal ${axis}`}
                         help={axis === "x" ? cutHelp.normal : undefined}
                         topic="the cut's normal"
+                        refusal={refusal(names[axis])}
                       >
                         <ScalarInput
                           name={names[axis]}
@@ -108,7 +119,11 @@ export function CutPanel({
                     ))}
                   </div>
                   <div className="pair">
-                    <Field label="Offset d" help={cutHelp.offset}>
+                    <Field
+                      label="Offset d"
+                      help={cutHelp.offset}
+                      refusal={refusal(names.offset)}
+                    >
                       <ScalarInput
                         name={names.offset}
                         value={plane.offset}
@@ -201,7 +216,7 @@ export function CutPanel({
               <HelpToggle topic="the cut edge" help={edgeHelp} />
             </div>
             <HelpText help={edgeHelp}>{cutHelp.edge}</HelpText>
-            {error && (
+            {error && !placed && (
               <p className="animation-error cut-error" role="alert">
                 {error.field}: {error.message}
               </p>

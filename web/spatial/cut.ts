@@ -154,6 +154,11 @@ function checkedPlane(
         message: `must be within ±${maxCutValue}.`,
       };
   }
+  // Before the offset, whose own field may already say it did not parse.
+  const { x, y, z } = input.normal,
+    length = Math.hypot(x, y, z);
+  if (!(length > 0))
+    return { field: fields.normal, message: "must not be zero." };
   if (!Number.isFinite(input.offset))
     return { field: fields.offset, message: "must be a finite number." };
   if (Math.abs(input.offset) > maxCutValue)
@@ -161,10 +166,6 @@ function checkedPlane(
       field: fields.offset,
       message: `must be within ±${maxCutValue}.`,
     };
-  const { x, y, z } = input.normal,
-    length = Math.hypot(x, y, z);
-  if (!(length > 0))
-    return { field: fields.normal, message: "must not be zero." };
   return {
     normal: { x: x / length, y: y / length, z: z / length },
     offset: input.offset,
