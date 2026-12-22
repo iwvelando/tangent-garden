@@ -26,10 +26,12 @@ import {
   packing,
   reader,
   settle,
+  shardCount,
   trustedPath,
   trustedProblems,
 } from "./verify-reuse.mjs";
 
+const root = join(import.meta.dirname, "..");
 const sha = (c) => c.repeat(40);
 const BASE = sha("b");
 const HEAD = sha("a");
@@ -847,13 +849,127 @@ test("a shard that fails during the wait is reported at once, and once", async (
     ...c,
     gather,
   });
-  const failing = lines.filter((l) => /chromium \(1\/2\) failure/.test(l));
+  const failing = lines.filter((l) =>
+    /chromium \(1\/2\), attempt 1, failure/.test(l),
+  );
   assert.equal(failing.length, 1);
   assert.ok(
     lines.indexOf(failing[0]) < lines.findIndex((l) => /waiting/.test(l)),
   );
   assert.equal(r.credited.length, 1);
   assert.equal(r.failures.length, 1);
+});
+
+test("a failure once seen is kept when GitHub can no longer say it", async () => {
+  const red = () => {
+    const s = clean();
+    s.run.status = "in_progress";
+    s.run.conclusion = null;
+    s.byAttempt.get(1)[1].conclusion = "failure";
+    running(s, 2);
+    return s;
+  };
+  const moved = () => {
+    const s = clean();
+    s.live.base = sha("9");
+    return s;
+  };
+  for (const then of [
+    moved,
+    () => {
+      throw new Error("timeout");
+    },
+  ]) {
+    let reads = 0;
+    const r = await settle({
+      ...waiting(),
+      ...clock(),
+      gather: async () => (reads++ ? then() : red()),
+    });
+    assert.deepEqual(r.credited, []);
+    assert.match(r.failures.join(), /chromium \(1\/2\), attempt 1, failure/);
+  }
+});
+
+test("a run with no shard listed yet is estimated by the workflow's shards", async () => {
+  const c = clock();
+  let reads = 0;
+  const lengths = [];
+  const r = await settle({
+    ...waiting({
+      ciSeconds: (job, list) => {
+        lengths.push([job ?? null, list.length]);
+        return list.length * 400;
+      },
+    }),
+    ...c,
+    gather: async () => {
+      const s = clean();
+      if (++reads < 3) {
+        s.run.status = "queued";
+        s.run.conclusion = null;
+        s.byAttempt = new Map([[1, []]]);
+        s.artifacts = [];
+        s.total = 2;
+      }
+      return s;
+    },
+  });
+  // Shards of two files and one, never one of three.
+  assert.deepEqual(lengths.slice(0, 2), [
+    [null, 2],
+    [null, 1],
+  ]);
+  assert.equal(r.credited.length, 3);
+});
+
+test("a head pushed moments ago is given time to start its run, and no more", async () => {
+  const pushed = (until) => {
+    let reads = 0;
+    return async () => {
+      const s = clean();
+      if (++reads < until) s.run = null;
+      return s;
+    };
+  };
+  const soon = await settle({ ...waiting(), ...clock(), gather: pushed(3) });
+  assert.equal(soon.credited.length, 3);
+  const never = await settle({
+    ...waiting(),
+    ...clock(),
+    gather: pushed(Infinity),
+  });
+  assert.deepEqual(never.credited, []);
+  assert.match(never.refused.join(), /no Verify run/);
+  assert.ok(never.waited > 60 && never.waited <= 150, String(never.waited));
+  const none = await settle({
+    ...waiting({ limit: 0 }),
+    ...clock(),
+    gather: pushed(Infinity),
+  });
+  assert.equal(none.waited, 0);
+});
+
+test("a listing that fails is no fault of GitHub's, and is not retried", async () => {
+  let reads = 0;
+  const r = await settle({
+    ...waiting(),
+    ...clock(),
+    gather: async () => {
+      reads++;
+      throw Object.assign(new Error("Playwright could not list the tests"), {
+        final: true,
+      });
+    },
+  });
+  assert.equal(reads, 1);
+  assert.match(r.refused.join(), /^Playwright could not list/);
+});
+
+test("the shard count is the workflow's own", () => {
+  const text = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.equal(shardCount(text), 12);
+  assert.equal(shardCount("jobs: {}"), null);
 });
 
 test("a wait of zero takes what is finished now and runs the rest", async () => {
@@ -936,8 +1052,6 @@ test("the estimates grow with the recorded durations", () => {
 
 // ---------------------------------------------------------------------------
 // The checking code, from Git.
-
-const root = join(import.meta.dirname, "..");
 
 test("the trusted files hold everything a credit rests on", () => {
   for (const path of [

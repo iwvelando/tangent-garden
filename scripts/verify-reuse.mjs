@@ -179,6 +179,13 @@ function fileProblem(listed, reported) {
 }
 
 // The spec files CI's packing gives each of `total` shards.
+// Chromium's shard count in ci.yml, which a run that has listed no job yet
+// will use: a credit needs the candidate's workflow to be the base's.
+export const shardCount = (text) =>
+  Number(
+    /name: chromium \(\$\{\{[\s\S]*?\n +total: \[(\d+)\]/.exec(text)?.[1],
+  ) || null;
+
 export const packing = (names, durations) => (total) =>
   packShards(
     names.filter((f) => f.endsWith(".spec.ts") && !chromiumIgnore.test(f)),
@@ -226,10 +233,6 @@ function reportProblem(json, { run, pr, listing }) {
   if (json.errors?.length) return "it reported an error outside any test";
   return null;
 }
-
-// Source that draws with WebGL, which CI does in software.
-export const drawsWithWebgl = (text) =>
-  /\bgl_(?:Position|FragColor)\b|getContext\(\s*["']webgl/.test(text);
 
 // ---------------------------------------------------------------------------
 // The decision.
@@ -372,19 +375,19 @@ function failuresOf({ run, byAttempt, artifacts, reports }) {
     if (j.status !== "completed") continue;
     if (["success", "skipped", "neutral"].includes(j.conclusion)) continue;
     const { kind, shard } = jobKind(j.name);
+    const source = j.sourceAttempt ?? run.attempt;
     const tests = [];
     if (kind === project)
       for (const a of artifacts) {
         if (a.name !== `chromium-test-timings-${shard}`) continue;
-        if (artifactAttempt(a, byAttempt) !== (j.sourceAttempt ?? run.attempt))
-          continue;
+        if (artifactAttempt(a, byAttempt) !== source) continue;
         for (const [file, cases] of caseList(reports.get(a.id)?.json))
           for (const [key, list] of cases)
             if (list.some((t) => t.status === "unexpected"))
               tests.push(`${file} › ${titleOf(key)}`);
       }
     out.push(
-      `${j.name} ${canceled(j.conclusion)}${tests.length ? `: ${tests.slice(0, 20).join("; ")}` : ""}`,
+      `${j.name}, attempt ${source}, ${canceled(j.conclusion)}${tests.length ? `: ${tests.slice(0, 20).join("; ")}` : ""}`,
     );
   }
   return out;
@@ -421,7 +424,16 @@ export function assess(state, wanted) {
     conclusion: run.conclusion ?? null,
     merge: null,
   };
-  const result = { refused, run: summary, units, pending: [], failures: [] };
+  const result = {
+    refused,
+    run: summary,
+    units,
+    pending: [],
+    failures: [],
+    // Nothing else is against it: the run may only be about to start.
+    unstarted:
+      refused.length > 0 && !run && !refusals(state, { early: true }).length,
+  };
   if (refused.length) {
     for (const u of wanted)
       units.set(u, { state: "local", reason: refused.join("; ") });
@@ -435,7 +447,12 @@ export function assess(state, wanted) {
       .filter((j) => j.kind === project)
       .map((j) => j.shards),
   );
-  const total = totals.size === 1 ? [...totals][0] : null;
+  const total =
+    totals.size === 1
+      ? [...totals][0]
+      : !totals.size && run.status !== "completed"
+        ? (state.total ?? null)
+        : null;
   const packed = total ? state.packed(total) : [];
   const shards = packed.map((files, i) => ({
     files,
@@ -524,6 +541,8 @@ export function ciSeconds(job, files, durations, now) {
 
 const poll = 30;
 const retries = 3;
+// How long a head just pushed is given to start its run.
+const startSeconds = 120;
 
 // Takes what CI has proved, waiting for shards still running only while
 // they are expected to end sooner than their files would have here, counted
@@ -550,7 +569,8 @@ export async function settle({
   const waited = () => Math.round((now() - start) / 1000);
   let budget = null;
   let failed = 0;
-  const told = new Set();
+  // Every failure seen, whatever a later read can still show.
+  const seen = new Set();
   const give = (a, reason) => {
     const credited = [];
     const owed = [];
@@ -571,7 +591,7 @@ export async function settle({
       credited,
       owed,
       refused: a.refused,
-      failures: a.failures,
+      failures: [...seen],
       run: a.run,
       waited: waited(),
       canceled: false,
@@ -581,7 +601,7 @@ export async function settle({
     credited: [],
     owed: wanted.map((unit) => ({ unit, reason })),
     refused: [reason],
-    failures: [],
+    failures: [...seen],
     run: null,
     waited: waited(),
     canceled: stopped,
@@ -593,6 +613,7 @@ export async function settle({
       a = assess(await gather(), wanted);
       failed = 0;
     } catch (error) {
+      if (error.final) return none(error.message);
       const why = String(error.stderr || error.message)
         .trim()
         .split("\n")[0];
@@ -601,10 +622,17 @@ export async function settle({
       continue;
     }
     for (const f of a.failures)
-      if (!told.has(f)) {
-        told.add(f);
+      if (!seen.has(f)) {
+        seen.add(f);
         log(`verify-change: CI shows a failure on this tree: ${f}`);
       }
+    if (
+      a.unstarted &&
+      waited() < Math.min(startSeconds, limit ?? here(wanted))
+    ) {
+      await sleep(poll, signal);
+      continue;
+    }
     const pending = wanted.filter((u) => a.units.get(u).state === "pending");
     if (!pending.length) return give(a);
     budget ??= limit ?? here(pending);
@@ -709,9 +737,13 @@ export const listCases = ({ cwd, files }) =>
             throw new Error(report.errors[0].message ?? "a spec did not load");
           done(report);
         } catch (problem) {
+          // Asking GitHub again would not help.
           fail(
-            new Error(
-              `Playwright could not list the candidate's tests: ${String((error ?? problem).message).split("\n")[0]}`,
+            Object.assign(
+              new Error(
+                `Playwright could not list the candidate's tests: ${String((error ?? problem).message).split("\n")[0]}`,
+              ),
+              { final: true },
             ),
           );
         }
@@ -729,12 +761,21 @@ export function scheduleOf(cwd) {
     .split("\n")
     .filter((p) => /^tests\/[^/]+\.spec\.ts$/.test(p))
     .map((p) => p.slice("tests/".length));
-  return { durations, names };
+  const ci = join(cwd, workflow);
+  const total = existsSync(ci) ? shardCount(readFileSync(ci, "utf8")) : null;
+  return { durations, names, total };
 }
 
 // A reader of everything `assess` needs, afresh at each call. Reports and
 // commits do not change once read, so they are kept by artifact and commit.
-export function reader({ repo, candidate, listing, packed, api = gh }) {
+export function reader({
+  repo,
+  candidate,
+  listing,
+  packed,
+  total = null,
+  api = gh,
+}) {
   const reports = new Map();
   const commits = new Map();
   const at = `repos/${repo}`;
@@ -829,6 +870,7 @@ export function reader({ repo, candidate, listing, packed, api = gh }) {
       reports,
       commits,
       packed,
+      total,
     };
     const [main, pulls, runs] = await Promise.all([
       api(`${at}/branches/main`),

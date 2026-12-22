@@ -2131,42 +2131,46 @@ test("a failure CI shows on this tree is in the section, whatever passed here", 
     const { record } = await verifyChange({ argv: reviewer(), ...f.options });
     assert.match(
       handoff(record),
-      /Failing in CI on this tree.*b\.spec\.ts › plays.*clears/,
+      /Failed in CI on this tree.*b\.spec\.ts › plays.*clears/,
     );
     assert.match(
       handoff(record),
-      /\*\*Result:\*\* passed here, while CI fails/,
+      /\*\*Result:\*\* passed here, though CI showed a failure/,
     );
   } finally {
     f.r.cleanup();
   }
 });
 
-test("a change to WebGL code says CI cannot draw it as this machine does", async () => {
-  const f = reviewed([["a.spec.ts", "b.spec.ts", "c.spec.ts"]]);
-  try {
-    // A spec that carries a shader stands in for a viewer: what counts is
-    // the changed file's text.
-    f.r.commit(
-      { "tests/a.spec.ts": 'const v = "gl_Position = p;"; test(3);\n' },
-      "a shader",
-    );
-    const lines = [];
-    const run = (argv) =>
-      verifyChange({ argv, ...f.options, log: (l) => lines.push(l) });
-    const { record } = await run(reviewer());
-    // Said before anything runs, while there is time to add a spec.
-    assert.ok(
-      lines.some((l) =>
-        /^Before taking CI's results: tests\/a\.spec\.ts.*software/.test(l),
-      ),
-    );
-    assert.match(handoff(record), /Owed: .*tests\/a\.spec\.ts.*software/);
-    // Everything runs here, so nothing is owed.
-    const local = await run(reviewer("--local"));
-    assert.doesNotMatch(handoff(local.record), /software/);
-  } finally {
-    f.r.cleanup();
+test("a failure CI showed stays in the record when a later read does not show it", async () => {
+  const red = "chromium (2/12), attempt 1, failure: b.spec.ts › plays";
+  for (const second of [
+    { refused: ["main is now at 999"], credited: [], run: null },
+    { refused: ["GitHub could not be read: timeout"], credited: [], run: null },
+    // A newer attempt, green.
+    { run: { id: 7, attempt: 2, conclusion: "success" } },
+  ]) {
+    const f = reviewed([["a.spec.ts"]]);
+    try {
+      const stand = f.options.evidence();
+      let asked = 0;
+      f.options.evidence = () => ({
+        ...stand,
+        settle: async (o) => {
+          const r = await stand.settle(o);
+          return asked++
+            ? { ...r, failures: [], ...second }
+            : { ...r, failures: [red] };
+        },
+      });
+      const { record } = await verifyChange({ argv: reviewer(), ...f.options });
+      assert.deepEqual(record.reuse.failures, [red]);
+      const text = handoff(record);
+      assert.match(text, /CI showed a failure on this tree/);
+      assert.match(text, /attempt 1, failure: b\.spec\.ts › plays/);
+    } finally {
+      f.r.cleanup();
+    }
   }
 });
 
@@ -2295,7 +2299,65 @@ test("--recheck holds only while the tree, the credits and a green Verify do", a
     f.r.write({ "tests/a.spec.ts": "test(2);\n" });
     const [code, text] = await recheck(() => ({}));
     assert.equal(code, 1);
-    assert.match(text, /no passing record/);
+    assert.match(text, /no reviewer's record/);
+  } finally {
+    f.r.cleanup();
+  }
+});
+
+test("--recheck goes by the reviewer's newest finished record of the tree", async () => {
+  const f = reviewed([["a.spec.ts", "b.spec.ts", "c.spec.ts"]]);
+  try {
+    const dir = join(f.r.dir, ".verification", "verify-change");
+    const green = () => ({
+      refusal: async () => [],
+      settle: async ({ wanted }) => ({
+        credited: wanted.map((unit) => ({ unit })),
+        owed: [],
+        refused: [],
+        failures: [],
+        run: { id: 9, attempt: 1, conclusion: "success" },
+      }),
+    });
+    const { record } = await verifyChange({ argv: reviewer(), ...f.options });
+    // The records of this tree, oldest first.
+    const recheck = async (...records) => {
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+      records.forEach((over, i) =>
+        writeFileSync(
+          join(dir, `2026-01-0${i + 1}-x.json`),
+          JSON.stringify({ ...record, ...over }),
+        ),
+      );
+      const lines = [];
+      const { code } = await verifyChange({
+        argv: ["--recheck"],
+        ...f.options,
+        log: (l) => lines.push(l),
+        evidence: green,
+      });
+      return [code, lines.join("\n")];
+    };
+    const failed = { ok: false, failed: "test-webkit" };
+    const canceled = { ok: false, canceled: true, failed: "interrupted" };
+    const passedThenFailed = await recheck({}, failed);
+    assert.equal(passedThenFailed[0], 1, passedThenFailed[1]);
+    assert.match(passedThenFailed[1], /failed at test-webkit/);
+    assert.equal((await recheck(failed, {}))[0], 0);
+    const only = await recheck({ role: "implementer" });
+    assert.equal(only[0], 1, only[1]);
+    assert.match(only[1], /only an implementer's/);
+    // A newer implementer's record does not stand in for the reviewer's.
+    assert.equal((await recheck(failed, { role: "implementer" }))[0], 1);
+    // A canceled run finished nothing: named, and the pass before it stands.
+    const stopped = await recheck({}, canceled);
+    assert.equal(stopped[0], 0, stopped[1]);
+    assert.match(stopped[1], /canceled/);
+    assert.equal((await recheck(canceled))[0], 1);
+    const nothing = await recheck({ reuse: null });
+    assert.equal(nothing[0], 0);
+    assert.match(nothing[1], /nothing was taken from CI/);
   } finally {
     f.r.cleanup();
   }

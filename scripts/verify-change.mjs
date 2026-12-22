@@ -66,7 +66,6 @@ import * as defaultPolicy from "./verify-plan-policy.mjs";
 import {
   candidateState,
   ciSeconds,
-  drawsWithWebgl,
   groupReasons,
   listCases,
   localSeconds,
@@ -584,7 +583,8 @@ export async function runChange({
       reuse = {
         ...reuse,
         credited: again.credited,
-        failures: again.failures,
+        // A failure once shown stays, whatever this read can still say.
+        failures: [...new Set([...reuse.failures, ...again.failures])],
         run: again.run ?? reuse.run,
         lost: again.owed.filter((o) => lost.includes(o.unit)),
         checkedAgain: true,
@@ -784,11 +784,6 @@ export function changeRecord(result, context) {
   const wrapper = result.times
     .filter((t) => t.name !== "verify-change")
     .map(({ name, offset, seconds, ok }) => ({ name, offset, seconds, ok }));
-  if (result.reuse?.credited.length && context.reuse?.webgl.length)
-    evidence.push({
-      id: "ci-webgl",
-      text: softwareDrawn(context.reuse.webgl),
-    });
   if (result.ok && result.reuse?.credited.length)
     evidence.push({
       id: "ci-recheck",
@@ -909,11 +904,6 @@ function reuseRecord(reply, asked) {
   };
 }
 
-// What a reviewer should know before taking CI's results for a change to
-// drawing code: this machine's GPU would not draw it again.
-const softwareDrawn = (paths) =>
-  `${listed(paths, 5)} ${paths.length === 1 ? "draws" : "draw"} with WebGL, which CI does in software: unless the change was already seen on a GPU, add the spec files that show it (\`make verify-plan ARGS="--add chromium:tests/<file> --reason '<why>' --role reviewer"\`), which then run here`;
-
 // The section's account of CI's evidence, apart from what ran here.
 function reuseLines(reuse) {
   const out = [];
@@ -936,7 +926,7 @@ function reuseLines(reuse) {
     );
   if (reuse.failures.length)
     out.push(
-      `- **Failing in CI on this tree:** ${reuse.failures.join("; ")}. No pass here clears it.`,
+      `- **Failed in CI on this tree:** ${reuse.failures.join("; ")}. No pass here clears it.`,
     );
   return out;
 }
@@ -1047,7 +1037,7 @@ export function handoff(record) {
     `- **Result:** ${
       record.ok
         ? record.reuse?.failures.length
-          ? "passed here, while CI fails on this tree"
+          ? "passed here, though CI showed a failure on this tree"
           : "passed"
         : record.canceled
           ? "canceled"
@@ -1181,7 +1171,7 @@ const describe = (s) => {
 // says early why there can be none; `settle` takes what there is.
 function ciEvidence({ cwd, env, base, units, log }) {
   const repo = repository(env, cwd);
-  const { durations, names } = scheduleOf(cwd);
+  const { durations, names, total } = scheduleOf(cwd);
   const files = units.map((u) => u.slice(u.indexOf(":") + 1));
   let cases;
   const r = reader({
@@ -1189,6 +1179,7 @@ function ciEvidence({ cwd, env, base, units, log }) {
     candidate: () => candidateState({ cwd, base, repo }),
     listing: () => (cases ??= listCases({ cwd, files })),
     packed: packing(names, durations),
+    total,
   });
   return {
     repository: repo,
@@ -1204,26 +1195,31 @@ function ciEvidence({ cwd, env, base, units, log }) {
   };
 }
 
-// Before a merge: the newest passing record of exactly this tree, whether
-// each file it took from CI is still proved, and whether Verify is green.
+// Before a merge: the reviewer's newest finished record of exactly this
+// tree, whether each file it took from CI is still proved, and whether
+// Verify is green. A failure after a pass decides; a canceled run finished
+// nothing, so it is named and the one before it stands.
 async function recheck({ dir, tree, evidence, log }) {
-  const records = existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => f.endsWith(".json"))
-        .sort()
-        .reverse()
-        .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")))
-    : [];
   const now = tree();
-  const record = records.find(
-    (r) => r.schema === recordSchema && r.ok && r.candidate?.tree === now,
-  );
+  const all = (existsSync(dir) ? readdirSync(dir) : [])
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .reverse()
+    .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")))
+    .filter((r) => r.schema === recordSchema && r.candidate?.tree === now);
+  const own = all.filter((r) => r.role === "reviewer");
+  const record = own.find((r) => !r.canceled);
+  const stopped = own.length && own[0].canceled;
   const problems = [];
   let reply = null;
   const wanted = record?.reuse?.credited.map((c) => c.unit) ?? [];
   if (!record)
     problems.push(
-      `no passing record of tree ${short(now)}: run make verify-change on it`,
+      `no reviewer's record of tree ${short(now)} has finished${all.length && !own.length ? ", only an implementer's" : ""}: run make verify-change ARGS="--role reviewer" on it`,
+    );
+  else if (!record.ok)
+    problems.push(
+      `the reviewer's newest finished run of tree ${short(now)} failed at ${record.failed} (${record.startedAt})`,
     );
   else {
     reply = await evidence(record.base, wanted).settle({ wanted, limit: 0 });
@@ -1248,7 +1244,7 @@ async function recheck({ dir, tree, evidence, log }) {
     return { code: 1, problems };
   }
   log(
-    `Rechecked ${new Date().toISOString()}: on \`${short(record.head)}\`, tree \`${short(now)}\`, the ${plural(wanted.length, "spec file")} taken from CI still hold and Verify run ${reply.run.id}, attempt ${reply.run.attempt}, is green.`,
+    `Rechecked ${new Date().toISOString()}: on \`${short(record.head)}\`, tree \`${short(now)}\`, ${wanted.length ? `the ${plural(wanted.length, "spec file")} taken from CI still hold` : "nothing was taken from CI"} and Verify run ${reply.run.id}, attempt ${reply.run.attempt}, is green.${stopped ? " A newer reviewer run of this tree was canceled and proves nothing." : ""}`,
   );
   return { code: 0, problems };
 }
@@ -1327,14 +1323,7 @@ export async function verifyChange({
         : !units.length
           ? ["the plan leaves no Chromium spec file to look for"]
           : [];
-    // The changed files that draw with WebGL, by their own text.
-    const webgl = (refused.length ? [] : (plan.changes ?? []))
-      .filter((c) => c.status !== "D" && /\.tsx?$/.test(c.path))
-      .map((c) => c.path)
-      .filter((path) =>
-        drawsWithWebgl(git(["show", `${plan.source.candidateTree}:${path}`])),
-      );
-    reuse = { repository: null, refused, webgl };
+    reuse = { repository: null, refused };
     if (!refused.length && !opts.dryRun)
       try {
         ci = evidence({ cwd, env, base: plan.base, units, log });
@@ -1356,8 +1345,6 @@ export async function verifyChange({
   if (stages) for (const s of stageList(stages)) log(`  ${describe(s)}`);
   if (reuse?.refused.length)
     log(`CI's results are not used: ${reuse.refused.join("; ")}`);
-  else if (reuse?.webgl.length)
-    log(`Before taking CI's results: ${softwareDrawn(reuse.webgl)}.`);
   if (opts.dryRun) return { code: 0, plan, route: rt, stages };
 
   const runner = run ?? makeRunner(log);
@@ -1501,7 +1488,7 @@ export async function verifyChange({
   }
   log(
     record.ok
-      ? `verify-change: ${rt.kind === "none" ? "nothing to run" : "passed"}${record.reuse?.failures.length ? ` here, while CI fails on this tree: ${record.reuse.failures.join("; ")}` : ""}`
+      ? `verify-change: ${rt.kind === "none" ? "nothing to run" : "passed"}${record.reuse?.failures.length ? ` here, though CI showed a failure on this tree: ${record.reuse.failures.join("; ")}` : ""}`
       : `verify-change: ${record.canceled ? "canceled" : `${record.failed} failed`}${record.notRun.length ? `; not run: ${record.notRun.join(", ")}` : ""}`,
   );
   return { code: record.ok ? 0 : record.canceled ? 130 : 1, record, plan };
