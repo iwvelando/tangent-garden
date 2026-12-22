@@ -576,7 +576,8 @@ export function goTimings(record) {
 }
 
 // Local stages overlap (#845): their wall time is the union of their spans,
-// never their sum.
+// never their sum. A reviewer's wait for CI (`ci-evidence`, #920) is wall
+// time and no stage's work.
 export function stageOverlap(record) {
   const timed = record.stages.filter(
     (s) => s.offset !== undefined && s.offset !== null,
@@ -584,11 +585,13 @@ export function stageOverlap(record) {
   const wall = length(
     timed.map((s) => [s.offset * 1000, (s.offset + s.seconds) * 1000]),
   );
-  const sum = timed.reduce((s, t) => s + t.seconds, 0);
+  const waits = timed.filter((t) => t.name === "ci-evidence");
+  const total = (list) => list.reduce((s, t) => s + t.seconds, 0);
+  const sum = total(timed) - total(waits);
   return {
     wallSeconds: round(wall),
     stageSeconds: round(sum),
-    overlapSeconds: round(sum - wall),
+    overlapSeconds: round(total(timed) - wall),
   };
 }
 
@@ -659,6 +662,16 @@ export function localStages(record, summaries) {
     build: record.build,
     totalSeconds: record.totalSeconds,
     ...stageOverlap(record),
+    // Spec files CI proved instead of this run: never run here.
+    fromCi: record.reuse?.credited?.length
+      ? {
+          files: record.reuse.credited.length,
+          run: record.reuse.run?.id ?? null,
+          waitedSeconds: round(
+            record.stages.find((s) => s.name === "ci-evidence")?.seconds ?? 0,
+          ),
+        }
+      : null,
     stages: record.stages,
     matches,
     testedBy: matches.filter((m) => m.tested === true).map((m) => m.run),

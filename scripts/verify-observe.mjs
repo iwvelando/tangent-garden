@@ -936,8 +936,9 @@ const firstLine = (error) =>
     .split("\n")[0];
 
 // The JSON files inside an artifact's archive, never extracted.
-export function artifactJson(repo, id) {
-  const zip = gh(`repos/${repo}/actions/artifacts/${id}/zip`, { raw: true });
+export const artifactJson = (repo, id) =>
+  zipJson(gh(`repos/${repo}/actions/artifacts/${id}/zip`, { raw: true }));
+export function zipJson(zip) {
   const dir = mkdtempSync(join(tmpdir(), "verify-observe-"));
   try {
     const path = join(dir, "artifact.zip");
@@ -1309,9 +1310,10 @@ function parseArgs(argv) {
   return opts;
 }
 
-function repository(env) {
+export function repository(env, cwd = process.cwd()) {
   if (env.GH_REPO) return env.GH_REPO;
   const url = execFileSync("git", ["remote", "get-url", "origin"], {
+    cwd,
     encoding: "utf8",
   }).trim();
   const m = /github\.com[:/](.+?)(?:\.git)?$/.exec(url);

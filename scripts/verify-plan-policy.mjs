@@ -13,9 +13,10 @@
 // and guard as machinery, and finds Go packages as `go list ./...` does,
 // leaving out testdata and nested modules (#888); version 4 adds the engine
 // boundaries (#918); version 5 takes a change to which targets that record
-// exempts out of the machinery (#919).
+// exempts out of the machinery (#919); version 6 counts what credits CI's
+// results to a reviewer's run as machinery (#920).
 
-export const policyVersion = 5;
+export const policyVersion = 6;
 
 export const goModule = "tangentgarden";
 
@@ -270,6 +271,7 @@ const machineryFiles = exact(
   "scripts/verify-plan.mjs",
   "scripts/verify-plan-policy.mjs",
   "scripts/verify-change.mjs",
+  "scripts/verify-reuse.mjs",
   "scripts/verify-graph.mjs",
   "scripts/verify-observe.mjs",
   "scripts/go-race.mjs",

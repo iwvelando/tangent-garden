@@ -1364,6 +1364,38 @@ test("local records match the trees CI tested, apart from matching heads", () =>
   assert.deepEqual(local.verifiedBy, [70]);
 });
 
+// What a reviewer's run took from CI (#920) is counted apart from what ran
+// there, and the wait for it is no stage's work.
+test("a local record's files taken from CI are no local observation", () => {
+  const record = {
+    schema: "tangent-garden/verify-change-record",
+    route: { kind: "affected" },
+    head: "c1",
+    startTree: "t",
+    endTree: "t",
+    ok: true,
+    stages: [
+      { name: "test-go", offset: 0, seconds: 100, ok: true },
+      { name: "ci-evidence", offset: 100, seconds: 300, ok: true },
+      { name: "test-browser-owed", offset: 400, seconds: 50, ok: true },
+    ],
+    executed: ["chromium:tests/b.spec.ts"],
+    reuse: {
+      run: { id: 70, attempt: 2 },
+      credited: [{ unit: "chromium:tests/a.spec.ts" }],
+    },
+  };
+  const local = localStages(record, []);
+  assert.deepEqual(local.fromCi, { files: 1, run: 70, waitedSeconds: 300 });
+  assert.equal(local.wallSeconds, 450);
+  assert.equal(local.stageSeconds, 150);
+  assert.equal(local.overlapSeconds, 0);
+  // A record that asked CI nothing says nothing of it.
+  const { reuse, ...plain } = record;
+  void reuse;
+  assert.equal(localStages(plain, []).fromCi, null);
+});
+
 // Measured drift that a refresh cannot improve is reported, not acted on:
 // two one-file shards weighted at 200 s and measured at 350 s each.
 test("drift a refresh would not improve is reported without calling for maintenance", () => {

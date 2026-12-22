@@ -8,7 +8,13 @@
 //   make verify-change                         plan and run the working tree
 //   make verify-change ARGS="--dry-run"        show the route, run nothing
 //   make verify-change ARGS="--dry-run --head <rev>"  a commit's route
-//   make verify-change ARGS="--role reviewer"  record who ran it
+//   make verify-change ARGS="--role reviewer"  a reviewer's run, which
+//       takes the Chromium spec files CI has proved on this exact tree
+//   make verify-change ARGS="--role reviewer --local"  runs those here too
+//   make verify-change ARGS="--role reviewer --wait <minutes>"  waits for
+//       unfinished shards that long, 0 not at all
+//   make verify-change ARGS="--recheck"        before merge: do the last
+//       run's credits still hold, and is Verify green?
 //   make verify-change ARGS="--plan <plan.json>"  a saved, widened plan
 //
 // A plan takes one of four routes (`route`): Markdown alone runs nothing;
@@ -25,6 +31,13 @@
 // rebuilds only when that changed `web/examples`, serves each browser
 // stage its own preview, and fails when the candidate changes under it.
 //
+// A reviewer's run on the affected route does its local work first, then
+// asks scripts/verify-reuse.mjs which of its Chromium spec files a pull
+// request run has proved on this exact tree (#920). It runs the others, and
+// reads the evidence again at the end: whatever no longer holds runs too.
+// The artwork's gallery check and any spec file added by hand always run
+// here, and no other route or role asks CI anything.
+//
 // It writes a record and the pull request's verification section under
 // .verification/verify-change (ignored by Git). docs/contributing.md,
 // Verification plan, describes the routes and the handoff.
@@ -32,6 +45,7 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -40,7 +54,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localPool } from "./go-race.mjs";
 import { digestTree, makeRunner, workingTree } from "./pre-pr.mjs";
-import { chromiumResults } from "./verify-observe.mjs";
+import { repository } from "./verify-observe.mjs";
 import {
   effectiveUnits,
   explain,
@@ -49,6 +63,18 @@ import {
   widen,
 } from "./verify-plan.mjs";
 import * as defaultPolicy from "./verify-plan-policy.mjs";
+import {
+  candidateState,
+  ciSeconds,
+  drawsWithWebgl,
+  groupReasons,
+  listCases,
+  localSeconds,
+  packing,
+  reader,
+  scheduleOf,
+  settle,
+} from "./verify-reuse.mjs";
 import {
   changedPackages,
   describeChange,
@@ -151,6 +177,7 @@ export function stagesFor(
     parallel = true,
     reportDir = join(".verification", "verify-change", "reports"),
     platform = process.platform,
+    reuse = false,
   },
 ) {
   const units = [...effectiveUnits(plan)]
@@ -205,6 +232,13 @@ export function stagesFor(
     : null;
   const gallery = "chromium:tests/gallery.spec.ts";
   const chromium = of("chromium");
+  // What a reviewer's run looks for in CI first: not the artwork's gallery
+  // check, which reads what this run drew, nor a file asked for by hand.
+  const byHand = new Set((plan.additions ?? []).map((a) => a.unit));
+  const fromCi = reuse
+    ? chromium.filter((u) => !byHand.has(u) && !(thumbnails && u === gallery))
+    : [];
+  const here = chromium.filter((u) => !fromCi.includes(u));
   const extra = thumbnails && !chromium.includes(gallery) ? [gallery] : [];
   const webkit = of("webkit");
   // WebKit asked for without WebKit units (local:webkit): every WebKit
@@ -255,22 +289,28 @@ export function stagesFor(
       stream: true,
     });
   const files = (list) => list.map(nameOf).sort(order).join(" ");
-  if (chromium.length + extra.length)
-    after.push({
-      name: "test-browser",
-      args: ["test-browser", "SKIP_BUILD=1", "REPORTER=dot,json"],
-      env: {
-        TEST_FILES: files([...chromium, ...extra]),
-        PLAYWRIGHT_JSON_OUTPUT_NAME: join(reportDir, "chromium-report.json"),
-      },
-      browser: "chromium",
-      // This build on a preview of its own (scripts/pre-pr.mjs,
-      // stageEnvironment), never a server already running or BASE_URL.
-      preview: true,
-      units: chromium,
-      extra,
-      stream: true,
-    });
+  const browserStage = (units, extra, { name, report }) => ({
+    name,
+    args: ["test-browser", "SKIP_BUILD=1", "REPORTER=dot,json"],
+    env: {
+      TEST_FILES: files([...units, ...extra]),
+      PLAYWRIGHT_JSON_OUTPUT_NAME: join(reportDir, `${report}.json`),
+    },
+    browser: "chromium",
+    // This build on a preview of its own (scripts/pre-pr.mjs,
+    // stageEnvironment), never a server already running or BASE_URL.
+    preview: true,
+    units,
+    extra,
+    stream: true,
+  });
+  if (here.length + extra.length)
+    after.push(
+      browserStage(here, extra, {
+        name: "test-browser",
+        report: "chromium-report",
+      }),
+    );
   if (runsWebkit)
     after.push({
       name: "test-webkit",
@@ -295,6 +335,24 @@ export function stagesFor(
       name: "check-durations",
       args: ["check-durations", ...baseArgs(plan)],
       units: [],
+    });
+  // Last, so that CI works while the local stages do.
+  if (fromCi.length)
+    after.push({
+      name: "ci-evidence",
+      units: fromCi,
+      fromCi: true,
+      // The files CI did not prove, and those whose proof was lost since.
+      owed: (units) =>
+        browserStage(units, [], {
+          name: "test-browser-owed",
+          report: "chromium-owed-report",
+        }),
+      lost: (units) =>
+        browserStage(units, [], {
+          name: "test-browser-lost",
+          report: "chromium-lost-report",
+        }),
     });
   return { quick, scripts, go, build, wasm, thumbnails, after, gaps, skipped };
 }
@@ -399,6 +457,8 @@ export async function runChange({
   readGo,
   log,
   parallel = true,
+  // Asks CI for `wanted` units: scripts/verify-reuse.mjs's `settle`.
+  settle: askCi = null,
   controller = new AbortController(),
 }) {
   const all = stageList(stages);
@@ -481,6 +541,64 @@ export async function runChange({
     else if (!signal.aborted) fail(s.name);
   };
 
+  // What CI has proved is taken, and everything else in the stage runs
+  // here, by what is missing from the credits and never by what a reply
+  // says is owed. The credits are read again after that work.
+  let reuse = null;
+  const takeFromCi = async (s) => {
+    // A drawing to commit makes this another tree, so the run has failed.
+    const files = stages.thumbnails ? dirty() : "";
+    if (files) {
+      fail("gallery", `Commit the regenerated gallery files:\n${files}`);
+      return;
+    }
+    const t0 = now();
+    const ask = async (wanted, limit) => {
+      const r = await askCi({ wanted, limit, signal });
+      if (r.canceled) controller.abort();
+      return r;
+    };
+    reuse = { ...(await ask(s.units)), lost: [], checkedAgain: false };
+    const seconds = (now() - t0) / 1000;
+    const offset = (t0 - start) / 1000;
+    const ok = !signal.aborted;
+    times.push({ name: s.name, seconds, offset, ok });
+    results.push({ name: s.name, units: [], ok, seconds });
+    const without = (credits, units) => {
+      const held = new Set(credits.map((c) => c.unit));
+      return units.filter((u) => !held.has(u));
+    };
+    if (!ok) reuse.credited = [];
+    const owed = without(reuse.credited, s.units);
+    if (!ok) return;
+    if (owed.length) await timed(s.owed(owed), { stream: true });
+    if (signal.aborted) return;
+    if (owed.length && reuse.credited.length) {
+      const first = reuse.credited.map((c) => c.unit);
+      const again = await ask(first, 0);
+      if (signal.aborted) {
+        reuse.credited = [];
+        return;
+      }
+      const lost = without(again.credited, first);
+      reuse = {
+        ...reuse,
+        credited: again.credited,
+        failures: again.failures,
+        run: again.run ?? reuse.run,
+        lost: again.owed.filter((o) => lost.includes(o.unit)),
+        checkedAgain: true,
+      };
+      if (lost.length) {
+        log(
+          `verify-change: CI's evidence no longer holds for ${plural(lost.length, "spec file")}, so ${lost.length === 1 ? "it runs" : "they run"} here`,
+        );
+        await timed(s.lost(lost), { stream: true });
+      }
+    }
+    if (!signal.aborted) done.add(s);
+  };
+
   const before = stages.thumbnails ? digest() : null;
   const goDone = stages.go ? timed(stages.go, { stream: true }) : undefined;
   const checks = [...stages.quick, stages.scripts].filter(Boolean);
@@ -513,7 +631,7 @@ export async function runChange({
       rebuilt = digest() !== before;
       if (!rebuilt) continue;
     }
-    if (s.browser && !guarded) {
+    if ((s.browser || s.fromCi) && !guarded) {
       guarded = true;
       const changed = changedSince();
       if (changed.length) {
@@ -524,7 +642,8 @@ export async function runChange({
         break;
       }
     }
-    await timed(s, { stream: true });
+    if (s.fromCi) await takeFromCi(s);
+    else await timed(s, { stream: true });
   }
   if (!signal.aborted) {
     const changed = changedSince();
@@ -575,7 +694,12 @@ export async function runChange({
     stopped,
     notStarted,
     rebuilt,
-    executed: [...new Set([...done].flatMap((s) => s.units))].sort(order),
+    // What ran here: CI's stage holds units it may only have credited, and
+    // those it did not were run by stages of their own.
+    executed: [
+      ...new Set([...done].flatMap((s) => (s.fromCi ? [] : s.units))),
+    ].sort(order),
+    reuse,
     extra: [...new Set([...done].flatMap((s) => s.extra ?? []))].sort(order),
     vanished: vanished.sort(order),
     go,
@@ -660,6 +784,16 @@ export function changeRecord(result, context) {
   const wrapper = result.times
     .filter((t) => t.name !== "verify-change")
     .map(({ name, offset, seconds, ok }) => ({ name, offset, seconds, ok }));
+  if (result.reuse?.credited.length && context.reuse?.webgl.length)
+    evidence.push({
+      id: "ci-webgl",
+      text: softwareDrawn(context.reuse.webgl),
+    });
+  if (result.ok && result.reuse?.credited.length)
+    evidence.push({
+      id: "ci-recheck",
+      text: '`make verify-change ARGS="--recheck"` on the final head before merge: the files taken from CI still hold and Verify is green',
+    });
   const gaps = [...(rt.kind === "affected" ? (stages?.gaps ?? []) : [])];
   if (rt.kind === "full" && !context.darwin)
     gaps.push(
@@ -749,11 +883,62 @@ export function changeRecord(result, context) {
     go: result.go ?? null,
     // Exemptions the change adds or returns that a pass only skipped.
     raceSkips: result.raceSkips ?? [],
+    // What CI proved instead of this run, and why not the rest (#920).
+    // Null for an implementer's run, which never asks.
+    reuse: reuseRecord(result.reuse, context.reuse),
     messages: result.messages,
     evidence: { done, owed: evidence },
     gaps,
     ci: "pending",
   };
+}
+
+// `asked` is how the run stood toward CI before any reply: null when it
+// never asks, else its repository and why nothing was asked for.
+function reuseRecord(reply, asked) {
+  if (!asked) return null;
+  return {
+    repository: asked.repository ?? null,
+    refused: [...(asked.refused ?? []), ...(reply?.refused ?? [])],
+    run: reply?.run ?? null,
+    waitedSeconds: reply?.waited ?? 0,
+    checkedAgain: reply?.checkedAgain ?? false,
+    credited: reply?.credited ?? [],
+    ranHere: [...(reply?.owed ?? []), ...(reply?.lost ?? [])],
+    failures: reply?.failures ?? [],
+  };
+}
+
+// What a reviewer should know before taking CI's results for a change to
+// drawing code: this machine's GPU would not draw it again.
+const softwareDrawn = (paths) =>
+  `${listed(paths, 5)} ${paths.length === 1 ? "draws" : "draw"} with WebGL, which CI does in software: unless the change was already seen on a GPU, add the spec files that show it (\`make verify-plan ARGS="--add chromium:tests/<file> --reason '<why>' --role reviewer"\`), which then run here`;
+
+// The section's account of CI's evidence, apart from what ran here.
+function reuseLines(reuse) {
+  const out = [];
+  const { credited, run } = reuse;
+  if (credited.length) {
+    const cases = credited.reduce((n, c) => n + c.cases, 0);
+    const link = reuse.repository
+      ? `[run ${run.id}](https://github.com/${reuse.repository}/actions/runs/${run.id})`
+      : `run ${run.id}`;
+    const attempts = [...new Set(credited.map((c) => c.attempt))].sort();
+    out.push(
+      `- **Satisfied by CI, not run here:** ${plural(credited.length, "Chromium spec file")} (${plural(cases, "case")}), each passed the first time in ${link}, attempt ${attempts.join(" and ")}, whose shards tested merge \`${short(run.merge)}\` of this base and head, the same tree. Reading CI took ${Math.round(reuse.waitedSeconds)} s, any wait included${reuse.checkedAgain ? "; it was read again after the local work" : ""}.`,
+    );
+  } else out.push("- **Satisfied by CI, not run here:** nothing.");
+  if (reuse.refused.length)
+    out.push(`- **CI's results not used:** ${reuse.refused.join("; ")}.`);
+  else if (reuse.ranHere.length)
+    out.push(
+      `- **Run here instead:** ${groupReasons(reuse.ranHere).join("; ")}.`,
+    );
+  if (reuse.failures.length)
+    out.push(
+      `- **Failing in CI on this tree:** ${reuse.failures.join("; ")}. No pass here clears it.`,
+    );
+  return out;
 }
 
 const listed = (items, n = 30) =>
@@ -823,6 +1008,7 @@ export function handoff(record) {
       `- **Ran:** ${parts.length ? parts.join("; ") : "nothing"} (every unit below).`,
     );
   }
+  if (record.reuse) for (const line of reuseLines(record.reuse)) p(line);
   if (rt.kind === "affected" && pl.raceRecord)
     p(
       `- **Race record:** ${describeChange(pl.raceRecord)}.${
@@ -860,7 +1046,9 @@ export function handoff(record) {
   p(
     `- **Result:** ${
       record.ok
-        ? "passed"
+        ? record.reuse?.failures.length
+          ? "passed here, while CI fails on this tree"
+          : "passed"
         : record.canceled
           ? "canceled"
           : `failed at ${record.failed}`
@@ -882,7 +1070,7 @@ export function handoff(record) {
     p("  - None owed.");
   p(`- **Gaps:** ${record.gaps.length ? record.gaps.join("; ") : "none"}.`);
   p(
-    "- **Remote CI:** pending. Every pull request run is exhaustive, and its `observe` job compares this plan with every result; the reviewer reads both.",
+    `- **Remote CI:** ${record.reuse?.run ? `run ${record.reuse.run.id}, attempt ${record.reuse.run.attempt}, was ${record.reuse.run.conclusion ?? record.reuse.run.status} when last read` : "pending"}. Every pull request run is exhaustive, and its \`observe\` job compares this plan with every result; the reviewer reads both.`,
   );
   if (record.executed.length && rt.kind === "affected") {
     p();
@@ -890,6 +1078,17 @@ export function handoff(record) {
     p();
     for (const u of record.executed) p(`- \`${u}\``);
     for (const u of record.extra) p(`- \`${u}\` (for the artwork)`);
+    p();
+    p("</details>");
+  }
+  if (record.reuse?.credited.length) {
+    p();
+    p("<details><summary>Every spec file satisfied by CI</summary>");
+    p();
+    for (const c of record.reuse.credited)
+      p(
+        `- \`${c.unit}\`: ${plural(c.cases, "case")}, shard ${c.shard}, attempt ${c.attempt}`,
+      );
     p();
     p("</details>");
   }
@@ -945,7 +1144,14 @@ function parseArgs(argv) {
     else if (a === "--head") opts.head = value();
     else if (a === "--plan") opts.plan = value();
     else if (a === "--role") opts.role = value();
-    else throw new Error(`unknown option ${a}`);
+    else if (a === "--local") opts.local = true;
+    else if (a === "--recheck") opts.recheck = true;
+    else if (a === "--wait") {
+      const minutes = Number(value());
+      if (!(minutes >= 0) || !Number.isFinite(minutes))
+        throw new Error("--wait takes a number of minutes, 0 or more");
+      opts.wait = minutes * 60;
+    } else throw new Error(`unknown option ${a}`);
   }
   if (!["implementer", "reviewer"].includes(opts.role))
     throw new Error("--role is implementer or reviewer");
@@ -961,6 +1167,8 @@ const gitIn = (cwd) => (args, env) =>
   execFileSync("git", args, { cwd, encoding: "utf8", env });
 
 const describe = (s) => {
+  if (s.fromCi)
+    return `${s.name}: ${plural(s.units.length, "spec file")} from CI's run of this exact tree where its results prove them, else make test-browser`;
   const files = s.env?.TEST_FILES?.split(" ") ?? [];
   return `${s.name}: make ${s.args.join(" ")}${
     files.length
@@ -968,6 +1176,82 @@ const describe = (s) => {
       : ""
   }`;
 };
+
+// CI's evidence for the working directory, read through `gh`. `refusal`
+// says early why there can be none; `settle` takes what there is.
+function ciEvidence({ cwd, env, base, units, log }) {
+  const repo = repository(env, cwd);
+  const { durations, names } = scheduleOf(cwd);
+  const files = units.map((u) => u.slice(u.indexOf(":") + 1));
+  let cases;
+  const r = reader({
+    repo,
+    candidate: () => candidateState({ cwd, base, repo }),
+    listing: () => (cases ??= listCases({ cwd, files })),
+    packed: packing(names, durations),
+  });
+  return {
+    repository: repo,
+    refusal: () => r.refusal(),
+    settle: (options) =>
+      settle({
+        gather: r.gather,
+        localSeconds: (list) => localSeconds(list, durations),
+        ciSeconds: (job, list) => ciSeconds(job, list, durations, Date.now()),
+        log,
+        ...options,
+      }),
+  };
+}
+
+// Before a merge: the newest passing record of exactly this tree, whether
+// each file it took from CI is still proved, and whether Verify is green.
+async function recheck({ dir, tree, evidence, log }) {
+  const records = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith(".json"))
+        .sort()
+        .reverse()
+        .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")))
+    : [];
+  const now = tree();
+  const record = records.find(
+    (r) => r.schema === recordSchema && r.ok && r.candidate?.tree === now,
+  );
+  const problems = [];
+  let reply = null;
+  const wanted = record?.reuse?.credited.map((c) => c.unit) ?? [];
+  if (!record)
+    problems.push(
+      `no passing record of tree ${short(now)}: run make verify-change on it`,
+    );
+  else {
+    reply = await evidence(record.base, wanted).settle({ wanted, limit: 0 });
+    problems.push(...reply.refused);
+    if (!reply.refused.length) {
+      const held = new Set(reply.credited.map((c) => c.unit));
+      for (const unit of wanted)
+        if (!held.has(unit))
+          problems.push(
+            `${unit}: ${reply.owed.find((o) => o.unit === unit)?.reason ?? "no longer proved"}`,
+          );
+      if (reply.run?.conclusion !== "success")
+        problems.push(
+          `Verify is ${reply.run?.conclusion ?? reply.run?.status ?? "missing"}: a merge needs it green`,
+        );
+    }
+  }
+  if (problems.length) {
+    log(
+      `verify-change: not ready to merge:\n${problems.map((p) => `- ${p}`).join("\n")}`,
+    );
+    return { code: 1, problems };
+  }
+  log(
+    `Rechecked ${new Date().toISOString()}: on \`${short(record.head)}\`, tree \`${short(now)}\`, the ${plural(wanted.length, "spec file")} taken from CI still hold and Verify run ${reply.run.id}, attempt ${reply.run.attempt}, is green.`,
+  );
+  return { code: 0, problems };
+}
 
 // The command, with every effect injectable for the tests.
 export async function verifyChange({
@@ -981,12 +1265,20 @@ export async function verifyChange({
   now = () => performance.now(),
   readReport,
   readGo,
+  evidence = ciEvidence,
   controller = new AbortController(),
 } = {}) {
   const opts = parseArgs(argv);
   const state = resolve(cwd, env.VERIFICATION_DIR ?? ".verification");
   const git = gitIn(cwd);
   const tree = () => workingTree(git);
+  if (opts.recheck)
+    return recheck({
+      dir: join(state, "verify-change"),
+      tree,
+      evidence: (base, units) => evidence({ cwd, env, base, units, log }),
+      log,
+    });
   const startedAt = new Date().toISOString();
   const head = git(["rev-parse", "HEAD"]).trim();
   const current = makePlan({ cwd, base: opts.base, head: opts.head, tree });
@@ -1017,13 +1309,55 @@ export async function verifyChange({
   }
   const rt = route(plan);
   const reportDir = join(state, "verify-change", "reports");
-  const stages =
+  const stagesWith = (reuse) =>
     rt.kind === "affected"
-      ? stagesFor(plan, { darwin, parallel, reportDir })
+      ? stagesFor(plan, { darwin, parallel, reportDir, reuse })
       : null;
+  let stages = stagesWith(false);
+  // Only a reviewer's run looks to CI, and only for spec files a plan
+  // selected. Anything that rules it out leaves the run as it always was.
+  let ci = null;
+  let reuse = null;
+  if (opts.role === "reviewer") {
+    const units = stagesWith(true)?.after.find((s) => s.fromCi)?.units ?? [];
+    const refused = opts.local
+      ? ["the reviewer asked for a wholly local run (--local)"]
+      : rt.kind === "full"
+        ? ["the full route runs everything here"]
+        : !units.length
+          ? ["the plan leaves no Chromium spec file to look for"]
+          : [];
+    // The changed files that draw with WebGL, by their own text.
+    const webgl = (refused.length ? [] : (plan.changes ?? []))
+      .filter((c) => c.status !== "D" && /\.tsx?$/.test(c.path))
+      .map((c) => c.path)
+      .filter((path) =>
+        drawsWithWebgl(git(["show", `${plan.source.candidateTree}:${path}`])),
+      );
+    reuse = { repository: null, refused, webgl };
+    if (!refused.length && !opts.dryRun)
+      try {
+        ci = evidence({ cwd, env, base: plan.base, units, log });
+        reuse.repository = ci.repository ?? null;
+        reuse.refused = await ci.refusal();
+      } catch (error) {
+        reuse.refused = [
+          `CI could not be read: ${
+            String(error.stderr || error.message)
+              .trim()
+              .split("\n")[0]
+          }`,
+        ];
+      }
+    if (!reuse.refused.length) stages = stagesWith(true);
+  }
   log(explain(plan));
   log(`Route: ${rt.command ?? "nothing to run"} (${rt.reasons.join("; ")})`);
   if (stages) for (const s of stageList(stages)) log(`  ${describe(s)}`);
+  if (reuse?.refused.length)
+    log(`CI's results are not used: ${reuse.refused.join("; ")}`);
+  else if (reuse?.webgl.length)
+    log(`Before taking CI's results: ${softwareDrawn(reuse.webgl)}.`);
   if (opts.dryRun) return { code: 0, plan, route: rt, stages };
 
   const runner = run ?? makeRunner(log);
@@ -1064,6 +1398,8 @@ export async function verifyChange({
       readReport:
         readReport ?? ((s) => readJson(s.env.PLAYWRIGHT_JSON_OUTPUT_NAME)),
       readGo: readGo ?? ((s) => readJson(s.env.RACE_TIMINGS)),
+      settle: ({ limit = opts.wait ?? null, ...options }) =>
+        ci.settle({ limit, ...options }),
     });
   } else {
     const start = now();
@@ -1143,6 +1479,7 @@ export async function verifyChange({
     darwin,
     parallel,
     notApplied,
+    reuse,
   });
   const text = handoff(record);
   log("");
@@ -1164,7 +1501,7 @@ export async function verifyChange({
   }
   log(
     record.ok
-      ? `verify-change: ${rt.kind === "none" ? "nothing to run" : "passed"}`
+      ? `verify-change: ${rt.kind === "none" ? "nothing to run" : "passed"}${record.reuse?.failures.length ? ` here, while CI fails on this tree: ${record.reuse.failures.join("; ")}` : ""}`
       : `verify-change: ${record.canceled ? "canceled" : `${record.failed} failed`}${record.notRun.length ? `; not run: ${record.notRun.join(", ")}` : ""}`,
   );
   return { code: record.ok ? 0 : record.canceled ? 130 : 1, record, plan };

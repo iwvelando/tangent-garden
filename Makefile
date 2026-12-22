@@ -1,4 +1,4 @@
-.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-native test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations verify-plan verify-change verification-observations verification-replay ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
+.PHONY: install wasm bench preset-hashes preset-fixtures test test-go test-go-local test-go-race test-go-native test-go-cover test-wasm test-scripts test-browser test-webkit test-durations race-durations verification-report schedule-report check-durations verify-plan verify-change verification-reuse verification-observations verification-replay ci-failure typecheck vet format format-check build dev dev-lan preview preview-lan check pre-pr clean share-card thumbnails
 
 install:
 	npm ci
@@ -43,7 +43,7 @@ test-wasm: $(if $(SKIP_WASM),,wasm)
 # Tests of the project scripts that need no engine. SCRIPT_TESTS="<file>..."
 # runs only those, as make verify-change does for the ones its plan selects.
 test-scripts:
-	node --test $(or $(SCRIPT_TESTS),scripts/verify-change.test.mjs scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/race-record.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs)
+	node --test $(or $(SCRIPT_TESTS),scripts/verify-change.test.mjs scripts/verify-reuse.test.mjs scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/race-record.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs)
 # Times large implicit surfaces and curve meshes; ARGS="--compare <site or directory>" adds another engine.
 bench: wasm
 	node scripts/bench-spatial.mjs $(ARGS)
@@ -92,10 +92,19 @@ verify-plan:
 # expands to the full suite, make check-durations for durations alone and
 # nothing for Markdown alone. Writes a record and the PR's verification
 # section under .verification/verify-change. ARGS="--dry-run" only shows
-# the route; "--role reviewer"; "--plan <plan.json>" runs a saved,
-# widened plan of this tree.
+# the route; "--plan <plan.json>" runs a saved, widened plan of this tree.
+# "--role reviewer" leaves out the Chromium spec files CI has proved on
+# this exact tree (#920), with "--local" to run those too and "--wait
+# <minutes>" to set the wait for CI. "--recheck", before a merge, asks
+# whether they still hold and Verify is green.
 verify-change:
 	@node scripts/verify-change.mjs $(ARGS)
+# What a past run (RUN=<id>) would have proved for the tree checked out
+# here, at its end or ARGS="--at <UTC time>": how make verify-change
+# ARGS="--role reviewer" reads CI, credited to nothing (#920). Needs `gh`.
+verification-reuse:
+	@test -n "$(RUN)" || { echo 'usage: make verification-reuse RUN=<run id> [ARGS="--at <UTC time>"]'; exit 2; }
+	@node scripts/verify-reuse.mjs --run $(RUN) $(ARGS)
 # Pull request runs' comparisons of their plan with every test's outcome,
 # as a compact summary: RUNS=1400-1500, PR=<n>, or ARGS="--days 14";
 # --summary FILE, --merge FILE, --from-summary FILE, --from-branch
