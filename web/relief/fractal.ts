@@ -8,7 +8,13 @@ import { roundedGenerated } from "../atlas-queue";
 import type { EscapeCamera, EscapeStudy } from "../escape/study";
 import { tiered } from "../help";
 import type { RecursiveStudy } from "../recursive/model";
-import { askedColors, colorsProblem, type StepColors } from "./colors";
+import {
+  askedColors,
+  colorsProblem,
+  openingBands,
+  openingColors,
+  type StepColors,
+} from "./colors";
 import type { FractalSource, ReliefSource } from "./model";
 
 export type FractalDraft =
@@ -52,6 +58,9 @@ export type LevelRise = {
 // The layers a level rises when stepping is turned on: two 0.2 mm layers
 // cover the color below more surely than one.
 export const openingRise: LevelRise = { layers: 2 };
+// The most layers a link carries; Go bounds the rise itself at 20 mm,
+// whatever the layer height.
+export const maxRiseLayers = 1e6;
 // Whether a draft's levels can step: raised lines of a contour of two or
 // more levels. Elsewhere the setting hides, and a kept rise waits unsent.
 export const steppable = (
@@ -59,6 +68,38 @@ export const steppable = (
   treatment: "raised" | "recessed",
 ): d is Extract<FractalDraft, { kind: "contour" }> =>
   d?.kind === "contour" && treatment === "raised" && d.count >= 2;
+
+// A draft whose rise can be linked: while the setting hides, layers,
+// filaments or bands left unusable return to the opening ones, since a link
+// would carry them with nowhere to enter them (as settledClimb does for a
+// climb). Usable ones wait as they are, even for more levels than remain.
+export function settledRise(
+  d: FractalDraft,
+  treatment: "raised" | "recessed",
+): FractalDraft {
+  const shown: boolean = steppable(d, treatment);
+  if (d.kind !== "contour" || !d.rise || shown) return d;
+  const { layers, colors } = d.rise;
+  const badLayers = !(
+    Number.isInteger(layers) &&
+    layers >= 1 &&
+    layers <= maxRiseLayers
+  );
+  const badColors = !!colors && !!colorsProblem(colors, maxLevels, "level");
+  if (!badLayers && !badColors) return d;
+  return {
+    ...d,
+    rise: {
+      ...d.rise,
+      ...(badLayers && { layers: openingRise.layers }),
+      ...(badColors && {
+        colors: colors.bands
+          ? { ...colors, bands: openingBands(d.count).bands }
+          : { ...colors, filaments: openingColors(d.count).filaments },
+      }),
+    },
+  };
+}
 
 // A stepped relief's request (physical.LevelSteps), sent only where the
 // levels can step.

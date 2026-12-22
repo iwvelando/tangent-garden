@@ -58,6 +58,7 @@ import {
   fractalSourceOf,
   fractalColors,
   fractalSteps,
+  settledRise,
   steppable,
   type FractalDraft,
 } from "./fractal";
@@ -203,7 +204,7 @@ export function ReliefWorkshop({
   // A finite fractal source: its own controls edit the source, which the
   // plaque's settings never change.
   const fractal = source.kind === "fractal";
-  const [draft, setDraft] = useState<FractalDraft | undefined>(() =>
+  const [kept, setDraft] = useState<FractalDraft | undefined>(() =>
     source.kind === "fractal" ? structuredClone(source.draft) : undefined,
   );
   const [settings, setSettings] = useState<ReliefPhysical>(() => {
@@ -299,6 +300,9 @@ export function ReliefWorkshop({
   }, []);
 
   const p = settings;
+  // A rise hidden by either the settings or the levels settles at once.
+  const draft = kept && settledRise(kept, p.treatment);
+  if (draft !== kept) setDraft(draft);
   // A fractal source's name follows its draft: the generation or levels
   // as edited here.
   const name = draft ? fractalName(draft) : source.name;

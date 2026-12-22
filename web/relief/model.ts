@@ -50,6 +50,7 @@ import {
   acrossChoices,
   iterationChoices,
   maxLevels,
+  maxRiseLayers,
   type ContourSettings,
   type LevelRise,
 } from "./fractal";
@@ -773,11 +774,10 @@ const contourSchema: SchemaOf<ContourSettings> = {
     across: { range: [acrossChoices[0], acrossChoices.at(-1)!] },
     iterations: { range: [iterationChoices[0], iterationChoices.at(-1)!] },
     span: { range: [0, 16] },
-    // Go bounds the rise at 20 mm, whatever the layer height.
     rise: {
       optional: {
         fields: {
-          layers: { range: [1, 1e6] },
+          layers: { range: [1, maxRiseLayers] },
           away: { optional: "boolean" },
           terraces: { optional: "boolean" },
           colors: { optional: colorsSchema },
