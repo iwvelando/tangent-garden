@@ -1884,6 +1884,108 @@ test("a file is judged by the declarations that differ, unless its imports do", 
   ]);
 });
 
+test("names are read as Go reads them, beyond ASCII", () => {
+  // Each puts code the drawing runs in the cup's own file, under a name no
+  // ASCII pattern sees; only its body or value changes.
+  const after = "package solid\n\nfunc Cup() int { return wall(2) }\n\n";
+  const drawing = (use) =>
+    `package draw\n\nimport "tangentgarden/solid"\n\nfunc Curve() any { return ${use} }\n`;
+  for (const [declared, use, more = {}] of [
+    [(n) => `func Δh() int { return ${n} }\n`, "solid.Δh()"],
+    [(n) => `var Δh = [1]int{${n}}\n`, "solid.Δh"],
+    [(n) => `const (\n\ta = 1\n\tΔh = ${n}\n)\n`, "solid.Δh"],
+    [(n) => `type Δh struct{ a [${n}]int }\n`, "solid.Δh{}"],
+    [
+      (n) => `func (s Größe) Weite() int { return ${n} }\n`,
+      "solid.Größe{}",
+      { "solid/shape.go": "package solid\n\ntype Größe struct{}\n" },
+    ],
+    // Reached inside its own package, through an ASCII name.
+    [
+      (n) => `func δ() int { return ${n} }\n`,
+      "solid.Shared()",
+      {
+        "solid/shared.go":
+          "package solid\n\nfunc Shared() int { return 2*δ() }\n",
+      },
+    ],
+    // A letter that is no ASCII word character beside an ASCII name.
+    [
+      (n) => `func hΔ() int { return ${n} }\n`,
+      "solid.Shared()",
+      {
+        "solid/shared.go":
+          "package solid\n\nfunc Shared() int { return hΔ() }\n",
+      },
+    ],
+  ])
+    broadPlan(
+      enginePlan(
+        "solid/cup.go",
+        { "solid/cup.go": after + declared(2) },
+        {
+          before: {
+            ...more,
+            "solid/cup.go": after + declared(1),
+            "draw/draw.go": drawing(use),
+          },
+        },
+      ),
+      /main/,
+      declared(1),
+    );
+  // An import's own name for the package.
+  broadPlan(
+    enginePlan(
+      "solid/cup.go",
+      {},
+      {
+        before: {
+          "draw/draw.go":
+            'package draw\n\nimport σ "tangentgarden/solid"\n\nfunc Curve() int { return σ.Cup() }\n',
+        },
+      },
+    ),
+    /main/,
+  );
+  // Prose and strings stay free to use any letter.
+  assert.deepEqual(
+    specsOf(
+      enginePlan("solid/cup.go", {
+        "solid/cup.go":
+          'package solid\n\n// δ is small.\nfunc Cup() int { δ := wall(3); return len("Δ") + δ }\n',
+      }),
+    ),
+    ["cups"],
+  );
+});
+
+test("a function on a line of its own continues a declaration only as Go would", () => {
+  // var cup = <newline> func() error {…}: one declaration, whose calls count.
+  const split = (n) =>
+    `package solid\n\nfunc Cup() int { return run(hook) }\n\nvar hook =\nfunc() error { return rim(${n}) }\n`;
+  const plan = enginePlan(
+    "solid/rim.go",
+    {
+      "solid/rim.go": "package solid\n\nfunc rim(n int) error { return nil }\n",
+    },
+    { before: { "solid/cup.go": split(1) } },
+  );
+  broadPlan(plan, /starts/);
+  // After a complete declaration, a function must have a name.
+  for (const text of [
+    "package solid\n\nvar a = 1\nfunc (n int) int { return n }\n",
+    'package solid\n\nvar a = ""\nfunc !odd() int { return 1 }\n',
+    "package solid\n\nfunc (c cup) Fill[T any](v T) {}\n",
+    "package solid\n\nfunc (*) Fill() {}\n",
+  ])
+    broadPlan(
+      enginePlan("solid/cup.go", { "solid/cup.go": text }),
+      /cannot name/,
+      text,
+    );
+});
+
 test("a method is reached through an interface, an embedded type or the standard library", () => {
   const types = (method) => ({
     "solid/shape.go":
@@ -2088,6 +2190,51 @@ test("a boundary holds only while every step of its chain does", () => {
       },
       /no engine of its own/,
     ],
+    // It makes one, and prints on another handed to it.
+    [
+      {
+        "web/cups/Workshop.tsx":
+          "const scalars = new EngineClient();\nexport const prepare = (props: any) => props.engine.cup({});\n",
+      },
+      /no engine of its own/,
+    ],
+    [
+      {
+        "web/cups/Workshop.tsx":
+          "const scalars = new EngineClient();\nexport function prepare(props: any) {\n  const client = props.engine;\n  return client.cup({});\n}\n",
+      },
+      /no engine of its own/,
+    ],
+    [
+      {
+        "web/cups/Workshop.tsx":
+          "export function prepare(props: any) {\n  let client = new EngineClient();\n  if (props.engine) client = props.engine;\n  return client.cup({});\n}\n",
+      },
+      /no engine of its own/,
+    ],
+    [
+      {
+        "web/cups/Workshop.tsx":
+          "export function prepare(client: any) {\n  return client.cup({});\n}\nconst client = new EngineClient();\n",
+      },
+      /no engine of its own/,
+    ],
+    // It keeps one that a notebook may have given it.
+    [
+      {
+        "web/cups/Workshop.tsx":
+          "export function prepare(kept: any, props: any) {\n  kept.current = props.engine;\n  kept.current ??= new EngineClient();\n  const c = kept.current;\n  return c.cup({});\n}\n",
+      },
+      /no engine of its own/,
+    ],
+    // Called by a name looked up at run time.
+    [
+      {
+        "web/shared.ts":
+          'const kinds = ["cup", "dish"];\nexport const run = (c: any, k: number) => c[kinds[k]]({});\n',
+      },
+      /web\/shared\.ts names it, outside/,
+    ],
     // The worker calls it elsewhere: another action, or before dispatch.
     [
       {
@@ -2157,6 +2304,41 @@ test("a boundary holds only while every step of its chain does", () => {
           before: {
             "web/shared.ts":
               "export const shared = (study: any) => [study.cup, study.cup.size];\n",
+          },
+        },
+      ),
+    ),
+    ["cups"],
+  );
+  // A module reviewed as naming something else by the same word.
+  const cups = enginePolicy.engineBoundaries.tangentGardenCup;
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/cup.go",
+        {},
+        {
+          before: { "web/shared.ts": 'export const shared = "cup";\n' },
+          over: {
+            engineBoundaries: {
+              tangentGardenCup: { ...cups, alsoNamed: ["web/shared.ts"] },
+            },
+          },
+        },
+      ),
+    ),
+    ["cups"],
+  );
+  // One client kept across jobs, and still the module's own.
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/cup.go",
+        {},
+        {
+          before: {
+            "web/cups/Workshop.tsx":
+              "export function prepare(kept: any) {\n  kept.current ??= new EngineClient();\n  const c = kept.current;\n  return c.cup({});\n}\nexport const stop = (kept: any, all: any[]) => {\n  kept.current = null;\n  return all.filter((c) => c.size);\n};\n",
           },
         },
       ),

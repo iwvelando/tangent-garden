@@ -104,7 +104,9 @@ export const areaMarkers = {
 // - one function of cmd/wasm registers the global, and does nothing else;
 // - the worker calls it only in the block of `action`;
 // - one method of the client, of the same name, sends that action;
-// - exactly `consumers` call that method, each on an engine it made.
+// - exactly `consumers` call that method, each on an engine it made, and no
+//   other module holds the method's name in a string that could look it up,
+//   except `alsoNamed`, reviewed as meaning something else by it.
 //
 // A spec can run it when it exercises an area that loads a consumer and its
 // words, or a helper's, match `opened`, what shows the consumer: a workshop
@@ -113,7 +115,7 @@ export const areaMarkers = {
 // its area.
 //
 // The last step is why a print cannot disturb a drawing: its Go runs in a
-// worker of its own, so no state, memory or panic of its reaches another
+// worker the workshop made for itself, so no state, memory or panic of its reaches another
 // request. A step that does not hold leaves the function's Go reaching
 // every spec, with the reason; so does any function not listed here. Add one
 // only with evidence that every spec that can run it is selected
@@ -154,6 +156,8 @@ export const engineBoundaries = {
   tangentGardenRecursiveSolid: {
     action: "recursiveSolid",
     consumers: ["web/recursive-solid/Workshop.tsx"],
+    // The study link's field of that name.
+    alsoNamed: ["web/recursive-solid/Context.ts", "web/spatial/link.ts"],
     opened: workshop,
   },
   tangentGardenOloidSolid: {
@@ -170,6 +174,8 @@ export const engineBoundaries = {
   tangentGardenDetail: {
     action: "detail",
     consumers: ["web/detail/DetailPanel.tsx"],
+    // The drum's view of a detail, and a shader's uniform.
+    alsoNamed: ["web/zoetrope/Workshop.tsx", "web/zoetrope/observer.ts"],
     opened: workshop,
   },
 };

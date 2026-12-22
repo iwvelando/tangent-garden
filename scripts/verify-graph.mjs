@@ -278,10 +278,10 @@ export function goImports(text, module) {
     else if (spec.startsWith(`${module}/`))
       imports.add(spec.slice(module.length + 1));
   };
-  for (const m of text.matchAll(/^\s*import\s+(?:[\w.]+\s+)?"([^"]+)"/gm))
+  for (const m of text.matchAll(/^\s*import\s+(?:[^\s"(]+\s+)?"([^"]+)"/gm))
     take(m[1]);
   for (const m of text.matchAll(/^\s*import\s*\(([\s\S]*?)^\s*\)/gm))
-    for (const s of m[1].matchAll(/^\s*(?:[\w.]+\s+)?"([^"]+)"/gm)) take(s[1]);
+    for (const s of m[1].matchAll(/^\s*(?:[^\s"]+\s+)?"([^"]+)"/gm)) take(s[1]);
   return { pkg, imports };
 }
 
@@ -481,9 +481,17 @@ export function goClosure(graph, start) {
 const goLiterals =
   /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|`[^`]*`|'(?:[^'\\\n]|\\.)+'/g;
 const blank = (text) => text.replace(/[^\n]/g, " ");
-// The same text with every comment, string and rune blanked, and its length
-// and lines kept.
-const blankGo = (text) => text.replace(goLiterals, blank);
+// A Go identifier: any letters, not only ASCII's, which \w and \b know alone.
+const letter = "[\\p{L}\\p{Nd}_]";
+const name = `[\\p{L}_]${letter}*`;
+const names = `${name}(?:\\s*,\\s*${name})*`;
+const go = (pattern, flags = "") => new RegExp(pattern, `u${flags}`);
+// The same text with every comment, string and rune blanked, and its length,
+// its lines and a literal's quotes kept.
+const blankGo = (text) =>
+  text.replace(goLiterals, (m) =>
+    m.startsWith("/") ? blank(m) : m[0] + blank(m.slice(1, -1)) + m.at(-1),
+  );
 // The same with comments alone blanked, directives such as //go:build kept.
 const codeGo = (text) =>
   text.replace(goLiterals, (m) =>
@@ -515,7 +523,10 @@ export function goDeclarations(source) {
   const starts = [];
   let depth = 0;
   for (const m of text.matchAll(
-    /[({[]|[)}\]]|(?<=^|\n|;)[ \t]*(?:func|type|var|const|import)\b/g,
+    go(
+      `[({[]|[)}\\]]|(?<=^|\\n|;)[ \\t]*(?:func|type|var|const|import)(?!${letter})`,
+      "g",
+    ),
   )) {
     if (/^[({[]$/.test(m[0])) depth++;
     else if (/^[)}\]]$/.test(m[0])) depth--;
@@ -536,31 +547,39 @@ export function goDeclarations(source) {
     }
     const d = { kind, names: [], recv: null, text: part };
     d.code = code.slice(at, end).trim();
+    // A line that ends in an operator goes on, as Go reads it: a function
+    // type or literal on the next is part of the same declaration.
+    const last = decls.at(-1);
+    if (
+      last &&
+      /[^\s)}\]"'`;\p{L}\p{Nd}_]$/u.test(text.slice(0, at).trimEnd())
+    ) {
+      last.text += `\n${part}`;
+      last.code += `\n${d.code}`;
+      continue;
+    }
     if (kind === "func") {
-      const method = /^func\s*\(([^)]*)\)\s*(\w+)/.exec(part);
-      const name = method?.[2] ?? /^func\s+(\w+)/.exec(part)?.[1];
-      if (!name) {
-        // A function type or literal on a line of its own: part of the
-        // declaration before it.
-        const last = decls.at(-1);
-        if (!last)
-          return { decls: [], header: "", problem: "an unnamed function" };
-        last.text += `\n${part}`;
-        last.code += `\n${d.code}`;
-        continue;
+      const method = go(
+        `^func\\s*\\(([^)]*[^)\\s])\\s*\\)\\s*(${name})\\s*\\(`,
+      ).exec(part);
+      const own =
+        method?.[2] ?? go(`^func\\s+(${name})\\s*[[(]`).exec(part)?.[1];
+      if (own) d.names.push(own);
+      if (method) {
+        d.recv = go(`(${name})\\s*(?:\\[[^\\]]*\\]\\s*)?$`).exec(
+          method[1],
+        )?.[1];
+        if (!d.recv) d.names = [];
       }
-      d.names.push(name);
-      if (method)
-        d.recv = /(\w+)\s*(?:\[[^\]]*\]\s*)?$/.exec(method[1])?.[1] ?? null;
     } else {
       const group = /^\w+\s*\(([\s\S]*)\)\s*;?$/.exec(part);
       const lists = group
-        ? outermost(group[1]).matchAll(/(?:^|[\n;])\s*(\w+(?:\s*,\s*\w+)*)/g)
-        : part.matchAll(/^\w+\s+(\w+(?:\s*,\s*\w+)*)/g);
+        ? outermost(group[1]).matchAll(go(`(?:^|[\\n;])\\s*(${names})`, "g"))
+        : part.matchAll(go(`^\\w+\\s+(${names})`, "g"));
       for (const m of lists) d.names.push(...m[1].split(/\s*,\s*/));
     }
     if (!d.names.length)
-      return { decls: [], header: "", problem: "a declaration with no name" };
+      return { decls: [], header: "", problem: "a declaration it cannot name" };
     decls.push(d);
   }
   return { decls, header, problem: null };
@@ -568,16 +587,16 @@ export function goDeclarations(source) {
 
 // The module packages a Go file imports, by the name its code uses.
 function goImportNames(text, goModule, packageName) {
-  const names = new Map();
+  const imported = new Map();
   let dot = false;
   for (const m of text.matchAll(
-    new RegExp(`([\\w.]+)?[ \\t]*"${goModule}/([^"\\n]+)"`, "g"),
+    new RegExp(`([^\\s"(;]+)?[ \\t]*"${goModule}/([^"\\n]+)"`, "g"),
   )) {
     const alias = m[1] === "import" ? undefined : m[1];
     if (alias === ".") dot = true;
-    names.set(alias ?? packageName(m[2]), m[2]);
+    imported.set(alias ?? packageName(m[2]), m[2]);
   }
-  return { names, dot };
+  return { names: imported, dot };
 }
 
 // Every declaration a program is built from, and what each names. `entry`
@@ -614,11 +633,13 @@ export function goProgram(source, graph, { entry, goModule }) {
   // another package's through its import.
   for (const { decls } of files.values())
     for (const d of decls) {
-      d.words = new Set(d.text.match(/[A-Za-z_]\w*/g));
+      d.words = new Set(d.text.match(go(name, "g")));
       d.uses = new Set();
       for (const w of d.words)
         for (const x of byName.get(`${d.dir} ${w}`) ?? []) d.uses.add(x);
-      for (const m of d.text.matchAll(/\b(\w+)\s*\.\s*(\w+)/g)) {
+      for (const m of d.text.matchAll(
+        go(`(?<!${letter})(${name})\\s*\\.\\s*(${name})`, "g"),
+      )) {
         const from = d.imports.get(m[1]);
         if (from !== undefined)
           for (const x of byName.get(`${from} ${m[2]}`) ?? []) d.uses.add(x);
@@ -648,11 +669,11 @@ export function goReaches(program, starts, skip = () => false) {
     if (d.kind === "type")
       for (const n of d.names)
         for (const m of program.methods.get(`${d.dir} ${n}`) ?? []) {
-          const [name] = m.names;
-          if (/^[A-Z]/.test(name) || words.has(name)) add(m);
+          const [own] = m.names;
+          if (/^\p{Lu}/u.test(own) || words.has(own)) add(m);
           else {
-            if (!waiting.has(name)) waiting.set(name, []);
-            waiting.get(name).push(m);
+            if (!waiting.has(own)) waiting.set(own, []);
+            waiting.get(own).push(m);
           }
         }
     for (const w of d.words)

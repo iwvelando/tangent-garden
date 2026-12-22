@@ -294,10 +294,67 @@ function boundaryProblem(source, graph, policy, name, boundary, registered) {
   const gone = reviewed.find((p) => !consumers.includes(p));
   if (gone) return `${gone} no longer calls it`;
   if (!consumers.length) return "it has no reviewed consumer";
-  const borrowed = consumers.find(
-    (p) => !/\bnew EngineClient\(/.test(source.read(p)),
+  // Its name as a string could be looked up to call it, wherever it is not
+  // reviewed as meaning something else.
+  const quoted = new RegExp(`["'\`]${action}["'\`]`);
+  const named = source.paths.find(
+    (p) =>
+      p.startsWith("web/") &&
+      scriptText.test(p) &&
+      ![policy.engineClient, policy.engineWorker].includes(p) &&
+      !reviewed.includes(p) &&
+      !(boundary.alsoNamed ?? []).includes(p) &&
+      quoted.test(source.read(p) ?? ""),
   );
+  if (named) return `${named} names it, outside its reviewed consumers`;
+  const borrowed = consumers.find((p) => !onOwnEngine(source.read(p), action));
   return borrowed ? `${borrowed} calls it on no engine of its own` : null;
+}
+
+// Whether each call of the method in a module is on an engine the module
+// made: a name whose nearest introduction before the call gives it one, and
+// which is given nothing else anywhere, or a ref's `current` that holds one.
+// A parameter or a destructured name may be anyone's.
+function onOwnEngine(text, action) {
+  const given = (held) =>
+    [
+      ...text.matchAll(
+        new RegExp(
+          `(?<![\\w$.])${escapeRegex(held)}\\s*(?:\\?\\?|\\|\\|)?=(?![=>])\\s*([^;\\n]*)`,
+          "g",
+        ),
+      ),
+    ].map((m) => ({ at: m.index, value: m[1].trim() }));
+  const made = (value) => value === "new EngineClient()";
+  const own = (value) => {
+    if (made(value)) return true;
+    if (!/^[\w$]+\.current$/.test(value)) return false;
+    const kept = given(value).filter((g) => g.value !== "null");
+    return kept.length > 0 && kept.every((g) => made(g.value));
+  };
+  const isOwn = (name, call) => {
+    const n = `(?<![\\w$.])${escapeRegex(name)}\\b`;
+    const handed = new RegExp(
+      [
+        `\\bfunction\\b[^{(]*\\([^)]*${n}[^)]*\\)`,
+        `\\([^()]*${n}[^()]*\\)\\s*(?::[^=;{}]*)?=>`,
+        `${n}\\s*=>`,
+        `\\{[^{}]*${n}[^{}]*\\}\\s*=(?!=)`,
+      ].join("|"),
+      "g",
+    );
+    const before = text.slice(0, call);
+    const values = given(name);
+    const bound = values.filter((g) => g.at < call).at(-1)?.at ?? -1;
+    const last = [...before.matchAll(handed)].at(-1)?.index ?? -1;
+    return bound > last && values.every((g) => own(g.value));
+  };
+  return [...text.matchAll(new RegExp(`\\.\\s*${action}\\s*\\(`, "g"))].every(
+    (m) => {
+      const on = /(?<![\w$.])([\w$]+)\s*$/.exec(text.slice(0, m.index));
+      return !!on && isOwn(on[1], m.index);
+    },
+  );
 }
 
 // Whether a register function's body is one statement: its text, comments
