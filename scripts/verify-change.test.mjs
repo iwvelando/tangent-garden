@@ -2363,6 +2363,41 @@ test("--recheck goes by the reviewer's newest finished record of the tree", asyn
   }
 });
 
+test("one failed read at the start leaves the question open; no gh closes it", async () => {
+  const all = ["a.spec.ts", "b.spec.ts", "c.spec.ts"];
+  for (const [error, taken] of [
+    [
+      Object.assign(new Error("Command failed: gh api"), {
+        stderr: "gh: No server is currently available (HTTP 503)",
+      }),
+      3,
+    ],
+    [Object.assign(new Error("gh is not installed"), { final: true }), 0],
+  ]) {
+    const f = reviewed([all]);
+    try {
+      const stand = f.options.evidence();
+      f.options.evidence = () => ({
+        ...stand,
+        refusal: async () => {
+          throw error;
+        },
+      });
+      const { code, record } = await verifyChange({
+        argv: reviewer(),
+        ...f.options,
+      });
+      assert.equal(code, 0, record.failed);
+      assert.equal(record.reuse.credited.length, taken);
+      assert.equal(f.files.length, taken ? 0 : 1);
+      assert.equal(f.asked.length, taken ? 1 : 0);
+      if (!taken) assert.match(handoff(record), /gh is not installed/);
+    } finally {
+      f.r.cleanup();
+    }
+  }
+});
+
 test("--wait takes minutes, and only a number of them", async () => {
   const f = reviewed([["a.spec.ts", "b.spec.ts", "c.spec.ts"]]);
   try {

@@ -1328,15 +1328,21 @@ export async function verifyChange({
       try {
         ci = evidence({ cwd, env, base: plan.base, units, log });
         reuse.repository = ci.repository ?? null;
-        reuse.refused = await ci.refusal();
+        reuse.refused = await ci.refusal().catch((error) => {
+          if (error.final) throw error;
+          // This only asks early. The local stages take minutes, and the
+          // evidence is read after them with tries of its own.
+          log(
+            `verify-change: CI could not be read yet (${
+              String(error.stderr || error.message)
+                .trim()
+                .split("\n")[0]
+            }); it is asked again after the local stages`,
+          );
+          return [];
+        });
       } catch (error) {
-        reuse.refused = [
-          `CI could not be read: ${
-            String(error.stderr || error.message)
-              .trim()
-              .split("\n")[0]
-          }`,
-        ];
+        reuse.refused = [error.message];
       }
     if (!reuse.refused.length) stages = stagesWith(true);
   }

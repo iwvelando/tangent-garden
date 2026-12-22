@@ -178,7 +178,6 @@ function fileProblem(listed, reported) {
   return null;
 }
 
-// The spec files CI's packing gives each of `total` shards.
 // Chromium's shard count in ci.yml, which a run that has listed no job yet
 // will use: a credit needs the candidate's workflow to be the base's.
 export const shardCount = (text) =>
@@ -186,6 +185,7 @@ export const shardCount = (text) =>
     /name: chromium \(\$\{\{[\s\S]*?\n +total: \[(\d+)\]/.exec(text)?.[1],
   ) || null;
 
+// The spec files CI's packing gives each of `total` shards.
 export const packing = (names, durations) => (total) =>
   packShards(
     names.filter((f) => f.endsWith(".spec.ts") && !chromiumIgnore.test(f)),
@@ -654,6 +654,15 @@ export async function settle({
 // ---------------------------------------------------------------------------
 // Reading GitHub and the candidate.
 
+// Why `gh` cannot work at all, however often it is asked, or null for an
+// error that may pass.
+export const ghProblem = ({ code, stderr = "" }) =>
+  code === "ENOENT"
+    ? "GitHub could not be read: gh is not installed"
+    : code === 4 || /HTTP 401/.test(stderr)
+      ? "GitHub could not be read: gh is not logged in"
+      : null;
+
 const gh = (path, { raw = false } = {}) =>
   new Promise((done, fail) =>
     execFile(
@@ -665,8 +674,15 @@ const gh = (path, { raw = false } = {}) =>
         timeout: 60_000,
       },
       (error, out, stderr) => {
-        if (error) fail(Object.assign(error, { stderr: String(stderr ?? "") }));
-        else done(raw ? out : JSON.parse(out));
+        if (error) {
+          Object.assign(error, { stderr: String(stderr ?? "") });
+          const problem = ghProblem(error);
+          fail(
+            problem
+              ? Object.assign(new Error(problem), { final: true })
+              : error,
+          );
+        } else done(raw ? out : JSON.parse(out));
       },
     ),
   );

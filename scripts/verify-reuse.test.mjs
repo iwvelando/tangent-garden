@@ -23,6 +23,7 @@ import {
   checkingCode,
   ciSeconds,
   localSeconds,
+  ghProblem,
   packing,
   reader,
   settle,
@@ -964,6 +965,18 @@ test("a listing that fails is no fault of GitHub's, and is not retried", async (
   });
   assert.equal(reads, 1);
   assert.match(r.refused.join(), /^Playwright could not list/);
+});
+
+test("only a gh that cannot work at all is final", () => {
+  const e = (over) => Object.assign(new Error("failed"), over);
+  assert.match(ghProblem(e({ code: "ENOENT" })), /not installed/);
+  assert.match(ghProblem(e({ code: 4 })), /not logged in/);
+  assert.match(
+    ghProblem(e({ code: 1, stderr: "gh: Bad credentials (HTTP 401)" })),
+    /not logged in/,
+  );
+  for (const stderr of ["gh: Unavailable (HTTP 503)", "error connecting", ""])
+    assert.equal(ghProblem(e({ code: 1, stderr })), null);
 });
 
 test("the shard count is the workflow's own", () => {
