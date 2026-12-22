@@ -270,8 +270,16 @@ function boundaryProblem(source, graph, policy, name, boundary, registered) {
     )
   )
     return `the client does not send "${action}" from that method alone`;
+  // A call, or the method taken from what is named a client or an engine: a
+  // study's setting of the same name is neither.
+  const holder = "\\w*(?:[Cc]lient|[Ee]ngine)\\w*(?:\\s*[?!]?\\.\\s*current)?";
   const called = new RegExp(
-    `\\.\\s*${action}\\s*(?:\\?\\.\\s*)?\\(|\\[\\s*["'\`]${action}["'\`]\\s*\\]`,
+    [
+      `\\.\\s*${action}\\s*(?:\\?\\.\\s*)?\\(`,
+      `\\[\\s*["'\`]${action}["'\`]\\s*\\]`,
+      `\\b${holder}\\s*[?!]?\\.\\s*${action}\\b`,
+      `\\{[^{}]*\\b${action}\\b[^{}]*\\}\\s*=\\s*(?:await\\s+)?${holder}\\b`,
+    ].join("|"),
   );
   const consumers = source.paths.filter(
     (p) =>

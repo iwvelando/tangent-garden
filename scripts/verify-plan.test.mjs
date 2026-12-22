@@ -2059,6 +2059,25 @@ test("a boundary holds only while every step of its chain does", () => {
       /web\/shared\.ts calls it, outside its reviewed consumers/,
     ],
     [{ "web/dishes/Workshop.tsx": workshop("cup") }, /outside its reviewed/],
+    // It takes the method without calling it by its name.
+    ...[
+      "client.cup.bind(client)",
+      'client["cup"]',
+      "engineRef.current!.cup",
+      "client?.cup?.({})",
+    ].map((use) => [
+      {
+        "web/shared.ts": `export const f = (client: any, engineRef: any) => ${use};\n`,
+      },
+      /web\/shared\.ts calls it, outside/,
+    ]),
+    [
+      {
+        "web/shared.ts":
+          "export function f(client: any) {\n  const { dish, cup } = client;\n}\n",
+      },
+      /web\/shared\.ts calls it, outside/,
+    ],
     // The reviewed consumer moved or no longer calls it.
     [{ "web/cups/Workshop.tsx": workshop("dish") }, /no longer calls it/],
     // The consumer asks through a worker it did not make.
@@ -2128,6 +2147,22 @@ test("a boundary holds only while every step of its chain does", () => {
   ];
   for (const [before, why] of cases)
     broadPlan(enginePlan("solid/cup.go", {}, { before }), why, String(why));
+  // A setting that shares the method's name is no call.
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/cup.go",
+        {},
+        {
+          before: {
+            "web/shared.ts":
+              "export const shared = (study: any) => [study.cup, study.cup.size];\n",
+          },
+        },
+      ),
+    ),
+    ["cups"],
+  );
   // The change itself may break the chain: only the candidate shows it.
   broadPlan(
     enginePlan("solid/cup.go", { "web/shared.ts": workshop("cup") }),
