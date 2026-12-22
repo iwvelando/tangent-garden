@@ -1,13 +1,13 @@
 # Results: the repeated browser run costs more than the late start
 
-**Recommendation, for the owner's decision.** Do not open drafts early as a routine. On a broad product change, let the implementer leave the Chromium spec files to the pull request's own CI and hand off when everything else has passed here. Make it a separate, assigned change under #917, and only after the first live reviewer reuse (#920) is recorded there.
+**Recommendation, adopted by the owner.** Do not open drafts early as a routine. On a broad product change, let the implementer leave the Chromium spec files to the pull request's own CI and hand off when everything else has passed here. Make it a separate, assigned change under #917, and only after the first live reviewer reuse (#920) is recorded there.
 
 - **What it saves:** an estimated 46 minutes from approval to merge on each broad product change: 24 of the last 60 merges.
 - **What it costs:** roughly one handoff in four (3 of 13 pull requests) would reach the reviewer with a Chromium failure the author now fixes first. No full Chromium run of that candidate would happen outside CI.
 - **What an early draft would add to it:** between nothing and about 12 minutes at merge, against canceled runs and the changed-drawing risk. The gain is real when a review waits for CI: #746 shows it, #863 in part, and #712, the one unchanged PR.
 - **What it needs:** a new rule. After such a handoff, the reviewer's own run on the final head is required, and today's shortcuts that reuse "a complete final run" do not apply.
 
-Nothing changes until the owner decides. The present gate and exhaustive CI stay in force.
+**Decision, 22 December 2026:** the owner adopted this recommendation. Delivery waits for the record of #920's first live reuse. Until it ships, the present gate stays in force. Exhaustive CI is unchanged either way.
 
 ## The question, separated
 
