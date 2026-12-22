@@ -129,11 +129,15 @@ The line is the one `settle` already draws: leave the files to CI only when it i
 
 ### The gap in today's rules
 
-The reviewer's run plans the whole pull request, so on the final head it owes every Chromium file an implementer left out: it takes each from CI or runs it here. **But today the reviewer may skip that run.** Three exceptions reuse "a complete final run": [Verification-only follow-ups](../../docs/contributing.md#verification-only-follow-ups), [Test-only follow-ups](../../docs/contributing.md#test-only-follow-ups) and [Stale assertions](../../docs/contributing.md#stale-assertions-in-a-full-run). After a pending handoff no such run exists, and a reviewer could reuse one that never included Chromium.
+The reviewer's run plans the whole pull request, so on the final head it owes every Chromium file an implementer left out: it takes each from CI or runs it here. **But today the reviewer may skip that run.** These rules rest on a complete local run that a pending handoff never made, so a reviewer could reuse one that left Chromium out:
+
+- [Verification-only follow-ups](../../docs/contributing.md#verification-only-follow-ups) and [Test-only follow-ups](../../docs/contributing.md#test-only-follow-ups), which reuse an earlier complete run.
+- [Stale assertions](../../docs/contributing.md#stale-assertions-in-a-full-run), [Intermittent failures](../../docs/contributing.md#intermittent-failures-in-a-full-run) and the timing amendment in `AGENTS.md`, which finish a run that failed instead of repeating it.
+- [Review, completion and downstream handoff](../../docs/contributing.md#review-completion-and-downstream-handoff), which lets a correct unchanged implementation keep its matching verification.
 
 It would come up often. In 4 of the 24 (#742, #746, #844, #847) no review push touched an application file, and in 9 the last push did not. All three failures above needed a test or its expected values changed.
 
-**Proposed rule:** after a handoff with Chromium pending, the three exceptions do not apply to that pull request. The reviewer runs `make verify-change ARGS="--role reviewer"` on the final head, whatever the last push changed, then `--recheck`. The shipped `--recheck` already refuses an implementer's record, or a reviewer's record of another tree.
+**Proposed rule:** after a handoff with Chromium pending, no rule may reuse or complete the implementer's run on that pull request. The two that finish a failed run still apply to the reviewer's own run. The reviewer runs `make verify-change ARGS="--role reviewer"` on the final head, whatever the last push changed, then `--recheck`. The shipped `--recheck` already refuses an implementer's record, or a reviewer's record of another tree.
 
 **It costs no time at merge.** The last head's CI took longer than the 10.4 local minutes in all 23 corrected PRs, and the replay already charges that run in every order. It does cost those minutes of local work on pushes that need none today.
 
@@ -155,7 +159,7 @@ From a fresh session:
 - **An implementer** would run one command. It would leave out only files the plan selected and CI is expected to finish sooner, never the gallery check or a file added by hand. The section would call Chromium pending, never passed. An option would keep it all local, for a change that could behave differently on this machine.
 - **A reviewer** would read that Chromium is pending, start the review, and run `make verify-change ARGS="--role reviewer"` and `--recheck` on the final head, even after a test-only or durations-only push.
 
-**The delivery would have to** change `AGENTS.md`, the three exceptions, [Reviewing changes](../../docs/reviewing.md) and the review skill together, record pending files apart from passed ones, and test three things: a pending file never reads as passed, the reviewer's plan owes every one, and no merge check passes on the implementer's record or an older head's.
+**The delivery would have to** change `AGENTS.md`, each rule listed above, [Reviewing changes](../../docs/reviewing.md), the review skill and the reason #920 gives in [What is given up](../../docs/contributing.md#reviewer-reuse-of-cis-results) together, record pending files apart from passed ones, and test three things: a pending file never reads as passed, the reviewer's plan owes every one, and no merge check passes on the implementer's record or an older head's.
 
 **Evidence per unit** stays #920's: the shard's own report, on GitHub's merge of this base and head with this tree, every listed case passed once, checking code identical to the base's.
 
