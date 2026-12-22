@@ -247,6 +247,61 @@ func TestLandingsRefuseAFinTooThinToPrint(t *testing.T) {
 	}
 }
 
+// The finest wall is looked for as finely as it needs, not as finely as the
+// grid happens to be: a fin fails on every grid that meets the minimums, and
+// a line of exactly the finest wall passes on each.
+func TestLandingsRefuseAFinOnAnyGrid(t *testing.T) {
+	for _, c := range []struct{ grid, finest, depth float64 }{
+		{0.2, 0.84, 0.3}, {0.25, 0.84, 0.3}, {0.3, 0.84, 0.3}, {0.4, 0.84, 0.3}, {0.2, 0.5, 0.2}, {0.2, 0.42, 0.12},
+	} {
+		// The fifth landing starts depth inside the disk, off the grid's axes
+		// so that no node need lie on its edge.
+		end := (28 - c.depth) / 0.7
+		q := climbCrossing(t, 6, climbLine("a", 0, 1, [2]float64{0, 0}, [2]float64{0.6 * end, 0.8 * end}))
+		q.Grid, q.Profile.XYDetail = c.grid, c.finest
+		s := buildPlanar(t, q)
+		if r := planarCheck(t, s, "resolution"); r.Status != StatusPass {
+			t.Fatalf("grid %g for %g mm: %+v", c.grid, c.finest, r)
+		}
+		if n := len(s.ClimbReport.Landings); n != 5 {
+			t.Fatalf("grid %g for %g mm: %d landings, so no fin", c.grid, c.finest, n)
+		}
+		if p := planarCheck(t, s, "landing-pieces"); p.Status != StatusFail || p.Value < 1 || s.Validated {
+			t.Errorf("grid %g, a fin %.2g mm deep against %g mm: %+v", c.grid, c.depth, c.finest, p)
+		}
+		for _, slope := range []float64{0, 5, 40} {
+			q := climbCrossing(t, 6, climbLine("a", 0, 1, [2]float64{-20, 0.13}, [2]float64{20, 0.13 + slope}))
+			q.Grid, q.Design.Line = c.grid, c.finest
+			q.Profile.XYDetail, q.Profile.Strut, q.Profile.Wall = c.finest, c.finest, c.finest
+			q.Disk = &PlanarDisk{Radius: 30 - c.finest}
+			if p := planarCheck(t, buildPlanar(t, q), "landing-pieces"); p.Status != StatusPass {
+				t.Errorf("grid %g, a line of %g mm rising %g: %+v", c.grid, c.finest, slope, p)
+			}
+		}
+	}
+}
+
+// With only one height drawn there is no rise between landings to check: the
+// evolute alone, or the curve and frame, prints as it does unterraced.
+func TestLandingsOfOneHeightHaveNoRiseToCheck(t *testing.T) {
+	for _, c := range []struct {
+		at  float64
+		rim string
+	}{{1, RimOpen}, {0, RimFrame}} {
+		q := climbCrossing(t, 6, climbLine("level", c.at, c.at, [2]float64{-20, 0}, [2]float64{20, 0}))
+		q.Rim = c.rim
+		s := buildPlanar(t, q)
+		if len(s.ClimbReport.Landings) != 1 || len(s.ClimbReport.Empty) != 5 {
+			t.Fatalf("%+v", s.ClimbReport)
+		}
+		for _, k := range s.Checks {
+			if k.ID == "landing-rise" || k.Required && k.Status != StatusPass {
+				t.Errorf("a plaque of one height at %g: %+v", c.at, k)
+			}
+		}
+	}
+}
+
 // Levels of any heights, not only equal ones: a point still takes the
 // nearest, whose thresholds lie halfway between neighbors.
 func TestLandingsUnequalLevels(t *testing.T) {

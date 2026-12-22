@@ -413,6 +413,29 @@ test("a landing is shown alone in either view, with its height, layers and area"
   );
 });
 
+test("a plaque with the evolute alone is one landing, noted at its own height and validated", async ({
+  page,
+}) => {
+  const d = await openLink(page, {
+    ...defaultRelief("curve"),
+    simplify: true,
+    rim: "open",
+    roles: ["construction"],
+    climb: { high: 9.2, levels: 6 },
+  });
+  const report = await prepared(d);
+  await expect(d.getByTestId("landing-note")).toHaveText(
+    "1 landing of the 6 asked for, 10.8 mm high.",
+  );
+  await expect(d.getByLabel("Show a landing")).toHaveCount(0);
+  await expect(d.locator(".lace-workshop-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  await expect(
+    report.locator("li", { hasText: "Rise per landing" }),
+  ).toHaveCount(0);
+});
+
 test("landings are a whole number, kept through a smooth climb, and a link carries them", async ({
   page,
 }) => {

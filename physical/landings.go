@@ -115,17 +115,25 @@ func (c *climbField) landings(r *ClimbReport, area []float64) {
 // fins are the raised pieces of the plan, above each landing's foot, that
 // hold no disk of the finest wall: a line cut by the disk just past a
 // threshold leaves one against the frame, too thin to print. They are
-// sought on the grid's nodes: a disk counts as held when every node within
-// three quarters of a step of its edge is, so a wall of exactly the need
+// sought on the grid's nodes, or, where those lie farther apart than a
+// quarter of the need, on points halfway between them too: at the coarsest
+// step the resolution check allows, half the need, the nodes alone would
+// see no width at all. A disk counts as held when every point within it,
+// less three quarters of their spacing, is, so a wall of exactly the need
 // always passes. Each piece is reported once, on its lowest landing.
 func (c *climbField) fins(g *Grid, need float64) (at []Cell, level []int) {
 	n := g.NX
-	reach := need/2 - 0.75*g.H
-	var disk []int
-	for w, j := int(math.Max(0, reach/g.H)), -int(math.Max(0, reach/g.H)); j <= w; j++ {
+	fine := 1 // points to a grid step
+	if g.H > need/4+1e-12 {
+		fine = 2
+	}
+	step := g.H / float64(fine)
+	reach := math.Max(0, need/2-0.75*step)
+	var disk [][2]int
+	for w, j := int(reach/step), -int(reach/step); j <= w; j++ {
 		for i := -w; i <= w; i++ {
-			if math.Hypot(float64(i), float64(j))*g.H <= math.Max(0, reach) {
-				disk = append(disk, j*n+i)
+			if math.Hypot(float64(i), float64(j))*step <= reach {
+				disk = append(disk, [2]int{i, j})
 			}
 		}
 	}
@@ -141,6 +149,33 @@ func (c *climbField) fins(g *Grid, need float64) (at []Cell, level []int) {
 	for k := len(c.tread) - 1; k >= 0; k-- {
 		first[rank[c.tread[k]]] = k + 1
 	}
+	// stands says whether landing t or a higher one does at a point, counted
+	// in steps from the grid's first node. A point off the grid is outside.
+	stands := func(i, j, t int) bool {
+		if i < 0 || j < 0 || i > fine*(n-1) || j > fine*(g.NY-1) {
+			return false
+		}
+		k := j/fine*n + i/fine
+		if i%fine == 0 && j%fine == 0 {
+			return rank[c.lab[k]] >= t
+		}
+		i0, j0 := min(i/fine, n-2), min(j/fine, g.NY-2)
+		k = j0*n + i0
+		x := g.At(0, 0) + complex(float64(i)*step, float64(j)*step)
+		return rank[c.box(g, [4]int{k, k + 1, k + n + 1, k + n}).label(x)] >= t
+	}
+	// holds says whether a disk about node k, or a point beside it, lies on
+	// landing t and higher.
+	holds := func(k, t int) bool {
+		for v := 1 - fine; v < fine; v++ {
+			for u := 1 - fine; u < fine; u++ {
+				if !slices.ContainsFunc(disk, func(d [2]int) bool { return !stands(fine*(k%n)+u+d[0], fine*(k/n)+v+d[1], t) }) {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	seen := make([]int32, len(c.lab))
 	thin := make([]bool, len(c.lab))
 	var piece []int
@@ -154,15 +189,7 @@ func (c *climbField) fins(g *Grid, need float64) (at []Cell, level []int) {
 			wide := false
 			for q := 0; q < len(piece); q++ {
 				k := piece[q]
-				if !wide {
-					wide = true
-					for _, d := range disk {
-						if l := k + d; l < 0 || l >= len(c.lab) || rank[c.lab[l]] < t {
-							wide = false
-							break
-						}
-					}
-				}
+				wide = wide || holds(k, t)
 				// The grid's own edge is outside every plan.
 				for _, d := range [4]int{1, n, -1, -n} {
 					if l := k + d; rank[c.lab[l]] >= t && seen[l] != int32(t) {
@@ -325,15 +352,20 @@ func (r *ClimbReport) landingChecks(q PlanarSolidRequest) []CheckItem {
 			shares = append(shares, fmt.Sprintf("%d–%d share layer %d", l.From, l.To, l.Layer))
 		}
 	}
-	if n < 2 {
-		step = 0
-	}
 	if n > 12 {
 		ends = []string{ends[0] + " to " + ends[n-1]}
 	}
 	hint := "Ask for fewer landings, or a higher high rise."
-	out := []CheckItem{{ID: "landing-rise", Label: "Rise per landing", Required: true, Evidence: Exact, Status: pass(step >= q.Profile.ZDetail-1e-9),
-		Value: step, Limit: q.Profile.ZDetail, Hint: hint, Detail: fmt.Sprintf("the least of %d landings, ending on layers %s", n, strings.Join(ends, ", "))}}
+	var out []CheckItem
+	// Lines of one height alone have no rise between them to check; levels
+	// that all share a layer have none where one was asked for.
+	if n > 1 || len(r.Empty) == 0 {
+		if n < 2 {
+			step = 0
+		}
+		out = append(out, CheckItem{ID: "landing-rise", Label: "Rise per landing", Required: true, Evidence: Exact, Status: pass(step >= q.Profile.ZDetail-1e-9),
+			Value: step, Limit: q.Profile.ZDetail, Hint: hint, Detail: fmt.Sprintf("the least of %d landings, ending on layers %s", n, strings.Join(ends, ", "))})
+	}
 	pieces := CheckItem{ID: "landing-pieces", Label: "Raised pieces too thin to print", Required: true, Evidence: Sampled, Status: pass(len(r.fins) == 0),
 		Value: float64(len(r.fins)), Detail: fmt.Sprintf("every raised piece holds a disk %.3g mm across, the finest wall", q.Profile.XYDetail),
 		Hint: "Change the number of landings, or choose a disk that does not cut a line just past one's edge."}

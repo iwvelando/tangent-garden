@@ -298,6 +298,7 @@
       "TestLaceSolidIgnoresTheCamera",
       "TestLaceUnderfilledPatch",
       "TestLandingsOverAThickenedBack",
+      "TestLandingsRefuseAFinOnAnyGrid",
       "TestLandingsSectionsOfTheReopenedCrown",
       "TestLandingsThresholds",
       "TestLargePlaqueResolvesItsMesh",

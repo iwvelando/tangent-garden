@@ -192,8 +192,10 @@ type climbField struct {
 	// tread is each terrace's label.
 	tread []int32
 	// lab is each grid node's label once partition has swept them, 0 outside
-	// the plan.
-	lab []int32
+	// the plan, and drawn whether removal left the plan there as the bands
+	// draw it.
+	lab   []int32
+	drawn []bool
 	// The strokes by place.
 	x0, cell float64
 	n        int
@@ -442,6 +444,13 @@ type climbCell struct {
 	drawn bool
 }
 
+// box is the cell with nodes k at its corners, once drawn is known.
+func (c *climbField) box(g *Grid, k [4]int) *climbCell {
+	return &climbCell{c: c, x0: g.At(k[0]%g.NX, k[0]/g.NX), step: g.H,
+		f:     [4]float64{g.F[k[0]], g.F[k[1]], g.F[k[2]], g.F[k[3]]},
+		drawn: c.drawn[k[0]] && c.drawn[k[1]] && c.drawn[k[2]] && c.drawn[k[3]]}
+}
+
 // label is the region at a point of the cell: the highest plane, or 0 for
 // the floor.
 func (k *climbCell) label(x complex128) int32 {
@@ -672,15 +681,11 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 		}
 	}
 	c.sweep(g, lab)
-	c.lab = lab
+	c.lab, c.drawn = lab, drawn
 	var pts []complex128
 	add := func(x complex128) int32 {
 		pts = append(pts, x)
 		return int32(len(pts) - 1)
-	}
-	cell := func(k [4]int) *climbCell {
-		return &climbCell{c: c, x0: g.At(k[0]%n, k[0]/n), step: g.H,
-			f: [4]float64{g.F[k[0]], g.F[k[1]], g.F[k[2]], g.F[k[3]]}, drawn: drawn[k[0]] && drawn[k[1]] && drawn[k[2]] && drawn[k[3]]}
 	}
 	vid := make([]int32, 2*n*m)
 	for k := range vid {
@@ -758,7 +763,7 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 				spoke(xs[0], v[xs[1]])
 				continue
 			}
-			box := cell(k)
+			box := c.box(g, k)
 			// held is a junction, inside its cell. One that falls on a
 			// crossing it joins is that crossing: beside it, it would turn
 			// the taller wall for a few micrometers.

@@ -512,8 +512,10 @@ export function LandingNote({
   const texts = useMemo(() => {
     const all = climb.landings ?? [];
     const mm = (v: number) => `${readout(v, 4)} mm`;
+    // Between the landings that stand, which need not reach the climb's ends.
+    const tops = [...new Set([all[0], all.at(-1)].map((l) => mm(l?.top ?? 0)))];
     return [
-      `${plural(all.length, "landing")}${all.length < (climb.levels ?? 0) ? ` of the ${count(climb.levels!)} asked for` : ""}, from ${mm(climb.low)} to ${mm(climb.high)} high.${all.length > 1 ? " Show one to see its height, layers and area." : ""}`,
+      `${plural(all.length, "landing")}${all.length < (climb.levels ?? 0) ? ` of the ${count(climb.levels!)} asked for` : ""}, ${tops.length > 1 ? `from ${tops.join(" to ")}` : tops[0]} high.${all.length > 1 ? " Show one to see its height, layers and area." : ""}`,
       ...all.map(
         (l, i) =>
           `Landing ${count(i + 1)} of ${count(all.length)} stands ${mm(l.top)} high. It prints on ${landingLayers(l)}, and ${landingArea(l)} of it shows.${landingAsked(l)}`,

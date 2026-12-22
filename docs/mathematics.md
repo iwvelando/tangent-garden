@@ -1315,8 +1315,8 @@ A climb can be cut into `n` level landings (`physical/landings.go`, the request'
 
 **Checks.** These replace the smooth climb's note on the steps its layers leave:
 
-- **Rise per landing** (required): the least rise from one landing to the next is at least the finest height step.
-- **Raised pieces too thin to print** (required, sampled): above each landing, every separate piece of the plan holds a disk of the finest wall. A line cut by the disk just past a threshold fails it, leaving a fin against the frame. The disk counts as held when the grid's nodes within it, less three quarters of a step, all are, so a wall of exactly the finest width passes.
+- **Rise per landing** (required): the least rise from one landing to the next is at least the finest height step. A plaque with lines of one height alone, as the evolute without its normals or frame, has no such rise and no such check.
+- **Raised pieces too thin to print** (required, sampled): above each landing, every separate piece of the plan holds a disk of the finest wall. A line cut by the disk just past a threshold fails it, leaving a fin against the frame. The disk counts as held when the grid's nodes within it, less three quarters of a step, all are, so a wall of exactly the finest width passes. Where a step is more than a quarter of the finest wall, the points halfway between nodes count too, at half the step.
 - **Landings**, **Landing heights** and **Shortest landing along a line** are notes. They name merged and empty levels, say how far tops moved to end on whole layers, and warn when the steepest line's inner landings are shorter than the finest wall, where they read as a slope.
 
 **Accuracy.** The six-landing reference crown at a 0.2 mm step without removal, read again from its 3MF and cut inside each landing's layers, has the closed form's area within 0.4%. The rest is the tips of wedges narrower than the grid: on the fifth landing 0.98% at 0.4 mm and 0.37% at 0.2 mm.
