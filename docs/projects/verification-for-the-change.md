@@ -13,6 +13,7 @@ A maker should be able to try a new relief, ask for a change and receive a caref
 | C | [Preserve browser coverage while reducing repeated work #873](https://github.com/iwvelando/tangent-garden/issues/873) |
 | D | [Keep Go verification proportional to the numerical and concurrency risks #874](https://github.com/iwvelando/tangent-garden/issues/874) |
 | E | [Regenerate affected artwork with a full reconstruction check #875](https://github.com/iwvelando/tangent-garden/issues/875) |
+| Local follow-up before F | [Reduce local verification time on product changes and reviewer fixes #917](https://github.com/iwvelando/tangent-garden/issues/917) |
 | F and G | [Decide whether to narrow remote verification and protect the release #876](https://github.com/iwvelando/tangent-garden/issues/876) |
 
 Start with [measurement and maintenance #878](https://github.com/iwvelando/tangent-garden/issues/878). One implementer can handle both A and B with an independent review and merge between them. C and D can start independently after A. E uses B’s local workflow. The evidence for F starts in B, even when other work proceeds in parallel.
@@ -51,9 +52,17 @@ Audit native and race-instrumented Go work independently. Keep analytic witnesse
 
 A thumbnail can change when the preset stays the same. Trace renderer, worker, style, palette and shared dependencies in both themes. Compare incremental output with clean full regeneration, including missing and obsolete files. Where impact is uncertain, regenerate everything. Keep inspection and the gallery check, and preserve a reliable way to reconstruct the whole collection.
 
+## Local follow-up · Verify product changes and reviewer fixes
+
+A feature may reach a shared engine without exercising every notebook. Trace the behavior a change can affect, including indirect callers, saved studies and exports. Demonstrate that proposed browser selections catch real regressions and faults across feature boundaries. Keep shared or uncertain changes broad. Distinguish a reviewed change in race exemption membership from an edit to the guard itself. Preserve independent target discovery and the proof required for each exemption.
+
+The reviewer still assesses the whole candidate. For work already done by exhaustive PR verification, establish which results can prove an equivalent obligation on the exact tree. Run everything still owed locally. Keep explicit widening, local evidence and independent review. A green status alone cannot establish equivalence.
+
+[Browser selection #918](https://github.com/iwvelando/tangent-garden/issues/918) and [race exemption membership #919](https://github.com/iwvelando/tangent-garden/issues/919) can proceed independently. [Reviewer reuse #920](https://github.com/iwvelando/tangent-garden/issues/920) uses both outcomes. Measure them together on an isolated change, a shared change and a reviewer correction before the final [evaluation in #877](https://github.com/iwvelando/tangent-garden/issues/877). Continue collecting comparisons throughout.
+
 ## F · Evaluate the evidence and decide
 
-Evaluate once the local workflow and the browser, Go and artwork improvements have settled. Use the comparisons accumulated since B, including changes outside this project. Replay historical regressions and introduce faults across boundaries where real failures are sparse. Separate a tool or timing failure from a missed product regression. Measure the remaining delays and the cost of a late discovery.
+Evaluate after batches B through E and the local follow-up have settled. Account for the local work that would return if a smaller remote run stopped supplying evidence reviewers can reuse. Use the comparisons accumulated since B, including changes outside this project. Replay historical regressions and introduce faults across boundaries where real failures are sparse. Separate a tool or timing failure from a missed product regression. Measure the remaining delays and the cost of a late discovery.
 
 The owner can retain exhaustive remote verification, ask for more evidence or approve specific classes of changes for selective verification. Keep the full remote policy until that decision and a verified implementation. An inconclusive sample confers no permission to skip checks.
 
