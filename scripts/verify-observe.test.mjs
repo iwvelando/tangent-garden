@@ -1349,16 +1349,19 @@ test("Go exemptions from race are explicit evidence, apart from passes and skips
 // failure anywhere else is a miss.
 test("a failure outside the packages a record change names is a selection miss", () => {
   const source = treeSource("HEAD", root);
-  const recordPath = "scripts/go-race-exempt.json";
-  const after = JSON.parse(source.read(recordPath));
-  const returned = after.exempt["tangentgarden/physical"].pop();
+  const recordPath = policy.raceRecord.path;
+  const returned = "TestReturned";
+  const holding = (...names) => ({
+    ...source,
+    read: (p) =>
+      p === recordPath
+        ? JSON.stringify({ exempt: { "tangentgarden/physical": names } })
+        : source.read(p),
+  });
   const { selected, excluded, raceRecord } = planChanges({
     changes: [{ status: "M", path: recordPath }],
-    source: {
-      ...source,
-      read: (p) => (p === recordPath ? JSON.stringify(after) : source.read(p)),
-    },
-    base: () => source,
+    source: holding("TestKept"),
+    base: () => holding("TestKept", returned),
     policy,
   });
   assert.deepEqual(raceRecord.removed, {

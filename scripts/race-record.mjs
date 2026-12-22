@@ -45,6 +45,8 @@ export function parseRaceRecord(text) {
     need("{", what);
     items("}", what, () => {
       const key = string(`a key of ${what}`);
+      // Assigning it would set the object's prototype and hold nothing.
+      if (key === "__proto__") throw new Error(`${what} names ${key}`);
       if (Object.hasOwn(out, key))
         throw new Error(`${what} names ${key} twice`);
       need(":", what);
@@ -215,6 +217,25 @@ export function exemptionGaps(record, change) {
         )
           out.push(`${pkg} ${name} (neither owed to the race pass nor exempt)`);
   }
+  return out;
+}
+
+// The changed targets a pass only skipped, with the reason. A skip is a
+// result, so the run need not fail, but it does not show the target ran: an
+// exempt one that skips natively ran nowhere.
+export function exemptionSkips(record, { added, removed }) {
+  const out = [];
+  const look = (pass, names) => {
+    for (const [pkg, list] of sortedEntries(names))
+      for (const test of list) {
+        const skipped = record?.[pass]?.[pkg]?.skipped ?? {};
+        if (Object.hasOwn(skipped, test))
+          out.push({ pkg, test, pass, reason: String(skipped[test]) });
+      }
+  };
+  look("native", added);
+  look("race", removed);
+  look("native", removed);
   return out;
 }
 

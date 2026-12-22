@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   exemptionGaps,
+  exemptionSkips,
   goCounts,
   parseRaceRecord,
   raceRecordChange,
@@ -51,6 +52,7 @@ const malformed = {
   "a cut": '{"exempt":{"m/a":["TestA"',
   "a byte order mark": '\ufeff{"exempt":{}}',
   "an undecodable byte": '{"exempt":{"m/a":["Test\ufffd"]}}',
+  "a key JavaScript drops": '{"exempt":{"__proto__":["TestA"]}}',
   "a list": "[]",
   nothing: "",
 };
@@ -261,4 +263,30 @@ test("the counts keep exempt, skipped, failed and missing targets apart, by pass
   });
   assert.equal(goCounts({ ...record, complete: false }).complete, false);
   assert.equal(goCounts(null), null);
+});
+
+test("a changed target that only skipped is named with its pass and reason", () => {
+  const record = ran();
+  record.native["m/a"].skipped = { TestA: "not here" };
+  record.race["m/a"].skipped = { TestB: "needs a printer" };
+  assert.deepEqual(
+    exemptionSkips(record, {
+      added: { "m/a": ["TestA"] },
+      removed: { "m/a": ["TestB"] },
+    }),
+    [
+      { pkg: "m/a", test: "TestA", pass: "native", reason: "not here" },
+      { pkg: "m/a", test: "TestB", pass: "race", reason: "needs a printer" },
+    ],
+  );
+  // A skip of a target the change does not touch is only counted.
+  assert.deepEqual(exemptionSkips(record, { added: {}, removed: {} }), []);
+  assert.deepEqual(exemptionSkips(null, { added: {}, removed: {} }), []);
+});
+
+test("a join named by a key JavaScript drops is refused, not lost", () => {
+  assert.throws(
+    () => parseRaceRecord('{"exempt":{},"joined":{"m/a":{"__proto__":"x"}}}'),
+    /__proto__/,
+  );
 });

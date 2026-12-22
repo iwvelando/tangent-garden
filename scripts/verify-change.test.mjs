@@ -622,22 +622,35 @@ test("a selected spec file or Go package missing from its report fails", async (
 // A change to which targets the race pass leaves out (#919): the run must
 // bear out each one, from what the passes recorded rather than what they
 // planned.
-const recordPath = "scripts/go-race-exempt.json";
-const exemptionPlan = (edit, others = []) => {
+// The record is the tests' own, on both sides, so an ordinary edit of the
+// committed one changes nothing here.
+const recordPath = policy.raceRecord.path;
+const fixtureRecord = JSON.stringify({
+  exempt: {
+    "tangentgarden/engine/expr": ["TestExpr"],
+    "tangentgarden/engine4": ["TestFour", "TestFourMore"],
+    "tangentgarden/physical": ["TestSolid", "TestSolidMore"],
+    "tangentgarden/zoetrope": ["TestSight", "TestStrip"],
+  },
+  joined: { "tangentgarden/physical": { TestReport: "sha256:1" } },
+});
+const withRecord = (text) => {
   const source = repoSource();
-  const before = source.read(recordPath);
-  const after = JSON.parse(before);
+  return {
+    ...source,
+    read: (p) => (p === recordPath ? text : source.read(p)),
+  };
+};
+const kept = ["TestSight", "TestStrip"];
+const exemptionPlan = (edit, others = []) => {
+  const after = JSON.parse(fixtureRecord);
   edit(after.exempt);
   const changes = [m(recordPath), ...others.map(m)];
   return planOf(changes, {
     ...planChanges({
       changes,
-      source: {
-        ...source,
-        read: (p) =>
-          p === recordPath ? JSON.stringify(after) : source.read(p),
-      },
-      base: repoSource,
+      source: withRecord(JSON.stringify(after)),
+      base: () => withRecord(fixtureRecord),
       policy,
     }),
   });
@@ -697,7 +710,6 @@ test("a record change takes the affected route: its Go packages, the guard and t
 });
 
 test("a run must show each changed exemption, by what ran", async () => {
-  const kept = JSON.parse(repoSource().read(recordPath)).exempt[zoetrope];
   const added = exemptionPlan((e) => e[zoetrope].push("TestDrum"));
   const run = async (plan, record) =>
     runChange({
@@ -746,7 +758,6 @@ test("a run must show each changed exemption, by what ran", async () => {
 });
 
 test("the record and the section count each pass's targets apart", async () => {
-  const kept = JSON.parse(repoSource().read(recordPath)).exempt[zoetrope];
   const plan = exemptionPlan((e) => e[zoetrope].push("TestDrum"));
   const go = zoetropeRan(plan, {
     exempt: [...kept, "TestDrum"],
@@ -782,16 +793,41 @@ test("the record and the section count each pass's targets apart", async () => {
     /race: 6 targets, 3 exempt, 2 passed, 1 skipped, 0 failed, 0 with no result/,
   );
   assert.match(text, /native: 6 targets, 0 exempt/);
+  // Every changed target ran, so none is named as skipped.
+  assert.doesNotMatch(text, /not shown to run/);
+  assert.deepEqual(record.raceSkips, []);
+  // One that only skips ran nowhere: named, with its reason (#920 reads it).
+  const skipped = structuredClone(go);
+  skipped.native[zoetrope].skipped = { TestDrum: "not here" };
+  const quiet = await runChange({
+    ...harness(plan, { readGo: () => skipped }),
+    run: fakeRun().run,
+  });
+  assert.equal(quiet.ok, true);
+  const told = changeRecord(quiet, {
+    plan,
+    route: route(plan),
+    stages: h.stages,
+    role: "implementer",
+    head: "h".repeat(40),
+    startTree: "c".repeat(40),
+    endTree: "c".repeat(40),
+    startedAt: "2026-12-22T00:00:00.000Z",
+    darwin: true,
+  });
+  assert.deepEqual(told.raceSkips, [
+    { pkg: zoetrope, test: "TestDrum", pass: "native", reason: "not here" },
+  ]);
+  assert.match(
+    handoff(told),
+    /not shown to run: zoetrope TestDrum \(native: not here\)/,
+  );
   // A refused record is a reason of the full route, never a narrowing.
   const joined = planOf([m(recordPath)], {
     ...planChanges({
       changes: [m(recordPath)],
-      source: {
-        ...repoSource(),
-        read: (p) =>
-          p === recordPath ? '{"exempt":{}}' : repoSource().read(p),
-      },
-      base: repoSource,
+      source: withRecord('{"exempt":{}}'),
+      base: () => withRecord(fixtureRecord),
       policy,
     }),
   });

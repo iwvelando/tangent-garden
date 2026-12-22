@@ -49,7 +49,12 @@ import {
   widen,
 } from "./verify-plan.mjs";
 import * as defaultPolicy from "./verify-plan-policy.mjs";
-import { describeChange, exemptionGaps, goCounts } from "./race-record.mjs";
+import {
+  describeChange,
+  exemptionGaps,
+  exemptionSkips,
+  goCounts,
+} from "./race-record.mjs";
 
 export const recordSchema = "tangent-garden/verify-change-record";
 export const recordVersion = 1;
@@ -549,9 +554,13 @@ export async function runChange({
   const notStarted = notRun.filter((n) => !started.has(n));
   // Each pass's targets, from whatever record Go left, finished or not.
   let go = null;
+  let raceSkips = [];
   if (stages.go && started.has("test-go"))
     try {
-      go = goCounts(readGo(stages.go));
+      const record = readGo(stages.go);
+      go = goCounts(record);
+      if (stages.go.raceRecord && !stages.go.raceRecord.refused)
+        raceSkips = exemptionSkips(record, stages.go.raceRecord);
     } catch {
       // Unreadable: the stage has failed for it above.
     }
@@ -569,6 +578,7 @@ export async function runChange({
     extra: [...new Set([...done].flatMap((s) => s.extra ?? []))].sort(order),
     vanished: vanished.sort(order),
     go,
+    raceSkips,
     messages,
   };
 }
@@ -736,6 +746,8 @@ export function changeRecord(result, context) {
     skipped: rt.kind === "affected" ? (stages?.skipped ?? []) : [],
     vanished: result.vanished,
     go: result.go ?? null,
+    // Exemptions the change adds or returns that a pass only skipped.
+    raceSkips: result.raceSkips ?? [],
     messages: result.messages,
     evidence: { done, owed: evidence },
     gaps,
@@ -812,7 +824,16 @@ export function handoff(record) {
   }
   if (rt.kind === "affected" && pl.raceRecord)
     p(
-      `- **Race record:** ${describeChange(pl.raceRecord)}. Each is checked against what ran.`,
+      `- **Race record:** ${describeChange(pl.raceRecord)}.${
+        record.raceSkips.length
+          ? ` Skipped, so not shown to run: ${record.raceSkips
+              .map(
+                (x) =>
+                  `${x.pkg.slice(x.pkg.indexOf("/") + 1)} ${x.test} (${x.pass}: ${x.reason})`,
+              )
+              .join(", ")}.`
+          : ""
+      }${record.ok ? " Every other changed target has the results it owes." : ""}`,
     );
   if (record.go) {
     const pass = (name) => {
