@@ -97,6 +97,9 @@ varying float dim;
 uniform sampler2D layerInks;
 uniform FINE vec2 layerRows;
 uniform FINE vec3 layering;
+// The floor's top and the layer it ends on: a floor that ends inside a layer,
+// below its middle, is printed on none of it.
+uniform FINE vec2 ground;
 // A ring from the radius x out in an ink of its own, through layers y to z.
 uniform FINE vec3 ring;
 uniform vec3 ringInk;
@@ -105,6 +108,7 @@ void main() {
   if (cut > 0.5 && side > 0.0) discard;
   if (layering.z > 0.5) {
     FINE float n = clamp(ceil((place.z - layering.x) / layering.y - 0.02) + 1.0, 1.0, layering.z);
+    if (place.z < ground.x + 0.02 * layering.y) n = min(n, ground.y);
     FINE float row = floor((n - 0.5) / layerRows.x);
     vec3 ink = texture2D(layerInks, vec2((n - 0.5 - row * layerRows.x) / layerRows.x, (row + 0.5) / layerRows.y)).rgb;
     if (n > ring.y - 0.5 && n < ring.z + 0.5 && length(place.xy) > ring.x) ink = ringInk;
@@ -116,12 +120,14 @@ void main() {
 
 type Rgb = [number, number, number];
 // A print's layers in inks of their own, the first at 0: the first layer's
-// height and the others', each layer's ink, and a ring from a radius out,
-// through the layers from and to, counted from 1, in another.
+// height and the others', each layer's ink, the floor's top with the layer it
+// ends on, and a ring from a radius out, through the layers from and to,
+// counted from 1, in another.
 export type LayerInks = {
   first: number;
   height: number;
   inks: Rgb[];
+  floor: { top: number; layer: number };
   ring?: { radius: number; from: number; to: number; ink: Rgb };
 };
 
@@ -413,6 +419,10 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     gl.uniform3fv(
       u("layering"),
       inked ? [inked.first, inked.height, inked.inks.length] : [0, 1, 0],
+    );
+    gl.uniform2fv(
+      u("ground"),
+      inked ? [inked.floor.top, inked.floor.layer] : [0, 1],
     );
     gl.uniform2fv(u("layerRows"), rows);
     gl.uniform1i(u("layerInks"), 0);

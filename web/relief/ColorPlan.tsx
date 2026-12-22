@@ -63,7 +63,9 @@ export function LayerSlider({
         step={1}
         value={at}
         aria-valuetext={
-          at === n ? `all ${count(n)} layers` : `layer ${at} of ${n}`
+          at === n
+            ? `all ${count(n)} layers`
+            : `layer ${count(at)} of ${count(n)}`
         }
         onChange={(e) => {
           const v = e.currentTarget.valueAsNumber;

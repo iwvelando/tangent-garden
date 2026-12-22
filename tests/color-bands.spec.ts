@@ -9,6 +9,7 @@ import {
   colorsProblem,
   filamentNames,
   openingBands,
+  openingColors,
   usedFilaments,
   type ColorsReport,
   type StepColors,
@@ -80,6 +81,30 @@ const shares = (canvas: Locator, inks: string[]) =>
       });
     return n.map((v) => v / (d.length / 4));
   }, inks.map(rgb));
+// The share of a tilted canvas nearest each ink under the lamp, by hue, since
+// the light changes only how bright an ink is.
+const hues = (canvas: Locator, inks: string[]) =>
+  canvas.evaluate((c: HTMLCanvasElement, inks) => {
+    const o = document.createElement("canvas");
+    o.width = c.width;
+    o.height = c.height;
+    const g = o.getContext("2d")!;
+    g.drawImage(c, 0, 0);
+    const px = g.getImageData(0, 0, o.width, o.height).data;
+    const unit = (v: number[]) => {
+      const n = Math.hypot(...v) || 1;
+      return v.map((x) => x / n);
+    };
+    const hues = inks.map(unit);
+    const n = inks.map(() => 0);
+    for (let i = 0; i < px.length; i += 4) {
+      const u = unit([px[i], px[i + 1], px[i + 2]]);
+      hues.forEach((h, k) => {
+        if (Math.hypot(...h.map((v, j) => v - u[j])) < 0.012) n[k]++;
+      });
+    }
+    return n.map((v) => v / (px.length / 4));
+  }, inks.map(rgb));
 async function saved(page: Page, button: Locator) {
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -97,6 +122,9 @@ test("a ground and three bands open over any number of landings, and a request s
   expect(from(12)).toEqual([1, 7, 11]);
   expect(from(2)).toEqual([1, 2]);
   expect(from(NaN)).toEqual([1, 2]);
+  // A count left blank opens a cycle that a usable count can prepare.
+  expect(openingColors(NaN)).toEqual({ filaments: 2, base: true });
+  expect(openingColors(6)).toEqual({ filaments: 3, base: true });
   for (let n = 2; n <= 1000; n++)
     expect(colorsProblem(openingBands(n), n, "landing")).toBeUndefined();
   const c = openingBands(6);
@@ -239,30 +267,7 @@ test("the print stops at any layer, in that layer's filament, in both views", as
   );
   const p = plotPalette(false);
   const inks = [1, 2, 3, 4].map((f) => filamentInk(p, f));
-  // Tilted: the pixels nearest each filament's ink under the lamp, by their
-  // hue, since the light changes only how bright an ink is.
-  const seen = () =>
-    tilted(d).evaluate((c: HTMLCanvasElement, inks) => {
-      const o = document.createElement("canvas");
-      o.width = c.width;
-      o.height = c.height;
-      const g = o.getContext("2d")!;
-      g.drawImage(c, 0, 0);
-      const px = g.getImageData(0, 0, o.width, o.height).data;
-      const unit = (v: number[]) => {
-        const n = Math.hypot(...v) || 1;
-        return v.map((x) => x / n);
-      };
-      const hues = inks.map(unit);
-      const n = inks.map(() => 0);
-      for (let i = 0; i < px.length; i += 4) {
-        const u = unit([px[i], px[i + 1], px[i + 2]]);
-        hues.forEach((h, k) => {
-          if (Math.hypot(...h.map((v, j) => v - u[j])) < 0.012) n[k]++;
-        });
-      }
-      return n.map((v) => v / (px.length / 4));
-    }, inks.map(rgb));
+  const seen = () => hues(tilted(d), inks);
   const frame = await tilted(d).boundingBox();
   const all = await seen();
   for (const v of all) expect(v).toBeGreaterThan(0.02);
@@ -318,6 +323,20 @@ test("the print stops at any layer, in that layer's filament, in both views", as
   const alone = await shares(flat(d), inks);
   expect(alone[3]).toBeGreaterThan(0.001);
   expect(Math.max(alone[1], alone[2])).toBeLessThan(1e-4);
+});
+
+// A floor of 1.65 mm ends a quarter of the way into the ninth 0.2 mm layer. A
+// slicer reads that layer at its middle, above the floor, so the floor ends
+// on the eighth and prints in its own filament alone.
+test("a floor ending inside a layer keeps its own filament in both views", async ({
+  page,
+}) => {
+  const d = await open(page, small(openingBands(6), { floor: 1.65 }));
+  await expect(changes(d).nth(1)).toContainText("Before layer 9, at 1.6 mm");
+  const inks = [1, 2, 3, 4].map((f) => filamentInk(plotPalette(false), f));
+  for (const v of await hues(tilted(d), inks)) expect(v).toBeGreaterThan(0.02);
+  await d.getByRole("button", { name: "From above" }).click();
+  for (const v of await shares(flat(d), inks)) expect(v).toBeGreaterThan(0.001);
 });
 
 test("bands take any filaments, and the frame in the floor's is counted and shown", async ({

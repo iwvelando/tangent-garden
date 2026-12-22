@@ -220,6 +220,7 @@ export function TiltedRelief({
         inks: Array.from({ length: colorLayers(colors) }, (_, i) =>
           filament(filamentAt(colors, i + 1)),
         ),
+        floor: { top: solid.levels.Rest, layer: colors.floorLayer },
         ...(frameApart(colors) && {
           ring: {
             radius: solid.clip - solid.grid,

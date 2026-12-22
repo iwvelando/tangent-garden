@@ -29,7 +29,7 @@ const maxFrom = 1000;
 // Filaments as they open, cycling: three for the levels, or as many as there
 // are, and the floor and frame in their own.
 export const openingColors = (count: number): StepColors => ({
-  filaments: Math.max(2, Math.min(3, count)),
+  filaments: count >= 3 ? 3 : 2,
   base: true,
 });
 // A ground and three bands, each about half as deep as the one below, so
