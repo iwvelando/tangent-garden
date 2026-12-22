@@ -13,21 +13,22 @@ Nothing changes until the owner decides. The present gate and exhaustive CI stay
 
 An early draft does two things: CI starts sooner, and its results could replace local work. The replay prices them apart. All orders run the same checks on the same heads, and #920's saving is in every one of them.
 
-| Order                                                                  | Handoff, after approval | Chromium proved | Saved at merge, corrected in review (23): replayed | …ceiling if the review waited for CI (median) | Unchanged (1, #712) |
-| ---------------------------------------------------------------------- | ----------------------: | --------------: | -------------------------------------------------: | --------------------------------------------: | ------------------: |
-| **Current**: all local work, then the PR                               |                56.8 min |            56.8 |                                                  – |                                             – |                   – |
-| **Overlap**: a draft at approval, all local work still runs            |                    56.8 |              21 |                                                  0 |                                            22 |                20.5 |
-| **Take**: a draft; the implementer waits for CI's Chromium shards      |                    21.5 |            21.5 |                                               35.3 |                                            57 |                55.8 |
-| **Verify**: a draft; wait for a green Verify                           |         21.7 (up to 36) |              21 |                                               34.8 |                                            56 |                41.3 |
-| **Transfer**: a draft; hand off with Chromium pending                  |                    10.4 |              21 |                                               46.4 |                                            58 |                58.1 |
-| **No draft**: hand off with Chromium pending, PR opened then           |                    10.4 |              33 |                                               46.4 |                                          46.4 |                46.4 |
-| **Early review**: a PR at approval, reviewed while all local work runs |                    56.8 |              21 |                                               56.8 |                                            58 |                37.3 |
+| Order                                                                  | Handoff, after approval | Chromium proved | Saved at merge, corrected in review (23): replayed | …if the review waited for CI, same pushes (median) | Unchanged (1, #712) |
+| ---------------------------------------------------------------------- | ----------------------: | --------------: | -------------------------------------------------: | -------------------------------------------------: | ------------------: |
+| **Current**: all local work, then the PR                               |                56.8 min |            56.8 |                                                  – |                                                  – |                   – |
+| **Overlap**: a draft at approval, all local work still runs            |                    56.8 |              21 |                                                  0 |                                                 22 |                20.5 |
+| **Take**: a draft; the implementer waits for CI's Chromium shards      |                    21.5 |            21.5 |                                               35.3 |                                                 57 |                55.8 |
+| **Verify**: a draft; wait for a green Verify                           |         21.7 (up to 36) |              21 |                                               34.8 |                                                 56 |                41.3 |
+| **Transfer**: a draft; hand off with Chromium pending                  |                    10.4 |              21 |                                               46.4 |                                                 58 |                58.1 |
+| **No draft**: hand off with Chromium pending, PR opened then           |                    10.4 |              33 |                                               46.4 |                                               46.4 |                46.4 |
+| **Early review**: a PR at approval, reviewed while all local work runs |                    56.8 |              21 |                                               56.8 |                                                 58 |                37.3 |
 
 Medians, in minutes, over the 24 broad product changes among the last 60 merges (`replay.mjs`).
 
 - **Measured:** CI times, review starts, pushes and merges, and ten of the 24 local gates. The usual gate is 10.4 minutes outside Chromium and 46.4 in it.
 - **Estimated:** every order but the current one, the other 14 local gates (the median), and 1.3 minutes from a finished gate to an open PR.
 - **Assumed:** in the replayed column, each review keeps its observed length whatever CI does. So its zero for **overlap** is built in, not measured. The next column drops that assumption and credits each order with all of the first run that was over before the review began. It applies to 18 of the 23; in the other 5 the reviewer pushed before the first run's Chromium ended, so a head start is worth nothing.
+- **Not modeled:** a correction avoided altogether. In **overlap**, **take** and **verify** the author can see the first run's failure and fix it before the handoff, so the reviewer's push may never happen, and those orders could do better than shown. For #746 the reviewer estimates 30 to 35 minutes saved by **overlap**, where the column allows 21, and 39 to 44 by **take**, still under **no draft**'s 46.4.
 - Those reviews came before #920, and some include a full local gate before their first push. That raises every order alike.
 - **Approval times** exist for eleven recent PRs. Five took the full route, and those opened 51 to 57 minutes after approval.
 
@@ -159,7 +160,7 @@ From a fresh session:
 - **An implementer** would run one command. It would leave out only files the plan selected and CI is expected to finish sooner, never the gallery check or a file added by hand. The section would call Chromium pending, never passed. An option would keep it all local, for a change that could behave differently on this machine.
 - **A reviewer** would read that Chromium is pending, start the review, and run `make verify-change ARGS="--role reviewer"` and `--recheck` on the final head, even after a test-only or durations-only push.
 
-**The delivery would have to** change `AGENTS.md`, each rule listed above, [Reviewing changes](../../docs/reviewing.md), the review skill and the reason #920 gives in [What is given up](../../docs/contributing.md#reviewer-reuse-of-cis-results) together, record pending files apart from passed ones, and test three things: a pending file never reads as passed, the reviewer's plan owes every one, and no merge check passes on the implementer's record or an older head's.
+**The delivery would have to** change `AGENTS.md`, each rule listed above, [Reviewing changes](../../docs/reviewing.md), the review skill and the reason #920 gives in [What is given up](../../docs/contributing.md#reviewer-reuse-of-cis-results) together, record pending files apart from passed ones, and test three things: a pending file never reads as passed, the reviewer's plan owes every one, and no merge check passes on the implementer's record or an older head's, including for a handoff the reviewer leaves unchanged.
 
 **Evidence per unit** stays #920's: the shard's own report, on GitHub's merge of this base and head with this tree, every listed case passed once, checking code identical to the base's.
 
