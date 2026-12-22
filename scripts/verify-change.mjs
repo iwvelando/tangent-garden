@@ -50,6 +50,7 @@ import {
 } from "./verify-plan.mjs";
 import * as defaultPolicy from "./verify-plan-policy.mjs";
 import {
+  changedPackages,
   describeChange,
   exemptionGaps,
   exemptionSkips,
@@ -833,7 +834,11 @@ export function handoff(record) {
               )
               .join(", ")}.`
           : ""
-      }${record.ok ? " Every other changed target has the results it owes." : ""}`,
+      }${
+        record.ok && changedPackages(pl.raceRecord).length
+          ? ` Every ${record.raceSkips.length ? "other " : ""}changed target has the results it owes.`
+          : ""
+      }`,
     );
   if (record.go) {
     const pass = (name) => {

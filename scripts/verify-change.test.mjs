@@ -793,8 +793,13 @@ test("the record and the section count each pass's targets apart", async () => {
     /race: 6 targets, 3 exempt, 2 passed, 1 skipped, 0 failed, 0 with no result/,
   );
   assert.match(text, /native: 6 targets, 0 exempt/);
-  // Every changed target ran, so none is named as skipped.
+  // Every changed target ran, so none is named as skipped, nor set apart
+  // from others that have their results.
   assert.doesNotMatch(text, /not shown to run/);
+  assert.match(
+    text,
+    /TestDrum\. Every changed target has the results it owes\./,
+  );
   assert.deepEqual(record.raceSkips, []);
   // One that only skips ran nowhere: named, with its reason (#920 reads it).
   const skipped = structuredClone(go);
@@ -820,8 +825,12 @@ test("the record and the section count each pass's targets apart", async () => {
   ]);
   assert.match(
     handoff(told),
-    /not shown to run: zoetrope TestDrum \(native: not here\)/,
+    /not shown to run: zoetrope TestDrum \(native: not here\)\. Every other changed target has/,
   );
+  // The same targets in another layout: none changed, so nothing is claimed.
+  const same = exemptionPlan(() => {});
+  const relaid = handoff({ ...record, plan: { ...record.plan, ...same } });
+  assert.match(relaid, /the same targets, written differently\.$/m);
   // A refused record is a reason of the full route, never a narrowing.
   const joined = planOf([m(recordPath)], {
     ...planChanges({
