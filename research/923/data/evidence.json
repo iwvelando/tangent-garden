@@ -1,0 +1,2672 @@
+[
+  {
+    "run": 51131067358,
+    "number": 1359,
+    "head": "80aba7087b47",
+    "conclusion": "success",
+    "tested": "bd282767e862",
+    "files": 250,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: Makefile, scripts/verification-cost.mjs, scripts/verify-change.mjs, scripts/verify-observe.mjs, scripts/verify-plan-policy.mjs and 1 more": 250
+      }
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1227,
+        "goEnd": 892,
+        "webkitEnd": 943,
+        "verifyEnd": 1237,
+        "queueMax": 19,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 943,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1237,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 16235
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -66,
+        "goEnd": -401,
+        "webkitEnd": 1135,
+        "verifyEnd": 1145,
+        "queueMax": 304,
+        "failed": [],
+        "runnerSeconds": 16158
+      }
+    ]
+  },
+  {
+    "run": 51077811575,
+    "number": 1356,
+    "head": "ce818ed678ea",
+    "conclusion": "success",
+    "tested": "ede66f6a7914",
+    "files": 250,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: Makefile, playwright.config.ts, scripts/go-race.mjs, scripts/race-record.mjs, scripts/verify-change.mjs and 3 more": 250
+      }
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1139,
+        "goEnd": 885,
+        "webkitEnd": 956,
+        "verifyEnd": 1150,
+        "queueMax": 22,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 956,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1150,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 15806
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -48,
+        "goEnd": -302,
+        "webkitEnd": 1453,
+        "verifyEnd": 1462,
+        "queueMax": 603,
+        "failed": [],
+        "runnerSeconds": 15724
+      }
+    ]
+  },
+  {
+    "run": 51054081680,
+    "number": 1353,
+    "head": "fc30a6f8cc3e",
+    "conclusion": "success",
+    "tested": "2aa0fdacec74",
+    "files": 250,
+    "shipped": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1239,
+        "goEnd": 752,
+        "webkitEnd": null,
+        "verifyEnd": 1252,
+        "queueMax": 18,
+        "failed": [],
+        "runnerSeconds": 16012
+      }
+    ]
+  },
+  {
+    "run": 50972798119,
+    "number": 1351,
+    "head": "17e071b2be62",
+    "conclusion": "success",
+    "tested": "7141aad35288",
+    "files": 250,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: scripts/verify-graph.mjs, scripts/verify-plan-policy.mjs, scripts/verify-plan.mjs": 250
+      }
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1199,
+        "goEnd": 886,
+        "webkitEnd": 944,
+        "verifyEnd": 1208,
+        "queueMax": 21,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 944,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1208,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 15666
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -57,
+        "goEnd": -370,
+        "webkitEnd": 810,
+        "verifyEnd": 818,
+        "queueMax": 8,
+        "failed": [],
+        "runnerSeconds": 15584
+      }
+    ]
+  },
+  {
+    "run": 50942140086,
+    "number": 1349,
+    "head": "4be073b1d851",
+    "conclusion": "success",
+    "tested": "d3436bd2e985",
+    "files": 250,
+    "shipped": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1213,
+        "goEnd": 911,
+        "webkitEnd": null,
+        "verifyEnd": 1221,
+        "queueMax": 27,
+        "failed": [],
+        "runnerSeconds": 14632
+      }
+    ]
+  },
+  {
+    "run": 50933213666,
+    "number": 1347,
+    "head": "a2a50dea06d8",
+    "conclusion": "success",
+    "tested": "94277039995b",
+    "files": 250,
+    "shipped": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1103,
+        "goEnd": 627,
+        "webkitEnd": 1446,
+        "verifyEnd": 1455,
+        "queueMax": 602,
+        "failed": [],
+        "runnerSeconds": 15172
+      }
+    ]
+  },
+  {
+    "run": 50929652306,
+    "number": 1346,
+    "head": "420a775aab93",
+    "conclusion": "success",
+    "tested": "9705e96e3816",
+    "files": 250,
+    "shipped": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1197,
+        "goEnd": 958,
+        "webkitEnd": 917,
+        "verifyEnd": 1220,
+        "queueMax": 22,
+        "failed": [],
+        "runnerSeconds": 16231
+      }
+    ]
+  },
+  {
+    "run": 50898070238,
+    "number": 1344,
+    "head": "3047e457f80f",
+    "conclusion": "success",
+    "tested": "b554e28f66c9",
+    "files": 250,
+    "shipped": {
+      "credited": 229,
+      "reasons": {
+        "attempt 1 ended failure, which a rerun does not clear": 21
+      }
+    },
+    "spared": {
+      "credited": 229,
+      "reasons": {
+        "attempt 1 ended failure, which a rerun does not clear": 21
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1189,
+        "goEnd": 849,
+        "webkitEnd": null,
+        "verifyEnd": 1197,
+        "queueMax": 21,
+        "failed": [
+          {
+            "job": "chromium (12/12)",
+            "conclusion": "failure",
+            "at": 1162,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1197,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 15065
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": 1115,
+        "goEnd": -467,
+        "webkitEnd": null,
+        "verifyEnd": 1126,
+        "queueMax": 7,
+        "failed": [],
+        "runnerSeconds": 15022
+      }
+    ]
+  },
+  {
+    "run": 50883864999,
+    "number": 1341,
+    "head": "14cbda558f34",
+    "conclusion": "success",
+    "tested": "4923f92f2178",
+    "files": 250,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: package-lock.json, package.json": 250
+      }
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 2311,
+        "goEnd": 1783,
+        "webkitEnd": 1257,
+        "verifyEnd": 2321,
+        "queueMax": 1184,
+        "failed": [],
+        "runnerSeconds": 16188
+      }
+    ]
+  },
+  {
+    "run": 50883801723,
+    "number": 1340,
+    "head": "b158eca900e9",
+    "conclusion": "success",
+    "tested": "1dbd415704cf",
+    "files": 250,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml": 250
+      }
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1289,
+        "goEnd": 721,
+        "webkitEnd": 1517,
+        "verifyEnd": 1526,
+        "queueMax": 27,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 1517,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1526,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 17784
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -274,
+        "goEnd": -842,
+        "webkitEnd": 754,
+        "verifyEnd": 763,
+        "queueMax": 6,
+        "failed": [],
+        "runnerSeconds": 17048
+      }
+    ]
+  },
+  {
+    "run": 50821831712,
+    "number": 1338,
+    "head": "3e41fe20db24",
+    "conclusion": "success",
+    "tested": "97bfc9766b3d",
+    "files": 250,
+    "shipped": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1207,
+        "goEnd": 867,
+        "webkitEnd": null,
+        "verifyEnd": 1215,
+        "queueMax": 22,
+        "failed": [],
+        "runnerSeconds": 14637
+      }
+    ]
+  },
+  {
+    "run": 50689997833,
+    "number": 1336,
+    "head": "640bea7b51ec",
+    "conclusion": "success",
+    "tested": "7e16fdaf7341",
+    "files": 250,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml, Makefile, scripts/go-race.mjs, scripts/pre-pr.mjs, scripts/verification-cost.mjs": 250
+      }
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1243,
+        "goEnd": 873,
+        "webkitEnd": 839,
+        "verifyEnd": 1269,
+        "queueMax": 21,
+        "failed": [],
+        "runnerSeconds": 15747
+      }
+    ]
+  },
+  {
+    "run": 50666373645,
+    "number": 1334,
+    "head": "a06d6f232bdd",
+    "conclusion": "success",
+    "tested": "e2bcadfed325",
+    "files": 250,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml, Makefile, scripts/go-race.mjs, scripts/pre-pr.mjs, scripts/raceguard/effects.go and 147 more": 250
+      }
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1269,
+        "goEnd": 817,
+        "webkitEnd": 906,
+        "verifyEnd": 1278,
+        "queueMax": 22,
+        "failed": [],
+        "runnerSeconds": 16033
+      }
+    ]
+  },
+  {
+    "run": 50467751699,
+    "number": 1331,
+    "head": "993422f0f456",
+    "conclusion": "success",
+    "tested": "f5f35aafda1a",
+    "files": 250,
+    "shipped": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1244,
+        "goEnd": 1146,
+        "webkitEnd": null,
+        "verifyEnd": 1254,
+        "queueMax": 23,
+        "failed": [],
+        "runnerSeconds": 17687
+      }
+    ]
+  },
+  {
+    "run": 50465483821,
+    "number": 1330,
+    "head": "002eef74c2e8",
+    "conclusion": "success",
+    "tested": "7af01fa8775a",
+    "files": 250,
+    "shipped": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1286,
+        "goEnd": 1144,
+        "webkitEnd": null,
+        "verifyEnd": 1295,
+        "queueMax": 22,
+        "failed": [],
+        "runnerSeconds": 18017
+      }
+    ]
+  },
+  {
+    "run": 50462952050,
+    "number": 1329,
+    "head": "8f120f8252bb",
+    "conclusion": "success",
+    "tested": "3721eae074c7",
+    "files": 250,
+    "shipped": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 250,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1360,
+        "goEnd": 1074,
+        "webkitEnd": 884,
+        "verifyEnd": 1368,
+        "queueMax": 22,
+        "failed": [],
+        "runnerSeconds": 18925
+      }
+    ]
+  },
+  {
+    "run": 50451909540,
+    "number": 1327,
+    "head": "fdb0f5105cc6",
+    "conclusion": "success",
+    "tested": "f9e2652b7463",
+    "files": 244,
+    "shipped": {
+      "credited": 244,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 244,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1292,
+        "goEnd": 1086,
+        "webkitEnd": null,
+        "verifyEnd": 1301,
+        "queueMax": 23,
+        "failed": [],
+        "runnerSeconds": 18112
+      }
+    ]
+  },
+  {
+    "run": 50449628246,
+    "number": 1326,
+    "head": "cacc2bccf093",
+    "conclusion": "success",
+    "tested": "cb8221b9d1ae",
+    "files": 244,
+    "shipped": {
+      "credited": 244,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 244,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1273,
+        "goEnd": 986,
+        "webkitEnd": null,
+        "verifyEnd": 1281,
+        "queueMax": 21,
+        "failed": [],
+        "runnerSeconds": 17390
+      }
+    ]
+  },
+  {
+    "run": 50446517283,
+    "number": 1325,
+    "head": "071d305f39be",
+    "conclusion": "failure",
+    "tested": "8ea2344b1951",
+    "files": 244,
+    "shipped": {
+      "credited": 223,
+      "reasons": {
+        "the shard ended failure": 21
+      }
+    },
+    "spared": {
+      "credited": 223,
+      "reasons": {
+        "the shard ended failure": 21
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1387,
+        "goEnd": 1129,
+        "webkitEnd": null,
+        "verifyEnd": 1396,
+        "queueMax": 21,
+        "failed": [
+          {
+            "job": "chromium (2/12)",
+            "conclusion": "failure",
+            "at": 1013,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1396,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 17067
+      }
+    ]
+  },
+  {
+    "run": 50443875868,
+    "number": 1324,
+    "head": "bd9dd44e703c",
+    "conclusion": "failure",
+    "tested": "a9b129fae8cb",
+    "files": 244,
+    "shipped": {
+      "credited": 222,
+      "reasons": {
+        "the shard ended failure": 22
+      }
+    },
+    "spared": {
+      "credited": 222,
+      "reasons": {
+        "the shard ended failure": 22
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1302,
+        "goEnd": 1158,
+        "webkitEnd": 838,
+        "verifyEnd": 1312,
+        "queueMax": 23,
+        "failed": [
+          {
+            "job": "chromium (4/12)",
+            "conclusion": "failure",
+            "at": 1206,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1312,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 19037
+      }
+    ]
+  },
+  {
+    "run": 50435473010,
+    "number": 1322,
+    "head": "9e33bc907aff",
+    "conclusion": "success",
+    "tested": "d0dc01d3c528",
+    "files": 242,
+    "shipped": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1235,
+        "goEnd": 1137,
+        "webkitEnd": 878,
+        "verifyEnd": 1246,
+        "queueMax": 21,
+        "failed": [],
+        "runnerSeconds": 18657
+      }
+    ]
+  },
+  {
+    "run": 50429509494,
+    "number": 1320,
+    "head": "6d186f4343fb",
+    "conclusion": "success",
+    "tested": "93fc4657f611",
+    "files": 242,
+    "shipped": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1264,
+        "goEnd": 1040,
+        "webkitEnd": 946,
+        "verifyEnd": 1275,
+        "queueMax": 21,
+        "failed": [],
+        "runnerSeconds": 18588
+      }
+    ]
+  },
+  {
+    "run": 50378659152,
+    "number": 1318,
+    "head": "b78cb6aa9fcc",
+    "conclusion": "success",
+    "tested": "c554115df796",
+    "files": 242,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "attempt 1 ended failure, which a rerun does not clear": 202,
+        "attempt 1 ended canceled, which a rerun does not clear": 40
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "attempt 1 ended failure, which a rerun does not clear": 202,
+        "attempt 1 ended canceled, which a rerun does not clear": 40
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 264,
+        "goEnd": 264,
+        "webkitEnd": 248,
+        "verifyEnd": 265,
+        "queueMax": 23,
+        "failed": [
+          {
+            "job": "changes",
+            "conclusion": "failure",
+            "at": 45,
+            "acquired": true
+          },
+          {
+            "job": "check",
+            "conclusion": "cancelled",
+            "at": 264,
+            "acquired": true
+          },
+          {
+            "job": "chromium (11/12)",
+            "conclusion": "failure",
+            "at": 57,
+            "acquired": true
+          },
+          {
+            "job": "go (3/6)",
+            "conclusion": "cancelled",
+            "at": 264,
+            "acquired": true
+          },
+          {
+            "job": "go (5/6)",
+            "conclusion": "failure",
+            "at": 40,
+            "acquired": true
+          },
+          {
+            "job": "go (1/6)",
+            "conclusion": "failure",
+            "at": 39,
+            "acquired": true
+          },
+          {
+            "job": "go (4/6)",
+            "conclusion": "cancelled",
+            "at": 264,
+            "acquired": true
+          },
+          {
+            "job": "go (6/6)",
+            "conclusion": "failure",
+            "at": 50,
+            "acquired": true
+          },
+          {
+            "job": "chromium (1/12)",
+            "conclusion": "failure",
+            "at": 42,
+            "acquired": true
+          },
+          {
+            "job": "chromium (6/12)",
+            "conclusion": "failure",
+            "at": 47,
+            "acquired": true
+          },
+          {
+            "job": "chromium (10/12)",
+            "conclusion": "failure",
+            "at": 41,
+            "acquired": true
+          },
+          {
+            "job": "chromium (12/12)",
+            "conclusion": "failure",
+            "at": 50,
+            "acquired": true
+          },
+          {
+            "job": "chromium (7/12)",
+            "conclusion": "failure",
+            "at": 48,
+            "acquired": true
+          },
+          {
+            "job": "chromium (4/12)",
+            "conclusion": "failure",
+            "at": 40,
+            "acquired": true
+          },
+          {
+            "job": "chromium (8/12)",
+            "conclusion": "cancelled",
+            "at": 264,
+            "acquired": true
+          },
+          {
+            "job": "chromium (5/12)",
+            "conclusion": "failure",
+            "at": 34,
+            "acquired": true
+          },
+          {
+            "job": "chromium (3/12)",
+            "conclusion": "failure",
+            "at": 39,
+            "acquired": true
+          },
+          {
+            "job": "chromium (2/12)",
+            "conclusion": "cancelled",
+            "at": 264,
+            "acquired": true
+          },
+          {
+            "job": "go (2/6)",
+            "conclusion": "cancelled",
+            "at": 263,
+            "acquired": true
+          },
+          {
+            "job": "chromium (9/12)",
+            "conclusion": "failure",
+            "at": 43,
+            "acquired": true
+          },
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 248,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "cancelled",
+            "at": 265,
+            "acquired": false
+          },
+          {
+            "job": "observe",
+            "conclusion": "cancelled",
+            "at": 265,
+            "acquired": false
+          },
+          {
+            "job": "deploy",
+            "conclusion": "cancelled",
+            "at": 265,
+            "acquired": false
+          },
+          {
+            "job": "smoke",
+            "conclusion": "cancelled",
+            "at": 265,
+            "acquired": false
+          },
+          {
+            "job": "alert",
+            "conclusion": "cancelled",
+            "at": 265,
+            "acquired": false
+          }
+        ],
+        "runnerSeconds": 2237
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": 1370,
+        "goEnd": 1064,
+        "webkitEnd": null,
+        "verifyEnd": 1380,
+        "queueMax": 27,
+        "failed": [],
+        "runnerSeconds": 18862
+      }
+    ]
+  },
+  {
+    "run": 50321174340,
+    "number": 1316,
+    "head": "7789b503889d",
+    "conclusion": "success",
+    "tested": "2cba13acdfb1",
+    "files": 242,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml, Makefile, playwright.config.ts, scripts/go-race.mjs, scripts/pre-pr.mjs and 4 more": 242
+      }
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1192,
+        "goEnd": 1140,
+        "webkitEnd": 945,
+        "verifyEnd": 1201,
+        "queueMax": 18,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 945,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1201,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 18652
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -50,
+        "goEnd": -102,
+        "webkitEnd": 1635,
+        "verifyEnd": 1644,
+        "queueMax": 605,
+        "failed": [],
+        "runnerSeconds": 18761
+      }
+    ]
+  },
+  {
+    "run": 50230592639,
+    "number": 1312,
+    "head": "2547052401be",
+    "conclusion": "success",
+    "tested": "957dcfc4a470",
+    "files": 242,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml, .github/workflows/observations.yml, Makefile, scripts/go-race.mjs, scripts/verification-cost.mjs and 4 more": 242
+      }
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1334,
+        "goEnd": 1139,
+        "webkitEnd": 891,
+        "verifyEnd": 1339,
+        "queueMax": 22,
+        "failed": [],
+        "runnerSeconds": 20206
+      }
+    ]
+  },
+  {
+    "run": 50227578088,
+    "number": 1311,
+    "head": "14cec993b2d3",
+    "conclusion": "failure",
+    "tested": "e0f4d36ced3f",
+    "files": 242,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml, .github/workflows/observations.yml, Makefile, scripts/go-race.mjs, scripts/verification-cost.mjs and 4 more": 242
+      }
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1311,
+        "goEnd": 1105,
+        "webkitEnd": 974,
+        "verifyEnd": 1317,
+        "queueMax": 18,
+        "failed": [
+          {
+            "job": "check",
+            "conclusion": "failure",
+            "at": 269,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1317,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 18614
+      }
+    ]
+  },
+  {
+    "run": 50204556706,
+    "number": 1309,
+    "head": "83e8f6775a3f",
+    "conclusion": "success",
+    "tested": "6fc7eec5700f",
+    "files": 242,
+    "shipped": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1268,
+        "goEnd": 1077,
+        "webkitEnd": null,
+        "verifyEnd": 1280,
+        "queueMax": 22,
+        "failed": [],
+        "runnerSeconds": 17148
+      }
+    ]
+  },
+  {
+    "run": 50199664857,
+    "number": 1307,
+    "head": "bce14abc9120",
+    "conclusion": "success",
+    "tested": "07f049b265d0",
+    "files": 242,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml, Makefile, scripts/check-durations.mjs, scripts/go-race-durations.mjs, scripts/go-race.mjs and 4 more": 242
+      }
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1242,
+        "goEnd": 1274,
+        "webkitEnd": 987,
+        "verifyEnd": 1283,
+        "queueMax": 13,
+        "failed": [],
+        "runnerSeconds": 19197
+      }
+    ]
+  },
+  {
+    "run": 49986734348,
+    "number": 1304,
+    "head": "6becc9e79f8a",
+    "conclusion": "success",
+    "tested": "d8940f4a40e0",
+    "files": 242,
+    "shipped": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1268,
+        "goEnd": 1105,
+        "webkitEnd": 943,
+        "verifyEnd": 1291,
+        "queueMax": 18,
+        "failed": [],
+        "runnerSeconds": 18495
+      }
+    ]
+  },
+  {
+    "run": 49978883190,
+    "number": 1303,
+    "head": "05e50a9851db",
+    "conclusion": "success",
+    "tested": "410dfd2bc02c",
+    "files": 241,
+    "shipped": {
+      "credited": 241,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 241,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1303,
+        "goEnd": 1068,
+        "webkitEnd": null,
+        "verifyEnd": 1314,
+        "queueMax": 7,
+        "failed": [],
+        "runnerSeconds": 17986
+      }
+    ]
+  },
+  {
+    "run": 49974912989,
+    "number": 1301,
+    "head": "c06ed186f5c7",
+    "conclusion": "success",
+    "tested": "4d9a1223556b",
+    "files": 242,
+    "shipped": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "spared": {
+      "credited": 242,
+      "reasons": {}
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1268,
+        "goEnd": 1103,
+        "webkitEnd": 911,
+        "verifyEnd": 1275,
+        "queueMax": 7,
+        "failed": [],
+        "runnerSeconds": 18522
+      }
+    ]
+  },
+  {
+    "run": 49928993595,
+    "number": 1299,
+    "head": "f901c0235317",
+    "conclusion": "success",
+    "tested": "c01bddc88395",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: tests/shards.ts": 241
+      }
+    },
+    "spared": {
+      "credited": 223,
+      "reasons": {
+        "attempt 1 ended failure, which a rerun does not clear": 18
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1246,
+        "goEnd": 1170,
+        "webkitEnd": 969,
+        "verifyEnd": 1252,
+        "queueMax": 25,
+        "failed": [
+          {
+            "job": "chromium (2/12)",
+            "conclusion": "failure",
+            "at": 1246,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1252,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 18714
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": 993,
+        "goEnd": -1143,
+        "webkitEnd": -1344,
+        "verifyEnd": 998,
+        "queueMax": 6,
+        "failed": [],
+        "runnerSeconds": 18460
+      }
+    ]
+  },
+  {
+    "run": 49903853834,
+    "number": 1297,
+    "head": "50b12b53fdd3",
+    "conclusion": "success",
+    "tested": "fa205e7a7145",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml": 241
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1264,
+        "goEnd": 1089,
+        "webkitEnd": 1180,
+        "verifyEnd": 1271,
+        "queueMax": 302,
+        "failed": [],
+        "runnerSeconds": 18325
+      }
+    ]
+  },
+  {
+    "run": 49898834975,
+    "number": 1296,
+    "head": "f13c058f7d3b",
+    "conclusion": "success",
+    "tested": "ca533cc51981",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml": 241
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1214,
+        "goEnd": 1119,
+        "webkitEnd": null,
+        "verifyEnd": 1221,
+        "queueMax": 23,
+        "failed": [],
+        "runnerSeconds": 18005
+      }
+    ]
+  },
+  {
+    "run": 49893255587,
+    "number": 1295,
+    "head": "4d167a04141a",
+    "conclusion": "success",
+    "tested": "3b2964e0cd2e",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml": 241
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1268,
+        "goEnd": 1209,
+        "webkitEnd": 1459,
+        "verifyEnd": 1464,
+        "queueMax": 602,
+        "failed": [],
+        "runnerSeconds": 18569
+      }
+    ]
+  },
+  {
+    "run": 49856972732,
+    "number": 1293,
+    "head": "8af02ad77ed4",
+    "conclusion": "success",
+    "tested": "1023f82dae25",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1223,
+        "goEnd": 1300,
+        "webkitEnd": 972,
+        "verifyEnd": 1304,
+        "queueMax": 24,
+        "failed": [],
+        "runnerSeconds": 19103
+      }
+    ]
+  },
+  {
+    "run": 49848205895,
+    "number": 1292,
+    "head": "4bad101d241a",
+    "conclusion": "failure",
+    "tested": "b816906c43f2",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1303,
+        "goEnd": 1503,
+        "webkitEnd": 922,
+        "verifyEnd": 1509,
+        "queueMax": 7,
+        "failed": [
+          {
+            "job": "go (3/6)",
+            "conclusion": "failure",
+            "at": 1503,
+            "acquired": true
+          },
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 922,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1509,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 21590
+      }
+    ]
+  },
+  {
+    "run": 49706586028,
+    "number": 1290,
+    "head": "8de4fe0c9e5b",
+    "conclusion": "success",
+    "tested": "c67bc1450e26",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1284,
+        "goEnd": 1401,
+        "webkitEnd": null,
+        "verifyEnd": 1405,
+        "queueMax": 2,
+        "failed": [],
+        "runnerSeconds": 19053
+      }
+    ]
+  },
+  {
+    "run": 49697531030,
+    "number": 1288,
+    "head": "7ba47b31acf2",
+    "conclusion": "failure",
+    "tested": "a3d52074143f",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1397,
+        "goEnd": 1481,
+        "webkitEnd": 942,
+        "verifyEnd": 1486,
+        "queueMax": 3,
+        "failed": [
+          {
+            "job": "go (1/6)",
+            "conclusion": "failure",
+            "at": 1481,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1486,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 22121
+      }
+    ]
+  },
+  {
+    "run": 49689952499,
+    "number": 1287,
+    "head": "91bc276b1d77",
+    "conclusion": "failure",
+    "tested": "6950736f0a26",
+    "files": 241,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 241
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1288,
+        "goEnd": 1458,
+        "webkitEnd": 1025,
+        "verifyEnd": 1463,
+        "queueMax": 9,
+        "failed": [
+          {
+            "job": "go (5/6)",
+            "conclusion": "failure",
+            "at": 1458,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1463,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 19945
+      }
+    ]
+  },
+  {
+    "run": 49661092253,
+    "number": 1285,
+    "head": "8792ab50031a",
+    "conclusion": "success",
+    "tested": "886756fb4706",
+    "files": 240,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 240
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 240
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1271,
+        "goEnd": 1257,
+        "webkitEnd": null,
+        "verifyEnd": 1278,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 18413
+      }
+    ]
+  },
+  {
+    "run": 49650467611,
+    "number": 1284,
+    "head": "b6a05027bbd7",
+    "conclusion": "success",
+    "tested": "01b0a60436d5",
+    "files": 240,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 240
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 240
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1383,
+        "goEnd": 1362,
+        "webkitEnd": 1212,
+        "verifyEnd": 1388,
+        "queueMax": 6,
+        "failed": [],
+        "runnerSeconds": 19789
+      }
+    ]
+  },
+  {
+    "run": 49643772708,
+    "number": 1283,
+    "head": "6e5eb0757ddc",
+    "conclusion": "failure",
+    "tested": "639d2b7f44b3",
+    "files": 240,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 220,
+        "the shard ended failure": 20
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 220,
+        "the shard ended failure": 20
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1345,
+        "goEnd": 1204,
+        "webkitEnd": 915,
+        "verifyEnd": 1353,
+        "queueMax": 2,
+        "failed": [
+          {
+            "job": "chromium (4/12)",
+            "conclusion": "failure",
+            "at": 1065,
+            "acquired": true
+          },
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 915,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1353,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 19451
+      }
+    ]
+  },
+  {
+    "run": 49570031519,
+    "number": 1280,
+    "head": "c4260bda527d",
+    "conclusion": "success",
+    "tested": "e745af7a5089",
+    "files": 239,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 239
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 239
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1347,
+        "goEnd": 1148,
+        "webkitEnd": 936,
+        "verifyEnd": 1355,
+        "queueMax": 28,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 936,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1355,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 19370
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -25,
+        "goEnd": -224,
+        "webkitEnd": 961,
+        "verifyEnd": 966,
+        "queueMax": 4,
+        "failed": [],
+        "runnerSeconds": 19421
+      }
+    ]
+  },
+  {
+    "run": 49561570541,
+    "number": 1279,
+    "head": "fb5287cd089b",
+    "conclusion": "success",
+    "tested": "1211ba857574",
+    "files": 239,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 239
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 239
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1186,
+        "goEnd": 1414,
+        "webkitEnd": 1300,
+        "verifyEnd": 1419,
+        "queueMax": 603,
+        "failed": [],
+        "runnerSeconds": 19703
+      }
+    ]
+  },
+  {
+    "run": 49476249277,
+    "number": 1277,
+    "head": "8901ae0468a3",
+    "conclusion": "success",
+    "tested": "f4bfbbd82de0",
+    "files": 238,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 238
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 238
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1140,
+        "goEnd": 1340,
+        "webkitEnd": 974,
+        "verifyEnd": 1343,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 18532
+      }
+    ]
+  },
+  {
+    "run": 49466452057,
+    "number": 1276,
+    "head": "bcb078e0cd52",
+    "conclusion": "success",
+    "tested": "7949a1cd1913",
+    "files": 238,
+    "shipped": {
+      "credited": 19,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 219
+      }
+    },
+    "spared": {
+      "credited": 19,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 219
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1296,
+        "goEnd": 1065,
+        "webkitEnd": 571,
+        "verifyEnd": 1302,
+        "queueMax": 2,
+        "failed": [],
+        "runnerSeconds": 17744
+      }
+    ]
+  },
+  {
+    "run": 49426687965,
+    "number": 1274,
+    "head": "d09122320a2f",
+    "conclusion": "success",
+    "tested": "3c5fd5c795a1",
+    "files": 237,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 237
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 237
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1225,
+        "goEnd": 1290,
+        "webkitEnd": 910,
+        "verifyEnd": 1297,
+        "queueMax": 3,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 910,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1297,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 18309
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -86,
+        "goEnd": -21,
+        "webkitEnd": 1048,
+        "verifyEnd": 1053,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 18453
+      }
+    ]
+  },
+  {
+    "run": 49412915947,
+    "error": "fatal: bad object 4365233c4aa0839b77142bfa3143c50a5051dca4"
+  },
+  {
+    "run": 49376372819,
+    "number": 1270,
+    "head": "47a1834e8cd1",
+    "conclusion": "success",
+    "tested": "4ca6d402cd01",
+    "files": 235,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: package-lock.json, package.json": 235
+      }
+    },
+    "spared": {
+      "credited": 18,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 217
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1302,
+        "goEnd": 1216,
+        "webkitEnd": 1162,
+        "verifyEnd": 1308,
+        "queueMax": 12,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 1162,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1308,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 19357
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -24,
+        "goEnd": -110,
+        "webkitEnd": 1303,
+        "verifyEnd": 1308,
+        "queueMax": 330,
+        "failed": [],
+        "runnerSeconds": 19179
+      }
+    ]
+  },
+  {
+    "run": 49367599458,
+    "number": 1269,
+    "head": "b4b10cd36c08",
+    "conclusion": "success",
+    "tested": "5f057ccba8f5",
+    "files": 236,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 236
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 236
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1221,
+        "goEnd": 1270,
+        "webkitEnd": 910,
+        "verifyEnd": 1275,
+        "queueMax": 2,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 910,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1275,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 19907
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -70,
+        "goEnd": -21,
+        "webkitEnd": 901,
+        "verifyEnd": 909,
+        "queueMax": 3,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 901,
+            "acquired": false
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 909,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 19910
+      },
+      {
+        "attempt": 3,
+        "chromiumEnd": -997,
+        "goEnd": -948,
+        "webkitEnd": 1590,
+        "verifyEnd": 1595,
+        "queueMax": 688,
+        "failed": [],
+        "runnerSeconds": 19909
+      }
+    ]
+  },
+  {
+    "run": 49355496618,
+    "number": 1268,
+    "head": "839464c9dc1f",
+    "conclusion": "success",
+    "tested": "5b7402bf3d1c",
+    "files": 236,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 236
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 236
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1174,
+        "goEnd": 1248,
+        "webkitEnd": 1158,
+        "verifyEnd": 1254,
+        "queueMax": 302,
+        "failed": [],
+        "runnerSeconds": 17908
+      }
+    ]
+  },
+  {
+    "run": 49228640319,
+    "number": 1266,
+    "head": "1d256fe7b765",
+    "conclusion": "success",
+    "tested": "edb669275a7e",
+    "files": 235,
+    "shipped": {
+      "credited": 18,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 217
+      }
+    },
+    "spared": {
+      "credited": 18,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 217
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1230,
+        "goEnd": 1252,
+        "webkitEnd": 873,
+        "verifyEnd": 1257,
+        "queueMax": 2,
+        "failed": [],
+        "runnerSeconds": 17168
+      }
+    ]
+  },
+  {
+    "run": 49225378580,
+    "number": 1264,
+    "head": "f68da03b5a80",
+    "conclusion": "success",
+    "tested": "88e28d523343",
+    "files": 234,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml, scripts/go-race-durations.mjs, scripts/go-race.mjs": 234
+      }
+    },
+    "spared": {
+      "credited": 19,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 215
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1239,
+        "goEnd": 1124,
+        "webkitEnd": null,
+        "verifyEnd": 1245,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 16626
+      }
+    ]
+  },
+  {
+    "run": 49214357146,
+    "number": 1262,
+    "head": "af5607250fb2",
+    "conclusion": "success",
+    "tested": "77adcc45dab9",
+    "files": 234,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: .github/workflows/ci.yml, scripts/go-race-durations.mjs, scripts/go-race.mjs": 234
+      }
+    },
+    "spared": {
+      "credited": 19,
+      "reasons": {
+        "attempt 1 ended failure, which a rerun does not clear": 38,
+        "its report holds other spec files than the shard was given": 177
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1257,
+        "goEnd": 1287,
+        "webkitEnd": 892,
+        "verifyEnd": 1291,
+        "queueMax": 3,
+        "failed": [
+          {
+            "job": "chromium (6/12)",
+            "conclusion": "failure",
+            "at": 1159,
+            "acquired": true
+          },
+          {
+            "job": "chromium (10/12)",
+            "conclusion": "failure",
+            "at": 73,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1291,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 17939
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": 1233,
+        "goEnd": -114,
+        "webkitEnd": -509,
+        "verifyEnd": 1241,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 18652
+      },
+      {
+        "attempt": 3,
+        "chromiumEnd": 1225,
+        "goEnd": 1235,
+        "webkitEnd": 520,
+        "verifyEnd": 1243,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 16829
+      },
+      {
+        "attempt": 4,
+        "chromiumEnd": 1269,
+        "goEnd": 1276,
+        "webkitEnd": 951,
+        "verifyEnd": 1282,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 19393
+      }
+    ]
+  },
+  {
+    "run": 49208761099,
+    "number": 1261,
+    "head": "5daa856dee26",
+    "conclusion": "failure",
+    "tested": "d71cd7e78a7a",
+    "files": 235,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 235
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 235
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1232,
+        "goEnd": 1310,
+        "webkitEnd": 925,
+        "verifyEnd": 1315,
+        "queueMax": 7,
+        "failed": [
+          {
+            "job": "go (1/6)",
+            "conclusion": "failure",
+            "at": 453,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1315,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 18101
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -162,
+        "goEnd": 445,
+        "webkitEnd": -469,
+        "verifyEnd": 452,
+        "queueMax": 3,
+        "failed": [
+          {
+            "job": "go (1/6)",
+            "conclusion": "failure",
+            "at": 445,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 452,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 18093
+      }
+    ]
+  },
+  {
+    "run": 49206143159,
+    "number": 1260,
+    "head": "db119e498bc8",
+    "conclusion": "failure",
+    "tested": "43c96d673bd4",
+    "files": 235,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 235
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 235
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1128,
+        "goEnd": 1105,
+        "webkitEnd": 935,
+        "verifyEnd": 1135,
+        "queueMax": 3,
+        "failed": [
+          {
+            "job": "go (4/6)",
+            "conclusion": "failure",
+            "at": 452,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1135,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 17444
+      }
+    ]
+  },
+  {
+    "run": 49190311837,
+    "number": 1258,
+    "head": "d65da8ecb9ba",
+    "conclusion": "success",
+    "tested": "4d7543384f17",
+    "files": 234,
+    "shipped": {
+      "credited": 19,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 215
+      }
+    },
+    "spared": {
+      "credited": 19,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 215
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1252,
+        "goEnd": 1248,
+        "webkitEnd": null,
+        "verifyEnd": 1257,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 18983
+      }
+    ]
+  },
+  {
+    "run": 49182272504,
+    "number": 1257,
+    "head": "af9d95ef6854",
+    "conclusion": "success",
+    "tested": "a98a0e573b9d",
+    "files": 234,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 234
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 234
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1308,
+        "goEnd": 1380,
+        "webkitEnd": 814,
+        "verifyEnd": 1385,
+        "queueMax": 2,
+        "failed": [],
+        "runnerSeconds": 17980
+      }
+    ]
+  },
+  {
+    "run": 49179675913,
+    "number": 1256,
+    "head": "3da3661c48ae",
+    "conclusion": "success",
+    "tested": "3299b957bebc",
+    "files": 234,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 234
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 234
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1205,
+        "goEnd": 1345,
+        "webkitEnd": 730,
+        "verifyEnd": 1350,
+        "queueMax": 2,
+        "failed": [],
+        "runnerSeconds": 17759
+      }
+    ]
+  },
+  {
+    "run": 49143562399,
+    "number": 1254,
+    "head": "3f17a5bb0c65",
+    "conclusion": "success",
+    "tested": "31657f69533f",
+    "files": 233,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 233
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 233
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1244,
+        "goEnd": 1346,
+        "webkitEnd": 860,
+        "verifyEnd": 1352,
+        "queueMax": 2,
+        "failed": [],
+        "runnerSeconds": 18765
+      }
+    ]
+  },
+  {
+    "run": 49139150273,
+    "number": 1253,
+    "head": "5682064feb4a",
+    "conclusion": "success",
+    "tested": "9bcda90fe427",
+    "files": 233,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 233
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 233
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1278,
+        "goEnd": 1089,
+        "webkitEnd": 1246,
+        "verifyEnd": 1285,
+        "queueMax": 3,
+        "failed": [
+          {
+            "job": "webkit",
+            "conclusion": "cancelled",
+            "at": 1246,
+            "acquired": true
+          },
+          {
+            "job": "verify",
+            "conclusion": "failure",
+            "at": 1285,
+            "acquired": true
+          }
+        ],
+        "runnerSeconds": 19412
+      },
+      {
+        "attempt": 2,
+        "chromiumEnd": -232,
+        "goEnd": -421,
+        "webkitEnd": 953,
+        "verifyEnd": 957,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 19132
+      }
+    ]
+  },
+  {
+    "run": 49085284536,
+    "number": 1251,
+    "head": "7c96e3a000ae",
+    "conclusion": "success",
+    "tested": "852e2a15d48f",
+    "files": 232,
+    "shipped": {
+      "credited": 42,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 190
+      }
+    },
+    "spared": {
+      "credited": 42,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 190
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1238,
+        "goEnd": 1176,
+        "webkitEnd": 924,
+        "verifyEnd": 1245,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 18740
+      }
+    ]
+  },
+  {
+    "run": 49082230264,
+    "number": 1249,
+    "head": "f33bac50b9d8",
+    "conclusion": "success",
+    "tested": "3586499a3481",
+    "files": 232,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 232
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 232
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1205,
+        "goEnd": 1154,
+        "webkitEnd": 510,
+        "verifyEnd": 1209,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 18414
+      }
+    ]
+  },
+  {
+    "run": 49067011132,
+    "number": 1247,
+    "head": "12d2f30e1077",
+    "conclusion": "success",
+    "tested": "056729415d16",
+    "files": 231,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: Makefile, package.json, scripts/go-race.mjs, scripts/pre-pr.mjs": 231
+      }
+    },
+    "spared": {
+      "credited": 0,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 231
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1254,
+        "goEnd": 1308,
+        "webkitEnd": null,
+        "verifyEnd": 1312,
+        "queueMax": 2,
+        "failed": [],
+        "runnerSeconds": 18084
+      }
+    ]
+  },
+  {
+    "run": 49062081257,
+    "number": 1246,
+    "head": "f6ee339ace2c",
+    "conclusion": "success",
+    "tested": "275e87e98b67",
+    "files": 231,
+    "shipped": {
+      "credited": 0,
+      "reasons": {
+        "what decides a credit is not the base's: Makefile, package.json, scripts/go-race.mjs, scripts/pre-pr.mjs": 231
+      }
+    },
+    "spared": {
+      "credited": 18,
+      "reasons": {
+        "its report holds other spec files than the shard was given": 213
+      }
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chromiumEnd": 1210,
+        "goEnd": 1277,
+        "webkitEnd": 931,
+        "verifyEnd": 1285,
+        "queueMax": 3,
+        "failed": [],
+        "runnerSeconds": 18740
+      }
+    ]
+  }
+]

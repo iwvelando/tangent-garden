@@ -1,0 +1,1642 @@
+{
+  "usual": {
+    "outside": 10.375,
+    "chromium": 46.38333333333333
+  },
+  "rows": [
+    {
+      "pr": 701,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 19.2,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 22,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 98.65833333333333,
+        "overlap": 98.65833333333333,
+        "take": 63.400000000000006,
+        "verify": 63.900000000000006,
+        "transfer": 52.275000000000006,
+        "nodraft": 52.275000000000006,
+        "early": 41.900000000000006
+      },
+      "reuse": 35.358333333333334
+    },
+    {
+      "pr": 703,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 15,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 22,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 93.55833333333334,
+        "overlap": 93.55833333333334,
+        "take": 58.3,
+        "verify": 58.8,
+        "transfer": 47.175,
+        "nodraft": 47.175,
+        "early": 36.8
+      },
+      "reuse": 36.25833333333333
+    },
+    {
+      "pr": 707,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 39.1,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 19.599999999999998,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 116.75833333333333,
+        "overlap": 116.75833333333333,
+        "take": 81.5,
+        "verify": 79.6,
+        "transfer": 70.375,
+        "nodraft": 70.375,
+        "early": 60
+      },
+      "reuse": 37.15833333333333
+    },
+    {
+      "pr": 711,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 58.8,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "failure"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 22,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 176.15833333333333,
+        "overlap": 176.15833333333333,
+        "take": 140.89999999999998,
+        "verify": 141.39999999999998,
+        "transfer": 129.77499999999998,
+        "nodraft": 129.77499999999998,
+        "early": 119.39999999999999
+      },
+      "reuse": 31.058333333333344
+    },
+    {
+      "pr": 712,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": false,
+      "firstPush": null,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 36,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 94.05833333333334,
+        "overlap": 73.55833333333334,
+        "take": 38.3,
+        "verify": 52.8,
+        "transfer": 36,
+        "nodraft": 47.675,
+        "early": 56.75833333333333
+      },
+      "reuse": 20.758333333333333
+    },
+    {
+      "pr": 713,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 76.7,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 20,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 171.25833333333333,
+        "overlap": 171.25833333333333,
+        "take": 136,
+        "verify": 134.5,
+        "transfer": 124.875,
+        "nodraft": 124.875,
+        "early": 114.5
+      },
+      "reuse": 20.258333333333333
+    },
+    {
+      "pr": 737,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 65.8,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 27.599999999999998,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 222.25833333333333,
+        "overlap": 222.25833333333333,
+        "take": 187,
+        "verify": 193.09999999999997,
+        "transfer": 175.875,
+        "nodraft": 175.875,
+        "early": 165.5
+      },
+      "reuse": 0
+    },
+    {
+      "pr": 741,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 72.8,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 19.7,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 152.6583333333333,
+        "overlap": 152.6583333333333,
+        "take": 117.39999999999999,
+        "verify": 115.6,
+        "transfer": 106.27499999999999,
+        "nodraft": 106.27499999999999,
+        "early": 95.89999999999999
+      },
+      "reuse": 34.958333333333336
+    },
+    {
+      "pr": 742,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 23.1,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 21.4,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 101.85833333333332,
+        "overlap": 101.85833333333332,
+        "take": 66.6,
+        "verify": 66.5,
+        "transfer": 55.475,
+        "nodraft": 55.475,
+        "early": 45.099999999999994
+      },
+      "reuse": 36.05833333333334
+    },
+    {
+      "pr": 746,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 29,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "failure"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 22,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 108.15833333333333,
+        "overlap": 108.15833333333333,
+        "take": 72.9,
+        "verify": 73.4,
+        "transfer": 61.775,
+        "nodraft": 61.775,
+        "early": 51.400000000000006
+      },
+      "reuse": 35.65833333333333
+    },
+    {
+      "pr": 748,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 13.7,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 22,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 149.75833333333333,
+        "overlap": 149.75833333333333,
+        "take": 114.5,
+        "verify": 115,
+        "transfer": 103.375,
+        "nodraft": 103.375,
+        "early": 93
+      },
+      "reuse": 0
+    },
+    {
+      "pr": 844,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 11.9,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.5,
+        "verify": 22,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 91.45833333333333,
+        "overlap": 91.45833333333333,
+        "take": 56.2,
+        "verify": 56.7,
+        "transfer": 45.075,
+        "nodraft": 45.075,
+        "early": 34.7
+      },
+      "reuse": 35.25833333333333
+    },
+    {
+      "pr": 847,
+      "local": {
+        "outside": 11.166666666666666,
+        "chromium": 45.13333333333333,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 35.1,
+      "firstCi": {
+        "chromium": 20.083333333333332,
+        "verify": 20.15,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.3,
+        "overlap": 56.3,
+        "take": 20.583333333333332,
+        "verify": 20.099999999999998,
+        "transfer": 11.166666666666666,
+        "nodraft": 11.166666666666666,
+        "early": 56.3
+      },
+      "merge": {
+        "current": 113.69999999999999,
+        "overlap": 113.69999999999999,
+        "take": 77.98333333333333,
+        "verify": 77.5,
+        "transfer": 68.56666666666666,
+        "nodraft": 68.56666666666666,
+        "early": 57.4
+      },
+      "reuse": 35.4
+    },
+    {
+      "pr": 848,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 41.6,
+      "firstCi": {
+        "chromium": 21.3,
+        "verify": 21.416666666666668,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.8,
+        "verify": 41.1,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 122.15833333333333,
+        "overlap": 122.15833333333333,
+        "take": 87.19999999999999,
+        "verify": 106.5,
+        "transfer": 75.775,
+        "nodraft": 75.775,
+        "early": 65.39999999999999
+      },
+      "reuse": 34.25833333333334
+    },
+    {
+      "pr": 851,
+      "local": {
+        "outside": 8.766666666666667,
+        "chromium": 45.666666666666664,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 25.8,
+      "firstCi": {
+        "chromium": 20.083333333333332,
+        "verify": 22.5,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 54.43333333333333,
+        "overlap": 54.43333333333333,
+        "take": 20.583333333333332,
+        "verify": 22.5,
+        "transfer": 8.766666666666667,
+        "nodraft": 8.766666666666667,
+        "early": 54.43333333333333
+      },
+      "merge": {
+        "current": 174.93333333333334,
+        "overlap": 174.93333333333334,
+        "take": 141.08333333333334,
+        "verify": 143,
+        "transfer": 129.26666666666665,
+        "nodraft": 129.26666666666665,
+        "early": 120.5
+      },
+      "reuse": 33.533333333333324
+    },
+    {
+      "pr": 852,
+      "local": {
+        "outside": 12,
+        "chromium": 45.65,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 23,
+      "firstCi": {
+        "chromium": 18.8,
+        "verify": 18.916666666666668,
+        "conclusion": "failure"
+      },
+      "handoff": {
+        "current": 57.65,
+        "overlap": 57.65,
+        "take": 19.3,
+        "verify": 18.916666666666668,
+        "transfer": 12,
+        "nodraft": 12,
+        "early": 57.65
+      },
+      "merge": {
+        "current": 265.15,
+        "overlap": 265.15,
+        "take": 226.79999999999998,
+        "verify": 226.41666666666666,
+        "transfer": 219.5,
+        "nodraft": 219.5,
+        "early": 207.5
+      },
+      "reuse": 36.65
+    },
+    {
+      "pr": 856,
+      "local": {
+        "outside": 11.833333333333334,
+        "chromium": 46.11666666666667,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 58.8,
+      "firstCi": {
+        "chromium": 19.566666666666666,
+        "verify": 20.9,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 57.95,
+        "overlap": 57.95,
+        "take": 20.066666666666666,
+        "verify": 20.9,
+        "transfer": 11.833333333333334,
+        "nodraft": 11.833333333333334,
+        "early": 57.95
+      },
+      "merge": {
+        "current": 181.55,
+        "overlap": 181.55,
+        "take": 143.66666666666666,
+        "verify": 144.5,
+        "transfer": 135.43333333333334,
+        "nodraft": 135.43333333333334,
+        "early": 123.6
+      },
+      "reuse": 0
+    },
+    {
+      "pr": 858,
+      "local": {
+        "outside": 10.566666666666666,
+        "chromium": 45.833333333333336,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 81.3,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.400000000000006,
+        "overlap": 56.400000000000006,
+        "take": 21.5,
+        "verify": 25.8,
+        "transfer": 10.566666666666666,
+        "nodraft": 10.566666666666666,
+        "early": 56.400000000000006
+      },
+      "merge": {
+        "current": 178.4,
+        "overlap": 178.4,
+        "take": 143.5,
+        "verify": 147.8,
+        "transfer": 132.56666666666666,
+        "nodraft": 132.56666666666666,
+        "early": 122
+      },
+      "reuse": 17
+    },
+    {
+      "pr": 860,
+      "local": {
+        "outside": 5.7,
+        "chromium": 46.75,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 72.8,
+      "firstCi": {
+        "chromium": 21.6,
+        "verify": 21.7,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 52.45,
+        "overlap": 52.45,
+        "take": 22.1,
+        "verify": 21.7,
+        "transfer": 5.7,
+        "nodraft": 5.7,
+        "early": 52.45
+      },
+      "merge": {
+        "current": 148.95,
+        "overlap": 148.95,
+        "take": 118.60000000000001,
+        "verify": 118.2,
+        "transfer": 102.2,
+        "nodraft": 102.2,
+        "early": 96.5
+      },
+      "reuse": 30.049999999999997
+    },
+    {
+      "pr": 861,
+      "local": {
+        "outside": 10.183333333333334,
+        "chromium": 45.95,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 39.9,
+      "firstCi": {
+        "chromium": 19.766666666666666,
+        "verify": 23.65,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.13333333333334,
+        "overlap": 56.13333333333334,
+        "take": 20.266666666666666,
+        "verify": 23.599999999999998,
+        "transfer": 10.183333333333334,
+        "nodraft": 10.183333333333334,
+        "early": 56.13333333333334
+      },
+      "merge": {
+        "current": 136.33333333333334,
+        "overlap": 136.33333333333334,
+        "take": 100.46666666666667,
+        "verify": 103.80000000000001,
+        "transfer": 90.38333333333334,
+        "nodraft": 90.38333333333334,
+        "early": 80.2
+      },
+      "reuse": 17.133333333333333
+    },
+    {
+      "pr": 862,
+      "local": {
+        "outside": 9.816666666666666,
+        "chromium": 46.65,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 17.9,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.46666666666667,
+        "overlap": 56.46666666666667,
+        "take": 21.5,
+        "verify": 22,
+        "transfer": 9.816666666666666,
+        "nodraft": 9.816666666666666,
+        "early": 56.46666666666667
+      },
+      "merge": {
+        "current": 184.76666666666665,
+        "overlap": 184.76666666666665,
+        "take": 149.8,
+        "verify": 150.3,
+        "transfer": 138.11666666666667,
+        "nodraft": 138.11666666666667,
+        "early": 128.3
+      },
+      "reuse": 35.16666666666667
+    },
+    {
+      "pr": 863,
+      "local": {
+        "outside": 10.6,
+        "chromium": 47.13333333333333,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 51.5,
+      "firstCi": {
+        "chromium": 21.466666666666665,
+        "verify": 24.383333333333333,
+        "conclusion": "failure"
+      },
+      "handoff": {
+        "current": 57.733333333333334,
+        "overlap": 57.733333333333334,
+        "take": 21.966666666666665,
+        "verify": 24.383333333333333,
+        "transfer": 10.6,
+        "nodraft": 10.6,
+        "early": 57.733333333333334
+      },
+      "merge": {
+        "current": 197.0333333333333,
+        "overlap": 197.0333333333333,
+        "take": 161.26666666666665,
+        "verify": 163.68333333333334,
+        "transfer": 149.9,
+        "nodraft": 149.9,
+        "early": 139.3
+      },
+      "reuse": 34.03333333333333
+    },
+    {
+      "pr": 869,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 88.6,
+      "firstCi": {
+        "chromium": 21.133333333333333,
+        "verify": 21.25,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 21.633333333333333,
+        "verify": 21.3,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 168.15833333333333,
+        "overlap": 168.15833333333333,
+        "take": 133.03333333333333,
+        "verify": 132.7,
+        "transfer": 121.77499999999999,
+        "nodraft": 121.77499999999999,
+        "early": 111.39999999999999
+      },
+      "reuse": 35.25833333333333
+    },
+    {
+      "pr": 916,
+      "local": {
+        "outside": 8.033333333333333,
+        "chromium": 46.75,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 21.8,
+      "firstCi": {
+        "chromium": 19.95,
+        "verify": 20.333333333333332,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 54.78333333333333,
+        "overlap": 54.78333333333333,
+        "take": 20.45,
+        "verify": 20.9,
+        "transfer": 8.033333333333333,
+        "nodraft": 8.033333333333333,
+        "early": 54.78333333333333
+      },
+      "merge": {
+        "current": 102.58333333333333,
+        "overlap": 102.58333333333333,
+        "take": 68.25,
+        "verify": 68.7,
+        "transfer": 55.83333333333333,
+        "nodraft": 55.83333333333333,
+        "early": 47.8
+      },
+      "reuse": 30.083333333333332
+    }
+  ],
+  "late": [
+    {
+      "pr": 701,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 19.2,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 30.525,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 98.65833333333333,
+        "overlap": 98.65833333333333,
+        "take": 71.925,
+        "verify": 72.425,
+        "transfer": 52.275000000000006,
+        "nodraft": 52.275000000000006,
+        "early": 41.900000000000006
+      },
+      "reuse": 35.358333333333334
+    },
+    {
+      "pr": 703,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 15,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 30.525,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 93.55833333333334,
+        "overlap": 93.55833333333334,
+        "take": 66.825,
+        "verify": 67.325,
+        "transfer": 47.175,
+        "nodraft": 47.175,
+        "early": 36.8
+      },
+      "reuse": 36.25833333333333
+    },
+    {
+      "pr": 707,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 39.1,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 28.125,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 116.75833333333333,
+        "overlap": 116.75833333333333,
+        "take": 90.025,
+        "verify": 88.125,
+        "transfer": 70.375,
+        "nodraft": 70.375,
+        "early": 60
+      },
+      "reuse": 37.15833333333333
+    },
+    {
+      "pr": 711,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 58.8,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "failure"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 30.525,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 176.15833333333333,
+        "overlap": 176.15833333333333,
+        "take": 149.425,
+        "verify": 149.925,
+        "transfer": 129.77499999999998,
+        "nodraft": 129.77499999999998,
+        "early": 119.39999999999999
+      },
+      "reuse": 31.058333333333344
+    },
+    {
+      "pr": 712,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": false,
+      "firstPush": null,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 44.525,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 94.05833333333334,
+        "overlap": 73.55833333333334,
+        "take": 46.825,
+        "verify": 61.324999999999996,
+        "transfer": 44.525,
+        "nodraft": 47.675,
+        "early": 56.75833333333333
+      },
+      "reuse": 20.758333333333333
+    },
+    {
+      "pr": 713,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 76.7,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 28.525,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 171.25833333333333,
+        "overlap": 171.25833333333333,
+        "take": 144.525,
+        "verify": 143.025,
+        "transfer": 124.875,
+        "nodraft": 124.875,
+        "early": 114.5
+      },
+      "reuse": 20.258333333333333
+    },
+    {
+      "pr": 737,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 65.8,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 36.125,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 222.25833333333333,
+        "overlap": 222.25833333333333,
+        "take": 195.52499999999998,
+        "verify": 201.625,
+        "transfer": 175.875,
+        "nodraft": 175.875,
+        "early": 165.5
+      },
+      "reuse": 0
+    },
+    {
+      "pr": 741,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 72.8,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 28.225,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 152.6583333333333,
+        "overlap": 152.6583333333333,
+        "take": 125.925,
+        "verify": 124.125,
+        "transfer": 106.27499999999999,
+        "nodraft": 106.27499999999999,
+        "early": 95.89999999999999
+      },
+      "reuse": 34.958333333333336
+    },
+    {
+      "pr": 742,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 23.1,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 29.924999999999997,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 101.85833333333332,
+        "overlap": 101.85833333333332,
+        "take": 75.125,
+        "verify": 75.025,
+        "transfer": 55.475,
+        "nodraft": 55.475,
+        "early": 45.099999999999994
+      },
+      "reuse": 36.05833333333334
+    },
+    {
+      "pr": 746,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 29,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "failure"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 30.525,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 108.15833333333333,
+        "overlap": 108.15833333333333,
+        "take": 81.42500000000001,
+        "verify": 81.92500000000001,
+        "transfer": 61.775,
+        "nodraft": 61.775,
+        "early": 51.400000000000006
+      },
+      "reuse": 35.65833333333333
+    },
+    {
+      "pr": 748,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 13.7,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 30.525,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 149.75833333333333,
+        "overlap": 149.75833333333333,
+        "take": 123.025,
+        "verify": 123.525,
+        "transfer": 103.375,
+        "nodraft": 103.375,
+        "early": 93
+      },
+      "reuse": 0
+    },
+    {
+      "pr": 844,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 11.9,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.025,
+        "verify": 30.525,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 91.45833333333333,
+        "overlap": 91.45833333333333,
+        "take": 64.725,
+        "verify": 65.225,
+        "transfer": 45.075,
+        "nodraft": 45.075,
+        "early": 34.7
+      },
+      "reuse": 35.25833333333333
+    },
+    {
+      "pr": 847,
+      "local": {
+        "outside": 11.166666666666666,
+        "chromium": 45.13333333333333,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 35.1,
+      "firstCi": {
+        "chromium": 20.083333333333332,
+        "verify": 20.15,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.3,
+        "overlap": 56.3,
+        "take": 29.9,
+        "verify": 29.416666666666664,
+        "transfer": 11.166666666666666,
+        "nodraft": 11.166666666666666,
+        "early": 56.3
+      },
+      "merge": {
+        "current": 113.69999999999999,
+        "overlap": 113.69999999999999,
+        "take": 87.30000000000001,
+        "verify": 86.81666666666666,
+        "transfer": 68.56666666666666,
+        "nodraft": 68.56666666666666,
+        "early": 57.4
+      },
+      "reuse": 35.4
+    },
+    {
+      "pr": 848,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 41.6,
+      "firstCi": {
+        "chromium": 21.3,
+        "verify": 21.416666666666668,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.325000000000003,
+        "verify": 49.625,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 122.15833333333333,
+        "overlap": 122.15833333333333,
+        "take": 95.725,
+        "verify": 115.025,
+        "transfer": 75.775,
+        "nodraft": 75.775,
+        "early": 65.39999999999999
+      },
+      "reuse": 34.25833333333334
+    },
+    {
+      "pr": 851,
+      "local": {
+        "outside": 8.766666666666667,
+        "chromium": 45.666666666666664,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 25.8,
+      "firstCi": {
+        "chromium": 20.083333333333332,
+        "verify": 22.5,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 54.43333333333333,
+        "overlap": 54.43333333333333,
+        "take": 27.5,
+        "verify": 29.416666666666668,
+        "transfer": 8.766666666666667,
+        "nodraft": 8.766666666666667,
+        "early": 54.43333333333333
+      },
+      "merge": {
+        "current": 174.93333333333334,
+        "overlap": 174.93333333333334,
+        "take": 148,
+        "verify": 149.91666666666666,
+        "transfer": 129.26666666666665,
+        "nodraft": 129.26666666666665,
+        "early": 120.5
+      },
+      "reuse": 33.533333333333324
+    },
+    {
+      "pr": 852,
+      "local": {
+        "outside": 12,
+        "chromium": 45.65,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 23,
+      "firstCi": {
+        "chromium": 18.8,
+        "verify": 18.916666666666668,
+        "conclusion": "failure"
+      },
+      "handoff": {
+        "current": 57.65,
+        "overlap": 57.65,
+        "take": 29.450000000000003,
+        "verify": 29.06666666666667,
+        "transfer": 12,
+        "nodraft": 12,
+        "early": 57.65
+      },
+      "merge": {
+        "current": 265.15,
+        "overlap": 265.15,
+        "take": 236.95,
+        "verify": 236.56666666666666,
+        "transfer": 219.5,
+        "nodraft": 219.5,
+        "early": 207.5
+      },
+      "reuse": 36.65
+    },
+    {
+      "pr": 856,
+      "local": {
+        "outside": 11.833333333333334,
+        "chromium": 46.11666666666667,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 58.8,
+      "firstCi": {
+        "chromium": 19.566666666666666,
+        "verify": 20.9,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 57.95,
+        "overlap": 57.95,
+        "take": 30.05,
+        "verify": 30.883333333333333,
+        "transfer": 11.833333333333334,
+        "nodraft": 11.833333333333334,
+        "early": 57.95
+      },
+      "merge": {
+        "current": 181.55,
+        "overlap": 181.55,
+        "take": 153.65,
+        "verify": 154.48333333333332,
+        "transfer": 135.43333333333334,
+        "nodraft": 135.43333333333334,
+        "early": 123.6
+      },
+      "reuse": 0
+    },
+    {
+      "pr": 858,
+      "local": {
+        "outside": 10.566666666666666,
+        "chromium": 45.833333333333336,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 81.3,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.400000000000006,
+        "overlap": 56.400000000000006,
+        "take": 30.21666666666667,
+        "verify": 34.516666666666666,
+        "transfer": 10.566666666666666,
+        "nodraft": 10.566666666666666,
+        "early": 56.400000000000006
+      },
+      "merge": {
+        "current": 178.4,
+        "overlap": 178.4,
+        "take": 152.21666666666667,
+        "verify": 156.51666666666665,
+        "transfer": 132.56666666666666,
+        "nodraft": 132.56666666666666,
+        "early": 122
+      },
+      "reuse": 17
+    },
+    {
+      "pr": 860,
+      "local": {
+        "outside": 5.7,
+        "chromium": 46.75,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 72.8,
+      "firstCi": {
+        "chromium": 21.6,
+        "verify": 21.7,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 52.45,
+        "overlap": 52.45,
+        "take": 25.950000000000003,
+        "verify": 25.55,
+        "transfer": 5.7,
+        "nodraft": 5.7,
+        "early": 52.45
+      },
+      "merge": {
+        "current": 148.95,
+        "overlap": 148.95,
+        "take": 122.45,
+        "verify": 122.05000000000001,
+        "transfer": 102.2,
+        "nodraft": 102.2,
+        "early": 96.5
+      },
+      "reuse": 30.049999999999997
+    },
+    {
+      "pr": 861,
+      "local": {
+        "outside": 10.183333333333334,
+        "chromium": 45.95,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 39.9,
+      "firstCi": {
+        "chromium": 19.766666666666666,
+        "verify": 23.65,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.13333333333334,
+        "overlap": 56.13333333333334,
+        "take": 28.6,
+        "verify": 31.93333333333333,
+        "transfer": 10.183333333333334,
+        "nodraft": 10.183333333333334,
+        "early": 56.13333333333334
+      },
+      "merge": {
+        "current": 136.33333333333334,
+        "overlap": 136.33333333333334,
+        "take": 108.80000000000001,
+        "verify": 112.13333333333333,
+        "transfer": 90.38333333333334,
+        "nodraft": 90.38333333333334,
+        "early": 80.2
+      },
+      "reuse": 17.133333333333333
+    },
+    {
+      "pr": 862,
+      "local": {
+        "outside": 9.816666666666666,
+        "chromium": 46.65,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 17.9,
+      "firstCi": {
+        "chromium": 21,
+        "verify": 22,
+        "conclusion": "cancelled"
+      },
+      "handoff": {
+        "current": 56.46666666666667,
+        "overlap": 56.46666666666667,
+        "take": 29.46666666666667,
+        "verify": 29.96666666666667,
+        "transfer": 9.816666666666666,
+        "nodraft": 9.816666666666666,
+        "early": 56.46666666666667
+      },
+      "merge": {
+        "current": 184.76666666666665,
+        "overlap": 184.76666666666665,
+        "take": 157.76666666666665,
+        "verify": 158.26666666666665,
+        "transfer": 138.11666666666667,
+        "nodraft": 138.11666666666667,
+        "early": 128.3
+      },
+      "reuse": 35.16666666666667
+    },
+    {
+      "pr": 863,
+      "local": {
+        "outside": 10.6,
+        "chromium": 47.13333333333333,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 51.5,
+      "firstCi": {
+        "chromium": 21.466666666666665,
+        "verify": 24.383333333333333,
+        "conclusion": "failure"
+      },
+      "handoff": {
+        "current": 57.733333333333334,
+        "overlap": 57.733333333333334,
+        "take": 30.716666666666665,
+        "verify": 33.13333333333333,
+        "transfer": 10.6,
+        "nodraft": 10.6,
+        "early": 57.733333333333334
+      },
+      "merge": {
+        "current": 197.0333333333333,
+        "overlap": 197.0333333333333,
+        "take": 170.01666666666665,
+        "verify": 172.43333333333334,
+        "transfer": 149.9,
+        "nodraft": 149.9,
+        "early": 139.3
+      },
+      "reuse": 34.03333333333333
+    },
+    {
+      "pr": 869,
+      "local": {
+        "outside": 10.375,
+        "chromium": 46.38333333333333,
+        "measured": false
+      },
+      "corrected": true,
+      "firstPush": 88.6,
+      "firstCi": {
+        "chromium": 21.133333333333333,
+        "verify": 21.25,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 56.75833333333333,
+        "overlap": 56.75833333333333,
+        "take": 30.15833333333333,
+        "verify": 29.825000000000003,
+        "transfer": 10.375,
+        "nodraft": 10.375,
+        "early": 56.75833333333333
+      },
+      "merge": {
+        "current": 168.15833333333333,
+        "overlap": 168.15833333333333,
+        "take": 141.55833333333334,
+        "verify": 141.225,
+        "transfer": 121.77499999999999,
+        "nodraft": 121.77499999999999,
+        "early": 111.39999999999999
+      },
+      "reuse": 35.25833333333333
+    },
+    {
+      "pr": 916,
+      "local": {
+        "outside": 8.033333333333333,
+        "chromium": 46.75,
+        "measured": true
+      },
+      "corrected": true,
+      "firstPush": 21.8,
+      "firstCi": {
+        "chromium": 19.95,
+        "verify": 20.333333333333332,
+        "conclusion": "success"
+      },
+      "handoff": {
+        "current": 54.78333333333333,
+        "overlap": 54.78333333333333,
+        "take": 26.633333333333333,
+        "verify": 27.083333333333332,
+        "transfer": 8.033333333333333,
+        "nodraft": 8.033333333333333,
+        "early": 54.78333333333333
+      },
+      "merge": {
+        "current": 102.58333333333333,
+        "overlap": 102.58333333333333,
+        "take": 74.43333333333334,
+        "verify": 74.88333333333334,
+        "transfer": 55.83333333333333,
+        "nodraft": 55.83333333333333,
+        "early": 47.8
+      },
+      "reuse": 30.083333333333332
+    }
+  ]
+}

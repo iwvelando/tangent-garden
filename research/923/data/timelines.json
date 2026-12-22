@@ -1,0 +1,1554 @@
+[
+  {
+    "pr": 700,
+    "opened": "2026-12-08T05:33:39Z",
+    "merged": 38.6,
+    "reviewStarted": 0.8,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "8fbc18879b66",
+        "run": 47995221461,
+        "pushed": 0.1,
+        "ended": 16.8,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "854772bc1620",
+        "run": 47997350923,
+        "pushed": 16.6,
+        "ended": 37.7,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 701,
+    "opened": "2026-12-08T16:28:48Z",
+    "merged": 89.6,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "dd8af494e06e",
+        "run": 48106450139,
+        "pushed": 0.1,
+        "ended": 19.4,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "27846620d8d8",
+        "run": 48110406510,
+        "pushed": 19.2,
+        "ended": 40.6,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 702,
+    "opened": "2026-12-08T18:10:08Z",
+    "merged": 2027.4,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 6,
+    "heads": [
+      {
+        "sha": "c257242dcf90",
+        "run": 48126975867,
+        "pushed": 0.1,
+        "ended": 2027.2,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 703,
+    "opened": "2026-12-08T20:50:35Z",
+    "merged": 92.6,
+    "reviewStarted": 0.3,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "91df943ea0ce",
+        "run": 48158379201,
+        "pushed": 0.1,
+        "ended": 15.3,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "e770216532ae",
+        "run": 48161227703,
+        "pushed": 15.0,
+        "ended": 35.5,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 706,
+    "opened": "2026-12-08T22:31:30Z",
+    "merged": 26.7,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "7c7909ebe2ad",
+        "run": 48177295203,
+        "pushed": 0.1,
+        "ended": 3.9,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "4e5604266379",
+        "run": 48177937490,
+        "pushed": 3.6,
+        "ended": 24.9,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 707,
+    "opened": "2026-12-09T02:39:22Z",
+    "merged": 119.9,
+    "reviewStarted": 0.3,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "4b3a89605142",
+        "run": 48214824119,
+        "pushed": 0.1,
+        "ended": 19.7,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "dd8be9b9e3ea",
+        "run": 48219875175,
+        "pushed": 39.1,
+        "ended": 58.7,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 711,
+    "opened": "2026-12-09T17:55:58Z",
+    "merged": 118.7,
+    "reviewStarted": 0.5,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "c05395a9a249",
+        "run": 48367667661,
+        "pushed": 0.1,
+        "ended": 19.6,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "c41b560fdb2e",
+        "run": 48379533544,
+        "pushed": 58.8,
+        "ended": 78.6,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "785fbd7a0604",
+        "run": 48386277522,
+        "pushed": 92.4,
+        "ended": 118.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 712,
+    "opened": "2026-12-09T22:29:15Z",
+    "merged": 37.3,
+    "reviewStarted": 0.5,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "c6a7092a3d2b",
+        "run": 48420735732,
+        "pushed": 0.1,
+        "ended": 36.1,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 713,
+    "opened": "2026-12-10T01:42:22Z",
+    "merged": 113.8,
+    "reviewStarted": 0.5,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "18388d001926",
+        "run": 48450583650,
+        "pushed": 0.1,
+        "ended": 20.1,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "86782b409770",
+        "run": 48460820532,
+        "pushed": 76.7,
+        "ended": 113.2,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 714,
+    "opened": "2026-12-10T13:01:34Z",
+    "merged": 275.3,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 1,
+    "heads": [
+      {
+        "sha": "0ed02c48b5aa",
+        "run": 48551755732,
+        "pushed": 0.1,
+        "ended": 6.6,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "e93d789b4dc7",
+        "run": 48552856454,
+        "pushed": 6.2,
+        "ended": 26.2,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 737,
+    "opened": "2026-12-10T14:46:02Z",
+    "merged": 167.4,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "9a78444d57d4",
+        "run": 48571831616,
+        "pushed": 0.1,
+        "ended": 27.7,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "20f64c0e366e",
+        "run": 48585416372,
+        "pushed": 65.8,
+        "ended": 86.8,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "32f09fdfd5db",
+        "run": 48591462015,
+        "pushed": 94.3,
+        "ended": 164.2,
+        "conclusion": "success",
+        "attempts": 3
+      }
+    ]
+  },
+  {
+    "pr": 740,
+    "opened": "2026-12-10T18:56:45Z",
+    "merged": 23.0,
+    "reviewStarted": 0.2,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "9c7e84161840",
+        "run": 48622246852,
+        "pushed": 0.1,
+        "ended": 21.6,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 741,
+    "opened": "2026-12-11T01:09:35Z",
+    "merged": 95.6,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "8b1764312458",
+        "run": 48687815810,
+        "pushed": 0.1,
+        "ended": 19.8,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "2ca4d363f022",
+        "run": 48697588098,
+        "pushed": 72.8,
+        "ended": 94.6,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 742,
+    "opened": "2026-12-11T04:26:40Z",
+    "merged": 44.3,
+    "reviewStarted": 0.6,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "d9317f93151b",
+        "run": 48713271710,
+        "pushed": 0.1,
+        "ended": 21.5,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "d32668960a6c",
+        "run": 48716135795,
+        "pushed": 23.1,
+        "ended": 43.8,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 743,
+    "opened": "2026-12-11T13:31:20Z",
+    "merged": 25.0,
+    "reviewStarted": 1.1,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "a041c35cac96",
+        "run": 48792850620,
+        "pushed": 0.1,
+        "ended": 3.2,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "5e617dd51883",
+        "run": 48793322743,
+        "pushed": 2.9,
+        "ended": 24.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 746,
+    "opened": "2026-12-11T22:14:54Z",
+    "merged": 113.5,
+    "reviewStarted": 0.5,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "ac953d33980a",
+        "run": 48887150643,
+        "pushed": 0.1,
+        "ended": 21.1,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "b1b8d09fc697",
+        "run": 48891667674,
+        "pushed": 29.0,
+        "ended": 50.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 748,
+    "opened": "2026-12-12T02:44:44Z",
+    "merged": 92.4,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "b918d85b7991",
+        "run": 48921025476,
+        "pushed": 0.1,
+        "ended": 14.0,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "4eafe63e74c6",
+        "run": 48922351175,
+        "pushed": 13.7,
+        "ended": 91.7,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 751,
+    "opened": "2026-12-12T07:14:31Z",
+    "merged": 46.3,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "0ef477595491",
+        "run": 48945863937,
+        "pushed": 0.1,
+        "ended": 21.1,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "ad01b4bad401",
+        "run": 48948192832,
+        "pushed": 26.0,
+        "ended": 45.6,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 753,
+    "opened": "2026-12-12T18:15:30Z",
+    "merged": 126.1,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "0bf6e65224ed",
+        "run": 49008797248,
+        "pushed": 0.1,
+        "ended": 9.6,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "a6765e5305cc",
+        "run": 49009760270,
+        "pushed": 9.3,
+        "ended": 30.3,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "25638e237a6b",
+        "run": 49014359628,
+        "pushed": 54.0,
+        "ended": 124.8,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 755,
+    "opened": "2026-12-12T20:38:31Z",
+    "merged": 186.2,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 1,
+    "heads": [
+      {
+        "sha": "05d8a0263fab",
+        "run": 49023465533,
+        "pushed": 0.1,
+        "ended": 17.2,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "ef6b4c8283a7",
+        "run": 49025172593,
+        "pushed": 16.9,
+        "ended": 38.2,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 844,
+    "opened": "2026-12-12T23:01:23Z",
+    "merged": 34.5,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "dcee78f5fd2a",
+        "run": 49037682809,
+        "pushed": 0.0,
+        "ended": 12.6,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "2458fdbe2b78",
+        "run": 49038848761,
+        "pushed": 11.9,
+        "ended": 33.4,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 846,
+    "opened": "2026-12-13T03:26:40Z",
+    "merged": 87.0,
+    "reviewStarted": 1.1,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "55b3c2232a8e",
+        "run": 49061541606,
+        "pushed": 0.0,
+        "ended": 6.7,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "f6ee339ace2c",
+        "run": 49062081257,
+        "pushed": 6.3,
+        "ended": 28.1,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "12d2f30e1077",
+        "run": 49067011132,
+        "pushed": 64.6,
+        "ended": 86.5,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 847,
+    "opened": "2026-12-13T07:31:20Z",
+    "merged": 94.2,
+    "reviewStarted": 0.9,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "f33bac50b9d8",
+        "run": 49082230264,
+        "pushed": 0.1,
+        "ended": 20.2,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "b374114da916",
+        "run": 49085277508,
+        "pushed": 35.1,
+        "ended": 35.3,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "7c96e3a000ae",
+        "run": 49085284536,
+        "pushed": 35.2,
+        "ended": 56.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 848,
+    "opened": "2026-12-13T17:14:31Z",
+    "merged": 98.8,
+    "reviewStarted": 0.6,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "5682064feb4a",
+        "run": 49139150273,
+        "pushed": 0.1,
+        "ended": 41.2,
+        "conclusion": "success",
+        "attempts": 2
+      },
+      {
+        "sha": "3f17a5bb0c65",
+        "run": 49143562399,
+        "pushed": 41.6,
+        "ended": 64.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 851,
+    "opened": "2026-12-13T23:35:46Z",
+    "merged": 124.5,
+    "reviewStarted": 0.3,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "3da3661c48ae",
+        "run": 49179675913,
+        "pushed": 0.1,
+        "ended": 22.6,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "af9d95ef6854",
+        "run": 49182272504,
+        "pushed": 25.8,
+        "ended": 48.9,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "d65da8ecb9ba",
+        "run": 49190311837,
+        "pushed": 98.3,
+        "ended": 119.2,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 852,
+    "opened": "2026-12-14T03:33:24Z",
+    "merged": 207.6,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 1,
+    "heads": [
+      {
+        "sha": "db119e498bc8",
+        "run": 49206143159,
+        "pushed": 0.1,
+        "ended": 19.0,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "5daa856dee26",
+        "run": 49208761099,
+        "pushed": 23.0,
+        "ended": 53.7,
+        "conclusion": "failure",
+        "attempts": 2
+      },
+      {
+        "sha": "1d256fe7b765",
+        "run": 49228640319,
+        "pushed": 185.2,
+        "ended": 206.2,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 854,
+    "opened": "2026-12-14T04:44:04Z",
+    "merged": 112.2,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "af5607250fb2",
+        "run": 49214357146,
+        "pushed": 0.1,
+        "ended": 87.4,
+        "conclusion": "success",
+        "attempts": 4
+      },
+      {
+        "sha": "7e59f6c28401",
+        "run": 49225356483,
+        "pushed": 89.7,
+        "ended": 90.0,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "f68da03b5a80",
+        "run": 49225378580,
+        "pushed": 89.9,
+        "ended": 110.8,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 856,
+    "opened": "2026-12-14T18:03:52Z",
+    "merged": 122.8,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "839464c9dc1f",
+        "run": 49355496618,
+        "pushed": 0.1,
+        "ended": 21.0,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "b4b10cd36c08",
+        "run": 49367599458,
+        "pushed": 58.8,
+        "ended": 122.3,
+        "conclusion": "success",
+        "attempts": 3
+      }
+    ]
+  },
+  {
+    "pr": 857,
+    "opened": "2026-12-14T19:45:08Z",
+    "merged": 44.3,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 1,
+    "heads": [
+      {
+        "sha": "47a1834e8cd1",
+        "run": 49376372819,
+        "pushed": 0.1,
+        "ended": 44.1,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 858,
+    "opened": "2026-12-14T22:50:02Z",
+    "merged": 122.0,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "165ffe30136b",
+        "run": 49412915947,
+        "pushed": 0.0,
+        "ended": 25.8,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "d09122320a2f",
+        "run": 49426687965,
+        "pushed": 81.3,
+        "ended": 120.7,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 860,
+    "opened": "2026-12-15T04:52:20Z",
+    "merged": 96.0,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "bcb078e0cd52",
+        "run": 49466452057,
+        "pushed": 0.1,
+        "ended": 21.8,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "8901ae0468a3",
+        "run": 49476249277,
+        "pushed": 72.8,
+        "ended": 95.2,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 861,
+    "opened": "2026-12-15T14:20:21Z",
+    "merged": 95.2,
+    "reviewStarted": 0.5,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "fb5287cd089b",
+        "run": 49561570541,
+        "pushed": 0.1,
+        "ended": 23.7,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "c4260bda527d",
+        "run": 49570031519,
+        "pushed": 39.9,
+        "ended": 78.9,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 862,
+    "opened": "2026-12-15T20:30:07Z",
+    "merged": 127.8,
+    "reviewStarted": 0.5,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "adc7b0ab0f75",
+        "run": 49640193987,
+        "pushed": 0.1,
+        "ended": 18.2,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "6e5eb0757ddc",
+        "run": 49643772708,
+        "pushed": 17.9,
+        "ended": 40.8,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "b6a05027bbd7",
+        "run": 49650467611,
+        "pushed": 51.6,
+        "ended": 74.8,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "8792ab50031a",
+        "run": 49661092253,
+        "pushed": 105.7,
+        "ended": 127.0,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 863,
+    "opened": "2026-12-16T01:08:10Z",
+    "merged": 138.8,
+    "reviewStarted": 0.3,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "91bc276b1d77",
+        "run": 49689952499,
+        "pushed": 0.0,
+        "ended": 24.4,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "7ba47b31acf2",
+        "run": 49697531030,
+        "pushed": 51.5,
+        "ended": 76.2,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "30368a63da42",
+        "run": 49705876855,
+        "pushed": 109.1,
+        "ended": 114.6,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "8de4fe0c9e5b",
+        "run": 49706586028,
+        "pushed": 114.3,
+        "ended": 138.0,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 865,
+    "opened": "2026-12-16T16:36:22Z",
+    "merged": 98.7,
+    "reviewStarted": 0.3,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "4bad101d241a",
+        "run": 49848205895,
+        "pushed": 0.1,
+        "ended": 25.3,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "8af02ad77ed4",
+        "run": 49856972732,
+        "pushed": 40.3,
+        "ended": 62.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 866,
+    "opened": "2026-12-16T20:09:04Z",
+    "merged": 110.3,
+    "reviewStarted": 0.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "4d167a04141a",
+        "run": 49893255587,
+        "pushed": 0.1,
+        "ended": 24.5,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "f13c058f7d3b",
+        "run": 49898834975,
+        "pushed": 27.0,
+        "ended": 47.4,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "50b12b53fdd3",
+        "run": 49903853834,
+        "pushed": 52.3,
+        "ended": 73.6,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 867,
+    "opened": "2026-12-16T23:12:08Z",
+    "merged": 55.8,
+    "reviewStarted": 24.9,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "f901c0235317",
+        "run": 49928993595,
+        "pushed": 0.1,
+        "ended": 55.3,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 869,
+    "opened": "2026-12-17T04:20:32Z",
+    "merged": 110.4,
+    "reviewStarted": 3.4,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "c06ed186f5c7",
+        "run": 49974912989,
+        "pushed": 0.0,
+        "ended": 21.3,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "6becc9e79f8a",
+        "run": 49986734348,
+        "pushed": 88.6,
+        "ended": 110.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 870,
+    "opened": "2026-12-17T04:42:31Z",
+    "merged": 747.8,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 1,
+    "heads": [
+      {
+        "sha": "65bbd2b777e9",
+        "run": 49977810822,
+        "pushed": 0.1,
+        "ended": 8.6,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "05e50a9851db",
+        "run": 49978883190,
+        "pushed": 8.3,
+        "ended": 30.5,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 893,
+    "opened": "2026-12-18T01:16:00Z",
+    "merged": 22.4,
+    "reviewStarted": 0.7,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "bce14abc9120",
+        "run": 50199664857,
+        "pushed": 0.1,
+        "ended": 21.5,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 895,
+    "opened": "2026-12-18T01:50:55Z",
+    "merged": 22.6,
+    "reviewStarted": 0.3,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "83e8f6775a3f",
+        "run": 50204556706,
+        "pushed": 0.0,
+        "ended": 21.4,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 896,
+    "opened": "2026-12-18T04:49:50Z",
+    "merged": 48.1,
+    "reviewStarted": 0.3,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "14cec993b2d3",
+        "run": 50227578088,
+        "pushed": 0.1,
+        "ended": 22.4,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "2547052401be",
+        "run": 50230592639,
+        "pushed": 23.9,
+        "ended": 46.5,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 898,
+    "opened": "2026-12-18T14:49:59Z",
+    "merged": 65.6,
+    "reviewStarted": 0.9,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "0a805cace92b",
+        "run": 50319581283,
+        "pushed": 0.1,
+        "ended": 6.9,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "6e9e6e822a0b",
+        "run": 50320773871,
+        "pushed": 6.6,
+        "ended": 9.2,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "7789b503889d",
+        "run": 50321174340,
+        "pushed": 8.9,
+        "ended": 57.7,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 899,
+    "opened": "2026-12-18T20:09:01Z",
+    "merged": 28.9,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "b78cb6aa9fcc",
+        "run": 50378659152,
+        "pushed": 0.1,
+        "ended": 28.2,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 900,
+    "opened": "2026-12-19T02:06:36Z",
+    "merged": 23.6,
+    "reviewStarted": 0.6,
+    "approved": -5.6,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "6d186f4343fb",
+        "run": 50429509494,
+        "pushed": 0.0,
+        "ended": 21.8,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 901,
+    "opened": "2026-12-19T03:05:19Z",
+    "merged": 22.9,
+    "reviewStarted": 0.8,
+    "approved": -3.3,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "9e33bc907aff",
+        "run": 50435473010,
+        "pushed": 0.1,
+        "ended": 21.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 902,
+    "opened": "2026-12-19T04:32:58Z",
+    "merged": 113.9,
+    "reviewStarted": 0.6,
+    "approved": -12.0,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "bd9dd44e703c",
+        "run": 50443875868,
+        "pushed": 0.1,
+        "ended": 22.3,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "071d305f39be",
+        "run": 50446517283,
+        "pushed": 28.9,
+        "ended": 52.4,
+        "conclusion": "failure",
+        "attempts": 1
+      },
+      {
+        "sha": "cacc2bccf093",
+        "run": 50449628246,
+        "pushed": 62.2,
+        "ended": 83.8,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "fdb0f5105cc6",
+        "run": 50451909540,
+        "pushed": 88.0,
+        "ended": 110.0,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 905,
+    "opened": "2026-12-19T08:02:15Z",
+    "merged": 75.7,
+    "reviewStarted": 0.6,
+    "approved": -5.2,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "8f120f8252bb",
+        "run": 50462952050,
+        "pushed": 0.1,
+        "ended": 23.6,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "002eef74c2e8",
+        "run": 50465483821,
+        "pushed": 27.6,
+        "ended": 49.8,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "993422f0f456",
+        "run": 50467751699,
+        "pushed": 52.8,
+        "ended": 74.4,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 906,
+    "opened": "2026-12-20T18:52:01Z",
+    "merged": 58.4,
+    "reviewStarted": 0.8,
+    "approved": -57.0,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "2d81fba77331",
+        "run": 50665777507,
+        "pushed": 0.1,
+        "ended": 6.2,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "a06d6f232bdd",
+        "run": 50666373645,
+        "pushed": 5.8,
+        "ended": 27.9,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 908,
+    "opened": "2026-12-20T22:41:19Z",
+    "merged": 56.8,
+    "reviewStarted": 1.4,
+    "approved": -55.3,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "640bea7b51ec",
+        "run": 50689997833,
+        "pushed": 0.1,
+        "ended": 21.3,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 910,
+    "opened": "2026-12-21T14:25:26Z",
+    "merged": 22.3,
+    "reviewStarted": 0.5,
+    "approved": -4.4,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "3e41fe20db24",
+        "run": 50821831712,
+        "pushed": 0.1,
+        "ended": 20.8,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 911,
+    "opened": "2026-12-21T19:44:57Z",
+    "merged": 39.6,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "b158eca900e9",
+        "run": 50883801723,
+        "pushed": 0.1,
+        "ended": 39.2,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 912,
+    "opened": "2026-12-21T19:45:16Z",
+    "merged": 39.4,
+    "reviewStarted": null,
+    "approved": null,
+    "mainMoved": 1,
+    "heads": [
+      {
+        "sha": "14cbda558f34",
+        "run": 50883864999,
+        "pushed": 0.1,
+        "ended": 39.1,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 913,
+    "opened": "2026-12-21T21:01:00Z",
+    "merged": 42.0,
+    "reviewStarted": 1.3,
+    "approved": -3.0,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "3047e457f80f",
+        "run": 50898070238,
+        "pushed": 0.1,
+        "ended": 41.1,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 916,
+    "opened": "2026-12-21T23:53:53Z",
+    "merged": 75.4,
+    "reviewStarted": 0.5,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "420a775aab93",
+        "run": 50929652306,
+        "pushed": 0.1,
+        "ended": 21.0,
+        "conclusion": "success",
+        "attempts": 1
+      },
+      {
+        "sha": "a2a50dea06d8",
+        "run": 50933213666,
+        "pushed": 21.8,
+        "ended": 46.5,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 921,
+    "opened": "2026-12-22T01:10:52Z",
+    "merged": 22.2,
+    "reviewStarted": 4.8,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "4be073b1d851",
+        "run": 50942140086,
+        "pushed": 0.1,
+        "ended": 20.8,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 922,
+    "opened": "2026-12-22T04:31:49Z",
+    "merged": 58.3,
+    "reviewStarted": 0.6,
+    "approved": -50.8,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "17e071b2be62",
+        "run": 50972798119,
+        "pushed": 0.1,
+        "ended": 35.2,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 926,
+    "opened": "2026-12-22T12:11:04Z",
+    "merged": 22.5,
+    "reviewStarted": 2.6,
+    "approved": null,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "fc30a6f8cc3e",
+        "run": 51054081680,
+        "pushed": 0.1,
+        "ended": 21.2,
+        "conclusion": "success",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "pr": 927,
+    "opened": "2026-12-22T14:01:07Z",
+    "merged": 77.6,
+    "reviewStarted": 0.6,
+    "approved": -55.1,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "2d52da58b56a",
+        "run": 51076422109,
+        "pushed": 0.1,
+        "ended": 6.9,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "ce818ed678ea",
+        "run": 51077811575,
+        "pushed": 6.6,
+        "ended": 51.4,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "pr": 928,
+    "opened": "2026-12-22T17:47:24Z",
+    "merged": 73.6,
+    "reviewStarted": 0.5,
+    "approved": -56.4,
+    "mainMoved": 0,
+    "heads": [
+      {
+        "sha": "028be3aea422",
+        "run": 51127393358,
+        "pushed": 0.1,
+        "ended": 17.4,
+        "conclusion": "cancelled",
+        "attempts": 1
+      },
+      {
+        "sha": "80aba7087b47",
+        "run": 51131067358,
+        "pushed": 17.0,
+        "ended": 58.6,
+        "conclusion": "success",
+        "attempts": 2
+      }
+    ]
+  }
+]

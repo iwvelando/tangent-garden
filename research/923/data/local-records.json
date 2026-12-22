@@ -1,0 +1,1456 @@
+[
+  {
+    "startedAt": "2026-12-18T14:56:24.533Z",
+    "role": "reviewer",
+    "head": "6e9e6e822a0b",
+    "tree": "a53ddff0d143",
+    "base": "e3931ff07373",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": false,
+    "failed": "pre-pr",
+    "totalSeconds": 72,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 12,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 17,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 0,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 72,
+        "ok": false
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 1,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 28,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 28,
+        "seconds": 44,
+        "ok": false
+      },
+      {
+        "name": "thumbnails",
+        "offset": 28,
+        "seconds": 44,
+        "ok": false
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-18T14:58:52.033Z",
+    "role": "reviewer",
+    "head": "7789b503889d",
+    "tree": "2cba13acdfb1",
+    "base": "e3931ff07373",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3209,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 12,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 17,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 0,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 72,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 1,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 29,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 29,
+        "seconds": 74,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 29,
+        "seconds": 204,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 232,
+        "seconds": 2866,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3099,
+        "seconds": 110,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-19T02:01:39.621Z",
+    "role": "implementer",
+    "head": "6d186f4343fb",
+    "tree": "93fc4657f611",
+    "base": "2fede5c72bae",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 248,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 8,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 14,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 20,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 20,
+        "seconds": 228,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-19T02:09:51.570Z",
+    "role": "reviewer",
+    "head": "6d186f4343fb",
+    "tree": "93fc4657f611",
+    "base": "2fede5c72bae",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 247,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 8,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 14,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 19,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 19,
+        "seconds": 228,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-19T03:02:54.863Z",
+    "role": "implementer",
+    "head": "9e33bc907aff",
+    "tree": "d0dc01d3c528",
+    "base": "c7420e265f94",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 97,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 8,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 19,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 19,
+        "seconds": 78,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-19T03:08:02.099Z",
+    "role": "reviewer",
+    "head": "9e33bc907aff",
+    "tree": "d0dc01d3c528",
+    "base": "c7420e265f94",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 85,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 7,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 7,
+        "seconds": 78,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-19T04:21:38.349Z",
+    "role": "implementer",
+    "head": "bd9dd44e703c",
+    "tree": "a9b129fae8cb",
+    "base": "70e595fe2432",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 652,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 11,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 19,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 24,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 25,
+        "seconds": 511,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 536,
+        "seconds": 116,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-19T04:34:18.249Z",
+    "role": "reviewer",
+    "head": "bd9dd44e703c",
+    "tree": "a9b129fae8cb",
+    "base": "70e595fe2432",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 615,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 10,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 18,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 18,
+        "seconds": 485,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 503,
+        "seconds": 113,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-19T07:58:21.119Z",
+    "role": "implementer",
+    "head": "8f120f8252bb",
+    "tree": "3721eae074c7",
+    "base": "4c1ab478e822",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 214,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 8,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 15,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 19,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 19,
+        "seconds": 195,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-19T08:04:21.283Z",
+    "role": "reviewer",
+    "head": "8f120f8252bb",
+    "tree": "3721eae074c7",
+    "base": "4c1ab478e822",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 209,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 8,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 14,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 14,
+        "seconds": 195,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-20T17:55:48.162Z",
+    "role": "implementer",
+    "head": "2d81fba77331",
+    "tree": "94f8195f008f",
+    "base": "d4002769605b",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3329,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 233,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 26,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 0,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 117,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 55,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 55,
+        "seconds": 143,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 55,
+        "seconds": 375,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 430,
+        "seconds": 2788,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3218,
+        "seconds": 111,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-20T18:57:50.991Z",
+    "role": "reviewer",
+    "head": "a06d6f232bdd",
+    "tree": "e2bcadfed325",
+    "base": "d4002769605b",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3133,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 43,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 24,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 0,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 114,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 42,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 42,
+        "seconds": 76,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 42,
+        "seconds": 202,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 244,
+        "seconds": 2778,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3022,
+        "seconds": 111,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-20T21:46:22.883Z",
+    "role": "implementer",
+    "head": "640bea7b51ec",
+    "tree": "7e16fdaf7341",
+    "base": "6711bd5c14bf",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3253,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 139,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 18,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 127,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 34,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 34,
+        "seconds": 119,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 34,
+        "seconds": 306,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 340,
+        "seconds": 2802,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3142,
+        "seconds": 111,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-20T22:44:12.986Z",
+    "role": "reviewer",
+    "head": "640bea7b51ec",
+    "tree": "7e16fdaf7341",
+    "base": "6711bd5c14bf",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3147,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 45,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 26,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 1,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 117,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 3,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 3,
+        "seconds": 93,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 3,
+        "seconds": 245,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 248,
+        "seconds": 2787,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3036,
+        "seconds": 111,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-21T14:21:43.656Z",
+    "role": "implementer",
+    "head": "3e41fe20db24",
+    "tree": "97bfc9766b3d",
+    "base": "4cc7ba4f8329",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 158,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 6,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 10,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 0,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 111,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 21,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 111,
+        "seconds": 47,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-21T14:27:10.332Z",
+    "role": "reviewer",
+    "head": "3e41fe20db24",
+    "tree": "97bfc9766b3d",
+    "base": "4cc7ba4f8329",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 157,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 3,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 10,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 0,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 110,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 3,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 110,
+        "seconds": 47,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-21T20:58:51.912Z",
+    "role": "implementer",
+    "head": "3047e457f80f",
+    "tree": "f456e02c02bc",
+    "base": "b0dc5f4fccde",
+    "mainMovedSincePlan": 0,
+    "route": "affected",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 66,
+    "stages": [
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 8,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 14,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 19,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 19,
+        "seconds": 47,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-21T22:48:29.794Z",
+    "role": "implementer",
+    "head": "420a775aab93",
+    "tree": "9705e96e3816",
+    "base": "fa61eb073d1d",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3288,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 172,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 23,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 0,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 123,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 3,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 3,
+        "seconds": 120,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 3,
+        "seconds": 367,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 370,
+        "seconds": 2805,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3175,
+        "seconds": 112,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-22T00:13:47.560Z",
+    "role": "reviewer",
+    "head": "a2a50dea06d8",
+    "tree": "94277039995b",
+    "base": "fa61eb073d1d",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3284,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 163,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 20,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 120,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 35,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 35,
+        "seconds": 101,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 35,
+        "seconds": 323,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 359,
+        "seconds": 2812,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3171,
+        "seconds": 113,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-22T03:41:34.602Z",
+    "role": "implementer",
+    "head": "17e071b2be62",
+    "tree": "7141aad35288",
+    "base": "073787903d88",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3000,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 17,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 20,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 1,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 117,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 31,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 31,
+        "seconds": 76,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 31,
+        "seconds": 200,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 232,
+        "seconds": 2657,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 2889,
+        "seconds": 111,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-22T04:38:53.043Z",
+    "role": "reviewer",
+    "head": "17e071b2be62",
+    "tree": "7141aad35288",
+    "base": "073787903d88",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3039,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 15,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 22,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 1,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 121,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 3,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 3,
+        "seconds": 91,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 3,
+        "seconds": 217,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 220,
+        "seconds": 2709,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 2929,
+        "seconds": 110,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-22T13:06:46.701Z",
+    "role": "implementer",
+    "head": "2d52da58b56a",
+    "tree": "8c8d7a50710c",
+    "base": "104827cb31e0",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3211,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 15,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 20,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 0,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 123,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 31,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 31,
+        "seconds": 81,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 31,
+        "seconds": 207,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 237,
+        "seconds": 2863,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3101,
+        "seconds": 110,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-22T14:07:47.752Z",
+    "role": "reviewer",
+    "head": "ce818ed678ea",
+    "tree": "ede66f6a7914",
+    "base": "104827cb31e0",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3010,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 14,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 19,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 1,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 118,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 29,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 29,
+        "seconds": 76,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 29,
+        "seconds": 203,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 233,
+        "seconds": 2667,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 2900,
+        "seconds": 110,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-22T16:51:17.784Z",
+    "role": "implementer",
+    "head": "028be3aea422",
+    "tree": "030a0cdfe9d4",
+    "base": "df0deb3b68ba",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": false,
+    "failed": "pre-pr",
+    "totalSeconds": 268,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 267,
+        "ok": false
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 25,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 8,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 136,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 3,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 70,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 70,
+        "seconds": 140,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 70,
+        "seconds": 197,
+        "ok": false
+      }
+    ]
+  },
+  {
+    "startedAt": "2026-12-22T16:56:12.646Z",
+    "role": "implementer",
+    "head": "028be3aea422",
+    "tree": "030a0cdfe9d4",
+    "base": "df0deb3b68ba",
+    "mainMovedSincePlan": 0,
+    "route": "full",
+    "ok": true,
+    "failed": null,
+    "totalSeconds": 3035,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0,
+        "seconds": 54,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0,
+        "seconds": 21,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0,
+        "seconds": 1,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0,
+        "seconds": 120,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0,
+        "seconds": 2,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0,
+        "seconds": 3,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 3,
+        "seconds": 84,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 3,
+        "seconds": 250,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 253,
+        "seconds": 2672,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 2925,
+        "seconds": 111,
+        "ok": true
+      }
+    ]
+  }
+]

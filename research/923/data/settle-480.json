@@ -1,0 +1,532 @@
+[
+  {
+    "run": 51131067358,
+    "number": 1359,
+    "head": "80aba7087b47",
+    "asked": 480,
+    "waited": 750,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [
+      {
+        "at": 960,
+        "line": "webkit, attempt 1, canceled"
+      }
+    ],
+    "done": 1230,
+    "allLocal": 3327,
+    "control": 2
+  },
+  {
+    "run": 51077811575,
+    "number": 1356,
+    "head": "ce818ed678ea",
+    "asked": 480,
+    "waited": 660,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [
+      {
+        "at": 960,
+        "line": "webkit, attempt 1, canceled"
+      }
+    ],
+    "done": 1140,
+    "allLocal": 3327,
+    "control": 2
+  },
+  {
+    "run": 51054081680,
+    "number": 1353,
+    "head": "fc30a6f8cc3e",
+    "asked": 480,
+    "waited": 780,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1260,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50972798119,
+    "number": 1351,
+    "head": "17e071b2be62",
+    "asked": 480,
+    "waited": 720,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [
+      {
+        "at": 960,
+        "line": "webkit, attempt 1, canceled"
+      }
+    ],
+    "done": 1200,
+    "allLocal": 3327,
+    "control": 2
+  },
+  {
+    "run": 50942140086,
+    "number": 1349,
+    "head": "4be073b1d851",
+    "asked": 480,
+    "waited": 750,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1230,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50933213666,
+    "number": 1347,
+    "head": "a2a50dea06d8",
+    "asked": 480,
+    "waited": 630,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1110,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50929652306,
+    "number": 1346,
+    "head": "420a775aab93",
+    "asked": 480,
+    "waited": 720,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1200,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50898070238,
+    "number": 1344,
+    "head": "3047e457f80f",
+    "asked": 480,
+    "waited": 720,
+    "credited": 229,
+    "owed": 21,
+    "owedSeconds": 237,
+    "refused": [],
+    "failures": [
+      {
+        "at": 1170,
+        "line": "chromium (12/12), attempt 1, failure: spatial-workflows.spec.ts › pausing as a 3D animation ends leaves it complete"
+      },
+      {
+        "at": 1200,
+        "line": "verify, attempt 1, failure"
+      }
+    ],
+    "done": 1437,
+    "allLocal": 3327,
+    "control": 2
+  },
+  {
+    "run": 50883864999,
+    "number": 1341,
+    "head": "14cbda558f34",
+    "asked": 480,
+    "waited": 1860,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 2340,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50883801723,
+    "number": 1340,
+    "head": "b158eca900e9",
+    "asked": 480,
+    "waited": 810,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1290,
+    "allLocal": 3327,
+    "control": 2
+  },
+  {
+    "run": 50821831712,
+    "number": 1338,
+    "head": "3e41fe20db24",
+    "asked": 480,
+    "waited": 750,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1230,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50689997833,
+    "number": 1336,
+    "head": "640bea7b51ec",
+    "asked": 480,
+    "waited": 780,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1260,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50666373645,
+    "number": 1334,
+    "head": "a06d6f232bdd",
+    "asked": 480,
+    "waited": 810,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1290,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50467751699,
+    "number": 1331,
+    "head": "993422f0f456",
+    "asked": 480,
+    "waited": 780,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1260,
+    "allLocal": 3327,
+    "control": 0
+  },
+  {
+    "run": 50465483821,
+    "number": 1330,
+    "head": "002eef74c2e8",
+    "asked": 480,
+    "waited": 810,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1290,
+    "allLocal": 3404,
+    "control": 0
+  },
+  {
+    "run": 50462952050,
+    "number": 1329,
+    "head": "8f120f8252bb",
+    "asked": 480,
+    "waited": 900,
+    "credited": 250,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1380,
+    "allLocal": 3347,
+    "control": 0
+  },
+  {
+    "run": 50451909540,
+    "number": 1327,
+    "head": "fdb0f5105cc6",
+    "asked": 480,
+    "waited": 840,
+    "credited": 244,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1320,
+    "allLocal": 3279,
+    "control": 0
+  },
+  {
+    "run": 50449628246,
+    "number": 1326,
+    "head": "cacc2bccf093",
+    "asked": 480,
+    "waited": 810,
+    "credited": 244,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1290,
+    "allLocal": 3359,
+    "control": 0
+  },
+  {
+    "run": 50446517283,
+    "number": 1325,
+    "head": "071d305f39be",
+    "asked": 480,
+    "waited": 930,
+    "credited": 223,
+    "owed": 21,
+    "owedSeconds": 234,
+    "refused": [],
+    "failures": [
+      {
+        "at": 1020,
+        "line": "chromium (2/12), attempt 1, failure: zoetrope-physical.spec.ts › a refusal names its field, and an edit is stale until prepared"
+      },
+      {
+        "at": 1410,
+        "line": "verify, attempt 1, failure"
+      }
+    ],
+    "done": 1644,
+    "allLocal": 3359,
+    "control": 2
+  },
+  {
+    "run": 50443875868,
+    "number": 1324,
+    "head": "bd9dd44e703c",
+    "asked": 480,
+    "waited": 840,
+    "credited": 222,
+    "owed": 22,
+    "owedSeconds": 227,
+    "refused": [],
+    "failures": [
+      {
+        "at": 1230,
+        "line": "chromium (4/12), attempt 1, failure: zoetrope-physical.spec.ts › a refusal names its field, and an edit is stale until prepared"
+      },
+      {
+        "at": 1320,
+        "line": "verify, attempt 1, failure"
+      }
+    ],
+    "done": 1547,
+    "allLocal": 3292,
+    "control": 2
+  },
+  {
+    "run": 50435473010,
+    "number": 1322,
+    "head": "9e33bc907aff",
+    "asked": 480,
+    "waited": 780,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1260,
+    "allLocal": 3269,
+    "control": 0
+  },
+  {
+    "run": 50429509494,
+    "number": 1320,
+    "head": "6d186f4343fb",
+    "asked": 480,
+    "waited": 810,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1290,
+    "allLocal": 3269,
+    "control": 0
+  },
+  {
+    "run": 50321174340,
+    "number": 1316,
+    "head": "7789b503889d",
+    "asked": 480,
+    "waited": 720,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [
+      {
+        "at": 960,
+        "line": "webkit, attempt 1, canceled"
+      }
+    ],
+    "done": 1200,
+    "allLocal": 3269,
+    "control": 2
+  },
+  {
+    "run": 50230592639,
+    "number": 1312,
+    "head": "2547052401be",
+    "asked": 480,
+    "waited": 870,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1350,
+    "allLocal": 3269,
+    "control": 0
+  },
+  {
+    "run": 50227578088,
+    "number": 1311,
+    "head": "14cec993b2d3",
+    "asked": 480,
+    "waited": 840,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [
+      {
+        "at": 480,
+        "line": "check, attempt 1, failure"
+      },
+      {
+        "at": 1320,
+        "line": "verify, attempt 1, failure"
+      }
+    ],
+    "done": 1320,
+    "allLocal": 3269,
+    "control": 2
+  },
+  {
+    "run": 50204556706,
+    "number": 1309,
+    "head": "83e8f6775a3f",
+    "asked": 480,
+    "waited": 810,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1290,
+    "allLocal": 3269,
+    "control": 0
+  },
+  {
+    "run": 50199664857,
+    "number": 1307,
+    "head": "bce14abc9120",
+    "asked": 480,
+    "waited": 780,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1260,
+    "allLocal": 3226,
+    "control": 0
+  },
+  {
+    "run": 49986734348,
+    "number": 1304,
+    "head": "6becc9e79f8a",
+    "asked": 480,
+    "waited": 810,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1290,
+    "allLocal": 3226,
+    "control": 0
+  },
+  {
+    "run": 49978883190,
+    "number": 1303,
+    "head": "05e50a9851db",
+    "asked": 480,
+    "waited": 840,
+    "credited": 241,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1320,
+    "allLocal": 3211,
+    "control": 0
+  },
+  {
+    "run": 49974912989,
+    "number": 1301,
+    "head": "c06ed186f5c7",
+    "asked": 480,
+    "waited": 810,
+    "credited": 242,
+    "owed": 0,
+    "owedSeconds": 0,
+    "refused": [],
+    "failures": [],
+    "done": 1290,
+    "allLocal": 3223,
+    "control": 0
+  },
+  {
+    "run": 49928993595,
+    "number": 1299,
+    "head": "f901c0235317",
+    "asked": 480,
+    "waited": 780,
+    "credited": 223,
+    "owed": 18,
+    "owedSeconds": 229,
+    "refused": [],
+    "failures": [
+      {
+        "at": 1260,
+        "line": "chromium (2/12), attempt 1, failure: sidebar.spec.ts › a refused 3D start with Play at the foot of a narrow screen shows its error"
+      },
+      {
+        "at": 1260,
+        "line": "verify, attempt 1, failure"
+      }
+    ],
+    "done": 1489,
+    "allLocal": 3211,
+    "control": 2
+  }
+]
