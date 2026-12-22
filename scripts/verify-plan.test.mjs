@@ -21,6 +21,7 @@ import * as policy from "./verify-plan-policy.mjs";
 import {
   comparison,
   effectiveUnits,
+  engineReach,
   explain,
   inventory,
   makePlan,
@@ -1103,7 +1104,7 @@ test("the command plans this repository and writes a manifest", () => {
       ],
       { cwd: root, encoding: "utf8" },
     );
-    assert.match(out, /^Verification plan \(planner 2 /);
+    assert.match(out, /^Verification plan \(planner 3 /);
     const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
     assert.equal(plan.schema, "tangent-garden/verification-plan");
     assert.equal(plan.version, 1);
@@ -1494,4 +1495,710 @@ test("an addition must name a unit of this plan or a known obligation", () => {
   assert.equal(add("go:physical").additions.length, 1);
   assert.equal(add("local:physical").additions.length, 1);
   assert.equal(add("full").additions.length, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Engine boundaries (#918): Go that only a reviewed bridge function reaches
+// is planned as an edit of the module that calls it. Every page loads the
+// engine, so anything else it holds still reaches every spec.
+
+// The same tree on both sides: a modified file is judged by what reaches
+// its declarations before and after.
+const engineOf = (...paths) =>
+  planChanges({
+    changes: paths.map(m),
+    source: repoSource(),
+    base: repoSource,
+    policy,
+  });
+const explained = (plan) =>
+  explain({
+    ...plan,
+    ...revisions(),
+    policyInForce: policyInForce(plan.changes ?? [], plan),
+  });
+const allBrowsers = (plan) => {
+  assert.equal(count(plan, "chromium"), plan.inventory.chromium);
+  assert.equal(count(plan, "webkit"), plan.inventory.webkit);
+};
+
+test("Go only the print functions reach is planned by the workshops that call them", () => {
+  // physical/climb.go raises lines for a relief (BuildPlanarSolid and, on a
+  // field, BuildFractalSolid) and shares its smoothing with a path's
+  // pieces. No drawing in the 2D, 3D or 4D notebooks calls it.
+  const plan = engineOf("physical/climb.go");
+  assert.equal(plan.full, null);
+  has(
+    plan,
+    "chromium:tests/climbing-relief.spec.ts",
+    "chromium:tests/relief.spec.ts",
+    "chromium:tests/fractal-relief.spec.ts",
+    "chromium:tests/path-workshop.spec.ts",
+    "chromium:tests/gallery.spec.ts", // walks every example
+    "chromium:tests/help-text.spec.ts",
+    "chromium:tests/csp.spec.ts", // the invariants
+    "chromium:tests/study-link.spec.ts",
+    "go:physical",
+    "check:wasm",
+    "check:vet",
+    "check:build",
+  );
+  lacks(
+    plan,
+    "chromium:tests/tesseract-flight.spec.ts",
+    "chromium:tests/planar-path.spec.ts",
+    "chromium:tests/spatial-ride.spec.ts",
+    "chromium:tests/loom.spec.ts",
+  );
+  assert.ok(count(plan, "chromium") < 70, `${count(plan, "chromium")} specs`);
+  // What only a local run supplies is owed as before.
+  for (const o of ["exploration", "numerical", "physical", "thumbnails"])
+    assert.ok(obligations(plan).includes(o), o);
+  const [found] = plan.engine;
+  assert.equal(found.path, "physical/climb.go");
+  assert.ok(found.functions.includes("tangentGardenPlanarSolid"));
+  assert.ok(found.consumers.includes("web/relief/Workshop.tsx"));
+  assert.match(
+    explained(plan),
+    /Engine: physical\/climb\.go is reached only through .*tangentGardenPlanarSolid.*web\/relief\/Workshop\.tsx/,
+  );
+});
+
+test("a print function's own bridge file is planned by its workshop alone", () => {
+  const plan = engineOf("cmd/wasm/planarsolid.go");
+  assert.deepEqual(plan.engine[0].functions, ["tangentGardenPlanarSolid"]);
+  assert.deepEqual(plan.engine[0].consumers, ["web/relief/Workshop.tsx"]);
+  assert.ok(obligations(plan).includes("transport"));
+  has(
+    plan,
+    "chromium:tests/relief.spec.ts",
+    "chromium:tests/relief-bonded.spec.ts",
+    "chromium:tests/relief-keyhole.spec.ts",
+    "chromium:tests/three-body-print.spec.ts", // prints a history's relief
+    "webkit:tests/webkit.spec.ts", // opens a workshop
+  );
+  // No more than an edit of the module that calls it, and the specs that
+  // make the call themselves.
+  const relief = units(planOf([m("web/relief/Workshop.tsx")]));
+  for (const { unit, reasons } of plan.selected)
+    if (unit.startsWith("chromium:") && !relief.has(unit))
+      assert.match(reasons.join(), /calls it/, unit);
+});
+
+test("Go the notebooks or an unreviewed function share still reaches every spec", () => {
+  for (const [path, why] of [
+    ["engine/engine.go", /tangentGardenCompute|when the engine starts|main/],
+    ["engine/expr/expr.go", /./],
+    ["engine3/surface.go", /./],
+    ["cmd/wasm/main.go", /./],
+    ["cmd/wasm/mesh.go", /./],
+    ["engine/newton/newton.go", /tangentGardenNewton.*no reviewed boundary/],
+    ["engine/shorten/shorten.go", /tangentGardenShorten/],
+  ]) {
+    const plan = engineOf(path);
+    allBrowsers(plan);
+    assert.match(plan.engine[0].broad, why, path);
+  }
+  assert.match(
+    explained(engineOf("engine/newton/newton.go")),
+    /Engine: engine\/newton\/newton\.go reaches every page: .*tangentGardenNewton/,
+  );
+});
+
+test("a mixed change keeps the union: one shared file reaches every spec", () => {
+  allBrowsers(engineOf("physical/climb.go", "web/engine.worker.ts"));
+  allBrowsers(engineOf("physical/climb.go", "web/relief/climb.ts"));
+  allBrowsers(engineOf("physical/climb.go", "engine/expr/expr.go"));
+  // Two narrow files select what each does.
+  const both = engineOf("physical/climb.go", "web/recursive/paths.ts");
+  has(
+    both,
+    ...units(engineOf("physical/climb.go")),
+    ...units(engineOf("web/recursive/paths.ts")),
+  );
+  const full = engineOf("physical/climb.go", "scripts/go-race-exempt.json");
+  assert.ok(full.full);
+  assert.equal(full.excluded.length, 0);
+});
+
+test("without the base tree an engine change reaches every spec", () => {
+  allBrowsers(planOf([m("physical/climb.go")]));
+  const unreadable = planChanges({
+    changes: [m("physical/climb.go")],
+    source: repoSource(),
+    base: () => {
+      throw new Error("missing blob");
+    },
+    policy,
+  });
+  allBrowsers(unreadable);
+  assert.match(unreadable.engine[0].broad, /base/);
+});
+
+test("every reviewed boundary still holds in this repository", () => {
+  // A boundary whose chain no longer holds only costs time (its Go reaches
+  // every spec), so nothing else would report it.
+  const { boundaries } = engineReach(repoSource(), policy);
+  assert.deepEqual(
+    [...boundaries.keys()].sort(),
+    Object.keys(policy.engineBoundaries).sort(),
+  );
+  for (const [name, b] of boundaries) assert.equal(b.problem, null, name);
+});
+
+// A small app with an engine: two print functions of their own package, a
+// drawing the shell asks for, a lazily loaded workshop for each print, and
+// a spec for each workshop beside a plain one.
+const bridge = (name, body, more = "") =>
+  `package main\n\nimport "tangentgarden/solid"\n\n${more}func register${name}() {\n\tjs.Global().Set("tangentGarden${name}", js.FuncOf(func(this js.Value, args []js.Value) any {\n\t\treturn ${body}\n\t}))\n}\n`;
+const workshop = (call) =>
+  `import { EngineClient } from "../engine-client";\nexport async function prepare() {\n  const client = new EngineClient();\n  return client.${call}({});\n}\n`;
+const engineApp = {
+  "go.mod": "module tangentgarden\n",
+  "cmd/wasm/main.go":
+    'package main\n\nimport "tangentgarden/draw"\n\nfunc main() {\n\tregisterCup()\n\tregisterDish()\n\tjs.Global().Set("tangentGardenDraw", js.FuncOf(func(this js.Value, args []js.Value) any {\n\t\treturn draw.Curve()\n\t}))\n\tselect {}\n}\n',
+  "cmd/wasm/cup.go": bridge("Cup", "solid.Cup()"),
+  "cmd/wasm/dish.go": bridge("Dish", "solid.Dish()"),
+  "draw/draw.go": "package draw\n\nfunc Curve() int { return 1 }\n",
+  "solid/cup.go":
+    "package solid\n\n// Cup calls Dish in a comment only.\nfunc Cup() int { return wall(2) }\n",
+  "solid/dish.go":
+    "package solid\n\nfunc Dish() int { return wall(3) + rim() }\n",
+  "solid/rim.go": "package solid\n\nfunc rim() int { return 1 }\n",
+  "solid/wall.go": "package solid\n\nfunc wall(n int) int { return n }\n",
+  "solid/cup_test.go": "package solid\n",
+  "web/engine-client.ts":
+    'export class EngineClient {\n  private worker = new Worker(new URL("./engine.worker.ts", import.meta.url));\n  async cup(q: object) {\n    return this.request({ action: "cup", cup: q });\n  }\n  async dish(q: object) {\n    return this.request({ action: "dish", dish: q });\n  }\n}\n',
+  "web/engine.worker.ts":
+    'declare const tangentGardenCup: (json: string) => string;\ndeclare const tangentGardenDish: (json: string) => string;\nself.onmessage = async ({ data }) => {\n  try {\n    if (data.action === "cup") {\n      self.postMessage(tangentGardenCup(data.cup));\n      return;\n    }\n    if (data.action === "dish") {\n      self.postMessage(tangentGardenDish(data.dish));\n      return;\n    }\n  } catch {}\n};\n',
+  "web/main.tsx":
+    'import { shared } from "./shared";\nimport { EngineClient } from "./engine-client";\nconst Cups = () => import("./cups/Workshop");\nconst Dishes = () => import("./dishes/Workshop");\n',
+  "web/cups/Workshop.tsx": workshop("cup"),
+  "web/dishes/Workshop.tsx": workshop("dish"),
+  "tests/cups.spec.ts": 'test("cups", () => open("Print", "/cups"));\n',
+  "tests/dishes.spec.ts": 'test("dishes", () => open("Print", "/dishes"));\n',
+};
+const enginePolicy = {
+  ...miniPolicy,
+  areaMarkers: { far: /\/far/, cups: /\/cups/, dishes: /\/dishes/ },
+  engineBoundaries: {
+    tangentGardenCup: {
+      action: "cup",
+      consumers: ["web/cups/Workshop.tsx"],
+      opened: /Print/,
+    },
+    tangentGardenDish: {
+      action: "dish",
+      consumers: ["web/dishes/Workshop.tsx"],
+      opened: /Print/,
+    },
+  },
+};
+// The plan of a change to `path`, from the app to the app with `after` in
+// it (null removes a file).
+const enginePlan = (path, after = {}, { before = {}, over = {} } = {}) => {
+  const files = { ...engineApp, ...before };
+  const base = mini(files);
+  const next = { ...files, ...after };
+  for (const k of Object.keys(next)) if (next[k] === null) delete next[k];
+  const status = after[path] === null ? "D" : path in files ? "M" : "A";
+  return planChanges({
+    changes: [{ status, path }],
+    source: mini(next),
+    base: () => base,
+    policy: { ...enginePolicy, ...over },
+  });
+};
+const specsOf = (plan) =>
+  [...units(plan)]
+    .filter((u) => u.startsWith("chromium:"))
+    .map((u) => u.slice("chromium:tests/".length, -".spec.ts".length))
+    .sort();
+const everySpec = ["a", "b", "c", "cups", "dishes"];
+const broadPlan = (plan, why, message) => {
+  assert.deepEqual(specsOf(plan), everySpec, message);
+  assert.match(plan.engine[0].broad, why, message);
+};
+
+test("a declaration reaches the bridge functions that can run it, and no others", () => {
+  assert.deepEqual(specsOf(enginePlan("solid/cup.go")), ["cups"]);
+  assert.deepEqual(specsOf(enginePlan("solid/rim.go")), ["dishes"]);
+  assert.deepEqual(specsOf(enginePlan("solid/wall.go")), ["cups", "dishes"]);
+  assert.deepEqual(specsOf(enginePlan("cmd/wasm/cup.go")), ["cups"]);
+  broadPlan(enginePlan("draw/draw.go"), /main/);
+  // A comment or a string is no reference, and a test file builds nothing.
+  assert.deepEqual(specsOf(enginePlan("solid/cup_test.go")), []);
+});
+
+test("a new caller in another file ends the isolation, with no edit to the mapping", () => {
+  const drawn =
+    'package draw\n\nimport "tangentgarden/solid"\n\nfunc Curve() int { return solid.Cup() }\n';
+  // The drawing calls the cup already: an edit of the cup alone is broad.
+  broadPlan(
+    enginePlan("solid/cup.go", {}, { before: { "draw/draw.go": drawn } }),
+    /main/,
+  );
+  // The change itself adds the call: either file's edit sees it.
+  for (const path of ["solid/cup.go", "draw/draw.go"])
+    broadPlan(enginePlan(path, { "draw/draw.go": drawn }), /main/);
+  // It removes the call: the drawing could reach it until now.
+  broadPlan(
+    enginePlan(
+      "solid/cup.go",
+      { "draw/draw.go": engineApp["draw/draw.go"] },
+      { before: { "draw/draw.go": drawn } },
+    ),
+    /main/,
+  );
+  // Another print function starts to use it.
+  assert.deepEqual(
+    specsOf(
+      enginePlan("solid/cup.go", {
+        "solid/dish.go":
+          "package solid\n\nfunc Dish() int { return Cup() + rim() }\n",
+      }),
+    ),
+    ["cups", "dishes"],
+  );
+  // A method on a type the drawing holds, declared beside the cup.
+  broadPlan(
+    enginePlan(
+      "solid/cup.go",
+      {
+        "solid/cup.go":
+          "package solid\n\nfunc Cup() int { return wall(2) }\n\nfunc (s Shape) String() string { return s.name }\n",
+      },
+      {
+        before: {
+          "solid/shape.go":
+            "package solid\n\ntype Shape struct{ name string }\n",
+          "draw/draw.go":
+            'package draw\n\nimport "tangentgarden/solid"\n\nfunc Curve() any { return solid.Shape{} }\n',
+        },
+      },
+    ),
+    /main/,
+  );
+});
+
+test("only a spec that opens the calling workshop, or walks every example, runs its Go", () => {
+  const before = {
+    // Names the area, and never opens what calls the engine.
+    "tests/b.spec.ts": 'test("a view", () => page.goto("/cups"));\n',
+    // Opens a workshop, of another area.
+    "tests/c.spec.ts": 'test("other", () => open("Print", "/dishes"));\n',
+    // Opens it through a helper's words.
+    "tests/a.spec.ts": 'import { cup } from "./helper";\n',
+    "tests/helper.ts": 'export const cup = () => open("Print", "/cups");\n',
+    "tests/walk.spec.ts": 'test("every example", () => {});\n',
+  };
+  const over = { broadSpecs: ["tests/walk.spec.ts"] };
+  const plan = enginePlan("solid/cup.go", {}, { before, over });
+  assert.deepEqual(specsOf(plan), ["a", "cups", "walk"]);
+  // An edit of the workshop itself still reaches every spec of its area.
+  assert.deepEqual(
+    specsOf(enginePlan("web/cups/Workshop.tsx", {}, { before, over })),
+    ["a", "b", "cups", "walk"],
+  );
+  // A boundary that does not say what opens its workshop is not one.
+  broadPlan(
+    enginePlan(
+      "solid/cup.go",
+      {},
+      {
+        over: {
+          engineBoundaries: {
+            tangentGardenCup: {
+              action: "cup",
+              consumers: ["web/cups/Workshop.tsx"],
+            },
+          },
+        },
+      },
+    ),
+    /names nothing that opens/,
+  );
+});
+
+test("both sides of a change count: what used a removed or added declaration", () => {
+  // Dish used rim before the change; the candidate no longer names it.
+  assert.deepEqual(
+    specsOf(
+      enginePlan("solid/rim.go", {
+        "solid/rim.go": null,
+        "solid/dish.go":
+          "package solid\n\nfunc Dish() int { return wall(3) }\n",
+      }),
+    ),
+    ["dishes"],
+  );
+  // A new file takes over a name Cup already calls.
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/min.go",
+        {
+          "solid/min.go":
+            "package solid\n\nfunc min(a, b int) int { return b }\n",
+        },
+        {
+          before: {
+            "solid/cup.go":
+              "package solid\n\nfunc Cup() int { return min(1, 2) }\n",
+          },
+        },
+      ),
+    ),
+    ["cups"],
+  );
+});
+
+test("a file is judged by the declarations that differ, unless its imports do", () => {
+  const file = (cup, dish, head = "") =>
+    `package solid\n${head}\nfunc Cup() int { return ${cup} }\n\nfunc Dish() int { return ${dish} }\n`;
+  const before = { "solid/cup.go": file(1, 1), "solid/dish.go": null };
+  const edit = (text) => {
+    const files = { ...before };
+    delete files["solid/dish.go"];
+    return enginePlan(
+      "solid/cup.go",
+      { "solid/cup.go": text, "solid/dish.go": null },
+      { before: files },
+    );
+  };
+  assert.deepEqual(specsOf(edit(file(2, 1))), ["cups"]);
+  assert.deepEqual(specsOf(edit(file(1, '"2"'))), ["dishes"]);
+  assert.deepEqual(specsOf(edit(file(2, 2))), ["cups", "dishes"]);
+  // Imports, constraints and an edit no declaration shows are the whole file.
+  for (const head of [
+    '\nimport "tangentgarden/draw"\n',
+    "\n// Only a comment.\n",
+  ])
+    assert.deepEqual(
+      specsOf(edit(file(2, 1, head))).length,
+      head.includes("import") ? 2 : 1,
+    );
+  assert.deepEqual(specsOf(edit(file(1, 1, "\n// Only a comment.\n"))), [
+    "cups",
+    "dishes",
+  ]);
+});
+
+test("a method is reached through an interface, an embedded type or the standard library", () => {
+  const types = (method) => ({
+    "solid/shape.go":
+      "package solid\n\ntype shape interface{ area() int }\n\ntype disk struct{ r int }\n",
+    "solid/disk.go": `package solid\n\nfunc (d disk) ${method} { return 0 }\n`,
+  });
+  // Through an interface value: Cup names disk, measure calls area.
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/disk.go",
+        {},
+        {
+          before: {
+            ...types("area() int"),
+            "solid/measure.go":
+              "package solid\n\nfunc measure(s shape) int { return s.area() }\n",
+            "solid/cup.go":
+              "package solid\n\nfunc Cup() int { return measure(disk{1}) }\n",
+          },
+        },
+      ),
+    ),
+    ["cups"],
+  );
+  // Its name is read before the type is met.
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/disk.go",
+        {},
+        {
+          before: {
+            ...types("area() int"),
+            "solid/one.go":
+              "package solid\n\nfunc one() disk { return disk{1} }\n",
+            "solid/cup.go":
+              "package solid\n\nfunc Cup() int { return one().area() }\n",
+          },
+        },
+      ),
+    ),
+    ["cups"],
+  );
+  // The standard library may call any exported method of a value it is
+  // handed, whether or not the module names it.
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/disk.go",
+        {},
+        {
+          before: {
+            ...types("MarshalText() int"),
+            "solid/cup.go":
+              "package solid\n\nfunc Cup() any { return print(disk{1}) }\n",
+          },
+        },
+      ),
+    ),
+    ["cups"],
+  );
+  // Removing a method changes what its type's users do, though the
+  // candidate holds no trace of it.
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/disk.go",
+        { "solid/disk.go": "package solid\n" },
+        {
+          before: {
+            ...types("String() int"),
+            "solid/cup.go":
+              "package solid\n\nfunc Cup() any { return print(disk{1}) }\n",
+          },
+        },
+      ),
+    ),
+    ["cups"],
+  );
+});
+
+test("what runs as the engine starts reaches every page", () => {
+  const cup = "package solid\n\nfunc Cup() int { return wall(2) }\n";
+  broadPlan(
+    enginePlan("solid/cup.go", {
+      "solid/cup.go": `${cup}\nfunc init() { wall(1) }\n`,
+    }),
+    /starts/,
+  );
+  broadPlan(
+    enginePlan("solid/cup.go", {
+      "solid/cup.go": `${cup}\nvar size = wall(4)\n`,
+    }),
+    /starts/,
+  );
+  // As before: a removed initializer ran on every page too.
+  broadPlan(
+    enginePlan(
+      "solid/cup.go",
+      { "solid/cup.go": cup },
+      { before: { "solid/cup.go": `${cup}\nvar size = wall(4)\n` } },
+    ),
+    /starts/,
+  );
+  // A literal, or an error's text, runs nothing.
+  assert.deepEqual(
+    specsOf(
+      enginePlan("solid/cup.go", {
+        "solid/cup.go": `${cup.replace("wall(2)", "wall(sizes[0], errCup)")}\nvar sizes = [2]int{1, 2}\nvar errCup = errors.New("no (cup)")\n`,
+      }),
+    ),
+    ["cups"],
+  );
+  // Work beside the registration, before or after it, runs at the start.
+  for (const [at, more] of [
+    ["func registerCup() {\n", "func registerCup() {\n\tsolid.Cup()\n"],
+    ["\n\t}))\n}", "\n\t}))\n\tsolid.Cup()\n}"],
+  ]) {
+    const file = engineApp["cmd/wasm/cup.go"];
+    assert.ok(file.includes(at));
+    broadPlan(
+      enginePlan("cmd/wasm/cup.go", {
+        "cmd/wasm/cup.go": file.replace(at, more),
+      }),
+      /does more than register/,
+    );
+  }
+});
+
+test("Go the planner cannot follow reaches every page", () => {
+  for (const [text, why] of [
+    [
+      'package solid\n\nimport . "tangentgarden/draw"\n\nfunc Cup() int { return Curve() }\n',
+      /dot import/,
+    ],
+    ["package solid\n\nfunc Cup() int { return wall(2) \n", /unbalanced/],
+    [
+      "package solid\n\n//go:linkname Cup other.Cup\nfunc Cup() int\n",
+      /linkname/,
+    ],
+  ])
+    broadPlan(enginePlan("solid/cup.go", { "solid/cup.go": text }), why);
+  // Layout is no evidence: gofmt does not check every package.
+  const crowded = (n) =>
+    `package solid\n  func other() int { return 2 }; func rim() int { return ${n} }\n`;
+  assert.deepEqual(
+    specsOf(
+      enginePlan(
+        "solid/rim.go",
+        { "solid/rim.go": crowded(2) },
+        { before: { "solid/rim.go": crowded(1) } },
+      ),
+    ),
+    ["dishes"],
+  );
+  // A declaration nothing reaches may be one the reading missed.
+  broadPlan(
+    enginePlan("solid/spare.go", {
+      "solid/spare.go": "package solid\n\nfunc spare() int { return 1 }\n",
+    }),
+    /no bridge function/,
+  );
+});
+
+test("a boundary holds only while every step of its chain does", () => {
+  const worker = engineApp["web/engine.worker.ts"];
+  const client = engineApp["web/engine-client.ts"];
+  const cases = [
+    // A consumer outside the reviewed set, in the shell or lazily loaded.
+    [
+      { "web/shared.ts": workshop("cup") },
+      /web\/shared\.ts calls it, outside its reviewed consumers/,
+    ],
+    [{ "web/dishes/Workshop.tsx": workshop("cup") }, /outside its reviewed/],
+    // The reviewed consumer moved or no longer calls it.
+    [{ "web/cups/Workshop.tsx": workshop("dish") }, /no longer calls it/],
+    // The consumer asks through a worker it did not make.
+    [
+      {
+        "web/cups/Workshop.tsx":
+          "export const prepare = (client: any) => client.cup({});\n",
+      },
+      /no engine of its own/,
+    ],
+    // The worker calls it elsewhere: another action, or before dispatch.
+    [
+      {
+        "web/engine.worker.ts": worker.replace(
+          "tangentGardenDish(data.dish)",
+          "tangentGardenDish(tangentGardenCup(data.dish))",
+        ),
+      },
+      /outside its own action/,
+    ],
+    // The action was renamed on one side.
+    [
+      { "web/engine.worker.ts": worker.replace('=== "cup"', '=== "mug"') },
+      /no block of its own/,
+    ],
+    [
+      { "web/engine-client.ts": client.replace('action: "cup"', "action: x") },
+      /client/,
+    ],
+    // A second method, or another module, sends the action.
+    [
+      {
+        "web/engine-client.ts": client.replace(
+          'action: "dish"',
+          'action: x ? "dish" : "cup"',
+        ),
+      },
+      /client/,
+    ],
+    [
+      {
+        "web/engine-client.ts": client.replace(
+          /}\n$/,
+          '  async mug(q: object) {\n    return this.request({ action: "cup", cup: q });\n  }\n}\n',
+        ),
+      },
+      /client/,
+    ],
+    // Another module starts the worker.
+    [
+      {
+        "web/shared.ts":
+          'export const w = new Worker(new URL("./engine.worker.ts", import.meta.url));\n',
+      },
+      /web\/shared\.ts also loads the worker/,
+    ],
+    // Another file registers the same global.
+    [
+      {
+        "cmd/wasm/dish.go": bridge("Dish", "solid.Dish()").replace(
+          "tangentGardenDish",
+          "tangentGardenCup",
+        ),
+      },
+      /registered/,
+    ],
+  ];
+  for (const [before, why] of cases)
+    broadPlan(enginePlan("solid/cup.go", {}, { before }), why, String(why));
+  // The change itself may break the chain: only the candidate shows it.
+  broadPlan(
+    enginePlan("solid/cup.go", { "web/shared.ts": workshop("cup") }),
+    /outside its reviewed/,
+  );
+  // A reviewed consumer that every page loads isolates nothing.
+  broadPlan(
+    enginePlan(
+      "solid/cup.go",
+      {},
+      {
+        before: {
+          "web/shared.ts": workshop("cup"),
+          "web/cups/Workshop.tsx": workshop("dish"),
+        },
+        over: {
+          engineBoundaries: {
+            tangentGardenCup: {
+              action: "cup",
+              consumers: ["web/shared.ts"],
+              opened: /Print/,
+            },
+          },
+        },
+      },
+    ),
+    /every page loads web\/shared\.ts/,
+  );
+  // A mapping removed from the policy leaves its Go broad.
+  broadPlan(
+    enginePlan(
+      "solid/cup.go",
+      {},
+      { over: { engineBoundaries: { tangentGardenDish: {} } } },
+    ),
+    /no reviewed boundary/,
+  );
+  // A mapping wrong about its consumer is caught, not believed.
+  broadPlan(
+    enginePlan(
+      "solid/cup.go",
+      {},
+      {
+        over: {
+          engineBoundaries: {
+            tangentGardenCup: {
+              action: "cup",
+              consumers: ["web/dishes/Workshop.tsx"],
+              opened: /Print/,
+            },
+          },
+        },
+      },
+    ),
+    /outside its reviewed/,
+  );
+});
+
+test("a spec or script that names a bridge call itself is selected with it", () => {
+  const plan = enginePlan(
+    "solid/cup.go",
+    {},
+    {
+      before: {
+        "tests/c.spec.ts":
+          'test("direct", () => (globalThis as any).tangentGardenCup("{}"));\n',
+        "tests/helper.ts":
+          'export const help = (worker: any) => worker.postMessage({ action: "cup" });\n',
+      },
+    },
+  );
+  // c names the function; a imports the helper that names the action.
+  assert.deepEqual(specsOf(plan), ["a", "c", "cups"]);
 });

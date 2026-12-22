@@ -55,6 +55,7 @@ Excluded:
      (docs/contributing.md, Choosing a test's layer); new spec files and Go tests need no
      duration refresh (Schedule maintenance). `make verify-plan` explains which checks
      the change could need, and `make verify-change` runs them as final verification;
+     a new caller of a printable-solid bridge function needs its engine boundary reviewed;
      name any local evidence beyond the plan's obligations (a slicer, a device). -->
 
 ## Documentation and downstream effects

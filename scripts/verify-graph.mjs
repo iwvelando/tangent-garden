@@ -64,11 +64,12 @@ export function readBlobs(oids, cwd = process.cwd()) {
 // Sources the graphs read: scripts, styles, markup and Go.
 export const sourcePattern = /(?:\.(?:[cm]?[jt]sx?|css|html|go)|^Makefile)$/;
 
-// A tree's files as a source: its paths, and the text of each source file.
-export function treeSource(tree, cwd = process.cwd()) {
+// A tree's files as a source: its paths, and the text of each source file
+// whose path matches.
+export function treeSource(tree, cwd = process.cwd(), pattern = sourcePattern) {
   const entries = treeEntries(tree, cwd);
   const wanted = [...entries]
-    .filter(([path, e]) => e.type === "blob" && sourcePattern.test(path))
+    .filter(([path, e]) => e.type === "blob" && pattern.test(path))
     .map(([path, e]) => [path, e.oid]);
   const blobs = readBlobs(
     wanted.map(([, oid]) => oid),
@@ -468,6 +469,197 @@ export function goClosure(graph, start) {
     if (seen.has(dir)) continue;
     seen.add(dir);
     for (const i of graph.go.get(dir)?.imports ?? []) stack.push(i);
+  }
+  return seen;
+}
+
+// ---------------------------------------------------------------------------
+// Go's declarations (#918): what each one names, so a changed file can be
+// followed to the functions whose results it can alter, not only to the
+// packages that import it.
+
+const goLiterals =
+  /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|`[^`]*`|'(?:[^'\\\n]|\\.)+'/g;
+const blank = (text) => text.replace(/[^\n]/g, " ");
+// The same text with every comment, string and rune blanked, and its length
+// and lines kept.
+const blankGo = (text) => text.replace(goLiterals, blank);
+// The same with comments alone blanked, directives such as //go:build kept.
+const codeGo = (text) =>
+  text.replace(goLiterals, (m) =>
+    /^\/[/*]/.test(m) && !m.startsWith("//go:") ? blank(m) : m,
+  );
+// The text with everything below its outermost brackets blanked.
+function outermost(text) {
+  let depth = 0,
+    out = "";
+  for (const c of text) {
+    if (/[)}\]]/.test(c)) depth--;
+    out += depth > 0 && c !== "\n" ? " " : c;
+    if (/[({[]/.test(c)) depth++;
+  }
+  return out;
+}
+
+// A Go file's top-level declarations, found by their brackets, not by its
+// layout: each with its kind, the names it declares (a group's together),
+// a method's receiver type, its code with comments blanked (`code`) and
+// with strings blanked too (`text`). `header` is the code outside them, the
+// package clause, constraints and imports. `problem` says why the file
+// cannot be followed.
+export function goDeclarations(source) {
+  const text = blankGo(source);
+  const code = codeGo(source);
+  if (/^\s*\/\/go:linkname\b/m.test(source))
+    return { decls: [], header: "", problem: "a //go:linkname directive" };
+  const starts = [];
+  let depth = 0;
+  for (const m of text.matchAll(
+    /[({[]|[)}\]]|(?<=^|\n|;)[ \t]*(?:func|type|var|const|import)\b/g,
+  )) {
+    if (/^[({[]$/.test(m[0])) depth++;
+    else if (/^[)}\]]$/.test(m[0])) depth--;
+    else if (depth === 0) starts.push(m.index);
+    if (depth < 0) break;
+  }
+  if (depth !== 0)
+    return { decls: [], header: "", problem: "unbalanced brackets" };
+  const decls = [];
+  let header = code.slice(0, starts[0] ?? code.length).trim();
+  for (const [i, at] of starts.entries()) {
+    const end = starts[i + 1] ?? text.length;
+    const part = text.slice(at, end).trim();
+    const kind = /^\w+/.exec(part)[0];
+    if (kind === "import") {
+      header += `\n${code.slice(at, end).trim()}`;
+      continue;
+    }
+    const d = { kind, names: [], recv: null, text: part };
+    d.code = code.slice(at, end).trim();
+    if (kind === "func") {
+      const method = /^func\s*\(([^)]*)\)\s*(\w+)/.exec(part);
+      const name = method?.[2] ?? /^func\s+(\w+)/.exec(part)?.[1];
+      if (!name) {
+        // A function type or literal on a line of its own: part of the
+        // declaration before it.
+        const last = decls.at(-1);
+        if (!last)
+          return { decls: [], header: "", problem: "an unnamed function" };
+        last.text += `\n${part}`;
+        last.code += `\n${d.code}`;
+        continue;
+      }
+      d.names.push(name);
+      if (method)
+        d.recv = /(\w+)\s*(?:\[[^\]]*\]\s*)?$/.exec(method[1])?.[1] ?? null;
+    } else {
+      const group = /^\w+\s*\(([\s\S]*)\)\s*;?$/.exec(part);
+      const lists = group
+        ? outermost(group[1]).matchAll(/(?:^|[\n;])\s*(\w+(?:\s*,\s*\w+)*)/g)
+        : part.matchAll(/^\w+\s+(\w+(?:\s*,\s*\w+)*)/g);
+      for (const m of lists) d.names.push(...m[1].split(/\s*,\s*/));
+    }
+    if (!d.names.length)
+      return { decls: [], header: "", problem: "a declaration with no name" };
+    decls.push(d);
+  }
+  return { decls, header, problem: null };
+}
+
+// The module packages a Go file imports, by the name its code uses.
+function goImportNames(text, goModule, packageName) {
+  const names = new Map();
+  let dot = false;
+  for (const m of text.matchAll(
+    new RegExp(`([\\w.]+)?[ \\t]*"${goModule}/([^"\\n]+)"`, "g"),
+  )) {
+    const alias = m[1] === "import" ? undefined : m[1];
+    if (alias === ".") dot = true;
+    names.set(alias ?? packageName(m[2]), m[2]);
+  }
+  return { names, dot };
+}
+
+// Every declaration a program is built from, and what each names. `entry`
+// is the program's package, and `goModule` the module's name.
+export function goProgram(source, graph, { entry, goModule }) {
+  const packageName = (dir) =>
+    [...(graph.go.get(dir)?.names ?? [])].find((n) => !n.endsWith("_test")) ??
+    posix.basename(dir);
+  const files = new Map(); // path -> { decls, header }
+  const problems = new Map(); // path -> why it cannot be followed
+  const byName = new Map(); // "<package> <name>" -> declarations
+  const methods = new Map(); // "<package> <type>" -> its methods
+  const put = (map, key, d) => {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(d);
+  };
+  for (const dir of goClosure(graph, entry))
+    for (const path of graph.go.get(dir)?.files ?? []) {
+      const text = source.read(path);
+      const { decls, header, problem } = goDeclarations(text);
+      const imports = goImportNames(text, goModule, packageName);
+      files.set(path, { decls, header });
+      if (problem ?? imports.dot)
+        problems.set(path, problem ?? "a dot import of this module");
+      for (const d of decls) {
+        Object.assign(d, { path, dir, imports: imports.names });
+        for (const n of d.names)
+          if (d.recv) put(methods, `${dir} ${d.recv}`, d);
+          else put(byName, `${dir} ${n}`, d);
+      }
+    }
+  // What a declaration names: the package's own declarations by any use of
+  // the name (a local variable or a field of the same name counts too), and
+  // another package's through its import.
+  for (const { decls } of files.values())
+    for (const d of decls) {
+      d.words = new Set(d.text.match(/[A-Za-z_]\w*/g));
+      d.uses = new Set();
+      for (const w of d.words)
+        for (const x of byName.get(`${d.dir} ${w}`) ?? []) d.uses.add(x);
+      for (const m of d.text.matchAll(/\b(\w+)\s*\.\s*(\w+)/g)) {
+        const from = d.imports.get(m[1]);
+        if (from !== undefined)
+          for (const x of byName.get(`${from} ${m[2]}`) ?? []) d.uses.add(x);
+      }
+    }
+  return { files, problems, byName, methods };
+}
+
+// Every declaration that can run or be read from these, themselves
+// included. A method joins when its type is reached and anything reached
+// uses its name, in a call through an interface too, or when it is
+// exported, since the standard library may call it on a value it is handed.
+// `skip(from, to)` leaves an edge out.
+export function goReaches(program, starts, skip = () => false) {
+  const seen = new Set(starts);
+  const stack = [...starts];
+  const words = new Set();
+  const waiting = new Map(); // method name -> methods of reached types
+  const add = (d) => {
+    if (seen.has(d)) return;
+    seen.add(d);
+    stack.push(d);
+  };
+  while (stack.length) {
+    const d = stack.pop();
+    for (const x of d.uses) if (!skip(d, x)) add(x);
+    if (d.kind === "type")
+      for (const n of d.names)
+        for (const m of program.methods.get(`${d.dir} ${n}`) ?? []) {
+          const [name] = m.names;
+          if (/^[A-Z]/.test(name) || words.has(name)) add(m);
+          else {
+            if (!waiting.has(name)) waiting.set(name, []);
+            waiting.get(name).push(m);
+          }
+        }
+    for (const w of d.words)
+      if (!words.has(w)) {
+        words.add(w);
+        for (const m of waiting.get(w) ?? []) add(m);
+      }
   }
   return seen;
 }
