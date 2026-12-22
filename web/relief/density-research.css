@@ -1,0 +1,62 @@
+/* The line-density relief's research preview (#773), in the workshops'
+   frames (paths.css). */
+.density .garden-view.paths-view {
+  --view-aspect: 4 / 3;
+}
+.density-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 8px 0;
+}
+.density-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 2px 10px;
+  margin: 10px 0;
+}
+.density-slide input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+.density-slide b {
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+}
+.density-section {
+  display: block;
+  width: 100%;
+  height: 110px;
+}
+.density-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.density-key li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.density-key i {
+  width: 18px;
+  height: 0;
+  border-top: 3px solid;
+}
+.density-readouts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 6px 0;
+  font-size: 13px;
+}
+.density-readouts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

@@ -5316,4 +5316,15 @@ function Notebook() {
     </NotebookContext.Provider>
   );
 }
-createRoot(document.getElementById("root")!).render(<Notebook />);
+// The line-density relief's research preview (#773) opens only from
+// ?research=773.
+const DensityResearch = lazy(() => import("./relief/DensityResearch"));
+createRoot(document.getElementById("root")!).render(
+  new URLSearchParams(location.search).get("research") === "773" ? (
+    <Suspense fallback={null}>
+      <DensityResearch />
+    </Suspense>
+  ) : (
+    <Notebook />
+  ),
+);

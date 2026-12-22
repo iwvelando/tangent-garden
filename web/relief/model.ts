@@ -264,6 +264,7 @@ export type PlanarSolidMessage = {
     labels?: string[];
     lines?: number[];
     garden?: GardenRequest;
+    polylines?: { id: string; points: [number, number][] }[];
   };
   roles?: ReliefRole[];
   disk?: { x: number; y: number; radius: number };
@@ -286,6 +287,8 @@ export type PlanarSolidMessage = {
   climb?: Omit<Climb, "colors">;
   // Its landings' filaments (physical.StepColors, #770).
   colors?: StepColors;
+  // Line density in place of raised lines (physical.Density, #773 research).
+  density?: import("./density-research").DensityAsk;
 };
 
 // physical.PlanarSolid: the lace's report's shared parts, with the
@@ -315,6 +318,8 @@ export type PlanarSolid = Pick<
   top?: number;
   // A climbing relief's report (#768).
   climb?: ClimbReport;
+  // A line-density relief's report (#773, research).
+  density?: import("./density-research").DensityReport;
   // Its landings' filaments (#770); a contour's are in its source's report.
   colors?: ColorsReport;
   // The pre-colored package, when the request asked for filaments (#750).

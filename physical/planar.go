@@ -119,6 +119,9 @@ type PlanarSolidRequest struct {
 	// Climb raises the lines from their sources to their targets (#768),
 	// absent for one height.
 	Climb *Climb `json:"climb,omitempty"`
+	// Density raises the plaque by how much line stands near each point
+	// (#773, research), in place of raising each line.
+	Density *Density `json:"density,omitempty"`
 	// Colors, with a climb cut into landings, saves the relief a second time
 	// with each landing's filament assigned, for Bambu Studio (#770). The
 	// portable package and its settings leave them out.
@@ -299,6 +302,8 @@ type PlanarSolid struct {
 
 	// ClimbReport is a climbing relief's (#768).
 	ClimbReport *ClimbReport `json:"climb,omitempty"`
+	// DensityReport is a line-density relief's (#773, research).
+	DensityReport *DensityReport `json:"density,omitempty"`
 	// Colors are a terraced climb's filaments (#770); a stepped contour's are
 	// in its own report.
 	Colors *ColorsReport `json:"colors,omitempty"`
@@ -416,6 +421,11 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if q.Climb != nil {
 		if err := q.Climb.validate(q); err != nil {
+			return err
+		}
+	}
+	if q.Density != nil {
+		if err := q.Density.validate(q); err != nil {
 			return err
 		}
 	}
@@ -1215,6 +1225,9 @@ func linesCross(a, b, c, d complex128) bool {
 // the plaque within the approximation budget, builds the solid, checks it
 // as a mesh and against the profile, and writes the 3MF package.
 func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
+	if q.Density != nil {
+		return buildDensity(q, lim)
+	}
 	return buildPlanarSolid(q, lim, planarOptions{})
 }
 
