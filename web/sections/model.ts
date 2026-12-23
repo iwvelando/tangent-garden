@@ -4,6 +4,7 @@
 // exchanges with the workshop, the settings a study link carries, and the
 // controls' labels and help.
 import { tiered } from "../help";
+import { type CheckItem } from "../lace/physical";
 import {
   defaultProfile,
   defaultProfiles,
@@ -11,11 +12,10 @@ import {
   profileLinkSchema,
   profileText,
   profileValues,
-  type CheckItem,
   type Profile,
   type ProfileLength,
   type ProfileValues,
-} from "../lace/physical";
+} from "../print-settings";
 import { readout } from "../number-format";
 import { defaultSurfaceBase, type SurfaceBase } from "../surfaces/model";
 import { conform, type SchemaOf } from "../study-link";

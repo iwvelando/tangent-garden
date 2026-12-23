@@ -19,15 +19,17 @@ import { EngineClient, EngineError } from "../engine-client";
 import { saveFile } from "../export-image";
 import { CheckSetting, Field, FieldErrorContext, StudyError } from "../Field";
 import {
-  defaultProfile,
-  defaultProfiles,
   markPreparing,
-  profileEdited,
   reliefPreparingKey,
   takePreparing,
+} from "../lace/physical";
+import {
+  defaultProfile,
+  defaultProfiles,
+  profileEdited,
   withPrinter,
   type ProfileLength,
-} from "../lace/physical";
+} from "../print-settings";
 import { count, mebibytes, plural, readout } from "../number-format";
 import {
   PlaqueChecks,

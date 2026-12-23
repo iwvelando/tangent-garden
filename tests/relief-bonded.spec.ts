@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { defaultProfiles, profileValues } from "../web/lace/physical";
+import { defaultProfiles, profileValues } from "../web/print-settings";
 import { presetStudy } from "../web/planar-link";
 import { bondedMount, mountOf, mountProblem } from "../web/relief/keyhole";
 import { mountLabels } from "../web/relief/KeyholeView";

@@ -20,11 +20,7 @@ import {
   type PlanarEngravingPhrase,
 } from "./planar-engraving";
 import { laceLimits, laceViewAddress, type LaceStudy } from "./lace/model";
-import {
-  physicalVersion,
-  profileLinkSchema,
-  profileText,
-} from "./lace/physical";
+import { lacePhysicalLink } from "./lace/physical";
 import {
   deepestDepth,
   laceTilings,
@@ -50,8 +46,6 @@ import {
   type EscapePhysical,
   type ReliefPhysical,
 } from "./relief/model";
-import { mountSchema, mountText } from "./relief/keyhole";
-import { eyeSchema } from "./lace/eye";
 import {
   threeBodyConfigurations,
   threeBodyNames,
@@ -1210,24 +1204,13 @@ function gardenStudyFields(value: unknown): GardenStudy {
 // presentation, view and weight; never generated geometry. Go validates
 // the same limits again.
 function laceStudy(value: unknown): LaceStudy {
-  for (const [path, version, supported] of [
-    [
-      "lace.physical.version",
-      (value as { physical?: { version?: unknown } })?.physical?.version,
-      physicalVersion,
-    ],
-    [
-      "lace.physical.profile.version",
-      (value as { physical?: { profile?: { version?: unknown } } })?.physical
-        ?.profile?.version,
-      1,
-    ],
-  ] as const)
-    if (typeof version === "number" && version > supported)
-      throw new LinkError(
-        path,
-        `${path} ${version} is newer than this version of Tangent Garden reads (${supported}): open the link in a newer version.`,
-      );
+  // The plaque's settings have a schema of their own (lace/physical.ts), read
+  // first, so that ones from a newer version say what to do.
+  const { physical, rest } = splitPhysical(value);
+  const plaque =
+    physical === undefined
+      ? undefined
+      : lacePhysicalLink(physical, "lace.physical");
   const tilings = Object.fromEntries(
     laceTilings.map((t) => [t.id, true]),
   ) as Record<LaceTilingId, true>;
@@ -1242,8 +1225,8 @@ function laceStudy(value: unknown): LaceStudy {
     Exclude<LaceMotifField, "starPoint">,
     { optional: { range: [number, number] } }
   >;
-  const out = conform<LaceStudy>(
-    value,
+  const out = conform<Omit<LaceStudy, "physical">>(
+    rest,
     {
       fields: {
         tiling: { options: tilings },
@@ -1290,40 +1273,6 @@ function laceStudy(value: unknown): LaceStudy {
         },
         // Absent in older links, which open without zoom detail.
         detail: { optional: "boolean" },
-        // Absent until the plaque workshop is opened; Go checks every
-        // range again, and the exclusive ones.
-        physical: {
-          optional: {
-            fields: {
-              version: { range: [physicalVersion, physicalVersion] },
-              open: { optional: "boolean" },
-              treatment: { options: { raised: true, recessed: true } },
-              diameter: { range: [10, 300] },
-              line: { range: [0, 20] },
-              floor: { range: [0, 20] },
-              relief: { range: [0, 20] },
-              lines: { options: { motif: true, sides: true, both: true } },
-              rim: { options: { motif: true, rim: true, crop: true } },
-              clip: { optional: { range: [0.05, 0.98] } },
-              simplify: { optional: "boolean" },
-              faceDown: { optional: "boolean" },
-              grid: { optional: { range: [0.05, 1] } },
-              // Absent in older links, which open a disk.
-              shape: { optional: { options: { disk: true, bowl: true } } },
-              band: { optional: { range: [0, 80] } },
-              lip: { optional: { range: [0, 60] } },
-              foot: { optional: { range: [0, 300] } },
-              stand: { optional: { options: { lip: true, foot: true } } },
-              // Absent in older links, whose bowls keep upright sides.
-              slope: { optional: { range: [0, 90] } },
-              profile: profileLinkSchema,
-              // Absent in older links and for a flat back.
-              mount: { optional: mountSchema },
-              // Absent in older links and for no eye.
-              eye: { optional: eyeSchema },
-            },
-          },
-        },
         // Absent in older links, which open the lace in place and still.
         isometry: {
           optional: {
@@ -1358,12 +1307,6 @@ function laceStudy(value: unknown): LaceStudy {
     "lace",
   );
   viewFlight(out, out.motion?.mode === "path", "lace");
-  // Plaque settings from a newer version name what to do; text is
-  // bounded as Go bounds it.
-  if (out.physical) {
-    profileText(out.physical.profile, "lace.physical.profile");
-    mountText(out.physical.mount, "lace.physical.mount");
-  }
   for (const k of ["depth", "maxTiles"] as const)
     if (!Number.isInteger(out[k]))
       throw new LinkError(`lace.${k}`, `lace.${k} must be a whole number.`);
@@ -1407,7 +1350,7 @@ function laceStudy(value: unknown): LaceStudy {
         `lace.selected[${i}] must be 0–${sidesOf(out) - 1}.`,
       );
   });
-  return out;
+  return { ...out, ...(plaque && { physical: plaque }) };
 }
 
 // The seed's and the nest's settings, presentation, view, weight and

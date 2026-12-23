@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckSetting, Field } from "../Field";
 import { tiered } from "../help";
-import type { ProfileValues } from "../lace/physical";
+import type { ProfileValues } from "../print-settings";
 import { readout } from "../number-format";
 import { plotPalette } from "../palette";
 import { mix } from "../plaque-view";

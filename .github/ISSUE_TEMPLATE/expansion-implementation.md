@@ -56,7 +56,8 @@ Excluded:
      duration refresh (Schedule maintenance). `make verify-plan` explains which checks
      the change could need, and `make verify-change` runs them as final verification
      (say so here if a change must keep its Chromium run local, `ARGS="--local"`);
-     a new caller of a printable-solid bridge function needs its engine boundary reviewed;
+     a new caller of a printable-solid bridge function needs its engine boundary reviewed,
+     and so does a new use of a workshop's settings outside it (Workshop settings and print actions);
      a heavy Go test exempted from the race pass is recorded in the same PR (Race eligibility);
      name any local evidence beyond the plan's obligations (a slicer, a device). -->
 

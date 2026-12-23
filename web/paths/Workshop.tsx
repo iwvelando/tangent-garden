@@ -26,7 +26,7 @@ import {
   defaultProfiles,
   profileEdited,
   withPrinter,
-} from "../lace/physical";
+} from "../print-settings";
 import { count, mebibytes, plural, readout } from "../number-format";
 import { axisInks, plotPalette } from "../palette";
 import { useQuietFocus } from "../quiet-focus";

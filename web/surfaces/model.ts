@@ -5,6 +5,7 @@
 // settings a study link carries, the source a study offers, and the
 // controls' labels and help.
 import { tiered } from "../help";
+import { type CheckItem } from "../lace/physical";
 import {
   defaultProfile,
   defaultProfiles,
@@ -12,11 +13,10 @@ import {
   profileLinkSchema,
   profileText,
   profileValues,
-  type CheckItem,
   type Profile,
   type ProfileLength,
   type ProfileValues,
-} from "../lace/physical";
+} from "../print-settings";
 import { readout } from "../number-format";
 import { surfaceCapabilities, surfaceNames } from "../spatial/surface";
 import type { SurfaceConfig, ImplicitConfig } from "../spatial/types";

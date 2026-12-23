@@ -11,6 +11,7 @@ import {
   type GardenStudy,
 } from "../garden/model";
 import { tiered } from "../help";
+import { type CheckItem, type LaceSolid } from "../lace/physical";
 import {
   defaultProfile,
   defaultProfiles,
@@ -18,13 +19,11 @@ import {
   profileLinkSchema,
   profileText,
   profileValues,
-  type CheckItem,
-  type LaceSolid,
   type Profile,
   type ProfileLength,
   type ProfileValues,
   type Treatment,
-} from "../lace/physical";
+} from "../print-settings";
 import { readout } from "../number-format";
 import { familyBudget, familyValues } from "../planar-family";
 import type { PlanarStudy } from "../planar-link";
@@ -67,6 +66,7 @@ import {
   type ContourSettings,
   type LevelRise,
 } from "./fractal";
+import { reliefFormats } from "./formats";
 import {
   colorsProblem,
   colorsSchema,
@@ -398,20 +398,6 @@ export type PlanarSolid = Pick<
 };
 export type { CheckItem };
 
-// The curve formats a relief admits: those refined between samples, so
-// the approximation is bounded (physical.planarFormats).
-const formats = new Set([
-  "parametric",
-  "cartesian",
-  "polar",
-  "roulette",
-  "lissajous",
-  "fourier",
-]);
-
-// Whether a 2D study's curve is one a relief admits.
-export const reliefFormats = (c: Config) => formats.has(c.curve.format);
-
 // What a 2D study offers Make physical: its finite engraving's members
 // when one is on and computable, else the study itself; nothing for a
 // curve without a parameter or with another overlay open.
@@ -420,7 +406,7 @@ export function studyRelief(
   name: string,
 ): ReliefSource | undefined {
   const c = study.config;
-  if (!formats.has(c.curve.format)) return undefined;
+  if (!reliefFormats(c)) return undefined;
   const f = study.family;
   if (f?.enabled && !familyBudget(c, f).error) {
     const current = targetValue(c, f.target, study.length);
@@ -866,8 +852,10 @@ const contourSchema: SchemaOf<ContourSettings> = {
     first: { range: [-1e6, 1e6] },
     step: { range: [0, 1e6] },
     count: { range: [1, maxLevels] },
-    across: { range: [acrossChoices[0], acrossChoices.at(-1)!] },
-    iterations: { range: [iterationChoices[0], iterationChoices.at(-1)!] },
+    across: { range: [Math.min(...acrossChoices), Math.max(...acrossChoices)] },
+    iterations: {
+      range: [Math.min(...iterationChoices), Math.max(...iterationChoices)],
+    },
     span: { range: [0, 16] },
     rise: {
       optional: {

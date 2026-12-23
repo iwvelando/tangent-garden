@@ -35,11 +35,11 @@ import {
 } from "./relief/Context";
 import {
   defaultRelief,
-  reliefFormats,
   studyRelief,
   studyRoles,
   type ReliefPhysical,
 } from "./relief/model";
+import { reliefFormats } from "./relief/formats";
 import { reliefPresets } from "./relief/examples";
 import { presetThreeBody } from "./threebody/model";
 import { EscapeContext, type EscapeEntry } from "./escape/Context";

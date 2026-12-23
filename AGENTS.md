@@ -48,6 +48,7 @@ Before making one of these changes, read its section of `docs/contributing.md`. 
 - asking which checks a change could need, or adding a rule for a path the planner does not classify (verification plan);
 - changing what a reviewer's run may take from CI (reviewer reuse of CI's results), or what an implementer's leaves pending there (Chromium left pending at the handoff): each rule keeps a test that spoils it;
 - adding, renaming or calling a bridge function that makes a printable solid, or changing which engine changes the planner narrows (engine boundaries): the policy lists each one's callers, and a script test fails when they differ;
+- using the relief or lace workshop's settings outside the workshop, or adding settings to either (workshop settings and print actions): the policy pins each outside use, and a script test fails when one moves;
 - choosing whether a regression test needs the browser, or retiring a repeated browser check (choosing a test's layer);
 - changing focus, menus or form inputs, which Safari and iOS treat differently;
 - adding side-by-side fields;

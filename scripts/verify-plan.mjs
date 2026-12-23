@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  blankScript,
   buildGraph,
   closure,
   consumers,
@@ -30,6 +31,10 @@ import {
   goDependents,
   goProgram,
   goReaches,
+  loadOrder,
+  loadProblem,
+  resolveSpecifier,
+  scriptImports,
   treeSource,
 } from "./verify-graph.mjs";
 import * as defaultPolicy from "./verify-plan-policy.mjs";
@@ -48,7 +53,10 @@ export const planVersion = 1;
 // (#918); version 2 took every page to reach the whole engine.
 // Version 4 reads what a change to the race pass's record says (#919);
 // version 3 took any for a change to the machinery.
-export const plannerVersion = 4;
+// Version 5 tells a workshop's settings, which every page loads, from the
+// code every page runs, and one print action of the worker from the rest
+// (#924); version 4 took a change to either to reach every page.
+export const plannerVersion = 5;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const hashFiles = (names) => {
@@ -472,6 +480,266 @@ export function engineReach(
   return { reach, boundaries, file: (path) => program.files.get(path) };
 }
 
+// ---------------------------------------------------------------------------
+// Workshop settings (#924): modules every page loads, for its links and its
+// Make physical button, whose code runs only for an open workshop or a study
+// that carries its settings.
+
+// A reviewed place as a pattern that any layout of the same code matches.
+const placePattern = (code) =>
+  new RegExp(
+    code
+      .match(/[\w$]+|[^\w\s$]/g)
+      .map((token) =>
+        /^[\w$]/.test(token)
+          ? `(?<![\\w$])${escapeRegex(token)}(?![\\w$])`
+          : escapeRegex(token),
+      )
+      .join("\\s*"),
+    "g",
+  );
+const named = (name) => new RegExp(`(?<![\\w$])${escapeRegex(name)}(?![\\w$])`);
+
+// Which modules of the shell are workshop settings, proved from the sources:
+// loading one only builds data, and each module that imports it is another,
+// one that only a workshop loads, or one the policy reviews (`uses`), which
+// names what it imports nowhere but at the reviewed places. `refusal` says
+// why a module is not one.
+export function settingsReach(
+  source,
+  policy = defaultPolicy,
+  graph = buildGraph(source, {
+    roots: policy.literalRoots,
+    goModule: policy.goModule,
+  }),
+  shell = closure(graph, [policy.appEntry]),
+) {
+  const rule = policy.workshopSettings ?? { uses: {}, builds: {} };
+  const importersOf = (path) => {
+    const by = graph.importers.get(path);
+    return sorted(
+      new Set(
+        [...(by?.static ?? []), ...(by?.dynamic ?? [])].filter((p) =>
+          p.startsWith("web/"),
+        ),
+      ),
+    );
+  };
+  // What only a workshop loads: the modules that call for a solid, and
+  // whatever nothing else imports.
+  const workshop = new Set(
+    Object.values(policy.engineBoundaries ?? {}).flatMap((b) => b.consumers),
+  );
+  const grow = (set, paths, joins) => {
+    for (let size = -1; size !== set.size;) {
+      size = set.size;
+      for (const p of paths) if (!set.has(p) && joins(p)) set.add(p);
+    }
+  };
+  grow(
+    workshop,
+    [...graph.modules.keys()].filter(
+      (p) => p.startsWith("web/") && !shell.has(p),
+    ),
+    (p) => {
+      const by = importersOf(p);
+      return by.length > 0 && by.every((i) => workshop.has(i));
+    },
+  );
+
+  const loads = new Map();
+  const loading = (path) => {
+    if (!loads.has(path)) {
+      loads.set(
+        path,
+        // While it is read, a module that imports it back is no plain data.
+        "it is read in a circle",
+      );
+      const from = (specifier) =>
+        resolveSpecifier(path, specifier, source.has)?.path;
+      loads.set(
+        path,
+        loadProblem(
+          source.read(path) ?? "",
+          (specifier, name) => !!rule.builds[from(specifier)]?.includes(name),
+          (specifier) =>
+            /\.ts$/.test(from(specifier) ?? "") &&
+            loading(from(specifier)) === null,
+        ),
+      );
+    }
+    return loads.get(path);
+  };
+  // What a reviewed module imports, by the names it uses, apart from its
+  // import statements, whole-line comments and reviewed places.
+  const consumers = new Map();
+  const consumer = (path) => {
+    if (consumers.has(path)) return consumers.get(path);
+    const text = source.read(path) ?? "";
+    const found = { names: new Map(), odd: new Map(), used: new Set() };
+    const resolve = (specifier) =>
+      resolveSpecifier(path, specifier, source.has)?.path;
+    let rest = text.replace(
+      /(^|\n)[ \t]*import\s+([^;"']*?)\s*from\s*["']([^"']+)["'][ \t]*;?/g,
+      (all, start, clause, specifier) => {
+        const to = resolve(specifier);
+        if (/^type\b(?!\s*,)/.test(clause)) return start;
+        const list = /^\{([^{}]*)\}$/.exec(clause)?.[1];
+        const items = list
+          ?.split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const plain = /^(?:type\s+)?[\w$]+(?:\s+as\s+[\w$]+)?$/;
+        if (!items?.every((item) => plain.test(item))) {
+          found.odd.set(to, "by no plain import");
+          return start;
+        }
+        for (const item of items) {
+          if (/^type\s/.test(item)) continue;
+          if (!found.names.has(to)) found.names.set(to, new Set());
+          found.names.get(to).add(item.split(/\s+as\s+/).at(-1));
+        }
+        return start;
+      },
+    );
+    for (const m of rest.matchAll(
+      /(?:^|\n)\s*export\s+[^;"']*?\s*from\s*["']([^"']+)["']/g,
+    ))
+      found.odd.set(resolve(m[1]), null);
+    rest = rest.replace(/^[ \t]*\/\/.*$/gm, "");
+    for (const [i, place] of (rule.uses[path]?.at ?? []).entries())
+      rest = rest.replace(placePattern(place), () => {
+        found.used.add(i);
+        return " ";
+      });
+    found.rest = rest;
+    consumers.set(path, found);
+    return found;
+  };
+  // Why a reviewed module's use of a settings module is not a reviewed one.
+  const useProblem = (from, path) => {
+    if (graph.modules.get(from).dynamic.has(path))
+      return `${from} loads ${path} later`;
+    const { names, odd, rest } = consumer(from);
+    if (odd.has(path))
+      return odd.get(path)
+        ? `${from} loads ${path} ${odd.get(path)}`
+        : `${from} passes ${path} on`;
+    if (!names.has(path)) return `${from} loads ${path} by no plain import`;
+    const loose = [...names.get(path), ...(rule.uses[from].names ?? [])].find(
+      (n) => named(n).test(rest),
+    );
+    return loose ? `${from} uses ${loose} outside its reviewed places` : null;
+  };
+  // A lazy import whose path is worked out as it runs could load any module.
+  const unread = source.paths.find(
+    (p) =>
+      p.startsWith("web/") &&
+      scriptText.test(p) &&
+      /\bimport\(\s*(?!["'][^"']+["']\s*\)|`[^`$]+`\s*\))/.test(
+        source.read(p) ?? "",
+      ),
+  );
+  const members = new Set();
+  const refusal = (path) => {
+    if (!/^web\/.+\.ts$/.test(path)) return "it is no plain module";
+    if (unread) return `${unread} imports what it names as it runs`;
+    const by = importersOf(path);
+    if (!by.length) return "no module of the app imports it";
+    for (const from of by) {
+      if (from === path || members.has(from) || workshop.has(from)) continue;
+      if (!rule.uses[from]) return `${from} uses it, at no reviewed place`;
+      const problem = useProblem(from, path);
+      if (problem) return problem;
+    }
+    const style = [...graph.modules.get(path).static].find(
+      (p) => !scriptText.test(p),
+    );
+    if (style) return `it loads ${style}`;
+    // The graph holds no package, so nothing would show one joining the page.
+    const outside = scriptImports(source.read(path) ?? "").find(
+      (i) => i.specifier && i.kind !== "type" && !/^[./]/.test(i.specifier),
+    );
+    if (outside) return `it loads the package ${outside.specifier}`;
+    return loading(path);
+  };
+  grow(members, [...shell], (p) => refusal(p) === null);
+  return {
+    members,
+    // A module's own load is the reason to give first: its importers may have
+    // stopped being settings only because it did.
+    refusal: (path) =>
+      members.has(path)
+        ? null
+        : ((/^web\/.+\.ts$/.test(path) ? loading(path) : null) ??
+          refusal(path)),
+    // Whether a workshop uses a module, so that its reason is worth giving.
+    near: (path) =>
+      importersOf(path).some((p) => members.has(p) || workshop.has(p)),
+    // The rest of the shell, in the order it runs.
+    others: () =>
+      loadOrder(graph, policy.appEntry).filter((p) => !members.has(p)),
+    // Reviewed places the sources no longer hold.
+    unused: () =>
+      Object.entries(rule.uses).flatMap(([path, { at }]) =>
+        at
+          .filter((_, i) => !consumer(path).used.has(i))
+          .map((place) => `${path}: ${place}`),
+      ),
+  };
+}
+
+// The worker apart from its print actions (#924): the text outside the
+// blocks and type declarations of the functions a boundary covers, and each
+// function's own. `held` says whether a function's boundary holds.
+function workerParts(source, policy, held) {
+  const text = source.read(policy.engineWorker) ?? "";
+  const { text: bare, code, problem } = blankScript(text);
+  if (problem) return { problem: `the worker has ${problem}` };
+  const cuts = [];
+  const parts = new Map();
+  for (const [name, { action }] of Object.entries(policy.engineBoundaries)) {
+    if (!held(name)) continue;
+    const opening = `\n    if (data.action === "${action}") {`;
+    const block = blockOf(text, opening);
+    const typed = new RegExp(`\\bdeclare const ${name}\\b`).exec(bare);
+    if (!block || !typed) continue;
+    let end = typed.index;
+    for (let depth = 0; bare[end] !== ";" || depth; end++) {
+      if (end >= bare.length) return { problem: `${name}'s type does not end` };
+      if (/[({[]/.test(bare[end])) depth++;
+      if (/[)}\]]/.test(bare[end])) depth--;
+    }
+    const body = bare.slice(block.from + opening.length, block.to);
+    let depth = 0;
+    for (const c of body) {
+      if (/[({[]/.test(c)) depth++;
+      if (/[)}\]]/.test(c) && --depth < 0) break;
+    }
+    // A name either declares would belong to every action's function.
+    if (depth !== 0 || /\bvar\b|\bfunction\s*\*?\s*[\w$]/.test(body))
+      return { problem: `"${action}" declares more than its own block` };
+    cuts.push([block.from, block.to], [typed.index, end]);
+    parts.set(
+      name,
+      `${code.slice(typed.index, end)}\n${code.slice(block.from, block.to)}`,
+    );
+  }
+  let rest = "",
+    at = 0;
+  for (const [from, to] of cuts.sort((a, b) => a[0] - b[0])) {
+    rest += `${code.slice(at, from)}\0`;
+    at = to;
+  }
+  // The rest as written, comments apart: space can mean something, in a
+  // string or where a line ends. A block that differs in space alone counts
+  // as one that does not differ, which reaches every spec.
+  return {
+    rest: rest + code.slice(at),
+    parts: new Map([...parts].map(([n, s]) => [n, s.replace(/\s+/g, " ")])),
+  };
+}
+
 // The declarations of a file that another version of it does not hold as
 // they are. A new import can change what every name in the file means, and a
 // file that differs in no declaration (in a comment, say, or their order)
@@ -558,7 +826,7 @@ export function planChanges({
   let shellReason = null;
   const areaReasons = new Map(); // area -> reason
   // Engine code only a module of an area runs (#918): area and what opens
-  // that module -> reason.
+  // that module -> reason. Without an area, any spec that opens it (#924).
   const openedReasons = new Map();
   let broadReason = null;
 
@@ -588,14 +856,19 @@ export function planChanges({
     });
 
   // A web module, test helper or script: its importers and the files
-  // that name it, then where the app loads it.
-  const followModule = (path, deleted) => {
+  // that name it, then where the app loads it. `stops` are modules a change
+  // goes no further through, and `opened` how a module of the shell that is
+  // a workshop's settings is reached, in place of the shell.
+  const followModule = (path, deleted, { stops, opened } = {}) => {
     if (policy.physicalModules?.test(path))
       oblige("physical", `${path} changes printable output or its export`);
     if (policy.transportModules?.includes(path))
       oblige("transport", `${path} changes the worker's transport`);
     const affected = new Map([[path, null]]);
-    for (const [c, via] of consumers(graph, path)) affected.set(c, via);
+    // Past a stop only code that runs matters, and a type runs nothing.
+    const kinds = stops && ["static", "dynamic"];
+    for (const [c, via] of consumers(graph, path, kinds, stops))
+      affected.set(c, via);
     for (const c of literalConsumers(graph, path))
       if (!affected.has(c)) affected.set(c, `names ${path}`);
     if (deleted)
@@ -636,6 +909,12 @@ export function planChanges({
           )
           .map((u) => u.from)
       : [path];
+    if (opened) {
+      opened();
+      product(path);
+      select("check:build", `${path} is built into the app`);
+      return;
+    }
     for (const t of targets) {
       if (app.shell.has(t)) {
         reachShell(`${t} is part of the shell every page loads`);
@@ -666,6 +945,85 @@ export function planChanges({
     if (!base) throw new Error("no base tree was given");
     return (baseTree ??= base());
   };
+  // A workshop's settings (#924), read on both sides: how the change reaches
+  // them, or why it reaches every page.
+  const settings = [];
+  let settingsBoth = null;
+  let settingsHere = null;
+  const settingsAfter = () =>
+    (settingsHere ??= settingsReach(source, policy, graph, app.shell));
+  const settingsSides = () => {
+    if (settingsBoth) return settingsBoth;
+    try {
+      const before = baseSource();
+      const own = settingsReach(before, policy);
+      const after = settingsAfter();
+      const [was, is] = [own.others(), after.others()];
+      const at = is.findIndex((p, i) => p !== was[i]);
+      const moved = at === -1 ? was[is.length] : is[at];
+      settingsBoth = {
+        before: own,
+        shellBefore: closure(
+          buildGraph(before, {
+            roots: policy.literalRoots,
+            goModule: policy.goModule,
+          }),
+          [policy.appEntry],
+        ),
+        problem: moved
+          ? `the change adds, removes or reorders ${moved}, which every page loads`
+          : null,
+      };
+    } catch (error) {
+      settingsBoth = {
+        problem: `the base tree could not be read (${String(error.message).split("\n")[0]})`,
+      };
+    }
+    return settingsBoth;
+  };
+  // Whether a changed module of the shell is a workshop's settings: null
+  // when the shell never loaded it.
+  const settingsOf = (path) => {
+    if (!policy.workshopSettings || !/^web\/.+\.tsx?$/.test(path)) return null;
+    if (app.shell.has(path)) {
+      // Most modules of the shell are not, without a look at the base.
+      const own = settingsAfter();
+      const why = own.refusal(path);
+      if (why) return { broad: why, near: own.near(path) };
+    }
+    const { before, shellBefore, problem } = settingsSides();
+    if (!before)
+      return app.shell.has(path) ? { broad: problem, near: true } : null;
+    const inBefore = shellBefore.has(path);
+    if (!inBefore && !app.shell.has(path)) return null;
+    const why = (inBefore && before.refusal(path)) || problem;
+    return why
+      ? { broad: why, near: true }
+      : { opened: policy.workshopSettings.opened };
+  };
+  const followSettings = (path, deleted) => {
+    const found = settingsOf(path);
+    if (!found) return followModule(path, deleted);
+    if (!found.broad) settings.push({ path, opened: true });
+    else if (found.near) settings.push({ path, broad: found.broad });
+    if (found.broad) {
+      followModule(path, deleted);
+      // Removed, it may leave no import behind to follow.
+      if (!app.shell.has(path))
+        reachShell(`${path} was part of the shell, and ${found.broad}`);
+      return;
+    }
+    followModule(path, deleted, {
+      stops: new Set(Object.keys(policy.workshopSettings.uses)),
+      opened: () =>
+        openedReasons.set(`settings ${path}`, {
+          area: null,
+          opened: found.opened,
+          reason: `${path} runs only for an open workshop or a study's print settings`,
+        }),
+    });
+  };
+
   const engineSides = () => {
     if (sides) return sides;
     try {
@@ -696,6 +1054,9 @@ export function planChanges({
     // Go nothing appears to reach may be Go the reading missed.
     if (!functions.size)
       return { broad: "no bridge function appears to reach it" };
+    return callersThrough(functions, after);
+  };
+  const callersThrough = (functions, after) => {
     const callers = new Set();
     for (const f of sorted(functions)) {
       const b = after.boundaries.get(f);
@@ -743,6 +1104,9 @@ export function planChanges({
       );
       return;
     }
+    openCallers(path, found);
+  };
+  const openCallers = (path, found) => {
     const why = `${path} is reached only through ${found.functions.join(", ")}`;
     for (const f of found.functions) {
       const { consumers: callers, opened } = policy.engineBoundaries[f];
@@ -764,6 +1128,42 @@ export function planChanges({
           for (const u of specUnits(spec, policy))
             select(u, `imports ${c}: ${why}`);
     directCalls(found.functions, why);
+  };
+
+  // The worker: a change to print actions' own blocks alone is planned as
+  // the Go they call is (#924).
+  const workerActions = () => {
+    const { before, after, problem } = engineSides();
+    if (problem) return { broad: problem };
+    const [was, is] = [
+      [baseSource(), before],
+      [source, after],
+    ].map(([tree, { boundaries }]) =>
+      workerParts(tree, policy, (f) =>
+        [before, after].every((s) => s.boundaries.get(f)?.problem === null),
+      ),
+    );
+    if (was.problem ?? is.problem) return { broad: was.problem ?? is.problem };
+    if (was.rest !== is.rest)
+      return { broad: "the change is outside the print actions' own blocks" };
+    const functions = sorted(
+      [...is.parts.keys()].filter((f) => is.parts.get(f) !== was.parts.get(f)),
+    );
+    if (!functions.length)
+      return { broad: "no print action's own block differs" };
+    return callersThrough(functions, after);
+  };
+  const followWorker = (path, deleted, status) => {
+    const found =
+      status === "M" && policy.engineBoundaries
+        ? workerActions()
+        : { broad: "it is added, removed or moved" };
+    engine.push({ path, ...found });
+    if (found.broad) return followModule(path, deleted);
+    followModule(path, deleted, {
+      stops: new Set([policy.engineClient]),
+      opened: () => openCallers(path, found),
+    });
   };
 
   const followGo = (path, deleted) => {
@@ -952,7 +1352,9 @@ export function planChanges({
                 `${path}: make ${policy.scriptTestRecipe} does not run it`,
               );
           }
-          followModule(path, deleted);
+          if (path === policy.engineWorker)
+            followWorker(path, deleted, change.status);
+          else followSettings(path, deleted);
           break;
         case "select":
           break;
@@ -995,8 +1397,10 @@ export function planChanges({
         for (const { area, opened, reason } of openedReasons.values()) {
           const how = p.broad
             ? p.broad
-            : p.areas.has(area) && p.says(opened)
-              ? `opens what calls it in area ${area}`
+            : (area === null || p.areas.has(area)) && p.says(opened)
+              ? area === null
+                ? "opens a workshop or its relief"
+                : `opens what calls it in area ${area}`
               : null;
           if (how)
             for (const u of specUnits(s, policy))
@@ -1042,7 +1446,7 @@ export function planChanges({
     ];
     if (kind === "chromium" || kind === "webkit") {
       if (openedReasons.size && !areaReasons.size && !broadReason)
-        return "neither opens nor calls what runs the changed engine code, and walks no catalog";
+        return "neither opens nor calls what runs the changed code, and walks no catalog";
       if (!areaReasons.size && !broadReason)
         return "no change reaches the app, and the spec neither imports nor names a changed file";
       const p = profile(name);
@@ -1074,6 +1478,7 @@ export function planChanges({
       paths: sorted(capabilities.get(name)).slice(0, 20),
     })),
     engine,
+    settings,
     raceRecord,
     selected: ordered(units).map(({ id, reasons }) => ({
       unit: id,
@@ -1362,10 +1767,14 @@ export function makePlan({
   const core = planChanges({
     changes,
     source,
-    // Its Go and the race pass's record alone: in CI's partial clone a blob
-    // the change replaced is fetched when it is read.
+    // Its Go, its app and the race pass's record alone: in CI's partial
+    // clone a blob the change replaced is fetched when it is read.
     base: () =>
-      treeSource(cmp.base.tree, cwd, /\.go$|^scripts\/go-race-exempt\.json$/),
+      treeSource(
+        cmp.base.tree,
+        cwd,
+        /\.go$|^web\/.*\.(?:[cm]?[jt]sx?|css)$|^index\.html$|^scripts\/go-race-exempt\.json$/,
+      ),
     policy,
   });
   const plan = {
@@ -1528,6 +1937,14 @@ export function explain(plan) {
     );
   if (plan.engine?.length > 12)
     p(`Engine: and ${plan.engine.length - 12} more files in the manifest`);
+  for (const s of (plan.settings ?? []).slice(0, 12))
+    p(
+      s.broad
+        ? `Settings: ${s.path} reaches every page: ${s.broad}`
+        : `Settings: ${s.path} is used only by an open workshop or a study's print settings`,
+    );
+  if (plan.settings?.length > 12)
+    p(`Settings: and ${plan.settings.length - 12} more files in the manifest`);
   if (plan.raceRecord && !plan.raceRecord.refused)
     p(
       `Race record: ${describeChange(plan.raceRecord)}; scripts/raceguard proves the whole record before Go runs`,

@@ -173,7 +173,7 @@ export function globPattern(from, glob) {
 // - type: erased at build, so it reaches the type check and nothing else.
 export function scriptImports(text) {
   const found = [];
-  const add = (specifier, kind) => found.push({ specifier, kind });
+  const add = (specifier, kind, at) => found.push({ specifier, kind, at });
   for (const m of text.matchAll(
     /(?:^|[\n;}])\s*(import|export)\s+(type\s+)?([^;"'`]*?)\s*from\s*["']([^"']+)["']/g,
   )) {
@@ -190,10 +190,10 @@ export function scriptImports(text) {
           .map((s) => s.trim())
           .filter(Boolean)
           .every((s) => s.startsWith("type ")));
-    add(specifier, allTypes ? "type" : "static");
+    add(specifier, allTypes ? "type" : "static", m.index);
   }
   for (const m of text.matchAll(/(?:^|[\n;}])\s*import\s*["']([^"']+)["']/g))
-    add(m[1], "static");
+    add(m[1], "static", m.index);
   for (const m of text.matchAll(
     /\bimport\(\s*["'`]([^"'`$]+)["'`]\s*\)(\s*\.\s*([A-Za-z_$][\w$]*))?/g,
   )) {
@@ -205,18 +205,20 @@ export function scriptImports(text) {
       member && !["then", "catch", "finally"].includes(member)
         ? "type"
         : "dynamic",
+      m.index,
     );
   }
   for (const m of text.matchAll(
     /new\s+URL\(\s*["'`]([^"'`$]+)["'`]\s*,\s*import\.meta\.url\s*\)/g,
   ))
-    add(m[1], "static");
+    add(m[1], "static", m.index);
   for (const m of text.matchAll(
     /import\.meta\.glob(?:<[^>]*>)?\(\s*(\[[^\]]*\]|["'`][^"'`]+["'`])/g,
   ))
     for (const g of m[1].matchAll(/["'`]([^"'`]+)["'`]/g))
-      found.push({ glob: g[1], kind: "static" });
-  return found;
+      found.push({ glob: g[1], kind: "static", at: m.index });
+  // In the order the text names them, which is the order they load.
+  return found.sort((a, b) => a.at - b.at).map(({ at: _, ...rest }) => rest);
 }
 
 // A stylesheet's imports and the assets it names.
@@ -411,14 +413,36 @@ export function closure(graph, starts, kinds = ["static"]) {
   return seen;
 }
 
+// The modules a start loads, in the order they run: each after those it
+// imports, as their imports are written.
+export function loadOrder(graph, start) {
+  const seen = new Set();
+  const order = [];
+  const visit = (path) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    for (const to of graph.modules.get(path)?.static ?? []) visit(to);
+    order.push(path);
+  };
+  visit(start);
+  return order;
+}
+
 // Everything that imports a module, directly or through others, along
 // these kinds of edge, with the chain that reaches each: consumer ->
-// the module it imports on the way.
-export function consumers(graph, start, kinds = ["static", "dynamic", "type"]) {
+// the module it imports on the way. The modules in `stops` are reached, and
+// what imports them is not.
+export function consumers(
+  graph,
+  start,
+  kinds = ["static", "dynamic", "type"],
+  stops = new Set(),
+) {
   const via = new Map([[start, null]]);
   const queue = [start];
   while (queue.length) {
     const path = queue.shift();
+    if (stops.has(path) && path !== start) continue;
     const r = graph.importers.get(path);
     if (!r) continue;
     for (const kind of kinds)
@@ -683,4 +707,398 @@ export function goReaches(program, starts, skip = () => false) {
       }
   }
   return seen;
+}
+
+// ---------------------------------------------------------------------------
+// A TypeScript module's load (#924): whether loading it only builds data, so
+// that nothing in it runs until another module calls it.
+
+// The source with comments, strings and patterns blanked, at the same length,
+// and with comments alone blanked (`code`). A template becomes brackets
+// around the code it holds, since that runs where the template does.
+// `problem` says why the text cannot be read; JSX is not.
+export function blankScript(source) {
+  const out = [...source];
+  const code = [...source];
+  const wipe = (list, from, to) => {
+    for (let i = from; i < to; i++) if (list[i] !== "\n") list[i] = " ";
+  };
+  const templates = []; // the depth each open template's code began at
+  let depth = 0,
+    last = "", // the last character that is no space or comment
+    i = 0;
+  const lastWord = (at) => /[\w$]+$/.exec(out.slice(0, at).join(""))?.[0];
+  // Reads a template's text from `i` to its end or the code it holds next.
+  const template = () => {
+    const from = i;
+    while (i < source.length) {
+      if (source[i] === "\\") i += 2;
+      else if (source[i] === "`") {
+        wipe(out, from, i);
+        out[i++] = ")";
+        last = ")";
+        return true;
+      } else if (source.startsWith("${", i)) {
+        wipe(out, from, i);
+        out[i] = ",";
+        out[i + 1] = "(";
+        i += 2;
+        templates.push(++depth);
+        last = "(";
+        return true;
+      } else i++;
+    }
+    return false;
+  };
+  while (i < source.length) {
+    const c = source[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (source.startsWith("//", i) || source.startsWith("/*", i)) {
+      const line = source[i + 1] === "/";
+      const end = source.indexOf(line ? "\n" : "*/", i + 2);
+      const to = end === -1 ? source.length : line ? end : end + 2;
+      if (end === -1 && !line) return { problem: "an unclosed comment" };
+      wipe(out, i, to);
+      wipe(code, i, to);
+      i = to;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < source.length && source[j] !== c && source[j] !== "\n")
+        j += source[j] === "\\" ? 2 : 1;
+      if (source[j] !== c) return { problem: "a string it cannot read" };
+      wipe(out, i + 1, j);
+      last = c;
+      i = j + 1;
+      continue;
+    }
+    if (c === "`") {
+      out[i++] = "(";
+      if (!template()) return { problem: "an unclosed template" };
+      continue;
+    }
+    if (c === "/") {
+      const after = /[\w$)\]"']/.test(last)
+        ? /[\w$]/.test(last) &&
+          /^(?:return|typeof|case|in|of|delete|void|throw|new|else|do|instanceof|await|yield)$/.test(
+            lastWord(i) ?? "",
+          )
+        : true;
+      if (last === "}") return { problem: "a slash after a brace" };
+      if (after) {
+        let j = i + 1,
+          set = false;
+        for (; j < source.length && source[j] !== "\n"; j++) {
+          if (source[j] === "\\") j++;
+          else if (source[j] === "[") set = true;
+          else if (source[j] === "]") set = false;
+          else if (source[j] === "/" && !set) break;
+        }
+        if (source[j] !== "/") return { problem: "a pattern it cannot read" };
+        while (/[a-z]/.test(source[j + 1] ?? "")) j++;
+        wipe(out, i, j + 1);
+        out[i] = '"';
+        out[j] = '"';
+        last = '"';
+        i = j + 1;
+        continue;
+      }
+    }
+    if (/[({[]/.test(c)) depth++;
+    if (/[)}\]]/.test(c)) {
+      if (c === "}" && templates.at(-1) === depth) {
+        templates.pop();
+        depth--;
+        out[i++] = ")";
+        if (!template()) return { problem: "an unclosed template" };
+        continue;
+      }
+      if (--depth < 0) return { problem: "unbalanced brackets" };
+    }
+    last = c;
+    i++;
+  }
+  if (depth !== 0) return { problem: "unbalanced brackets" };
+  return { text: out.join(""), code: code.join(""), problem: null };
+}
+
+// Where the bracket group opening at `at` ends, past its last bracket.
+function groupEnd(text, at) {
+  let depth = 0;
+  for (let i = at; i < text.length; i++) {
+    if (/[({[]/.test(text[i])) depth++;
+    else if (/[)}\]]/.test(text[i]) && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+const skipSpace = (text, i) => {
+  while (i < text.length && /\s/.test(text[i])) i++;
+  return i;
+};
+
+// Where a type alias ends, or null when a line break in it could end it
+// sooner, with code after it.
+function typeEnd(text, at) {
+  let last = "=";
+  for (let i = at; i < text.length;) {
+    if (text[i] === ";") return i + 1;
+    if (/\s/.test(text[i])) {
+      const next = skipSpace(text, i);
+      if (
+        text.slice(i, next).includes("\n") &&
+        !/(?:=>|[=|&?:<,])$/.test(last) &&
+        !/^(?:[|&?:=<>,;)}\]]|extends\b)/.test(text.slice(next, next + 8))
+      )
+        return null;
+      i = next;
+      continue;
+    }
+    const end = /[({[]/.test(text[i]) ? groupEnd(text, i) : i + 1;
+    if (end === -1) return null;
+    last = (last + text.slice(i, end)).slice(-2);
+    i = end;
+  }
+  return null;
+}
+
+// Where a function's declaration ends: past its body, or past the ; of an
+// overload. The braces of a type it returns are told from its body's by what
+// comes before them.
+function functionEnd(text, at) {
+  let i = at;
+  if (text[i] === "<") {
+    for (let depth = 0; i < text.length; i++) {
+      if (text[i] === "(") return null;
+      if (text[i] === "<") depth++;
+      if (text[i] === ">" && text[i - 1] !== "=" && --depth === 0) break;
+    }
+    i = skipSpace(text, i + 1);
+  }
+  if (text[i] !== "(") return null;
+  i = skipSpace(text, groupEnd(text, i));
+  if (text[i] === "{") return groupEnd(text, i);
+  if (text[i] !== ":") return null;
+  for (; i < text.length; i++) {
+    if (text[i] === ";") return i + 1;
+    if (!/[({[]/.test(text[i])) continue;
+    const end = groupEnd(text, i);
+    if (
+      text[i] === "{" &&
+      !/(?:=>|[:|&,<?]|\b(?:is|extends|keyof|readonly))$/.test(
+        text.slice(at, i).trimEnd(),
+      )
+    )
+      return end;
+    i = end - 1;
+  }
+  return null;
+}
+
+// Why an initializer runs code as its module loads, or null when it only
+// builds data. The bodies of functions it makes are left out: nothing calls
+// them there. `calls` names the functions it may call and `known` the names
+// it may read: what the browser holds, or a module that read it, differs from
+// page to page, so only some visits would show a fault. `code` is the same
+// with its strings.
+function runsCode(expression, { calls, known, code }) {
+  let text = expression;
+  // A conversion or a loop runs these.
+  const hook =
+    /(?<![\w$.])["']?(toString|valueOf|toJSON|__proto__)["']?\s*[:,}]/.exec(
+      code,
+    );
+  if (hook) return `it gives something a ${hook[1]}`;
+  if (/["'][^"'\n]*\\[^"'\n]*["']\s*:/.test(code))
+    return "it has a key it cannot read";
+  for (
+    let at = text.indexOf("=>");
+    at !== -1;
+    at = text.indexOf("=>", at + 2)
+  ) {
+    const from = skipSpace(text, at + 2);
+    let to = from;
+    if (text[from] === "{") to = groupEnd(text, from);
+    else
+      while (to < text.length && !/[,;)}\]]/.test(text[to])) {
+        const next = /[({[]/.test(text[to])
+          ? groupEnd(text, to)
+          : /\s/.test(text[to])
+            ? skipSpace(text, to)
+            : to + 1;
+        // A line that can start a statement does, with no semicolon before.
+        if (
+          text.slice(to, next).trim() === "" &&
+          text.slice(to, next).includes("\n") &&
+          /[\w$)\]}"']/.test(text[to - 1]) &&
+          /^(?!(?:in|instanceof|as|satisfies)\b)(?:[\w$"'{]|\+\+|--)/.test(
+            text.slice(next, next + 12),
+          )
+        )
+          return "it cannot tell the line after a function from its body";
+        to = next;
+      }
+    // Its parameters go with its body: their defaults run in a call.
+    const start = parametersStart(text, at);
+    text =
+      text.slice(0, start) +
+      blank(text.slice(start, at)) +
+      text.slice(at, from) +
+      blank(text.slice(from, to)) +
+      text.slice(to);
+  }
+  if (/[{,]\s*\[[^\]]*\]\s*:/.test(text)) return "it has a key it works out";
+  const word =
+    /(?<![\w$.])(?:function|class|delete|await|yield|import|throw|debugger)\b/.exec(
+      text,
+    );
+  if (word) return `it uses ${word[0]}`;
+  if (/\+\+|--|<<=|>>=|(?<![=!<>])=(?![=>])/.test(text))
+    return "it assigns something";
+  const make = /\bnew\s+(?!(?:Set|Map|WeakMap|WeakSet)\b)([\w$.]*)/.exec(text);
+  if (make) return `it makes a ${make[1] || "value"}`;
+  for (const m of text.matchAll(/\(/g)) {
+    const before = text.slice(0, m.index).trimEnd();
+    if (/\bnew\s+(?:Set|Map|WeakMap|WeakSet)(?:<[^()]*>)?$/.test(before))
+      continue;
+    const callee = /[\w$]+(?:\s*\??\.\s*[\w$]+)*$/.exec(before)?.[0];
+    if (callee) {
+      if (/^(?:typeof|in|of|void|as|satisfies)$/.test(callee)) continue;
+      const name = callee.replace(/\s/g, "");
+      if (!calls.has(name)) return `it calls ${name}`;
+    } else if (/[)\]}"'>!.]$/.test(before) && !before.endsWith("=>"))
+      return "it calls what an expression gives";
+  }
+  for (const m of text.matchAll(/(?<![\w$]|(?<!\.\.)\.)[A-Za-z_$][\w$]*/g)) {
+    const [before, after] = [
+      text.slice(0, m.index).trimEnd(),
+      text.slice(m.index + m[0].length).trimStart(),
+    ];
+    // A key of an object.
+    if (/[{,]$/.test(before) && /^:/.test(after)) continue;
+    if (!known.has(m[0]) && !(calls.has(m[0]) && after.startsWith("(")))
+      return `it reads ${m[0]}`;
+  }
+  return null;
+}
+
+// Where an arrow function's parameters start, before its arrow: a name, or
+// a list with or without a type it returns. Where that cannot be told, the
+// arrow, and the names left behind are read as any others.
+function parametersStart(text, arrow) {
+  let i = text.slice(0, arrow).trimEnd().length;
+  const name = /[\w$]+$/.exec(text.slice(0, i))?.[0];
+  const open = (end) => {
+    for (let depth = 0, j = end - 1; j >= 0; j--) {
+      if (/[)}\]]/.test(text[j])) depth++;
+      else if (/[({[]/.test(text[j]) && --depth === 0) return j;
+    }
+    return arrow;
+  };
+  if (name && /(?:^|[=(,:?[{])\s*$/.test(text.slice(0, i - name.length))) {
+    // A name alone, unless it is the type a list returns.
+    const list = text.slice(0, i - name.length).trimEnd();
+    if (!/\)\s*:$/.test(list)) return i - name.length;
+  }
+  if (text[i - 1] === ")") return open(i);
+  while (i > 0) {
+    if (/[)}\]]/.test(text[i - 1])) {
+      const from = open(i);
+      // Before a colon a list has its type after it, unless it is a choice's.
+      if (text[i - 1] === ")" && /^\s*:/.test(text.slice(i)))
+        return /\?\s*$/.test(text.slice(0, from)) ? arrow : from;
+      i = from;
+    } else if (/[;=({[]/.test(text[i - 1])) return arrow;
+    else i--;
+  }
+  return arrow;
+}
+// Names that mean the same on every page, and words of types.
+const constantNames = [
+  ..."true false null undefined NaN Infinity Math Set Map WeakMap WeakSet new".split(
+    " ",
+  ),
+  ..."as const satisfies readonly keyof typeof in void".split(" "),
+  ..."never string number boolean unknown any object Record Partial Pick Omit Readonly".split(
+    " ",
+  ),
+];
+
+// Why loading a module does more than build data, or null when it does not.
+// `pure(specifier, name)` says whether an imported function may be called
+// as it loads, and `plain(specifier)` whether a module's own load only
+// builds data, so that what it exports is the same on every page.
+export function loadProblem(source, pure = () => false, plain = () => false) {
+  const { text, code, problem } = blankScript(source);
+  if (problem) return `it has ${problem}`;
+  if (/[^\x00-\x7f]/.test(text)) return "it has a name it cannot read";
+  const calls = new Set(["Math.max", "Math.min"]);
+  const declared = new Set();
+  const opaque = new Set();
+  const initializers = [];
+  let i = skipSpace(text, 0);
+  while (i < text.length) {
+    const rest = text.slice(i);
+    const at = (length) => skipSpace(text, i + length);
+    let m, end;
+    if (text[i] === ";") end = i + 1;
+    else if (
+      (m = /^import\s+(?:type\s+)?([\w$*\s{},]+?)\s*from\s*"\s*"\s*;/.exec(
+        rest,
+      ))
+    ) {
+      end = i + m[0].length;
+      const specifier = /["']([^"']+)["']\s*;$/.exec(code.slice(i, end))[1];
+      for (const n of m[1].matchAll(/([\w$]+)(?:\s+as\s+([\w$]+))?/g)) {
+        if (n[1] === "type") continue;
+        declared.add(n[2] ?? n[1]);
+        if (!plain(specifier)) opaque.add(n[2] ?? n[1]);
+        if (pure(specifier, n[1])) calls.add(n[2] ?? n[1]);
+      }
+    } else if ((m = /^export\s+type\s*\{[^}]*\}\s*;/.exec(rest)))
+      end = i + m[0].length;
+    else if ((m = /^(?:export\s+)?type\s+([\w$]+)(?=[\s<=])/.exec(rest))) {
+      declared.add(m[1]);
+      end = typeEnd(text, at(m[0].length));
+    } else if (
+      (m = /^(?:export\s+)?interface\s+([\w$]+)[^{};()]*(?=\{)/.exec(rest))
+    ) {
+      declared.add(m[1]);
+      end = groupEnd(text, i + m[0].length);
+    } else if (
+      (m = /^(?:export\s+)?(?:async\s+)?function\b\s*\*?\s*([\w$]+)/.exec(rest))
+    ) {
+      declared.add(m[1]);
+      end = functionEnd(text, at(m[0].length));
+    } else if ((m = /^(?:export\s+)?const\s+([\w$]+)\s*(?=[:=])/.exec(rest))) {
+      declared.add(m[1]);
+      let j = i + m[0].length;
+      while (j < text.length && !(text[j] === "=" && !/[=>]/.test(text[j + 1])))
+        j = /[({[]/.test(text[j]) ? groupEnd(text, j) : j + 1;
+      end = ++j;
+      while (end < text.length && text[end] !== ";")
+        end = /[({[]/.test(text[end]) ? groupEnd(text, end) : end + 1;
+      if (end >= text.length) end = null;
+      else initializers.push([m[1], text.slice(j, end), code.slice(j, end++)]);
+    }
+    if (!end || end === -1)
+      return `it cannot tell what "${code
+        .slice(i, i + 60)
+        .split("\n")[0]
+        .trim()}" does as it loads`;
+    i = skipSpace(text, end);
+  }
+  for (const n of ["Math", "Set", "Map", "WeakMap", "WeakSet"])
+    if (declared.has(n)) return `it gives ${n} a meaning of its own`;
+  const known = new Set(
+    [...constantNames, ...declared].filter((n) => !opaque.has(n)),
+  );
+  for (const [name, initializer, strings] of initializers) {
+    const why = runsCode(initializer, { calls, known, code: strings });
+    if (why) return `${name} does more than hold data: ${why}`;
+  }
+  return null;
 }

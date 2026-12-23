@@ -30,7 +30,7 @@ import {
   profileEdited,
   withPrinter,
   type ProfileLength,
-} from "../lace/physical";
+} from "../print-settings";
 import { count, mebibytes, readout } from "../number-format";
 import { createMeshViewer, type Turn } from "../paths/viewer";
 import { useQuietFocus } from "../quiet-focus";

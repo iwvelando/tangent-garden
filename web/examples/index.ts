@@ -11,7 +11,7 @@ import {
 import { presets } from "../presets";
 import { loomPresets, maps, presetDefinition } from "../loom/model";
 import { gardenPresets } from "../garden/model";
-import { reliefFormats } from "../relief/model";
+import { reliefFormats } from "../relief/formats";
 import { reliefPresets } from "../relief/examples";
 import { lacePresets } from "../lace/model";
 import { shortenPresets } from "../shorten/model";
