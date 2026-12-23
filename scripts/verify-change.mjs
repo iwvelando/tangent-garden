@@ -820,7 +820,7 @@ export function changeRecord(result, context) {
   if (context.leftToCi?.units.length && handsOn(result))
     evidence.push({
       id: "reviewer-run",
-      text: `The reviewer's \`make verify-change ARGS="--role reviewer"\` on the final head, whatever the last push changed, then \`ARGS="--recheck"\`: it takes each of the ${plural(context.leftToCi.units.length, "Chromium spec file")} pending in CI from there or runs it. No follow-up exception may reuse or complete this run`,
+      text: `The reviewer's \`make verify-change ARGS="--role reviewer"\` on the final head, whatever the last push changed, then \`ARGS="--recheck"\`: it takes each of the ${plural(context.leftToCi.units.length, "Chromium spec file")} pending in CI from there or runs it. No follow-up exception may reuse or complete this run, or an earlier one of the reviewer's`,
     });
   const gaps = [...(rt.kind === "affected" ? (stages?.gaps ?? []) : [])];
   if (rt.kind === "full" && !context.darwin)

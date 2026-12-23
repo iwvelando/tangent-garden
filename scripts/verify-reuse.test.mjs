@@ -1176,6 +1176,23 @@ test("Chromium is left to CI only when CI is expected to finish it sooner", () =
   }
 });
 
+test("a slow shard that holds none of the files does not decide", () => {
+  const slow = "slow.spec.ts";
+  const r = leaveToCi({
+    ...plenty,
+    schedule: {
+      names: [...many, slow],
+      durations: { ...plenty.schedule.durations, [slow]: 6000 },
+      total: 21,
+    },
+  });
+  assert.deepEqual(r.units, plenty.units);
+  assert.equal(
+    r.ciSeconds,
+    ciSeconds(null, [many[0]], plenty.schedule.durations, 0),
+  );
+});
+
 test("nothing is left to CI that a reviewer could not take from it", () => {
   for (const [over, reason] of [
     [{ untrusted: ["scripts/verification-cost.mjs"] }, /verification-cost/],
