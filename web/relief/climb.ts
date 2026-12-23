@@ -1,6 +1,8 @@
-// Lines that rise from the curve to their own centers of curvature (#768;
-// physical/climb.go): the setting a link saves, when it applies, the report
-// Go returns with each line's heights, and the controls' words.
+// Lines that rise from the curve to where their neighbors meet them, a
+// normal to its center of curvature (#768) and a ray to its real contact with
+// the caustic (#772; physical/climb.go): the setting a link saves, when it
+// applies, the report Go returns with each line's heights, and the words for
+// each construction.
 import { tiered } from "../help";
 import { count, readout } from "../number-format";
 import type { SchemaOf } from "../study-link";
@@ -13,8 +15,8 @@ import {
 } from "./colors";
 import type { ReliefPhysical, ReliefRole, ReliefSource } from "./model";
 
-// The rise above the floor at a center of curvature, in millimeters; the
-// relief is then the rise at the curve. Levels, absent for a smooth climb,
+// The rise above the floor at a line's far end, in millimeters; the relief is
+// then the rise at the curve. Levels, absent for a smooth climb,
 // cuts it into that many landings (#769, physical/landings.go), whose
 // filaments are colors (#770).
 export type Climb = { high: number; levels?: number; colors?: StepColors };
@@ -47,6 +49,10 @@ export type ClimbReport = {
     length: number;
     // The share of it inside the disk where no line stands higher.
     shown: number;
+    // How a ray meets its caustic. All but a real contact stay low: they run
+    // to the disk's edge, and length is how far behind the curve their
+    // neighbors cross a virtual one, 0 for the others.
+    contact?: "real" | "virtual" | "parallel" | "reflected" | "unsettled";
   }[];
   omitted?: number;
   // The surface's height at evenly spaced points of each line, source to
@@ -74,7 +80,63 @@ export const openingClimb: Climb = { high: 9.2 };
 export const openingLevels = 6;
 export const maxClimbLevels = 1000;
 
-// What rising draws: the curve, the centers and the normals between them.
+// A construction whose lines can rise, in the words of its choice under
+// Heights, its report and the line followed.
+export type Riser = {
+  choice: string;
+  // The curve its lines rise to, one of them, those that climb, and where
+  // each ends.
+  crest: string;
+  line: string;
+  climbers: string;
+  end: string;
+  // Construction lines that always stay low.
+  low?: string;
+};
+const light: Riser = {
+  choice: "Rise to the caustic",
+  crest: "caustic",
+  line: "ray",
+  climbers: "each ray with a real contact",
+  end: "its contact with the caustic",
+  low: "incident light",
+};
+const normals: Riser = {
+  choice: "Rise to the centers of curvature",
+  crest: "evolute",
+  line: "normal",
+  climbers: "each normal",
+  end: "its center of curvature",
+};
+const risers: Record<string, Riser | undefined> = {
+  evolute: normals,
+  catacaustic: light,
+  diacaustic: light,
+};
+// A source's own, or, where its lines cannot rise, the evolute's, whose choice
+// is then shown disabled.
+export const riserOf = (source: ReliefSource): Riser =>
+  ((source.kind === "curve" || source.kind === "engraving") &&
+    risers[source.studies[0]?.config.kind ?? ""]) ||
+  normals;
+
+// Why a ray stays low, after its height.
+export function whyLow(line: NonNullable<ClimbReport["lines"]>[number]) {
+  switch (line.contact) {
+    case "virtual":
+      return `Its neighbors would cross it ${readout(line.length, 3)} mm behind the curve, where no light goes.`;
+    case "parallel":
+      return "Its neighbors run parallel to it, and never cross it.";
+    case "reflected":
+      return "No light passes the curve here: it is totally reflected.";
+    case "unsettled":
+      return "It turns too sharply here to settle where its neighbors cross it.";
+    default:
+      return undefined;
+  }
+}
+
+// What rising draws: the curve, the far ends and the lines between them.
 export const climbRoles: ReliefRole[] = [
   "curve",
   "construction",
@@ -101,9 +163,9 @@ export function climbUnavailable(
 ): string | undefined {
   if (
     (source.kind !== "curve" && source.kind !== "engraving") ||
-    source.studies.some((s) => s.config.kind !== "evolute")
+    source.studies.some((s) => !risers[s.config.kind])
   )
-    return "Only an evolute's normals rise to centers of curvature.";
+    return "Only an evolute's normals and a caustic's rays rise to where their neighbors meet them.";
   if (p.treatment !== "raised")
     return "Grooves keep one depth. Choose raised lines to rise.";
   return undefined;
@@ -183,12 +245,12 @@ export function landingAsked(l: Landing) {
 
 export const climbHelp = {
   heights: tiered(
-    "One height, normals that rise to their centers of curvature, or a rise where lines crowd.",
-    "Only an evolute's normals rise, evenly from the curve to its center; where two cross, the higher shows. Where lines crowd, height is instead how much construction line lies near each point, blurred, so crossings add up. Both need raised lines and a floor, and print face up.",
+    "One height, lines that rise to where their neighbors meet them, or a rise where lines crowd.",
+    "An evolute's normals rise from the curve to their centers of curvature, a caustic's rays to their real contacts; the higher of two crossing lines shows. Incident light stays low, as do rays without a real contact. Where lines crowd, height is how much construction line lies near, blurred. Both need raised lines and a floor, and print face up.",
   ),
   low: "The curve's and frame's rise: above 0, at most 20 mm.",
   high: tiered(
-    "The evolute's height above the floor: above the low rise, at most 2,000 mm.",
+    "The evolute's or caustic's height above the floor: above the low rise, at most 2,000 mm.",
     "A top past the printer's build height fails the build envelope check.",
   ),
   shape: tiered(

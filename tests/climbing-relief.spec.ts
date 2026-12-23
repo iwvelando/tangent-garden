@@ -609,7 +609,9 @@ test("Heights says where a rise does not apply, and sends none", async ({
     "",
   );
   await expect(
-    d.getByText("Only an evolute's normals rise to centers of curvature."),
+    d.getByText(
+      "Only an evolute's normals and a caustic's rays rise to where their neighbors meet them.",
+    ),
   ).toBeVisible();
   expect((await requests(page)).at(-1)).not.toHaveProperty("climb");
   // Grooves keep one depth; the rise returns with raised lines.

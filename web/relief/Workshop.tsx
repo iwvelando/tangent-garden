@@ -105,6 +105,7 @@ import {
 import { BondedSide, BondedSideLegend, sideLayout } from "./BondedSide";
 import { FittingSave, WallGuideSave } from "./WallGuide";
 import {
+  capital,
   LandingNote,
   LandingSlider,
   shownLanding,
@@ -117,6 +118,7 @@ import {
   climbOf,
   climbRoles,
   climbUnavailable,
+  riserOf,
   landingArea,
   landingAsked,
   landingLayers,
@@ -127,6 +129,7 @@ import {
   wholeLevels,
   type Climb,
   type ClimbReport,
+  type Riser,
 } from "./climb";
 import {
   crowdingHelp,
@@ -380,6 +383,7 @@ export function ReliefWorkshop({
   const stays = climbUnavailable(source, p);
   const level = crowdingUnavailable(source, p);
   const rising = !!climbOf(source, p);
+  const riser = riserOf(source);
   // One error under its control: an entry Go cannot read, a required
   // value left empty, then Go's refusal of this request. A refusal of the
   // source names the source.
@@ -702,7 +706,7 @@ export function ReliefWorkshop({
           ...(extra ? (["construction-lines"] as ReliefRole[]) : []),
         ];
 
-  // Rising draws the curve, the evolute and the normals between them. A rise
+  // Rising draws the curve, what its lines rise to and those lines. A rise
   // where lines crowd draws no line of its own, so the lines chosen wait.
   function rise(choice: string) {
     if (p.density) lastCrowding.current = p.density;
@@ -936,7 +940,7 @@ export function ReliefWorkshop({
                           >
                             <option value="one">One height</option>
                             <option value="centers" disabled={!!stays}>
-                              Rise to the centers of curvature
+                              {riser.choice}
                             </option>
                             <option value="crowd">
                               Rise where lines crowd
@@ -1106,8 +1110,8 @@ export function ReliefWorkshop({
                             )}
                             {!withLines && (
                               <p className="note">
-                                Turn on Construction lines to draw the normals
-                                that rise.
+                                Turn on Construction lines to draw the{" "}
+                                {riser.line}s that rise.
                               </p>
                             )}
                           </>
@@ -1460,6 +1464,7 @@ export function ReliefWorkshop({
                     ) : (
                       <Report
                         solid={s as PlanarSolid}
+                        riser={riser}
                         prepared={prepared!}
                         stale={!current}
                       />
@@ -1647,6 +1652,7 @@ export function ReliefWorkshop({
                   ) : tilted ? (
                     <TiltedControls
                       solid={s as PlanarSolid}
+                      riser={riser}
                       tilt={tilt}
                       dark={theme.dark}
                       scheme={theme.scheme}
@@ -1710,32 +1716,38 @@ export function ReliefWorkshop({
   );
 }
 
+const listed = (names: string[]) =>
+  names.length < 3
+    ? names.join(" and ")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
 // Where a climbing relief's lines stand, by what they are (#768).
-function climbTops(c: ClimbReport, rest: number) {
+function climbTops(c: ClimbReport, rest: number, riser: Riser) {
   const names: Record<string, string> = {
     curve: "curve",
-    construction: "evolute",
+    construction: riser.crest,
     frame: "frame",
   };
   const at = (z: number) =>
     c.roles
       .filter((r) => r.from === z && r.to === z && names[r.role])
       .map((r) => names[r.role]);
-  const low = at(c.low),
+  const lines = c.roles.some((r) => r.from !== r.to);
+  const low = [...at(c.low), ...(lines && riser.low ? [riser.low] : [])],
     high = at(c.high);
   const tops = [
     low.length &&
-      `the ${low.join(" and ")} ${low.length > 1 ? "stand" : "stands"} at ${readout(c.low)} mm`,
+      `the ${listed(low)} ${low.length > 1 ? "stand" : "stands"} at ${readout(c.low)} mm`,
     high.length &&
-      `the ${high.join(" and ")} ${low.length ? "" : "stands "}at ${readout(c.high)} mm`,
+      `the ${listed(high)} ${low.length ? "" : "stands "}at ${readout(c.high)} mm`,
   ]
     .filter(Boolean)
     .join(" and ");
   const climbs =
-    c.roles.some((r) => r.from !== r.to) &&
-    `each normal climbs from ${low.length && high.length ? "one to the other" : `${readout(c.low)} mm to ${readout(c.high)} mm`}${c.landings ? ` in ${plural(c.landings.length, "landing")}` : ""}`;
+    lines &&
+    `${riser.climbers} climbs from ${low.length && high.length ? "one to the other" : `${readout(c.low)} mm to ${readout(c.high)} mm`}${c.landings ? ` in ${plural(c.landings.length, "landing")}` : ""}`;
   const text = [tops, climbs].filter(Boolean).join("; ");
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}. The floor's top is at ${readout(rest)} mm.`;
+  return `${capital(text)}. The floor's top is at ${readout(rest)} mm.`;
 }
 
 // A line-density relief's report (#774): it has no lines of its own to count,
@@ -1811,10 +1823,12 @@ function CrowdedReport({
 
 function Report({
   solid: s,
+  riser,
   prepared,
   stale,
 }: {
   solid: PlanarSolid;
+  riser: Riser;
   prepared: Prepared;
   stale: boolean;
 }) {
@@ -1849,7 +1863,7 @@ function Report({
         {plural(s.mesh.components, "body", "bodies")}
         {s.faceDown ? ", turned face down for printing" : ""}. {what}{" "}
         {s.climb
-          ? climbTops(s.climb, s.levels.Rest)
+          ? climbTops(s.climb, s.levels.Rest, riser)
           : terraced
             ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
             : s.levels.Plan > s.levels.Rest

@@ -18,6 +18,25 @@ func Refract(incident, normal Vec, eta float64) (Vec, bool) {
 	return incident.Mul(eta).Add(normal.Mul(eta*c - math.Sqrt(k))).Unit(), true
 }
 
+// Contact is how a ray meets its caustic, where its neighbors cross it.
+type Contact string
+
+const (
+	// ContactReal is ahead of the ray, where light goes.
+	ContactReal Contact = "real"
+	// ContactVirtual is behind the curve, on the ray's backward extension.
+	ContactVirtual Contact = "virtual"
+	// ContactParallel is none at a finite distance: the neighbors run
+	// parallel to the ray.
+	ContactParallel Contact = "parallel"
+	// ContactUnsettled is a refracted ray whose turning is not resolved, as
+	// where it crosses to the normal's other side at grazing incidence.
+	ContactUnsettled Contact = "unsettled"
+	// ContactReflected is a refraction that is none: the light is totally
+	// reflected, and the ray drawn is its reflection.
+	ContactReflected Contact = "reflected"
+)
+
 // envelope of p(t)+lambda*d(t), where det(p'+lambda*d',d)=0. Where
 // |det(d,d')| is below floor, the turning is unresolved and there is no
 // finite point.

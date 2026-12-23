@@ -2,7 +2,9 @@ package physical
 
 // Climbing reliefs (#767, #768): raised lines whose tops rise along them,
 // from a low height at a line's source to a high one at its target, as an
-// evolute's normals rise from the curve to their own centers of curvature.
+// evolute's normals rise from the curve to their own centers of curvature,
+// and a mirror's or lens's rays to their real contacts with the caustic
+// (#772).
 //
 // Every stroke carries its own progress s, 0 at the source and 1 at the
 // target, measured along the source's whole segment before any clipping,
@@ -32,6 +34,9 @@ import (
 	"math"
 	"math/cmplx"
 	"slices"
+	"strings"
+
+	"tangentgarden/engine"
 )
 
 const (
@@ -129,6 +134,8 @@ type ClimbReport struct {
 	// in the plan for each millimeter it rises, every line counted, and
 	// shortest the least landing along one.
 	gentlest, steepest, shortest float64
+	// How the rays drawn meet their caustic, every ray counted (#772).
+	contacts map[engine.Contact]int
 	// The raised pieces too thin to print, and the level each stands on.
 	fins     []Cell
 	finLevel []int
@@ -145,13 +152,19 @@ type ClimbRole struct {
 // ClimbLine is one line's climb: its whole segment in millimeters, before
 // clipping, its length, and the share of it inside the disk where it is
 // the highest line.
+//
+// A reflected or refracted ray (#772) says how it meets its caustic too. One
+// without a real contact stays low: From and To are then the way it shows,
+// forward to the disk's edge, and Length how far behind the curve its
+// neighbors would cross it, 0 where they never do.
 type ClimbLine struct {
-	ID     string     `json:"id"`
-	Role   string     `json:"role"`
-	From   [2]float64 `json:"from"`
-	To     [2]float64 `json:"to"`
-	Length float64    `json:"length"`
-	Shown  float64    `json:"shown"`
+	Contact engine.Contact `json:"contact,omitempty"`
+	ID      string         `json:"id"`
+	Role    string         `json:"role"`
+	From    [2]float64     `json:"from"`
+	To      [2]float64     `json:"to"`
+	Length  float64        `json:"length"`
+	Shown   float64        `json:"shown"`
 }
 
 // climbStroke is a straight stroke with its progress: s = s0 at o, rising
@@ -1325,27 +1338,42 @@ const ClimbSamples = 257
 // list many times that for a reader who follows one at a time.
 const maxClimbLines = 2048
 
-// report lists one line from its source a to its target b, its progress
-// s0 and s1 there.
-func (c *climbField) report(r *ClimbReport, id, role string, a, b complex128, s0, s1 float64) {
-	run := cmplx.Abs(b-a) / (c.rise * math.Abs(s1-s0))
-	r.gentlest = math.Max(r.gentlest, run)
-	if r.steepest == 0 || run < r.steepest {
-		r.steepest = run
-		if c.levels != nil {
-			r.shortest = c.levels.shortestLanding(run * c.rise)
+// report lists the line p, from its source a to its target b in millimeters.
+// A ray that stays low has no target: it is listed along the way it shows,
+// with how far behind the curve its neighbors cross it.
+func (c *climbField) report(r *ClimbReport, p planarPath, a, b complex128, behind float64) {
+	length := cmplx.Abs(b - a)
+	s0, s1 := p.climb[0], p.climb[1]
+	if p.contact != "" {
+		if r.contacts == nil {
+			r.contacts = map[engine.Contact]int{}
+		}
+		r.contacts[p.contact]++
+	}
+	if s0 == s1 {
+		length = behind
+		b = c.exit(a, b)
+	} else {
+		run := length / (c.rise * math.Abs(s1-s0))
+		r.gentlest = math.Max(r.gentlest, run)
+		if r.steepest == 0 || run < r.steepest {
+			r.steepest = run
+			if c.levels != nil {
+				r.shortest = c.levels.shortestLanding(run * c.rise)
+			}
 		}
 	}
 	if len(r.Lines) >= maxClimbLines {
 		r.Omitted++
 		return
 	}
-	l := ClimbLine{ID: id, Role: role, From: [2]float64{real(a), imag(a)}, To: [2]float64{real(b), imag(b)}, Length: cmplx.Abs(b - a)}
+	l := ClimbLine{ID: p.id, Role: p.role, Contact: p.contact, From: [2]float64{real(a), imag(a)}, To: [2]float64{real(b), imag(b)}, Length: length}
 	inside, shown := 0, 0
 	for k := range ClimbSamples {
 		u := float64(k) / (ClimbSamples - 1)
 		x := a + complex(u, 0)*(b-a)
-		if cmplx.Abs(x) > c.clip {
+		// A low ray's last point is on the clip circle itself.
+		if cmplx.Abs(x) > c.clip+climbSame {
 			r.Profiles = append(r.Profiles, 0)
 			continue
 		}
@@ -1362,6 +1390,80 @@ func (c *climbField) report(r *ClimbReport, id, role string, a, b complex128, s0
 	r.Lines = append(r.Lines, l)
 }
 
+// exit is where a line from a through b last leaves the disk, or, where it
+// never enters it, a point on its way there as far as the disk is wide.
+func (c *climbField) exit(a, b complex128) complex128 {
+	d := (b - a) / complex(cmplx.Abs(b-a), 0)
+	along := -dot(a, d)
+	if h := c.clip*c.clip - math.Pow(cross(d, a), 2); h > 0 && along+math.Sqrt(h) > 0 {
+		return a + d*complex(along+math.Sqrt(h), 0)
+	}
+	return a + d*complex(2*c.clip, 0)
+}
+
+// lowContacts are the ways a ray can stay low, as a count of them reads.
+var lowContacts = []struct {
+	contact   engine.Contact
+	one, many string
+}{
+	{engine.ContactVirtual, "would meet its neighbors only behind the curve", "would meet their neighbors only behind the curve"},
+	{engine.ContactParallel, "runs parallel to its neighbors", "run parallel to their neighbors"},
+	{engine.ContactReflected, "is totally reflected", "are totally reflected"},
+	{engine.ContactUnsettled, "turns too sharply to settle where it meets its neighbors", "turn too sharply to settle where they meet their neighbors"},
+}
+
+func rays(n int) string {
+	if n == 1 {
+		return "1 ray"
+	}
+	return fmt.Sprintf("%d rays", n)
+}
+
+// whyLow counts the rays that stay low and says why.
+func whyLow(contacts map[engine.Contact]int) (low int, why string) {
+	var parts []string
+	for _, k := range lowContacts {
+		n := contacts[k.contact]
+		if n == 0 {
+			continue
+		}
+		low += n
+		does := k.many
+		if n == 1 {
+			does = k.one
+		}
+		parts = append(parts, fmt.Sprintf("%d %s", n, does))
+	}
+	return low, strings.Join(parts, "; ")
+}
+
+// risesNowhere refuses a climb of light alone that no ray meets ahead of
+// the curve, where neither a ray nor the caustic would rise.
+func risesNowhere(studies []engine.Request, paths []planarPath) error {
+	for _, q := range studies {
+		if !optical(q.Kind) {
+			return nil
+		}
+	}
+	contacts := map[engine.Contact]int{}
+	for _, p := range paths {
+		if p.climb[1] > 0 {
+			return nil
+		}
+		if p.contact != "" {
+			contacts[p.contact]++
+		}
+	}
+	msg := "Nothing rises here: no ray meets its neighbors ahead of the curve."
+	switch low, why := whyLow(contacts); {
+	case low > 1 && len(contacts) == 1:
+		msg += " All " + why + "."
+	case low > 0:
+		msg += fmt.Sprintf(" Of %s, %s.", rays(low), why)
+	}
+	return &FieldError{"climb", msg + " Move the light or change the study, or choose another height."}
+}
+
 // checks are a climb's own: the rise it must print, the layers its peak
 // takes, and the treads the layers cut a smooth climb into.
 func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
@@ -1370,6 +1472,10 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 		{ID: "climb", Label: "Climb from low to high", Required: true, Status: pass(rise >= q.Profile.ZDetail), Evidence: Exact,
 			Value: rise, Limit: q.Profile.ZDetail, Hint: "Raise the high rise, or lower the low one, until they differ by the finest height step."},
 		layerNote("layers-peak", "Highest top in layers", r.High, q.Profile),
+	}
+	if low, why := whyLow(r.contacts); low > 0 {
+		out = append(out, CheckItem{ID: "climb-low", Label: "Rays that stay low", Evidence: Exact, Status: StatusWarn, Value: float64(low),
+			Detail: fmt.Sprintf("%d of %s: %s", low, rays(low+r.contacts[engine.ContactReal]), why)})
 	}
 	if q.Climb.Levels > 0 {
 		return append(out, r.landingChecks(q)...)

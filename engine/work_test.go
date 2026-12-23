@@ -138,6 +138,35 @@ func TestWorkBoundsEvaluations(t *testing.T) {
 	}
 }
 
+// A ray's reason for having no contact costs no evaluation of its own: a flat
+// glass face, whose every ray has one, stays within the estimate with a ray
+// at every sample (#772).
+func TestWorkBoundsRaysWithoutAContact(t *testing.T) {
+	q := request("diacaustic", "t", "t/3+4", -1, 1)
+	q.Source = Source{Kind: "parallel", Angle: -90}
+	q.NIncident, q.NTransmitted = 1, 1.5
+	q.Distance = 0.2
+	for _, input := range []string{"curve", "offset"} {
+		q.Input, q.Samples, q.Lines = input, 2048, 2048
+		calls, r, err := countEvaluations(t, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parallel := 0
+		for _, ray := range r.Rays {
+			if ray.Contact == ContactParallel {
+				parallel++
+			}
+		}
+		if parallel < 2000 {
+			t.Errorf("%s: only %d of %d rays are parallel", input, parallel, len(r.Rays))
+		}
+		if bound := q.evaluations(); float64(calls) > bound {
+			t.Errorf("%s: %d evaluations, estimated %.0f", input, calls, bound)
+		}
+	}
+}
+
 var admitsAtMost = regexp.MustCompile(`at most ([0-9,]+) samples`)
 
 // The composed study #585 measured past the client's limit is refused

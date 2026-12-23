@@ -91,6 +91,9 @@ type Ray struct {
 	TIR         bool `json:"tir"`
 	// End is a chord's far endpoint, present only for chords.
 	End *Vec `json:"end,omitempty"`
+	// Contact is how a reflected or refracted ray meets its caustic, empty
+	// for other lines (#772). It stays in Go: a physical relief reads it.
+	Contact Contact `json:"-"`
 }
 type Result struct {
 	Base           []*Vec    `json:"base"`
@@ -523,6 +526,7 @@ func Compute(q Request) (Result, error) {
 		origin := p
 		var dir Vec
 		virtual, tir := false, false
+		var meets Contact
 		switch q.Kind {
 		case "pedal", "contrapedal", "orthotomic":
 			target = polePoint(q.Kind, p, dp, ddp, q.Pole)
@@ -601,12 +605,13 @@ func Compute(q Request) (Result, error) {
 			if !dir.Valid() && opticalTangent(p, dp, ddp) && incident(t).Valid() {
 				tir = q.Kind == "diacaustic"
 				if tir {
+					meets = ContactReflected
 					tirCount++
 					dir = Reflect(incident(t), dp.Perp().Unit())
 				}
 			}
 			if !tir && dir.Valid() {
-				target, virtual = caustics.point(t, p, dp)
+				target, virtual, meets = caustics.point(t, p, dp)
 			}
 		}
 		if !paths {
@@ -652,7 +657,7 @@ func Compute(q Request) (Result, error) {
 			hasTangent := dp.Norm() > 1e-9 || (q.Kind == "evolute" || q.Kind == "offset" || q.Kind == "rolling" || usesPole(q.Kind)) && target != nil || optical && dir.Valid()
 			if p.Valid() && dp.Valid() && hasTangent {
 				if optical && dir.Valid() {
-					out.Rays = append(out.Rays, Ray{SampleIndex: j, Origin: p, Direction: dir, Incident: incident(t), Target: target, Virtual: virtual, TIR: tir})
+					out.Rays = append(out.Rays, Ray{SampleIndex: j, Origin: p, Direction: dir, Incident: incident(t), Target: target, Virtual: virtual, TIR: tir, Contact: meets})
 				} else if !optical && target != nil {
 					out.Rays = append(out.Rays, Ray{SampleIndex: j, Origin: origin, Target: target})
 					if rolled != nil {
