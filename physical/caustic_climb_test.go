@@ -282,8 +282,17 @@ func TestCausticRaysClimbToTheirNeighborsCrossing(t *testing.T) {
 				if n := cmplx.Abs(to - from); n == 0 || math.Abs(cross(to-from, d))/n > 1e-6 || dot(to-from, d) < 0 {
 					t.Errorf("low ray %d runs from %v to %v, not along %v", k, from, to, d)
 				}
-				if e := cmplx.Abs(to); cmplx.Abs(from) < s.Clip && math.Abs(e-s.Clip) > 1e-6 {
+				if cmplx.Abs(from) >= s.Clip {
+					continue
+				}
+				if e := cmplx.Abs(to); math.Abs(e-s.Clip) > 1e-6 {
 					t.Errorf("low ray %d ends %g mm from the center, the disk %g", k, e, s.Clip)
+				}
+				for i, z := range profile {
+					if z < 2.8-1e-9 {
+						t.Errorf("low ray %d is %g mm high at %d of its way", k, z, i)
+						break
+					}
 				}
 			}
 			if climbing < c.real || behind < c.virtual || reflected < c.reflected {
@@ -479,6 +488,21 @@ func TestCausticWithNoRealContactIsRefused(t *testing.T) {
 		if _, err := BuildPlanarSolid(q, DefaultLimits); err != nil {
 			t.Errorf("%s: the curve alone: %v", c.name, err)
 		}
+	}
+}
+
+// The caustic without its rays rises, and an evolute with no center to rise to
+// still builds, at its low rise.
+func TestCausticAloneRises(t *testing.T) {
+	q := lit(t, opticStudy(circleOptic(optic{}), "cos(t)", "sin(t)", 0, 2*math.Pi, 24))
+	q.Roles = []string{RoleConstruction}
+	if s := buildPlanar(t, q); math.Abs(s.Mesh.Max[2]-10.8) > 1e-9 {
+		t.Errorf("the caustic alone is %g mm high", s.Mesh.Max[2])
+	}
+	line := study("t", "t/3", -1, 1)
+	s := buildPlanar(t, lit(t, line))
+	if s.Mesh.Max[2] != 2.8 {
+		t.Errorf("a straight line's plaque is %g mm high", s.Mesh.Max[2])
 	}
 }
 

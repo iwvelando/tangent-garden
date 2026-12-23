@@ -58,6 +58,13 @@ func TestRaysSayHowTheyMeetTheirCaustic(t *testing.T) {
 		}
 	}
 
+	// Nor do those of a flat glass face under sunlight, which are settled.
+	for _, r := range rays(with(request("diacaustic", "t", "t/3+4", -1, 1), down, 64, 9)) {
+		if r.Contact != ContactParallel {
+			t.Errorf("a flat face's ray: contact %q", r.Contact)
+		}
+	}
+
 	// From glass into air through a flat face, a lamp's rays past the critical
 	// angle, sin θ = 1/1.5, are reflected.
 	flat := with(request("diacaustic", "t", "0", -3, 3), Source{Kind: "point", Position: Vec{0, 1}}, 301, 25)
