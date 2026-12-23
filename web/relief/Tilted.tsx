@@ -1,9 +1,9 @@
 // A climbing relief from the side (#768): the prepared solid's own
 // triangles under a low light, where its slopes show, and one line followed
-// from the curve to its center of curvature or its contact with the caustic. A line-density relief is seen the
-// same way, with a section across it (#774, Crowded.tsx). The view, the light,
-// the line followed and the section are the workshop's alone: they never reach
-// the request, the file or a link.
+// from the curve to its center of curvature or its contact with the caustic
+// (#772). A line-density relief is seen the same way, with a section across it
+// (#774, Crowded.tsx). The view, the light, the line followed and the section
+// are the workshop's alone: they never reach the request, the file or a link.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LegendEntries } from "../Legend";
 import { count, plural, readout } from "../number-format";
