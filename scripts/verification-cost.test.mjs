@@ -1396,6 +1396,29 @@ test("a local record's files taken from CI are no local observation", () => {
   assert.equal(localStages(plain, []).fromCi, null);
 });
 
+// What an implementer's run left to CI (#930) is no local observation.
+test("a local record's files left pending in CI are counted apart", () => {
+  const record = {
+    schema: "tangent-garden/verify-change-record",
+    route: { kind: "affected" },
+    head: "c1",
+    startTree: "t",
+    endTree: "t",
+    ok: true,
+    stages: [{ name: "test-go", offset: 0, seconds: 100, ok: true }],
+    executed: ["go:engine"],
+    leftToCi: {
+      units: ["chromium:tests/a.spec.ts", "chromium:tests/b.spec.ts"],
+    },
+  };
+  assert.deepEqual(localStages(record, []).pending, { files: 2 });
+  assert.equal(
+    localStages({ ...record, leftToCi: { units: [] } }, []).pending,
+    null,
+  );
+  assert.equal(localStages({ ...record, leftToCi: null }, []).pending, null);
+});
+
 // Measured drift that a refresh cannot improve is reported, not acted on:
 // two one-file shards weighted at 200 s and measured at 350 s each.
 test("drift a refresh would not improve is reported without calling for maintenance", () => {

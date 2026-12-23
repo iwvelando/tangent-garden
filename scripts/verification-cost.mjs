@@ -672,6 +672,11 @@ export function localStages(record, summaries) {
           ),
         }
       : null,
+    // Chromium spec files an implementer's run left to CI (#930): not run
+    // here, and no pass.
+    pending: record.leftToCi?.units?.length
+      ? { files: record.leftToCi.units.length }
+      : null,
     stages: record.stages,
     matches,
     testedBy: matches.filter((m) => m.tested === true).map((m) => m.run),
