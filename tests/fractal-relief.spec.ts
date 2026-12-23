@@ -766,7 +766,7 @@ test("a hidden rise left unfinished opens from its link; a usable one is kept", 
     const read = (rise: LevelRise) =>
       reopened(settle(rise, treatment, count), treatment);
     // Each value a field can be left with, and what comes back.
-    for (const layers of [NaN, 0, 1.5])
+    for (const layers of [NaN, 0, 1.5, 2e6])
       expect(await read({ layers, away: true, colors: cycle })).toEqual({
         layers: 2,
         away: true,
@@ -774,8 +774,11 @@ test("a hidden rise left unfinished opens from its link; a usable one is kept", 
       });
     for (const filaments of [NaN, 1, 2.5, 33])
       expect(
-        (await read({ layers: 4, colors: { filaments, base: true } }))!.layers,
-      ).toBe(4);
+        await read({ layers: 4, colors: { filaments, base: true } }),
+      ).toEqual({
+        layers: 4,
+        colors: { filaments: count < 3 ? 2 : 3, base: true },
+      });
     for (const start of [NaN, 1, 2.5])
       expect(
         (await read({ layers: 4, terraces: true, colors: from(start) }))!
