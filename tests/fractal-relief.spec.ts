@@ -1,12 +1,20 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { escapePresets } from "../web/escape/study";
+import {
+  contourSettings,
+  escapeRelief,
+  settledRise,
+  type ContourSettings,
+  type LevelRise,
+} from "../web/relief/fractal";
+import { defaultRelief } from "../web/relief/model";
 import { plotPalette } from "../web/palette";
 import { filamentInk } from "../web/plaque-view";
 import { defaultProfiles, profileValues } from "../web/lace/physical";
-import { presetStudy } from "../web/planar-link";
+import { planarStudy, presetStudy } from "../web/planar-link";
 import { recursivePresets } from "../web/recursive/model";
-import { writeStudyLink } from "../web/study-link";
+import { readStudyLink, writeStudyLink } from "../web/study-link";
 import { chooseColorScheme } from "./helpers";
 import { readModel, unzip } from "./threemf";
 import { wireStudy } from "./study-link-wire";
@@ -688,7 +696,7 @@ test("a contour of one level leaves its kept steps out", async ({ page }) => {
   test.setTimeout(150_000);
   await openExample(page, "escape", "Douady's rabbit");
   await page.getByRole("button", { name: "Make physical…" }).click();
-  const w = workshop(page);
+  let w = workshop(page);
   await prepared(w);
   const step = w.getByRole("checkbox", { name: "Step the levels" });
   await field(w, "Samples across").selectOption("1280");
@@ -698,8 +706,13 @@ test("a contour of one level leaves its kept steps out", async ({ page }) => {
   await expect(prepareButton(w)).toBeDisabled();
   await field(w, "Treatment").selectOption("recessed");
   await expect(prepareButton(w)).toBeEnabled();
+  // Its link opens, carrying the opening layers in place of none (#932).
+  const link = await copiedLink(page, w);
+  await page.goto(link.pathname + link.hash);
+  w = workshop(page);
+  await expect(field(w, "Treatment")).toHaveValue("recessed");
   await field(w, "Treatment").selectOption("raised");
-  await field(w, "Layers per level").fill("2");
+  await expect(field(w, "Layers per level")).toHaveValue("2");
   await field(w, "Field").selectOption("distance");
   await expect(step).toHaveCount(0);
   await prepareButton(w).click();
@@ -709,6 +722,87 @@ test("a contour of one level leaves its kept steps out", async ({ page }) => {
   await expect(w.locator(".legend")).not.toContainText("Stepped levels");
   await field(w, "Field").selectOption("smooth");
   await expect(step).toBeChecked();
+});
+
+// A rise left unfinished and then hidden, by grooves or by a single level,
+// must not reach a link its schema refuses (#932).
+test("a hidden rise left unfinished opens from its link; a usable one is kept", async () => {
+  const rabbit = escapePresets.find((p) => p.title === "Douady's rabbit")!;
+  const cycle = { filaments: 3, base: true };
+  const bands = [
+    { from: 1, filament: 2 },
+    { from: 3, filament: 3 },
+  ];
+  const drafted = (rise: LevelRise, count: number) => {
+    const source = escapeRelief(rabbit.study, "x");
+    if (source.kind !== "fractal" || source.draft.kind !== "contour")
+      throw new Error("not a contour");
+    return { ...source.draft, field: "smooth" as const, count, rise };
+  };
+  const settle = (
+    rise: LevelRise,
+    treatment: "raised" | "recessed",
+    count: number,
+  ) => {
+    const d = drafted(rise, count);
+    return contourSettings(settledRise(d, treatment) as typeof d);
+  };
+  const reopened = async (contour: ContourSettings, treatment: string) => {
+    const link = await writeStudyLink("2d", {
+      ...presetStudy(0),
+      escape: {
+        ...structuredClone(rabbit.study),
+        physical: { ...defaultRelief("fractal"), treatment, contour },
+      },
+    } as never);
+    return planarStudy((await readStudyLink(link)).study).escape!.physical!
+      .contour!.rise;
+  };
+  const from = (v: number) => ({ bands: [bands[0], { from: v, filament: 3 }] });
+  for (const [treatment, count] of [
+    ["recessed", 3],
+    ["raised", 1],
+  ] as const) {
+    const read = (rise: LevelRise) =>
+      reopened(settle(rise, treatment, count), treatment);
+    // Each value a field can be left with, and what comes back.
+    for (const layers of [NaN, 0, 1.5, 2e6])
+      expect(await read({ layers, away: true, colors: cycle })).toEqual({
+        layers: 2,
+        away: true,
+        colors: cycle,
+      });
+    for (const filaments of [NaN, 1, 2.5, 33])
+      expect(
+        await read({ layers: 4, colors: { filaments, base: true } }),
+      ).toEqual({
+        layers: 4,
+        colors: { filaments: count < 3 ? 2 : 3, base: true },
+      });
+    for (const start of [NaN, 1, 2.5])
+      expect(
+        (await read({ layers: 4, terraces: true, colors: from(start) }))!
+          .terraces,
+      ).toBe(true);
+    // A usable rise waits as it was, though one level could not take its
+    // filaments.
+    for (const rise of [
+      { layers: 5, away: true, colors: cycle },
+      { layers: 1, colors: { floor: 4, bands } },
+    ])
+      expect(await read(rise)).toEqual(rise);
+  }
+  // Settling settles, whatever Levels holds: the workshop does it on every
+  // render, so a result still unusable would never stop rendering.
+  for (const count of [NaN, 0, 1, 128, 1200, 5000])
+    for (const colors of [from(NaN), { filaments: NaN, base: true }]) {
+      const d = drafted({ layers: NaN, colors }, count);
+      const once = settledRise(d, "recessed");
+      expect(once).not.toBe(d);
+      expect(settledRise(once, "recessed")).toBe(once);
+    }
+  // Where the fields show, an unfinished value is left for them to report.
+  expect(settle({ layers: NaN }, "raised", 3).rise!.layers).toBeNaN();
 });
 
 test("a contour leaving the view stays open at its edge", async ({ page }) => {
