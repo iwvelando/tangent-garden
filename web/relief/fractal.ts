@@ -147,7 +147,7 @@ export const maxLevels = 128;
 // distance wide. It opens at 0.6% of the view's span, to two significant
 // figures, as one level; equipotentials open as three levels from 3 (Julia)
 // or 5 (Mandelbrot), outer curves a plaque holds apart (#562).
-function openingLevels(
+export function openingContour(
   plane: "parameter" | "dynamical",
   field: "smooth" | "distance",
   span: number,
@@ -209,7 +209,7 @@ export function escapeRelief(
           field,
           across: kept?.across ?? 4096,
           iterations: kept?.iterations ?? Math.max(256, study.iterations),
-          ...openingLevels(plane, field, span),
+          ...openingContour(plane, field, span),
           ...(kept?.rise && { rise: { ...kept.rise } }),
         };
   return {
@@ -237,7 +237,7 @@ export function withPlaneField(
     ...d,
     plane,
     field,
-    ...openingLevels(plane, field, d.cameras[plane].span),
+    ...openingContour(plane, field, d.cameras[plane].span),
   };
 }
 

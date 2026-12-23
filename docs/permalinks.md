@@ -6,6 +6,8 @@ Copy link automatically chooses the shorter eligible full-study or compact encod
 
 `ShareLink` reads the notebook when Copy link is clicked. The garden, hyperbolic lace, and curve-shortening overlays check the outgoing study against the reader’s schema and name the field if a value cannot be shared. `writeStudyLink` synchronously JSON-materializes that study before compression starts, so later edits cannot change either candidate. Each candidate uses UTF-8 JSON, native `CompressionStream("deflate-raw")`, then unpadded base64url in `#s=<token>`:
 
+**What a workshop left unfinished.** A notebook keeps its **Make physical** settings as they were left, a blank or an impossible value included, so that the workshop can say what is missing when it opens again. No link can carry such a value. So each link module names the groups it keeps and what they open on (`linkedGroups`), and before writing, `settleStudy` puts the opening value in place of each one the reader refuses, in the link alone. A field that opens empty is left out. The workshop's own **Copy link** is different, since the value is on screen: it writes nothing and names the field. The lace names the field in both places.
+
 - **v1:** `{ "v": 1, "notebook": "2d" | "3d" | "4d", "study": <full study> }`.
 - **v2:** `{ "v": 2, "notebook": "2d" | "3d" | "4d", "delta": <object patch> }`.
 

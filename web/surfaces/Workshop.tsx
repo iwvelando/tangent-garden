@@ -449,6 +449,7 @@ export function SurfaceWorkshop({
           notebook="3d"
           study={() => entry.link({ ...settings, open: true })}
           disabled={blocked}
+          label={label}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

@@ -185,6 +185,72 @@ export function conform(
   return out;
 }
 
+// The settings a notebook keeps for its Make physical workshops, by their path
+// in the study, each with what it opens on. A workshop keeps a field as it was
+// left, blank or out of range, so that it can say so when it opens again; a
+// link cannot carry such a value (#933).
+type Openings<T> = Record<string, (group: never, study: T) => object>;
+const linked = new Map<
+  Notebook,
+  { read: (study: unknown) => unknown; openings: Openings<never> }
+>();
+// Each notebook's link module names its groups as it loads.
+export function linkedGroups<T>(
+  notebook: Notebook,
+  read: (study: unknown) => T,
+  openings: Openings<T>,
+) {
+  linked.set(notebook, { read, openings: openings as Openings<never> });
+}
+
+type Parent = Record<string | number, unknown>;
+const steps = (path: string) =>
+  path.split(/\.|\[(\d+)\]/).filter((s): s is string => !!s);
+const reach = (from: unknown, path: string[]) =>
+  path.reduce<unknown>((v, k) => (v as Parent | undefined)?.[k], from);
+
+// The study a link writes: each value of those groups that its reader refuses
+// is replaced by the group's opening one, or left out where it opens without
+// one, and so, where that is refused too, is what holds it. A group a link
+// opens is what the person is looking at, so its refusal is thrown instead,
+// for the page to name. Any other refusal is left to the reader.
+export function settleStudy(notebook: Notebook, study: unknown): unknown {
+  const known = linked.get(notebook);
+  if (!known) return study;
+  const paths = Object.keys(known.openings).sort((a, b) => b.length - a.length);
+  const out = structuredClone(study);
+  const refused = new Map<string, number>();
+  for (;;) {
+    try {
+      known.read(out);
+      return out;
+    } catch (e) {
+      if (!(e instanceof LinkError)) throw e;
+      const { field } = e;
+      const path = paths.find((p) => field === p || field.startsWith(`${p}.`));
+      if (path === undefined) return out;
+      const root = steps(path);
+      const group = reach(out, root) as Parent;
+      if (group?.open) throw e;
+      const opening = known.openings[path](group as never, out as never);
+      const again = refused.get(field) ?? 0;
+      refused.set(field, again + 1);
+      // Past an item of a list, which has no opening one of its own.
+      let at = steps(field).slice(0, steps(field).length - again);
+      while (Array.isArray(reach(out, at.slice(0, -1)))) at = at.slice(0, -1);
+      if (at.length <= root.length) {
+        (reach(out, root.slice(0, -1)) as Parent)[root.at(-1)!] = opening;
+        if (again > root.length + 8) return out;
+        continue;
+      }
+      const parent = reach(out, at.slice(0, -1)) as Parent;
+      const value = reach(opening, at.slice(root.length));
+      if (value === undefined) delete parent?.[at.at(-1)!];
+      else if (parent) parent[at.at(-1)!] = structuredClone(value);
+    }
+  }
+}
+
 // Base64url without padding, as the fragment's alphabet.
 function encode(bytes: Uint8Array) {
   let binary = "";

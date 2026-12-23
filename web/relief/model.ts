@@ -31,6 +31,8 @@ import type { PlanarStudy } from "../planar-link";
 import { conform, LinkError, type SchemaOf } from "../study-link";
 import type { Bounds, Config } from "../types";
 import {
+  bondedMount,
+  defaultMount,
   mountOf,
   mountSchema,
   mountText,
@@ -42,6 +44,8 @@ import {
   climbColors,
   climbOf,
   climbSchema,
+  openingClimb,
+  openingLevels,
   wholeLevels,
   type Climb,
   type ClimbReport,
@@ -49,6 +53,7 @@ import {
 import {
   crowdingOf,
   crowdingSchema,
+  openingCrowding,
   type Crowding,
   type DensityReport,
 } from "./density";
@@ -57,6 +62,8 @@ import {
   iterationChoices,
   maxLevels,
   maxRiseLayers,
+  openingContour,
+  openingRise,
   type ContourSettings,
   type LevelRise,
 } from "./fractal";
@@ -494,6 +501,40 @@ export const defaultRelief = (
   profile: profileValues(defaultProfiles[0]),
 });
 
+// What a kept relief's settings open on, group by group, for a link to take in
+// place of a value it cannot carry (study-link.ts, settleStudy).
+export function openingRelief(
+  kind: ReliefKind | "fractal",
+  p: ReliefPhysical,
+): ReliefPhysical {
+  const bonded = p.mount?.kind === "bonded";
+  return {
+    ...defaultRelief(kind),
+    climb: { ...openingClimb, levels: openingLevels },
+    density: { ...openingCrowding },
+    mount: bonded ? bondedMount() : defaultMount(),
+  };
+}
+export function openingEscapeRelief(p: EscapePhysical): EscapePhysical {
+  const c = p.contour;
+  return {
+    ...openingRelief("fractal", p),
+    ...(c && {
+      contour: {
+        ...c,
+        across: 4096,
+        iterations: 256,
+        ...openingContour(
+          c.plane,
+          c.field,
+          c.span >= 0 && c.span <= 16 ? c.span : 3,
+        ),
+        rise: { ...openingRise },
+      },
+    }),
+  };
+}
+
 // The request Go builds the relief from: the settings, with the profile's
 // citations when its id names a default.
 export function reliefRequest(
@@ -619,6 +660,23 @@ export function reliefLabel(
   if (field.startsWith("source.contour.levels.")) return "First level";
   return labels[field];
 }
+
+// The control for a field of the settings a link saves, by its path there: a
+// refusal of the link names it.
+const linkFields: Record<string, string> = {
+  line: "design.line",
+  floor: "design.floor",
+  relief: "design.relief",
+  "contour.first": "source.contour.levels.0",
+  "contour.step": "source.contour.step",
+  "contour.count": "source.contour.levels",
+  "contour.rise.layers": "steps.layers",
+};
+export const linkField = (path: string) =>
+  linkFields[path] ??
+  path
+    .replace(/^(contour\.rise|climb)\.colors\b/, "colors")
+    .replace(/^contour\.rise\b/, "steps");
 
 const profileLengths: readonly ProfileLength[] = [
   "wall",

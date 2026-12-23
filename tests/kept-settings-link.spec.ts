@@ -1,0 +1,327 @@
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { defaultZoetrope } from "../web/zoetrope/model";
+import { defaultZoetropePhysical } from "../web/zoetrope/physical";
+import { defaultOloid } from "../web/oloid/model";
+import { defaultOloidPhysical } from "../web/oloid/physical";
+import { defaultPathPhysical } from "../web/paths/model";
+import { planarStudy, presetStudy } from "../web/planar-link";
+import {
+  defaultMenger,
+  defaultRecursivePhysical,
+} from "../web/recursive-solid/model";
+import { openingBands } from "../web/relief/colors";
+import { contourSettings, escapeRelief } from "../web/relief/fractal";
+import { defaultMount } from "../web/relief/keyhole";
+import { defaultRelief } from "../web/relief/model";
+import { defaultSectionPhysical } from "../web/sections/model";
+import {
+  spatialStudy,
+  presetStudy as spatialPreset,
+} from "../web/spatial/link";
+import { LinkError, settleStudy, writeStudyLink } from "../web/study-link";
+import { defaultSurfacePhysical, studySurface } from "../web/surfaces/model";
+import {
+  tesseractStudy,
+  presetStudy as fourPreset,
+} from "../web/tesseract/link";
+import { spatialPresets } from "../web/spatial/presets";
+import { defaultEscape } from "../web/escape/study";
+import { defaultGarden } from "../web/garden/model";
+import { defaultRecursive } from "../web/recursive/model";
+import { defaultThreeBody } from "../web/threebody/model";
+import { defaultSpaceStudy } from "../web/threebody/space-model";
+import { wireStudy } from "./study-link-wire";
+
+// What a link carries of the settings a notebook keeps for Make physical
+// (#933). A workshop left with a field blank, or past what a link allows, keeps
+// it, so that it can say so; the notebook's own link must open all the same,
+// and the workshop's must name the field.
+
+const relief = {
+  ...defaultRelief("curve"),
+  disk: { x: 0, y: 0, radius: 1 },
+  tolerance: 0.1,
+  grid: 0.3,
+  mount: { ...defaultMount(), seat: [0, 20] as [number, number], spread: 40 },
+  climb: { high: 9, levels: 6, colors: openingBands(6) },
+  density: { blur: 2, high: 6, full: 3 },
+};
+const history = {
+  ...defaultPathPhysical("spatial"),
+  history: { start: 0, end: 5, lift: 1 },
+};
+const surface = spatialPresets.findIndex((p) => studySurface(p.config));
+const contour = contourSettings(
+  escapeRelief(defaultEscape, "Set").draft as never,
+);
+const groups: [
+  string,
+  "2d" | "3d" | "4d",
+  (physical: unknown) => object,
+  object,
+][] = [
+  ["physical", "2d", (physical) => ({ ...presetStudy(0), physical }), relief],
+  [
+    "garden.physical",
+    "2d",
+    (physical) => ({
+      ...presetStudy(0),
+      garden: { ...defaultGarden, physical },
+    }),
+    defaultRelief("garden"),
+  ],
+  [
+    "escape.physical",
+    "2d",
+    (physical) => ({
+      ...presetStudy(0),
+      escape: { ...defaultEscape, physical },
+    }),
+    {
+      ...defaultRelief("fractal"),
+      contour: { ...contour, rise: { layers: 2, colors: { filaments: 3 } } },
+    },
+  ],
+  [
+    "recursive.physical",
+    "2d",
+    (physical) => ({
+      ...presetStudy(0),
+      recursive: { ...defaultRecursive, physical },
+    }),
+    defaultRelief("fractal"),
+  ],
+  [
+    "threeBody.physical",
+    "2d",
+    (physical) => ({
+      ...presetStudy(0),
+      threeBody: { ...defaultThreeBody, physical },
+    }),
+    history,
+  ],
+  [
+    "threeBody.zoetrope",
+    "2d",
+    (zoetrope) => ({
+      ...presetStudy(0),
+      threeBody: { ...defaultThreeBody, zoetrope },
+    }),
+    { ...defaultZoetrope, physical: defaultZoetropePhysical },
+  ],
+  [
+    "physical",
+    "3d",
+    (physical) => ({ ...spatialPreset(0), physical }),
+    defaultPathPhysical("spatial"),
+  ],
+  [
+    "surfacePhysical",
+    "3d",
+    (surfacePhysical) => ({ ...spatialPreset(surface), surfacePhysical }),
+    defaultSurfacePhysical(studySurface(spatialPresets[surface].config)!),
+  ],
+  [
+    "threeBody.physical",
+    "3d",
+    (physical) => ({
+      ...spatialPreset(0),
+      threeBody: { ...defaultSpaceStudy, physical },
+    }),
+    { ...defaultPathPhysical("spatial"), history: { start: 0, end: 5 } },
+  ],
+  [
+    "recursiveSolid.physical",
+    "3d",
+    (physical) => ({
+      ...spatialPreset(0),
+      recursiveSolid: { ...defaultMenger, physical },
+    }),
+    defaultRecursivePhysical(2),
+  ],
+  [
+    "oloid.physical",
+    "3d",
+    (physical) => ({
+      ...spatialPreset(0),
+      oloid: { ...defaultOloid, physical },
+    }),
+    defaultOloidPhysical,
+  ],
+  [
+    "physical",
+    "4d",
+    (physical) => ({ ...fourPreset(0), physical }),
+    defaultPathPhysical("weave"),
+  ],
+  [
+    "sectionPhysical",
+    "4d",
+    (sectionPhysical) => ({ ...fourPreset(0), sectionPhysical }),
+    defaultSectionPhysical(),
+  ],
+];
+const readers = { "2d": planarStudy, "3d": spatialStudy, "4d": tesseractStudy };
+
+// Every number in a group, by the way to it.
+const numbers = (v: unknown, at: (string | number)[] = []): (typeof at)[] =>
+  typeof v === "number"
+    ? [at]
+    : typeof v === "object" && v !== null
+      ? Object.entries(v).flatMap(([k, x]) =>
+          numbers(x, [...at, Array.isArray(v) ? Number(k) : k]),
+        )
+      : [];
+const withNumber = (v: object, at: (string | number)[], value: number) => {
+  const out = structuredClone(v) as any;
+  at.slice(0, -1).reduce((o, k) => o[k], out)[at.at(-1)!] = value;
+  return out;
+};
+
+test("every kept workshop value that a link refuses is settled in the link alone", () => {
+  let settled = 0;
+  for (const [path, notebook, study, opening] of groups) {
+    const read = readers[notebook] as (v: unknown) => unknown;
+    const name = `${notebook} ${path}`;
+    // The group is one its notebook reads, and is kept as it is.
+    const whole = study(opening);
+    expect(() => read(whole), name).not.toThrow();
+    expect(settleStudy(notebook, whole), name).toEqual(whole);
+    for (const at of numbers(opening))
+      for (const bad of [NaN, 1e12, -1e12]) {
+        const left = withNumber(opening, at, bad);
+        const kept = structuredClone(study(left));
+        let refused = false;
+        try {
+          read(study(left));
+        } catch (e) {
+          refused = e instanceof LinkError;
+        }
+        const out = settleStudy(notebook, study(left));
+        const where = `${name} ${at.join(".")} = ${bad}`;
+        expect(() => read(out), where).not.toThrow();
+        // What was entered stays where it was entered.
+        expect(study(left), where).toEqual(kept);
+        if (!refused) expect(out, where).toEqual(study(left));
+        else settled++;
+        // The workshop's own link names it instead.
+        if (refused)
+          expect(
+            () => settleStudy(notebook, study({ ...left, open: true })),
+            where,
+          ).toThrow(LinkError);
+      }
+  }
+  expect(settled).toBeGreaterThan(300);
+});
+
+test("a settled value opens as its workshop would, and nothing beside it changes", () => {
+  const of = (physical: unknown) =>
+    (settleStudy("2d", { ...presetStudy(0), physical }) as any).physical;
+  expect(of({ ...relief, diameter: NaN, line: 3 })).toEqual({
+    ...relief,
+    diameter: 120,
+    line: 3,
+  });
+  // A disk is whole or the whole drawing.
+  const { disk: _, ...automatic } = relief;
+  expect(of({ ...relief, disk: { x: 1, y: NaN, radius: 2 } })).toEqual(
+    automatic,
+  );
+  expect(of({ ...relief, density: { blur: NaN, high: 4 } }).density).toEqual({
+    blur: 2,
+    high: 4,
+  });
+  expect(of({ ...relief, climb: { high: NaN, levels: 3 } }).climb).toEqual({
+    high: 9.2,
+    levels: 3,
+  });
+  // Several at once, each on its own.
+  expect(of({ ...relief, floor: NaN, relief: 1e9, grid: NaN })).toEqual(
+    (({ grid: _, ...r }) => ({ ...r, floor: 1.6, relief: 1.2 }))(relief),
+  );
+  // A refusal elsewhere in the study is not this one's to settle.
+  const bent = { ...presetStudy(0), length: 1e99, physical: relief };
+  expect(settleStudy("2d", bent)).toEqual(bent);
+});
+
+const workshop = (page: Page) =>
+  page.getByRole("dialog", { name: "A printable relief" });
+const copy = async (page: Page, from: Locator | Page) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await from.getByRole("button", { name: "Copy link" }).click();
+};
+const linked = async (page: Page) => {
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("#s=");
+  return new URL(await page.evaluate(() => navigator.clipboard.readText()));
+};
+
+test("a contour left with a blank diameter still links from its notebook, and keeps the blank", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto(
+    `/?study=2d#s=${await writeStudyLink("2d", { ...presetStudy(0), escape: { ...defaultEscape, physical: { ...defaultRelief("fractal"), contour: { ...contour, across: 640 }, open: true } } })}`,
+  );
+  const w = workshop(page);
+  const diameter = w.getByLabel("Diameter (mm)", { exact: true });
+  await expect(diameter).toHaveValue("120", { timeout: 60_000 });
+  await diameter.fill("");
+  await diameter.blur();
+  await expect(w.getByRole("button", { name: "Copy link" })).toBeDisabled();
+  await w.getByRole("button", { name: "Return to study" }).click();
+  const notebook = page.getByRole("dialog").filter({
+    has: page.getByRole("button", { name: "Make physical…" }),
+  });
+  await copy(page, notebook);
+  const url = await linked(page);
+  expect((wireStudy(url.hash.slice(3)) as any).escape.physical.diameter).toBe(
+    120,
+  );
+  // The workshop still says what is missing.
+  await notebook.getByRole("button", { name: "Make physical…" }).click();
+  await expect(diameter).toHaveValue("");
+  await expect(diameter).toHaveAttribute("aria-invalid", "true");
+  await page.goto("about:blank");
+  await page.goto(url.pathname + url.search + url.hash);
+  await expect(
+    page.getByRole("button", { name: "Make physical…" }).last(),
+  ).toBeEnabled({ timeout: 60_000 });
+  await expect(page.getByText("This link couldn’t be opened.")).toHaveCount(0);
+});
+
+test("a planar study does the same, and the workshop's own link names a value past its range", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = workshop(page);
+  await expect(w.getByRole("status")).toContainText("Prepared", {
+    timeout: 60_000,
+  });
+  const diameter = w.getByLabel("Diameter (mm)", { exact: true });
+  await diameter.fill("1e9");
+  await diameter.blur();
+  await copy(page, w);
+  await expect(w.getByRole("alert")).toHaveText(
+    "Diameter (mm) must be from 10 to 300.",
+  );
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("");
+  await diameter.fill("150");
+  await diameter.blur();
+  await w.getByText("Minimums the checks use", { exact: true }).click();
+  const wall = w.getByLabel("Minimum wall (mm)", { exact: true });
+  await wall.fill("");
+  await wall.blur();
+  await w.getByRole("button", { name: "Return to study" }).click();
+  await copy(page, page);
+  const url = await linked(page);
+  const physical = (wireStudy(url.hash.slice(3)) as any).physical;
+  expect(physical.diameter).toBe(150);
+  expect(physical.profile.wall).toBe(defaultRelief("curve").profile.wall);
+  expect(physical).not.toHaveProperty("open");
+});

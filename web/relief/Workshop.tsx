@@ -72,6 +72,7 @@ import {
   reliefFileName,
   reliefHelp,
   reliefLabel,
+  linkField,
   reliefProblem,
   reliefRequest,
   type PlanarSolid,
@@ -823,6 +824,7 @@ export function ReliefWorkshop({
           notebook="2d"
           study={() => entry.link({ ...settings, open: true }, edited)}
           disabled={blocked}
+          label={(path) => label(linkField(path))}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

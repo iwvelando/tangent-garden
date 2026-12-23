@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   LinkError,
+  settleStudy,
   studyHref,
   writeStudyLink,
   type Notebook,
@@ -11,20 +12,32 @@ type Notice =
   | { kind: "manual"; href: string }
   | { kind: "error"; text: string };
 
+// A refusal in the words of the workshop's own controls, where it has them.
+function named(e: LinkError, label?: (path: string) => string | undefined) {
+  const path = e.field.match(/^(?:.*\.)?\w*physical\.(.+)$/i)?.[1];
+  const name = path && label?.(path.replace(/\[(\d+)\]/g, ".$1"));
+  return name ? e.message.replace(e.field, name) : e.message;
+}
+
 // Copies a link that reopens the current study (see study-link.ts). Where
 // the clipboard is refused, the link is shown selected for copying by hand.
-// Notices float below the button, so nothing beside it moves.
+// Notices float below the button, so nothing beside it moves. A value a
+// workshop left that no link can carry is settled in the link alone; one in the
+// workshop on screen is named instead (settleStudy).
 export function ShareLink({
   notebook,
   study,
   disabled,
   validate,
+  label,
 }: {
   notebook: Notebook;
   // Read when clicked, so the link reflects the study at that moment.
   study: () => unknown;
   disabled: boolean;
   validate?: (study: unknown) => void;
+  // What a workshop calls the field at this path of its settings.
+  label?: (path: string) => string | undefined;
 }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -48,7 +61,7 @@ export function ShareLink({
     setNotice(null);
     let href: string;
     try {
-      const current = study();
+      const current = settleStudy(notebook, study());
       validate?.(current);
       href = studyHref(
         location.href,
@@ -60,7 +73,7 @@ export function ShareLink({
         kind: "error",
         text:
           e instanceof LinkError
-            ? e.message
+            ? named(e, label)
             : "This study could not be linked.",
       });
       return;

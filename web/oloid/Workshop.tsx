@@ -454,6 +454,7 @@ export function OloidWorkshop({
           notebook="3d"
           study={() => entry.link({ ...settings, open: true })}
           disabled={blocked}
+          label={label}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

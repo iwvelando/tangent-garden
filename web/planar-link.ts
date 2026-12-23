@@ -1,4 +1,8 @@
-import { historyPhysicalLink, type HistoryPhysical } from "./threebody/print";
+import {
+  defaultHistoryPhysical,
+  historyPhysicalLink,
+  type HistoryPhysical,
+} from "./threebody/print";
 import { rectangleAspectRange } from "./rectangle-mode";
 import {
   maps,
@@ -40,13 +44,20 @@ import { shortenLimits, type ShortenStudy } from "./shorten/model";
 import { threeBodyLimits, type ThreeBodyStudy } from "./threebody/model";
 import {
   escapeReliefLink,
+  openingEscapeRelief,
+  openingRelief,
   reliefLink,
+  type EscapePhysical,
   type ReliefPhysical,
 } from "./relief/model";
 import { mountSchema, mountText } from "./relief/keyhole";
 import { eyeSchema } from "./lace/eye";
-import { threeBodyNames } from "./threebody/configurations";
-import { zoetropeLink } from "./zoetrope/model";
+import {
+  threeBodyConfigurations,
+  threeBodyNames,
+} from "./threebody/configurations";
+import { defaultZoetrope, zoetropeLink } from "./zoetrope/model";
+import { defaultZoetropePhysical } from "./zoetrope/physical";
 import { defaultEscape, escapeLimits, type EscapeStudy } from "./escape/study";
 import { defaultNewton, newtonLimits, type NewtonStudy } from "./newton/study";
 import {
@@ -82,6 +93,7 @@ import {
   defaultTiming,
   flags,
   LinkError,
+  linkedGroups,
   withPhaseViews,
   type AnimationSettings,
   type SchemaOf,
@@ -1042,6 +1054,25 @@ export function planarStudy(value: unknown): PlanarStudy {
     ...(physical && { physical }),
   };
 }
+
+// What each kept workshop opens on, for a link that cannot carry a value as it
+// was left. The lace is absent: it names the value itself, and holds its link.
+linkedGroups("2d", planarStudy, {
+  physical: (p: ReliefPhysical) => openingRelief("curve", p),
+  "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p),
+  "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p),
+  "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),
+  "threeBody.physical": (_: unknown, study) =>
+    defaultHistoryPhysical(
+      threeBodyConfigurations[study.threeBody!.configuration].print,
+      2,
+      Infinity,
+    ),
+  "threeBody.zoetrope": () => ({
+    ...defaultZoetrope,
+    physical: defaultZoetropePhysical,
+  }),
+});
 
 // A probe snapped to samples carries no between flag, as the notebook keeps
 // it, so a link's false and its absence open the same study.

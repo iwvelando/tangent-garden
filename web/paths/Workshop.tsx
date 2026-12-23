@@ -617,6 +617,7 @@ export function PathWorkshop({
               : { ...entry.study, physical: { ...settings, open: true } }
           }
           disabled={blocked}
+          label={labelOf}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

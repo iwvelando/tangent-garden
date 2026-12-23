@@ -1,4 +1,8 @@
-import { historyPhysicalLink, type HistoryPhysical } from "../threebody/print";
+import {
+  defaultHistoryPhysical,
+  historyPhysicalLink,
+  type HistoryPhysical,
+} from "../threebody/print";
 import { flightLoops } from "../camera-composition";
 import { spatialFamilyLink, type SpatialFamilySettings } from "./family";
 // The 3D notebook's study in a portable link (see ../study-link.ts).
@@ -8,6 +12,7 @@ import {
   conform,
   flags,
   LinkError,
+  linkedGroups,
   withPhaseViews,
   type AnimationSettings,
   type SchemaOf,
@@ -49,7 +54,10 @@ import { offered } from "./surface";
 import { defaultSight, legacyWeight, opacityRange, type Sight } from "./sight";
 import { lineWeightSchema } from "../line-weight";
 import { spaceLimits, type SpaceStudy } from "../threebody/space-model";
-import { spaceNames } from "../threebody/space-configurations";
+import {
+  spaceConfigurations,
+  spaceNames,
+} from "../threebody/space-configurations";
 import { viewZoom } from "../refinement";
 import {
   defaultPath,
@@ -73,10 +81,24 @@ import {
 } from "./phrase";
 import { maxPhases, maxPhraseTracks, phraseDuration } from "../phrase-timeline";
 import { storyIds, type StoryId } from "./story";
-import { pathPhysicalLink, type PathPhysical } from "../paths/model";
-import { surfacePhysicalLink, type SurfacePhysical } from "../surfaces/model";
-import { mengerStudyLink, type MengerStudy } from "../recursive-solid/model";
+import {
+  defaultPathPhysical,
+  pathPhysicalLink,
+  type PathPhysical,
+} from "../paths/model";
+import {
+  defaultSurfacePhysical,
+  studySurface,
+  surfacePhysicalLink,
+  type SurfacePhysical,
+} from "../surfaces/model";
+import {
+  defaultRecursivePhysical,
+  mengerStudyLink,
+  type MengerStudy,
+} from "../recursive-solid/model";
 import { oloidStudyLink, type OloidStudy } from "../oloid/model";
+import { defaultOloidPhysical } from "../oloid/physical";
 
 // The manual camera: orbit angles in radians, zoom, and pan, about the
 // bounds the study itself determines.
@@ -1012,6 +1034,25 @@ export function spatialStudy(value: unknown): SpatialStudy {
     }),
   };
 }
+
+// What each kept workshop opens on, for a link that cannot carry a value as it
+// was left.
+linkedGroups("3d", spatialStudy, {
+  physical: () => defaultPathPhysical("spatial"),
+  surfacePhysical: (_: unknown, study) => {
+    const source = studySurface(study.config);
+    return defaultSurfacePhysical(source ?? ({ kind: "patch" } as never));
+  },
+  "threeBody.physical": (_: unknown, study) =>
+    defaultHistoryPhysical(
+      spaceConfigurations[study.threeBody!.configuration].print,
+      3,
+      Infinity,
+    ),
+  "recursiveSolid.physical": (_: unknown, study) =>
+    defaultRecursivePhysical(study.recursiveSolid!.generation),
+  "oloid.physical": () => defaultOloidPhysical,
+});
 
 // Three bodies in space: the configuration, the initial state and duration
 // once edited, playback speed, presentation, frame, camera mode, the manual
