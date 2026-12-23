@@ -642,6 +642,11 @@ func densitySource(q PlanarSolidRequest, rho float64) (*densityPlan, error) {
 		}
 		var widest, pitch, stray float64
 		resolved := false
+		// A small part of the drawing can fall between two of the lines drawn,
+		// or between their neighbors: it takes as many more lines as it is
+		// smaller, and none is found there only once four times that many miss
+		// it.
+		least := math.Min(maxFamilyLines, math.Floor(float64(drawn)*or/rho))
 		for m := drawn; ; {
 			w := familyWeights(f.steps)
 			unit := float64(drawn-1) / float64(len(f.steps))
@@ -652,10 +657,18 @@ func densitySource(q PlanarSolidRequest, rho float64) (*densityPlan, error) {
 			widest, pitch, loose = neighborSteps(f.lines, rho, d.Blur/2)
 			stray = d.strayShare(loose, rho, evenDensity(f.lines, oc, or))
 			resolved = stray <= maxStray && float64(len(loose)/3) <= maxBreaks*float64(len(f.lines))
-			if resolved || m >= maxFamilyLines {
+			enough := least
+			if widest == 0 {
+				enough = 4 * least
+			}
+			if resolved && float64(m) >= enough || m >= maxFamilyLines {
 				break
 			}
-			m = int(math.Min(maxFamilyLines, math.Max(2*float64(m), math.Min(8*float64(m), math.Ceil(1.05*float64(m)*widest/(d.Blur/2))))))
+			next := math.Ceil(1.05 * float64(m) * widest / (d.Blur / 2))
+			if widest == 0 {
+				next = maxFamilyLines
+			}
+			m = int(math.Min(maxFamilyLines, math.Max(math.Max(least, 2*float64(m)), math.Min(8*float64(m), next))))
 			study.Lines = m
 			// Whole samples between slots, so that rounding never bunches
 			// them.

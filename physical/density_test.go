@@ -10,6 +10,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"tangentgarden/engine"
 )
 
 // chordStudy is the notebook's chord study: angle t joined to angle a·t on
@@ -332,6 +334,104 @@ func TestDensityCropped(t *testing.T) {
 	if math.Abs(rb.Even/ra.Even*2-1) > 1e-4 || math.Abs(rb.Crowded/ra.Crowded*2-1) > 1e-3 {
 		t.Errorf("cropping moves the scale: even %g and %g, crowded %g and %g", ra.Even, rb.Even, ra.Crowded, rb.Crowded)
 	}
+}
+
+// However small the part of the drawing, the family is refined there: a disk
+// that falls between two of the lines drawn holds the lines between them, as the
+// closed forms say.
+func TestDensityBetweenTheDrawnLines(t *testing.T) {
+	q := densityRequest(t, 31, Density{Blur: 2, High: 6})
+	between := 0
+	for _, part := range []float64{0.3, 0.1, 0.02} {
+		unit := 30 * part / (2 * math.Pi * 57)
+		for k := range 12 {
+			z := cmplx.Rect(0.85*math.Sqrt((float64(k)+0.5)/12), 2.399963*float64(k))
+			q.Disk = &PlanarDisk{X: real(z), Y: imag(z), Radius: part}
+			drawn, _, _, _, err := studyLines(decodedStudy(t, q))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.ContainsFunc(drawn, func(l densityLine) bool {
+				_, _, ok := inDisk(l.a-z, l.b-z, part)
+				return ok
+			}) {
+				between++
+			}
+			s, err := densitySource(q, 57)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, want := densityAt(s.lines, 0, 2), unit*blurTruth(z, 2*part/57, 100)
+			if !s.report.Resolved || !(s.report.Pitch > 0) || math.Abs(got-want) > 0.03*want {
+				t.Errorf("a part %g wide at %.3v: %g lines/mm, from closed forms %g: %d lines, neighbors %g mm apart", part, z, got, want, s.report.Lines, s.report.Pitch)
+			}
+		}
+	}
+	if between < 6 {
+		t.Errorf("only %d parts fell between the lines drawn", between)
+	}
+	// Few lines of a curved family: straight from one to the next, they pass by
+	// what those between them reach.
+	raw, err := os.ReadFile("../engine/testdata/presets.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var presets []struct {
+		Title  string
+		Config json.RawMessage
+	}
+	if err := json.Unmarshal(raw, &presets); err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, p := range presets {
+		// Parts, of 24 over the drawing, that its lines or their neighbors miss.
+		parts, ok := map[string][]int{
+			"A coin rolled round a three-pointed star": {17},
+			"A sea urchin turned inside out":           {2, 5},
+			"Petals that miss the center":              {15},
+		}[p.Title]
+		if !ok {
+			continue
+		}
+		found++
+		q := densityRequest(t, 60, Density{Blur: 0.25, High: 6})
+		q.Source.Studies[0] = p.Config
+		// The whole drawing at an eighth of the blur is the same field, an
+		// eighth as wide.
+		whole, err := densitySource(q, 57)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q.Density = &Density{Blur: 2, High: 6}
+		for _, k := range parts {
+			at := cmplx.Rect(0.8*57*math.Sqrt((float64(k)+0.5)/24), 2.399963*float64(k))
+			q.Disk = &PlanarDisk{X: whole.disk.X + real(at)/whole.scale, Y: whole.disk.Y + imag(at)/whole.scale, Radius: whole.disk.Radius / 8}
+			part, err := densitySource(q, 57)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, x := range overPlaque(20) {
+				a, b := densityAt(part.lines, x, 2)/part.report.Crowded, densityAt(whole.lines, at+x/8, 0.25)/whole.report.Crowded
+				if math.Abs(math.Min(1, a)-math.Min(1, b)) > 0.03 {
+					t.Errorf("%s, part %d: %.3f of full height at %.3v, %.3f in the whole drawing: %d lines, neighbors %g mm apart", p.Title, k, a, x, b, part.report.Lines, part.report.Pitch)
+					break
+				}
+			}
+		}
+	}
+	if found != 3 {
+		t.Fatalf("%d of the three examples", found)
+	}
+}
+
+func decodedStudy(t testing.TB, q PlanarSolidRequest) engine.Request {
+	t.Helper()
+	studies, err := decodeStudies(q.Source.Studies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return studies[0]
 }
 
 // Where every line starts from one point, each stands for the way its far end

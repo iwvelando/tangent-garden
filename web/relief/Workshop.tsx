@@ -558,8 +558,9 @@ export function ReliefWorkshop({
   const crowded = drawn && "density" in drawn ? drawn.density : undefined;
   const fresh = current || (!!crowded && drafted?.key === key);
   // A draft on its way only lags; nothing is on its way while a field waits for
-  // a value or Go has refused one.
-  const outdated = crowded ? blocked || !!engineError : !current;
+  // a value, Go has refused one, or another height is chosen.
+  const following = !!crowding && !!crowded;
+  const outdated = following ? blocked || !!engineError : !current;
   const tilted =
     (!!climb || !!crowded) &&
     (!above || !!crowded) &&
@@ -1528,7 +1529,7 @@ export function ReliefWorkshop({
                       solid={crowded ? drawn : (s as PlanarSolid)}
                       tilt={tilt}
                       stale={outdated}
-                      busy={crowded ? !fresh : running}
+                      busy={following ? !fresh : running}
                       dark={theme.dark}
                       scheme={theme.scheme}
                       onFail={setViewFailed}
@@ -1636,8 +1637,10 @@ export function ReliefWorkshop({
                     <CrowdedControls
                       solid={drawn}
                       tilt={tilt}
-                      blur={p.density?.blur ?? crowded.blur}
-                      onBlur={(blur) => crowd((d) => ({ ...d, blur }))}
+                      blur={crowding?.blur ?? crowded.blur}
+                      onBlur={
+                        crowding && ((blur) => crowd((d) => ({ ...d, blur })))
+                      }
                       dark={theme.dark}
                       scheme={theme.scheme}
                     />

@@ -167,6 +167,18 @@ test("a study's chords rise where they crowd, drawn at once and saved once prepa
     await surface(d).getAttribute("data-triangles"),
   );
 
+  // Another height leaves the solid drawn as out of date, waiting for nothing,
+  // with no blur to set; coming back finds it as it was.
+  await field(d, "Heights").selectOption("one");
+  await expect(surface(d)).toHaveAttribute("data-stale", "true");
+  await expect(surface(d)).toHaveAttribute("aria-busy", "false");
+  await expect(slider(d)).toBeDisabled();
+  await expect(slider(d)).toHaveValue("2");
+  await field(d, "Heights").selectOption("crowd");
+  await expect(surface(d)).not.toHaveAttribute("data-stale", "true");
+  await expect(slider(d)).toBeEnabled();
+  await expect(save(d)).toBeEnabled();
+
   // Returning leaves the study's chords, and the choice waits for the next
   // visit.
   await d.getByRole("button", { name: "Return to study" }).click();

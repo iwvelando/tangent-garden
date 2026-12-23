@@ -110,7 +110,8 @@ export function CrowdedControls({
   solid: PlanarSolid;
   tilt: Tilt;
   blur: number;
-  onBlur: (blur: number) => void;
+  // Absent once another height is chosen: the blur is then no setting.
+  onBlur?: (blur: number) => void;
   dark: boolean;
   scheme: Scheme;
 }) {
@@ -136,7 +137,8 @@ export function CrowdedControls({
             {...slide}
             value={Number.isFinite(blur) ? blur : r.blur}
             aria-valuetext={Number.isFinite(blur) ? mm(blur) : "none"}
-            onChange={(e) => onBlur(e.currentTarget.valueAsNumber)}
+            disabled={!onBlur}
+            onChange={(e) => onBlur?.(e.currentTarget.valueAsNumber)}
           />
         </label>
       </div>
