@@ -673,7 +673,7 @@ func (c *caustic) at(t float64) (*Vec, bool) {
 	virtual := false
 	p := c.q.along(c.f, c.g, func(t float64, p, d, _ Vec) *Vec {
 		var target *Vec
-		target, virtual = c.point(t, p, d)
+		target, virtual, _ = c.point(t, p, d)
 		return target
 	})(t)
 	return p, virtual
@@ -685,42 +685,27 @@ func (c *caustic) at(t float64) (*Vec, bool) {
 // reflection, and for a diacaustic where the rays' turning is
 // ill-conditioned, as where a refracted ray crosses to the curve's other
 // side at grazing incidence and the rays jump; a reflected ray grazes
-// continuously.
-func (c *caustic) point(t float64, p, d Vec) (*Vec, bool) {
+// continuously. It says too how the ray meets the caustic, or why it does
+// not, which costs nothing here and the whole turning again anywhere else.
+func (c *caustic) point(t float64, p, d Vec) (*Vec, bool, Contact) {
 	dir := c.direction(t)
 	if !dir.Valid() {
-		return nil, false
+		return nil, false, ContactUnsettled
 	}
 	rays := baseStencil(c.q.Curve.Min, c.q.Curve.Max)
 	turn, bend := rays.derivatives(c.direction, t)
 	floor := rays.rayFloor(p, d)
 	if c.q.Kind == "diacaustic" && !rays.stableTurning(c.direction, t, turn, bend, floor) {
-		return nil, false
+		return nil, false, ContactUnsettled
 	}
 	target, s := envelope(p, d, dir, turn, floor)
-	return target, s < 0
-}
-
-// contact says how the ray leaving p meets the caustic, given what the
-// sample loop found there: point's target and whether it is virtual, or a
-// total internal reflection.
-func (c *caustic) contact(t float64, p, d Vec, target *Vec, virtual, reflected bool) Contact {
 	switch {
-	case reflected:
-		return ContactReflected
-	case target != nil && virtual:
-		return ContactVirtual
-	case target != nil:
-		return ContactReal
+	case target == nil:
+		return nil, s < 0, ContactParallel
+	case s < 0:
+		return target, true, ContactVirtual
 	}
-	if c.q.Kind == "diacaustic" {
-		rays := baseStencil(c.q.Curve.Min, c.q.Curve.Max)
-		turn, bend := rays.derivatives(c.direction, t)
-		if !rays.stableTurning(c.direction, t, turn, bend, rays.rayFloor(p, d)) {
-			return ContactUnsettled
-		}
-	}
-	return ContactParallel
+	return target, false, ContactReal
 }
 
 // markVirtual marks each point of a refined caustic or chord envelope

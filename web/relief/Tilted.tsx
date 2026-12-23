@@ -139,7 +139,7 @@ export function followedLine(
       : heights,
     from: role.from,
     to: climbing(line) ? role.to : role.from,
-    crest: role.to,
+    crest: r.high,
   };
 }
 

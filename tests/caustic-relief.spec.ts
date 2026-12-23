@@ -291,6 +291,38 @@ test("a link without a rise opens a caustic at one height, and one with it rises
   await expect(tilted(d)).toBeVisible();
 });
 
+test("a low ray's section has room for the crest it crosses", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // Out of glass, two rays past the critical angle: neither climbs, and each
+  // crosses the caustic of the light between them.
+  const d = await openLink(
+    page,
+    rising(),
+    (c) => ({
+      ...c,
+      kind: "diacaustic",
+      nIncident: 1.5,
+      nTransmitted: 1,
+      lines: 2,
+    }),
+    { min: "-0.3*pi", max: "0.3*pi" },
+  );
+  await prepared(d);
+  await expect(note(d)).toContainText(/^Ray 2 of 2 stays 2\.8 mm high\./);
+  const heights = await d
+    .locator(".relief-section path")
+    .first()
+    .evaluate((path: SVGPathElement) => {
+      const box = path.getBBox();
+      return { top: box.y, bottom: box.y + box.height };
+    });
+  // The crest's 10.8 mm fill the section's 96 of 100, from the bed up.
+  expect(heights.top).toBeCloseTo(4, 3);
+  expect(heights.bottom).toBeCloseTo(100, 3);
+});
+
 test("a share just short of all of a line reads as a number", async () => {
   const { followedText } = await import("../web/relief/Tilted");
   const { riserOf } = await import("../web/relief/climb");
