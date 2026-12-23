@@ -478,6 +478,15 @@ func TestDensityWhereFamiliesBreak(t *testing.T) {
 	}
 	found := 0
 	for _, p := range presets {
+		if p.Title == "Petals that miss the center" {
+			// A few breaks whose lines are still too heavy are not passed over.
+			found++
+			q := densityRequest(t, 60, Density{Blur: 1, High: 6})
+			q.Source.Studies[0] = p.Config
+			if _, r := gather(t, q); r.Resolved || r.Stray <= 0.01 || r.Stray > 0.1 || r.Pitch <= 0.5 {
+				t.Errorf("%s passes, straying %.3g: %+v", p.Title, r.Stray, r)
+			}
+		}
 		if p.Title != "A string unwound from a three-pointed star" && p.Title != "A string wound back onto a four-pointed star" {
 			continue
 		}
@@ -490,8 +499,8 @@ func TestDensityWhereFamiliesBreak(t *testing.T) {
 			t.Errorf("%s: %d lines, the widest step %.3g mm: %+v", p.Title, r.Lines, widest, r)
 		}
 	}
-	if found != 2 {
-		t.Fatalf("%d of the two examples", found)
+	if found != 3 {
+		t.Fatalf("%d of the three examples", found)
 	}
 	// What a break may move is a share of the rise: twice it for half the full
 	// density, and up the logarithm's steepest, 99/log 100.
@@ -506,8 +515,16 @@ func TestDensityWhereFamiliesBreak(t *testing.T) {
 	if v := (&Density{Blur: 2, Transfer: TransferLog}).strayShare(wide, 57, 0.5); math.Abs(v-base*99/math.Log(100)) > 1e-12 {
 		t.Errorf("by the logarithm %g, want %g", v, base*99/math.Log(100))
 	}
+	// Only a few steps are breaks. A smooth family just too coarse everywhere
+	// would barely move if filled, but its neighbors are not close.
+	q := densityRequest(t, 201, Density{Blur: 0.2, High: 6})
+	q.Source.Studies[0] = chordStudy(t, "t", "4*t", 201, 2401)
+	lines, r := gather(t, q)
+	if _, pitch, loose := neighborSteps(lines, 57, 0.1); !r.Resolved || !(pitch > 0.05) || r.Pitch != pitch || len(loose)/3 > len(lines)/10 {
+		t.Errorf("chords of four pass with %d of %d steps loose, neighbors %.3g mm apart", len(loose)/3, len(lines), r.Pitch)
+	}
 	// A family too coarse for its blur everywhere still fails.
-	q := densityRequest(t, 121, Density{Blur: 0.2, High: 6})
+	q = densityRequest(t, 121, Density{Blur: 0.2, High: 6})
 	q.Diameter = 300
 	q.Source.Studies[0] = chordStudy(t, "t", "9*t", 121, 2401)
 	s, err := densitySource(q, 147)

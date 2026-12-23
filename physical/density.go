@@ -55,6 +55,9 @@ const (
 	// surface by, as a share of its rise: 0.06 mm of 6, under a third of a
 	// 0.2 mm layer.
 	maxStray = 0.01
+	// maxBreaks is the most of a family's steps that may be breaks: past it the
+	// family is only too coarse, however little filling it would change.
+	maxBreaks = 0.1
 	// crowdShare is the share of the drawing's length that automatic full
 	// density lies below. The greatest density will not do: where lines pass
 	// through one point it grows without bound as the blur narrows, and
@@ -638,6 +641,7 @@ func densitySource(q PlanarSolidRequest, rho float64) (*densityPlan, error) {
 			study.Stack.Count = 2
 		}
 		var widest, pitch, stray float64
+		resolved := false
 		for m := drawn; ; {
 			w := familyWeights(f.steps)
 			unit := float64(drawn-1) / float64(len(f.steps))
@@ -647,7 +651,8 @@ func densitySource(q PlanarSolidRequest, rho float64) (*densityPlan, error) {
 			var loose []densityLine
 			widest, pitch, loose = neighborSteps(f.lines, rho, d.Blur/2)
 			stray = d.strayShare(loose, rho, evenDensity(f.lines, oc, or))
-			if stray <= maxStray || m >= maxFamilyLines {
+			resolved = stray <= maxStray && float64(len(loose)/3) <= maxBreaks*float64(len(f.lines))
+			if resolved || m >= maxFamilyLines {
 				break
 			}
 			m = int(math.Min(maxFamilyLines, math.Max(2*float64(m), math.Min(8*float64(m), math.Ceil(1.05*float64(m)*widest/(d.Blur/2))))))
@@ -662,7 +667,7 @@ func densitySource(q PlanarSolidRequest, rho float64) (*densityPlan, error) {
 			}
 			place(f.lines)
 		}
-		if stray > maxStray {
+		if !resolved {
 			r.Resolved, pitch = false, widest
 		}
 		r.Pitch, r.Stray = math.Max(r.Pitch, pitch), math.Max(r.Stray, stray)

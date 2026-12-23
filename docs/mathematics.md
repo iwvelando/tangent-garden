@@ -1349,7 +1349,7 @@ A chord family is weighed by the end it starts from, so naming its two ends the 
 
 **Refinement.** A family is evaluated at more lines, on whole samples between them, until neighbors are at most `h/2` apart inside the disk. The step is from one line's ends there to the line before, and from end to end where both lines end inside. A circle family draws two radii at each center, and each side is a family of its own. It takes up to one line a sample, 32,768, past the 2,048 a drawing may show.
 
-At a cusp, a corner or an inflection a family breaks, and no number of lines closes the step. More lines only make the few beside it lighter. So a wider step is accepted once filling it would not show: one line midway across each such step, in place of its share of the two beside it, moves the surface by at most 1% of its rise anywhere. That is 0.06 mm of 6, under a third of a 0.2 mm layer. The bound takes full density as no less than even density, and the logarithm at its steepest.
+At a cusp, a corner or an inflection a family breaks, and no number of lines closes the step. More lines only make the few beside it lighter. So a wider step is accepted once filling it would not show: one line midway across each such step, in place of its share of the two beside it, moves the surface by at most 1% of its rise anywhere. That is 0.06 mm of 6, under a third of a 0.2 mm layer. At most a tenth of the steps may pass this way, so a smooth family that is only too coarse is refined instead. The bound takes full density as no less than even density, and the logarithm at its steepest.
 
 **The disk.** Lines are blurred whole, and the disk then shows part of the field, so nothing sinks at its edge. The scale below comes from the drawing's own disk, whatever part the plaque shows.
 
@@ -1386,7 +1386,7 @@ At a cusp, a corner or an inflection a family breaks, and no number of lines clo
 | Blur 0.2–300 mm | Under 0.2 the finest grid step, 0.05 mm, no longer reaches the `h/4` its check needs. 300 is the widest plaque: any wider and the whole relief is one dome. |
 | High rise at most 2,000 mm | The tallest build envelope a profile may carry, as for a climb. The mesh passes its checks all the way there. |
 | Full density at most 10,000 × even | Past any drawing's greatest: lines through one point reach about 1,200 on the widest plaque at the finest blur. |
-| 32,768 lines a family | A study's own most samples. A 0.2 mm blur needs 7,600 for the cardioid at 120 mm. Chords of four at 300 mm need more than there are, and fail their check. |
+| 32,768 lines a family | A study's own most samples. A 0.2 mm blur needs about 7,500 for the cardioid at 120 mm. Chords of four at 300 mm need more than there are, and fail their check. |
 | 16,000,000 nodes, 3,000,000 triangles | Memory. An automatic step widens to stay within the nodes; one entered past them is refused. |
 
 ### A hidden keyhole seat
