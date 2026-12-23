@@ -232,6 +232,48 @@ test("a climbing relief's two rises take constants and refuse variables", async 
   );
 });
 
+test("a rise where lines crowd takes constants and refuses variables, and an emptied full height is automatic", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Make physical…" }).click();
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  await w.getByLabel("Heights", { exact: true }).selectOption("crowd");
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  for (const [label, text] of [
+    ["High rise (mm)", "2*pi"],
+    ["Blur radius (mm)", "phi"],
+    ["Full height (× even)", "7/2"],
+  ] as const) {
+    const input = w.getByLabel(label, { exact: true });
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input.fill(bad);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(prepare).toBeDisabled();
+    }
+    await input.fill("");
+    // Full height alone may be left out.
+    if (label.startsWith("Full")) await expect(prepare).toBeEnabled();
+    else await expect(prepare).toBeDisabled();
+    await input.fill(text);
+    await input.blur();
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(prepare).toBeEnabled();
+    await expect(input).toHaveValue(text);
+  }
+  await prepare.click();
+  await expect(w.getByRole("region", { name: "Solid report" })).toContainText(
+    "to 7.8832 mm",
+    { timeout: 60_000 },
+  );
+  await expect(w.getByTestId("density-readout")).toContainText("3.5× even");
+  await expect(w.locator("#relief-artwork")).toHaveAttribute(
+    "data-blur",
+    String((1 + Math.sqrt(5)) / 2),
+  );
+});
+
 test("a relief's hidden keyhole takes constants in every length and refuses variables; emptied ones are derived or suggested", async ({
   page,
 }) => {

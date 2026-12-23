@@ -103,7 +103,7 @@ export function climbUnavailable(
     (source.kind !== "curve" && source.kind !== "engraving") ||
     source.studies.some((s) => s.config.kind !== "evolute")
   )
-    return "Only an evolute's normals can rise, each to its own center of curvature.";
+    return "Only an evolute's normals rise to centers of curvature.";
   if (p.treatment !== "raised")
     return "Grooves keep one depth. Choose raised lines to rise.";
   return undefined;
@@ -183,8 +183,8 @@ export function landingAsked(l: Landing) {
 
 export const climbHelp = {
   heights: tiered(
-    "One height for every line, or normals that rise to their centers of curvature.",
-    "A normal rises evenly from the curve to its center, where the evolute stands. Where lines cross the higher one shows, solid to the floor. Only an evolute's raised normals rise. They need a floor and print face up.",
+    "One height, normals that rise to their centers of curvature, or a rise where lines crowd.",
+    "Only an evolute's normals rise, evenly from the curve to its center; where two cross, the higher shows. Where lines crowd, height is instead how much construction line lies near each point, blurred, so crossings add up. Both need raised lines and a floor, and print face up.",
   ),
   low: "The curve's and frame's rise: above 0, at most 20 mm.",
   high: tiered(

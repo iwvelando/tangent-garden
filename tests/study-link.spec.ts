@@ -6722,6 +6722,48 @@ test("a relief's rising normals conform in its settings, older links open at one
   }
 });
 
+test("a relief that rises where lines crowd conforms in its settings, older links open without it, and a damaged one is refused by its field", async () => {
+  const { defaultRelief } = await import("../web/relief/model");
+  const ordinary = planarPreset(0);
+  const physical = { ...defaultRelief("curve"), open: true };
+  assert.equal(
+    "density" in planarStudy({ ...ordinary, physical }).physical!,
+    false,
+  );
+  for (const density of [
+    { blur: 2, high: 6 },
+    { blur: 0.2, high: 2000, full: 10_000, count: "lines", transfer: "log" },
+    { blur: 300, high: 0.1, full: 0.5, count: "family", transfer: "linear" },
+  ]) {
+    const study = { ...ordinary, physical: { ...physical, density } };
+    expect(planarStudy(study)).toEqual(study);
+    const decoded = await readStudyLink(await writeStudyLink("2d", study));
+    expect(planarStudy(decoded.study)).toEqual(study);
+  }
+  for (const [density, field] of [
+    [{ blur: 0.19, high: 6 }, "physical.density.blur"],
+    [{ blur: 301, high: 6 }, "physical.density.blur"],
+    [{ blur: null, high: 6 }, "physical.density.blur"],
+    [{ blur: 2, high: 2001 }, "physical.density.high"],
+    [{ blur: 2 }, "physical.density.high"],
+    [{ blur: 2, high: 6, full: 10_001 }, "physical.density.full"],
+    [{ blur: 2, high: 6, count: "points" }, "physical.density.count"],
+    [{ blur: 2, high: 6, transfer: "root" }, "physical.density.transfer"],
+    // A draft is the page's own business, never a link's.
+    [{ blur: 2, high: 6, draft: true }, "physical.density.draft"],
+    [null, "physical.density"],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy({ ...ordinary, physical: { ...physical, density } });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(field);
+  }
+});
+
 test("a relief's hidden keyhole conforms in a study's, a garden's, a fractal's and a lace disk's settings, older links open with a flat back, and a damaged seat is refused by its field", async () => {
   const { presetRecursive } = await import("../web/recursive/model");
   const { presetGarden } = await import("../web/garden/model");

@@ -48,6 +48,7 @@ const lengths = new Set([
   "layers-peak",
   "climb",
   "landing-rise",
+  "ridge",
   "approximation",
 ]);
 
@@ -166,6 +167,54 @@ function drawClimb(
   }
 }
 
+// A height field's ink at s of the way from the floor to its full height: up
+// from the floor's through a climb's low ink, so that the least rise shows.
+export const fieldInk = (p: Palette, s: number) =>
+  s < 0.2
+    ? mix(climbInk(p, 0), floorInk(p), 5 * s)
+    : climbInk(p, (s - 0.2) / 0.8);
+
+// The faces of a height field's top (#774), by their mean height.
+function drawField(
+  g: CanvasRenderingContext2D,
+  X: (x: number) => number,
+  Y: (y: number) => number,
+  p: Palette,
+  v: Float64Array,
+  t: Int32Array,
+  { low, high }: { low: number; high: number },
+) {
+  const shades = 96;
+  const faces: number[][] = Array.from({ length: shades + 1 }, () => []);
+  for (let i = 0; i < t.length; i += 3) {
+    const a = 3 * t[i],
+      b = 3 * t[i + 1],
+      d = 3 * t[i + 2];
+    if (Math.min(v[a + 2], v[b + 2], v[d + 2]) < low - 1e-9) continue;
+    if (
+      (v[b] - v[a]) * (v[d + 1] - v[a + 1]) -
+        (v[b + 1] - v[a + 1]) * (v[d] - v[a]) <=
+      0
+    )
+      continue;
+    const s = ((v[a + 2] + v[b + 2] + v[d + 2]) / 3 - low) / (high - low);
+    faces[Math.round(shades * Math.max(0, Math.min(1, s)))].push(a, b, d);
+  }
+  g.lineWidth = 0.6;
+  for (const [s, f] of faces.entries()) {
+    g.beginPath();
+    for (let i = 0; i < f.length; i++) {
+      const c = f[i];
+      if (i % 3) g.lineTo(X(v[c]), Y(v[c + 1]));
+      else g.moveTo(X(v[c]), Y(v[c + 1]));
+      if (i % 3 === 2) g.closePath();
+    }
+    g.fillStyle = g.strokeStyle = fieldInk(p, s / shades);
+    g.fill();
+    g.stroke();
+  }
+}
+
 // A pre-colored relief's filaments as the top view draws them: each
 // top's, ascending as the tops are, the floor's (0 for openwork), and,
 // when the frame takes the floor's filament through a modifier, the
@@ -190,6 +239,7 @@ export function PlaqueTopView({
   tops,
   filaments,
   climb,
+  field,
   landing,
   extent,
 }: {
@@ -208,6 +258,8 @@ export function PlaqueTopView({
   // A climbing relief's lowest and highest tops (#768), between which its
   // ink runs from the curve's to the derived curve's.
   climb?: { low: number; high: number };
+  // A height field's floor and full height (#774), whose top has no planes.
+  field?: { low: number; high: number };
   // The top of the one landing it shows, when one is picked (#769).
   landing?: number;
   // Draws over the tops, in millimeters through X and Y, k pixels to a
@@ -260,7 +312,7 @@ export function PlaqueTopView({
             z,
             f ? shown(filamentInk(p, f.tops[r]), z) : stepInk(p, r),
           ])
-        : climb
+        : climb || field
           ? []
           : [[planZ, p.base] as [number, string]]),
     ];
@@ -304,6 +356,7 @@ export function PlaqueTopView({
       g.restore();
     }
     if (climb && !f) drawClimb(g, X, Y, p, v, t, restZ, climb, landing);
+    if (field) drawField(g, X, Y, p, v, t, field);
     decorate?.(g, X, Y, k, p);
     // What removing features below the minimums changed.
     if (solid.simplifiedAt) {
@@ -343,7 +396,18 @@ export function PlaqueTopView({
         g.fill();
       }
     }
-  }, [solid, decorate, dark, scheme, tops, filaments, climb, landing, extent]);
+  }, [
+    solid,
+    decorate,
+    dark,
+    scheme,
+    tops,
+    filaments,
+    climb,
+    field,
+    landing,
+    extent,
+  ]);
   return (
     <canvas
       ref={canvas}
@@ -401,6 +465,7 @@ export function PlaqueLegend({
   filaments,
   bands,
   climbing,
+  field,
   eye,
 }: {
   solid: PlaqueShape;
@@ -422,6 +487,8 @@ export function PlaqueLegend({
   bands?: FilamentName[];
   // Whether the lines climb, their inks running from low to high (#768).
   climbing?: boolean;
+  // Whether the top is a height field, its ink rising from the floor's (#774).
+  field?: boolean;
 }) {
   const p = plotPalette(dark, scheme);
   const raised = solid.levels.Plan > solid.levels.Rest;
@@ -453,6 +520,8 @@ export function PlaqueLegend({
             shown: !filaments,
             content: climbing ? (
               <>{swatch(climbInk(p, 0))}Low</>
+            ) : field ? (
+              <>{swatch(fieldInk(p, 1))}Full height</>
             ) : (
               <>
                 {swatch(p.base)}

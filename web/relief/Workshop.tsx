@@ -63,6 +63,7 @@ import {
   type FractalDraft,
 } from "./fractal";
 import {
+  defaultRelief,
   fractalRequest,
   type FractalSolid,
   type FractalSolidMessage,
@@ -126,6 +127,15 @@ import {
   type Climb,
   type ClimbReport,
 } from "./climb";
+import {
+  crowdingHelp,
+  crowdingOf,
+  crowdingUnavailable,
+  openingCrowding,
+  settledCrowding,
+  type Crowding,
+} from "./density";
+import { CrowdedControls, crowdedViews, useDraft } from "./Crowded";
 import { ColorControls } from "./ColorControls";
 import { ColorPlan, LayerNote, LayerSlider, topFilaments } from "./ColorPlan";
 import {
@@ -209,8 +219,16 @@ export function ReliefWorkshop({
   );
   const [settings, setSettings] = useState<ReliefPhysical>(() => {
     const { open: _, ...s } = structuredClone(entry.settings);
-    return settledClimb(source, s);
+    return settle(s);
   });
+  // Every value whose field is hidden can be prepared and linked.
+  function settle(s: ReliefPhysical) {
+    return settledCrowding(
+      source,
+      settledClimb(source, s),
+      defaultRelief(source.kind),
+    );
+  }
   const [prepared, setPrepared] = useState<Prepared>();
   // The last seat set aside by choosing a flat back, restored by choosing
   // the keyhole again.
@@ -228,6 +246,8 @@ export function ReliefWorkshop({
   // rise comes back with the next choice, and the lines when they were not
   // changed since.
   const levelRise = useRef<Climb | undefined>(undefined);
+  // A rise where lines crowd, set aside in the same way (#774).
+  const lastCrowding = useRef<Crowding | undefined>(undefined);
   // The count of landings a smooth climb set aside.
   const lastLevels = useRef(openingLevels);
   // And its landings' filaments.
@@ -330,9 +350,11 @@ export function ReliefWorkshop({
     colors: undefined,
   });
   const current = prepared?.key === key;
+  // Height where the lines crowd (#774): the settings in force, if they are.
+  const crowding = crowdingOf(source, p);
   const problem =
     (draft && fractalProblem(draft, p.treatment, p.floor)) ??
-    reliefProblem(p) ??
+    reliefProblem(p, !!crowding) ??
     (p.mount && mountProblem(p.mount));
   // The worker's memory, about, when it is worth saying.
   const need = draft && fractalMemory(draft, p);
@@ -341,9 +363,21 @@ export function ReliefWorkshop({
   const scalarPending = Object.values(scalars).some((s) => s.pending);
   const engineError = error?.key === key ? error : undefined;
   const blocked = !!problem || !!scalarError || scalarPending;
+  // Its drawing follows the settings; only a prepared solid is checked and
+  // saved.
+  const drafted = useDraft(
+    !!crowding,
+    crowding && !blocked && !current
+      ? (request as PlanarSolidMessage)
+      : undefined,
+    current,
+    key,
+    setError,
+  );
 
   // Why no line may rise here, if none may, and whether they do.
   const stays = climbUnavailable(source, p);
+  const level = crowdingUnavailable(source, p);
   const rising = !!climbOf(source, p);
   // One error under its control: an entry Go cannot read, a required
   // value left empty, then Go's refusal of this request. A refusal of the
@@ -516,8 +550,22 @@ export function ReliefWorkshop({
   // A climbing relief's heights, and whether the stage shows it tilted: a
   // detail's region is placed from above.
   const climb = s && "climb" in s ? s.climb : undefined;
+  // The surface drawn where lines crowd: the latest draft, until the solid is
+  // prepared.
+  const drawn =
+    crowding && !current && drafted ? drafted.solid : (s as PlanarSolid);
+  const crowded = drawn && "density" in drawn ? drawn.density : undefined;
+  const fresh = current || (!!crowded && drafted?.key === key);
+  // A draft on its way only lags; nothing is on its way while a field waits for
+  // a value or Go has refused one.
+  const outdated = crowded ? blocked || !!engineError : !current;
   const tilted =
-    !!climb && !above && !viewFailed && !behind && !sideways && !detail;
+    (!!climb || !!crowded) &&
+    (!above || !!crowded) &&
+    !viewFailed &&
+    !behind &&
+    !sideways &&
+    !detail;
   // A stepped relief's tops, or a pre-colored climb's landings, lowest first,
   // for the top view's inks.
   const steps = s && "fractal" in s ? s.fractal.steps : undefined;
@@ -574,7 +622,7 @@ export function ReliefWorkshop({
     onReturn(settings, edited, via);
 
   const update = (change: (p: ReliefPhysical) => ReliefPhysical) =>
-    setSettings((s) => settledClimb(source, change(s)));
+    setSettings((s) => settle(change(s)));
   const set = <K extends keyof ReliefPhysical>(k: K, v: ReliefPhysical[K]) =>
     update((s) => ({ ...s, [k]: v }));
   // A length or a coordinate as a constant expression. Empty is NaN,
@@ -652,27 +700,40 @@ export function ReliefWorkshop({
           ...(extra ? (["construction-lines"] as ReliefRole[]) : []),
         ];
 
-  // Rising draws the curve, the evolute and the normals between them.
+  // Rising draws the curve, the evolute and the normals between them. A rise
+  // where lines crowd draws no line of its own, so the lines chosen wait.
   function rise(choice: string) {
+    if (p.density) lastCrowding.current = p.density;
     if (choice === "centers") {
       levelRoles.current = { roles: p.roles };
-      update((s) => ({
+      update(({ density: _, ...s }) => ({
         ...s,
         roles: [...climbRoles],
         climb: { ...(levelRise.current ?? openingClimb) },
       }));
       return;
     }
-    levelRise.current = p.climb;
+    if (p.climb) levelRise.current = p.climb;
     const before = levelRoles.current;
-    update(({ climb: _, roles, ...s }) => {
+    const climbed = !!p.climb;
+    update(({ climb: _, density: __, roles, ...s }) => {
       const next =
-        before && JSON.stringify(roles) === JSON.stringify(climbRoles)
+        climbed &&
+        before &&
+        JSON.stringify(roles) === JSON.stringify(climbRoles)
           ? before.roles
           : roles;
-      return next ? { ...s, roles: next } : s;
+      return {
+        ...s,
+        ...(next && { roles: next }),
+        ...(choice === "crowd" && {
+          density: { ...(lastCrowding.current ?? openingCrowding) },
+        }),
+      };
     });
   }
+  const crowd = (change: (d: Crowding) => Crowding) =>
+    update((s) => (s.density ? { ...s, density: change(s.density) } : s));
 
   // Terraces cut the same climb into landings; smooth slopes keep their
   // count for the next time.
@@ -721,8 +782,9 @@ export function ReliefWorkshop({
     },
     [s],
   );
-  const intro =
-    draft?.kind === "recursive"
+  const intro = crowding
+    ? "The study's construction lines blur into one surface, highest where they crowd. The drawing follows the settings; prepare the solid to check and save it."
+    : draft?.kind === "recursive"
       ? `Every piece of generation ${draft.generation} becomes a line along its outline, exactly as the generation holds it; it is never the infinite figure.`
       : draft?.kind === "contour"
         ? `Each named level of the ${draft.field === "smooth" ? "smoothed escape" : "distance estimate"} becomes a line: a level set of the sampled field, never the set's boundary.`
@@ -822,49 +884,146 @@ export function ReliefWorkshop({
                         <option value="recessed">Recessed grooves</option>
                       </select>
                     </Field>
-                    <div className="pair">
-                      {length(
+                    {paired([
+                      length(
                         "diameter",
                         p.diameter,
                         (s, v) => ({ ...s, diameter: v }),
                         reliefHelp.diameter,
-                      )}
-                      {length(
-                        "design.line",
-                        p.line,
-                        (s, v) => ({ ...s, line: v }),
-                        reliefHelp.line,
-                      )}
-                    </div>
-                    <div className="pair">
-                      {length(
+                      ),
+                      // Where lines crowd there is no line to be wide, or low.
+                      ...(crowding
+                        ? []
+                        : [
+                            length(
+                              "design.line",
+                              p.line,
+                              (s, v) => ({ ...s, line: v }),
+                              reliefHelp.line,
+                            ),
+                          ]),
+                      length(
                         "design.floor",
                         p.floor,
                         (s, v) => ({ ...s, floor: v }),
-                        reliefHelp.floor,
-                      )}
-                      {length(
-                        "design.relief",
-                        p.relief,
-                        (s, v) => ({ ...s, relief: v }),
-                        rising ? climbHelp.low : reliefHelp.relief[p.treatment],
-                      )}
-                    </div>
+                        crowding ? crowdingHelp.floor : reliefHelp.floor,
+                      ),
+                      ...(crowding
+                        ? []
+                        : [
+                            length(
+                              "design.relief",
+                              p.relief,
+                              (s, v) => ({ ...s, relief: v }),
+                              rising
+                                ? climbHelp.low
+                                : reliefHelp.relief[p.treatment],
+                            ),
+                          ]),
+                    ])}
                     {!garden && !fractal && (
                       <>
                         <Field label="Heights" help={climbHelp.heights}>
                           <select
-                            value={rising ? "centers" : "one"}
-                            disabled={!!stays}
+                            value={
+                              rising ? "centers" : crowding ? "crowd" : "one"
+                            }
+                            disabled={!!level}
                             onChange={(e) => rise(e.currentTarget.value)}
                           >
                             <option value="one">One height</option>
-                            <option value="centers">
+                            <option value="centers" disabled={!!stays}>
                               Rise to the centers of curvature
+                            </option>
+                            <option value="crowd">
+                              Rise where lines crowd
                             </option>
                           </select>
                         </Field>
-                        {stays && <p className="note">{stays}</p>}
+                        {stays && !crowding && <p className="note">{stays}</p>}
+                        {crowding && (
+                          <>
+                            <div className="pair">
+                              {length(
+                                "density.high",
+                                crowding.high,
+                                (s, v) =>
+                                  s.density
+                                    ? {
+                                        ...s,
+                                        density: { ...s.density, high: v },
+                                      }
+                                    : s,
+                                crowdingHelp.high,
+                              )}
+                              {length(
+                                "density.blur",
+                                crowding.blur,
+                                (s, v) =>
+                                  s.density
+                                    ? {
+                                        ...s,
+                                        density: { ...s.density, blur: v },
+                                      }
+                                    : s,
+                                crowdingHelp.blur,
+                              )}
+                            </div>
+                            <div className="pair">
+                              <Field
+                                label={label("density.transfer")!}
+                                help={crowdingHelp.transfer}
+                              >
+                                <select
+                                  value={crowding.transfer ?? "linear"}
+                                  onChange={(e) => {
+                                    const log = e.currentTarget.value === "log";
+                                    crowd(({ transfer: _, ...d }) =>
+                                      log ? { ...d, transfer: "log" } : d,
+                                    );
+                                  }}
+                                >
+                                  <option value="linear">In proportion</option>
+                                  <option value="log">By the logarithm</option>
+                                </select>
+                              </Field>
+                              {length(
+                                "density.full",
+                                crowding.full,
+                                (s, v) => {
+                                  if (!s.density) return s;
+                                  const { full: _, ...d } = s.density;
+                                  return {
+                                    ...s,
+                                    density: Number.isNaN(v)
+                                      ? d
+                                      : { ...d, full: v },
+                                  };
+                                },
+                                crowdingHelp.full,
+                              )}
+                            </div>
+                            <Field
+                              label={label("density.count")!}
+                              help={crowdingHelp.count}
+                            >
+                              <select
+                                value={crowding.count ?? "family"}
+                                onChange={(e) => {
+                                  const set = e.currentTarget.value === "lines";
+                                  crowd(({ count: _, ...d }) =>
+                                    set ? { ...d, count: "lines" } : d,
+                                  );
+                                }}
+                              >
+                                <option value="family">
+                                  Samples of a family
+                                </option>
+                                <option value="lines">A finite set</option>
+                              </select>
+                            </Field>
+                          </>
+                        )}
                         {rising && (
                           <>
                             {length(
@@ -968,27 +1127,29 @@ export function ReliefWorkshop({
                         framed={p.rim !== "open"}
                       />
                     )}
-                    <Field label="Wall preset" help={reliefHelp.preset}>
-                      <select
-                        value={preset ?? ""}
-                        onChange={(e) => {
-                          const w = Number(e.currentTarget.value);
-                          if (!w) return;
-                          update((s) => ({
-                            ...s,
-                            line: w,
-                            profile: { ...s.profile, wall: w, strut: w },
-                          }));
-                        }}
-                      >
-                        <option value="">Custom</option>
-                        <option value="2">2 mm</option>
-                        <option value="3">3 mm</option>
-                      </select>
-                    </Field>
+                    {!crowding && (
+                      <Field label="Wall preset" help={reliefHelp.preset}>
+                        <select
+                          value={preset ?? ""}
+                          onChange={(e) => {
+                            const w = Number(e.currentTarget.value);
+                            if (!w) return;
+                            update((s) => ({
+                              ...s,
+                              line: w,
+                              profile: { ...s.profile, wall: w, strut: w },
+                            }));
+                          }}
+                        >
+                          <option value="">Custom</option>
+                          <option value="2">2 mm</option>
+                          <option value="3">3 mm</option>
+                        </select>
+                      </Field>
+                    )}
                     {!garden && (
                       <>
-                        {!fractal && (
+                        {!fractal && !crowding && (
                           <>
                             <Field label="Lines" help={reliefHelp.roles}>
                               <select
@@ -1033,20 +1194,23 @@ export function ReliefWorkshop({
                             />
                           </>
                         )}
-                        <Field label="Rim" help={reliefHelp.rim}>
-                          <select
-                            value={p.rim ?? "frame"}
-                            onChange={(e) =>
-                              set(
-                                "rim",
-                                e.currentTarget.value as ReliefPhysical["rim"],
-                              )
-                            }
-                          >
-                            <option value="frame">Frame</option>
-                            <option value="open">Open</option>
-                          </select>
-                        </Field>
+                        {!crowding && (
+                          <Field label="Rim" help={reliefHelp.rim}>
+                            <select
+                              value={p.rim ?? "frame"}
+                              onChange={(e) =>
+                                set(
+                                  "rim",
+                                  e.currentTarget
+                                    .value as ReliefPhysical["rim"],
+                                )
+                              }
+                            >
+                              <option value="frame">Frame</option>
+                              <option value="open">Open</option>
+                            </select>
+                          </Field>
+                        )}
                         <details className="lace-workshop-profile relief-disk">
                           <summary>Part of the drawing</summary>
                           {paired([diskField("x"), diskField("y")])}
@@ -1054,35 +1218,39 @@ export function ReliefWorkshop({
                           <p className="note">
                             {p.disk
                               ? "A disk of the study's plane, in its units."
-                              : s?.automatic
-                                ? `The whole drawing: center (${readout(s.disk.x, 4)}, ${readout(s.disk.y, 4)}), radius ${readout(s.disk.radius, 4)}.`
+                              : drawn?.automatic
+                                ? `The whole drawing: center (${readout(drawn.disk.x, 4)}, ${readout(drawn.disk.y, 4)}), radius ${readout(drawn.disk.radius, 4)}.`
                                 : "Empty: the whole drawing."}
                           </p>
                         </details>
                       </>
                     )}
-                    <CheckSetting
-                      label="Remove features below the minimums"
-                      topic="removing features below the minimums"
-                      checked={!!p.simplify}
-                      onChange={(on) =>
-                        update(({ simplify: _, ...s }) =>
-                          on ? { ...s, simplify: true } : s,
-                        )
-                      }
-                      help={reliefHelp.simplify}
-                    />
-                    <CheckSetting
-                      label="Face down"
-                      topic="Face down"
-                      checked={!!p.faceDown}
-                      onChange={(on) =>
-                        update(({ faceDown: _, ...s }) =>
-                          on ? { ...s, faceDown: true } : s,
-                        )
-                      }
-                      help={reliefHelp.faceDown}
-                    />
+                    {!crowding && (
+                      <>
+                        <CheckSetting
+                          label="Remove features below the minimums"
+                          topic="removing features below the minimums"
+                          checked={!!p.simplify}
+                          onChange={(on) =>
+                            update(({ simplify: _, ...s }) =>
+                              on ? { ...s, simplify: true } : s,
+                            )
+                          }
+                          help={reliefHelp.simplify}
+                        />
+                        <CheckSetting
+                          label="Face down"
+                          topic="Face down"
+                          checked={!!p.faceDown}
+                          onChange={(on) =>
+                            update(({ faceDown: _, ...s }) =>
+                              on ? { ...s, faceDown: true } : s,
+                            )
+                          }
+                          help={reliefHelp.faceDown}
+                        />
+                      </>
+                    )}
                     <BackChoice
                       value={p.mount?.kind ?? "flat"}
                       onChoose={(v) => {
@@ -1164,7 +1332,7 @@ export function ReliefWorkshop({
                       </p>
                     </details>
                     {paired([
-                      ...(garden
+                      ...(garden || crowding
                         ? []
                         : [
                             length(
@@ -1174,7 +1342,12 @@ export function ReliefWorkshop({
                               reliefHelp.tolerance,
                             ),
                           ]),
-                      length("grid", p.grid, optional("grid"), reliefHelp.grid),
+                      length(
+                        "grid",
+                        p.grid,
+                        optional("grid"),
+                        crowding ? crowdingHelp.grid : reliefHelp.grid,
+                      ),
                     ])}
                     <div className="animation-buttons">
                       <button
@@ -1274,13 +1447,20 @@ export function ReliefWorkshop({
                       <StudyError message={shown.message} />
                     )}
                   </section>
-                  {s && (
-                    <Report
-                      solid={s as PlanarSolid}
-                      prepared={prepared!}
-                      stale={!current}
-                    />
-                  )}
+                  {s &&
+                    ("density" in s && s.density ? (
+                      <CrowdedReport
+                        solid={s as PlanarSolid}
+                        prepared={prepared!}
+                        stale={!current}
+                      />
+                    ) : (
+                      <Report
+                        solid={s as PlanarSolid}
+                        prepared={prepared!}
+                        stale={!current}
+                      />
+                    ))}
                   {s && "fractal" in s && (
                     <FractalReport solid={s} stale={!current} />
                   )}
@@ -1343,32 +1523,38 @@ export function ReliefWorkshop({
                     />
                   ) : tilted ? (
                     <TiltedRelief
-                      solid={s as PlanarSolid}
+                      solid={crowded ? drawn : (s as PlanarSolid)}
                       tilt={tilt}
-                      stale={!current}
-                      busy={running}
+                      stale={outdated}
+                      busy={crowded ? !fresh : running}
                       dark={theme.dark}
                       scheme={theme.scheme}
                       onFail={setViewFailed}
                     />
-                  ) : s ? (
+                  ) : drawn ? (
                     <div className="detail-plaque">
                       <PlaqueTopView
-                        solid={s as PlanarSolid}
+                        solid={detail ? (s as PlanarSolid) : drawn}
                         decorate={leftOutCircles}
                         dark={theme.dark}
                         scheme={theme.scheme}
-                        stale={!current}
-                        tops={tops}
-                        filaments={filaments}
-                        climb={climb}
+                        stale={detail ? !current : outdated}
+                        tops={crowded ? undefined : tops}
+                        filaments={crowded ? undefined : filaments}
+                        climb={crowded ? undefined : climb}
+                        field={
+                          crowded && {
+                            low: drawn.levels.Rest,
+                            high: drawn.levels.Plan,
+                          }
+                        }
                         landing={shownLanding(climb, tilt.landing)?.top}
                       />
                       {detail && region && (
                         <PlaqueRegion
                           region={region}
-                          radius={s.radius}
-                          faceDown={!!s.faceDown}
+                          radius={drawn.radius}
+                          faceDown={!!drawn.faceDown}
                           ink={detailInks(theme.dark, theme.scheme).region}
                           onMove={(center) =>
                             mode.setRegion((r) => (r ? { ...r, center } : r))
@@ -1398,7 +1584,26 @@ export function ReliefWorkshop({
                       )}
                     </div>
                   )}
-                  {climb && !behind && !sideways && !detail && (
+                  {crowded && !behind && !sideways && !detail && (
+                    <div
+                      className="keyhole-faces"
+                      role="group"
+                      aria-label="View"
+                    >
+                      {crowdedViews.map((v) => (
+                        <button
+                          key={v.name}
+                          type="button"
+                          aria-pressed={tilt.turn === v.turn}
+                          disabled={!!viewFailed}
+                          onClick={() => tilt.setTurn(v.turn)}
+                        >
+                          {v.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {climb && !crowded && !behind && !sideways && !detail && (
                     <div
                       className="keyhole-faces"
                       role="group"
@@ -1417,7 +1622,7 @@ export function ReliefWorkshop({
                       ))}
                     </div>
                   )}
-                  {climb && viewFailed && (
+                  {(climb || crowded) && viewFailed && (
                     <p className="note">The tilted view: {viewFailed}</p>
                   )}
                   {behind && <KeyholeMotionControls motion={motion} />}
@@ -1425,6 +1630,15 @@ export function ReliefWorkshop({
                     <KeyholeLegend bonded={!!keyhole.bonded} />
                   ) : sideways ? (
                     <BondedSideLegend report={sideways} />
+                  ) : crowded && !detail ? (
+                    <CrowdedControls
+                      solid={drawn}
+                      tilt={tilt}
+                      blur={p.density?.blur ?? crowded.blur}
+                      onBlur={(blur) => crowd((d) => ({ ...d, blur }))}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                    />
                   ) : tilted ? (
                     <TiltedControls
                       solid={s as PlanarSolid}
@@ -1476,6 +1690,7 @@ export function ReliefWorkshop({
                               : undefined
                           }
                           climbing={!!climb}
+                          field={!!crowded}
                         />
                       </>
                     )
@@ -1516,6 +1731,77 @@ function climbTops(c: ClimbReport, rest: number) {
     `each normal climbs from ${low.length && high.length ? "one to the other" : `${readout(c.low)} mm to ${readout(c.high)} mm`}${c.landings ? ` in ${plural(c.landings.length, "landing")}` : ""}`;
   const text = [tops, climbs].filter(Boolean).join("; ");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}. The floor's top is at ${readout(rest)} mm.`;
+}
+
+// A line-density relief's report (#774): it has no lines of its own to count,
+// clip or keep apart.
+function CrowdedReport({
+  solid: s,
+  prepared,
+  stale,
+}: {
+  solid: PlanarSolid;
+  prepared: Prepared;
+  stale: boolean;
+}) {
+  const r = s.density!;
+  const size = [0, 1, 2].map((k) => s.mesh.max[k] - s.mesh.min[k]);
+  return (
+    <section
+      className="lace-workshop-report"
+      aria-label="Solid report"
+      data-stale={stale || undefined}
+    >
+      <p
+        className="lace-workshop-verdict"
+        data-validated={s.validated || undefined}
+      >
+        <strong>{plaqueVerdict(s.checks, s.validated)}</strong>
+        {stale ? " Settings changed since: prepare again." : ""}
+      </p>
+      <p className="note">
+        {size.map((v) => readout(v, 5)).join(" × ")} mm,{" "}
+        {plural(s.mesh.components, "body", "bodies")}. The surface rises from
+        the floor's top at {readout(s.levels.Rest)} mm to {readout(s.top!, 5)}{" "}
+        mm, highest where {plural(r.drawn, "construction line")}{" "}
+        {r.drawn === 1 ? "runs" : "crowd"}.
+      </p>
+      <PlaqueChecks
+        title="The solid"
+        checks={s.checks.filter((c) => geometryChecks.has(c.id))}
+      />
+      <PlaqueChecks
+        title="Against the printer"
+        checks={s.checks.filter((c) => c.required && !geometryChecks.has(c.id))}
+      />
+      <PlaqueChecks
+        title="Notes"
+        checks={s.checks.filter((c) => !c.required)}
+      />
+      <details className="lace-workshop-work">
+        <summary>Construction and work</summary>
+        <p className="note">
+          Scale {readout(s.scale, 4)} mm per unit of the source; grid step{" "}
+          {readout(s.grid, 3)} mm. Triangles merge where they stay within{" "}
+          {readout(s.stats.deviation, 3)} mm of the grid's heights.
+        </p>
+        <p className="note">
+          {plural(r.lines, "line")} integrated, {count(s.stats.nodes)} field
+          nodes, {count(s.stats.vertices)} vertices, {count(s.stats.triangles)}{" "}
+          triangles, {count(s.stats.pairTests)} triangle-pair tests. Prepared in{" "}
+          {readout(prepared.wall / 1000, 3)} s
+          {prepared.worker !== undefined
+            ? ` (${readout(prepared.worker / 1000, 3)} s in the worker)`
+            : ""}
+          ; the file is {mebibytes(s.stats.packageBytes)}
+          {s.stats.memory
+            ? `, and the worker's memory reached ${mebibytes(s.stats.memory)}`
+            : ""}
+          .
+        </p>
+      </details>
+    </section>
+  );
 }
 
 function Report({

@@ -64,6 +64,9 @@ declare const tangentGardenPlanarSolid: (json: string) =>
       between?: Float32Array;
       // The pre-colored package, when its landings take filaments (#770).
       project?: Uint8Array;
+      // A line-density relief's sections and derived curve (#774).
+      sections?: Float32Array;
+      envelope?: Float32Array;
     };
 // A finite fractal relief (physical.BuildFractalSolid):
 // replies as tangentGardenPlanarSolid does, with the pre-colored package
@@ -1640,6 +1643,10 @@ self.onmessage = async ({
       if (raw.smooth) result.climb.smooth = raw.smooth;
       if (raw.between) result.climb.between = raw.between;
       if (raw.project) result.project = raw.project;
+      if (raw.sections) {
+        result.density.sections = raw.sections;
+        result.density.envelope = raw.envelope;
+      }
       self.postMessage(
         {
           id: data.id,

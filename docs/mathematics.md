@@ -1325,6 +1325,70 @@ A climb can be cut into `n` level landings (`physical/landings.go`, the request'
 
 **Limits.** `n` is 2 to 1,000, a guard against a link's count alone. The mesh's ceiling on contour vertices refuses the reference crown between 200 landings and 400. The view's way between is drawn up to 400,000 triangles, against memory: 72 MB at that bound. The crown takes 96,000 at six landings and 391,000 at 41, one a layer.
 
+### Line-density reliefs
+
+A relief may stand high where a study's straight construction lines crowd (`physical/density.go`, the request's `density`). An envelope is where neighboring members of a family gather, so it rises as a ridge without being drawn. The highest-line rule of [climbing reliefs](#climbing-reliefs) can't show this: there a crossing changes nothing. Here crossings add up.
+
+**The measure.** The source is a set of segments `ℓᵢ` with weights `wᵢ`, in millimeters on the plaque. Its density is weighted length of line per area, blurred by a kernel of radius `h`:
+
+`ρ(x) = Σ wᵢ ∫ K(x − y) ds(y)` over `ℓᵢ`, with `K(r) = 3/(πh²)·(1 − r²/h²)²` for `r < h`, and 0 beyond.
+
+- The unit is **lines per millimeter**: parallel lines `p` apart read `1/p`.
+- `K` integrates to 1, so `∫ρ dA` is the weighted length of line, whatever the blur.
+- Along a line at distance `d` the kernel is a polynomial, so each segment is integrated exactly. Cutting a segment changes nothing. A whole line gives `16/(5πh)·(1 − d²/h²)^(5/2)`.
+- A point more than `h` from every line reads exactly 0: the floor.
+
+This is not how often an orbit visits a pixel, which counts points and depends on the pixel.
+
+**What a line counts** (`count`).
+
+- `family`, the default: the lines are samples of one continuous family. Each stands for half the way to each neighboring slot, measured along the curve the lines start from, and the lines drawn only set the unit. So more lines, uneven ones and a closed curve's repeated first line change nothing but the error. Where every line starts from one point there is no such way, and each stands for the way its far end moves.
+- `lines`: a finite set. Each counts once, duplicates included, so lines bunched by the parameter's pace stand higher.
+
+A chord family is weighed by the end it starts from, so naming its two ends the other way round is another weighting, and in general another relief. An engraving's members each count as a family of their own, and add up.
+
+**Refinement.** A family is evaluated at more lines, on whole samples between them, until neighbors are at most `h/2` apart inside the disk. The step is from one line's ends there to the line before, and from end to end where both lines end inside. A circle family draws two radii at each center, and each side is a family of its own. It takes up to one line a sample, 32,768, past the 2,048 a drawing may show.
+
+At a cusp, a corner or an inflection a family breaks, and no number of lines closes the step. More lines only make the few beside it lighter. So a wider step is accepted once filling it would not show: one line midway across each such step, in place of its share of the two beside it, moves the surface by at most 1% of its rise anywhere. That is 0.06 mm of 6, under a third of a 0.2 mm layer. The bound takes full density as no less than even density, and the logarithm at its steepest.
+
+**The disk.** Lines are blurred whole, and the disk then shows part of the field, so nothing sinks at its edge. The scale below comes from the drawing's own disk, whatever part the plaque shows.
+
+**Height.** `z = F + H·T(ρ/ρ₁)`, with `F` the floor, `H` the high rise and `ρ₁` full density. `T(q) = min(1, q)` in proportion, or `log(1 + 99q)/log(100)`, which puts a tenth of full density at half height. Denser places are cut off level.
+
+- **Even density** is the drawing's length of line spread evenly over its own disk. `full` asks for `ρ₁` as a multiple of it.
+- **Automatic** full density is the one that a tenth of the drawing's length lies above. The greatest density would not do: where lines pass through one point it grows as `1/h`, and everything else sinks.
+
+**What to expect.**
+
+| Source | Relief |
+| --- | --- |
+| An envelope's fold | A ridge 0.33 `h` from the envelope, on the side more lines reach, and about 1.9 `h` wide at half height. Its density falls as `1/√h`. |
+| Even parallel lines, an open fan | A plain, and a slope: no ridge |
+| A single crossing | Twice a line's density over a spot as wide as the blur. A plain line of a sparse set already stands at full height, so nothing shows. |
+| Lines through one point | Unbounded as `h` shrinks, cut off over a small disk |
+| A gap wider than `2h` | Open to the floor; a narrower one fills partly |
+| No line on the plaque | Refused |
+
+**The solid** (`physical/heightfield.go`). The field is evaluated exactly at the nodes of a square grid, a sixth of the blur apart, at most 0.5 mm. Right triangles over it merge in pairs wherever the heights they leave out stay within `H/600` of them: 0.01 mm of a 6 mm rise. The bound adds up along the chain of merges, so it holds at every node. Merging takes the cardioid's 120 mm relief from about 200,000 triangles to 59,000. Outside the last whole cells a strip runs to the plaque's circle, and rings close the flat back. A seat is cut into it as into any relief.
+
+**Checks.** Beside the mesh's and the printer's own:
+
+- **Narrowest ridge:** a lone line is 0.98 `h` wide at half its height, which must be at least the printer's finest wall. Crowded lines make wider ones.
+- **Family fine enough for the blur:** neighbors at most `h/2` apart but for its breaks, above. The check says how much those can move the surface.
+- **Grid fine enough for the blur:** a step of at most `h/4`.
+
+**Accuracy.** For angle `t` joined to `2t` the unblurred density follows from a cubic. Blurred separately, it agrees with the field within 1% at six places at a 3 mm blur, and at four at 0.4 mm on a 200 mm plaque. A far finer family moves the relief of 59 of the 62 examples that offer one by under 1% of its rise at a 2 mm blur. For two light studies in mirrors it moves one place by 1% and 3%, where rays stop ending on the caustic. For the hyperbola, whose lines start from a curve that runs to infinity, one place moves by 7%, and the unit, not the heights, depends on how far the samples reach. Before the height is taken, the grid holds the lines' length within 0.02%.
+
+**Limits and their reasons.**
+
+| Limit | Why |
+| --- | --- |
+| Blur 0.2–300 mm | Under 0.2 the finest grid step, 0.05 mm, no longer reaches the `h/4` its check needs. 300 is the widest plaque: any wider and the whole relief is one dome. |
+| High rise at most 2,000 mm | The tallest build envelope a profile may carry, as for a climb. The mesh passes its checks all the way there. |
+| Full density at most 10,000 × even | Past any drawing's greatest: lines through one point reach about 1,200 on the widest plaque at the finest blur. |
+| 32,768 lines a family | A study's own most samples. A 0.2 mm blur needs 7,600 for the cardioid at 120 mm. Chords of four at 300 mm need more than there are, and fail their check. |
+| 16,000,000 nodes, 3,000,000 triangles | Memory. An automatic step widens to stay within the nodes; one entered past them is refused. |
+
 ### A hidden keyhole seat
 
 A relief or a backed lace disk may hang from one headed nail or screw through a keyhole cut into its flat back (`physical/keyhole.go`, the request's `mount`). The relief is pressed over the head at the seat's round **entry**, lowered so the shank slides up a narrower **throat**, and the **lip** either side of the throat holds the head. Printed art up, with the back on the bed, it needs no support. The opening rises straight from the bed, and the **chamber** stands on the lip. The chamber's roof is one bridge across its width.

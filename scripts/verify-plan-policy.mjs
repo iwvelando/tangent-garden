@@ -127,7 +127,7 @@ export const engineWorker = "web/engine.worker.ts";
 export const engineBoundaries = {
   tangentGardenPlanarSolid: {
     action: "planarSolid",
-    consumers: ["web/relief/Workshop.tsx"],
+    consumers: ["web/relief/Crowded.tsx", "web/relief/Workshop.tsx"],
     opened: workshop,
   },
   tangentGardenFractalSolid: {
@@ -517,7 +517,7 @@ export const rules = [
   {
     id: "research-tools",
     test: any(
-      /^scripts\/(?:bench-spatial|climb-slices|keyhole-slices|oloid-slices|lace-tilings-research|garden-seeds-research)\.mjs$/,
+      /^scripts\/(?:bench-spatial|climb-slices|density-slices|keyhole-slices|oloid-slices|lace-tilings-research|garden-seeds-research)\.mjs$/,
       /^scripts\/playback-probe\.js$/,
       /^scripts\/implicit-atlas-research\//,
     ),

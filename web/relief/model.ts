@@ -47,6 +47,12 @@ import {
   type ClimbReport,
 } from "./climb";
 import {
+  crowdingOf,
+  crowdingSchema,
+  type Crowding,
+  type DensityReport,
+} from "./density";
+import {
   acrossChoices,
   iterationChoices,
   maxLevels,
@@ -70,7 +76,8 @@ export type ReliefRim = "frame" | "open";
 // plaque's design, the lines and rim, the source disk (absent: automatic),
 // the tolerance and grid (absent: automatic), the profile's values, and
 // whether the workshop is open, a hidden seat in the back (absent: flat),
-// and lines that rise to their centers of curvature (absent: one height).
+// and lines that rise to their centers of curvature or where they crowd
+// (absent: one height).
 // A garden has no roles, rim or disk.
 export type ReliefPhysical = {
   version: 1;
@@ -90,6 +97,7 @@ export type ReliefPhysical = {
   profile: ProfileValues;
   mount?: MountDraft;
   climb?: Climb;
+  density?: Crowding;
 };
 
 // The frozen source: a study's or an engraving's members as the notebook
@@ -286,6 +294,9 @@ export type PlanarSolidMessage = {
   climb?: Omit<Climb, "colors">;
   // Its landings' filaments (physical.StepColors, #770).
   colors?: StepColors;
+  // Height where the lines crowd (physical.Density, #774); a draft is for the
+  // drawing alone, unchecked and without a file.
+  density?: Crowding & { draft?: boolean };
 };
 
 // physical.PlanarSolid: the lace's report's shared parts, with the
@@ -315,6 +326,8 @@ export type PlanarSolid = Pick<
   top?: number;
   // A climbing relief's report (#768).
   climb?: ClimbReport;
+  // A line-density relief's (#774).
+  density?: DensityReport;
   // Its landings' filaments (#770); a contour's are in its source's report.
   colors?: ColorsReport;
   // The pre-colored package, when the request asked for filaments (#750).
@@ -489,7 +502,8 @@ export function reliefRequest(
 ): PlanarSolidMessage {
   const garden = source.kind === "garden";
   const climb = climbOf(source, p),
-    colors = climbColors(source, p);
+    colors = climbColors(source, p),
+    density = crowdingOf(source, p);
   return {
     version: physicalVersion,
     source: garden
@@ -501,20 +515,24 @@ export function reliefRequest(
           ...(source.labels && { labels: source.labels }),
           ...(source.lines && { lines: source.lines }),
         },
-    ...(!garden && p.roles && { roles: [...p.roles] }),
+    ...(!garden && !density && p.roles && { roles: [...p.roles] }),
     ...(!garden && p.disk && { disk: { ...p.disk } }),
     diameter: p.diameter,
-    design: {
-      treatment: p.treatment,
-      line: p.line,
-      floor: p.floor,
-      relief: p.relief,
-      ...(p.simplify && { simplify: true }),
-      ...(p.faceDown && { faceDown: true }),
-    },
-    ...(!garden && { rim: p.rim ?? "frame" }),
+    // Where lines crowd there are none to give a width, a rim or a tolerance:
+    // the file records the opening ones.
+    design: density
+      ? { treatment: "raised", line: 2, floor: p.floor, relief: 1.2 }
+      : {
+          treatment: p.treatment,
+          line: p.line,
+          floor: p.floor,
+          relief: p.relief,
+          ...(p.simplify && { simplify: true }),
+          ...(p.faceDown && { faceDown: true }),
+        },
+    ...(!garden && { rim: density ? "open" : (p.rim ?? "frame") }),
     ...(p.grid !== undefined && { grid: p.grid }),
-    ...(p.tolerance !== undefined && { tolerance: p.tolerance }),
+    ...(!density && p.tolerance !== undefined && { tolerance: p.tolerance }),
     profile: {
       ...structuredClone(p.profile),
       sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
@@ -522,6 +540,7 @@ export function reliefRequest(
     ...(p.mount && { mount: mountOf(p.mount, p.profile) }),
     ...(climb && { climb }),
     ...(colors && { colors }),
+    ...(density && { density: { ...density } }),
   };
 }
 
@@ -546,6 +565,12 @@ export function reliefLabel(
     "design.faceDown": "Face down",
     "climb.high": "High rise (mm)",
     "climb.levels": "Landings",
+    density: "Heights",
+    "density.blur": "Blur radius (mm)",
+    "density.high": "High rise (mm)",
+    "density.full": "Full height (× even)",
+    "density.count": "Lines are",
+    "density.transfer": "Height from density",
     roles: "Lines",
     rim: "Rim",
     "disk.x": "Disk center x",
@@ -613,13 +638,23 @@ const profileLengths: readonly ProfileLength[] = [
 // asked, by its field; Go checks every range. A disk is whole or absent.
 export function reliefProblem(
   p: ReliefPhysical,
+  // Whether the lines crowd here (crowdingOf): their fields are asked about in
+  // place of a flat relief's.
+  crowded = false,
 ): { field: string; message: string } | undefined {
   const values: [string, number | undefined][] = [
     ["diameter", p.diameter],
-    ["design.line", p.line],
     ["design.floor", p.floor],
-    ["design.relief", p.relief],
-    ...(p.climb ? ([["climb.high", p.climb.high]] as [string, number][]) : []),
+    ...((crowded
+      ? [
+          ["density.high", p.density?.high],
+          ["density.blur", p.density?.blur],
+        ]
+      : [
+          ["design.line", p.line],
+          ["design.relief", p.relief],
+          ...(p.climb ? [["climb.high", p.climb.high]] : []),
+        ]) as [string, number | undefined][]),
     ...(p.disk
       ? ([
           ["disk.x", p.disk.x],
@@ -746,6 +781,7 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
     profile: profileLinkSchema,
     mount: { optional: mountSchema },
     climb: { optional: climbSchema },
+    density: { optional: crowdingSchema },
   },
 };
 export function reliefLink(value: unknown, path: string): ReliefPhysical {

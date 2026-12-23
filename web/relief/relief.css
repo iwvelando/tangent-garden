@@ -69,3 +69,27 @@
   width: 100%;
   height: 72px;
 }
+
+/* A line-density relief (#774, Crowded.tsx): its blur beneath the drawing, and
+   the numbers the heights stand for, in columns that hold still as the blur
+   moves. */
+.relief-blur b {
+  display: inline-block;
+  min-width: 4.5em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.relief-density {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+}
+.relief-density dt {
+  color: var(--muted);
+}
+.relief-density dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
