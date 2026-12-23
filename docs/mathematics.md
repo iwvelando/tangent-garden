@@ -1301,7 +1301,7 @@ What stays at the low rise, `F + L`:
 | What | Why, as the report says it |
 | --- | --- |
 | The curve, the frame and the incident light | They have not met the caustic yet. |
-| A ray whose contact is virtual, λ < 0 | Its neighbors would cross it `|λ|` behind the curve, where no light goes. |
+| A ray whose contact is virtual, λ < 0 | Its neighbors would cross it a distance −λ behind the curve, where no light goes. |
 | A ray whose neighbors run parallel to it, or meet it beyond 10⁹ units | It has no contact to place. Drawn low, a ray that far-reaching loses at most 0.2% of the rise, even across the widest disk a request may ask for. |
 | A refracted ray at grazing incidence, whose turning is not resolved | It crosses to the normal's other side there, and its contact is not settled. |
 | A totally reflected ray | No light passes the curve. It runs along its reflection, as the study draws it. |

@@ -58,9 +58,7 @@
       "TestWorkRefusesComposedStudies",
       "TestWorkStopsRefinement"
     ],
-    "tangentgarden/engine/expr": [
-      "TestCompiledMatchesClosureEvaluator"
-    ],
+    "tangentgarden/engine/expr": ["TestCompiledMatchesClosureEvaluator"],
     "tangentgarden/engine/fourierimport": [
       "TestImportCorpus",
       "TestReportedSourcesThroughTheConsumers"
@@ -187,9 +185,7 @@
       "TestRootPathPolylinesStayWithinTolerance",
       "TestRootPathRelationSourceAndContinuation"
     ],
-    "tangentgarden/engine4/quaternion": [
-      "TestReachIsWhereSlicesRunOut"
-    ],
+    "tangentgarden/engine4/quaternion": ["TestReachIsWhereSlicesRunOut"],
     "tangentgarden/physical": [
       "TestAutomaticGrid",
       "TestBandedContour",
