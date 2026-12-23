@@ -94,7 +94,11 @@ export function settledRise(
       ...(badLayers && { layers: openingRise.layers }),
       ...(badColors && {
         colors: colors.bands
-          ? { ...colors, bands: openingBands(d.count).bands }
+          ? {
+              ...colors,
+              // Levels itself may hold more than any relief's.
+              bands: openingBands(Math.min(d.count, maxLevels)).bands,
+            }
           : { ...colors, filaments: openingColors(d.count).filaments },
       }),
     },

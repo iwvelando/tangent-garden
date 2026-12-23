@@ -733,15 +733,18 @@ test("a hidden rise left unfinished opens from its link; a usable one is kept", 
     { from: 1, filament: 2 },
     { from: 3, filament: 3 },
   ];
+  const drafted = (rise: LevelRise, count: number) => {
+    const source = escapeRelief(rabbit.study, "x");
+    if (source.kind !== "fractal" || source.draft.kind !== "contour")
+      throw new Error("not a contour");
+    return { ...source.draft, field: "smooth" as const, count, rise };
+  };
   const settle = (
     rise: LevelRise,
     treatment: "raised" | "recessed",
     count: number,
   ) => {
-    const source = escapeRelief(rabbit.study, "x");
-    if (source.kind !== "fractal" || source.draft.kind !== "contour")
-      throw new Error("not a contour");
-    const d = { ...source.draft, field: "smooth" as const, count, rise };
+    const d = drafted(rise, count);
     return contourSettings(settledRise(d, treatment) as typeof d);
   };
   const reopened = async (contour: ContourSettings, treatment: string) => {
@@ -786,6 +789,15 @@ test("a hidden rise left unfinished opens from its link; a usable one is kept", 
     ])
       expect(await read(rise)).toEqual(rise);
   }
+  // Settling settles, whatever Levels holds: the workshop does it on every
+  // render, so a result still unusable would never stop rendering.
+  for (const count of [NaN, 0, 1, 128, 1200, 5000])
+    for (const colors of [from(NaN), { filaments: NaN, base: true }]) {
+      const d = drafted({ layers: NaN, colors }, count);
+      const once = settledRise(d, "recessed");
+      expect(once).not.toBe(d);
+      expect(settledRise(once, "recessed")).toBe(once);
+    }
   // Where the fields show, an unfinished value is left for them to report.
   expect(settle({ layers: NaN }, "raised", 3).rise!.layers).toBeNaN();
 });
