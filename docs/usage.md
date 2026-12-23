@@ -315,7 +315,7 @@ Where construction lines crowd together, as an ellipse's normals do at its evolu
 - Choosing to rise turns on the curve, its construction and the construction lines. **One height** brings back the lines you had, unless you changed them since, and keeps the rise for next time.
 - Where lines cross, the higher one stands over its whole width. Everything below is solid.
 - **Climb** shapes the slopes: **Smooth slopes**, or **Terraces**, which cut each climb into **Landings** an equal rise apart ([definitions](mathematics.md#landings)). Each landing ends on a whole printed layer. Going back to smooth slopes keeps the rises, and the count for next time.
-- For any other construction, or recessed grooves, **Heights** is off and says why. A rise needs a floor and prints face up.
+- For any other construction this choice is off, and a note says why. With recessed grooves **Heights** is off altogether. A rise needs a floor and prints face up.
 
 A prepared climb opens **Tilted**, under a low light. Drag to turn it and scroll or pinch to zoom; on the keyboard use the arrows, **+**, **−** and **Home**. **Light from** moves the light around the plaque. **Follow a normal** picks one normal and marks it on the relief. Below, its own climb is drawn over the surface along it, so you can see where higher lines cover it. **From above** shows the plaque as other reliefs do, inked from low to high, with what was simplified. None of these views changes the solid, the file or the link.
 
@@ -330,6 +330,22 @@ Terraces add two sliders. **Smooth to terraced** moves the drawing between the s
 - **Each color change**, in the report, says which layer and height each filament starts at. **Save for Bambu Studio** makes the changes itself, with the filaments' colors chosen there. For **Save 3MF**, which is the same file as without filaments, enter them by hand in any slicer. Use the layer heights the report names, and leave variable layer height off.
 
 Each printed layer shows as a small step on smooth slopes; the report's notes give their length. Thinner layers in the slicer make a smoother climb.
+
+### Where lines crowd
+
+**Heights**, **Rise where lines crowd** turns a study's straight construction lines into one surface, high where many of them pass ([definitions](mathematics.md#line-density-reliefs)). The curve the lines touch rises as a ridge, though it is never drawn. Try **Chords & a cardioid**.
+
+The surface follows the settings as you change them, without being checked. **Prepare solid** then checks it, and only a prepared solid can be saved. Settings that say nothing about it, such as the line width and rim, hide until you choose another height.
+
+- **Blur radius**, under the drawing and beside the settings, is how far each line spreads. A narrow blur gives thin ridges, a wide one a rolling surface. The ridge stands a third of the blur to one side of the curve the lines touch.
+- **High rise** is the height at full density, above the floor.
+- **Full height (× even)** says which density stands that high, as a multiple of even density: the drawing's lines spread evenly. Empty is automatic. Denser places are cut off level. To give two reliefs the same contrast, copy the number the readout shows.
+- **Height from density** is **In proportion**, or **By the logarithm**, which lifts sparse places and flattens ridges.
+- **Lines are** **Samples of a family** or **A finite set**. As samples, drawing more of them changes nothing. As a set, each line counts once, so lines bunched together stand higher.
+
+**Tilted**, **In profile** and **From above** are three ways to look, and you can turn and zoom from any of them. **Turn the section** cuts across the plaque: the filled shape is the surface, the part above it what full height cuts off, the thin line the height the other way of taking it would give, and the dashed marks where the derived curve crosses. Below are the densities themselves, in lines per millimeter. None of these views changes the solid, the file or the link.
+
+An engraving's members add up, those whose construction lines it draws. A study without straight construction lines is refused under **Heights**.
 
 ### A hidden keyhole
 

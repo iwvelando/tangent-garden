@@ -473,6 +473,7 @@ export function ZoetropeWorkshop({
           notebook="2d"
           study={() => entry.link({ ...settings, open: true })}
           disabled={blocked || !holds}
+          label={label}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

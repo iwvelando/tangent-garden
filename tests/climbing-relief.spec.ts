@@ -603,12 +603,13 @@ test("Heights says where a rise does not apply, and sends none", async ({
   );
   await prepared(d);
   const heights = field(d, "Heights");
-  await expect(heights).toBeDisabled();
   await expect(heights).toHaveValue("one");
+  await expect(heights.locator('option[value="centers"]')).toHaveAttribute(
+    "disabled",
+    "",
+  );
   await expect(
-    d.getByText(
-      "Only an evolute's normals can rise, each to its own center of curvature.",
-    ),
+    d.getByText("Only an evolute's normals rise to centers of curvature."),
   ).toBeVisible();
   expect((await requests(page)).at(-1)).not.toHaveProperty("climb");
   // Grooves keep one depth; the rise returns with raised lines.

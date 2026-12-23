@@ -91,6 +91,7 @@ import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
 import { climbHelp } from "../web/relief/climb";
+import { crowdingHelp } from "../web/relief/density";
 import { colorHelp } from "../web/relief/colors";
 import { eyeHelp } from "../web/lace/eye";
 import { detailHelp } from "../web/detail/model";
@@ -235,6 +236,12 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("relief high rise", climbHelp.high);
   add("relief climb", climbHelp.shape, true);
   add("relief landings", climbHelp.levels, true);
+  // A rise where lines crowd (#774): its floor beside the diameter, then its
+  // rise and blur, its transfer and full height, in pairs.
+  for (const k of ["floor", "high", "blur", "transfer", "full"] as const)
+    add(`relief crowding ${k}`, crowdingHelp[k], true);
+  add("relief crowding count", crowdingHelp.count);
+  add("relief crowding grid", crowdingHelp.grid);
   // A bonded hanger's (#763), shown once Back is a bonded hanger: its
   // seat in the hanger, bond and spacers sit in pairs.
   for (const k of [
@@ -2027,6 +2034,24 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
       "About Climb",
     ]),
   );
+  // Where lines crowd, in place of the flat relief's own (#774).
+  await w.getByLabel("Heights", { exact: true }).selectOption("crowd");
+  expect((await fits()).map((e) => e.topic)).toEqual([
+    "About Treatment",
+    "About Diameter (mm)",
+    "About Floor (mm)",
+    "About Heights",
+    "About High rise (mm)",
+    "About Blur radius (mm)",
+    "About Height from density",
+    "About Full height (× even)",
+    "About Lines are",
+    "About Disk radius",
+    "About Back",
+    "About Printer",
+    "About Grid step (mm)",
+  ]);
+  await w.getByLabel("Heights", { exact: true }).selectOption("centers");
   // Its landings, once it is cut into them.
   await w.getByLabel("Climb", { exact: true }).selectOption("terraces");
   expect((await fits()).map((e) => e.topic)).toEqual(
@@ -2101,8 +2126,12 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     // physical/climb.go (validate).
     "The curve's and frame's rise: above 0, at most 20 mm",
     "above the low rise, at most 2,000 mm",
-    "Only an evolute's raised normals rise",
-    "need a floor and print face up",
+    "Only an evolute's normals rise",
+    "need raised lines and a floor, and print face up",
+    "The rise at full density: above 0, at most 2,000 mm",
+    "a radius of 0.2–300 mm",
+    "Above 0, at most 10,000",
+    "empty takes a sixth of the blur, at most 0.5 mm",
     "How many landings, an equal rise apart: 2–1,000",
     // physical/keyhole.go (validate) and keyhole.ts (mountProblem).
     "above 0, at most 300 mm",

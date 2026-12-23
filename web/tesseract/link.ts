@@ -1,12 +1,22 @@
 // The 4D notebook's study in a portable link (see ../study-link.ts).
 import type { QuaternionJulia } from "./quaternion";
-import { pathPhysicalLink, type PathPhysical } from "../paths/model";
-import { sectionPhysicalLink, type SectionPhysical } from "../sections/model";
+import {
+  defaultPathPhysical,
+  pathPhysicalLink,
+  weavePathSource,
+  type PathPhysical,
+} from "../paths/model";
+import {
+  defaultSectionPhysical,
+  sectionPhysicalLink,
+  type SectionPhysical,
+} from "../sections/model";
 import {
   animationTiming,
   conform,
   durationRange,
   LinkError,
+  linkedGroups,
   type SchemaOf,
   type Timing,
 } from "../study-link";
@@ -595,3 +605,11 @@ export function tesseractStudy(value: unknown): TesseractStudy {
     }),
   };
 }
+
+// What each kept workshop opens on, for a link that cannot carry a value as it
+// was left.
+linkedGroups("4d", tesseractStudy, {
+  physical: (_: unknown, study) =>
+    defaultPathPhysical(weavePathSource(study.config) ? "weave" : "framework"),
+  sectionPhysical: () => defaultSectionPhysical(),
+});

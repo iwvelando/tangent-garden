@@ -119,6 +119,9 @@ type PlanarSolidRequest struct {
 	// Climb raises the lines from their sources to their targets (#768),
 	// absent for one height.
 	Climb *Climb `json:"climb,omitempty"`
+	// Density raises the plaque where the source's straight construction
+	// lines crowd (#774), absent for one height.
+	Density *Density `json:"density,omitempty"`
 	// Colors, with a climb cut into landings, saves the relief a second time
 	// with each landing's filament assigned, for Bambu Studio (#770). The
 	// portable package and its settings leave them out.
@@ -299,6 +302,8 @@ type PlanarSolid struct {
 
 	// ClimbReport is a climbing relief's (#768).
 	ClimbReport *ClimbReport `json:"climb,omitempty"`
+	// DensityReport is a line-density relief's (#774).
+	DensityReport *DensityReport `json:"density,omitempty"`
 	// Colors are a terraced climb's filaments (#770); a stepped contour's are
 	// in its own report.
 	Colors *ColorsReport `json:"colors,omitempty"`
@@ -416,6 +421,11 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if q.Climb != nil {
 		if err := q.Climb.validate(q); err != nil {
+			return err
+		}
+	}
+	if q.Density != nil {
+		if err := q.Density.validate(q); err != nil {
 			return err
 		}
 	}
@@ -1215,6 +1225,9 @@ func linesCross(a, b, c, d complex128) bool {
 // the plaque within the approximation budget, builds the solid, checks it
 // as a mesh and against the profile, and writes the 3MF package.
 func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
+	if q.Density != nil {
+		return buildDensity(q, lim)
+	}
 	return buildPlanarSolid(q, lim, planarOptions{})
 }
 
@@ -2189,20 +2202,7 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 	}
 	out = append(out, approx)
 	if len(s.Members) > 0 {
-		var missing []string
-		for _, m := range s.Members {
-			if m.Status != MemberKept {
-				missing = append(missing, fmt.Sprintf("member %d: %s", m.Index+1, m.Detail))
-			}
-		}
-		mc := CheckItem{ID: "members", Label: "Every member drawn", Required: true, Evidence: Exact,
-			Status: pass(len(missing) == 0), Value: float64(len(s.Members) - len(missing)), Limit: float64(len(s.Members)),
-			Detail: fmt.Sprintf("%d of %d members drawn", len(s.Members)-len(missing), len(s.Members)),
-			Hint:   "Enlarge the disk, or choose other members or lines; no member is left out silently."}
-		if len(missing) > 0 {
-			mc.Detail += "; " + strings.Join(missing, "; ")
-		}
-		out = append(out, mc)
+		out = append(out, membersCheck(s.Members))
 	}
 	if s.Source.Virtual > 0 {
 		out = append(out, CheckItem{ID: "virtual", Label: "Virtual points left out", Evidence: Exact, Status: StatusWarn,
@@ -2213,16 +2213,39 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 			Value: float64(s.Source.Clipped), Detail: fmt.Sprintf("%d paths reach beyond the disk and are cut at its edge", s.Source.Clipped)})
 	}
 	top := math.Max(math.Max(s.Levels.Plan, s.Levels.Rest), s.Top)
-	env := q.Profile.Envelope
-	out = append(out, CheckItem{ID: "envelope", Label: "Fits the build envelope", Required: true, Evidence: Exact,
-		Status: pass(q.Diameter <= math.Min(env[0], env[1]) && top <= env[2]), Value: q.Diameter, Limit: math.Min(env[0], env[1]),
-		Hint: "Choose a smaller plaque, or a printer with a larger bed."})
+	out = append(out, envelopeCheck(q, top))
 	if q.Design.FaceDown && q.Design.Treatment == Raised && !q.Design.Openwork() {
 		out = append(out, CheckItem{ID: "face-down", Label: "Face down", Evidence: Exact, Status: StatusWarn,
 			Detail: "the floor prints on top, bridging every gap between the lines",
 			Hint:   "Print raised plaques face up, or as openwork."})
 	}
 	return out
+}
+
+// membersCheck is that no study or member was left out.
+func membersCheck(members []PlanarMember) CheckItem {
+	var missing []string
+	for _, m := range members {
+		if m.Status != MemberKept {
+			missing = append(missing, fmt.Sprintf("member %d: %s", m.Index+1, m.Detail))
+		}
+	}
+	mc := CheckItem{ID: "members", Label: "Every member drawn", Required: true, Evidence: Exact,
+		Status: pass(len(missing) == 0), Value: float64(len(members) - len(missing)), Limit: float64(len(members)),
+		Detail: fmt.Sprintf("%d of %d members drawn", len(members)-len(missing), len(members)),
+		Hint:   "Enlarge the disk, or choose other members or lines; no member is left out silently."}
+	if len(missing) > 0 {
+		mc.Detail += "; " + strings.Join(missing, "; ")
+	}
+	return mc
+}
+
+// envelopeCheck is that a relief this high fits the printer.
+func envelopeCheck(q PlanarSolidRequest, top float64) CheckItem {
+	env := q.Profile.Envelope
+	return CheckItem{ID: "envelope", Label: "Fits the build envelope", Required: true, Evidence: Exact,
+		Status: pass(q.Diameter <= math.Min(env[0], env[1]) && top <= env[2]), Value: q.Diameter, Limit: math.Min(env[0], env[1]),
+		Hint: "Choose a smaller plaque, or a printer with a larger bed."}
 }
 
 // ParsePlanarSolidRequest reads one relief request from JSON, as a worker

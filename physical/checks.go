@@ -136,17 +136,7 @@ func sizeChecks(d Design, p Profile) []CheckItem {
 	out = append(out, CheckItem{ID: "line", Label: what, Required: true, Status: pass(d.Line >= lineNeed), Evidence: Conservative,
 		Value: d.Line, Limit: lineNeed, Detail: "every point of the plan lies in a disk of this width inside it",
 		Hint: "Widen the lines to the profile's minimum."})
-	floorWhat := "Floor under the lines"
-	if d.Treatment == Recessed {
-		floorWhat = "Floor under the grooves"
-	}
-	if d.Openwork() {
-		out = append(out, CheckItem{ID: "floor", Label: "Openwork: no floor", Required: true, Status: StatusPass, Evidence: Exact,
-			Detail: "nothing joins the pieces but the lace itself"})
-	} else {
-		out = append(out, CheckItem{ID: "floor", Label: floorWhat, Required: true, Status: pass(d.Floor >= p.Floor), Evidence: Exact,
-			Value: d.Floor, Limit: p.Floor, Hint: fmt.Sprintf("Raise the floor to %s mm or more, or set it to 0 for openwork.", strconv.FormatFloat(p.Floor, 'f', -1, 64))})
-	}
+	out = append(out, floorCheck(d, p))
 	reliefWhat := "Relief height"
 	if d.Treatment == Recessed {
 		reliefWhat = "Groove depth"
@@ -164,6 +154,20 @@ func sizeChecks(d Design, p Profile) []CheckItem {
 		out = append(out, layerNote(h.id, h.label, h.v, p))
 	}
 	return out
+}
+
+// floorCheck is the material under the plan.
+func floorCheck(d Design, p Profile) CheckItem {
+	if d.Openwork() {
+		return CheckItem{ID: "floor", Label: "Openwork: no floor", Required: true, Status: StatusPass, Evidence: Exact,
+			Detail: "nothing joins the pieces but the lace itself"}
+	}
+	what := "Floor under the lines"
+	if d.Treatment == Recessed {
+		what = "Floor under the grooves"
+	}
+	return CheckItem{ID: "floor", Label: what, Required: true, Status: pass(d.Floor >= p.Floor), Evidence: Exact,
+		Value: d.Floor, Limit: p.Floor, Hint: fmt.Sprintf("Raise the floor to %s mm or more, or set it to 0 for openwork.", strconv.FormatFloat(p.Floor, 'f', -1, 64))}
 }
 
 // layerNote says how many layers a top prints in, and what height a slicer

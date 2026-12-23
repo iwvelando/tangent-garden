@@ -166,6 +166,28 @@ var BowlLimits = Limits{
 	Package:     192 << 20,
 }
 
+// DensityLimits are the ceilings a line-density relief builds under (#774):
+// a height field, whose nodes hold one number each.
+var DensityLimits = Limits{
+	Strokes:     DefaultLimits.Strokes,
+	Nodes:       16_000_000,
+	Evaluations: DefaultLimits.Evaluations,
+	Vertices:    600_000,
+	Triangles:   3_000_000,
+	PairTests:   120_000_000,
+	Rounds:      DefaultLimits.Rounds,
+	Package:     192 << 20,
+}
+
+// PlanarLimits is the ceilings a planar request builds under in the app: a
+// line-density relief's, or DefaultLimits.
+func PlanarLimits(q PlanarSolidRequest) Limits {
+	if q.Density != nil {
+		return DensityLimits
+	}
+	return DefaultLimits
+}
+
 // BowlGCPercent is the collector's target a bowl builds under in the
 // browser: the heap may grow a quarter past its live data, not double it.
 // Measured natively at 300 mm, the peak fell from 533 to 396 MiB with the

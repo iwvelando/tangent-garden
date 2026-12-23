@@ -55,6 +55,10 @@ type Request struct {
 	// and refined to it (see engine/adaptive.go); it changes nothing but
 	// the refined curves.
 	View *View `json:"view,omitempty"`
+	// Dense admits as many lines as samples, past the notebook's 2,048, for
+	// a caller that integrates over the family rather than draws it
+	// (physical, line density). A request can't ask for it.
+	Dense bool `json:"-"`
 	// given, when set, is the curve in place of Curve's formula (see
 	// ComputeOn).
 	given curveFunc
@@ -167,7 +171,7 @@ func Compute(q Request) (Result, error) {
 	if q.Samples < 64 || q.Samples > 32768 {
 		return out, fieldErr("samples", "samples must be 64–32768 and lines 2–2048, with no more lines than samples")
 	}
-	if q.Lines < 2 || q.Lines > 2048 || q.Lines > q.Samples {
+	if q.Lines < 2 || q.Lines > 2048 && !q.Dense || q.Lines > q.Samples {
 		return out, fieldErr("lines", "samples must be 64–32768 and lines 2–2048, with no more lines than samples")
 	}
 	if q.View != nil && !q.View.valid() {

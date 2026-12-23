@@ -420,6 +420,7 @@ test("#768's change reaches physical mesh validation and the shared viewer's use
       "physical/climb_test.go",
       "physical/climbreport_test.go",
       "scripts/climb-slices.mjs",
+      "scripts/density-slices.mjs",
       "tests/climbing-relief.spec.ts",
       "web/examples/2d/the-crown-of-curvature-dark.webp",
       "web/relief/Tilted.tsx",
@@ -1568,7 +1569,10 @@ test("Go only the print functions reach is planned by the workshops that call th
 test("a print function's own bridge file is planned by its workshop alone", () => {
   const plan = engineOf("cmd/wasm/planarsolid.go");
   assert.deepEqual(plan.engine[0].functions, ["tangentGardenPlanarSolid"]);
-  assert.deepEqual(plan.engine[0].consumers, ["web/relief/Workshop.tsx"]);
+  assert.deepEqual(plan.engine[0].consumers, [
+    "web/relief/Crowded.tsx",
+    "web/relief/Workshop.tsx",
+  ]);
   assert.ok(obligations(plan).includes("transport"));
   has(
     plan,

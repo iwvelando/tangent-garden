@@ -1,8 +1,9 @@
 // A climbing relief from the side (#768): the prepared solid's own
 // triangles under a low light, where its slopes show, and one line followed
-// from the curve to its center of curvature. The view, the light and the
-// line followed are the workshop's alone: they never reach the request, the
-// file or a link.
+// from the curve to its center of curvature. A line-density relief is seen the
+// same way, with a section across it (#774, Crowded.tsx). The view, the light,
+// the line followed and the section are the workshop's alone: they never reach
+// the request, the file or a link.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LegendEntries } from "../Legend";
 import { count, plural, readout } from "../number-format";
@@ -10,6 +11,7 @@ import { plotPalette } from "../palette";
 import { createMeshViewer, turnBasis, type Turn } from "../paths/viewer";
 import {
   climbInk,
+  fieldInk,
   filamentEntries,
   filamentInk,
   floorInk,
@@ -32,6 +34,7 @@ import {
   landingLayers,
   type ClimbReport,
 } from "./climb";
+import { sectionLine } from "./density";
 import type { PlanarSolid } from "./model";
 import "../paths/paths.css";
 
@@ -43,7 +46,7 @@ const rgb = (hex: string): [number, number, number] => [
   parseInt(hex.slice(5, 7), 16) / 255,
 ];
 // Low enough to look across the slopes, the plaque filling the frame.
-const opening: Turn = { yaw: 0.5, pitch: 0.5, zoom: 1.75 };
+export const opening: Turn = { yaw: 0.5, pitch: 0.5, zoom: 1.75 };
 // Where the lamp stands when the view opens, and its height, in degrees.
 const openingLight = 235;
 const lampHeight = (24 * Math.PI) / 180;
@@ -62,6 +65,8 @@ export function useTilted() {
   // The layer a pre-colored print is stopped at (#770), counted from 1; 0 is
   // the whole print.
   const [layer, setLayer] = useState(0);
+  // The way a line-density relief's section runs, in degrees (#774).
+  const [section, setSection] = useState(90);
   return {
     turn,
     setTurn,
@@ -75,6 +80,8 @@ export function useTilted() {
     setLanding,
     layer,
     setLayer,
+    section,
+    setSection,
     reset: () => {
       setTurn(opening);
       setLight(openingLight);
@@ -141,9 +148,10 @@ export function TiltedRelief({
   // The frame's width over its height, for what is drawn over it.
   const [aspect, setAspect] = useState(4 / 3);
   const { turn, setTurn, light } = tilt;
-  const climb = solid.climb!;
+  // One or the other: lines that climb, or a height field.
+  const { climb, density } = solid;
   const p = plotPalette(dark, scheme);
-  const blend = drawnBlend(climb, tilt);
+  const blend = climb ? drawnBlend(climb, tilt) : 1;
   const landing = shownLanding(climb, tilt.landing);
   const colors = solid.colors;
   const stopped = shownLayer(colors, tilt.layer);
@@ -181,7 +189,7 @@ export function TiltedRelief({
   };
   useEffect(() => {
     const { vertices: v, triangles: t } = solid;
-    const floor = solid.levels.Rest + 1e-6;
+    const floor = density ? -1 : solid.levels.Rest + 1e-6;
     const parts = new Int32Array(t.length / 3);
     for (let i = 0; i < parts.length; i++)
       parts[i] =
@@ -197,18 +205,28 @@ export function TiltedRelief({
       rgb(climbInk(p, 0)),
       rgb(climbInk(p, 1)),
     ];
+    const [from, to] = climb
+      ? [climb.low, climb.high]
+      : [solid.levels.Rest, solid.levels.Plan];
+    // A height field's few shades are worked out once: it is drawn again as a
+    // control moves.
+    const shades =
+      density &&
+      Array.from({ length: 256 }, (_, i) => rgb(fieldInk(p, i / 255)));
     const inkAt = (z: number) => {
       const s = Math.max(
         0,
-        Math.min(1, (z - climb.low) / Math.max(1e-9, climb.high - climb.low)),
+        Math.min(1, (z - from) / Math.max(1e-9, to - from)),
       );
-      return low.map((a, k) => a + s * (high[k] - a)) as typeof low;
+      return shades
+        ? shades[Math.round(255 * s)]
+        : (low.map((a, k) => a + s * (high[k] - a)) as typeof low);
     };
     viewer.current?.upload(v, t, parts, [ground, low], 0, (part, z) =>
       part ? inkAt(z) : ground,
     );
     viewer.current?.between(
-      climb.between ?? new Float32Array(),
+      climb?.between ?? new Float32Array(),
       (z, highest) => (highest > floor ? inkAt(z) : ground),
     );
     // A pre-colored print's layers, each in its filament's ink.
@@ -247,7 +265,13 @@ export function TiltedRelief({
 
   // The followed line over the drawing, at the surface's own height, as the
   // viewer projects it: about the center of the solid's box.
-  const followed = followedLine(climb, tilt.followed, blend);
+  const followed = useMemo(
+    () =>
+      climb
+        ? followedLine(climb, tilt.followed, blend)
+        : density && sectionLine(density, solid, tilt.section),
+    [solid, tilt.followed, tilt.section, blend],
+  );
   const path = useMemo(() => {
     if (!followed) return "";
     const { min, max } = solid.mesh;
@@ -277,7 +301,7 @@ export function TiltedRelief({
       on = true;
     });
     return d;
-  }, [solid, turn, tilt.followed, aspect, blend, printed]);
+  }, [followed, turn, aspect, printed]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -301,6 +325,7 @@ export function TiltedRelief({
         className="paths-canvas"
         role="img"
         aria-busy={busy}
+        data-blur={density?.blur}
         aria-label={
           stale
             ? "The relief last prepared, tilted, before the settings changed"
