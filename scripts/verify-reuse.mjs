@@ -1,5 +1,6 @@
 // What a reviewer's local run may take from CI instead of running it again
-// (#920). Every pull request run is exhaustive, so once a reviewer has
+// (#920), and what an implementer's leaves to CI for that run (`leaveToCi`,
+// #930). Every pull request run is exhaustive, so once a reviewer has
 // pushed a fix, CI runs the same Chromium spec files on the same tree as
 // `make verify-change ARGS="--role reviewer"` would, sooner. This module
 // decides, spec file by spec file, whether that run proves the obligation,
@@ -544,6 +545,48 @@ export function ciSeconds(job, files, durations, now) {
       ? (now - Date.parse(job.started_at)) / 1000
       : 0;
   return Math.max(30, expected - elapsed);
+}
+
+// Which of `units` an implementer's run leaves to the pull request's own CI
+// (#930): all of them when its slowest shard that holds one is expected to
+// finish sooner than they would here, else none, with the reason. Both
+// estimates are the ones `settle` waits by, for a run not started yet. It
+// reads nothing from GitHub and proves nothing: a reviewer's run owes every
+// unit left. So what that run could not take from CI is not left to it.
+export function leaveToCi({ units, schedule, untrusted, ref }) {
+  const { names, durations, total } = schedule;
+  const none = (reason, seconds = {}) => ({
+    units: [],
+    reason,
+    hereSeconds: null,
+    ciSeconds: null,
+    ...seconds,
+  });
+  if (untrusted.length)
+    return none(
+      `a reviewer could take nothing from CI: what decides that is not the base's: ${untrusted.slice(0, 5).join(", ")}${untrusted.length > 5 ? ` and ${untrusted.length - 5} more` : ""}`,
+    );
+  if (ref !== "origin/main")
+    return none(`the plan compares ${ref ?? "nothing"}, not origin/main`);
+  if (!total) return none("the workflow names no Chromium shard count");
+  const files = units.map(fileOf);
+  const holding = packing(
+    [...new Set([...names, ...files])],
+    durations,
+  )(total).filter((shard) => files.some((f) => shard.includes(f)));
+  if (!holding.length) return none("no shard would hold them");
+  const seconds = {
+    hereSeconds: localSeconds(units, durations),
+    ciSeconds: Math.max(
+      ...holding.map((shard) => ciSeconds(null, shard, durations, 0)),
+    ),
+  };
+  return seconds.ciSeconds < seconds.hereSeconds
+    ? { units, reason: null, ...seconds }
+    : none(
+        `CI is not expected sooner (about ${Math.ceil(seconds.ciSeconds / 60)} min, against ${Math.ceil(seconds.hereSeconds / 60)} here)`,
+        seconds,
+      );
 }
 
 const poll = 30;

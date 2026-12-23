@@ -35,6 +35,7 @@ import {
   stageUnits,
   verifyChange,
 } from "./verify-change.mjs";
+import { checkingCode } from "./verify-reuse.mjs";
 
 const root = join(import.meta.dirname, "..");
 const repoSource = (() => {
@@ -2408,6 +2409,372 @@ test("--wait takes minutes, and only a number of them", async () => {
         verifyChange({ argv: reviewer("--wait", bad), ...f.options }),
         /--wait/,
       );
+  } finally {
+    f.r.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// An implementer's run and the Chromium spec files it leaves to the pull
+// request's own CI (#930): pending, owed by the reviewer's run, never passed.
+
+// `reviewed`'s repository, with the estimate standing in: CI sooner, or not.
+const handedOff = (over = {}) =>
+  reviewed([["a.spec.ts", "b.spec.ts", "c.spec.ts"]], {
+    ...over,
+    options: {
+      expect: ({ units }) => ({
+        units,
+        reason: null,
+        hereSeconds: 2880,
+        ciSeconds: 1020,
+        ...over.expect,
+      }),
+      ...over.options,
+    },
+  });
+
+test("an implementer's run leaves Chromium pending when CI is expected sooner", async () => {
+  const f = handedOff();
+  try {
+    const lines = [];
+    const { code, record } = await verifyChange({
+      ...f.options,
+      log: (s) => lines.push(s),
+    });
+    assert.equal(code, 0, record.failed);
+    // None ran, CI was asked nothing, and the rest ran here.
+    assert.deepEqual(f.files, []);
+    assert.deepEqual(f.asked, []);
+    assert.ok(record.executed.includes("check:format"));
+    assert.deepEqual(record.leftToCi.units, chromium("a", "b", "c"));
+    // Pending is never passed: not run, not credited, not in the summary.
+    assert.ok(!record.executed.some((u) => u.startsWith("chromium:")));
+    assert.equal(record.reuse, null);
+    const text = handoff(record);
+    assert.doesNotMatch(/\*\*Ran:\*\*.*/.exec(text)[0], /Chromium/);
+    assert.match(
+      text,
+      /\*\*Pending in CI, not run here:\*\* 3 Chromium spec files.*17 min.*48/,
+    );
+    assert.match(
+      text,
+      /\*\*Result:\*\* passed for what ran here; 3 Chromium spec files are pending in CI, not passed\./,
+    );
+    assert.match(
+      text,
+      /Owed: The reviewer's `make verify-change ARGS="--role reviewer"` on the final head.*--recheck/,
+    );
+    for (const u of chromium("a", "b", "c")) assert.ok(text.includes(u), u);
+    assert.match(
+      lines.at(-1),
+      /passed here; 3 Chromium spec files are pending in CI, not passed/,
+    );
+  } finally {
+    f.r.cleanup();
+  }
+});
+
+test("--local, a slower CI, a failed estimate and a hand-added file run here", async () => {
+  const everything = ["tests/a.spec.ts tests/b.spec.ts tests/c.spec.ts"];
+  for (const [argv, over, reason] of [
+    [["--local"], {}, /--local/],
+    [
+      [],
+      { expect: { units: [], reason: "CI is not expected sooner" } },
+      /not expected sooner/,
+    ],
+    [
+      [],
+      {
+        options: {
+          expect: () => {
+            throw new Error("no schedule");
+          },
+        },
+      },
+      /no schedule/,
+    ],
+  ]) {
+    const f = handedOff(over);
+    try {
+      const lines = [];
+      const { code, record } = await verifyChange({
+        argv,
+        ...f.options,
+        log: (s) => lines.push(s),
+      });
+      assert.equal(code, 0, record.failed);
+      assert.deepEqual(
+        f.files.map(([, list]) => list),
+        everything,
+      );
+      assert.deepEqual(record.leftToCi.units, []);
+      assert.match(record.leftToCi.reason, reason);
+      assert.match(lines.join("\n"), reason);
+      assert.doesNotMatch(handoff(record), /ending in CI/);
+      assert.match(handoff(record), /\*\*Result:\*\* passed\./);
+    } finally {
+      f.r.cleanup();
+    }
+  }
+  const f = handedOff();
+  try {
+    const plan = widen(makePlan({ cwd: f.r.dir }), {
+      unit: "chromium:tests/b.spec.ts",
+      reason: "its shader is this machine's to draw",
+      role: "implementer",
+      at: "2026-12-23T00:00:00Z",
+    });
+    const file = join(f.r.dir, ".verification", "widened.json");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(plan));
+    const { record } = await verifyChange({
+      argv: ["--plan", file],
+      ...f.options,
+    });
+    assert.deepEqual(
+      f.files.map(([, list]) => list),
+      ["tests/b.spec.ts"],
+    );
+    assert.deepEqual(record.leftToCi.units, chromium("a", "c"));
+    assert.deepEqual(
+      record.executed.filter((u) => u.startsWith("chromium:")),
+      chromium("b"),
+    );
+  } finally {
+    f.r.cleanup();
+  }
+});
+
+test("a reviewer's run never leaves a file pending, and other routes never ask", async () => {
+  const never = () => {
+    throw new Error("asked for an estimate");
+  };
+  // CI proves nothing, so the reviewer runs all three.
+  const f = reviewed([[]], { options: { expect: never } });
+  try {
+    const { code, record } = await verifyChange({
+      argv: reviewer(),
+      ...f.options,
+    });
+    assert.equal(code, 0, record.failed);
+    assert.equal(record.leftToCi, null);
+    assert.deepEqual(
+      record.executed.filter((u) => u.startsWith("chromium:")),
+      chromium("a", "b", "c"),
+    );
+    f.r.write({ "package.json": "{}\n" });
+    f.ran.length = 0;
+    const full = await verifyChange(f.options);
+    assert.deepEqual(f.ran, ["pre-pr"]);
+    assert.equal(full.record.leftToCi, null);
+  } finally {
+    f.r.cleanup();
+  }
+});
+
+test("a run that failed or was stopped hands nothing to CI", async () => {
+  for (const stop of [false, true]) {
+    const f = handedOff();
+    try {
+      const controller = new AbortController();
+      const inner = f.options.run;
+      f.options.run = async (s, o) => {
+        const ok = await inner(s, o);
+        if (s.name !== "format-check") return ok;
+        if (stop) controller.abort();
+        return false;
+      };
+      const lines = [];
+      const { code, record } = await verifyChange({
+        ...f.options,
+        controller,
+        log: (s) => lines.push(s),
+      });
+      assert.equal(code, stop ? 130 : 1);
+      const text = handoff(record);
+      assert.match(
+        text,
+        /\*\*Not run:\*\* 3 Chromium spec files.*did not pass.*run it again/,
+      );
+      assert.doesNotMatch(text, /ending in CI/);
+      assert.doesNotMatch(text, /Owed: The reviewer's/);
+      assert.doesNotMatch(lines.at(-1), /ending in CI/);
+    } finally {
+      f.r.cleanup();
+    }
+  }
+});
+
+test("a run stopped only for its own pictures still names what it left pending", () => {
+  const plan = planOf([m("web/engine.worker.ts")]);
+  const stages = stagesFor(plan, { darwin: true, leave: true });
+  const text = handoff(
+    changeRecord(
+      {
+        ok: false,
+        failed: "gallery",
+        times: [{ name: "verify-change", seconds: 1 }],
+        results: [],
+        notRun: [],
+        executed: [],
+        vanished: [],
+        messages: [],
+      },
+      {
+        plan,
+        route: route(plan),
+        stages,
+        role: "implementer",
+        darwin: true,
+        leftToCi: {
+          units: stages.pending,
+          reason: null,
+          hereSeconds: 2880,
+          ciSeconds: 1020,
+        },
+      },
+    ),
+  );
+  assert.match(text, /\*\*Result:\*\* failed at gallery/);
+  assert.match(text, /\*\*Pending in CI, not run here:\*\* 2\d\d /);
+  assert.match(text, /Owed: The reviewer's/);
+});
+
+test("on a real broad plan the reviewer's run owes every file left pending", () => {
+  for (const path of [
+    "web/main.tsx",
+    "web/study-link.ts",
+    "engine/expr/expr.go",
+    "web/engine.worker.ts",
+  ]) {
+    const plan = planOf([m(path)]);
+    const given = stagesFor(plan, { darwin: true, leave: true });
+    const taken = stagesFor(plan, { darwin: true, reuse: true });
+    const owed = taken.after.find((s) => s.fromCi).units;
+    assert.ok(given.pending.length > 200, `${path}: ${given.pending.length}`);
+    assert.deepEqual(given.pending, owed, path);
+    // Nothing lost: pending or in one stage, and nothing in both.
+    assert.deepEqual(stageUnits(given), nonLocal(plan), path);
+    const ran = [
+      ...given.quick,
+      given.scripts,
+      given.go,
+      given.build,
+      given.wasm,
+      ...given.after,
+    ]
+      .filter(Boolean)
+      .flatMap((s) => s.units);
+    assert.ok(!ran.some((u) => given.pending.includes(u)), path);
+    // What stays: the gallery check beside the artwork, and WebKit.
+    const everything = stagesFor(plan, { darwin: true });
+    assert.deepEqual(
+      stageFor(given, "test-webkit")?.units,
+      stageFor(everything, "test-webkit")?.units,
+    );
+    if (given.thumbnails) {
+      const here = stageFor(given, "test-browser");
+      assert.deepEqual(
+        [...here.units, ...here.extra],
+        ["chromium:tests/gallery.spec.ts"],
+      );
+    }
+  }
+});
+
+test("a build only for the browsers is not made when they are left to CI", () => {
+  const plan = planOf([m("tests/lace.spec.ts")]);
+  assert.ok(!nonLocal(plan).some((u) => u === "check:build"));
+  assert.ok(stagesFor(plan, { darwin: true }).build);
+  assert.ok(stagesFor(plan, { darwin: true, reuse: true }).build);
+  const left = stagesFor(plan, { darwin: true, leave: true });
+  assert.ok(left.pending.length);
+  assert.equal(left.build, null);
+  assert.ok(!left.after.some((s) => s.browser));
+});
+
+test("from Git alone: a change to the checking code keeps everything here, one on main does not", async () => {
+  const r = repo();
+  const names = Array.from({ length: 24 }, (_, i) => `tests/f${i}.spec.ts`);
+  const each = (text) => Object.fromEntries(names.map((f) => [f, text]));
+  const here = (f) => readFileSync(join(root, f), "utf8");
+  try {
+    r.commit(
+      {
+        ...seed,
+        ...each("test();\n"),
+        ...Object.fromEntries(checkingCode.map((f) => [f, here(f)])),
+        ".github/workflows/ci.yml": here(".github/workflows/ci.yml"),
+        "tests/test-durations.json": JSON.stringify(
+          Object.fromEntries(names.map((f) => [f.slice(6), 600])),
+        ),
+      },
+      "seed",
+    );
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.run("checkout", "-q", "-b", "topic");
+    r.commit(each("test(1);\n"), "change");
+    const { options } = inRepo(r);
+    const dry = async () =>
+      (await verifyChange({ argv: ["--dry-run"], ...options })).leftToCi;
+    assert.equal((await dry()).units.length, 24, (await dry()).reason);
+    // What main has gained since the merge base is not this change's.
+    r.run("checkout", "-q", "main");
+    r.commit({ "scripts/pre-pr.mjs": "0;\n" }, "main moves");
+    r.run("update-ref", "refs/remotes/origin/main", "HEAD");
+    r.run("checkout", "-q", "topic");
+    assert.equal((await dry()).units.length, 24, (await dry()).reason);
+    // An uncommitted edit to a module a credit rests on, which the planner
+    // does not answer with the full suite.
+    const edited = "scripts/verification-cost.mjs";
+    r.write({ [edited]: `${here(edited)}// edited\n` });
+    const kept = await dry();
+    assert.deepEqual(kept.units, []);
+    assert.match(kept.reason, /not the base's: scripts\/verification-cost/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test("--recheck refuses a pending handoff nobody reviewed, and an older head's record", async () => {
+  const f = handedOff();
+  try {
+    const lines = [];
+    const green = () => ({
+      refusal: async () => [],
+      settle: async ({ wanted }) => ({
+        credited: wanted.map((unit) => ({ unit })),
+        owed: [],
+        refused: [],
+        failures: [],
+        run: { id: 7, attempt: 1, conclusion: "success" },
+      }),
+    });
+    const recheck = async () => {
+      lines.length = 0;
+      const { code } = await verifyChange({
+        argv: ["--recheck"],
+        ...f.options,
+        log: (s) => lines.push(s),
+        evidence: green,
+      });
+      return [code, lines.join("\n")];
+    };
+    await verifyChange(f.options);
+    // CI is green and the head unchanged: the implementer's run still
+    // proves none of the three.
+    const [code, text] = await recheck();
+    assert.equal(code, 1, text);
+    assert.match(text, /only an implementer's, which left 3 .*pending/);
+    await verifyChange({ argv: reviewer(), ...f.options });
+    assert.equal((await recheck())[0], 0, lines.join("\n"));
+    // A push that touches only Markdown is another head all the same.
+    f.r.commit({ "docs/a.md": "b\n" }, "docs");
+    const [later, why] = await recheck();
+    assert.equal(later, 1);
+    assert.match(why, /no reviewer's record of tree/);
   } finally {
     f.r.cleanup();
   }

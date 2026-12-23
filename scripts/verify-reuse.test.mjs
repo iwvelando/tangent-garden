@@ -22,6 +22,7 @@ import {
   caseList,
   checkingCode,
   ciSeconds,
+  leaveToCi,
   localSeconds,
   ghProblem,
   packing,
@@ -1130,6 +1131,94 @@ test("the estimates grow with the recorded durations", () => {
   assert.equal(Math.round(early - later), 300);
   // Past its estimate a shard is still running, not finished.
   assert.ok(ciSeconds(j, ["two.spec.ts"], durations, Date.parse(at(59))) > 0);
+});
+
+// ---------------------------------------------------------------------------
+// What an implementer's run leaves to CI (#930).
+
+// Twenty files of 600 s, one to a shard: one alone is quicker here than the
+// shard that holds it, and all of them together are not.
+const many = Array.from({ length: 20 }, (_, i) => `f${i}.spec.ts`);
+const plenty = {
+  units: many.map((f) => `chromium:tests/${f}`),
+  schedule: {
+    names: many,
+    durations: Object.fromEntries(many.map((f) => [f, 600])),
+    total: 20,
+  },
+  untrusted: [],
+  ref: "origin/main",
+};
+
+test("Chromium is left to CI only when CI is expected to finish it sooner", () => {
+  const all = leaveToCi(plenty);
+  assert.deepEqual(all.units, plenty.units);
+  assert.equal(all.reason, null);
+  assert.equal(
+    all.hereSeconds,
+    localSeconds(all.units, plenty.schedule.durations),
+  );
+  assert.ok(all.ciSeconds > 0 && all.ciSeconds < all.hereSeconds);
+  // The slowest shard that holds one of them decides, by the estimate a
+  // reviewer's wait uses.
+  assert.equal(
+    all.ciSeconds,
+    ciSeconds(null, [many[0]], plenty.schedule.durations, 0),
+  );
+  // One file is quicker here than any shard, so nothing is left.
+  const one = leaveToCi({ ...plenty, units: plenty.units.slice(0, 1) });
+  assert.deepEqual(one.units, []);
+  assert.match(one.reason, /not expected sooner/);
+  // All or none, turning exactly where the two estimates cross.
+  for (let n = 1; n <= many.length; n++) {
+    const r = leaveToCi({ ...plenty, units: plenty.units.slice(0, n) });
+    assert.equal(r.units.length, r.ciSeconds < r.hereSeconds ? n : 0, `${n}`);
+  }
+});
+
+test("a slow shard that holds none of the files does not decide", () => {
+  const slow = "slow.spec.ts";
+  const r = leaveToCi({
+    ...plenty,
+    schedule: {
+      names: [...many, slow],
+      durations: { ...plenty.schedule.durations, [slow]: 6000 },
+      total: 21,
+    },
+  });
+  assert.deepEqual(r.units, plenty.units);
+  assert.equal(
+    r.ciSeconds,
+    ciSeconds(null, [many[0]], plenty.schedule.durations, 0),
+  );
+});
+
+test("nothing is left to CI that a reviewer could not take from it", () => {
+  for (const [over, reason] of [
+    [{ untrusted: ["scripts/verification-cost.mjs"] }, /verification-cost/],
+    [{ ref: "origin/topic" }, /origin\/topic, not origin\/main/],
+    [{ ref: undefined }, /not origin\/main/],
+    [{ schedule: { ...plenty.schedule, total: null } }, /shard/],
+  ]) {
+    const r = leaveToCi({ ...plenty, ...over });
+    assert.deepEqual(r.units, [], String(reason));
+    assert.match(r.reason, reason);
+  }
+  assert.deepEqual(leaveToCi({ ...plenty, units: [] }).units, []);
+});
+
+test("a spec file Git does not track yet is estimated in the shard it will join", () => {
+  const heavy = "new.spec.ts";
+  const r = leaveToCi({
+    ...plenty,
+    units: [...plenty.units, `chromium:tests/${heavy}`],
+    schedule: {
+      ...plenty.schedule,
+      durations: { ...plenty.schedule.durations, [heavy]: 6000 },
+    },
+  });
+  assert.ok(r.ciSeconds > 6000 / 2, `${r.ciSeconds}`);
+  assert.deepEqual(r.units, []);
 });
 
 // ---------------------------------------------------------------------------

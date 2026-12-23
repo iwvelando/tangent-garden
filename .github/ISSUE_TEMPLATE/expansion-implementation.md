@@ -54,7 +54,8 @@ Excluded:
      A new test that adds material time names its fault, layer and estimated cost
      (docs/contributing.md, Choosing a test's layer); new spec files and Go tests need no
      duration refresh (Schedule maintenance). `make verify-plan` explains which checks
-     the change could need, and `make verify-change` runs them as final verification;
+     the change could need, and `make verify-change` runs them as final verification
+     (say so here if a change must keep its Chromium run local, `ARGS="--local"`);
      a new caller of a printable-solid bridge function needs its engine boundary reviewed;
      a heavy Go test exempted from the race pass is recorded in the same PR (Race eligibility);
      name any local evidence beyond the plan's obligations (a slicer, a device). -->

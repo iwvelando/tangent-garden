@@ -522,6 +522,26 @@ test("local records of make verify-change are read beside make pre-pr's", () => 
           route: { kind: "affected", command: "make verify-change" },
         }),
       ],
+      [
+        "handoff.json",
+        record("tangent-garden/verify-change-record", {
+          head: "b".repeat(40),
+          route: { kind: "affected", command: "make verify-change" },
+          leftToCi: {
+            units: ["chromium:tests/a.spec.ts", "chromium:tests/b.spec.ts"],
+          },
+        }),
+      ],
+      [
+        "stopped.json",
+        record("tangent-garden/verify-change-record", {
+          head: "c".repeat(40),
+          ok: false,
+          failed: "test-go",
+          route: { kind: "affected", command: "make verify-change" },
+          leftToCi: { units: ["chromium:tests/a.spec.ts"] },
+        }),
+      ],
       ["other.json", { schema: "something-else" }],
     ].map(([name, json]) => {
       writeFileSync(join(dir, name), JSON.stringify(json));
@@ -551,7 +571,21 @@ test("local records of make verify-change are read beside make pre-pr's", () => 
       [
         ["pre-pr", null, 100],
         ["verify-change", "affected", 100],
+        ["verify-change", "affected", 100],
+        ["verify-change", "affected", 100],
       ],
+    );
+    // A run that left files to CI never reads as a plain pass (#930).
+    const line = (head) =>
+      result.stdout.split("\n").find((l) => l.includes(`on ${head}`));
+    assert.match(line("aaaaaaaa"), /; passed;/);
+    assert.match(
+      line("bbbbbbbb"),
+      /; passed what it ran, with 2 Chromium spec files pending in CI, not run here;/,
+    );
+    assert.match(
+      line("cccccccc"),
+      /; failed at test-go, with 1 Chromium spec file not run here;/,
     );
     assert.match(result.stdout, /local verify-change on aaaaaaaa/);
     assert.match(result.stdout, /local pre-pr on aaaaaaaa/);

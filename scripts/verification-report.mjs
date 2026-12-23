@@ -358,7 +358,10 @@ function printReport(report, log) {
   }
   for (const l of report.local)
     log(
-      `  local ${l.kind} on ${l.head.slice(0, 8)}: ${minutes(l.wallSeconds)} wall, ${minutes(l.stageSeconds)} of stages (${minutes(l.overlapSeconds)} overlapping); build ${l.build ?? "unknown"}; ${l.ok ? "passed" : `failed at ${l.failed}`}` +
+      `  local ${l.kind} on ${l.head.slice(0, 8)}: ${minutes(l.wallSeconds)} wall, ${minutes(l.stageSeconds)} of stages (${minutes(l.overlapSeconds)} overlapping); build ${l.build ?? "unknown"}; ${l.ok ? (l.pending ? "passed what it ran" : "passed") : `failed at ${l.failed}`}` +
+        (l.pending
+          ? `, with ${l.pending.files} Chromium spec file${l.pending.files === 1 ? "" : "s"} ${l.ok ? "pending in CI, " : ""}not run here`
+          : "") +
         (l.fromCi
           ? `; ${l.fromCi.files} spec files taken from CI run ${l.fromCi.run}, not run here (waited ${minutes(l.fromCi.waitedSeconds)})`
           : "") +

@@ -8,6 +8,7 @@
 //   make verify-change                         plan and run the working tree
 //   make verify-change ARGS="--dry-run"        show the route, run nothing
 //   make verify-change ARGS="--dry-run --head <rev>"  a commit's route
+//   make verify-change ARGS="--local"          leaves no spec file to CI
 //   make verify-change ARGS="--role reviewer"  a reviewer's run, which
 //       takes the Chromium spec files CI has proved on this exact tree
 //   make verify-change ARGS="--role reviewer --local"  runs those here too
@@ -38,6 +39,11 @@
 // The artwork's gallery check and any spec file added by hand always run
 // here, and no other route or role asks CI anything.
 //
+// An implementer's run on the affected route leaves the same files to the
+// pull request's own CI when that is expected to finish them sooner than
+// this machine (`leaveToCi`, #930). They are pending: the record lists them
+// apart from what ran, none is a pass, and the reviewer's run owes each.
+//
 // It writes a record and the pull request's verification section under
 // .verification/verify-change (ignored by Git). docs/contributing.md,
 // Verification plan, describes the routes and the handoff.
@@ -67,12 +73,14 @@ import {
   candidateState,
   ciSeconds,
   groupReasons,
+  leaveToCi,
   listCases,
   localSeconds,
   packing,
   reader,
   scheduleOf,
   settle,
+  trustedProblems,
 } from "./verify-reuse.mjs";
 import {
   changedPackages,
@@ -177,6 +185,7 @@ export function stagesFor(
     reportDir = join(".verification", "verify-change", "reports"),
     platform = process.platform,
     reuse = false,
+    leave = false,
   },
 ) {
   const units = [...effectiveUnits(plan)]
@@ -231,13 +240,19 @@ export function stagesFor(
     : null;
   const gallery = "chromium:tests/gallery.spec.ts";
   const chromium = of("chromium");
-  // What a reviewer's run looks for in CI first: not the artwork's gallery
-  // check, which reads what this run drew, nor a file asked for by hand.
+  // What CI can stand in for: a reviewer's run looks for these there first
+  // (`reuse`), and an implementer's may leave them to it (`leave`). Not the
+  // artwork's gallery check, which reads what this run drew, nor a file
+  // asked for by hand.
   const byHand = new Set((plan.additions ?? []).map((a) => a.unit));
-  const fromCi = reuse
-    ? chromium.filter((u) => !byHand.has(u) && !(thumbnails && u === gallery))
-    : [];
-  const here = chromium.filter((u) => !fromCi.includes(u));
+  const remote = chromium.filter(
+    (u) => !byHand.has(u) && !(thumbnails && u === gallery),
+  );
+  const fromCi = reuse ? remote : [];
+  const pending = leave ? remote : [];
+  const here = chromium.filter(
+    (u) => !fromCi.includes(u) && !pending.includes(u),
+  );
   const extra = thumbnails && !chromium.includes(gallery) ? [gallery] : [];
   const webkit = of("webkit");
   // WebKit asked for without WebKit units (local:webkit): every WebKit
@@ -261,7 +276,7 @@ export function stagesFor(
   const needsBuild =
     checks.includes("build") ||
     checks.includes("wasm") ||
-    chromium.length + extra.length > 0 ||
+    here.length + fromCi.length + extra.length > 0 ||
     runsWebkit ||
     Boolean(thumbnails);
   const build = needsBuild
@@ -353,7 +368,18 @@ export function stagesFor(
           report: "chromium-lost-report",
         }),
     });
-  return { quick, scripts, go, build, wasm, thumbnails, after, gaps, skipped };
+  return {
+    quick,
+    scripts,
+    go,
+    build,
+    wasm,
+    thumbnails,
+    after,
+    gaps,
+    skipped,
+    pending,
+  };
 }
 
 const stageList = (stages) =>
@@ -367,12 +393,14 @@ const stageList = (stages) =>
     ...stages.after,
   ].filter(Boolean);
 
-// Every plan unit the stages account for: run, or left to CI as a gap.
+// Every plan unit the stages account for: run, left to CI as a gap, or left
+// pending there.
 export function stageUnits(stages) {
   return [
     ...new Set([
       ...stageList(stages).flatMap((s) => s.units),
       ...stages.skipped,
+      ...stages.pending,
     ]),
   ].sort(order);
 }
@@ -789,6 +817,11 @@ export function changeRecord(result, context) {
       id: "ci-recheck",
       text: '`make verify-change ARGS="--recheck"` on the final head before merge: the files taken from CI still hold and Verify is green',
     });
+  if (context.leftToCi?.units.length && handsOn(result))
+    evidence.push({
+      id: "reviewer-run",
+      text: `The reviewer's \`make verify-change ARGS="--role reviewer"\` on the final head, whatever the last push changed, then \`ARGS="--recheck"\`: it takes each of the ${plural(context.leftToCi.units.length, "Chromium spec file")} pending in CI from there or runs it. No follow-up exception may reuse or complete this run, or an earlier one of the reviewer's`,
+    });
   const gaps = [...(rt.kind === "affected" ? (stages?.gaps ?? []) : [])];
   if (rt.kind === "full" && !context.darwin)
     gaps.push(
@@ -881,6 +914,11 @@ export function changeRecord(result, context) {
     // What CI proved instead of this run, and why not the rest (#920).
     // Null for an implementer's run, which never asks.
     reuse: reuseRecord(result.reuse, context.reuse),
+    // Chromium spec files left to the pull request's own CI, with the two
+    // estimates, or why none was (#930). They did not run, and only a
+    // reviewer's run can satisfy them. Null for a run that leaves none by
+    // rule: a reviewer's, or one on another route.
+    leftToCi: context.leftToCi ?? null,
     messages: result.messages,
     evidence: { done, owed: evidence },
     gaps,
@@ -930,6 +968,16 @@ function reuseLines(reuse) {
     );
   return out;
 }
+
+const minutes = (seconds) => Math.ceil(seconds / 60);
+
+// The files a run left pending in CI, or none. A run that failed hands
+// nothing on, unless it stopped only at the end, for pictures to commit.
+const handsOn = ({ ok, failed }) => ok || failed === "gallery";
+const pendingOf = (record) =>
+  handsOn(record) ? (record.leftToCi?.units ?? []) : [];
+const pendingText = (record) =>
+  `${plural(pendingOf(record).length, "Chromium spec file")} ${pendingOf(record).length === 1 ? "is" : "are"} pending in CI, not passed`;
 
 const listed = (items, n = 30) =>
   items.length > n
@@ -999,6 +1047,14 @@ export function handoff(record) {
     );
   }
   if (record.reuse) for (const line of reuseLines(record.reuse)) p(line);
+  if (pendingOf(record).length)
+    p(
+      `- **Pending in CI, not run here:** ${plural(pendingOf(record).length, "Chromium spec file")}, left to this pull request's own CI, expected to finish them in about ${minutes(record.leftToCi.ciSeconds)} min against ${minutes(record.leftToCi.hereSeconds)} here. None has passed, and the reviewer's run owes each one.`,
+    );
+  else if (record.leftToCi?.units.length)
+    p(
+      `- **Not run:** ${plural(record.leftToCi.units.length, "Chromium spec file")} that would have been left to CI. This run did not pass, so it hands nothing on: run it again.`,
+    );
   if (rt.kind === "affected" && pl.raceRecord)
     p(
       `- **Race record:** ${describeChange(pl.raceRecord)}.${
@@ -1038,7 +1094,9 @@ export function handoff(record) {
       record.ok
         ? record.reuse?.failures.length
           ? "passed here, though CI showed a failure on this tree"
-          : "passed"
+          : pendingOf(record).length
+            ? `passed for what ran here; ${pendingText(record)}`
+            : "passed"
         : record.canceled
           ? "canceled"
           : `failed at ${record.failed}`
@@ -1068,6 +1126,14 @@ export function handoff(record) {
     p();
     for (const u of record.executed) p(`- \`${u}\``);
     for (const u of record.extra) p(`- \`${u}\` (for the artwork)`);
+    p();
+    p("</details>");
+  }
+  if (pendingOf(record).length) {
+    p();
+    p("<details><summary>Every spec file pending in CI</summary>");
+    p();
+    for (const u of pendingOf(record)) p(`- \`${u}\``);
     p();
     p("</details>");
   }
@@ -1167,6 +1233,22 @@ const describe = (s) => {
   }`;
 };
 
+// What an implementer's run of this plan leaves to CI, from the checkout
+// alone. The change is compared with its merge base: what `main` has gained
+// since is not its own.
+function expectCi({ cwd, plan, units }) {
+  return leaveToCi({
+    units,
+    schedule: scheduleOf(cwd),
+    untrusted: trustedProblems({
+      cwd,
+      base: plan.base.mergeBase,
+      tree: plan.source.candidateTree,
+    }),
+    ref: plan.base.ref,
+  });
+}
+
 // CI's evidence for the working directory, read through `gh`. `refusal`
 // says early why there can be none; `settle` takes what there is.
 function ciEvidence({ cwd, env, base, units, log }) {
@@ -1215,7 +1297,7 @@ async function recheck({ dir, tree, evidence, log }) {
   const wanted = record?.reuse?.credited.map((c) => c.unit) ?? [];
   if (!record)
     problems.push(
-      `no reviewer's record of tree ${short(now)} has finished${all.length && !own.length ? ", only an implementer's" : ""}: run make verify-change ARGS="--role reviewer" on it`,
+      `no reviewer's record of tree ${short(now)} has finished${all.length && !own.length ? `, only an implementer's${pendingOf(all[0]).length ? `, which left ${plural(pendingOf(all[0]).length, "Chromium spec file")} pending in CI` : ""}` : ""}: run make verify-change ARGS="--role reviewer" on it`,
     );
   else if (!record.ok)
     problems.push(
@@ -1262,6 +1344,7 @@ export async function verifyChange({
   readReport,
   readGo,
   evidence = ciEvidence,
+  expect = expectCi,
   controller = new AbortController(),
 } = {}) {
   const opts = parseArgs(argv);
@@ -1305,17 +1388,18 @@ export async function verifyChange({
   }
   const rt = route(plan);
   const reportDir = join(state, "verify-change", "reports");
-  const stagesWith = (reuse) =>
+  const stagesWith = (options) =>
     rt.kind === "affected"
-      ? stagesFor(plan, { darwin, parallel, reportDir, reuse })
+      ? stagesFor(plan, { darwin, parallel, reportDir, ...options })
       : null;
-  let stages = stagesWith(false);
+  let stages = stagesWith();
   // Only a reviewer's run looks to CI, and only for spec files a plan
   // selected. Anything that rules it out leaves the run as it always was.
   let ci = null;
   let reuse = null;
   if (opts.role === "reviewer") {
-    const units = stagesWith(true)?.after.find((s) => s.fromCi)?.units ?? [];
+    const units =
+      stagesWith({ reuse: true })?.after.find((s) => s.fromCi)?.units ?? [];
     const refused = opts.local
       ? ["the reviewer asked for a wholly local run (--local)"]
       : rt.kind === "full"
@@ -1344,14 +1428,42 @@ export async function verifyChange({
       } catch (error) {
         reuse.refused = [error.message];
       }
-    if (!reuse.refused.length) stages = stagesWith(true);
+    if (!reuse.refused.length) stages = stagesWith({ reuse: true });
+  }
+  // Only an implementer's run leaves files to CI, for the reviewer's to
+  // take or run. Without a sound estimate, they run here.
+  let leftToCi = null;
+  if (opts.role === "implementer" && stages) {
+    const left = stagesWith({ leave: true });
+    const none = (reason) => ({
+      units: [],
+      reason,
+      hereSeconds: null,
+      ciSeconds: null,
+    });
+    if (opts.local) leftToCi = none("this run keeps everything here (--local)");
+    else if (left.pending.length)
+      try {
+        leftToCi = expect({ cwd, plan, units: left.pending });
+      } catch (error) {
+        leftToCi = none(
+          `no estimate could be made (${String(error.message).split("\n")[0]})`,
+        );
+      }
+    if (leftToCi?.units.length) stages = left;
   }
   log(explain(plan));
   log(`Route: ${rt.command ?? "nothing to run"} (${rt.reasons.join("; ")})`);
   if (stages) for (const s of stageList(stages)) log(`  ${describe(s)}`);
   if (reuse?.refused.length)
     log(`CI's results are not used: ${reuse.refused.join("; ")}`);
-  if (opts.dryRun) return { code: 0, plan, route: rt, stages };
+  if (leftToCi?.units.length)
+    log(
+      `Left to CI: ${plural(leftToCi.units.length, "Chromium spec file")}, expected there in about ${minutes(leftToCi.ciSeconds)} min against ${minutes(leftToCi.hereSeconds)} here. They stay pending, owed by the reviewer's run; ARGS="--local" runs them here.`,
+    );
+  else if (leftToCi)
+    log(`No Chromium spec file is left to CI: ${leftToCi.reason}`);
+  if (opts.dryRun) return { code: 0, plan, route: rt, stages, leftToCi };
 
   const runner = run ?? makeRunner(log);
   // A report left by an earlier run must never stand for this one.
@@ -1473,6 +1585,7 @@ export async function verifyChange({
     parallel,
     notApplied,
     reuse,
+    leftToCi,
   });
   const text = handoff(record);
   log("");
@@ -1494,7 +1607,7 @@ export async function verifyChange({
   }
   log(
     record.ok
-      ? `verify-change: ${rt.kind === "none" ? "nothing to run" : "passed"}${record.reuse?.failures.length ? ` here, though CI showed a failure on this tree: ${record.reuse.failures.join("; ")}` : ""}`
+      ? `verify-change: ${rt.kind === "none" ? "nothing to run" : "passed"}${record.reuse?.failures.length ? ` here, though CI showed a failure on this tree: ${record.reuse.failures.join("; ")}` : ""}${pendingOf(record).length ? ` here; ${pendingText(record)}` : ""}`
       : `verify-change: ${record.canceled ? "canceled" : `${record.failed} failed`}${record.notRun.length ? `; not run: ${record.notRun.join(", ")}` : ""}`,
   );
   return { code: record.ok ? 0 : record.canceled ? 130 : 1, record, plan };

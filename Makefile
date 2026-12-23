@@ -93,6 +93,8 @@ verify-plan:
 # nothing for Markdown alone. Writes a record and the PR's verification
 # section under .verification/verify-change. ARGS="--dry-run" only shows
 # the route; "--plan <plan.json>" runs a saved, widened plan of this tree.
+# On a broad change it leaves the Chromium spec files pending in the pull
+# request's CI, owed by the reviewer's run (#930); "--local" runs them here.
 # "--role reviewer" leaves out the Chromium spec files CI has proved on
 # this exact tree (#920), with "--local" to run those too and "--wait
 # <minutes>" to set the wait for CI. "--recheck", before a merge, asks
