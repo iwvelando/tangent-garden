@@ -604,6 +604,7 @@ export function reliefLabel(
         ? "Relief (mm)"
         : "Depth (mm)",
     "design.faceDown": "Face down",
+    climb: "Heights",
     "climb.high": "High rise (mm)",
     "climb.levels": "Landings",
     density: "Heights",

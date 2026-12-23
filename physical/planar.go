@@ -358,6 +358,11 @@ type planarPath struct {
 	// climb is the path's progress at its first and last points, in a
 	// climbing relief (#768): 0 and 0, staying low, unless it says more.
 	climb [2]float64
+	// contact is how a reflected or refracted ray meets its caustic (#772),
+	// and behind how far behind the curve, in source units, its neighbors
+	// cross a virtual one.
+	contact engine.Contact
+	behind  float64
 }
 
 func (q *PlanarSolidRequest) validate() error {
@@ -702,8 +707,8 @@ func studyPaths(q engine.Request, member int, roles map[string]bool, lines bool,
 	}
 	if roles[RoleConstruction] {
 		add(RoleConstruction, fmt.Sprintf("m%d/construction", member), res.Derived, res.Virtual, a.Derived)
-		if q.Kind == "evolute" {
-			// Every normal's target lies on it.
+		if climbs(q.Kind) {
+			// Every normal's target lies on it, and every ray's real contact.
 			for i := range paths {
 				if paths[i].role == RoleConstruction {
 					paths[i].climb = [2]float64{1, 1}
@@ -724,13 +729,22 @@ func studyPaths(q engine.Request, member int, roles map[string]bool, lines bool,
 	return paths, virtual, framing, nil
 }
 
+// optical says whether a construction's lines are light.
+func optical(kind string) bool { return kind == "catacaustic" || kind == "diacaustic" }
+
+// climbs says whether a construction's lines rise in a climbing relief: an
+// evolute's normals to their centers of curvature, and a caustic's rays to
+// their real contacts.
+func climbs(kind string) bool { return kind == "evolute" || optical(kind) }
+
 // constructionLines are a study's construction lines as exact segments
 // and circles, in its units: each ray from the curve to its target (a
 // center of curvature, a caustic point, an image, a foot), to a chord's
 // far end, or, with neither, along its line past the drawing; a pole's
 // line to each foot; a source's incident light; and the generating
 // circles. A virtual target, behind its ray, is not a target: the ray
-// runs forward. Lines without an end are clipped at the disk.
+// runs forward, as does one that meets its neighbors too far off to place.
+// Lines without an end are clipped at the disk.
 func constructionLines(q engine.Request, res engine.Result, member int) []planarPath {
 	var out []planarPath
 	z := func(v engine.Vec) complex128 { return complex(v.X, v.Y) }
@@ -743,14 +757,17 @@ func constructionLines(q engine.Request, res engine.Result, member int) []planar
 		}
 	}
 	reach *= 64
-	add := func(kind string, k int, a, b complex128) {
-		if finite(a) && finite(b) && a != b {
-			out = append(out, planarPath{id: fmt.Sprintf("m%d/%s/%d", member, kind, k), role: RoleConstructionLines,
-				member: member, points: []complex128{a, b}})
+	// add returns the line drawn, or a spare for one that has no length.
+	add := func(kind string, k int, a, b complex128) *planarPath {
+		if !finite(a) || !finite(b) || a == b {
+			return &planarPath{}
 		}
+		out = append(out, planarPath{id: fmt.Sprintf("m%d/%s/%d", member, kind, k), role: RoleConstructionLines,
+			member: member, points: []complex128{a, b}})
+		return &out[len(out)-1]
 	}
 	pole := q.Kind == "pedal" || q.Kind == "contrapedal" || q.Kind == "orthotomic"
-	optical := q.Kind == "catacaustic" || q.Kind == "diacaustic"
+	optical := optical(q.Kind)
 	line := func(o, d complex128) (complex128, complex128) {
 		if n := cmplx.Abs(d); n > 0 {
 			d /= complex(n, 0)
@@ -762,21 +779,29 @@ func constructionLines(q engine.Request, res engine.Result, member int) []planar
 		switch {
 		case r.End != nil:
 			add("lines", k, o, z(*r.End))
-		case r.Target != nil && !r.Virtual:
+		case r.Target != nil && !r.Virtual && (!optical || finite(z(*r.Target))):
 			t := z(*r.Target)
 			if q.Kind == "orthotomic" {
 				t = (z(q.Pole) + t) / 2
 			}
-			add("lines", k, o, t)
-			if q.Kind == "evolute" && len(out) > 0 && out[len(out)-1].points[0] == o {
-				out[len(out)-1].climb = [2]float64{0, 1}
+			l := add("lines", k, o, t)
+			l.contact = r.Contact
+			if climbs(q.Kind) {
+				l.climb = [2]float64{0, 1}
 			}
 			if pole {
 				add("pole", k, z(q.Pole), t)
 			}
 		case optical:
 			if n := cmplx.Abs(d); n > 0 {
-				add("lines", k, o, o+d/complex(n, 0)*complex(reach, 0))
+				l := add("lines", k, o, o+d/complex(n, 0)*complex(reach, 0))
+				l.contact = r.Contact
+				switch r.Contact {
+				case engine.ContactVirtual:
+					l.behind = cmplx.Abs(z(*r.Target) - o)
+				case engine.ContactReal:
+					l.contact = engine.ContactParallel
+				}
 			}
 		default:
 			a, b := line(o, d)
@@ -1396,8 +1421,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		}
 		if q.Climb != nil {
 			for i, st := range studies {
-				if st.Kind != "evolute" {
-					return nil, &FieldError{fmt.Sprintf("source.studies.%d.kind", i), "Only an evolute's normals climb, each to its own center of curvature."}
+				if !climbs(st.Kind) {
+					return nil, &FieldError{fmt.Sprintf("source.studies.%d.kind", i), "Only an evolute's normals and a caustic's rays climb, each to where its neighbors meet it."}
 				}
 			}
 		}
@@ -1424,6 +1449,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		clear(memberErr)
 		if err := evaluate(func(engine.Request) *engine.View { return view }); err != nil {
 			return nil, err
+		}
+		if q.Climb != nil && (roles[RoleConstruction] || roles[RoleConstructionLines]) {
+			if err := risesNowhere(studies, paths); err != nil {
+				return nil, err
+			}
 		}
 		s.Source.Members = len(studies)
 		s.Source.Points = points
@@ -1944,16 +1974,26 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			}
 			if err == nil {
 				s.Top = field.high
-				roles := map[string]bool{}
+				// Each role rises as the first of its lines that climbs does,
+				// if any: a caustic's light and some of its rays stay low.
+				role := map[string]int{}
+				climber := map[string]bool{}
 				for _, p := range paths {
-					if !roles[p.role] {
-						roles[p.role] = true
-						s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{p.role, field.top(p.climb[0]), field.top(p.climb[1])})
+					climbing := p.climb[0] != p.climb[1]
+					if at, ok := role[p.role]; !ok || climbing && !climber[p.role] {
+						if !ok {
+							at = len(s.ClimbReport.Roles)
+							role[p.role] = at
+							s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{})
+						}
+						climber[p.role] = climbing
+						s.ClimbReport.Roles[at] = ClimbRole{p.role, field.top(p.climb[0]), field.top(p.climb[1])}
 					}
-					if p.climb[0] != p.climb[1] {
-						field.report(s.ClimbReport, p.id, p.role, mm(p.points[0]), mm(p.points[1]), p.climb[0], p.climb[1])
+					if climbing || p.contact != "" {
+						a, b := mm(p.points[0]), mm(p.points[1])
+						field.report(s.ClimbReport, p, a, b, p.behind*S)
 						if smooth != nil {
-							smooth.report(&whole, p.id, p.role, mm(p.points[0]), mm(p.points[1]), p.climb[0], p.climb[1])
+							smooth.report(&whole, p, a, b, 0)
 						}
 					}
 				}

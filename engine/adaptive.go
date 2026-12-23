@@ -701,6 +701,28 @@ func (c *caustic) point(t float64, p, d Vec) (*Vec, bool) {
 	return target, s < 0
 }
 
+// contact says how the ray leaving p meets the caustic, given what the
+// sample loop found there: point's target and whether it is virtual, or a
+// total internal reflection.
+func (c *caustic) contact(t float64, p, d Vec, target *Vec, virtual, reflected bool) Contact {
+	switch {
+	case reflected:
+		return ContactReflected
+	case target != nil && virtual:
+		return ContactVirtual
+	case target != nil:
+		return ContactReal
+	}
+	if c.q.Kind == "diacaustic" {
+		rays := baseStencil(c.q.Curve.Min, c.q.Curve.Max)
+		turn, bend := rays.derivatives(c.direction, t)
+		if !rays.stableTurning(c.direction, t, turn, bend, rays.rayFloor(p, d)) {
+			return ContactUnsettled
+		}
+	}
+	return ContactParallel
+}
+
 // markVirtual marks each point of a refined caustic or chord envelope
 // virtual or real, the samples as the uniform study marks them, and bisects
 // every change between neighbors to the finest step, where a caustic

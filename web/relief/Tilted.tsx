@@ -1,6 +1,6 @@
 // A climbing relief from the side (#768): the prepared solid's own
 // triangles under a low light, where its slopes show, and one line followed
-// from the curve to its center of curvature. A line-density relief is seen the
+// from the curve to its center of curvature or its contact with the caustic. A line-density relief is seen the
 // same way, with a section across it (#774, Crowded.tsx). The view, the light,
 // the line followed and the section are the workshop's alone: they never reach
 // the request, the file or a link.
@@ -32,7 +32,9 @@ import {
   landingArea,
   landingAsked,
   landingLayers,
+  whyLow,
   type ClimbReport,
+  type Riser,
 } from "./climb";
 import { sectionLine } from "./density";
 import type { PlanarSolid } from "./model";
@@ -56,8 +58,8 @@ const lampHeight = (24 * Math.PI) / 180;
 export function useTilted() {
   const [turn, setTurn] = useState<Turn>(opening);
   const [light, setLight] = useState(openingLight);
-  // A normal away from the axes, whose climb and crossings both show.
-  const [followed, setFollowed] = useState(5);
+  // The line picked to follow; none yet follows the opening one.
+  const [followed, setFollowed] = useState<number>();
   // How far a terraced climb is drawn from its smooth slopes to its landings
   // (#769), and the landing shown alone, counted from 1; 0 is none.
   const [blend, setBlend] = useState(1);
@@ -102,12 +104,26 @@ export const shownLanding = (r: ClimbReport | undefined, landing: number) =>
 // no way between them to draw.
 const drawnBlend = (r: ClimbReport, tilt: Tilt) => (r.between ? tilt.blend : 1);
 
+// The line followed before any is picked: away from the axes, where a climb
+// and its crossings both show, or the first past it that climbs.
+const opened = 5;
+const climbing = (line: NonNullable<ClimbReport["lines"]>[number]) =>
+  !line.contact || line.contact === "real";
+
 // The line followed: its place in the report, its heights along it, and
 // those of its own it would have with no higher line over it.
-export function followedLine(r: ClimbReport, followed: number, blend = 1) {
+export function followedLine(
+  r: ClimbReport,
+  followed: number | undefined,
+  blend = 1,
+) {
   const lines = r.lines ?? [];
   if (!lines.length || !r.profiles) return undefined;
-  const index = Math.min(followed, lines.length - 1);
+  const first = lines.findIndex((l, i) => i >= opened && climbing(l));
+  const index = Math.min(
+    followed ?? (first < 0 ? opened : first),
+    lines.length - 1,
+  );
   const n = r.profiles.length / lines.length;
   const line = lines[index];
   const at = (all: Float64Array) => all.subarray(index * n, (index + 1) * n);
@@ -122,7 +138,8 @@ export function followedLine(r: ClimbReport, followed: number, blend = 1) {
       ? heights.map((z, i) => (1 - blend) * slope[i] + blend * z)
       : heights,
     from: role.from,
-    to: role.to,
+    to: climbing(line) ? role.to : role.from,
+    crest: role.to,
   };
 }
 
@@ -399,8 +416,11 @@ export function TiltedRelief({
   );
 }
 
-// Where a line runs and how much of it shows.
-function followedText(climb: ClimbReport, index: number) {
+export const capital = (text: string) =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+// Where a line runs and how much of it shows, or why it stays low.
+export function followedText(climb: ClimbReport, index: number, riser: Riser) {
   const { line, count: n, heights, from, to } = followedLine(climb, index)!;
   const mm = (v: number) => `${readout(v, 3)} mm`;
   const shows = heights.every((z) => !z)
@@ -409,22 +429,28 @@ function followedText(climb: ClimbReport, index: number) {
       ? "Higher lines cover all of it."
       : line.shown === 1
         ? "No higher line crosses it."
-        : `Higher lines cover ${readout(100 * (1 - line.shown), 2)}% of it.`;
+        : `Higher lines cover ${readout(Math.min(99, 100 * (1 - line.shown)), 2)}% of it.`;
   const more = climb.omitted
-    ? ` ${plural(climb.omitted, "more normal")} ${climb.omitted === 1 ? "is" : "are"} drawn but not listed.`
+    ? ` ${plural(climb.omitted, `more ${riser.line}`)} ${climb.omitted === 1 ? "is" : "are"} drawn but not listed.`
     : "";
-  return `Normal ${index + 1} of ${n} runs ${mm(line.length)} from the curve to its center of curvature, from ${mm(from)} to ${mm(to)} high. ${shows}${more}`;
+  const why = whyLow(line);
+  const goes = why
+    ? `stays ${mm(from)} high. ${why}`
+    : `runs ${mm(line.length)} from the curve to ${riser.end}, from ${mm(from)} to ${mm(to)} high.`;
+  return `${capital(riser.line)} ${index + 1} of ${n} ${goes} ${shows}${more}`;
 }
 
 // The tilted view's controls and the line followed: its climb in section,
 // the surface along it filled and its own height stroked.
 export function TiltedControls({
   solid,
+  riser,
   tilt,
   dark,
   scheme,
 }: {
   solid: PlanarSolid;
+  riser: Riser;
   tilt: Tilt;
   dark: boolean;
   scheme: Scheme;
@@ -436,16 +462,16 @@ export function TiltedControls({
   const longest = useMemo(
     () =>
       (climb.lines ?? [])
-        .map((_, i) => (climb.profiles ? followedText(climb, i) : ""))
+        .map((_, i) => (climb.profiles ? followedText(climb, i, riser) : ""))
         .reduce(longer, ""),
-    [climb],
+    [climb, riser],
   );
   return (
     <>
       <ClimbLegend
         dark={dark}
         scheme={scheme}
-        followed={!!f}
+        followed={f && riser.line}
         colors={solid.colors}
       />
       <div className="relief-sliders">
@@ -496,14 +522,14 @@ export function TiltedControls({
         )}
         {f && f.count > 1 && (
           <label>
-            <span>Follow a normal</span>
+            <span>Follow a {riser.line}</span>
             <input
               type="range"
               min={1}
               max={f.count}
               step={1}
               value={f.index + 1}
-              aria-valuetext={`normal ${f.index + 1} of ${f.count}`}
+              aria-valuetext={`${riser.line} ${f.index + 1} of ${f.count}`}
               onChange={(e) =>
                 tilt.setFollowed(e.currentTarget.valueAsNumber - 1)
               }
@@ -519,13 +545,15 @@ export function TiltedControls({
             heights={f.heights}
             from={f.from}
             to={f.to}
+            crest={f.crest}
+            riser={riser}
             fill={mix(p.line, p.bg, 0.45)}
             ink={p.probe}
             terraced={!!climb.landings}
           />
           <SteadyNote
             testid="followed-normal"
-            text={followedText(climb, f.index)}
+            text={followedText(climb, f.index, riser)}
             longest={longest}
           />
         </>
@@ -616,7 +644,8 @@ function ClimbLegend({
 }: {
   dark: boolean;
   scheme: Scheme;
-  followed: boolean;
+  // The line followed, by what it is; none, no entry.
+  followed?: string;
   colors?: ColorsReport;
 }) {
   const p = plotPalette(dark, scheme);
@@ -653,7 +682,12 @@ function ClimbLegend({
                 entry("high", climbInk(p, 1), "High"),
                 entry("rest", floorInk(p), "Floor"),
               ]),
-          entry("followed", p.probe, "Normal followed", followed),
+          entry(
+            "followed",
+            p.probe,
+            `${capital(followed ?? "")} followed`,
+            !!followed,
+          ),
         ]}
       />
     </div>
@@ -665,6 +699,8 @@ function ClimbSection({
   heights,
   from,
   to,
+  crest,
+  riser,
   fill,
   ink,
   terraced,
@@ -672,12 +708,15 @@ function ClimbSection({
   heights: Float64Array;
   from: number;
   to: number;
+  // The highest top, which every line's section has room for.
+  crest: number;
+  riser: Riser;
   fill: string;
   ink: string;
   terraced: boolean;
 }) {
   const n = heights.length - 1;
-  const Y = (z: number) => 100 - (96 * z) / to;
+  const Y = (z: number) => 100 - (96 * z) / crest;
   let d = "M0 100";
   heights.forEach((z, i) => {
     d += `L${(1000 * i) / n} ${Y(z)}`;
@@ -689,9 +728,11 @@ function ClimbSection({
       preserveAspectRatio="none"
       role="img"
       aria-label={
-        terraced
-          ? "The normal's smooth climb over the landings along it, from the curve to its center of curvature"
-          : "The normal's own climb over the surface along it, from the curve to its center of curvature"
+        from === to
+          ? `The ${riser.line}'s own height over the surface along it, from the curve to the disk's edge`
+          : terraced
+            ? `The ${riser.line}'s smooth climb over the landings along it, from the curve to ${riser.end}`
+            : `The ${riser.line}'s own climb over the surface along it, from the curve to ${riser.end}`
       }
     >
       <path fill={fill} d={`${d}L1000 100Z`} />

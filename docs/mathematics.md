@@ -1249,7 +1249,7 @@ Without removal the drawing's own openings stay and the cells check fails, as it
 
 ### Climbing reliefs
 
-An evolute's normals may rise, each from the curve to its own center of curvature (`physical/climb.go`, the request's `climb`). The evolute is where those centers lie, so it becomes a level crest, and the curve and frame stay low. Gallery example **The Crown of Curvature** is the [reference relief](#a-reference-relief-an-ellipse-and-its-normals) at 0.20 mm, rising from 1.2 mm above its floor to 9.2 mm.
+An evolute's normals may rise, each from the curve to its own center of curvature (`physical/climb.go`, the request's `climb`). The evolute is where those centers lie, so it becomes a level crest, and the curve and frame stay low. A mirror's or lens's rays rise in the same way to [the caustic](#rays-that-rise-to-a-caustic). Gallery example **The Crown of Curvature** is the [reference relief](#a-reference-relief-an-ellipse-and-its-normals) at 0.20 mm, rising from 1.2 mm above its floor to 9.2 mm.
 
 **Heights.** Let `F` be the floor, `L` the low rise (the design's `relief`) and `H > L` the high one. A normal runs from `P`, on the curve, to its center of curvature `C`. Its progress at a point is measured along that whole segment, before the disk cuts it:
 
@@ -1274,7 +1274,7 @@ So a line's top is level across its width and an affine function along it, and i
 - Two lines that part at a shallow angle leave a wedge thinner than the grid at its tip. Nodes catch such a tip only here and there, so a fragment nowhere two nodes wide, cut off from its line, gives way to the region below it. Each line then ends once, in a blunt tip about a grid step wide.
 - Planes that agree to 10⁻⁶ mm over the whole plaque are one, as a closed curve's first and last normals are.
 
-**Availability.** Only an evolute's normals climb, raised on a floor and printed face up. Other constructions are refused under their kind: their lines end on no center of curvature.
+**Availability.** An evolute's normals and a caustic's rays climb, raised on a floor and printed face up. Other constructions are refused under their kind: their lines do not end where their neighbors meet them.
 
 **Checks.** The relief adds one required check, **Climb from low to high**: `H − L` is at least the finest height step. Two notes give the layers the highest top takes, and how long a step each layer leaves on the gentlest and steepest climbs. A hidden seat that thickens the floor raises every top by the growth.
 
@@ -1291,6 +1291,32 @@ The evolute's wall, 768 mm of it inside and out, lies within 0.022 mm of the tru
 With removal the same 91 openings stay as in the flat relief.
 
 **Limits.** `H` is at most 2,000 mm, the tallest build envelope a profile may carry. The reference crown meets every check but the envelope's all the way there. So the profile's build envelope is what refuses a relief too tall for its printer.
+
+#### Rays that rise to a caustic
+
+A reflected or refracted ray leaves the curve at `P` along `d` and meets its neighbors at `C = P + λd`, on the [caustic](#ray-envelopes). For λ > 0 the contact is real: light goes there. That ray climbs as a normal does, with `C` in place of the center of curvature. So the caustic's real part is a level crest at `F + H`, and a ray's height says how far along its way to the caustic it is. Everything above about crossings, openings, filled gaps and the disk's edge holds unchanged, and so do [landings](#landings) and filaments.
+
+What stays at the low rise, `F + L`:
+
+| What | Why, as the report says it |
+| --- | --- |
+| The curve, the frame and the incident light | They have not met the caustic yet. |
+| A ray whose contact is virtual, λ < 0 | Its neighbors would cross it `|λ|` behind the curve, where no light goes. |
+| A ray whose neighbors run parallel to it, or meet it beyond 10⁹ units | It has no contact to place. Drawn low, a ray that far-reaching loses at most 0.2% of the rise, even across the widest disk a request may ask for. |
+| A refracted ray at grazing incidence, whose turning is not resolved | It crosses to the normal's other side there, and its contact is not settled. |
+| A totally reflected ray | No light passes the curve. It runs along its reflection, as the study draws it. |
+
+A low ray runs forward from the curve to the disk's edge, as in a flat relief. The virtual part of a caustic is never printed, and nothing joins the caustic's pieces across a gap. A ray at exact grazing incidence on a mirror meets the caustic on the curve itself, and has no length to draw.
+
+**Nothing to rise.** Where the study has no real contact, as with light passing into glass through the hollow of a parabola, the rise is refused under **Heights**, with a count of what became of the rays.
+
+**In the report,** `climb.lines` lists the low rays among the others, each with its `contact`: `real`, `virtual`, `parallel`, `unsettled` or `reflected`. A low ray's `to` is where it leaves the disk, and its `length` is `|λ|` for a virtual contact and 0 for the others. The note **Rays that stay low** counts them all. The reason comes from the engine's own ray (`engine.Ray.Contact`), which stays in Go.
+
+**Accuracy.** The tests work out each ray from angles alone and its contact by crossing it with rays 10⁻⁵ of the parameter to either side, for circular mirrors under sunlight and a lamp, an oblique parabola, and round faces into glass (1.5), into water (1.333) and out of glass past the critical angle. On 160 mm plaques at a 0.2 mm step, read again from the 3MF:
+
+- every ray ends within 0.001 mm of that crossing, plus 10⁻⁵ of its length;
+- heights agree to 0.0001 mm RMS, at more than 99.8% of 105,729 points. The rest lie at walls, or in floor slivers narrower than the grid;
+- everything at the top lies on the real caustic's own line, within a grid step.
 
 #### Landings
 

@@ -19,6 +19,11 @@
 // the report adds every change of filament and the layer it is made in, the
 // layers holding two, apart from the filament loaded before the first layer,
 // with what the header says was flushed and spent on the prime tower.
+//
+// TestCausticReport writes a mirror's and a lens's rays rising to their
+// caustic (#772), each with <package>.crest.json beside it: the crest's own
+// points, worked out from the optics, and the places to come near, its cusps
+// and open ends. They stand in for the evolute's.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -160,31 +165,34 @@ function slice(file) {
 
 // The evolute's cusps in plate millimeters: (±5/2, 0) and (0, ±5/3) at the
 // crown's scale, about the disk's center.
-const cusps = (scale) => [
+const evoluteCusps = (scale) => [
   [2.5 * scale, 0],
   [-2.5 * scale, 0],
   [0, (5 / 3) * scale],
   [0, (-5 / 3) * scale],
 ];
 
-// How far, least and most, the crest's printed outer wall runs from the
-// evolute (−5/2 cos³t, 5/3 sin³t), away from its cusps: one distance all
-// along is a smooth wall, whatever joins it.
-function crestWall(scale, path) {
+// The evolute (−5/2 cos³t, 5/3 sin³t), in plate millimeters.
+function evolute(scale) {
   const n = 20000;
-  const e = Array.from({ length: n }, (_, k) => {
+  return Array.from({ length: n }, (_, k) => {
     const t = (2 * Math.PI * k) / n;
     return [
       -2.5 * Math.cos(t) ** 3 * scale,
       (5 / 3) * Math.sin(t) ** 3 * scale,
     ];
   });
+}
+// How far, least and most, the crest's printed outer wall runs from its
+// line, away from its cusps and ends: one distance all along is a smooth
+// wall, whatever joins it.
+function crestWall({ crest: e, marks }, path) {
   const cell = ([x, y]) => `${Math.floor(x / 3)},${Math.floor(y / 3)}`;
   const at = new Map();
   for (const p of e) at.set(cell(p), [...(at.get(cell(p)) ?? []), p]);
   const out = [];
   for (const [, , x, y] of path) {
-    if (cusps(scale).some((c) => Math.hypot(x - c[0], y - c[1]) < 4)) continue;
+    if (marks.some((c) => Math.hypot(x - c[0], y - c[1]) < 4)) continue;
     let d = Infinity;
     for (const i of [-3, 0, 3])
       for (const j of [-3, 0, 3])
@@ -216,7 +224,7 @@ function moves(g, x, y, nx, ny, arg) {
   return Array.from({ length: n }, (_, k) => [...at(k), ...at(k + 1)]);
 }
 
-function read(gcode, scale) {
+function read(gcode, line) {
   const text = fs.readFileSync(gcode, "utf8");
   const header = (re) => text.match(re)?.[1];
   const layers = [];
@@ -339,8 +347,8 @@ function read(gcode, scale) {
     layers: layers.length,
     lastZ: last.z,
     lastSpan: { x: span(0), y: span(1) },
-    cusps: cusps(scale).map((c) => +near(c, last.path).toFixed(2)),
-    crestWall: last.z > 5 ? crestWall(scale, last.wall) : undefined,
+    cusps: line.marks.map((c) => +near(c, last.path).toFixed(2)),
+    crestWall: last.z > 5 ? crestWall(line, last.wall) : undefined,
     bridges: over(/^(Bridge|Overhang)/),
     supports: over(/^Support/).length,
     // A terraced crown's cross-section changes only where a landing ends:
@@ -363,7 +371,11 @@ for (const f of fs
   .filter((f) => f.endsWith(".3mf"))
   .sort()) {
   const { gcode, seconds } = slice(path.join(dir, f));
-  const r = { file: f, sliced: +seconds.toFixed(1), ...read(gcode, scale) };
+  const own = path.join(dir, f.replace(/\.3mf$/, ".crest.json"));
+  const line = fs.existsSync(own)
+    ? JSON.parse(fs.readFileSync(own, "utf8"))
+    : { crest: evolute(scale), marks: evoluteCusps(scale) };
+  const r = { file: f, sliced: +seconds.toFixed(1), ...read(gcode, line) };
   rows.push(r);
   console.log(JSON.stringify(r, null, 1));
 }

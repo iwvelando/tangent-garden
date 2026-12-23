@@ -2126,7 +2126,9 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     // physical/climb.go (validate).
     "The curve's and frame's rise: above 0, at most 20 mm",
     "above the low rise, at most 2,000 mm",
-    "Only an evolute's normals rise",
+    "An evolute's normals rise",
+    "a caustic's rays to their real contacts",
+    "Incident light stays low",
     "need raised lines and a floor, and print face up",
     "The rise at full density: above 0, at most 2,000 mm",
     "a radius of 0.2–300 mm",
