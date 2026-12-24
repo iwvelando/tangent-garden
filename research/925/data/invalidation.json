@@ -374,6 +374,18 @@
       "unsafe": ["chromium:tests/garden.spec.ts"]
     },
     {
+      "id": "a feature, after its new test joined another spec",
+      "owed": 55,
+      "correction": 54,
+      "kept": {
+        "identity": 0,
+        "composed": 1,
+        "claim": 1
+      },
+      "problems": [],
+      "unsafe": ["chromium:tests/controls.spec.ts"]
+    },
+    {
       "id": "print settings, once every page reads them",
       "owed": 254,
       "correction": 54,

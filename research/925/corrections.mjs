@@ -82,8 +82,6 @@ if (!isWorker) {
   const durations = JSON.parse(
     readFileSync(join(here, "../../tests/test-durations.json"), "utf8"),
   );
-  const main = git("rev-parse", "origin/main");
-  void main;
   work((job) => {
     const { from, to, merge } = job;
     const baseTip = git("rev-parse", `${merge}^`);

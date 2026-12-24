@@ -8,7 +8,10 @@ import { stagesFor } from "../../scripts/verify-change.mjs";
 import { count, dispose, rules } from "./carry.mjs";
 import { append, edit, git, swap } from "./trees.mjs";
 
-const base = git(["rev-parse", "origin/main"]);
+// The revision studied, whose planner and policy this checkout must hold.
+const base = git(["rev-parse", "5b4c3bc2"]);
+for (const f of ["plan", "plan-policy", "graph", "change", "reuse"])
+  git(["diff", "--quiet", base, "--", `scripts/verify-${f}.mjs`]);
 const comment = append("\n// research\n");
 // Earlier states of the pull request. `shell` touches a module every page
 // loads; `narrow` only the lace workshop; `preload` loads a notebook with
@@ -31,6 +34,13 @@ const earlier = {
   behind: {
     "web/garden/Preview.tsx": (t) =>
       `${t}\n// The lace opens from here, so it loads with the garden.\nvoid import("../lace/Preview");\n`,
+  },
+  // A new test beside the feature, in a spec whose words name no workshop.
+  tested: {
+    "tests/controls.spec.ts": append(
+      '\ntest("the crown\'s light follows its slider", () => {});\n',
+    ),
+    "web/relief/Tilted.tsx": comment,
   },
   guard: {
     "web/planar-link.ts": append(
@@ -293,6 +303,14 @@ const cases = [
     to: { "web/lace/lace.css": css },
     keeps: ["composed", "claim"],
     unsafe: [U("garden")],
+    unsafeUnder: ["composed", "claim"],
+  },
+  {
+    id: "a feature, after its new test joined another spec",
+    from: "tested",
+    to: { "web/relief/Tilted.tsx": swap("} degrees`", "}°`") },
+    keeps: ["composed", "claim"],
+    unsafe: [U("controls")],
     unsafeUnder: ["composed", "claim"],
   },
   {

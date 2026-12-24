@@ -1,0 +1,13 @@
+diff --git a/web/relief/Tilted.tsx b/web/relief/Tilted.tsx
+index db80ebe9..bcc5a7df 100644
+--- a/web/relief/Tilted.tsx
++++ b/web/relief/Tilted.tsx
+@@ -486,7 +486,7 @@ export function TiltedControls({
+             max={359}
+             step={1}
+             value={tilt.light}
+-            aria-valuetext={`${readout(tilt.light)} degrees`}
++            aria-valuetext={`${readout(tilt.light)}°`}
+             onChange={(e) => tilt.setLight(e.currentTarget.valueAsNumber)}
+           />
+         </label>

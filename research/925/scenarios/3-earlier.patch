@@ -1,0 +1,36 @@
+diff --git a/tests/controls.spec.ts b/tests/controls.spec.ts
+index ceee341e..081f4179 100644
+--- a/tests/controls.spec.ts
++++ b/tests/controls.spec.ts
+@@ -1,5 +1,5 @@
+ import { test, expect } from "@playwright/test";
+-import { openAnimation, chooseColorScheme } from "./helpers";
++import { openAnimation, chooseColorScheme, choosePreset } from "./helpers";
+ 
+ test("system theme follows live changes, and overrides persist until reset", async ({
+   page,
+@@ -767,3 +767,11 @@ test("menus opened by a tap move focus quietly, and by keyboard with a ring", as
+     await page.keyboard.press("Escape");
+   }
+ });
++
++test("the crown's light follows its slider", async ({ page }) => {
++  await page.goto("/");
++  await choosePreset(page, { label: "The Crown of Curvature" });
++  const light = page.getByRole("slider", { name: "Light from" });
++  await light.fill("90");
++  await expect(light).toHaveAttribute("aria-valuetext", "90 degrees");
++});
+diff --git a/web/relief/Tilted.tsx b/web/relief/Tilted.tsx
+index b42291d3..db80ebe9 100644
+--- a/web/relief/Tilted.tsx
++++ b/web/relief/Tilted.tsx
+@@ -479,7 +479,7 @@ export function TiltedControls({
+           Reset view
+         </button>
+         <label>
+-          <span>Light from</span>
++          <span>Light from</span>{" "}
+           <input
+             type="range"
+             min={0}

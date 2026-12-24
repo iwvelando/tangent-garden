@@ -1,0 +1,17 @@
+{
+  "correction": "scenarios/3-new-test.patch",
+  "files": 54,
+  "passed": 958,
+  "failed": 0,
+  "flaky": 0,
+  "skipped": 0,
+  "controls": false,
+  "leftOut": {
+    "controls.spec.ts › the crown's light follows its slider": {
+      "earlier": "passed",
+      "correction": "failed",
+      "expected": "90 degrees",
+      "received": "90°"
+    }
+  }
+}

@@ -3,7 +3,7 @@
 **Recommendation: decline, for every class of check.** Keep today's workflow. After a correction, the reviewer's run takes from CI what CI proved on the exact new tree and runs the rest.
 
 - **It would not merge anything sooner.** A merge needs a green `Verify` on the final head, and that run repeats every Chromium test anyway. With CI on time, or up to 30 minutes late, keeping old results changes the merge time by 0 minutes.
-- **The rule that saves work is unsafe.** It rests on what the planner says about the correction alone. An earlier edit in the same pull request can make that false. A seeded fault passed all 73 specs it would have run, and today's plan catches it.
+- **The rule that saves work is unsafe.** It rests on what the planner says about the correction alone. An earlier edit in the same pull request can make that wrong, in two different ways. Each let a seeded fault past every spec the rule would have run, and today's plan runs the spec that catches it. A stricter version of the rule missed both too.
 - **The rule that is safe saves nothing on a product fix.** Any edit of the app or the engine changes files every page loads, so no browser spec has the same inputs.
 
 **Decision:** the owner's, still open.
@@ -46,38 +46,49 @@ With CI's own reports of the handoff as the earlier results, **claim** keeps 200
 | ------------------------------------------- | ------------: | ---------------: | ----------------: |
 | Every page                                  |             6 |                0 |                 0 |
 | Part of the app                             |             5 | 174 to 202 files |                 0 |
-| Tests, durations or Markdown only           |            12 |   9 to 249 files |          the same |
+| Tests, durations or Markdown (Go tests too) |            12 |   9 to 249 files |          the same |
 | Machinery, CI or the full suite is involved |            15 |                0 |                 0 |
 | No browser spec is owed                     |             4 |                0 |                 0 |
 
-- **All five in the second row (#713, #848, #856, #858, #916) had already reached every page** before the correction. That is exactly the condition under which the claim can be false.
+- **All five in the second row (#713, #848, #856, #858, #916) had already reached every page** before the correction. That is one condition under which the claim can fail. It is not the only one: neither fault missed below needed it.
 - **The third row is already covered** by the verification-only and test-only follow-ups, except after a handoff with Chromium pending (#930). There the reviewer's run is owed: about 6 to 10 minutes here, always less than CI takes.
-- **An earlier result is often missing.** Since #930, a broad handoff has no local Chromium result. CI's run of the handoff had finished its Chromium before the last push in 23 of the 42, but in only 1 of the 8 since #927: reviewers now push within 5 to 17 minutes, and the push cancels that run.
+- **An earlier result is often missing.** Since #930, a broad handoff has no local Chromium result. CI's run of the handoff had finished its Chromium before the last push in 23 of the 42, but in only 1 of the 8 since #927: seven of those eight pushes came within 17 minutes of the one before, and a push cancels the run in progress.
 
-## The counterexample
+## The counterexamples
 
-Trees made from `5b4c3bc2`, with real builds (`scenarios/`).
+Trees made from `5b4c3bc2`, with real builds (`scenarios/`). **Claim** and **guarded** miss both.
 
-1. The pull request makes the garden notebook load the lace, so the lace opens at once from there. Today's plan owes the garden's specs, and the garden's cutoff test passes.
+**1. An earlier edit changed when code loads.**
+
+1. The pull request makes the garden notebook load the lace, so the lace opens at once from there. The garden's cutoff test passes.
 2. The review adds one rule to the lace's stylesheet: `.garden-stopped { font-weight: 400; }`. Both notebooks show that note. The planner calls this a lace edit and selects 73 files.
 3. The rule now applies in the garden too, whose "Stopped at the 4-circle limit" loses its emphasis.
 
-**The result:** all 73 selected files pass, 1,422 tests. Of the other 181 files, only `garden.spec.ts` fails: "Expected 600, received 400".
+All 73 selected files pass, 1,422 tests. Of the other 181, only `garden.spec.ts` fails: "Expected 600, received 400". Today's plan of the whole pull request owes 130 files, that one among them.
 
-Today's plan of the whole pull request owes 130 files, `garden.spec.ts` among them, so it finds the fault. **Claim** and **guarded** both keep the garden's old pass.
+**2. An earlier edit added the test.** The exploration reviewer found this one, and it is the likelier of the two: a new test beside a new feature is ordinary work.
+
+1. The pull request edits the tilted relief view and adds a test of its light slider to `controls.spec.ts`. The test passes.
+2. The review changes how the slider reads its value aloud. The planner selects the 54 files whose words name a workshop or a relief. `controls.spec.ts` has none of those words.
+3. The new test now fails: "90 degrees" expected, "90°" received.
+
+All 54 selected files pass, 958 tests. Today's plan owes 55 files, `controls.spec.ts` among them because the pull request changed it. A plan of the correction alone cannot know that.
+
+A further refusal could close either gap. Nothing shows that these two are the only ones.
 
 ### Every fault tried
 
-| Earlier edit                  | Correction                            | Exhaustive result                           | The narrow plan                    |
-| ----------------------------- | ------------------------------------- | ------------------------------------------- | ---------------------------------- |
-| Every page loads the lace     | None (the clean control)              | 254 files, 4,273 passed                     | –                                  |
-| Every page loads the lace     | Landings one layer too high (Go)      | 254 files, 8 tests failed, in 3 files       | Caught: all 3 files are selected   |
-| Every page loads the lace     | Paired fields aligned to their bottom | The same run; nothing failed                | No fault: the rule changes nothing |
-| Every page loads the lace     | Paired fields stacked                 | Not exhaustive; stopped once caught         | Caught, by broad layout specs      |
-| Every page loads the lace     | A plain stopped note                  | Not run in full; the garden test passed     | No fault: the garden's rule wins   |
-| **The garden loads the lace** | **A plain stopped note**              | 254 files, 1 test failed (`garden.spec.ts`) | **Missed**                         |
+| Earlier edit                         | Correction                            | Exhaustive result                                                 | The narrow plan                    |
+| ------------------------------------ | ------------------------------------- | ----------------------------------------------------------------- | ---------------------------------- |
+| Every page loads the lace            | None (the clean control)              | 254 files, 4,273 passed                                           | –                                  |
+| Every page loads the lace            | Landings one layer too high (Go)      | 254 files, 8 tests failed, in 3 files                             | Caught: all 3 files are selected   |
+| Every page loads the lace            | Paired fields aligned to their bottom | The same run; nothing failed                                      | No fault: the rule changes nothing |
+| Every page loads the lace            | Paired fields stacked                 | Not exhaustive; stopped once caught                               | Caught, by broad layout specs      |
+| Every page loads the lace            | A plain stopped note                  | Not run in full; the garden test passed                           | No fault: the garden's rule wins   |
+| **The garden loads the lace**        | **A plain stopped note**              | 254 files, 1 test failed (`garden.spec.ts`)                       | **Missed**                         |
+| **A new test in `controls.spec.ts`** | **The slider's spoken value**         | Not exhaustive: the 54 selected files passed, the new test failed | **Missed**                         |
 
-So one of three working faults was missed. I looked for a miss, so this is not a rate. It shows that the claim can fail.
+So two of four working faults were missed. Both were looked for, so this is not a rate. It shows that the claim can fail.
 
 **A changed-files-only plan does worse.** The print fault edits only `physical/landings.go`, which no spec names, so that plan would run no browser spec for it.
 
@@ -85,7 +96,7 @@ So one of three working faults was missed. I looked for a miss, so this is not a
 
 ## Invalidation
 
-`invalidation.mjs` plans 33 pairs of real trees, with the expected answer written first, and checks that every unit not kept is handed to the shipped stages by exact name. One expectation was wrong and was corrected: when a print gains a caller in the 3D notebook, the 22 files that open no 3D notebook may be kept.
+`invalidation.mjs` plans 34 pairs of real trees, with the expected answer written first, and checks that every unit not kept is handed to the shipped stages by exact name. One expectation was wrong and was corrected: when a print gains a caller in the 3D notebook, the 22 files that open no 3D notebook may be kept.
 
 | Change after the earlier run                                                          | Result                                                                  |
 | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -100,8 +111,9 @@ So one of three working faults was missed. I looked for a miss, so this is not a
 | Gallery pictures changed                                                              | The gallery check runs; **claim** keeps the rest                        |
 | **Lace styles once every page loads them; print settings once every page reads them** | **Claim keeps 181 and 200 files, some of which the correction reaches** |
 | **Lace styles once the garden loads them**                                            | **Claim and guarded keep 57 files, the garden's among them**            |
+| **A feature, after its new test joined another spec**                                 | **Claim and guarded keep that spec**                                    |
 
-**A natural check.** 32 of 59 recorded pushes would have kept something. On the 27 whose Chromium then passed completely, all 4,808 kept file results held. Of the other five, three runs were canceled, one lost a shard to a failed browser install, and one had a kept file fail: the timeout in #903, a load problem. This says little about safety, because none of those pushes broke a product feature and most touched only tests.
+**A natural check.** Of 59 recorded pushes, **claim** could have kept something on 25. On the 21 whose Chromium then passed completely, all 3,410 kept file results held. Only 7 of those 21 reach the app, with 1,172 results. Of the other four, two runs were canceled, one lost a shard to a failed browser install, and one had a kept file fail: the timeout in #903, a load problem. This says little about safety, because none of these pushes broke a product feature.
 
 The three omitted-test failures on `verification-evidence` are all timing: #903 twice and #914 once.
 
@@ -109,16 +121,18 @@ The three omitted-test failures on `verification-evidence` are all timing: #903 
 
 Minutes from the reviewer's push, for #916's correction, with 6.3 minutes of other local work (`timing.mjs`, the shipped wait driven by a simulated clock over CI's real run). **Ready** is the end of the reviewer's run; **merge** also waits for `Verify`.
 
-| CI is late by | Today: ready / merge | Today, `--wait 90` | **Claim**: ready / merge |           Saved at merge |
-| ------------- | -------------------: | -----------------: | -----------------------: | -----------------------: |
-| 0             |          18.8 / 24.3 |        18.8 / 24.3 |              18.8 / 24.3 |                        0 |
-| 15            |          33.8 / 39.3 |        33.8 / 39.3 |              19.7 / 39.3 |                        0 |
-| 30            |          48.8 / 54.3 |        48.8 / 54.3 |              19.7 / 54.3 |                        0 |
-| 45            |          84.6 / 84.6 |        63.8 / 69.3 |              19.7 / 69.3 | 15.3, or 0 with `--wait` |
-| 90            |         84.6 / 114.3 |      108.8 / 114.3 |             19.7 / 114.3 |                        0 |
-| Never         |          84.6 / none |       143.6 / none |              19.7 / none |      no merge either way |
+| CI is late by | Today: ready / merge | Today, `--wait 90` | **Claim**: ready / merge | Saved at merge | …against `--wait 90` |
+| ------------- | -------------------: | -----------------: | -----------------------: | -------------: | -------------------: |
+| 0             |          18.8 / 24.3 |        18.8 / 24.3 |              18.8 / 24.3 |              0 |                    0 |
+| 15            |          33.8 / 39.3 |        33.8 / 39.3 |              19.7 / 39.3 |              0 |                    0 |
+| 30            |          48.8 / 54.3 |        48.8 / 54.3 |              19.7 / 54.3 |              0 |                    0 |
+| 45            |          84.6 / 84.6 |        63.8 / 69.3 |              19.7 / 69.3 |           15.3 |                    0 |
+| 60            |          84.6 / 84.6 |        78.8 / 84.3 |              19.7 / 84.3 |            0.3 |                    0 |
+| 90            |         84.6 / 114.3 |      143.6 / 143.6 |             19.7 / 114.3 |              0 |                 29.3 |
+| Never         |          84.6 / none |       143.6 / none |              19.7 / none |       no merge |             no merge |
 
 - **What it does save** is the reviewer's own wait, up to about 65 minutes when CI is very late, for a merge that cannot happen yet.
+- **`--wait` helps only when it outlasts CI.** At 45 and 60 minutes late, `--wait 90` merges as early as **claim** would. At 90 it gives up just before the last shards, runs everything here and merges 29 minutes later than today's default.
 - **CI was never that late.** Over 84 complete first attempts, Chromium ended a median 20.9 minutes after the push, 21.9 at the 90th percentile and 38.5 at worst. Today's wait gives up at about 48.
 - **A failure is not found sooner.** With CI on time, the first shard ends about 13 minutes after the push under every route.
 - **Outside Chromium** the longest step is the artwork (200 to 430 s), whose narrowing the owner declined in #875. Go runs beside it, and Go's own cache already keeps unchanged packages soundly: 144 s fell to 6 s on #931.
@@ -133,30 +147,30 @@ These are replays and estimates, not live runs. They overlap #920 and #930, so n
 
 ## Per class
 
-| Class                             | Recommendation | Why                                                                                        |
-| --------------------------------- | -------------- | ------------------------------------------------------------------------------------------ |
-| Chromium, product correction      | Decline        | Unsafe under **claim** and **guarded**; nothing to keep under **identical**; no merge time |
-| Chromium, tests or durations only | Decline        | Safe under **identical**, but the follow-ups cover it, or CI takes longer anyway           |
-| WebKit                            | Decline        | Two files, under two minutes, on macOS only                                                |
-| Go                                | Keep as is     | Go's cache already does it, from the real inputs                                           |
-| Script tests, checks, builds      | Decline        | About two minutes, beside longer work                                                      |
-| Artwork                           | Decline        | Settled in #875                                                                            |
+| Class                             | Recommendation | Why                                                                                           |
+| --------------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
+| Chromium, product correction      | Decline        | Unsafe under **claim** and **guarded**; nothing to keep under **identical**; no merge time    |
+| Chromium, tests or durations only | Decline        | No miss found under **identical**, but the follow-ups cover it, or CI supplies the same files |
+| WebKit                            | Decline        | Two files, under two minutes, on macOS only                                                   |
+| Go                                | Keep as is     | Go's cache already does it, from the real inputs                                              |
+| Script tests, checks, builds      | Decline        | About two minutes, beside longer work                                                         |
+| Artwork                           | Decline        | Settled in #875                                                                               |
 
 ## Alternatives
 
-1. **Keep tests-only results after a pending handoff** (**identical** rule). It is the one safe case. It frees about 6 to 10 minutes of machine time per such correction and no merge time, and needs CI's run of the handoff to have finished.
+1. **Keep Chromium results across a correction of tests or durations only**, after a pending handoff (**identical** rule). With CI on time it saves nothing: the reviewer's run takes the same files from CI. It would save local work only when CI is late, and it needs CI's run of the handoff to have finished. The 6 to 10 minutes of other local work on such a push (Go, artwork, WebKit, script tests) would need a different rule. None was defined or tested here.
 2. **Defer until #877.** If remote CI is ever narrowed, a merge would no longer repeat everything and the timing argument changes. The counterexamples would not. A new study would need a record of what each spec really loaded.
-3. **Use `--wait` when CI is known to be late.** It already exists and gives the same merge time.
+3. **Use a longer `--wait` when CI is known to be late.** It exists today, and gives the same merge time as long as the wait outlasts CI.
 
 ## Effects on other assignments
 
 - **#917:** no delivery child from this study. The planner's treatment of an import that runs at startup is a suggested small follow-up. The parent's integrated check is still owed.
-- **#877:** nothing kept across trees may count as evidence for narrowing CI. The two counterexamples belong in its fault set.
+- **#877:** nothing kept across trees may count as evidence for narrowing CI. Both counterexamples belong in its fault set: a lazy part that something loads early, and a new test in a spec whose words do not name what it opens.
 
 ## Not run
 
 - No live correction used any of these rules.
-- Two of the faults were not run exhaustively (table above). The print-settings case was planned only.
-- For the missed fault, the earlier tree ran only the garden test that later fails, not every file.
+- Three of the corrections were not run exhaustively (table above). The print-settings case was planned only.
+- For each missed fault, the earlier tree ran only the test that later fails, not every file. The second was not run against all 254 files on the correction.
 - Old trees were planned with adapted policy names, so their counts are close to, not exactly, what a run then would have shown.
 - WebKit and Go were not given seeded faults.
