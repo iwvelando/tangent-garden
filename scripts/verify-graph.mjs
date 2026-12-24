@@ -168,8 +168,9 @@ export function globPattern(from, glob) {
 // The imports a script or style names, each with its kind:
 // - static: an import or re-export whose values run with the importer, a
 //   worker or asset named through `new URL(..., import.meta.url)`, or an
-//   `import.meta.glob`;
-// - dynamic: `import("...")`, loaded when the code asks for it;
+//   `import.meta.glob`; and an `import("...")` that runs as its module loads
+//   (`runsAtLoad`, #939);
+// - dynamic: any other `import("...")`, loaded when the code asks for it;
 // - type: erased at build, so it reaches the type check and nothing else.
 export function scriptImports(text) {
   const found = [];
@@ -204,7 +205,9 @@ export function scriptImports(text) {
       m[1],
       member && !["then", "catch", "finally"].includes(member)
         ? "type"
-        : "dynamic",
+        : runsAtLoad(text, m.index)
+          ? "static"
+          : "dynamic",
       m.index,
     );
   }
@@ -717,7 +720,8 @@ export function goReaches(program, starts, skip = () => false) {
 // and with comments alone blanked (`code`). A template becomes brackets
 // around the code it holds, since that runs where the template does.
 // `problem` says why the text cannot be read; JSX is not.
-export function blankScript(source) {
+// `open` reads the start of a text, whose brackets may still be open.
+export function blankScript(source, { open = false } = {}) {
   const out = [...source];
   const code = [...source];
   const wipe = (list, from, to) => {
@@ -829,7 +833,7 @@ export function blankScript(source) {
     last = c;
     i++;
   }
-  if (depth !== 0) return { problem: "unbalanced brackets" };
+  if (depth !== 0 && !open) return { problem: "unbalanced brackets" };
   return { text: out.join(""), code: code.join(""), problem: null };
 }
 
@@ -1134,4 +1138,105 @@ export function loadProblem(source, pure = () => false, plain = () => false) {
     if (why) return `${name} does more than hold data: ${why}`;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Startup imports (#939): when an import() runs.
+
+// Whether the import() at `at` runs as its module loads, so that whatever
+// loads the module loads what it names. It waits only inside a function the
+// module declares, one that a constant holds, alone or in an object or a
+// list, or one given to React's `lazy`. Everything else counts as running,
+// what cannot be read included: a call's other callbacks, a class, a block.
+//
+// A component's text is no code this reads, so a declared function is told
+// by its layout, which the format check keeps: it opens on a line at the
+// margin and ends on the next one there.
+export function runsAtLoad(text, at) {
+  const own = text.lastIndexOf("\n", at - 1) + 1;
+  if (/^\s*(?:\/\/|\/?\*)|\btypeof\s*$/.test(text.slice(own, at))) return false;
+  let from = own,
+    margin = null; // the last whole line at the margin, before this one
+  for (;;) {
+    const line = text.slice(from, from === own ? at : text.indexOf("\n", from));
+    if (/^\S/.test(line) && !/^\/[/*]/.test(line)) {
+      if (from !== own) margin ??= line.trimEnd();
+      // Not where a statement ends or goes on, such as `}: Props) {`.
+      if (!/^[)}\]>]/.test(line)) break;
+    }
+    if (from === 0) return true;
+    from = text.lastIndexOf("\n", from - 2) + 1;
+  }
+  const statement = text.slice(from, at);
+  if (/^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\b/.test(statement))
+    return !margin?.endsWith("{");
+  const { text: bare, problem } = blankScript(statement, { open: true });
+  if (problem) return true;
+  const start = outermostFunction(bare);
+  if (start === null) return true;
+  const before = bare
+    .slice(0, start)
+    .trimEnd()
+    .replace(/(?<![\w$.])async$/, "")
+    .trimEnd();
+  const brackets = openBrackets(before);
+  if (/(?<![\w$.])(?:React\s*\.\s*)?lazy\s*\($/.test(before))
+    return brackets !== "(";
+  return !(
+    /^(?:export\s+)?(?:const|let|var|default)\b/.test(before) &&
+    !brackets.includes("(") &&
+    (brackets
+      ? /[[,:]$/.test(before)
+      : /(?<![=!<>])=$|^export\s+default$/.test(before))
+  );
+}
+
+// The brackets still open at the end of a text, outermost first.
+function openBrackets(text) {
+  const open = [];
+  for (const c of text)
+    if (/[({[]/.test(c)) open.push(c);
+    else if (/[)}\]]/.test(c)) open.pop();
+  return open.join("");
+}
+
+// Where the outermost function still open at the end of a text starts, its
+// parameters included, or null.
+function outermostFunction(text) {
+  const starts = [];
+  for (const m of text.matchAll(/=>/g))
+    if (arrowOpen(text, skipSpace(text, m.index + 2)))
+      starts.push(parametersStart(text, m.index));
+  for (const m of text.matchAll(
+    /(?<![\w$.])function\b\s*\*?\s*[\w$]*\s*(?=[(<])/g,
+  ))
+    if (functionEnd(text, m.index + m[0].length) === -1) starts.push(m.index);
+  return starts.length ? Math.min(...starts) : null;
+}
+
+// Whether an arrow function's body, from `at`, is still open at the end.
+function arrowOpen(text, at) {
+  if (text[at] === "{") return groupEnd(text, at) === -1;
+  for (let i = at; i < text.length;) {
+    if (/[({[]/.test(text[i])) {
+      i = groupEnd(text, i);
+      if (i === -1) return true;
+      continue;
+    }
+    if (/[,;)}\]]/.test(text[i])) return false;
+    // The end of a type: `const load: () => Promise<void> = ...`.
+    if (/^=(?![=>])/.test(text.slice(i, i + 2)) && !/[=!<>]/.test(text[i - 1]))
+      return false;
+    // A line that can start a statement may, with no semicolon before it.
+    const next = /\s/.test(text[i]) ? skipSpace(text, i) : i + 1;
+    if (
+      text.slice(i, next).trim() === "" &&
+      text.slice(i, next).includes("\n") &&
+      /[\w$)\]}"']/.test(text[i - 1]) &&
+      /[\w$]/.test(text[next] ?? "")
+    )
+      return false;
+    i = next;
+  }
+  return true;
 }
