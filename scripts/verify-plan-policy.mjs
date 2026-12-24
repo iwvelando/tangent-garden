@@ -15,9 +15,10 @@
 // boundaries (#918); version 5 takes a change to which targets that record
 // exempts out of the machinery (#919); version 6 counts what credits CI's
 // results to a reviewer's run as machinery (#920); version 7 adds the
-// workshop settings (#924).
+// workshop settings (#924); version 8 runs the planner's own tests with
+// every product change and test helper (#917).
 
-export const policyVersion = 7;
+export const policyVersion = 8;
 
 export const goModule = "tangentgarden";
 
@@ -549,6 +550,10 @@ export const rules = [
     id: "test-helper",
     test: (path) => /^tests\/[^/]+\.tsx?$/.test(path),
     effect: "helper",
+    // Fails when a helper names many areas and omnibusHelpers does not
+    // list it (#917).
+    units: ["script:scripts/verify-plan.test.mjs"],
+    reason: "is a test helper, whose words can name areas",
   },
   {
     id: "test-fixture",
@@ -649,8 +654,8 @@ export const rules = [
 // change's checks. Opening all three notebooks is gallery.spec.ts, which
 // every change that reaches what the app loads runs after regenerating the
 // artwork it owes (scripts/verify-change.mjs); a product input the app
-// never loads, such as LICENSE or a module nothing imports yet, owes none. Affected Go packages and their consumers
-// are already selected whole.
+// never loads, such as LICENSE or a module nothing imports yet, owes none.
+// Affected Go packages and their consumers are already selected whole.
 export const productInvariants = {
   reason: "an invariant of every product change",
   units: [
@@ -662,6 +667,9 @@ export const productInvariants = {
     "chromium:tests/csp.spec.ts",
     "chromium:tests/browser.spec.ts",
     "chromium:tests/study-link.spec.ts",
+    // Holds this policy to the app: it fails when an edit gives a print
+    // function a caller, or a workshop's settings a use, nobody reviewed.
+    "script:scripts/verify-plan.test.mjs",
   ],
 };
 

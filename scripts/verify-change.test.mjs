@@ -865,6 +865,27 @@ test("a candidate that changes during the run is stale, not verified", async () 
   assert.match(r.messages.join(" "), /web\/recursive\/paths\.ts/);
 });
 
+test("a candidate that changes after the browsers start is stale too", async () => {
+  // The tree is compared again when everything has run (#917): the last
+  // stages take most of a run, and what they tested is what they started on.
+  const plan = planOf([m("web/engine.worker.ts")]);
+  let changed = [];
+  const { run, calls } = fakeRun({
+    onRun: (s) => {
+      if (s.name === "test-webkit") changed = ["web/recursive/paths.ts"];
+    },
+  });
+  const r = await runChange({
+    ...harness(plan),
+    run,
+    changedSince: () => changed,
+  });
+  assert.equal(calls.at(-1), "test-webkit");
+  assert.equal(r.ok, false);
+  assert.equal(r.failed, "stale");
+  assert.match(r.messages.join(" "), /web\/recursive\/paths\.ts/);
+});
+
 test("regenerated gallery files must be committed", async () => {
   const plan = planOf([m("web/recursive/paths.ts")]);
   const r = await runChange({

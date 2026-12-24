@@ -494,6 +494,7 @@ test("a product change carries the invariants; a test change does not", () => {
     "chromium:tests/browser.spec.ts",
     "chromium:tests/csp.spec.ts",
     "chromium:tests/study-link.spec.ts",
+    "script:scripts/verify-plan.test.mjs",
   ]);
   const testsOnly = planOf([m("tests/png.ts")]);
   for (const u of ["check:vet", "check:wasm", "chromium:tests/csp.spec.ts"])
@@ -502,6 +503,57 @@ test("a product change carries the invariants; a test change does not", () => {
   lacks(planOf([m("docs/usage.md")]), ...policy.productInvariants.units);
   // A product change to Go carries them too.
   has(planOf([m("engine/newton/newton.go")]), "chromium:tests/csp.spec.ts");
+});
+
+// This file holds the policy to the repository: a print function's callers,
+// where a workshop's settings are used, an area for each lazy import. An
+// edit that breaks one names nothing here, so without the invariant both
+// roles' local runs passed and only CI's `check` failed (#917).
+test("an edit that ends a narrow claim runs the test that says so", () => {
+  // Joined, since a path written out here would select this file by itself.
+  const path = ["web", "lace", "Workshop.tsx"].join("/");
+  const source = repoSource();
+  const caller =
+    'import { EngineClient as Other } from "../engine-client";\nexport const other = () => new Other().planarSolid({} as never);\n';
+  const edited = {
+    ...source,
+    read: (p) => (p === path ? source.read(p) + caller : source.read(p)),
+  };
+  const { boundaries } = engineReach(edited, policy);
+  assert.match(
+    boundaries.get("tangentGardenPlanarSolid").problem,
+    /web\/lace\/Workshop\.tsx calls it/,
+  );
+  const plan = planChanges({
+    changes: [m(path)],
+    source: edited,
+    base: () => source,
+    policy,
+  });
+  has(plan, "script:scripts/verify-plan.test.mjs");
+});
+
+test("a new test helper runs the test that lists the helpers of many areas", () => {
+  // Joined, as above: a name written out here would select this file.
+  const helper = ["tests", "tour.ts"].join("/");
+  const user = ["tests", "lace-eye.spec.ts"].join("/");
+  const source = repoSource();
+  const text = {
+    [helper]: "export const tour = 1;\n",
+    [user]: `import { tour } from "./tour";\n${source.read(user)}`,
+  };
+  const plan = planChanges({
+    changes: [{ status: "A", path: helper }, m(user)],
+    source: {
+      ...source,
+      paths: [...source.paths, helper].sort(),
+      has: (p) => p === helper || source.has(p),
+      read: (p) => text[p] ?? source.read(p),
+    },
+    policy,
+  });
+  assert.equal(plan.full, null);
+  has(plan, "script:scripts/verify-plan.test.mjs");
 });
 
 // The plan names the local route `make verify-change` takes (#880).
