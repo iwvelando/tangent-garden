@@ -20,6 +20,8 @@ import {
   buildGraph,
   loadProblem,
   memorySource,
+  runsAtLoad,
+  scriptImports,
   treeSource,
 } from "./verify-graph.mjs";
 import * as policy from "./verify-plan-policy.mjs";
@@ -1112,7 +1114,7 @@ test("the command plans this repository and writes a manifest", () => {
       ],
       { cwd: root, encoding: "utf8" },
     );
-    assert.match(out, /^Verification plan \(planner 5 /);
+    assert.match(out, /^Verification plan \(planner 6 /);
     const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
     assert.equal(plan.schema, "tangent-garden/verification-plan");
     assert.equal(plan.version, 1);
@@ -3512,4 +3514,156 @@ test("this repository's print actions narrow, and its shared dispatch does not",
       'if (data.action === "loom" && data.loom) {',
     ),
   );
+});
+
+// ---------------------------------------------------------------------------
+// Startup imports (#939): an import() that runs as its module loads brings
+// what it names with that module, whatever a person opens.
+
+const importKinds = (text) =>
+  scriptImports(text)
+    .filter((i) => i.specifier === "./far")
+    .map((i) => i.kind);
+
+test("an import() waits only inside a function that something else calls", () => {
+  for (const later of [
+    'const Far = lazy(() => import("./far"));',
+    'const Far = lazy(() =>\n  import("./far").then((m) => ({ default: m.Far })),\n);',
+    'const Far = React.lazy(() => import("./far"));',
+    'export default lazy(() => import("./far"));',
+    'const load = () => import("./far");',
+    'export const load = async (a = 1, { b } = {}) => {\n  await import("./far");\n};',
+    'const load: () => Promise<unknown> = () => import("./far");',
+    'const load = async function () {\n  await import("./far");\n};',
+    'const parts = {\n  near: () => 1,\n  far: () => import("./far").then((m) => m.Far),\n};',
+    'function load() {\n  return import("./far");\n}',
+    'export async function load({\n  a,\n}: Props): Promise<void> {\n  await import("./far");\n}',
+    'export function pick<\n  P extends Far,\n>({\n  a,\n}: { a: P } & Omit<\n  Props,\n  "b"\n>) {\n  void import("./far");\n}',
+    'const load = () => {\n  run(() => import("./far"));\n};',
+    'function load({\n  a,\n}) {\n// At the margin.\n  void import("./far");\n}',
+    // A component's text, whose apostrophes and slashes are no code's.
+    'export function Panel() {\n  const go = async () => {\n    await import("./far");\n  };\n  return <p>It doesn\'t load {"}"} / wait</p>;\n}',
+    'export function Panel() {\n  const a = <p>It doesn\'t load yet</p>;\n  const go = () => import("./far");\n  return a;\n}',
+    'type Far = typeof import("./far");\nfunction load() {\n  return import("./far");\n}',
+    '// Once: void import("./far");',
+    '/* Once: void import("./far"); */',
+    '/**\n * Once: void import("./far");\n */',
+    'const all = {\n  far: [() => import("./far")],\n} as const satisfies Loaders;',
+    'const all = [\n  () => import("./far"),\n  () => {\n    return `],\n    ${1}`;\n  },\n];',
+  ])
+    assert.ok(
+      importKinds(later).every((k) => k === "dynamic") &&
+        importKinds(later).length,
+      `${JSON.stringify(importKinds(later))}: ${later}`,
+    );
+  for (const now of [
+    'void import("./far");',
+    'import("./far");',
+    'await import("./far");',
+    'const far = import("./far");\nconst Far = lazy(() => far);',
+    'const { a } = await import("./far");',
+    'const Far = lazy(() => 1);\nvoid import("./far");',
+    'function load() {\n  return 1;\n}\nvoid import("./far");',
+    'if (location.hash) {\n  void import("./far");\n}',
+    '(async () => {\n  await import("./far");\n})();',
+    'const far = (() => import("./far"))();',
+    'const far = (function () {\n  return import("./far");\n})();',
+    'const all = ["a"].map(() => import("./far"));',
+    'const all = Promise.all([import("./far")]);',
+    'const parts = { near: () => 1, far: import("./far") };',
+    'const pick = on ? () => 1 : import("./far");',
+    'const near = () => {}, far = import("./far");',
+    // Held in a list or an object that is used on the spot.
+    'const all = [() => import("./far")].map((load) => load());',
+    'const all = [\n  () => import("./far"),\n  () => 1,\n].map((load) => load());',
+    'const all = [() => 1, () => import("./far")]\n  .map((load) => load())\n  .filter(Boolean);',
+    'const all = { far: [() => import("./far")].map((load) => load()) };',
+    'const far = { load: () => import("./far") }.load();',
+    'const all = { far: [() => import("./far")] }.far.map((load) => load());',
+    // Held with a component's text, which it cannot read.
+    'const all = [\n  () => import("./far"),\n  () => <p>It doesn\'t load</p>,\n];\nconst near = 1;',
+    'const all = [\n  () => import("./far"),\n  () => <p>It doesn\'t load</p>,\n];',
+    // After a comment that has ended.
+    '/* Preload. */ void import("./far");',
+    'const n =\n  /* Preload. */ await import("./far");',
+    // Called at some time the reader cannot tell.
+    'window.load = () => import("./far");',
+    'const parts = make({ far: () => import("./far") });',
+    'start(lazy(() => import("./far")));',
+    // A component no declared function holds, whose text it cannot read.
+    'const Panel = () => {\n  const a = <p>It doesn\'t load</p>;\n  const go = () => import("./far");\n  return a;\n};',
+    'requestIdleCallback(() => import("./far"));',
+    'class Loader {\n  static far = import("./far");\n}',
+    // Laid out as no formatter would: the function is already closed.
+    'function load() { return 1; }\n  void import("./far");',
+    'const load = () => 1;\n  void import("./far");',
+    'const load = () => 1\n  void import("./far");',
+    'function load() {\n  return 1;\n}\n  void import("./far");',
+  ])
+    assert.deepEqual(importKinds(now), ["static"], now);
+});
+
+// This repository with some files edited, planned as a change to one of them.
+const repoWith = (edits) => {
+  const source = repoSource();
+  const texts = new Map(
+    Object.entries(edits).map(([path, [from, to]]) => {
+      assert.equal(source.read(path).split(from).length, 2, from);
+      return [path, source.read(path).replace(from, to)];
+    }),
+  );
+  return { ...source, read: (p) => texts.get(p) ?? source.read(p) };
+};
+const laceStyles = m("web/lace/lace.css");
+
+test("a notebook another one loads at startup is planned with it", () => {
+  // The lace's stylesheet reaches the garden once the garden loads the lace
+  // (#925): only garden.spec.ts sees its note of where it stopped.
+  const garden = "chromium:tests/garden.spec.ts";
+  lacks(planOf([laceStyles]), garden);
+  const first =
+    'import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";';
+  const source = repoWith({
+    "web/garden/Preview.tsx": [
+      first,
+      `${first}\nvoid import("../lace/Preview");`,
+    ],
+  });
+  const plan = planChanges({ changes: [laceStyles], source, policy });
+  assert.equal(plan.full, null);
+  has(plan, garden, "chromium:tests/lace.spec.ts");
+  // A spec that opens neither stays out.
+  lacks(plan, "chromium:tests/planar-field-errors.spec.ts");
+  assert.ok(plan.capabilities.some((c) => c.name === "area garden"));
+});
+
+test("a notebook the page loads at startup reaches every spec", () => {
+  const lazily =
+    'const LacePreview = lazy(() =>\n  import("./lace/Preview").then(';
+  const source = repoWith({
+    "web/main.tsx": [
+      lazily,
+      'const lacePreview = import("./lace/Preview");\nconst LacePreview = lazy(() =>\n  lacePreview.then(',
+    ],
+  });
+  const plan = planChanges({ changes: [laceStyles], source, policy });
+  assert.equal(count(plan, "chromium"), plan.inventory.chromium);
+  assert.match(
+    reasonsOf(plan, "chromium:tests/newton.spec.ts")[0],
+    /every spec: web\/lace\/lace\.css is part of the shell every page loads/,
+  );
+});
+
+test("no module of the app loads another at startup through import()", () => {
+  // Not a rule, only what is true today: such an import widens every later
+  // plan of what it loads. If one is meant, name it here.
+  const started = repoSource()
+    .paths.filter((p) => /^web\/.+\.tsx?$/.test(p))
+    .flatMap((p) => {
+      const text = repoSource().read(p);
+      return [...text.matchAll(/\bimport\(\s*"[^"]+"\s*\)(?!\.[A-Z])/g)]
+        .filter((i) => runsAtLoad(text, i.index))
+        .map((i) => `${p}: ${i[0]}`);
+    });
+  assert.deepEqual(started, []);
 });

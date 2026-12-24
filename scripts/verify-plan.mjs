@@ -56,7 +56,9 @@ export const planVersion = 1;
 // Version 5 tells a workshop's settings, which every page loads, from the
 // code every page runs, and one print action of the worker from the rest
 // (#924); version 4 took a change to either to reach every page.
-export const plannerVersion = 5;
+// Version 6 plans what an import() loads as its module does with whatever
+// loads that module (#939); version 5 took every import() to wait.
+export const plannerVersion = 6;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const hashFiles = (names) => {
