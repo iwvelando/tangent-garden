@@ -1,0 +1,156 @@
+[
+  {
+    "name": "one file: a print function, and an init the engine runs as it starts",
+    "expected": "all",
+    "kind": "all",
+    "chromium": 254,
+    "lost": [],
+    "named": [
+      "script:scripts/verify-change.test.mjs",
+      "script:scripts/verify-observe.test.mjs",
+      "script:scripts/verify-reuse.test.mjs"
+    ],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "one file: a setting, and a read of the window as it loads",
+    "expected": "all",
+    "kind": "all",
+    "chromium": 254,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "one file: a print action, and the garden's",
+    "expected": "all",
+    "kind": "all",
+    "chromium": 254,
+    "lost": [],
+    "named": [
+      "script:scripts/verify-observe.test.mjs",
+      "script:scripts/verify-reuse.test.mjs"
+    ],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "one file: a record's list, and a reviewed join",
+    "expected": "full",
+    "kind": "full",
+    "chromium": 254,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "claim: a print's Go, and the lace workshop calling that print",
+    "expected": "all",
+    "kind": "all",
+    "chromium": 254,
+    "lost": [],
+    "named": [
+      "script:scripts/verify-change.test.mjs",
+      "script:scripts/verify-observe.test.mjs",
+      "script:scripts/verify-reuse.test.mjs"
+    ],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "claim: a setting, and the garden reading it",
+    "expected": "all",
+    "kind": "all",
+    "chromium": 254,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "claim: lace styles, and the garden loading the lace at once",
+    "expected": "some",
+    "kind": "some",
+    "chromium": 130,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "claim: a print action, and its client method",
+    "expected": "all",
+    "kind": "all",
+    "chromium": 254,
+    "lost": [],
+    "named": [
+      "script:scripts/verify-observe.test.mjs",
+      "script:scripts/verify-reuse.test.mjs"
+    ],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "claim: a print's Go, and a new test in a spec that names no workshop",
+    "expected": "some",
+    "kind": "some",
+    "chromium": 53,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "rename: a print's Go file, edited",
+    "expected": "some",
+    "kind": "some",
+    "chromium": 52,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "rename: a settings module, edited, with its importers",
+    "expected": "all",
+    "kind": "some",
+    "chromium": 54,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "rename: a spec, beside a print's Go",
+    "expected": "some",
+    "kind": "some",
+    "chromium": 53,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "rename: a workshop's styles, beside a print's Go",
+    "expected": "some",
+    "kind": "some",
+    "chromium": 73,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  },
+  {
+    "name": "removal: a target returned to race and its test deleted",
+    "expected": "none",
+    "kind": "none",
+    "chromium": 0,
+    "lost": [],
+    "named": [],
+    "missing": [],
+    "extra": []
+  }
+]

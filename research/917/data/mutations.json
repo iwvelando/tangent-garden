@@ -1,0 +1,60 @@
+[
+  {
+    "name": "control",
+    "failed": []
+  },
+  {
+    "name": "record gaps ignored",
+    "failed": [
+      "a race record edit with no native result fails, though the browser work is pending",
+      "a target the race pass still ran is not taken for an exemption, whatever CI proved"
+    ]
+  },
+  {
+    "name": "a failed run hands files on",
+    "failed": [
+      "a race record edit with no native result fails, though the browser work is pending",
+      "a WebKit failure ends the implementer's run and hands nothing on"
+    ]
+  },
+  {
+    "name": "owed files not run here",
+    "failed": [
+      "CI part-way: the finished shards' files are taken and every other one runs here, in one accounting",
+      "CI part-way and a fallback that loses a file: the run fails and says which",
+      "a failed shard and a missing report return exactly their files; the failure stays in the section and the merge check",
+      "a moved base takes every credit, before the run and before the merge"
+    ]
+  },
+  {
+    "name": "vanished files accepted",
+    "failed": [
+      "CI part-way and a fallback that loses a file: the run fails and says which"
+    ]
+  },
+  {
+    "name": "a moved base keeps credit",
+    "failed": [
+      "a moved base takes every credit, before the run and before the merge"
+    ]
+  },
+  {
+    "name": "an edit during the run is not seen",
+    "failed": [
+      "an edit during the run, or after a passing one, leaves no credit"
+    ]
+  },
+  {
+    "name": "recheck takes an implementer's record",
+    "failed": [
+      "the live handoff, replayed: everything else passes, 253 files pending, none counted as run"
+    ]
+  },
+  {
+    "name": "recheck passes a red Verify",
+    "failed": [
+      "a failed shard and a missing report return exactly their files; the failure stays in the section and the merge check",
+      "WebKit without a runner: Chromium is still taken, WebKit still runs here, and the merge check waits"
+    ]
+  }
+]

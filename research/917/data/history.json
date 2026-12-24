@@ -1,0 +1,273 @@
+[
+  {
+    "name": "#916",
+    "before": {
+      "route": "full",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "why": ["scripts/go-race-exempt.json"]
+    },
+    "now": {
+      "route": "affected",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 2
+    }
+  },
+  {
+    "name": "#916 correction alone",
+    "before": {
+      "route": "full",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "why": ["scripts/go-race-exempt.json"]
+    },
+    "now": {
+      "route": "affected",
+      "chromium": 50,
+      "webkit": 1,
+      "go": 2
+    }
+  },
+  {
+    "name": "#922",
+    "before": {
+      "route": "full",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "scripts/verify-graph.mjs",
+        "scripts/verify-plan-policy.mjs",
+        "scripts/verify-plan.mjs"
+      ]
+    },
+    "now": {
+      "route": "full",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "scripts/verify-graph.mjs",
+        "scripts/verify-plan-policy.mjs",
+        "scripts/verify-plan.mjs"
+      ]
+    }
+  },
+  {
+    "name": "#927",
+    "before": {
+      "route": "full",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "Makefile",
+        "playwright.config.ts",
+        "scripts/go-race.mjs",
+        "scripts/race-record.mjs",
+        "scripts/verify-change.mjs",
+        "scripts/verify-graph.mjs",
+        "scripts/verify-plan-policy.mjs",
+        "scripts/verify-plan.mjs"
+      ]
+    },
+    "now": {
+      "route": "full",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "Makefile",
+        "playwright.config.ts",
+        "scripts/go-race.mjs",
+        "scripts/race-record.mjs",
+        "scripts/verify-change.mjs",
+        "scripts/verify-graph.mjs",
+        "scripts/verify-plan-policy.mjs",
+        "scripts/verify-plan.mjs"
+      ]
+    }
+  },
+  {
+    "name": "#928",
+    "before": {
+      "route": "full",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "Makefile",
+        "scripts/verify-change.mjs",
+        "scripts/verify-observe.mjs",
+        "scripts/verify-plan-policy.mjs",
+        "scripts/verify-reuse.mjs"
+      ]
+    },
+    "now": {
+      "route": "full",
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "Makefile",
+        "scripts/verify-change.mjs",
+        "scripts/verify-observe.mjs",
+        "scripts/verify-plan-policy.mjs",
+        "scripts/verify-reuse.mjs"
+      ]
+    }
+  },
+  {
+    "name": "#931",
+    "before": {
+      "route": "full",
+      "chromium": 251,
+      "webkit": 2,
+      "go": 21,
+      "why": ["scripts/go-race-exempt.json"]
+    },
+    "now": {
+      "route": "affected",
+      "chromium": 251,
+      "webkit": 2,
+      "go": 2
+    }
+  },
+  {
+    "name": "#934",
+    "before": {
+      "route": "affected",
+      "chromium": 251,
+      "webkit": 2,
+      "go": 0
+    },
+    "now": {
+      "route": "affected",
+      "chromium": 251,
+      "webkit": 2,
+      "go": 0
+    }
+  },
+  {
+    "name": "#935",
+    "before": {
+      "route": "full",
+      "chromium": 253,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "scripts/density-slices.mjs",
+        "scripts/go-race-exempt.json",
+        "scripts/verify-plan-policy.mjs"
+      ]
+    },
+    "now": {
+      "route": "full",
+      "chromium": 253,
+      "webkit": 2,
+      "go": 21,
+      "why": ["scripts/verify-plan-policy.mjs"]
+    }
+  },
+  {
+    "name": "#936",
+    "before": {
+      "route": "full",
+      "chromium": 253,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "Makefile",
+        "scripts/verify-change.mjs",
+        "scripts/verify-reuse.mjs"
+      ]
+    },
+    "now": {
+      "route": "full",
+      "chromium": 253,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "Makefile",
+        "scripts/verify-change.mjs",
+        "scripts/verify-reuse.mjs"
+      ]
+    }
+  },
+  {
+    "name": "#937",
+    "before": {
+      "route": "full",
+      "chromium": 254,
+      "webkit": 2,
+      "go": 21,
+      "why": ["scripts/go-race-exempt.json"]
+    },
+    "now": {
+      "route": "affected",
+      "chromium": 254,
+      "webkit": 2,
+      "go": 14
+    }
+  },
+  {
+    "name": "#937 correction alone",
+    "before": {
+      "route": "affected",
+      "chromium": 254,
+      "webkit": 2,
+      "go": 13
+    },
+    "now": {
+      "route": "affected",
+      "chromium": 254,
+      "webkit": 2,
+      "go": 13
+    }
+  },
+  {
+    "name": "#938",
+    "before": {
+      "route": "full",
+      "chromium": 254,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "scripts/verify-graph.mjs",
+        "scripts/verify-plan-policy.mjs",
+        "scripts/verify-plan.mjs"
+      ]
+    },
+    "now": {
+      "route": "full",
+      "chromium": 254,
+      "webkit": 2,
+      "go": 21,
+      "why": [
+        "scripts/verify-graph.mjs",
+        "scripts/verify-plan-policy.mjs",
+        "scripts/verify-plan.mjs"
+      ]
+    }
+  },
+  {
+    "name": "#940",
+    "before": {
+      "route": "full",
+      "chromium": 254,
+      "webkit": 2,
+      "go": 21,
+      "why": ["scripts/verify-graph.mjs", "scripts/verify-plan.mjs"]
+    },
+    "now": {
+      "route": "full",
+      "chromium": 254,
+      "webkit": 2,
+      "go": 21,
+      "why": ["scripts/verify-graph.mjs", "scripts/verify-plan.mjs"]
+    }
+  }
+]

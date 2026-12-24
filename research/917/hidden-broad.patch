@@ -1,0 +1,14 @@
+--- a/scripts/verify-plan.mjs
++++ b/scripts/verify-plan.mjs
+@@ -1100,6 +1100,11 @@
+   const followEngine = (path, dir) => {
+     const found = callersOf(path);
+     engine.push({ path, ...found });
++    if (
++      found.broad &&
++      changes.some((c) => c.path !== path && c.path.startsWith("physical/"))
++    )
++      return;
+     if (found.broad) {
+       reachShell(
+         `${dir} is built into the engine every page loads, and ${found.broad}`,
