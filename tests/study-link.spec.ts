@@ -6015,8 +6015,9 @@ test("rectangle links keep the aspect track and reject incompatible fields", asy
 
 test("a lace's plaque settings conform, older lace links open without them, and future, damaged or oversized settings are refused by their field", async () => {
   const { presetLace } = await import("../web/lace/model");
-  const { defaultPhysical, defaultProfiles, profileValues } =
-    await import("../web/lace/physical");
+  const { defaultPhysical } = await import("../web/lace/physical");
+  const { defaultProfiles, profileValues } =
+    await import("../web/print-settings");
   const ordinary = planarPreset(0);
   const lace = presetLace(1);
   // Absent in older lace links, which open the lace without a workshop.
@@ -6243,7 +6244,7 @@ test("3D links carry a surface's print settings, open or closed; presets carry t
   const { defaultSurfacePhysical, studySurface } =
     await import("../web/surfaces/model");
   const { defaultProfiles, profileValues } =
-    await import("../web/lace/physical");
+    await import("../web/print-settings");
   const surfaceIndex = spatialPresets.findIndex(
     (p) => p.config.format === "surface",
   );
@@ -6349,7 +6350,7 @@ test("4D links carry a section's and a framework's print settings, open or close
   const { defaultSectionPhysical } = await import("../web/sections/model");
   const { defaultPathPhysical } = await import("../web/paths/model");
   const { defaultProfiles, profileValues } =
-    await import("../web/lace/physical");
+    await import("../web/print-settings");
   const index = (name: string) =>
     tesseractPresets.findIndex((p) => p.name === name);
   const sectionStudy = tesseractPreset(index("A tesseract meeting its dual"));

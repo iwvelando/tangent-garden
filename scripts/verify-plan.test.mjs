@@ -16,7 +16,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildGraph, memorySource, treeSource } from "./verify-graph.mjs";
+import {
+  buildGraph,
+  loadProblem,
+  memorySource,
+  treeSource,
+} from "./verify-graph.mjs";
 import * as policy from "./verify-plan-policy.mjs";
 import {
   comparison,
@@ -28,6 +33,7 @@ import {
   planChanges,
   policyInForce,
   revisions,
+  settingsReach,
   staleness,
   widen,
 } from "./verify-plan.mjs";
@@ -1106,7 +1112,7 @@ test("the command plans this repository and writes a manifest", () => {
       ],
       { cwd: root, encoding: "utf8" },
     );
-    assert.match(out, /^Verification plan \(planner 4 /);
+    assert.match(out, /^Verification plan \(planner 5 /);
     const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
     assert.equal(plan.schema, "tangent-garden/verification-plan");
     assert.equal(plan.version, 1);
@@ -1612,7 +1618,7 @@ test("Go the notebooks or an unreviewed function share still reaches every spec"
 
 test("a mixed change keeps the union: one shared file reaches every spec", () => {
   allBrowsers(engineOf("physical/climb.go", "web/engine.worker.ts"));
-  allBrowsers(engineOf("physical/climb.go", "web/relief/climb.ts"));
+  allBrowsers(engineOf("physical/climb.go", "web/planar-link.ts"));
   allBrowsers(engineOf("physical/climb.go", "engine/expr/expr.go"));
   // Two narrow files select what each does.
   const both = engineOf("physical/climb.go", "web/recursive/paths.ts");
@@ -2785,4 +2791,725 @@ test("a saved plan goes stale when any module the planner is made of changes", (
   ].map((x) => x[1]);
   assert.ok(imported.includes("race-record.mjs"));
   for (const f of imported) assert.ok(files.has(f), f);
+});
+
+// ---------------------------------------------------------------------------
+// Workshop settings (#924): modules every page loads, whose code only an
+// open workshop or a study that carries its settings runs.
+
+const pure = (specifier, name) => specifier === "./help" && name === "tiered";
+const plain = (specifier) => specifier === "./data";
+
+test("a module that only builds data as it loads is told from one that runs", () => {
+  const builds = [
+    'import { tiered } from "./help";\nexport const help = { a: tiered("x", "y") };\n',
+    'import type { A } from "./a";\nexport type B = A | { c: (d: string) => void };\n',
+    "export const f = (a: number, b?: number) => go(a, b);\n",
+    "export function d(a = go()) {\n  return a;\n}\n",
+    "export const g = {\n  run: () => {\n    document.title = `${name()} x`;\n  },\n  n: -1,\n};\n",
+    "function h(a: { b: string }): { c: string } | undefined {\n  return boom(a);\n}\n",
+    "export function k<T extends Record<string, number>>(t: T): T[] {\n  return [t];\n}\n",
+    "const s = new Set<string>(['a', 'b']);\nexport const top = Math.max(...[1, 2]);\n",
+    'export const t = `${1 + 2} mm, ${(3)}`;\nexport const r = /[/"`]+/g;\n',
+    "// boom()\nexport interface I {\n  a: string;\n}\nexport type { J };\n",
+    'import { list, base } from "./data";\nexport const m = [...list, list[0].x, base];\n',
+    "export const n = (a: { b: string }[], c?: Set<number>): [number, X] => go(a);\n",
+    "export const o = { p: 1, q: true ? undefined : null } as const satisfies Record<string, unknown>;\n",
+    // It throws, on every page alike: the invariants see that.
+    "const q = [1];\nexport const r = q[9].name;\n",
+    "export const l = (a) =>\n  a\n    ? go(a)\n    : [\n        a,\n      ].map((x) => x)\n        .length;\n",
+    "export type P = Pick<\n  Q,\n  | 'a'\n  | 'b'\n> & {\n  c?: number;\n};\n",
+    "export const u = { a: (x) => (x ? 1 : 2), b: (x) => x ? go(x) : 2, c: (x): B => x };\n",
+    "export const w = 1 ? new Set<string>([]) : (x) => go(x);\n",
+    "export const v = 1 > 2 ? (x) => x > go(x) : (x) => !/[)]/.test(x);\n",
+  ];
+  for (const text of builds)
+    assert.equal(loadProblem(text, pure, plain), null, text);
+  const runs = [
+    ["boom();\n", /cannot tell what "boom\(\);" does/],
+    ["export const a = boom();\n", /a does more than hold data: it calls boom/],
+    ["export const a = [1].map((x) => x);\n", /it calls/],
+    ["export const a = (() => boom())();\n", /it calls/],
+    ["export const a = boom`x`;\n", /it calls boom/],
+    ["export const a = `x ${boom()}`;\n", /it calls boom/],
+    ["export const a = { get b() { return 1; } };\n", /it calls b/],
+    ["export const a = new Widget;\n", /it makes a Widget/],
+    ["export const a = (shared.b = 2);\n", /it assigns/],
+    ["export const a = shared.b++;\n", /it assigns/],
+    ["export const a = 1, b = boom;\n", /it assigns/],
+    ["export const a = (1)\nboom()\n", /cannot tell|calls boom/],
+    ["export let a = 1;\n", /cannot tell/],
+    ["export class A {}\n", /cannot tell/],
+    ["export enum A { b }\n", /cannot tell/],
+    ['import "./style.css";\n', /cannot tell/],
+    ['export * from "./b";\n', /cannot tell/],
+    ['export { a } from "./b";\n', /cannot tell/],
+    ["export default { a: 1 };\n", /cannot tell/],
+    ["type A = B\nboom();\n", /cannot tell/],
+    ["function f() {}\n(() => boom())();\n", /cannot tell/],
+    ["function f(): A {}\n{ boom(); }\n", /cannot tell/],
+    ["export const { a } = b;\n", /cannot tell/],
+    ["if (a) boom();\n", /cannot tell/],
+    ["export const a = 'x;\n", /a string it cannot read/],
+    ["export const a = {} / 2;\n", /a slash after a brace/],
+    ["export const a = import('./b');\n", /it uses import/],
+    ["const Math = b;\nexport const a = Math.max(1);\n", /meaning of its own/],
+    // No semicolon: the call after a function's own expression runs.
+    ["export const f = (x) => x\nboom();\n", /the line after a function/],
+    ["export const f = () => ({\n  a: 1,\n})\nboom();\n", /the line after/],
+    // A shared object changed, and a name \\w does not spell.
+    ["export const a = Object.freeze(shared);\n", /calls Object\.freeze/],
+    ["export const a = bö();\n", /a name it cannot read/],
+    // What the browser holds, which can differ or throw from page to page.
+    [
+      'export const a =\n  typeof window === "undefined" ? 1 : (window.localStorage.x ?? 2);\n',
+      /it reads window/,
+    ],
+    ["export const a = { wide: innerWidth > 600 };\n", /it reads innerWidth/],
+    ["export const a = { document };\n", /it reads document/],
+    ["export const a = [...navigator.languages];\n", /it reads navigator/],
+    ["export const a = import.meta.env.DEV;\n", /it uses import/],
+    ["export const a = `${globalThis.x}`;\n", /it reads globalThis/],
+    ["export const f = (x = 1): number => x, w = window;\n", /./],
+    ["export const f = [(x) => x, window];\n", /it reads window/],
+    // Read through another module's data, which its own load decides.
+    [
+      'import { kept } from "./storage";\nexport const a = kept.paper;\n',
+      /it reads kept/,
+    ],
+    [
+      'import { kept } from "./storage";\nexport const a = [...kept];\n',
+      /it reads kept/,
+    ],
+    [
+      'import { kept } from "./storage";\nexport const a = (kept as { p: string }).p;\n',
+      /it reads kept/,
+    ],
+    [
+      'import { kept } from "./storage";\nconst b = kept;\nexport const a = b.p;\n',
+      /it reads kept/,
+    ],
+    [
+      'import { kept } from "./storage";\nconst b = { kept };\nexport const a = b.kept.p;\n',
+      /it reads kept/,
+    ],
+    [
+      'import { kept } from "./storage";\nexport const a = [kept][0].p;\n',
+      /it reads kept/,
+    ],
+    [
+      'import { kept } from "./storage";\nexport const a = (kept ?? null)!.p;\n',
+      /it reads kept/,
+    ],
+    [
+      "import { kept } from \"./storage\";\nexport const a = 'p' in kept;\n",
+      /it reads kept/,
+    ],
+    [
+      'import { kept } from "./storage";\nexport const a = new Set(kept);\n',
+      /it reads kept/,
+    ],
+    [
+      'import { kept } from "./storage";\nexport const a = `${kept}`;\n',
+      /it reads kept/,
+    ],
+    // Even handed to a function it may call.
+    [
+      'import { tiered } from "./help";\nimport { kept } from "./storage";\nexport const a = tiered(kept);\n',
+      /it reads kept/,
+    ],
+    // Or that function itself, read and not called.
+    [
+      'import { tiered } from "./help";\nexport const a = tiered.kept;\n',
+      /it reads tiered/,
+    ],
+    // A ternary's middle is no list of parameters.
+    [
+      "export const a = b0 ? (window.innerWidth) : (x) => x;\nconst b0 = 1;\n",
+      /it reads window/,
+    ],
+    [
+      "export const a = b0 ? (window.innerWidth) : x => x;\nconst b0 = 1;\n",
+      /it reads window/,
+    ],
+    // A function that is one arm of a choice ends where the other begins.
+    ["export const a = on ? () => 1 : boom();\nconst on = 1;\n", /calls boom/],
+    [
+      "export const a = on ? () => 1 : window.x;\nconst on = 1;\n",
+      /it reads window/,
+    ],
+    [
+      "export const a = `${on ? (x) => (y) => y : boom()}`;\nconst on = 1;\n",
+      /calls boom/,
+    ],
+    [
+      "export const a = on ? (x) => (x ? 1 : 2) : { b: boom() };\nconst on = 1;\n",
+      /calls boom/,
+    ],
+    // Nor is what comes before the colon a list of parameters.
+    [
+      "export const a = on ? boom(1) : x => x;\nconst on = 1;\nfunction boom() {}\n",
+      /./,
+    ],
+    ["export const a = on ? 1 + (window.x) : x => x;\nconst on = 1;\n", /./],
+    [
+      "export const a = on ? on ? 1 : (window.x) : x => x;\nconst on = 1;\n",
+      /./,
+    ],
+    // A function's type ends sooner than a function would.
+    ["export const a = new Set<(x: B) => void>([boom()]);\n", /a function's/],
+    [
+      "export const a = new Map<string, () => void>([boom()]);\n",
+      /a function's type/,
+    ],
+    ["export const a = <() => void>boom();\n", /a function's type/],
+    [
+      "const b = 0;\nexport const a = (b as () => void) || (b as () => void || boom());\n",
+      /a function's type/,
+    ],
+    // A slash after a value divides.
+    ["const b = 4;\nexport const a = b! / boom() / 2;\n", /calls boom/],
+    ["type A = B\n<any>boom();\n", /cannot tell/],
+    ["function toString() {}\nexport const a = +{ toString };\n", /toString/],
+    // Code a conversion or a loop would run.
+    ["export const a = `${{ toString: () => go() }}`;\n", /toString/],
+    ["export const a = +{ 'valueOf': () => go() };\n", /valueOf/],
+    ["export const a = [...{ [Symbol.iterator]: go }];\n", /./],
+    ["export const a = +{ [k]: () => go() };\n", /a key it works out/],
+    ['export const a = +{ "\\u0076alueOf": () => go() };\n', /a key it/],
+    // An allowed name imported from somewhere else.
+    [
+      'import { tiered } from "./b";\nexport const a = tiered("x");\n',
+      /calls tiered/,
+    ],
+  ];
+  for (const [text, why] of runs)
+    assert.match(loadProblem(text, pure, plain) ?? "", why, text);
+});
+
+const settingsModules = [
+  "web/lace/eye.ts",
+  "web/lace/physical.ts",
+  "web/relief/climb.ts",
+  "web/relief/colors.ts",
+  "web/relief/density.ts",
+  "web/relief/fractal.ts",
+  "web/relief/keyhole.ts",
+  "web/relief/model.ts",
+];
+
+test("every workshop settings module still stands apart in this repository", () => {
+  // One that stops costs only time (it reaches every spec), so nothing else
+  // would report it: review its new use, then pin it or leave it broad.
+  const reach = settingsReach(repoSource(), policy);
+  for (const path of settingsModules)
+    assert.equal(reach.refusal(path), null, path);
+  assert.deepEqual([...reach.members].sort(), settingsModules);
+  assert.deepEqual(reach.unused(), [], "reviewed places no module uses");
+});
+
+test("a settings module that stops standing apart is named by its own fault", () => {
+  // web/lace/physical.ts reads keyhole.ts's link schema as it loads, so it
+  // stops too: the reason is still the edit's, not that importer's.
+  const source = repoSource();
+  const path = "web/relief/keyhole.ts";
+  const edited = {
+    ...source,
+    read: (p) =>
+      p === path
+        ? `${source.read(p)}export const theme = localStorage.theme;\n`
+        : source.read(p),
+  };
+  assert.equal(
+    settingsReach(edited, policy).refusal(path),
+    "theme does more than hold data: it reads localStorage",
+  );
+});
+
+test("a workshop's settings are planned by the specs that open a workshop or relief", () => {
+  for (const path of settingsModules) {
+    const plan = engineOf(path);
+    assert.equal(plan.full, null);
+    has(
+      plan,
+      "chromium:tests/climbing-relief.spec.ts",
+      "chromium:tests/relief-keyhole.spec.ts",
+      "chromium:tests/lace-physical.spec.ts",
+      "chromium:tests/fractal-relief.spec.ts",
+      "chromium:tests/gallery.spec.ts", // walks every example
+      "chromium:tests/study-link.spec.ts", // old links and defaults
+      "chromium:tests/csp.spec.ts",
+      "webkit:tests/webkit.spec.ts", // opens a workshop
+      "check:typecheck",
+      "check:build",
+      "check:wasm",
+    );
+    lacks(
+      plan,
+      "chromium:tests/tesseract-flight.spec.ts",
+      "chromium:tests/planar-path.spec.ts",
+      "chromium:tests/spatial-ride.spec.ts",
+    );
+    assert.ok(count(plan, "chromium") < 90, `${count(plan, "chromium")} specs`);
+    for (const o of ["exploration", "thumbnails"])
+      assert.ok(obligations(plan).includes(o), o);
+    assert.match(
+      explained(plan),
+      new RegExp(`Settings: ${path.replace(/[.]/g, "\\.")} is used only`),
+    );
+  }
+});
+
+test("shared settings, links, presets and startup modules stay broad", () => {
+  for (const path of [
+    "web/print-settings.ts",
+    "web/relief/formats.ts",
+    "web/relief/examples.ts",
+    "web/planar-link.ts",
+    "web/study-link.ts",
+    "web/main.tsx",
+    "web/lace/model.ts",
+    "web/paths/model.ts",
+    "web/engine-client.ts",
+    "web/examples/index.ts",
+    "web/help.ts",
+  ]) {
+    // Beside a module that is planned narrowly, and so on its own.
+    allBrowsers(engineOf("web/relief/climb.ts", path));
+  }
+  // A module no workshop uses has no line of its own.
+  assert.deepEqual(engineOf("web/main.tsx").settings, []);
+  // Without the base, or with one that cannot be read, nothing is proved.
+  allBrowsers(planOf([m("web/relief/climb.ts")]));
+});
+
+// A small app: a workshop's settings that the shell's link and button use,
+// a module only they import, and a spec for each kind of visit.
+const settingsApp = {
+  "web/help.ts": "export const tiered = (a: string) => a;\n",
+  "web/main.tsx":
+    'import { shared } from "./shared";\nimport { read } from "./link";\nimport { opening } from "./cups/settings";\nconst Far = () => import("./far/Preview");\nconst Cups = () => import("./cups/Workshop");\nconst open = () => begin(opening());\nshow(read(location.hash));\n',
+  "web/link.ts":
+    'import { cupLink, type Cup } from "./cups/settings";\nexport const read = (raw) =>\n  raw.cup === undefined\n    ? undefined\n    : cupLink(raw.cup);\n',
+  "web/cups/settings.ts":
+    'import { tiered } from "../help";\nimport { rim } from "./rim";\nexport type Cup = { a: number };\nexport const help = tiered("x");\nexport const opening = () => ({ a: rim });\nexport function cupLink(v: unknown): Cup {\n  return v as Cup;\n}\n',
+  "web/cups/rim.ts": "export const rim = 2;\n",
+  "web/cups/Workshop.tsx":
+    'import { help } from "./settings";\nexport const W = help;\n',
+  "tests/cups.spec.ts": 'test("cups", () => open("Print", "/cups"));\n',
+  "tests/link.spec.ts":
+    'import { read } from "../web/link";\ntest("a link", () => read({}));\n',
+  "tests/direct.spec.ts": 'import { rim } from "../web/cups/rim";\n',
+};
+const settingsPolicy = {
+  ...miniPolicy,
+  areaMarkers: { far: /\/far/, cups: /\/cups/ },
+  engineBoundaries: {
+    tangentGardenCup: { action: "cup", consumers: ["web/cups/Workshop.tsx"] },
+  },
+  workshopSettings: {
+    opened: /Print/,
+    builds: { "web/help.ts": ["tiered"] },
+    uses: {
+      "web/main.tsx": {
+        names: ["open"],
+        at: ["const open = () => begin(opening());", "onClick={open}"],
+      },
+      "web/link.ts": {
+        at: ["raw.cup === undefined ? undefined : cupLink(raw.cup)"],
+      },
+    },
+  },
+};
+const settingsPlan = (path, after = {}, before = {}) => {
+  const files = { ...settingsApp, ...before };
+  const next = { ...files, ...after };
+  for (const k of Object.keys(next)) if (next[k] === null) delete next[k];
+  const status = after[path] === null ? "D" : path in files ? "M" : "A";
+  return planChanges({
+    changes: [{ status, path }],
+    source: mini(next),
+    base: () => mini(files),
+    policy: settingsPolicy,
+  });
+};
+const settingsSpecs = ["a", "b", "c", "cups", "direct", "link"];
+const broadSettings = (plan, why, message) => {
+  assert.deepEqual(specsOf(plan), settingsSpecs, message);
+  assert.match(plan.settings[0].broad, why, message);
+};
+const swap = (path, from, to) => {
+  assert.ok(settingsApp[path].includes(from), from);
+  return { [path]: settingsApp[path].replace(from, to) };
+};
+
+test("an edit of a workshop's settings selects what opens it and what calls it", () => {
+  assert.deepEqual(specsOf(settingsPlan("web/cups/settings.ts")), ["cups"]);
+  // One only the settings import joins them, and a spec importing it runs.
+  assert.deepEqual(specsOf(settingsPlan("web/cups/rim.ts")), [
+    "cups",
+    "direct",
+  ]);
+  // A new one, added with the import of it.
+  assert.deepEqual(
+    specsOf(
+      settingsPlan("web/cups/foot.ts", {
+        "web/cups/foot.ts": "export const foot = 1;\n",
+        ...swap(
+          "web/cups/settings.ts",
+          'import { rim } from "./rim";',
+          'import { rim } from "./rim";\nimport { foot } from "./foot";',
+        ),
+      }),
+    ),
+    ["cups"],
+  );
+});
+
+test("an unreviewed, renamed or indirect use of the settings reaches every spec", () => {
+  const settings = "web/cups/settings.ts";
+  const cases = [
+    // A second use beside the reviewed one, or the reviewed one unguarded.
+    [
+      swap("web/main.tsx", "const open", "opening();\nconst open"),
+      /web\/main\.tsx uses opening outside its reviewed places/,
+    ],
+    [
+      swap("web/link.ts", "raw.cup === undefined\n    ? undefined\n    : ", ""),
+      /web\/link\.ts uses cupLink outside/,
+    ],
+    // What runs them, called at another time.
+    [
+      swap("web/main.tsx", "show(read", "open();\nshow(read"),
+      /web\/main\.tsx uses open outside its reviewed places/,
+    ],
+    // Under another name, as a namespace, re-exported, or loaded later.
+    [
+      swap("web/main.tsx", "{ opening }", "{ opening, help as h }"),
+      null, // imported and never used: nothing runs
+    ],
+    [
+      {
+        "web/main.tsx":
+          settingsApp["web/main.tsx"].replace(
+            "{ opening }",
+            "{ opening, help as h }",
+          ) + "show(h);\n",
+      },
+      /uses h outside/,
+    ],
+    [
+      {
+        "web/main.tsx":
+          settingsApp["web/main.tsx"].replace(
+            "{ opening }",
+            "{\n  opening, // the default\n  help,\n}",
+          ) + "show(help);\n",
+      },
+      /by no plain import/,
+    ],
+    [
+      swap("web/main.tsx", "{ opening }", "* as cups"),
+      /web\/main\.tsx loads .* by no plain import/,
+    ],
+    [
+      swap(
+        "web/main.tsx",
+        "const Far",
+        'export { help } from "./cups/settings";\nconst Far',
+      ),
+      /passes .* on/,
+    ],
+    [
+      swap(
+        "web/main.tsx",
+        "const Far",
+        'const later = () => import("./cups/settings");\nconst Far',
+      ),
+      /loads .* later/,
+    ],
+    // A module nobody reviewed: of the shell, or of another area.
+    [
+      {
+        "web/shared.ts":
+          'import { help } from "./cups/settings";\nuse(help);\n',
+      },
+      /web\/shared\.ts uses it, at no reviewed place/,
+    ],
+    [
+      {
+        "web/far/Preview.tsx":
+          'import { help } from "../cups/settings";\nexport const P = help;\n',
+      },
+      /web\/far\/Preview\.tsx uses it/,
+    ],
+    // It runs as it loads, or brings another module into the page.
+    [
+      { [settings]: settingsApp[settings] + "document.title = 'x';\n" },
+      /cannot tell what "document\.title/,
+    ],
+    [
+      { [settings]: settingsApp[settings] + "export let kept = 0;\n" },
+      /cannot tell/,
+    ],
+    [
+      {
+        [settings]:
+          'import { far } from "../far/data";\n' + settingsApp[settings],
+        "web/far/data.ts": "export const far = start();\n",
+      },
+      /adds, removes or reorders web\/far\/data\.ts/,
+    ],
+    [
+      {
+        [settings]: 'import css from "./cups.css";\n' + settingsApp[settings],
+        "web/cups/cups.css": "a { color: red }\n",
+      },
+      /cups\.css/,
+    ],
+    // The browser's own state, or another module's reading of it.
+    [
+      {
+        [settings]:
+          settingsApp[settings] +
+          'export const paper =\n  typeof window === "undefined" ? "a4" : (window.localStorage.p ?? "a4");\n',
+      },
+      /paper does more than hold data: it reads window/,
+    ],
+    [
+      {
+        [settings]:
+          'import { shared } from "../shared";\n' +
+          settingsApp[settings] +
+          "export const paper = shared.p;\n",
+        "web/shared.ts": "export const shared = localStorage;\n",
+      },
+      /it reads shared/,
+    ],
+    // A package's code, which no module of the app shows.
+    [
+      { [settings]: 'import { x } from "three";\n' + settingsApp[settings] },
+      /it loads the package three/,
+    ],
+    // A lazy import nobody can read.
+    [
+      swap(
+        "web/main.tsx",
+        "const Far",
+        "const any = (p) => import(p);\nconst Far",
+      ),
+      /web\/main\.tsx imports what it names as it runs/,
+    ],
+  ];
+  for (const [edit, why] of cases) {
+    // In the change itself, already there, and there until the change.
+    const label = JSON.stringify(edit);
+    if (!why) {
+      assert.deepEqual(specsOf(settingsPlan(settings, edit)), ["cups"], label);
+      continue;
+    }
+    broadSettings(settingsPlan(settings, edit), why, `after ${label}`);
+    if (!/adds, removes/.test(why.source))
+      broadSettings(settingsPlan(settings, {}, edit), why, `both ${label}`);
+    const undo = Object.fromEntries(
+      Object.keys(edit).map((k) => [k, settingsApp[k]]),
+    );
+    if (Object.values(undo).every(Boolean))
+      broadSettings(settingsPlan(settings, undo, edit), why, `before ${label}`);
+  }
+});
+
+test("a removed or moved settings module is judged on the side that has it", () => {
+  const moved = {
+    "web/cups/rim.ts": null,
+    ...swap(
+      "web/cups/settings.ts",
+      'import { rim } from "./rim";\n',
+      "const rim = 2;\n",
+    ),
+    "tests/direct.spec.ts": null,
+  };
+  const plan = settingsPlan("web/cups/rim.ts", moved);
+  assert.ok(!specsOf(plan).includes("a"), specsOf(plan).join());
+  // Nothing says what a module the shell also used did before it left.
+  const shared = {
+    "web/shared.ts": 'import { rim } from "./cups/rim";\nuse(rim);\n',
+  };
+  const left = settingsPlan(
+    "web/cups/rim.ts",
+    { ...moved, "web/shared.ts": "export const s = 1;\n" },
+    shared,
+  );
+  assert.match(left.settings[0].broad, /web\/shared\.ts uses it/);
+});
+
+// ---------------------------------------------------------------------------
+// The worker's print actions (#924).
+
+const workerPath = "web/engine.worker.ts";
+const cupBlock =
+  "      self.postMessage(tangentGardenCup(data.cup));\n      return;\n";
+const workerEdit = (from, to) => {
+  assert.ok(engineApp[workerPath].includes(from), from);
+  return { [workerPath]: engineApp[workerPath].replace(from, to) };
+};
+
+test("an edit inside one print action's own block is planned as the Go it calls", () => {
+  const plan = enginePlan(
+    workerPath,
+    workerEdit(cupBlock, `      const raw = 1;\n${cupBlock}`),
+  );
+  assert.deepEqual(specsOf(plan), ["cups"]);
+  assert.deepEqual(plan.engine[0].functions, ["tangentGardenCup"]);
+  has(plan, "check:build");
+  // Its declared type with it, and both actions together.
+  const typed = workerEdit(
+    "tangentGardenCup: (json: string) => string;",
+    "tangentGardenCup: (json: string) => { json: string; rim: number };",
+  );
+  assert.deepEqual(specsOf(enginePlan(workerPath, typed)), ["cups"]);
+  assert.deepEqual(
+    specsOf(
+      enginePlan(workerPath, {
+        [workerPath]: engineApp[workerPath]
+          .replace("(data.cup)", "(data.cup, 1)")
+          .replace("(data.dish)", "(data.dish, 1)"),
+      }),
+    ),
+    ["cups", "dishes"],
+  );
+});
+
+test("any other edit of the worker reaches every spec", () => {
+  const outside = /outside the print actions' own blocks/;
+  for (const [edit, why, before] of [
+    [workerEdit("  try {\n", "  data.id++;\n  try {\n"), outside],
+    [workerEdit("} catch {}", "} catch { stop(); }"), outside],
+    // An edit of a block beside one of the shared dispatch.
+    [
+      {
+        [workerPath]: engineApp[workerPath]
+          .replace("(data.cup)", "(data.cup, 1)")
+          .replace("  try {\n", "  data.id++;\n  try {\n"),
+      },
+      outside,
+    ],
+    // Space that means something, outside the block and beside its edit.
+    [
+      {
+        [workerPath]: engineApp[workerPath]
+          .replace("(data.cup)", "(data.cup, 1)")
+          .replace("  } catch {}", '  } catch { say("a  b"); }'),
+      },
+      outside,
+      {
+        [workerPath]: workerEdit("  } catch {}", '  } catch { say("a b"); }')[
+          workerPath
+        ],
+      },
+    ],
+    [
+      {
+        [workerPath]: engineApp[workerPath]
+          .replace("(data.cup)", "(data.cup, 1)")
+          .replace("  } catch {}", "  } catch { return\n go(); }"),
+      },
+      outside,
+      {
+        [workerPath]: workerEdit("  } catch {}", "  } catch { return go(); }")[
+          workerPath
+        ],
+      },
+    ],
+    // Out of the block by its own brace, or into every action by its name.
+    [
+      workerEdit(cupBlock, `${cupBlock}      } start(); {\n`),
+      /declares more than its own block/,
+    ],
+    [
+      workerEdit(cupBlock, `      var data = 1;\n${cupBlock}`),
+      /declares more than its own block/,
+    ],
+    [
+      workerEdit(cupBlock, `      function check() {}\n${cupBlock}`),
+      /declares more than its own block/,
+    ],
+    // The other action's result, taken by this one: its boundary ends.
+    [
+      workerEdit("tangentGardenCup(data.cup)", "tangentGardenDish(data.cup)"),
+      /./,
+    ],
+    // A comment alone says nothing of where to look.
+    [workerEdit(cupBlock, `      // Next.\n${cupBlock}`), /no print action/],
+    [workerEdit("    if (data", "    // Next.\n    if (data"), outside],
+  ])
+    broadPlan(
+      enginePlan(workerPath, edit, { before }),
+      why,
+      JSON.stringify(edit),
+    );
+  // An action no boundary covers, and a worker added or gone.
+  broadPlan(
+    enginePlan(workerPath, workerEdit("(data.cup)", "(data.cup, 1)"), {
+      over: {
+        engineBoundaries: {
+          tangentGardenDish: enginePolicy.engineBoundaries.tangentGardenDish,
+        },
+      },
+    }),
+    outside,
+  );
+  broadPlan(enginePlan(workerPath, { [workerPath]: null }), /removed/);
+  // A drawing called the action until this change.
+  const drawing = `${engineApp["web/main.tsx"]}new EngineClient().cup({});\n`;
+  broadPlan(
+    enginePlan(
+      workerPath,
+      {
+        ...workerEdit("(data.cup)", "(data.cup, 1)"),
+        "web/main.tsx": engineApp["web/main.tsx"],
+      },
+      { before: { "web/main.tsx": drawing } },
+    ),
+    outside,
+  );
+});
+
+test("this repository's print actions narrow, and its shared dispatch does not", () => {
+  const worker = readFileSync(join(root, workerPath), "utf8");
+  const edited = (from, to) => {
+    assert.equal(worker.split(from).length, 2, from);
+    const source = repoSource();
+    return planChanges({
+      changes: [m(workerPath)],
+      source: {
+        ...source,
+        read: (p) =>
+          p === workerPath ? worker.replace(from, to) : source.read(p),
+      },
+      base: repoSource,
+      policy,
+    });
+  };
+  const plan = edited(
+    "if (raw.between) result.climb.between = raw.between;",
+    "if (raw.between) result.climb.smooth = raw.between;",
+  );
+  assert.deepEqual(plan.engine[0].functions, ["tangentGardenPlanarSolid"]);
+  has(
+    plan,
+    "chromium:tests/climbing-relief.spec.ts",
+    "chromium:tests/gallery.spec.ts",
+    "check:wasm", // the development worker's and the hashes' checks
+  );
+  lacks(plan, "chromium:tests/loom.spec.ts");
+  assert.ok(count(plan, "chromium") < 70, `${count(plan, "chromium")} specs`);
+  assert.ok(obligations(plan).includes("transport"));
+  // An action of a notebook's own.
+  allBrowsers(
+    edited(
+      'if (data.action === "loom") {',
+      'if (data.action === "loom" && data.loom) {',
+    ),
+  );
 });

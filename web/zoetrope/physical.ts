@@ -4,6 +4,7 @@
 import { schemeInks, type ColorScheme } from "../color-schemes";
 import type { DetailSubject } from "../detail/model";
 import { tiered } from "../help";
+import { type CheckItem } from "../lace/physical";
 import {
   defaultProfile,
   defaultProfiles,
@@ -11,11 +12,10 @@ import {
   profileLinkSchema,
   profileText,
   profileValues,
-  type CheckItem,
   type Profile,
   type ProfileLength,
   type ProfileValues,
-} from "../lace/physical";
+} from "../print-settings";
 import { readout } from "../number-format";
 import { plotPalette } from "../palette";
 import { conform, LinkError, type SchemaOf } from "../study-link";

@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { inflateRawSync } from "node:zlib";
 import { presetGarden } from "../web/garden/model";
-import { defaultProfiles, profileValues } from "../web/lace/physical";
+import { defaultProfiles, profileValues } from "../web/print-settings";
 import { presetStudy } from "../web/planar-link";
 import { writeStudyLink } from "../web/study-link";
 import { wireStudy } from "./study-link-wire";
@@ -547,7 +547,7 @@ test("the 2D gallery's 3D printable filter lists where Make physical is offered"
   test.setTimeout(120_000);
   const { presets } = await import("../web/presets");
   const { gardenPresets } = await import("../web/garden/model");
-  const { reliefFormats } = await import("../web/relief/model");
+  const { reliefFormats } = await import("../web/relief/formats");
   const studies = presets.filter((p) => reliefFormats(p.config));
   const unlisted = presets.find((p) => !reliefFormats(p.config))!;
   expect(studies.length).toBeLessThan(presets.length);

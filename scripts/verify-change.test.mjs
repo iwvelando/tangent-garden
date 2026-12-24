@@ -198,6 +198,8 @@ test("no selected unit is lost between the plan and the stages", () => {
     [m("engine/expr/expr.go")],
     // Go only the print functions reach (#918): part of the browsers.
     [m("physical/climb.go")],
+    // A relief's settings, which every page loads (#924).
+    [m("web/relief/climb.ts")],
     [m("web/engine.worker.ts")],
     [m("scripts/verification-cost.mjs")],
     [m("tests/test-durations.json")],

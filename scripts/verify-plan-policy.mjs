@@ -14,9 +14,10 @@
 // leaving out testdata and nested modules (#888); version 4 adds the engine
 // boundaries (#918); version 5 takes a change to which targets that record
 // exempts out of the machinery (#919); version 6 counts what credits CI's
-// results to a reviewer's run as machinery (#920).
+// results to a reviewer's run as machinery (#920); version 7 adds the
+// workshop settings (#924).
 
-export const policyVersion = 6;
+export const policyVersion = 7;
 
 export const goModule = "tangentgarden";
 
@@ -181,6 +182,102 @@ export const engineBoundaries = {
     opened: workshop,
   },
 };
+
+// A workshop's settings that every page loads (#924): a study's link reads
+// them and the Make physical button opens on them, but nothing in them runs
+// until a study carries them or a workshop opens. The planner finds these
+// modules on every plan and proves each on both sides of a change
+// (scripts/verify-plan.mjs, settingsReach): loading it only builds data, and
+// each module that imports it is another of them, one only a workshop loads,
+// or one of `uses`.
+//
+// `uses` are the reviewed claims. A module there may name what it imports
+// from them, and `names`, its own functions that run it, only in the code
+// `at` gives, in any layout; each shows what guards the use. Review a new
+// place for when it runs: never as a page loads, draws or answers a control
+// outside the workshop. `builds` are the functions such a module may call as
+// it loads. `opened` is what a spec says when it opens a workshop, or a
+// relief's example or link (docs/contributing.md, Workshop settings).
+const reliefEntry = (body) =>
+  `const openPhysical = (${body.args}) => { const source = ${body.source}; if (!source) return; const { physical: settings, ...beneath } = structuredClone(study); reliefOwner.begin({ source, settings: settings ?? ${body.opening},`;
+export const workshopSettings = {
+  opened: areaMarkers.relief,
+  builds: { "web/help.ts": ["tiered", "withMore"] },
+  uses: {
+    "web/main.tsx": {
+      names: ["openPhysical"],
+      at: [
+        reliefEntry({
+          args: 'study: PlanarStudy, via: "keyboard" | "pointer", name = physicalName(study.config, "custom"),',
+          source: "studyRelief(study, name)",
+          opening: "defaultRelief(source.kind, studyRoles(study.layers))",
+        }),
+        // A link saved with the workshop open, over no other study.
+        'if ( incoming.physical?.open && !incoming.loom && !incoming.garden && !incoming.lace && !incoming.shorten && !incoming.threeBody && !incoming.escape && !incoming.newton && !incoming.recursive ) openPhysical(incoming, "keyboard");',
+        "onClick={(e) => openPhysical(",
+        // A relief's example, opened from the gallery.
+        "const { title, study } = reliefPresets[index]; const incoming = study(); openStudy(-++presetAnimations.current, incoming); openPhysical(incoming, via, title);",
+      ],
+    },
+    "web/planar-link.ts": {
+      at: [
+        'raw.physical === undefined ? undefined : reliefLink(raw.physical, "physical")',
+        'if (physical !== undefined) return { ...gardenStudyFields(rest), physical: reliefLink(physical, "garden.physical")',
+        'physical === undefined ? undefined : lacePhysicalLink(physical, "lace.physical")',
+        'physical === undefined ? out : { ...out, physical: escapeReliefLink(physical, "escape.physical") }',
+        'physical === undefined ? out : { ...out, physical: reliefLink(physical, "recursive.physical") }',
+        // Called for settings a link carries and cannot keep (study-link.ts,
+        // settleStudy).
+        'linkedGroups("2d", planarStudy, { physical: (p: ReliefPhysical) => openingRelief("curve", p), "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p), "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p), "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),',
+      ],
+    },
+    "web/garden/Preview.tsx": {
+      names: ["openPhysical"],
+      at: [
+        reliefEntry({
+          args: 'via: "keyboard" | "pointer"',
+          source: "gardenRelief(study, physicalName)",
+          opening: 'defaultRelief("garden")',
+        }),
+        'if (entry.study.garden?.physical?.open) openPhysical("keyboard");',
+        'onClick={(e) => openPhysical(e.detail === 0 ? "keyboard" : "pointer")',
+      ],
+    },
+    "web/escape/Preview.tsx": {
+      names: ["withRelief"],
+      at: [
+        'const withRelief = ( s: EscapeStudy, physical: ReliefPhysical, source: ReliefSource, ): EscapeStudy => ({ ...s, physical: { ...physical, ...(source.kind === "fractal" && source.draft.kind === "contour" && { contour: contourSettings(source.draft),',
+        "<FractalReliefEntry source={() => escapeRelief(",
+        'settings={() => { const kept: EscapePhysical = studyNow.current.physical ?? defaultRelief("fractal");',
+        "keep={(physical, source) => setStudy((s) => withRelief(s, physical, source))",
+        "link={(physical, source) => linkStudy(withRelief(studyNow.current, physical, source))",
+      ],
+    },
+    "web/recursive/Preview.tsx": {
+      names: ["withRelief"],
+      at: [
+        'const withRelief = (s: RecursiveStudy, source: ReliefSource) => { const d = source.kind === "fractal" && source.draft.kind === "recursive" ? source.draft : undefined;',
+        "d.generation === openingGeneration(s) ? s.generation : d.generation",
+        "<FractalReliefEntry source={() => recursiveRelief(",
+        'settings={() => study.physical ?? defaultRelief("fractal")}',
+        "keep={(physical, source) => edit((s) => ({ ...withRelief(s, source), physical }))",
+        "link={(physical, source) => linkStudy({ ...withRelief(study, source), physical })",
+      ],
+    },
+    "web/lace/Preview.tsx": {
+      names: ["openWorkshop", "PhysicalWorkshop"],
+      at: [
+        "return lace?.physical?.open ? frozenSource(laceRequest(lace)) : undefined;",
+        "const openWorkshop = () => { setStudy((s) => ({ ...s, physical: { ...(s.physical ?? defaultPhysical(studyLines(s))), open: true, }, })); setWorkshop(frozenSource(laceRequest(study))); };",
+        "onClick={openWorkshop}",
+        "study.physical && physicalProblem(study.physical)",
+        "!workshop && physicalHeld ? { title: `${physicalLabel(physicalHeld.field, study.physical!)} in Make physical`",
+        "{workshop && study.physical && ( <PhysicalWorkshop source={workshop} settings={study.physical} update={(change) => setStudy((s) => ({ ...s, physical: change(s.physical ?? defaultPhysical(studyLines(s))),",
+      ],
+    },
+  },
+};
+
 // A spec's area evidence includes the words of the test helpers it
 // imports, except helpers that name more than `omnibusAreas` areas: they
 // serve many specs and would make each of them exercise everything. Such a
@@ -572,7 +669,7 @@ export const productInvariants = {
 // printable output (requests, geometry and export of a print) asks for a
 // slicer, and the worker's transport for timing against the deployed site.
 export const physicalModules =
-  /^web\/(?:.+\/)?(?:physical|print|[\w-]*solid[\w-]*|plaque[\w-]*|[\w-]*3mf[\w-]*)\.tsx?$|^web\/relief\/(?:model|climb)\.ts$|^web\/[\w-]+\/Workshop\.tsx$/;
+  /^web\/(?:.+\/)?(?:physical|print|print-settings|[\w-]*solid[\w-]*|plaque[\w-]*|[\w-]*3mf[\w-]*)\.tsx?$|^web\/relief\/(?:model|climb)\.ts$|^web\/[\w-]+\/Workshop\.tsx$/;
 export const transportModules = [
   "web/engine.worker.ts",
   "web/engine-client.ts",

@@ -11,7 +11,7 @@ import {
   profileValues,
   type Profile,
   type ProfileValues,
-} from "../lace/physical";
+} from "../print-settings";
 import { tiered } from "../help";
 import type { SpatialConfig } from "../spatial/types";
 import type { Config as TesseractConfig } from "../tesseract/types";

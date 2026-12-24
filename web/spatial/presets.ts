@@ -12,7 +12,7 @@ import type { SpatialCamera } from "./link";
 import { turnTo } from "../named-views";
 import type { Probe, ProbeMotion } from "./probe";
 import type { StoryId } from "./story";
-import { defaultProfiles, profileValues } from "../lace/physical";
+import { defaultProfiles, profileValues } from "../print-settings";
 import type { SurfaceBase, SurfacePhysical } from "../surfaces/model";
 const base: SpatialConfig = {
   format: "torus",

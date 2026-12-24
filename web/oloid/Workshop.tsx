@@ -27,7 +27,7 @@ import {
   profileEdited,
   withPrinter,
   type ProfileLength,
-} from "../lace/physical";
+} from "../print-settings";
 import { count, mebibytes, percent, plural, readout } from "../number-format";
 import { plotPalette } from "../palette";
 import { createMeshViewer, type Turn } from "../paths/viewer";

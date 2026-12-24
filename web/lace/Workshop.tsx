@@ -75,23 +75,25 @@ import {
   cropClip,
   markPreparing,
   takePreparing,
-  defaultProfile,
-  defaultProfiles,
   physicalLabel,
   physicalProblem,
-  profileEdited,
   solidRequest,
-  withPrinter,
   type CheckItem,
   type LacePhysical,
   type LaceSolid,
   type Lines,
-  type ProfileLength,
   type Rim,
   type Shape,
   type Stand,
-  type Treatment,
 } from "./physical";
+import {
+  defaultProfile,
+  defaultProfiles,
+  profileEdited,
+  withPrinter,
+  type ProfileLength,
+  type Treatment,
+} from "../print-settings";
 
 // Each control's help: the essentials first, the engine's limits stated
 // (physical/lace.go, validate; physical/profile.go, Validate).

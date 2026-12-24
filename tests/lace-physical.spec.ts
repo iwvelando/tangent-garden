@@ -950,7 +950,7 @@ test("a link saves the plaque's settings and reopens the workshop; older and dam
   await expect(d.getByText("Link copied", { exact: true })).toBeVisible();
   const link: string = await page.evaluate(() => (window as any).copied);
   const { defaultProfiles, profileValues } =
-    await import("../web/lace/physical");
+    await import("../web/print-settings");
   const physical = {
     version: 1,
     open: true,
@@ -1143,7 +1143,7 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   const braids = threeBodyPresets.length;
   const { presets } = await import("../web/presets");
   const { gardenPresets } = await import("../web/garden/model");
-  const { reliefFormats } = await import("../web/relief/model");
+  const { reliefFormats } = await import("../web/relief/formats");
   const { reliefPresets } = await import("../web/relief/examples");
   const reliefs =
     reliefPresets.length +

@@ -4,7 +4,7 @@
 // the request Go cuts it from, and the report it returns.
 import { roundedGenerated } from "../atlas-queue";
 import type { DetailRegion } from "../detail/model";
-import type { ProfileValues } from "../lace/physical";
+import type { ProfileValues } from "../print-settings";
 import { LinkError, type SchemaOf } from "../study-link";
 
 export type Fastener = {

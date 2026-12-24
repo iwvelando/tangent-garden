@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { defaultProfiles, profileValues } from "../web/lace/physical";
+import { defaultProfiles, profileValues } from "../web/print-settings";
 import { presetStudy } from "../web/planar-link";
 import {
   defaultMount,

@@ -1,9 +1,14 @@
 // Examples that open Make physical over a study of their own (#768): the
 // study replaces the notebook's, as a preset's does, with the workshop's
-// settings beside it, and the card's picture is the relief as it opens.
+// settings beside it, and the card's picture is the relief as it opens. The
+// settings are the example's own, not the workshop's defaults: it keeps them,
+// and the gallery shows it without the workshop.
 import { presetStudy, type PlanarStudy } from "../planar-link";
-import { climbRoles, openingClimb } from "./climb";
-import { defaultRelief } from "./model";
+import {
+  defaultProfiles,
+  physicalVersion,
+  profileValues,
+} from "../print-settings";
 
 export const reliefPresets: readonly {
   title: string;
@@ -19,11 +24,17 @@ export const reliefPresets: readonly {
     study: () => ({
       ...presetStudy(0),
       physical: {
-        ...defaultRelief("curve"),
+        version: physicalVersion,
+        treatment: "raised",
         diameter: 200,
+        line: 2,
+        floor: 1.6,
+        relief: 1.2,
+        rim: "frame",
+        profile: profileValues(defaultProfiles[0]),
         simplify: true,
-        roles: [...climbRoles],
-        climb: { ...openingClimb },
+        roles: ["curve", "construction", "construction-lines"],
+        climb: { high: 9.2 },
       },
     }),
   },

@@ -271,7 +271,7 @@ test("a closed torus prints as a sealed shell or filled; a folded offset is mark
   // The preset's own band has open rims: a link's solid is refused under
   // Treatment, and a shell then prints.
   const { defaultProfiles, profileValues } =
-    await import("../web/lace/physical");
+    await import("../web/print-settings");
   await openLink(page, "A torus revealing its centers", (s) => {
     s.surfacePhysical = {
       version: 1,

@@ -6,6 +6,7 @@
 // the generations' inks, its controls' labels and help, and its link
 // schema.
 import { tiered } from "../help";
+import { type CheckItem } from "../lace/physical";
 import {
   defaultProfile,
   defaultProfiles,
@@ -13,11 +14,10 @@ import {
   profileLinkSchema,
   profileText,
   profileValues,
-  type CheckItem,
   type Profile,
   type ProfileLength,
   type ProfileValues,
-} from "../lace/physical";
+} from "../print-settings";
 import { count, readout } from "../number-format";
 import { schemeInks, type ColorScheme } from "../color-schemes";
 import { conform, LinkError, type SchemaOf } from "../study-link";

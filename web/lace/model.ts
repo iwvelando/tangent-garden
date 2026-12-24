@@ -1,4 +1,9 @@
-import { defaultPhysical, type LacePhysical } from "./physical";
+import type { LacePhysical } from "./physical";
+import {
+  defaultProfiles,
+  physicalVersion,
+  profileValues,
+} from "../print-settings";
 import {
   readout as formatNumber,
   count as formatCount,
@@ -558,7 +563,19 @@ export const lacePresets: readonly {
       ...defaultLace,
       starPoint: 0.2,
       edges: false,
-      physical: { ...defaultPhysical("motif"), diameter: 120, floor: 0 },
+      // Settings of its own, not the workshop's defaults: the example keeps
+      // them, and the gallery shows it without the workshop.
+      physical: {
+        version: physicalVersion,
+        treatment: "raised",
+        diameter: 120,
+        line: 2,
+        floor: 0,
+        relief: 1.2,
+        lines: "motif",
+        rim: "motif",
+        profile: profileValues(defaultProfiles[0]),
+      },
     },
   },
 ];

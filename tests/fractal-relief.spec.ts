@@ -11,7 +11,7 @@ import {
 import { defaultRelief } from "../web/relief/model";
 import { plotPalette } from "../web/palette";
 import { filamentInk } from "../web/plaque-view";
-import { defaultProfiles, profileValues } from "../web/lace/physical";
+import { defaultProfiles, profileValues } from "../web/print-settings";
 import { planarStudy, presetStudy } from "../web/planar-link";
 import { recursivePresets } from "../web/recursive/model";
 import { readStudyLink, writeStudyLink } from "../web/study-link";
