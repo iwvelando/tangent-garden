@@ -1274,7 +1274,7 @@ So a line's top is level across its width and an affine function along it, and i
 - Two lines that part at a shallow angle leave a wedge thinner than the grid at its tip. Nodes catch such a tip only here and there, so a fragment nowhere two nodes wide, cut off from its line, gives way to the region below it. Each line then ends once, in a blunt tip about a grid step wide.
 - Planes that agree to 10⁻⁶ mm over the whole plaque are one, as a closed curve's first and last normals are.
 
-**Availability.** An evolute's normals and a caustic's rays climb, raised on a floor and printed face up. Other constructions are refused under their kind: their lines do not end where their neighbors meet them.
+**Availability.** An evolute's normals and a caustic's rays climb, raised on a floor and printed face up. Other constructions are refused under their kind: their lines do not end where their neighbors meet them. An engraving of any construction can climb [member by member](#members-that-rise-in-order) instead.
 
 **Checks.** The relief adds one required check, **Climb from low to high**: `H − L` is at least the finest height step. Two notes give the layers the highest top takes, and how long a step each layer leaves on the gentlest and steepest climbs. A hidden seat that thickens the floor raises every top by the growth.
 
@@ -1317,6 +1317,37 @@ A low ray runs forward from the curve to the disk's edge, as in a flat relief. T
 - every ray ends within 0.001 mm of that crossing, plus 10⁻⁵ of its length;
 - heights agree to 0.0001 mm RMS, at more than 99.8% of 105,729 points. The rest lie at walls, or in floor slivers narrower than the grid;
 - everything at the top lies on the real caustic's own line, within a grid step.
+
+#### Members that rise in order
+
+An engraving can climb from one member to the next (`physical/order.go`, the request's `climb.order`). Each member stands level at one height, set by its value `vᵢ` of the parameter that changes, out of the `n` that `source.values` gives:
+
+`zᵢ = F + L + (H − L)·uᵢ`, with `uᵢ = (vᵢ − v₀)/(vₙ₋₁ − v₀)` for `up`, and `1 − uᵢ` for `down`.
+
+`F`, `L` and `H` are the [climbing relief](#climbing-reliefs)'s, and so are the solid and its rule that the highest line stands over its whole width. Turning the climb around exchanges high and low, `zᵢ + zᵢ′ = 2F + L + H`, and changes which member shows where they cross. The plan is the flat relief's either way.
+
+| Case | What happens |
+| --- | --- |
+| A descending interval | The first member is still the start: `up` stands it low. |
+| Values unevenly spaced | Heights are in proportion to the values, not to the members' places in the list. |
+| A member that draws nothing | Its step stays empty, and no other member moves. The check that every member is drawn fails, as in a flat relief. |
+| Members of one value | One height. If every member has the same value there is no order, and the climb is refused. |
+| A closed interval, whose two ends draw one line | The higher end covers the lower. A note names the member hidden. |
+| A line every member draws alike, as a fixed mirror under a moving lamp | It would have every height at once, so it is no member's. It stays at `F + L`, with the frame, whichever way the climb runs. |
+| Everything drawn is alike | Refused: nothing climbs. |
+| A value outside `v₀` to `vₙ₋₁` | Refused under that member's value. |
+
+Lines are alike when they have the same place in their members and the same points, to the last bit. One that only some members draw, such as a selected member's construction line, takes its member's height.
+
+The heights come from the values alone. Neither the disk, the lines chosen nor which member's construction is drawn moves one, and an engraving's playback, which has a time of its own, never enters.
+
+**With landings,** a member takes the [landing](#landings) nearest its height, the higher on a tie. A member stays level, so there is no way between to draw.
+
+**In the report,** `climb.members` gives each member's value, the top it stands at, whether it draws a line of its own in the disk, and the share of its curves that no higher member covers. `climb.shared` lists the roles that are alike throughout. The note **Members in layers** gives the least rise between two neighbors, and warns when it is under a layer. The surface is read along each member about every 0.5 mm, farther apart where the members run past 100 m together, so that what the view follows holds at most about 2.4 MB.
+
+**Accuracy.** The tests use families of circles, whose heights follow from distances to their centers, with values unevenly spaced, ascending and descending. Read back from the 3MF, every height agrees to 10⁻⁶ mm at more than 20,000 points a relief, away from walls by a tenth of a millimeter.
+
+**Limits.** The high rise and the landings have the climb's own limits. At 200 mm across, **A lamp's lace** meets every check but the build envelope's with a high rise of 500 mm. At 2,000 mm its walls overlap in more pairs than the mesh check may test, so self-intersection is left unresolved and the relief is not validated. The number of members is the notebook's, 32.
 
 #### Landings
 

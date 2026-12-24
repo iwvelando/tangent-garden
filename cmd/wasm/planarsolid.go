@@ -22,6 +22,8 @@ import (
 // are any. A terraced one's (#769) smooth, the same heights before it was
 // cut, and between, the way from one to the other, are there as well, and
 // project, the pre-colored package, when its landings take filaments (#770).
+// A climb in an engraving's order (#775) sends trace, the surface along each
+// member, in place of the first three.
 // A line-density relief (#774) sends sections, its density across the plaque,
 // and envelope, its study's derived curve; a draft of one has no package.
 // A refusal is { error, field }. Nothing is retained between calls.
@@ -53,15 +55,15 @@ func registerPlanarSolid() {
 		}
 		v, t, p, c, f := s.Solid.V, s.Solid.T, s.Package, s.Project, s.Fitting
 		var along, smooth []float64
-		var between []float32
+		var between, trace []float32
 		if r := s.ClimbReport; r != nil {
-			along, smooth, between = r.Profiles, r.Smooth, r.Between
+			along, smooth, between, trace = r.Profiles, r.Smooth, r.Between, r.Trace
 		}
 		var sections, envelope []float32
 		if r := s.DensityReport; r != nil {
 			sections, envelope = r.Sections, r.Envelope
 		}
-		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 8*len(smooth) + 4*len(t) + 4*len(between) + 4*len(sections) + 4*len(envelope) + len(p) + len(c) + len(f))
+		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 8*len(smooth) + 4*len(t) + 4*len(between) + 4*len(trace) + 4*len(sections) + 4*len(envelope) + len(p) + len(c) + len(f))
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
 		put := func(raw []byte) int {
@@ -76,6 +78,7 @@ func registerPlanarSolid() {
 		sat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(smooth))), 8*len(smooth)))
 		tat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(t))), 4*len(t)))
 		bat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(between))), 4*len(between)))
+		mat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(trace))), 4*len(trace)))
 		nat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(sections))), 4*len(sections)))
 		eat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(envelope))), 4*len(envelope)))
 		pat := put(p)
@@ -93,6 +96,9 @@ func registerPlanarSolid() {
 		}
 		if between != nil {
 			reply["between"] = js.Global().Get("Float32Array").New(buffer, bat, len(between))
+		}
+		if trace != nil {
+			reply["trace"] = js.Global().Get("Float32Array").New(buffer, mat, len(trace))
 		}
 		if sections != nil {
 			reply["sections"] = js.Global().Get("Float32Array").New(buffer, nat, len(sections))

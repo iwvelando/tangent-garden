@@ -60,9 +60,12 @@ const (
 //   - Levels, when not 0, cuts the climb into that many landings an equal
 //     rise apart, first and last at the two ends' heights, each ending on a
 //     whole layer; each point takes the nearest (landings.go).
+//   - Order, OrderUp or OrderDown, instead stands each member of an engraving
+//     at one height by its value (#775, order.go), whatever its construction.
 type Climb struct {
 	High   float64 `json:"high"`
 	Levels int     `json:"levels,omitempty"`
+	Order  string  `json:"order,omitempty"`
 }
 
 func (c *Climb) validate(q *PlanarSolidRequest) error {
@@ -75,6 +78,9 @@ func (c *Climb) validate(q *PlanarSolidRequest) error {
 	}
 	if c.Levels != 0 && (c.Levels < 2 || c.Levels > maxClimbLevels) {
 		return bad("climb.levels", fmt.Sprintf("Landings must be a whole number, 2–%s.", grouped(maxClimbLevels)))
+	}
+	if err := c.validateOrder(&q.Source); err != nil {
+		return err
 	}
 	switch {
 	case q.Design.Treatment != Raised:
@@ -130,6 +136,17 @@ type ClimbReport struct {
 	// the mesh.
 	Smooth  []float64 `json:"-"`
 	Between []float32 `json:"-"`
+	// A climb in order's (#775): which way it runs, each member's height in
+	// place of Lines, and the roles whose every line is the same for all the
+	// members, which stay low. Trace runs along each member, x, y and the
+	// surface's height in turn, NaN between two lines; it travels with the
+	// mesh.
+	Order   string        `json:"order,omitempty"`
+	Members []ClimbMember `json:"members,omitempty"`
+	Shared  []string      `json:"shared,omitempty"`
+	Trace   []float32     `json:"-"`
+	// How many lines of each role every member draws alike.
+	sharedLines map[string]int
 	// gentlest and steepest are the most and the least a climbing line runs
 	// in the plan for each millimeter it rises, every line counted, and
 	// shortest the least landing along one.
@@ -209,6 +226,9 @@ type climbField struct {
 	// draw it.
 	lab   []int32
 	drawn []bool
+	// flat looks up strokes none of which climbs along its length (order.go),
+	// nil where one does.
+	flat *flatStrokes
 	// The strokes by place.
 	x0, cell float64
 	n        int
@@ -301,6 +321,9 @@ func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, frame
 			}
 		}
 	}
+	if !slices.ContainsFunc(strokes, func(s climbStroke) bool { return s.s0 != s.s1 }) {
+		c.flat = newFlatStrokes(c)
+	}
 	return c
 }
 
@@ -347,6 +370,11 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 	r := cmplx.Abs(x)
 	if r > c.clip {
 		return 1, c.low
+	}
+	if c.flat != nil {
+		if s := c.flat.over(x); s != nil {
+			return s.label, s.top
+		}
 	}
 	i, j := c.place(x)
 	best, label := math.Inf(-1), int32(0)
@@ -433,6 +461,9 @@ func (c *climbField) covered(x complex128) bool {
 
 // banded says whether x lies within a line's width, clipped or not.
 func (c *climbField) banded(x complex128) bool {
+	if c.flat != nil {
+		return c.flat.over(x) != nil
+	}
 	i, j := c.place(x)
 	for _, s := range c.buckets[j*c.n+i] {
 		if _, d := c.on(s, x); d <= c.half {
@@ -1471,7 +1502,10 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	out := []CheckItem{
 		{ID: "climb", Label: "Climb from low to high", Required: true, Status: pass(rise >= q.Profile.ZDetail), Evidence: Exact,
 			Value: rise, Limit: q.Profile.ZDetail, Hint: "Raise the high rise, or lower the low one, until they differ by the finest height step."},
-		layerNote("layers-peak", "Highest top in layers", r.High, q.Profile),
+		layerNote("layers-peak", "Highest top in layers", r.peak(), q.Profile),
+	}
+	if r.Order != "" {
+		out = append(out, r.orderChecks(q)...)
 	}
 	if low, why := whyLow(r.contacts); low > 0 {
 		out = append(out, CheckItem{ID: "climb-low", Label: "Rays that stay low", Evidence: Exact, Status: StatusWarn, Value: float64(low),

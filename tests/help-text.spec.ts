@@ -236,6 +236,11 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("relief high rise", climbHelp.high);
   add("relief climb", climbHelp.shape, true);
   add("relief landings", climbHelp.levels, true);
+  // An engraving's members that rise in order (#775).
+  add("relief engraving heights", climbHelp.engraving);
+  add("relief lowest member", climbHelp.lowMember, true);
+  add("relief highest member", climbHelp.highMember);
+  add("relief members gathered", climbHelp.gather, true);
   // A rise where lines crowd (#774): its floor beside the diameter, then its
   // rise and blur, its transfer and full height, in pairs.
   for (const k of ["floor", "high", "blur", "transfer", "full"] as const)

@@ -133,6 +133,8 @@ type PlanarSolidRequest struct {
 //   - Studies are engine.Requests as the notebook sends them: one for a
 //     curve, 2–32 for an engraving's members, each complete.
 //   - Labels name an engraving's members, at most 120 bytes each.
+//   - Values are the members' values of the parameter that changes, which a
+//     climb in their order reads (order.go); the first and the last bound it.
 //   - Lines are the members whose construction lines are drawn, when that
 //     role is chosen; absent, every member's.
 //   - Garden is an engine.GardenRequest; its window and keep are dropped,
@@ -146,6 +148,7 @@ type PlanarSource struct {
 	Name      string            `json:"name,omitempty"`
 	Studies   []json.RawMessage `json:"studies,omitempty"`
 	Labels    []string          `json:"labels,omitempty"`
+	Values    []float64         `json:"values,omitempty"`
 	Lines     []int             `json:"lines,omitempty"`
 	Garden    json.RawMessage   `json:"garden,omitempty"`
 	Polylines []PlanarPolyline  `json:"polylines,omitempty"`
@@ -363,6 +366,9 @@ type planarPath struct {
 	// cross a virtual one.
 	contact engine.Contact
 	behind  float64
+	// shared marks a line every member of an engraving draws alike, in a
+	// climb in order (#775), and again every copy of it but the first.
+	shared, again bool
 }
 
 func (q *PlanarSolidRequest) validate() error {
@@ -422,6 +428,9 @@ func (q *PlanarSolidRequest) validate() error {
 		return bad("source.disjoint", "Only polylines can be declared disjoint.")
 	}
 	if err := mountRefusal(q.Mount, q.Design); err != nil {
+		return err
+	}
+	if err := src.validateValues(); err != nil {
 		return err
 	}
 	if q.Climb != nil {
@@ -1378,6 +1387,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	var studies []engine.Request
 	var framing [][]complex128
 	memberErr := map[int]string{}
+	// A climb in order's places, by member, and the lines all of them share.
+	var places []float64
+	var shared map[string]int
 	var garden engine.GardenResult
 	switch kind {
 	case PlanarCurve, PlanarEngraving:
@@ -1419,7 +1431,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			}
 			return nil
 		}
-		if q.Climb != nil {
+		if q.Climb != nil && q.Climb.Order == "" {
 			for i, st := range studies {
 				if !climbs(st.Kind) {
 					return nil, &FieldError{fmt.Sprintf("source.studies.%d.kind", i), "Only an evolute's normals and a caustic's rays climb, each to where its neighbors meet it."}
@@ -1450,7 +1462,13 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		if err := evaluate(func(engine.Request) *engine.View { return view }); err != nil {
 			return nil, err
 		}
-		if q.Climb != nil && (roles[RoleConstruction] || roles[RoleConstructionLines]) {
+		if q.Climb != nil && q.Climb.Order != "" {
+			var err error
+			places = orderPlaces(q.Source.Values, q.Climb.Order)
+			if shared, err = orderPaths(paths, places, q.Tolerance/2/s.Scale); err != nil {
+				return nil, err
+			}
+		} else if q.Climb != nil && (roles[RoleConstruction] || roles[RoleConstructionLines]) {
 			if err := risesNowhere(studies, paths); err != nil {
 				return nil, err
 			}
@@ -1940,6 +1958,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			var climbs []climbStroke
 			for k, st := range plan.Strokes {
 				p := paths[lines[owner[k]].path]
+				if p.again {
+					continue
+				}
 				// Progress along the source's whole segment, not the part
 				// inside the disk.
 				a, b := mm(p.points[0]), mm(p.points[len(p.points)-1])
@@ -1967,6 +1988,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			var whole ClimbReport
 			if err == nil && lv != nil {
 				s.ClimbReport.fins, s.ClimbReport.finLevel = field.fins(g, q.Profile.XYDetail)
+			}
+			if err == nil && lv != nil && places == nil {
 				smooth = newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, nil)
 				if slope, _, err := smooth.climbSolid(g, base, s.Levels.Rest, lim); err == nil {
 					s.ClimbReport.Between = field.between(slope, smooth.low, smooth.high)
@@ -1978,7 +2001,20 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				// if any: a caustic's light and some of its rays stay low.
 				role := map[string]int{}
 				climber := map[string]bool{}
+				if places != nil {
+					var own []orderLine
+					for _, l := range lines {
+						if p := paths[l.path]; !p.shared {
+							own = append(own, orderLine{p.member, p.role, l.points})
+						}
+					}
+					s.ClimbReport.inOrder(field, &q, places, own, paths, shared)
+					s.Top = s.ClimbReport.peak()
+				}
 				for _, p := range paths {
+					if places != nil && !p.shared {
+						continue // its height is its member's
+					}
 					climbing := p.climb[0] != p.climb[1]
 					if at, ok := role[p.role]; !ok || climbing && !climber[p.role] {
 						if !ok {

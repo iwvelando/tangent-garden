@@ -24,6 +24,9 @@
 // caustic (#772), each with <package>.crest.json beside it: the crest's own
 // points, worked out from the optics, and the places to come near, its cusps
 // and open ends. They stand in for the evolute's.
+//
+// TestOrderReport writes engravings whose members rise in order (#775), with
+// the member at the top as the crest.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

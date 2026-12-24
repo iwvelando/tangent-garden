@@ -30,7 +30,13 @@ import {
   withPrinter,
   type ProfileLength,
 } from "../print-settings";
-import { count, mebibytes, plural, readout } from "../number-format";
+import {
+  count,
+  distinctReadouts,
+  mebibytes,
+  plural,
+  readout,
+} from "../number-format";
 import {
   PlaqueChecks,
   PlaqueLegend,
@@ -49,6 +55,7 @@ import {
 } from "../ScalarInput";
 import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
+import { SteadyNote } from "./SteadyNote";
 import type { ReliefWorkshopEntry } from "./Context";
 import { FractalControls, StepControls } from "./FractalControls";
 import {
@@ -109,6 +116,9 @@ import { FittingSave, WallGuideSave } from "./WallGuide";
 import {
   capital,
   LandingNote,
+  memberName,
+  orderedEnds,
+  share,
   LandingSlider,
   shownLanding,
   TiltedControls,
@@ -120,6 +130,7 @@ import {
   climbOf,
   climbRoles,
   climbUnavailable,
+  orderUnavailable,
   riserOf,
   landingArea,
   landingAsked,
@@ -130,6 +141,7 @@ import {
   maxClimbLevels,
   wholeLevels,
   type Climb,
+  type ClimbOrder,
   type ClimbReport,
   type Riser,
 } from "./climb";
@@ -252,13 +264,17 @@ export function ReliefWorkshop({
   // rise comes back with the next choice, and the lines when they were not
   // changed since.
   const levelRise = useRef<Climb | undefined>(undefined);
+  // The way members last rose.
+  const lastOrder = useRef<ClimbOrder>("up");
   // A rise where lines crowd, set aside in the same way (#774).
   const lastCrowding = useRef<Crowding | undefined>(undefined);
-  // The count of landings a smooth climb set aside.
-  const lastLevels = useRef(openingLevels);
+  // The count of landings a smooth climb set aside, if any was chosen.
+  const lastLevels = useRef<number | undefined>(undefined);
   // And its landings' filaments.
   const lastColors = useRef<StepColors | undefined>(undefined);
   const levelRoles = useRef<{ roles?: ReliefRole[] } | undefined>(undefined);
+  // Set by turning a climb around, which prepares it again at once (#775).
+  const turned = useRef(false);
   const [running, setRunning] = useState(false);
   // A preparation that closed the page last time, said once on opening
   // (a phone closes a page that runs out of memory, with no message).
@@ -385,6 +401,9 @@ export function ReliefWorkshop({
   const stays = climbUnavailable(source, p);
   const level = crowdingUnavailable(source, p);
   const rising = !!climbOf(source, p);
+  // Or whether an engraving's members do, one after another (#775).
+  const order = climbOf(source, p)?.order;
+  const inOrder = !orderUnavailable(source, { treatment: "raised" });
   const riser = riserOf(source);
   // One error under its control: an entry Go cannot read, a required
   // value left empty, then Go's refusal of this request. A refusal of the
@@ -506,6 +525,12 @@ export function ReliefWorkshop({
   useEffect(() => {
     if (!blocked && !status && !heavy) void prepare();
   }, []);
+  // Turning a climb around is one action: the settings and the solid of them.
+  useEffect(() => {
+    if (!turned.current) return;
+    turned.current = false;
+    void prepare();
+  }, [key]);
   const s = prepared?.solid;
   const keyhole =
     s && "keyhole" in s && prepared?.mount ? s.keyhole : undefined;
@@ -708,22 +733,25 @@ export function ReliefWorkshop({
           ...(extra ? (["construction-lines"] as ReliefRole[]) : []),
         ];
 
-  // Rising draws the curve, what its lines rise to and those lines. A rise
-  // where lines crowd draws no line of its own, so the lines chosen wait.
+  // Rising draws the curve, what its lines rise to and those lines. Members
+  // that rise in order are the lines already chosen, and a rise where lines
+  // crowd draws no line of its own, so the lines chosen wait.
   function rise(choice: string) {
     if (p.density) lastCrowding.current = p.density;
+    if (p.climb) levelRise.current = p.climb;
+    const { order: way, ...climb } = levelRise.current ?? openingClimb;
+    if (way) lastOrder.current = way;
     if (choice === "centers") {
       levelRoles.current = { roles: p.roles };
       update(({ density: _, ...s }) => ({
         ...s,
         roles: [...climbRoles],
-        climb: { ...(levelRise.current ?? openingClimb) },
+        climb,
       }));
       return;
     }
-    if (p.climb) levelRise.current = p.climb;
     const before = levelRoles.current;
-    const climbed = !!p.climb;
+    const climbed = !!p.climb && !p.climb.order;
     update(({ climb: _, density: __, roles, ...s }) => {
       const next =
         climbed &&
@@ -734,6 +762,9 @@ export function ReliefWorkshop({
       return {
         ...s,
         ...(next && { roles: next }),
+        ...(choice === "order" && {
+          climb: { ...climb, order: lastOrder.current },
+        }),
         ...(choice === "crowd" && {
           density: { ...(lastCrowding.current ?? openingCrowding) },
         }),
@@ -756,8 +787,14 @@ export function ReliefWorkshop({
             ...s,
             climb: {
               high: s.climb.high,
+              ...(s.climb.order && { order: s.climb.order }),
               ...(choice === "terraces" && {
-                levels: lastLevels.current,
+                // Members open on a landing each.
+                levels:
+                  lastLevels.current ??
+                  (s.climb.order && source.kind === "engraving"
+                    ? source.studies.length
+                    : openingLevels),
                 ...(lastColors.current && { colors: lastColors.current }),
               }),
             },
@@ -925,22 +962,40 @@ export function ReliefWorkshop({
                               p.relief,
                               (s, v) => ({ ...s, relief: v }),
                               rising
-                                ? climbHelp.low
+                                ? order
+                                  ? climbHelp.lowMember
+                                  : climbHelp.low
                                 : reliefHelp.relief[p.treatment],
                             ),
                           ]),
                     ])}
                     {!garden && !fractal && (
                       <>
-                        <Field label="Heights" help={climbHelp.heights}>
+                        <Field
+                          label="Heights"
+                          help={
+                            inOrder ? climbHelp.engraving : climbHelp.heights
+                          }
+                        >
                           <select
                             value={
-                              rising ? "centers" : crowding ? "crowd" : "one"
+                              order
+                                ? "order"
+                                : rising
+                                  ? "centers"
+                                  : crowding
+                                    ? "crowd"
+                                    : "one"
                             }
                             disabled={!!level}
                             onChange={(e) => rise(e.currentTarget.value)}
                           >
                             <option value="one">One height</option>
+                            {inOrder && (
+                              <option value="order">
+                                Rise in the engraving's order
+                              </option>
+                            )}
                             <option value="centers" disabled={!!stays}>
                               {riser.choice}
                             </option>
@@ -949,7 +1004,9 @@ export function ReliefWorkshop({
                             </option>
                           </select>
                         </Field>
-                        {stays && !crowding && <p className="note">{stays}</p>}
+                        {stays && !crowding && !order && (
+                          <p className="note">{stays}</p>
+                        )}
                         {crowding && (
                           <>
                             <div className="pair">
@@ -1042,10 +1099,15 @@ export function ReliefWorkshop({
                                 s.climb
                                   ? { ...s, climb: { ...s.climb, high: v } }
                                   : s,
-                              climbHelp.high,
+                              order ? climbHelp.highMember : climbHelp.high,
                             )}
                             <div className="pair">
-                              <Field label="Climb" help={climbHelp.shape}>
+                              <Field
+                                label="Climb"
+                                help={
+                                  order ? climbHelp.gather : climbHelp.shape
+                                }
+                              >
                                 <select
                                   value={
                                     p.climb!.levels === undefined
@@ -1056,8 +1118,12 @@ export function ReliefWorkshop({
                                     terrace(e.currentTarget.value)
                                   }
                                 >
-                                  <option value="smooth">Smooth slopes</option>
-                                  <option value="terraces">Terraces</option>
+                                  <option value="smooth">
+                                    {order ? "By member" : "Smooth slopes"}
+                                  </option>
+                                  <option value="terraces">
+                                    {order ? "Landings" : "Terraces"}
+                                  </option>
                                 </select>
                               </Field>
                               {p.climb!.levels !== undefined && (
@@ -1110,7 +1176,7 @@ export function ReliefWorkshop({
                                 }
                               />
                             )}
-                            {!withLines && (
+                            {!withLines && !order && (
                               <p className="note">
                                 Turn on Construction lines to draw the{" "}
                                 {riser.line}s that rise.
@@ -1632,6 +1698,40 @@ export function ReliefWorkshop({
                       ))}
                     </div>
                   )}
+                  {climb?.members &&
+                    !crowded &&
+                    !behind &&
+                    !sideways &&
+                    !detail && (
+                      <div className="relief-order">
+                        <button
+                          type="button"
+                          disabled={!order}
+                          onClick={() => {
+                            turned.current = true;
+                            update((s) =>
+                              s.climb?.order
+                                ? {
+                                    ...s,
+                                    climb: {
+                                      ...s.climb,
+                                      order:
+                                        s.climb.order === "up" ? "down" : "up",
+                                    },
+                                  }
+                                : s,
+                            );
+                          }}
+                        >
+                          Reverse the climb
+                        </button>
+                        <SteadyNote
+                          testid="climb-ends"
+                          text={`${orderedEnds(s as PlanarSolid, order ?? climb.order!)}${running ? " Preparing…" : ""}`}
+                          longest={`${orderedEnds(s as PlanarSolid, order ?? climb.order!)} Preparing…`}
+                        />
+                      </div>
+                    )}
                   {(climb || crowded) && viewFailed && (
                     <p className="note">The tilted view: {viewFailed}</p>
                   )}
@@ -1752,6 +1852,29 @@ function climbTops(c: ClimbReport, rest: number, riser: Riser) {
   return `${capital(text)}. The floor's top is at ${readout(rest)} mm.`;
 }
 
+// Where an engraving's members stand (#775), and what stays low beside them.
+function memberTops(s: PlanarSolid) {
+  const c = s.climb!,
+    all = c.members!;
+  const first = all[0],
+    last = all.at(-1)!;
+  const framed = c.roles.some((r) => r.role === "frame");
+  const alike = (c.shared ?? []).map(
+    (r) =>
+      ({
+        curve: "curve",
+        construction: "construction",
+        "construction-lines": "construction lines",
+      })[r],
+  );
+  const low = [...(framed ? ["frame"] : []), ...alike];
+  const which = alike.length
+    ? `, which every member draws alike, ${low.length > 1 || alike[0] === "construction lines" ? "stay" : "stays"}`
+    : " stays";
+  const gone = all.filter((m) => !m.drawn).length;
+  return `Members stand by their values, from ${memberName(s, first)} at ${readout(first.top)} mm to ${readout(last.value)} at ${readout(last.top)} mm${c.landings ? `, on ${plural(c.landings.length, "landing")}` : ""}.${gone ? ` ${count(gone)} of them ${gone === 1 ? "draws" : "draw"} nothing, and ${gone === 1 ? "its step stays" : "their steps stay"} empty.` : ""}${low.length ? ` The ${low.length > 1 ? low.join(" and the ") : low[0]}${which} at ${readout(c.low)} mm.` : ""} The floor's top is at ${readout(s.levels.Rest)} mm.`;
+}
+
 // A line-density relief's report (#774): it has no lines of its own to count,
 // clip or keep apart.
 function CrowdedReport({
@@ -1842,6 +1965,7 @@ function Report({
     d = s.mesh.max[1] - s.mesh.min[1],
     h = s.mesh.max[2] - s.mesh.min[2];
   const kept = s.members?.filter((m) => m.status === "kept").length ?? 0;
+  const values = distinctReadouts(s.climb?.members?.map((m) => m.value) ?? []);
   const what = s.cutoff
     ? `${count(s.cutoff.admitted)} of ${count(s.cutoff.total)} circles kept${s.cutoff.left?.length ? `; circles of ${readout(s.cutoff.radius, 3)} mm or less leave whole` : ""}.`
     : s.members && s.members.length > 1
@@ -1865,7 +1989,9 @@ function Report({
         {plural(s.mesh.components, "body", "bodies")}
         {s.faceDown ? ", turned face down for printing" : ""}. {what}{" "}
         {s.climb
-          ? climbTops(s.climb, s.levels.Rest, riser)
+          ? s.climb.members
+            ? memberTops(s)
+            : climbTops(s.climb, s.levels.Rest, riser)
           : terraced
             ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
             : s.levels.Plan > s.levels.Rest
@@ -1884,6 +2010,21 @@ function Report({
         title="Notes"
         checks={s.checks.filter((c) => !c.required)}
       />
+      {s.climb?.members && (
+        <details className="lace-workshop-work">
+          <summary>Each member's height</summary>
+          <ol className="fractal-levels" aria-label="Each member">
+            {s.climb.members.map((m) => (
+              <li key={m.index}>
+                Member {count(m.index + 1)}, at {values[m.index]}:{" "}
+                {m.drawn
+                  ? `${readout(m.top, 4)} mm high, ${share(m.shown)} of it showing.`
+                  : `draws no line here; its step, ${readout(m.top, 4)} mm high, stays empty.`}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       {s.climb?.landings && (
         <details className="lace-workshop-work">
           <summary>Each landing's layers</summary>

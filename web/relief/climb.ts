@@ -2,7 +2,8 @@
 // normal to its center of curvature (#768) and a ray to its real contact with
 // the caustic (#772; physical/climb.go): the setting a link saves, when it
 // applies, the report Go returns with each line's heights, and the words for
-// each construction.
+// each construction. An engraving's members may rise in their order instead,
+// each at one height (#775; physical/order.go).
 import { tiered } from "../help";
 import { count, readout } from "../number-format";
 import type { SchemaOf } from "../study-link";
@@ -18,8 +19,15 @@ import type { ReliefPhysical, ReliefRole, ReliefSource } from "./model";
 // The rise above the floor at a line's far end, in millimeters; the relief is
 // then the rise at the curve. Levels, absent for a smooth climb,
 // cuts it into that many landings (#769, physical/landings.go), whose
-// filaments are colors (#770).
-export type Climb = { high: number; levels?: number; colors?: StepColors };
+// filaments are colors (#770). Order, for an engraving, stands each member at
+// one height by its value instead: up from the first member, or down from it.
+export type Climb = {
+  high: number;
+  levels?: number;
+  colors?: StepColors;
+  order?: ClimbOrder;
+};
+export type ClimbOrder = "up" | "down";
 
 // One landing: the levels it holds, counted from 1, the heights asked for
 // the first and last of them, its top as built, the layers it prints on and
@@ -70,6 +78,23 @@ export type ClimbReport = {
   // too many to draw.
   smooth?: Float64Array;
   between?: Float32Array;
+  // A climb in order's, in place of its lines: each member's value, the top
+  // its lines stand at, or would if any were drawn, the share of them no
+  // higher member covers, and its points of trace, from one to before another;
+  // the roles every member draws alike, which stay low; and trace, the
+  // surface along each member as x, y and height in turn, NaN between lines.
+  order?: ClimbOrder;
+  members?: ClimbMember[];
+  shared?: ReliefRole[];
+  trace?: Float32Array;
+};
+export type ClimbMember = {
+  index: number;
+  value: number;
+  top: number;
+  drawn: boolean;
+  shown: number;
+  trace: [number, number];
 };
 
 // The rise of the reference crown (docs/mathematics.md, Climbing reliefs):
@@ -148,6 +173,7 @@ export const climbSchema: SchemaOf<Climb> = {
     high: { range: [0, 2000] },
     levels: { optional: { range: [2, maxClimbLevels] } },
     colors: { optional: colorsSchema },
+    order: { optional: { options: { up: true, down: true } } },
   },
 };
 
@@ -171,12 +197,30 @@ export function climbUnavailable(
   return undefined;
 }
 
+// Why members cannot rise in order here, or undefined when they can. An
+// engraving of one value alone is refused by Go, which names it.
+export function orderUnavailable(
+  source: ReliefSource,
+  p: Pick<ReliefPhysical, "treatment">,
+): string | undefined {
+  if (source.kind !== "engraving" || !source.values)
+    return "Only an engraving's members have an order to rise in.";
+  if (p.treatment !== "raised")
+    return "Grooves keep one depth. Choose raised lines to rise.";
+  return undefined;
+}
+// Why the climb kept with a relief does not apply here, if it does not.
+const climbIdle = (
+  source: ReliefSource,
+  p: Pick<ReliefPhysical, "treatment" | "climb">,
+) => (p.climb?.order ? orderUnavailable : climbUnavailable)(source, p);
+
 // The climb a relief is asked for: none where it does not apply.
 export const climbOf = (
   source: ReliefSource,
   p: Pick<ReliefPhysical, "treatment" | "climb">,
 ): Omit<Climb, "colors"> | undefined => {
-  if (!p.climb || climbUnavailable(source, p)) return undefined;
+  if (!p.climb || climbIdle(source, p)) return undefined;
   const { colors: _, ...climb } = p.climb;
   return climb;
 };
@@ -205,7 +249,7 @@ export function settledClimb(
   if (
     !c ||
     (Number.isFinite(c.high) && wholeLevels(c.levels) && !bad) ||
-    !climbUnavailable(source, p)
+    !climbIdle(source, p)
   )
     return p;
   const levels = wholeLevels(c.levels) ? c.levels : openingLevels;
@@ -219,6 +263,7 @@ export function settledClimb(
           ? openingBands(levels ?? openingLevels)
           : c.colors,
       }),
+      ...(c.order && { order: c.order }),
     },
   };
 }
@@ -249,6 +294,20 @@ export const climbHelp = {
     "An evolute's normals rise from the curve to their centers of curvature, a caustic's rays to their real contacts; the higher of two crossing lines shows. Incident light stays low, as do rays without a real contact. Where lines crowd, height is how much construction line lies near, blurred. Both need raised lines and a floor, and print face up.",
   ),
   low: "The curve's and frame's rise: above 0, at most 20 mm.",
+  // An engraving's, which may also rise member by member.
+  engraving: tiered(
+    "One height, members that rise in order, or another rise its lines allow.",
+    "In order, each member stands by its value between the first and the last: one end low, the other high. Where members cross, the higher shows. A line every member draws alike stays low. Normals, rays and crowding rise as a single study's do. All need raised lines and a floor, and print face up.",
+  ),
+  lowMember: "The lowest member's and frame's rise: above 0, at most 20 mm.",
+  highMember: tiered(
+    "The highest member's rise above the floor: above the low rise, at most 2,000 mm.",
+    "A top past the printer's build height fails the build envelope check.",
+  ),
+  gather: tiered(
+    "A height for each member, or members gathered onto landings.",
+    "A member takes the landing nearest its own height, the higher on a tie. Landings end on whole layers and can take filaments of their own.",
+  ),
   high: tiered(
     "The evolute's or caustic's height above the floor: above the low rise, at most 2,000 mm.",
     "A top past the printer's build height fails the build envelope check.",
