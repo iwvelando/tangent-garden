@@ -1147,14 +1147,20 @@ export function loadProblem(source, pure = () => false, plain = () => false) {
 // loads the module loads what it names. It waits only inside a function the
 // module declares, one that a constant holds, alone or in an object or a
 // list, or one given to React's `lazy`. Everything else counts as running,
-// what cannot be read included: a call's other callbacks, a class, a block.
+// what cannot be read included: a call's other callbacks, a class, a block,
+// a list or an object used on the spot (`[() => import("x")].map(run)`).
 //
 // A component's text is no code this reads, so a declared function is told
 // by its layout, which the format check keeps: it opens on a line at the
 // margin and ends on the next one there.
 export function runsAtLoad(text, at) {
   const own = text.lastIndexOf("\n", at - 1) + 1;
-  if (/^\s*(?:\/\/|\/?\*)|\btypeof\s*$/.test(text.slice(own, at))) return false;
+  const lead = text.slice(own, at);
+  const inComment =
+    /^\s*\/\//.test(lead) ||
+    (/^\s*\/?\*/.test(lead) &&
+      text.lastIndexOf("/*", at) > text.lastIndexOf("*/", at));
+  if (inComment || /\btypeof\s*$/.test(lead)) return false;
   let from = own,
     margin = null; // the last whole line at the margin, before this one
   for (;;) {
@@ -1179,25 +1185,48 @@ export function runsAtLoad(text, at) {
     .trimEnd()
     .replace(/(?<![\w$.])async$/, "")
     .trimEnd();
-  const brackets = openBrackets(before);
+  const open = openBrackets(before);
+  const brackets = open.map((i) => before[i]).join("");
   if (/(?<![\w$.])(?:React\s*\.\s*)?lazy\s*\($/.test(before))
     return brackets !== "(";
   return !(
     /^(?:export\s+)?(?:const|let|var|default)\b/.test(before) &&
     !brackets.includes("(") &&
     (brackets
-      ? /[[,:]$/.test(before)
+      ? /[[,:]$/.test(before) && onlyHeld(text, from, at, open)
       : /(?<![=!<>])=$|^export\s+default$/.test(before))
   );
 }
 
-// The brackets still open at the end of a text, outermost first.
+// Where the brackets still open at the end of a text are, outermost first.
 function openBrackets(text) {
   const open = [];
-  for (const c of text)
-    if (/[({[]/.test(c)) open.push(c);
-    else if (/[)}\]]/.test(c)) open.pop();
-  return open.join("");
+  for (let i = 0; i < text.length; i++)
+    if (/[({[]/.test(text[i])) open.push(i);
+    else if (/[)}\]]/.test(text[i])) open.pop();
+  return open;
+}
+
+// Whether the lists and objects of a statement that are open at `at` only
+// hold what is in them: nothing follows one but the end of what it is in, or
+// a type. `open` is where they start, counted from the statement's `from`.
+function onlyHeld(text, from, at, open) {
+  for (let to = at; to < text.length;) {
+    const line = to + 1;
+    to = text.indexOf("\n", line);
+    if (to === -1) to = text.length;
+    const { text: bare, problem } = blankScript(text.slice(from, to), {
+      open: true,
+    });
+    const ends = problem ? [-1] : open.map((i) => groupEnd(bare, i));
+    if (!ends.includes(-1))
+      return ends.every((end) =>
+        /^\s*(?:[;,)}\]]|(?:as|satisfies)\b)/.test(bare.slice(end)),
+      );
+    // The next statement: this one cannot be read, however far it is read.
+    if (line > at + 1 && /^[^\s)}\]]/.test(text.slice(line, to))) return false;
+  }
+  return false;
 }
 
 // Where the outermost function still open at the end of a text starts, its

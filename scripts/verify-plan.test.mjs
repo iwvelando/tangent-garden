@@ -3546,6 +3546,10 @@ test("an import() waits only inside a function that something else calls", () =>
     'export function Panel() {\n  const a = <p>It doesn\'t load yet</p>;\n  const go = () => import("./far");\n  return a;\n}',
     'type Far = typeof import("./far");\nfunction load() {\n  return import("./far");\n}',
     '// Once: void import("./far");',
+    '/* Once: void import("./far"); */',
+    '/**\n * Once: void import("./far");\n */',
+    'const all = {\n  far: [() => import("./far")],\n} as const satisfies Loaders;',
+    'const all = [\n  () => import("./far"),\n  () => {\n    return `],\n    ${1}`;\n  },\n];',
   ])
     assert.ok(
       importKinds(later).every((k) => k === "dynamic") &&
@@ -3569,6 +3573,19 @@ test("an import() waits only inside a function that something else calls", () =>
     'const parts = { near: () => 1, far: import("./far") };',
     'const pick = on ? () => 1 : import("./far");',
     'const near = () => {}, far = import("./far");',
+    // Held in a list or an object that is used on the spot.
+    'const all = [() => import("./far")].map((load) => load());',
+    'const all = [\n  () => import("./far"),\n  () => 1,\n].map((load) => load());',
+    'const all = [() => 1, () => import("./far")]\n  .map((load) => load())\n  .filter(Boolean);',
+    'const all = { far: [() => import("./far")].map((load) => load()) };',
+    'const far = { load: () => import("./far") }.load();',
+    'const all = { far: [() => import("./far")] }.far.map((load) => load());',
+    // Held with a component's text, which it cannot read.
+    'const all = [\n  () => import("./far"),\n  () => <p>It doesn\'t load</p>,\n];\nconst near = 1;',
+    'const all = [\n  () => import("./far"),\n  () => <p>It doesn\'t load</p>,\n];',
+    // After a comment that has ended.
+    '/* Preload. */ void import("./far");',
+    'const n =\n  /* Preload. */ await import("./far");',
     // Called at some time the reader cannot tell.
     'window.load = () => import("./far");',
     'const parts = make({ far: () => import("./far") });',
