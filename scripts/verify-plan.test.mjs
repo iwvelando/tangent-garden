@@ -2819,6 +2819,9 @@ test("a module that only builds data as it loads is told from one that runs", ()
     "const q = [1];\nexport const r = q[9].name;\n",
     "export const l = (a) =>\n  a\n    ? go(a)\n    : [\n        a,\n      ].map((x) => x)\n        .length;\n",
     "export type P = Pick<\n  Q,\n  | 'a'\n  | 'b'\n> & {\n  c?: number;\n};\n",
+    "export const u = { a: (x) => (x ? 1 : 2), b: (x) => x ? go(x) : 2, c: (x): B => x };\n",
+    "export const w = 1 ? new Set<string>([]) : (x) => go(x);\n",
+    "export const v = 1 > 2 ? (x) => x > go(x) : (x) => !/[)]/.test(x);\n",
   ];
   for (const text of builds)
     assert.equal(loadProblem(text, pure, plain), null, text);
@@ -2929,6 +2932,44 @@ test("a module that only builds data as it loads is told from one that runs", ()
       "export const a = b0 ? (window.innerWidth) : x => x;\nconst b0 = 1;\n",
       /it reads window/,
     ],
+    // A function that is one arm of a choice ends where the other begins.
+    ["export const a = on ? () => 1 : boom();\nconst on = 1;\n", /calls boom/],
+    [
+      "export const a = on ? () => 1 : window.x;\nconst on = 1;\n",
+      /it reads window/,
+    ],
+    [
+      "export const a = `${on ? (x) => (y) => y : boom()}`;\nconst on = 1;\n",
+      /calls boom/,
+    ],
+    [
+      "export const a = on ? (x) => (x ? 1 : 2) : { b: boom() };\nconst on = 1;\n",
+      /calls boom/,
+    ],
+    // Nor is what comes before the colon a list of parameters.
+    [
+      "export const a = on ? boom(1) : x => x;\nconst on = 1;\nfunction boom() {}\n",
+      /./,
+    ],
+    ["export const a = on ? 1 + (window.x) : x => x;\nconst on = 1;\n", /./],
+    [
+      "export const a = on ? on ? 1 : (window.x) : x => x;\nconst on = 1;\n",
+      /./,
+    ],
+    // A function's type ends sooner than a function would.
+    ["export const a = new Set<(x: B) => void>([boom()]);\n", /a function's/],
+    [
+      "export const a = new Map<string, () => void>([boom()]);\n",
+      /a function's type/,
+    ],
+    ["export const a = <() => void>boom();\n", /a function's type/],
+    [
+      "const b = 0;\nexport const a = (b as () => void) || (b as () => void || boom());\n",
+      /a function's type/,
+    ],
+    // A slash after a value divides.
+    ["const b = 4;\nexport const a = b! / boom() / 2;\n", /calls boom/],
+    ["type A = B\n<any>boom();\n", /cannot tell/],
     ["function toString() {}\nexport const a = +{ toString };\n", /toString/],
     // Code a conversion or a loop would run.
     ["export const a = `${{ toString: () => go() }}`;\n", /toString/],
@@ -2943,7 +2984,7 @@ test("a module that only builds data as it loads is told from one that runs", ()
     ],
   ];
   for (const [text, why] of runs)
-    assert.match(loadProblem(text, pure, plain) ?? "null", why, text);
+    assert.match(loadProblem(text, pure, plain) ?? "", why, text);
 });
 
 const settingsModules = [

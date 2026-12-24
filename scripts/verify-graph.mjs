@@ -782,10 +782,17 @@ export function blankScript(source) {
       continue;
     }
     if (c === "/") {
-      const after = /[\w$)\]"']/.test(last)
-        ? /[\w$]/.test(last) &&
+      // After a value's own !, as after the value, it divides.
+      let end = i;
+      if (last === "!") {
+        end = out.lastIndexOf("!", i - 1);
+        while (end > 0 && /\s/.test(out[end - 1])) end--;
+      }
+      const before = last === "!" ? (out[end - 1] ?? "") : last;
+      const after = /[\w$)\]"']/.test(before)
+        ? /[\w$]/.test(before) &&
           /^(?:return|typeof|case|in|of|delete|void|throw|new|else|do|instanceof|await|yield)$/.test(
-            lastWord(i) ?? "",
+            lastWord(end) ?? "",
           )
         : true;
       if (last === "}") return { problem: "a slash after a brace" };
@@ -851,7 +858,7 @@ function typeEnd(text, at) {
       if (
         text.slice(i, next).includes("\n") &&
         !/(?:=>|[=|&?:<,])$/.test(last) &&
-        !/^(?:[|&?:=<>,;)}\]]|extends\b)/.test(text.slice(next, next + 8))
+        !/^(?:[|&?:=>,;)}\]]|extends\b)/.test(text.slice(next, next + 8))
       )
         return null;
       i = next;
@@ -920,10 +927,16 @@ function runsCode(expression, { calls, known, code }) {
     at = text.indexOf("=>", at + 2)
   ) {
     const from = skipSpace(text, at + 2);
-    let to = from;
+    const start = parametersStart(text, at);
+    if (typesFunction(text, start)) return "it names a function's type";
+    let to = from,
+      choices = 0; // the choices open in its body, whose : is not its end
     if (text[from] === "{") to = groupEnd(text, from);
     else
       while (to < text.length && !/[,;)}\]]/.test(text[to])) {
+        if (/^\?(?![.?])/.test(text.slice(to, to + 2)) && text[to - 1] !== "?")
+          choices++;
+        else if (text[to] === ":" && --choices < 0) break;
         const next = /[({[]/.test(text[to])
           ? groupEnd(text, to)
           : /\s/.test(text[to])
@@ -942,7 +955,6 @@ function runsCode(expression, { calls, known, code }) {
         to = next;
       }
     // Its parameters go with its body: their defaults run in a call.
-    const start = parametersStart(text, at);
     text =
       text.slice(0, start) +
       blank(text.slice(start, at)) +
@@ -985,6 +997,24 @@ function runsCode(expression, { calls, known, code }) {
   return null;
 }
 
+// Whether the parameters starting at `at` are of a function's type, which
+// ends where a function's body would not: after "as" or "satisfies", or in a
+// list of types, whose < is still open. A < that compares counts as one.
+function typesFunction(text, at) {
+  if (/(?<![\w$.])(?:as|satisfies)\s*$/.test(text.slice(0, at))) return true;
+  let brackets = 0,
+    types = 0;
+  for (let i = at - 1; i >= 0; i--) {
+    if (/[)}\]]/.test(text[i])) brackets++;
+    else if (/[({[]/.test(text[i])) {
+      if (--brackets < 0) return false;
+    } else if (brackets) continue;
+    else if (text[i] === ">" && text[i - 1] !== "=") types++;
+    else if (text[i] === "<" && --types < 0) return true;
+  }
+  return false;
+}
+
 // Where an arrow function's parameters start, before its arrow: a name, or
 // a list with or without a type it returns. Where that cannot be told, the
 // arrow, and the names left behind are read as any others.
@@ -1007,9 +1037,12 @@ function parametersStart(text, arrow) {
   while (i > 0) {
     if (/[)}\]]/.test(text[i - 1])) {
       const from = open(i);
-      // Before a colon a list has its type after it, unless it is a choice's.
+      // Before a colon a list has its type after it, where nothing before it
+      // could be a choice's first arm.
       if (text[i - 1] === ")" && /^\s*:/.test(text.slice(i)))
-        return /\?\s*$/.test(text.slice(0, from)) ? arrow : from;
+        return /(?:^|[=(,[]|=>|[{,]\s*[\w$]+\s*:)\s*$/.test(text.slice(0, from))
+          ? from
+          : arrow;
       i = from;
     } else if (/[;=({[]/.test(text[i - 1])) return arrow;
     else i--;
