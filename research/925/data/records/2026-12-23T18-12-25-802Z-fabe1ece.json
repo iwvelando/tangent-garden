@@ -1,0 +1,691 @@
+{
+  "schema": "tangent-garden/verify-change-record",
+  "version": 1,
+  "role": "implementer",
+  "startedAt": "2026-12-23T18:12:25.802Z",
+  "head": "fabe1ecece40bafe79c6cdf89696022e766b75ff",
+  "startTree": "18969afc5dc18904271794750db0621038b2986b",
+  "endTree": "18969afc5dc18904271794750db0621038b2986b",
+  "candidate": {
+    "tree": "18969afc5dc18904271794750db0621038b2986b",
+    "head": "fabe1ecece40bafe79c6cdf89696022e766b75ff",
+    "working": {
+      "staged": 0,
+      "unstaged": 0,
+      "untracked": 0
+    }
+  },
+  "base": {
+    "ref": "origin/main",
+    "commit": "3e18c35bdc007ee6be1d4b8c5bd34a9994f9f9ee",
+    "mergeBase": "3e18c35bdc007ee6be1d4b8c5bd34a9994f9f9ee",
+    "moved": 0
+  },
+  "plan": {
+    "file": ".verification/plans/18969afc5dc18904271794750db0621038b2986b.json",
+    "planner": {
+      "version": 4,
+      "revision": "3e7790e918faad55",
+      "files": [
+        "verify-plan.mjs",
+        "verify-graph.mjs",
+        "race-record.mjs",
+        "pre-pr.mjs"
+      ]
+    },
+    "policy": {
+      "version": 6,
+      "revision": "3ea28d76c08eecb2",
+      "files": [
+        "verify-plan-policy.mjs",
+        "webkit-relevance.mjs"
+      ]
+    },
+    "class": "mixed",
+    "classes": [
+      "docs",
+      "product",
+      "tests",
+      "tooling"
+    ],
+    "full": null,
+    "changes": [
+      {
+        "status": "M",
+        "path": "docs/architecture.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/mathematics.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/permalinks.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/usage.md"
+      },
+      {
+        "status": "M",
+        "path": "engine/adaptive.go"
+      },
+      {
+        "status": "M",
+        "path": "engine/engine.go"
+      },
+      {
+        "status": "M",
+        "path": "engine/optics.go"
+      },
+      {
+        "status": "A",
+        "path": "engine/ray_contact_test.go"
+      },
+      {
+        "status": "A",
+        "path": "physical/caustic_climb_test.go"
+      },
+      {
+        "status": "M",
+        "path": "physical/climb.go"
+      },
+      {
+        "status": "M",
+        "path": "physical/planar.go"
+      },
+      {
+        "status": "M",
+        "path": "scripts/climb-slices.mjs"
+      },
+      {
+        "status": "M",
+        "path": "scripts/go-race-exempt.json"
+      },
+      {
+        "status": "A",
+        "path": "tests/caustic-relief.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "tests/climbing-relief.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "tests/help-text.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/Tilted.tsx"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/Workshop.tsx"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/climb.ts"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/model.ts"
+      }
+    ],
+    "changeCount": 20,
+    "selected": 281,
+    "raceRecord": {
+      "path": "scripts/go-race-exempt.json",
+      "added": {
+        "tangentgarden/physical": [
+          "TestCausticCropKeepsTheWholeRay",
+          "TestCausticDegenerateSources",
+          "TestCausticLandingsAndEngravings",
+          "TestCausticRaysClimbToTheirNeighborsCrossing",
+          "TestCausticReliefMatchesTheOptics",
+          "TestCausticWithNoRealContactIsRefused"
+        ]
+      },
+      "removed": {},
+      "exempt": {
+        "tangentgarden/physical": 235
+      }
+    },
+    "additions": []
+  },
+  "route": {
+    "kind": "affected",
+    "command": "make verify-change",
+    "reasons": [
+      "the plan's affected checks"
+    ]
+  },
+  "webkit": true,
+  "parallel": true,
+  "ok": true,
+  "failed": null,
+  "canceled": false,
+  "notRun": [],
+  "stopped": [],
+  "notStarted": [],
+  "inner": null,
+  "build": "reused",
+  "totalSeconds": 620.159258542,
+  "stages": [
+    {
+      "name": "test-go",
+      "offset": 0.01735504199999991,
+      "seconds": 264.990112458,
+      "ok": true
+    },
+    {
+      "name": "format-check",
+      "offset": 0.018568125000000008,
+      "seconds": 28.596100208,
+      "ok": true
+    },
+    {
+      "name": "typecheck",
+      "offset": 0.019714666999999964,
+      "seconds": 2.479295916,
+      "ok": true
+    },
+    {
+      "name": "vet",
+      "offset": 0.02045349999999985,
+      "seconds": 4.0528288329999995,
+      "ok": true
+    },
+    {
+      "name": "test-scripts",
+      "offset": 0.021731082999999898,
+      "seconds": 147.53880412499998,
+      "ok": true
+    },
+    {
+      "name": "build",
+      "offset": 0.022606874999999946,
+      "seconds": 70.80378766700001,
+      "ok": true
+    },
+    {
+      "name": "test-wasm",
+      "offset": 70.826407208,
+      "seconds": 137.97190508399999,
+      "ok": true
+    },
+    {
+      "name": "thumbnails",
+      "offset": 70.83621466700001,
+      "seconds": 393.19777220799995,
+      "ok": true
+    },
+    {
+      "name": "test-browser",
+      "offset": 464.137804125,
+      "seconds": 45.02656241700001,
+      "ok": true
+    },
+    {
+      "name": "test-webkit",
+      "offset": 509.16437950000005,
+      "seconds": 110.85994983299996,
+      "ok": true
+    }
+  ],
+  "results": [
+    {
+      "name": "typecheck",
+      "units": [
+        "check:typecheck"
+      ],
+      "ok": true,
+      "seconds": 2.479295916
+    },
+    {
+      "name": "vet",
+      "units": [
+        "check:vet"
+      ],
+      "ok": true,
+      "seconds": 4.0528288329999995
+    },
+    {
+      "name": "format-check",
+      "units": [
+        "check:format"
+      ],
+      "ok": true,
+      "seconds": 28.596100208
+    },
+    {
+      "name": "build",
+      "units": [
+        "check:build"
+      ],
+      "ok": true,
+      "seconds": 70.80378766700001
+    },
+    {
+      "name": "test-scripts",
+      "units": [
+        "script:scripts/go-race.test.mjs",
+        "script:scripts/race-record.test.mjs",
+        "script:scripts/verify-change.test.mjs",
+        "script:scripts/verify-observe.test.mjs",
+        "script:scripts/verify-plan.test.mjs",
+        "script:scripts/verify-reuse.test.mjs"
+      ],
+      "ok": true,
+      "seconds": 147.53880412499998
+    },
+    {
+      "name": "test-wasm",
+      "units": [
+        "check:wasm"
+      ],
+      "ok": true,
+      "seconds": 137.97190508399999
+    },
+    {
+      "name": "test-go",
+      "units": [
+        "go:cmd/wasm/lift",
+        "go:engine",
+        "go:engine/escape",
+        "go:engine/fourierimport",
+        "go:engine/newton",
+        "go:engine/recursive",
+        "go:engine/shorten",
+        "go:engine/threebody",
+        "go:engine3",
+        "go:engine3/recursive",
+        "go:engine4/quaternion",
+        "go:physical",
+        "go:scripts/raceguard",
+        "go:zoetrope"
+      ],
+      "ok": true,
+      "seconds": 264.990112458
+    },
+    {
+      "name": "thumbnails",
+      "units": [],
+      "ok": true,
+      "seconds": 393.19777220799995
+    },
+    {
+      "name": "test-browser",
+      "units": [
+        "chromium:tests/gallery.spec.ts"
+      ],
+      "ok": true,
+      "seconds": 45.02656241700001
+    },
+    {
+      "name": "test-webkit",
+      "units": [
+        "webkit:tests/mobile-inputs.spec.ts",
+        "webkit:tests/webkit.spec.ts"
+      ],
+      "ok": true,
+      "seconds": 110.85994983299996
+    }
+  ],
+  "executed": [
+    "check:build",
+    "check:format",
+    "check:typecheck",
+    "check:vet",
+    "check:wasm",
+    "chromium:tests/gallery.spec.ts",
+    "go:cmd/wasm/lift",
+    "go:engine",
+    "go:engine/escape",
+    "go:engine/fourierimport",
+    "go:engine/newton",
+    "go:engine/recursive",
+    "go:engine/shorten",
+    "go:engine/threebody",
+    "go:engine3",
+    "go:engine3/recursive",
+    "go:engine4/quaternion",
+    "go:physical",
+    "go:scripts/raceguard",
+    "go:zoetrope",
+    "script:scripts/go-race.test.mjs",
+    "script:scripts/race-record.test.mjs",
+    "script:scripts/verify-change.test.mjs",
+    "script:scripts/verify-observe.test.mjs",
+    "script:scripts/verify-plan.test.mjs",
+    "script:scripts/verify-reuse.test.mjs",
+    "webkit:tests/mobile-inputs.spec.ts",
+    "webkit:tests/webkit.spec.ts"
+  ],
+  "extra": [],
+  "skipped": [],
+  "vanished": [],
+  "go": {
+    "complete": true,
+    "race": {
+      "discovered": 2249,
+      "exempt": 400,
+      "passed": 1820,
+      "skipped": 29,
+      "failed": 0,
+      "missing": 0
+    },
+    "native": {
+      "discovered": 2249,
+      "exempt": 0,
+      "passed": 2219,
+      "skipped": 30,
+      "failed": 0,
+      "missing": 0
+    }
+  },
+  "raceSkips": [],
+  "reuse": null,
+  "leftToCi": {
+    "units": [
+      "chromium:tests/admission.spec.ts",
+      "chromium:tests/animation.spec.ts",
+      "chromium:tests/atlas-generators.spec.ts",
+      "chromium:tests/atlas-path.spec.ts",
+      "chromium:tests/atlas-sheet.spec.ts",
+      "chromium:tests/atlas.spec.ts",
+      "chromium:tests/attractor.spec.ts",
+      "chromium:tests/browser.spec.ts",
+      "chromium:tests/bypass-four.spec.ts",
+      "chromium:tests/bypass-paired.spec.ts",
+      "chromium:tests/caustic-relief.spec.ts",
+      "chromium:tests/cell16.spec.ts",
+      "chromium:tests/cell24-perspective.spec.ts",
+      "chromium:tests/cell24.spec.ts",
+      "chromium:tests/circle-envelope.spec.ts",
+      "chromium:tests/climbing-relief.spec.ts",
+      "chromium:tests/color-bands.spec.ts",
+      "chromium:tests/contour.spec.ts",
+      "chromium:tests/controls.spec.ts",
+      "chromium:tests/crash-retry.spec.ts",
+      "chromium:tests/crystal-journey.spec.ts",
+      "chromium:tests/csp.spec.ts",
+      "chromium:tests/curve-shortening.spec.ts",
+      "chromium:tests/curved-four.spec.ts",
+      "chromium:tests/density-relief.spec.ts",
+      "chromium:tests/detail.spec.ts",
+      "chromium:tests/engraving-flight.spec.ts",
+      "chromium:tests/engraving-generators.spec.ts",
+      "chromium:tests/engraving-phrase.spec.ts",
+      "chromium:tests/envelope.spec.ts",
+      "chromium:tests/escape-flight.spec.ts",
+      "chromium:tests/escape.spec.ts",
+      "chromium:tests/excursion-flight.spec.ts",
+      "chromium:tests/export-equivalence.spec.ts",
+      "chromium:tests/export-limits.spec.ts",
+      "chromium:tests/export.spec.ts",
+      "chromium:tests/field.spec.ts",
+      "chromium:tests/finetuning.spec.ts",
+      "chromium:tests/finite-engraving.spec.ts",
+      "chromium:tests/four-legend.spec.ts",
+      "chromium:tests/four-sampler.spec.ts",
+      "chromium:tests/four-workshop.spec.ts",
+      "chromium:tests/fourier-import.spec.ts",
+      "chromium:tests/fractal-relief.spec.ts",
+      "chromium:tests/garden-motion.spec.ts",
+      "chromium:tests/garden-seeds.spec.ts",
+      "chromium:tests/garden-view.spec.ts",
+      "chromium:tests/garden.spec.ts",
+      "chromium:tests/gestures.spec.ts",
+      "chromium:tests/harmonic.spec.ts",
+      "chromium:tests/help-text.spec.ts",
+      "chromium:tests/hopf-journey.spec.ts",
+      "chromium:tests/image-export.spec.ts",
+      "chromium:tests/input.spec.ts",
+      "chromium:tests/inversion.spec.ts",
+      "chromium:tests/journeys-adoption.spec.ts",
+      "chromium:tests/journeys-failures.spec.ts",
+      "chromium:tests/journeys-layout.spec.ts",
+      "chromium:tests/journeys-steps.spec.ts",
+      "chromium:tests/journeys-walkthrough.spec.ts",
+      "chromium:tests/kept-settings-link.spec.ts",
+      "chromium:tests/lace-eye.spec.ts",
+      "chromium:tests/lace-keyhole.spec.ts",
+      "chromium:tests/lace-loop.spec.ts",
+      "chromium:tests/lace-motifs.spec.ts",
+      "chromium:tests/lace-motion.spec.ts",
+      "chromium:tests/lace-physical.spec.ts",
+      "chromium:tests/lace-tilings.spec.ts",
+      "chromium:tests/lace-view.spec.ts",
+      "chromium:tests/lace.spec.ts",
+      "chromium:tests/layout-pairs-2d.spec.ts",
+      "chromium:tests/layout-pairs-3d.spec.ts",
+      "chromium:tests/layout-pairs-4d.spec.ts",
+      "chromium:tests/layout.spec.ts",
+      "chromium:tests/legend-layers.spec.ts",
+      "chromium:tests/legibility.spec.ts",
+      "chromium:tests/lift-four.spec.ts",
+      "chromium:tests/lifted-transport.spec.ts",
+      "chromium:tests/line-weights.spec.ts",
+      "chromium:tests/lookahead.spec.ts",
+      "chromium:tests/loom-reveal.spec.ts",
+      "chromium:tests/loom.spec.ts",
+      "chromium:tests/loop-check.spec.ts",
+      "chromium:tests/matte.spec.ts",
+      "chromium:tests/mobile-inputs.spec.ts",
+      "chromium:tests/mobile-navigation.spec.ts",
+      "chromium:tests/mp4-export.spec.ts",
+      "chromium:tests/mp4.spec.ts",
+      "chromium:tests/named-views.spec.ts",
+      "chromium:tests/newton.spec.ts",
+      "chromium:tests/notebook-consistency.spec.ts",
+      "chromium:tests/number-format.spec.ts",
+      "chromium:tests/offset-family.spec.ts",
+      "chromium:tests/offset.spec.ts",
+      "chromium:tests/oloid-physical.spec.ts",
+      "chromium:tests/oloid.spec.ts",
+      "chromium:tests/overlay-journeys.spec.ts",
+      "chromium:tests/pane-flight.spec.ts",
+      "chromium:tests/parallel-export.spec.ts",
+      "chromium:tests/path-workshop.spec.ts",
+      "chromium:tests/pedal-family.spec.ts",
+      "chromium:tests/pedal.spec.ts",
+      "chromium:tests/phrase-arrangement.spec.ts",
+      "chromium:tests/pipelined-playback.spec.ts",
+      "chromium:tests/planar-adaptive.spec.ts",
+      "chromium:tests/planar-events.spec.ts",
+      "chromium:tests/planar-field-error-labels.spec.ts",
+      "chromium:tests/planar-field-errors.spec.ts",
+      "chromium:tests/planar-keyboard.spec.ts",
+      "chromium:tests/planar-loop.spec.ts",
+      "chromium:tests/planar-path-playback.spec.ts",
+      "chromium:tests/planar-path.spec.ts",
+      "chromium:tests/planar-probe-between.spec.ts",
+      "chromium:tests/planar-probe.spec.ts",
+      "chromium:tests/planar-rebase.spec.ts",
+      "chromium:tests/planar-view-refinement.spec.ts",
+      "chromium:tests/playback.spec.ts",
+      "chromium:tests/preset-study-3d-first.spec.ts",
+      "chromium:tests/preset-study-3d-second.spec.ts",
+      "chromium:tests/preset-study-3d-third.spec.ts",
+      "chromium:tests/preset-study.spec.ts",
+      "chromium:tests/progress-slider.spec.ts",
+      "chromium:tests/pursuit.spec.ts",
+      "chromium:tests/raytrace.spec.ts",
+      "chromium:tests/recursive-solid-physical.spec.ts",
+      "chromium:tests/recursive-solid.spec.ts",
+      "chromium:tests/recursive.spec.ts",
+      "chromium:tests/refined-framing.spec.ts",
+      "chromium:tests/refinements.spec.ts",
+      "chromium:tests/relief-bonded.spec.ts",
+      "chromium:tests/relief-keyhole.spec.ts",
+      "chromium:tests/relief.spec.ts",
+      "chromium:tests/rolling-curve.spec.ts",
+      "chromium:tests/rolling.spec.ts",
+      "chromium:tests/root-journey.spec.ts",
+      "chromium:tests/root-paths.spec.ts",
+      "chromium:tests/roulette.spec.ts",
+      "chromium:tests/scalar-fields-3d.spec.ts",
+      "chromium:tests/scalar-fields-4d.spec.ts",
+      "chromium:tests/scalar-fields-relief.spec.ts",
+      "chromium:tests/scalar-fields.spec.ts",
+      "chromium:tests/seat-sample.spec.ts",
+      "chromium:tests/shape-controls.spec.ts",
+      "chromium:tests/shards.spec.ts",
+      "chromium:tests/share-link.spec.ts",
+      "chromium:tests/share.spec.ts",
+      "chromium:tests/shorten-loop.spec.ts",
+      "chromium:tests/sidebar.spec.ts",
+      "chromium:tests/sitemap.spec.ts",
+      "chromium:tests/smoke.spec.ts",
+      "chromium:tests/spatial-adaptive.spec.ts",
+      "chromium:tests/spatial-atlas.spec.ts",
+      "chromium:tests/spatial-canal.spec.ts",
+      "chromium:tests/spatial-coil-input.spec.ts",
+      "chromium:tests/spatial-composition.spec.ts",
+      "chromium:tests/spatial-context.spec.ts",
+      "chromium:tests/spatial-cut-planes.spec.ts",
+      "chromium:tests/spatial-cut-playback.spec.ts",
+      "chromium:tests/spatial-cut.spec.ts",
+      "chromium:tests/spatial-dashes.spec.ts",
+      "chromium:tests/spatial-event-catalog.spec.ts",
+      "chromium:tests/spatial-event-scan.spec.ts",
+      "chromium:tests/spatial-events.spec.ts",
+      "chromium:tests/spatial-family.spec.ts",
+      "chromium:tests/spatial-field-error-labels.spec.ts",
+      "chromium:tests/spatial-field-errors.spec.ts",
+      "chromium:tests/spatial-field.spec.ts",
+      "chromium:tests/spatial-flight-pieces.spec.ts",
+      "chromium:tests/spatial-flight-playback.spec.ts",
+      "chromium:tests/spatial-flight-refinement.spec.ts",
+      "chromium:tests/spatial-frame.spec.ts",
+      "chromium:tests/spatial-geodesics.spec.ts",
+      "chromium:tests/spatial-grid.spec.ts",
+      "chromium:tests/spatial-harmonic-fit.spec.ts",
+      "chromium:tests/spatial-harmonic.spec.ts",
+      "chromium:tests/spatial-implicit.spec.ts",
+      "chromium:tests/spatial-inversion.spec.ts",
+      "chromium:tests/spatial-involute-input.spec.ts",
+      "chromium:tests/spatial-involute.spec.ts",
+      "chromium:tests/spatial-linework-export.spec.ts",
+      "chromium:tests/spatial-linework.spec.ts",
+      "chromium:tests/spatial-loop.spec.ts",
+      "chromium:tests/spatial-manual-perspective.spec.ts",
+      "chromium:tests/spatial-mesh-transport.spec.ts",
+      "chromium:tests/spatial-minimal-constructions.spec.ts",
+      "chromium:tests/spatial-minimal-optics.spec.ts",
+      "chromium:tests/spatial-minimal-surface.spec.ts",
+      "chromium:tests/spatial-path-playback.spec.ts",
+      "chromium:tests/spatial-path.spec.ts",
+      "chromium:tests/spatial-perspective.spec.ts",
+      "chromium:tests/spatial-phrase.spec.ts",
+      "chromium:tests/spatial-polygon-transport.spec.ts",
+      "chromium:tests/spatial-preset-layers.spec.ts",
+      "chromium:tests/spatial-probe-between-curve-surface.spec.ts",
+      "chromium:tests/spatial-probe-between-grid.spec.ts",
+      "chromium:tests/spatial-probe-between.spec.ts",
+      "chromium:tests/spatial-probe-motion.spec.ts",
+      "chromium:tests/spatial-probe-playback.spec.ts",
+      "chromium:tests/spatial-probe-tracks.spec.ts",
+      "chromium:tests/spatial-probe.spec.ts",
+      "chromium:tests/spatial-projection-ui.spec.ts",
+      "chromium:tests/spatial-projection.spec.ts",
+      "chromium:tests/spatial-pursuit.spec.ts",
+      "chromium:tests/spatial-rays.spec.ts",
+      "chromium:tests/spatial-raytrace.spec.ts",
+      "chromium:tests/spatial-rebase.spec.ts",
+      "chromium:tests/spatial-receiver.spec.ts",
+      "chromium:tests/spatial-refined-framing.spec.ts",
+      "chromium:tests/spatial-refraction.spec.ts",
+      "chromium:tests/spatial-ride-playback.spec.ts",
+      "chromium:tests/spatial-ride.spec.ts",
+      "chromium:tests/spatial-ruled.spec.ts",
+      "chromium:tests/spatial-shadow.spec.ts",
+      "chromium:tests/spatial-sight-playback.spec.ts",
+      "chromium:tests/spatial-sight.spec.ts",
+      "chromium:tests/spatial-strokes.spec.ts",
+      "chromium:tests/spatial-surface-family.spec.ts",
+      "chromium:tests/spatial-surface-probe-plots.spec.ts",
+      "chromium:tests/spatial-surface-probe.spec.ts",
+      "chromium:tests/spatial-surface.spec.ts",
+      "chromium:tests/spatial-taper.spec.ts",
+      "chromium:tests/spatial-transport.spec.ts",
+      "chromium:tests/spatial-view-refinement.spec.ts",
+      "chromium:tests/spatial-workflows.spec.ts",
+      "chromium:tests/spatial-zoom-detail.spec.ts",
+      "chromium:tests/spatial.spec.ts",
+      "chromium:tests/still-export.spec.ts",
+      "chromium:tests/study-link.spec.ts",
+      "chromium:tests/study-navigation.spec.ts",
+      "chromium:tests/surface-workshop.spec.ts",
+      "chromium:tests/tesseract-atlas.spec.ts",
+      "chromium:tests/tesseract-field-errors.spec.ts",
+      "chromium:tests/tesseract-flight.spec.ts",
+      "chromium:tests/tesseract-loop.spec.ts",
+      "chromium:tests/tesseract-phrase.spec.ts",
+      "chromium:tests/tesseract-quaternion.spec.ts",
+      "chromium:tests/tesseract.spec.ts",
+      "chromium:tests/three-body-long.spec.ts",
+      "chromium:tests/three-body-print.spec.ts",
+      "chromium:tests/three-body-space.spec.ts",
+      "chromium:tests/three-body.spec.ts",
+      "chromium:tests/timing.spec.ts",
+      "chromium:tests/touch.spec.ts",
+      "chromium:tests/view-flight.spec.ts",
+      "chromium:tests/wall-guide.spec.ts",
+      "chromium:tests/weave-four.spec.ts",
+      "chromium:tests/weave-neighborhood.spec.ts",
+      "chromium:tests/weave-paired.spec.ts",
+      "chromium:tests/weave-paths.spec.ts",
+      "chromium:tests/weave-phase.spec.ts",
+      "chromium:tests/weave-polygon.spec.ts",
+      "chromium:tests/zoetrope-physical.spec.ts",
+      "chromium:tests/zoetrope.spec.ts"
+    ],
+    "reason": null,
+    "hereSeconds": 2882.5399199999997,
+    "ciSeconds": 1020
+  },
+  "messages": [],
+  "evidence": {
+    "done": [
+      "Thumbnails regenerated in full, the gallery spec passed and the gallery files are committed",
+      "WebKit spec files on macOS"
+    ],
+    "owed": [
+      {
+        "id": "docs-links",
+        "text": "Check the changed Markdown's links and anchors"
+      },
+      {
+        "id": "exploration",
+        "text": "Owner exploration checkpoint on an HTTPS preview (make preview-lan)"
+      },
+      {
+        "id": "numerical",
+        "text": "Go tests of the changed packages under GOARCH=amd64 on arm64, and every preset's hashes with refinement on and off against the deployed site"
+      },
+      {
+        "id": "phone",
+        "text": "Phone layouts at portrait and landscape; anything only a phone shows is an on-device check"
+      },
+      {
+        "id": "physical",
+        "text": "Open a generated 3MF in a slicer when printable output changes"
+      },
+      {
+        "id": "run-tool",
+        "text": "Run the changed research or measuring tool by hand; no check runs it"
+      },
+      {
+        "id": "thumbnails-inspection",
+        "text": "Inspect the regenerated thumbnails in both themes"
+      },
+      {
+        "id": "reviewer-run",
+        "text": "The reviewer's `make verify-change ARGS=\"--role reviewer\"` on the final head, whatever the last push changed, then `ARGS=\"--recheck\"`: it takes each of the 253 Chromium spec files pending in CI from there or runs it. No follow-up exception may reuse or complete this run, or an earlier one of the reviewer's"
+      }
+    ]
+  },
+  "gaps": [],
+  "ci": "pending"
+}

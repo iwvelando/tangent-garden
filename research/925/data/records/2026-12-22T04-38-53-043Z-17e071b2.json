@@ -1,0 +1,356 @@
+{
+  "schema": "tangent-garden/verify-change-record",
+  "version": 1,
+  "role": "reviewer",
+  "startedAt": "2026-12-22T04:38:53.043Z",
+  "head": "17e071b2be62d09ec3fe4bdd68f76b3f5eee21a2",
+  "startTree": "7141aad352885eb8d0b7584c96d2487867b36204",
+  "endTree": "7141aad352885eb8d0b7584c96d2487867b36204",
+  "candidate": {
+    "tree": "7141aad352885eb8d0b7584c96d2487867b36204",
+    "head": "17e071b2be62d09ec3fe4bdd68f76b3f5eee21a2",
+    "working": {
+      "staged": 0,
+      "unstaged": 0,
+      "untracked": 0
+    }
+  },
+  "base": {
+    "ref": "origin/main",
+    "commit": "073787903d88b353e5a8779fadb470727df3716b",
+    "mergeBase": "073787903d88b353e5a8779fadb470727df3716b",
+    "moved": 0
+  },
+  "plan": {
+    "file": ".verification/plans/7141aad352885eb8d0b7584c96d2487867b36204.json",
+    "planner": {
+      "version": 3,
+      "revision": "0d51464a7fd2bc45",
+      "files": [
+        "verify-plan.mjs",
+        "verify-graph.mjs",
+        "pre-pr.mjs"
+      ]
+    },
+    "policy": {
+      "version": 4,
+      "revision": "b40d270f856f59cb",
+      "files": [
+        "verify-plan-policy.mjs",
+        "webkit-relevance.mjs"
+      ]
+    },
+    "class": "full",
+    "classes": [
+      "docs",
+      "infrastructure",
+      "product",
+      "tests",
+      "tooling"
+    ],
+    "full": [
+      {
+        "path": "scripts/verify-graph.mjs",
+        "reason": "changes the machinery that decides what runs"
+      },
+      {
+        "path": "scripts/verify-plan-policy.mjs",
+        "reason": "changes the machinery that decides what runs"
+      },
+      {
+        "path": "scripts/verify-plan.mjs",
+        "reason": "changes the machinery that decides what runs"
+      }
+    ],
+    "changes": [
+      {
+        "status": "M",
+        "path": ".agents/skills/tangent-garden-review/SKILL.md"
+      },
+      {
+        "status": "M",
+        "path": ".github/ISSUE_TEMPLATE/expansion-implementation.md"
+      },
+      {
+        "status": "M",
+        "path": "AGENTS.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/contributing.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/reviewing.md"
+      },
+      {
+        "status": "M",
+        "path": "scripts/preset-hashes.mjs"
+      },
+      {
+        "status": "M",
+        "path": "scripts/preset-hashes.test.mjs"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify-change.test.mjs"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify-graph.mjs"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify-plan-policy.mjs"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify-plan.mjs"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify-plan.test.mjs"
+      },
+      {
+        "status": "M",
+        "path": "tests/animation.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "tests/helpers.ts"
+      },
+      {
+        "status": "M",
+        "path": "tests/scalar-fields-3d.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "tests/spatial-field-error-labels.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "tests/spatial-workflows.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "web/Field.tsx"
+      },
+      {
+        "status": "M",
+        "path": "web/spatial/CutPanel.tsx"
+      },
+      {
+        "status": "M",
+        "path": "web/spatial/SightPanel.tsx"
+      },
+      {
+        "status": "M",
+        "path": "web/spatial/cut.ts"
+      }
+    ],
+    "changeCount": 21,
+    "selected": 293,
+    "additions": []
+  },
+  "route": {
+    "kind": "full",
+    "command": "make pre-pr",
+    "args": [
+      "pre-pr"
+    ],
+    "reasons": [
+      "scripts/verify-graph.mjs changes the machinery that decides what runs",
+      "scripts/verify-plan-policy.mjs changes the machinery that decides what runs",
+      "scripts/verify-plan.mjs changes the machinery that decides what runs"
+    ]
+  },
+  "webkit": true,
+  "parallel": true,
+  "ok": true,
+  "failed": null,
+  "canceled": false,
+  "notRun": [],
+  "stopped": [],
+  "notStarted": [],
+  "inner": {
+    "ok": true,
+    "failed": null,
+    "notRun": [],
+    "build": "reused",
+    "totalSeconds": 3039.188925708,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0.020661165999999995,
+        "seconds": 15.408886084000002,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0.021929249999999997,
+        "seconds": 22.023056333,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0.023129458,
+        "seconds": 0.5532060830000001,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0.024452040999999994,
+        "seconds": 121.080662209,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0.025271916000000005,
+        "seconds": 1.7713714999999999,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0.026034375,
+        "seconds": 3.108717083,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 3.134756875,
+        "seconds": 91.08420116600001,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 3.135857458,
+        "seconds": 216.67499575,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 219.83413187500003,
+        "seconds": 2709.137199625,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 2928.9713454580005,
+        "seconds": 110.20551741699967,
+        "ok": true
+      }
+    ]
+  },
+  "build": "reused",
+  "totalSeconds": 3039.3275858750003,
+  "stages": [
+    {
+      "name": "test-go",
+      "offset": 0.020661165999999995,
+      "seconds": 15.408886084000002,
+      "ok": true
+    },
+    {
+      "name": "format-check",
+      "offset": 0.021929249999999997,
+      "seconds": 22.023056333,
+      "ok": true
+    },
+    {
+      "name": "vet",
+      "offset": 0.023129458,
+      "seconds": 0.5532060830000001,
+      "ok": true
+    },
+    {
+      "name": "test-scripts",
+      "offset": 0.024452040999999994,
+      "seconds": 121.080662209,
+      "ok": true
+    },
+    {
+      "name": "typecheck",
+      "offset": 0.025271916000000005,
+      "seconds": 1.7713714999999999,
+      "ok": true
+    },
+    {
+      "name": "build",
+      "offset": 0.026034375,
+      "seconds": 3.108717083,
+      "ok": true
+    },
+    {
+      "name": "test-wasm",
+      "offset": 3.134756875,
+      "seconds": 91.08420116600001,
+      "ok": true
+    },
+    {
+      "name": "thumbnails",
+      "offset": 3.135857458,
+      "seconds": 216.67499575,
+      "ok": true
+    },
+    {
+      "name": "test-browser",
+      "offset": 219.83413187500003,
+      "seconds": 2709.137199625,
+      "ok": true
+    },
+    {
+      "name": "test-webkit",
+      "offset": 2928.9713454580005,
+      "seconds": 110.20551741699967,
+      "ok": true
+    }
+  ],
+  "wrapper": [
+    {
+      "name": "pre-pr",
+      "offset": 0,
+      "seconds": 3039.3275858750003,
+      "ok": true
+    }
+  ],
+  "results": [
+    {
+      "name": "pre-pr",
+      "units": [],
+      "ok": true,
+      "seconds": 3039.3275858750003
+    }
+  ],
+  "executed": [
+    "full"
+  ],
+  "extra": [],
+  "skipped": [],
+  "vanished": [],
+  "messages": [],
+  "evidence": {
+    "done": [
+      "make pre-pr: check, thumbnails and the full Chromium and WebKit suites"
+    ],
+    "owed": [
+      {
+        "id": "docs-links",
+        "text": "Check the changed Markdown's links and anchors"
+      },
+      {
+        "id": "exploration",
+        "text": "Owner exploration checkpoint on an HTTPS preview (make preview-lan)"
+      },
+      {
+        "id": "phone",
+        "text": "Phone layouts at portrait and landscape; anything only a phone shows is an on-device check"
+      },
+      {
+        "id": "thumbnails-inspection",
+        "text": "Inspect the regenerated thumbnails in both themes"
+      }
+    ]
+  },
+  "gaps": [],
+  "ci": "pending"
+}

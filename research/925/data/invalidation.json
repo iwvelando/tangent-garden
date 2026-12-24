@@ -1,0 +1,393 @@
+{
+ "base": "5b4c3bc2121bb4e8fc35dc5bb2e162d981c86af6",
+ "cases": [
+  {
+   "id": "a helper most specs import",
+   "owed": 254,
+   "correction": 200,
+   "kept": {
+    "identity": 54,
+    "composed": 54,
+    "claim": 54
+   },
+   "problems": []
+  },
+  {
+   "id": "a fixture a spec reads",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 251,
+    "composed": 251,
+    "claim": 251
+   },
+   "problems": []
+  },
+  {
+   "id": "an older link's default",
+   "owed": 254,
+   "correction": 254,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the correction reaches it"
+  },
+  {
+   "id": "the worker's transfer",
+   "owed": 254,
+   "correction": 254,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the correction reaches it"
+  },
+  {
+   "id": "the worker",
+   "owed": 254,
+   "correction": 254,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the correction reaches it"
+  },
+  {
+   "id": "a shared renderer",
+   "owed": 254,
+   "correction": 254,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the correction reaches it"
+  },
+  {
+   "id": "a renamed spec",
+   "owed": 254,
+   "correction": 3,
+   "kept": {
+    "identity": 250,
+    "composed": 250,
+    "claim": 250
+   },
+   "problems": []
+  },
+  {
+   "id": "a deleted spec",
+   "owed": 253,
+   "correction": 2,
+   "kept": {
+    "identity": 250,
+    "composed": 250,
+    "claim": 250
+   },
+   "problems": []
+  },
+  {
+   "id": "a case added in a spec",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 251,
+    "composed": 251,
+    "claim": 251
+   },
+   "problems": []
+  },
+  {
+   "id": "a case added through data, the spec unchanged",
+   "owed": 254,
+   "correction": 0,
+   "kept": {
+    "identity": 252,
+    "composed": 252,
+    "claim": 252
+   },
+   "problems": []
+  },
+  {
+   "id": "a gallery picture not regenerated",
+   "owed": 254,
+   "correction": 20,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 234
+   },
+   "problems": []
+  },
+  {
+   "id": "the planner's rules",
+   "owed": 254,
+   "correction": "full",
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "scripts/verify-plan-policy.mjs decides what runs or how it is built"
+  },
+  {
+   "id": "the toolchain",
+   "owed": 254,
+   "correction": "full",
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "package.json decides what runs or how it is built"
+  },
+  {
+   "id": "the toolchain, in the earlier part",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": ".nvmrc decides what runs or how it is built"
+  },
+  {
+   "id": "a new print caller, then the print",
+   "owed": 254,
+   "correction": 254,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the correction reaches it"
+  },
+  {
+   "id": "a print, then its new caller",
+   "owed": 254,
+   "correction": 232,
+   "kept": {
+    "identity": 0,
+    "composed": 22,
+    "claim": 22
+   },
+   "problems": []
+  },
+  {
+   "id": "a flaky case",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 250,
+    "composed": 250,
+    "claim": 250
+   },
+   "problems": []
+  },
+  {
+   "id": "a skipped case",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 250,
+    "composed": 250,
+    "claim": 250
+   },
+   "problems": []
+  },
+  {
+   "id": "one failed spec",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 250,
+    "composed": 250,
+    "claim": 250
+   },
+   "problems": []
+  },
+  {
+   "id": "an unfinished run",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the earlier run did not finish"
+  },
+  {
+   "id": "no record",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "there is no earlier record"
+  },
+  {
+   "id": "an altered record",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the earlier record is not the one that was made"
+  },
+  {
+   "id": "a spec left pending or taken from CI",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 250,
+    "composed": 250,
+    "claim": 250
+   },
+   "problems": []
+  },
+  {
+   "id": "another merge base",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the merge base has changed"
+  },
+  {
+   "id": "uncommitted work",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the candidate has uncommitted work"
+  },
+  {
+   "id": "a spec added by hand",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 250,
+    "composed": 250,
+    "claim": 250
+   },
+   "problems": []
+  },
+  {
+   "id": "a second correction, compared only with the first",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 0
+   },
+   "problems": [],
+   "why": "the correction was not compared with the tree that ran"
+  },
+  {
+   "id": "a second correction, whose record kept results",
+   "owed": 254,
+   "correction": 2,
+   "kept": {
+    "identity": 1,
+    "composed": 1,
+    "claim": 1
+   },
+   "problems": []
+  },
+  {
+   "id": "a print inside its boundary",
+   "owed": 72,
+   "correction": 52,
+   "kept": {
+    "identity": 0,
+    "composed": 20,
+    "claim": 20
+   },
+   "problems": []
+  },
+  {
+   "id": "a print, after a change to every page",
+   "owed": 254,
+   "correction": 52,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 202
+   },
+   "problems": []
+  },
+  {
+   "id": "a notebook's styles, once every page loads them",
+   "owed": 254,
+   "correction": 73,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 181
+   },
+   "problems": [],
+   "unsafe": [
+    "chromium:tests/layout-pairs-2d.spec.ts",
+    "chromium:tests/layout-pairs-3d.spec.ts",
+    "chromium:tests/layout-pairs-4d.spec.ts"
+   ]
+  },
+  {
+   "id": "a notebook's styles, once another notebook loads them",
+   "owed": 130,
+   "correction": 73,
+   "kept": {
+    "identity": 0,
+    "composed": 57,
+    "claim": 57
+   },
+   "problems": [],
+   "unsafe": [
+    "chromium:tests/garden.spec.ts"
+   ]
+  },
+  {
+   "id": "print settings, once every page reads them",
+   "owed": 254,
+   "correction": 54,
+   "kept": {
+    "identity": 0,
+    "composed": 0,
+    "claim": 200
+   },
+   "problems": [],
+   "unsafe": [
+    "chromium:tests/layout-pairs-2d.spec.ts"
+   ]
+  }
+ ]
+}

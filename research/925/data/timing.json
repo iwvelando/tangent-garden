@@ -1,0 +1,627 @@
+{
+ "run": 50933213666,
+ "chromium": 249,
+ "kept": 200,
+ "rows": [
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 0,
+   "verifyGreen": 24.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 53.6
+    },
+    "today": {
+     "waited": 750,
+     "credited": 249,
+     "ran": 0,
+     "ready": 18.8,
+     "merge": 24.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 750,
+     "credited": 49,
+     "ran": 0,
+     "ready": 18.8,
+     "merge": 24.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 24.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 5,
+   "verifyGreen": 29.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 53.6
+    },
+    "today": {
+     "waited": 1050,
+     "credited": 249,
+     "ran": 0,
+     "ready": 23.8,
+     "merge": 29.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": 29.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 29.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 10,
+   "verifyGreen": 34.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 53.6
+    },
+    "today": {
+     "waited": 1350,
+     "credited": 249,
+     "ran": 0,
+     "ready": 28.8,
+     "merge": 34.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": 34.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 34.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 15,
+   "verifyGreen": 39.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 53.6
+    },
+    "today": {
+     "waited": 1650,
+     "credited": 249,
+     "ran": 0,
+     "ready": 33.8,
+     "merge": 39.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": 39.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 39.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 20,
+   "verifyGreen": 44.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 53.6
+    },
+    "today": {
+     "waited": 1950,
+     "credited": 249,
+     "ran": 0,
+     "ready": 38.8,
+     "merge": 44.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": 44.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 44.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 30,
+   "verifyGreen": 54.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 54.3
+    },
+    "today": {
+     "waited": 2550,
+     "credited": 249,
+     "ran": 0,
+     "ready": 48.8,
+     "merge": 54.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": 54.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 54.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 45,
+   "verifyGreen": 69.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 69.3
+    },
+    "today": {
+     "waited": 1860,
+     "credited": 0,
+     "ran": 249,
+     "ready": 84.6,
+     "merge": 84.6
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": 69.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 69.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 60,
+   "verifyGreen": 84.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 84.3
+    },
+    "today": {
+     "waited": 1860,
+     "credited": 0,
+     "ran": 249,
+     "ready": 84.6,
+     "merge": 84.6
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": 84.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 84.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": 90,
+   "verifyGreen": 114.3,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": 114.3
+    },
+    "today": {
+     "waited": 1860,
+     "credited": 0,
+     "ran": 249,
+     "ready": 84.6,
+     "merge": 114.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": 114.3
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": 114.3
+    }
+   }
+  },
+  {
+   "localMinutes": 6.3,
+   "ciLateBy": "never",
+   "verifyGreen": null,
+   "routes": {
+    "all here": {
+     "ready": 53.6,
+     "ran": 249,
+     "merge": null
+    },
+    "today": {
+     "waited": 1860,
+     "credited": 0,
+     "ran": 249,
+     "ready": 84.6,
+     "merge": null
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 19.7,
+     "merge": null
+    },
+    "kept, rest here": {
+     "ready": 19.7,
+     "ran": 49,
+     "merge": null
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 0,
+   "verifyGreen": 24.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 57
+    },
+    "today": {
+     "waited": 540,
+     "credited": 249,
+     "ran": 0,
+     "ready": 18.7,
+     "merge": 24.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 540,
+     "credited": 49,
+     "ran": 0,
+     "ready": 18.7,
+     "merge": 24.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 24.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 5,
+   "verifyGreen": 29.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 57
+    },
+    "today": {
+     "waited": 840,
+     "credited": 249,
+     "ran": 0,
+     "ready": 23.7,
+     "merge": 29.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 780,
+     "credited": 39,
+     "ran": 10,
+     "ready": 24.2,
+     "merge": 29.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 29.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 10,
+   "verifyGreen": 34.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 57
+    },
+    "today": {
+     "waited": 1140,
+     "credited": 249,
+     "ran": 0,
+     "ready": 28.7,
+     "merge": 34.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 23.1,
+     "merge": 34.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 34.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 15,
+   "verifyGreen": 39.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 57
+    },
+    "today": {
+     "waited": 1440,
+     "credited": 249,
+     "ran": 0,
+     "ready": 33.7,
+     "merge": 39.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 23.1,
+     "merge": 39.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 39.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 20,
+   "verifyGreen": 44.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 57
+    },
+    "today": {
+     "waited": 1740,
+     "credited": 249,
+     "ran": 0,
+     "ready": 38.7,
+     "merge": 44.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 23.1,
+     "merge": 44.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 44.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 30,
+   "verifyGreen": 54.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 57
+    },
+    "today": {
+     "waited": 2340,
+     "credited": 249,
+     "ran": 0,
+     "ready": 48.7,
+     "merge": 54.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 23.1,
+     "merge": 54.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 54.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 45,
+   "verifyGreen": 69.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 69.3
+    },
+    "today": {
+     "waited": 1860,
+     "credited": 0,
+     "ran": 249,
+     "ready": 88,
+     "merge": 88
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 23.1,
+     "merge": 69.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 69.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 60,
+   "verifyGreen": 84.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 84.3
+    },
+    "today": {
+     "waited": 1860,
+     "credited": 0,
+     "ran": 249,
+     "ready": 88,
+     "merge": 88
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 23.1,
+     "merge": 84.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 84.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": 90,
+   "verifyGreen": 114.3,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": 114.3
+    },
+    "today": {
+     "waited": 1860,
+     "credited": 0,
+     "ran": 249,
+     "ready": 88,
+     "merge": 114.3
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 23.1,
+     "merge": 114.3
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": 114.3
+    }
+   }
+  },
+  {
+   "localMinutes": 9.7,
+   "ciLateBy": "never",
+   "verifyGreen": null,
+   "routes": {
+    "all here": {
+     "ready": 57,
+     "ran": 249,
+     "merge": null
+    },
+    "today": {
+     "waited": 1860,
+     "credited": 0,
+     "ran": 249,
+     "ready": 88,
+     "merge": null
+    },
+    "kept, rest from CI or here": {
+     "waited": 0,
+     "credited": 0,
+     "ran": 49,
+     "ready": 23.1,
+     "merge": null
+    },
+    "kept, rest here": {
+     "ready": 23.1,
+     "ran": 49,
+     "merge": null
+    }
+   }
+  }
+ ]
+}

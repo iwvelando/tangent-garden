@@ -1,0 +1,370 @@
+{
+  "schema": "tangent-garden/verify-change-record",
+  "version": 1,
+  "role": "implementer",
+  "startedAt": "2026-12-21T22:48:29.794Z",
+  "head": "420a775aab930d55bec6355e3b93ed7edae89c39",
+  "startTree": "9705e96e38163d561912e74dd468d58a20dc05b0",
+  "endTree": "9705e96e38163d561912e74dd468d58a20dc05b0",
+  "candidate": {
+    "tree": "9705e96e38163d561912e74dd468d58a20dc05b0",
+    "head": "420a775aab930d55bec6355e3b93ed7edae89c39",
+    "working": {
+      "staged": 0,
+      "unstaged": 0,
+      "untracked": 0
+    }
+  },
+  "base": {
+    "ref": "origin/main",
+    "commit": "fa61eb073d1d172dff2eb4d7b278bb006643f94a",
+    "mergeBase": "fa61eb073d1d172dff2eb4d7b278bb006643f94a",
+    "moved": 0
+  },
+  "plan": {
+    "file": ".verification/plans/9705e96e38163d561912e74dd468d58a20dc05b0.json",
+    "planner": {
+      "version": 2,
+      "revision": "4937b3c90b5f0305",
+      "files": [
+        "verify-plan.mjs",
+        "verify-graph.mjs",
+        "pre-pr.mjs"
+      ]
+    },
+    "policy": {
+      "version": 3,
+      "revision": "84f28811e076fb97",
+      "files": [
+        "verify-plan-policy.mjs",
+        "webkit-relevance.mjs"
+      ]
+    },
+    "class": "full",
+    "classes": [
+      "docs",
+      "infrastructure",
+      "product",
+      "tests",
+      "tooling"
+    ],
+    "full": [
+      {
+        "path": "scripts/go-race-exempt.json",
+        "reason": "changes the machinery that decides what runs"
+      }
+    ],
+    "changes": [
+      {
+        "status": "M",
+        "path": "cmd/wasm/planarsolid.go"
+      },
+      {
+        "status": "M",
+        "path": "docs/architecture.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/mathematics.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/permalinks.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/usage.md"
+      },
+      {
+        "status": "M",
+        "path": "physical/climb.go"
+      },
+      {
+        "status": "M",
+        "path": "physical/climb_test.go"
+      },
+      {
+        "status": "A",
+        "path": "physical/landings.go"
+      },
+      {
+        "status": "A",
+        "path": "physical/landings_test.go"
+      },
+      {
+        "status": "M",
+        "path": "physical/planar.go"
+      },
+      {
+        "status": "M",
+        "path": "scripts/climb-slices.mjs"
+      },
+      {
+        "status": "M",
+        "path": "scripts/go-race-exempt.json"
+      },
+      {
+        "status": "M",
+        "path": "tests/climbing-relief.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "tests/help-text.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "tests/study-link.spec.ts"
+      },
+      {
+        "status": "M",
+        "path": "web/engine.worker.ts"
+      },
+      {
+        "status": "M",
+        "path": "web/paths/viewer.ts"
+      },
+      {
+        "status": "M",
+        "path": "web/plaque-view.tsx"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/Tilted.tsx"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/Workshop.tsx"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/climb.ts"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/model.ts"
+      },
+      {
+        "status": "M",
+        "path": "web/relief/relief.css"
+      }
+    ],
+    "changeCount": 23,
+    "selected": 293,
+    "additions": []
+  },
+  "route": {
+    "kind": "full",
+    "command": "make pre-pr",
+    "args": [
+      "pre-pr"
+    ],
+    "reasons": [
+      "scripts/go-race-exempt.json changes the machinery that decides what runs"
+    ]
+  },
+  "webkit": true,
+  "parallel": true,
+  "ok": true,
+  "failed": null,
+  "canceled": false,
+  "notRun": [],
+  "stopped": [],
+  "notStarted": [],
+  "inner": {
+    "ok": true,
+    "failed": null,
+    "notRun": [],
+    "build": "reused",
+    "totalSeconds": 3287.494682,
+    "stages": [
+      {
+        "name": "test-go",
+        "offset": 0.018582166999999997,
+        "seconds": 171.605681916,
+        "ok": true
+      },
+      {
+        "name": "format-check",
+        "offset": 0.019516166999999997,
+        "seconds": 22.543987791,
+        "ok": true
+      },
+      {
+        "name": "vet",
+        "offset": 0.020658457999999998,
+        "seconds": 0.46224325,
+        "ok": true
+      },
+      {
+        "name": "test-scripts",
+        "offset": 0.021369957999999998,
+        "seconds": 122.67271975,
+        "ok": true
+      },
+      {
+        "name": "typecheck",
+        "offset": 0.022575833000000003,
+        "seconds": 1.570662167,
+        "ok": true
+      },
+      {
+        "name": "build",
+        "offset": 0.023470500000000002,
+        "seconds": 2.9839930420000003,
+        "ok": true
+      },
+      {
+        "name": "test-wasm",
+        "offset": 3.007469708,
+        "seconds": 120.298180167,
+        "ok": true
+      },
+      {
+        "name": "thumbnails",
+        "offset": 3.008688458,
+        "seconds": 367.205659417,
+        "ok": true
+      },
+      {
+        "name": "test-browser",
+        "offset": 370.23331175,
+        "seconds": 2804.99655775,
+        "ok": true
+      },
+      {
+        "name": "test-webkit",
+        "offset": 3175.2298797079998,
+        "seconds": 112.20030374999996,
+        "ok": true
+      }
+    ]
+  },
+  "build": "reused",
+  "totalSeconds": 3287.642524083,
+  "stages": [
+    {
+      "name": "test-go",
+      "offset": 0.018582166999999997,
+      "seconds": 171.605681916,
+      "ok": true
+    },
+    {
+      "name": "format-check",
+      "offset": 0.019516166999999997,
+      "seconds": 22.543987791,
+      "ok": true
+    },
+    {
+      "name": "vet",
+      "offset": 0.020658457999999998,
+      "seconds": 0.46224325,
+      "ok": true
+    },
+    {
+      "name": "test-scripts",
+      "offset": 0.021369957999999998,
+      "seconds": 122.67271975,
+      "ok": true
+    },
+    {
+      "name": "typecheck",
+      "offset": 0.022575833000000003,
+      "seconds": 1.570662167,
+      "ok": true
+    },
+    {
+      "name": "build",
+      "offset": 0.023470500000000002,
+      "seconds": 2.9839930420000003,
+      "ok": true
+    },
+    {
+      "name": "test-wasm",
+      "offset": 3.007469708,
+      "seconds": 120.298180167,
+      "ok": true
+    },
+    {
+      "name": "thumbnails",
+      "offset": 3.008688458,
+      "seconds": 367.205659417,
+      "ok": true
+    },
+    {
+      "name": "test-browser",
+      "offset": 370.23331175,
+      "seconds": 2804.99655775,
+      "ok": true
+    },
+    {
+      "name": "test-webkit",
+      "offset": 3175.2298797079998,
+      "seconds": 112.20030374999996,
+      "ok": true
+    }
+  ],
+  "wrapper": [
+    {
+      "name": "pre-pr",
+      "offset": 0,
+      "seconds": 3287.642524083,
+      "ok": true
+    }
+  ],
+  "results": [
+    {
+      "name": "pre-pr",
+      "units": [],
+      "ok": true,
+      "seconds": 3287.642524083
+    }
+  ],
+  "executed": [
+    "full"
+  ],
+  "extra": [],
+  "skipped": [],
+  "vanished": [],
+  "messages": [],
+  "evidence": {
+    "done": [
+      "make pre-pr: check, thumbnails and the full Chromium and WebKit suites"
+    ],
+    "owed": [
+      {
+        "id": "docs-links",
+        "text": "Check the changed Markdown's links and anchors"
+      },
+      {
+        "id": "exploration",
+        "text": "Owner exploration checkpoint on an HTTPS preview (make preview-lan)"
+      },
+      {
+        "id": "numerical",
+        "text": "Go tests of the changed packages under GOARCH=amd64 on arm64, and every preset's hashes with refinement on and off against the deployed site"
+      },
+      {
+        "id": "phone",
+        "text": "Phone layouts at portrait and landscape; anything only a phone shows is an on-device check"
+      },
+      {
+        "id": "physical",
+        "text": "Open a generated 3MF in a slicer when printable output changes"
+      },
+      {
+        "id": "run-tool",
+        "text": "Run the changed research or measuring tool by hand; no check runs it"
+      },
+      {
+        "id": "thumbnails-inspection",
+        "text": "Inspect the regenerated thumbnails in both themes"
+      },
+      {
+        "id": "transport",
+        "text": "Time the transport against the deployed site (make preset-hashes ARGS=\"--compare <site>\")"
+      }
+    ]
+  },
+  "gaps": [],
+  "ci": "pending"
+}
