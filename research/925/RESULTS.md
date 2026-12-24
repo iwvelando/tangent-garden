@@ -1,12 +1,12 @@
 # Results: keep no result across a correction
 
-**Recommendation: decline, for every class of check.** Keep today's workflow. After a correction, the reviewer's run takes from CI what CI proved on the exact new tree and runs the rest.
+**Recommendation, accepted by the owner: decline, for every class of check.** Keep today's workflow. After a correction, the reviewer's run takes from CI what CI proved on the exact new tree and runs the rest.
 
 - **It would not merge anything sooner.** A merge needs a green `Verify` on the final head, and that run repeats every Chromium test anyway. With CI on time, or up to 30 minutes late, keeping old results changes the merge time by 0 minutes.
 - **The rule that saves work is unsafe.** It rests on what the planner says about the correction alone. An earlier edit in the same pull request can make that wrong, in two different ways. Each let a seeded fault past every spec the rule would have run, and today's plan runs the spec that catches it. A stricter version of the rule missed both too.
 - **The rule that is safe saves nothing on a product fix.** Any edit of the app or the engine changes files every page loads, so no browser spec has the same inputs.
 
-**Decision:** the owner's, still open.
+**Decision, 24 December 2026 (UTC):** the owner declined, for every class. Today's workflow stays in force. The planner's treatment of an import that runs at startup gets its own small issue under #917.
 
 ## The question
 
@@ -164,7 +164,7 @@ These are replays and estimates, not live runs. They overlap #920 and #930, so n
 
 ## Effects on other assignments
 
-- **#917:** no delivery child from this study. The planner's treatment of an import that runs at startup is a suggested small follow-up. The parent's integrated check is still owed.
+- **#917:** no delivery child from this study. The planner's treatment of an import that runs at startup is a small follow-up of its own. The parent's integrated check is still owed.
 - **#877:** nothing kept across trees may count as evidence for narrowing CI. Both counterexamples belong in its fault set: a lazy part that something loads early, and a new test in a spec whose words do not name what it opens.
 
 ## Not run
