@@ -1,0 +1,13 @@
+diff --git a/physical/landings.go b/physical/landings.go
+index 51be0fe6..604742f7 100644
+--- a/physical/landings.go
++++ b/physical/landings.go
+@@ -47,7 +47,7 @@ func equalLevels(n int) []float64 {
+ // 1, between the low and high rises over a floor. A half layer goes up,
+ // a rounding error short of one included.
+ func newClimbLevels(at []float64, floor, low, high float64, p Profile) *climbLevels {
+-	onLayer := func(h float64) int { return max(1, int(math.Floor(layers(h, p)+0.5+1e-9))) }
++	onLayer := func(h float64) int { return max(1, int(math.Floor(layers(h, p)+1.5+1e-9))) }
+ 	// To the picometer, so that a file and a report say 4.4, not the sum's
+ 	// 4.3999999999999995.
+ 	plain := func(h float64) float64 { return math.Round(h*1e9) / 1e9 }

@@ -1,0 +1,16 @@
+diff --git a/web/main.tsx b/web/main.tsx
+index 5bf145b1..de0313d3 100644
+--- a/web/main.tsx
++++ b/web/main.tsx
+@@ -3940,8 +3940,10 @@ const LoomPreview = lazy(() =>
+ const GardenPreview = lazy(() =>
+   import("./garden/Preview").then((m) => ({ default: m.GardenPreview })),
+ );
++// Loaded with the page, so the lace opens at once.
++const lacePreview = import("./lace/Preview");
+ const LacePreview = lazy(() =>
+-  import("./lace/Preview").then((m) => ({ default: m.LacePreview })),
++  lacePreview.then((m) => ({ default: m.LacePreview })),
+ );
+ const ShortenPreview = lazy(() =>
+   import("./shorten/Preview").then((m) => ({ default: m.ShortenPreview })),

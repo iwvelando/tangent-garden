@@ -26,28 +26,15 @@
     "planner": {
       "version": 2,
       "revision": "4937b3c90b5f0305",
-      "files": [
-        "verify-plan.mjs",
-        "verify-graph.mjs",
-        "pre-pr.mjs"
-      ]
+      "files": ["verify-plan.mjs", "verify-graph.mjs", "pre-pr.mjs"]
     },
     "policy": {
       "version": 3,
       "revision": "84f28811e076fb97",
-      "files": [
-        "verify-plan-policy.mjs",
-        "webkit-relevance.mjs"
-      ]
+      "files": ["verify-plan-policy.mjs", "webkit-relevance.mjs"]
     },
     "class": "full",
-    "classes": [
-      "docs",
-      "infrastructure",
-      "product",
-      "tests",
-      "tooling"
-    ],
+    "classes": ["docs", "infrastructure", "product", "tests", "tooling"],
     "full": [
       {
         "path": "scripts/go-race-exempt.json",
@@ -155,9 +142,7 @@
   "route": {
     "kind": "full",
     "command": "make pre-pr",
-    "args": [
-      "pre-pr"
-    ],
+    "args": ["pre-pr"],
     "reasons": [
       "scripts/go-race-exempt.json changes the machinery that decides what runs"
     ]
@@ -319,9 +304,7 @@
       "seconds": 3283.699331792
     }
   ],
-  "executed": [
-    "full"
-  ],
+  "executed": ["full"],
   "extra": [],
   "skipped": [],
   "vanished": [],

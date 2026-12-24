@@ -1,0 +1,12 @@
+diff --git a/web/lace/lace.css b/web/lace/lace.css
+index e36430da..8b351fac 100644
+--- a/web/lace/lace.css
++++ b/web/lace/lace.css
+@@ -178,3 +178,7 @@
+ .lace-bowl-row .field {
+   margin: 0;
+ }
++/* The lace's note of where it stopped reads as plain text. */
++.garden-stopped {
++  font-weight: 400;
++}

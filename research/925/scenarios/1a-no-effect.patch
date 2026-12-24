@@ -1,0 +1,12 @@
+diff --git a/web/lace/lace.css b/web/lace/lace.css
+index e36430da..4e18ce9a 100644
+--- a/web/lace/lace.css
++++ b/web/lace/lace.css
+@@ -178,3 +178,7 @@
+ .lace-bowl-row .field {
+   margin: 0;
+ }
++/* The lace's paired fields share a baseline. */
++.pair > .field {
++  align-self: end;
++}

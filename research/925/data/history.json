@@ -1,193 +1,193 @@
 {
- "916": {
-  "whole": {
-   "full": null,
-   "chromium": 250,
-   "webkit": 2,
-   "go": 2,
-   "script": 3
-  },
-  "earlier": {
-   "full": null,
-   "chromium": 250,
-   "webkit": 2,
-   "go": 2,
-   "script": 3
-  },
-  "correction": {
-   "full": null,
-   "chromium": 50,
-   "webkit": 1,
-   "go": 2,
-   "script": 2
-  },
-  "earlierProved": 250,
-  "rules": {
-   "identity": {
-    "run": 250,
-    "remote": 0,
-    "carried": 0,
-    "notPassedOnCorrection": [],
-    "reasons": {
-     "the correction changes the build it loads": 200,
-     "the correction reaches it": 49,
-     "checks the artwork this run draws": 1
+  "916": {
+    "whole": {
+      "full": null,
+      "chromium": 250,
+      "webkit": 2,
+      "go": 2,
+      "script": 3
+    },
+    "earlier": {
+      "full": null,
+      "chromium": 250,
+      "webkit": 2,
+      "go": 2,
+      "script": 3
+    },
+    "correction": {
+      "full": null,
+      "chromium": 50,
+      "webkit": 1,
+      "go": 2,
+      "script": 2
+    },
+    "earlierProved": 250,
+    "rules": {
+      "identity": {
+        "run": 250,
+        "remote": 0,
+        "carried": 0,
+        "notPassedOnCorrection": [],
+        "reasons": {
+          "the correction changes the build it loads": 200,
+          "the correction reaches it": 49,
+          "checks the artwork this run draws": 1
+        }
+      },
+      "composed": {
+        "run": 250,
+        "remote": 0,
+        "carried": 0,
+        "notPassedOnCorrection": [],
+        "reasons": {
+          "the earlier part of the pull request reaches every page, so the correction may too": 200,
+          "the correction reaches it": 49,
+          "checks the artwork this run draws": 1
+        }
+      },
+      "claim": {
+        "run": 50,
+        "remote": 0,
+        "carried": 200,
+        "notPassedOnCorrection": [],
+        "reasons": {
+          "the correction reaches it": 49,
+          "checks the artwork this run draws": 1
+        }
+      }
     }
-   },
-   "composed": {
-    "run": 250,
-    "remote": 0,
-    "carried": 0,
-    "notPassedOnCorrection": [],
-    "reasons": {
-     "the earlier part of the pull request reaches every page, so the correction may too": 200,
-     "the correction reaches it": 49,
-     "checks the artwork this run draws": 1
+  },
+  "922": {
+    "note": "one tree, verified twice; it edits the machinery",
+    "whole": {
+      "full": [
+        "changes the machinery that decides what runs",
+        "changes the machinery that decides what runs",
+        "changes the machinery that decides what runs"
+      ],
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "script": 15
+    },
+    "earlier": {
+      "full": [
+        "changes the machinery that decides what runs",
+        "changes the machinery that decides what runs",
+        "changes the machinery that decides what runs"
+      ],
+      "chromium": 250,
+      "webkit": 2,
+      "go": 21,
+      "script": 15
+    },
+    "correction": {
+      "full": null,
+      "chromium": 0,
+      "webkit": 0,
+      "go": 0,
+      "script": 0
+    },
+    "earlierProved": 250,
+    "rules": {
+      "identity": {
+        "run": 250,
+        "remote": 0,
+        "carried": 0,
+        "notPassedOnCorrection": [],
+        "reasons": {
+          "scripts/verify-graph.mjs decides what runs or how it is built": 249,
+          "checks the artwork this run draws": 1
+        }
+      },
+      "composed": {
+        "run": 250,
+        "remote": 0,
+        "carried": 0,
+        "notPassedOnCorrection": [],
+        "reasons": {
+          "scripts/verify-graph.mjs decides what runs or how it is built": 249,
+          "checks the artwork this run draws": 1
+        }
+      },
+      "claim": {
+        "run": 250,
+        "remote": 0,
+        "carried": 0,
+        "notPassedOnCorrection": [],
+        "reasons": {
+          "scripts/verify-graph.mjs decides what runs or how it is built": 249,
+          "checks the artwork this run draws": 1
+        }
+      }
+    },
+    "tree": "7141aad35288"
+  },
+  "records": [
+    {
+      "record": "2026-12-21T22-48-29-794Z-420a775a.json",
+      "role": "implementer",
+      "tree": "9705e96e3816",
+      "route": "full",
+      "executed": 1,
+      "lacks": [
+        "no outcome per case, so a skip or a retry looks like a pass",
+        "no browser, Go or platform version",
+        "no spec file named: the full route records only `full`",
+        "nothing to show it was not edited"
+      ]
+    },
+    {
+      "record": "2026-12-22T00-13-47-560Z-a2a50dea.json",
+      "role": "reviewer",
+      "tree": "94277039995b",
+      "route": "full",
+      "executed": 1,
+      "lacks": [
+        "no outcome per case, so a skip or a retry looks like a pass",
+        "no browser, Go or platform version",
+        "no spec file named: the full route records only `full`",
+        "nothing to show it was not edited"
+      ]
+    },
+    {
+      "record": "2026-12-22T03-41-34-602Z-17e071b2.json",
+      "role": "implementer",
+      "tree": "7141aad35288",
+      "route": "full",
+      "executed": 1,
+      "lacks": [
+        "no outcome per case, so a skip or a retry looks like a pass",
+        "no browser, Go or platform version",
+        "no spec file named: the full route records only `full`",
+        "nothing to show it was not edited"
+      ]
+    },
+    {
+      "record": "2026-12-22T04-38-53-043Z-17e071b2.json",
+      "role": "reviewer",
+      "tree": "7141aad35288",
+      "route": "full",
+      "executed": 1,
+      "lacks": [
+        "no outcome per case, so a skip or a retry looks like a pass",
+        "no browser, Go or platform version",
+        "no spec file named: the full route records only `full`",
+        "nothing to show it was not edited"
+      ]
+    },
+    {
+      "record": "2026-12-23T18-12-25-802Z-fabe1ece.json",
+      "role": "implementer",
+      "tree": "18969afc5dc1",
+      "route": "affected",
+      "executed": 28,
+      "lacks": [
+        "no outcome per case, so a skip or a retry looks like a pass",
+        "no browser, Go or platform version",
+        "253 Chromium spec files pending, never run",
+        "nothing to show it was not edited"
+      ]
     }
-   },
-   "claim": {
-    "run": 50,
-    "remote": 0,
-    "carried": 200,
-    "notPassedOnCorrection": [],
-    "reasons": {
-     "the correction reaches it": 49,
-     "checks the artwork this run draws": 1
-    }
-   }
-  }
- },
- "922": {
-  "note": "one tree, verified twice; it edits the machinery",
-  "whole": {
-   "full": [
-    "changes the machinery that decides what runs",
-    "changes the machinery that decides what runs",
-    "changes the machinery that decides what runs"
-   ],
-   "chromium": 250,
-   "webkit": 2,
-   "go": 21,
-   "script": 15
-  },
-  "earlier": {
-   "full": [
-    "changes the machinery that decides what runs",
-    "changes the machinery that decides what runs",
-    "changes the machinery that decides what runs"
-   ],
-   "chromium": 250,
-   "webkit": 2,
-   "go": 21,
-   "script": 15
-  },
-  "correction": {
-   "full": null,
-   "chromium": 0,
-   "webkit": 0,
-   "go": 0,
-   "script": 0
-  },
-  "earlierProved": 250,
-  "rules": {
-   "identity": {
-    "run": 250,
-    "remote": 0,
-    "carried": 0,
-    "notPassedOnCorrection": [],
-    "reasons": {
-     "scripts/verify-graph.mjs decides what runs or how it is built": 249,
-     "checks the artwork this run draws": 1
-    }
-   },
-   "composed": {
-    "run": 250,
-    "remote": 0,
-    "carried": 0,
-    "notPassedOnCorrection": [],
-    "reasons": {
-     "scripts/verify-graph.mjs decides what runs or how it is built": 249,
-     "checks the artwork this run draws": 1
-    }
-   },
-   "claim": {
-    "run": 250,
-    "remote": 0,
-    "carried": 0,
-    "notPassedOnCorrection": [],
-    "reasons": {
-     "scripts/verify-graph.mjs decides what runs or how it is built": 249,
-     "checks the artwork this run draws": 1
-    }
-   }
-  },
-  "tree": "7141aad35288"
- },
- "records": [
-  {
-   "record": "2026-12-21T22-48-29-794Z-420a775a.json",
-   "role": "implementer",
-   "tree": "9705e96e3816",
-   "route": "full",
-   "executed": 1,
-   "lacks": [
-    "no outcome per case, so a skip or a retry looks like a pass",
-    "no browser, Go or platform version",
-    "no spec file named: the full route records only `full`",
-    "nothing to show it was not edited"
-   ]
-  },
-  {
-   "record": "2026-12-22T00-13-47-560Z-a2a50dea.json",
-   "role": "reviewer",
-   "tree": "94277039995b",
-   "route": "full",
-   "executed": 1,
-   "lacks": [
-    "no outcome per case, so a skip or a retry looks like a pass",
-    "no browser, Go or platform version",
-    "no spec file named: the full route records only `full`",
-    "nothing to show it was not edited"
-   ]
-  },
-  {
-   "record": "2026-12-22T03-41-34-602Z-17e071b2.json",
-   "role": "implementer",
-   "tree": "7141aad35288",
-   "route": "full",
-   "executed": 1,
-   "lacks": [
-    "no outcome per case, so a skip or a retry looks like a pass",
-    "no browser, Go or platform version",
-    "no spec file named: the full route records only `full`",
-    "nothing to show it was not edited"
-   ]
-  },
-  {
-   "record": "2026-12-22T04-38-53-043Z-17e071b2.json",
-   "role": "reviewer",
-   "tree": "7141aad35288",
-   "route": "full",
-   "executed": 1,
-   "lacks": [
-    "no outcome per case, so a skip or a retry looks like a pass",
-    "no browser, Go or platform version",
-    "no spec file named: the full route records only `full`",
-    "nothing to show it was not edited"
-   ]
-  },
-  {
-   "record": "2026-12-23T18-12-25-802Z-fabe1ece.json",
-   "role": "implementer",
-   "tree": "18969afc5dc1",
-   "route": "affected",
-   "executed": 28,
-   "lacks": [
-    "no outcome per case, so a skip or a retry looks like a pass",
-    "no browser, Go or platform version",
-    "253 Chromium spec files pending, never run",
-    "nothing to show it was not edited"
-   ]
-  }
- ]
+  ]
 }

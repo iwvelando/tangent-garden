@@ -1,2175 +1,2175 @@
 [
- {
-  "pr": 700,
-  "title": "Stabilize WebKit MP4 decoding, outline closure and loaded local runs (#429, #634, #661, #662, #693, #697)",
-  "merge": "9d63f3006fa66189f9fc6240ef12acacdab312ce",
-  "author": "iwvelando",
-  "opened": "2026-12-08T05:33:39Z",
-  "merged": "2026-12-08T06:12:13Z",
-  "heads": []
- },
- {
-  "pr": 701,
-  "title": "Deliver validated spatial and 4D capacity: 4,800 samples, 400,000 geodesic steps, 64 fibers, root atlases by the engine's count (#589)",
-  "merge": "3ad4164ee63fc38abc8127d935486ffb242d16dc",
-  "author": "iwvelando",
-  "opened": "2026-12-08T16:28:48Z",
-  "merged": "2026-12-08T17:58:27Z",
-  "heads": []
- },
- {
-  "pr": 702,
-  "title": "Build(deps-dev): bump the npm-minor-and-patch group across 1 directory with 3 updates",
-  "merge": "223750d35228ceea2b5a4267017d4de4685e2017",
-  "author": "dependabot[bot]",
-  "opened": "2026-12-08T18:10:08Z",
-  "merged": "2026-12-10T03:57:29Z",
-  "heads": []
- },
- {
-  "pr": 703,
-  "title": "Allow long engravings, showing their progress and the wait left (#590)",
-  "merge": "fd7c8cb35e7db11f9d6254a36eb604a38ab22b39",
-  "author": "iwvelando",
-  "opened": "2026-12-08T20:50:35Z",
-  "merged": "2026-12-08T22:23:09Z",
-  "heads": []
- },
- {
-  "pr": 706,
-  "title": "Ask each new limit for its reason and evidence",
-  "merge": "c43a5f2cb628afbd38d9b11b0e902cd5a2feaab8",
-  "author": "iwvelando",
-  "opened": "2026-12-08T22:31:30Z",
-  "merged": "2026-12-08T22:58:11Z",
-  "heads": []
- },
- {
-  "pr": 707,
-  "title": "Follow three-body histories to 10,000 time units, with seven long examples (#705)",
-  "merge": "1e99319458cf6ad7229cf88c8449e0d35b474f19",
-  "author": "iwvelando",
-  "opened": "2026-12-09T02:39:22Z",
-  "merged": "2026-12-09T04:39:18Z",
-  "heads": []
- },
- {
-  "pr": 711,
-  "title": "Explore Newton basins through certified root-controlled studies (#560)",
-  "merge": "f66624aaa486dc13f0e98e9de603576d57383310",
-  "author": "iwvelando",
-  "opened": "2026-12-09T17:55:58Z",
-  "merged": "2026-12-09T19:54:39Z",
-  "heads": []
- },
- {
-  "pr": 712,
-  "title": "Escape-time motion follows Newton basins; a pool of up to twelve workers (#708, #709, #710)",
-  "merge": "91eb2ef17d21f464ea2407d57937e34f888e26cc",
-  "author": "iwvelando",
-  "opened": "2026-12-09T22:29:15Z",
-  "merged": "2026-12-09T23:06:34Z",
-  "heads": []
- },
- {
-  "pr": 713,
-  "title": "Reveal finite recursive geometry and its generating maps (#561)",
-  "merge": "9d371465e3a462f7d128487fdf693589ec1a9c5b",
-  "author": "iwvelando",
-  "opened": "2026-12-10T01:42:22Z",
-  "merged": "2026-12-10T03:36:11Z",
-  "heads": [
-   {
-    "sha": "18388d0019262f817d0f4ea423a4f4894e7bfa5c",
-    "run": 48450583650,
-    "created": "2026-12-10T01:42:25Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 76.7,
-    "chromiumEnd": 19.9,
-    "ended": 20
-   },
-   {
-    "sha": "86782b409770f6b9c6522e1524107eb884d788f0",
-    "run": 48460820532,
-    "created": "2026-12-10T02:59:06Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 11,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.1,
-    "ended": 36.5
-   }
-  ]
- },
- {
-  "pr": 714,
-  "title": "Define Waves O–Q of printable mathematical art",
-  "merge": "eb4ecc541dc1ba0e32772af3e064d7bbb4b01c0e",
-  "author": "iwvelando",
-  "opened": "2026-12-10T13:01:34Z",
-  "merged": "2026-12-10T17:36:51Z",
-  "heads": [
-   {
-    "sha": "0ed02c48b5aacc95dca4574ac94b590aa9ba3b81",
-    "run": 48551755732,
-    "created": "2026-12-10T13:01:38Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 6.1,
-    "chromiumEnd": 6.5,
-    "ended": 6.5
-   },
-   {
-    "sha": "e93d789b4dc72b515a7bffdc772fd364a4e52798",
-    "run": 48552856454,
-    "created": "2026-12-10T13:07:46Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 19.9,
-    "ended": 20.1
-   }
-  ]
- },
- {
-  "pr": 737,
-  "title": "Carve and print finite Menger generations as a 3D study (#565)",
-  "merge": "dbbb60be1815766f3d263d1a4372d1bb32200d0b",
-  "author": "iwvelando",
-  "opened": "2026-12-10T14:46:02Z",
-  "merged": "2026-12-10T17:33:25Z",
-  "heads": [
-   {
-    "sha": "9a78444d57d48580fa2f74f2dc6ffa8652fa5871",
-    "run": 48571831616,
-    "created": "2026-12-10T14:46:06Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 65.8,
-    "chromiumEnd": 21.4,
-    "ended": 27.7
-   },
-   {
-    "sha": "20f64c0e366e778af39833dac313864a5fd74fcf",
-    "run": 48585416372,
-    "created": "2026-12-10T15:51:52Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 28.4,
-    "chromiumEnd": 20.8,
-    "ended": 20.9
-   },
-   {
-    "sha": "32f09fdfd5dbf904b76f49f22500caef26bb0c68",
-    "run": 48591462015,
-    "created": "2026-12-10T16:20:18Z",
-    "attempts": 3,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 18.9,
-    "ended": 69.9
-   }
-  ]
- },
- {
-  "pr": 740,
-  "title": "Run webkit only when relevant, and rerun jobs no runner acquired (#738)",
-  "merge": "86b21084df0f62e2c21d397d20fa1d4038d485d0",
-  "author": "iwvelando",
-  "opened": "2026-12-10T18:56:45Z",
-  "merged": "2026-12-10T19:19:43Z",
-  "heads": [
-   {
-    "sha": "9c7e841618400bdb7c63a3192982c79789cfff62",
-    "run": 48622246852,
-    "created": "2026-12-10T18:56:49Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.4,
-    "ended": 21.6
-   }
-  ]
- },
- {
-  "pr": 741,
-  "title": "Deliver quaternion Julia slices in the 4D notebook (#567)",
-  "merge": "3cc1cda66f8500ad85b38c23768495e99681454c",
-  "author": "iwvelando",
-  "opened": "2026-12-11T01:09:35Z",
-  "merged": "2026-12-11T02:45:09Z",
-  "heads": [
-   {
-    "sha": "8b1764312458ff5c15bd922d44703b48ef3ad112",
-    "run": 48687815810,
-    "created": "2026-12-11T01:09:39Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 72.7,
-    "chromiumEnd": 19.6,
-    "ended": 19.7
-   },
-   {
-    "sha": "2ca4d363f0229700759092489420cdc1021f9c49",
-    "run": 48697588098,
-    "created": "2026-12-11T02:22:20Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.7,
-    "ended": 21.9
-   }
-  ]
- },
- {
-  "pr": 742,
-  "title": "Fly through key views over the Mandelbrot and Julia planes (#660)",
-  "merge": "db7a06565c9ca7454a9d129025e96b128acc9be0",
-  "author": "iwvelando",
-  "opened": "2026-12-11T04:26:40Z",
-  "merged": "2026-12-11T05:10:56Z",
-  "heads": [
-   {
-    "sha": "d9317f93151b3936040881bd4ca25832abd87a02",
-    "run": 48713271710,
-    "created": "2026-12-11T04:26:44Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 23.1,
-    "chromiumEnd": 21.3,
-    "ended": 21.4
-   },
-   {
-    "sha": "d32668960a6c1bef0a997b34f34b768f6733343e",
-    "run": 48716135795,
-    "created": "2026-12-11T04:49:49Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.6,
-    "ended": 20.7
-   }
-  ]
- },
- {
-  "pr": 743,
-  "title": "Fold agent working notes into the contributor guides",
-  "merge": "e5f8f88eded82bfcac5e2ebd0b48ed03bc31327b",
-  "author": "iwvelando",
-  "opened": "2026-12-11T13:31:20Z",
-  "merged": "2026-12-11T13:56:22Z",
-  "heads": [
-   {
-    "sha": "a041c35cac96610a8ed273d4a4cb88564ef4f13d",
-    "run": 48792850620,
-    "created": "2026-12-11T13:31:24Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 2.9,
-    "chromiumEnd": 3.1,
-    "ended": 3.2
-   },
-   {
-    "sha": "5e617dd518832abdf308bdb1446b324f69709b90",
-    "run": 48793322743,
-    "created": "2026-12-11T13:34:15Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.1,
-    "ended": 21.2
-   }
-  ]
- },
- {
-  "pr": 746,
-  "title": "Deliver fractal reliefs through the relief workshop (#563)",
-  "merge": "f70193545f86cd65e8cd5f9a37241975cec29a2a",
-  "author": "iwvelando",
-  "opened": "2026-12-11T22:14:54Z",
-  "merged": "2026-12-12T00:08:22Z",
-  "heads": [
-   {
-    "sha": "ac953d33980a1535e3da345505c9c3bef9166c8a",
-    "run": 48887150643,
-    "created": "2026-12-11T22:14:58Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 11,
-    "passedAtNextPush": 11,
-    "minutesToNextPush": 28.9,
-    "chromiumEnd": 20.9,
-    "ended": 21
-   },
-   {
-    "sha": "b1b8d09fc6976140578efb9468410b0766f6f37c",
-    "run": 48891667674,
-    "created": "2026-12-11T22:43:54Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.9,
-    "ended": 21.1
-   }
-  ]
- },
- {
-  "pr": 748,
-  "title": "Step field-contour reliefs by level for alternating colors (#745)",
-  "merge": "f2815899cecb23cb7f74db4bdbf851b88149373c",
-  "author": "iwvelando",
-  "opened": "2026-12-12T02:44:44Z",
-  "merged": "2026-12-12T04:17:08Z",
-  "heads": [
-   {
-    "sha": "b918d85b7991ff83b478c1dfaea7fa10dfce6e56",
-    "run": 48921025476,
-    "created": "2026-12-12T02:44:48Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 3,
-    "passedAtNextPush": 3,
-    "minutesToNextPush": 13.6,
-    "chromiumEnd": 13.9,
-    "ended": 13.9
-   },
-   {
-    "sha": "4eafe63e74c678eec5b013808c8fb60155723b51",
-    "run": 48922351175,
-    "created": "2026-12-12T02:58:25Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.4,
-    "ended": 78
-   }
-  ]
- },
- {
-  "pr": 751,
-  "title": "Fill field-contour reliefs as stepped terraces; run the native Go pass in the race shards (#747, #749)",
-  "merge": "c6319ed746621d48809d6b656c8d0e922862c9b4",
-  "author": "iwvelando",
-  "opened": "2026-12-12T07:14:31Z",
-  "merged": "2026-12-12T08:00:51Z",
-  "heads": [
-   {
-    "sha": "0ef4775954919e89471ef71ada0ebea1c9778706",
-    "run": 48945863937,
-    "created": "2026-12-12T07:14:34Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 26,
-    "chromiumEnd": 21,
-    "ended": 21.1
-   },
-   {
-    "sha": "ad01b4bad401c5fa392b6e20e18c0b7e4a3979e7",
-    "run": 48948192832,
-    "created": "2026-12-12T07:40:33Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 19.1,
-    "ended": 19.6
-   }
-  ]
- },
- {
-  "pr": 753,
-  "title": "Save stepped contour reliefs with their filaments for Bambu Studio (#750); run make pre-pr's stages side by side (#752)",
-  "merge": "7123581626e994b550b7e901634477f0ce83e15f",
-  "author": "iwvelando",
-  "opened": "2026-12-12T18:15:30Z",
-  "merged": "2026-12-12T20:21:35Z",
-  "heads": [
-   {
-    "sha": "0bf6e65224ed36bf663305f88eed510cc758606e",
-    "run": 49008797248,
-    "created": "2026-12-12T18:15:34Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 9.3,
-    "chromiumEnd": 9.5,
-    "ended": 9.6
-   },
-   {
-    "sha": "a6765e5305cc7f2dd374ecac651625b4472aa4cf",
-    "run": 49009760270,
-    "created": "2026-12-12T18:24:49Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 44.7,
-    "chromiumEnd": 20,
-    "ended": 21
-   },
-   {
-    "sha": "25638e237a6b55c8a896e1d6a4546efe41afc51a",
-    "run": 49014359628,
-    "created": "2026-12-12T19:09:30Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 11,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.1,
-    "ended": 70.8
-   }
-  ]
- },
- {
-  "pr": 755,
-  "title": "Plan physical collections, from wall reliefs to higher-dimensional sculpture (Waves R–W)",
-  "merge": "71570d27cf00f9aab8df3f8148c04d7b6c15f397",
-  "author": "iwvelando",
-  "opened": "2026-12-12T20:38:31Z",
-  "merged": "2026-12-12T23:44:44Z",
-  "heads": [
-   {
-    "sha": "05d8a0263fab4bc9cf0542f852dd0940ac1b8c1c",
-    "run": 49023465533,
-    "created": "2026-12-12T20:38:34Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 9,
-    "passedAtNextPush": 9,
-    "minutesToNextPush": 16.9,
-    "chromiumEnd": 17.2,
-    "ended": 17.2
-   },
-   {
-    "sha": "ef6b4c8283a720da287c129559fb64828100515e",
-    "run": 49025172593,
-    "created": "2026-12-12T20:55:28Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.2,
-    "ended": 21.3
-   }
-  ]
- },
- {
-  "pr": 844,
-  "title": "Copy piece files straight into their spans; keep long 3MF records in parts of their own (#682, #744, #754)",
-  "merge": "ea6af9052c4db274932deb00d8d647df7806e49c",
-  "author": "iwvelando",
-  "opened": "2026-12-12T23:01:23Z",
-  "merged": "2026-12-12T23:35:53Z",
-  "heads": [
-   {
-    "sha": "dcee78f5fd2a91e5b264747abc69b770c659d4fb",
-    "run": 49037682809,
-    "created": "2026-12-12T23:01:25Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 11.9,
-    "chromiumEnd": 12.2,
-    "ended": 12.6
-   },
-   {
-    "sha": "2458fdbe2b7825b0db1b2b14bae1c2c9c040dc60",
-    "run": 49038848761,
-    "created": "2026-12-12T23:13:20Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.3,
-    "ended": 21.4
-   }
-  ]
- },
- {
-  "pr": 846,
-  "title": "Hang a planar relief from a hidden keyhole seat; overlap pre-PR stages (#758, #845)",
-  "merge": "a9f0589400ab7073b44369799108202c181c6eb2",
-  "author": "iwvelando",
-  "opened": "2026-12-13T03:26:40Z",
-  "merged": "2026-12-13T04:53:41Z",
-  "heads": [
-   {
-    "sha": "55b3c2232a8e78e73534fc8edd9b999108b75bfb",
-    "run": 49061541606,
-    "created": "2026-12-13T03:26:43Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 6.3,
-    "chromiumEnd": 6.6,
-    "ended": 6.6
-   },
-   {
-    "sha": "f6ee339ace2ce6ad370f4bc87e79ab273d8daf86",
-    "run": 49062081257,
-    "created": "2026-12-13T03:32:59Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 58.3,
-    "chromiumEnd": 20.5,
-    "ended": 21.8
-   },
-   {
-    "sha": "12d2f30e107732148da888852eb3c0aa8bf9e1ab",
-    "run": 49067011132,
-    "created": "2026-12-13T04:31:19Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.9,
-    "ended": 21.9
-   }
-  ]
- },
- {
-  "pr": 847,
-  "title": "Carry the hidden keyhole through every eligible backing and color export (#759)",
-  "merge": "9226b33ef7dc06ac70c684aa9c7d6913ae72db0b",
-  "author": "iwvelando",
-  "opened": "2026-12-13T07:31:20Z",
-  "merged": "2026-12-13T09:05:33Z",
-  "heads": [
-   {
-    "sha": "f33bac50b9d81a2042d5f40f2eafd7a99707a535",
-    "run": 49082230264,
-    "created": "2026-12-13T07:31:24Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 35,
-    "chromiumEnd": 20.1,
-    "ended": 20.2
-   },
-   {
-    "sha": "b374114da916c06ec90a4e4db9dffece6134207c",
-    "run": 49085277508,
-    "created": "2026-12-13T08:06:24Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 0.1,
-    "chromiumEnd": 0.2,
-    "ended": 0.2
-   },
-   {
-    "sha": "7c96e3a000ae69f357114df22b7814aa5f3bc658",
-    "run": 49085284536,
-    "created": "2026-12-13T08:06:29Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.8,
-    "ended": 20.9
-   }
-  ]
- },
- {
-  "pr": 848,
-  "title": "Level two hidden seats and print a true-size wall guide (#760)",
-  "merge": "7192f68ab6b845316bfc54380fac9753b0c79daa",
-  "author": "iwvelando",
-  "opened": "2026-12-13T17:14:31Z",
-  "merged": "2026-12-13T18:53:16Z",
-  "heads": [
-   {
-    "sha": "5682064feb4a6f0e83e92540a60ec1d8b05524e2",
-    "run": 49139150273,
-    "created": "2026-12-13T17:14:34Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 41.5,
-    "chromiumEnd": 21.3,
-    "ended": 41.1
-   },
-   {
-    "sha": "3f17a5bb0c6583d9380667bdbc2c8145d63662bf",
-    "run": 49143562399,
-    "created": "2026-12-13T17:56:04Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.8,
-    "ended": 22.6
-   }
-  ]
- },
- {
-  "pr": 851,
-  "title": "Print a selected detail of a prepared solid at its actual size (#717)",
-  "merge": "ca65cdc175910331892612109d963979d0920858",
-  "author": "iwvelando",
-  "opened": "2026-12-13T23:35:46Z",
-  "merged": "2026-12-14T01:40:16Z",
-  "heads": [
-   {
-    "sha": "3da3661c48aefe3bf120fd52345f023d08e9def4",
-    "run": 49179675913,
-    "created": "2026-12-13T23:35:49Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 25.8,
-    "chromiumEnd": 20.1,
-    "ended": 22.5
-   },
-   {
-    "sha": "af9d95ef685463625ba524801d01c2463fdbfdad",
-    "run": 49182272504,
-    "created": "2026-12-14T00:01:36Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 72.4,
-    "chromiumEnd": 21.8,
-    "ended": 23.1
-   },
-   {
-    "sha": "d65da8ecb9babc5921361ccfc3e303eab7b90912",
-    "run": 49190311837,
-    "created": "2026-12-14T01:14:02Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.9,
-    "ended": 21
-   }
-  ]
- },
- {
-  "pr": 852,
-  "title": "Print a seat's fit sample from the relief and lace workshops (#761)",
-  "merge": "d552d688e84748fa2ed40d9e09715b4f4bab50fe",
-  "author": "iwvelando",
-  "opened": "2026-12-14T03:33:24Z",
-  "merged": "2026-12-14T07:01:01Z",
-  "heads": [
-   {
-    "sha": "db119e498bc8ed01fca1186c704fd3af53ce1ce5",
-    "run": 49206143159,
-    "created": "2026-12-14T03:33:27Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 22.9,
-    "chromiumEnd": 18.8,
-    "ended": 18.9
-   },
-   {
-    "sha": "5daa856dee266bb04a541bbbdbaa6849f4b51573",
-    "run": 49208761099,
-    "created": "2026-12-14T03:56:21Z",
-    "attempts": 2,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 162.3,
-    "chromiumEnd": 20.5,
-    "ended": 30.8
-   },
-   {
-    "sha": "1d256fe7b76533f3f0adcfb01bb838f837c40877",
-    "run": 49228640319,
-    "created": "2026-12-14T06:38:37Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.5,
-    "ended": 21
-   }
-  ]
- },
- {
-  "pr": 854,
-  "title": "Pack race shards by native seconds too, so race-skipped tests spread out (#853)",
-  "merge": "edb53c47f453f93296349a257412445599148a71",
-  "author": "iwvelando",
-  "opened": "2026-12-14T04:44:04Z",
-  "merged": "2026-12-14T06:36:15Z",
-  "heads": [
-   {
-    "sha": "af5607250fb2531802cb52fba3c08d1d42d288c5",
-    "run": 49214357146,
-    "created": "2026-12-14T04:44:07Z",
-    "attempts": 4,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 10,
-    "passedAtNextPush": 10,
-    "minutesToNextPush": 89.7,
-    "chromiumEnd": 21,
-    "ended": 87.3
-   },
-   {
-    "sha": "7e59f6c2840120a00bae9a38580dbd7bd9d75252",
-    "run": 49225356483,
-    "created": "2026-12-14T06:13:47Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 0.2,
-    "chromiumEnd": 0.3,
-    "ended": 0.3
-   },
-   {
-    "sha": "f68da03b5a8085be612abd7f11763625c0a31e7d",
-    "run": 49225378580,
-    "created": "2026-12-14T06:13:58Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.7,
-    "ended": 20.9
-   }
-  ]
- },
- {
-  "pr": 856,
-  "title": "Print a bonded rear hanger, its spacers and a placement template (#763)",
-  "merge": "8383d89747b19d044c2fff21e2e7c19bd22140af",
-  "author": "iwvelando",
-  "opened": "2026-12-14T18:03:52Z",
-  "merged": "2026-12-14T20:06:37Z",
-  "heads": [
-   {
-    "sha": "839464c9dc1f91ffb237e0c04cb2570208adb2f9",
-    "run": 49355496618,
-    "created": "2026-12-14T18:03:56Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 58.7,
-    "chromiumEnd": 19.6,
-    "ended": 20.9
-   },
-   {
-    "sha": "b4b10cd36c0851d02818fc8ec07fb361e6073cff",
-    "run": 49367599458,
-    "created": "2026-12-14T19:02:38Z",
-    "attempts": 3,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.4,
-    "ended": 63.6
-   }
-  ]
- },
- {
-  "pr": 857,
-  "title": "Build(deps-dev): bump vite from 8.4.1 to 8.4.2 in the npm-minor-and-patch group",
-  "merge": "6cb2312999a9b7499abc0fc995a05dfec2c3cda5",
-  "author": "dependabot[bot]",
-  "opened": "2026-12-14T19:45:08Z",
-  "merged": "2026-12-14T20:29:24Z",
-  "heads": [
-   {
-    "sha": "47a1834e8cd119de9cf0cfb5082a97d84e28cb65",
-    "run": 49376372819,
-    "created": "2026-12-14T19:45:15Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.7,
-    "ended": 43.9
-   }
-  ]
- },
- {
-  "pr": 858,
-  "title": "Grow a hanging eye from an openwork lace disk's rim (#764)",
-  "merge": "639ed2b750287da53f2d164d52b0def552628bdf",
-  "author": "iwvelando",
-  "opened": "2026-12-14T22:50:02Z",
-  "merged": "2026-12-15T00:52:04Z",
-  "heads": [
-   {
-    "sha": "165ffe30136b87e5e76308f6d0bafea6b4491211",
-    "run": 49412915947,
-    "created": "2026-12-14T22:50:05Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 81.2,
-    "chromiumEnd": 20.1,
-    "ended": 25.8
-   },
-   {
-    "sha": "d09122320a2f9575209e7c4dcc5e6bb99dcbf12c",
-    "run": 49426687965,
-    "created": "2026-12-15T00:11:19Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.4,
-    "ended": 39.4
-   }
-  ]
- },
- {
-  "pr": 860,
-  "title": "Roll the oloid over its footprint in the 3D notebook (#732)",
-  "merge": "68033b202eee0dcef389ca820fc200c47f6b35bf",
-  "author": "iwvelando",
-  "opened": "2026-12-15T04:52:20Z",
-  "merged": "2026-12-15T06:28:17Z",
-  "heads": [
-   {
-    "sha": "bcb078e0cd527b75933e4e4deb35ba6cb6406bed",
-    "run": 49466452057,
-    "created": "2026-12-15T04:52:23Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 72.8,
-    "chromiumEnd": 21.6,
-    "ended": 21.7
-   },
-   {
-    "sha": "8901ae0468a3f2d3aad740b0fa0711fabbb253d0",
-    "run": 49476249277,
-    "created": "2026-12-15T06:05:09Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 19,
-    "ended": 22.4
-   }
-  ]
- },
- {
-  "pr": 861,
-  "title": "Print the rolling oloid in halves or one piece (#733)",
-  "merge": "06536a208b62f9470e78b7c022b4564643a38ff0",
-  "author": "iwvelando",
-  "opened": "2026-12-15T14:20:21Z",
-  "merged": "2026-12-15T15:55:32Z",
-  "heads": [
-   {
-    "sha": "fb5287cd089b3ae717014c0a233b6ea82f8a5b1d",
-    "run": 49561570541,
-    "created": "2026-12-15T14:20:25Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 39.8,
-    "chromiumEnd": 19.8,
-    "ended": 23.7
-   },
-   {
-    "sha": "c4260bda527db56dcec4693ceaa4551634457c11",
-    "run": 49570031519,
-    "created": "2026-12-15T15:00:14Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 22.5,
-    "ended": 39
-   }
-  ]
- },
- {
-  "pr": 862,
-  "title": "Play a three-body period in a slotted drum (#735)",
-  "merge": "7822e2d9604485f9ac700620b243aa1d66b3a62a",
-  "author": "iwvelando",
-  "opened": "2026-12-15T20:30:07Z",
-  "merged": "2026-12-15T22:37:58Z",
-  "heads": [
-   {
-    "sha": "adc7b0ab0f75b17f0969b6c575cf86a586fd519d",
-    "run": 49640193987,
-    "created": "2026-12-15T20:30:12Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 9,
-    "passedAtNextPush": 9,
-    "minutesToNextPush": 17.8,
-    "chromiumEnd": 18.1,
-    "ended": 18.1
-   },
-   {
-    "sha": "6e5eb0757ddca2686753f3d140155ee1e30e3cad",
-    "run": 49643772708,
-    "created": "2026-12-15T20:48:00Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 11,
-    "passedAtNextPush": 11,
-    "minutesToNextPush": 33.7,
-    "chromiumEnd": 22.7,
-    "ended": 22.9
-   },
-   {
-    "sha": "b6a05027bbd7b83ae92e0310e0c56ddb96d09db2",
-    "run": 49650467611,
-    "created": "2026-12-15T21:21:42Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 54.1,
-    "chromiumEnd": 23.1,
-    "ended": 23.2
-   },
-   {
-    "sha": "8792ab50031afaf120510d1a542ba41e62a52efe",
-    "run": 49661092253,
-    "created": "2026-12-15T22:15:50Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.2,
-    "ended": 21.3
-   }
-  ]
- },
- {
-  "pr": 863,
-  "title": "Print a hand-spun zoetrope drum and its orbit tiles (#736)",
-  "merge": "74ad3bec22a2879d1fd1dfac86c4eacad8d84f37",
-  "author": "iwvelando",
-  "opened": "2026-12-16T01:08:10Z",
-  "merged": "2026-12-16T03:27:01Z",
-  "heads": [
-   {
-    "sha": "91bc276b1d77475a806fc13750eea868e29c0121",
-    "run": 49689952499,
-    "created": "2026-12-16T01:08:13Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 51.4,
-    "chromiumEnd": 21.5,
-    "ended": 24.4
-   },
-   {
-    "sha": "7ba47b31acf26e96118b0b6da0a3afdd925c6210",
-    "run": 49697531030,
-    "created": "2026-12-16T01:59:38Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 57.7,
-    "chromiumEnd": 23.3,
-    "ended": 24.8
-   },
-   {
-    "sha": "30368a63da4228160322858d0c1126959e680a11",
-    "run": 49705876855,
-    "created": "2026-12-16T02:57:19Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 5.2,
-    "chromiumEnd": 5.5,
-    "ended": 5.5
-   },
-   {
-    "sha": "8de4fe0c9e5b5aac3ade6de22609fb3f9c0fbf89",
-    "run": 49706586028,
-    "created": "2026-12-16T03:02:28Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.7,
-    "ended": 23.7
-   }
-  ]
- },
- {
-  "pr": 865,
-  "title": "Fill every opening of the ellipse's relief, and say which ones closed (#766)",
-  "merge": "7d175aefd4ddd116e42336c9f0791554e2036e48",
-  "author": "iwvelando",
-  "opened": "2026-12-16T16:36:22Z",
-  "merged": "2026-12-16T18:15:06Z",
-  "heads": [
-   {
-    "sha": "4bad101d241a148c283a1149f149c9366033d520",
-    "run": 49848205895,
-    "created": "2026-12-16T16:36:28Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 40.2,
-    "chromiumEnd": 21.7,
-    "ended": 25.2
-   },
-   {
-    "sha": "8af02ad77ed4a25893aede880de1953bcd055f57",
-    "run": 49856972732,
-    "created": "2026-12-16T17:16:42Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.4,
-    "ended": 21.8
-   }
-  ]
- },
- {
-  "pr": 866,
-  "title": "Keep the separate pieces' joint file off the X1C's reserved corner, and fix three CI limits (#850, #859, #855, #849)",
-  "merge": "7106872b0dbada91a883c6ff5420ec6818f701a1",
-  "author": "iwvelando",
-  "opened": "2026-12-16T20:09:04Z",
-  "merged": "2026-12-16T21:59:21Z",
-  "heads": [
-   {
-    "sha": "4d167a04141a169aa8c92a9a645f0d567eddfead",
-    "run": 49893255587,
-    "created": "2026-12-16T20:09:08Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 26.9,
-    "chromiumEnd": 21.1,
-    "ended": 24.4
-   },
-   {
-    "sha": "f13c058f7d3b50f9b678b9f588504cab60f42689",
-    "run": 49898834975,
-    "created": "2026-12-16T20:36:05Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 25.3,
-    "chromiumEnd": 20.2,
-    "ended": 20.4
-   },
-   {
-    "sha": "50b12b53fdd3523ca4bdcbb0568aa16904f39d3f",
-    "run": 49903853834,
-    "created": "2026-12-16T21:01:24Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.1,
-    "ended": 21.2
-   }
-  ]
- },
- {
-  "pr": 867,
-  "title": "Pack CI's Chromium shards by the order their workers take files (#864)",
-  "merge": "ad2dff9eb05ef6deb7435692f40bf9f8d197d62c",
-  "author": "iwvelando",
-  "opened": "2026-12-16T23:12:08Z",
-  "merged": "2026-12-17T00:07:54Z",
-  "heads": [
-   {
-    "sha": "f901c0235317eabff20d2e20c8ebd2a626c2c205",
-    "run": 49928993595,
-    "created": "2026-12-16T23:12:11Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 11,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.8,
-    "ended": 55.2
-   }
-  ]
- },
- {
-  "pr": 869,
-  "title": "Print smooth normals rising to their own centers of curvature (#768)",
-  "merge": "20d3174783226a91defd08045fd440020def2bc5",
-  "author": "iwvelando",
-  "opened": "2026-12-17T04:20:32Z",
-  "merged": "2026-12-17T06:10:57Z",
-  "heads": [
-   {
-    "sha": "c06ed186f5c71fd17a3862ea4dc36566282ef3bb",
-    "run": 49974912989,
-    "created": "2026-12-17T04:20:35Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 88.6,
-    "chromiumEnd": 21.1,
-    "ended": 21.3
-   },
-   {
-    "sha": "6becc9e79f8adab13b7d1a7a62573b673993ad8b",
-    "run": 49986734348,
-    "created": "2026-12-17T05:49:09Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.1,
-    "ended": 21.5
-   }
-  ]
- },
- {
-  "pr": 870,
-  "title": "Define Wave X — verification that scales with the change",
-  "merge": "a879354e94519bc1d78e97aec5b92c135f513a5f",
-  "author": "iwvelando",
-  "opened": "2026-12-17T04:42:31Z",
-  "merged": "2026-12-17T17:10:17Z",
-  "heads": [
-   {
-    "sha": "65bbd2b777e9d06d54d1dca418f3858ea785b022",
-    "run": 49977810822,
-    "created": "2026-12-17T04:42:35Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 8.2,
-    "chromiumEnd": 8.5,
-    "ended": 8.6
-   },
-   {
-    "sha": "05e50a9851db3efbda12a9dc64e5b509838e651e",
-    "run": 49978883190,
-    "created": "2026-12-17T04:50:49Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 22,
-    "ended": 22.2
-   }
-  ]
- },
- {
-  "pr": 893,
-  "title": "Report verification cost and move schedule refreshes into maintenance (#878)",
-  "merge": "50008d4a19d5edd96693ff13d4f2b606ede2dc4d",
-  "author": "iwvelando",
-  "opened": "2026-12-18T01:16:00Z",
-  "merged": "2026-12-18T01:38:21Z",
-  "heads": [
-   {
-    "sha": "bce14abc9120fdb2de1d7474d77462ae8748866f",
-    "run": 50199664857,
-    "created": "2026-12-18T01:16:03Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.7,
-    "ended": 21.4
-   }
-  ]
- },
- {
-  "pr": 895,
-  "title": "Refresh the shard durations after #893 (#894)",
-  "merge": "63846a19fe0bbd20f5562ce2a755ce007022d770",
-  "author": "iwvelando",
-  "opened": "2026-12-18T01:50:55Z",
-  "merged": "2026-12-18T02:13:30Z",
-  "heads": [
-   {
-    "sha": "83e8f6775a3f6605498af778eb0247c7d36990c8",
-    "run": 50204556706,
-    "created": "2026-12-18T01:50:58Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.1,
-    "ended": 21.4
-   }
-  ]
- },
- {
-  "pr": 896,
-  "title": "Plan affected checks and compare every PR run with its plan (#879)",
-  "merge": "e3931ff07373c56ef35e97cec4b5fa22f7f640e2",
-  "author": "iwvelando",
-  "opened": "2026-12-18T04:49:50Z",
-  "merged": "2026-12-18T05:37:56Z",
-  "heads": [
-   {
-    "sha": "14cec993b2d3cfd4ab5dec5123aed8b343f629b1",
-    "run": 50227578088,
-    "created": "2026-12-18T04:49:53Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 23.8,
-    "chromiumEnd": 21.9,
-    "ended": 22.3
-   },
-   {
-    "sha": "2547052401bef353612f538b2e1623d32afc485b",
-    "run": 50230592639,
-    "created": "2026-12-18T05:13:41Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 22.3,
-    "ended": 22.6
-   }
-  ]
- },
- {
-  "pr": 898,
-  "title": "Run a change's planned checks locally, and name the tested tree when check fails (#880, #897)",
-  "merge": "460018507bce61c69edc0d55ba64224ff4d68cf2",
-  "author": "iwvelando",
-  "opened": "2026-12-18T14:49:59Z",
-  "merged": "2026-12-18T15:55:37Z",
-  "heads": [
-   {
-    "sha": "0a805cace92b30bd8ba0f3dd6e51251265bc6965",
-    "run": 50319581283,
-    "created": "2026-12-18T14:50:03Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 6.5,
-    "chromiumEnd": 6.8,
-    "ended": 6.8
-   },
-   {
-    "sha": "6e9e6e822a0b8f74ada88c97e510cc6e96c48f1b",
-    "run": 50320773871,
-    "created": "2026-12-18T14:56:32Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 2.3,
-    "chromiumEnd": 2.6,
-    "ended": 2.6
-   },
-   {
-    "sha": "7789b503889d43c0ae876ea1f049e3a28ca3717c",
-    "run": 50321174340,
-    "created": "2026-12-18T14:58:51Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.2,
-    "ended": 48.9
-   }
-  ]
- },
- {
-  "pr": 899,
-  "title": "Document how to substantiate research recommendations and hand off decisions",
-  "merge": "2fede5c72bae37c50c7677a3984a7ec9726c0fef",
-  "author": "iwvelando",
-  "opened": "2026-12-18T20:09:01Z",
-  "merged": "2026-12-18T20:37:56Z",
-  "heads": [
-   {
-    "sha": "b78cb6aa9fccabe5d338cdf81d4f18aea165ef67",
-    "run": 50378659152,
-    "created": "2026-12-18T20:09:04Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 4.4,
-    "ended": 28.1
-   }
-  ]
- },
- {
-  "pr": 900,
-  "title": "Read each example's title, help and weight on the replacement walk's visit (#884)",
-  "merge": "c7420e265f94b3566cb916bd52c8a44fb387b846",
-  "author": "iwvelando",
-  "opened": "2026-12-19T02:06:36Z",
-  "merged": "2026-12-19T02:30:11Z",
-  "heads": [
-   {
-    "sha": "6d186f4343fb7b318f11832e159390b6331950a0",
-    "run": 50429509494,
-    "created": "2026-12-19T02:06:39Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.1,
-    "ended": 21.8
-   }
-  ]
- },
- {
-  "pr": 901,
-  "title": "Compare the proved-region bound once per axis and story (#882)",
-  "merge": "70e595fe243246279b94e51e474f4e9e4a976122",
-  "author": "iwvelando",
-  "opened": "2026-12-19T03:05:19Z",
-  "merged": "2026-12-19T03:28:16Z",
-  "heads": [
-   {
-    "sha": "9e33bc907aff8efbf1be83267c87fa5f7b3f17be",
-    "run": 50435473010,
-    "created": "2026-12-19T03:05:23Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.6,
-    "ended": 21
-   }
-  ]
- },
- {
-  "pr": 902,
-  "title": "Split the gallery spec into the gallery, the parameter atlas and finite engraving (#883)",
-  "merge": "4c1ab478e82256cda8caa05542f88123e01d54b7",
-  "author": "iwvelando",
-  "opened": "2026-12-19T04:32:58Z",
-  "merged": "2026-12-19T06:26:49Z",
-  "heads": [
-   {
-    "sha": "bd9dd44e703c791200665df16fc76c4330815c82",
-    "run": 50443875868,
-    "created": "2026-12-19T04:33:01Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 11,
-    "passedAtNextPush": 11,
-    "minutesToNextPush": 28.9,
-    "chromiumEnd": 21.7,
-    "ended": 22.2
-   },
-   {
-    "sha": "071d305f39be2aaab35683b3183bcd5099bedc79",
-    "run": 50446517283,
-    "created": "2026-12-19T05:01:52Z",
-    "attempts": 1,
-    "conclusion": "failure",
-    "shards": 12,
-    "passed": 11,
-    "passedAtNextPush": 11,
-    "minutesToNextPush": 33.3,
-    "chromiumEnd": 23.1,
-    "ended": 23.5
-   },
-   {
-    "sha": "cacc2bccf093291ccf8c86809598b799d8acd1c6",
-    "run": 50449628246,
-    "created": "2026-12-19T05:35:07Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 25.8,
-    "chromiumEnd": 21.2,
-    "ended": 21.7
-   },
-   {
-    "sha": "fdb0f5105cc6c667665f5db48e1a93ef07e9dad0",
-    "run": 50451909540,
-    "created": "2026-12-19T06:00:55Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.5,
-    "ended": 22.1
-   }
-  ]
- },
- {
-  "pr": 905,
-  "title": "Group the paired-help sweep and scalar fields by notebook, and check where errors land (#885)",
-  "merge": "d4002769605b1d2d13745ffd697fe31b34600481",
-  "author": "iwvelando",
-  "opened": "2026-12-19T08:02:15Z",
-  "merged": "2026-12-19T09:17:55Z",
-  "heads": [
-   {
-    "sha": "8f120f8252bbcf08654e32199425a34a1b13a81b",
-    "run": 50462952050,
-    "created": "2026-12-19T08:02:18Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 27.6,
-    "chromiumEnd": 22.7,
-    "ended": 23.5
-   },
-   {
-    "sha": "002eef74c2e8e6ed3ef162ca965f4926b6faee72",
-    "run": 50465483821,
-    "created": "2026-12-19T08:29:52Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 25.2,
-    "chromiumEnd": 21.4,
-    "ended": 22.2
-   },
-   {
-    "sha": "993422f0f45664f2f8e07acdd30e60ee4efa4ea1",
-    "run": 50467751699,
-    "created": "2026-12-19T08:55:02Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.8,
-    "ended": 21.6
-   }
-  ]
- },
- {
-  "pr": 906,
-  "title": "Prove which Go targets may skip race detection, and group parallel tests (#888)",
-  "merge": "6711bd5c14bfb27f8a53cfc106abfdbb7f772f97",
-  "author": "iwvelando",
-  "opened": "2026-12-20T18:52:01Z",
-  "merged": "2026-12-20T19:50:25Z",
-  "heads": [
-   {
-    "sha": "2d81fba77331a5d8186f8bdceeaf821ba0f83ae6",
-    "run": 50665777507,
-    "created": "2026-12-20T18:52:05Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 5.7,
-    "chromiumEnd": 6,
-    "ended": 6.1
-   },
-   {
-    "sha": "a06d6f232bddc667e35ab840fa40ada3d33aa503",
-    "run": 50666373645,
-    "created": "2026-12-20T18:57:46Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.6,
-    "ended": 22.1
-   }
-  ]
- },
- {
-  "pr": 908,
-  "title": "Run the routine native Go pass without coverage, and measure it on request (#887)",
-  "merge": "4cc7ba4f83292b6aa5646994ac844b57083daac9",
-  "author": "iwvelando",
-  "opened": "2026-12-20T22:41:19Z",
-  "merged": "2026-12-20T23:38:06Z",
-  "heads": [
-   {
-    "sha": "640bea7b51ecc1639716e8e80a0e0bd31a49cd00",
-    "run": 50689997833,
-    "created": "2026-12-20T22:41:23Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.7,
-    "ended": 21.2
-   }
-  ]
- },
- {
-  "pr": 910,
-  "title": "Check every gallery card's picture and files, and draw seeded Go test inputs in name order (#909, #907, #903)",
-  "merge": "b0dc5f4fccde7047cef35f44cc607d2242677372",
-  "author": "iwvelando",
-  "opened": "2026-12-21T14:25:26Z",
-  "merged": "2026-12-21T14:47:44Z",
-  "heads": [
-   {
-    "sha": "3e41fe20db249156d2f1033d762ef2349b86d20b",
-    "run": 50821831712,
-    "created": "2026-12-21T14:25:30Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.1,
-    "ended": 20.7
-   }
-  ]
- },
- {
-  "pr": 911,
-  "title": "Build(deps): bump aws-actions/configure-aws-credentials from 6.3.2 to 6.3.3 in the actions-minor-and-patch group",
-  "merge": "a5072114ce50775f268653500bac0bff219227da",
-  "author": "dependabot[bot]",
-  "opened": "2026-12-21T19:44:57Z",
-  "merged": "2026-12-21T20:24:30Z",
-  "heads": [
-   {
-    "sha": "b158eca900e9451f50162b8f06cac446f9ea4b61",
-    "run": 50883801723,
-    "created": "2026-12-21T19:45:02Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.5,
-    "ended": 39.2
-   }
-  ]
- },
- {
-  "pr": 912,
-  "title": "Build(deps-dev): bump the npm-minor-and-patch group with 4 updates",
-  "merge": "f2101a8e6ecb2de85fa85feedbc3989daa824925",
-  "author": "dependabot[bot]",
-  "opened": "2026-12-21T19:45:16Z",
-  "merged": "2026-12-21T20:24:39Z",
-  "heads": [
-   {
-    "sha": "14cbda558f34d4ca5985320d845effe55f844367",
-    "run": 50883864999,
-    "created": "2026-12-21T19:45:21Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 38.5,
-    "ended": 39
-   }
-  ]
- },
- {
-  "pr": 913,
-  "title": "Check that each gallery card opens the example it names, and record Batch C's integrated check (#873)",
-  "merge": "fa61eb073d1d172dff2eb4d7b278bb006643f94a",
-  "author": "iwvelando",
-  "opened": "2026-12-21T21:01:00Z",
-  "merged": "2026-12-21T21:42:59Z",
-  "heads": [
-   {
-    "sha": "3047e457f80f610a8b7e58ae53c6ffba182fb809",
-    "run": 50898070238,
-    "created": "2026-12-21T21:01:03Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 11,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 19.8,
-    "ended": 41.1
-   }
-  ]
- },
- {
-  "pr": 916,
-  "title": "Cut a continuous climb into landings on whole layers (#769)",
-  "merge": "92a40ed5b6ed7863dbfd36a37bbadfbe2e956691",
-  "author": "iwvelando",
-  "opened": "2026-12-21T23:53:53Z",
-  "merged": "2026-12-22T01:09:15Z",
-  "heads": [
-   {
-    "sha": "420a775aab930d55bec6355e3b93ed7edae89c39",
-    "run": 50929652306,
-    "created": "2026-12-21T23:53:57Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 21.7,
-    "chromiumEnd": 20,
-    "ended": 20.9
-   },
-   {
-    "sha": "a2a50dea06d85b6189398e35b34cb5a2b862dc4c",
-    "run": 50933213666,
-    "created": "2026-12-22T00:15:41Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 18.4,
-    "ended": 24.7
-   }
-  ]
- },
- {
-  "pr": 921,
-  "title": "Extend Wave X with three local verification improvements before Batch F",
-  "merge": "073787903d88b353e5a8779fadb470727df3716b",
-  "author": "iwvelando",
-  "opened": "2026-12-22T01:10:52Z",
-  "merged": "2026-12-22T01:33:03Z",
-  "heads": [
-   {
-    "sha": "4be073b1d8517c83980f79b93a427cea3fa74898",
-    "run": 50942140086,
-    "created": "2026-12-22T01:10:55Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.2,
-    "ended": 20.8
-   }
-  ]
- },
- {
-  "pr": 922,
-  "title": "Select a print change's browser checks by the workshops that run it, and fix three small issues (#918, #904, #914, #915)",
-  "merge": "e90b67012e81cb9c05ed98ab898f1acd53d0a80e",
-  "author": "iwvelando",
-  "opened": "2026-12-22T04:31:49Z",
-  "merged": "2026-12-22T05:30:06Z",
-  "heads": [
-   {
-    "sha": "17e071b2be62d09ec3fe4bdd68f76b3f5eee21a2",
-    "run": 50972798119,
-    "created": "2026-12-22T04:31:53Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20,
-    "ended": 35.2
-   }
-  ]
- },
- {
-  "pr": 926,
-  "title": "Extend Wave X with three verification assignments between #920 and #877",
-  "merge": "104827cb31e0582e8d050fb2f98bb1fcb6505468",
-  "author": "iwvelando",
-  "opened": "2026-12-22T12:11:04Z",
-  "merged": "2026-12-22T12:33:36Z",
-  "heads": [
-   {
-    "sha": "fc30a6f8cc3e6b9674317d5ef7a294be86e0ff1b",
-    "run": 51054081680,
-    "created": "2026-12-22T12:11:09Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.7,
-    "ended": 21.1
-   }
-  ]
- },
- {
-  "pr": 927,
-  "title": "Verify race exemption edits as Go work, and keep a trace of failed Chromium tests (#919, #868)",
-  "merge": "df0deb3b68ba76474ff52a43a62f658eb0747c24",
-  "author": "iwvelando",
-  "opened": "2026-12-22T14:01:07Z",
-  "merged": "2026-12-22T15:18:44Z",
-  "heads": [
-   {
-    "sha": "2d52da58b56acca8dba873011421027ceb01adc5",
-    "run": 51076422109,
-    "created": "2026-12-22T14:01:12Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 6.5,
-    "chromiumEnd": 6.8,
-    "ended": 6.8
-   },
-   {
-    "sha": "ce818ed678ea642a0ab1db25c07e0d8d89c7b069",
-    "run": 51077811575,
-    "created": "2026-12-22T14:07:41Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 19.3,
-    "ended": 44.9
-   }
-  ]
- },
- {
-  "pr": 928,
-  "title": "Let a reviewer's run take the spec files CI proved on its exact tree (#920)",
-  "merge": "fde8975dd065e2ef1b564bfbb8285f46173d1625",
-  "author": "iwvelando",
-  "opened": "2026-12-22T17:47:24Z",
-  "merged": "2026-12-22T19:01:00Z",
-  "heads": [
-   {
-    "sha": "028be3aea422336efcf6e5d00d1257e90dfeec8c",
-    "run": 51127393358,
-    "created": "2026-12-22T17:47:29Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 6,
-    "passedAtNextPush": 6,
-    "minutesToNextPush": 16.9,
-    "chromiumEnd": 17.3,
-    "ended": 17.3
-   },
-   {
-    "sha": "80aba7087b47fae13504a64cc92366cd0cbcc4d9",
-    "run": 51131067358,
-    "created": "2026-12-22T18:04:26Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.8,
-    "ended": 41.5
-   }
-  ]
- },
- {
-  "pr": 931,
-  "title": "Group a relief's levels into bands of filament, with the crown in four colors (#770)",
-  "merge": "42eacb226f3abc088fdab24bbcfea204e2af6a28",
-  "author": "iwvelando",
-  "opened": "2026-12-22T21:54:12Z",
-  "merged": "2026-12-22T22:58:36Z",
-  "heads": [
-   {
-    "sha": "24285ff983d5fa7ff88e12329c6a101def1e8a57",
-    "run": 51179702482,
-    "created": "2026-12-22T21:54:17Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 11.9,
-    "chromiumEnd": 12.3,
-    "ended": 12.3
-   },
-   {
-    "sha": "144bc4da79c2e8b7b54861a4f0dc46b315136fdd",
-    "run": 51182116671,
-    "created": "2026-12-22T22:06:14Z",
-    "attempts": 3,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.1,
-    "ended": 51.5
-   }
-  ]
- },
- {
-  "pr": 934,
-  "title": "Open a contour relief's link when a hidden stepping field was left unfinished (#932)",
-  "merge": "3accc0bdd1e5deae7c06b102ce9b9739d9fd7d31",
-  "author": "iwvelando",
-  "opened": "2026-12-23T01:15:17Z",
-  "merged": "2026-12-23T02:13:09Z",
-  "heads": [
-   {
-    "sha": "3efc4b65a4a248ce4058c9b8131a9052270cd0b5",
-    "run": 51216510219,
-    "created": "2026-12-23T01:15:20Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 5.4,
-    "chromiumEnd": 5.7,
-    "ended": 5.7
-   },
-   {
-    "sha": "3a407f3e4c67d28aa2a71c1068063d6f74259407",
-    "run": 51217423492,
-    "created": "2026-12-23T01:20:45Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 1,
-    "chromiumEnd": 1.3,
-    "ended": 1.3
-   },
-   {
-    "sha": "9f968e91a1609a6f4b3e34e4b817ddb81920cf6c",
-    "run": 51217585590,
-    "created": "2026-12-23T01:21:44Z",
-    "attempts": 3,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 20.6,
-    "ended": 50.4
-   }
-  ]
- },
- {
-  "pr": 935,
-  "title": "Raise a relief where a study's lines crowd, and link a study whose workshop was left unfinished (#774, #933)",
-  "merge": "fc9892082c77b4ebc593ac9e929d885fcf5ad313",
-  "author": "iwvelando",
-  "opened": "2026-12-23T05:43:52Z",
-  "merged": "2026-12-23T08:27:56Z",
-  "heads": [
-   {
-    "sha": "a9e8a78444af303757902771deecc74c8932176a",
-    "run": 51258904828,
-    "created": "2026-12-23T05:43:56Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": 12,
-    "minutesToNextPush": 67.2,
-    "chromiumEnd": 20.1,
-    "ended": 33.3
-   },
-   {
-    "sha": "54b6e8068c1b62b088dca54868178103dfe0f351",
-    "run": 51269900558,
-    "created": "2026-12-23T06:51:06Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 23.2,
-    "ended": 23.7
-   }
-  ]
- },
- {
-  "pr": 936,
-  "title": "Hand off broad product changes with Chromium pending in the pull request's CI (#930)",
-  "merge": "3e18c35bdc007ee6be1d4b8c5bd34a9994f9f9ee",
-  "author": "iwvelando",
-  "opened": "2026-12-23T13:45:55Z",
-  "merged": "2026-12-23T14:48:47Z",
-  "heads": [
-   {
-    "sha": "36464df10ee38ba0b534d5b81d8e2004df5431d4",
-    "run": 51347454292,
-    "created": "2026-12-23T13:46:00Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 10.2,
-    "chromiumEnd": 10.4,
-    "ended": 10.5
-   },
-   {
-    "sha": "0dcd50a1fd63879428a20e6495049de0638f1626",
-    "run": 51349474387,
-    "created": "2026-12-23T13:56:10Z",
-    "attempts": 1,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 19.9,
-    "ended": 20.5
-   }
-  ]
- },
- {
-  "pr": 937,
-  "title": "Raise rays toward real reflection and refraction caustics (#772)",
-  "merge": "052bd6df5f8129e114fe345bdc6cb6baa486e092",
-  "author": "iwvelando",
-  "opened": "2026-12-23T18:37:28Z",
-  "merged": "2026-12-23T21:00:49Z",
-  "heads": [
-   {
-    "sha": "fabe1ecece40bafe79c6cdf89696022e766b75ff",
-    "run": 51408819700,
-    "created": "2026-12-23T18:37:33Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 3,
-    "passedAtNextPush": 3,
-    "minutesToNextPush": 14.8,
-    "chromiumEnd": 15.1,
-    "ended": 15.1
-   },
-   {
-    "sha": "54b950edfaf8cafdb8ce0428e473ecfbbd8dfbfb",
-    "run": 51411764197,
-    "created": "2026-12-23T18:52:20Z",
-    "attempts": 6,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21.2,
-    "ended": 101.4
-   }
-  ]
- },
- {
-  "pr": 938,
-  "title": "Plan a workshop's settings by the specs that can run them (#924)",
-  "merge": "5b4c3bc2121bb4e8fc35dc5bb2e162d981c86af6",
-  "author": "iwvelando",
-  "opened": "2026-12-24T00:12:25Z",
-  "merged": "2026-12-24T01:13:23Z",
-  "heads": [
-   {
-    "sha": "6ffaac87e8ff0154b0164c9bcf9ff8430ea214f6",
-    "run": 51470748815,
-    "created": "2026-12-24T00:12:28Z",
-    "attempts": 1,
-    "conclusion": "cancelled",
-    "shards": 12,
-    "passed": 0,
-    "passedAtNextPush": 0,
-    "minutesToNextPush": 7.6,
-    "chromiumEnd": 7.9,
-    "ended": 7.9
-   },
-   {
-    "sha": "34ce322fedde98671480f90e2c8c1b869e009e62",
-    "run": 51471956111,
-    "created": "2026-12-24T00:20:05Z",
-    "attempts": 2,
-    "conclusion": "success",
-    "shards": 12,
-    "passed": 12,
-    "passedAtNextPush": null,
-    "minutesToNextPush": null,
-    "chromiumEnd": 21,
-    "ended": 37.1
-   }
-  ]
- }
+  {
+    "pr": 700,
+    "title": "Stabilize WebKit MP4 decoding, outline closure and loaded local runs (#429, #634, #661, #662, #693, #697)",
+    "merge": "9d63f3006fa66189f9fc6240ef12acacdab312ce",
+    "author": "iwvelando",
+    "opened": "2026-12-08T05:33:39Z",
+    "merged": "2026-12-08T06:12:13Z",
+    "heads": []
+  },
+  {
+    "pr": 701,
+    "title": "Deliver validated spatial and 4D capacity: 4,800 samples, 400,000 geodesic steps, 64 fibers, root atlases by the engine's count (#589)",
+    "merge": "3ad4164ee63fc38abc8127d935486ffb242d16dc",
+    "author": "iwvelando",
+    "opened": "2026-12-08T16:28:48Z",
+    "merged": "2026-12-08T17:58:27Z",
+    "heads": []
+  },
+  {
+    "pr": 702,
+    "title": "Build(deps-dev): bump the npm-minor-and-patch group across 1 directory with 3 updates",
+    "merge": "223750d35228ceea2b5a4267017d4de4685e2017",
+    "author": "dependabot[bot]",
+    "opened": "2026-12-08T18:10:08Z",
+    "merged": "2026-12-10T03:57:29Z",
+    "heads": []
+  },
+  {
+    "pr": 703,
+    "title": "Allow long engravings, showing their progress and the wait left (#590)",
+    "merge": "fd7c8cb35e7db11f9d6254a36eb604a38ab22b39",
+    "author": "iwvelando",
+    "opened": "2026-12-08T20:50:35Z",
+    "merged": "2026-12-08T22:23:09Z",
+    "heads": []
+  },
+  {
+    "pr": 706,
+    "title": "Ask each new limit for its reason and evidence",
+    "merge": "c43a5f2cb628afbd38d9b11b0e902cd5a2feaab8",
+    "author": "iwvelando",
+    "opened": "2026-12-08T22:31:30Z",
+    "merged": "2026-12-08T22:58:11Z",
+    "heads": []
+  },
+  {
+    "pr": 707,
+    "title": "Follow three-body histories to 10,000 time units, with seven long examples (#705)",
+    "merge": "1e99319458cf6ad7229cf88c8449e0d35b474f19",
+    "author": "iwvelando",
+    "opened": "2026-12-09T02:39:22Z",
+    "merged": "2026-12-09T04:39:18Z",
+    "heads": []
+  },
+  {
+    "pr": 711,
+    "title": "Explore Newton basins through certified root-controlled studies (#560)",
+    "merge": "f66624aaa486dc13f0e98e9de603576d57383310",
+    "author": "iwvelando",
+    "opened": "2026-12-09T17:55:58Z",
+    "merged": "2026-12-09T19:54:39Z",
+    "heads": []
+  },
+  {
+    "pr": 712,
+    "title": "Escape-time motion follows Newton basins; a pool of up to twelve workers (#708, #709, #710)",
+    "merge": "91eb2ef17d21f464ea2407d57937e34f888e26cc",
+    "author": "iwvelando",
+    "opened": "2026-12-09T22:29:15Z",
+    "merged": "2026-12-09T23:06:34Z",
+    "heads": []
+  },
+  {
+    "pr": 713,
+    "title": "Reveal finite recursive geometry and its generating maps (#561)",
+    "merge": "9d371465e3a462f7d128487fdf693589ec1a9c5b",
+    "author": "iwvelando",
+    "opened": "2026-12-10T01:42:22Z",
+    "merged": "2026-12-10T03:36:11Z",
+    "heads": [
+      {
+        "sha": "18388d0019262f817d0f4ea423a4f4894e7bfa5c",
+        "run": 48450583650,
+        "created": "2026-12-10T01:42:25Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 76.7,
+        "chromiumEnd": 19.9,
+        "ended": 20
+      },
+      {
+        "sha": "86782b409770f6b9c6522e1524107eb884d788f0",
+        "run": 48460820532,
+        "created": "2026-12-10T02:59:06Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 11,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.1,
+        "ended": 36.5
+      }
+    ]
+  },
+  {
+    "pr": 714,
+    "title": "Define Waves O–Q of printable mathematical art",
+    "merge": "eb4ecc541dc1ba0e32772af3e064d7bbb4b01c0e",
+    "author": "iwvelando",
+    "opened": "2026-12-10T13:01:34Z",
+    "merged": "2026-12-10T17:36:51Z",
+    "heads": [
+      {
+        "sha": "0ed02c48b5aacc95dca4574ac94b590aa9ba3b81",
+        "run": 48551755732,
+        "created": "2026-12-10T13:01:38Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 6.1,
+        "chromiumEnd": 6.5,
+        "ended": 6.5
+      },
+      {
+        "sha": "e93d789b4dc72b515a7bffdc772fd364a4e52798",
+        "run": 48552856454,
+        "created": "2026-12-10T13:07:46Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 19.9,
+        "ended": 20.1
+      }
+    ]
+  },
+  {
+    "pr": 737,
+    "title": "Carve and print finite Menger generations as a 3D study (#565)",
+    "merge": "dbbb60be1815766f3d263d1a4372d1bb32200d0b",
+    "author": "iwvelando",
+    "opened": "2026-12-10T14:46:02Z",
+    "merged": "2026-12-10T17:33:25Z",
+    "heads": [
+      {
+        "sha": "9a78444d57d48580fa2f74f2dc6ffa8652fa5871",
+        "run": 48571831616,
+        "created": "2026-12-10T14:46:06Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 65.8,
+        "chromiumEnd": 21.4,
+        "ended": 27.7
+      },
+      {
+        "sha": "20f64c0e366e778af39833dac313864a5fd74fcf",
+        "run": 48585416372,
+        "created": "2026-12-10T15:51:52Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 28.4,
+        "chromiumEnd": 20.8,
+        "ended": 20.9
+      },
+      {
+        "sha": "32f09fdfd5dbf904b76f49f22500caef26bb0c68",
+        "run": 48591462015,
+        "created": "2026-12-10T16:20:18Z",
+        "attempts": 3,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 18.9,
+        "ended": 69.9
+      }
+    ]
+  },
+  {
+    "pr": 740,
+    "title": "Run webkit only when relevant, and rerun jobs no runner acquired (#738)",
+    "merge": "86b21084df0f62e2c21d397d20fa1d4038d485d0",
+    "author": "iwvelando",
+    "opened": "2026-12-10T18:56:45Z",
+    "merged": "2026-12-10T19:19:43Z",
+    "heads": [
+      {
+        "sha": "9c7e841618400bdb7c63a3192982c79789cfff62",
+        "run": 48622246852,
+        "created": "2026-12-10T18:56:49Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.4,
+        "ended": 21.6
+      }
+    ]
+  },
+  {
+    "pr": 741,
+    "title": "Deliver quaternion Julia slices in the 4D notebook (#567)",
+    "merge": "3cc1cda66f8500ad85b38c23768495e99681454c",
+    "author": "iwvelando",
+    "opened": "2026-12-11T01:09:35Z",
+    "merged": "2026-12-11T02:45:09Z",
+    "heads": [
+      {
+        "sha": "8b1764312458ff5c15bd922d44703b48ef3ad112",
+        "run": 48687815810,
+        "created": "2026-12-11T01:09:39Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 72.7,
+        "chromiumEnd": 19.6,
+        "ended": 19.7
+      },
+      {
+        "sha": "2ca4d363f0229700759092489420cdc1021f9c49",
+        "run": 48697588098,
+        "created": "2026-12-11T02:22:20Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.7,
+        "ended": 21.9
+      }
+    ]
+  },
+  {
+    "pr": 742,
+    "title": "Fly through key views over the Mandelbrot and Julia planes (#660)",
+    "merge": "db7a06565c9ca7454a9d129025e96b128acc9be0",
+    "author": "iwvelando",
+    "opened": "2026-12-11T04:26:40Z",
+    "merged": "2026-12-11T05:10:56Z",
+    "heads": [
+      {
+        "sha": "d9317f93151b3936040881bd4ca25832abd87a02",
+        "run": 48713271710,
+        "created": "2026-12-11T04:26:44Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 23.1,
+        "chromiumEnd": 21.3,
+        "ended": 21.4
+      },
+      {
+        "sha": "d32668960a6c1bef0a997b34f34b768f6733343e",
+        "run": 48716135795,
+        "created": "2026-12-11T04:49:49Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.6,
+        "ended": 20.7
+      }
+    ]
+  },
+  {
+    "pr": 743,
+    "title": "Fold agent working notes into the contributor guides",
+    "merge": "e5f8f88eded82bfcac5e2ebd0b48ed03bc31327b",
+    "author": "iwvelando",
+    "opened": "2026-12-11T13:31:20Z",
+    "merged": "2026-12-11T13:56:22Z",
+    "heads": [
+      {
+        "sha": "a041c35cac96610a8ed273d4a4cb88564ef4f13d",
+        "run": 48792850620,
+        "created": "2026-12-11T13:31:24Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 2.9,
+        "chromiumEnd": 3.1,
+        "ended": 3.2
+      },
+      {
+        "sha": "5e617dd518832abdf308bdb1446b324f69709b90",
+        "run": 48793322743,
+        "created": "2026-12-11T13:34:15Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.1,
+        "ended": 21.2
+      }
+    ]
+  },
+  {
+    "pr": 746,
+    "title": "Deliver fractal reliefs through the relief workshop (#563)",
+    "merge": "f70193545f86cd65e8cd5f9a37241975cec29a2a",
+    "author": "iwvelando",
+    "opened": "2026-12-11T22:14:54Z",
+    "merged": "2026-12-12T00:08:22Z",
+    "heads": [
+      {
+        "sha": "ac953d33980a1535e3da345505c9c3bef9166c8a",
+        "run": 48887150643,
+        "created": "2026-12-11T22:14:58Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 11,
+        "passedAtNextPush": 11,
+        "minutesToNextPush": 28.9,
+        "chromiumEnd": 20.9,
+        "ended": 21
+      },
+      {
+        "sha": "b1b8d09fc6976140578efb9468410b0766f6f37c",
+        "run": 48891667674,
+        "created": "2026-12-11T22:43:54Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.9,
+        "ended": 21.1
+      }
+    ]
+  },
+  {
+    "pr": 748,
+    "title": "Step field-contour reliefs by level for alternating colors (#745)",
+    "merge": "f2815899cecb23cb7f74db4bdbf851b88149373c",
+    "author": "iwvelando",
+    "opened": "2026-12-12T02:44:44Z",
+    "merged": "2026-12-12T04:17:08Z",
+    "heads": [
+      {
+        "sha": "b918d85b7991ff83b478c1dfaea7fa10dfce6e56",
+        "run": 48921025476,
+        "created": "2026-12-12T02:44:48Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 3,
+        "passedAtNextPush": 3,
+        "minutesToNextPush": 13.6,
+        "chromiumEnd": 13.9,
+        "ended": 13.9
+      },
+      {
+        "sha": "4eafe63e74c678eec5b013808c8fb60155723b51",
+        "run": 48922351175,
+        "created": "2026-12-12T02:58:25Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.4,
+        "ended": 78
+      }
+    ]
+  },
+  {
+    "pr": 751,
+    "title": "Fill field-contour reliefs as stepped terraces; run the native Go pass in the race shards (#747, #749)",
+    "merge": "c6319ed746621d48809d6b656c8d0e922862c9b4",
+    "author": "iwvelando",
+    "opened": "2026-12-12T07:14:31Z",
+    "merged": "2026-12-12T08:00:51Z",
+    "heads": [
+      {
+        "sha": "0ef4775954919e89471ef71ada0ebea1c9778706",
+        "run": 48945863937,
+        "created": "2026-12-12T07:14:34Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 26,
+        "chromiumEnd": 21,
+        "ended": 21.1
+      },
+      {
+        "sha": "ad01b4bad401c5fa392b6e20e18c0b7e4a3979e7",
+        "run": 48948192832,
+        "created": "2026-12-12T07:40:33Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 19.1,
+        "ended": 19.6
+      }
+    ]
+  },
+  {
+    "pr": 753,
+    "title": "Save stepped contour reliefs with their filaments for Bambu Studio (#750); run make pre-pr's stages side by side (#752)",
+    "merge": "7123581626e994b550b7e901634477f0ce83e15f",
+    "author": "iwvelando",
+    "opened": "2026-12-12T18:15:30Z",
+    "merged": "2026-12-12T20:21:35Z",
+    "heads": [
+      {
+        "sha": "0bf6e65224ed36bf663305f88eed510cc758606e",
+        "run": 49008797248,
+        "created": "2026-12-12T18:15:34Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 9.3,
+        "chromiumEnd": 9.5,
+        "ended": 9.6
+      },
+      {
+        "sha": "a6765e5305cc7f2dd374ecac651625b4472aa4cf",
+        "run": 49009760270,
+        "created": "2026-12-12T18:24:49Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 44.7,
+        "chromiumEnd": 20,
+        "ended": 21
+      },
+      {
+        "sha": "25638e237a6b55c8a896e1d6a4546efe41afc51a",
+        "run": 49014359628,
+        "created": "2026-12-12T19:09:30Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 11,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.1,
+        "ended": 70.8
+      }
+    ]
+  },
+  {
+    "pr": 755,
+    "title": "Plan physical collections, from wall reliefs to higher-dimensional sculpture (Waves R–W)",
+    "merge": "71570d27cf00f9aab8df3f8148c04d7b6c15f397",
+    "author": "iwvelando",
+    "opened": "2026-12-12T20:38:31Z",
+    "merged": "2026-12-12T23:44:44Z",
+    "heads": [
+      {
+        "sha": "05d8a0263fab4bc9cf0542f852dd0940ac1b8c1c",
+        "run": 49023465533,
+        "created": "2026-12-12T20:38:34Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 9,
+        "passedAtNextPush": 9,
+        "minutesToNextPush": 16.9,
+        "chromiumEnd": 17.2,
+        "ended": 17.2
+      },
+      {
+        "sha": "ef6b4c8283a720da287c129559fb64828100515e",
+        "run": 49025172593,
+        "created": "2026-12-12T20:55:28Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.2,
+        "ended": 21.3
+      }
+    ]
+  },
+  {
+    "pr": 844,
+    "title": "Copy piece files straight into their spans; keep long 3MF records in parts of their own (#682, #744, #754)",
+    "merge": "ea6af9052c4db274932deb00d8d647df7806e49c",
+    "author": "iwvelando",
+    "opened": "2026-12-12T23:01:23Z",
+    "merged": "2026-12-12T23:35:53Z",
+    "heads": [
+      {
+        "sha": "dcee78f5fd2a91e5b264747abc69b770c659d4fb",
+        "run": 49037682809,
+        "created": "2026-12-12T23:01:25Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 11.9,
+        "chromiumEnd": 12.2,
+        "ended": 12.6
+      },
+      {
+        "sha": "2458fdbe2b7825b0db1b2b14bae1c2c9c040dc60",
+        "run": 49038848761,
+        "created": "2026-12-12T23:13:20Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.3,
+        "ended": 21.4
+      }
+    ]
+  },
+  {
+    "pr": 846,
+    "title": "Hang a planar relief from a hidden keyhole seat; overlap pre-PR stages (#758, #845)",
+    "merge": "a9f0589400ab7073b44369799108202c181c6eb2",
+    "author": "iwvelando",
+    "opened": "2026-12-13T03:26:40Z",
+    "merged": "2026-12-13T04:53:41Z",
+    "heads": [
+      {
+        "sha": "55b3c2232a8e78e73534fc8edd9b999108b75bfb",
+        "run": 49061541606,
+        "created": "2026-12-13T03:26:43Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 6.3,
+        "chromiumEnd": 6.6,
+        "ended": 6.6
+      },
+      {
+        "sha": "f6ee339ace2ce6ad370f4bc87e79ab273d8daf86",
+        "run": 49062081257,
+        "created": "2026-12-13T03:32:59Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 58.3,
+        "chromiumEnd": 20.5,
+        "ended": 21.8
+      },
+      {
+        "sha": "12d2f30e107732148da888852eb3c0aa8bf9e1ab",
+        "run": 49067011132,
+        "created": "2026-12-13T04:31:19Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.9,
+        "ended": 21.9
+      }
+    ]
+  },
+  {
+    "pr": 847,
+    "title": "Carry the hidden keyhole through every eligible backing and color export (#759)",
+    "merge": "9226b33ef7dc06ac70c684aa9c7d6913ae72db0b",
+    "author": "iwvelando",
+    "opened": "2026-12-13T07:31:20Z",
+    "merged": "2026-12-13T09:05:33Z",
+    "heads": [
+      {
+        "sha": "f33bac50b9d81a2042d5f40f2eafd7a99707a535",
+        "run": 49082230264,
+        "created": "2026-12-13T07:31:24Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 35,
+        "chromiumEnd": 20.1,
+        "ended": 20.2
+      },
+      {
+        "sha": "b374114da916c06ec90a4e4db9dffece6134207c",
+        "run": 49085277508,
+        "created": "2026-12-13T08:06:24Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 0.1,
+        "chromiumEnd": 0.2,
+        "ended": 0.2
+      },
+      {
+        "sha": "7c96e3a000ae69f357114df22b7814aa5f3bc658",
+        "run": 49085284536,
+        "created": "2026-12-13T08:06:29Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.8,
+        "ended": 20.9
+      }
+    ]
+  },
+  {
+    "pr": 848,
+    "title": "Level two hidden seats and print a true-size wall guide (#760)",
+    "merge": "7192f68ab6b845316bfc54380fac9753b0c79daa",
+    "author": "iwvelando",
+    "opened": "2026-12-13T17:14:31Z",
+    "merged": "2026-12-13T18:53:16Z",
+    "heads": [
+      {
+        "sha": "5682064feb4a6f0e83e92540a60ec1d8b05524e2",
+        "run": 49139150273,
+        "created": "2026-12-13T17:14:34Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 41.5,
+        "chromiumEnd": 21.3,
+        "ended": 41.1
+      },
+      {
+        "sha": "3f17a5bb0c6583d9380667bdbc2c8145d63662bf",
+        "run": 49143562399,
+        "created": "2026-12-13T17:56:04Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.8,
+        "ended": 22.6
+      }
+    ]
+  },
+  {
+    "pr": 851,
+    "title": "Print a selected detail of a prepared solid at its actual size (#717)",
+    "merge": "ca65cdc175910331892612109d963979d0920858",
+    "author": "iwvelando",
+    "opened": "2026-12-13T23:35:46Z",
+    "merged": "2026-12-14T01:40:16Z",
+    "heads": [
+      {
+        "sha": "3da3661c48aefe3bf120fd52345f023d08e9def4",
+        "run": 49179675913,
+        "created": "2026-12-13T23:35:49Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 25.8,
+        "chromiumEnd": 20.1,
+        "ended": 22.5
+      },
+      {
+        "sha": "af9d95ef685463625ba524801d01c2463fdbfdad",
+        "run": 49182272504,
+        "created": "2026-12-14T00:01:36Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 72.4,
+        "chromiumEnd": 21.8,
+        "ended": 23.1
+      },
+      {
+        "sha": "d65da8ecb9babc5921361ccfc3e303eab7b90912",
+        "run": 49190311837,
+        "created": "2026-12-14T01:14:02Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.9,
+        "ended": 21
+      }
+    ]
+  },
+  {
+    "pr": 852,
+    "title": "Print a seat's fit sample from the relief and lace workshops (#761)",
+    "merge": "d552d688e84748fa2ed40d9e09715b4f4bab50fe",
+    "author": "iwvelando",
+    "opened": "2026-12-14T03:33:24Z",
+    "merged": "2026-12-14T07:01:01Z",
+    "heads": [
+      {
+        "sha": "db119e498bc8ed01fca1186c704fd3af53ce1ce5",
+        "run": 49206143159,
+        "created": "2026-12-14T03:33:27Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 22.9,
+        "chromiumEnd": 18.8,
+        "ended": 18.9
+      },
+      {
+        "sha": "5daa856dee266bb04a541bbbdbaa6849f4b51573",
+        "run": 49208761099,
+        "created": "2026-12-14T03:56:21Z",
+        "attempts": 2,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 162.3,
+        "chromiumEnd": 20.5,
+        "ended": 30.8
+      },
+      {
+        "sha": "1d256fe7b76533f3f0adcfb01bb838f837c40877",
+        "run": 49228640319,
+        "created": "2026-12-14T06:38:37Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.5,
+        "ended": 21
+      }
+    ]
+  },
+  {
+    "pr": 854,
+    "title": "Pack race shards by native seconds too, so race-skipped tests spread out (#853)",
+    "merge": "edb53c47f453f93296349a257412445599148a71",
+    "author": "iwvelando",
+    "opened": "2026-12-14T04:44:04Z",
+    "merged": "2026-12-14T06:36:15Z",
+    "heads": [
+      {
+        "sha": "af5607250fb2531802cb52fba3c08d1d42d288c5",
+        "run": 49214357146,
+        "created": "2026-12-14T04:44:07Z",
+        "attempts": 4,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 10,
+        "passedAtNextPush": 10,
+        "minutesToNextPush": 89.7,
+        "chromiumEnd": 21,
+        "ended": 87.3
+      },
+      {
+        "sha": "7e59f6c2840120a00bae9a38580dbd7bd9d75252",
+        "run": 49225356483,
+        "created": "2026-12-14T06:13:47Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 0.2,
+        "chromiumEnd": 0.3,
+        "ended": 0.3
+      },
+      {
+        "sha": "f68da03b5a8085be612abd7f11763625c0a31e7d",
+        "run": 49225378580,
+        "created": "2026-12-14T06:13:58Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.7,
+        "ended": 20.9
+      }
+    ]
+  },
+  {
+    "pr": 856,
+    "title": "Print a bonded rear hanger, its spacers and a placement template (#763)",
+    "merge": "8383d89747b19d044c2fff21e2e7c19bd22140af",
+    "author": "iwvelando",
+    "opened": "2026-12-14T18:03:52Z",
+    "merged": "2026-12-14T20:06:37Z",
+    "heads": [
+      {
+        "sha": "839464c9dc1f91ffb237e0c04cb2570208adb2f9",
+        "run": 49355496618,
+        "created": "2026-12-14T18:03:56Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 58.7,
+        "chromiumEnd": 19.6,
+        "ended": 20.9
+      },
+      {
+        "sha": "b4b10cd36c0851d02818fc8ec07fb361e6073cff",
+        "run": 49367599458,
+        "created": "2026-12-14T19:02:38Z",
+        "attempts": 3,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.4,
+        "ended": 63.6
+      }
+    ]
+  },
+  {
+    "pr": 857,
+    "title": "Build(deps-dev): bump vite from 8.4.1 to 8.4.2 in the npm-minor-and-patch group",
+    "merge": "6cb2312999a9b7499abc0fc995a05dfec2c3cda5",
+    "author": "dependabot[bot]",
+    "opened": "2026-12-14T19:45:08Z",
+    "merged": "2026-12-14T20:29:24Z",
+    "heads": [
+      {
+        "sha": "47a1834e8cd119de9cf0cfb5082a97d84e28cb65",
+        "run": 49376372819,
+        "created": "2026-12-14T19:45:15Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.7,
+        "ended": 43.9
+      }
+    ]
+  },
+  {
+    "pr": 858,
+    "title": "Grow a hanging eye from an openwork lace disk's rim (#764)",
+    "merge": "639ed2b750287da53f2d164d52b0def552628bdf",
+    "author": "iwvelando",
+    "opened": "2026-12-14T22:50:02Z",
+    "merged": "2026-12-15T00:52:04Z",
+    "heads": [
+      {
+        "sha": "165ffe30136b87e5e76308f6d0bafea6b4491211",
+        "run": 49412915947,
+        "created": "2026-12-14T22:50:05Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 81.2,
+        "chromiumEnd": 20.1,
+        "ended": 25.8
+      },
+      {
+        "sha": "d09122320a2f9575209e7c4dcc5e6bb99dcbf12c",
+        "run": 49426687965,
+        "created": "2026-12-15T00:11:19Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.4,
+        "ended": 39.4
+      }
+    ]
+  },
+  {
+    "pr": 860,
+    "title": "Roll the oloid over its footprint in the 3D notebook (#732)",
+    "merge": "68033b202eee0dcef389ca820fc200c47f6b35bf",
+    "author": "iwvelando",
+    "opened": "2026-12-15T04:52:20Z",
+    "merged": "2026-12-15T06:28:17Z",
+    "heads": [
+      {
+        "sha": "bcb078e0cd527b75933e4e4deb35ba6cb6406bed",
+        "run": 49466452057,
+        "created": "2026-12-15T04:52:23Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 72.8,
+        "chromiumEnd": 21.6,
+        "ended": 21.7
+      },
+      {
+        "sha": "8901ae0468a3f2d3aad740b0fa0711fabbb253d0",
+        "run": 49476249277,
+        "created": "2026-12-15T06:05:09Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 19,
+        "ended": 22.4
+      }
+    ]
+  },
+  {
+    "pr": 861,
+    "title": "Print the rolling oloid in halves or one piece (#733)",
+    "merge": "06536a208b62f9470e78b7c022b4564643a38ff0",
+    "author": "iwvelando",
+    "opened": "2026-12-15T14:20:21Z",
+    "merged": "2026-12-15T15:55:32Z",
+    "heads": [
+      {
+        "sha": "fb5287cd089b3ae717014c0a233b6ea82f8a5b1d",
+        "run": 49561570541,
+        "created": "2026-12-15T14:20:25Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 39.8,
+        "chromiumEnd": 19.8,
+        "ended": 23.7
+      },
+      {
+        "sha": "c4260bda527db56dcec4693ceaa4551634457c11",
+        "run": 49570031519,
+        "created": "2026-12-15T15:00:14Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 22.5,
+        "ended": 39
+      }
+    ]
+  },
+  {
+    "pr": 862,
+    "title": "Play a three-body period in a slotted drum (#735)",
+    "merge": "7822e2d9604485f9ac700620b243aa1d66b3a62a",
+    "author": "iwvelando",
+    "opened": "2026-12-15T20:30:07Z",
+    "merged": "2026-12-15T22:37:58Z",
+    "heads": [
+      {
+        "sha": "adc7b0ab0f75b17f0969b6c575cf86a586fd519d",
+        "run": 49640193987,
+        "created": "2026-12-15T20:30:12Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 9,
+        "passedAtNextPush": 9,
+        "minutesToNextPush": 17.8,
+        "chromiumEnd": 18.1,
+        "ended": 18.1
+      },
+      {
+        "sha": "6e5eb0757ddca2686753f3d140155ee1e30e3cad",
+        "run": 49643772708,
+        "created": "2026-12-15T20:48:00Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 11,
+        "passedAtNextPush": 11,
+        "minutesToNextPush": 33.7,
+        "chromiumEnd": 22.7,
+        "ended": 22.9
+      },
+      {
+        "sha": "b6a05027bbd7b83ae92e0310e0c56ddb96d09db2",
+        "run": 49650467611,
+        "created": "2026-12-15T21:21:42Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 54.1,
+        "chromiumEnd": 23.1,
+        "ended": 23.2
+      },
+      {
+        "sha": "8792ab50031afaf120510d1a542ba41e62a52efe",
+        "run": 49661092253,
+        "created": "2026-12-15T22:15:50Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.2,
+        "ended": 21.3
+      }
+    ]
+  },
+  {
+    "pr": 863,
+    "title": "Print a hand-spun zoetrope drum and its orbit tiles (#736)",
+    "merge": "74ad3bec22a2879d1fd1dfac86c4eacad8d84f37",
+    "author": "iwvelando",
+    "opened": "2026-12-16T01:08:10Z",
+    "merged": "2026-12-16T03:27:01Z",
+    "heads": [
+      {
+        "sha": "91bc276b1d77475a806fc13750eea868e29c0121",
+        "run": 49689952499,
+        "created": "2026-12-16T01:08:13Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 51.4,
+        "chromiumEnd": 21.5,
+        "ended": 24.4
+      },
+      {
+        "sha": "7ba47b31acf26e96118b0b6da0a3afdd925c6210",
+        "run": 49697531030,
+        "created": "2026-12-16T01:59:38Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 57.7,
+        "chromiumEnd": 23.3,
+        "ended": 24.8
+      },
+      {
+        "sha": "30368a63da4228160322858d0c1126959e680a11",
+        "run": 49705876855,
+        "created": "2026-12-16T02:57:19Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 5.2,
+        "chromiumEnd": 5.5,
+        "ended": 5.5
+      },
+      {
+        "sha": "8de4fe0c9e5b5aac3ade6de22609fb3f9c0fbf89",
+        "run": 49706586028,
+        "created": "2026-12-16T03:02:28Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.7,
+        "ended": 23.7
+      }
+    ]
+  },
+  {
+    "pr": 865,
+    "title": "Fill every opening of the ellipse's relief, and say which ones closed (#766)",
+    "merge": "7d175aefd4ddd116e42336c9f0791554e2036e48",
+    "author": "iwvelando",
+    "opened": "2026-12-16T16:36:22Z",
+    "merged": "2026-12-16T18:15:06Z",
+    "heads": [
+      {
+        "sha": "4bad101d241a148c283a1149f149c9366033d520",
+        "run": 49848205895,
+        "created": "2026-12-16T16:36:28Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 40.2,
+        "chromiumEnd": 21.7,
+        "ended": 25.2
+      },
+      {
+        "sha": "8af02ad77ed4a25893aede880de1953bcd055f57",
+        "run": 49856972732,
+        "created": "2026-12-16T17:16:42Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.4,
+        "ended": 21.8
+      }
+    ]
+  },
+  {
+    "pr": 866,
+    "title": "Keep the separate pieces' joint file off the X1C's reserved corner, and fix three CI limits (#850, #859, #855, #849)",
+    "merge": "7106872b0dbada91a883c6ff5420ec6818f701a1",
+    "author": "iwvelando",
+    "opened": "2026-12-16T20:09:04Z",
+    "merged": "2026-12-16T21:59:21Z",
+    "heads": [
+      {
+        "sha": "4d167a04141a169aa8c92a9a645f0d567eddfead",
+        "run": 49893255587,
+        "created": "2026-12-16T20:09:08Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 26.9,
+        "chromiumEnd": 21.1,
+        "ended": 24.4
+      },
+      {
+        "sha": "f13c058f7d3b50f9b678b9f588504cab60f42689",
+        "run": 49898834975,
+        "created": "2026-12-16T20:36:05Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 25.3,
+        "chromiumEnd": 20.2,
+        "ended": 20.4
+      },
+      {
+        "sha": "50b12b53fdd3523ca4bdcbb0568aa16904f39d3f",
+        "run": 49903853834,
+        "created": "2026-12-16T21:01:24Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.1,
+        "ended": 21.2
+      }
+    ]
+  },
+  {
+    "pr": 867,
+    "title": "Pack CI's Chromium shards by the order their workers take files (#864)",
+    "merge": "ad2dff9eb05ef6deb7435692f40bf9f8d197d62c",
+    "author": "iwvelando",
+    "opened": "2026-12-16T23:12:08Z",
+    "merged": "2026-12-17T00:07:54Z",
+    "heads": [
+      {
+        "sha": "f901c0235317eabff20d2e20c8ebd2a626c2c205",
+        "run": 49928993595,
+        "created": "2026-12-16T23:12:11Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 11,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.8,
+        "ended": 55.2
+      }
+    ]
+  },
+  {
+    "pr": 869,
+    "title": "Print smooth normals rising to their own centers of curvature (#768)",
+    "merge": "20d3174783226a91defd08045fd440020def2bc5",
+    "author": "iwvelando",
+    "opened": "2026-12-17T04:20:32Z",
+    "merged": "2026-12-17T06:10:57Z",
+    "heads": [
+      {
+        "sha": "c06ed186f5c71fd17a3862ea4dc36566282ef3bb",
+        "run": 49974912989,
+        "created": "2026-12-17T04:20:35Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 88.6,
+        "chromiumEnd": 21.1,
+        "ended": 21.3
+      },
+      {
+        "sha": "6becc9e79f8adab13b7d1a7a62573b673993ad8b",
+        "run": 49986734348,
+        "created": "2026-12-17T05:49:09Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.1,
+        "ended": 21.5
+      }
+    ]
+  },
+  {
+    "pr": 870,
+    "title": "Define Wave X — verification that scales with the change",
+    "merge": "a879354e94519bc1d78e97aec5b92c135f513a5f",
+    "author": "iwvelando",
+    "opened": "2026-12-17T04:42:31Z",
+    "merged": "2026-12-17T17:10:17Z",
+    "heads": [
+      {
+        "sha": "65bbd2b777e9d06d54d1dca418f3858ea785b022",
+        "run": 49977810822,
+        "created": "2026-12-17T04:42:35Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 8.2,
+        "chromiumEnd": 8.5,
+        "ended": 8.6
+      },
+      {
+        "sha": "05e50a9851db3efbda12a9dc64e5b509838e651e",
+        "run": 49978883190,
+        "created": "2026-12-17T04:50:49Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 22,
+        "ended": 22.2
+      }
+    ]
+  },
+  {
+    "pr": 893,
+    "title": "Report verification cost and move schedule refreshes into maintenance (#878)",
+    "merge": "50008d4a19d5edd96693ff13d4f2b606ede2dc4d",
+    "author": "iwvelando",
+    "opened": "2026-12-18T01:16:00Z",
+    "merged": "2026-12-18T01:38:21Z",
+    "heads": [
+      {
+        "sha": "bce14abc9120fdb2de1d7474d77462ae8748866f",
+        "run": 50199664857,
+        "created": "2026-12-18T01:16:03Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.7,
+        "ended": 21.4
+      }
+    ]
+  },
+  {
+    "pr": 895,
+    "title": "Refresh the shard durations after #893 (#894)",
+    "merge": "63846a19fe0bbd20f5562ce2a755ce007022d770",
+    "author": "iwvelando",
+    "opened": "2026-12-18T01:50:55Z",
+    "merged": "2026-12-18T02:13:30Z",
+    "heads": [
+      {
+        "sha": "83e8f6775a3f6605498af778eb0247c7d36990c8",
+        "run": 50204556706,
+        "created": "2026-12-18T01:50:58Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.1,
+        "ended": 21.4
+      }
+    ]
+  },
+  {
+    "pr": 896,
+    "title": "Plan affected checks and compare every PR run with its plan (#879)",
+    "merge": "e3931ff07373c56ef35e97cec4b5fa22f7f640e2",
+    "author": "iwvelando",
+    "opened": "2026-12-18T04:49:50Z",
+    "merged": "2026-12-18T05:37:56Z",
+    "heads": [
+      {
+        "sha": "14cec993b2d3cfd4ab5dec5123aed8b343f629b1",
+        "run": 50227578088,
+        "created": "2026-12-18T04:49:53Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 23.8,
+        "chromiumEnd": 21.9,
+        "ended": 22.3
+      },
+      {
+        "sha": "2547052401bef353612f538b2e1623d32afc485b",
+        "run": 50230592639,
+        "created": "2026-12-18T05:13:41Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 22.3,
+        "ended": 22.6
+      }
+    ]
+  },
+  {
+    "pr": 898,
+    "title": "Run a change's planned checks locally, and name the tested tree when check fails (#880, #897)",
+    "merge": "460018507bce61c69edc0d55ba64224ff4d68cf2",
+    "author": "iwvelando",
+    "opened": "2026-12-18T14:49:59Z",
+    "merged": "2026-12-18T15:55:37Z",
+    "heads": [
+      {
+        "sha": "0a805cace92b30bd8ba0f3dd6e51251265bc6965",
+        "run": 50319581283,
+        "created": "2026-12-18T14:50:03Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 6.5,
+        "chromiumEnd": 6.8,
+        "ended": 6.8
+      },
+      {
+        "sha": "6e9e6e822a0b8f74ada88c97e510cc6e96c48f1b",
+        "run": 50320773871,
+        "created": "2026-12-18T14:56:32Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 2.3,
+        "chromiumEnd": 2.6,
+        "ended": 2.6
+      },
+      {
+        "sha": "7789b503889d43c0ae876ea1f049e3a28ca3717c",
+        "run": 50321174340,
+        "created": "2026-12-18T14:58:51Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.2,
+        "ended": 48.9
+      }
+    ]
+  },
+  {
+    "pr": 899,
+    "title": "Document how to substantiate research recommendations and hand off decisions",
+    "merge": "2fede5c72bae37c50c7677a3984a7ec9726c0fef",
+    "author": "iwvelando",
+    "opened": "2026-12-18T20:09:01Z",
+    "merged": "2026-12-18T20:37:56Z",
+    "heads": [
+      {
+        "sha": "b78cb6aa9fccabe5d338cdf81d4f18aea165ef67",
+        "run": 50378659152,
+        "created": "2026-12-18T20:09:04Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 4.4,
+        "ended": 28.1
+      }
+    ]
+  },
+  {
+    "pr": 900,
+    "title": "Read each example's title, help and weight on the replacement walk's visit (#884)",
+    "merge": "c7420e265f94b3566cb916bd52c8a44fb387b846",
+    "author": "iwvelando",
+    "opened": "2026-12-19T02:06:36Z",
+    "merged": "2026-12-19T02:30:11Z",
+    "heads": [
+      {
+        "sha": "6d186f4343fb7b318f11832e159390b6331950a0",
+        "run": 50429509494,
+        "created": "2026-12-19T02:06:39Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.1,
+        "ended": 21.8
+      }
+    ]
+  },
+  {
+    "pr": 901,
+    "title": "Compare the proved-region bound once per axis and story (#882)",
+    "merge": "70e595fe243246279b94e51e474f4e9e4a976122",
+    "author": "iwvelando",
+    "opened": "2026-12-19T03:05:19Z",
+    "merged": "2026-12-19T03:28:16Z",
+    "heads": [
+      {
+        "sha": "9e33bc907aff8efbf1be83267c87fa5f7b3f17be",
+        "run": 50435473010,
+        "created": "2026-12-19T03:05:23Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.6,
+        "ended": 21
+      }
+    ]
+  },
+  {
+    "pr": 902,
+    "title": "Split the gallery spec into the gallery, the parameter atlas and finite engraving (#883)",
+    "merge": "4c1ab478e82256cda8caa05542f88123e01d54b7",
+    "author": "iwvelando",
+    "opened": "2026-12-19T04:32:58Z",
+    "merged": "2026-12-19T06:26:49Z",
+    "heads": [
+      {
+        "sha": "bd9dd44e703c791200665df16fc76c4330815c82",
+        "run": 50443875868,
+        "created": "2026-12-19T04:33:01Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 11,
+        "passedAtNextPush": 11,
+        "minutesToNextPush": 28.9,
+        "chromiumEnd": 21.7,
+        "ended": 22.2
+      },
+      {
+        "sha": "071d305f39be2aaab35683b3183bcd5099bedc79",
+        "run": 50446517283,
+        "created": "2026-12-19T05:01:52Z",
+        "attempts": 1,
+        "conclusion": "failure",
+        "shards": 12,
+        "passed": 11,
+        "passedAtNextPush": 11,
+        "minutesToNextPush": 33.3,
+        "chromiumEnd": 23.1,
+        "ended": 23.5
+      },
+      {
+        "sha": "cacc2bccf093291ccf8c86809598b799d8acd1c6",
+        "run": 50449628246,
+        "created": "2026-12-19T05:35:07Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 25.8,
+        "chromiumEnd": 21.2,
+        "ended": 21.7
+      },
+      {
+        "sha": "fdb0f5105cc6c667665f5db48e1a93ef07e9dad0",
+        "run": 50451909540,
+        "created": "2026-12-19T06:00:55Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.5,
+        "ended": 22.1
+      }
+    ]
+  },
+  {
+    "pr": 905,
+    "title": "Group the paired-help sweep and scalar fields by notebook, and check where errors land (#885)",
+    "merge": "d4002769605b1d2d13745ffd697fe31b34600481",
+    "author": "iwvelando",
+    "opened": "2026-12-19T08:02:15Z",
+    "merged": "2026-12-19T09:17:55Z",
+    "heads": [
+      {
+        "sha": "8f120f8252bbcf08654e32199425a34a1b13a81b",
+        "run": 50462952050,
+        "created": "2026-12-19T08:02:18Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 27.6,
+        "chromiumEnd": 22.7,
+        "ended": 23.5
+      },
+      {
+        "sha": "002eef74c2e8e6ed3ef162ca965f4926b6faee72",
+        "run": 50465483821,
+        "created": "2026-12-19T08:29:52Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 25.2,
+        "chromiumEnd": 21.4,
+        "ended": 22.2
+      },
+      {
+        "sha": "993422f0f45664f2f8e07acdd30e60ee4efa4ea1",
+        "run": 50467751699,
+        "created": "2026-12-19T08:55:02Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.8,
+        "ended": 21.6
+      }
+    ]
+  },
+  {
+    "pr": 906,
+    "title": "Prove which Go targets may skip race detection, and group parallel tests (#888)",
+    "merge": "6711bd5c14bfb27f8a53cfc106abfdbb7f772f97",
+    "author": "iwvelando",
+    "opened": "2026-12-20T18:52:01Z",
+    "merged": "2026-12-20T19:50:25Z",
+    "heads": [
+      {
+        "sha": "2d81fba77331a5d8186f8bdceeaf821ba0f83ae6",
+        "run": 50665777507,
+        "created": "2026-12-20T18:52:05Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 5.7,
+        "chromiumEnd": 6,
+        "ended": 6.1
+      },
+      {
+        "sha": "a06d6f232bddc667e35ab840fa40ada3d33aa503",
+        "run": 50666373645,
+        "created": "2026-12-20T18:57:46Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.6,
+        "ended": 22.1
+      }
+    ]
+  },
+  {
+    "pr": 908,
+    "title": "Run the routine native Go pass without coverage, and measure it on request (#887)",
+    "merge": "4cc7ba4f83292b6aa5646994ac844b57083daac9",
+    "author": "iwvelando",
+    "opened": "2026-12-20T22:41:19Z",
+    "merged": "2026-12-20T23:38:06Z",
+    "heads": [
+      {
+        "sha": "640bea7b51ecc1639716e8e80a0e0bd31a49cd00",
+        "run": 50689997833,
+        "created": "2026-12-20T22:41:23Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.7,
+        "ended": 21.2
+      }
+    ]
+  },
+  {
+    "pr": 910,
+    "title": "Check every gallery card's picture and files, and draw seeded Go test inputs in name order (#909, #907, #903)",
+    "merge": "b0dc5f4fccde7047cef35f44cc607d2242677372",
+    "author": "iwvelando",
+    "opened": "2026-12-21T14:25:26Z",
+    "merged": "2026-12-21T14:47:44Z",
+    "heads": [
+      {
+        "sha": "3e41fe20db249156d2f1033d762ef2349b86d20b",
+        "run": 50821831712,
+        "created": "2026-12-21T14:25:30Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.1,
+        "ended": 20.7
+      }
+    ]
+  },
+  {
+    "pr": 911,
+    "title": "Build(deps): bump aws-actions/configure-aws-credentials from 6.3.2 to 6.3.3 in the actions-minor-and-patch group",
+    "merge": "a5072114ce50775f268653500bac0bff219227da",
+    "author": "dependabot[bot]",
+    "opened": "2026-12-21T19:44:57Z",
+    "merged": "2026-12-21T20:24:30Z",
+    "heads": [
+      {
+        "sha": "b158eca900e9451f50162b8f06cac446f9ea4b61",
+        "run": 50883801723,
+        "created": "2026-12-21T19:45:02Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.5,
+        "ended": 39.2
+      }
+    ]
+  },
+  {
+    "pr": 912,
+    "title": "Build(deps-dev): bump the npm-minor-and-patch group with 4 updates",
+    "merge": "f2101a8e6ecb2de85fa85feedbc3989daa824925",
+    "author": "dependabot[bot]",
+    "opened": "2026-12-21T19:45:16Z",
+    "merged": "2026-12-21T20:24:39Z",
+    "heads": [
+      {
+        "sha": "14cbda558f34d4ca5985320d845effe55f844367",
+        "run": 50883864999,
+        "created": "2026-12-21T19:45:21Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 38.5,
+        "ended": 39
+      }
+    ]
+  },
+  {
+    "pr": 913,
+    "title": "Check that each gallery card opens the example it names, and record Batch C's integrated check (#873)",
+    "merge": "fa61eb073d1d172dff2eb4d7b278bb006643f94a",
+    "author": "iwvelando",
+    "opened": "2026-12-21T21:01:00Z",
+    "merged": "2026-12-21T21:42:59Z",
+    "heads": [
+      {
+        "sha": "3047e457f80f610a8b7e58ae53c6ffba182fb809",
+        "run": 50898070238,
+        "created": "2026-12-21T21:01:03Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 11,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 19.8,
+        "ended": 41.1
+      }
+    ]
+  },
+  {
+    "pr": 916,
+    "title": "Cut a continuous climb into landings on whole layers (#769)",
+    "merge": "92a40ed5b6ed7863dbfd36a37bbadfbe2e956691",
+    "author": "iwvelando",
+    "opened": "2026-12-21T23:53:53Z",
+    "merged": "2026-12-22T01:09:15Z",
+    "heads": [
+      {
+        "sha": "420a775aab930d55bec6355e3b93ed7edae89c39",
+        "run": 50929652306,
+        "created": "2026-12-21T23:53:57Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 21.7,
+        "chromiumEnd": 20,
+        "ended": 20.9
+      },
+      {
+        "sha": "a2a50dea06d85b6189398e35b34cb5a2b862dc4c",
+        "run": 50933213666,
+        "created": "2026-12-22T00:15:41Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 18.4,
+        "ended": 24.7
+      }
+    ]
+  },
+  {
+    "pr": 921,
+    "title": "Extend Wave X with three local verification improvements before Batch F",
+    "merge": "073787903d88b353e5a8779fadb470727df3716b",
+    "author": "iwvelando",
+    "opened": "2026-12-22T01:10:52Z",
+    "merged": "2026-12-22T01:33:03Z",
+    "heads": [
+      {
+        "sha": "4be073b1d8517c83980f79b93a427cea3fa74898",
+        "run": 50942140086,
+        "created": "2026-12-22T01:10:55Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.2,
+        "ended": 20.8
+      }
+    ]
+  },
+  {
+    "pr": 922,
+    "title": "Select a print change's browser checks by the workshops that run it, and fix three small issues (#918, #904, #914, #915)",
+    "merge": "e90b67012e81cb9c05ed98ab898f1acd53d0a80e",
+    "author": "iwvelando",
+    "opened": "2026-12-22T04:31:49Z",
+    "merged": "2026-12-22T05:30:06Z",
+    "heads": [
+      {
+        "sha": "17e071b2be62d09ec3fe4bdd68f76b3f5eee21a2",
+        "run": 50972798119,
+        "created": "2026-12-22T04:31:53Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20,
+        "ended": 35.2
+      }
+    ]
+  },
+  {
+    "pr": 926,
+    "title": "Extend Wave X with three verification assignments between #920 and #877",
+    "merge": "104827cb31e0582e8d050fb2f98bb1fcb6505468",
+    "author": "iwvelando",
+    "opened": "2026-12-22T12:11:04Z",
+    "merged": "2026-12-22T12:33:36Z",
+    "heads": [
+      {
+        "sha": "fc30a6f8cc3e6b9674317d5ef7a294be86e0ff1b",
+        "run": 51054081680,
+        "created": "2026-12-22T12:11:09Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.7,
+        "ended": 21.1
+      }
+    ]
+  },
+  {
+    "pr": 927,
+    "title": "Verify race exemption edits as Go work, and keep a trace of failed Chromium tests (#919, #868)",
+    "merge": "df0deb3b68ba76474ff52a43a62f658eb0747c24",
+    "author": "iwvelando",
+    "opened": "2026-12-22T14:01:07Z",
+    "merged": "2026-12-22T15:18:44Z",
+    "heads": [
+      {
+        "sha": "2d52da58b56acca8dba873011421027ceb01adc5",
+        "run": 51076422109,
+        "created": "2026-12-22T14:01:12Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 6.5,
+        "chromiumEnd": 6.8,
+        "ended": 6.8
+      },
+      {
+        "sha": "ce818ed678ea642a0ab1db25c07e0d8d89c7b069",
+        "run": 51077811575,
+        "created": "2026-12-22T14:07:41Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 19.3,
+        "ended": 44.9
+      }
+    ]
+  },
+  {
+    "pr": 928,
+    "title": "Let a reviewer's run take the spec files CI proved on its exact tree (#920)",
+    "merge": "fde8975dd065e2ef1b564bfbb8285f46173d1625",
+    "author": "iwvelando",
+    "opened": "2026-12-22T17:47:24Z",
+    "merged": "2026-12-22T19:01:00Z",
+    "heads": [
+      {
+        "sha": "028be3aea422336efcf6e5d00d1257e90dfeec8c",
+        "run": 51127393358,
+        "created": "2026-12-22T17:47:29Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 6,
+        "passedAtNextPush": 6,
+        "minutesToNextPush": 16.9,
+        "chromiumEnd": 17.3,
+        "ended": 17.3
+      },
+      {
+        "sha": "80aba7087b47fae13504a64cc92366cd0cbcc4d9",
+        "run": 51131067358,
+        "created": "2026-12-22T18:04:26Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.8,
+        "ended": 41.5
+      }
+    ]
+  },
+  {
+    "pr": 931,
+    "title": "Group a relief's levels into bands of filament, with the crown in four colors (#770)",
+    "merge": "42eacb226f3abc088fdab24bbcfea204e2af6a28",
+    "author": "iwvelando",
+    "opened": "2026-12-22T21:54:12Z",
+    "merged": "2026-12-22T22:58:36Z",
+    "heads": [
+      {
+        "sha": "24285ff983d5fa7ff88e12329c6a101def1e8a57",
+        "run": 51179702482,
+        "created": "2026-12-22T21:54:17Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 11.9,
+        "chromiumEnd": 12.3,
+        "ended": 12.3
+      },
+      {
+        "sha": "144bc4da79c2e8b7b54861a4f0dc46b315136fdd",
+        "run": 51182116671,
+        "created": "2026-12-22T22:06:14Z",
+        "attempts": 3,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.1,
+        "ended": 51.5
+      }
+    ]
+  },
+  {
+    "pr": 934,
+    "title": "Open a contour relief's link when a hidden stepping field was left unfinished (#932)",
+    "merge": "3accc0bdd1e5deae7c06b102ce9b9739d9fd7d31",
+    "author": "iwvelando",
+    "opened": "2026-12-23T01:15:17Z",
+    "merged": "2026-12-23T02:13:09Z",
+    "heads": [
+      {
+        "sha": "3efc4b65a4a248ce4058c9b8131a9052270cd0b5",
+        "run": 51216510219,
+        "created": "2026-12-23T01:15:20Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 5.4,
+        "chromiumEnd": 5.7,
+        "ended": 5.7
+      },
+      {
+        "sha": "3a407f3e4c67d28aa2a71c1068063d6f74259407",
+        "run": 51217423492,
+        "created": "2026-12-23T01:20:45Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 1,
+        "chromiumEnd": 1.3,
+        "ended": 1.3
+      },
+      {
+        "sha": "9f968e91a1609a6f4b3e34e4b817ddb81920cf6c",
+        "run": 51217585590,
+        "created": "2026-12-23T01:21:44Z",
+        "attempts": 3,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 20.6,
+        "ended": 50.4
+      }
+    ]
+  },
+  {
+    "pr": 935,
+    "title": "Raise a relief where a study's lines crowd, and link a study whose workshop was left unfinished (#774, #933)",
+    "merge": "fc9892082c77b4ebc593ac9e929d885fcf5ad313",
+    "author": "iwvelando",
+    "opened": "2026-12-23T05:43:52Z",
+    "merged": "2026-12-23T08:27:56Z",
+    "heads": [
+      {
+        "sha": "a9e8a78444af303757902771deecc74c8932176a",
+        "run": 51258904828,
+        "created": "2026-12-23T05:43:56Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": 12,
+        "minutesToNextPush": 67.2,
+        "chromiumEnd": 20.1,
+        "ended": 33.3
+      },
+      {
+        "sha": "54b6e8068c1b62b088dca54868178103dfe0f351",
+        "run": 51269900558,
+        "created": "2026-12-23T06:51:06Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 23.2,
+        "ended": 23.7
+      }
+    ]
+  },
+  {
+    "pr": 936,
+    "title": "Hand off broad product changes with Chromium pending in the pull request's CI (#930)",
+    "merge": "3e18c35bdc007ee6be1d4b8c5bd34a9994f9f9ee",
+    "author": "iwvelando",
+    "opened": "2026-12-23T13:45:55Z",
+    "merged": "2026-12-23T14:48:47Z",
+    "heads": [
+      {
+        "sha": "36464df10ee38ba0b534d5b81d8e2004df5431d4",
+        "run": 51347454292,
+        "created": "2026-12-23T13:46:00Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 10.2,
+        "chromiumEnd": 10.4,
+        "ended": 10.5
+      },
+      {
+        "sha": "0dcd50a1fd63879428a20e6495049de0638f1626",
+        "run": 51349474387,
+        "created": "2026-12-23T13:56:10Z",
+        "attempts": 1,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 19.9,
+        "ended": 20.5
+      }
+    ]
+  },
+  {
+    "pr": 937,
+    "title": "Raise rays toward real reflection and refraction caustics (#772)",
+    "merge": "052bd6df5f8129e114fe345bdc6cb6baa486e092",
+    "author": "iwvelando",
+    "opened": "2026-12-23T18:37:28Z",
+    "merged": "2026-12-23T21:00:49Z",
+    "heads": [
+      {
+        "sha": "fabe1ecece40bafe79c6cdf89696022e766b75ff",
+        "run": 51408819700,
+        "created": "2026-12-23T18:37:33Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 3,
+        "passedAtNextPush": 3,
+        "minutesToNextPush": 14.8,
+        "chromiumEnd": 15.1,
+        "ended": 15.1
+      },
+      {
+        "sha": "54b950edfaf8cafdb8ce0428e473ecfbbd8dfbfb",
+        "run": 51411764197,
+        "created": "2026-12-23T18:52:20Z",
+        "attempts": 6,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21.2,
+        "ended": 101.4
+      }
+    ]
+  },
+  {
+    "pr": 938,
+    "title": "Plan a workshop's settings by the specs that can run them (#924)",
+    "merge": "5b4c3bc2121bb4e8fc35dc5bb2e162d981c86af6",
+    "author": "iwvelando",
+    "opened": "2026-12-24T00:12:25Z",
+    "merged": "2026-12-24T01:13:23Z",
+    "heads": [
+      {
+        "sha": "6ffaac87e8ff0154b0164c9bcf9ff8430ea214f6",
+        "run": 51470748815,
+        "created": "2026-12-24T00:12:28Z",
+        "attempts": 1,
+        "conclusion": "cancelled",
+        "shards": 12,
+        "passed": 0,
+        "passedAtNextPush": 0,
+        "minutesToNextPush": 7.6,
+        "chromiumEnd": 7.9,
+        "ended": 7.9
+      },
+      {
+        "sha": "34ce322fedde98671480f90e2c8c1b869e009e62",
+        "run": 51471956111,
+        "created": "2026-12-24T00:20:05Z",
+        "attempts": 2,
+        "conclusion": "success",
+        "shards": 12,
+        "passed": 12,
+        "passedAtNextPush": null,
+        "minutesToNextPush": null,
+        "chromiumEnd": 21,
+        "ended": 37.1
+      }
+    ]
+  }
 ]

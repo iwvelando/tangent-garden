@@ -36,18 +36,10 @@
     "policy": {
       "version": 6,
       "revision": "3ea28d76c08eecb2",
-      "files": [
-        "verify-plan-policy.mjs",
-        "webkit-relevance.mjs"
-      ]
+      "files": ["verify-plan-policy.mjs", "webkit-relevance.mjs"]
     },
     "class": "mixed",
-    "classes": [
-      "docs",
-      "product",
-      "tests",
-      "tooling"
-    ],
+    "classes": ["docs", "product", "tests", "tooling"],
     "full": null,
     "changes": [
       {
@@ -155,9 +147,7 @@
   "route": {
     "kind": "affected",
     "command": "make verify-change",
-    "reasons": [
-      "the plan's affected checks"
-    ]
+    "reasons": ["the plan's affected checks"]
   },
   "webkit": true,
   "parallel": true,
@@ -235,33 +225,25 @@
   "results": [
     {
       "name": "typecheck",
-      "units": [
-        "check:typecheck"
-      ],
+      "units": ["check:typecheck"],
       "ok": true,
       "seconds": 2.479295916
     },
     {
       "name": "vet",
-      "units": [
-        "check:vet"
-      ],
+      "units": ["check:vet"],
       "ok": true,
       "seconds": 4.0528288329999995
     },
     {
       "name": "format-check",
-      "units": [
-        "check:format"
-      ],
+      "units": ["check:format"],
       "ok": true,
       "seconds": 28.596100208
     },
     {
       "name": "build",
-      "units": [
-        "check:build"
-      ],
+      "units": ["check:build"],
       "ok": true,
       "seconds": 70.80378766700001
     },
@@ -280,9 +262,7 @@
     },
     {
       "name": "test-wasm",
-      "units": [
-        "check:wasm"
-      ],
+      "units": ["check:wasm"],
       "ok": true,
       "seconds": 137.97190508399999
     },
@@ -315,9 +295,7 @@
     },
     {
       "name": "test-browser",
-      "units": [
-        "chromium:tests/gallery.spec.ts"
-      ],
+      "units": ["chromium:tests/gallery.spec.ts"],
       "ok": true,
       "seconds": 45.02656241700001
     },

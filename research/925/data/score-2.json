@@ -1,0 +1,27 @@
+{
+  "earlier": {
+    "files": 254,
+    "expected": 4273
+  },
+  "faulty": {
+    "files": 254,
+    "expected": 4272,
+    "unexpected": 1
+  },
+  "earlierFailures": [],
+  "files": {
+    "garden.spec.ts": {
+      "selected": false,
+      "failed": 1
+    }
+  },
+  "failed": [
+    {
+      "name": "garden.spec.ts › cutoffs at their bounds are accepted, and invalid ones are refused under their fields",
+      "file": "garden.spec.ts",
+      "selected": false,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toHaveCSS(expected) failed"
+    }
+  ]
+}

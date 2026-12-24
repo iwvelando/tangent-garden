@@ -1,0 +1,11 @@
+diff --git a/web/garden/Preview.tsx b/web/garden/Preview.tsx
+index a0af3016..00765fb6 100644
+--- a/web/garden/Preview.tsx
++++ b/web/garden/Preview.tsx
+@@ -1876,3 +1876,6 @@ export function GardenPreview({
+     </dialog>
+   );
+ }
++
++// The lace opens from here, so it loads with the garden.
++void import("../lace/Preview");

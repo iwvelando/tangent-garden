@@ -44,7 +44,12 @@ const t = (s) => Date.parse(s) / 1000;
 const out = [];
 for (const p of pulls.sort((a, b) => a.number - b.number)) {
   const own = runs
-    .filter((r) => r.head_branch === p.head.ref && t(r.created_at) >= t(p.created_at) - 60 && t(r.created_at) <= t(p.merged_at))
+    .filter(
+      (r) =>
+        r.head_branch === p.head.ref &&
+        t(r.created_at) >= t(p.created_at) - 60 &&
+        t(r.created_at) <= t(p.merged_at),
+    )
     .sort((a, b) => t(a.created_at) - t(b.created_at));
   const heads = own.map((r, i) => {
     const next = own.slice(i + 1).find((n) => n.head_sha !== r.head_sha);
@@ -57,7 +62,8 @@ for (const p of pulls.sort((a, b) => a.number - b.number)) {
     const passedBy = (at) =>
       chromium.filter(
         (j) =>
-          j.conclusion === "success" && (at === null || t(j.completed_at) <= at),
+          j.conclusion === "success" &&
+          (at === null || t(j.completed_at) <= at),
       ).length;
     return {
       sha: r.head_sha,
@@ -68,13 +74,27 @@ for (const p of pulls.sort((a, b) => a.number - b.number)) {
       shards: chromium.length,
       passed: passedBy(null),
       passedAtNextPush: next ? passedBy(cut) : null,
-      minutesToNextPush: next ? +((cut - t(r.created_at)) / 60).toFixed(1) : null,
+      minutesToNextPush: next
+        ? +((cut - t(r.created_at)) / 60).toFixed(1)
+        : null,
       chromiumEnd: chromium.length
-        ? +((Math.max(...chromium.map((j) => t(j.completed_at) || 0)) - t(r.created_at)) / 60).toFixed(1)
+        ? +(
+            (Math.max(...chromium.map((j) => t(j.completed_at) || 0)) -
+              t(r.created_at)) /
+            60
+          ).toFixed(1)
         : null,
       ended: +((t(r.updated_at) - t(r.created_at)) / 60).toFixed(1),
     };
   });
-  out.push({ pr: p.number, title: p.title, merge: p.merge_commit_sha, author: p.user.login, opened: p.created_at, merged: p.merged_at, heads });
+  out.push({
+    pr: p.number,
+    title: p.title,
+    merge: p.merge_commit_sha,
+    author: p.user.login,
+    opened: p.created_at,
+    merged: p.merged_at,
+    heads,
+  });
 }
 console.log(JSON.stringify(out, null, 1));

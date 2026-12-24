@@ -1,0 +1,12 @@
+diff --git a/web/lace/lace.css b/web/lace/lace.css
+index e36430da..5b7e17bd 100644
+--- a/web/lace/lace.css
++++ b/web/lace/lace.css
+@@ -178,3 +178,7 @@
+ .lace-bowl-row .field {
+   margin: 0;
+ }
++/* The lace's paired fields stack their own label, control and help. */
++.pair > .field {
++  display: block;
++}

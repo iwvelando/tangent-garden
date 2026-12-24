@@ -1,0 +1,84 @@
+{
+  "earlier": {
+    "files": 254,
+    "expected": 4273
+  },
+  "faulty": {
+    "files": 254,
+    "expected": 4265,
+    "unexpected": 8
+  },
+  "earlierFailures": [],
+  "files": {
+    "caustic-relief.spec.ts": {
+      "selected": true,
+      "failed": 1
+    },
+    "climbing-relief.spec.ts": {
+      "selected": true,
+      "failed": 3
+    },
+    "color-bands.spec.ts": {
+      "selected": true,
+      "failed": 4
+    }
+  },
+  "failed": [
+    {
+      "name": "caustic-relief.spec.ts › light that stays in the glass says so, and terraces keep the words",
+      "file": "caustic-relief.spec.ts",
+      "selected": true,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toContainText(expected) failed"
+    },
+    {
+      "name": "climbing-relief.spec.ts › terraces cut the climb into landings, and a slider runs from the smooth slopes to them under one camera",
+      "file": "climbing-relief.spec.ts",
+      "selected": true,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toContainText(expected) failed"
+    },
+    {
+      "name": "climbing-relief.spec.ts › a landing is shown alone in either view, with its height, layers and area",
+      "file": "climbing-relief.spec.ts",
+      "selected": true,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toHaveText(expected) failed"
+    },
+    {
+      "name": "climbing-relief.spec.ts › a plaque with the evolute alone is one landing, noted at its own height and validated",
+      "file": "climbing-relief.spec.ts",
+      "selected": true,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toHaveText(expected) failed"
+    },
+    {
+      "name": "color-bands.spec.ts › the crown's landings open as a ground and three bands with three changes, in a file of their own",
+      "file": "color-bands.spec.ts",
+      "selected": true,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toHaveText(expected) failed"
+    },
+    {
+      "name": "color-bands.spec.ts › the print stops at any layer, in that layer's filament, in both views",
+      "file": "color-bands.spec.ts",
+      "selected": true,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toHaveValue(expected) failed"
+    },
+    {
+      "name": "color-bands.spec.ts › a floor ending inside a layer keeps its own filament in both views",
+      "file": "color-bands.spec.ts",
+      "selected": true,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toContainText(expected) failed"
+    },
+    {
+      "name": "color-bands.spec.ts › bands take any filaments, and the frame in the floor's is counted and shown",
+      "file": "color-bands.spec.ts",
+      "selected": true,
+      "earlier": "expected",
+      "error": "Error: expect(locator).toHaveText(expected) failed"
+    }
+  ]
+}
