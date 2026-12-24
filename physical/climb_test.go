@@ -813,6 +813,12 @@ func TestClimbOtherEvolutes(t *testing.T) {
 			q.Roles = []string{RoleCurve, RoleConstruction, RoleConstructionLines}
 			q.Design.Simplify = true
 			q.Climb = &Climb{High: 7.2}
+			if c.name == "parabola" {
+				// The disk about its box, not its automatic one, on whose scale
+				// the shortest normal shows only as a crumb a step wide between
+				// its neighbors, and gives way to the curve (sweep).
+				q.Disk = &PlanarDisk{X: 8.710274279621899e-09, Y: 3.3173500014666275, Radius: 12.798051976336934}
+			}
 			s := buildPlanar(t, q)
 			soundMesh(t, s.Solid)
 			// end is a curve point and its center of curvature, in

@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"math"
 	"math/cmplx"
+	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -784,9 +786,9 @@ func planarFingerprintRequests(t *testing.T) []PlanarSolidRequest {
 // runs it, matches amd64; arm64 fuses multiply-adds. A change that moves
 // any of them changes saved files.
 var planarGolden = map[string][]string{
-	"amd64": {"9c071e27fdcb22e1", "d093164de3aac9ba", "d3b1247c7a00c80f"},
-	"wasm":  {"9c071e27fdcb22e1", "d093164de3aac9ba", "d3b1247c7a00c80f"},
-	"arm64": {"509858c377623c9a", "0feedefe038dfbb2", "6dcc623c58f9940a"},
+	"amd64": {"35aa288e2705d4e4", "d093164de3aac9ba", "d3b1247c7a00c80f"},
+	"wasm":  {"35aa288e2705d4e4", "d093164de3aac9ba", "d3b1247c7a00c80f"},
+	"arm64": {"27e02fa63b552cce", "0feedefe038dfbb2", "6dcc623c58f9940a"},
 }
 
 func TestPlanarPackageFingerprints(t *testing.T) {
@@ -1290,6 +1292,60 @@ func TestCellCheckJudgesEveryCellKept(t *testing.T) {
 		got := cellCheck(c.cells, true, c.simplified, "a hint")
 		if got.Status != c.status || math.Abs(got.Value-c.value) > 1e-12 || !strings.Contains(got.Detail, c.detail) || !got.Required {
 			t.Errorf("%s: %s, %g mm, %q; want %s, %g mm, %q", c.name, got.Status, got.Value, got.Detail, c.status, c.value, c.detail)
+		}
+	}
+}
+
+// A figure of threefold symmetry sits on its own center, which its bounding box
+// misses, and a drawing the box already centers keeps that disk to the last
+// bit.
+func TestPlanarAutomaticDiskCenters(t *testing.T) {
+	petal := func(turn float64) []complex128 {
+		var out []complex128
+		for k := range 720 {
+			a := 2 * math.Pi * float64(k) / 720
+			out = append(out, cmplx.Rect(2+math.Cos(3*a), a+turn)+complex(5, -2))
+		}
+		return out
+	}
+	for _, turn := range []float64{0, 0.3, 1} {
+		d, ok := autoDisk([][]complex128{petal(turn)})
+		if !ok || math.Hypot(d.X-5, d.Y+2) > 1e-9 || math.Abs(d.Radius-3) > 1e-9 {
+			t.Errorf("turned by %g: %+v", turn, d)
+		}
+	}
+	var oval []complex128
+	for k := range 400 {
+		a := 2 * math.Pi * float64(k) / 400
+		oval = append(oval, complex(1+2*math.Cos(a), 3*math.Sin(a)))
+	}
+	if d, _ := autoDisk([][]complex128{oval}); d != (PlanarDisk{X: 1, Y: 0, Radius: 3}) {
+		t.Errorf("an ellipse: %+v", d)
+	}
+	// Any drawing: nothing lies outside, and no smaller disk holds the points
+	// it touches, which are either opposite or not all on one side.
+	rng := rand.New(rand.NewPCG(775, 1))
+	for range 200 {
+		pts := make([]complex128, 3+rng.IntN(40))
+		for i := range pts {
+			pts[i] = complex(rng.NormFloat64(), rng.NormFloat64()*rng.Float64())
+		}
+		c, r := smallestDisk([][]complex128{pts})
+		var at []float64
+		for _, p := range pts {
+			if e := cmplx.Abs(p - c); e > r*(1+1e-9) {
+				t.Fatalf("a point lies %g outside %g", e, r)
+			} else if e > r*(1-1e-7) {
+				at = append(at, cmplx.Phase(p-c))
+			}
+		}
+		slices.Sort(at)
+		gap := at[0] + 2*math.Pi - at[len(at)-1]
+		for i := 1; i < len(at); i++ {
+			gap = math.Max(gap, at[i]-at[i-1])
+		}
+		if len(at) < 2 || gap > math.Pi+1e-5 {
+			t.Fatalf("a smaller disk holds the points: %v", at)
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/cmplx"
+	"runtime"
 )
 
 // Plan describes the plan region L, the part of a plaque that is raised
@@ -207,6 +208,16 @@ func LimitsFor(q LaceSolidRequest) Limits {
 // runs under: the collector works to stay below it rather than let the
 // heap double, which WebAssembly memory, never returned, would keep.
 const MemoryBudget = 512 << 20
+
+// PlanarGCPercent is the collector's target a planar relief builds under in
+// the browser's worker. A build is one long call, so there the collector keeps
+// up only while it allocates, and settle lets it finish between stages.
+const PlanarGCPercent = 25
+
+// settle collects what a stage left before the next one asks for memory, which
+// WebAssembly never gives back: a page holds the most a build ever reached,
+// and may hold it twice while it grows (#775).
+func settle() { runtime.GC() }
 
 // ErrLimit marks a build that would pass a ceiling; nothing is returned.
 var ErrLimit = errors.New("ceiling")

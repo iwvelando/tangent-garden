@@ -33,6 +33,7 @@ func registerPlanarSolid() {
 			return `{"error":"enter relief settings"}`
 		}
 		debug.SetMemoryLimit(physical.MemoryBudget)
+		defer debug.SetGCPercent(debug.SetGCPercent(physical.PlanarGCPercent))
 		q, err := physical.ParsePlanarSolidRequest([]byte(args[0].String()))
 		var s *physical.PlanarSolid
 		if err == nil {

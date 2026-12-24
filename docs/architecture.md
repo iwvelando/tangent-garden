@@ -880,7 +880,7 @@ A required check that fails or is unresolved means not validated. A `Report` tha
 | Cutoff rounds | 12 |
 | Package | 64 MiB |
 
-The worker's Go heap runs under a 512 MiB soft limit (`MemoryBudget`). These caps bound work; they say nothing about how long a build takes or how much memory a device has.
+The worker's Go heap runs under a 512 MiB soft limit (`MemoryBudget`). WebAssembly memory never shrinks, and a build is one long call, in which the collector falls behind. So a planar relief collects at 25% growth (`PlanarGCPercent`) and again between stages (`settle`), which keeps what a page must hold near what the build uses. It matters most where a browser grows an engine's memory by copying it, since both copies are then held at once. These caps bound work; they say nothing about how long a build takes or how much memory a device has.
 
 **Determinism.** Equal inputs give equal bytes. The fingerprints in `physical/contract_test.go` pin four lace plaques (raised whole tiles, a recessed clean rim, openwork, and a face-down crop with simplifying) and `Example`'s ring and bar, for amd64, WebAssembly (`GOOS=js GOARCH=wasm`, run with Go's `go_js_wasm_exec`) and arm64. amd64 and WebAssembly agree bit for bit. arm64 fuses multiply-adds, so geometric predicates are written with explicit `float64(a*b) - float64(c*d)` conversions (`cross`, `dot`, `vec3`), and arm64 keeps its own fingerprints. A consumer's fixtures follow the same rule: pin against amd64 or WebAssembly output, never only a native arm64 run.
 

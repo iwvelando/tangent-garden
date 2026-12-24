@@ -736,6 +736,7 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 		}
 	}
 	c.sweep(g, lab)
+	settle()
 	c.lab, c.drawn = lab, drawn
 	var pts []complex128
 	add := func(x complex128) int32 {
@@ -1023,6 +1024,7 @@ func (c *climbField) joins(g *Grid, k [4]int, L [4]int32, corner func(int) compl
 // of different heights border.
 func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mesh, *ClimbReport, error) {
 	pts, segs, err := c.partition(g, lim)
+	settle()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1036,6 +1038,7 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	}
 	z := func(p, l int32) float64 { return over(pts[p], l) }
 	segs = straightBorders(pts, segs)
+	settle()
 	// Where the higher side changes along a border, the border gets a point
 	// of equal heights.
 	for i := range segs {
@@ -1102,6 +1105,7 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		}
 	}
 
+	settle()
 	m := &Mesh{}
 	ids := map[[2]int32]int32{}
 	vid := func(p int32, k int) int32 { // k = −1 is the bottom
@@ -1181,6 +1185,7 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		c.landings(rep, area)
 	}
 
+	settle()
 	// The floor and the bottom. Label 0 bounds the openings and, framed,
 	// the outside of the plaque, whose loop is the edge.
 	loops, err := chainLoops(pts, bounds[0])
