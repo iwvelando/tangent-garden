@@ -1,14 +1,15 @@
 name: Record verification observations
-# Keeps the evidence for the remote verification decision (#877) after
-# the artifacts expire. Each pull request run of `Verify` uploads its
-# verification plan and the comparison of that plan with every test's
-# outcome (`observe`, scripts/verify-observe.mjs). When a pull request's
-# run completes, this records that run's attempts; daily, it reconciles
-# the last 14 days, fetching only what the branch does not hold yet. It
-# merges compact records into observations.json.gz on the
-# `verification-evidence` branch, outside main's history: a record already
-# there is never dropped, and an unchanged branch is not written. A manual
-# run takes any window (docs/contributing.md, Verification plan).
+# Keeps the record of local plans against exhaustive runs after the
+# artifacts expire: pull request runs stay exhaustive (#877). Each pull
+# request run of `Verify` uploads its verification plan and the comparison
+# of that plan with every test's outcome (`observe`,
+# scripts/verify-observe.mjs). When a pull request's run completes, this
+# records that run's attempts; daily, it reconciles the last 14 days,
+# fetching only what the branch does not hold yet. It merges compact records
+# into observations.json.gz on the `verification-evidence` branch, outside
+# main's history: a record already there is never dropped, and an unchanged
+# branch is not written. A manual run takes any window
+# (docs/contributing.md, Verification plan).
 #
 # Runs on workflow_run, in the context of main with main's script, and
 # never checks out or runs pull request code: the artifacts are read as

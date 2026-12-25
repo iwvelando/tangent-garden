@@ -334,8 +334,8 @@ jobs:
           name: verification-plan
           path: verification-plan.json
           if-no-files-found: warn
-          # The longest GitHub keeps one: the evidence for #877 is
-          # collected from it (make verification-observations).
+          # The longest GitHub keeps one: the lasting record of plans and
+          # results is collected from it (make verification-observations).
           retention-days: 90
           # A rerun of every job plans the same merge again; the manifest
           # names the attempt that made it.
@@ -429,10 +429,11 @@ jobs:
   # Compares this pull request run's verification plan, made by `changes`
   # before any result, with every test's outcome: Chromium and WebKit from
   # their JSON reports, Go from the race shards' records, `check` as one
-  # job (scripts/verify-observe.mjs, #879). It is evidence for the remote
-  # verification decision (#877): nothing waits for it, it cannot fail the
-  # run, and it reads the run's own artifacts as data. A problem collecting
-  # them is a gap in the observation it uploads, not a failure.
+  # job (scripts/verify-observe.mjs, #879). It shows when a local plan left
+  # out a check; the run itself stays exhaustive (#877). Nothing waits for
+  # it, it cannot fail the run, and it reads the run's own artifacts as data.
+  # A problem collecting them is a gap in the observation it uploads, not a
+  # failure.
   observe:
     needs: [changes, check, race, browser, webkit]
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}

@@ -15,7 +15,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
+import { getFileInfo } from "prettier";
 import {
   buildGraph,
   loadProblem,
@@ -26,6 +27,7 @@ import {
 } from "./verify-graph.mjs";
 import * as policy from "./verify-plan-policy.mjs";
 import {
+  classify,
   comparison,
   effectiveUnits,
   engineReach,
@@ -91,6 +93,114 @@ test("a documentation edit selects nothing and keeps its own gate", () => {
   assert.equal(plan.selected.length, 0);
   assert.deepEqual(obligations(plan), ["docs-links"]);
   assert.equal(plan.excluded.length > 250, true);
+});
+
+// A rule's word that no check reads a file, held to the tests and the format
+// check themselves (#943).
+
+// Runs `make test-scripts` on a script test written for the purpose.
+const scriptTest = (body) => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-plan-"));
+  try {
+    const file = join(dir, "reads.test.mjs");
+    const at = JSON.stringify(root);
+    writeFileSync(
+      file,
+      `import { test } from "node:test";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+const root = ${at};
+test("reads", async () => {
+${body}
+});
+`,
+    );
+    const env = { ...process.env };
+    // This process's own, which would have the inner run report to it, take
+    // the outer Make's selection or load the module without the recipe.
+    for (const name of ["NODE_TEST_CONTEXT", "NODE_OPTIONS", "MAKEFLAGS"])
+      delete env[name];
+    const r = spawnSync("make", ["test-scripts", `SCRIPT_TESTS=${file}`], {
+      cwd: root,
+      encoding: "utf8",
+      env,
+    });
+    return { passed: r.status === 0, text: r.stdout + r.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("a script test that reads what no rule plans it for fails, naming the file", () => {
+  // The guide, however a test comes to read it.
+  for (const body of [
+    'readFileSync(root + "/docs/contributing.md", "utf8");',
+    'await readFile(new URL("file://" + root + "/docs/contributing.md"));',
+    // Through a program the test starts.
+    `execFileSync(process.execPath, ["-e", "fs.readFileSync('docs/contributing.md')"], { cwd: root });`,
+    // Taken for a missing file, so the test itself passes.
+    'try { readFileSync(root + "/docs/contributing.md"); } catch {}',
+  ]) {
+    const { passed, text } = scriptTest(body);
+    assert.equal(passed, false, body);
+    assert.match(
+      text,
+      /docs\/contributing\.md is read here, but the planner's rule "markdown"/,
+      body,
+    );
+  }
+  // A file whose changes the planner follows, the guide's name alone, and a
+  // document no change can hold.
+  const { passed, text } = scriptTest(
+    'readFileSync(root + "/Makefile"); String("docs/contributing.md"); readFileSync(root + "/node_modules/prettier/README.md");',
+  );
+  assert.equal(passed, true, text);
+});
+
+test("the engine's checks in make check are held to the same word", () => {
+  const recipe = execFileSync(
+    "make",
+    ["-n", "--no-print-directory", "test-wasm", "SKIP_WASM=1"],
+    { cwd: root, encoding: "utf8" },
+  );
+  for (const check of policy.wasmChecks)
+    assert.match(
+      recipe,
+      new RegExp(`^node --import \\S+/refuse-unread\\.mjs .*${check}$`, "m"),
+    );
+});
+
+test("every file the format check reads is planned with it", async () => {
+  const script = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+    .scripts["format:check"];
+  const names = script.replace("prettier --check ", "").split(" ");
+  const files = execFileSync(
+    "git",
+    ["ls-files", "--", ...names.map((n) => `:(glob)${n}`)],
+    { cwd: root, encoding: "utf8" },
+  )
+    .trim()
+    .split("\n");
+  // The settings Prettier reads, then one file of each kind each rule takes.
+  const kinds = new Map(
+    [".editorconfig", ".gitignore", ".prettierignore"].map((f) => [f, f]),
+  );
+  for (const f of files) {
+    const { ignored, inferredParser } = await getFileInfo(join(root, f), {
+      ignorePath: [".gitignore", ".prettierignore"].map((n) => join(root, n)),
+    });
+    // A rule that asks for the full suite plans every check.
+    if (!ignored && inferredParser && classify(f)?.effect !== "full")
+      kinds.set(`${classify(f)?.id} ${extname(f)}`, f);
+  }
+  assert.ok(kinds.size > 10, [...kinds].join("\n"));
+  const missing = [...kinds.values()].filter((f) => {
+    const plan = planOf([m(f)]);
+    // Durations alone have their own gate, which checks how they are written.
+    return plan.class !== "durations" && !units(plan).has("check:format");
+  });
+  assert.deepEqual(missing, []);
 });
 
 test("an isolated calculation reaches its area, its spec and the catalogs", () => {
@@ -825,6 +935,46 @@ test("a helper nothing imports or names expands to the full suite", () => {
   assert.match(plan.full.reasons[0].reason, /no test imports or names it/);
 });
 
+test("a fixture runs the test that reads it, and one nothing reads the full suite", () => {
+  // Every script fixture of this repository (#943). No string here names one,
+  // which would have the planner select this file for it.
+  const fixtures = repoSource().paths.filter((p) =>
+    /^scripts\/fixtures\//.test(p),
+  );
+  assert.ok(fixtures.length > 1);
+  for (const f of fixtures) {
+    const plan = planOf([m(f)]);
+    assert.equal(plan.full, null, f);
+    assert.ok(count(plan, "script") > 0, f);
+    lacks(plan, "script:scripts/verify-plan.test.mjs");
+    if (/rerun-unacquired/.test(f))
+      has(plan, "script:scripts/rerun-unacquired.test.mjs");
+  }
+  // A script that names the directory, as the policy does, reads none.
+  const unread = "scripts/fixtures/unread.json";
+  const plan = planChanges({
+    changes: [{ status: "A", path: unread }],
+    source: mini({
+      [unread]: "{}\n",
+      "scripts/rules.mjs": 'export const at = "scripts/fixtures/";\n',
+    }),
+    policy: miniPolicy,
+  });
+  assert.equal(plan.class, "full");
+  assert.match(plan.full.reasons[0].reason, /no test imports or names it/);
+});
+
+test("a helper edited with what already selects its spec stays affected", () => {
+  for (const changes of [
+    [m("tests/a.spec.ts"), m("tests/helper.ts")],
+    [m("tests/helper.ts"), m("tests/a.spec.ts")],
+  ]) {
+    const plan = planChanges({ changes, source: mini(), policy: miniPolicy });
+    assert.equal(plan.full, null);
+    has(plan, "chromium:tests/a.spec.ts");
+  }
+});
+
 test("a script test no recipe runs is reported, not silently selected", () => {
   const plan = planChanges({
     changes: [{ status: "A", path: "scripts/b.test.mjs" }],
@@ -1166,7 +1316,7 @@ test("the command plans this repository and writes a manifest", () => {
       ],
       { cwd: root, encoding: "utf8" },
     );
-    assert.match(out, /^Verification plan \(planner 6 /);
+    assert.match(out, /^Verification plan \(planner 7 /);
     const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
     assert.equal(plan.schema, "tangent-garden/verification-plan");
     assert.equal(plan.version, 1);

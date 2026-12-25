@@ -16,9 +16,11 @@
 // exempts out of the machinery (#919); version 6 counts what credits CI's
 // results to a reviewer's run as machinery (#920); version 7 adds the
 // workshop settings (#924); version 8 runs the planner's own tests with
-// every product change and test helper (#917).
+// every product change and test helper (#917); version 9 plans the format
+// check with every file it reads, and counts what holds the tests to the
+// rules' word that no check reads a file as machinery (#943).
 
-export const policyVersion = 8;
+export const policyVersion = 9;
 
 export const goModule = "tangentgarden";
 
@@ -376,6 +378,7 @@ const machineryFiles = exact(
   "scripts/race-record.mjs",
   "scripts/pre-pr.mjs",
   "scripts/webkit-relevance.mjs",
+  "scripts/refuse-unread.mjs",
   "scripts/check-durations.mjs",
   "tests/shards.ts",
   "tests/crash-retry.ts",
@@ -386,7 +389,8 @@ const machineryFiles = exact(
 // Each changed path takes the first rule that matches it. `effect` is one
 // of:
 // - full: the whole suite, with `reason`;
-// - none: nothing runs it (`reason`); `obligations` still apply;
+// - none: no test reads it (`reason`), which scripts/refuse-unread.mjs holds
+//   the script tests to (#943); any `units` and `obligations` still apply;
 // - durations: a shard schedule (#878's maintenance class);
 // - go, module, spec, helper: followed through the graphs;
 // - race-record: the race pass's record, read on both sides (`raceRecord`);
@@ -462,23 +466,18 @@ export const rules = [
   },
   {
     id: "repository-settings",
-    test: exact(
-      ".gitignore",
-      ".gitattributes",
-      ".editorconfig",
-      ".github/dependabot.yml",
-    ),
+    test: exact(".gitattributes", ".github/dependabot.yml"),
     effect: "none",
     class: "docs",
     reason: "repository settings that no check reads",
   },
   {
     id: "format-settings",
-    test: exact(".prettierignore"),
+    test: exact(".prettierignore", ".gitignore", ".editorconfig"),
     effect: "select",
     class: "tooling",
     units: ["check:format"],
-    reason: "decides what the format check covers",
+    reason: "decides what the format check covers and expects",
   },
   {
     id: "license",
@@ -516,7 +515,7 @@ export const rules = [
       path === "web/examples/thumbnails.json",
     effect: "select",
     class: "artwork",
-    units: ["check:build", "chromium:tests/gallery.spec.ts"],
+    units: ["check:format", "check:build", "chromium:tests/gallery.spec.ts"],
     broad: true,
     reason: "is gallery artwork, which the gallery and catalog specs show",
     obligations: ["thumbnails"],
@@ -543,7 +542,7 @@ export const rules = [
     test: (path) => path.startsWith("tests/crash-retry/"),
     effect: "select",
     class: "tests",
-    units: ["chromium:tests/crash-retry.spec.ts"],
+    units: ["check:format", "chromium:tests/crash-retry.spec.ts"],
     reason: "is the crash retry's own test project",
   },
   {
@@ -625,6 +624,7 @@ export const rules = [
     ),
     effect: "none",
     class: "tooling",
+    units: ["check:format"],
     reason: "is a research or measuring tool that no check runs",
     obligations: ["run-tool"],
   },
@@ -632,6 +632,7 @@ export const rules = [
     id: "script-fixtures",
     test: (path) => path.startsWith("scripts/fixtures/"),
     effect: "helper",
+    units: ["check:format"],
     reason: "is a fixture that script tests read by name",
   },
   {
@@ -639,7 +640,7 @@ export const rules = [
     test: exact("scripts/go-local-durations.json"),
     effect: "select",
     class: "tooling",
-    units: ["script:scripts/go-race.test.mjs"],
+    units: ["check:format", "script:scripts/go-race.test.mjs"],
     reason: "orders the local Go pool, which go-race's tests check",
   },
 ];

@@ -165,7 +165,7 @@ test("an isolated change runs its units, the invariants and the artwork", () => 
   assert.equal(stages.go, null);
   assert.deepEqual(stages.build.args, ["build"]);
   assert.deepEqual(stages.wasm.args, ["test-wasm", "SKIP_WASM=1"]);
-  // Full regeneration stays until #875 decides otherwise.
+  // Full regeneration stays, by the owner's decision in #875.
   assert.equal(stages.thumbnails.name, "thumbnails");
   assert.equal(stages.thumbnails.artwork, "full");
   const chromium = stageFor(stages, "test-browser");
@@ -1702,7 +1702,7 @@ test("Make passes the selection to Go, the script tests and the browsers", () =>
     /go-race\.mjs --local\s.*--packages "engine engine\/newton"/,
   );
   const scripts = dry("test-scripts", "SCRIPT_TESTS=scripts/a.test.mjs");
-  assert.match(scripts, /node --test scripts\/a\.test\.mjs\s*$/m);
+  assert.match(scripts, /^node .*--test scripts\/a\.test\.mjs\s*$/m);
   // With no selection, every script test runs, this file included.
   assert.match(dry("test-scripts"), /scripts\/verify-change\.test\.mjs/);
   assert.match(

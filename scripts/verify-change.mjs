@@ -28,7 +28,7 @@
 // leaves no result in its report, or a target the change exempts from the
 // race pass or returns to it ran otherwise (#919), so nothing the plan
 // selected can vanish on the way to the runner. The run builds the app once, regenerates the
-// whole gallery when the plan owes artwork (until #875 decides otherwise),
+// whole gallery when the plan owes artwork (the owner's decision in #875),
 // rebuilds only when that changed `web/examples`, serves each browser
 // stage its own preview, and fails when the candidate changes under it.
 //
@@ -227,8 +227,8 @@ export function stagesFor(
         stream: true,
       }
     : null;
-  // Full regeneration until #875 decides otherwise: the artwork interface
-  // a narrower generator would replace. Its gallery check runs after it.
+  // Always the full regeneration, by the owner's decision in #875. Its
+  // gallery check runs after it.
   const thumbnails = owed.has("thumbnails")
     ? {
         name: "thumbnails",

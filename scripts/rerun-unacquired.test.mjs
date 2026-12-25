@@ -10,9 +10,11 @@ import { join } from "node:path";
 import { MAX_ATTEMPTS, decide } from "./rerun-unacquired.mjs";
 
 const repo = "iwvelando/tangent-garden";
+// Named by its path in the repository, which is how the planner finds the test
+// that reads it.
 const recorded = JSON.parse(
   readFileSync(
-    join(import.meta.dirname, "fixtures", "rerun-unacquired.json"),
+    join(import.meta.dirname, "..", "scripts/fixtures/rerun-unacquired.json"),
     "utf8",
   ),
 );

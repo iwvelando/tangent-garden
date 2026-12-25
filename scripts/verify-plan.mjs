@@ -58,7 +58,9 @@ export const planVersion = 1;
 // (#924); version 4 took a change to either to reach every page.
 // Version 6 plans what an import() loads as its module does with whatever
 // loads that module (#939); version 5 took every import() to wait.
-export const plannerVersion = 6;
+// Version 7 expands for a helper or fixture whose readers select nothing
+// (#943); version 6 took any script naming its directory for a reader.
+export const plannerVersion = 7;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const hashFiles = (names) => {
@@ -808,7 +810,9 @@ export function planChanges({
   const app = appStructure(source, graph, policy);
   const wasm = goClosure(graph, policy.wasmEntry);
   const units = new Map(); // unit -> Set(reason)
+  let selections = 0; // Repeats too: a unit may have several reasons.
   const select = (unit, reason) => {
+    selections++;
     if (!units.has(unit)) units.set(unit, new Set());
     units.get(unit).add(reason);
   };
@@ -1333,11 +1337,9 @@ export function planChanges({
           classes.add("tests");
           if (/\.tsx?$/.test(path))
             select("check:format", `${path} is formatted`);
-          const before = units.size;
+          const before = selections;
           followModule(path, deleted);
-          const named =
-            consumers(graph, path).size || literalConsumers(graph, path).length;
-          if (!named && !deleted && units.size === before)
+          if (!deleted && selections === before)
             full.push({ path, reason: "no test imports or names it" });
           break;
         }

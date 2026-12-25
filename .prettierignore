@@ -1,3 +1,5 @@
 # Documentation is formatted by hand; Prettier would re-pad its long tables
-# on every edit, even when a file under docs/ is named explicitly.
+# on every edit, even when a file under docs/ is named explicitly. No check
+# reads Markdown, wherever it is (scripts/verify-plan-policy.mjs).
 docs/
+*.md
