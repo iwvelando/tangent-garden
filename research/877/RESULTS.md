@@ -10,6 +10,8 @@ Evaluated on `main` at `5a38b74e` (planner 6 `8a5989f9bf459917`, policy 8 `2dfee
 - **Plans do miss things.** Three of 15 seeded faults got past the plan, one of them in a documentation-only change.
 - **Documentation alone is the one exception I could defend,** as long as `check` still runs whole. It would release merges about an hour sooner in a month. I would still leave it, but this is the class where you might reasonably choose otherwise. Test changes would save more, and are harder to do safely; [the reasons are below](#why-not-test-changes).
 
+**Decision, 25 December 2026:** the owner chose to keep every check for every class, to keep the observation running unattended, and to give each of the two findings below its own issue. #891 and #892 close as not planned.
+
 ## Decision for each class
 
 | Class                                                           | Merges in 30 days |        Modeled saving, all of them | Evidence on omitted checks                                                                          | Recommendation                                            |
