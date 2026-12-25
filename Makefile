@@ -37,13 +37,14 @@ test-go-native:
 test-go-cover:
 	$(if $(COVER_SHARD),node scripts/go-race.mjs --native --cover $(COVER_SHARD),go test -cover -timeout 20m $(if $(GO_PACKAGES),$(addprefix ./,$(GO_PACKAGES)),./...))
 test-wasm: $(if $(SKIP_WASM),,wasm)
-	node --test scripts/preset-hashes.test.mjs
-	node scripts/test-wasm.mjs
-	node scripts/test-dev-worker.mjs
+	node --import ./scripts/refuse-unread.mjs --test scripts/preset-hashes.test.mjs
+	node --import ./scripts/refuse-unread.mjs scripts/test-wasm.mjs
+	node --import ./scripts/refuse-unread.mjs scripts/test-dev-worker.mjs
 # Tests of the project scripts that need no engine. SCRIPT_TESTS="<file>..."
-# runs only those, as make verify-change does for the ones its plan selects.
+# runs only those, as make verify-change does for the ones its plan selects. A
+# test that reads a file the planner says no check reads fails (#943).
 test-scripts:
-	node --test $(or $(SCRIPT_TESTS),scripts/verify-change.test.mjs scripts/verify-reuse.test.mjs scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/race-record.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs)
+	node --import ./scripts/refuse-unread.mjs --test $(or $(SCRIPT_TESTS),scripts/verify-change.test.mjs scripts/verify-reuse.test.mjs scripts/test-durations.test.mjs scripts/go-race.test.mjs scripts/race-record.test.mjs scripts/go-race-durations.test.mjs scripts/pre-pr.test.mjs scripts/ci-failure.test.mjs scripts/apt-cutoff.test.mjs scripts/precompressed-preview.test.mjs scripts/webkit-relevance.test.mjs scripts/rerun-unacquired.test.mjs scripts/verification-cost.test.mjs scripts/verification-report.test.mjs scripts/check-durations.test.mjs scripts/verify-plan.test.mjs scripts/verify-observe.test.mjs)
 # Times large implicit surfaces and curve meshes; ARGS="--compare <site or directory>" adds another engine.
 bench: wasm
 	node scripts/bench-spatial.mjs $(ARGS)

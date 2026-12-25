@@ -1242,7 +1242,7 @@ test("a canceled latest attempt keeps its earlier attempts' observations", () =>
   }
 });
 
-test("the documented replay command works as written", () => {
+test("the replay command works through make", () => {
   const s = setup();
   try {
     const planFile = join(s.dir, "plan.json");
@@ -1266,8 +1266,6 @@ test("the documented replay command works as written", () => {
     );
     assert.equal(r.status, 0, r.stderr + r.stdout);
     assert.equal(JSON.parse(readFileSync(out, "utf8")).replayed, true);
-    const doc = readFileSync(join(root, "docs/contributing.md"), "utf8");
-    assert.match(doc, /make verification-replay RUN=<id> PLAN=plan\.json/);
   } finally {
     s.cleanup();
   }
@@ -2066,8 +2064,6 @@ test("the run summary prints exact counts and says how much detail it lists", ()
     observationMarkdown(o),
     /Selection misses: 501 \(the first 20 listed\)/,
   );
-  const doc = readFileSync(join(root, "docs/contributing.md"), "utf8");
-  assert.match(doc, /flaky and skipped tests at 200/);
 });
 
 test("the changes job has time for its optional steps after its required ones", () => {

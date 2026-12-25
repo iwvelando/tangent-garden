@@ -1,9 +1,9 @@
 // Compares a pull request run's verification plan with what its exhaustive
 // checks actually did (#879): every test's outcome by tree, run, attempt
 // and environment, beside whether the plan selected it. Collection starts
-// with the planner and runs on every pull request; it is evidence for the
-// remote-verification decision in #877, and has no authority over what
-// runs or whether a run passes.
+// with the planner and runs on every pull request. It has no authority over
+// what runs or whether a run passes: the owner decided in #877 that these
+// runs stay exhaustive, so it shows when a local plan left out a check.
 //
 //   node scripts/verify-observe.mjs --ci --out FILE
 //       In CI's `observe` job: this run's plan, jobs and test reports.
@@ -184,6 +184,7 @@ const envsOf = (unit) =>
     go: ["go-native", "go-race"],
   })[unitKind(unit)] ?? [];
 const kindOfEnv = (env) => (env.startsWith("go-") ? "go" : env);
+// docs/contributing.md, Observing plans against exhaustive runs, states these.
 const limits = { failures: 500, flaky: 200, skips: 200, unobserved: 500 };
 
 function planProblem(plan) {
@@ -796,11 +797,15 @@ const evidenceFile = "observations.json.gz";
 const evidenceReadme = `# Verification plan observations
 
 This branch holds the durable record of how each pull request run's
-verification plan compared with its exhaustive results (#879, #877): one
+verification plan compared with its exhaustive results (#879): one
 compact record per run attempt in \`${evidenceFile}\`
 (\`tangent-garden/verification-observations\` v1, gzipped JSON). Records
 name runs, trees, plan revisions, outcome counts and missed tests; no logs,
 paths or machine details.
+
+Plans narrow local runs only: the owner decided in #877 that pull request
+runs stay exhaustive. The record shows when a local plan left out a check
+it needed.
 
 Read it from a checkout of main:
 
