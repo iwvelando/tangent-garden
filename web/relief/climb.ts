@@ -3,7 +3,8 @@
 // the caustic (#772; physical/climb.go): the setting a link saves, when it
 // applies, the report Go returns with each line's heights, and the words for
 // each construction. An engraving's members may rise in their order instead,
-// each at one height (#775; physical/order.go).
+// each at one height (#775; physical/order.go), or a study's curve with its own
+// curvature (#776; turns.ts).
 import { tiered } from "../help";
 import { count, readout } from "../number-format";
 import type { SchemaOf } from "../study-link";
@@ -15,17 +16,22 @@ import {
   type StepColors,
 } from "./colors";
 import type { ReliefPhysical, ReliefRole, ReliefSource } from "./model";
+import type { TurnReading, TurnReport } from "./turns";
 
 // The rise above the floor at a line's far end, in millimeters; the relief is
 // then the rise at the curve. Levels, absent for a smooth climb,
 // cuts it into that many landings (#769, physical/landings.go), whose
 // filaments are colors (#770). Order, for an engraving, stands each member at
 // one height by its value instead: up from the first member, or down from it.
+// Turns lets the curve alone rise with its curvature, full being the one that
+// stands at the high rise, in 1 over the study's unit, absent for automatic.
 export type Climb = {
   high: number;
   levels?: number;
   colors?: StepColors;
   order?: ClimbOrder;
+  turns?: TurnReading;
+  full?: number;
 };
 export type ClimbOrder = "up" | "down";
 
@@ -87,6 +93,8 @@ export type ClimbReport = {
   members?: ClimbMember[];
   shared?: ReliefRole[];
   trace?: Float32Array;
+  // A curve's that rises with its curvature, in place of its lines.
+  turns?: TurnReport;
 };
 export type ClimbMember = {
   index: number;
@@ -209,6 +217,9 @@ export const climbSchema: SchemaOf<Climb> = {
     levels: { optional: { range: [2, maxClimbLevels] } },
     colors: { optional: colorsSchema },
     order: { optional: { options: { up: true, down: true } } },
+    turns: { optional: { options: { magnitude: true, signed: true } } },
+    // Any positive number: about the largest there is.
+    full: { optional: { range: [0, 1.7e308] } },
   },
 };
 
@@ -244,11 +255,32 @@ export function orderUnavailable(
     return "Grooves keep one depth. Choose raised lines to rise.";
   return undefined;
 }
+// Why a curve cannot rise with its curvature here, or undefined when it can.
+// One that is straight throughout is refused by Go.
+export function turnsUnavailable(
+  source: ReliefSource,
+  p: Pick<ReliefPhysical, "treatment">,
+): string | undefined {
+  if (source.kind !== "curve" && source.kind !== "engraving")
+    return "Only a study's curve rises with its curvature.";
+  if (p.treatment !== "raised")
+    return "Grooves keep one depth. Choose raised lines to rise.";
+  return undefined;
+}
 // Why the climb kept with a relief does not apply here, if it does not.
 const climbIdle = (
   source: ReliefSource,
   p: Pick<ReliefPhysical, "treatment" | "climb">,
-) => (p.climb?.order ? orderUnavailable : climbUnavailable)(source, p);
+) =>
+  (p.climb?.order
+    ? orderUnavailable
+    : p.climb?.turns
+      ? turnsUnavailable
+      : climbUnavailable)(source, p);
+
+// A full curvature a request may carry.
+const wholeFull = (full: number | undefined) =>
+  full === undefined || (Number.isFinite(full) && full > 0);
 
 // The climb a relief is asked for: none where it does not apply.
 export const climbOf = (
@@ -283,7 +315,10 @@ export function settledClimb(
     colorsProblem(c.colors, c.levels ?? openingLevels, "landing");
   if (
     !c ||
-    (Number.isFinite(c.high) && wholeLevels(c.levels) && !bad) ||
+    (Number.isFinite(c.high) &&
+      wholeLevels(c.levels) &&
+      wholeFull(c.full) &&
+      !bad) ||
     !climbIdle(source, p)
   )
     return p;
@@ -299,6 +334,8 @@ export function settledClimb(
           : c.colors,
       }),
       ...(c.order && { order: c.order }),
+      ...(c.turns && { turns: c.turns }),
+      ...(c.full !== undefined && wholeFull(c.full) && { full: c.full }),
     },
   };
 }
@@ -325,14 +362,14 @@ export function landingAsked(l: Landing) {
 
 export const climbHelp = {
   heights: tiered(
-    "One height, lines that rise to where their neighbors meet them, or a rise where lines crowd.",
-    "An evolute's normals rise from the curve to their centers of curvature, a caustic's rays to their real contacts; the higher of two crossing lines shows. Incident light stays low, as do rays without a real contact. Where lines crowd, height is how much construction line lies near, blurred. Both need raised lines and a floor, and print face up.",
+    "One height, or a rise that follows the study: where its lines meet, how it turns, where lines crowd.",
+    "An evolute's normals rise to centers of curvature, a caustic's rays to their real contacts; where lines cross the higher shows. Incident light stays low, as do rays without one. The curve alone can rise by how sharply it turns. Where lines crowd, height is their length nearby, blurred. All need raised lines and a floor, and print face up.",
   ),
   low: "The curve's and frame's rise: above 0, at most 20 mm.",
   // An engraving's, which may also rise member by member.
   engraving: tiered(
     "One height, members that rise in order, or another rise its lines allow.",
-    "In order, each member stands by its value between the first and the last: one end low, the other high. Where members cross, the higher shows. A line every member draws alike stays low. Normals, rays and crowding rise as a single study's do. All need raised lines and a floor, and print face up.",
+    "In order, each member stands by its value between the first and the last: one end low, the other high. Where members cross, the higher shows. A line every member draws alike stays low. Normals, rays, curvature and crowding rise as a single study's do. All need raised lines and a floor, and print face up.",
   ),
   lowMember: "The lowest member's and frame's rise: above 0, at most 20 mm.",
   highMember: tiered(

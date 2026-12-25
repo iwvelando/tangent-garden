@@ -83,8 +83,8 @@ export type ReliefRim = "frame" | "open";
 // plaque's design, the lines and rim, the source disk (absent: automatic),
 // the tolerance and grid (absent: automatic), the profile's values, and
 // whether the workshop is open, a hidden seat in the back (absent: flat),
-// and lines that rise to their centers of curvature, member by member or
-// where they crowd (absent: one height).
+// and lines that rise to their centers of curvature, member by member, with
+// their curvature or where they crowd (absent: one height).
 // A garden has no roles, rim or disk.
 export type ReliefPhysical = {
   version: 1;
@@ -548,7 +548,10 @@ export function reliefRequest(
           ...(climb?.order && { values: source.values }),
           ...(source.lines && { lines: source.lines }),
         },
-    ...(!garden && !density && p.roles && { roles: [...p.roles] }),
+    // The curve alone rises with its curvature, whatever lines wait.
+    ...(climb?.turns
+      ? { roles: ["curve" as const] }
+      : !garden && !density && p.roles && { roles: [...p.roles] }),
     ...(!garden && p.disk && { disk: { ...p.disk } }),
     diameter: p.diameter,
     // Where lines crowd there are none to give a width, a rim or a tolerance:
@@ -600,6 +603,8 @@ export function reliefLabel(
     "climb.high": "High rise (mm)",
     "climb.levels": "Landings",
     "climb.order": "Heights",
+    "climb.turns": "Heights",
+    "climb.full": "Full curvature",
     density: "Heights",
     "density.blur": "Blur radius (mm)",
     "density.high": "High rise (mm)",
@@ -733,6 +738,13 @@ export function reliefProblem(
     return {
       field: "climb.levels",
       message: "Landings must be a whole number, 2–1,000.",
+    };
+  // Go reads 0 as automatic, which an empty field asks for.
+  if (p.climb?.turns && p.climb.full !== undefined && !(p.climb.full > 0))
+    return {
+      field: "climb.full",
+      message:
+        "The full curvature must be above 0; empty chooses it automatically.",
     };
   return p.climb?.levels !== undefined && p.climb.colors
     ? colorsProblem(p.climb.colors, p.climb.levels, "landing")

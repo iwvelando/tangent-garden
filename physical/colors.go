@@ -101,6 +101,10 @@ type ColorsReport struct {
 	Bands     []ColorRun    `json:"bands"`
 	Missing   []int         `json:"missing,omitempty"`
 	Layering  [2]float64    `json:"layering"`
+	// FrameTo is the last landing, counted from 1, that a frame standing above
+	// the lowest prints with, up from the floor (#776); Frame is then its top's
+	// filament.
+	FrameTo int `json:"frameTo,omitempty"`
 	// FloorLayer is the layer the floor's top ends on, 0 without a floor.
 	FloorLayer int `json:"floorLayer"`
 

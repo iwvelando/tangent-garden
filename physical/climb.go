@@ -29,6 +29,7 @@ package physical
 // wall.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -62,10 +63,15 @@ const (
 //     whole layer; each point takes the nearest (landings.go).
 //   - Order, OrderUp or OrderDown, instead stands each member of an engraving
 //     at one height by its value (#775, order.go), whatever its construction.
+//   - Turns, TurnsMagnitude or TurnsSigned, instead lets the curve alone rise
+//     with its own curvature (#776, turns.go), Full being the curvature that
+//     stands at full height, in the study's units, 0 for automatic.
 type Climb struct {
 	High   float64 `json:"high"`
 	Levels int     `json:"levels,omitempty"`
 	Order  string  `json:"order,omitempty"`
+	Turns  string  `json:"turns,omitempty"`
+	Full   float64 `json:"full,omitempty"`
 }
 
 func (c *Climb) validate(q *PlanarSolidRequest) error {
@@ -80,6 +86,9 @@ func (c *Climb) validate(q *PlanarSolidRequest) error {
 		return bad("climb.levels", fmt.Sprintf("Landings must be a whole number, 2–%s.", grouped(maxClimbLevels)))
 	}
 	if err := c.validateOrder(&q.Source); err != nil {
+		return err
+	}
+	if err := c.validateTurns(q); err != nil {
 		return err
 	}
 	switch {
@@ -145,6 +154,8 @@ type ClimbReport struct {
 	Members []ClimbMember `json:"members,omitempty"`
 	Shared  []string      `json:"shared,omitempty"`
 	Trace   []float32     `json:"-"`
+	// A curve's that rises with its curvature (#776), in place of its lines.
+	Turns *TurnReport `json:"turns,omitempty"`
 	// How many lines of each role every member draws alike.
 	sharedLines map[string]int
 	// gentlest and steepest are the most and the least a climbing line runs
@@ -186,9 +197,55 @@ type ClimbLine struct {
 
 // climbStroke is a straight stroke with its progress: s = s0 at o, rising
 // by ds per unit of (x − o)·d̂/L along it, held within the stroke's ends.
+//
+// Chained, it is a stretch of a line whose height changes from stretch to
+// stretch (turns.go). A round end that kept its end's height would then lift
+// the line behind it, so a stretch holds only the points between the two lines
+// through its ends, square to m0 and m1, and its progress runs from one to the
+// other, each distance in millimeters along the stretch's middle. At a joint both neighbors share that line, which halves their angle,
+// and so the height along it. A free end is round and level; one the disk cut
+// climbs on past it.
 type climbStroke struct {
-	a, b   complex128
-	s0, s1 float64 // progress at a and b
+	a, b       complex128
+	s0, s1     float64 // progress at a and b
+	chain      bool
+	m0, m1     complex128
+	ends, cuts [2]bool // whether a and b are free, or cut by the disk
+}
+
+// between is how far x lies from the line at a to the line at b, 0 to 1 between
+// them, and whether the stretch holds it.
+func (s *climbStroke) between(x complex128) (float64, bool) {
+	u, v := dot(x-s.a, s.m0), dot(s.b-x, s.m1)
+	w := 0.5
+	if u+v > 0 {
+		w = u / (u + v)
+	} else if u > v {
+		w = 1
+	} else {
+		w = 0
+	}
+	return w, (u >= 0 || s.ends[0]) && (v >= 0 || s.ends[1])
+}
+
+// within says whether x lies no farther than r from the segment.
+func (s *climbStroke) within(x complex128, r float64) bool {
+	e, p := s.b-s.a, x-s.a
+	u := max(0, min(1, dot(p, e)/dot(e, e)))
+	p -= complex(u, 0) * e
+	return dot(p, p) <= r*r
+}
+
+// progress is the stretch's height at w, held past its ends but where the disk
+// cut it.
+func (s *climbStroke) progress(w float64) float64 {
+	if w < 0 && !s.cuts[0] {
+		w = 0
+	}
+	if w > 1 && !s.cuts[1] {
+		w = 1
+	}
+	return math.Max(0, math.Min(1, s.s0+w*(s.s1-s.s0)))
 }
 
 // plane is a top z = z0 + gx·x + gy·y.
@@ -217,6 +274,20 @@ type climbField struct {
 	outer, floor float64
 	planes       []plane // by label; 0 is the floor's, unused
 	index        map[plane]int32
+	// cells is each label's chained stretch, −1 for a plane's; chained whether
+	// the strokes are such stretches, and near their level planes' labels, by
+	// height in steps of climbSame.
+	cells   []int32
+	links   [][2]int32 // the stretches joined before and after each
+	chained bool
+	near    map[int64]int32
+	// bands looks the stretches up, the highest first by tops, each one's
+	// higher end: the most of them near a point are shorter than a line is
+	// wide.
+	bands strokeBands
+	tops  []float64
+	// rim is the frame's label.
+	rim int32
 	// body, start and end are each stroke's labels, unless terraced.
 	body, start, end []int32
 	// tread is each terrace's label.
@@ -250,6 +321,18 @@ func (c *climbField) label(p plane) int32 {
 	if l, ok := c.index[p]; ok {
 		return l
 	}
+	key := int64(math.Round(p.z0 / climbSame))
+	if c.chained {
+		for d := int64(-1); d <= 1; d++ {
+			if l, ok := c.near[key+d]; ok && math.Abs(c.planes[l].z0-p.z0) < climbSame {
+				c.index[p] = l
+				return l
+			}
+		}
+		l := c.add(p, -1)
+		c.index[p], c.near[key] = l, l
+		return l
+	}
 	// A closed curve's first and last lines are one line, a rounding
 	// apart: planes that agree over the whole plaque are one plane, or they
 	// would trade wins along it.
@@ -259,11 +342,78 @@ func (c *climbField) label(p plane) int32 {
 			return int32(l)
 		}
 	}
-	l := int32(len(c.planes))
-	c.planes = append(c.planes, p)
+	l := c.add(p, -1)
 	c.index[p] = l
 	return l
 }
+
+func (c *climbField) add(p plane, cell int32) int32 {
+	c.planes, c.cells = append(c.planes, p), append(c.cells, cell)
+	return int32(len(c.planes) - 1)
+}
+
+// at is label l's height at x, wherever x lies; not the floor's. A stretch's
+// runs on along its chain, to the one that holds x: where the line climbs
+// steeply several fit between two nodes, and the border drawn between two that
+// are not neighbors still stands at the chain's own height.
+func (c *climbField) at(l int32, x complex128) float64 {
+	k := c.cells[l]
+	if k < 0 {
+		return c.planes[l].at(x)
+	}
+	way := 0
+	for range chainReach {
+		s := &c.strokes[k]
+		if next := c.links[k][1]; next >= 0 && way >= 0 && dot(s.b-x, s.m1) < 0 {
+			k, way = next, 1
+		} else if before := c.links[k][0]; before >= 0 && way <= 0 && dot(x-s.a, s.m0) < 0 {
+			k, way = before, -1
+		} else {
+			break
+		}
+	}
+	s := &c.strokes[k]
+	w, _ := s.between(x)
+	return c.top(s.progress(math.Max(-1, math.Min(2, w))))
+}
+
+// chainReach is how many stretches along its chain a label's height is sought:
+// far more than a grid cell holds.
+const chainReach = 256
+
+// link finds the stretches each one joins at one height.
+func (c *climbField) link() {
+	from := map[complex128]int32{}
+	for i, s := range c.strokes {
+		if !s.ends[0] {
+			from[s.a] = int32(i)
+		}
+	}
+	c.links = make([][2]int32, len(c.strokes))
+	for i := range c.links {
+		c.links[i] = [2]int32{-1, -1}
+	}
+	for i, s := range c.strokes {
+		if s.ends[1] {
+			continue
+		}
+		// The next in line, unless the chain closes here.
+		j := int32(i + 1)
+		if i+1 == len(c.strokes) || c.strokes[j].ends[0] || c.strokes[j].a != s.b {
+			var ok bool
+			if j, ok = from[s.b]; !ok {
+				continue
+			}
+		}
+		// At a jump each side keeps its own height up to the wall.
+		if c.strokes[j].s0 == s.s1 {
+			c.links[i][1], c.links[j][0] = j, int32(i)
+		}
+	}
+}
+
+// level says whether label l stands at one height.
+func (c *climbField) level(l int32) bool { return c.cells[l] < 0 && c.planes[l].level() }
 
 // top is the height at progress s.
 func (c *climbField) top(s float64) float64 {
@@ -277,24 +427,34 @@ func (c *climbField) top(s float64) float64 {
 	return c.low + (c.high-c.low)*s
 }
 
-func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, framed bool, outer, floor, low, high float64, levels *climbLevels) *climbField {
+// newClimbField takes the frame's own progress as rim: 0 stands it low.
+func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, framed bool, outer, floor, low, high, rim float64, levels *climbLevels) *climbField {
 	c := &climbField{strokes: strokes, half: half, clip: clip, radius: radius, gap: gap, framed: framed, outer: outer, floor: floor, low: floor + low, high: floor + high, levels: levels, rise: high - low,
-		planes: []plane{{}}, index: map[plane]int32{}}
+		planes: []plane{{}}, cells: []int32{-1}, index: map[plane]int32{}, near: map[int64]int32{},
+		chained: slices.ContainsFunc(strokes, func(s climbStroke) bool { return s.chain })}
 	if levels != nil {
 		c.low, c.high = levels.tops[0], levels.tops[len(levels.tops)-1]
 	}
 	c.label(plane{z0: c.low})
+	c.rim = c.label(plane{z0: c.top(rim)})
+	if c.chained {
+		c.link()
+	}
 	if levels != nil {
 		for _, z := range levels.tops {
 			c.tread = append(c.tread, c.label(plane{z0: z}))
 		}
 	} else {
-		for _, s := range strokes {
+		for i, s := range strokes {
 			c.start = append(c.start, c.label(plane{z0: c.top(s.s0)}))
 			c.end = append(c.end, c.label(plane{z0: c.top(s.s1)}))
 			d := s.b - s.a
 			if s.s0 == s.s1 {
 				c.body = append(c.body, c.start[len(c.start)-1])
+				continue
+			}
+			if s.chain {
+				c.body = append(c.body, c.add(plane{}, int32(i)))
 				continue
 			}
 			g := d * complex((c.high-c.low)*(s.s1-s.s0)/dot(d, d), 0)
@@ -321,8 +481,21 @@ func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, frame
 			}
 		}
 	}
-	if !slices.ContainsFunc(strokes, func(s climbStroke) bool { return s.s0 != s.s1 }) {
+	if !slices.ContainsFunc(strokes, func(s climbStroke) bool { return s.s0 != s.s1 || s.chain && s.s0 != strokes[0].s0 }) {
 		c.flat = newFlatStrokes(c)
+	} else if c.chained {
+		order := make([]int32, len(strokes))
+		for i, s := range strokes {
+			order[i] = int32(i)
+			// One the disk cut climbs on past its end.
+			top := math.Max(s.s0, s.s1)
+			if s.cuts[0] || s.cuts[1] {
+				top = 1
+			}
+			c.tops = append(c.tops, c.top(top))
+		}
+		slices.SortStableFunc(order, func(i, j int32) int { return cmp.Compare(c.tops[j], c.tops[i]) })
+		c.bands = newStrokeBands(c, order)
 	}
 	return c
 }
@@ -346,6 +519,9 @@ func (c *climbField) face(i int32, u float64) (int32, float64) {
 	s := &c.strokes[i]
 	v := math.Max(0, math.Min(1, u))
 	at := s.s0 + v*(s.s1-s.s0)
+	if s.chain && (u < 0 && s.cuts[0] || u > 1 && s.cuts[1]) {
+		at, u = s.progress(u), 0.5 // it climbs on
+	}
 	if c.levels != nil {
 		k := c.levels.of(at)
 		return c.tread[k], c.levels.tops[k]
@@ -369,15 +545,32 @@ func (c *climbField) face(i int32, u float64) (int32, float64) {
 func (c *climbField) winner(x complex128) (int32, float64) {
 	r := cmplx.Abs(x)
 	if r > c.clip {
-		return 1, c.low
+		return c.rim, c.planes[c.rim].z0
 	}
 	if c.flat != nil {
 		if s := c.flat.over(x); s != nil {
 			return s.label, s.top
 		}
 	}
-	i, j := c.place(x)
 	best, label := math.Inf(-1), int32(0)
+	if c.chained && c.flat == nil {
+		for _, s := range c.bands.at(x) {
+			if c.higher(best, c.tops[s]) {
+				break
+			}
+			w, holds := c.strokes[s].between(x)
+			if !holds || !c.strokes[s].within(x, c.half) {
+				continue
+			}
+			if l, z := c.face(s, w); c.higher(z, best) || !c.higher(best, z) && c.before(l, label) {
+				best, label = z, l
+			}
+		}
+		if label != 0 {
+			return label, best
+		}
+	}
+	i, j := c.place(x)
 	least, nearest, at := math.Inf(1), int32(-1), 0.0
 	for _, s := range c.buckets[j*c.n+i] {
 		u, d := c.on(s, x)
@@ -387,7 +580,7 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 		if d > c.half {
 			continue
 		}
-		if l, z := c.face(s, u); z > best || z == best && c.before(l, label) {
+		if l, z := c.face(s, u); c.higher(z, best) || !c.higher(best, z) && c.before(l, label) {
 			best, label = z, l
 		}
 	}
@@ -395,7 +588,7 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 		return label, best
 	}
 	if nearest < 0 || c.framed && c.clip-r <= c.gap {
-		return 1, c.low
+		return c.rim, c.planes[c.rim].z0
 	}
 	label, best = c.face(nearest, at)
 	for _, s := range c.buckets[j*c.n+i] {
@@ -410,7 +603,19 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 	return label, best
 }
 
+// higher says whether z stands above y. Stretches of a line that passes twice
+// over one place agree to a rounding, and would trade it back and forth.
+func (c *climbField) higher(z, y float64) bool {
+	if c.chained {
+		return z > y+climbSame
+	}
+	return z > y
+}
+
 func (c *climbField) before(a, b int32) bool {
+	if c.chained {
+		return a < b
+	}
 	p, q := c.planes[a], c.planes[b]
 	if p.level() != q.level() {
 		return p.level()
@@ -444,6 +649,11 @@ const (
 	// placed by halving, agree far closer, and a triple point within a
 	// cell's clearance of where its planes meet about as well.
 	climbWeld = 1e-3
+	// chainWeld is climbWeld where lines are chains, in millimeters, a tenth of a
+	// 0.2 mm layer: beside a tight turn a fragment too small for the grid gives
+	// way to its neighbor, whose height there differs by about this, and the
+	// step left is a wall no slicer sees and its triangles touch.
+	chainWeld = 0.02
 	// climbClear keeps a border this share of a step from the grid's
 	// nodes, as snap keeps the outline.
 	climbClear = 1e-3
@@ -464,6 +674,14 @@ func (c *climbField) banded(x complex128) bool {
 	if c.flat != nil {
 		return c.flat.over(x) != nil
 	}
+	if c.chained {
+		for _, s := range c.bands.at(x) {
+			if c.strokes[s].within(x, c.half) {
+				return true
+			}
+		}
+		return false
+	}
 	i, j := c.place(x)
 	for _, s := range c.buckets[j*c.n+i] {
 		if _, d := c.on(s, x); d <= c.half {
@@ -478,13 +696,13 @@ func (c *climbField) height(l int32, x complex128) float64 {
 	if l == 0 {
 		return c.floor
 	}
-	return c.planes[l].at(x)
+	return c.at(l, x)
 }
 
 // taller says whether label a stands higher than b about x.
 func (c *climbField) taller(a, b int32, x complex128) bool {
 	u, v := c.height(a, x), c.height(b, x)
-	return u > v || u == v && c.before(a, b)
+	return c.higher(u, v) || !c.higher(v, u) && c.before(a, b)
 }
 
 // climbCell is a cell of the grid, or an edge of one, as the tracing reads
@@ -621,13 +839,22 @@ func (w *climbWalk) until(l int32, back bool) (t float64, x complex128) {
 // would stand as a rib up the taller line's wall. A fragment nowhere two
 // nodes wide, apart from a larger piece of its region, becomes the highest
 // region below it that it borders, or, between taller ones alone, the
-// lowest of those. So a thinning line ends once.
+// lowest of those. So a thinning line ends once. A chain's stretches are often
+// narrower than a step themselves, where the line climbs steeply: neighbors
+// whose tops meet are one piece of it.
 func (c *climbField) sweep(g *Grid, lab []int32) {
 	if 2*c.half < 3*g.H {
 		return // the lines themselves are this thin
 	}
 	n, m := g.NX, g.NY
 	around := [4]int{1, n, -1, -n}
+	// region is what a fragment is a fragment of: its label's, or the chain.
+	region := func(l int32) int32 {
+		if c.chained {
+			return 1
+		}
+		return l
+	}
 	// The nodes at the grid's own edge are outside every plan.
 	for range climbSweeps {
 		piece := make([]int32, n*m)
@@ -643,24 +870,30 @@ func (c *climbField) sweep(g *Grid, lab []int32) {
 			for i := 0; i < len(members[id-1]); i++ {
 				at := int(members[id-1][i])
 				for _, d := range around {
-					if l := at + d; l >= 0 && l < n*m && piece[l] == 0 && lab[l] == lab[k] {
+					if l := at + d; l >= 0 && l < n*m && piece[l] == 0 && (lab[l] == lab[k] || c.runsOn(g, lab, at, l)) {
 						piece[l] = id
 						members[id-1] = append(members[id-1], int32(l))
 					}
 				}
 			}
-			largest[lab[k]] = max(largest[lab[k]], len(members[id-1]))
+			largest[region(lab[k])] = max(largest[region(lab[k])], len(members[id-1]))
 		}
 		changed := false
 		for _, nodes := range members {
 			own := lab[nodes[0]]
-			if len(nodes) == largest[own] || len(nodes) > climbCrumb {
+			if len(nodes) == largest[region(own)] || len(nodes) > climbCrumb {
 				continue
+			}
+			// same says whether a node is the fragment's: of its label, or, in a
+			// chain, of its piece.
+			same, id := func(k int) bool { return lab[k] == own }, piece[nodes[0]]
+			if c.chained {
+				same = func(k int) bool { return piece[k] == id }
 			}
 			thin := true
 			for _, k := range nodes {
 				at := int(k)
-				if i, j := at%n, at/n; i+1 < n && j+1 < m && lab[at+1] == own && lab[at+n] == own && lab[at+n+1] == own {
+				if i, j := at%n, at/n; i+1 < n && j+1 < m && same(at+1) && same(at+n) && same(at+n+1) {
 					thin = false
 					break
 				}
@@ -674,7 +907,7 @@ func (c *climbField) sweep(g *Grid, lab []int32) {
 			fits := func(o int32, lower bool) bool {
 				for _, k := range nodes {
 					y := g.At(int(k)%n, int(k)/n)
-					if o != 0 && c.height(o, y) < c.low-climbWeld || c.taller(own, o, y) != lower {
+					if o != 0 && c.height(o, y) < c.low-climbWeld || c.taller(lab[k], o, y) != lower {
 						return false
 					}
 				}
@@ -684,7 +917,7 @@ func (c *climbField) sweep(g *Grid, lab []int32) {
 			for _, k := range nodes {
 				for _, d := range around {
 					l := int(k) + d
-					if l < 0 || l >= n*m || lab[l] == own {
+					if l < 0 || l >= n*m || same(l) {
 						continue
 					}
 					switch o := lab[l]; {
@@ -713,6 +946,16 @@ func (c *climbField) sweep(g *Grid, lab []int32) {
 			return
 		}
 	}
+}
+
+// runsOn says whether the top runs on between two neighboring nodes of a chain,
+// from one stretch to another whose height there is the same.
+func (c *climbField) runsOn(g *Grid, lab []int32, k, l int) bool {
+	if !c.chained || lab[k] == 0 || lab[l] == 0 {
+		return false
+	}
+	x := (g.At(k%g.NX, k/g.NX) + g.At(l%g.NX, l/g.NX)) / 2
+	return math.Abs(c.at(lab[k], x)-c.at(lab[l], x)) < chainWeld
 }
 
 // partition traces the regions of the footprint by highest plane. Each grid
@@ -1013,7 +1256,7 @@ func (c *climbField) joins(g *Grid, k [4]int, L [4]int32, corner func(int) compl
 	case w == L[1] || w == L[3]:
 		return 1
 	}
-	if c.planes[L[0]].at(x)+c.planes[L[2]].at(x) >= c.planes[L[1]].at(x)+c.planes[L[3]].at(x) {
+	if c.at(L[0], x)+c.at(L[2], x) >= c.at(L[1], x)+c.at(L[3], x) {
 		return 0
 	}
 	return 1
@@ -1034,17 +1277,23 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		if l == 0 {
 			return rest
 		}
-		return math.Max(c.low, math.Min(c.high, c.planes[l].at(x)))
+		return math.Max(c.low, math.Min(c.high, c.at(l, x)))
 	}
 	z := func(p, l int32) float64 { return over(pts[p], l) }
+	weld := climbWeld
+	if c.chained {
+		weld = chainWeld
+	}
 	segs = straightBorders(pts, segs)
 	settle()
 	// Where the higher side changes along a border, the border gets a point
-	// of equal heights.
+	// of equal heights. Two stretches of a chain can trade sides at a step,
+	// where one's own height lines cross; the point then takes one of the two.
+	even := map[int32]bool{}
 	for i := range segs {
 		s := segs[i]
 		d0, d1 := z(s.a, s.l)-z(s.a, s.r), z(s.b, s.l)-z(s.b, s.r)
-		if s.l == 0 || s.r == 0 || !(d0 > climbWeld && d1 < -climbWeld || d0 < -climbWeld && d1 > climbWeld) {
+		if s.l == 0 || s.r == 0 || !(d0 > weld && d1 < -weld || d0 < -weld && d1 > weld) {
 			continue
 		}
 		p, q := pts[s.a], pts[s.b]
@@ -1057,8 +1306,14 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 				hi = mid
 			}
 		}
-		pts = append(pts, p+complex((lo+hi)/2, 0)*(q-p))
+		at := (lo + hi) / 2
+		if c.chained {
+			// A step at an end would leave two points in one place.
+			at = math.Max(climbClear, math.Min(1-climbClear, at))
+		}
+		pts = append(pts, p+complex(at, 0)*(q-p))
 		x := int32(len(pts) - 1)
+		even[x] = true
 		segs[i].b = x
 		segs = append(segs, climbSeg{x, s.b, s.l, s.r})
 	}
@@ -1087,13 +1342,13 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		})
 		from := 0
 		for i := range ls {
-			if i+1 < len(ls) && z(int32(p), ls[i+1])-z(int32(p), ls[i]) < climbWeld {
+			if i+1 < len(ls) && (even[int32(p)] || z(int32(p), ls[i+1])-z(int32(p), ls[i]) < weld) {
 				continue
 			}
 			// The level one's height when one of them is level.
 			h := z(int32(p), ls[from])
 			for _, l := range ls[from : i+1] {
-				if l == 0 || c.planes[l].level() {
+				if l == 0 || c.level(l) {
 					h = z(int32(p), l)
 				}
 			}
@@ -1511,6 +1766,14 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	}
 	if r.Order != "" {
 		out = append(out, r.orderChecks(q)...)
+	}
+	if r.Turns != nil {
+		if r.Turns.Reading == TurnsSigned {
+			// Each way has half the rise.
+			out[0].Label, out[0].Value = "Climb from neutral to either end", rise/2
+			out[0].Status = pass(rise/2 >= q.Profile.ZDetail)
+		}
+		out = append(out, r.turnChecks()...)
 	}
 	if low, why := whyLow(r.contacts); low > 0 {
 		out = append(out, CheckItem{ID: "climb-low", Label: "Rays that stay low", Evidence: Exact, Status: StatusWarn, Value: float64(low),

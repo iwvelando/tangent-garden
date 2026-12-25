@@ -315,7 +315,7 @@ func TestLandingsUnequalLevels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := newClimbField([]climbStroke{{-20, 20, 0, 1}}, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, lv)
+	c := newClimbField([]climbStroke{{a: -20, b: 20, s0: 0, s1: 1}}, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, 0, lv)
 	m, _, err := c.climbSolid(g, Base{Radius: 30, Framed: true}, 1.6, DefaultLimits)
 	if err != nil {
 		t.Fatal(err)
@@ -506,7 +506,7 @@ func TestLandingsAgainstTheSteppedConstruction(t *testing.T) {
 	var climbs []climbStroke
 	for _, l := range q.Source.Polylines {
 		a, b := complex(l.Points[0][0], l.Points[0][1]), complex(l.Points[1][0], l.Points[1][1])
-		climbs = append(climbs, climbStroke{a, b, l.Climb[0], l.Climb[1]})
+		climbs = append(climbs, climbStroke{a: a, b: b, s0: l.Climb[0], s1: l.Climb[1]})
 		plan.Strokes = append(plan.Strokes, Stroke{A: a, B: b, Straight: true, Half: 1})
 	}
 	g, err := Sample(plan, 0.2, 1.4, DefaultLimits)
@@ -514,7 +514,7 @@ func TestLandingsAgainstTheSteppedConstruction(t *testing.T) {
 		t.Fatal(err)
 	}
 	lv := newClimbLevels(equalLevels(6), 1.6, 1.2, 9.2, q.Profile)
-	c := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, lv)
+	c := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, 0, lv)
 	tier := make([]int16, len(g.F))
 	for k := range g.F {
 		if g.F[k] < 0 {

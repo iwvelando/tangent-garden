@@ -106,3 +106,9 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* Curvature's two readings (#776), beside a note on the one chosen: as wide
+   pressed, in bold, as not, so choosing one moves neither. */
+.relief-order .keyhole-faces button {
+  min-width: 7.5rem;
+}

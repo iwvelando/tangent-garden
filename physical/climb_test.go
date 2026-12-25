@@ -557,14 +557,14 @@ func TestClimbSlabsStackIntoTheTerraces(t *testing.T) {
 	var climbs []climbStroke
 	for _, l := range q.Source.Polylines {
 		a, b := complex(l.Points[0][0], l.Points[0][1]), complex(l.Points[1][0], l.Points[1][1])
-		climbs = append(climbs, climbStroke{a, b, l.Climb[0], l.Climb[1]})
+		climbs = append(climbs, climbStroke{a: a, b: b, s0: l.Climb[0], s1: l.Climb[1]})
 		plan.Strokes = append(plan.Strokes, Stroke{A: a, B: b, Straight: true, Half: 1})
 	}
 	g, err := Sample(plan, 0.2, 1.4, DefaultLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
-	field := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, newClimbLevels(equalLevels(6), 1.6, 1.2, 9.2, q.Profile))
+	field := newClimbField(climbs, 1, 28, 30, 1, true, 30, 1.6, 1.2, 9.2, 0, newClimbLevels(equalLevels(6), 1.6, 1.2, 9.2, q.Profile))
 	field.keep = true
 	_, r, err := field.climbSolid(g, Base{Radius: 30, Framed: true}, 1.6, DefaultLimits)
 	if err != nil {

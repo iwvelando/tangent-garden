@@ -92,6 +92,7 @@ import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
 import { climbHelp } from "../web/relief/climb";
 import { crowdingHelp } from "../web/relief/density";
+import { turnHelp } from "../web/relief/turns";
 import { colorHelp } from "../web/relief/colors";
 import { eyeHelp } from "../web/lace/eye";
 import { detailHelp } from "../web/detail/model";
@@ -241,6 +242,10 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("relief lowest member", climbHelp.lowMember, true);
   add("relief highest member", climbHelp.highMember);
   add("relief members gathered", climbHelp.gather, true);
+  // A curve that rises with its curvature (#776): its low rise beside the
+  // floor, then its high one beside the full curvature.
+  for (const k of ["low", "high", "full"] as const)
+    add(`relief turns ${k}`, turnHelp[k], true);
   // A rise where lines crowd (#774): its floor beside the diameter, then its
   // rise and blur, its transfer and full height, in pairs.
   for (const k of ["floor", "high", "blur", "transfer", "full"] as const)
@@ -2135,6 +2140,7 @@ test("the relief workshop's help fits both tiers and states the engine's limits"
     "a caustic's rays to their real contacts",
     "Incident light stays low",
     "need raised lines and a floor, and print face up",
+    "The curve alone can rise by how sharply it turns",
     "The rise at full density: above 0, at most 2,000 mm",
     "a radius of 0.2–300 mm",
     "Above 0, at most 10,000",

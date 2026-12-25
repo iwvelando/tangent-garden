@@ -369,6 +369,9 @@ type planarPath struct {
 	// shared marks a line every member of an engraving draws alike, in a
 	// climb in order (#775), and again every copy of it but the first.
 	shared, again bool
+	// turns is a piece of a curve that rises with its curvature (#776), which
+	// brings its own strokes.
+	turns *turnPiece
 }
 
 func (q *PlanarSolidRequest) validate() error {
@@ -626,6 +629,19 @@ func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 	}
 	if work > engine.MaxFamilyWork {
 		return nil, &FieldError{"source.studies", "These members' work, together, exceeds an engraving's limit. Reduce members or samples in the engraving."}
+	}
+	return out, nil
+}
+
+// recorded are the studies as the settings keep them.
+func recorded(studies []engine.Request) ([]json.RawMessage, error) {
+	out := make([]json.RawMessage, len(studies))
+	for i, st := range studies {
+		b, err := json.Marshal(st)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = b
 	}
 	return out, nil
 }
@@ -1488,6 +1504,10 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	// A climb in order's places, by member, and the lines all of them share.
 	var places []float64
 	var shared map[string]int
+	// Curves that rise with their curvature, the one that stands at full
+	// height and the even one.
+	var turns []*turnLine
+	var full, even float64
 	var garden engine.GardenResult
 	switch kind {
 	case PlanarCurve, PlanarEngraving:
@@ -1528,6 +1548,20 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				s.Source.Virtual += virt
 			}
 			return nil
+		}
+		if q.Climb != nil && q.Climb.Turns != "" {
+			if turns, full, even, err = s.prepareTurns(&q, studies, rho, margin, memberErr); err != nil {
+				return nil, err
+			}
+			paths = turnPaths(turns, s.Scale)
+			for _, p := range paths {
+				s.Source.Points += len(p.points)
+			}
+			s.Source.Members = len(studies)
+			if q.Source.Studies, err = recorded(studies); err != nil {
+				return nil, err
+			}
+			break
 		}
 		if q.Climb != nil && q.Climb.Order == "" {
 			for i, st := range studies {
@@ -1574,12 +1608,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.Source.Members = len(studies)
 		s.Source.Points = points
 		// The settings record each study as Go read it.
-		for i, st := range studies {
-			b, err := json.Marshal(st)
-			if err != nil {
-				return nil, err
-			}
-			q.Source.Studies[i] = b
+		if q.Source.Studies, err = recorded(studies); err != nil {
+			return nil, err
 		}
 	case PlanarGarden:
 		var gq engine.GardenRequest
@@ -1709,6 +1739,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		path   int
 	}
 	var lines []centerline
+	var chains [][]climbStroke // each line's, where the curve rises with its curvature
 	reports := make([]PlanarPath, len(paths))
 	memberPaths := map[int]int{}
 	memberHad := map[int]bool{}
@@ -1731,11 +1762,22 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			memberPaths[p.member]++
 			continue
 		}
-		pts := make([]complex128, len(p.points))
-		for k, z := range p.points {
-			pts[k] = mm(z)
+		var pieces [][]complex128
+		var cut bool
+		var dev float64
+		if p.turns != nil {
+			var up [][]climbStroke
+			pieces, up, cut, dev = p.turns.strokes(rho, q.Tolerance/2, q.Climb.High-q.Design.Relief)
+			chains = append(chains, up...)
+		} else {
+			pts := make([]complex128, len(p.points))
+			for k, z := range p.points {
+				pts[k] = mm(z)
+			}
+			var simple []complex128
+			simple, dev = simplifyLine(pts, q.Tolerance/2)
+			pieces, cut = clipLine(simple, rho)
 		}
-		simple, dev := simplifyLine(pts, q.Tolerance/2)
 		r.Error = p.err*S + dev
 		if p.unresolved {
 			s.Approximation.Unresolved++
@@ -1745,7 +1787,6 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		}
 		s.Approximation.Source = math.Max(s.Approximation.Source, p.err*S)
 		s.Approximation.Simplify = math.Max(s.Approximation.Simplify, dev)
-		pieces, cut := clipLine(simple, rho)
 		r.Clipped = cut
 		for _, piece := range pieces {
 			for k := 1; k < len(piece); k++ {
@@ -2057,9 +2098,14 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			cs = nil
 			settle()
 			var climbs []climbStroke
+			for li, up := range chains {
+				if !paths[lines[li].path].again {
+					climbs = append(climbs, up...)
+				}
+			}
 			for k, st := range plan.Strokes {
 				p := paths[lines[owner[k]].path]
-				if p.again {
+				if p.again || turns != nil {
 					continue
 				}
 				// Progress along the source's whole segment, not the part
@@ -2072,13 +2118,17 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					u := dot(x-a, b-a) / dot(b-a, b-a)
 					return p.climb[0] + math.Max(0, math.Min(1, u))*(p.climb[1]-p.climb[0])
 				}
-				climbs = append(climbs, climbStroke{st.A, st.B, at(st.A), at(st.B)})
+				climbs = append(climbs, climbStroke{a: st.A, b: st.B, s0: at(st.A), s1: at(st.B)})
 			}
 			var lv *climbLevels
 			if n := q.Climb.Levels; n > 0 {
 				lv = newClimbLevels(equalLevels(n), s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Profile)
 			}
-			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, lv)
+			rim := 0.0
+			if turns != nil {
+				rim = turnShare(q.Climb.Turns, 0, 1) // where a straight stretch stands
+			}
+			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, rim, lv)
 			field.keep = q.Colors != nil
 			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
 			if err == nil && field.keep {
@@ -2091,7 +2141,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				s.ClimbReport.fins, s.ClimbReport.finLevel = field.fins(g, q.Profile.XYDetail)
 			}
 			if err == nil && lv != nil && places == nil {
-				smooth = newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, nil)
+				smooth = newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, rim, nil)
 				if slope, _, err := smooth.climbSolid(g, base, s.Levels.Rest, lim); err == nil {
 					s.ClimbReport.Between = field.between(slope, smooth.low, smooth.high)
 				}
@@ -2112,9 +2162,13 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					s.ClimbReport.inOrder(field, &q, places, own, paths, shared)
 					s.Top = s.ClimbReport.peak()
 				}
+				if turns != nil {
+					s.ClimbReport.turned(field, &q, turns, full, even, field.planes[field.rim].z0)
+					s.Top = s.ClimbReport.peak()
+				}
 				for _, p := range paths {
-					if places != nil && !p.shared {
-						continue // its height is its member's
+					if places != nil && !p.shared || turns != nil {
+						continue // its height is its member's, or its own along it
 					}
 					climbing := p.climb[0] != p.climb[1]
 					if at, ok := role[p.role]; !ok || climbing && !climber[p.role] {
@@ -2136,7 +2190,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				}
 				s.ClimbReport.Smooth = whole.Profiles
 				if base.Framed {
-					s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{"frame", field.low, field.low})
+					s.ClimbReport.Roles = append(s.ClimbReport.Roles, ClimbRole{"frame", field.planes[field.rim].z0, field.planes[field.rim].z0})
 				}
 			}
 			g = nil
