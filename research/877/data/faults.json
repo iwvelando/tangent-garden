@@ -1,0 +1,520 @@
+[
+  {
+    "name": "control",
+    "runs": [
+      {
+        "unit": "go:physical",
+        "status": 0,
+        "failed": [],
+        "passed": null
+      },
+      {
+        "unit": "chromium:tests/climbing-relief.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "20"
+      },
+      {
+        "unit": "chromium:tests/relief.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "12"
+      },
+      {
+        "unit": "chromium:tests/lace-physical.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "21"
+      },
+      {
+        "unit": "chromium:tests/animation.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "62"
+      },
+      {
+        "unit": "chromium:tests/planar-path-playback.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "7"
+      },
+      {
+        "unit": "chromium:tests/planar-loop.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "8"
+      },
+      {
+        "unit": "chromium:tests/study-link.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "133"
+      },
+      {
+        "unit": "chromium:tests/density-relief.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "13"
+      },
+      {
+        "unit": "webkit:tests/webkit.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "2"
+      },
+      {
+        "unit": "chromium:tests/ordered-relief.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "8"
+      },
+      {
+        "unit": "chromium:tests/gallery.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "30"
+      },
+      {
+        "unit": "script:scripts/verify-plan.test.mjs",
+        "status": 0,
+        "failed": [],
+        "passed": null
+      },
+      {
+        "unit": "chromium:tests/garden.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "31"
+      }
+    ]
+  },
+  {
+    "name": "mesh-touching",
+    "area": "shared mesh validation",
+    "class": "product",
+    "full": false,
+    "chromium": 53,
+    "webkit": 1,
+    "go": 1,
+    "script": 4,
+    "runs": [
+      {
+        "unit": "go:physical",
+        "status": 0,
+        "failed": [],
+        "passed": null
+      }
+    ],
+    "verdict": "no probe failed",
+    "wholePackage": {
+      "unit": "go:physical",
+      "status": 0,
+      "seconds": 525
+    }
+  },
+  {
+    "name": "landing-number",
+    "area": "print engine code",
+    "class": "product",
+    "full": false,
+    "chromium": 53,
+    "webkit": 1,
+    "go": 1,
+    "script": 4,
+    "runs": [
+      {
+        "unit": "go:physical",
+        "status": 1,
+        "failed": ["TestLandingsSixRises"],
+        "passed": null,
+        "tail": "    landings_test.go:45: landing 6 is {From:5 To:6 Asked:[10.8 10.8] Top:10.8 First:47 Layer:54 Area:9.55664754953936}, want {from:6 to:6 top:10.8 first:47 layer:54} | FAIL | FAIL\ttangentgarden/physical\t0.455s | FAIL"
+      },
+      {
+        "unit": "chromium:tests/climbing-relief.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/climbing-relief.spec.ts:235:1 \u203a terraces cut the climb into landings, and a slider runs from the smooth slopes to them under one camera "
+        ],
+        "passed": "3",
+        "tail": "    [chromium] \u203a tests/climbing-relief.spec.ts:235:1 \u203a terraces cut the climb into landings, and a slider runs from the smooth slopes to them under one camera  |   16 did not run |   3 passed (53.3s) |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "3mf-winding",
+    "area": "exported files",
+    "class": "product",
+    "full": false,
+    "chromium": 53,
+    "webkit": 1,
+    "go": 1,
+    "script": 4,
+    "runs": [
+      {
+        "unit": "go:physical",
+        "status": 1,
+        "failed": ["TestThreeMFRoundTripsExactly"],
+        "passed": null,
+        "tail": "    threemf_test.go:56: index 1 | FAIL | FAIL\ttangentgarden/physical\t0.226s | FAIL"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "rename-sitemap",
+    "area": "a rename",
+    "class": "tests",
+    "full": false,
+    "chromium": 3,
+    "webkit": 0,
+    "go": 0,
+    "script": 2,
+    "runs": [
+      {
+        "unit": "script:scripts/verify-plan.test.mjs",
+        "status": 1,
+        "failed": [
+          "the policy names an area for every lazily loaded module, and each area's specs exist"
+        ],
+        "passed": null,
+        "tail": "    expected: true, |     operator: '==', |     diff: 'simple' |   }"
+      }
+    ],
+    "verdict": "missed by the plan"
+  },
+  {
+    "name": "mixed",
+    "area": "a mixed change",
+    "class": "mixed",
+    "full": false,
+    "chromium": 74,
+    "webkit": 1,
+    "go": 1,
+    "script": 4,
+    "runs": [
+      {
+        "unit": "go:physical",
+        "status": 1,
+        "failed": ["TestLandingsSixRises"],
+        "passed": null,
+        "tail": "    landings_test.go:45: landing 6 is {From:5 To:6 Asked:[10.8 10.8] Top:10.8 First:47 Layer:54 Area:9.55664754953936}, want {from:6 to:6 top:10.8 first:47 layer:54} | FAIL | FAIL\ttangentgarden/physical\t0.480s | FAIL"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "mesh-crossing",
+    "area": "shared mesh validation",
+    "class": "product",
+    "full": false,
+    "chromium": 53,
+    "webkit": 1,
+    "go": 1,
+    "script": 4,
+    "runs": [
+      {
+        "unit": "go:physical",
+        "status": 0,
+        "failed": [],
+        "passed": null
+      }
+    ],
+    "verdict": "no probe failed"
+  },
+  {
+    "name": "worker-triangles",
+    "area": "worker messages, one print action",
+    "class": "product",
+    "full": false,
+    "chromium": 37,
+    "webkit": 1,
+    "go": 0,
+    "script": 4,
+    "runs": [
+      {
+        "unit": "chromium:tests/lace-physical.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/lace-physical.spec.ts:134:1 \u203a the workshop prepares a plaque, saves the 3MF it draws, and returns to the lace exactly "
+        ],
+        "passed": null,
+        "tail": "  1 failed |     [chromium] \u203a tests/lace-physical.spec.ts:134:1 \u203a the workshop prepares a plaque, saves the 3MF it draws, and returns to the lace exactly  |   20 did not run |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "client-timings",
+    "area": "renderer and worker messages, shared",
+    "class": "product",
+    "full": false,
+    "chromium": 255,
+    "webkit": 2,
+    "go": 0,
+    "script": 1,
+    "runs": [
+      {
+        "unit": "chromium:tests/animation.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/animation.spec.ts:1054:3 \u203a Epicycles, turned inside out: the construction rides the curve's head between representative samples "
+        ],
+        "passed": "19",
+        "tail": "    [chromium] \u203a tests/animation.spec.ts:1054:3 \u203a Epicycles, turned inside out: the construction rides the curve's head between representative samples  |   42 did not run |   19 passed (49.4s) |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "link-default",
+    "area": "links",
+    "class": "product",
+    "full": false,
+    "chromium": 255,
+    "webkit": 2,
+    "go": 0,
+    "script": 2,
+    "runs": [
+      {
+        "unit": "chromium:tests/study-link.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/study-link.spec.ts:1096:1 \u203a fields a link predates take the notebook's defaults "
+        ],
+        "passed": "25",
+        "tail": "    [chromium] \u203a tests/study-link.spec.ts:1096:1 \u203a fields a link predates take the notebook's defaults  |   107 did not run |   25 passed (1.2s) |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "stale-download",
+    "area": "dynamic controls and stale state",
+    "class": "product",
+    "full": false,
+    "chromium": 56,
+    "webkit": 1,
+    "go": 0,
+    "script": 1,
+    "runs": [
+      {
+        "unit": "chromium:tests/lace-physical.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/lace-physical.spec.ts:134:1 \u203a the workshop prepares a plaque, saves the 3MF it draws, and returns to the lace exactly "
+        ],
+        "passed": null,
+        "tail": "  1 failed |     [chromium] \u203a tests/lace-physical.spec.ts:134:1 \u203a the workshop prepares a plaque, saves the 3MF it draws, and returns to the lace exactly  |   20 did not run |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "stale-job",
+    "area": "stale async state",
+    "class": "product",
+    "full": false,
+    "chromium": 55,
+    "webkit": 1,
+    "go": 0,
+    "script": 1,
+    "runs": [
+      {
+        "unit": "chromium:tests/relief.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "12"
+      },
+      {
+        "unit": "chromium:tests/climbing-relief.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "20"
+      },
+      {
+        "unit": "chromium:tests/density-relief.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "13"
+      }
+    ],
+    "verdict": "no probe failed"
+  },
+  {
+    "name": "fixture-cut",
+    "area": "imported fixtures",
+    "class": "tests",
+    "full": false,
+    "chromium": 1,
+    "webkit": 1,
+    "go": 0,
+    "script": 2,
+    "runs": [
+      {
+        "unit": "webkit:tests/webkit.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/webkit.spec.ts:538:1 \u203a WebKit decodes exact MP4 endpoints without paused presentation notifications "
+        ],
+        "passed": "1",
+        "tail": "  1 failed |     [webkit] \u203a tests/webkit.spec.ts:538:1 \u203a WebKit decodes exact MP4 endpoints without paused presentation notifications  |   1 passed (5.3s) |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "helper-unzip",
+    "area": "test helpers",
+    "class": "tests",
+    "full": false,
+    "chromium": 21,
+    "webkit": 0,
+    "go": 0,
+    "script": 3,
+    "runs": [
+      {
+        "unit": "chromium:tests/ordered-relief.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/ordered-relief.spec.ts:76:1 \u203a an engraving's members rise in order, and the climb turns around "
+        ],
+        "passed": null,
+        "tail": "  1 failed |     [chromium] \u203a tests/ordered-relief.spec.ts:76:1 \u203a an engraving's members rise in order, and the climb turns around  |   7 did not run |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "picture-cut",
+    "area": "thumbnail invalidation",
+    "class": "artwork",
+    "full": false,
+    "chromium": 20,
+    "webkit": 0,
+    "go": 0,
+    "script": 0,
+    "runs": [
+      {
+        "unit": "chromium:tests/gallery.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/gallery.spec.ts:379:3 \u203a the 2D gallery shows every example with a current thumbnail "
+        ],
+        "passed": "8",
+        "tail": "    [chromium] \u203a tests/gallery.spec.ts:379:3 \u203a the 2D gallery shows every example with a current thumbnail  |   21 did not run |   8 passed (17.9s) |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "picture-stale",
+    "area": "thumbnail invalidation",
+    "class": "artwork",
+    "full": false,
+    "chromium": 20,
+    "webkit": 0,
+    "go": 0,
+    "script": 0,
+    "runs": [
+      {
+        "unit": "chromium:tests/gallery.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "30"
+      }
+    ],
+    "verdict": "no probe failed"
+  },
+  {
+    "name": "startup-call",
+    "area": "a workshop called at startup (#939's limit)",
+    "class": "product",
+    "full": false,
+    "chromium": 74,
+    "webkit": 1,
+    "go": 0,
+    "script": 1,
+    "runs": [
+      {
+        "unit": "chromium:tests/garden.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/garden.spec.ts:547:1 \u203a cutoffs at their bounds are accepted, and invalid ones are refused under their fields "
+        ],
+        "passed": "8",
+        "tail": "    [chromium] \u203a tests/garden.spec.ts:547:1 \u203a cutoffs at their bounds are accepted, and invalid ones are refused under their fields  |   22 did not run |   8 passed (41.0s) |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "missed by the plan",
+    "selectionRun": {
+      "files": 74,
+      "passed": 1430,
+      "failed": 0
+    }
+  },
+  {
+    "name": "mesh-blind",
+    "area": "shared mesh validation",
+    "class": "product",
+    "full": false,
+    "chromium": 53,
+    "webkit": 1,
+    "go": 1,
+    "script": 4,
+    "runs": [
+      {
+        "unit": "go:physical",
+        "status": 1,
+        "failed": ["TestCheckFindsFaults"],
+        "passed": null,
+        "tail": "    mesh_test.go:108: overlapping: not detected: {Closed:true Oriented:true Boundary:0 Nonmanifold:0 NonmanifoldVertices:0 Degenerate:0 Components:2 Nested:1 Volume:1.9999999999999998 Area:12 Min:[0 0 0] Max:[1.5 1.25 1.25] Up:map[1:1 1.25:1] SelfIntersections:0 Touching:4 PairTests:132 Unresolved:f"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "stale-answer",
+    "area": "stale async state",
+    "class": "product",
+    "full": false,
+    "chromium": 255,
+    "webkit": 2,
+    "go": 0,
+    "script": 1,
+    "runs": [
+      {
+        "unit": "chromium:tests/scalar-fields.spec.ts",
+        "status": 1,
+        "failed": [
+          "tests/scalar-fields.spec.ts:950:1 \u203a a pending evaluation never overwrites a newer edit of its field "
+        ],
+        "passed": "34",
+        "tail": "  1 failed |     [chromium] \u203a tests/scalar-fields.spec.ts:950:1 \u203a a pending evaluation never overwrites a newer edit of its field  |   34 passed (1.5m) |   1 error was not a part of any test, see above for details"
+      }
+    ],
+    "verdict": "caught by a selected check"
+  },
+  {
+    "name": "guide-phrase",
+    "area": "documentation alone",
+    "class": "docs",
+    "full": false,
+    "chromium": 0,
+    "webkit": 0,
+    "go": 0,
+    "script": 0,
+    "runs": [
+      {
+        "unit": "script:scripts/verify-observe.test.mjs",
+        "status": 1,
+        "failed": [
+          "the run summary prints exact counts and says how much detail it lists"
+        ],
+        "passed": null,
+        "tail": "    expected: /flaky and skipped tests at 200/, |     operator: 'match', |     diff: 'simple' |   }"
+      }
+    ],
+    "verdict": "missed by the plan"
+  }
+]
