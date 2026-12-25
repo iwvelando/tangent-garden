@@ -542,6 +542,67 @@ func TestTurnsCrossedLevelLines(t *testing.T) {
 	soundMesh(t, buildPlanar(t, q).Solid)
 }
 
+// evenOf is the full curvature an automatic one takes for a study, and the even
+// one, before any plaque.
+func evenOf(t *testing.T, x, y string, lo, hi float64, samples int) (full, even float64) {
+	t.Helper()
+	st := study(x, y, lo, hi)
+	st.Samples = samples
+	b, err := bendings([]engine.Request{st}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evenTurning(b, PlanarDisk{Radius: 10})
+}
+
+// The even curvature is the turning of the curve between its corners, wherever
+// a corner falls among the samples: one that lies between two of them once
+// added its whole angle, and doubled the full curvature.
+func TestTurnsEvenLeavesCornersOut(t *testing.T) {
+	for _, corner := range []float64{0, 0.05, 0.12345, 0.3} {
+		// A straight side with a bump in it, and another past the corner.
+		turned, length := 0.0, 0.0
+		const n = 200000
+		for i := range n {
+			u := -1 + 2*(float64(i)+0.5)/n
+			g, v := 0.05*math.Exp(-200*(u+0.6)*(u+0.6)), u+0.6
+			y1, y2 := math.Copysign(0.84, u-corner)-400*v*g, (160000*v*v-400)*g
+			turned += math.Abs(y2) / (1 + y1*y1) * 2 / n
+			length += math.Hypot(1, y1) * 2 / n
+		}
+		want := turned / length
+		full, even := evenOf(t, "t", fmt.Sprintf("0.84*abs(t-%g)+0.05*exp(-200*(t+0.6)^2)", corner), -1, 1, 1000)
+		if math.Abs(even/want-1) > 0.01 || math.Abs(full/(turnEven*want)-1) > 0.01 {
+			t.Errorf("a corner at %g: even %g, full %g, want %g and %g", corner, even, full, want, turnEven*want)
+		}
+	}
+	// A turn too tight for the samples is no corner.
+	for _, tight := range []string{"1e-6", "1e-9", "1e-10"} {
+		for _, at := range []string{"0.1", "0.1234567", "-0.333"} {
+			full, even := evenOf(t, "t", "sqrt((t-("+at+"))^2+"+tight+")", -1, 1, 64)
+			if want := math.Pi / 2 / (2 * math.Sqrt2); math.Abs(even/want-1) > 0.02 || math.Abs(full/(turnEven*want)-1) > 0.02 {
+				t.Errorf("a turn at %s within %s: even %g, full %g, want %g even", at, tight, even, full, want)
+			}
+		}
+	}
+}
+
+// Where a curve nearly stops, its readings are rounding and the stencil's own
+// error: none of them is its sharpest turn. Here t^3 slows y = x^2, which turns
+// by 2 at most.
+func TestTurnsSharpestIsSure(t *testing.T) {
+	for _, samples := range []int{64, 1000, 5000} {
+		if full, _ := evenOf(t, "t^3", "t^6", -1, 1, samples); math.Abs(full/2-1) > 0.01 {
+			t.Errorf("%d samples: full curvature %g, want 2", samples, full)
+		}
+	}
+	// Nearly straight throughout, a curve has no reading that sure, and still
+	// turns.
+	if full, _ := evenOf(t, "t", "1e-9*sin(20*t)", -1, 1, 801); math.Abs(full/4e-7-1) > 0.01 {
+		t.Errorf("nearly straight: full curvature %g, want 4e-7", full)
+	}
+}
+
 // Many crossing curves take more border points than other reliefs, and the app
 // builds them: these passed the default ceiling.
 func TestTurnsCrowdedEngraving(t *testing.T) {

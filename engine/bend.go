@@ -7,7 +7,8 @@ import "math"
 // tangent, nil at a stationary or undefined one, and its signed curvature,
 // positive where it turns left, nil where it has none, as at a cusp, a corner or
 // a jump, or none that resolves. Flat marks a curvature the stencil cannot tell
-// from 0, which Curvature then gives as read.
+// from 0, which Curvature then gives as read, and Within is how far off it may
+// be.
 //
 // Where the diagnostics' own spacing leaves the second derivative uncertain,
 // finer ones are tried, so a ripple too quick for it still has a curvature and
@@ -18,6 +19,7 @@ type Bend struct {
 	Speed     float64
 	Tangent   *Vec
 	Curvature *float64
+	Within    float64
 	Flat      bool
 }
 
@@ -52,7 +54,7 @@ func bend(d curveFunc, t, lo, hi, radius float64) Bend {
 		u := v.Unit()
 		b.Speed, b.Tangent = v.Norm(), &u
 		kappa := v.Cross(a) / (v.Norm() * v.Norm() * v.Norm())
-		b.Curvature, b.Flat = &kappa, unresolved(v, a, resolution)
+		b.Curvature, b.Within, b.Flat = &kappa, resolution/(v.Norm()*v.Norm()), unresolved(v, a, resolution)
 		if resolution <= 10*bendSettled*a.Norm() {
 			break
 		}

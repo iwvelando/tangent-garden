@@ -1364,7 +1364,7 @@ A study's curve can rise with its own curvature (`physical/turns.go`, the reques
 
 A signed left turn stands above the neutral height and a right turn below it. The sharpest right turn still has the low rise and the whole floor under it, so a seat in the back keeps its clearance.
 
-**Full curvature** is `climb.full`, any positive number, or automatic: the sharpest turn of the drawing inside its own disk, but at most four times its **even curvature**, `∫|κ| ds / ∫ ds`, the whole turning over the length. Beside a cusp curvature has no bound, and everything else would sink to nothing. An ellipse twice as long as it is wide turns 3.1 times its even curvature at its ends, so its extremes stand uncut. Turns past `κ₁` are cut off level, and the note **Turns past full height** gives the share of the curve that is. Cropping the drawing never changes `κ₁`.
+**Full curvature** is `climb.full`, any positive number, or automatic: the sharpest turn of the drawing inside its own disk, but at most four times its **even curvature**, `∫|κ| ds / ∫ ds`, the whole turning over the length. A corner has no curvature, so its turn counts in neither. A reading uncertain by more than a hundredth of itself, as some are where the curve nearly stops, is the sharpest only when no reading is surer. Beside a cusp curvature has no bound, and everything else would sink to nothing. An ellipse twice as long as it is wide turns 3.1 times its even curvature at its ends, so its extremes stand uncut. Turns past `κ₁` are cut off level, and the note **Turns past full height** gives the share of the curve that is. Cropping the drawing never changes `κ₁`.
 
 **Where there is no curvature** nothing is made up:
 

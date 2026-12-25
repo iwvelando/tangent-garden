@@ -61,6 +61,10 @@ const (
 	// is wide turns 3.1 times its even curvature at its ends; beside a cusp
 	// curvature has no bound, and everything else would sink to nothing.
 	turnEven = 4
+	// turnSure is the most a reading may be uncertain, as a share of itself, to
+	// stand as the sharpest turn: where a curve nearly stops, some are only the
+	// stencil's own error.
+	turnSure = 0.01
 	// turnStep is the longest stretch read without a reading between, in
 	// millimeters, which is also how closely the view can follow the curve.
 	turnStep = 1.0
@@ -201,14 +205,47 @@ type turnLine struct {
 	again      bool
 }
 
+// turnsBetween is how far b's curve turns from p to r, in radians, without the
+// corner that may lie between them: where halving toward the greater turn ends
+// on one its curvatures do not explain, only what they do explain counts.
+func turnsBetween(b *engine.Bending, p, r engine.Bend) float64 {
+	turn := func(p, r engine.Bend) float64 {
+		return math.Abs(cmplx.Phase(complex(r.Tangent.X, r.Tangent.Y) / complex(p.Tangent.X, p.Tangent.Y)))
+	}
+	run := func(p, r engine.Bend) float64 { return math.Hypot(r.Point.X-p.Point.X, r.Point.Y-p.Point.Y) }
+	whole, least := turn(p, r), (math.Abs(*p.Curvature)+math.Abs(*r.Curvature))/2*run(p, r)
+	for range turnDepth {
+		if !sharper(turn(p, r), *p.Curvature, *r.Curvature, run(p, r)) {
+			return whole
+		}
+		mid := b.At((p.T + r.T) / 2)
+		if mid.Curvature == nil || mid.T <= p.T || mid.T >= r.T {
+			break
+		}
+		if turn(p, mid) >= turn(mid, r) {
+			r = mid
+		} else {
+			p = mid
+		}
+	}
+	return math.Min(whole, least)
+}
+
+// sharper says whether a turn, in radians, is more than the curvatures k0 and
+// k1 at its ends make over the run between them: a corner's.
+func sharper(turn, k0, k1, run float64) bool {
+	return turn > 0.02+2*math.Max(math.Abs(k0), math.Abs(k1))*run
+}
+
 // evenTurning finds the full curvature an automatic one takes: the sharpest
 // turn inside the drawing's own disk, or, where that is far past the even one,
-// turnEven times it. It returns the even one too, both 0 where nothing turns.
+// turnEven times it. It returns the even one too, both 0 where nothing turns. A
+// corner has no curvature, so its turn is in neither.
 func evenTurning(bent []*engine.Bending, disk PlanarDisk) (full, even float64) {
 	inside := func(b engine.Bend) bool {
 		return math.Hypot(b.Point.X-disk.X, b.Point.Y-disk.Y) <= disk.Radius*(1+1e-9)
 	}
-	sharpest, turned, length := 0.0, 0.0, 0.0
+	sharpest, unsure, turned, length := 0.0, 0.0, 0.0, 0.0
 	for _, b := range bent {
 		if b == nil {
 			continue
@@ -229,13 +266,15 @@ func evenTurning(bent []*engine.Bending, disk PlanarDisk) (full, even float64) {
 				last = nil
 				continue
 			}
-			if k := math.Abs(*here.Curvature); k > best {
+			if k := math.Abs(*here.Curvature); here.Within > turnSure*k {
+				unsure = math.Max(unsure, k)
+			} else if k > best {
 				best, at = k, i
 			}
 			if last != nil {
 				a := complex(last.Tangent.X, last.Tangent.Y)
 				if d := math.Abs(cmplx.Phase(complex(here.Tangent.X, here.Tangent.Y) / a)); d < math.Pi/2 {
-					turned += d
+					turned += turnsBetween(b, *last, here)
 					length += math.Hypot(here.Point.X-last.Point.X, here.Point.Y-last.Point.Y)
 				}
 			}
@@ -243,7 +282,7 @@ func evenTurning(bent []*engine.Bending, disk PlanarDisk) (full, even float64) {
 		}
 		// The sharpest turn lies between the points beside its own.
 		read := func(u float64) float64 {
-			if h := b.At(b.T(u)); h.Curvature != nil && inside(h) {
+			if h := b.At(b.T(u)); h.Curvature != nil && inside(h) && h.Within <= turnSure*math.Abs(*h.Curvature) {
 				return math.Abs(*h.Curvature)
 			}
 			return 0
@@ -263,6 +302,9 @@ func evenTurning(bent []*engine.Bending, disk PlanarDisk) (full, even float64) {
 			}
 		}
 		sharpest = math.Max(sharpest, best)
+	}
+	if sharpest == 0 {
+		sharpest = unsure // a curve so nearly straight that no reading is sure
 	}
 	if length > 0 {
 		even = turned / length
@@ -395,8 +437,7 @@ func (w *turnWalk) kind(a, b turnPoint) (string, float64, float64) {
 	if fast := (a.Speed + b.Speed) / 2 * over * scale; over > 0 && run < 0.75*fast {
 		return PlaceCusp, turn, run
 	}
-	bends := math.Max(math.Abs(*a.Curvature), math.Abs(*b.Curvature)) / scale
-	if turn > 0.02+2*bends*run {
+	if sharper(turn, *a.Curvature/scale, *b.Curvature/scale, run) {
 		return PlaceCorner, turn, run
 	}
 	if math.Abs(a.s-b.s)*w.rise > w.eps || math.Abs(*a.Curvature-*b.Curvature) > 0.05*w.full {
