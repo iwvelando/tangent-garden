@@ -14,7 +14,7 @@ A maker should be able to try a new relief, ask for a change and receive a caref
 | D | [Keep Go verification proportional to the numerical and concurrency risks #874](https://github.com/iwvelando/tangent-garden/issues/874) |
 | E | [Regenerate affected artwork with a full reconstruction check #875](https://github.com/iwvelando/tangent-garden/issues/875) |
 | Local follow-up before F | [Reduce local verification time on product changes and reviewer fixes #917](https://github.com/iwvelando/tangent-garden/issues/917) |
-| F and G | [Decide whether to narrow remote verification and protect the release #876](https://github.com/iwvelando/tangent-garden/issues/876) |
+| F and G | [Keep remote verification exhaustive, after weighing narrower runs #876](https://github.com/iwvelando/tangent-garden/issues/876) |
 
 Start with [measurement and maintenance #878](https://github.com/iwvelando/tangent-garden/issues/878). One implementer can handle both A and B with an independent review and merge between them. C and D can start independently after A. E uses B’s local workflow. The evidence for F starts in B, even when other work proceeds in parallel.
 
@@ -64,19 +64,23 @@ The reviewer still assesses the whole candidate. For work already done by exhaus
 2. [Select browser checks for feature-specific TypeScript #924](https://github.com/iwvelando/tangent-garden/issues/924). A page may load a workshop’s saved settings long before anyone opens it. Distinguish a change to those settings from one to the decoder every study uses. Prove the boundary on complete feature changes, including indirect consumers and shared failures.
 3. [Study reuse after a reviewer correction #925](https://github.com/iwvelando/tangent-garden/issues/925). Plan the entire current pull request. Determine whether a prior result can still establish an obligation after the tree changes, what invalidates it and how much time this saves beyond reuse on the exact candidate. Preserve the original result’s provenance.
 
-Both studies require an owner decision. Any accepted implementation gets its own assignment. Before the final [evaluation in #877](https://github.com/iwvelando/tangent-garden/issues/877), check the combined workflow under [#917](https://github.com/iwvelando/tangent-garden/issues/917) on an isolated change, a shared change and a reviewer correction. Distinguish shipped behavior from proposed savings and retain cases where the full route wins. Continue collecting comparisons throughout.
+Both studies required an owner decision, and any accepted implementation got its own assignment. [#917](https://github.com/iwvelando/tangent-garden/issues/917) then checked the combined workflow on an isolated change, a shared change and a reviewer correction, before the [evaluation in #877](https://github.com/iwvelando/tangent-garden/issues/877).
 
 ## F · Evaluate the evidence and decide
 
-Evaluate after batches B through E and the local follow-up have settled. Account for the work either role would have to repeat if a smaller remote run stopped supplying usable evidence. Count overlapping waits once. Use the comparisons accumulated since B, including changes outside this project. Replay historical regressions and introduce faults across boundaries where real failures are sparse. Separate a tool or timing failure from a missed product regression. Measure the remaining delays and the cost of a late discovery.
+The owner decided in [#877](https://github.com/iwvelando/tangent-garden/issues/877) to **keep remote verification exhaustive for every kind of change.** Local runs keep their narrower plans.
 
-The owner can retain exhaustive remote verification, ask for more evidence or approve specific classes of changes for selective verification. Keep the full remote policy until that decision and a verified implementation. An inconclusive sample confers no permission to skip checks.
+- **There was almost nothing to save.** Most features touch code that every page shares, so their plans already select nearly every browser file. Go and WebKit also finish soon after a run without Chromium would.
+- **Nothing showed that narrowing product changes was safe.** No live product pull request had left out a browser file, and seeded faults showed that a plan can miss a check it needs.
+- **The full run is what makes the local savings safe.** The implementer can leave Chromium pending and the reviewer can reuse its results because CI runs everything.
+
+The [evidence and the figures for each class](https://github.com/iwvelando/tangent-garden/blob/research/877-remote-decision/research/877/RESULTS.md) say what would be worth another look. Documentation alone came closest to an exception.
+
+Every pull request run still compares its plan with every result. That now serves the local plan: a real failure that the plan omitted is a fault in the planner.
 
 ## G · Narrow remote work only if approved
 
-For an approved class, require the final check to prove the expected work actually ran on the right tree. Protect deployment, dependency updates, shared infrastructure and uncertain changes. Keep independent full audits without deployment privileges, periodic exhaustive PR samples and a tested return to full verification on missing evidence or a missed regression. Keep the existing deployment smoke test.
-
-Retaining exhaustive remote verification is a complete outcome when the owner selects it. The work on measurement, faster local feedback, coverage and artwork remains useful either way.
+Not planned, following that decision. If it is ever reopened, an approved class would need a final check that proves the expected work ran on the right tree, full audits without deployment privileges, periodic exhaustive samples and a tested return to full verification. Deployment, dependency updates, shared infrastructure and uncertain changes would stay exhaustive.
 
 ## Guidance ships with each change
 
