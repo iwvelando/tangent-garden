@@ -52,6 +52,8 @@ Audit native and race-instrumented Go work independently. Keep analytic witnesse
 
 A thumbnail can change when the preset stays the same. Trace renderer, worker, style, palette and shared dependencies in both themes. Compare incremental output with clean full regeneration, including missing and obsolete files. Where impact is uncertain, regenerate everything. Keep inspection and the gallery check, and preserve a reliable way to reconstruct the whole collection.
 
+The owner decided in [#875](https://github.com/iwvelando/tangent-garden/issues/875) to keep regenerating every thumbnail whenever a change owes artwork.
+
 ## Local follow-up · Verify product changes and reviewer fixes
 
 A feature may reach a shared engine without exercising every notebook. Trace the behavior a change can affect, including indirect callers, saved studies and exports. Demonstrate that proposed browser selections catch real regressions and faults across feature boundaries. Keep shared or uncertain changes broad. Distinguish a reviewed change in race exemption membership from an edit to the guard itself. Preserve independent target discovery and the proof required for each exemption.
@@ -70,7 +72,7 @@ Both studies required an owner decision, and any accepted implementation got its
 
 The owner decided in [#877](https://github.com/iwvelando/tangent-garden/issues/877) to **keep remote verification exhaustive for every kind of change.** Local runs keep their narrower plans.
 
-- **There was almost nothing to save.** Most features touch code that every page shares, so their plans already select nearly every browser file. Go and WebKit also finish soon after a run without Chromium would.
+- **There was almost nothing to save.** Most features touch code that every page shares, so their plans already select nearly every browser file. Go and WebKit also finish only a few minutes before Chromium, so leaving Chromium out would barely shorten the wait.
 - **Nothing showed that narrowing product changes was safe.** No live product pull request had left out a browser file, and seeded faults showed that a plan can miss a check it needs.
 - **The full run is what makes the local savings safe.** The implementer can leave Chromium pending and the reviewer can reuse its results because CI runs everything.
 
