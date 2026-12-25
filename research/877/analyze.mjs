@@ -44,6 +44,7 @@ const kind = (p) => {
   if (p.full) return "full";
   const c = p.classes ?? [],
     only = (...k) => c.every((x) => k.includes(x));
+  if (only("docs", "durations") && c.includes("durations")) return "durations";
   return only("docs")
     ? "docs"
     : only("docs", "tests", "durations")
@@ -83,7 +84,7 @@ if (want("window")) {
   for (const [k, v] of tally(inside, state)) console.log(k, v.length);
   const live = obs.filter((o) => o.live && o.run.id <= cutoff);
   console.log(
-    "\nplanner, policy, class: attempts, pull requests, selected failed, omitted failed, flaky, plans that omit a Chromium file",
+    "\nplanner, policy, class: attempts, pull requests, selected failed, omitted failed, flaky",
   );
   for (const [k, v] of tally(
     live,

@@ -57,6 +57,12 @@
         "passed": "13"
       },
       {
+        "unit": "chromium:tests/scalar-fields.spec.ts",
+        "status": 0,
+        "failed": [],
+        "passed": "35"
+      },
+      {
         "unit": "webkit:tests/webkit.spec.ts",
         "status": 0,
         "failed": [],
@@ -73,6 +79,12 @@
         "status": 0,
         "failed": [],
         "passed": "30"
+      },
+      {
+        "unit": "script:scripts/verify-observe.test.mjs",
+        "status": 0,
+        "failed": [],
+        "passed": null
       },
       {
         "unit": "script:scripts/verify-plan.test.mjs",
