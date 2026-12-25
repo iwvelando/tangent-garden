@@ -70,6 +70,19 @@
   height: 72px;
 }
 
+/* A climb in an engraving's order (#775): the button that turns it around keeps
+   its place, before the ends it names, which wrap beneath it. */
+.relief-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 8px 0;
+}
+.relief-order .note {
+  margin: 0;
+}
+
 /* A line-density relief (#774, Crowded.tsx): its blur beneath the drawing, and
    the numbers the heights stand for, in columns that hold still as the blur
    moves. */

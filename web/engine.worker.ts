@@ -62,6 +62,8 @@ declare const tangentGardenPlanarSolid: (json: string) =>
       profiles?: Float64Array;
       smooth?: Float64Array;
       between?: Float32Array;
+      // The surface along each member of a climb in order (#775).
+      trace?: Float32Array;
       // The pre-colored package, when its landings take filaments (#770).
       project?: Uint8Array;
       // A line-density relief's sections and derived curve (#774).
@@ -1642,6 +1644,7 @@ self.onmessage = async ({
       if (raw.profiles) result.climb.profiles = raw.profiles;
       if (raw.smooth) result.climb.smooth = raw.smooth;
       if (raw.between) result.climb.between = raw.between;
+      if (raw.trace) result.climb.trace = raw.trace;
       if (raw.project) result.project = raw.project;
       if (raw.sections) {
         result.density.sections = raw.sections;

@@ -83,8 +83,8 @@ export type ReliefRim = "frame" | "open";
 // plaque's design, the lines and rim, the source disk (absent: automatic),
 // the tolerance and grid (absent: automatic), the profile's values, and
 // whether the workshop is open, a hidden seat in the back (absent: flat),
-// and lines that rise to their centers of curvature or where they crowd
-// (absent: one height).
+// and lines that rise to their centers of curvature, member by member or
+// where they crowd (absent: one height).
 // A garden has no roles, rim or disk.
 export type ReliefPhysical = {
   version: 1;
@@ -116,6 +116,8 @@ export type ReliefSource =
       name: string;
       studies: { config: Config; bounds: Bounds }[];
       labels?: string[];
+      // An engraving's values of the parameter that changes, as computed.
+      values?: number[];
       // The members whose construction lines are drawn; absent, all.
       lines?: number[];
     }
@@ -277,6 +279,7 @@ export type PlanarSolidMessage = {
     name?: string;
     studies?: { config: Config; bounds: Bounds }[];
     labels?: string[];
+    values?: number[];
     lines?: number[];
     garden?: GardenRequest;
   };
@@ -424,6 +427,7 @@ export function studyRelief(
         bounds: { ...study.bounds },
       })),
       labels: values.map((v) => `${targetLabel(f.target)} = ${readout(v)}`),
+      values,
       // As the notebook draws them: the selected member's, or every
       // member's.
       ...(!f.allConstruction && { lines: [f.selected] }),
@@ -540,6 +544,8 @@ export function reliefRequest(
           name: source.name,
           studies: source.studies,
           ...(source.labels && { labels: source.labels }),
+          // Only a climb in their order reads them.
+          ...(climb?.order && { values: source.values }),
           ...(source.lines && { lines: source.lines }),
         },
     ...(!garden && !density && p.roles && { roles: [...p.roles] }),
@@ -593,6 +599,7 @@ export function reliefLabel(
     climb: "Heights",
     "climb.high": "High rise (mm)",
     "climb.levels": "Landings",
+    "climb.order": "Heights",
     density: "Heights",
     "density.blur": "Blur radius (mm)",
     "density.high": "High rise (mm)",

@@ -133,6 +133,8 @@ type PlanarSolidRequest struct {
 //   - Studies are engine.Requests as the notebook sends them: one for a
 //     curve, 2–32 for an engraving's members, each complete.
 //   - Labels name an engraving's members, at most 120 bytes each.
+//   - Values are the members' values of the parameter that changes, which a
+//     climb in their order reads (order.go); the first and the last bound it.
 //   - Lines are the members whose construction lines are drawn, when that
 //     role is chosen; absent, every member's.
 //   - Garden is an engine.GardenRequest; its window and keep are dropped,
@@ -146,6 +148,7 @@ type PlanarSource struct {
 	Name      string            `json:"name,omitempty"`
 	Studies   []json.RawMessage `json:"studies,omitempty"`
 	Labels    []string          `json:"labels,omitempty"`
+	Values    []float64         `json:"values,omitempty"`
 	Lines     []int             `json:"lines,omitempty"`
 	Garden    json.RawMessage   `json:"garden,omitempty"`
 	Polylines []PlanarPolyline  `json:"polylines,omitempty"`
@@ -363,6 +366,9 @@ type planarPath struct {
 	// cross a virtual one.
 	contact engine.Contact
 	behind  float64
+	// shared marks a line every member of an engraving draws alike, in a
+	// climb in order (#775), and again every copy of it but the first.
+	shared, again bool
 }
 
 func (q *PlanarSolidRequest) validate() error {
@@ -422,6 +428,9 @@ func (q *PlanarSolidRequest) validate() error {
 		return bad("source.disjoint", "Only polylines can be declared disjoint.")
 	}
 	if err := mountRefusal(q.Mount, q.Design); err != nil {
+		return err
+	}
+	if err := src.validateValues(); err != nil {
 		return err
 	}
 	if q.Climb != nil {
@@ -636,11 +645,11 @@ func refinedBound(p *engine.RefinedPath) (float64, bool) {
 }
 
 // studyPaths evaluates one study with the notebook's own engine, refined
-// between samples (focused on view when given), and returns its admitted
-// paths in source units, the virtual points left out, and the uniform
-// samples that frame it.
+// between samples (focused on view), and returns its admitted paths in source
+// units, the virtual points left out, and the uniform samples that frame it.
+// Without a view it is wanted for those samples alone, and nothing is refined.
 func studyPaths(q engine.Request, member int, roles map[string]bool, lines bool, view *engine.View) (paths []planarPath, virtual int, framing [][]complex128, err error) {
-	q.Adaptive = true
+	q.Adaptive = view != nil
 	q.AdaptiveFrame = false
 	q.View = view
 	q.Diagnostics, q.Probe, q.Topology = false, nil, false
@@ -689,6 +698,9 @@ func studyPaths(q engine.Request, member int, roles map[string]bool, lines bool,
 	// The disk frames the study's whole drawing, its curve and its
 	// construction, whichever are printed.
 	frame := func(uniform []*engine.Vec, uniformVirtual []bool) {
+		if view != nil {
+			return // the disk is settled
+		}
 		var u []complex128
 		for i, p := range uniform {
 			if p != nil && !(uniformVirtual != nil && i < len(uniformVirtual) && uniformVirtual[i]) {
@@ -916,27 +928,122 @@ func fenced(points []complex128) []complex128 {
 	return out
 }
 
-// autoDisk is the disk about the box of the fenced points, reaching the
-// farthest of them.
+// diskShift is how far the disk about a drawing's box may lie off the smallest
+// one's center, as a share of its radius, and stand: samples that just miss a
+// curve's extremes move the two apart by less.
+const diskShift = 0.01
+
+// autoDisk is the disk that frames the fenced points: about their box, reaching
+// the farthest of them, or, where that would set the drawing off to one side,
+// as it does a figure of threefold symmetry, the smallest that holds them all
+// (#775).
 func autoDisk(framing [][]complex128) (PlanarDisk, bool) {
-	var pts []complex128
-	for _, f := range framing {
-		pts = append(pts, fenced(f)...)
-	}
-	if len(pts) == 0 {
-		return PlanarDisk{}, false
-	}
+	kept := make([][]complex128, 0, len(framing))
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for _, p := range pts {
-		x0, x1 = math.Min(x0, real(p)), math.Max(x1, real(p))
-		y0, y1 = math.Min(y0, imag(p)), math.Max(y1, imag(p))
+	for _, f := range framing {
+		f = fenced(f)
+		kept = append(kept, f)
+		for _, p := range f {
+			x0, x1 = math.Min(x0, real(p)), math.Max(x1, real(p))
+			y0, y1 = math.Min(y0, imag(p)), math.Max(y1, imag(p))
+		}
+	}
+	if x1 < x0 {
+		return PlanarDisk{}, false
 	}
 	c := complex((x0+x1)/2, (y0+y1)/2)
 	r := 0.0
-	for _, p := range pts {
-		r = math.Max(r, cmplx.Abs(p-c))
+	for _, f := range kept {
+		for _, p := range f {
+			r = math.Max(r, cmplx.Abs(p-c))
+		}
+	}
+	if d, s := smallestDisk(kept); cmplx.Abs(d-c) > diskShift*s {
+		c, r = d, s
 	}
 	return PlanarDisk{X: real(c), Y: imag(c), Radius: r}, r > 0
+}
+
+// smallestDisk is the smallest disk that holds every point. It keeps the two
+// or three points that hold the disk, and while one lies outside takes the
+// farthest and finds the disk of those few again. Each is larger than the
+// last, so it ends; diskRounds stops a tie that rounding keeps alive, with a
+// disk that still holds every point.
+func smallestDisk(groups [][]complex128) (c complex128, r float64) {
+	const diskRounds = 200
+	farthest := func() (complex128, float64) {
+		var at complex128
+		far := -1.0
+		for _, g := range groups {
+			for _, p := range g {
+				if d := cmplx.Abs(p - c); d > far {
+					far, at = d, p
+				}
+			}
+		}
+		return at, far
+	}
+	for _, g := range groups {
+		if len(g) > 0 {
+			c = g[0]
+			break
+		}
+	}
+	held := []complex128{c}
+	for range diskRounds {
+		p, far := farthest()
+		if far <= r*(1+1e-12) {
+			return c, math.Max(r, far)
+		}
+		held = append(held, p)
+		c, r, held = diskOfFew(held)
+	}
+	_, far := farthest()
+	return c, math.Max(r, far)
+}
+
+// diskOfFew is the smallest disk that holds at most four points, and those of
+// them it rests on.
+func diskOfFew(p []complex128) (complex128, float64, []complex128) {
+	best, at, held := math.Inf(1), p[0], p[:1]
+	try := func(c complex128, on ...complex128) {
+		r := 0.0
+		for _, q := range on {
+			r = math.Max(r, cmplx.Abs(q-c))
+		}
+		for _, q := range p {
+			if cmplx.Abs(q-c) > r*(1+1e-12) {
+				return
+			}
+		}
+		if r < best {
+			best, at, held = r, c, on
+		}
+	}
+	for i := range p {
+		for j := range i {
+			try((p[i]+p[j])/2, p[i], p[j])
+			for k := range j {
+				u, v := p[j]-p[i], p[k]-p[i]
+				if w := 2 * cross(u, v); w != 0 {
+					uu, vv := dot(u, u), dot(v, v)
+					try(p[i]+complex((uu*imag(v)-vv*imag(u))/w, (vv*real(u)-uu*real(v))/w), p[i], p[j], p[k])
+				}
+			}
+		}
+	}
+	if math.IsInf(best, 1) {
+		// Points on one line but for rounding: the disk of the two farthest.
+		best = 0
+		for i := range p {
+			for j := range i {
+				if d := cmplx.Abs(p[i]-p[j]) / 2; d >= best {
+					best, at, held = d, (p[i]+p[j])/2, []complex128{p[i], p[j]}
+				}
+			}
+		}
+	}
+	return at, best, held
 }
 
 // simplifyLine keeps a polyline's ends and the fewest points, by
@@ -1378,6 +1485,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	var studies []engine.Request
 	var framing [][]complex128
 	memberErr := map[int]string{}
+	// A climb in order's places, by member, and the lines all of them share.
+	var places []float64
+	var shared map[string]int
 	var garden engine.GardenResult
 	switch kind {
 	case PlanarCurve, PlanarEngraving:
@@ -1419,7 +1529,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			}
 			return nil
 		}
-		if q.Climb != nil {
+		if q.Climb != nil && q.Climb.Order == "" {
 			for i, st := range studies {
 				if !climbs(st.Kind) {
 					return nil, &FieldError{fmt.Sprintf("source.studies.%d.kind", i), "Only an evolute's normals and a caustic's rays climb, each to where its neighbors meet it."}
@@ -1450,7 +1560,13 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		if err := evaluate(func(engine.Request) *engine.View { return view }); err != nil {
 			return nil, err
 		}
-		if q.Climb != nil && (roles[RoleConstruction] || roles[RoleConstructionLines]) {
+		if q.Climb != nil && q.Climb.Order != "" {
+			var err error
+			places = orderPlaces(q.Source.Values, q.Climb.Order)
+			if shared, err = orderPaths(paths, places, q.Tolerance/2/s.Scale); err != nil {
+				return nil, err
+			}
+		} else if q.Climb != nil && (roles[RoleConstruction] || roles[RoleConstructionLines]) {
 			if err := risesNowhere(studies, paths); err != nil {
 				return nil, err
 			}
@@ -1897,9 +2013,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		evaluations += g.Evaluations
 		s.Cells = AnalyzeCells(g, plan, comp, need)
 		if q.Design.Simplify {
+			settle()
 			s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, R)
 			s.Stats.Specks += g.Clean()
 			s.Simplified.count(g, s.Cells)
+			settle()
 			s.Cells = AnalyzeCells(g, plan, comp, need)
 			for _, p := range append(append([]complex128(nil), s.Simplified.Removed...), s.Simplified.Filled...) {
 				s.SimplifiedAt = append(s.SimplifiedAt, real(p), imag(p))
@@ -1937,9 +2055,13 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		} else if q.Climb != nil {
 			lap("contour")
 			cs = nil
+			settle()
 			var climbs []climbStroke
 			for k, st := range plan.Strokes {
 				p := paths[lines[owner[k]].path]
+				if p.again {
+					continue
+				}
 				// Progress along the source's whole segment, not the part
 				// inside the disk.
 				a, b := mm(p.points[0]), mm(p.points[len(p.points)-1])
@@ -1967,6 +2089,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			var whole ClimbReport
 			if err == nil && lv != nil {
 				s.ClimbReport.fins, s.ClimbReport.finLevel = field.fins(g, q.Profile.XYDetail)
+			}
+			if err == nil && lv != nil && places == nil {
 				smooth = newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, nil)
 				if slope, _, err := smooth.climbSolid(g, base, s.Levels.Rest, lim); err == nil {
 					s.ClimbReport.Between = field.between(slope, smooth.low, smooth.high)
@@ -1978,7 +2102,20 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				// if any: a caustic's light and some of its rays stay low.
 				role := map[string]int{}
 				climber := map[string]bool{}
+				if places != nil {
+					var own []orderLine
+					for _, l := range lines {
+						if p := paths[l.path]; !p.shared {
+							own = append(own, orderLine{p.member, p.role, l.points})
+						}
+					}
+					s.ClimbReport.inOrder(field, &q, places, own, paths, shared)
+					s.Top = s.ClimbReport.peak()
+				}
 				for _, p := range paths {
+					if places != nil && !p.shared {
+						continue // its height is its member's
+					}
 					climbing := p.climb[0] != p.climb[1]
 					if at, ok := role[p.role]; !ok || climbing && !climber[p.role] {
 						if !ok {
@@ -2030,6 +2167,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	runtime.GC()
 	lap("solid")
 	s.Mesh = Check(m, lim)
+	settle()
 	lap("check")
 
 	// What became of each member.

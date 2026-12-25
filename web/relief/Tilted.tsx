@@ -2,7 +2,8 @@
 // triangles under a low light, where its slopes show, and one line followed
 // from the curve to its center of curvature or its contact with the caustic
 // (#772). A line-density relief is seen the same way, with a section across it
-// (#774, Crowded.tsx). The view, the light, the line followed and the section
+// (#774, Crowded.tsx), and an engraving that rises in order with one member
+// followed instead (#775). The view, the light, the line followed and the section
 // are the workshop's alone: they never reach the request, the file or a link.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LegendEntries } from "../Legend";
@@ -32,7 +33,10 @@ import {
   landingArea,
   landingAsked,
   landingLayers,
+  memberPaths,
   whyLow,
+  type ClimbMember,
+  type ClimbOrder,
   type ClimbReport,
   type Riser,
 } from "./climb";
@@ -60,6 +64,9 @@ export function useTilted() {
   const [light, setLight] = useState(openingLight);
   // The line picked to follow; none yet follows the opening one.
   const [followed, setFollowed] = useState<number>();
+  // The member of an engraving followed, from 0, which stays the same member
+  // when the climb turns around (#775).
+  const [member, setMember] = useState(0);
   // How far a terraced climb is drawn from its smooth slopes to its landings
   // (#769), and the landing shown alone, counted from 1; 0 is none.
   const [blend, setBlend] = useState(1);
@@ -76,6 +83,8 @@ export function useTilted() {
     setLight,
     followed,
     setFollowed,
+    member,
+    setMember,
     blend,
     setBlend,
     landing,
@@ -289,36 +298,46 @@ export function TiltedRelief({
         : density && sectionLine(density, solid, tilt.section),
     [solid, tilt.followed, tilt.section, blend],
   );
-  const path = useMemo(() => {
-    if (!followed) return "";
+  const member = followedMember(climb, tilt.member);
+  // The line followed, and what of a member lies under higher ones.
+  const [path, under] = useMemo(() => {
+    if (!followed && !member) return ["", ""];
     const { min, max } = solid.mesh;
     const c = [0, 1, 2].map((k) => (min[k] + max[k]) / 2);
     const radius =
       Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
     const basis = turnBasis(turn, true);
     const scale = (0.92 * turn.zoom) / radius;
-    const { from, to } = followed.line;
-    const n = followed.heights.length - 1;
-    let on = false,
-      d = "";
-    followed.heights.forEach((z, i) => {
+    const at = (px: number, py: number, z: number) => {
+      const q = [px - c[0], py - c[1], Math.min(z, printed ?? Infinity) - c[2]];
+      const dot = (a: number[]) => a[0] * q[0] + a[1] * q[1] + a[2] * q[2];
+      const x = (dot(basis.right) * scale) / Math.max(aspect, 1),
+        y = dot(basis.up) * scale * Math.min(aspect, 1);
+      return `${50 * (x + 1)} ${50 * (1 - y)}`;
+    };
+    let d = "";
+    if (member) {
+      // At its own height throughout, so that it reads as one line passing
+      // beneath the others.
+      return memberPaths(climb!.trace!, member, at);
+    }
+    const { from, to } = followed!.line;
+    const n = followed!.heights.length - 1;
+    let on = false;
+    followed!.heights.forEach((z, i) => {
       if (!z) {
         on = false;
         return;
       }
-      const q = [
-        from[0] + (i / n) * (to[0] - from[0]) - c[0],
-        from[1] + (i / n) * (to[1] - from[1]) - c[1],
-        Math.min(z, printed ?? Infinity) - c[2],
-      ];
-      const dot = (a: number[]) => a[0] * q[0] + a[1] * q[1] + a[2] * q[2];
-      const x = (dot(basis.right) * scale) / Math.max(aspect, 1),
-        y = dot(basis.up) * scale * Math.min(aspect, 1);
-      d += `${on ? "L" : "M"}${50 * (x + 1)} ${50 * (1 - y)}`;
+      d += `${on ? "L" : "M"}${at(
+        from[0] + (i / n) * (to[0] - from[0]),
+        from[1] + (i / n) * (to[1] - from[1]),
+        z,
+      )}`;
       on = true;
     });
-    return d;
-  }, [followed, turn, aspect, printed]);
+    return [d, ""];
+  }, [followed, member, turn, aspect, printed]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -411,6 +430,16 @@ export function TiltedRelief({
           strokeWidth={2.5}
           vectorEffect="non-scaling-stroke"
         />
+        {under && (
+          <path
+            d={under}
+            fill="none"
+            stroke={p.probe}
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
       </svg>
     </div>
   );
@@ -440,6 +469,109 @@ export function followedText(climb: ClimbReport, index: number, riser: Riser) {
   return `${capital(riser.line)} ${index + 1} of ${n} ${goes} ${shows}${more}`;
 }
 
+// An engraving's member as the report's own label names it, or by its place.
+export const memberName = (
+  s: Pick<PlanarSolid, "members">,
+  m: Pick<ClimbMember, "index">,
+) => s.members?.[m.index]?.label || `member ${count(m.index + 1)}`;
+
+// A share of a line, short of all of it unless it is all.
+export const share = (v: number) =>
+  v === 1 ? "all" : `${readout(Math.min(99, 100 * v), 2)}%`;
+
+// Which end of the engraving stands low.
+export function orderedEnds(solid: PlanarSolid, order: ClimbOrder) {
+  const all = solid.climb!.members!;
+  const [first, last] = [all[0], all.at(-1)!];
+  return capital(
+    `${memberName(solid, first)} stands ${order === "up" ? "low" : "high"} and ${readout(last.value)} ${order === "up" ? "high" : "low"}.`,
+  );
+}
+
+const followedMember = (r: ClimbReport | undefined, member: number) =>
+  r?.members && r.trace
+    ? r.members[Math.min(member, r.members.length - 1)]
+    : undefined;
+// How far a member's value lies from the first's to the last's.
+const valued = (all: ClimbMember[], m: ClimbMember) => {
+  const a = all[0].value / 2;
+  return (m.value / 2 - a) / (all.at(-1)!.value / 2 - a);
+};
+
+export function memberText(solid: PlanarSolid, index: number) {
+  const all = solid.climb!.members!,
+    m = all[index];
+  const name = `Member ${count(index + 1)} of ${count(all.length)}, ${memberName(solid, m)},`;
+  const top = `${readout(m.top, 3)} mm high`;
+  if (!m.drawn)
+    return `${name} draws no line here. Its step, ${top}, stays empty.`;
+  const covered =
+    m.shown === 1
+      ? "No higher member crosses it."
+      : `Higher members cover ${share(1 - m.shown)} of it.`;
+  return `${name} stands ${top}, ${readout(100 * valued(all, m), 3)}% of the way from the first value to the last. ${covered}`;
+}
+
+// The member followed and where it stands among the others: each one's height
+// over its value, from the first's at the left to the last's.
+function MemberSteps({
+  solid,
+  tilt,
+  fill,
+  ink,
+}: {
+  solid: PlanarSolid;
+  tilt: Tilt;
+  fill: string;
+  ink: string;
+}) {
+  const climb = solid.climb!,
+    all = climb.members!;
+  const at = followedMember(climb, tilt.member)!;
+  const longest = useMemo(
+    () => all.map((_, i) => memberText(solid, i)).reduce(longer, ""),
+    [solid],
+  );
+  const width = Math.min(24, 600 / all.length);
+  const bar = (m: ClimbMember) => {
+    const height = (96 * m.top) / climb.high;
+    return {
+      x: width / 2 + valued(all, m) * (1000 - 2 * width),
+      y: 100 - height,
+      width,
+      height,
+    };
+  };
+  return (
+    <>
+      <svg
+        className="relief-section"
+        viewBox="0 0 1000 100"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`Each member's height over its value, from ${memberName(solid, all[0])} to ${readout(all.at(-1)!.value)}, with member ${count(at.index + 1)} marked`}
+      >
+        {all
+          .filter((m) => m.drawn && m !== at)
+          .map((m) => (
+            <rect key={m.index} fill={fill} {...bar(m)} />
+          ))}
+        <rect
+          {...bar(at)}
+          fill={at.drawn ? ink : "none"}
+          stroke={ink}
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      <SteadyNote
+        testid="followed-member"
+        text={memberText(solid, at.index)}
+        longest={longest}
+      />
+    </>
+  );
+}
+
 // The tilted view's controls and the line followed: its climb in section,
 // the surface along it filled and its own height stroked.
 export function TiltedControls({
@@ -459,6 +591,7 @@ export function TiltedControls({
   const climb = solid.climb!;
   const blend = drawnBlend(climb, tilt);
   const f = followedLine(climb, tilt.followed, blend);
+  const member = followedMember(climb, tilt.member);
   const longest = useMemo(
     () =>
       (climb.lines ?? [])
@@ -471,7 +604,7 @@ export function TiltedControls({
       <ClimbLegend
         dark={dark}
         scheme={scheme}
-        followed={f && riser.line}
+        followed={member ? "member" : f && riser.line}
         colors={solid.colors}
       />
       <div className="relief-sliders">
@@ -520,6 +653,22 @@ export function TiltedControls({
             onLayer={tilt.setLayer}
           />
         )}
+        {member && (
+          <label>
+            <span>Follow a member</span>
+            <input
+              type="range"
+              min={1}
+              max={climb.members!.length}
+              step={1}
+              value={member.index + 1}
+              aria-valuetext={`member ${member.index + 1} of ${climb.members!.length}, ${memberName(solid, member)}`}
+              onChange={(e) =>
+                tilt.setMember(e.currentTarget.valueAsNumber - 1)
+              }
+            />
+          </label>
+        )}
         {f && f.count > 1 && (
           <label>
             <span>Follow a {riser.line}</span>
@@ -539,6 +688,14 @@ export function TiltedControls({
       </div>
       <LandingNote climb={climb} tilt={tilt} />
       {solid.colors && <LayerNote colors={solid.colors} layer={tilt.layer} />}
+      {member && (
+        <MemberSteps
+          solid={solid}
+          tilt={tilt}
+          fill={mix(p.line, p.bg, 0.45)}
+          ink={p.probe}
+        />
+      )}
       {f && (
         <>
           <ClimbSection
@@ -619,17 +776,20 @@ export function LandingNote({
     blend === 1
       ? ""
       : ` Drawn ${blend === 0 ? "as the smooth climb" : `${readout(100 * blend)}% terraced`}; the file holds the landings.`;
-  const rest = above
-    ? ""
-    : climb.between
-      ? drawn(tilt.blend)
-      : " There are too many to draw the way from the smooth climb.";
+  // Members move whole onto their landings: there is no way between to draw.
+  const rest =
+    above || climb.members
+      ? ""
+      : climb.between
+        ? drawn(tilt.blend)
+        : " There are too many to draw the way from the smooth climb.";
   return (
     <SteadyNote
       testid="landing-note"
       text={texts[shownLanding(climb, tilt.landing) ? tilt.landing : 0] + rest}
       longest={
-        texts.reduce(longer) + (above || !climb.between ? rest : drawn(0))
+        texts.reduce(longer) +
+        (above || climb.members || !climb.between ? rest : drawn(0))
       }
     />
   );

@@ -333,6 +333,18 @@ Terraces add two sliders. **Smooth to terraced** moves the drawing between the s
 
 Each printed layer shows as a small step on smooth slopes; the report's notes give their length. Thinner layers in the slicer make a smoother climb.
 
+### Members that rise in order
+
+With a finite engraving on, **Heights** also offers **Rise in the engraving's order**. Each member stands level at its own height, set by its value: the first at the low rise and the last at the high one ([definitions](mathematics.md#members-that-rise-in-order)). Try it on **A lamp's lace**, whose caustics become a spiral stair, or on **A roulette's woven petals** at 240 mm with features below the minimums removed, whose petals become bowls one way and domes the other.
+
+- **Reverse the climb**, under the drawing, exchanges high and low and prepares the solid again. Where members cross, the higher one shows, so a different member shows at each crossing.
+- **Follow a member** marks one member on the tilted relief, with dashes where it runs under higher ones. The bars below show every member's height over its value, and the note gives the marked one's. It stays on the same member when the climb is reversed.
+- A line every member draws alike, such as the mirror under a moving lamp, stays low with the frame.
+- **Climb** is **By member**, or **Landings**, which gather neighboring members onto level steps that end on whole layers and can take [filaments](#normals-that-rise) of their own.
+- A member that draws nothing leaves its step empty. The report lists every member's height.
+
+Which member is selected in the study, and how its animation plays, change no height.
+
 ### Where lines crowd
 
 **Heights**, **Rise where lines crowd** turns a study's straight construction lines into one surface, high where many of them pass ([definitions](mathematics.md#line-density-reliefs)). The curve the lines touch rises as a ridge, though it is never drawn. Try **Chords & a cardioid**.
