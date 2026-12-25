@@ -485,6 +485,45 @@ func TestOrderTraces(t *testing.T) {
 	}
 }
 
+// Where the disk holds only a member's construction lines, those are what is
+// followed and measured, whatever the other members draw there: the member at
+// the top is never said to lie under one.
+func TestOrderFollowsLinesWithoutACurve(t *testing.T) {
+	var studies []engine.Request
+	for _, x := range []float64{0, 3} {
+		st := study(fmt.Sprintf("%g+cos(t)", x), "sin(t)", 0, 2*math.Pi)
+		st.Kind, st.Distance, st.Lines = "offset", -1.5, 40
+		studies = append(studies, st)
+	}
+	q := planarRequest(t, PlanarEngraving, studies...)
+	q.Source.Values, q.Roles = []float64{0, 1}, []string{RoleCurve, RoleConstructionLines}
+	// Past the first circle, which its normals leave, and across the second.
+	q.Disk = &PlanarDisk{X: 1.9, Radius: 0.6}
+	for _, order := range []string{"up", "down"} {
+		q.Climb = &Climb{High: 9.2, Order: order}
+		s := buildPlanar(t, q)
+		m := s.ClimbReport.Members
+		if !m[0].Drawn || m[0].Shown == 0 || m[0].Trace[1]-m[0].Trace[0] < 100 {
+			t.Errorf("%s: the member with normals alone is %+v", order, m[0])
+		}
+		if top := m[map[string]int{"up": 1, "down": 0}[order]]; top.Shown != 1 {
+			t.Errorf("%s: the highest member is %+v", order, top)
+		}
+		// The second member is followed along its circle, not its normals.
+		for i := m[1].Trace[0]; i < m[1].Trace[1]; i++ {
+			x := complex(float64(s.ClimbReport.Trace[3*i]), float64(s.ClimbReport.Trace[3*i+1]))/complex(s.Scale, 0) + complex(s.Disk.X, s.Disk.Y)
+			if off := math.Abs(cmplx.Abs(x-3) - 1); off > 1e-3 {
+				t.Fatalf("%s: the second member is followed %g off its circle", order, off)
+			}
+		}
+		for _, k := range s.Checks {
+			if k.ID == "climb-hidden" {
+				t.Errorf("%s: %+v", order, k)
+			}
+		}
+	}
+}
+
 // Two circles beside each other: the lower one shows where their centers' lines
 // lie more than half a width apart, and is not called hidden.
 func TestOrderPartlyCovered(t *testing.T) {

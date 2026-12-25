@@ -97,6 +97,41 @@ export type ClimbMember = {
   trace: [number, number];
 };
 
+// A member's line as two paths, what shows of it and what lies under higher
+// members, both at its own height. at places a point in the drawing.
+export function memberPaths(
+  trace: Float32Array,
+  m: Pick<ClimbMember, "trace" | "top">,
+  at: (x: number, y: number, z: number) => string,
+): [shown: string, under: string] {
+  let shown = "",
+    under = "";
+  let was: { at: string; under: boolean } | undefined;
+  // Which path the step before went to, if this one goes on from it.
+  let before: boolean | undefined;
+  for (let i = m.trace[0]; i < m.trace[1]; i++) {
+    const z = trace[3 * i + 2];
+    if (Number.isNaN(z)) {
+      was = before = undefined;
+      continue;
+    }
+    const here = {
+      at: at(trace[3 * i], trace[3 * i + 1], m.top),
+      under: z > m.top + 1e-3,
+    };
+    if (was) {
+      // A step belongs to what lies under where either end does.
+      const covered = was.under || here.under;
+      const next = `${covered === before ? "" : `M${was.at}`}L${here.at}`;
+      if (covered) under += next;
+      else shown += next;
+      before = covered;
+    }
+    was = here;
+  }
+  return [shown, under];
+}
+
 // The rise of the reference crown (docs/mathematics.md, Climbing reliefs):
 // eight millimeters over the default relief.
 export const openingClimb: Climb = { high: 9.2 };

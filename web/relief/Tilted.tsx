@@ -33,6 +33,7 @@ import {
   landingArea,
   landingAsked,
   landingLayers,
+  memberPaths,
   whyLow,
   type ClimbMember,
   type ClimbOrder,
@@ -318,30 +319,7 @@ export function TiltedRelief({
     if (member) {
       // At its own height throughout, so that it reads as one line passing
       // beneath the others.
-      let hidden = "";
-      let was: { at: string; under: boolean } | undefined;
-      const trace = climb!.trace!;
-      for (let i = member.trace[0]; i < member.trace[1]; i++) {
-        const z = trace[3 * i + 2];
-        if (Number.isNaN(z)) {
-          was = undefined;
-          continue;
-        }
-        const here = {
-          at: at(trace[3 * i], trace[3 * i + 1], member.top),
-          under: z > member.top + 1e-3,
-        };
-        if (was) {
-          // A step belongs to what lies under where either end does.
-          const covered = was.under || here.under;
-          const line = covered ? hidden : d;
-          const next = `${line.endsWith(was.at) ? "" : `M${was.at}`}L${here.at}`;
-          if (covered) hidden += next;
-          else d += next;
-        }
-        was = here;
-      }
-      return [d, hidden];
+      return memberPaths(climb!.trace!, member, at);
     }
     const { from, to } = followed!.line;
     const n = followed!.heights.length - 1;

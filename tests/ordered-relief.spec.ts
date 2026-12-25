@@ -8,7 +8,7 @@ import {
   studyRelief,
   type ReliefPhysical,
 } from "../web/relief/model";
-import { settledClimb } from "../web/relief/climb";
+import { memberPaths, settledClimb } from "../web/relief/climb";
 import { writeStudyLink } from "../web/study-link";
 import { readModel } from "./threemf";
 
@@ -316,6 +316,43 @@ test("an engraving with one value has no order, which Heights says", async ({
   await field(d, "Heights").selectOption("one");
   await expect(d.getByRole("alert")).toHaveCount(0);
   await prepare(d);
+});
+
+test("a member's line breaks where it is covered, however long it is", () => {
+  const top = 5;
+  // Two lines: one covered in its middle, then one apart from it, clear.
+  const heights = [5, 5, 8, 8, 5, 5, NaN, 5, 5];
+  const trace = Float32Array.from(
+    heights.flatMap((z, i) => (Number.isNaN(z) ? [z, z, z] : [i, 0, z])),
+  );
+  const flat = (x: number, y: number, z: number) => `${x} ${y + z}`;
+  const all = { trace: [0, heights.length] as [number, number], top };
+  expect(memberPaths(trace, all, flat)).toEqual([
+    "M0 5L1 5M4 5L5 5M7 5L8 5",
+    "M1 5L2 5L3 5L4 5",
+  ]);
+  // Only its own part of the trace is drawn.
+  expect(memberPaths(trace, { trace: [7, 9], top }, flat)).toEqual([
+    "M7 5L8 5",
+    "",
+  ]);
+  // The view redraws the line at every turn, and one of two members may hold
+  // half of the 200,000 points a report traces. Joining them by searching the
+  // path so far took 12 seconds; it is a fraction of one.
+  const n = 100_000;
+  const long = Float32Array.from({ length: 3 * n }, (_, i) =>
+    i % 3 === 2 ? 5 : 90 * Math.sin(i / 99),
+  );
+  const start = performance.now();
+  const [clear, under] = memberPaths(
+    long,
+    { trace: [0, n], top },
+    (x, y) => `${x / 3} ${y / 3}`,
+  );
+  expect(performance.now() - start).toBeLessThan(4000);
+  expect(clear.match(/L/g)).toHaveLength(n - 1);
+  expect(clear.match(/M/g)).toHaveLength(1);
+  expect(under).toBe("");
 });
 
 test("links with and without an order ask for what they always did", async ({

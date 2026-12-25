@@ -1343,7 +1343,7 @@ The heights come from the values alone. Neither the disk, the lines chosen nor w
 
 **With landings,** a member takes the [landing](#landings) nearest its height, the higher on a tie. A member stays level, so there is no way between to draw.
 
-**In the report,** `climb.members` gives each member's value, the top it stands at, whether it draws a line of its own in the disk, and the share of its curves that no higher member covers. `climb.shared` lists the roles that are alike throughout. The note **Members in layers** gives the least rise between two neighbors, and warns when it is under a layer. The surface is read along each member about every 0.5 mm, farther apart where the members run past 100 m together, so that what the view follows holds at most about 2.4 MB.
+**In the report,** `climb.members` gives each member's value, the top it stands at, whether it draws a line of its own in the disk, and the share of its curves, or of its construction lines where the disk holds none of its curves, that no higher member covers. `climb.shared` lists the roles that are alike throughout. The note **Members in layers** gives the least rise between two neighbors, and warns when it is under a layer. The surface is read along each member about every 0.5 mm, farther apart where the members run past 100 m together, so that what the view follows holds at most about 2.4 MB.
 
 **Accuracy.** The tests use families of circles, whose heights follow from distances to their centers, with values unevenly spaced, ascending and descending. Read back from the 3MF, every height agrees to 10⁻⁶ mm at more than 20,000 points a relief, away from walls by a tenth of a millimeter.
 

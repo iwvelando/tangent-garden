@@ -181,7 +181,7 @@ type orderLine struct {
 }
 
 // inOrder reports each member's height and what shows of it, along its curves
-// or, where none is its own, its construction lines.
+// or, where the disk holds none of its own, its construction lines.
 func (r *ClimbReport) inOrder(c *climbField, q *PlanarSolidRequest, places []float64, lines []orderLine, paths []planarPath, shared map[string]int) {
 	r.Order = q.Climb.Order
 	for k, v := range q.Source.Values {
@@ -196,9 +196,11 @@ func (r *ClimbReport) inOrder(c *climbField, q *PlanarSolidRequest, places []flo
 	for _, l := range lines {
 		r.Members[l.member].Drawn = true
 	}
-	if slices.ContainsFunc(lines, func(l orderLine) bool { return l.role != RoleConstructionLines }) {
-		lines = slices.DeleteFunc(lines, func(l orderLine) bool { return l.role == RoleConstructionLines })
+	curved := make([]bool, len(r.Members))
+	for _, l := range lines {
+		curved[l.member] = curved[l.member] || l.role != RoleConstructionLines
 	}
+	lines = slices.DeleteFunc(lines, func(l orderLine) bool { return curved[l.member] && l.role == RoleConstructionLines })
 	total := 0.0
 	for _, l := range lines {
 		for i := 1; i < len(l.points); i++ {
