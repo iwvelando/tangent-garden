@@ -113,6 +113,92 @@ func TestCheckFindsFaults(t *testing.T) {
 	}
 }
 
+// Each condition of Valid refuses a solid on its own (#944): every mesh here
+// has one fault and no other, so its report is valid once that fault alone
+// is taken out of it.
+func TestCheckRefusesEachFaultAlone(t *testing.T) {
+	cases := []struct {
+		name   string
+		build  func(*Mesh)
+		tests  int
+		repair func(*Report)
+	}{
+		// A cube turned inside out beside a larger sound one, which keeps
+		// the whole volume positive.
+		{"one piece inside out", func(m *Mesh) {
+			cube(m, 3, 0, 0, 1)
+			for k := 0; k < len(m.T); k += 3 {
+				m.T[k], m.T[k+1] = m.T[k+1], m.T[k]
+			}
+			cube(m, 0, 0, 0, 2)
+		}, 0, func(r *Report) { r.Oriented = true }},
+		{"two cubes sharing one corner", func(m *Mesh) {
+			cube(m, 0, 0, 0, 1)
+			cube(m, 1, 1, 1, 1)
+			for k := range m.T {
+				if m.T[k] == 8 {
+					m.T[k] = 7
+				}
+			}
+		}, 0, func(r *Report) { r.NonmanifoldVertices = 0 }},
+		{"faces too small to have area", func(m *Mesh) { cube(m, 0, 0, 0, 1e-7) }, 0, func(r *Report) { r.Degenerate = 0 }},
+		// An upright bar through a level one: no corner of either lies in the
+		// other, and no edge meets one of the other's.
+		{"surfaces that only cross", func(m *Mesh) {
+			slab(m, 0, 0, 0, 3, 1, 1)
+			slab(m, 1.15, 0.2, -1, 0.6, 0.5, 3.3)
+		}, 0, func(r *Report) { r.SelfIntersections = 0 }},
+		// Two cubes standing edge to edge.
+		{"surfaces that only touch", func(m *Mesh) {
+			cube(m, 0, 0, 0, 1)
+			cube(m, 1, 1, 0.25, 0.5)
+		}, 0, func(r *Report) { r.Touching = 0 }},
+		{"one piece inside another", func(m *Mesh) {
+			cube(m, 0, 0, 0, 3)
+			cube(m, 1, 1, 1, 1)
+		}, 0, func(r *Report) { r.Nested = 0 }},
+		{"a check stopped at its ceiling", func(m *Mesh) { cube(m, 0, 0, 0, 1) }, 1, func(r *Report) { r.Unresolved = false }},
+	}
+	for _, c := range cases {
+		var m Mesh
+		c.build(&m)
+		lim := DefaultLimits
+		if c.tests > 0 {
+			lim.PairTests = c.tests
+		}
+		r := Check(&m, lim)
+		if r.Valid() {
+			t.Errorf("%s: reported valid: %+v", c.name, r)
+		}
+		c.repair(&r)
+		if !r.Valid() {
+			t.Errorf("%s: another fault hides this one: %+v", c.name, r)
+		}
+	}
+
+	// These three are spoiled in a report directly. Check calls a mesh
+	// oriented only when every edge is paired, so an open or nonmanifold one
+	// is never oriented, and only when every piece encloses positive volume,
+	// so the whole's could fall to zero by rounding alone.
+	var m Mesh
+	cube(&m, 0, 0, 0, 1)
+	sound := Check(&m, DefaultLimits)
+	if !sound.Valid() {
+		t.Fatalf("a cube: %+v", sound)
+	}
+	for name, spoil := range map[string]func(*Report){
+		"not closed":        func(r *Report) { r.Closed = false },
+		"nonmanifold edges": func(r *Report) { r.Nonmanifold = 1 },
+		"no volume":         func(r *Report) { r.Volume = 0 },
+	} {
+		r := sound
+		spoil(&r)
+		if r.Valid() {
+			t.Errorf("a report with %s: valid", name)
+		}
+	}
+}
+
 func TestCheckRefusesPastPairCeiling(t *testing.T) {
 	var m Mesh
 	for k := range 20 {
