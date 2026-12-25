@@ -334,6 +334,11 @@ func (w *turnWalk) read(t float64) turnPoint {
 	p.x = w.mm(p.Point)
 	if p.Curvature != nil && p.Point.Valid() {
 		p.known, p.s = true, turnShare(w.reading, *p.Curvature, w.full)
+		// A curvature that may be none is none: its rounding would choose between
+		// two landings the neutral height lies halfway between.
+		if none := turnShare(w.reading, 0, w.full); p.Flat && math.Abs(p.s-none)*w.rise <= w.eps/2 {
+			p.s = none
+		}
 	}
 	return p
 }

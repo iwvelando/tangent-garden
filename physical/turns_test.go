@@ -542,6 +542,37 @@ func TestTurnsCrossedLevelLines(t *testing.T) {
 	soundMesh(t, buildPlanar(t, q).Solid)
 }
 
+// A straight stretch stands exactly at the neutral height, with the frame. An
+// even count of landings leaves that height between two of them, where a
+// rounding of its curvature once chose the landing.
+func TestTurnsStraightStandsWithTheFrame(t *testing.T) {
+	for _, c := range []bent{
+		{x: "0.8*t-0.6*(t-abs(t))^2", y: "0.6*t+0.8*(t-abs(t))^2", lo: -1, hi: 1},
+		{x: "0.3+0.7*t", y: "0.1+0.31*t+0.2*(t-0.1-abs(t-0.1))^3", lo: -1, hi: 1},
+	} {
+		for _, levels := range []int{0, 6} {
+			q := turning(t, TurnsSigned, 0, c)
+			q.Climb.Levels = levels
+			s := buildPlanar(t, q)
+			r := s.ClimbReport.Turns
+			straight, off := 0, 0
+			for i := 0; i < len(r.Trace); i += TurnValues {
+				p := r.Trace[i : i+TurnValues]
+				if !(p[5] > 0.15) || math.Hypot(p[0], p[1]) > s.Clip-1 {
+					continue
+				}
+				straight++
+				if math.Abs(p[2]-r.Neutral) > 1e-9 || math.Abs(p[3]-r.Neutral) > 1e-9 {
+					off++
+				}
+			}
+			if straight < 30 || off > 0 {
+				t.Errorf("%s, %d landings: %d of %d straight readings off the neutral %g mm", c.y, levels, off, straight, r.Neutral)
+			}
+		}
+	}
+}
+
 // evenOf is the full curvature an automatic one takes for a study, and the even
 // one, before any plaque.
 func evenOf(t *testing.T, x, y string, lo, hi float64, samples int) (full, even float64) {
