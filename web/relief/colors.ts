@@ -190,6 +190,9 @@ export type ColorsReport = {
   missing?: number[];
   layering: [number, number];
   floorLayer: number;
+  // The last landing a frame that stands above the lowest prints with (#776);
+  // absent, the lowest.
+  frameTo?: number;
 };
 
 export const colorLayers = (c: ColorsReport) =>
@@ -245,7 +248,8 @@ export function colorStretches(c: ColorsReport, what: "level" | "landing") {
       to: 0,
     });
   c.bands.forEach((b, i) => {
-    const frame = i === 0 && c.frame > 0 && !frameApart(c);
+    const frame =
+      (i === 0 || b.from <= (c.frameTo ?? 1)) && c.frame > 0 && !frameApart(c);
     const s = out.at(-1);
     if (s?.filament === b.filament) {
       s.last = b.last;

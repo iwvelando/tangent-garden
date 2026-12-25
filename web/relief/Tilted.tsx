@@ -41,6 +41,15 @@ import {
   type Riser,
 } from "./climb";
 import { sectionLine } from "./density";
+import {
+  placesText,
+  smoothTop,
+  turnPoint,
+  turnSection,
+  turnText,
+  turnTrack,
+  type TurnReport,
+} from "./turns";
 import type { PlanarSolid } from "./model";
 import "../paths/paths.css";
 
@@ -67,6 +76,9 @@ export function useTilted() {
   // The member of an engraving followed, from 0, which stays the same member
   // when the climb turns around (#775).
   const [member, setMember] = useState(0);
+  // The place followed along a curve that rises with its curvature (#776), as a
+  // share of its length; none yet follows its sharpest turn.
+  const [place, setPlace] = useState<number>();
   // How far a terraced climb is drawn from its smooth slopes to its landings
   // (#769), and the landing shown alone, counted from 1; 0 is none.
   const [blend, setBlend] = useState(1);
@@ -85,6 +97,8 @@ export function useTilted() {
     setFollowed,
     member,
     setMember,
+    place,
+    setPlace,
     blend,
     setBlend,
     landing,
@@ -112,6 +126,15 @@ export const shownLanding = (r: ClimbReport | undefined, landing: number) =>
 // How far from the smooth climb the view stands: all the way where there is
 // no way between them to draw.
 const drawnBlend = (r: ClimbReport, tilt: Tilt) => (r.between ? tilt.blend : 1);
+
+// The place followed on a curve that rises with its curvature.
+function useTurn(r: TurnReport | undefined, place: number | undefined) {
+  const track = useMemo(() => r && turnTrack(r), [r]);
+  return useMemo(() => {
+    const point = r && track && turnPoint(r, track, place);
+    return point && { track: track!, point };
+  }, [r, track, place]);
+}
 
 // The line followed before any is picked: away from the axes, where a climb
 // and its crossings both show, or the first past it that climbs.
@@ -173,6 +196,8 @@ export function TiltedRelief({
   const viewer = useRef<ReturnType<typeof createMeshViewer> | null>(null);
   // The frame's width over its height, for what is drawn over it.
   const [aspect, setAspect] = useState(4 / 3);
+  // Its width in pixels, which the dots' size is a share of.
+  const [wide, setWide] = useState(0);
   const { turn, setTurn, light } = tilt;
   // One or the other: lines that climb, or a height field.
   const { climb, density } = solid;
@@ -283,6 +308,7 @@ export function TiltedRelief({
     const c = canvas.current!;
     const size = new ResizeObserver(() => {
       setAspect(c.clientWidth / Math.max(1, c.clientHeight));
+      setWide(c.clientWidth);
       redraw.current();
     });
     size.observe(c);
@@ -299,9 +325,16 @@ export function TiltedRelief({
     [solid, tilt.followed, tilt.section, blend],
   );
   const member = followedMember(climb, tilt.member);
-  // The line followed, and what of a member lies under higher ones.
-  const [path, under] = useMemo(() => {
-    if (!followed && !member) return ["", ""];
+  const bend = useTurn(climb?.turns, tilt.place);
+  // The line followed, and what of a member lies under higher ones; or the
+  // place followed on a curve, and those without curvature, as dots.
+  const [path, under, dot, places] = useMemo((): [
+    string,
+    string,
+    string[],
+    string[],
+  ] => {
+    if (!followed && !member && !bend) return ["", "", [], []];
     const { min, max } = solid.mesh;
     const c = [0, 1, 2].map((k) => (min[k] + max[k]) / 2);
     const radius =
@@ -316,10 +349,34 @@ export function TiltedRelief({
       return `${50 * (x + 1)} ${50 * (1 - y)}`;
     };
     let d = "";
+    if (bend) {
+      // A stem from a straight stretch's height to the curve's own.
+      const { x, y, curvature } = bend.point,
+        r = climb!.turns!;
+      // Partway to its landings, as far as the surface is drawn.
+      const asked = solid.settings as { climb?: { high: number } };
+      const slope = (k: number) =>
+        smoothTop(
+          r,
+          k,
+          solid.levels.Plan,
+          solid.levels.Rest + (asked.climb?.high ?? 0),
+        );
+      const drawn = (k: number, landed: number) =>
+        blend < 1 ? (1 - blend) * slope(k) + blend * landed : landed;
+      const top = drawn(curvature, bend.point.top),
+        neutral = drawn(0, r.neutral);
+      return [
+        `M${at(x, y, neutral)}L${at(x, y, top)}`,
+        "",
+        [at(x, y, top)],
+        (r.places ?? []).map((p) => at(p.at[0], p.at[1], neutral)),
+      ];
+    }
     if (member) {
       // At its own height throughout, so that it reads as one line passing
       // beneath the others.
-      return memberPaths(climb!.trace!, member, at);
+      return [...memberPaths(climb!.trace!, member, at), [], []];
     }
     const { from, to } = followed!.line;
     const n = followed!.heights.length - 1;
@@ -336,8 +393,8 @@ export function TiltedRelief({
       )}`;
       on = true;
     });
-    return [d, ""];
-  }, [followed, member, turn, aspect, printed]);
+    return [d, "", [], []];
+  }, [followed, member, bend, turn, aspect, printed, blend]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -440,6 +497,28 @@ export function TiltedRelief({
             vectorEffect="non-scaling-stroke"
           />
         )}
+        {/* Ellipses, round once the drawing stretches them: iOS Safari
+            stretches a dot drawn as a line's round end. */}
+        {wide > 0 &&
+          [
+            { at: places, ink: p.probeTangent, radius: 4 },
+            { at: dot, ink: p.probe, radius: 5.5 },
+          ].flatMap(({ at, ink, radius }) =>
+            at.map((spot, i) => {
+              const [cx, cy] = spot.split(" ");
+              const rx = (100 * radius) / wide;
+              return (
+                <ellipse
+                  key={`${ink} ${i}`}
+                  cx={cx}
+                  cy={cy}
+                  rx={rx}
+                  ry={rx * aspect}
+                  fill={ink}
+                />
+              );
+            }),
+          )}
       </svg>
     </div>
   );
@@ -572,6 +651,88 @@ function MemberSteps({
   );
 }
 
+// Heights along the whole curve, one end to the other, with the neutral height
+// and the place followed, and what stands there (#776).
+function TurnSection({
+  solid,
+  tilt,
+  fill,
+  ink,
+  rule,
+}: {
+  solid: PlanarSolid;
+  tilt: Tilt;
+  fill: string;
+  ink: string;
+  rule: string;
+}) {
+  const climb = solid.climb!,
+    r = climb.turns!;
+  const { track, point } = useTurn(r, tilt.place)!;
+  const Y = (z: number) => 100 - (96 * z) / climb.high;
+  const { surface, own } = useMemo(
+    () => turnSection(r, track, (u) => 1000 * u, Y),
+    [r, track],
+  );
+  const text = turnText(
+    r,
+    point,
+    r.members.length > 1
+      ? memberName(solid, { index: point.member })
+      : undefined,
+  );
+  const places = placesText(r);
+  return (
+    <>
+      <svg
+        className="relief-section"
+        viewBox="0 0 1000 100"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`The curve's height along its whole length, over the surface there, with the ${r.reading === "signed" ? "neutral" : "straight stretch's"} height dashed and the place followed marked`}
+      >
+        <path fill={fill} d={surface} />
+        <path
+          fill="none"
+          stroke={rule}
+          strokeDasharray="5 4"
+          vectorEffect="non-scaling-stroke"
+          d={`M0 ${Y(r.neutral)}H1000`}
+        />
+        <path
+          fill="none"
+          stroke={rule}
+          strokeWidth={1.5}
+          vectorEffect="non-scaling-stroke"
+          d={own}
+        />
+        <path
+          fill="none"
+          stroke={ink}
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
+          d={`M${1000 * point.along} 0V100`}
+        />
+      </svg>
+      <SteadyNote
+        testid="followed-turn"
+        text={text}
+        // Room for the most that is ever said.
+        longest={`${turnText(r, { ...point, t: -0.12345, curvature: -1.2345e-5, top: r.reading === "signed" ? r.neutral - 1.234 : point.top, over: 99.99 }, r.members.length > 1 ? longestName(solid) : undefined)}${r.cut ? " It is past full height, cut off level." : ""}`}
+      />
+      {places && (
+        <p className="note" data-testid="turn-places">
+          {places}
+        </p>
+      )}
+    </>
+  );
+}
+const longestName = (solid: PlanarSolid) =>
+  solid
+    .climb!.turns!.members.map((m) => memberName(solid, m))
+    .reduce(longer, "");
+
 // The tilted view's controls and the line followed: its climb in section,
 // the surface along it filled and its own height stroked.
 export function TiltedControls({
@@ -592,6 +753,7 @@ export function TiltedControls({
   const blend = drawnBlend(climb, tilt);
   const f = followedLine(climb, tilt.followed, blend);
   const member = followedMember(climb, tilt.member);
+  const turn = useTurn(climb.turns, tilt.place);
   const longest = useMemo(
     () =>
       (climb.lines ?? [])
@@ -604,7 +766,8 @@ export function TiltedControls({
       <ClimbLegend
         dark={dark}
         scheme={scheme}
-        followed={member ? "member" : f && riser.line}
+        followed={member ? "member" : turn ? "place" : f && riser.line}
+        places={!!climb.turns?.count}
         colors={solid.colors}
       />
       <div className="relief-sliders">
@@ -669,6 +832,22 @@ export function TiltedControls({
             />
           </label>
         )}
+        {turn && (
+          <label>
+            <span>Follow the curve</span>
+            <input
+              type="range"
+              min={0}
+              max={1000}
+              step={1}
+              value={Math.round(1000 * (tilt.place ?? turn.point.along))}
+              aria-valuetext={`t = ${readout(turn.point.t, 4)}, ${readout(turn.point.top, 3)} mm high`}
+              onChange={(e) =>
+                tilt.setPlace(e.currentTarget.valueAsNumber / 1000)
+              }
+            />
+          </label>
+        )}
         {f && f.count > 1 && (
           <label>
             <span>Follow a {riser.line}</span>
@@ -694,6 +873,15 @@ export function TiltedControls({
           tilt={tilt}
           fill={mix(p.line, p.bg, 0.45)}
           ink={p.probe}
+        />
+      )}
+      {turn && (
+        <TurnSection
+          solid={solid}
+          tilt={tilt}
+          fill={mix(p.line, p.bg, 0.45)}
+          ink={p.probe}
+          rule={p.incident}
         />
       )}
       {f && (
@@ -800,12 +988,15 @@ function ClimbLegend({
   dark,
   scheme,
   followed,
+  places,
   colors,
 }: {
   dark: boolean;
   scheme: Scheme;
   // The line followed, by what it is; none, no entry.
   followed?: string;
+  // Whether places without curvature are marked.
+  places: boolean;
   colors?: ColorsReport;
 }) {
   const p = plotPalette(dark, scheme);
@@ -848,6 +1039,7 @@ function ClimbLegend({
             `${capital(followed ?? "")} followed`,
             !!followed,
           ),
+          entry("places", p.probeTangent, "No curvature", places),
         ]}
       />
     </div>

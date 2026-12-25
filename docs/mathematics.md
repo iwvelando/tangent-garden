@@ -1274,7 +1274,7 @@ So a line's top is level across its width and an affine function along it, and i
 - Two lines that part at a shallow angle leave a wedge thinner than the grid at its tip. Nodes catch such a tip only here and there, so a fragment nowhere two nodes wide, cut off from its line, gives way to the region below it. Each line then ends once, in a blunt tip about a grid step wide.
 - Planes that agree to 10⁻⁶ mm over the whole plaque are one, as a closed curve's first and last normals are.
 
-**Availability.** An evolute's normals and a caustic's rays climb, raised on a floor and printed face up. Other constructions are refused under their kind: their lines do not end where their neighbors meet them. An engraving of any construction can climb [member by member](#members-that-rise-in-order) instead.
+**Availability.** An evolute's normals and a caustic's rays climb, raised on a floor and printed face up. Other constructions are refused under their kind: their lines do not end where their neighbors meet them. An engraving of any construction can climb [member by member](#members-that-rise-in-order) instead, and any study's curve can rise [with its curvature](#curvature-as-height).
 
 **Checks.** The relief adds one required check, **Climb from low to high**: `H − L` is at least the finest height step. Two notes give the layers the highest top takes, and how long a step each layer leaves on the gentlest and steepest climbs. A hidden seat that thickens the floor raises every top by the growth.
 
@@ -1348,6 +1348,52 @@ The heights come from the values alone. Neither the disk, the lines chosen nor w
 **Accuracy.** The tests use families of circles, whose heights follow from distances to their centers, with values unevenly spaced, ascending and descending. Read back from the 3MF, every height agrees to 10⁻⁶ mm at more than 20,000 points a relief, away from walls by a tenth of a millimeter.
 
 **Limits.** The high rise and the landings have the climb's own limits. At 200 mm across, **A lamp's lace** meets every check but the build envelope's with a high rise of 500 mm. At 2,000 mm its walls overlap in more pairs than the mesh check may test, so self-intersection is left unresolved and the relief is not validated. The number of members is the notebook's, 32.
+
+#### Curvature as height
+
+A study's curve can rise with its own curvature (`physical/turns.go`, the request's `climb.turns`), by how sharply it turns or by how sharply and which way. The curve is drawn alone: its construction has other curvatures, or none.
+
+**Curvature** is the probe's, `κ = (r′ × r″)/|r′|³` in 1 over the study's unit, positive where the curve turns left as its parameter grows. It is read from the study before the disk, the plaque's scale or any view (`engine.ComputeBending`), so none of them changes a height, and neither does the curve's pace. Running the parameter backward changes its sign.
+
+**Heights.** With `κ₁` the full curvature and `q = κ/κ₁`, a top stands at `F + L + (H − L)·s`, `F`, `L` and `H` being the [climbing relief](#climbing-reliefs)'s:
+
+| `climb.turns` | `s` | Straight stretches and the frame |
+| --- | --- | --- |
+| `magnitude` | `min(1, \|q\|)` | At `F + L`, low |
+| `signed` | `(1 + clamp(q, −1, 1))/2` | At the neutral height, `F + (L + H)/2` |
+
+A signed left turn stands above the neutral height and a right turn below it. The sharpest right turn still has the low rise and the whole floor under it, so a seat in the back keeps its clearance.
+
+**Full curvature** is `climb.full`, any positive number, or automatic: the sharpest turn of the drawing inside its own disk, but at most four times its **even curvature**, `∫|κ| ds / ∫ ds`, the whole turning over the length. A corner has no curvature, so its turn counts in neither. A reading uncertain by more than a hundredth of itself, as some are where the curve nearly stops, is the sharpest only when no reading is surer. Beside a cusp curvature has no bound, and everything else would sink to nothing. An ellipse twice as long as it is wide turns 3.1 times its even curvature at its ends, so its extremes stand uncut. Turns past `κ₁` are cut off level, and the note **Turns past full height** gives the share of the curve that is. Cropping the drawing never changes `κ₁`.
+
+**Where there is no curvature** nothing is made up:
+
+| Place | What stands there |
+| --- | --- |
+| A true zero, as an inflection or a straight stretch | The straight stretches' height, exactly |
+| A cusp, where the curve stops and turns back or on | Each side's own height, up to a round end |
+| A corner, where the tangent turns at once | Each side's own, meeting along the line that halves the angle |
+| A jump, where the tangent runs on and curvature does not, as from a line to an arc | Each side's own, with an upright wall between |
+| A stretch whose readings do not settle, wider than the line's two round ends close | Left open to the floor |
+| The curve's own gap | A gap |
+
+The report names each place's kind, `cusp`, `corner`, `jump` or `unresolved`, its parameter and where it lies (`climb.turns.places`). A curve that is straight wherever its curvature is known is refused: nothing rises.
+
+**Reading it.** The probe's stencil, `10⁻⁴` of the domain, is tried first, then spacings 8 and 64 times finer where its second derivative is uncertain by more than a thousandth. So a ripple too quick for the probe has a curvature, and a true break has none at any spacing. Between the points of the refined curve, readings are added until neighbors are at most 1 mm apart, turn by at most 0.2 radians, and leave their middle within a quarter of the tolerance of its height.
+
+**The top.** The curve becomes stretches, straight in the plan, whose ends keep position and height within half the tolerance. A round end that kept its height, as a normal's does, would lift the line behind it by a line's width of climb. So neighboring stretches meet along the line through their joint that halves their angle, which stands at the joint's height, and between two such lines the height runs from one to the other in proportion to the distances from them. The top is therefore continuous along the curve, and level across it.
+
+**Where the curve crosses itself,** the higher stretch stands over its whole width, as in every climbing relief. In a signed reading a left turn covers a right one. The stretch beneath keeps its own height up to the wall, and following it says that a higher one stands over it.
+
+**An engraving's** members each rise with their own curvature against one `κ₁`. Members that draw the same curve are drawn once.
+
+**In the report,** `climb.turns` gives `full`, `automatic`, `even`, the sharpest turns shown each way (`left`, `right`), the `neutral` height in millimeters above the bed, the curve's `length`, the shares `cut` and `straight`, and the `places`. Its readings, six numbers each, travel with the mesh.
+
+**With landings,** a signed reading's frame takes the landing nearest the neutral height. With an odd count that is the middle one. A frame that stands through several landings prints in their filaments.
+
+**Accuracy.** Against closed forms, read back from the 3MF at a 0.2 mm step: circles of radius `r` stand at `1/r` within 10⁻⁵ mm. An ellipse in four parameterizations, a sine wave run both ways and a figure eight that crosses itself agree within 0.06 mm everywhere on the curve, up to 0.15 mm from its walls. One of the ellipses closes where it climbs, and its seam shows no step. A Lissajous curve that climbs several millimeters in one, and crosses itself at unlike heights, agrees within 0.12 mm at a 0.01 mm tolerance. Sliced for the X1C at 0.2 mm layers, the last layer over each place on the curve ends within 0.1 mm RMS of its height. Every one of the notebook's examples that offers a relief, but for the two whose curve is a straight line, passes every required check in both readings at 120 mm.
+
+**Limits.** The rises and landings have the climb's own. A mesh fails its checks only near a rise of 1,000 mm, four times what the tallest default printer holds. `κ₁` has none beyond being positive and finite: too great a one only leaves the curve near the straight stretches' height. Every stretch borders the next, so a relief takes more border points for its triangles than others do: up to 600,000 (`TurnLimits`), where 32 crossing curves at 240 mm pass the 150,000 of other reliefs in 6 s and 188 MB. The triangles keep the other reliefs' ceiling, 500,000, against memory: 473,000 took 537 MB.
 
 #### Landings
 

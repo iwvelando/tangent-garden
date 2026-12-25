@@ -252,6 +252,9 @@ func (r *ClimbReport) inOrder(c *climbField, q *PlanarSolidRequest, places []flo
 
 // peak is the highest top anything stands at.
 func (r *ClimbReport) peak() float64 {
+	if r.Turns != nil {
+		return r.Turns.peak
+	}
 	if r.Order == "" {
 		return r.High
 	}

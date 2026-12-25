@@ -345,6 +345,24 @@ With a finite engraving on, **Heights** also offers **Rise in the engraving's or
 
 Which member is selected in the study, and how its animation plays, change no height.
 
+### A curve that rises where it turns
+
+**Heights**, **Rise where the curve turns** lets the study's curve alone rise with its own curvature, so a finger can feel where it bends most ([definitions](mathematics.md#curvature-as-height)). It is offered for every 2D study a relief admits, and for an engraving's members.
+
+- **Magnitude** and **Signed**, under the drawing, choose the reading and prepare it at once. By magnitude, sharper turns stand higher and straight stretches lie low with the frame. Signed, a straight stretch stands at a neutral height halfway up, which the frame marks: left turns rise above it and right turns sink below. Left is as the curve's parameter grows.
+- **Full curvature** is the curvature that stands at the high rise, 1 over the radius of the turn. Empty is automatic: the sharpest turn, unless a cusp or tight corner is far sharper than the rest. Turns past it are cut off level, and the report says how much of the curve that is. To compare two curves, give them the same number.
+- **Follow the curve** moves a mark along it. The note gives the parameter, the curvature, its radius and the height, and the strip shows the height along the whole curve with the straight stretches' dashed.
+- Cusps, corners and jumps have no curvature. They are marked on the relief, and each side keeps its own height up to them.
+- **Climb** can cut the slopes into **Terraces**. Signed, an odd count keeps the neutral height a landing of its own, and [filaments](#normals-that-rise) can then color each way of turning.
+
+Three to start from, each at the default settings:
+
+- **Ellipse & its evolute**, by magnitude: two crests at the narrow ends, which turn over three times as sharply as the sides.
+- **Flower & its offset**, signed: five petals above the rim's height and the five notches between them below it.
+- **Lissajous 3 : 2 & its pedal**, signed: the curve crosses itself, and at each crossing the higher stretch passes over.
+
+A circle turns alike everywhere and stands level, as in **Parallel light & a circle**. A straight line has nothing to rise and is refused under **Heights**.
+
 ### Where lines crowd
 
 **Heights**, **Rise where lines crowd** turns a study's straight construction lines into one surface, high where many of them pass ([definitions](mathematics.md#line-density-reliefs)). The curve the lines touch rises as a ridge, though it is never drawn. Try **Chords & a cardioid**.

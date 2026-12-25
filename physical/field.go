@@ -186,6 +186,9 @@ func PlanarLimits(q PlanarSolidRequest) Limits {
 	if q.Density != nil {
 		return DensityLimits
 	}
+	if q.Climb != nil && q.Climb.Turns != "" {
+		return TurnLimits
+	}
 	return DefaultLimits
 }
 
@@ -208,6 +211,23 @@ func LimitsFor(q LaceSolidRequest) Limits {
 // runs under: the collector works to stay below it rather than let the
 // heap double, which WebAssembly memory, never returned, would keep.
 const MemoryBudget = 512 << 20
+
+// TurnLimits are the ceilings a curve that rises with its curvature builds
+// under (#776). Every stretch of it borders the next, so it takes far more
+// border points for its triangles than other reliefs: 32 crossing Lissajous
+// curves at 240 mm passed DefaultLimits' points at 233,000 triangles, 6 s and
+// 188 MiB. The triangles stay the default's, against memory: 473,000 of them
+// reached 537 MiB.
+var TurnLimits = Limits{
+	Strokes:     DefaultLimits.Strokes,
+	Nodes:       DefaultLimits.Nodes,
+	Evaluations: DefaultLimits.Evaluations,
+	Vertices:    600_000,
+	Triangles:   DefaultLimits.Triangles,
+	PairTests:   120_000_000,
+	Rounds:      DefaultLimits.Rounds,
+	Package:     DefaultLimits.Package,
+}
 
 // PlanarGCPercent is the collector's target a planar relief builds under in
 // the browser's worker. A build is one long call, so there the collector keeps

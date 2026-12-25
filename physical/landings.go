@@ -352,7 +352,17 @@ func (s *PlanarSolid) coloredClimb(q PlanarSolidRequest, lim Limits) error {
 	for i, l := range r.Landings {
 		levels[i] = colorLevel{l.First, l.Layer, l.Top}
 	}
-	s.Colors = q.Colors.report(colorLevel{1, r.FloorLayer, s.Levels.Rest}, levels, s.framed, q.Profile)
+	colors, rim := *q.Colors, 0
+	if s.framed && r.Turns != nil {
+		if rim = slices.IndexFunc(r.Landings, func(l ClimbLanding) bool { return l.Top == r.Turns.Neutral }); rim > 0 {
+			// It stands through several landings, each in a filament of its own.
+			colors.Frame = FrameLayer
+		}
+	}
+	s.Colors = colors.report(colorLevel{1, r.FloorLayer, s.Levels.Rest}, levels, s.framed, q.Profile)
+	if rim > 0 {
+		s.Colors.FrameTo, s.Colors.Frame = rim+1, colors.filament(rim)
+	}
 	settings, err := json.Marshal(q)
 	if err != nil {
 		return err
@@ -361,7 +371,7 @@ func (s *PlanarSolid) coloredClimb(q PlanarSolidRequest, lim Limits) error {
 	if err != nil {
 		return err
 	}
-	s.Project, err = s.colored(s.parts, *q.Colors, s.Colors, r.Landings[0].Top, "Landing", q.Mount, q.Profile, settings, record, lim)
+	s.Project, err = s.colored(s.parts, colors, s.Colors, r.Landings[0].Top, "Landing", q.Mount, q.Profile, settings, record, lim)
 	return err
 }
 
