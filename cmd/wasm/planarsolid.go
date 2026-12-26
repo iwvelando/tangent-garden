@@ -41,6 +41,11 @@ func registerPlanarSolid() {
 			s, err = physical.BuildPlanarSolid(q, physical.PlanarLimits(q))
 		}
 		if err != nil {
+			var fit *physical.RiserFit
+			if errors.As(err, &fit) {
+				b, _ := json.Marshal(map[string]any{"error": fit.Message, "field": fit.Field, "least": fit.Least})
+				return string(b)
+			}
 			var fe *physical.FieldError
 			if errors.As(err, &fe) {
 				b, _ := json.Marshal(map[string]string{"error": fe.Message, "field": fe.Field})

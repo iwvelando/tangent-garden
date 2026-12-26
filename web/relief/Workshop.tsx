@@ -158,6 +158,14 @@ import {
 import { CrowdedControls, crowdedViews, useDraft } from "./Crowded";
 import { ColorControls } from "./ColorControls";
 import { ColorPlan, LayerNote, LayerSlider, topFilaments } from "./ColorPlan";
+import { RiserControls } from "./RiserControls";
+import {
+  clearStarts,
+  openingChamfer,
+  riserText,
+  type RiserSetting,
+  wholeChamfer,
+} from "./risers";
 import {
   filamentNames,
   usedFilaments,
@@ -278,6 +286,8 @@ export function ReliefWorkshop({
   const lastLevels = useRef<number | undefined>(undefined);
   // And its landings' filaments.
   const lastColors = useRef<StepColors | undefined>(undefined);
+  // And the shape of the steps between them.
+  const lastRiser = useRef<RiserSetting>({});
   const levelRoles = useRef<{ roles?: ReliefRole[] } | undefined>(undefined);
   // Set by turning a climb around, or reading curvature the other way, which
   // prepares it again at once (#775, #776).
@@ -302,6 +312,8 @@ export function ReliefWorkshop({
     message: string;
     field?: string;
     key: string;
+    // The layers the least step rises, when a riser's size did not fit it.
+    least?: number;
   }>();
   const job = useRef<EngineClient | null>(null);
   const jobId = useRef(0);
@@ -509,6 +521,7 @@ export function ReliefWorkshop({
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
+        ...(e instanceof EngineError && { least: e.least }),
       });
     } finally {
       if (id === jobId.current) {
@@ -802,7 +815,16 @@ export function ReliefWorkshop({
     const levels = p.climb?.levels;
     if (levels !== undefined && wholeLevels(levels))
       lastLevels.current = levels;
-    if (levels !== undefined) lastColors.current = p.climb!.colors;
+    if (levels !== undefined) {
+      const { colors, riser, chamfer } = p.climb!;
+      lastColors.current = colors;
+      lastRiser.current = {
+        ...(riser && { riser }),
+        // A size left unfinished does not come back.
+        ...(chamfer !== undefined &&
+          wholeChamfer({ riser, chamfer }) && { chamfer }),
+      };
+    }
     update((s) =>
       s.climb
         ? {
@@ -823,12 +845,29 @@ export function ReliefWorkshop({
                       ? openingLevels - 1
                       : openingLevels),
                 ...(lastColors.current && { colors: lastColors.current }),
+                ...lastRiser.current,
               }),
             },
           }
         : s,
     );
   }
+
+  const shapeRisers = (change: (s: RiserSetting) => RiserSetting) =>
+    update((s) => {
+      if (!s.climb) return s;
+      const { riser, chamfer, ...climb } = s.climb;
+      return {
+        ...s,
+        climb: {
+          ...climb,
+          ...change({
+            ...(riser && { riser }),
+            ...(chamfer !== undefined && { chamfer }),
+          }),
+        },
+      };
+    });
 
   // Reading curvature the other way is one action, as turning a climb around.
   function readTurns(turns: TurnReading) {
@@ -1227,6 +1266,14 @@ export function ReliefWorkshop({
                               )}
                             </div>
                             {p.climb!.levels !== undefined && (
+                              <RiserControls
+                                setting={p.climb!}
+                                layer={p.profile.layerHeight}
+                                least={engineError?.least}
+                                onChange={shapeRisers}
+                              />
+                            )}
+                            {p.climb!.levels !== undefined && (
                               <ColorControls
                                 colors={p.climb!.colors}
                                 levels={p.climb!.levels}
@@ -1611,6 +1658,9 @@ export function ReliefWorkshop({
                         riser={riser}
                         prepared={prepared!}
                         stale={!current}
+                        onFoot={(chamfer) =>
+                          shapeRisers(() => ({ riser: "foot", chamfer }))
+                        }
                       />
                     ))}
                   {s && "fractal" in s && (
@@ -1701,6 +1751,7 @@ export function ReliefWorkshop({
                           }
                         }
                         landing={shownLanding(climb, tilt.landing)?.top}
+                        lost={crowded ? undefined : climb?.riser?.lost}
                       />
                       {detail && region && (
                         <PlaqueRegion
@@ -1904,6 +1955,7 @@ export function ReliefWorkshop({
                               : undefined
                           }
                           climbing={!!climb}
+                          lost={!!climb?.riser?.lost?.length}
                           field={!!crowded}
                         />
                       </>
@@ -2052,11 +2104,14 @@ function Report({
   riser,
   prepared,
   stale,
+  onFoot,
 }: {
   solid: PlanarSolid;
   riser: Riser;
   prepared: Prepared;
   stale: boolean;
+  // Gives the steps a foot in place of the slopes a change of filament crosses.
+  onFoot: (layers: number) => void;
 }) {
   const verdict = plaqueVerdict(s.checks, s.validated);
   // A relief filled as terraces (#747) has no lines to rise.
@@ -2106,6 +2161,16 @@ function Report({
               ? `Lines rise to ${readout(s.levels.Plan)} mm${s.top ? `, stepping by level to ${readout(s.top)} mm` : ""}${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
               : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
       </p>
+      {s.climb?.riser && (
+        <p className="note" data-testid="riser-report">
+          {riserText(
+            s.climb.riser,
+            ...((["area", "plan"] as const).map((k) =>
+              s.climb!.landings!.reduce((sum, l) => sum + (l[k] ?? 0), 0),
+            ) as [number, number]),
+          )}
+        </p>
+      )}
       <PlaqueChecks
         title="The solid"
         checks={s.checks.filter((c) => geometryChecks.has(c.id))}
@@ -2147,13 +2212,27 @@ function Report({
                 {readout(l.top, 4)} mm high, {landingLayers(l)}
                 {s.colors
                   ? `, filament ${count(s.colors.levels[i])}`
-                  : ""}; {landingArea(l)} shows.{landingAsked(l)}
+                  : ""}; {landingArea(l)}.{landingAsked(l)}
               </li>
             ))}
           </ol>
         </details>
       )}
-      {s.colors && <ColorPlan colors={s.colors} what="landing" />}
+      {s.colors && (
+        <ColorPlan
+          colors={s.colors}
+          what="landing"
+          clear={clearStarts(s.climb?.riser, s.climb?.landings?.length ?? 0)}
+          onFoot={
+            s.climb?.riser &&
+            s.climb.riser.kind !== "foot" &&
+            s.climb.riser.least > 1
+              ? () =>
+                  onFoot(Math.min(openingChamfer, s.climb!.riser!.least - 1))
+              : undefined
+          }
+        />
+      )}
       <details className="lace-workshop-work">
         <summary>Construction and work</summary>
         {terraced ? (
@@ -2176,7 +2255,7 @@ function Report({
         {s.climb && (
           <p className="note">
             The top is {plural(s.climb.regions, "region")}
-            {s.climb.turns ? "" : ", each one plane"}, with{" "}
+            {s.climb.turns || s.climb.riser ? "" : ", each one plane"}, with{" "}
             {count(Math.round(s.climb.walls))} mm² of upright wall between them.
           </p>
         )}

@@ -1,7 +1,19 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { presetStudy } from "../web/planar-link";
-import { defaultRelief, type ReliefPhysical } from "../web/relief/model";
+import { climbOf } from "../web/relief/climb";
+import {
+  defaultRelief,
+  reliefProblem,
+  type ReliefPhysical,
+  type ReliefSource,
+} from "../web/relief/model";
+import {
+  clearStarts,
+  fittingRisers,
+  riserText,
+  type RiserReport,
+} from "../web/relief/risers";
 import { writeStudyLink } from "../web/study-link";
 import { chooseColorScheme } from "./helpers";
 import { wireStudy } from "./study-link-wire";
@@ -497,6 +509,210 @@ test("landings are a whole number, kept through a smooth climb, and a link carri
   await expect(again.getByRole("alert")).toHaveCount(0);
   await field(again, "Treatment").selectOption("raised");
   await expect(field(again, "Landings")).toHaveValue("6");
+});
+
+// The steps' profile (#948): what a setting asks Go for, where it applies.
+test("a riser is asked for only between landings, with a size only where it has one", () => {
+  const source: ReliefSource = {
+    kind: "curve",
+    name: "",
+    studies: [presetStudy(0)],
+  };
+  const asked = (climb: object) =>
+    climbOf(source, { treatment: "raised", climb: { high: 9.2, ...climb } });
+  expect(asked({ levels: 6 })).toEqual({ high: 9.2, levels: 6 });
+  expect(asked({ levels: 6, riser: "foot", chamfer: 3 })).toEqual({
+    high: 9.2,
+    levels: 6,
+    riser: "foot",
+    chamfer: 3,
+  });
+  // A size not given is the opening one, and one left behind is not sent.
+  expect(asked({ levels: 6, riser: "both" })).toMatchObject({ chamfer: 2 });
+  expect(asked({ levels: 6, riser: "slope", chamfer: 3 })).toEqual({
+    high: 9.2,
+    levels: 6,
+    riser: "slope",
+  });
+  expect(asked({ levels: 6, chamfer: 3 })).toEqual({ high: 9.2, levels: 6 });
+  expect(asked({ riser: "foot", chamfer: 3 })).toEqual({ high: 9.2 });
+  const problem = (climb: object) =>
+    reliefProblem({
+      ...defaultRelief("curve"),
+      climb: { high: 9.2, levels: 6, ...climb },
+    })?.field;
+  for (const chamfer of [NaN, 0, 1.5, -2])
+    expect(problem({ riser: "foot", chamfer })).toBe("climb.chamfer");
+  expect(problem({ riser: "foot", chamfer: 1 })).toBeUndefined();
+  expect(problem({ riser: "slope", chamfer: NaN })).toBeUndefined();
+});
+
+test("a riser too tall for its step is offered the sizes and profiles that fit", () => {
+  const names = (riser: "foot" | "both", chamfer: number, least: number) =>
+    fittingRisers({ riser, chamfer }, least).map((c) => c.name);
+  expect(names("foot", 9, 8)).toEqual([
+    "Foot chamfer, 7 layers",
+    "Both edges, 3 layers",
+    "Full slope",
+    "Square",
+  ]);
+  expect(names("both", 4, 8)).toEqual([
+    "Both edges, 3 layers",
+    "Foot chamfer, 4 layers",
+    "Full slope",
+    "Square",
+  ]);
+  // Two layers hold a foot of one, and one holds neither.
+  expect(names("both", 1, 2)).toEqual([
+    "Foot chamfer, 1 layer",
+    "Full slope",
+    "Square",
+  ]);
+  expect(names("foot", 1, 1)).toEqual(["Full slope", "Square"]);
+  const report: RiserReport = {
+    kind: "slope",
+    length: 1231.8,
+    least: 8,
+    crossed: [0, 12.3, 36, 77.6, 140.3],
+    lost: [{ x: 0, y: 0, top: 6 }],
+    lostArea: 1.234,
+  };
+  expect(clearStarts(report, 6)).toEqual([2]);
+  expect(clearStarts({ ...report, crossed: undefined }, 4)).toEqual([2, 3, 4]);
+  expect(riserText(report, 90, 100)).toBe(
+    "Every step is one 45° slope from the upper landing's edge down, over 1,232 mm of edge. 90% of the landings stays level. 1 flat, 1.23 mm² in all, is left thinner than the finest wall; the drawing from above marks it.",
+  );
+});
+
+test("the crown's steps take each profile under one camera, and the files hold it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await watchRequests(page);
+  const d = await openLink(page, {
+    ...defaultRelief("curve"),
+    simplify: true,
+    roles: ["curve", "construction", "construction-lines"],
+    climb: { high: 9.2, levels: 6 },
+  });
+  await prepared(d);
+  const profile = field(d, "Riser profile"),
+    chamfer = field(d, "Chamfer (layers)"),
+    report = d.getByRole("region", { name: "Solid report" });
+  // Older links and new terraces open square, with no size to enter.
+  await expect(profile).toHaveValue("square");
+  await expect(chamfer).toHaveCount(0);
+  await expect(d.getByTestId("riser-report")).toHaveCount(0);
+  await d.getByLabel("Light from").fill("120");
+  await tilted(d).focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("+");
+  const picture = () =>
+    tilted(d).evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const looks = new Set([await picture()]);
+  const file = async () => {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      d.getByRole("button", { name: "Save 3MF ↓" }).click(),
+    ]);
+    return readModel(readFileSync(await download.path()));
+  };
+  const square = await file();
+  for (const [value, size, climb, says] of [
+    ["foot", "2", { riser: "foot", chamfer: 2 }, "a 0.4 mm foot at 45°, over"],
+    ["both", "2", { riser: "both", chamfer: 2 }, "its upper edge cut back"],
+    ["slope", undefined, { riser: "slope" }, "one 45° slope"],
+  ] as const) {
+    await profile.selectOption(value);
+    if (size) await expect(chamfer).toHaveValue(size);
+    else await expect(chamfer).toHaveCount(0);
+    await expect(d.getByTestId("chamfer-size")).toHaveCount(size ? 1 : 0);
+    await prepare(d);
+    expect((await requests(page)).at(-1).climb).toEqual({
+      high: 9.2,
+      levels: 6,
+      ...climb,
+    });
+    await expect(d.getByTestId("riser-report")).toContainText(says);
+    await expect(report).toContainText("Validated");
+    await expect(d.getByLabel("Light from")).toHaveValue("120");
+    looks.add(await picture());
+    const model = await file();
+    expect(model.settings.climb).toEqual({ high: 9.2, levels: 6, ...climb });
+    expect(model.size).toEqual(square.size);
+    expect(model.low).toBe(0);
+    expect(String(model.triangles)).toBe(
+      await tilted(d).getAttribute("data-triangles"),
+    );
+  }
+  expect(looks.size).toBe(4);
+  // A landing says what of it stays level, and the way from the smooth climb
+  // still runs.
+  await d.getByLabel("Show a landing").fill("3");
+  await expect(d.getByTestId("landing-note")).toContainText(
+    /Landing 3 of 6 stands 6 mm high\. It prints on layers 23–30, and \d+ of its \d+ mm² stays level\./,
+  );
+  await d.getByLabel("Show a landing").fill("0");
+  const whole = await picture();
+  await d.getByLabel("Smooth to terraced").fill("40");
+  expect(await picture()).not.toBe(whole);
+  await d.getByLabel("Smooth to terraced").fill("100");
+  expect(await picture()).toBe(whole);
+  // Smooth slopes set the shape aside, and terraces bring it back.
+  await field(d, "Climb").selectOption("smooth");
+  await expect(profile).toHaveCount(0);
+  await field(d, "Climb").selectOption("terraces");
+  await expect(profile).toHaveValue("slope");
+});
+
+test("a chamfer its steps cannot hold is refused under its field, with the sizes that fit", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await watchRequests(page);
+  const d = await openLink(page, {
+    ...defaultRelief("curve"),
+    simplify: true,
+    roles: ["curve", "construction", "construction-lines"],
+    climb: { high: 9.2, levels: 6, riser: "both", chamfer: 4 },
+  });
+  const chamfer = field(d, "Chamfer (layers)"),
+    fits = d.getByRole("group", { name: "Risers that fit" });
+  await expect(d.getByRole("alert")).toHaveText(
+    "The least step here rises 8 layers, 1.6 mm: a foot and an equal cut fits at most 3 layers.",
+    { timeout: 30_000 },
+  );
+  await expect(chamfer).toHaveAttribute("aria-invalid", "true");
+  await expect(fits.getByRole("button")).toHaveText([
+    "Both edges, 3 layers",
+    "Foot chamfer, 4 layers",
+    "Full slope",
+    "Square",
+  ]);
+  await fits.getByRole("button", { name: "Both edges, 3 layers" }).click();
+  await expect(chamfer).toHaveValue("3");
+  await expect(d.getByTestId("chamfer-size")).toHaveText(
+    "Each chamfer runs 0.6 mm out and as far up, at 45°.",
+  );
+  await expect(fits).toHaveCount(0);
+  await prepare(d);
+  // Thicker layers leave fewer to a step: the size kept no longer fits.
+  await d.getByText("Printer bed and slicing").click();
+  const layer = field(d, "Layer height (mm)");
+  await layer.fill("0.4");
+  await layer.blur();
+  await expect(chamfer).toHaveValue("3");
+  await d.getByRole("button", { name: "Prepare again" }).click();
+  await expect(d.getByRole("alert")).toContainText("rises 4 layers, 1.6 mm", {
+    timeout: 30_000,
+  });
+  await expect(chamfer).toHaveValue("3");
+  await chamfer.fill("");
+  await expect(d.getByRole("alert")).toHaveText(
+    "The chamfer must be a whole number of layers, 1 or more.",
+  );
+  await expect(
+    d.getByRole("button", { name: /^Prepare (solid|again)$/ }),
+  ).toBeDisabled();
 });
 
 test("a study's normals rise when asked, and one height restores its lines", async ({

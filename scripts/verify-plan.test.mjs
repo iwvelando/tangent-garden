@@ -3200,6 +3200,7 @@ const settingsModules = [
   "web/relief/fractal.ts",
   "web/relief/keyhole.ts",
   "web/relief/model.ts",
+  "web/relief/risers.ts",
 ];
 
 test("every workshop settings module still stands apart in this repository", () => {

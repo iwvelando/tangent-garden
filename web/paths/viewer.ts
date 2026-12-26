@@ -44,8 +44,12 @@ varying vec3 shade;
 // point lies on (unmoved pieces).
 uniform vec3 cutNormal;
 varying float side;
-// A print stopped at this height: whatever stands higher ends there.
+// A print stopped at this height: whatever stands higher ends there. Lowering
+// corners is exact for upright walls and level tops, at stage 0. Slopes keep
+// their pitch in two: at 1 what stands lower, at 2 the rest laid level (#948).
 uniform float printed;
+uniform float stage;
+varying FINE float tall;
 // For layers in inks of their own (below): a point's place in the solid, the
 // light on it and whether it is faint.
 varying FINE vec3 place;
@@ -53,10 +57,11 @@ varying float lamp;
 varying float dim;
 void main() {
   side = dot(position.xy, cutNormal.xy);
-  vec3 at = vec3(position.xy, min(mix(position.z, to.x, blend), printed));
+  tall = mix(position.z, to.x, blend);
+  vec3 at = vec3(position.xy, stage < 0.5 ? min(tall, printed) : stage < 1.5 ? tall : printed);
   place = at;
   dim = 0.0;
-  vec3 facing = vec3(mix(normal.xy, to.yz, blend), normal.z);
+  vec3 facing = stage < 1.5 ? vec3(mix(normal.xy, to.yz, blend), normal.z) : vec3(0.0, 0.0, 1.0);
   vec3 ink = mix(color, inkTo, blend);
   if (lit.y > 0.5) {
     bool level = length(mix(normal.xy, to.yz, lit.z)) < 1e-4 * normal.z;
@@ -90,8 +95,12 @@ varying vec3 shade;
 varying float side;
 uniform float cut;
 varying FINE vec3 place;
+varying FINE float tall;
 varying float lamp;
 varying float dim;
+// The height a print stops at, for its slopes, and which side of it to draw: 1
+// below, 2 above.
+uniform FINE vec2 stop;
 // The inks, a texel a layer in rows of layerRows.x texels; the first layer's
 // height, the others', and their number, 0 for a solid without them.
 uniform sampler2D layerInks;
@@ -106,6 +115,7 @@ uniform vec3 ringInk;
 uniform vec3 dimTo;
 void main() {
   if (cut > 0.5 && side > 0.0) discard;
+  if (stop.y > 0.5 && (tall > stop.x) == (stop.y < 1.5)) discard;
   if (layering.z > 0.5) {
     FINE float n = clamp(ceil((place.z - layering.x) / layering.y - 0.02) + 1.0, 1.0, layering.z);
     if (place.z < ground.x + 0.02 * layering.y) n = min(n, ground.y);
@@ -358,12 +368,14 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     lamp?: [number, number, number],
     // How far to draw between's shapes from the first to the second, below 1
     // (the solid itself), and the height whose level faces alone keep their
-    // ink, with the ink the rest fade to; printed stops the print there.
+    // ink, with the ink the rest fade to; printed stops the print there, and
+    // sloped says that faces it passes slope.
     shape: {
       blend?: number;
       lit?: number;
       faint?: [number, number, number];
       printed?: number;
+      sloped?: boolean;
     } = {},
   ) => {
     const width = canvas.clientWidth,
@@ -434,6 +446,14 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
       ring ? [ring.radius, ring.from, ring.to] : [0, 2, 1],
     );
     gl.uniform3fv(u("ringInk"), ring?.ink ?? [0, 0, 0]);
+    const stages = shape.sloped && shape.printed !== undefined ? [1, 2] : [0];
+    const paint = (corners: number) => {
+      for (const stage of stages) {
+        gl.uniform1f(u("stage"), stage);
+        gl.uniform2fv(u("stop"), [shape.printed ?? 0, stage]);
+        gl.drawArrays(gl.TRIANGLES, 0, corners);
+      }
+    };
     if (blending) {
       gl.bindBuffer(gl.ARRAY_BUFFER, second);
       for (const [name, size, type, from] of [
@@ -448,7 +468,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
       }
       gl.disableVertexAttribArray(at("part"));
       gl.vertexAttrib1f(at("part"), 0);
-      gl.drawArrays(gl.TRIANGLES, 0, pairs);
+      paint(pairs);
       return;
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -463,7 +483,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     }
     gl.enableVertexAttribArray(at("part"));
     gl.vertexAttribPointer(at("part"), 1, gl.FLOAT, false, stride, 36);
-    gl.drawArrays(gl.TRIANGLES, 0, count);
+    paint(count);
   };
 
   return {

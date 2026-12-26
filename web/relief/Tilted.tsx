@@ -235,7 +235,7 @@ export function TiltedRelief({
         Math.sin(b) * Math.cos(lampHeight),
         Math.sin(lampHeight),
       ],
-      { blend, lit: landing?.top, printed },
+      { blend, lit: landing?.top, printed, sloped: !!climb?.riser },
     );
   };
   useEffect(() => {
@@ -364,7 +364,10 @@ export function TiltedRelief({
         );
       const drawn = (k: number, landed: number) =>
         blend < 1 ? (1 - blend) * slope(k) + blend * landed : landed;
-      const top = drawn(curvature, bend.point.top),
+      // On the solid's own top, a step's slope included, unless a higher
+      // stretch hides it.
+      const { top: own, over, surface } = bend.point;
+      const top = drawn(curvature, over > own + 0.03 ? own : surface),
         neutral = drawn(0, r.neutral);
       return [
         `M${at(x, y, neutral)}L${at(x, y, top)}`,
@@ -955,7 +958,7 @@ export function LandingNote({
       `${plural(all.length, "landing")}${all.length < (climb.levels ?? 0) ? ` of the ${count(climb.levels!)} asked for` : ""}, ${tops.length > 1 ? `from ${tops.join(" to ")}` : tops[0]} high.${all.length > 1 ? " Show one to see its height, layers and area." : ""}`,
       ...all.map(
         (l, i) =>
-          `Landing ${count(i + 1)} of ${count(all.length)} stands ${mm(l.top)} high. It prints on ${landingLayers(l)}, and ${landingArea(l)} of it shows.${landingAsked(l)}`,
+          `Landing ${count(i + 1)} of ${count(all.length)} stands ${mm(l.top)} high. It prints on ${landingLayers(l)}, and ${landingArea(l, "of it shows")}.${landingAsked(l)}`,
       ),
     ];
   }, [climb]);

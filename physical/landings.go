@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/cmplx"
 	"slices"
 	"strings"
 )
@@ -31,7 +32,8 @@ import (
 type climbLevels struct {
 	at, asked, tops []float64
 	layer           []int
-	floor           int // the layer the floor's top ends on
+	floor           int     // the layer the floor's top ends on
+	bead            float64 // the printed line's width
 }
 
 // equalLevels are n levels an equal rise apart.
@@ -51,7 +53,7 @@ func newClimbLevels(at []float64, floor, low, high float64, p Profile) *climbLev
 	// To the picometer, so that a file and a report say 4.4, not the sum's
 	// 4.3999999999999995.
 	plain := func(h float64) float64 { return math.Round(h*1e9) / 1e9 }
-	l := &climbLevels{at: at, floor: onLayer(floor)}
+	l := &climbLevels{at: at, floor: onLayer(floor), bead: p.ExtrusionWidth}
 	for _, s := range at {
 		asked := plain(floor + low + (high-low)*s)
 		n := max(l.floor+1, onLayer(asked))
@@ -73,6 +75,166 @@ func (l *climbLevels) of(s float64) int {
 	return k
 }
 
+// ledges clears each ledge too shallow for a printed line: what shows of a
+// landing between a step and the wall of a taller line that its own line runs
+// on under. The grid's nodes can catch half of one, or all but a
+// corner, and it would stand as a rib up the wall. The landing across the step
+// runs to the wall instead. A landing between two steps of its line is a tread,
+// however narrow, and stays; so does a ledge a printed line fits on anywhere,
+// and what the frame cuts off, which the check of thin pieces reports.
+// It returns what stood at each node cleared.
+func (c *climbField) ledges(g *Grid, lab []int32) map[int]int32 {
+	cleared := map[int]int32{}
+	n, m := g.NX, g.NY
+	node := func(k int) complex128 { return g.At(k%n, k/n) }
+	// Nodes catch any strip deeper than a cell's diagonal in one piece.
+	bead := math.Max(c.levels.bead, 1.5*g.H)
+	around := [8]int{1, n, -1, -n, n + 1, n - 1, 1 - n, -n - 1}
+	var disk [16]complex128
+	for i := range disk {
+		disk[i] = cmplx.Rect(bead/2, 2*math.Pi*float64(i)/16)
+	}
+	// fits says whether a printed line's circle lies on landing l about x.
+	fits := func(x complex128, l int32) bool {
+		const per = 4
+		for i := range per * per {
+			y := x + complex((float64(i%per)-1.5)/per, (float64(i/per)-1.5)/per)*complex(g.H, 0)
+			if w, _ := c.winner(y); w != l {
+				continue
+			}
+			if !slices.ContainsFunc(disk[:], func(d complex128) bool { w, _ := c.winner(y + d); return w != l }) {
+				return true
+			}
+		}
+		return false
+	}
+	seen := make([]bool, n*m)
+	var piece []int
+	for from, l := range lab {
+		if l == 0 || seen[from] {
+			continue
+		}
+		piece = append(piece[:0], from)
+		seen[from] = true
+		under, across, step := false, int32(0), true
+		for i := 0; i < len(piece); i++ {
+			x := node(piece[i])
+			for _, d := range around {
+				k := piece[i] + d
+				if k < 0 || k >= n*m || lab[k] == 0 {
+					continue
+				}
+				switch o, y := lab[k], node(k); {
+				case cmplx.Abs(y) > c.clip:
+					step = false // the frame, whatever its label
+				case o == l:
+					if !seen[k] {
+						seen[k] = true
+						piece = append(piece, k)
+					}
+				case c.stands(y, l):
+					under = true
+				case o == across:
+				case c.oneLine(x, y, l, 3*g.H):
+					step = step && across == 0
+					across = o
+				}
+			}
+		}
+		if !under || !step || across == 0 || slices.ContainsFunc(piece, func(k int) bool { return fits(node(k), l) }) {
+			continue
+		}
+		for _, k := range piece {
+			lab[k], cleared[k] = across, l
+		}
+	}
+	return cleared
+}
+
+// stands says whether a line at x is on the landing labeled l there, whatever
+// covers it.
+func (c *climbField) stands(x complex128, l int32) bool {
+	i, j := c.place(x)
+	return slices.ContainsFunc(c.buckets[j*c.n+i], func(s int32) bool {
+		u, d := c.on(s, x)
+		if d > c.half {
+			return false
+		}
+		if c.strokes[s].chain {
+			// A curve's next stretch about a tight bend is no wall.
+			var holds bool
+			if u, holds = c.strokes[s].between(x); !holds {
+				return false
+			}
+		}
+		own, _ := c.face(s, u)
+		return own == l
+	})
+}
+
+// lineEnds is where, on the way from p to q, off the plan, the line that holds
+// p ends, when the landing labeled l gives way at t to another of that same
+// line; and whether it is so. Else it is t: another line lies beyond, and the
+// taller one's side must stay its own.
+func (c *climbField) lineEnds(k *climbCell, p, q complex128, l int32, t float64) (float64, bool) {
+	at := func(t float64) complex128 { return p + complex(t, 0)*(q-p) }
+	lo, hi := t, 1.0
+	for range climbHalvings {
+		if mid := (lo + hi) / 2; k.label(at(mid)) != 0 {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	if c.oneLine(at(math.Max(0, t-1e-6)), at(lo), l, 3*k.step) {
+		return lo, true
+	}
+	return t, false
+}
+
+// oneLine says whether a line that stands on the landing labeled l at x holds y
+// as well, looking this far along it.
+func (c *climbField) oneLine(x, y complex128, l int32, far float64) bool {
+	i, j := c.place(x)
+	for _, s := range c.buckets[j*c.n+i] {
+		u, d := c.on(s, x)
+		if c.strokes[s].chain {
+			u, _ = c.strokes[s].between(x)
+		}
+		if d > c.half {
+			continue
+		}
+		if own, _ := c.face(s, u); own == l && c.runsTo(s, y, far) {
+			return true
+		}
+	}
+	return false
+}
+
+// runsTo says whether the line stroke s belongs to holds x, looking this far
+// along it.
+func (c *climbField) runsTo(s int32, x complex128, far float64) bool {
+	const same = 1e-6
+	for _, way := range [2]int32{1, -1} {
+		run := 0.0 // the length of the strokes gone past
+		for i := s; run <= far; {
+			if c.strokes[i].within(x, c.half+same) {
+				return true
+			}
+			if i != s {
+				run += cmplx.Abs(c.strokes[i].b - c.strokes[i].a)
+			}
+			next := i + way
+			if next < 0 || int(next) >= len(c.strokes) || !c.strokes[i].chain ||
+				way > 0 && c.strokes[i].b != c.strokes[next].a || way < 0 && c.strokes[i].a != c.strokes[next].b {
+				break
+			}
+			i = next
+		}
+	}
+	return false
+}
+
 // ClimbLanding is one landing: the levels it holds, From to To, counted
 // from 1; the heights asked for the first and the last of them; its top as
 // built, all in millimeters above the bed; the layers it prints on, First
@@ -87,6 +249,9 @@ type ClimbLanding struct {
 	First int        `json:"first"`
 	Layer int        `json:"layer"`
 	Area  float64    `json:"area"`
+	// Plan is the landing's area before its steps took a profile (risers.go),
+	// 0 without one; Area is then what is left level.
+	Plan float64 `json:"plan,omitempty"`
 }
 
 // landings lists the landings something stands at, lowest first, and the
@@ -144,6 +309,9 @@ func (c *climbField) fins(g *Grid, need float64) (at []Cell, level []int) {
 		if k == 0 || c.tread[k] != c.tread[k-1] {
 			tops++
 			rank[c.tread[k]] = tops
+			if c.planes[c.rim].z0 == c.planes[c.tread[k]].z0 {
+				rank[c.rim] = tops // a label of its own beside a profile's
+			}
 		}
 	}
 	first := make([]int, tops+1) // the first level of each rank
@@ -227,7 +395,8 @@ const maxBetween = 400_000
 // and on the landings'. Each face is cut where the climb passes from one
 // landing to the next, and a wall of no height on the smooth side opens
 // there, so any blend of the two heights is closed. It is a view's: the
-// file holds the landings' own solid. It is nil past maxBetween.
+// file holds the landings' own solid. Steps with a profile open into its faces
+// instead (risenBetween). It is nil past maxBetween.
 func (c *climbField) between(m *Mesh, low, high float64) []float32 {
 	l := c.levels
 	// The heights of the climb where its landing changes, and the landing
@@ -246,7 +415,16 @@ func (c *climbField) between(m *Mesh, low, high float64) []float32 {
 	put := func(p corner, to float64) {
 		out = append(out, float32(p[0]), float32(p[1]), float32(p[2]), float32(to))
 	}
+	shaped := c.risers != nil
+	var way *risenWay
+	if shaped {
+		way = newRisenWay(c, put)
+	}
 	face := func(poly []corner, k int) {
+		if shaped && slices.ContainsFunc(poly, func(p corner) bool { return p[2] >= low-1e-6 }) {
+			way.face(poly, c.landing(tops[k]), low-1e-6)
+			return
+		}
 		on := func(p corner) float64 {
 			if p[2] < low-1e-6 {
 				return p[2] // the floor and the bed stay
@@ -296,6 +474,11 @@ func (c *climbField) between(m *Mesh, low, high float64) []float32 {
 					p, r = r, p
 				}
 				z0, z1 := tops[k], tops[k+1]
+				if shaped {
+					way.riser(p, r, c.landing(z0), c.landing(z1), math.Abs((b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0])) < 1e-9)
+					poly = over
+					continue
+				}
 				put(p, z0)
 				put(r, z0)
 				put(r, z1)
@@ -360,6 +543,14 @@ func (s *PlanarSolid) coloredClimb(q PlanarSolidRequest, lim Limits) error {
 		}
 	}
 	s.Colors = colors.report(colorLevel{1, r.FloorLayer, s.Levels.Rest}, levels, s.framed, q.Profile)
+	if r.Riser != nil {
+		for i, z := range r.Riser.Crossed {
+			// The change, if any, above this landing.
+			if k := slices.IndexFunc(s.Colors.At, func(a ColorChange) bool { return a.Layer == r.Landings[i+1].First }); k >= 0 {
+				s.Colors.At[k].Slope = z
+			}
+		}
+	}
 	if rim > 0 {
 		s.Colors.FrameTo, s.Colors.Frame = rim+1, colors.filament(rim)
 	}

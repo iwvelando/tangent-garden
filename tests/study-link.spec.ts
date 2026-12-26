@@ -6692,6 +6692,17 @@ test("a relief's rising normals conform in its settings, older links open at one
       ...ordinary,
       physical: { ...physical, climb: { high: 9.2, levels: 6 } },
     },
+    // Its steps' profile (#948), whose size waits beside one without.
+    ...[
+      { riser: "foot" as const, chamfer: 2 },
+      { riser: "both" as const, chamfer: 3 },
+      { riser: "slope" as const },
+      { riser: "slope" as const, chamfer: 2 },
+      { chamfer: 2 },
+    ].map((riser) => ({
+      ...ordinary,
+      physical: { ...physical, climb: { high: 9.2, levels: 6, ...riser } },
+    })),
     ...reliefPresets.map((p) => p.study()),
   ]) {
     const saved = planarStudy(study);
@@ -6710,6 +6721,24 @@ test("a relief's rising normals conform in its settings, older links open at one
     [{ high: 9, levels: 1001 }, "physical.climb.levels"],
     [{ high: 9, levels: "6" }, "physical.climb.levels"],
     [{ high: 9, landings: 6 }, "physical.climb.landings"],
+    // A step's profile (#948) is one of three, and its size whole layers.
+    [{ high: 9, levels: 6, riser: "square" }, "physical.climb.riser"],
+    [
+      { high: 9, levels: 6, riser: "foot", chamfer: 0 },
+      "physical.climb.chamfer",
+    ],
+    [
+      { high: 9, levels: 6, riser: "both", chamfer: 1.5 },
+      "physical.climb.chamfer",
+    ],
+    [
+      { high: 9, levels: 6, riser: "foot", chamfer: "2" },
+      "physical.climb.chamfer",
+    ],
+    [
+      { high: 9, levels: 6, riser: "foot", chamfer: 1e9 },
+      "physical.climb.chamfer",
+    ],
     [null, "physical.climb"],
   ] as const) {
     let error: unknown;

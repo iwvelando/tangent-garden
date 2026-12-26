@@ -110,27 +110,40 @@ func TestClimbReport(t *testing.T) {
 //	CLIMB_REPORT=1 CLIMB_OUT=<dir> go test ./physical -run TestBandReport -v
 //
 // Bands and a cycle, each with the frame in its layers' filament and in the
-// floor's; the bands over the 6.6 mm of a seat's backing; and filaments out
-// of order, with two neighbors in one and a band past the last landing.
+// floor's; the bands over the 6.6 mm of a seat's backing; filaments out of
+// order, with two neighbors in one and a band past the last landing; and the
+// bands under each riser profile (#948), whose walls the script compares with
+// the square crown's, layer by layer. RISER=<name> writes one profile alone.
 func TestBandReport(t *testing.T) {
 	if os.Getenv("CLIMB_REPORT") == "" {
 		t.Skip("set CLIMB_REPORT=1")
 	}
 	apart := banded(1, 4, 6)
 	apart.Frame = ""
-	for _, c := range []struct {
-		name   string
-		floor  float64
-		colors *StepColors
-	}{
-		{"bands", 1.6, banded(1, 4, 6)},
-		{"bands-frame-apart", 1.6, apart},
-		{"cycle", 1.6, &StepColors{Filaments: 3, Base: true, Frame: FrameLayer}},
-		{"cycle-frame-apart", 1.6, &StepColors{Filaments: 3, Base: true}},
-		{"bands-over-backing", 6.6, banded(1, 4, 6)},
-		{"bands-reordered", 1.6, &StepColors{Floor: 4, Frame: FrameLayer, Bands: []ColorBand{{1, 2}, {3, 2}, {5, 1}, {9, 3}}}},
-	} {
-		q := climbing(t, 0.2, true, 6)
+	type piece struct {
+		name    string
+		floor   float64
+		colors  *StepColors
+		riser   string
+		chamfer int
+	}
+	pieces := []piece{
+		{"bands", 1.6, banded(1, 4, 6), "", 0},
+		{"bands-foot", 1.6, banded(1, 4, 6), RiserFoot, 2},
+		{"bands-both", 1.6, banded(1, 4, 6), RiserBoth, 2},
+		{"bands-slope", 1.6, banded(1, 4, 6), RiserSlope, 0},
+		{"bands-slope-over-backing", 6.6, banded(1, 4, 6), RiserSlope, 0},
+		{"bands-frame-apart", 1.6, apart, "", 0},
+		{"cycle", 1.6, &StepColors{Filaments: 3, Base: true, Frame: FrameLayer}, "", 0},
+		{"cycle-frame-apart", 1.6, &StepColors{Filaments: 3, Base: true}, "", 0},
+		{"bands-over-backing", 6.6, banded(1, 4, 6), "", 0},
+		{"bands-reordered", 1.6, &StepColors{Floor: 4, Frame: FrameLayer, Bands: []ColorBand{{1, 2}, {3, 2}, {5, 1}, {9, 3}}}, "", 0},
+	}
+	if one := os.Getenv("RISER"); one != "" {
+		pieces = slices.DeleteFunc(pieces, func(p piece) bool { return p.name != "bands" && p.name != "bands-"+one })
+	}
+	for _, c := range pieces {
+		q := risen(climbing(t, 0.2, true, 6), c.riser, c.chamfer)
 		q.Design.Floor, q.Colors = c.floor, c.colors
 		s := buildPlanar(t, q)
 		if out := os.Getenv("CLIMB_OUT"); out != "" {
@@ -140,7 +153,7 @@ func TestBandReport(t *testing.T) {
 		}
 		fmt.Printf("%-20s validated %v, %d changes, %d layers of two, purge %.2f–%.2f g, at", c.name, s.Validated, s.Colors.Changes, s.Colors.Within, s.Colors.Purge[0], s.Colors.Purge[1])
 		for _, a := range s.Colors.At {
-			fmt.Printf(" %d (%d to %d)", a.Layer, a.From, a.To)
+			fmt.Printf(" %d (%d to %d, %.1f mm of slopes)", a.Layer, a.From, a.To, a.Slope)
 		}
 		fmt.Println()
 	}

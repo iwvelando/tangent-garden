@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/cmplx"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -447,8 +448,17 @@ func blended(b []float32, w float64) *Mesh {
 // the landings' own, and halfway every point is halfway, with every wall
 // closed throughout.
 func TestLandingsBetween(t *testing.T) {
+	for _, k := range riserKinds {
+		t.Run(fmt.Sprint(k.riser, k.chamfer), func(t *testing.T) {
+			t.Parallel()
+			landingsBetween(t, k.riser, k.chamfer)
+		})
+	}
+}
+
+func landingsBetween(t *testing.T, riser string, chamfer int) {
 	q := flight(t, 6, climbLine("b", 1, 0, [2]float64{-9, -20}, [2]float64{5, 20}))
-	six := buildPlanar(t, q)
+	six := buildPlanar(t, risen(q, riser, chamfer))
 	q.Climb = &Climb{High: 9.2}
 	smooth := buildPlanar(t, q)
 	b := six.ClimbReport.Between
@@ -456,13 +466,17 @@ func TestLandingsBetween(t *testing.T) {
 		t.Fatalf("%d numbers", len(b))
 	}
 	const h, n = 0.3137, 200
+	most := 1e-4
+	if riser != "" {
+		most = riserFlat // as near as its faces are cut
+	}
 	lo, hi := surface(smooth.Solid, h, n), surface(six.Solid, h, n)
 	for _, w := range []float64{0, 0.5, 1} {
 		m := blended(b, w)
 		got := surface(m, h, n)
 		off := 0
 		for k := range got {
-			if math.Abs(got[k]-(1-w)*lo[k]-w*hi[k]) > 1e-4 {
+			if math.Abs(got[k]-(1-w)*lo[k]-w*hi[k]) > most {
 				off++
 			}
 		}
@@ -478,7 +492,11 @@ func TestLandingsBetween(t *testing.T) {
 				m.V[i] += shift
 				m.V[i+1] -= shift
 			}
-			if v := volumeOf(m); math.Abs(v-want) > 1e-3*want {
+			near := 1e-3 * want
+			if riser != "" && shift > 0 {
+				near = 0.02 * shift // that many square millimeters of wall
+			}
+			if v := volumeOf(m); math.Abs(v-want) > near {
 				t.Errorf("at %g, moved %g mm: %g mm³, want %g", w, shift, v, want)
 			}
 		}
@@ -489,7 +507,7 @@ func TestLandingsBetween(t *testing.T) {
 		t.Error("the smooth heights are not the smooth climb's")
 	}
 	for i, z := range r.Profiles {
-		if math.Abs(z-r.Smooth[i]) > 0.8+1e-9 {
+		if riser == "" && math.Abs(z-r.Smooth[i]) > 0.8+1e-9 {
 			t.Fatalf("a landing %g mm from the climb", z-r.Smooth[i])
 		}
 	}
@@ -572,5 +590,392 @@ func TestLandingsIgnoreOrder(t *testing.T) {
 		}) {
 			t.Errorf("%s,%s: %+v, want %+v", lines[0].ID, lines[1].ID, got, want)
 		}
+	}
+}
+
+// risen is a terraced request whose steps take a profile, its size in layers.
+func risen(q PlanarSolidRequest, riser string, chamfer int) PlanarSolidRequest {
+	c := *q.Climb
+	c.Riser, c.Chamfer = riser, chamfer
+	q.Climb = &c
+	return q
+}
+
+// riserProfile is an isolated step's height at x, the lower flat z0 to the
+// left of a wall at 0 and the upper z1 to its right, worked by hand from the
+// four sections.
+func riserProfile(riser string, d, z0, z1, x float64) float64 {
+	switch {
+	case riser == RiserSlope && x < 0 && x > z0-z1:
+		return z1 + x
+	case (riser == RiserFoot || riser == RiserBoth) && x < 0 && x > -d:
+		return z0 + d + x
+	case riser == RiserBoth && x > 0 && x < d:
+		return z1 - d + x
+	case x < 0:
+		return z0
+	}
+	return z1
+}
+
+var riserKinds = []struct {
+	riser   string
+	chamfer int
+}{{"", 0}, {RiserFoot, 1}, {RiserFoot, 2}, {RiserFoot, 7}, {RiserBoth, 1}, {RiserBoth, 2}, {RiserBoth, 3}, {RiserSlope, 0}}
+
+// Each profile on five straight steps of 1.6 mm across a 2 mm line, against
+// the sections worked by hand: the surface beside and across every step, the
+// cross-section at each layer's middle, the flats left, and the volume added,
+// d²/2 a millimeter of edge for a foot, none for a foot and an equal cut, and
+// Δ²/2 for a full slope. The heights at both flats, the outline and the
+// landings' layers stay.
+func TestRiserSections(t *testing.T) {
+	square := buildPlanar(t, flight(t, 6))
+	tops := []float64{2.8, 4.4, 6, 7.6, 9.2, 10.8}
+	for _, k := range riserKinds {
+		name := fmt.Sprint(k.riser, " ", k.chamfer)
+		s := buildPlanar(t, risen(flight(t, 6), k.riser, k.chamfer))
+		soundMesh(t, s.Solid)
+		validated(t, s)
+		d := 0.2 * float64(k.chamfer)
+		for step := range 5 {
+			at, z0, z1 := -16+8*float64(step), tops[step], tops[step+1]
+			for _, y := range []float64{-0.93, 0.003, 0.71} {
+				for x := -1.95; x < 1; x += 0.0517 {
+					want := riserProfile(k.riser, d, z0, z1, x)
+					if z := heightOver(s.Solid, complex(at+x, y)); math.Abs(z-want) > 5e-4 {
+						t.Fatalf("%s: step %d at %.4g, %g: %g mm, want %g", name, step+1, x, y, z, want)
+					}
+				}
+			}
+			// Where each layer's middle meets the step.
+			for z := z0 + 0.1; z < z1; z += 0.2 {
+				lo, hi := at-2.0, at+2.0
+				for range 40 {
+					if mid := (lo + hi) / 2; heightOver(s.Solid, complex(mid, 0.003)) < z {
+						lo = mid
+					} else {
+						hi = mid
+					}
+				}
+				want := 0.0
+				switch {
+				case k.riser == RiserSlope:
+					want = z - z1
+				case (k.riser == RiserFoot || k.riser == RiserBoth) && z < z0+d:
+					want = z - z0 - d
+				case k.riser == RiserBoth && z > z1-d:
+					want = z - z1 + d
+				}
+				if math.Abs(lo-at-want) > 5e-4 {
+					t.Errorf("%s: step %d at %g mm lies %g mm from the edge, want %g", name, step+1, z, lo-at, want)
+				}
+			}
+		}
+		// A foot and an equal cut trade the same volume; each is d²/2 of a
+		// millimeter of edge, five edges as wide as the line was drawn: 2 mm but
+		// for where its sides, on the grid's own nodes, round to.
+		edge := 5 * square.ClimbReport.Landings[2].Area / 8
+		want := map[string]float64{"": 0, RiserFoot: edge * d * d / 2, RiserBoth: 0, RiserSlope: edge * 1.6 * 1.6 / 2}[k.riser]
+		if got := s.Mesh.Volume - square.Mesh.Volume; math.Abs(got-want) > 5e-3 {
+			t.Errorf("%s: %+.4f mm³ against square, want %+.4f", name, got, want)
+		}
+		// An inner landing is 8 mm by 2 mm, less what its two steps take.
+		taken := map[string]float64{"": 0, RiserFoot: d, RiserBoth: 2 * d, RiserSlope: 1.6}[k.riser]
+		for i, l := range s.ClimbReport.Landings {
+			w := square.ClimbReport.Landings[i]
+			if l.Top != w.Top || l.First != w.First || l.Layer != w.Layer {
+				t.Errorf("%s: landing %d is %+v, square %+v", name, i+1, l, w)
+			}
+			if a := topArea(s.Solid, l.Top); math.Abs(a-l.Area) > 1e-6 {
+				t.Errorf("%s: landing %d reports %g mm² of flat, the solid shows %g", name, i+1, l.Area, a)
+			}
+			if i > 0 && i < 5 && math.Abs(l.Area-(w.Area-2*taken)) > 1e-2 {
+				t.Errorf("%s: landing %d keeps %g mm², want %g", name, i+1, l.Area, w.Area-2*taken)
+			}
+		}
+	}
+}
+
+// strays are how far a solid's outline runs from the edge of the one line or
+// curve beside it, 1 mm from its middle, at each of its corners within half a
+// millimeter of a step. Near is the distance to the steps, edge to the middles
+// of the lines, the nearest and the next.
+func strays(s *PlanarSolid, near func(complex128) float64, edge func(complex128) (float64, float64)) (corners int, worst float64, at complex128) {
+	seen := map[complex128]bool{}
+	for i := 0; i < len(s.Solid.V); i += 3 {
+		x := complex(s.Solid.V[i], s.Solid.V[i+1])
+		if s.Solid.V[i+2] != s.Levels.Rest || seen[x] {
+			continue
+		}
+		seen[x] = true
+		d, other := edge(x)
+		if d > 1.5 || other < 2.6 || near(x) > 0.5 {
+			continue
+		}
+		corners++
+		if e := math.Abs(d - 1); e > worst {
+			worst, at = e, x
+		}
+	}
+	return
+}
+
+// A line keeps its width past every step (#948): where a side of the grid
+// passes the higher landing, a sliver of the lower and then the floor, the
+// outline is the line's own edge, not where the higher landing ends, which left
+// a notch up to 0.17 mm deep down the whole wall. So on the crown's normals and
+// on a curve that turns.
+func TestLandingsLeaveNoNotchInTheOutline(t *testing.T) {
+	for _, k := range riserKinds {
+		if k.chamfer == 1 || k.chamfer == 7 {
+			continue
+		}
+		t.Run(fmt.Sprint(k.riser, k.chamfer), func(t *testing.T) {
+			t.Parallel()
+			s := buildPlanar(t, risen(climbing(t, 0.2, true, 6), k.riser, k.chamfer))
+			validated(t, s)
+			var normals [][2]complex128
+			for _, l := range s.ClimbReport.Lines {
+				normals = append(normals, [2]complex128{complex(l.From[0], l.From[1]), complex(l.To[0], l.To[1])})
+			}
+			// The evolute and ellipse too, from their own formulas.
+			mm := func(x, y float64) complex128 { return complex(x-s.Disk.X, y-s.Disk.Y) * complex(s.Scale, 0) }
+			var curves []complex128
+			for i := range 4000 {
+				c, n := math.Cos(float64(i)*math.Pi/2000), math.Sin(float64(i)*math.Pi/2000)
+				curves = append(curves, mm(2*c, 3*n), mm(-2.5*c*c*c, 5.0/3*n*n*n))
+			}
+			nearest := func(x complex128) (at int, d, other float64) {
+				d, other = 9, 9
+				for i, l := range normals {
+					if e := segmentDistance(x, l[0], l[1]); e < d {
+						at, d, other = i, e, d
+					} else {
+						other = math.Min(other, e)
+					}
+				}
+				if other > 2.6 && d < 1.5 {
+					for _, c := range curves {
+						other = math.Min(other, cmplx.Abs(x-c))
+					}
+				}
+				return
+			}
+			n, worst, at := strays(s, func(x complex128) float64 {
+				i, _, _ := nearest(x)
+				d := normals[i][1] - normals[i][0]
+				u := 5*dot(x-normals[i][0], d)/dot(d, d) - 0.5
+				if u < -0.4 || u > 4.4 {
+					return 9
+				}
+				return math.Abs(u-math.Round(u)) * cmplx.Abs(d) / 5
+			}, func(x complex128) (float64, float64) { _, d, o := nearest(x); return d, o })
+			if n < 100 || worst > 2e-3 {
+				t.Errorf("of %d corners at steps the worst lies %.4f mm off its line's edge, at %.5g", n, worst, at)
+			}
+			if k.riser != "" {
+				return
+			}
+			// Each step runs square across its line, out to both its sides: the
+			// landings' own tops 0.03 mm before it and after it, 0.02 mm in.
+			steps := 0
+			for _, l := range normals {
+				d := l[1] - l[0]
+				long := cmplx.Abs(d)
+				along, across := d/complex(long, 0), complex(-imag(d), real(d))/complex(long, 0)
+				for i := range 5 {
+					for _, side := range []float64{-0.98, 0.98} {
+						x := l[0] + along*complex((float64(i)+0.5)/5*long, 0) + across*complex(side, 0)
+						if _, d, other := nearest(x); d > 1 || other < 2.6 {
+							continue
+						}
+						steps++
+						for _, off := range []float64{-0.03, 0.03} {
+							want := 2.8 + 1.6*float64(i)
+							if off > 0 {
+								want += 1.6
+							}
+							if z := heightOver(s.Solid, x+along*complex(off, 0)); math.Abs(z-want) > 1e-9 {
+								t.Fatalf("%g mm past step %d, on the side at %.5g: %g mm, want %g", off, i+1, x, z, want)
+							}
+						}
+					}
+				}
+			}
+			if steps < 100 {
+				t.Errorf("%d sides of steps", steps)
+			}
+		})
+	}
+	oval := bent{"2*cos(t)", "0.5*sin(t)", func(t float64) complex128 { return complex(2*math.Cos(t), 0.5*math.Sin(t)) },
+		func(t float64) float64 {
+			return 1 / math.Pow(4*math.Sin(t)*math.Sin(t)+0.25*math.Cos(t)*math.Cos(t), 1.5)
+		}, 0, 2 * math.Pi}
+	for name, b := range map[string]bent{"a wave": wave, "an oval": oval} {
+		for _, levels := range []int{3, 12} {
+			t.Run(fmt.Sprint(name, levels), func(t *testing.T) {
+				t.Parallel()
+				q := turning(t, TurnsMagnitude, 0, b)
+				q.Climb.Levels = levels
+				s := buildPlanar(t, q)
+				r := s.ClimbReport.Turns.Trace
+				at := func(i int) (complex128, float64) { return complex(r[i], r[i+1]), r[i+2] }
+				closest := func(x complex128, step bool) float64 {
+					least := 9.0
+					for i := TurnValues; i < len(r); i += TurnValues {
+						a, z0 := at(i - TurnValues)
+						b, z1 := at(i)
+						if !math.IsNaN(real(a)) && !math.IsNaN(real(b)) && a != b && (!step || z0 != z1) {
+							least = math.Min(least, segmentDistance(x, a, b))
+						}
+					}
+					return least
+				}
+				n, worst, x := strays(s, func(x complex128) float64 { return math.Max(0, closest(x, true)-1) },
+					func(x complex128) (float64, float64) { return closest(x, false), 9 })
+				if n < 20 || worst > 0.025 {
+					t.Errorf("of %d corners at steps the worst lies %.4f mm off the curve's edge, at %.5g", n, worst, x)
+				}
+			})
+		}
+	}
+}
+
+// A step just before a taller line's wall keeps its whole width or none of it
+// (#948). The ledge between them can be shallower than the grid's own step,
+// whose nodes then caught half of it: a rib half the line's width up the wall.
+// Here on every normal of the crown, at several counts of landings, against
+// heights from the study's own formulas.
+func TestLandingsKeepALedgeWholeOrNotAtAll(t *testing.T) {
+	const bead = 0.42 // the profile's printed line
+	for _, levels := range []int{4, 6, 9, 10, 12} {
+		t.Run(fmt.Sprint(levels), func(t *testing.T) {
+			t.Parallel()
+			s := buildPlanar(t, climbing(t, 0.2, true, levels))
+			validated(t, s)
+			tops := s.ClimbReport.Landings
+			mm := func(x, y float64) complex128 { return complex(x-s.Disk.X, y-s.Disk.Y) * complex(s.Scale, 0) }
+			// The evolute, by the square millimeters its line reaches.
+			evolute := map[[2]int][][2]complex128{}
+			cell := func(x complex128) [2]int { return [2]int{int(math.Floor(real(x))), int(math.Floor(imag(x)))} }
+			last := mm(-2.5, 0)
+			for i := 1; i <= 8000; i++ {
+				c, n := math.Cos(float64(i)*math.Pi/4000), math.Sin(float64(i)*math.Pi/4000)
+				x := mm(-2.5*c*c*c, 5.0/3*n*n*n)
+				at := cell(x)
+				for j := range 25 {
+					k := [2]int{at[0] + j%5 - 2, at[1] + j/5 - 2}
+					evolute[k] = append(evolute[k], [2]complex128{last, x})
+				}
+				last = x
+			}
+			type line struct {
+				a, e complex128
+				long float64
+			}
+			var lines []line
+			for _, l := range s.ClimbReport.Lines {
+				a, b := complex(l.From[0], l.From[1]), complex(l.To[0], l.To[1])
+				long := cmplx.Abs(b - a)
+				lines = append(lines, line{a, (b - a) / complex(long, 0), long})
+			}
+			// top is the highest landing at x of every line but one, from 1.
+			top := func(x complex128, but int) int {
+				best := 0
+				for i, l := range lines {
+					u, v := dot(x-l.a, l.e), dot(x-l.a, l.e*1i)
+					if i != but && math.Abs(v) <= 1 && u >= 0 && u <= l.long {
+						best = max(best, 1+int(math.Round(u/l.long*float64(levels-1))))
+					}
+				}
+				if slices.ContainsFunc(evolute[cell(x)], func(s [2]complex128) bool { return segmentDistance(x, s[0], s[1]) <= 1 }) {
+					return levels
+				}
+				return best
+			}
+			ledges, gone := 0, 0
+			for i, l := range lines {
+				for k := 1; k < levels; k++ {
+					u := (float64(k) - 0.5) / float64(levels-1) * l.long
+					// Past the step to landing k + 1, and before it, to landing k.
+					for _, way := range []float64{1, -1} {
+						own := k + 1
+						if way < 0 {
+							own = k
+						}
+						var kept, lost int
+						deepest, clear := 0.0, true
+						for v := -0.9; v < 0.95; v += 0.1 {
+							x := l.a + l.e*complex(u, v)
+							// Nothing else may stand here, or beside the step.
+							if top(x+l.e*complex(0.05*way, 0), i) > 0 || top(x-l.e*complex(0.05*way, 0), i) > 0 {
+								clear = false
+								break
+							}
+							deep := 0.0
+							for deep < 1 && top(x+l.e*complex(deep*way, 0), i) <= own {
+								deep += 0.02
+							}
+							deepest = math.Max(deepest, deep)
+							if deep < 0.15 {
+								continue
+							}
+							if z := heightOver(s.Solid, x+l.e*complex(0.05*way, 0)); math.Abs(z-tops[own-1].Top) < 1e-9 {
+								kept++
+							} else {
+								lost++
+							}
+						}
+						if !clear || deepest > 0.9 || kept+lost == 0 {
+							continue
+						}
+						ledges++
+						if kept == 0 {
+							gone++
+						}
+						// The line keeps its sides to the wall, but for the point of
+						// the corner they make with it.
+						for _, v := range []float64{-0.92, 0.92} {
+							for w := -0.3; w < 1; w += 0.02 {
+								x := l.a + l.e*complex(u+w*way, v)
+								if top(x, i) > 0 {
+									break
+								}
+								if z := heightOver(s.Solid, x); z < tops[k-1].Top-1e-9 {
+									t.Errorf("line %d, %.2f mm past its step at %.4g: its side is cut down to %g mm", i, w, x, z)
+									break
+								}
+							}
+						}
+						if kept > 0 && lost > 0 {
+							t.Errorf("line %d, landing %d, %.2f mm deep before a wall at %.4g: %d places of %d keep it",
+								i, own, deepest, l.a+l.e*complex(u, 0), kept, kept+lost)
+						}
+						if kept > 0 && deepest < bead-0.05 {
+							t.Errorf("line %d, landing %d, only %.2f mm deep before a wall at %.4g, stands", i, own, deepest, l.a+l.e*complex(u, 0))
+						}
+						if lost > 0 && deepest > 2*bead {
+							t.Errorf("line %d, landing %d, %.2f mm deep before a wall at %.4g, is gone", i, own, deepest, l.a+l.e*complex(u, 0))
+						}
+					}
+				}
+			}
+			t.Logf("%d ledges, %d cleared", ledges, gone)
+		})
+	}
+}
+
+// Where steps end is a matter for terraces: a smooth climb is traced as it was
+// before them (#948), triangle for triangle.
+func TestLandingsLeaveSmoothClimbsAlone(t *testing.T) {
+	s := buildPlanar(t, climbing(t, 0.2, true, 0))
+	// Rounding places a few borders apart on the two architectures.
+	want, ok := map[string][2]int{"arm64": {27148, 54292}, "amd64": {27160, 54316}}[runtime.GOARCH]
+	if !ok {
+		t.Skip("no count for " + runtime.GOARCH)
+	}
+	if got := [2]int{len(s.Solid.V) / 3, len(s.Solid.T) / 3}; got != want {
+		t.Errorf("%d corners and triangles, want %d", got, want)
 	}
 }

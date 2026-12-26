@@ -66,12 +66,17 @@ const (
 //   - Turns, TurnsMagnitude or TurnsSigned, instead lets the curve alone rise
 //     with its own curvature (#776, turns.go), Full being the curvature that
 //     stands at full height, in the study's units, 0 for automatic.
+//   - Riser, RiserFoot, RiserBoth or RiserSlope, shapes the steps between
+//     landings, upright without it (#948, risers.go), and Chamfer is its size
+//     in ordinary layers where it has one.
 type Climb struct {
-	High   float64 `json:"high"`
-	Levels int     `json:"levels,omitempty"`
-	Order  string  `json:"order,omitempty"`
-	Turns  string  `json:"turns,omitempty"`
-	Full   float64 `json:"full,omitempty"`
+	High    float64 `json:"high"`
+	Levels  int     `json:"levels,omitempty"`
+	Order   string  `json:"order,omitempty"`
+	Turns   string  `json:"turns,omitempty"`
+	Full    float64 `json:"full,omitempty"`
+	Riser   string  `json:"riser,omitempty"`
+	Chamfer int     `json:"chamfer,omitempty"`
 }
 
 func (c *Climb) validate(q *PlanarSolidRequest) error {
@@ -89,6 +94,9 @@ func (c *Climb) validate(q *PlanarSolidRequest) error {
 		return err
 	}
 	if err := c.validateTurns(q); err != nil {
+		return err
+	}
+	if err := c.validateRiser(); err != nil {
 		return err
 	}
 	switch {
@@ -156,6 +164,8 @@ type ClimbReport struct {
 	Trace   []float32     `json:"-"`
 	// A curve's that rises with its curvature (#776), in place of its lines.
 	Turns *TurnReport `json:"turns,omitempty"`
+	// What a profile did to the steps (#948), nil where they are upright.
+	Riser *RiserReport `json:"riser,omitempty"`
 	// How many lines of each role every member draws alike.
 	sharedLines map[string]int
 	// gentlest and steepest are the most and the least a climbing line runs
@@ -288,6 +298,14 @@ type climbField struct {
 	tops  []float64
 	// rim is the frame's label.
 	rim int32
+	// riser is the shape of the steps between landings, "" upright, and
+	// chamfer its size in millimeters (risers.go).
+	riser   string
+	chamfer float64
+	profile Profile
+	risers  *risers
+	// tops are the landings' triangles as built, for what reads the surface.
+	built *risenTop
 	// body, start and end are each stroke's labels, unless terraced.
 	body, start, end []int32
 	// tread is each terrace's label.
@@ -978,6 +996,10 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 			drawn[k] = c.covered(x) == (g.F[k] < 0)
 		}
 	}
+	var cleared map[int]int32
+	if c.levels != nil {
+		cleared = c.ledges(g, lab)
+	}
 	c.sweep(g, lab)
 	settle()
 	c.lab, c.drawn = lab, drawn
@@ -990,8 +1012,19 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 	for k := range vid {
 		vid[k] = -1
 	}
+	// ends are the points put where a line ends, past a step on it.
+	var ends []int32
+	// stood is the region whose side a border from node k follows: a cleared
+	// ledge's own, whatever landing it became.
+	stood := func(k int) int32 {
+		if l, ok := cleared[k]; ok {
+			return l
+		}
+		return lab[k]
+	}
 	// edge is the border point between nodes k and l, k the lower: where
-	// the taller region there ends, whatever lies between them.
+	// the taller region there ends, whatever lies between them, but for a step
+	// of one terraced line, which must not notch its side.
 	edge := func(k, l, e int) int32 {
 		if vid[e] >= 0 {
 			return vid[e]
@@ -1009,14 +1042,27 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 			s.drawn = false
 		}
 		var t float64
+		var beyond int32
+		end := false
 		if mid := (p + q) / 2; c.taller(lab[k], lab[l], mid) {
-			t, _ = s.leaves(p, q, lab[k], climbHalvings)
+			own := stood(k)
+			t, beyond = s.leaves(p, q, own, climbHalvings)
+			if c.levels != nil && lab[l] == 0 && beyond != 0 {
+				t, end = c.lineEnds(s, p, q, own, t)
+			}
 		} else {
-			t, _ = s.leaves(q, p, lab[l], climbHalvings)
+			own := stood(l)
+			t, beyond = s.leaves(q, p, own, climbHalvings)
+			if c.levels != nil && lab[k] == 0 && beyond != 0 {
+				t, end = c.lineEnds(s, q, p, own, t)
+			}
 			t = 1 - t
 		}
 		t = math.Max(climbClear, math.Min(1-climbClear, t))
 		vid[e] = add(p + complex(t, 0)*(q-p))
+		if end {
+			ends = append(ends, vid[e])
+		}
 		return vid[e]
 	}
 	var segs []climbSeg
@@ -1203,6 +1249,9 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 			segs = append(segs, climbSeg{id[0], id[1], L[p], L[(p+2)%4]})
 		}
 	}
+	if c.levels != nil {
+		pts, segs = c.squareSteps(pts, segs, ends, g.H)
+	}
 	return pts, segs, nil
 }
 
@@ -1277,6 +1326,9 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		if l == 0 {
 			return rest
 		}
+		if c.risers != nil {
+			return c.risers.height(l, x)
+		}
 		return math.Max(c.low, math.Min(c.high, c.at(l, x)))
 	}
 	z := func(p, l int32) float64 { return over(pts[p], l) }
@@ -1286,6 +1338,17 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	}
 	segs = straightBorders(pts, segs)
 	settle()
+	if c.riser != "" {
+		r := newRisers(c, g, pts, segs)
+		if err := r.fits(c.profile); err != nil {
+			return nil, nil, err
+		}
+		r.runs()
+		r.reach(pts, segs)
+		pts, segs = r.split(pts, segs)
+		c.risers = r
+		settle()
+	}
 	// Where the higher side changes along a border, the border gets a point
 	// of equal heights. Two stretches of a chain can trade sides at a step,
 	// where one's own height lines cross; the point then takes one of the two.
@@ -1348,8 +1411,13 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 			// The level one's height when one of them is level.
 			h := z(int32(p), ls[from])
 			for _, l := range ls[from : i+1] {
-				if l == 0 || c.level(l) {
-					h = z(int32(p), l)
+				if v := z(int32(p), l); c.risers != nil {
+					// A landing's own top before a face a rounding from it.
+					if slices.Contains(c.levels.tops, v) {
+						h = v
+					}
+				} else if l == 0 || c.level(l) {
+					h = v
 				}
 			}
 			for _, l := range ls[from : i+1] {
@@ -1415,6 +1483,12 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	}
 	rep := &ClimbReport{Low: c.low, High: c.high}
 	area := make([]float64, len(c.planes))
+	var corners map[int32][]complex128
+	var sides map[int32][][2]complex128
+	if c.risers != nil {
+		corners, sides = c.risers.ends()
+		c.built = &risenTop{}
+	}
 	for l := 1; l < len(bounds); l++ {
 		if len(bounds[l]) == 0 {
 			continue
@@ -1431,13 +1505,45 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		for _, l2 := range loops {
 			area[l] += Area(pts, l2)
 		}
-		if err := face(polys, func(p int32) int { return level[at{p, int32(l)}] }, false); err != nil {
-			return nil, nil, err
+		if c.risers == nil {
+			if err := face(polys, func(p int32) int { return level[at{p, int32(l)}] }, false); err != nil {
+				return nil, nil, err
+			}
+			continue
 		}
+		for _, p := range polys {
+			from := len(pts)
+			var ts [][3]int32
+			if pts, ts, err = c.risers.fill(pts, p, int32(l), corners[int32(l)], sides[int32(l)]); err != nil {
+				return nil, nil, err
+			}
+			for i := from; i < len(pts); i++ {
+				levels = append(levels, []float64{c.risers.height(int32(l), pts[i])})
+				level[at{int32(i), int32(l)}] = 0
+			}
+			for _, t := range ts {
+				var v [3]int32
+				b := risenTriangle{l: int32(l), p: t}
+				for i, p := range t {
+					k := level[at{p, int32(l)}]
+					v[i], b.z[i] = vid(p, k), levels[p][k]
+				}
+				c.built.tris = append(c.built.tris, b)
+				if err := tri(v[0], v[1], v[2]); err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+	}
+	if c.risers != nil {
+		area[c.tread[slices.Index(c.levels.tops, c.planes[c.rim].z0)]] += area[c.rim]
 	}
 
 	if c.levels != nil {
 		c.landings(rep, area)
+	}
+	if c.risers != nil {
+		c.flats(rep, pts)
 	}
 
 	settle()
@@ -1491,6 +1597,10 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 
 	if c.keep {
 		c.borders = &climbBorders{pts, segs, edge}
+	}
+	if c.risers != nil {
+		c.built.pts, c.built.levels = pts, levels
+		c.built.side = func(p, l int32) float64 { return levels[p][level[at{p, l}]] }
 	}
 
 	// wall joins a to b from levels la and lb up to ha and hb, facing
@@ -1669,7 +1779,7 @@ func (c *climbField) report(r *ClimbReport, p planarPath, a, b complex128, behin
 			continue
 		}
 		_, z := c.winner(x)
-		r.Profiles = append(r.Profiles, z)
+		r.Profiles = append(r.Profiles, c.surface(x))
 		inside++
 		if z <= c.top(s0+u*(s1-s0))+climbSame {
 			shown++
@@ -1780,7 +1890,10 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 			Detail: fmt.Sprintf("%d of %s: %s", low, rays(low+r.contacts[engine.ContactReal]), why)})
 	}
 	if q.Climb.Levels > 0 {
-		return append(out, r.landingChecks(q)...)
+		if out = append(out, r.landingChecks(q)...); r.Riser != nil {
+			out = append(out, r.Riser.checks()...)
+		}
+		return out
 	}
 	if r.gentlest > 0 {
 		h := q.Profile.LayerHeight

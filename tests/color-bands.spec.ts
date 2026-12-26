@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { plotPalette } from "../web/palette";
-import { filamentInk } from "../web/plaque-view";
+import { filamentInk, mix } from "../web/plaque-view";
 import { planarStudy, presetStudy } from "../web/planar-link";
 import { climbColors, settledClimb } from "../web/relief/climb";
 import {
@@ -323,6 +323,76 @@ test("the print stops at any layer, in that layer's filament, in both views", as
   const alone = await shares(flat(d), inks);
   expect(alone[3]).toBeGreaterThan(0.001);
   expect(Math.max(alone[1], alone[2])).toBeLessThan(1e-4);
+});
+
+// Sloped steps (#948): landing 3 ends on layer 30, and the slope up to landing 4
+// starts in the next filament on layer 31. Where a slope runs past a landing the
+// change falls partway up it, which the plan says, with a way round it.
+test("a change crossing a slope is shown and named, and a foot avoids it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const sloped = (colors?: StepColors) =>
+    small(colors, {
+      climb: {
+        high: 9.2,
+        levels: 6,
+        riser: "slope",
+        ...(colors && { colors }),
+      },
+    });
+  const d = await open(page, sloped());
+  const plain = await saved(
+    page,
+    d.getByRole("button", { name: "Save 3MF ↓" }),
+  );
+  await d.getByRole("checkbox", { name: "Assign filaments" }).check();
+  await prepare(d);
+  const same = await saved(page, d.getByRole("button", { name: "Save 3MF ↓" }));
+  expect(same.data.equals(plain.data)).toBe(true);
+  await expect(changes(d)).toHaveText([
+    "Start with filament 1 for the floor, layers 1–8.",
+    "Before layer 9, at 1.6 mm, change to filament 2 for landings 1–3 and the frame.",
+    /^Before layer 31, at 6 mm, change to filament 3 for landings 4–5\. It crosses \d+(\.\d)? mm of slopes\.$/,
+    /^Before layer 47, at 9\.2 mm, change to filament 4 for landing 6\. It crosses \d+ mm of slopes\.$/,
+  ]);
+  await expect(d.getByTestId("color-slopes")).toContainText(
+    "2 changes fall partway up slopes that run past a landing, so those faces show two filaments. Each layer still prints in one. A band that starts at landing 2 crosses none.",
+  );
+  // The first layer above landing 3 is sloped all round it, in filament 3, and
+  // no layer below shows it.
+  const p = plotPalette(false);
+  const inks = [1, 2, 3, 4].map((f) => filamentInk(p, f));
+  const slide = d.getByLabel("Print to layer");
+  await slide.fill("30");
+  const before = await hues(tilted(d), inks);
+  const frame = await tilted(d).boundingBox();
+  await slide.fill("31");
+  const after = await hues(tilted(d), inks);
+  expect(after[2]).toBeGreaterThan(before[2] + 0.02);
+  expect(await tilted(d).boundingBox()).toEqual(frame);
+  await d.getByRole("button", { name: "From above" }).click();
+  // Its slopes are paler than its flats, and drawn as far as they are printed.
+  const pale = inks.map((k) => mix(k, p.bg, 0.72));
+  await slide.fill("30");
+  expect((await shares(flat(d), pale))[2]).toBeLessThan(1e-4);
+  await slide.fill("31");
+  expect((await shares(flat(d), pale))[2]).toBeGreaterThan(0.001);
+  await slide.fill("54");
+  for (const v of (await shares(flat(d), pale)).slice(1))
+    expect(v).toBeGreaterThan(0.001);
+
+  await d.getByRole("button", { name: "Use a foot chamfer" }).click();
+  await expect(field(d, "Riser profile")).toHaveValue("foot");
+  await expect(field(d, "Chamfer (layers)")).toHaveValue("2");
+  await prepare(d);
+  await expect(d.getByTestId("color-slopes")).toHaveCount(0);
+  await expect(changes(d)).toHaveText([
+    "Start with filament 1 for the floor, layers 1–8.",
+    "Before layer 9, at 1.6 mm, change to filament 2 for landings 1–3 and the frame.",
+    "Before layer 31, at 6 mm, change to filament 3 for landings 4–5.",
+    "Before layer 47, at 9.2 mm, change to filament 4 for landing 6.",
+  ]);
 });
 
 // A floor of 1.65 mm ends a quarter of the way into the ninth 0.2 mm layer. A

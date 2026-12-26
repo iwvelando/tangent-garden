@@ -112,3 +112,11 @@
 .relief-order .keyhole-faces button {
   min-width: 7.5rem;
 }
+
+/* The settings that fit, two to a row: names of different lengths (#948). */
+.riser-fits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}

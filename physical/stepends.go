@@ -1,0 +1,317 @@
+package physical
+
+import (
+	"math"
+	"math/cmplx"
+	"slices"
+)
+
+// Where a terraced line's steps end (#948). The tracing (partition) reads the
+// grid's nodes, so it ends a step up to a cell from its place: along the line,
+// where it leaves the outline, and across it, where a taller line's wall runs
+// so near that the ledge between them slips past the nodes. Each end goes along
+// that outline or wall to where the line passes from one landing to the other.
+
+// stepEnds is the traced plan as its steps' ends move.
+type stepEnds struct {
+	c    *climbField
+	h    float64 // the grid's step
+	pts  []complex128
+	segs []climbSeg
+	at   [][]int32 // the borders at each point
+	// near lists the borders about each square of two steps' side.
+	near map[[2]int][]int32
+}
+
+// squareSteps puts the steps' ends in their places. Ends are the points of the
+// outline put where a line ends past a step on it.
+func (c *climbField) squareSteps(pts []complex128, segs []climbSeg, ends []int32, h float64) ([]complex128, []climbSeg) {
+	e := &stepEnds{c: c, h: h, pts: pts, segs: segs, at: make([][]int32, len(pts)), near: map[[2]int][]int32{}}
+	for i, s := range segs {
+		e.at[s.a], e.at[s.b] = append(e.at[s.a], int32(i)), append(e.at[s.b], int32(i))
+	}
+	done := map[int32]bool{}
+	for _, from := range ends {
+		for _, p := range e.along(from) {
+			if !done[p] {
+				done[p] = true
+				e.outline(p)
+			}
+		}
+	}
+	for i := range int32(len(e.segs)) {
+		e.list(i)
+	}
+	for p := range int32(len(e.pts)) {
+		e.wall(p)
+	}
+	return e.pts, e.segs
+}
+
+func (e *stepEnds) other(i, p int32) int32 { return e.segs[i].a + e.segs[i].b - p }
+
+// has says whether border i is one of label l's.
+func (e *stepEnds) has(i, l int32) bool { return (e.segs[i].l == l) != (e.segs[i].r == l) }
+
+// along lists the outline's points about one, a few either way.
+func (e *stepEnds) along(from int32) []int32 {
+	near := []int32{from}
+	for _, first := range e.at[from] {
+		p, i := from, first
+		for range 6 {
+			if !e.has(i, 0) {
+				break
+			}
+			p = e.other(i, p)
+			near = append(near, p)
+			next := slices.IndexFunc(e.at[p], func(j int32) bool { return j != i && e.has(j, 0) })
+			if next < 0 {
+				break
+			}
+			i = e.at[p][next]
+		}
+	}
+	return near
+}
+
+// outline moves the end of the step that leaves the outline at p. The tracing
+// left it where the higher landing gave way, inside the line: it goes on the
+// line's side, if one line runs through.
+func (e *stepEnds) outline(p int32) {
+	if len(e.at[p]) != 3 {
+		return
+	}
+	step := slices.IndexFunc(e.at[p], func(i int32) bool { return e.segs[i].l != 0 && e.segs[i].r != 0 })
+	if step < 0 {
+		return
+	}
+	riser := e.at[p][step]
+	var beside []int32
+	for _, i := range e.at[p] {
+		if i != riser && e.has(i, 0) {
+			beside = append(beside, i)
+		}
+	}
+	if len(beside) != 2 {
+		return
+	}
+	a, b := e.pts[e.other(beside[0], p)], e.pts[e.other(beside[1], p)]
+	d := b - a
+	in := complex(-imag(d), real(d)) / complex(math.Max(cmplx.Abs(d), 1e-300), 0)
+	if dot(e.pts[e.other(riser, p)]-a, in) < 0 {
+		in = -in
+	}
+	x, y := a+in*1e-3+d*complex(1e-3, 0), b+in*1e-3-d*complex(1e-3, 0)
+	if l, _ := e.c.winner(x); !e.c.oneLine(x, y, l, 3*e.h) {
+		return
+	}
+	// Anywhere between its neighbors: from there it finds its place.
+	u := dot(e.pts[p]-a, d) / math.Max(dot(d, d), 1e-300)
+	e.pts[p] = a + complex(math.Max(0.25, math.Min(0.75, u)), 0)*d
+	for _, i := range beside {
+		if m := e.reach(riser, p, i, 0, 0, 3*e.h); m != nil {
+			e.move(riser, p, m)
+			return
+		}
+	}
+}
+
+// wall moves the end of the step that meets the tallest region at p along that
+// one's wall, where it lies more than a quarter of a cell from its place and
+// the step's own border then crosses nothing.
+func (e *stepEnds) wall(p int32) {
+	if len(e.at[p]) != 3 || cmplx.Abs(e.pts[p]) > e.c.clip-e.h {
+		return // nor at the frame, whose label may be a landing's
+	}
+	top := int32(0)
+	for _, i := range e.at[p] {
+		for _, l := range [2]int32{e.segs[i].l, e.segs[i].r} {
+			if l != 0 && (top == 0 || e.c.taller(l, top, e.pts[p])) {
+				top = l
+			}
+		}
+	}
+	step := slices.IndexFunc(e.at[p], func(i int32) bool { return e.segs[i].l != top && e.segs[i].r != top })
+	if step < 0 {
+		return
+	}
+	riser := e.at[p][step]
+	s := e.segs[riser]
+	if s.l == 0 || s.r == 0 {
+		return
+	}
+	for _, i := range slices.Clone(e.at[p]) {
+		if i == riser {
+			continue
+		}
+		m := e.reach(riser, p, i, top, e.h/4, 2*e.c.half+3*e.h)
+		if m == nil || !e.steps(riser, p, m) || !e.clear(riser, p, m) {
+			continue
+		}
+		e.move(riser, p, m)
+		return
+	}
+}
+
+// stepMove is a step's end's way along a wall or the outline: the borders gone
+// past, whole, then a stretch of the last one up to x, none where last is
+// negative, and to, the point it ends at otherwise.
+type stepMove struct {
+	of, over int32
+	whole    []int32
+	last     int32
+	from, to int32
+	x        complex128
+}
+
+// reach follows border i of the region labeled of, 0 outside the plan, from p
+// for as long as the landing on the step's other side stands there, up to most,
+// or is nil where that is less than least.
+func (e *stepEnds) reach(riser, p, i, of int32, least, most float64) *stepMove {
+	own := e.segs[i].l + e.segs[i].r - of
+	m := &stepMove{of: of, over: e.segs[riser].l + e.segs[riser].r - own, last: -1, to: p}
+	// stands says whether that landing is just inside border j, at t from q.
+	stands := func(j, q int32, t float64) bool {
+		s := e.segs[j]
+		x, d := e.pts[q], e.pts[e.other(j, q)]-e.pts[q]
+		in := complex(-imag(d), real(d)) / complex(math.Max(cmplx.Abs(d), 1e-300), 0)
+		if (s.a == q) != (s.l != of) {
+			in = -in
+		}
+		l, _ := e.c.winner(x + complex(t, 0)*d + in*1e-3)
+		return l == m.over
+	}
+	for run := 0.0; run < most; {
+		q, far := m.to, e.other(i, m.to)
+		long := cmplx.Abs(e.pts[far] - e.pts[q])
+		first := math.Min(0.5, 1e-3/math.Max(long, 1e-300))
+		if run == 0 && least > 0 {
+			first = math.Min(0.5, least/math.Max(long, 1e-300))
+		}
+		if !e.has(i, own) || !stands(i, q, first) {
+			break
+		}
+		if !stands(i, q, 1-first) {
+			lo, hi := first, 1-first
+			for range climbHalvings {
+				if mid := (lo + hi) / 2; stands(i, q, mid) {
+					lo = mid
+				} else {
+					hi = mid
+				}
+			}
+			m.last, m.from, m.x = i, q, e.pts[q]+complex(lo, 0)*(e.pts[far]-e.pts[q])
+			return m
+		}
+		if len(e.at[far]) != 2 {
+			break
+		}
+		m.whole, m.to = append(m.whole, i), far
+		run += long
+		i = e.at[far][0] + e.at[far][1] - i
+	}
+	if len(m.whole) == 0 {
+		return nil
+	}
+	m.x = e.pts[m.to]
+	return m
+}
+
+// steps says whether the border, its end moved, lies between two landings of
+// one line, a tenth of a cell to either side.
+func (e *stepEnds) steps(riser, p int32, m *stepMove) bool {
+	s := e.segs[riser]
+	a, b := e.pts[e.other(riser, p)], m.x
+	d := b - a
+	in := complex(-imag(d), real(d)) / complex(math.Max(cmplx.Abs(d), 1e-300), 0) * complex(e.h/10, 0)
+	x := (a + b) / 2
+	l, _ := e.c.winner(x + in)
+	r, _ := e.c.winner(x - in)
+	return l != r && (l == s.l || l == s.r) && (r == s.l || r == s.r) && e.c.oneLine(x+in, x-in, l, 3*e.h)
+}
+
+// square is the one x lies in.
+func (e *stepEnds) square(x complex128) [2]int {
+	return [2]int{int(math.Floor(real(x) / (2 * e.h))), int(math.Floor(imag(x) / (2 * e.h)))}
+}
+
+// squares are those a border from a to b can cross.
+func (e *stepEnds) squares(a, b complex128, visit func([2]int)) {
+	lo := e.square(complex(math.Min(real(a), real(b)), math.Min(imag(a), imag(b))))
+	hi := e.square(complex(math.Max(real(a), real(b)), math.Max(imag(a), imag(b))))
+	for i := lo[0]; i <= hi[0]; i++ {
+		for j := lo[1]; j <= hi[1]; j++ {
+			visit([2]int{i, j})
+		}
+	}
+}
+
+func (e *stepEnds) list(i int32) {
+	e.squares(e.pts[e.segs[i].a], e.pts[e.segs[i].b], func(k [2]int) { e.near[k] = append(e.near[k], i) })
+}
+
+// clear says whether the step's border, its end moved, crosses no other, and
+// keeps off their points.
+func (e *stepEnds) clear(riser, p int32, m *stepMove) bool {
+	root := e.other(riser, p)
+	a, b := e.pts[root], m.x
+	ok := cmplx.Abs(b-a) > 1e-3*e.h
+	e.squares(a, b, func(k [2]int) {
+		for _, j := range e.near[k] {
+			s := e.segs[j]
+			if !ok || j == riser || j == m.last || m.last < 0 && (s.a == m.to || s.b == m.to) {
+				continue
+			}
+			u, v := e.pts[s.a], e.pts[s.b]
+			switch root {
+			case s.a:
+				ok = segmentDistance(v, a, b) > 1e-3*e.h
+			case s.b:
+				ok = segmentDistance(u, a, b) > 1e-3*e.h
+			default:
+				ok = !linesCross(a, b, u, v) && math.Min(segmentDistance(u, a, b), segmentDistance(v, a, b)) > 1e-3*e.h
+			}
+		}
+	})
+	return ok
+}
+
+// move makes it.
+func (e *stepEnds) move(riser, p int32, m *stepMove) {
+	give := func(j int32) {
+		if e.segs[j].l == m.of {
+			e.segs[j].r = m.over
+		} else {
+			e.segs[j].l = m.over
+		}
+	}
+	for _, i := range m.whole {
+		give(i)
+	}
+	to := m.to
+	if i := m.last; i >= 0 {
+		far := e.other(i, m.from)
+		to = int32(len(e.pts))
+		e.pts = append(e.pts, m.x)
+		// i keeps the stretch gone past; the rest is a border of its own.
+		rest, j := e.segs[i], int32(len(e.segs))
+		if e.segs[i].a == m.from {
+			e.segs[i].b, rest.a = to, to
+		} else {
+			e.segs[i].a, rest.b = to, to
+		}
+		give(i)
+		e.segs = append(e.segs, rest)
+		e.at[far][slices.Index(e.at[far], i)] = j
+		e.at = append(e.at, []int32{i, j})
+		e.list(j)
+	}
+	if e.segs[riser].a == p {
+		e.segs[riser].a = to
+	} else {
+		e.segs[riser].b = to
+	}
+	e.at[p] = slices.DeleteFunc(e.at[p], func(j int32) bool { return j == riser })
+	e.at[to] = append(e.at[to], riser)
+	e.list(riser)
+}

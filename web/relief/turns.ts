@@ -34,17 +34,19 @@ export type TurnReport = {
   }[];
   // Each member's readings in trace, from one to before another.
   members: { index: number; trace: [number, number] }[];
-  // x, y, the curve's own top, the surface's, the curvature and the parameter
-  // of each reading; NaN between pieces and where there is no curvature.
+  // x, y, the curve's own top, the highest stretch's there, the curvature, the
+  // parameter and the solid's own top, for each reading; NaN between pieces and where there is no curvature.
   trace?: Float64Array;
 };
-const values = 6;
+const values = 7;
 
 export type TurnPoint = {
   x: number;
   y: number;
   top: number;
   over: number;
+  // The solid's own top there, which a step's profile can raise or cut (#948).
+  surface: number;
   curvature: number;
   t: number;
   member: number;
@@ -88,7 +90,7 @@ export function turnTrack(r: TurnReport): TurnTrack {
 }
 
 const reading = (r: TurnReport, track: TurnTrack, i: number): TurnPoint => {
-  const [x, y, top, over, curvature, t] = r.trace!.subarray(
+  const [x, y, top, over, curvature, t, surface] = r.trace!.subarray(
     values * i,
     values * (i + 1),
   );
@@ -97,6 +99,7 @@ const reading = (r: TurnReport, track: TurnTrack, i: number): TurnPoint => {
     y,
     top,
     over,
+    surface,
     curvature,
     t,
     member:
@@ -174,7 +177,9 @@ export function turnText(
   const covered =
     p.over > p.top + 0.03
       ? ` A higher stretch stands over it here, at ${mm(p.over)}.`
-      : "";
+      : Math.abs(p.surface - p.top) > 0.03
+        ? ` A step's slope makes it ${mm(p.surface)} here.`
+        : "";
   return `${where} ${turns}${stands}${past}${covered}`;
 }
 
@@ -249,7 +254,7 @@ export function turnSection(
     const ends = i + 1 >= n || Number.isNaN(r.trace![values * (i + 1) + 2]);
     if (from >= 0 && !ends && i % every) continue;
     const x = String(near(X(track.along[i] / track.length)));
-    const y = near(Y(r.trace![values * i + 3]));
+    const y = near(Y(r.trace![values * i + 6]));
     if (from < 0) surface += `M${x} ${Y(0)}`;
     surface += `L${x} ${y}`;
     own += `${from < 0 ? "M" : "L"}${x} ${near(Y(top))}`;

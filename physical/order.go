@@ -222,7 +222,7 @@ func (r *ClimbReport) inOrder(c *climbField, q *PlanarSolidRequest, places []flo
 			}
 			read := func(x complex128) bool {
 				_, z := c.winner(x)
-				r.Trace = append(r.Trace, float32(real(x)), float32(imag(x)), float32(z))
+				r.Trace = append(r.Trace, float32(real(x)), float32(imag(x)), float32(c.surface(x)))
 				return z <= m.Top+climbSame
 			}
 			before := read(l.points[0])

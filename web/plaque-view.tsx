@@ -156,8 +156,13 @@ function drawClimb(
         return [X(k * q.gx), Y(k * q.gy)] as const;
       };
       const ramp = g.createLinearGradient(...to(low), ...to(high));
-      ramp.addColorStop(0, climbInk(p, 0));
-      ramp.addColorStop(1, climbInk(p, 1));
+      // Beside one landing alone its slopes fade with the rest.
+      const end = (s: number) =>
+        landing === undefined
+          ? climbInk(p, s)
+          : mix(climbInk(p, s), p.bg, 0.28);
+      ramp.addColorStop(0, end(0));
+      ramp.addColorStop(1, end(1));
       ink = ramp;
     }
     g.fillStyle = ink;
@@ -223,7 +228,63 @@ export type TopFilaments = {
   tops: number[];
   floor: number;
   frame?: { filament: number; inner: number };
+  // A sloped face's by height (#948): each filament up to a top, ascending.
+  slopes?: { top: number; filament: number }[];
 };
+
+// How much of its filament's ink a sloped face keeps.
+const slopeShare = 0.72;
+// The sloped faces of a pre-colored relief from above, cut level where the
+// filament changes and paler than the flats beside them.
+function drawSlopes(
+  g: CanvasRenderingContext2D,
+  X: (x: number) => number,
+  Y: (y: number) => number,
+  v: Float64Array,
+  t: Int32Array,
+  rest: number,
+  slopes: { top: number; filament: number }[],
+  inkAt: (filament: number) => string,
+) {
+  const faces: number[][][] = [];
+  for (let i = 0; i < t.length; i += 3) {
+    const [a, b, d] = [3 * t[i], 3 * t[i + 1], 3 * t[i + 2]];
+    if (v[a + 2] <= rest || v[b + 2] <= rest || v[d + 2] <= rest) continue;
+    if (v[a + 2] === v[b + 2] && v[b + 2] === v[d + 2]) continue;
+    const cross =
+      (v[b] - v[a]) * (v[d + 1] - v[a + 1]) -
+      (v[b + 1] - v[a + 1]) * (v[d] - v[a]);
+    if (cross > 1e-9)
+      faces.push([a, b, d].map((k) => [v[k], v[k + 1], v[k + 2]]));
+  }
+  if (!faces.length) return;
+  // The part of a face on one side of a height.
+  const cut = (face: number[][], z: number, side: 1 | -1) =>
+    face.flatMap((p, i) => {
+      const q = face[(i + 1) % face.length];
+      const u = side * (p[2] - z),
+        w = side * (q[2] - z);
+      const out = u >= 0 ? [p] : [];
+      if (u * w < 0) out.push(p.map((c, k) => c + (u / (u - w)) * (q[k] - c)));
+      return out;
+    });
+  let below = -Infinity;
+  for (const s of slopes) {
+    g.beginPath();
+    for (const face of faces) {
+      const part = cut(cut(face, below, 1), s.top, -1);
+      part.forEach((p, i) =>
+        i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])),
+      );
+      if (part.length) g.closePath();
+    }
+    g.fillStyle = g.strokeStyle = inkAt(s.filament);
+    g.lineWidth = 0.6;
+    g.fill();
+    g.stroke();
+    below = s.top;
+  }
+}
 
 // PlaqueTopView draws the solid's upward faces from its actual triangles:
 // the plan's top in the motif's ink (a stepped plan's tops, by rank, in
@@ -241,6 +302,7 @@ export function PlaqueTopView({
   climb,
   field,
   landing,
+  lost,
   extent,
 }: {
   solid: PlaqueShape;
@@ -262,6 +324,8 @@ export function PlaqueTopView({
   field?: { low: number; high: number };
   // The top of the one landing it shows, when one is picked (#769).
   landing?: number;
+  // Landings whose flats their steps' profile took (#948), marked.
+  lost?: { x: number; y: number }[];
   // Draws over the tops, in millimeters through X and Y, k pixels to a
   // millimeter.
   decorate?: (
@@ -355,6 +419,14 @@ export function PlaqueTopView({
       g.stroke();
       g.restore();
     }
+    if (f && f.slopes)
+      drawSlopes(g, X, Y, v, t, restZ, f.slopes, (n) =>
+        mix(
+          filamentInk(p, n),
+          p.bg,
+          landing === undefined ? slopeShare : 0.28 * slopeShare,
+        ),
+      );
     if (climb && !f) drawClimb(g, X, Y, p, v, t, restZ, climb, landing);
     if (field) drawField(g, X, Y, p, v, t, field);
     decorate?.(g, X, Y, k, p);
@@ -368,6 +440,13 @@ export function PlaqueTopView({
           2,
           2,
         );
+    }
+    g.strokeStyle = p.probeNormal;
+    g.lineWidth = 1.5;
+    for (const c of lost ?? []) {
+      g.beginPath();
+      g.arc(X(c.x), Y(c.y), 4, 0, 2 * Math.PI);
+      g.stroke();
     }
     // Narrow gaps, failing cells and fused pieces.
     if (solid.narrow) {
@@ -406,6 +485,7 @@ export function PlaqueTopView({
     climb,
     field,
     landing,
+    lost,
     extent,
   ]);
   return (
@@ -467,6 +547,7 @@ export function PlaqueLegend({
   climbing,
   field,
   eye,
+  lost,
 }: {
   solid: PlaqueShape;
   dark: boolean;
@@ -489,6 +570,8 @@ export function PlaqueLegend({
   climbing?: boolean;
   // Whether the top is a height field, its ink rising from the floor's (#774).
   field?: boolean;
+  // Whether it marks flats a climb's risers took (#948).
+  lost?: boolean;
 }) {
   const p = plotPalette(dark, scheme);
   const raised = solid.levels.Plan > solid.levels.Rest;
@@ -612,6 +695,20 @@ export function PlaqueLegend({
                     <>
                       {swatch(p.probeNormal)}
                       Hanging line
+                    </>
+                  ),
+                },
+              ]
+            : []),
+          ...(lost
+            ? [
+                {
+                  key: "lost",
+                  shown: true,
+                  content: (
+                    <>
+                      {swatch(p.probeNormal)}
+                      Flats taken
                     </>
                   ),
                 },

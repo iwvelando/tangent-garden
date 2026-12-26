@@ -389,7 +389,7 @@ test("links carry the reading, and older ones ask for what they did", async () =
 test("the place followed skips gaps, however the curve is broken", () => {
   // Two pieces of two readings, a gap between them, the second straight, then
   // turning right.
-  const gap = Array(6).fill(NaN);
+  const gap = Array(7).fill(NaN);
   const r: TurnReport = {
     reading: "signed",
     full: 2,
@@ -404,11 +404,11 @@ test("the place followed skips gaps, however the curve is broken", () => {
     count: 0,
     members: [{ index: 0, trace: [0, 5] }],
     trace: Float64Array.from([
-      ...[0, 0, 8, 8, 1, 0],
-      ...[4, 0, 6, 9, 0, 1],
+      ...[0, 0, 8, 8, 1, 0, 8],
+      ...[4, 0, 6, 9, 0, 1, 9],
       ...gap,
-      ...[20, 0, 6, 6, 0, 2],
-      ...[30, 0, 2, 2, -4, 3],
+      ...[20, 0, 6, 6, 0, 2, 6],
+      ...[30, 0, 2, 2, -4, 3, 2],
     ]),
   };
   const track = turnTrack(r);
@@ -422,6 +422,10 @@ test("the place followed skips gaps, however the curve is broken", () => {
   );
   expect(turnText(r, turnPoint(r, track, 1)!)).toBe(
     "At t = 3 the curve turns right with curvature 4, a radius of 0.25. It stands 2 mm high, 4 mm below neutral. It is past full height, cut off level.",
+  );
+  // A step's own slope is no higher stretch (#948).
+  expect(turnText(r, { ...turnPoint(r, track, 0)!, surface: 8.91 })).toBe(
+    "At t = 0 the curve turns left with curvature 1, a radius of 1. It stands 8 mm high, 2 mm above neutral. A step's slope makes it 8.91 mm here.",
   );
   const { surface, own } = turnSection(
     r,
