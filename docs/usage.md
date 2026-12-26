@@ -323,6 +323,15 @@ A prepared climb opens **Tilted**, under a low light. Drag to turn it and scroll
 
 Terraces add two sliders. **Smooth to terraced** moves the drawing between the smooth climb and its landings without turning it. **Show a landing** keeps one landing in its ink, tilted or from above, and fades the rest; the note below gives its height, the layers it prints on and how much of it shows. The report lists every landing. When layers are too coarse for the landings asked for, those that share a layer become one, and both the note and the report say which. A piece too thin to print, such as a line cut by the disk just past a landing's edge, fails its check and is circled from above.
 
+**Riser profile**, beside **Landings**, shapes every step between them, at the same heights and layers ([definitions](mathematics.md#riser-profiles)):
+
+- **Square** is an upright wall.
+- **Foot chamfer** adds a 45° foot on the lower landing.
+- **Both edges** adds that foot and cuts the upper edge back as far.
+- **Full slope** makes the whole rise one 45° face.
+
+**Chamfer (layers)** sizes the middle two; the note below it gives the size in millimeters. A size the least step cannot hold is refused, with buttons for the ones that fit. Slopes stay on the lines: gaps, outlines and the frame don't move. One can cover a landing narrower than itself. The report counts the flats taken, and **From above** circles them.
+
 **Assign filaments**, under **Landings**, colors the terraces and adds a second file for Bambu Studio ([definitions](mathematics.md#filaments-by-band)). It opens on a ground color and three bands, which six landings share as 1–3, 4–5 and 6: four spools and three changes.
 
 - **Coloring** is **In bands**, where neighboring landings share a filament, or **Cycling**, where filaments repeat over every landing.
@@ -330,6 +339,7 @@ Terraces add two sliders. **Smooth to terraced** moves the drawing between the s
 - **Frame** prints **With its layers**, which adds no change, or **With the floor**, in the floor's filament. The second puts two filaments on each layer of the lowest landing, so the report compares the changes both ways.
 - **Print to layer**, in both views, stops the print at a layer so you can step up through the changes. The inks tell filaments apart; they don't show how yours will look.
 - **Each color change**, in the report, says which layer and height each filament starts at. **Save for Bambu Studio** makes the changes itself, with the filaments' colors chosen there. For **Save 3MF**, which is the same file as without filaments, enter them by hand in any slicer. Use the layer heights the report names, and leave variable layer height off.
+- A new filament starts on the first sloped layer of a step. A slope that runs past a landing can meet a change partway up, so its face shows two filaments. **Each color change** says over how many millimeters, names the landings where a band can start clear of slopes, and offers a foot chamfer instead.
 
 Each printed layer shows as a small step on smooth slopes; the report's notes give their length. Thinner layers in the slicer make a smoother climb.
 

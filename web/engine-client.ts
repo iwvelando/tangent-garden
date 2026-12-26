@@ -76,7 +76,9 @@ export class EngineClient {
       clearTimeout(task.timer);
       this.pending.delete(data.id);
       if (data.error)
-        task.reject(new EngineError(data.error, data.field, data.sources));
+        task.reject(
+          new EngineError(data.error, data.field, data.sources, data.least),
+        );
       else {
         // A planar, spatial or 4D result's large arrays arrive beside it.
         restore(data.result, data.lifted);
@@ -782,6 +784,9 @@ export class EngineError extends Error {
     // What a printable path's sources offered, when Go read them before
     // refusing (physical.PathRefusal).
     readonly sources?: import("./paths/model").PathSourceReport[],
+    // How many layers a relief's least step rises, when a profile's size did
+    // not fit it (physical.RiserFit).
+    readonly least?: number,
   ) {
     super(message);
   }

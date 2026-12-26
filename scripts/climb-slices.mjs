@@ -20,6 +20,11 @@
 // layers holding two, apart from the filament loaded before the first layer,
 // with what the header says was flushed and spent on the prime tower.
 //
+// It writes the bands under each riser profile too (#948), as
+// crown-bands-<profile>. Beside crown-bands in the same directory, each layer
+// about a change then has the filament its first outer wall prints in, and how
+// far, at most in nine tenths of it, that wall runs from the square crown's.
+//
 // TestCausticReport writes a mirror's and a lens's rays rising to their
 // caustic (#772), each with <package>.crest.json beside it: the crest's own
 // points, worked out from the optics, and the places to come near, its cusps
@@ -261,7 +266,13 @@ function read(gcode, line) {
       if (e) flushed += Number(e[1]);
     }
     if (line.startsWith("; Z_HEIGHT:")) {
-      layer = { z: Number(line.slice(11)), features: {}, path: [], wall: [] };
+      layer = {
+        z: Number(line.slice(11)),
+        features: {},
+        path: [],
+        wall: [],
+        tools: [],
+      };
       layers.push(layer);
       continue;
     }
@@ -288,7 +299,10 @@ function read(gcode, line) {
         (layer.features[feature] ?? 0) + Math.hypot(nx - x, ny - y);
       for (const [ax, ay, bx, by] of moves(m[1], x, y, nx, ny, arg)) {
         layer.path.push([ax, ay, bx, by]);
-        if (feature === "Outer wall") layer.wall.push([ax, ay, bx, by]);
+        if (feature === "Outer wall") {
+          layer.wall.push([ax, ay, bx, by]);
+          if (layer.tools.at(-1) !== now) layer.tools.push(now);
+        }
         if (layers.length === 1 && feature === "Outer wall") rim.push([bx, by]);
       }
     }
@@ -337,7 +351,13 @@ function read(gcode, line) {
     .split(",")
     .map(Number);
   const grams = (mm) => +((mm * Math.PI * 0.875 ** 2 * 1.26) / 1000).toFixed(2);
+  // Every layer's outer wall about the disk's center, for the comparison below.
+  const walls = layers.map((l) => ({
+    tools: l.tools,
+    wall: l.wall.map((p) => p.map((v, k) => v - center[k % 2])),
+  }));
   return {
+    walls,
     weight: +weights.reduce((a, b) => a + b).toFixed(2),
     ...(weights.length > 1 && {
       weights,
@@ -369,16 +389,86 @@ function read(gcode, line) {
 // unit at 200 mm.
 const scale = Number(process.env.CLIMB_SCALE ?? (98 - 1 - 1 - 0.4) / 3);
 const rows = [];
+let square;
+// How far a layer's outer wall runs from the square crown's: the distance nine
+// tenths of its moved length keep within, and the length that moved.
+function moved(wall, square) {
+  const cell = (x, y) => `${Math.floor(x / 4)},${Math.floor(y / 4)}`;
+  const at = new Map();
+  for (const s of square) {
+    const n = Math.max(1, Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 2));
+    for (let k = 0; k <= n; k++) {
+      const key = cell(
+        s[0] + (k / n) * (s[2] - s[0]),
+        s[1] + (k / n) * (s[3] - s[1]),
+      );
+      if (at.get(key)?.at(-1) !== s) at.set(key, [...(at.get(key) ?? []), s]);
+    }
+  }
+  const out = [];
+  let length = 0;
+  for (const [ax, ay, bx, by] of wall) {
+    const long = Math.hypot(bx - ax, by - ay);
+    const n = Math.max(1, Math.ceil(long / 0.2));
+    for (let k = 0; k < n; k++) {
+      const x = ax + ((k + 0.5) / n) * (bx - ax),
+        y = ay + ((k + 0.5) / n) * (by - ay);
+      let d = 4;
+      for (const i of [-4, 0, 4])
+        for (const j of [-4, 0, 4])
+          for (const [px, py, qx, qy] of at.get(cell(x + i, y + j)) ?? []) {
+            const l = (qx - px) ** 2 + (qy - py) ** 2;
+            const t = l
+              ? Math.max(
+                  0,
+                  Math.min(
+                    1,
+                    ((x - px) * (qx - px) + (y - py) * (qy - py)) / l,
+                  ),
+                )
+              : 0;
+            d = Math.min(
+              d,
+              Math.hypot(x - px - t * (qx - px), y - py - t * (qy - py)),
+            );
+          }
+      if (d > 0.05) {
+        out.push(d);
+        length += long / n;
+      }
+    }
+  }
+  out.sort((a, b) => a - b);
+  return {
+    out: out.length ? +out[Math.floor(0.9 * (out.length - 1))].toFixed(2) : 0,
+    mm: Math.round(length),
+  };
+}
 for (const f of fs
   .readdirSync(dir)
   .filter((f) => f.endsWith(".3mf"))
-  .sort()) {
+  // The square crown before those compared with it.
+  .sort((a, b) => a.slice(0, -4).localeCompare(b.slice(0, -4)))) {
   const { gcode, seconds } = slice(path.join(dir, f));
   const own = path.join(dir, f.replace(/\.3mf$/, ".crest.json"));
   const line = fs.existsSync(own)
     ? JSON.parse(fs.readFileSync(own, "utf8"))
     : { crest: evolute(scale), marks: evoluteCusps(scale) };
-  const r = { file: f, sliced: +seconds.toFixed(1), ...read(gcode, line) };
+  const { walls, ...r } = {
+    file: f,
+    sliced: +seconds.toFixed(1),
+    ...read(gcode, line),
+  };
+  if (f === "crown-bands.3mf") square = walls;
+  if (square && /^crown-bands-(foot|both|slope)\.3mf$/.test(f))
+    r.risers = r.swaps
+      .map((s) => Number(s.split(":")[0]))
+      .flatMap((n) => [n - 1, n, n + 1, n + 4, n + 6, n + 7])
+      .filter((n) => n <= walls.length)
+      .map((n) => {
+        const { out, mm } = moved(walls[n - 1].wall, square[n - 1].wall);
+        return `${n}: filament ${walls[n - 1].tools.join("+")}, ${mm} mm of wall up to ${out} mm off`;
+      });
   rows.push(r);
   console.log(JSON.stringify(r, null, 1));
 }

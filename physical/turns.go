@@ -79,7 +79,7 @@ const (
 	// maxTurnPlaces is how many places a report lists; it counts them all.
 	maxTurnPlaces = 500
 	// TurnValues is how many numbers the trace holds for each point.
-	TurnValues = 6
+	TurnValues = 7
 )
 
 func (c *Climb) validateTurns(q *PlanarSolidRequest) error {
@@ -122,8 +122,9 @@ func (c *Climb) validateTurns(q *PlanarSolidRequest) error {
 //   - Places are where it has no curvature, Count all of them.
 //
 // Trace, TurnValues numbers a point, runs along each member: x and y, the
-// curve's own top and the surface's, the curvature and the parameter; NaN
-// between two pieces and where curvature has no value. Members says which
+// curve's own top and that of the highest stretch over it, the curvature, the
+// parameter and the solid's own top, which a step's profile (risers.go) can
+// raise or cut; NaN between two pieces and where curvature has no value. Members says which
 // points are each one's, from one to before another. It travels with the mesh.
 type TurnReport struct {
 	Reading   string       `json:"reading"`
@@ -771,7 +772,7 @@ func (r *ClimbReport) turned(c *climbField, q *PlanarSolidRequest, lines []*turn
 		if zero(p) {
 			k = 0
 		}
-		t.Trace = append(t.Trace, real(p.x), imag(p.x), z, over, k, p.T)
+		t.Trace = append(t.Trace, real(p.x), imag(p.x), z, over, k, p.T, c.surface(p.x))
 		t.peak = math.Max(t.peak, z)
 		t.Left, t.Right = math.Max(t.Left, *p.Curvature), math.Min(t.Right, *p.Curvature)
 	}

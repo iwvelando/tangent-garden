@@ -1410,7 +1410,7 @@ A climb can be cut into `n` level landings (`physical/landings.go`, the request'
 | Tops with a first layer of 0.28 mm | 2.88 | 4.48 | 6.08 | 7.68 | 9.28 | 10.88 |
 | Layers over a floor of 6.6 mm (33 layers) | 34–39 | 40–47 | 48–55 | 56–63 | 64–71 | 72–79 |
 
-**Merged and empty.** Levels that share a layer are one landing, over the points of all of them. A level nothing stands at has none, as when only the curve and the evolute are drawn. The report lists the landings that print, `climb.landings[{from, to, asked, top, first, layer, area}]`: the levels each holds, the heights asked for the first and last of them, its top, its first and last layers, and the area of its top that shows, the frame's with the lowest. A landing's layers start just above the one below it that prints, or above the floor. `climb.empty` lists the levels nothing stands at. Layers count from 1, and nothing about them depends on [filaments](#filaments-by-band).
+**Merged and empty.** Levels that share a layer are one landing, over the points of all of them. A level nothing stands at has none, as when only the curve and the evolute are drawn. The report lists the landings that print, `climb.landings[{from, to, asked, top, first, layer, area}]`: the levels each holds, the heights asked for the first and last of them, its top, its first and last layers, and the area of its top that shows, the frame's with the lowest. With a [riser profile](#riser-profiles) `area` is what stays level and `plan` the area before. A landing's layers start just above the one below it that prints, or above the floor. `climb.empty` lists the levels nothing stands at. Layers count from 1, and nothing about them depends on [filaments](#filaments-by-band).
 
 **The solid.** Moving a height to its landing never reverses two heights. So the highest line's landing is the highest landing, and the terraced crown is the smooth one with every height moved: the same footprint, and solid below. It is built as the same partition, whose planes are now level.
 
@@ -1427,6 +1427,44 @@ A climb can be cut into `n` level landings (`physical/landings.go`, the request'
 **Beside a contour's terraces.** [Filled terraces](#terraces) take a point's band from the levels its field has passed, because each level is a line someone chose to see: the edge belongs at the level. A climb's levels are heights to stand at, so its edges fall halfway between them. Given the same landings node by node, the two constructions make the same solid but for where an edge runs within the grid. Neither changes the other's files.
 
 **Limits.** `n` is 2 to 1,000, a guard against a link's count alone. The mesh's ceiling on contour vertices refuses the reference crown between 200 landings and 400. The view's way between is drawn up to 400,000 triangles, against memory: 72 MB at that bound. The crown takes 96,000 at six landings and 391,000 at 41, one a layer.
+
+**Where a step ends.** Steps, square or shaped, end where their line truly passes from one landing to the next, not at the grid's nearest node (`physical/stepends.go`). On the outline, the line keeps its width past the step. At a taller line's wall, the step runs to the wall. A ledge left between a step and such a wall, where the line runs on underneath, is kept whole if a printed line (`extrusionWidth`, 0.42 mm) fits on it anywhere, and otherwise left out whole: the landing before the step runs to the wall. On the 200 mm crown of six landings that happens twice, where two normals pass under the evolute 0.36 mm past a step.
+
+#### Riser profiles
+
+The step between two landings is an upright wall. A profile (`climb.riser`, `physical/risers.go`) shapes it instead, between the same tops and layers. Measure in a section square to the step's edge, in millimeters, with the edge at `x = 0`, the lower flat at `z₀` to its left and the upper at `z₁ = z₀ + Δ` to its right:
+
+| Profile | `riser` | Faces, all at 45° | Volume added per mm of edge |
+| --- | --- | --- | --- |
+| Square | absent | None | 0 |
+| Foot chamfer | `foot` | From `(−d, z₀)` to `(0, z₀ + d)` | `d²/2` |
+| Both edges | `both` | The same foot, and a cut from `(0, z₁ − d)` to `(d, z₁)` | 0 |
+| Full slope | `slope` | From `(−Δ, z₀)` to `(0, z₁)` | `Δ²/2` |
+
+`d` is `climb.chamfer` ordinary layers, whatever the first layer is.
+
+**The surface.** The step edges are the borders the landings already have, wherever lines climb, cross, join or end. At a point of a landing with top `T`:
+
+- a foot stands at `T + d − a`, `a` the distance to the nearest step that rises from this landing, where that is above `T`;
+- a cut lowers the landing to `T − (d − b)` within `b < d` of a step that falls from it. A foot on the same landing runs on down past `T`, so a landing too narrow for both is one 45° face, not a notch;
+- a full slope stands at the greatest of `T` and `Tₖ − aₖ` over all steps, `Tₖ` the higher landing's top. It does not stop at a landing narrower than its reach: the face runs on to the next, so no wall is left.
+
+A step turned round a corner that juts out makes a cone, and two that meet make a crease.
+
+**Distance runs along the lines.** It is the length of the shortest way that stays on the plan: straight where nothing but line lies between, and otherwise round the corners of the openings. A line is therefore raised only by a step it joins, never across a gap, and no face is steeper than 45°. The way is followed on the grid, so a gap narrower than a grid step may be crossed, and a neck that narrow may stop a slope. Nothing is added outside the plan, so openings, the walls down to the floor and the plaque's edge are the square relief's. The frame keeps its height, and a step against the frame stays upright.
+
+**What a profile takes.** A foot or a slope covers a landing narrower than its reach. The report gives the length of steps shaped, the area each landing keeps level, and each place where a flat that held the finest wall no longer does (the note **Flats the profile takes**). Nothing is shrunk to spare one. On the 200 mm crown of six landings, with 1,598 mm of steps, 479 mm of them past a skipped landing:
+
+| Profile | Flat area kept | Flats taken | Added |
+| --- | --- | --- | --- |
+| Foot, 2 layers | 94% | 20, 78 mm² | +123 mm³ |
+| Both edges, 2 layers | 87% | 20, 78 mm² | −6 mm³ |
+| Both edges, 3 layers | 81% | 20, 78 mm² | −22 mm³ |
+| Full slope | 78% | 45, 400 mm² | +3,440 mm³ |
+
+**Construction.** Each border is cut where a face beside it ends. Each landing is then triangulated with corners where faces end, straight out from their edges and fanned about the edges' ends, joined along the feet of slopes. Corners are added until no triangle strays from the surface by more than 0.02 mm, a tenth of a 0.2 mm layer. Straight steps are exact. No face is sampled on the grid, so a chamfer thinner than a grid step keeps its shape. Checked against a separate computation over the square crown's own file, at most 0.12% of the places on faces differ by more than 0.03 mm, or 0.2 mm where the way bends round a corner.
+
+**Limits.** A size must leave some upright wall: `d < Δ` for a foot, `2d < Δ` for both edges, over the steps that are drawn. Two landings that never meet set no limit. The refusal is under `climb.chamfer`, or `climb.riser` where no size fits, and carries the least step's layers, from which the workshop offers what does fit. A full slope fits any step. `riser` needs `levels`, and `chamfer` a profile that has one. The mesh's ceilings are the square climb's: profiles took up to 1.8 times its triangles and memory, and 1.7 times its time, over crowns to 300 mm, engravings to 32 members and a looping curve. The view's way between needs more triangles than the square's, so it is not drawn for the crown's full slope at 41 landings, one a layer.
 
 ### Line-density reliefs
 
@@ -1745,6 +1783,17 @@ The workshop opens a climb on a ground in filament 1 and three bands. Over `n` l
 
 **Whole layers.** A change goes before the first layer of its part, whose bottom is at `h₁ + (m − 2)·h` for layer `m`. Landings end on whole layers. A floor, or a contour's levels, may end inside one, and a slicer then gives that whole layer to the filament at its middle. The note **Colors on whole layers** (`color-layers`, for bands and climbs) says when a part does. The layer numbers hold for the profile's first layer and layer height alone. Other heights, or variable ones, put the same change before another layer: at 0.12 mm layers, Bambu Studio 2.9.2 changed the six-landing crown's filament before layers 14, 50 and 77.
 
+**Sloped steps.** With a [riser profile](#riser-profiles) the parts are the solid itself cut level at each band's plane (`physical/riserparts.go`), sloped faces included, so the schedule is the square climb's. Landing 3 of the crown ends on layer 30, and all of layers 31–38, up to landing 4, print in the next filament:
+
+| Profile, `d` = 0.4 mm | Layers 31–38 |
+| --- | --- |
+| Square | Upright |
+| Foot chamfer | Foot 31–32, upright 33–38 |
+| Both edges | Foot 31–32, upright 33–36, cut 37–38 |
+| Full slope | One slope, 31–38 |
+
+Where a line at landing 5 crosses one at landing 2, a full slope runs from 9.2 to 4.4 mm, past the change at 6 mm. The other landings change there, and a layer holds one filament, so that face shows both. A foot and a cut on one narrow landing can do the same. The report gives how far each change runs across faces (`at[].slope`, and `climb.riser.crossed` for every landing's plane), and the landings a band can start at without crossing any. A foot is never crossed at a step between neighboring landings.
+
 **Filament changes.** Bambu Studio prints each layer's filaments in turn, starting with the one it ended the last layer on. At the profile's layers, the floor's layers hold one filament and each band's layers its own, plus the floor's in the lowest band when the modifier is there. The report counts the changes going up, leaving out the filament loaded before the first layer. It lists those between two layers (`at`), which a person can also enter by hand for the core package, and counts the layers that hold two filaments (`within`). With the frame in the floor's filament, every layer of the lowest band costs a change. With 0.2 mm layers, three terraces two layers apart, three filaments and the floor's own make 8 changes (6 of them in the lowest band), and 2 without the floor's own.
 
 **Purge estimate.** Each change purges between 123 and 623 mm³: the least and most of the flush volumes Bambu Studio 2.9.2 computed for black, white, gray and green PLA Basic on the X1C. At PLA Basic's 1.26 g/cm³ that is 0.15–0.78 g a change. The flush depends on the colors chosen in Bambu Studio, and its prime tower is extra. For the Julia distance contours as terraces (100 mm, three levels), Bambu Studio flushed 3.65 g over 8 changes and 0.95 g over 2, inside the estimates of 1.2–6.3 g and 0.31–1.6 g.
@@ -1758,6 +1807,11 @@ The 200 mm crown of six landings, sliced with Bambu Studio 2.9.2's command line 
 | Three bands, the frame in the floor's | 9 | 3.68 g | 2.75 g | 3 h 2 min |
 | Cycling three, the frame in its layers' | 6 | 1.82 g | 1.98 g | 2 h 55 min |
 | Cycling three, the frame in the floor's | 11 | 4.08 g | 2.50 g | 3 h 4 min |
+| Three bands, a 2-layer foot | 3 | 0.90 g | 1.67 g | 2 h 49 min |
+| Three bands, both edges by 2 layers | 3 | 0.90 g | 1.67 g | 2 h 49 min |
+| Three bands, a full slope | 3 | 0.90 g | 1.67 g | 2 h 54 min |
+
+Under each profile the filament had changed before the first sloped layer, with no supports. The foot's outer wall ran 0.3 mm outside the square crown's on layers 31 and 47 and 0.1 mm on the next, and the cut's 0.1 mm and then 0.3 mm inside it on layers 37 and 38. Nothing was printed, and strength was not measured.
 
 What the filaments look like together is not predicted: the previews use the drawing's inks.
 

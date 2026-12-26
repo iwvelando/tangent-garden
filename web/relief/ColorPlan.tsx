@@ -21,6 +21,22 @@ const layersOf = (first: number, last: number) =>
     ? `layer ${count(first)}`
     : `layers ${count(first)}–${count(last)}`;
 
+// Numbers as runs: 2, 5–7 or 9.
+function spread(all: number[]) {
+  const runs: [number, number][] = [];
+  for (const n of all) {
+    const last = runs.at(-1);
+    if (last && last[1] === n - 1) last[1] = n;
+    else runs.push([n, n]);
+  }
+  const names = runs.map(([a, b]) =>
+    a === b ? count(a) : `${count(a)}–${count(b)}`,
+  );
+  return names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+}
+
 // The layer the view stops at, 0 for the whole print.
 export const shownLayer = (c: ColorsReport | undefined, layer: number) =>
   c && layer > 0 && layer < colorLayers(c) ? layer : 0;
@@ -36,6 +52,10 @@ export function topFilaments(
 ): TopFilaments {
   const m = shownLayer(c, layer) || Infinity;
   return {
+    slopes: c.bands.map((b) => ({
+      top: b.top,
+      filament: filamentAt(c, Math.min(b.last, m)),
+    })),
     tops: tops.map((last) => filamentAt(c, Math.min(last, m))),
     floor: c.floorLayer ? filamentAt(c, Math.min(c.floorLayer, m)) : 0,
     ...(frameApart(c) && { frame: { filament: c.frame, inner } }),
@@ -117,10 +137,17 @@ export function LayerNote({
 export function ColorPlan({
   colors: c,
   what,
+  clear = [],
+  onFoot,
 }: {
   colors: ColorsReport;
   what: "level" | "landing";
+  // Where a band can start without its change crossing a slope (#948), and what
+  // gives the steps a foot instead, which no change crosses.
+  clear?: number[];
+  onFoot?: () => void;
 }) {
+  const crossed = c.at.filter((a) => a.slope);
   const stretches = colorStretches(c, what);
   const [first, height] = c.layering;
   return (
@@ -134,7 +161,7 @@ export function ColorPlan({
         {stretches.map((s, i) => (
           <li key={i}>
             {i
-              ? `Before layer ${count(s.first)}, at ${mm(s.z)}, change to filament ${count(s.filament)} for ${s.prints}.`
+              ? `Before layer ${count(s.first)}, at ${mm(s.z)}, change to filament ${count(s.filament)} for ${s.prints}.${s.slope ? ` It crosses ${readout(s.slope, 3)} mm of slopes.` : ""}`
               : `Start with filament ${count(s.filament)} for ${s.prints}, ${layersOf(s.first, s.last)}.`}
           </li>
         ))}
@@ -146,6 +173,27 @@ export function ColorPlan({
         {mm(height)} layers after a first of {mm(first)}: leave variable layer
         height off, or colors can start in another layer.
       </p>
+      {crossed.length > 0 && (
+        <>
+          <p className="note" data-testid="color-slopes">
+            {crossed.length === 1
+              ? "One change falls"
+              : `${count(crossed.length)} changes fall`}{" "}
+            partway up slopes that run past a landing, so those faces show two
+            filaments. Each layer still prints in one.{" "}
+            {clear.length > 0 &&
+              `A band that starts at landing ${spread(clear)} crosses none. `}
+            {onFoot && "A foot chamfer keeps each face in one filament."}
+          </p>
+          {onFoot && (
+            <div className="animation-buttons">
+              <button type="button" onClick={onFoot}>
+                Use a foot chamfer
+              </button>
+            </div>
+          )}
+        </>
+      )}
       {frameApart(c) && (
         <p className="note" data-testid="color-within">
           The frame prints in filament {count(c.frame)} beside filament{" "}

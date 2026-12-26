@@ -2129,16 +2129,26 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				rim = turnShare(q.Climb.Turns, 0, 1) // where a straight stretch stands
 			}
 			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, rim, lv)
+			if lv != nil && q.Climb.Riser != "" {
+				field.shape(q.Climb.Riser, q.Climb.Chamfer, q.Profile)
+			}
 			field.keep = q.Colors != nil
 			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
 			if err == nil && field.keep {
-				s.parts, err = field.slabs(s.ClimbReport.Landings, q.Colors.runs(len(s.ClimbReport.Landings)), s.Levels.Rest, lim)
+				cut := field.slabs
+				if field.risers != nil {
+					cut = field.risenParts
+				}
+				s.parts, err = cut(s.ClimbReport.Landings, q.Colors.runs(len(s.ClimbReport.Landings)), s.Levels.Rest, lim)
 			}
 			// The smooth climb a terraced one was cut from, for the view.
 			var smooth *climbField
 			var whole ClimbReport
 			if err == nil && lv != nil {
 				s.ClimbReport.fins, s.ClimbReport.finLevel = field.fins(g, q.Profile.XYDetail)
+				if field.risers != nil {
+					s.ClimbReport.Riser = field.shaped(g, q.Profile.XYDetail, s.ClimbReport.Landings)
+				}
 			}
 			if err == nil && lv != nil && places == nil {
 				smooth = newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, rim, nil)
@@ -2361,7 +2371,7 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 	if s.ClimbReport != nil {
 		out = append(out, s.ClimbReport.checks(q)...)
 		if s.Colors != nil {
-			out = append(out, s.Colors.check())
+			out = append(append(out, s.Colors.check()), s.Colors.slopes()...)
 		}
 	}
 	bodyHint := "Add a floor, or choose a frame, so that every piece is held."

@@ -177,7 +177,15 @@ export type ColorsReport = {
   levels: number[];
   changes: number;
   purge: [number, number];
-  at: { layer: number; z: number; from: number; to: number }[];
+  // slope: how far the change runs across sloped steps (#948), which then show
+  // both filaments; absent for none.
+  at: {
+    layer: number;
+    z: number;
+    from: number;
+    to: number;
+    slope?: number;
+  }[];
   within: number;
   bands: {
     from: number;
@@ -231,6 +239,7 @@ export function colorStretches(c: ColorsReport, what: "level" | "landing") {
     first: number;
     last: number;
     z: number;
+    slope: number;
     floor: boolean;
     frame: boolean;
     from: number;
@@ -242,6 +251,7 @@ export function colorStretches(c: ColorsReport, what: "level" | "landing") {
       first: 1,
       last: c.floorLayer,
       z: 0,
+      slope: 0,
       floor: true,
       frame: false,
       from: 0,
@@ -262,6 +272,7 @@ export function colorStretches(c: ColorsReport, what: "level" | "landing") {
         first: b.first,
         last: b.last,
         z: c.at.find((a) => a.layer === b.first)?.z ?? 0,
+        slope: c.at.find((a) => a.layer === b.first)?.slope ?? 0,
         floor: false,
         frame,
         from: b.from,

@@ -397,3 +397,149 @@ func TestBandRefusals(t *testing.T) {
 		t.Errorf("openwork's ground: %v", err)
 	}
 }
+
+// sectionAt is a mesh's cross-section area at height z, from its triangles
+// alone: Green's theorem along where they cross it.
+func sectionAt(m *Mesh, z float64) float64 {
+	area := 0.0
+	for i := 0; i < len(m.T); i += 3 {
+		var on [2][2]float64
+		n := 0
+		var up bool
+		for k := range 3 {
+			a, b := m.vertex(m.T[i+k]), m.vertex(m.T[i+(k+1)%3])
+			if (a[2] > z) == (b[2] > z) {
+				continue
+			}
+			u := (z - a[2]) / (b[2] - a[2])
+			on[n] = [2]float64{a[0] + u*(b[0]-a[0]), a[1] + u*(b[1]-a[1])}
+			if n == 0 {
+				up = b[2] > z
+			}
+			n++
+		}
+		if n != 2 {
+			continue
+		}
+		if up {
+			on[0], on[1] = on[1], on[0]
+		}
+		area += (on[0][0]*on[1][1] - on[1][0]*on[0][1]) / 2
+	}
+	return math.Abs(area)
+}
+
+// Each profile's parts are the portable solid cut level at the band planes:
+// closed, stacked, summing to it, and with its cross-section at the middle of
+// every layer, each layer in one part. The changes stay where the square
+// steps make them, before the first sloped layer, and the portable file is
+// the uncolored one's, whatever the filaments.
+func TestRiserBands(t *testing.T) {
+	for _, k := range riserKinds[2:] {
+		t.Run(k.riser+" "+string(rune('0'+k.chamfer)), func(t *testing.T) {
+			t.Parallel()
+			plain := buildPlanar(t, risen(sixLandings(t, nil), k.riser, k.chamfer))
+			for _, colors := range []*StepColors{banded(1, 4, 6), {Filaments: 3, Base: true}} {
+				s := buildPlanar(t, risen(sixLandings(t, colors), k.riser, k.chamfer))
+				if !bytes.Equal(s.Package, plain.Package) {
+					t.Error("filaments changed the portable package")
+				}
+				square := buildPlanar(t, sixLandings(t, colors))
+				if !slices.Equal(changesOf(s.Colors), changesOf(square.Colors)) || s.Colors.Changes != square.Colors.Changes {
+					t.Errorf("changes %v, square %v", s.Colors.At, square.Colors.At)
+				}
+				parts, _, _ := readColored(t, s.Project)
+				partsStack(t, s, parts)
+				for z := 0.1; z < s.Top; z += 0.2 {
+					whole, held, sum := sectionAt(s.Solid, z), 0, 0.0
+					for _, p := range parts {
+						if p.subtype != "normal_part" {
+							continue
+						}
+						if a := sectionAt(p.mesh, z); a > 0 {
+							held++
+							sum += a
+						}
+					}
+					if held != 1 || math.Abs(sum-whole) > 1e-6*whole {
+						t.Fatalf("at %.1f mm %d parts hold %g mm², the solid %g", z, held, sum, whole)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Landing 3 ends on layer 30 and the filament above it takes every layer of
+// the rise to landing 4: a foot or a full slope starts in the new one. The
+// band's lowest layer is already wider than its landings, by what the profile
+// adds half a layer up.
+func TestRiserStartsInTheNewFilament(t *testing.T) {
+	line := climbLine("a", 0, 1, [2]float64{-20, 0}, [2]float64{20, 0})
+	area := func(riser string, chamfer int) []float64 {
+		q := risen(climbCrossing(t, 6, line), riser, chamfer)
+		q.Colors = banded(1, 4, 6)
+		s := buildPlanar(t, q)
+		parts, _, _ := readColored(t, s.Project)
+		var out []float64
+		for layer := 31; layer <= 38; layer++ {
+			z := 0.2*float64(layer) - 0.1
+			if below := sectionAt(parts[1].mesh, z); below != 0 {
+				t.Errorf("%s: the band below still prints %g mm² on layer %d", riser, below, layer)
+			}
+			out = append(out, sectionAt(parts[2].mesh, z))
+		}
+		return out
+	}
+	square := area("", 0)
+	for _, c := range []struct {
+		riser   string
+		chamfer int
+		wider   [8]float64 // how far out each layer reaches, 31 to 38
+	}{
+		{RiserFoot, 2, [8]float64{0.3, 0.1}},
+		{RiserBoth, 2, [8]float64{0.3, 0.1, 0, 0, 0, 0, -0.1, -0.3}},
+		{RiserSlope, 0, [8]float64{1.5, 1.3, 1.1, 0.9, 0.7, 0.5, 0.3, 0.1}},
+	} {
+		for i, a := range area(c.riser, c.chamfer) {
+			// Over the line's width as drawn, 2 mm but for the grid's rounding.
+			if got := (a - square[i]) / 2; math.Abs(got-c.wider[i]) > 4e-3 {
+				t.Errorf("%s: layer %d reaches %.4f mm past the square step, want %g", c.riser, 31+i, got, c.wider[i])
+			}
+		}
+	}
+}
+
+// Where a line at landing 5 crosses one at landing 2, a full slope runs
+// through the change above landing 3: the parts are cut level there, the
+// schedule stays, and the report says how much of the slope the change cuts.
+func TestRiserSlopeAcrossSkippedLandings(t *testing.T) {
+	ask := func(riser string, chamfer int, colors *StepColors) *PlanarSolid {
+		q := climbCrossing(t, 6,
+			climbLine("low", 0.2, 0.2, [2]float64{-20, 0}, [2]float64{20, 0}), climbLine("high", 0.8, 0.8, [2]float64{0, -20}, [2]float64{0, 20}),
+			climbLine("rest", 0, 1, [2]float64{-20, 15}, [2]float64{-4, 15}))
+		q = risen(q, riser, chamfer)
+		q.Colors = colors
+		return buildPlanar(t, q)
+	}
+	s := ask(RiserSlope, 0, banded(1, 4, 6))
+	validated(t, s)
+	parts, _, _ := readColored(t, s.Project)
+	partsStack(t, s, parts)
+	// The line is 2 mm wide and the slope leaves both sides of the crossing.
+	at := s.Colors.At
+	if len(at) != 3 || at[1].Layer != 31 || math.Abs(at[1].Slope-4) > 0.01 || at[0].Slope != 0 || at[2].Slope != 0 {
+		t.Errorf("changes %+v", at)
+	}
+	if c := planarCheck(t, s, "color-slopes"); c.Required || c.Status != StatusWarn || math.Abs(c.Value-4) > 0.01 {
+		t.Errorf("slope note %+v", c)
+	}
+	// A foot stays in the band above, and bands that start elsewhere miss it.
+	for name, s := range map[string]*PlanarSolid{"a foot": ask(RiserFoot, 2, banded(1, 4, 6)), "square": ask("", 0, banded(1, 4, 6)), "other bands": ask(RiserSlope, 0, banded(1, 3))} {
+		for _, a := range s.Colors.At {
+			if a.Slope != 0 {
+				t.Errorf("%s: %+v", name, a)
+			}
+		}
+	}
+}

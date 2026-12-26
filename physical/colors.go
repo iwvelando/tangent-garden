@@ -25,6 +25,7 @@ import (
 	"math"
 	"math/cmplx"
 	"strconv"
+	"strings"
 )
 
 // StepColors assigns filaments to a relief's levels, one of two ways.
@@ -122,6 +123,9 @@ type ColorChange struct {
 	Z     float64 `json:"z"`
 	From  int     `json:"from"`
 	To    int     `json:"to"`
+	// Slope is how far, in millimeters, the change runs across sloped steps
+	// (#948), which it leaves in two filaments: 0 where each lies in one.
+	Slope float64 `json:"slope,omitempty"`
 }
 
 // ColorRun is a band that prints: its levels, From to To, counted from 1 in
@@ -400,6 +404,28 @@ func (r *ColorsReport) check() CheckItem {
 		c.Detail = fmt.Sprintf("a part ends at %s mm, %s mm from the end of its layer, so the slicer gives that layer to one filament", mm(r.inside), mm(r.off))
 	}
 	return c
+}
+
+// slopes notes the changes that fall partway up a sloped face, which then shows
+// two filaments: one that runs past a landing without a stop, or down across
+// one too narrow for its foot and cut. Nothing without one.
+func (r *ColorsReport) slopes() []CheckItem {
+	long, at := 0.0, []string{}
+	for _, a := range r.At {
+		if a.Slope > 0 {
+			long += a.Slope
+			at = append(at, fmt.Sprint(a.Layer))
+		}
+	}
+	if long == 0 {
+		return nil
+	}
+	before := "layer " + at[0]
+	if len(at) > 1 {
+		before = "layers " + strings.Join(at, ", ")
+	}
+	return []CheckItem{{ID: "color-slopes", Label: "Changes inside a slope", Evidence: Exact, Status: StatusWarn, Value: long,
+		Detail: fmt.Sprintf("the filament changes partway up sloped faces, over %.3g mm, before %s: they show both", long, before)}}
 }
 
 // coloredPart is one part of a pre-colored package: its mesh and name,

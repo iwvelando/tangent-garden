@@ -16,6 +16,13 @@ import {
   type StepColors,
 } from "./colors";
 import type { ReliefPhysical, ReliefRole, ReliefSource } from "./model";
+import {
+  askedRiser,
+  riserFields,
+  wholeChamfer,
+  type RiserProfile,
+  type RiserReport,
+} from "./risers";
 import type { TurnReading, TurnReport } from "./turns";
 
 // The rise above the floor at a line's far end, in millimeters; the relief is
@@ -25,6 +32,8 @@ import type { TurnReading, TurnReport } from "./turns";
 // one height by its value instead: up from the first member, or down from it.
 // Turns lets the curve alone rise with its curvature, full being the one that
 // stands at the high rise, in 1 over the study's unit, absent for automatic.
+// Riser shapes the steps between landings (#948, risers.ts), absent for upright
+// walls, with chamfer its size in layers where it has one.
 export type Climb = {
   high: number;
   levels?: number;
@@ -32,6 +41,8 @@ export type Climb = {
   order?: ClimbOrder;
   turns?: TurnReading;
   full?: number;
+  riser?: RiserProfile;
+  chamfer?: number;
 };
 export type ClimbOrder = "up" | "down";
 
@@ -46,6 +57,9 @@ export type Landing = {
   first: number;
   layer: number;
   area: number;
+  // Where its steps have a profile, its area before they took it; area is then
+  // what is left level.
+  plan?: number;
 };
 
 export type ClimbReport = {
@@ -79,6 +93,8 @@ export type ClimbReport = {
   floorLayer?: number;
   landings?: Landing[];
   empty?: number[];
+  // What a profile did to the steps between them.
+  riser?: RiserReport;
   // The smooth climb's heights beside profiles, and the way from it to the
   // landings: loose triangles of corners x, y, z, z′. Absent where they are
   // too many to draw.
@@ -220,6 +236,7 @@ export const climbSchema: SchemaOf<Climb> = {
     turns: { optional: { options: { magnitude: true, signed: true } } },
     // Any positive number: about the largest there is.
     full: { optional: { range: [0, 1.7e308] } },
+    ...riserFields,
   },
 };
 
@@ -288,8 +305,11 @@ export const climbOf = (
   p: Pick<ReliefPhysical, "treatment" | "climb">,
 ): Omit<Climb, "colors"> | undefined => {
   if (!p.climb || climbIdle(source, p)) return undefined;
-  const { colors: _, ...climb } = p.climb;
-  return climb;
+  const { colors: _, riser, chamfer, ...climb } = p.climb;
+  // Only the steps between landings have a profile.
+  return climb.levels === undefined
+    ? climb
+    : { ...climb, ...askedRiser({ riser, chamfer }) };
 };
 // Its landings' filaments, asked for beside it.
 export const climbColors = (
@@ -318,6 +338,7 @@ export function settledClimb(
     (Number.isFinite(c.high) &&
       wholeLevels(c.levels) &&
       wholeFull(c.full) &&
+      wholeChamfer(c) &&
       !bad) ||
     !climbIdle(source, p)
   )
@@ -336,6 +357,8 @@ export function settledClimb(
       ...(c.order && { order: c.order }),
       ...(c.turns && { turns: c.turns }),
       ...(c.full !== undefined && wholeFull(c.full) && { full: c.full }),
+      ...(c.riser && { riser: c.riser }),
+      ...(c.chamfer !== undefined && wholeChamfer(c) && { chamfer: c.chamfer }),
     },
   };
 }
@@ -346,8 +369,14 @@ export const landingLayers = (l: Landing) =>
     ? `layer ${count(l.layer)}`
     : `layers ${count(l.first)}–${count(l.layer)}`;
 
-export const landingArea = (l: Landing) =>
-  `${l.area < 100 ? readout(l.area, 3) : count(Math.round(l.area))} mm²`;
+const squares = (v: number) => (v < 100 ? readout(v, 3) : count(Math.round(v)));
+// What of a landing shows, or of its area is left level by its steps' profile.
+export const landingArea = (l: Landing, shows = "shows") =>
+  l.plan === undefined
+    ? `${squares(l.area)} mm² ${shows}`
+    : l.area > 0
+      ? `${squares(l.area)} of its ${squares(l.plan)} mm² stays level`
+      : `its slopes take all of its ${squares(l.plan)} mm²`;
 
 // What was asked for where a landing stands: nothing to say when it stands
 // as asked, for one level.

@@ -67,6 +67,7 @@ import {
   type LevelRise,
 } from "./fractal";
 import { reliefFormats } from "./formats";
+import { wholeChamfer } from "./risers";
 import {
   colorsProblem,
   colorsSchema,
@@ -605,6 +606,8 @@ export function reliefLabel(
     "climb.order": "Heights",
     "climb.turns": "Heights",
     "climb.full": "Full curvature",
+    "climb.riser": "Riser profile",
+    "climb.chamfer": "Chamfer (layers)",
     density: "Heights",
     "density.blur": "Blur radius (mm)",
     "density.high": "High rise (mm)",
@@ -739,6 +742,11 @@ export function reliefProblem(
       field: "climb.levels",
       message: "Landings must be a whole number, 2–1,000.",
     };
+  if (p.climb?.levels !== undefined && !wholeChamfer(p.climb))
+    return {
+      field: "climb.chamfer",
+      message: "The chamfer must be a whole number of layers, 1 or more.",
+    };
   // Go reads 0 as automatic, which an empty field asks for.
   if (p.climb?.turns && p.climb.full !== undefined && !(p.climb.full > 0))
     return {
@@ -856,6 +864,11 @@ export function reliefLink(value: unknown, path: string): ReliefPhysical {
     throw new LinkError(
       `${path}.climb.levels`,
       `${path}.climb.levels must be a whole number of landings.`,
+    );
+  if (out.climb && !wholeChamfer(out.climb))
+    throw new LinkError(
+      `${path}.climb.chamfer`,
+      `${path}.climb.chamfer must be a whole number of layers.`,
     );
   colorsText(out.climb?.colors, `${path}.climb.colors`);
   return out;
