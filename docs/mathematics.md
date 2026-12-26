@@ -1451,7 +1451,7 @@ The step between two landings is an upright wall. A profile (`climb.riser`, `phy
 
 A step turned round a corner that juts out makes a cone, and two that meet make a crease.
 
-**Distance runs along the lines.** It is the length of the shortest way that stays on the plan: straight where nothing but line lies between, and otherwise round the corners of the openings. A line is therefore raised only by a step it joins, never across a gap, and no face is steeper than 45°. Nothing is added outside the plan, so openings, the walls down to the floor and the plaque's edge are the square relief's. The frame keeps its height, and a step against the frame stays upright.
+**Distance runs along the lines.** It is the length of the shortest way that stays on the plan: straight where nothing but line lies between, and otherwise round the corners of the openings. A line is therefore raised only by a step it joins, never across a gap, and no face is steeper than 45°. The way is followed on the grid, so a gap narrower than a grid step may be crossed, and a neck that narrow may stop a slope. Nothing is added outside the plan, so openings, the walls down to the floor and the plaque's edge are the square relief's. The frame keeps its height, and a step against the frame stays upright.
 
 **What a profile takes.** A foot or a slope covers a landing narrower than its reach. The report gives the length of steps shaped, the area each landing keeps level, and each place where a flat that held the finest wall no longer does (the note **Flats the profile takes**). Nothing is shrunk to spare one. On the 200 mm crown of six landings, with 1,598 mm of steps, 479 mm of them past a skipped landing:
 
