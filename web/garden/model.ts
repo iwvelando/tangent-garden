@@ -108,6 +108,9 @@ export type GardenResult = {
   // b', weighted center z' and co-curvature b̄', in drawing units. A line
   // has b' = 0, unit normal z' and b̄'/2 its distance from the origin.
   image?: number[];
+  // With an inversion: whether a circle of the packing holds the pole at rest,
+  // so that its image holds the rest, drawn or not. A relief needs that rim.
+  enclosed?: boolean;
 };
 // A circle's identity: its integer curvature and weighted center. It is
 // the same circle under any cutoffs, unlike its breadth-first index. Another
@@ -391,10 +394,13 @@ export const defaultGarden: GardenStudy = {
 // The authored gardens, in the 2D examples gallery. Each opens the garden
 // over the notebook's study without replacing it, and takes nothing from it.
 // The original seed's come first, then the other seeds'.
+// An inverted view's pole lies inside a circle where held says so, and then a
+// relief has its rim.
 export const gardenPresets: readonly {
   title: string;
   note: string;
   study: GardenStudy;
+  held?: true;
 }[] = [
   {
     title: "A rose window made only of circles",
@@ -505,6 +511,7 @@ export const gardenPresets: readonly {
       inversion: { x: -0.5, y: 0, radius: 0.5 },
       view: { x: 350, y: 0, zoom: 2 },
     },
+    held: true,
   },
 ];
 export const presetGarden = (index: number): GardenStudy =>
@@ -910,7 +917,7 @@ export const gardenHelp = {
   ),
   invert: tiered(
     "Invert the packing in a circle: tangencies stay, and circles through its center become lines.",
-    "A circle around the pole becomes the one enclosing the rest. The image is generated for the view: the minimum radius applies to drawn circles, and panning fills in more. Inversion mirrors the drawing, so an asymmetric seed appears reversed.",
+    "A circle around the pole becomes the one enclosing the rest. The image is generated for the view: the minimum radius applies to drawn circles, and panning fills in more. Inversion mirrors the drawing, so an asymmetric seed appears reversed. With the pole inside a circle, Make physical prints the view.",
   ),
   poleX: tiered(
     "Inversion center's x, in enclosing radii: within ±2.",

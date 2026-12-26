@@ -364,10 +364,11 @@ type flatStrokes struct {
 	buckets         [][]int32
 }
 
-// flatStroke runs from (ax, ay) by (ex, ey), inv being one over its length squared.
+// flatStroke runs from (ax, ay) by (ex, ey), inv being one over its length
+// squared, or is a whole circle of radius ring about (ax, ay).
 type flatStroke struct {
-	ax, ay, ex, ey, inv, top float64
-	label                    int32
+	ax, ay, ex, ey, inv, top, ring float64
+	label                          int32
 }
 
 func newFlatStrokes(c *climbField) *flatStrokes {
@@ -380,7 +381,7 @@ func newFlatStrokes(c *climbField) *flatStrokes {
 	for i, s := range c.strokes {
 		e := s.b - s.a
 		z := c.top(s.s0)
-		f.strokes[i] = flatStroke{real(s.a), imag(s.a), real(e), imag(e), 1 / dot(e, e), z, c.label(plane{z0: z})}
+		f.strokes[i] = flatStroke{real(s.a), imag(s.a), real(e), imag(e), 1 / dot(e, e), z, s.ring, c.label(plane{z0: z})}
 		order[i] = int32(i)
 	}
 	slices.SortStableFunc(order, func(i, j int32) int { return cmp.Compare(f.strokes[j].top, f.strokes[i].top) })
@@ -388,12 +389,13 @@ func newFlatStrokes(c *climbField) *flatStrokes {
 	reach := c.half + f.cell*math.Sqrt2/2
 	for _, k := range order {
 		s := c.strokes[k]
-		i0, i1 := at(math.Min(real(s.a), real(s.b))-c.half), at(math.Max(real(s.a), real(s.b))+c.half)
-		j0, j1 := at(math.Min(imag(s.a), imag(s.b))-c.half), at(math.Max(imag(s.a), imag(s.b))+c.half)
+		lo, hi := s.box()
+		i0, i1 := at(real(lo)-c.half), at(real(hi)+c.half)
+		j0, j1 := at(imag(lo)-c.half), at(imag(hi)+c.half)
 		for j := j0; j <= j1; j++ {
 			for i := i0; i <= i1; i++ {
 				mid := complex(f.x0+(float64(i)+0.5)*f.cell, f.x0+(float64(j)+0.5)*f.cell)
-				if segmentDistance(mid, s.a, s.b) <= reach+1e-9 {
+				if s.from(mid) <= reach+1e-9 {
 					f.buckets[j*f.n+i] = append(f.buckets[j*f.n+i], k)
 				}
 			}
@@ -412,6 +414,12 @@ func (f *flatStrokes) over(x complex128) *flatStroke {
 	for _, k := range f.buckets[j*f.n+i] {
 		s := &f.strokes[k]
 		dx, dy := px-s.ax, py-s.ay
+		if s.ring > 0 {
+			if d := math.Sqrt(dx*dx+dy*dy) - s.ring; d*d <= f.half2 {
+				return s
+			}
+			continue
+		}
 		u := max(0, min(1, (dx*s.ex+dy*s.ey)*s.inv))
 		dx, dy = dx-u*s.ex, dy-u*s.ey
 		if dx*dx+dy*dy <= f.half2 {

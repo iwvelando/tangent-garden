@@ -374,7 +374,7 @@ test("an engraving prints every member; a disk without lines, or half entered, i
   expect(model.settings.source.labels[0]).toBe("Source theta θ (radians) = 0");
 });
 
-test("the garden prints its packing in whole circles, and an inverted view offers no print", async ({
+test("the garden prints its packing in whole circles, and a view no circle holds offers no print", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -410,6 +410,7 @@ test("the garden prints its packing in whole circles, and an inverted view offer
   expect(model.settings.source.garden.window).toBeUndefined();
   await d.getByRole("button", { name: "Return to study" }).click();
   await expect(entry).toBeFocused();
+  // Inverted about a point where two circles touch, the packing is a strip.
   await g.getByRole("checkbox", { name: "Invert in a circle" }).check();
   await expect(entry).toHaveCount(0);
 });
@@ -539,8 +540,8 @@ test("construction lines print when chosen, and the disk's disclosure keeps the 
 
 // The gallery's 3D printable filter lists exactly the 2D studies and
 // gardens Make physical is offered for: curves with a parameter, and
-// packings without an inverted view. A listed example shows the entry;
-// another shows none, never a disabled one.
+// packings, inverted ones only where a circle holds the rest. A listed example
+// shows the entry; another shows none, never a disabled one.
 test("the 2D gallery's 3D printable filter lists where Make physical is offered", async ({
   page,
 }) => {
@@ -551,7 +552,7 @@ test("the 2D gallery's 3D printable filter lists where Make physical is offered"
   const studies = presets.filter((p) => reliefFormats(p.config));
   const unlisted = presets.find((p) => !reliefFormats(p.config))!;
   expect(studies.length).toBeLessThan(presets.length);
-  const gardens = gardenPresets.filter((p) => !p.study.inversion);
+  const gardens = gardenPresets.filter((p) => !p.study.inversion || p.held);
   expect(gardens.length).toBeLessThan(gardenPresets.length);
   await page.goto("/");
   await page.getByRole("button", { name: "Browse notebook examples" }).click();
@@ -564,8 +565,11 @@ test("the 2D gallery's 3D printable filter lists where Make physical is offered"
   for (const p of gardens) expect(titles).toContain(p.title);
   expect(titles).toContain("The Crown of Curvature");
   expect(titles).not.toContain(unlisted.title);
-  for (const p of gardenPresets.filter((p) => p.study.inversion))
-    expect(titles).not.toContain(p.title);
+  const strips = gardenPresets.filter((p) => p.study.inversion && !p.held);
+  expect(strips.map((p) => p.title)).toEqual([
+    "A rose window unrolled into a strip",
+  ]);
+  for (const p of strips) expect(titles).not.toContain(p.title);
   await page.keyboard.press("Escape");
   await example(page, unlisted.title);
   await expect(

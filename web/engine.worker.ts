@@ -66,6 +66,8 @@ declare const tangentGardenPlanarSolid: (json: string) =>
       trace?: Float32Array;
       // A curve's readings, where it rises with its curvature (#776).
       turns?: Float64Array;
+      // Each printed circle's place, where a packing rises by generation (#777).
+      births?: Float64Array;
       // The pre-colored package, when its landings take filaments (#770).
       project?: Uint8Array;
       // A line-density relief's sections and derived curve (#774).
@@ -1648,6 +1650,7 @@ self.onmessage = async ({
       if (raw.between) result.climb.between = raw.between;
       if (raw.trace) result.climb.trace = raw.trace;
       if (raw.turns) result.climb.turns.trace = raw.turns;
+      if (raw.births) result.climb.births.circles = raw.births;
       if (raw.project) result.project = raw.project;
       if (raw.sections) {
         result.density.sections = raw.sections;

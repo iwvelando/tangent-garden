@@ -68,7 +68,10 @@ const groups: [
       ...presetStudy(0),
       garden: { ...defaultGarden, physical },
     }),
-    defaultRelief("garden"),
+    {
+      ...defaultRelief("garden"),
+      births: { order: "down", layers: 3, colors: openingBands(4) },
+    },
   ],
   [
     "escape.physical",

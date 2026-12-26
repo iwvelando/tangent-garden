@@ -1136,9 +1136,9 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   const filter = gallery.getByRole("button", { name: /^3D printable/ });
   const { lacePresets } = await import("../web/lace/model");
   // Every three-body history prints as a space-time braid, or as the drum
-  // its example opens over it; and every study with a parameter and garden
-  // without an inverted view as a relief (tests/relief.spec.ts), beside the
-  // reliefs that are examples themselves.
+  // its example opens over it; and every study with a parameter, and every
+  // garden but an inverted one no circle holds, as a relief
+  // (tests/relief.spec.ts), beside the reliefs that are examples themselves.
   const { threeBodyPresets } = await import("../web/threebody/model");
   const braids = threeBodyPresets.length;
   const { presets } = await import("../web/presets");
@@ -1148,7 +1148,7 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   const reliefs =
     reliefPresets.length +
     presets.filter((p) => reliefFormats(p.config)).length +
-    gardenPresets.filter((p) => !p.study.inversion).length;
+    gardenPresets.filter((p) => !p.study.inversion || p.held).length;
   const printable = lacePresets.length + braids + reliefs;
   await expect(filter).toHaveText(`3D printable ${printable}`);
   await filter.click();

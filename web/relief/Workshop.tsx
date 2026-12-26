@@ -148,6 +148,18 @@ import {
 } from "./climb";
 import { turnHelp, turnTops, type TurnReading } from "./turns";
 import {
+  birthEnds,
+  birthHelp,
+  birthsOf,
+  birthsUnavailable,
+  birthTops,
+  generationsOf,
+  generationText,
+  openingBirths,
+  settledBirths,
+  type Births,
+} from "./births";
+import {
   crowdingHelp,
   crowdingOf,
   crowdingUnavailable,
@@ -253,7 +265,7 @@ export function ReliefWorkshop({
   function settle(s: ReliefPhysical) {
     return settledCrowding(
       source,
-      settledClimb(source, s),
+      settledBirths(source, settledClimb(source, s)),
       defaultRelief(source.kind),
     );
   }
@@ -274,6 +286,8 @@ export function ReliefWorkshop({
   // rise comes back with the next choice, and the lines when they were not
   // changed since.
   const levelRise = useRef<Climb | undefined>(undefined);
+  // And a packing's rise by generation (#777).
+  const lastBirths = useRef<Births | undefined>(undefined);
   // The way members last rose.
   const lastOrder = useRef<ClimbOrder>("up");
   // And how curvature was last read, with its full height.
@@ -395,7 +409,7 @@ export function ReliefWorkshop({
   const crowding = crowdingOf(source, p);
   const problem =
     (draft && fractalProblem(draft, p.treatment, p.floor)) ??
-    reliefProblem(p, !!crowding) ??
+    reliefProblem(p, !!crowding, source) ??
     (p.mount && mountProblem(p.mount));
   // The worker's memory, about, when it is worth saying.
   const need = draft && fractalMemory(draft, p);
@@ -420,9 +434,12 @@ export function ReliefWorkshop({
   const stays = climbUnavailable(source, p);
   const level = crowdingUnavailable(source, p);
   const rising = !!climbOf(source, p);
+  // Or whether a packing's circles do, by generation (#777).
+  const births = birthsOf(source, p);
   // Or whether an engraving's members do, one after another (#775).
   const order = climbOf(source, p)?.order;
   const inOrder = !orderUnavailable(source, { treatment: "raised" });
+  const noBirths = garden ? birthsUnavailable(source, p) : undefined;
   // Or whether the curve alone does, with its own curvature (#776).
   const turning = climbOf(source, p)?.turns;
   const bends = !turnsUnavailable(source, { treatment: "raised" });
@@ -433,7 +450,7 @@ export function ReliefWorkshop({
   const label = (field?: string) =>
     field
       ? (mountLabels[mountField(field, p.mount)] ??
-        reliefLabel(field, p, rising))
+        reliefLabel(field, p, rising || !!births))
       : undefined;
   const shown = scalarError
     ? { label: scalarError.name, message: scalarError.error ?? "" }
@@ -517,7 +534,7 @@ export function ReliefWorkshop({
       const message = e instanceof Error ? e.message : String(e);
       setError({
         message: / would pass its ceiling$/.test(message)
-          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : "fewer lines"}.`
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
@@ -806,6 +823,8 @@ export function ReliefWorkshop({
       };
     });
   }
+  const bear = (change: (b: Births) => Births) =>
+    update((s) => (s.births ? { ...s, births: change(s.births) } : s));
   const crowd = (change: (d: Crowding) => Crowding) =>
     update((s) => (s.density ? { ...s, density: change(s.density) } : s));
 
@@ -853,21 +872,22 @@ export function ReliefWorkshop({
     );
   }
 
+  const reshaped = <T extends RiserSetting>(
+    { riser, chamfer, ...rest }: T,
+    change: (s: RiserSetting) => RiserSetting,
+  ) => ({
+    ...rest,
+    ...change({
+      ...(riser && { riser }),
+      ...(chamfer !== undefined && { chamfer }),
+    }),
+  });
   const shapeRisers = (change: (s: RiserSetting) => RiserSetting) =>
-    update((s) => {
-      if (!s.climb) return s;
-      const { riser, chamfer, ...climb } = s.climb;
-      return {
-        ...s,
-        climb: {
-          ...climb,
-          ...change({
-            ...(riser && { riser }),
-            ...(chamfer !== undefined && { chamfer }),
-          }),
-        },
-      };
-    });
+    garden
+      ? bear((b) => reshaped(b, change))
+      : update((s) =>
+          s.climb ? { ...s, climb: reshaped(s.climb, change) } : s,
+        );
 
   // Reading curvature the other way is one action, as turning a climb around.
   function readTurns(turns: TurnReading) {
@@ -911,7 +931,9 @@ export function ReliefWorkshop({
         : draft?.kind === "contour"
           ? `Each named level of the ${draft.field === "smooth" ? "smoothed escape" : "distance estimate"} becomes a line: a level set of the sampled field, never the set's boundary.`
           : source.kind === "garden"
-            ? "Every circle of the packing becomes a line of the plaque, drawn as the 3MF file holds it; circles too small to print leave whole."
+            ? births
+              ? "Every circle of the packing becomes a line of the plaque, standing by the generation it was born in; circles too small to print leave whole."
+              : "Every circle of the packing becomes a line of the plaque, drawn as the 3MF file holds it; circles too small to print leave whole."
             : source.kind === "engraving"
               ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
               : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
@@ -1038,16 +1060,91 @@ export function ReliefWorkshop({
                               "design.relief",
                               p.relief,
                               (s, v) => ({ ...s, relief: v }),
-                              rising
-                                ? order
-                                  ? climbHelp.lowMember
-                                  : turning
-                                    ? turnHelp.low
-                                    : climbHelp.low
-                                : reliefHelp.relief[p.treatment],
+                              births
+                                ? birthHelp.low
+                                : rising
+                                  ? order
+                                    ? climbHelp.lowMember
+                                    : turning
+                                      ? turnHelp.low
+                                      : climbHelp.low
+                                  : reliefHelp.relief[p.treatment],
                             ),
                           ]),
                     ])}
+                    {garden && (
+                      <>
+                        <Field label="Heights" help={birthHelp.heights}>
+                          <select
+                            value={births ? "births" : "one"}
+                            disabled={!!noBirths}
+                            onChange={(e) => {
+                              const on = e.currentTarget.value === "births";
+                              if (p.births) lastBirths.current = p.births;
+                              update(({ births: _, ...s }) =>
+                                on
+                                  ? {
+                                      ...s,
+                                      births:
+                                        lastBirths.current ?? openingBirths,
+                                    }
+                                  : s,
+                              );
+                            }}
+                          >
+                            <option value="one">One height</option>
+                            <option value="births">Rise by generation</option>
+                          </select>
+                        </Field>
+                        {noBirths && <p className="note">{noBirths}</p>}
+                        {births && (
+                          <>
+                            <Field
+                              label={label("births.layers")!}
+                              help={birthHelp.layers}
+                            >
+                              <input
+                                type="number"
+                                min={1}
+                                step={1}
+                                value={
+                                  Number.isNaN(births.layers)
+                                    ? ""
+                                    : births.layers
+                                }
+                                onChange={(e) => {
+                                  const layers = e.currentTarget.valueAsNumber;
+                                  bear((b) => ({ ...b, layers }));
+                                }}
+                              />
+                            </Field>
+                            <RiserControls
+                              setting={p.births!}
+                              layer={p.profile.layerHeight}
+                              least={engineError?.least}
+                              onChange={shapeRisers}
+                            />
+                            <ColorControls
+                              colors={p.births!.colors}
+                              levels={
+                                climb?.births && climb.landings
+                                  ? climb.landings.length
+                                  : generationsOf(source.garden)
+                              }
+                              what="landing"
+                              floor={p.floor}
+                              framed={false}
+                              onChange={(change) =>
+                                bear(({ colors, ...b }) => {
+                                  const next = change(colors);
+                                  return next ? { ...b, colors: next } : b;
+                                })
+                              }
+                            />
+                          </>
+                        )}
+                      </>
+                    )}
                     {!garden && !fractal && (
                       <>
                         <Field
@@ -1859,6 +1956,28 @@ export function ReliefWorkshop({
                         />
                       </div>
                     )}
+                  {climb?.births && !behind && !sideways && !detail && (
+                    <div className="relief-order">
+                      <button
+                        type="button"
+                        disabled={!births}
+                        onClick={() => {
+                          turned.current = true;
+                          bear((b) => ({
+                            ...b,
+                            order: b.order === "up" ? "down" : "up",
+                          }));
+                        }}
+                      >
+                        Reverse the climb
+                      </button>
+                      <SteadyNote
+                        testid="climb-ends"
+                        text={`${birthEnds(climb.births, births?.order ?? climb.births.order)}${running ? " Preparing…" : ""}`}
+                        longest={`${birthEnds(climb.births, "down")} Preparing…`}
+                      />
+                    </div>
+                  )}
                   {turning && !behind && !sideways && !detail && (
                     <div className="relief-order">
                       <div
@@ -2154,7 +2273,9 @@ function Report({
                   s.climb.roles.some((r) => r.role === "frame"),
                   s.climb.landings?.length,
                 )
-              : climbTops(s.climb, s.levels.Rest, riser)
+              : s.climb.births
+                ? birthTops(s.climb.births, s.levels.Rest)
+                : climbTops(s.climb, s.levels.Rest, riser)
           : terraced
             ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
             : s.levels.Plan > s.levels.Rest
@@ -2194,6 +2315,16 @@ function Report({
                   ? `${readout(m.top, 4)} mm high, ${share(m.shown)} of it showing.`
                   : `draws no line here; its step, ${readout(m.top, 4)} mm high, stays empty.`}
               </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {s.climb?.births && (
+        <details className="lace-workshop-work">
+          <summary>Each generation's height</summary>
+          <ol className="fractal-levels" aria-label="Each generation">
+            {s.climb.births.generations.map((g) => (
+              <li key={g.generation}>{generationText(g)}</li>
             ))}
           </ol>
         </details>

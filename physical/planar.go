@@ -119,6 +119,9 @@ type PlanarSolidRequest struct {
 	// Climb raises the lines from their sources to their targets (#768),
 	// absent for one height.
 	Climb *Climb `json:"climb,omitempty"`
+	// Births raises a garden's circles by the generation each was born in
+	// (#777), absent for one height.
+	Births *Births `json:"births,omitempty"`
 	// Density raises the plaque where the source's straight construction
 	// lines crowd (#774), absent for one height.
 	Density *Density `json:"density,omitempty"`
@@ -137,8 +140,9 @@ type PlanarSolidRequest struct {
 //     climb in their order reads (order.go); the first and the last bound it.
 //   - Lines are the members whose construction lines are drawn, when that
 //     role is chosen; absent, every member's.
-//   - Garden is an engine.GardenRequest; its window and keep are dropped,
-//     and an inversion is refused.
+//   - Garden is an engine.GardenRequest; its window, keep and glide are
+//     dropped. An inversion's pole must lie inside a circle, whose image then
+//     holds the rest (engine.ComputeEnclosedGarden).
 //   - Polylines and Circles are a polyline source, in its own units.
 //   - Name is what the source is called, for the package's title.
 //   - Provenance is the consumer's own record of the source, a JSON object
@@ -435,6 +439,11 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if err := src.validateValues(); err != nil {
 		return err
+	}
+	if q.Births != nil {
+		if err := q.Births.validate(q); err != nil {
+			return err
+		}
 	}
 	if q.Climb != nil {
 		if err := q.Climb.validate(q); err != nil {
@@ -871,6 +880,11 @@ func gardenPaths(g engine.GardenResult) []planarPath {
 			id = fmt.Sprintf("circle/%d,%d,%d", int64(g.Curvature[i]), int64(g.WeightedX[i]), int64(g.WeightedY[i]))
 		}
 		out[i] = planarPath{id: id, role: RoleCircles, circle: true, center: complex(g.X[i], g.Y[i]), radius: g.Radius[i], index: i}
+		if len(g.Image) > 0 {
+			// Under an inversion, its image, by the same identity.
+			b := g.Image[4*i]
+			out[i].center, out[i].radius = complex(g.Image[4*i+1]/b, g.Image[4*i+2]/b), 1/math.Abs(b)
+		}
 	}
 	return out
 }
@@ -1508,7 +1522,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	// height and the even one.
 	var turns []*turnLine
 	var full, even float64
+	// A garden's packing, and the circle in it that holds the rest.
 	var garden engine.GardenResult
+	rim := 0
 	switch kind {
 	case PlanarCurve, PlanarEngraving:
 		var err error
@@ -1616,11 +1632,14 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		if err := json.Unmarshal(q.Source.Garden, &gq); err != nil {
 			return nil, &FieldError{"source.garden", "The garden cannot be read: " + err.Error()}
 		}
-		if gq.Inversion != nil || gq.Glide != nil {
-			return nil, &FieldError{"source.garden.inversion", "A relief draws the packing itself, not an inversive view of it."}
+		gq.Window, gq.Keep, gq.Glide = nil, nil, nil
+		var res engine.GardenResult
+		var err error
+		if gq.Inversion != nil {
+			res, rim, err = engine.ComputeEnclosedGarden(gq)
+		} else {
+			res, err = engine.ComputeGarden(gq)
 		}
-		gq.Window, gq.Keep = nil, nil
-		res, err := engine.ComputeGarden(gq)
 		if err != nil {
 			var fe *engine.FieldError
 			if errors.As(err, &fe) {
@@ -1636,9 +1655,14 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		q.Source.Garden = b
 		paths = gardenPaths(res)
 		s.Disk = PlanarDisk{Radius: 1}
-		// The enclosing circle's band ends a border inside the plaque.
+		if gq.Inversion != nil {
+			held := paths[rim]
+			s.Disk = PlanarDisk{X: real(held.center), Y: imag(held.center), Radius: held.radius}
+		}
+		// The circle that holds the rest has its band end a border inside the
+		// plaque.
 		rho = 0
-		s.Scale = R - q.Border - half
+		s.Scale = (R - q.Border - half) / s.Disk.Radius
 		s.Source.Points = len(paths)
 	case PlanarPolylineKind:
 		for _, p := range q.Source.Polylines {
@@ -1705,7 +1729,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.Disk = *disk
 		s.Scale = rho / disk.Radius
 	}
-	if !(s.Scale > 0) || (rho != 0 && rho < 4*h) || (rho == 0 && s.Scale < 4*h) {
+	if !(s.Scale > 0) || (rho != 0 && rho < 4*h) || (rho == 0 && s.Scale*s.Disk.Radius < 4*h) {
 		return nil, &FieldError{"border", "The border leaves no room for the lines."}
 	}
 	s.Clip = rho
@@ -1730,9 +1754,6 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	// disk; or a circle, whole.
 	S := s.Scale
 	c0 := complex(s.Disk.X, s.Disk.Y)
-	if kind == PlanarGarden {
-		c0 = 0
-	}
 	mm := func(z complex128) complex128 { return (z - c0) * complex(S, 0) }
 	type centerline struct {
 		points []complex128
@@ -2020,6 +2041,20 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	}
 	lap("cutoff")
 	s.framed = base.Framed
+	// The climb, a packing's worked out from the generations that print.
+	climb, clip, latest := q.Climb, plan.Clip, 0
+	if q.Births != nil {
+		for li, l := range lines {
+			if keptLine[li] {
+				latest = max(latest, int(garden.Generation[l.path]))
+			}
+		}
+		var err error
+		if climb, err = q.Births.climb(latest, q.Design.Relief, q.Profile); err != nil {
+			return nil, err
+		}
+		clip = R // whole circles, none of them cut
+	}
 
 	var m *Mesh
 	if t := opt.terrace; t != nil && t.fill {
@@ -2093,7 +2128,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			s.Top = opt.heights[len(opt.heights)-1]
 			g, nodeTiers = nil, nil
 			runtime.GC()
-		} else if q.Climb != nil {
+		} else if climb != nil {
 			lap("contour")
 			cs = nil
 			settle()
@@ -2103,9 +2138,17 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					climbs = append(climbs, up...)
 				}
 			}
+			if q.Births != nil {
+				for li, l := range lines {
+					if p := paths[l.path]; keptLine[li] {
+						c, r, at := mm(p.center), p.radius*S, q.Births.place(int(garden.Generation[l.path]), latest)
+						climbs = append(climbs, climbStroke{a: c, b: c + complex(r, 0), s0: at, s1: at, ring: r})
+					}
+				}
+			}
 			for k, st := range plan.Strokes {
 				p := paths[lines[owner[k]].path]
-				if p.again || turns != nil {
+				if p.again || turns != nil || q.Births != nil {
 					continue
 				}
 				// Progress along the source's whole segment, not the part
@@ -2121,16 +2164,16 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				climbs = append(climbs, climbStroke{a: st.A, b: st.B, s0: at(st.A), s1: at(st.B)})
 			}
 			var lv *climbLevels
-			if n := q.Climb.Levels; n > 0 {
-				lv = newClimbLevels(equalLevels(n), s.Levels.Rest, q.Design.Relief, q.Climb.High, q.Profile)
+			if n := climb.Levels; n > 0 {
+				lv = newClimbLevels(equalLevels(n), s.Levels.Rest, q.Design.Relief, climb.High, q.Profile)
 			}
-			rim := 0.0
+			frameAt := 0.0
 			if turns != nil {
-				rim = turnShare(q.Climb.Turns, 0, 1) // where a straight stretch stands
+				frameAt = turnShare(climb.Turns, 0, 1) // where a straight stretch stands
 			}
-			field := newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, rim, lv)
-			if lv != nil && q.Climb.Riser != "" {
-				field.shape(q.Climb.Riser, q.Climb.Chamfer, q.Profile)
+			field := newClimbField(climbs, half, clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, climb.High, frameAt, lv)
+			if lv != nil && climb.Riser != "" {
+				field.shape(climb.Riser, climb.Chamfer, q.Profile)
 			}
 			field.keep = q.Colors != nil
 			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
@@ -2150,8 +2193,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					s.ClimbReport.Riser = field.shaped(g, q.Profile.XYDetail, s.ClimbReport.Landings)
 				}
 			}
-			if err == nil && lv != nil && places == nil {
-				smooth = newClimbField(climbs, half, plan.Clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, q.Climb.High, rim, nil)
+			if err == nil && lv != nil && places == nil && q.Births == nil {
+				smooth = newClimbField(climbs, half, clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, climb.High, frameAt, nil)
 				if slope, _, err := smooth.climbSolid(g, base, s.Levels.Rest, lim); err == nil {
 					s.ClimbReport.Between = field.between(slope, smooth.low, smooth.high)
 				}
@@ -2176,8 +2219,15 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					s.ClimbReport.turned(field, &q, turns, full, even, field.planes[field.rim].z0)
 					s.Top = s.ClimbReport.peak()
 				}
+				if q.Births != nil {
+					kept := make([]bool, len(paths))
+					for li, l := range lines {
+						kept[l.path] = keptLine[li]
+					}
+					s.ClimbReport.Births = q.Births.report(field, garden, rim, kept, paths, mm, S, latest)
+				}
 				for _, p := range paths {
-					if places != nil && !p.shared || turns != nil {
+					if places != nil && !p.shared || turns != nil || q.Births != nil {
 						continue // its height is its member's, or its own along it
 					}
 					climbing := p.climb[0] != p.climb[1]
@@ -2212,6 +2262,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim)
 		}
 		if err != nil {
+			if q.Births != nil {
+				err = bornField(err)
+			}
 			return nil, fillRefusal(err, h)
 		}
 	}
@@ -2353,7 +2406,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.Stats.Chord = R * (1 - math.Cos(math.Pi/float64(base.Segments)))
 	}
 	s.Stats.Millis = millis
-	s.Checks = s.checks(q, garden)
+	asked = q
+	asked.Climb = climb
+	s.Checks = s.checks(asked, garden)
 	if s.Keyhole != nil {
 		s.Checks = append(s.Checks, mountChecks(s.Keyhole, q.Mount, q.Profile)...)
 	}

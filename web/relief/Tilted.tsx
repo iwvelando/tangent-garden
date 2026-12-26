@@ -2,9 +2,9 @@
 // triangles under a low light, where its slopes show, and one line followed
 // from the curve to its center of curvature or its contact with the caustic
 // (#772). A line-density relief is seen the same way, with a section across it
-// (#774, Crowded.tsx), and an engraving that rises in order with one member
-// followed instead (#775). The view, the light, the line followed and the section
-// are the workshop's alone: they never reach the request, the file or a link.
+// (#774, Crowded.tsx), an engraving that rises in order with one member
+// followed instead (#775), and a packing that rises by generation with one
+// circle (#777). The view, the light, the line followed and the section are the workshop's alone: they never reach the request, the file or a link.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LegendEntries } from "../Legend";
 import { count, plural, readout } from "../number-format";
@@ -40,6 +40,17 @@ import {
   type ClimbReport,
   type Riser,
 } from "./climb";
+import {
+  birthPaths,
+  circleAt,
+  circlesPrinted,
+  circleText,
+  landingGeneration,
+  latest,
+  openingCircle,
+  placeOf,
+  type BirthReport,
+} from "./births";
 import { sectionLine } from "./density";
 import {
   placesText,
@@ -76,6 +87,9 @@ export function useTilted() {
   // The member of an engraving followed, from 0, which stays the same member
   // when the climb turns around (#775).
   const [member, setMember] = useState(0);
+  // The circle of a packing followed, by its number there, which stays the same
+  // when the climb turns around (#777); none yet follows the opening one.
+  const [circle, setCircle] = useState<number>();
   // The place followed along a curve that rises with its curvature (#776), as a
   // share of its length; none yet follows its sharpest turn.
   const [place, setPlace] = useState<number>();
@@ -97,6 +111,8 @@ export function useTilted() {
     setFollowed,
     member,
     setMember,
+    circle,
+    setCircle,
     place,
     setPlace,
     blend,
@@ -135,6 +151,10 @@ function useTurn(r: TurnReport | undefined, place: number | undefined) {
     return point && { track: track!, point };
   }, [r, track, place]);
 }
+
+// The place in the report of the circle followed.
+const followedCircle = (r: BirthReport | undefined, circle?: number) =>
+  r && placeOf(r, circle ?? openingCircle(r));
 
 // The line followed before any is picked: away from the axes, where a climb
 // and its crossings both show, or the first past it that climbs.
@@ -325,6 +345,7 @@ export function TiltedRelief({
     [solid, tilt.followed, tilt.section, blend],
   );
   const member = followedMember(climb, tilt.member);
+  const circle = followedCircle(climb?.births, tilt.circle);
   const bend = useTurn(climb?.turns, tilt.place);
   // The line followed, and what of a member lies under higher ones; or the
   // place followed on a curve, and those without curvature, as dots.
@@ -334,7 +355,8 @@ export function TiltedRelief({
     string[],
     string[],
   ] => {
-    if (!followed && !member && !bend) return ["", "", [], []];
+    if (!followed && !member && !bend && circle === undefined)
+      return ["", "", [], []];
     const { min, max } = solid.mesh;
     const c = [0, 1, 2].map((k) => (min[k] + max[k]) / 2);
     const radius =
@@ -376,6 +398,8 @@ export function TiltedRelief({
         (r.places ?? []).map((p) => at(p.at[0], p.at[1], neutral)),
       ];
     }
+    if (circle !== undefined)
+      return [...birthPaths(climb!.births!, circle, at), [], []];
     if (member) {
       // At its own height throughout, so that it reads as one line passing
       // beneath the others.
@@ -397,7 +421,7 @@ export function TiltedRelief({
       on = true;
     });
     return [d, "", [], []];
-  }, [followed, member, bend, turn, aspect, printed, blend]);
+  }, [climb, followed, member, circle, bend, turn, aspect, printed, blend]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -654,6 +678,63 @@ function MemberSteps({
   );
 }
 
+// The generation the followed circle was born in among the others: each one's
+// height, the seeds' at the left, with a gap for one that prints nothing (#777).
+function GenerationSteps({
+  births: r,
+  high,
+  circle,
+  fill,
+  ink,
+}: {
+  births: BirthReport;
+  high: number;
+  circle: number;
+  fill: string;
+  ink: string;
+}) {
+  const longest = useMemo(
+    () =>
+      Array.from({ length: circlesPrinted(r) }, (_, i) =>
+        circleText(r, i),
+      ).reduce(longer, ""),
+    [r],
+  );
+  const all = r.generations.slice(0, 1 + latest(r).generation);
+  const own = circleAt(r, circle).generation;
+  const step = 1000 / all.length;
+  return (
+    <>
+      <svg
+        className="relief-section"
+        viewBox="0 0 1000 100"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`Each generation's height, from the seed circles to generation ${count(all.length - 1)}, with ${own ? `generation ${count(own)}` : "the seed circles"} marked`}
+      >
+        {all.map((g) => {
+          const height = (96 * g.top) / high;
+          return (
+            <rect
+              key={g.generation}
+              fill={g.generation === own ? ink : fill}
+              x={(g.generation + 0.06) * step}
+              y={100 - height}
+              width={0.88 * step}
+              height={height}
+            />
+          );
+        })}
+      </svg>
+      <SteadyNote
+        testid="followed-circle"
+        text={circleText(r, circle)}
+        longest={longest}
+      />
+    </>
+  );
+}
+
 // Heights along the whole curve, one end to the other, with the neutral height
 // and the place followed, and what stands there (#776).
 function TurnSection({
@@ -756,6 +837,7 @@ export function TiltedControls({
   const blend = drawnBlend(climb, tilt);
   const f = followedLine(climb, tilt.followed, blend);
   const member = followedMember(climb, tilt.member);
+  const circle = followedCircle(climb.births, tilt.circle);
   const turn = useTurn(climb.turns, tilt.place);
   const longest = useMemo(
     () =>
@@ -769,7 +851,18 @@ export function TiltedControls({
       <ClimbLegend
         dark={dark}
         scheme={scheme}
-        followed={member ? "member" : turn ? "place" : f && riser.line}
+        followed={
+          member
+            ? "member"
+            : circle !== undefined
+              ? "circle"
+              : turn
+                ? "place"
+                : f && riser.line
+        }
+        between={
+          circle !== undefined && circleAt(climb.births!, circle).generation > 0
+        }
         places={!!climb.turns?.count}
         colors={solid.colors}
       />
@@ -835,6 +928,25 @@ export function TiltedControls({
             />
           </label>
         )}
+        {circle !== undefined && (
+          <label>
+            <span>Follow a circle</span>
+            <input
+              type="range"
+              min={1}
+              max={circlesPrinted(climb.births!)}
+              step={1}
+              value={circle + 1}
+              aria-valuetext={`circle ${count(circleAt(climb.births!, circle).number + 1)}, generation ${count(circleAt(climb.births!, circle).generation)}`}
+              onChange={(e) =>
+                tilt.setCircle(
+                  circleAt(climb.births!, e.currentTarget.valueAsNumber - 1)
+                    .number,
+                )
+              }
+            />
+          </label>
+        )}
         {turn && (
           <label>
             <span>Follow the curve</span>
@@ -874,6 +986,15 @@ export function TiltedControls({
         <MemberSteps
           solid={solid}
           tilt={tilt}
+          fill={mix(p.line, p.bg, 0.45)}
+          ink={p.probe}
+        />
+      )}
+      {circle !== undefined && (
+        <GenerationSteps
+          births={climb.births!}
+          high={climb.high}
+          circle={circle}
           fill={mix(p.line, p.bg, 0.45)}
           ink={p.probe}
         />
@@ -952,13 +1073,22 @@ export function LandingNote({
   const texts = useMemo(() => {
     const all = climb.landings ?? [];
     const mm = (v: number) => `${readout(v, 4)} mm`;
+    // A packing's landing is a generation.
+    const born = (top: number) => {
+      const g = climb.births && landingGeneration(climb.births, top);
+      return g === undefined
+        ? ""
+        : g
+          ? `, generation ${count(g)},`
+          : ", the seed circles,";
+    };
     // Between the landings that stand, which need not reach the climb's ends.
     const tops = [...new Set([all[0], all.at(-1)].map((l) => mm(l?.top ?? 0)))];
     return [
       `${plural(all.length, "landing")}${all.length < (climb.levels ?? 0) ? ` of the ${count(climb.levels!)} asked for` : ""}, ${tops.length > 1 ? `from ${tops.join(" to ")}` : tops[0]} high.${all.length > 1 ? " Show one to see its height, layers and area." : ""}`,
       ...all.map(
         (l, i) =>
-          `Landing ${count(i + 1)} of ${count(all.length)} stands ${mm(l.top)} high. It prints on ${landingLayers(l)}, and ${landingArea(l, "of it shows")}.${landingAsked(l)}`,
+          `Landing ${count(i + 1)} of ${count(all.length)}${born(l.top)} stands ${mm(l.top)} high. It prints on ${landingLayers(l)}, and ${landingArea(l, "of it shows")}.${landingAsked(l)}`,
       ),
     ];
   }, [climb]);
@@ -969,7 +1099,7 @@ export function LandingNote({
       : ` Drawn ${blend === 0 ? "as the smooth climb" : `${readout(100 * blend)}% terraced`}; the file holds the landings.`;
   // Members move whole onto their landings: there is no way between to draw.
   const rest =
-    above || climb.members
+    above || climb.members || climb.births
       ? ""
       : climb.between
         ? drawn(tilt.blend)
@@ -980,7 +1110,9 @@ export function LandingNote({
       text={texts[shownLanding(climb, tilt.landing) ? tilt.landing : 0] + rest}
       longest={
         texts.reduce(longer) +
-        (above || climb.members || !climb.between ? rest : drawn(0))
+        (above || climb.members || climb.births || !climb.between
+          ? rest
+          : drawn(0))
       }
     />
   );
@@ -991,6 +1123,7 @@ function ClimbLegend({
   dark,
   scheme,
   followed,
+  between = false,
   places,
   colors,
 }: {
@@ -998,6 +1131,8 @@ function ClimbLegend({
   scheme: Scheme;
   // The line followed, by what it is; none, no entry.
   followed?: string;
+  // Whether the three circles a followed one was born between are dashed.
+  between?: boolean;
   // Whether places without curvature are marked.
   places: boolean;
   colors?: ColorsReport;
@@ -1042,6 +1177,21 @@ function ClimbLegend({
             `${capital(followed ?? "")} followed`,
             !!followed,
           ),
+          {
+            key: "between",
+            shown: between,
+            content: (
+              <>
+                <span
+                  className="base-dot"
+                  style={{
+                    background: `repeating-linear-gradient(90deg, ${p.probe} 0 4px, transparent 4px 7px)`,
+                  }}
+                />
+                Born between
+              </>
+            ),
+          },
           entry("places", p.probeTangent, "No curvature", places),
         ]}
       />

@@ -6752,6 +6752,61 @@ test("a relief's rising normals conform in its settings, older links open at one
   }
 });
 
+test("a packing's rise by generation conforms in its settings, older links open at one height, and a damaged one is refused by its field", async () => {
+  const { defaultRelief } = await import("../web/relief/model");
+  const { openingBands } = await import("../web/relief/colors");
+  const { defaultGarden } = await import("../web/garden/model");
+  const garden = {
+    ...planarPreset(0),
+    garden: structuredClone(defaultGarden),
+  };
+  const physical = { ...defaultRelief("garden"), open: true };
+  const at = (births?: unknown) => ({
+    ...garden,
+    garden: {
+      ...garden.garden,
+      physical: { ...physical, ...(births !== undefined && { births }) },
+    },
+  });
+  assert.equal("births" in planarStudy(at()).garden!.physical!, false);
+  for (const births of [
+    { order: "up", layers: 4 },
+    { order: "down", layers: 1, colors: openingBands(7) },
+    { order: "up", layers: 6, riser: "foot", chamfer: 2 },
+    { order: "down", layers: 2, riser: "slope" },
+  ]) {
+    const saved = planarStudy(at(births));
+    expect(saved).toEqual(at(births));
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(saved);
+  }
+  for (const [births, field] of [
+    [{ order: "up" }, "layers"],
+    [{ layers: 4 }, "order"],
+    [{ order: "out", layers: 4 }, "order"],
+    [{ order: "up", layers: 0 }, "layers"],
+    [{ order: "up", layers: 2.5 }, "layers"],
+    [{ order: "up", layers: 1e9 }, "layers"],
+    [{ order: "up", layers: "4" }, "layers"],
+    [{ order: "up", layers: 4, high: 9 }, "high"],
+    [{ order: "up", layers: 4, riser: "square" }, "riser"],
+    [{ order: "up", layers: 4, riser: "foot", chamfer: 1.5 }, "chamfer"],
+    [
+      { order: "up", layers: 4, colors: { filaments: 2.5 } },
+      "colors.filaments",
+    ],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy(at(births) as never);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(`garden.physical.births.${field}`);
+  }
+});
+
 test("a relief that rises where lines crowd conforms in its settings, older links open without it, and a damaged one is refused by its field", async () => {
   const { defaultRelief } = await import("../web/relief/model");
   const ordinary = planarPreset(0);
