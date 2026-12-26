@@ -30,6 +30,9 @@ func (c *climbField) squareSteps(pts []complex128, segs []climbSeg, ends []int32
 	for i, s := range segs {
 		e.at[s.a], e.at[s.b] = append(e.at[s.a], int32(i)), append(e.at[s.b], int32(i))
 	}
+	for i := range int32(len(segs)) {
+		e.list(i)
+	}
 	done := map[int32]bool{}
 	for _, from := range ends {
 		for _, p := range e.along(from) {
@@ -38,9 +41,6 @@ func (c *climbField) squareSteps(pts []complex128, segs []climbSeg, ends []int32
 				e.outline(p)
 			}
 		}
-	}
-	for i := range int32(len(e.segs)) {
-		e.list(i)
 	}
 	for p := range int32(len(e.pts)) {
 		e.wall(p)
@@ -76,7 +76,7 @@ func (e *stepEnds) along(from int32) []int32 {
 
 // outline moves the end of the step that leaves the outline at p. The tracing
 // left it where the higher landing gave way, inside the line: it goes on the
-// line's side, if one line runs through.
+// line's side, if one line runs through and nothing is crossed on the way.
 func (e *stepEnds) outline(p int32) {
 	if len(e.at[p]) != 3 {
 		return
@@ -106,14 +106,30 @@ func (e *stepEnds) outline(p int32) {
 		return
 	}
 	// Anywhere between its neighbors: from there it finds its place.
-	u := dot(e.pts[p]-a, d) / math.Max(dot(d, d), 1e-300)
+	was := e.pts[p]
+	u := dot(was-a, d) / math.Max(dot(d, d), 1e-300)
 	e.pts[p] = a + complex(math.Max(0.25, math.Min(0.75, u)), 0)*d
 	for _, i := range beside {
-		if m := e.reach(riser, p, i, 0, 0, 3*e.h); m != nil {
-			e.move(riser, p, m)
+		e.list(i)
+	}
+	// Its neighbors may all but meet: their sides need only cross nothing.
+	if e.free(e.other(beside[0], p), e.pts[p], p, 0, riser) && e.free(e.other(beside[1], p), e.pts[p], p, 0, riser) {
+		stays := true
+		for _, i := range beside {
+			if m := e.reach(riser, p, i, 0, 0, 3*e.h); m != nil {
+				if e.clear(riser, p, m) {
+					e.move(riser, p, m)
+					return
+				}
+				stays = false
+			}
+		}
+		if stays && e.free(e.other(riser, p), e.pts[p], p, 1e-3*e.h, riser) {
+			e.list(riser)
 			return
 		}
 	}
+	e.pts[p] = was
 }
 
 // wall moves the end of the step that meets the tallest region at p along that
@@ -253,23 +269,32 @@ func (e *stepEnds) list(i int32) {
 // clear says whether the step's border, its end moved, crosses no other, and
 // keeps off their points.
 func (e *stepEnds) clear(riser, p int32, m *stepMove) bool {
-	root := e.other(riser, p)
-	a, b := e.pts[root], m.x
-	ok := cmplx.Abs(b-a) > 1e-3*e.h
+	if m.last < 0 {
+		return e.free(e.other(riser, p), m.x, m.to, 1e-3*e.h, riser)
+	}
+	return e.free(e.other(riser, p), m.x, -1, 1e-3*e.h, riser, m.last)
+}
+
+// free says whether a border from point root to b crosses none but those to
+// leave out and those at the point there, to, if any; and is this long at least
+// and as far from the ends of the rest.
+func (e *stepEnds) free(root int32, b complex128, to int32, room float64, but ...int32) bool {
+	a := e.pts[root]
+	ok := cmplx.Abs(b-a) >= room
 	e.squares(a, b, func(k [2]int) {
 		for _, j := range e.near[k] {
 			s := e.segs[j]
-			if !ok || j == riser || j == m.last || m.last < 0 && (s.a == m.to || s.b == m.to) {
+			if !ok || slices.Contains(but, j) || to >= 0 && (s.a == to || s.b == to) {
 				continue
 			}
 			u, v := e.pts[s.a], e.pts[s.b]
 			switch root {
 			case s.a:
-				ok = segmentDistance(v, a, b) > 1e-3*e.h
+				ok = segmentDistance(v, a, b) >= room
 			case s.b:
-				ok = segmentDistance(u, a, b) > 1e-3*e.h
+				ok = segmentDistance(u, a, b) >= room
 			default:
-				ok = !linesCross(a, b, u, v) && math.Min(segmentDistance(u, a, b), segmentDistance(v, a, b)) > 1e-3*e.h
+				ok = !linesCross(a, b, u, v) && math.Min(segmentDistance(u, a, b), segmentDistance(v, a, b)) >= room
 			}
 		}
 	})

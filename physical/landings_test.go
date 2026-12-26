@@ -966,6 +966,28 @@ func TestLandingsKeepALedgeWholeOrNotAtAll(t *testing.T) {
 	}
 }
 
+// A step's end goes along the outline only where its borders then cross no
+// other: lines that meet at a slight angle leave slivers narrower than the way
+// it would go, and a border across one leaves a face that cannot be filled.
+func TestLandingsStepEndsCrossNothing(t *testing.T) {
+	for _, c := range []struct {
+		seed   uint64
+		levels int
+		grid   float64
+	}{{118, 23, 0.3}, {306, 23, 0.3}, {389, 12, 0.4}, {486, 6, 0.4}, {1248, 12, 0.2}, {1333, 6, 0.3}, {1480, 4, 0.2}, {1501, 4, 0.4}, {2053, 23, 0.4}} {
+		q := climbTangle(t, c.seed)
+		q.Climb.Levels, q.Grid, q.Design.Simplify = c.levels, c.grid, false
+		s, err := BuildPlanarSolid(q, DefaultLimits)
+		if err != nil {
+			t.Errorf("seed %d: %v", c.seed, err)
+			continue
+		}
+		if r := s.Mesh; !r.Valid() {
+			t.Errorf("seed %d: %+v", c.seed, r)
+		}
+	}
+}
+
 // Where steps end is a matter for terraces: a smooth climb is traced as it was
 // before them (#948), triangle for triangle.
 func TestLandingsLeaveSmoothClimbsAlone(t *testing.T) {
