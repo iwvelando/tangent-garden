@@ -178,3 +178,10 @@
 .lace-bowl-row .field {
   margin: 0;
 }
+/* Tiles that cannot alternate (Obstruction.tsx), square as the plaque is. */
+.lace-obstruction {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 6px;
+}

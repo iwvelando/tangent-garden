@@ -8,6 +8,7 @@ import (
 	"math"
 	"math/cmplx"
 	"runtime"
+	"slices"
 	"strconv"
 	"time"
 
@@ -116,6 +117,9 @@ type LaceSolidRequest struct {
 	// physical/eye.go): a tab above it, or a hole through its widened
 	// frame. Absent, the disk is as it was.
 	Eye *Eye `json:"eye,omitempty"`
+	// Grade raises a disk's lines by distance, generation or neighbor (#779,
+	// physical/grade.go). Absent, they stand at one height.
+	Grade *Grade `json:"grade,omitempty"`
 }
 
 // The ways a bowl stands to print.
@@ -219,6 +223,9 @@ type LaceSolid struct {
 	Keyhole *KeyholeReport `json:"keyhole,omitempty"`
 	// Eye is the hanging eye, when the request has one.
 	Eye *EyeReport `json:"eye,omitempty"`
+	// Grade is what raising the lines did, when the request asks for it; the
+	// plan's level is then the low rise's.
+	Grade *GradeReport `json:"grade,omitempty"`
 
 	Solid   *Mesh  `json:"-"`
 	Package []byte `json:"-"`
@@ -274,6 +281,9 @@ func (q *LaceSolidRequest) validate() error {
 	case "", LinesMotif, LinesSides, LinesBoth:
 	default:
 		return bad("lines", "Choose the motif, the tile sides or both.")
+	}
+	if q.Grade != nil && q.Shape == ShapeBowl {
+		return q.Grade.validate(q)
 	}
 	if err := q.eyeRefusal(); err != nil {
 		return err
@@ -349,6 +359,11 @@ func (q *LaceSolidRequest) validate() error {
 	}
 	if err := mountRefusal(q.Mount, q.Design); err != nil {
 		return err
+	}
+	if q.Grade != nil {
+		if err := q.Grade.validate(q); err != nil {
+			return err
+		}
 	}
 	return q.Profile.Validate()
 }
@@ -535,6 +550,12 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	res, err := engine.ComputeLace(q.Lace)
 	if err != nil {
 		return nil, err
+	}
+	var rise *laceRise
+	if q.Grade != nil {
+		if rise, err = readGrade(q.Grade, &res); err != nil {
+			return nil, err
+		}
 	}
 	lap("lace")
 	line, half := q.Design.Line, q.Design.Line/2
@@ -968,16 +989,66 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		}
 	}
 	lap("cells")
+	// The heights' ends come from the tiles kept, before the eye.
+	var steps, printed []int
+	var edge float64
+	var stepped *climbField
+	var height func(complex128) float64
+	if rise != nil {
+		for _, i := range kept {
+			for j := first[i]; j < first[i+1]; j++ {
+				edge = math.Max(edge, farthest(strokes[j])/s.Scale)
+				if q.Grade.By == GradeDistance {
+					continue
+				}
+				// A rim may leave less of a line than the finest wall, sampled.
+				step := scrap
+				if plan.Clip == 0 || plan.Clip-(strokes[j].Distance(0)-half) >= q.Profile.XYDetail+h {
+					step = rise.step(&res, i, j-first[i], first[i+1]-first[i], q.Lines)
+				}
+				steps = append(steps, step)
+			}
+		}
+		if plan.Clip > 0 {
+			edge = plan.Clip / s.Scale
+		}
+		high, err := rise.settle(edge, steps, q.Design.Relief, q.Profile)
+		for err == nil && q.Design.Simplify && rise.thin(g, plan, steps, q.Design.Levels(), q.Design.Relief, high, gapNeed, R, q.Profile.XYDetail, q.Profile) {
+			high, err = rise.settle(edge, steps, q.Design.Relief, q.Profile)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if steps != nil {
+			k := 0
+			for _, i := range kept {
+				n := first[i+1] - first[i]
+				if slices.ContainsFunc(steps[k:k+n], func(s int) bool { return s != scrap }) {
+					printed = append(printed, i)
+				}
+				k += n
+			}
+		}
+		if height = rise.top(q.Design.Levels(), high, s.Scale); steps != nil {
+			stepped = rise.stepped(plan, steps, q.Design.Levels(), q.Design.Relief, high, gapNeed, R, q.Profile)
+			height = func(x complex128) float64 {
+				_, z := stepped.winner(x)
+				return z
+			}
+		}
+	}
 	// The eye joins the lace that survived: after the cutoff and
 	// simplifying, which never see it.
 	changed := s.Simplified.changed
 	var eyeAt complex128
 	if q.Eye != nil {
-		er, at, mask, err := growEye(g, q, eye, plan, line, R)
+		er, at, tab, mask, err := growEye(g, q, eye, plan, line, R, height)
 		if err != nil {
 			return nil, err
 		}
-		s.Eye, eyeAt = er, at
+		if s.Eye, eyeAt = er, at; stepped != nil {
+			stepped.eye = tab
+		}
 		if changed == nil {
 			changed = mask
 		} else {
@@ -1027,12 +1098,20 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		}
 	}
 	s.Stats.Nodes = g.NX * g.NY
+	var m *Mesh
+	if stepped != nil {
+		if q.Design.Simplify {
+			stepped.clears = q.Profile.XYDetail
+		}
+		if m, s.Grade, err = rise.steppedLace(stepped, g, base, q.Design.Levels().Rest, q.Profile, lim); err != nil {
+			return nil, err
+		}
+	}
 	// The grid is done with: let it go before the mesh's stages, so its
 	// arrays and the mesh's never peak together.
 	g = nil
 	runtime.GC()
 	lap("contour")
-	var m *Mesh
 	if bowl {
 		if base.Framed {
 			// The plan's outermost loop is the lip's edge: on the circle
@@ -1077,8 +1156,23 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			m.TurnOver(h)
 			s.Bowl.Stand, s.Bowl.turn = StandFoot, h
 		}
-	} else if m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim); err != nil {
-		return nil, err
+	} else if m == nil {
+		if m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim); err != nil {
+			return nil, err
+		}
+		if rise != nil {
+			if m, s.Grade, err = rise.smoothLace(m, q.Design.Levels(), height, s.Scale, edge, lim); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if r := s.Grade; r != nil {
+		r.By, r.Order, r.From = q.Grade.By, q.Grade.Order, q.Grade.From
+		at := rise.from * complex(s.Scale, 0)
+		r.At = [2]float64{real(at), imag(at)}
+		if stepped != nil {
+			rise.count(r, printed, func(k int) float64 { return stepped.top(rise.place(k)) })
+		}
 	}
 	if s.Eye != nil {
 		s.Eye.hangFrom(m, eye)
@@ -1118,6 +1212,12 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	lap("check")
 	asked := q
 	asked.Design.Floor = flat
+	if rise != nil && q.Grade.By == GradeDistance {
+		// The distance an automatic one came to, as the grid step is.
+		own := *q.Grade
+		own.Full = rise.full
+		asked.Grade = &own
+	}
 	settings, err := json.Marshal(asked)
 	if err != nil {
 		return nil, err
@@ -1131,6 +1231,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	if q.Eye != nil {
 		title += " with a hanging eye"
 	}
+	if s.Grade != nil {
+		title += map[string]string{GradeDistance: ", raised by distance", GradeGeneration: ", raised by generation", GradeNeighbors: ", neighbors alternating"}[q.Grade.By]
+	}
 	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings,
 		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
 		return nil, err
@@ -1143,6 +1246,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	}
 	lap("package")
 
+	if s.Grade != nil && s.Grade.steps != nil {
+		s.Problems = append(s.Problems, s.Grade.steps.fins...)
+	}
 	// Highlights for the preview: failing or unresolved cells, narrow
 	// gaps and fused pieces, each list bounded.
 	for _, c := range s.Cells.Cells {
@@ -1326,6 +1432,10 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 	}
 	out = append(out, resolution)
 	top := math.Max(s.Levels.Plan, s.Levels.Rest)
+	if s.Grade != nil {
+		out = append(out, s.Grade.checks(q)...)
+		top = s.Grade.High
+	}
 	env := q.Profile.Envelope
 	if b := s.Bowl; b != nil {
 		// The bowl's own bounds: a flared band or high relief can reach

@@ -65,6 +65,22 @@ import type { PlanarSolid } from "./model";
 import "../paths/paths.css";
 
 type Scheme = Parameters<typeof plotPalette>[1];
+// What the view reads of a solid, a lace's (#779) as well as a relief's.
+export type TiltedSolid = Pick<
+  PlanarSolid,
+  | "vertices"
+  | "triangles"
+  | "levels"
+  | "mesh"
+  | "clip"
+  | "grid"
+  | "settings"
+  | "members"
+  | "climb"
+  | "density"
+  | "colors"
+  | "radius"
+>;
 
 const rgb = (hex: string): [number, number, number] => [
   parseInt(hex.slice(1, 3), 16) / 255,
@@ -203,14 +219,17 @@ export function TiltedRelief({
   dark,
   scheme,
   onFail,
+  mark,
 }: {
-  solid: PlanarSolid;
+  solid: TiltedSolid;
   tilt: Tilt;
   stale: boolean;
   busy: boolean;
   dark: boolean;
   scheme: Scheme;
   onFail: (message: string) => void;
+  // A point to mark on the drawing, in millimeters (#779).
+  mark?: [number, number, number];
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<ReturnType<typeof createMeshViewer> | null>(null);
@@ -355,7 +374,7 @@ export function TiltedRelief({
     string[],
     string[],
   ] => {
-    if (!followed && !member && !bend && circle === undefined)
+    if (!followed && !member && !bend && !mark && circle === undefined)
       return ["", "", [], []];
     const { min, max } = solid.mesh;
     const c = [0, 1, 2].map((k) => (min[k] + max[k]) / 2);
@@ -371,6 +390,7 @@ export function TiltedRelief({
       return `${50 * (x + 1)} ${50 * (1 - y)}`;
     };
     let d = "";
+    if (mark) return ["", "", [at(...mark)], []];
     if (bend) {
       // A stem from a straight stretch's height to the curve's own.
       const { x, y, curvature } = bend.point,
@@ -421,7 +441,18 @@ export function TiltedRelief({
       on = true;
     });
     return [d, "", [], []];
-  }, [climb, followed, member, circle, bend, turn, aspect, printed, blend]);
+  }, [
+    climb,
+    followed,
+    member,
+    circle,
+    bend,
+    mark,
+    turn,
+    aspect,
+    printed,
+    blend,
+  ]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -586,7 +617,7 @@ export const share = (v: number) =>
   v === 1 ? "all" : `${readout(Math.min(99, 100 * v), 2)}%`;
 
 // Which end of the engraving stands low.
-export function orderedEnds(solid: PlanarSolid, order: ClimbOrder) {
+export function orderedEnds(solid: TiltedSolid, order: ClimbOrder) {
   const all = solid.climb!.members!;
   const [first, last] = [all[0], all.at(-1)!];
   return capital(
@@ -604,7 +635,7 @@ const valued = (all: ClimbMember[], m: ClimbMember) => {
   return (m.value / 2 - a) / (all.at(-1)!.value / 2 - a);
 };
 
-export function memberText(solid: PlanarSolid, index: number) {
+export function memberText(solid: TiltedSolid, index: number) {
   const all = solid.climb!.members!,
     m = all[index];
   const name = `Member ${count(index + 1)} of ${count(all.length)}, ${memberName(solid, m)},`;
@@ -626,7 +657,7 @@ function MemberSteps({
   fill,
   ink,
 }: {
-  solid: PlanarSolid;
+  solid: TiltedSolid;
   tilt: Tilt;
   fill: string;
   ink: string;
@@ -744,7 +775,7 @@ function TurnSection({
   ink,
   rule,
 }: {
-  solid: PlanarSolid;
+  solid: TiltedSolid;
   tilt: Tilt;
   fill: string;
   ink: string;
@@ -812,22 +843,37 @@ function TurnSection({
     </>
   );
 }
-const longestName = (solid: PlanarSolid) =>
+const longestName = (solid: TiltedSolid) =>
   solid
     .climb!.turns!.members.map((m) => memberName(solid, m))
     .reduce(longer, "");
+
+// A solid with no line of its own to follow.
+const noRiser: Riser = {
+  choice: "",
+  crest: "",
+  line: "",
+  climbers: "",
+  end: "",
+};
 
 // The tilted view's controls and the line followed: its climb in section,
 // the surface along it filled and its own height stroked.
 export function TiltedControls({
   solid,
-  riser,
+  riser = noRiser,
   tilt,
   dark,
   scheme,
+  marked,
+  named,
 }: {
-  solid: PlanarSolid;
-  riser: Riser;
+  solid: TiltedSolid;
+  // The lines it can follow, where it has any.
+  riser?: Riser;
+  // What the marked point is, and what a landing holds, by its top (#779).
+  marked?: string;
+  named?: (top: number) => string;
   tilt: Tilt;
   dark: boolean;
   scheme: Scheme;
@@ -864,6 +910,8 @@ export function TiltedControls({
           circle !== undefined && circleAt(climb.births!, circle).generation > 0
         }
         places={!!climb.turns?.count}
+        marked={marked}
+        openwork={!solid.levels.Rest}
         colors={solid.colors}
       />
       <div className="relief-sliders">
@@ -980,7 +1028,7 @@ export function TiltedControls({
           </label>
         )}
       </div>
-      <LandingNote climb={climb} tilt={tilt} />
+      <LandingNote climb={climb} tilt={tilt} named={named} />
       {solid.colors && <LayerNote colors={solid.colors} layer={tilt.layer} />}
       {member && (
         <MemberSteps
@@ -1065,16 +1113,19 @@ export function LandingNote({
   climb,
   tilt,
   above = false,
+  named,
 }: {
   climb: ClimbReport;
   tilt: Tilt;
   above?: boolean;
+  named?: (top: number) => string;
 }) {
   const texts = useMemo(() => {
     const all = climb.landings ?? [];
     const mm = (v: number) => `${readout(v, 4)} mm`;
     // A packing's landing is a generation.
     const born = (top: number) => {
+      if (named) return named(top);
       const g = climb.births && landingGeneration(climb.births, top);
       return g === undefined
         ? ""
@@ -1099,7 +1150,7 @@ export function LandingNote({
       : ` Drawn ${blend === 0 ? "as the smooth climb" : `${readout(100 * blend)}% terraced`}; the file holds the landings.`;
   // Members move whole onto their landings: there is no way between to draw.
   const rest =
-    above || climb.members || climb.births
+    above || climb.members || climb.births || named
       ? ""
       : climb.between
         ? drawn(tilt.blend)
@@ -1125,6 +1176,8 @@ function ClimbLegend({
   followed,
   between = false,
   places,
+  marked,
+  openwork = false,
   colors,
 }: {
   dark: boolean;
@@ -1135,6 +1188,8 @@ function ClimbLegend({
   between?: boolean;
   // Whether places without curvature are marked.
   places: boolean;
+  marked?: string;
+  openwork?: boolean;
   colors?: ColorsReport;
 }) {
   const p = plotPalette(dark, scheme);
@@ -1169,8 +1224,9 @@ function ClimbLegend({
             : [
                 entry("low", climbInk(p, 0), "Low"),
                 entry("high", climbInk(p, 1), "High"),
-                entry("rest", floorInk(p), "Floor"),
+                entry("rest", floorInk(p), "Floor", !openwork),
               ]),
+          entry("marked", p.probe, marked ?? "", !!marked),
           entry(
             "followed",
             p.probe,

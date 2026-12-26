@@ -198,13 +198,19 @@ func PlanarLimits(q PlanarSolidRequest) Limits {
 // grid's arrays reused in place; the build's time barely changed.
 const BowlGCPercent = 25
 
-// LimitsFor is the ceilings a lace request builds under in the app: a
-// bowl's, or DefaultLimits.
+// LimitsFor is the ceilings a lace request builds under in the app: a bowl's,
+// or a disk's, DefaultLimits but for the pair tests. A wide crop's few lines
+// make long triangles, whose boxes overlap: at 240 mm a sound disk took 21–35
+// million pairs and at 300 mm up to 50 million, raised by distance or not (#779),
+// which the default 20 million left unresolved. Only time grows with them, about
+// 10 s natively for the most.
 func LimitsFor(q LaceSolidRequest) Limits {
 	if q.Shape == ShapeBowl {
 		return BowlLimits
 	}
-	return DefaultLimits
+	disk := DefaultLimits
+	disk.PairTests = BowlLimits.PairTests
+	return disk
 }
 
 // MemoryBudget is the soft memory limit a build in the browser's worker

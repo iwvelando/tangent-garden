@@ -34,6 +34,18 @@ import {
   type EyeDraft,
   type EyeReport,
 } from "./eye";
+import {
+  gradeLabels,
+  gradeOf,
+  gradeProblem,
+  gradeRequest,
+  gradeSchema,
+  gradeWhole,
+  settledGrade,
+  type Grade,
+  type GradeReport,
+  type GradeRequest,
+} from "./grade";
 
 export type Lines = "motif" | "sides" | "both";
 export type Rim = "motif" | "rim" | "crop";
@@ -50,7 +62,8 @@ export type Stand = "lip" | "foot";
 // absent when automatic, and kept while the disk is chosen. A disk's
 // hidden seat (relief/keyhole.ts) is absent for a flat back, and kept
 // while the bowl is chosen; so is its hanging eye (lace/eye.ts), absent
-// for none.
+// for none. Grade is absent for one height, and kept while grooves or the bowl
+// is chosen (lace/grade.ts).
 export type LacePhysical = {
   version: 1;
   open?: boolean;
@@ -78,6 +91,7 @@ export type LacePhysical = {
   profile: ProfileValues;
   mount?: MountDraft;
   eye?: EyeDraft;
+  grade?: Grade;
 };
 
 export type LaceSolidRequest = {
@@ -107,6 +121,8 @@ export type LaceSolidRequest = {
   mount?: Mount;
   // An openwork disk's hanging eye (physical.Eye).
   eye?: Eye;
+  // A disk's lines at different heights (physical.Grade).
+  grade?: GradeRequest;
 };
 
 // A prepared bowl (physical.BowlReport), in millimeters: the cavity's and
@@ -245,6 +261,9 @@ export type LaceSolid = {
   keyhole?: KeyholeReport;
   // An openwork disk's hanging eye, when the request has one.
   eye?: EyeReport;
+  // What raising the lines did, when the request has it; levels.Plan is then
+  // the low rise's.
+  grade?: GradeReport;
   // The package's tg:settings, which a detail's file carries too.
   settings: unknown;
   vertices: Float64Array;
@@ -297,6 +316,8 @@ const lacePhysicalSchema: SchemaOf<LacePhysical> = {
     mount: { optional: mountSchema },
     // Absent in older links and for no eye.
     eye: { optional: eyeSchema },
+    // Absent in older links and for one height.
+    grade: { optional: gradeSchema },
   },
 };
 export function lacePhysicalLink(value: unknown, path: string): LacePhysical {
@@ -315,6 +336,11 @@ export function lacePhysicalLink(value: unknown, path: string): LacePhysical {
   // Text is bounded as Go bounds it.
   profileText(out.profile, `${path}.profile`);
   mountText(out.mount, `${path}.mount`);
+  if (!gradeWhole(out.grade))
+    throw new LinkError(
+      `${path}.grade.layers`,
+      `${path}.grade.layers must be a whole number of layers.`,
+    );
   return out;
 }
 // What the study draws: the motif, the tile sides, or both.
@@ -336,6 +362,7 @@ export const frozenSource = (q: LaceRequest): LaceRequest => {
 export const solidRequest = (
   lace: LaceRequest,
   p: LacePhysical,
+  grade = gradeOf(p),
 ): LaceSolidRequest => ({
   version: physicalVersion,
   lace,
@@ -368,6 +395,7 @@ export const solidRequest = (
   ...(p.mount && p.shape !== "bowl" && { mount: mountOf(p.mount, p.profile) }),
   // A bowl keeps its hollow: its eye waits for the disk too.
   ...(p.eye && p.shape !== "bowl" && { eye: eyeOf(p.eye) }),
+  ...(grade && { grade: gradeRequest(grade) }),
   profile: {
     ...structuredClone(p.profile),
     sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
@@ -378,7 +406,7 @@ export const solidRequest = (
 // shown under the control with that label.
 export function physicalLabel(
   field: string,
-  p: Pick<LacePhysical, "treatment" | "rim">,
+  p: Pick<LacePhysical, "treatment" | "rim" | "shape" | "grade">,
 ): string | undefined {
   const raised = p.treatment === "raised";
   const labels: Record<string, string> = {
@@ -393,7 +421,11 @@ export function physicalLabel(
     "design.treatment": "Treatment",
     "design.line": raised ? "Line width (mm)" : "Groove width (mm)",
     "design.floor": "Floor (mm)",
-    "design.relief": raised ? "Relief (mm)" : "Depth (mm)",
+    "design.relief": gradeOf(p)
+      ? "Low rise (mm)"
+      : raised
+        ? "Relief (mm)"
+        : "Depth (mm)",
     lines: "Lines",
     rim: "Rim",
     clip:
@@ -416,6 +448,7 @@ export function physicalLabel(
     "profile.floor": "Minimum floor (mm)",
     "profile.gap": "Minimum gap (mm)",
     ...eyeLabels,
+    ...gradeLabels,
   };
   return labels[field];
 }
@@ -451,9 +484,14 @@ export function physicalProblem(
       };
   return (
     (p.mount && p.shape !== "bowl" ? mountProblem(p.mount) : undefined) ??
-    (p.eye && p.shape !== "bowl" ? eyeProblem(p.eye) : undefined)
+    (p.eye && p.shape !== "bowl" ? eyeProblem(p.eye) : undefined) ??
+    (gradeOf(p) ? gradeProblem(p.grade!) : undefined)
   );
 }
+
+// Settings whose heights can be linked while grooves or the bowl hides them.
+export const settledPhysical = (p: LacePhysical): LacePhysical =>
+  p.grade && !gradeOf(p) ? { ...p, grade: settledGrade(p.grade) } : p;
 
 // About how much memory the worker needs to prepare a bowl, in bytes: its
 // field grid at the chosen or automatic step, about 50 bytes a node at its

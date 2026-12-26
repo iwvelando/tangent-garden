@@ -179,7 +179,8 @@ export const fieldInk = (p: Palette, s: number) =>
     ? mix(climbInk(p, 0), floorInk(p), 5 * s)
     : climbInk(p, (s - 0.2) / 0.8);
 
-// The faces of a height field's top (#774), by their mean height.
+// The faces of a height field's top (#774), or a smoothly graded lace's (#779),
+// by their mean height.
 function drawField(
   g: CanvasRenderingContext2D,
   X: (x: number) => number,
@@ -188,6 +189,7 @@ function drawField(
   v: Float64Array,
   t: Int32Array,
   { low, high }: { low: number; high: number },
+  inkAt = fieldInk,
 ) {
   const shades = 96;
   const faces: number[][] = Array.from({ length: shades + 1 }, () => []);
@@ -214,7 +216,7 @@ function drawField(
       else g.moveTo(X(v[c]), Y(v[c + 1]));
       if (i % 3 === 2) g.closePath();
     }
-    g.fillStyle = g.strokeStyle = fieldInk(p, s / shades);
+    g.fillStyle = g.strokeStyle = inkAt(p, s / shades);
     g.fill();
     g.stroke();
   }
@@ -300,6 +302,7 @@ export function PlaqueTopView({
   tops,
   filaments,
   climb,
+  smooth,
   field,
   landing,
   lost,
@@ -320,6 +323,8 @@ export function PlaqueTopView({
   // A climbing relief's lowest and highest tops (#768), between which its
   // ink runs from the curve's to the derived curve's.
   climb?: { low: number; high: number };
+  // Whether that top is curved throughout, with no planes to fill (#779).
+  smooth?: boolean;
   // A height field's floor and full height (#774), whose top has no planes.
   field?: { low: number; high: number };
   // The top of the one landing it shows, when one is picked (#769).
@@ -427,7 +432,8 @@ export function PlaqueTopView({
           landing === undefined ? slopeShare : 0.28 * slopeShare,
         ),
       );
-    if (climb && !f) drawClimb(g, X, Y, p, v, t, restZ, climb, landing);
+    if (climb && smooth) drawField(g, X, Y, p, v, t, climb, climbInk);
+    else if (climb && !f) drawClimb(g, X, Y, p, v, t, restZ, climb, landing);
     if (field) drawField(g, X, Y, p, v, t, field);
     decorate?.(g, X, Y, k, p);
     // What removing features below the minimums changed.
@@ -483,6 +489,7 @@ export function PlaqueTopView({
     tops,
     filaments,
     climb,
+    smooth,
     field,
     landing,
     lost,
@@ -547,11 +554,14 @@ export function PlaqueLegend({
   climbing,
   field,
   eye,
+  marked,
   lost,
 }: {
   solid: PlaqueShape;
   dark: boolean;
   scheme: Scheme;
+  // What the point marked on it is, where one is (#779).
+  marked?: string;
   // Whether the view shows source the plaque left out.
   leftOut: boolean;
   // Whether it marks a lace eye's joint and the center of mass it hangs
@@ -629,6 +639,20 @@ export function PlaqueLegend({
                     <>
                       {swatch(climbInk(p, 1))}
                       High
+                    </>
+                  ),
+                },
+              ]
+            : []),
+          ...(marked
+            ? [
+                {
+                  key: "marked",
+                  shown: true,
+                  content: (
+                    <>
+                      {swatch(p.probe)}
+                      {marked}
                     </>
                   ),
                 },

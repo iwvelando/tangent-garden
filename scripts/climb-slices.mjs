@@ -35,6 +35,9 @@
 //
 // TestBirthsReport writes packings whose circles rise by generation (#777),
 // with the circles at the top as the crest, and one with its filaments assigned.
+//
+// TestGradeReport writes graded laces (#779), GRADE_REPORT=1 and GRADE_OUT=<dir>,
+// with no crest: only their weight, time, layers, bridges and overhangs count.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

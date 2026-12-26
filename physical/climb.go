@@ -226,12 +226,18 @@ type climbStroke struct {
 	// ring, when not 0, makes it a whole circle about a, of this radius and
 	// through b, at one height (#777).
 	ring float64
+	// arc, when set, makes it a lace's line from a to b, a segment or a minor
+	// arc at its exact distance, at one height (#779).
+	arc *Stroke
 }
 
 // from is how far x lies from the stroke's centerline.
 func (s *climbStroke) from(x complex128) float64 {
 	if s.ring > 0 {
 		return math.Abs(cmplx.Abs(x-s.a) - s.ring)
+	}
+	if s.arc != nil {
+		return s.arc.Distance(x)
 	}
 	return segmentDistance(x, s.a, s.b)
 }
@@ -241,6 +247,9 @@ func (s *climbStroke) box() (lo, hi complex128) {
 	if s.ring > 0 {
 		r := complex(s.ring, s.ring)
 		return s.a - r, s.a + r
+	}
+	if s.arc != nil {
+		return s.arc.Bounds()
 	}
 	return complex(math.Min(real(s.a), real(s.b)), math.Min(imag(s.a), imag(s.b))), complex(math.Max(real(s.a), real(s.b)), math.Max(imag(s.a), imag(s.b)))
 }
@@ -262,7 +271,7 @@ func (s *climbStroke) between(x complex128) (float64, bool) {
 
 // within says whether x lies no farther than r from the stroke.
 func (s *climbStroke) within(x complex128, r float64) bool {
-	if s.ring > 0 {
+	if s.ring > 0 || s.arc != nil {
 		return s.from(x) <= r
 	}
 	e, p := s.b-s.a, x-s.a
@@ -323,6 +332,14 @@ type climbField struct {
 	tops  []float64
 	// rim is the frame's label.
 	rim int32
+	// clears, when above 0, is the wall under which a raised piece of a lace is
+	// lowered to what it leans on (nested.go), and lowered the nodes that were,
+	// each with the labels it had and has.
+	clears  float64
+	lowered map[int][2]int32
+	// eye is a lace's hanging tab, negative inside it, which stands as the
+	// frame does wherever no line crosses it (#779).
+	eye func(complex128) float64
 	// riser is the shape of the steps between landings, "" upright, and
 	// chamfer its size in millimeters (risers.go).
 	riser   string
@@ -552,7 +569,7 @@ func (c *climbField) place(x complex128) (int, int) {
 // on is stroke i's progress at x, unheld, and x's distance from it.
 func (c *climbField) on(i int32, x complex128) (u, d float64) {
 	s := &c.strokes[i]
-	if s.ring > 0 {
+	if s.ring > 0 || s.arc != nil {
 		return 0.5, s.from(x)
 	}
 	e := s.b - s.a
@@ -598,6 +615,9 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 		if s := c.flat.over(x); s != nil {
 			return s.label, s.top
 		}
+	}
+	if c.eye != nil && c.eye(x) <= 0 {
+		return c.rim, c.planes[c.rim].z0
 	}
 	best, label := math.Inf(-1), int32(0)
 	if c.chained && c.flat == nil {
@@ -762,13 +782,27 @@ type climbCell struct {
 	step  float64
 	f     [4]float64
 	drawn bool
+	low   [][2]int32 // the landings lowered here, from and to
 }
 
 // box is the cell with nodes k at its corners, once drawn is known.
 func (c *climbField) box(g *Grid, k [4]int) *climbCell {
 	return &climbCell{c: c, x0: g.At(k[0]%g.NX, k[0]/g.NX), step: g.H,
 		f:     [4]float64{g.F[k[0]], g.F[k[1]], g.F[k[2]], g.F[k[3]]},
-		drawn: c.drawn[k[0]] && c.drawn[k[1]] && c.drawn[k[2]] && c.drawn[k[3]]}
+		drawn: c.drawn[k[0]] && c.drawn[k[1]] && c.drawn[k[2]] && c.drawn[k[3]], low: c.lowerings(k[:]...)}
+}
+
+// lowerings are those of the nodes given.
+func (c *climbField) lowerings(nodes ...int) (out [][2]int32) {
+	if len(c.lowered) == 0 {
+		return nil
+	}
+	for _, k := range nodes {
+		if l, ok := c.lowered[k]; ok {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // label is the region at a point of the cell: the highest plane, or 0 for
@@ -789,7 +823,12 @@ func (k *climbCell) label(x complex128) int32 {
 	if !on {
 		return 0
 	}
-	l, _ := k.c.winner(x)
+	l, z := k.c.winner(x)
+	for _, w := range k.low {
+		if z <= k.c.planes[w[0]].z0 && z > k.c.planes[w[1]].z0 {
+			return w[1]
+		}
+	}
 	return l
 }
 
@@ -1342,10 +1381,11 @@ func (c *climbField) joins(g *Grid, k [4]int, L [4]int32, corner func(int) compl
 
 // climbSolid builds the partition's solid: the floor and bottom as
 // Solidify's, a plane over each region, and upright walls where regions
-// of different heights border.
+// of different heights border. At a rest of 0 it is openwork, which only a
+// graded lace is (#779): the plan alone, down to the bed.
 func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mesh, *ClimbReport, error) {
 	trace := c.partition
-	if len(c.strokes) > 0 && c.strokes[0].ring > 0 {
+	if len(c.strokes) > 0 && (c.strokes[0].ring > 0 || c.strokes[0].arc != nil) {
 		trace = c.nested
 	}
 	pts, segs, err := trace(g, lim)
@@ -1464,7 +1504,11 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	settle()
 	m := &Mesh{}
 	ids := map[[2]int32]int32{}
+	open := rest == 0
 	vid := func(p int32, k int) int32 { // k = −1 is the bottom
+		if open && k == 0 && level[at{p, 0}] == 0 && slices.Contains(labels[p], 0) {
+			k = -1 // no floor above it
+		}
 		key := [2]int32{p, int32(k)}
 		if v, ok := ids[key]; ok {
 			return v
@@ -1588,7 +1632,18 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	}
 	var edge []int32
 	onEdge := map[[2]int32]bool{}
-	if b.Framed {
+	if open {
+		for _, l := range loops {
+			slices.Reverse(l)
+		}
+		floors, orphans := Nest(pts, loops)
+		if len(orphans) > 0 {
+			return nil, nil, errors.New("a hole of the plan lies in no piece of it")
+		}
+		if err := face(floors, func(int32) int { return -1 }, true); err != nil {
+			return nil, nil, err
+		}
+	} else if b.Framed {
 		best, e := 0.0, -1
 		for i, l := range loops {
 			if a := -Area(pts, l); a > best {
@@ -1617,15 +1672,17 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		}
 		loops = append(loops, edge)
 	}
-	floors, orphans := Nest(pts, loops)
-	if len(orphans) > 0 {
-		return nil, nil, errors.New("the plan leaves the plaque")
-	}
-	if err := face(floors, func(p int32) int { return level[at{p, 0}] }, false); err != nil {
-		return nil, nil, err
-	}
-	if err := face([]Polygon{{Outer: edge}}, func(int32) int { return -1 }, true); err != nil {
-		return nil, nil, err
+	if !open {
+		floors, orphans := Nest(pts, loops)
+		if len(orphans) > 0 {
+			return nil, nil, errors.New("the plan leaves the plaque")
+		}
+		if err := face(floors, func(p int32) int { return level[at{p, 0}] }, false); err != nil {
+			return nil, nil, err
+		}
+		if err := face([]Polygon{{Outer: edge}}, func(int32) int { return -1 }, true); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	if c.keep {
