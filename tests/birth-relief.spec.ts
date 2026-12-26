@@ -310,6 +310,32 @@ test("whether an inverted view prints is the study's own, not a glide's frame's 
   await expect(await prepared(relief(page))).toContainText("circles");
 });
 
+test("on a phone a long name leaves the workshop's header within the screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const d = await open(
+    page,
+    {
+      seed: "-1,3,3,3,3,3,3,3",
+      inversion: { x: 0, y: 0, radius: 0.5 },
+    },
+    defaultRelief("garden"),
+  );
+  const name = d.locator(".workspace-title .eyebrow");
+  await expect(name).toContainText(", inverted");
+  const link = d.getByRole("button", { name: "Copy link" });
+  // The name is cut short, and nothing beside it moves or wraps for it.
+  expect(await name.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  expect(await d.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  for (const e of [name, link]) {
+    const box = (await e.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390 - 16 + 0.5);
+  }
+  const back = d.getByRole("button", { name: "Return to study" });
+  expect((await back.boundingBox())!.height).toBeLessThan(40);
+});
+
 test("profiles, filaments and refusals go with the generations", async ({
   page,
 }) => {

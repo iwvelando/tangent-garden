@@ -167,9 +167,13 @@ html.workspace-open {
     padding-inline: 9px;
     white-space: normal;
   }
+  /* It takes the row's width and gives it none: a long name, kept to one line,
+     would widen both columns past the screen. */
   .workspace-title {
     grid-column: 1 / -1;
     grid-row: 2;
+    width: 0;
+    min-width: 100%;
   }
 }
 
