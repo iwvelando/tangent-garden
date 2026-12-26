@@ -113,18 +113,17 @@ jobs:
   # Both Go passes, native and then under race detection, split across
   # runners: on its own, one engine3 package took 15 of the 20 minutes `check`
   # allows under race, and physical up to 15 natively with coverage (#749),
-  # which the native pass no longer builds with (#887). Packages
-  # run side by side and a package's tests one after another, so a shard lasts
-  # about as long as its longest package's share. scripts/go-race.mjs packs
-  # each package's tests by their recorded race and native durations
-  # (scripts/go-race-durations.json, #853) so every shard gets about a sixth
-  # of each; together the shards run every test once natively, and every test
-  # but the exemptions scripts/raceguard proves (scripts/go-race-exempt.json,
-  # #888) once under race.
-  # scripts/go-race.test.mjs checks that the slowest shard's race tests and
-  # its native share fit their steps on a slow runner. Dealing out every nth name instead left shards
-  # 6 to 20 minutes long, as added names moved slow tests together (#610, #616,
-  # #670). The native share runs in the same jobs, rather than jobs of its
+  # which the native pass no longer builds with (#887). Under race, packages
+  # run side by side and a package's tests one after another; natively, a long
+  # package is spread over the runner's cores (#853). scripts/go-race.mjs
+  # packs the tests by their recorded race and native durations
+  # (scripts/go-race-durations.json) so the shards end together; between them
+  # they run every test once natively, and every test but the exemptions
+  # scripts/raceguard proves (scripts/go-race-exempt.json, #888) once under
+  # race. scripts/go-race.test.mjs checks that the slowest shard's race tests
+  # and its native share fit their steps on a slow runner. Dealing out every
+  # nth name instead left shards 6 to 20 minutes long, as added names moved
+  # slow tests together (#610, #616, #670). The native share runs in the same jobs, rather than jobs of its
   # own, since a pull request run already starts 20 jobs at once.
   race:
     needs: reuse
