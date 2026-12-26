@@ -1171,9 +1171,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		at := rise.from * complex(s.Scale, 0)
 		r.At = [2]float64{real(at), imag(at)}
 		if stepped != nil {
-			rise.count(r, printed, func(k int) float64 {
-				return r.Frame + rise.place(k)*float64(rise.last*q.Grade.Layers)*q.Profile.LayerHeight
-			})
+			rise.count(r, printed, func(k int) float64 { return stepped.top(rise.place(k)) })
 		}
 	}
 	if s.Eye != nil {

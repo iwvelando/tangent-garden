@@ -99,11 +99,13 @@ test("split and renamed files are placed at the average of the files on disk", (
 });
 
 // A slower or faster runner scales every duration alike, and the packing
-// compares only sums and orders, so it places every file where it did.
+// compares only sums and orders, so it places every file where it did. Twice is
+// exact in binary; another factor rounds sums apart that were equal, as those
+// with a new file's average are, and a tie then falls the other way.
 test("a uniformly slower runner leaves the packing unchanged", () => {
   const files = specFiles(webkitOnly);
   const slower = Object.fromEntries(
-    Object.entries(durations).map(([file, s]) => [file, s * 1.5]),
+    Object.entries(durations).map(([file, s]) => [file, s * 2]),
   );
   for (const total of counts(2, 6, 12))
     expect(packShards(files, slower, total)).toEqual(

@@ -1,6 +1,7 @@
 package physical
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -8,6 +9,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -994,6 +996,19 @@ func TestGradeCountsWhatPrints(t *testing.T) {
 	triangles.Tiling, triangles.Isometry = "3,7", &engine.LaceIsometry{Offset: 0.2, Direction: 0.6}
 	countsWhatPrints(t, stars, RimClean, 3)
 	countsWhatPrints(t, triangles, RimCrop, 7)
+
+	// A low rise under half a layer still stands a whole one above the floor,
+	// which shortens the first step: each top reported is the one built.
+	for _, order := range []string{OrderUp, OrderDown} {
+		q := graded(starLace(3, 1000), 120, RimClean, Grade{By: GradeGeneration, Order: order, Layers: 2})
+		q.Design.Relief, q.Design.Simplify = 0.05, true
+		s := buildLace(t, q)
+		for _, g := range s.Grade.Generations {
+			if !slices.ContainsFunc(s.Grade.Landings, func(l ClimbLanding) bool { return l.Top == g.Top }) {
+				t.Errorf("%s: %+v stands at no landing of %+v", order, g, s.Grade.Landings)
+			}
+		}
+	}
 }
 
 // countsWhatPrints builds a lace both ways up, whose rim cuts generation cut to
@@ -1037,5 +1052,44 @@ func countsWhatPrints(t *testing.T, lace engine.LaceRequest, rim string, cut int
 	}
 	if last[OrderUp] != last[OrderDown] {
 		t.Errorf("generations to %d up and %d down", last[OrderUp], last[OrderDown])
+	}
+}
+
+// Removal can take every line of a disk drawn finer than its printer's. By
+// distance as at one height, the line's own check says so, in a reply JSON can
+// carry.
+func TestGradeOfNothing(t *testing.T) {
+	for _, floor := range []float64{0, 1.6} {
+		q := graded(starLace(2, 1000), 60, RimClean, Grade{By: GradeDistance, Order: OrderUp})
+		q.Design.Line, q.Design.Floor, q.Design.Simplify = 1.5, floor, true
+		s := buildLace(t, q)
+		if s.Grade.Low != floor+1 || s.Grade.High != floor+1 {
+			t.Errorf("nothing stands from %g to %g mm", s.Grade.Low, s.Grade.High)
+		}
+		for _, id := range []string{"line", "climb"} {
+			if c := laceCheck(t, s, id); c.Status != StatusFail {
+				t.Errorf("%+v", c)
+			}
+		}
+		if _, err := json.Marshal(s); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// The ceilings the app builds a disk under let the pair tests finish: the long
+// triangles of a wide crop's few lines take more than 20 million.
+func TestGradeFinishesItsCheck(t *testing.T) {
+	lace := starLace(5, 700)
+	lace.Tiling, lace.Isometry = "5,4", &engine.LaceIsometry{Offset: 0.4, Direction: 1}
+	q := graded(lace, 240, RimCrop, Grade{By: GradeDistance, Order: OrderUp})
+	q.Clip, q.Lines, q.Design.Simplify = 0.45, LinesBoth, true
+	s, err := BuildLaceSolid(q, LimitsFor(q))
+	if err != nil {
+		t.Fatal(err)
+	}
+	required(t, s)
+	if s.Mesh.PairTests <= DefaultLimits.PairTests {
+		t.Errorf("only %d pairs: the fixture no longer passes the usual ceiling", s.Mesh.PairTests)
 	}
 }

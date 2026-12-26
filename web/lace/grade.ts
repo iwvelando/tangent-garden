@@ -43,22 +43,26 @@ export const openingGrade = (by: GradeBy = "distance"): Grade => ({
   layers: openingLayers[by],
 });
 // Another reading of the same settings: layers still as they opened open as the
-// new reading's.
-export const readBy = (g: Grade, by: GradeBy): Grade => ({
-  ...g,
-  by,
-  layers: g.layers === openingLayers[g.by] ? openingLayers[by] : g.layers,
-});
+// new reading's, and a value left unusable, whose field may now be hidden, as it
+// opened too.
+export const readBy = (g: Grade, by: GradeBy): Grade =>
+  settledGrade({
+    ...g,
+    by,
+    layers: g.layers === openingLayers[g.by] ? openingLayers[by] : g.layers,
+  });
 
 // The most layers a link carries: the tallest climb's in the thinnest. Go
 // bounds the rise itself.
 const maxLayers = 50_000;
+const highs: [number, number] = [0, 2000];
+const fulls: [number, number] = [0, 1000];
 export const gradeSchema: SchemaOf<Grade> = {
   fields: {
     by: { options: { distance: true, generation: true, neighbors: true } },
     order: { options: { up: true, down: true } },
-    high: { range: [0, 2000] },
-    full: { optional: { range: [0, 1000] } },
+    high: { range: highs },
+    full: { optional: { range: fulls } },
     from: { optional: { options: { disk: true } } },
     layers: { range: [1, maxLayers] },
   },
@@ -105,10 +109,18 @@ export const obstructed = (g: Grade | undefined, tiling: string) =>
     : undefined;
 // A value no link can hold, before Go is asked.
 export function gradeProblem(g: Grade) {
-  if (g.by === "distance")
-    return Number.isFinite(g.high)
+  if (g.by === "distance") {
+    if (!Number.isFinite(g.high))
+      return { field: "grade.high", message: "Enter a length in millimeters." };
+    // Go reads 0 as automatic, which an empty field asks for.
+    return g.full === undefined || g.full > 0
       ? undefined
-      : { field: "grade.high", message: "Enter a length in millimeters." };
+      : {
+          field: "grade.full",
+          message:
+            "The distance of full height must be above 0; empty chooses it automatically.",
+        };
+  }
   return wholeLayers(g.layers)
     ? undefined
     : {
@@ -119,16 +131,18 @@ export function gradeProblem(g: Grade) {
 // A link's whole layers.
 export const gradeWhole = (g: Grade | undefined) =>
   !g || Number.isInteger(g.layers);
-// Settings that can be prepared and linked: a value left unusable, whose field
-// has gone, returns to the opening one.
+// Settings a link can hold: a value it cannot, whose field has gone, returns to
+// the opening one.
+const holds = ([least, most]: [number, number], v: number) =>
+  v >= least && v <= most;
 export function settledGrade(g: Grade): Grade {
   const { by, order, from } = g;
   const open = openingGrade(by);
   return {
     by,
     order,
-    high: Number.isFinite(g.high) ? g.high : open.high,
-    ...(g.full !== undefined && Number.isFinite(g.full) && { full: g.full }),
+    high: holds(highs, g.high) ? g.high : open.high,
+    ...(g.full !== undefined && holds(fulls, g.full) && { full: g.full }),
     ...(from && { from }),
     layers: wholeLayers(g.layers) ? g.layers : open.layers,
   };

@@ -12,6 +12,7 @@ import {
 } from "../web/lace/grade";
 import {
   defaultPhysical,
+  lacePhysicalLink,
   physicalProblem,
   settledPhysical,
   solidRequest,
@@ -129,11 +130,30 @@ test("the request holds the chosen reading's values alone, and the draft keeps t
     { ...g, high: NaN },
   );
   expect(gradeProblem({ ...g, high: NaN })?.field).toBe("grade.high");
+  // Only an empty distance is automatic, as the help says.
+  for (const full of [0, -1])
+    expect(gradeProblem({ ...g, full })?.field).toBe("grade.full");
+  expect(gradeProblem({ ...g, full: undefined })).toBeUndefined();
   for (const layers of [NaN, 0, 2.5, 1e9]) {
     expect(gradeProblem({ ...g, by: "generation", layers })?.field).toBe(
       "grade.layers",
     );
     expect(settledGrade({ ...g, by: "neighbors", layers }).layers).toBe(10);
+  }
+  // Another reading hides the last one's fields, where a value no link holds
+  // would leave the study's own link unable to open.
+  for (const [was, by] of [
+    [{ ...g, by: "generation", layers: NaN }, "distance"],
+    [{ ...g, by: "generation", layers: 2.5 }, "distance"],
+    [{ ...g, high: NaN }, "generation"],
+    [{ ...g, high: 2001 }, "generation"],
+    [{ ...g, full: -1 }, "neighbors"],
+    [{ ...g, full: 1001 }, "neighbors"],
+  ] as const) {
+    const p = shaped({ grade: readBy(was, by) });
+    expect(physicalProblem(p)).toBeUndefined();
+    const linked = JSON.parse(JSON.stringify(p));
+    expect(lacePhysicalLink(linked, "lace.physical")).toEqual(p);
   }
   // A tiling that cannot alternate bars the solid, never a link.
   for (const [tiling, bars] of [

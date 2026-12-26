@@ -378,6 +378,10 @@ func (r *laceRise) smoothLace(m *Mesh, lv Levels, top func(complex128) float64, 
 			rep.Low, rep.High = math.Min(rep.Low, z), math.Max(rep.High, z)
 		}
 	}
+	if rep.Low > rep.High {
+		// Removal left no line: the checks say why.
+		rep.Low, rep.High = lv.Plan, lv.Plan
+	}
 	// Around the edge the distance runs between the two ends of the diameter
 	// through the reference, or from 0 to them where it lies past the edge.
 	toward := complex(edge, 0)
