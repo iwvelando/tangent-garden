@@ -6807,6 +6807,57 @@ test("a packing's rise by generation conforms in its settings, older links open 
   }
 });
 
+test("a lace's heights conform in its settings, older links open at one height, and a damaged one is refused by its field", async () => {
+  const { defaultLace } = await import("../web/lace/model");
+  const { defaultPhysical } = await import("../web/lace/physical");
+  const physical = { ...defaultPhysical("motif"), open: true };
+  const at = (grade?: unknown, more = {}) => ({
+    ...planarPreset(0),
+    lace: {
+      ...structuredClone(defaultLace),
+      physical: { ...physical, ...(grade !== undefined && { grade }), ...more },
+    },
+  });
+  const whole = { by: "distance", order: "up", high: 6, layers: 4 };
+  assert.equal("grade" in planarStudy(at()).lace!.physical!, false);
+  for (const saved of [
+    at(whole),
+    at({ ...whole, order: "down", full: 2.5, from: "disk" }),
+    at({ ...whole, by: "generation", layers: 1 }),
+    // Kept where they do not apply: a tiling that cannot alternate, a bowl.
+    at({ ...whole, by: "neighbors", layers: 10 }),
+    at(whole, { shape: "bowl" }),
+  ]) {
+    expect(planarStudy(saved as never)).toEqual(saved);
+    const decoded = await readStudyLink(
+      await writeStudyLink("2d", planarStudy(saved as never)),
+    );
+    expect(planarStudy(decoded.study)).toEqual(saved);
+  }
+  for (const [grade, field] of [
+    [{ ...whole, by: "color" }, "by"],
+    [{ ...whole, order: "out" }, "order"],
+    [{ ...whole, high: -1 }, "high"],
+    [{ ...whole, high: 2001 }, "high"],
+    [{ ...whole, high: undefined }, "high"],
+    [{ ...whole, full: -1 }, "full"],
+    [{ ...whole, from: "moon" }, "from"],
+    [{ ...whole, layers: 2.5 }, "layers"],
+    [{ ...whole, layers: 0 }, "layers"],
+    [{ ...whole, layers: 1e9 }, "layers"],
+    [{ ...whole, riser: "foot" }, "riser"],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy(at(grade) as never);
+    } catch (e) {
+      error = e;
+    }
+    expect(error, field).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(`lace.physical.grade.${field}`);
+  }
+});
+
 test("a relief that rises where lines crowd conforms in its settings, older links open without it, and a damaged one is refused by its field", async () => {
   const { defaultRelief } = await import("../web/relief/model");
   const ordinary = planarPreset(0);

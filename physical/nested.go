@@ -1,6 +1,9 @@
 package physical
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // The borders of a packing that climbs by generation (#777), traced a landing
 // at a time.
@@ -33,7 +36,7 @@ type nestedWall struct{ lo, hi, id int32 }
 // and borders, as partition gives them.
 func (c *climbField) nested(g *Grid, lim Limits) ([]complex128, []climbSeg, error) {
 	n, m := g.NX, g.NY
-	c.lab, c.drawn = make([]int32, n*m), make([]bool, n*m)
+	c.stand(g)
 	// A label's landing, −1 the floor.
 	landing := make([]int32, len(c.planes))
 	for l := range landing {
@@ -43,16 +46,6 @@ func (c *climbField) nested(g *Grid, lim Limits) ([]complex128, []climbSeg, erro
 		landing[l] = int32(k)
 	}
 	rank := make([]int32, n*m)
-	for j := range m {
-		for i := range n {
-			k := j*n + i
-			x := g.At(i, j)
-			if g.F[k] < 0 {
-				c.lab[k], _ = c.winner(x)
-			}
-			c.drawn[k] = c.covered(x) == (g.F[k] < 0)
-		}
-	}
 	for k, l := range c.lab {
 		rank[k] = landing[l]
 	}
@@ -71,7 +64,7 @@ func (c *climbField) nested(g *Grid, lim Limits) ([]complex128, []climbSeg, erro
 		if first[e] > 0 {
 			return walls[first[e]]
 		}
-		s := &climbCell{c: c, x0: g.At(k%n, k/n), step: g.H, f: [4]float64{g.F[k], g.F[l], g.F[l], g.F[k]}, drawn: c.drawn[k] && c.drawn[l]}
+		s := &climbCell{c: c, x0: g.At(k%n, k/n), step: g.H, f: [4]float64{g.F[k], g.F[l], g.F[l], g.F[k]}, drawn: c.drawn[k] && c.drawn[l], low: c.lowerings(k, l)}
 		if l == k+n {
 			s.f = [4]float64{g.F[k], g.F[k], g.F[l], g.F[l]}
 		}
@@ -227,4 +220,66 @@ func (c *climbField) nested(g *Grid, lim Limits) ([]complex128, []climbSeg, erro
 		}
 	}
 	return pts, segs, nil
+}
+
+// stand labels the grid's nodes by what stands there.
+func (c *climbField) stand(g *Grid) {
+	c.lab, c.drawn = make([]int32, len(g.F)), make([]bool, len(g.F))
+	for k, f := range g.F {
+		x := g.At(k%g.NX, k/g.NX)
+		if f < 0 {
+			c.lab[k], _ = c.winner(x)
+		}
+		c.drawn[k] = c.covered(x) == (f < 0)
+	}
+	c.clear(g)
+}
+
+// clear lowers every raised piece too thin to print to the highest landing it
+// leans on (#779). A rim or crop that cuts a tall tile's line just past its edge
+// leaves one, and so does the side of a line beside a taller one. A piece that
+// leans on nothing stays, for the check to report, unless it is a speck.
+func (c *climbField) clear(g *Grid) {
+	if c.clears == 0 {
+		return
+	}
+	c.lowered = map[int][2]int32{}
+	n := g.NX
+	for range len(c.tread) {
+		changed := false
+		for _, f := range c.thin(g, c.clears) {
+			foot := c.planes[c.tread[f.level-1]].z0
+			to := int32(0)
+			for _, k := range f.nodes {
+				for _, d := range [4]int{1, n, -1, -n} {
+					if l := c.lab[k+d]; l != 0 && c.planes[l].z0 < foot && (to == 0 || c.planes[l].z0 > c.planes[to].z0) {
+						to = l
+					}
+				}
+			}
+			if to == 0 {
+				// A speck of filling that meets the lace only across a node's
+				// corner, as Clean's do, goes.
+				if len(f.nodes) <= 3 && !slices.ContainsFunc(f.nodes, func(k int) bool { return c.covered(g.At(k%n, k/n)) }) {
+					for _, k := range f.nodes {
+						g.F[k], c.lab[k], c.drawn[k] = snap*g.H, 0, true
+					}
+					changed = true
+				}
+				continue
+			}
+			for _, k := range f.nodes {
+				from := c.lab[k]
+				if was, ok := c.lowered[k]; ok {
+					from = was[0]
+				}
+				c.lowered[k] = [2]int32{from, to}
+				c.lab[k] = to
+			}
+			changed = true
+		}
+		if !changed {
+			return
+		}
+	}
 }

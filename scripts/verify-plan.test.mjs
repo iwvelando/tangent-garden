@@ -3193,6 +3193,7 @@ test("a module that only builds data as it loads is told from one that runs", ()
 
 const settingsModules = [
   "web/lace/eye.ts",
+  "web/lace/grade.ts",
   "web/lace/physical.ts",
   "web/relief/births.ts",
   "web/relief/climb.ts",

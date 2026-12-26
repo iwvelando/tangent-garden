@@ -365,10 +365,11 @@ type flatStrokes struct {
 }
 
 // flatStroke runs from (ax, ay) by (ex, ey), inv being one over its length
-// squared, or is a whole circle of radius ring about (ax, ay).
+// squared, or is a whole circle of radius ring about (ax, ay), or a lace's arc.
 type flatStroke struct {
 	ax, ay, ex, ey, inv, top, ring float64
 	label                          int32
+	arc                            *Stroke
 }
 
 func newFlatStrokes(c *climbField) *flatStrokes {
@@ -381,7 +382,7 @@ func newFlatStrokes(c *climbField) *flatStrokes {
 	for i, s := range c.strokes {
 		e := s.b - s.a
 		z := c.top(s.s0)
-		f.strokes[i] = flatStroke{real(s.a), imag(s.a), real(e), imag(e), 1 / dot(e, e), z, s.ring, c.label(plane{z0: z})}
+		f.strokes[i] = flatStroke{real(s.a), imag(s.a), real(e), imag(e), 1 / dot(e, e), z, s.ring, c.label(plane{z0: z}), s.arc}
 		order[i] = int32(i)
 	}
 	slices.SortStableFunc(order, func(i, j int32) int { return cmp.Compare(f.strokes[j].top, f.strokes[i].top) })
@@ -416,6 +417,12 @@ func (f *flatStrokes) over(x complex128) *flatStroke {
 		dx, dy := px-s.ax, py-s.ay
 		if s.ring > 0 {
 			if d := math.Sqrt(dx*dx+dy*dy) - s.ring; d*d <= f.half2 {
+				return s
+			}
+			continue
+		}
+		if s.arc != nil {
+			if d := s.arc.Distance(x); d*d <= f.half2 {
 				return s
 			}
 			continue

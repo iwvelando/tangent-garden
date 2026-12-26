@@ -54,6 +54,9 @@ func newClimbLevels(at []float64, floor, low, high float64, p Profile) *climbLev
 	// 4.3999999999999995.
 	plain := func(h float64) float64 { return math.Round(h*1e9) / 1e9 }
 	l := &climbLevels{at: at, floor: onLayer(floor), bead: p.ExtrusionWidth}
+	if floor == 0 {
+		l.floor = 0 // openwork stands on the bed (#779)
+	}
 	for _, s := range at {
 		asked := plain(floor + low + (high-low)*s)
 		n := max(l.floor+1, onLayer(asked))
@@ -288,6 +291,25 @@ func (c *climbField) landings(r *ClimbReport, area []float64) {
 // less three quarters of their spacing, is, so a wall of exactly the need
 // always passes. Each piece is reported once, on its lowest landing.
 func (c *climbField) fins(g *Grid, need float64) (at []Cell, level []int) {
+	for _, f := range c.thin(g, need) {
+		var sum complex128
+		for _, k := range f.nodes {
+			sum += g.At(k%g.NX, k/g.NX)
+		}
+		mid := sum / complex(float64(len(f.nodes)), 0)
+		at = append(at, Cell{Center: mid, X: real(mid), Y: imag(mid), Radius: need / 2, Nodes: len(f.nodes), Status: CellFail})
+		level = append(level, f.level)
+	}
+	return at, level
+}
+
+// fin is one such piece: its nodes and its lowest level, from 1.
+type fin struct {
+	nodes []int
+	level int
+}
+
+func (c *climbField) thin(g *Grid, need float64) (out []fin) {
 	n := g.NX
 	fine := 1 // points to a grid step
 	if g.H > need/4+1e-12 {
@@ -370,17 +392,13 @@ func (c *climbField) fins(g *Grid, need float64) (at []Cell, level []int) {
 			if wide {
 				continue
 			}
-			var sum complex128
 			for _, k := range piece {
 				thin[k] = true
-				sum += g.At(k%n, k/n)
 			}
-			mid := sum / complex(float64(len(piece)), 0)
-			at = append(at, Cell{Center: mid, X: real(mid), Y: imag(mid), Radius: need / 2, Nodes: len(piece), Status: CellFail})
-			level = append(level, first[t])
+			out = append(out, fin{slices.Clone(piece), first[t]})
 		}
 	}
-	return at, level
+	return out
 }
 
 // maxBetween bounds the triangles between makes, against memory: each takes

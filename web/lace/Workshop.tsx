@@ -68,6 +68,34 @@ import {
   drawEye,
   eyeExtent,
 } from "./EyeView";
+import {
+  gradeClimb,
+  gradeEnds,
+  gradeHelp,
+  gradeOf,
+  gradeTops,
+  gradeUnavailable,
+  landingTiles,
+  obstructed,
+  openingGrade,
+  readBy,
+  tileGenerationText,
+  type Grade,
+  type GradeBy,
+} from "./grade";
+import { Obstruction, ObstructionLegend } from "./Obstruction";
+import {
+  LandingNote,
+  LandingSlider,
+  shownLanding,
+  TiltedControls,
+  TiltedRelief,
+  useTilted,
+  type TiltedSolid,
+} from "../relief/Tilted";
+import { SteadyNote } from "../relief/SteadyNote";
+import "../relief/relief.css";
+import { landingArea, landingLayers } from "../relief/climb";
 import type { LaceRequest, LaceResult } from "./model";
 import {
   bowlMemory,
@@ -77,6 +105,7 @@ import {
   takePreparing,
   physicalLabel,
   physicalProblem,
+  settledPhysical,
   solidRequest,
   type CheckItem,
   type LacePhysical,
@@ -279,12 +308,24 @@ export function PhysicalWorkshop({
   const p = settings;
   const raised = p.treatment === "raised";
   const bowl = p.shape === "bowl";
+  // A graded lace opens tilted, where its heights show, unless asked from
+  // above, and turning it around prepares it at once.
+  const tilt = useTilted();
+  const [above, setAbove] = useState(false);
+  const [viewFailed, setViewFailed] = useState("");
+  const turned = useRef(false);
   const [show, setShow] = useState<BowlShow>("printed");
   const [turnReset, setTurnReset] = useState(0);
   const request = useMemo(() => solidRequest(source, p), [source, p]);
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
-  const problem = physicalProblem(p);
+  // The lines' heights, where they can differ, and the tiles that keep
+  // neighbors from alternating.
+  const grade = gradeOf(p);
+  const noGrade = gradeUnavailable(p);
+  const obstruction = obstructed(grade, source.tiling);
+  const lastGrade = useRef<Grade | undefined>(undefined);
+  const problem = physicalProblem(p) ?? obstruction;
   const engineError = error?.key === key ? error : undefined;
   const blocked = !!problem || !!scalarError || scalarPending;
 
@@ -387,6 +428,14 @@ export function PhysicalWorkshop({
     saveFile(new Blob([s.package as BlobPart], { type: "model/3mf" }), name);
   }
 
+  useEffect(() => {
+    if (!turned.current) return;
+    turned.current = false;
+    void prepare();
+  }, [key]);
+
+  const regrade = (change: (g: Grade) => Grade) =>
+    update((s) => (s.grade ? { ...s, grade: change(s.grade) } : s));
   const set = <K extends keyof LacePhysical>(k: K, v: LacePhysical[K]) =>
     update((s) => ({ ...s, [k]: v }));
   // A length in millimeters, or a fraction of the disk, as a constant
@@ -452,6 +501,34 @@ export function PhysicalWorkshop({
   const mode = useDetailMode(subject, quiet, viewRef);
   const region = mode.region;
   const detail = mode.detailing && subject && region ? subject : undefined;
+  // The graded solid as the tilted view reads a climb.
+  const graded = s?.grade;
+  const climb = useMemo(() => graded && gradeClimb(graded), [graded]);
+  const slanted = useMemo<TiltedSolid | undefined>(
+    () => s && climb && { ...s, climb },
+    [s, climb],
+  );
+  // The slivers removal lowered are among what it changed.
+  const drawn = useMemo(
+    () =>
+      s && {
+        ...s,
+        ...(graded?.loweredAt && {
+          simplifiedAt: [...(s.simplifiedAt ?? []), ...graded.loweredAt],
+        }),
+      },
+    [s, graded],
+  );
+  // The point heights are read from, where the plaque holds it.
+  const reference = useMemo<[number, number, number] | undefined>(
+    () =>
+      graded && s && Math.hypot(...graded.at) < s.radius
+        ? [...graded.at, graded.order === "up" ? graded.low : graded.high]
+        : undefined,
+    [graded, s],
+  );
+  const marked =
+    reference && (graded!.from ? "Disk's center" : "First tile's center");
   // The suggestion beside the seat's fields, from a current report.
   const suggestion = current ? keyhole?.suggestion : undefined;
   const padSuggestion = current ? keyhole?.bonded?.suggestion : undefined;
@@ -533,9 +610,25 @@ export function PhysicalWorkshop({
     ) => {
       leftOutTiles(g, X, Y, k, p);
       if (s?.eye) drawEye(s.eye, g, X, Y, k, p);
+      if (reference) {
+        g.fillStyle = p.probe;
+        g.beginPath();
+        g.arc(
+          X(reference[0]),
+          Y(reference[1]),
+          5 * devicePixelRatio,
+          0,
+          2 * Math.PI,
+        );
+        g.fill();
+      }
     },
-    [leftOutTiles, s],
+    [leftOutTiles, s, reference],
   );
+  const plain = !behind && !sideways && !detail;
+  const tilted = !!slanted && !above && !viewFailed && plain;
+  // In place of a drawing that no longer answers the settings.
+  const barred = !!obstruction && !!overlay && !detail;
   return (
     <FieldErrorContext.Provider value={target ?? null}>
       <div className="workspace-body lace-workshop">
@@ -576,7 +669,7 @@ export function PhysicalWorkshop({
                     onChange={(e) => {
                       const shape = e.currentTarget.value as Shape;
                       update(({ shape: _, ...s }) =>
-                        shape === "bowl" ? { ...s, shape } : s,
+                        settledPhysical(shape === "bowl" ? { ...s, shape } : s),
                       );
                     }}
                   >
@@ -587,9 +680,10 @@ export function PhysicalWorkshop({
                 <Field label="Treatment" help={workshopHelp.treatment}>
                   <select
                     value={p.treatment}
-                    onChange={(e) =>
-                      set("treatment", e.currentTarget.value as Treatment)
-                    }
+                    onChange={(e) => {
+                      const treatment = e.currentTarget.value as Treatment;
+                      update((s) => settledPhysical({ ...s, treatment }));
+                    }}
                   >
                     <option value="raised">Raised lines</option>
                     <option value="recessed">Recessed grooves</option>
@@ -620,9 +714,94 @@ export function PhysicalWorkshop({
                     "design.relief",
                     p.relief,
                     (s, v) => ({ ...s, relief: v }),
-                    workshopHelp.relief[p.treatment],
+                    grade ? gradeHelp.low : workshopHelp.relief[p.treatment],
                   )}
                 </div>
+                {/* A bowl's heights wait for the shell. */}
+                {!bowl && (
+                  <Field label="Heights" help={gradeHelp.by}>
+                    <select
+                      value={grade?.by ?? "one"}
+                      disabled={!!noGrade}
+                      onChange={(e) => {
+                        const by = e.currentTarget.value;
+                        if (p.grade) lastGrade.current = p.grade;
+                        update(({ grade: was, ...s }) => {
+                          if (by === "one") return s;
+                          const from = was ?? lastGrade.current;
+                          return {
+                            ...s,
+                            grade: from
+                              ? readBy(from, by as GradeBy)
+                              : openingGrade(by as GradeBy),
+                          };
+                        });
+                      }}
+                    >
+                      <option value="one">One height</option>
+                      <option value="distance">Rise by distance</option>
+                      <option value="generation">Rise by generation</option>
+                      <option value="neighbors">Alternate neighbors</option>
+                    </select>
+                  </Field>
+                )}
+                {!bowl && noGrade && <p className="note">{noGrade}</p>}
+                {grade?.by === "distance" && (
+                  <>
+                    <div className="pair">
+                      {length(
+                        "grade.high",
+                        grade.high,
+                        (s, v) =>
+                          s.grade
+                            ? { ...s, grade: { ...s.grade, high: v } }
+                            : s,
+                        gradeHelp.high,
+                      )}
+                      {length(
+                        "grade.full",
+                        grade.full,
+                        (s, v) => {
+                          if (!s.grade) return s;
+                          const { full: _, ...g } = s.grade;
+                          return {
+                            ...s,
+                            grade: Number.isNaN(v) ? g : { ...g, full: v },
+                          };
+                        },
+                        gradeHelp.full,
+                      )}
+                    </div>
+                    <Field label="Measured from" help={gradeHelp.from}>
+                      <select
+                        value={grade.from ?? "tile"}
+                        onChange={(e) => {
+                          const disk = e.currentTarget.value === "disk";
+                          regrade(({ from: _, ...g }) =>
+                            disk ? { ...g, from: "disk" } : g,
+                          );
+                        }}
+                      >
+                        <option value="tile">The first tile's center</option>
+                        <option value="disk">The disk's center</option>
+                      </select>
+                    </Field>
+                  </>
+                )}
+                {grade && grade.by !== "distance" && !obstruction && (
+                  <Field label="Layers per step" help={gradeHelp.layers}>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={Number.isNaN(grade.layers) ? "" : grade.layers}
+                      onChange={(e) => {
+                        const layers = e.currentTarget.valueAsNumber;
+                        regrade((g) => ({ ...g, layers }));
+                      }}
+                    />
+                  </Field>
+                )}
                 <Field label="Wall preset" help={workshopHelp.preset}>
                   <select
                     value={preset ?? ""}
@@ -991,7 +1170,7 @@ export function PhysicalWorkshop({
           <div className="workspace-figure">
             <div
               ref={viewRef}
-              className="garden-view workspace-view lace-workshop-view"
+              className={`garden-view workspace-view lace-workshop-view${tilted && !barred ? " tilted" : ""}`}
               aria-busy={running}
               style={
                 behind
@@ -1004,7 +1183,13 @@ export function PhysicalWorkshop({
                     : undefined
               }
             >
-              {behind ? (
+              {barred ? (
+                <Obstruction
+                  lace={overlay}
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                />
+              ) : behind ? (
                 <KeyholeBack
                   report={keyhole}
                   which={which}
@@ -1035,11 +1220,25 @@ export function PhysicalWorkshop({
                   show={show}
                   reset={turnReset}
                 />
+              ) : tilted ? (
+                <TiltedRelief
+                  solid={slanted}
+                  tilt={tilt}
+                  stale={!current}
+                  busy={running}
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                  onFail={setViewFailed}
+                  mark={reference}
+                />
               ) : s ? (
                 <div className="detail-plaque">
                   <PlaqueTopView
-                    solid={s}
+                    solid={drawn!}
                     decorate={decorate}
+                    climb={graded}
+                    smooth={graded?.by === "distance"}
+                    landing={shownLanding(climb, tilt.landing)?.top}
                     extent={s.eye && eyeExtent(s.eye)}
                     dark={theme.dark}
                     scheme={theme.scheme}
@@ -1067,6 +1266,59 @@ export function PhysicalWorkshop({
               )}
             </div>
             <div className="workspace-notes">
+              {barred && (
+                <ObstructionLegend dark={theme.dark} scheme={theme.scheme} />
+              )}
+              {graded && plain && !barred && (
+                <div className="keyhole-faces" role="group" aria-label="View">
+                  {[false, true].map((v) => (
+                    <button
+                      key={String(v)}
+                      type="button"
+                      aria-pressed={tilted === !v}
+                      disabled={!v && !!viewFailed}
+                      onClick={() => setAbove(v)}
+                    >
+                      {v ? "From above" : "Tilted"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {graded && plain && !barred && (
+                <div className="relief-order">
+                  <button
+                    type="button"
+                    disabled={!grade}
+                    onClick={() => {
+                      turned.current = true;
+                      regrade((g) => ({
+                        ...g,
+                        order: g.order === "up" ? "down" : "up",
+                      }));
+                    }}
+                  >
+                    Reverse the climb
+                  </button>
+                  <SteadyNote
+                    testid="grade-ends"
+                    text={`${gradeEnds(graded, grade?.order ?? graded.order)}${running ? " Preparing…" : ""}`}
+                    longest={`${gradeEnds(graded, "down")} Preparing…`}
+                  />
+                </div>
+              )}
+              {graded && viewFailed && (
+                <p className="note">The tilted view: {viewFailed}</p>
+              )}
+              {tilted && !barred && (
+                <TiltedControls
+                  solid={slanted}
+                  tilt={tilt}
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                  marked={marked}
+                  named={(top) => landingTiles(graded!, top)}
+                />
+              )}
               {keyhole && (
                 <div className="keyhole-toggles">
                   <KeyholeFaces
@@ -1107,14 +1359,29 @@ export function PhysicalWorkshop({
               {s?.bowl && (
                 <BowlLegend solid={s} dark={theme.dark} scheme={theme.scheme} />
               )}
-              {s && !s.bowl && !behind && !sideways && (
+              {s && !s.bowl && !behind && !sideways && !tilted && !barred && (
                 <PlaqueLegend
-                  solid={s}
+                  solid={drawn!}
+                  climbing={!!graded}
+                  marked={marked}
                   dark={theme.dark}
                   scheme={theme.scheme}
                   leftOut={!!s.cutoff.tiles}
                   eye={!!s.eye}
                 />
+              )}
+              {climb?.landings && !tilted && plain && !barred && (
+                <>
+                  <div className="relief-sliders">
+                    <LandingSlider climb={climb} tilt={tilt} />
+                  </div>
+                  <LandingNote
+                    climb={climb}
+                    tilt={tilt}
+                    above
+                    named={(top) => landingTiles(graded!, top)}
+                  />
+                </>
               )}
             </div>
           </div>
@@ -1178,9 +1445,11 @@ function Report({
           ? `The relief's sides slope to ${readout(b.slope)}° from vertical as it prints, each foot reaching at most ${readout(b.inset ?? 0, 2)} mm out. `
           : null}
         {count(s.cutoff.admitted)} of {count(s.source.tiles)} tiles kept. {why}{" "}
-        {s.levels.Plan > s.levels.Rest
-          ? `Lines rise to ${readout(s.levels.Plan)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
-          : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
+        {s.grade
+          ? gradeTops(s.grade, s.levels.Rest, s.cutoff.reason === "clip")
+          : s.levels.Plan > s.levels.Rest
+            ? `Lines rise to ${readout(s.levels.Plan)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
+            : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
       </p>
       <Checks
         title="The solid"
@@ -1197,6 +1466,29 @@ function Report({
         title="Notes"
         checks={s.checks.filter((c) => !c.required && !eyeCheck(c))}
       />
+      {s.grade?.generations && (
+        <details className="lace-workshop-work">
+          <summary>Each generation's height</summary>
+          <ol className="fractal-levels" aria-label="Each generation">
+            {s.grade.generations.map((g) => (
+              <li key={g.generation}>{tileGenerationText(g)}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {s.grade?.landings && (
+        <details className="lace-workshop-work">
+          <summary>Each landing's layers</summary>
+          <ol className="fractal-levels" aria-label="Each landing">
+            {s.grade.landings.map((l) => (
+              <li key={l.from}>
+                {readout(l.top, 4)} mm high, {landingLayers(l)},{" "}
+                {landingArea(l, "of it shows")}.
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       <details className="lace-workshop-work">
         <summary>Construction and work</summary>
         {b && (

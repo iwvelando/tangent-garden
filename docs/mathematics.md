@@ -1035,7 +1035,7 @@ An openwork lace disk may hang from a cord or hook through an **eye** grown from
 
 **Frames.** Coordinates are the art's, in millimeters, seen from the front, as the seat's. The art hangs turned `θ` degrees counterclockwise on the wall (`turn`, any finite angle, 0 as drawn), so the wall's up is `u = (sin θ, cos θ)` and its right `v = (cos θ, −sin θ)`. The opening's diameter is `d` (`opening`), the material around it `m` (`material`, absent for the minimum wall), and the eye's outer radius `r_e = d/2 + m`.
 
-**The axis.** The eye lies on the line along `u` through the center of mass, so the piece hangs as turned. Openwork is one height, so the centroid of the sampled field's material nodes, `G`, stands for it, and the axis lies `a = G·v` to the right of the center.
+**The axis.** The eye lies on the line along `u` through the center of mass, so the piece hangs as turned. For openwork of one height the centroid of the sampled field's material nodes, `G`, stands for it. Where the lines' heights differ ([Graded lace](#graded-lace)) each node counts by the height over it. Either way the axis lies `a = G·v` to the right of the center.
 
 **Two styles.**
 
@@ -1064,9 +1064,61 @@ Both then cut the opening, `F ← max(F, d/2 − |x − c|)`. Neither style chan
 | `eye-joint`, The eye joins the lace (required, sampled) | a tab's joint is at least the minimum wall less `h/2`, or a hole's frame either side along `v` less `h/4` |
 | `eye-tilt`, The piece hangs as turned (note) | the tilt is within 1°, the seat's degree |
 
+On a [graded](#graded-lace) disk the eye has the same footprint and stands at the frame's height.
+
 The envelope check takes the solid's measured width when it exceeds the diameter, since a tab reaches past the plaque. A tab's outline encloses it in the plaque's polygon, which openwork never draws. The solid prints flat on the bed: every face is horizontal or vertical, so it needs no support. The package holds one object titled "with a hanging eye", and its settings record the eye as asked.
 
-**Limits.** Every length of the eye is above 0 and at most 300 mm. That defends against untrusted links only, as the plaque's diameter does: an eye that large already passes the field's node ceiling with any plaque at the automatic step, and an unbounded one would overflow the grid's node count. The eye is a planar footprint (the shape and placement on the sampled field), so a later lace height field can grow the same eye.
+**Limits.** Every length of the eye is above 0 and at most 300 mm. That defends against untrusted links only, as the plaque's diameter does: an eye that large already passes the field's node ceiling with any plaque at the automatic step, and an unbounded one would overflow the grid's node count. The eye is a planar footprint, the shape and placement on the sampled field, so a graded disk grows the same one.
+
+### Graded lace
+
+A raised disk's lines can stand at different heights (`physical/grade.go`, the request's `grade`): by hyperbolic distance from a point, by the generation each tile was reflected in, or tile about tile. Each reading is a value `s` from 0 to 1 on the disk itself, before any millimeter enters (`laceRise`). The plan is the uniform disk's in every case, so its rim policies, cells, separation and removal are unchanged.
+
+| `grade.by` | `s`, climbing up | Belongs to |
+| --- | --- | --- |
+| `distance` | `min(1, d(z, o)/D)` | A point `z` of the disk |
+| `generation` | `g/G` | A line, by its tile or side |
+| `neighbors` | 0 or 1 | A line, by its tile |
+
+`grade.order` is `up`, or `down` for the other end high: `1 − s` for the first two, and the other tiles for neighbors.
+
+**Distance** is the disk's own, for curvature −1 (`engine.DiskDistance`):
+
+```text
+d(z, w) = 2 artanh |(z − w)/(1 − w̄z)|
+```
+
+It is `2 artanh |z|` from the center, and the same after any isometry moves both points. The reference `o` is the first tile's center, which the study's isometry `T` carries to `T(0)`, or, with `from: "disk"`, the disk's own center. So moving the rose either carries its heights along or draws it through heights that stay. The ideal boundary, `|z| = 1`, is infinitely far from every point, so there and past it, where an eye can reach, `s = 1`.
+
+`D` is the distance of full height, `full`. Absent, it is where the lace ends, at its farthest from `o`: with `ρ` the clip circle's radius on the disk, or without one that of the circle through the farthest line kept, `D = d(−ρo/|o|, o)`. It is read before removal and before the eye, neither of which changes it. A deeper patch can carry the edge farther out. Giving `full` fixes every height.
+
+The top at a point is `F + L + (H − L)·s`, with floor `F`, low rise `L` (the design's relief) and high rise `H` (`high`). It depends on the point alone. Two tiles that share a side give it one height, a tile the rim clips keeps the heights it had, and the frame has its own wherever it runs.
+
+**Generation** is `engine.LaceResult.Depth`, the least number of reflections from the first tile, which is also the least number of sides to cross. A tile's motif has its tile's. A side has the earlier of its two tiles' (`SideGenerations`). A tile the patch stops short of is never the earlier one, so a deeper patch changes no side. Neither a tile's size, its mirroring, the isometry nor the view enters. Each generation stands `n` whole printer layers past the last, `n` being `layers`, as [a packing's](#circles-that-rise-by-generation) do. Climbing up, another generation moves no other; climbing down, the last that prints has the low rise, and one more lifts the rest together.
+
+**Neighbors.** Tiles can be colored so that every two sharing a side differ exactly when `q` is even. The `q` tiles about a corner form a ring, each beside the next. An odd ring cannot alternate, and when all are even the parity of a tile's generation is such a coloring, since every step across a side changes it. So `{5,4}` alternates, and `{7,3}`, `{4,5}` and `{3,7}` do not. `Alternation` checks the coloring across every declared side, or returns the odd ring. The tiling decides rather than the patch: the first tile of `{3,7}` and its three neighbors alone would alternate, and the next ring would then break them. A request is refused under `grade.by` with the reason. Shared sides belong to a low tile and a high one, and stand low. Sides alone therefore have nothing to alternate, which is refused under `lines`.
+
+**Read by tile,** the frame and a tab eye belong to no tile and stand low.
+
+| Case | By distance | By tile |
+| --- | --- | --- |
+| Lines cross | One height at the point | The higher shows over its whole width |
+| A gap removal fills | Its own point's height | The lowest line within the minimum gap |
+| The frame | Its own distance | The low rise |
+| The eye | Its own distance | The low rise, but where a line crosses it |
+| Only one height is left | Fails **Rise from low to high** | Refused under `grade.by` |
+
+**Slivers.** A clip circle can leave, inside it, less of a line than the printer's finest wall and a grid step across. That scrap is the frame's: it takes the frame's height, and its generation counts as printing only where another line of it does. So a generation the rim cuts to scraps is reported as left out, and turned around it does not take the low rise. A line that crosses the circle can still leave against the low frame a piece that holds no disk of the finest wall. The check **Raised pieces too thin to print** then fails. With **Remove features below the minimums** on, each such piece is lowered whole to the highest line or frame it leans on, and the drawing marks it with the rest of what removal changed. A generation of which nothing then stands climbing up is left out in the same way, whichever way the lace climbs. A speck of at most three nodes of filling that meets the lace only at a corner goes.
+
+**The smooth solid** is the uniform disk's mesh with its top vertices moved to the surface. First, an edge of the top whose image strays more than the chord budget of 0.02 mm, or the longest edge of a triangle that does, is split at its middle in both its triangles, until none strays (`liftTop`). Walls stay upright. The surface comes to a point at `o`, so a vertex is put there when a line covers it. The check **Top within the chord budget** measures what is left.
+
+**The stepped solid** is a [climb](#climbing-reliefs)'s. Each stroke enters whole, a segment or minor arc at its exact distance, level at its step. Its borders are traced a landing at a time, as [a packing's](#circles-that-rise-by-generation) are, and its tops are [landings](#landings) on whole layers. With no floor the plan runs to the bed.
+
+**In the report,** `grade` gives the lowest and highest tops, the frame's, the point `at` heights are read from, and by distance `full`, the least and greatest distance around the lace's `edge`, and the `chord`. By tile it gives the `landings`, each generation's tiles that print and those `left` out, with its top, or how many `neighbors` stand low and high. `levels.Plan` is the low rise's top. The settings record an automatic `full` as the number it came to.
+
+**Accuracy.** Read back from the 3MF at a 0.2 mm step, heights by distance agree with the metric's other formula, `arcosh(1 + 2|z − w|²/((1 − |z|²)(1 − |w|²)))`, within 0.022 mm everywhere on the lines, moved and not, over a floor and open. By tile they agree to 10⁻⁶ mm with distances to the lines alone, everywhere but within 0.05 mm of a wall and beside what removal changed. Sections near the bed have the uniform disk's area within 0.1%.
+
+**Limits.** `high` is at most 2,000 mm, a climb's, and the build envelope refuses a relief too tall for its printer first. At 120 mm across, with `full` automatic, every high rise to 240 mm prepares. A `full` that puts a steep cone under a line can pass the ceiling of 500,000 triangles, and is refused under `grade.high`: 40 mm within a distance of 0.1, or 240 mm within 0.5. Below about a hundredth, the peak is narrower than any line, nothing else rises, and the check says so. `layers` has no ceiling but the climb's. Grooves, a disk printed face down and a bowl are refused.
 
 ### Lace bowls
 

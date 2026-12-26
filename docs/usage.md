@@ -686,6 +686,7 @@ Zoomed far toward the rim, the finite patch ends in a blank band before the rim.
 - **Line width (mm)** is the width of every line and of the frame, above 0 and at most 20 mm.
 - **Floor (mm)** is 0–20 mm. At 0 the lace prints alone as openwork, which must hold together as one body: a clean rim or crop frames it.
 - **Relief (mm)**, or **Depth (mm)** for grooves, is above 0 and at most 20 mm.
+- **Heights**, for a raised disk, keeps one height or lets the lines rise by distance, by generation or neighbor about neighbor ([Lines of different heights](#lines-of-different-heights)). **Relief** is then the **Low rise**. A bowl and grooves set it aside.
 - **Wall preset** sets the line width and the minimum wall and raised line to 2 or 3 mm together.
 - **Lines** draws the motif, the tile sides, or both. It starts as the study draws them.
 - **Rim** decides where lines and gaps grow too fine near the edge:
@@ -731,6 +732,18 @@ A failing check gives its remedy, and an unresolved one says the grid could not 
 Slice the file in Bambu Studio or PrusaSlicer with the layer height the profile names: the report's layer counts assume it. **Copy link** saves the workshop's settings and every printer value, and opens the workshop again for whoever follows it. It never saves a prepared plaque. While a workshop length is empty or unreadable there is no link; back in the lace, its error names the field.
 
 **Print a detail…**, under **Save 3MF**, saves a small piece of a prepared disk at its actual size, to try a fine line, a narrow gap or the rim with a fraction of the material ([Print a detail](#print-a-detail)).
+
+#### Lines of different heights
+
+**Heights** raises the lace by something the hyperbolic plane itself knows ([definitions](mathematics.md#graded-lace)). It needs raised lines on a disk, with a floor or without, and prints face up.
+
+- **Rise by distance** makes one smooth surface, low at a center and high at the edge. **High rise (mm)** is the height at the far end, above the floor. **Full height at** is the hyperbolic distance it is reached at; empty is the lace's own edge, and the report says what that came to. **Measured from** chooses the first tile's center or the disk's. They are the same point until you move the lace: then the first tile carries its heights with it, or the lace passes under heights that stay in place.
+- **Rise by generation** stands each tile by how many reflections it lies from the first. **Layers per step** is how many printed layers each generation adds, 4 to begin with. A side that two tiles share takes the earlier one's height. **Show a landing** keeps one generation in its ink.
+- **Alternate neighbors** stands tiles high and low in turn, 10 layers apart to begin with. Only **{5,4} pentagons** can: an even number of tiles must meet at each corner. For the others, the drawing shows the tiles around one corner and the side where the last one meets the first, with no height left for it.
+
+**Tilted** and **From above** choose the view. A dot marks the center heights are read from. Drag the tilted view to turn it, and move **Light from** to bring out the slopes. **Reverse the climb** exchanges low and high and prepares the solid at once: a low center opening into high lace, or a high crest falling to a low rim. The drawing's center and light never change the file.
+
+By distance the frame rises with the lace. By generation or neighbor it stands low, since it belongs to no tile. A rim that cuts a tall line close to its edge can leave a sliver too thin to print. **Remove features below the minimums** lowers it to the frame or line beside it. An eye keeps its shape, and moves over to where the graded piece's weight is, so it still hangs as turned.
 
 #### A hanging eye
 

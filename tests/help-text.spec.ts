@@ -96,6 +96,7 @@ import { crowdingHelp } from "../web/relief/density";
 import { turnHelp } from "../web/relief/turns";
 import { colorHelp } from "../web/relief/colors";
 import { eyeHelp } from "../web/lace/eye";
+import { gradeHelp } from "../web/lace/grade";
 import { detailHelp } from "../web/detail/model";
 import { guideHelp } from "../web/relief/WallGuide";
 import { loomFlightHelp } from "../web/loom/flight";
@@ -271,6 +272,13 @@ test("every help a setting reveals keeps to the same limits", () => {
     add(`bonded ${k}`, mountHelp[k], true);
   // A lace disk's hanging eye (#764), its choice always beside Back; once
   // chosen, its opening, material, turn and root or frame sit in pairs.
+  // A lace's heights (#779): the choice, the low rise beside the floor, the high
+  // one beside the distance of full height, then the rest below.
+  add("lace heights", gradeHelp.by);
+  for (const k of ["low", "high", "full"] as const)
+    add(`lace heights ${k}`, gradeHelp[k], true);
+  add("lace heights from", gradeHelp.from);
+  add("lace heights layers", gradeHelp.layers);
   add("lace eye", eyeHelp.style);
   for (const k of ["opening", "material", "turn", "root", "band"] as const)
     add(`lace eye ${k}`, eyeHelp[k], true);
@@ -1728,6 +1736,7 @@ test("the plaque workshop's help fits both tiers and states the engine's limits"
     "About Line width (mm)",
     "About Floor (mm)",
     "About Relief (mm)",
+    "About Heights",
     "About Wall preset",
     "About Lines",
     "About Rim",

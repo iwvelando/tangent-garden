@@ -22,7 +22,8 @@ package physical
 // u = (sin Turn, cos Turn) and its right v = (cos Turn, −sin Turn). Both
 // are added to the sampled field (min with the tab, max with the
 // opening), so the solid is built, checked and packaged as the plaque is.
-// The eye's footprint is planar: a later lace height field can reuse it.
+// The eye's footprint is planar, so a disk whose lines rise grows the same one,
+// at its frame's height (grade.go).
 
 import (
 	"errors"
@@ -534,22 +535,26 @@ func (g *Grid) neck(e eyeShape, p eyePlacement, axis float64) (float64, []comple
 
 // massCenter is the centroid of the field's material nodes: for openwork
 // of one height, the piece's center of mass in plan to within the grid's
-// resolution.
-func (g *Grid) massCenter() complex128 {
+// resolution. Of several, height is the top's at a point, nil for one.
+func (g *Grid) massCenter(height func(complex128) float64) complex128 {
 	var sum complex128
-	n := 0
+	n := 0.0
 	for j := range g.NY {
 		for i := range g.NX {
 			if g.F[j*g.NX+i] < 0 {
-				sum += g.At(i, j)
-				n++
+				x, w := g.At(i, j), 1.0
+				if height != nil {
+					w = height(x)
+				}
+				sum += x * complex(w, 0)
+				n += w
 			}
 		}
 	}
 	if n == 0 {
 		return 0
 	}
-	return sum / complex(float64(n), 0)
+	return sum / complex(n, 0)
 }
 
 // extent is the least and greatest projection of the field's outline on a
@@ -697,27 +702,28 @@ func eyeChecks(r *EyeReport, p Profile, h float64) []CheckItem {
 
 // growEye adds the request's eye to the sampled field: a tab placed on
 // the surviving lace, or the opening cut through the widened frame. It
-// returns the report so far, the opening's center and the nodes it
-// changed. line is the frame's width without the eye and R the plaque's
-// radius.
-func growEye(g *Grid, q LaceSolidRequest, e eyeShape, plan Plan, line, R float64) (*EyeReport, complex128, []bool, error) {
+// returns the report so far, the opening's center, a tab's own field, nil
+// for a hole, and the nodes it changed. line is the frame's width without the eye, R the plaque's
+// radius and height the top's at a point, nil where there is one height.
+func growEye(g *Grid, q LaceSolidRequest, e eyeShape, plan Plan, line, R float64, height func(complex128) float64) (*EyeReport, complex128, func(complex128) float64, []bool, error) {
 	u, v := e.up, e.right()
 	// The eye lies on the line through the center of mass along the
 	// wall's up.
-	axis := dot(g.massCenter(), v)
+	axis := dot(g.massCenter(height), v)
 	lowU, top := g.extent(u)
 	lowV, highV := g.extent(v)
 	r := &EyeReport{Style: q.Eye.Style, Up: [2]float64{real(u), imag(u)}, Opening: e.opening, Material: e.material,
 		Root: e.root, Frame: line, Top: top, Before: [2]float64{highV - lowV, top - lowU}}
 	changed := make([]bool, len(g.F))
 	var c complex128
+	var tab func(complex128) float64
 	switch q.Eye.Style {
 	case EyeTab:
 		p, err := placeEye(g, e, axis)
 		if err != nil {
-			return nil, 0, nil, &FieldError{"eye.turn", "Nothing of the lace lies at the wall's top within the eye's width, so there is no rim to grow it from: turn it, or choose a clean rim or a crop."}
+			return nil, 0, nil, nil, &FieldError{"eye.turn", "Nothing of the lace lies at the wall's top within the eye's width, so there is no rim to grow it from: turn it, or choose a clean rim or a crop."}
 		}
-		c = p.center
+		c, tab = p.center, tabField(e, p)
 		r.Rim, r.Fillet = p.rim, e.fillet
 		ro := complex(e.outer(), e.outer())
 		lo, hi := c-ro, c+ro
@@ -726,12 +732,12 @@ func growEye(g *Grid, q LaceSolidRequest, e eyeShape, plan Plan, line, R float64
 			hi = complex(math.Max(real(hi), real(x)), math.Max(imag(hi), imag(x)))
 		}
 		if i, j := g.index(lo); i < 2 || j < 2 {
-			return nil, 0, nil, errors.New("the eye leaves the field's grid")
+			return nil, 0, nil, nil, errors.New("the eye leaves the field's grid")
 		}
 		if i, j := g.index(hi); i >= g.NX-2 || j >= g.NY-2 {
-			return nil, 0, nil, errors.New("the eye leaves the field's grid")
+			return nil, 0, nil, nil, errors.New("the eye leaves the field's grid")
 		}
-		r.Closed, r.Filled = g.cutEye(tabField(e, p), c, e.opening, lo, hi, e.fillet, changed)
+		r.Closed, r.Filled = g.cutEye(tab, c, e.opening, lo, hi, e.fillet, changed)
 		var at []complex128
 		r.Joint, at = g.neck(e, p, axis)
 		r.JointAt = make([]float64, 0, 2*len(at))
@@ -742,7 +748,7 @@ func growEye(g *Grid, q LaceSolidRequest, e eyeShape, plan Plan, line, R float64
 		frame := plan.Frame
 		mid := plan.Clip + frame/2
 		if math.Abs(axis) >= mid {
-			return nil, 0, nil, &FieldError{"eye.turn", "The center of mass lies outside the frame: the piece cannot hang from it."}
+			return nil, 0, nil, nil, &FieldError{"eye.turn", "The center of mass lies outside the frame: the piece cannot hang from it."}
 		}
 		c = complex(axis, 0)*v + complex(math.Sqrt(mid*mid-axis*axis), 0)*u
 		out := plan.Clip + frame
@@ -762,7 +768,7 @@ func growEye(g *Grid, q LaceSolidRequest, e eyeShape, plan Plan, line, R float64
 	if _, after := g.extent(u); q.Eye.Style == EyeTab {
 		r.Added = math.Max(0, after-top)
 	}
-	return r, c, changed, nil
+	return r, c, tab, changed, nil
 }
 
 // hangFrom measures how the finished solid hangs from the eye's pivot,
