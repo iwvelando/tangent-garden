@@ -11,6 +11,20 @@ export async function openFit(page: Page) {
   await expect(fitDialog(page)).toBeVisible();
   return fitDialog(page);
 }
+// A fit has ended, and without an error. A refused fit ends too, with the
+// message in the dialog and the actions dimmed, and the next edit clears
+// both: a check that waits only for the end goes on from a state it never
+// meant, and its later failure hides the message (#953, a correction WebKit's
+// lost engine refused). Failing here leaves the message on the page, where
+// tests/crash-retry.ts looks for a lost engine.
+async function fitSettled(d: Locator) {
+  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  expect(
+    await d.locator(".field-error").allTextContents(),
+    "the fit ended without an error",
+  ).toEqual([]);
+}
+
 export async function leafFit(page: Page, count = 8) {
   const dialog = await openFit(page);
   await dialog
@@ -533,7 +547,7 @@ export async function checkOutlineCorrection(page: Page) {
   const residual = await d.getByTestId("fit-error").textContent();
   await capture.focus();
   await capture.press("ArrowRight");
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   await expect(d.getByTestId("fit-error")).toContainText("edited outline");
   await expect(
     d.getByRole("heading", { name: "1. Edited outline", exact: true }),
@@ -554,13 +568,13 @@ export async function checkOutlineCorrection(page: Page) {
       .getAttribute("points"),
   ).toBe(changed);
   await d.getByRole("button", { name: "Undo correction", exact: true }).click();
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   expect(await capture.locator("polygon").first().getAttribute("points")).toBe(
     original,
   );
   expect(await d.locator("#fit-artwork").innerHTML()).toBe(art);
   await d.getByRole("button", { name: "Redo correction", exact: true }).click();
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   expect(await capture.locator("polygon").first().getAttribute("points")).toBe(
     changed,
   );
@@ -586,10 +600,7 @@ export async function checkOutlineCorrection(page: Page) {
       { steps: 3 },
     );
     await page.mouse.up();
-    await expect(d.locator(".fit-result")).toHaveAttribute(
-      "aria-busy",
-      "false",
-    );
+    await fitSettled(d);
     await expect(
       d.getByRole("button", { name: "Undo correction", exact: true }),
     ).toBeEnabled();
@@ -601,7 +612,7 @@ export async function checkOutlineCorrection(page: Page) {
   await d
     .getByRole("button", { name: "Restore original outline", exact: true })
     .click();
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   expect(await capture.locator("polygon").first().getAttribute("points")).toBe(
     original,
   );
@@ -632,7 +643,7 @@ export async function checkCorrectionStability(page: Page) {
     capture = d.getByTestId("stroke-reference");
   await capture.focus();
   await capture.press("ArrowRight");
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   const status = await d.getByRole("status").textContent();
   const residual = await d.getByTestId("fit-error").textContent();
   const artwork = await d.locator("#fit-artwork").innerHTML();
@@ -671,7 +682,7 @@ export async function checkCorrectionStability(page: Page) {
   for (let i = 0; i < 3; i++) await capture.press("]");
   await d.getByLabel("Correction reach", { exact: true }).selectOption("0.2");
   await page.evaluate(() => (window as any).releaseFit());
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   await expect(capture).toHaveAttribute("data-selected-point", "3");
   expect(await d.getByRole("status").textContent()).toBe(status);
   expect(await d.getByTestId("fit-error").textContent()).not.toBe(residual);
@@ -691,10 +702,7 @@ export async function checkCorrectionStability(page: Page) {
     await expect(restore).toBeEnabled();
     expect(await d.getByRole("status").textContent()).toBe(status);
     await page.evaluate(() => (window as any).releaseFit());
-    await expect(d.locator(".fit-result")).toHaveAttribute(
-      "aria-busy",
-      "false",
-    );
+    await fitSettled(d);
   }
   await page.keyboard.up("Shift");
   // Restore must also work while another correction is outstanding.
@@ -702,7 +710,7 @@ export async function checkCorrectionStability(page: Page) {
   await capture.press("ArrowUp");
   await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "true");
   await restore.click();
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   await expect(d.getByTestId("fit-error")).not.toContainText("edited outline");
   await page.evaluate(() => (window as any).releaseFit());
   await expect(
@@ -792,19 +800,19 @@ export async function checkOutlineZoom(page: Page) {
   await expect(svg).toHaveAttribute("data-selected-point", "0");
   await expect(svg.locator(".fit-edit-vector")).toHaveCount(0);
   await d.getByLabel("Total terms", { exact: true }).selectOption("12");
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   expect(await svg.getAttribute("viewBox")).toBe(pinched);
   // A fresh one-finger correction works after navigation; keyboard nudges
   // also use the close-up span, and history does not reset that view.
   await svg.focus();
   await svg.press("Shift+ArrowRight");
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   expect(await svg.locator("polygon").first().getAttribute("points")).not.toBe(
     original,
   );
   expect(await svg.getAttribute("viewBox")).toBe(pinched);
   await d.getByRole("button", { name: "Undo correction", exact: true }).click();
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   expect(await svg.getAttribute("viewBox")).toBe(pinched);
   expect(await svg.locator("polygon").first().getAttribute("points")).toBe(
     original,
@@ -821,7 +829,7 @@ export async function checkOutlineZoom(page: Page) {
   const zoomed = await svg.getAttribute("viewBox");
   expect(zoomed).not.toBe(view);
   await d.getByLabel("Total terms", { exact: true }).selectOption("6");
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   expect(await svg.getAttribute("viewBox")).toBe(zoomed);
 }
 
@@ -895,10 +903,7 @@ export async function checkOutlineOpenSpacePan(page: Page) {
             }),
           );
       }, type);
-      await expect(d.locator(".fit-result")).toHaveAttribute(
-        "aria-busy",
-        "false",
-      );
+      await fitSettled(d);
       if (type === "touch") {
         expect(await svg.getAttribute("viewBox")).toBe(before);
         expect(
@@ -907,10 +912,7 @@ export async function checkOutlineOpenSpacePan(page: Page) {
         await d
           .getByRole("button", { name: "Undo correction", exact: true })
           .click();
-        await expect(d.locator(".fit-result")).toHaveAttribute(
-          "aria-busy",
-          "false",
-        );
+        await fitSettled(d);
       } else {
         expect(await svg.getAttribute("viewBox")).not.toBe(before);
         expect(
@@ -955,7 +957,7 @@ export async function checkOutlineOpenSpacePan(page: Page) {
   await page.mouse.down();
   await page.mouse.move(closing.x + 8, closing.y, { steps: 3 });
   await page.mouse.up();
-  await expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
+  await fitSettled(d);
   expect(await svg.getAttribute("viewBox")).toBe(leafView);
   expect(await svg.locator("polygon").first().getAttribute("points")).not.toBe(
     leaf,
@@ -986,8 +988,6 @@ const zoomKey = async (pane: Locator, key: "+" | "-", times = 1) => {
 };
 const zoomOf = async (pane: Locator) =>
   Number(await pane.getAttribute("data-zoom"));
-const fitSettled = (d: Locator) =>
-  expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
 async function pageReady(page: Page) {
   await expect(page.locator(".plot-wrap")).toHaveAttribute(
     "aria-busy",
@@ -1629,10 +1629,7 @@ export async function checkFittingKeepsControls(page: Page) {
     await d.evaluate((e) => e.scrollTo(0, 0));
     const before = await Promise.all(steady.map(contentBox));
     await fitButton(d, "Close outline").click();
-    await expect(d.locator(".fit-result")).toHaveAttribute(
-      "aria-busy",
-      "false",
-    );
+    await fitSettled(d);
     await expect(fitButton(d, "Adopt fitted study")).toBeEnabled();
     const during = await Promise.all(steady.map(contentBox));
     for (const [i, box] of during.entries())
@@ -1939,9 +1936,6 @@ async function drawnBox(pane: Locator, geometry: string) {
   }, geometry);
 }
 
-const fittedReady = (d: Locator) =>
-  expect(d.locator(".fit-result")).toHaveAttribute("aria-busy", "false");
-
 async function cycloidFit(page: Page) {
   await page.goto("/");
   await pageReady(page);
@@ -1952,7 +1946,7 @@ async function cycloidFit(page: Page) {
   await expect(
     d.getByRole("button", { name: "Adopt fitted study" }),
   ).toBeEnabled();
-  await fittedReady(d);
+  await fitSettled(d);
   return d;
 }
 
@@ -2007,7 +2001,7 @@ export async function checkPaneViewsAreIndependentAndKept(page: Page) {
 
   // A completed fit from another term count moves neither view.
   await d.getByLabel("Total terms", { exact: true }).selectOption("12");
-  await fittedReady(d);
+  await fitSettled(d);
   expect(await svg.getAttribute("viewBox")).toBe(closeUp);
   expect((await previewCamera(d)).scale).toBe(zoomed.scale);
 
@@ -2015,14 +2009,14 @@ export async function checkPaneViewsAreIndependentAndKept(page: Page) {
   const heldPreview = await previewCamera(d);
   await svg.focus();
   await svg.press("ArrowUp");
-  await fittedReady(d);
+  await fitSettled(d);
   await expect(
     d.getByRole("button", { name: "Undo correction" }),
   ).toBeEnabled();
   expect(await svg.getAttribute("viewBox")).toBe(closeUp);
   expect(await previewCamera(d)).toEqual(heldPreview);
   await d.getByRole("button", { name: "Undo correction" }).click();
-  await fittedReady(d);
+  await fitSettled(d);
 
   await d.getByRole("button", { name: "Match outline" }).click();
   const [x, y, width, height] = closeUp!.split(" ").map(Number);
@@ -2049,7 +2043,7 @@ export async function checkPaneViewsAreIndependentAndKept(page: Page) {
   await expect(
     d.getByRole("button", { name: "Adopt fitted study" }),
   ).toBeEnabled();
-  await fittedReady(d);
+  await fitSettled(d);
   expect(await svg.getAttribute("viewBox")).toBe(inputView);
   expect((await previewCamera(d)).scale).toBeCloseTo(camera.scale, 9);
 }
@@ -2140,7 +2134,7 @@ export async function checkClosedOutlineEditsInPlace(page: Page) {
   await page.goto("/");
   await pageReady(page);
   const d = await leafFit(page);
-  await fittedReady(d);
+  await fitSettled(d);
   const svg = d.getByTestId("stroke-reference");
   const points = () => svg.locator("polygon").first().getAttribute("points");
   const original = await points();
@@ -2162,7 +2156,7 @@ export async function checkClosedOutlineEditsInPlace(page: Page) {
   await page.mouse.down();
   await page.mouse.move(x + 20, y + 16);
   await page.mouse.up();
-  await fittedReady(d);
+  await fitSettled(d);
   await expect.poll(async () => (await points()) !== original).toBe(true);
   await d.getByRole("button", { name: "Reset outline" }).click();
   await expect(svg.locator("polygon, polyline")).toHaveAttribute("points", "");
@@ -2196,7 +2190,7 @@ export async function checkFittedTouchOwnership(page: Page) {
     await touch("touchMove", [{ x, y: y + dy, id: 1 }]);
   await touch("touchEnd", []);
   await expect.poll(pts).not.toBe(original);
-  await fittedReady(d);
+  await fitSettled(d);
   expect(await d.evaluate((e) => e.scrollTop)).toBe(scroll);
 
   const art = d.locator(".fit-art");
@@ -2230,7 +2224,7 @@ export async function checkZoomReturnsToFit(page: Page) {
   await page.goto("/");
   await pageReady(page);
   const d = await leafFit(page);
-  await fittedReady(d);
+  await fitSettled(d);
   const svg = d.getByTestId("stroke-reference");
   await svg.scrollIntoViewIfNeeded();
   const outlineView = await svg.getAttribute("viewBox");
@@ -2279,7 +2273,7 @@ export async function checkReplacingDuringAHeldPress(page: Page) {
   await page.goto("/");
   await pageReady(page);
   const d = await leafFit(page);
-  await fittedReady(d);
+  await fitSettled(d);
   const client = await page.context().newCDPSession(page);
   const touch = (
     type: string,
@@ -2304,7 +2298,7 @@ export async function checkReplacingDuringAHeldPress(page: Page) {
   await fitButton(d, "Use example leaf").click();
   await fitButton(d, "Close outline").click();
   await expect(fitButton(d, "Adopt fitted study")).toBeEnabled();
-  await fittedReady(d);
+  await fitSettled(d);
   await svg.scrollIntoViewIfNeeded();
   const polygon = svg.locator("polygon").first();
   const original = await polygon.getAttribute("points");
@@ -2317,7 +2311,7 @@ export async function checkReplacingDuringAHeldPress(page: Page) {
     await touch("touchMove", [{ x: x + k, y: y + k, id: 2 }]);
   await touch("touchEnd", []);
   await expect.poll(() => polygon.getAttribute("points")).not.toBe(original);
-  await fittedReady(d);
+  await fitSettled(d);
   expect(await svg.getAttribute("viewBox")).toBe(view);
 }
 
@@ -2347,7 +2341,7 @@ export async function checkPaneCursors(page: Page) {
   await fitButton(d, "Use example leaf").click();
   await fitButton(d, "Close outline").click();
   await expect(fitButton(d, "Adopt fitted study")).toBeEnabled();
-  await fittedReady(d);
+  await fitSettled(d);
   for (const pane of [svg, art]) {
     expect(await cursor(pane)).toBe("grab");
     expect(await held(pane)).toBe("grabbing");
