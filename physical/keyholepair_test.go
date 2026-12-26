@@ -314,18 +314,26 @@ func TestKeyholePairWidestSpread(t *testing.T) {
 		k.Seat = nil
 		return k
 	}
-	start := time.Now()
-	buildPlanar(t, keyholeRelief(t, 120, 0.4, suggested(60)))
-	fits := time.Since(start)
-	start = time.Now()
-	_, err := BuildPlanarSolid(keyholeRelief(t, 120, 0.4, suggested(116)), DefaultLimits)
-	refused := time.Since(start)
+	// Other packages' tests share the cores, and one busy moment can stretch
+	// either time, so only a ratio that stays high over three tries counts.
 	var fe *FieldError
-	if !errors.As(err, &fe) || fe.Field != "mount.spread" {
-		t.Fatalf("116 mm: %v, want a refusal under mount.spread", err)
-	}
-	if refused > 6*fits {
-		t.Errorf("refused after %v, a pair that fits built in %v", refused, fits)
+	for try := 1; ; try++ {
+		start := time.Now()
+		buildPlanar(t, keyholeRelief(t, 120, 0.4, suggested(60)))
+		fits := time.Since(start)
+		start = time.Now()
+		_, err := BuildPlanarSolid(keyholeRelief(t, 120, 0.4, suggested(116)), DefaultLimits)
+		refused := time.Since(start)
+		if !errors.As(err, &fe) || fe.Field != "mount.spread" {
+			t.Fatalf("116 mm: %v, want a refusal under mount.spread", err)
+		}
+		if refused <= 6*fits {
+			break
+		}
+		if try == 3 {
+			t.Errorf("refused after %v, a pair that fits built in %v, on every try", refused, fits)
+			break
+		}
 	}
 	m := regexp.MustCompile(`at most ([0-9.]+) mm`).FindStringSubmatch(fe.Message)
 	if m == nil {
