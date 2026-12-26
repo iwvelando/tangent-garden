@@ -23,6 +23,7 @@ import {
   inventory,
   localPlan,
   localPool,
+  mergeRuns,
   localSlots,
   nativeEstimator,
   nativeShare,
@@ -319,9 +320,8 @@ test("a test that skips under race is packed by its native seconds, so such test
     assert.equal(s.filter((t) => /p [ABC]$/.test(t)).length, 1, `${s}`);
     assert.equal(s.filter((t) => /p [XYZ]$/.test(t)).length, 1, `${s}`);
   }
-  // Placement weighs the native share too: q's long Q leaves shard 1 the
-  // heavier in all, yet A's native share on shard 2 makes it the later to
-  // end, so B joins Q rather than A.
+  // Placement weighs the native share too: q's long Q would end shard 1's
+  // native share later than p's whole share ends on shard 2.
   const mixed = {
     serial: { p: { A: 0, B: 0 }, q: { Q: 200 } },
     native: { p: { A: 20, B: 20 }, q: { Q: 50 } },
@@ -330,7 +330,7 @@ test("a test that skips under race is packed by its native seconds, so such test
     packShards([...targets("p", "A", "B"), ...targets("q", "Q")], mixed, 2).map(
       (s) => s.map(key),
     ),
-    [["p B", "q Q"], ["p A"]],
+    [["q Q"], ["p A", "p B"]],
   );
   // Recorded native seconds where there are some, else nativeShare of the
   // race estimate.
@@ -340,7 +340,7 @@ test("a test that skips under race is packed by its native seconds, so such test
   // A native share's estimate follows the native seconds; the race
   // share's still the race seconds.
   const first = packShards(all, durations, 3)[0];
-  assert.equal(shardSeconds(first, native, ciCores), 22.5);
+  assert.equal(shardSeconds(first, native, 1), 22.5);
   assert.equal(shardSeconds(first, estimator(all, durations), ciCores), 10);
 });
 
@@ -543,6 +543,103 @@ test("a shard runs only the packages it was given, longest chain first, each wit
     { pkg: "a", names: ["TestA", "TestAB"] },
   ]);
   assert.deepEqual(packageRuns([], estimate), []);
+});
+
+// One package's share used to be one process, so a native shard lasted as
+// long as physical's tests in turn while three of the runner's four cores
+// stood idle, and outgrew its step (#853).
+test("a native share splits a package longer than an even share of the cores", () => {
+  const names = ["A", "B", "C", "D", "E", "F"];
+  const durations = {
+    serial: { big: Object.fromEntries(names.map((n) => [n, 40])) },
+    native: {
+      big: Object.fromEntries(names.map((n) => [n, 10])),
+      q: { Q: 20 },
+    },
+  };
+  const all = [...targets("big", ...names), ...targets("q", "Q")];
+  const native = nativeEstimator(all, durations);
+  // 80 s on four cores is 20 each: big's 60 becomes three runs of 20.
+  const runs = packageRuns(all, native);
+  assert.deepEqual(runs, [
+    { pkg: "big", names: ["A", "D"] },
+    { pkg: "big", names: ["B", "E"] },
+    { pkg: "big", names: ["C", "F"] },
+    { pkg: "q", names: ["Q"] },
+  ]);
+  assert.equal(shardSeconds(all, native, 4), 20);
+  // Every name runs once, however the work divides.
+  assert.deepEqual(
+    runs.flatMap(({ pkg, names }) => names.map((n) => `${pkg} ${n}`)).sort(),
+    all.map(key).sort(),
+  );
+  // Under race a package stays one process, whose tests run in turn.
+  const race = estimator(all, durations);
+  assert.equal(packageRuns(all, race).length, 2);
+  assert.equal(shardSeconds(all, race, 4), 240);
+});
+
+test("a split package keeps its parallel tests in one run, and no run is empty", () => {
+  const durations = {
+    serial: { p: { S1: 9, S2: 8, S3: 7 } },
+    parallel: { p: { P1: 8, P2: 8 } },
+    native: { p: { S1: 9, S2: 8, S3: 7, P1: 8, P2: 8 } },
+  };
+  const all = targets("p", "P1", "P2", "S1", "S2", "S3");
+  const native = nativeEstimator(all, durations);
+  // 40 s in all, 10 a core: the parallel pair together, 8 s, is one unit.
+  assert.deepEqual(packageRuns(all, native), [
+    { pkg: "p", names: ["S1"] },
+    { pkg: "p", names: ["P1", "P2"] },
+    { pkg: "p", names: ["S2"] },
+    { pkg: "p", names: ["S3"] },
+  ]);
+  // One test longer than an even share cannot be divided.
+  const alone = targets("p", "S1");
+  assert.deepEqual(packageRuns(alone, native), [{ pkg: "p", names: ["S1"] }]);
+  assert.equal(shardSeconds(alone, native, 4), 9);
+  // Work spread over the cores still takes its total over the cores: the
+  // pair holds two of them.
+  assert.equal(shardSeconds(all, native, 4), 10);
+});
+
+test("a package's runs merge into one record, passed only once all of them have", () => {
+  const entry = (names, more = {}) => ({
+    tests: Object.fromEntries(names.map((n) => [n, 1])),
+    running: new Map(),
+    parallel: new Set(),
+    ...more,
+  });
+  const planned = ["A", "B", "C"];
+  const done = [
+    entry(["A", "B"], {
+      ok: true,
+      failed: [],
+      seconds: 2,
+      skipped: { B: "x" },
+    }),
+    entry(["C"], { ok: true, failed: [], seconds: 5 }),
+  ];
+  assert.deepEqual(mergeRuns(done, planned, 2), {
+    tests: { A: 1, B: 1, C: 1 },
+    planned,
+    seconds: 5,
+    ok: true,
+    skipped: { B: "x" },
+  });
+  // A run still to start or finish leaves the outcome open.
+  assert.equal(mergeRuns(done.slice(0, 1), planned, 2).ok, undefined);
+  const cut = entry(["A"], {
+    running: new Map([["B", { start: 0, paused: 0, since: null }]]),
+  });
+  const open = mergeRuns([cut, done[1]], planned, 2, 4000);
+  assert.equal(open.ok, undefined);
+  assert.deepEqual(open.unfinished, { B: 4 });
+  // A failure in any run fails the package at once, named.
+  const bad = entry(["C"], { ok: false, failed: ["C"], seconds: 1 });
+  const failed = mergeRuns([cut, bad], planned, 2, 4000);
+  assert.equal(failed.ok, false);
+  assert.deepEqual(failed.failed, ["C"]);
 });
 
 test("a run pattern is anchored and never empty", () => {

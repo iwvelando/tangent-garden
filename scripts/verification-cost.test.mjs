@@ -932,30 +932,38 @@ test("sustained imbalance with no single cause calls for maintenance", () => {
 
 // The Go half compares each race shard's race and native shares the same
 // way. A test that skips under race, recorded at 0 s there with no native
-// seconds, is packed at its package's native mean. Measured far past that
-// beside a heavy neighbor, its native share is concentrated cost that a
-// refresh cures by moving the neighbor; alone in its share, the same
-// excess is drift that no refresh would shorten (#878).
-test("a race-skipped Go test heavy natively is concentrated cost when a refresh helps", () => {
-  const records = (k, race, native) => [
-    {
-      shard: `${k}/2`,
-      mode: "race",
-      complete: true,
-      packages: { p: { tests: race } },
-    },
-    {
-      shard: `${k}/2`,
-      mode: "native",
-      complete: true,
-      packages: { p: { tests: native } },
-    },
-  ];
-  const health = (nativeA) => {
-    const run = [
-      ...records(1, { A: 10, Skip: 0 }, { A: nativeA, Skip: 230 }),
-      ...records(2, { B: 10 }, { B: nativeA }),
-    ];
+// seconds, is packed at its package's native mean. Several measured far past
+// that in one shard are concentrated cost, which a refresh cures by dealing
+// them out; one alone is a run no core can share, so the same excess is
+// drift that no refresh would shorten (#878, #853).
+test("race-skipped Go tests heavy natively are concentrated cost when a refresh helps", () => {
+  // Tests in name order alternate between the two shards, so the odd ones,
+  // of which the first `skips` skip under race, share shard 1.
+  const names = Array.from(
+    { length: 16 },
+    (_, i) => `T${String(i + 1).padStart(2, "0")}`,
+  );
+  const health = (skips, seconds) => {
+    const skipped = new Set(
+      names.filter((_, i) => i % 2 === 0).slice(0, skips),
+    );
+    const native = (n) => (skipped.has(n) ? 230 : seconds);
+    const pick = (side, f) =>
+      Object.fromEntries(
+        names.filter((_, i) => i % 2 === side).map((n) => [n, f(n)]),
+      );
+    const race = (n) => (skipped.has(n) ? 0 : 10);
+    const run = [0, 1].flatMap((side) =>
+      [
+        ["race", race],
+        ["native", native],
+      ].map(([mode, f]) => ({
+        shard: `${side + 1}/2`,
+        mode,
+        complete: true,
+        packages: { p: { tests: pick(side, f) } },
+      })),
+    );
     return scheduleHealth({
       files: [],
       durations: {},
@@ -964,27 +972,31 @@ test("a race-skipped Go test heavy natively is concentrated cost when a refresh 
       runs: [],
       go: {
         durations: {
-          serial: { p: { A: 10, B: 10, Skip: 0 } },
-          native: { p: { A: nativeA, B: nativeA } },
+          serial: { p: Object.fromEntries(names.map((n) => [n, race(n)])) },
+          native: {
+            p: Object.fromEntries(
+              names.filter((n) => !skipped.has(n)).map((n) => [n, seconds]),
+            ),
+          },
         },
         runs: [run, run, run],
         shards: 2,
-        limits: { race: 19, native: 9 },
+        limits: { race: 19, native: 19 },
       },
     });
   };
-  // Packed at the native mean of 70 s, Skip joins A; measured at 230 s,
-  // their share ends 160 s late, and moving A away saves 70 s.
-  const cured = health(70);
+  // Packed at the native mean of 70 s, all eight share shard 1: 1,840 s over
+  // four cores, 460, against 140 as packed. Dealt out, no shard passes 300.
+  const cured = health(8, 70);
   assert.equal(cured.recommendation, "maintenance");
   assert.deepEqual(
     cured.signals.map((s) => [s.kind, s.pass]),
     [["concentrated-cost", "native"]],
   );
-  assert.match(cured.signals[0].detail, /p Skip \(\+160 s\)/);
-  assert.equal(cured.go.native.gain, 70);
-  // Beside a 2-second neighbor, a refresh would save 2 s: drift only.
-  const alone = health(2);
+  assert.match(cured.signals[0].detail, /p T01 \(\+160 s\)/);
+  assert.equal(cured.go.native.gain, 160);
+  // One such test sets its shard's length wherever it is: drift only.
+  const alone = health(1, 2);
   assert.equal(alone.recommendation, "no-action");
   assert.deepEqual(
     alone.signals.map((s) => [s.kind, s.severity]),

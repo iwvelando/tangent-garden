@@ -9,10 +9,12 @@
 //
 // Go lists every test, example and fuzz target of every package, and each
 // is packed by its recorded durations (go-race-durations.json), race and
-// native, into one shard. Packages run side by side but a package's tests
-// run one after another, so a shard lasts about as long as its longest
-// package's share: each target goes, heaviest first, to the shard where
-// its own package has run least so far in either pass (packShards). A
+// native, into one shard. Under race, packages run side by side but a
+// package's tests run one after another, so a shard lasts about as long as
+// its longest package's share. A native share is spread over the cores: a
+// package longer than an even part of it runs as several processes
+// (packageRuns, #853). Each target goes, heaviest first, to the shard
+// where the later of the two would end soonest (packShards). A
 // target without a recorded race duration counts as its package's mean,
 // and one without a native duration as nativeShare of its race estimate,
 // or its package's native mean when it records 0 s under race (#878).
@@ -227,6 +229,8 @@ export function nativeEstimator(all, durations, plan) {
   const overall = mean(Object.values(native).flatMap(Object.values));
   return {
     parallel: race.parallel,
+    // Native shares run a long package as several processes (packageRuns).
+    split: true,
     time: (t) => {
       const seconds = recorded(t);
       if (seconds !== undefined) return seconds;
@@ -267,12 +271,15 @@ function chains(targets, { time, parallel }) {
   return byPackage;
 }
 
+// A native second's weight against a race second when a shard's two shares
+// are compared: the race step's limit is about twice the native step's.
+const nativeWeight = 2;
+
 // The targets split into n shards. CI runs each shard's share of both
-// passes, the native one in a step of its own, so each target weighs the
-// more of its race seconds and its native seconds over nativeShare (a
-// native second counting as 1 / nativeShare race seconds). Heaviest first
-// (ties by package and name), each goes to the shard where the later of
-// its package's two shares, so weighed, would end soonest, then the shard
+// passes, the native one in a step of its own, so a shard ends, for
+// placing, at its race share's end or at nativeWeight times its native
+// share's, whichever is later. Heaviest first (ties by package and name),
+// each target goes to the shard that would then end soonest, then the one
 // with the least weight in all, then the lowest one. Without native
 // records the native share is nativeShare of the race share, and the plan
 // is the race durations' alone.
@@ -309,78 +316,147 @@ function units(all, plan) {
   return out;
 }
 
+// Without `native` (the local pool, whose passes are packed apart) a shard
+// ends with the placed package's own share, a run of its own.
 function packTargets(all, { time, parallel }, n, native, plan) {
-  const nativeTime = native ? (t) => native.time(t) / nativeShare : time;
-  const growAll = (chains, unit, seconds) => {
-    let chain = chains.get(unit[0].pkg) ?? emptyChain;
-    for (const t of unit) chain = extend(chain, seconds(t), parallel(t));
-    return chain;
-  };
+  const grow = (chain, unit, seconds) =>
+    unit.reduce(
+      (c, t) => extend(c, seconds(t), parallel(t)),
+      chain ?? emptyChain,
+    );
   const alone = (unit, seconds) =>
-    chainSeconds(growAll(new Map(), unit, seconds), ciCores);
-  const weight = (unit) => Math.max(alone(unit, time), alone(unit, nativeTime));
+    chainSeconds(grow(emptyChain, unit, seconds), ciCores);
+  const work = (unit, seconds) => unit.reduce((sum, t) => sum + seconds(t), 0);
   const shards = Array.from({ length: n }, () => ({
     total: 0,
     chains: new Map(),
-    nativeChains: new Map(),
+    // Each pass's work in all, and the native pass's longest unit.
+    race: 0,
+    native: 0,
+    longest: 0,
     targets: [],
   }));
-  const weighed = units(all, plan).map((unit) => ({ unit, w: weight(unit) }));
-  const longest = weighed.sort(
-    (a, b) => b.w - a.w || byTarget(a.unit[0], b.unit[0]),
-  );
-  for (const { unit, w } of longest) {
+  const items = units(all, plan).map((unit) => {
+    const raceAlone = alone(unit, time);
+    const nativeAlone = native ? alone(unit, native.time) : 0;
+    return {
+      unit,
+      race: work(unit, time),
+      native: native ? work(unit, native.time) : 0,
+      nativeAlone,
+      w: Math.max(raceAlone, nativeWeight * nativeAlone),
+    };
+  });
+  // The package's race tests run in turn, its native tests over the cores.
+  const end = (s, item) => {
+    const chain = chainSeconds(
+      grow(s.chains.get(item.unit[0].pkg), item.unit, time),
+      ciCores,
+    );
+    if (!native) return chain;
+    return Math.max(
+      chain,
+      (s.race + item.race) / ciCores,
+      nativeWeight * Math.max(s.longest, item.nativeAlone),
+      (nativeWeight * (s.native + item.native)) / ciCores,
+    );
+  };
+  items.sort((a, b) => b.w - a.w || byTarget(a.unit[0], b.unit[0]));
+  for (const item of items) {
     let best;
     let bestEnd;
     for (const s of shards) {
-      const end = Math.max(
-        chainSeconds(growAll(s.chains, unit, time), ciCores),
-        chainSeconds(growAll(s.nativeChains, unit, nativeTime), ciCores),
-      );
-      if (!best || end < bestEnd || (end === bestEnd && s.total < best.total)) {
+      const at = end(s, item);
+      if (!best || at < bestEnd || (at === bestEnd && s.total < best.total)) {
         best = s;
-        bestEnd = end;
+        bestEnd = at;
       }
     }
-    best.chains.set(unit[0].pkg, growAll(best.chains, unit, time));
-    best.nativeChains.set(
-      unit[0].pkg,
-      growAll(best.nativeChains, unit, nativeTime),
-    );
-    best.total += w;
-    best.targets.push(...unit);
+    const { pkg } = item.unit[0];
+    best.chains.set(pkg, grow(best.chains.get(pkg), item.unit, time));
+    best.race += item.race;
+    best.native += item.native;
+    best.longest = Math.max(best.longest, item.nativeAlone);
+    best.total += item.w;
+    best.targets.push(...item.unit);
   }
   return shards.map((s) => s.targets.sort(byTarget));
 }
 
-// A shard's packages with their names, longest share first (the order the
-// shard starts them in), ties by package.
+// A shard's `go test` runs, longest first (the order the shard starts them
+// in), ties by package. Under race, one a package: its long tests run
+// parallel subtests, which already spread, and one binary has taken 3.5 GB.
+//
+// An estimate that splits (the native pass's) spreads the shard's work over
+// CI's cores instead: a package longer than an even part of it is dealt out
+// test by test, its parallel tests staying together, and what lands on one
+// core is one run. In a single run, physical's native tests took as long as
+// the whole step while the runner's other cores stood idle (#853).
 export function packageRuns(targets, estimate) {
-  return [...chains(targets, estimate)]
-    .map(([pkg, chain]) => ({ pkg, seconds: chainSeconds(chain, ciCores) }))
-    .sort((a, b) => b.seconds - a.seconds || order(a.pkg, b.pkg))
-    .map(({ pkg }) => ({
-      pkg,
-      names: targets
-        .filter((t) => t.pkg === pkg)
-        .map((t) => t.name)
-        .sort(),
-    }));
+  return timedRuns(targets, estimate, ciCores).map(({ pkg, names }) => ({
+    pkg,
+    names,
+  }));
 }
 
-// A shard's estimated seconds on `cores` cores: its packages' shares,
-// longest first, each started on the first free core, as the shard runs
-// them.
+function timedRuns(targets, estimate, cores) {
+  const seconds = (unit) =>
+    chainSeconds(chains(unit, estimate).get(unit[0].pkg), cores);
+  const byPackage = new Map();
+  for (const t of [...targets].sort(byTarget))
+    byPackage.set(t.pkg, [...(byPackage.get(t.pkg) ?? []), t]);
+  const whole = [...byPackage.values()];
+  const runs = estimate.split ? spread(whole, estimate) : whole;
+  return runs
+    .map((unit) => ({
+      pkg: unit[0].pkg,
+      names: unit.map((t) => t.name).sort(),
+      seconds: seconds(unit),
+    }))
+    .sort((a, b) => b.seconds - a.seconds || order(a.pkg, b.pkg));
+}
+
+// Packages dealt over CI's cores: each core's share of each is one run.
+function spread(whole, { time, parallel }) {
+  const work = (unit) => unit.reduce((sum, t) => sum + time(t), 0);
+  const even = whole.reduce((sum, unit) => sum + work(unit), 0) / ciCores;
+  const items = whole.flatMap((unit) => {
+    if (work(unit) <= even) return [unit];
+    const group = unit.filter(parallel);
+    return [
+      ...(group.length ? [group] : []),
+      ...unit.filter((t) => !parallel(t)).map((t) => [t]),
+    ];
+  });
+  const cores = Array.from({ length: ciCores }, () => ({
+    seconds: 0,
+    runs: new Map(),
+  }));
+  for (const item of items
+    .map((unit) => ({ unit, w: work(unit) }))
+    .sort((a, b) => b.w - a.w || byTarget(a.unit[0], b.unit[0]))) {
+    const { pkg } = item.unit[0];
+    const core = cores.reduce((a, b) => (b.seconds < a.seconds ? b : a));
+    core.seconds += item.w;
+    core.runs.set(pkg, [...(core.runs.get(pkg) ?? []), ...item.unit]);
+  }
+  return cores.flatMap((core) => [...core.runs.values()]);
+}
+
+// A shard's estimated seconds on `cores` cores: its runs, longest first,
+// each started on the first free core, as the shard runs them. A split
+// share takes no less than all its work over the cores: a parallel group
+// holds more than the one it started on.
 export function shardSeconds(targets, estimate, cores) {
   const slots = new Array(cores).fill(0);
-  const shares = [...chains(targets, estimate).values()]
-    .map((chain) => chainSeconds(chain, cores))
-    .sort((a, b) => b - a);
-  for (const seconds of shares) {
+  for (const { seconds } of timedRuns(targets, estimate, cores)) {
     const free = slots.indexOf(Math.min(...slots));
     slots[free] += seconds;
   }
-  return Math.max(0, ...slots);
+  const work = estimate.split
+    ? targets.reduce((sum, t) => sum + estimate.time(t), 0) / cores
+    : 0;
+  return Math.max(work, ...slots);
 }
 
 // The memory a race-detecting test binary may take locally: CI's runners
@@ -732,6 +808,37 @@ function planRecord(plan) {
 const recorded = ({ running, parallel, ...entry }) =>
   parallel?.size ? { ...entry, parallel: [...parallel].sort() } : entry;
 
+// One package's entry in a shard's record, from the runs of it that have
+// started, out of `count`: their tests together, the seconds of the longest,
+// and an outcome once every run has one, or as soon as one fails. A test
+// still running is recorded with the seconds it had run by `now` (ms).
+export function mergeRuns(entries, planned, count, now = Date.now()) {
+  const out = { tests: {}, planned };
+  const parallel = new Set();
+  const failed = new Set();
+  const skipped = {};
+  const unfinished = {};
+  for (const e of entries) {
+    Object.assign(out.tests, e.tests);
+    Object.assign(skipped, e.skipped);
+    for (const name of e.parallel) parallel.add(name);
+    for (const name of e.failed ?? []) failed.add(name);
+    for (const [name, span] of e.running)
+      unfinished[name] = round(active(span, now));
+    if (e.seconds !== undefined)
+      out.seconds = Math.max(out.seconds ?? 0, e.seconds);
+  }
+  if (Object.keys(skipped).length) out.skipped = skipped;
+  if (parallel.size) out.parallel = [...parallel].sort();
+  if (entries.some((e) => e.ok === false)) {
+    out.ok = false;
+    out.failed = [...failed].sort();
+  } else if (entries.length === count && entries.every((e) => e.ok))
+    out.ok = true;
+  if (Object.keys(unfinished).length) out.unfinished = unfinished;
+  return out;
+}
+
 async function runLocal(args, durations) {
   const at = args.indexOf("--jobs");
   const { slots, shards } = localPool(
@@ -908,10 +1015,20 @@ async function main() {
   if (!all.length) throw new Error("go test -list found no tests");
   checkDiscovery(all, report, native ? "native" : "race");
   const plan = planFromGuard(report);
-  const estimate = (native ? nativeEstimator : estimator)(all, durations, plan);
+  // Coverage is reported a package at a time, so it keeps each whole.
+  const estimate = {
+    ...(native ? nativeEstimator : estimator)(all, durations, plan),
+    ...(cover && { split: false }),
+  };
   const mine = packShards(all, durations, n, plan)[k - 1];
   const share = native ? mine : raceShare(mine, plan);
   const runs = packageRuns(share, estimate);
+  // Each package's runs, and what they owe between them.
+  const owed = new Map();
+  for (const { pkg, names } of runs) {
+    const o = owed.get(pkg) ?? { count: 0, names: [] };
+    owed.set(pkg, { count: o.count + 1, names: [...o.names, ...names].sort() });
+  }
   const slots = availableParallelism();
   const predicted = shardSeconds(share, estimate, slots);
   const unseen = share.filter(({ pkg, name }) =>
@@ -922,7 +1039,9 @@ async function main() {
   ).length;
   const exempt = mine.length - raceShare(mine, plan).length;
   console.log(
-    `${pass} shard ${k}/${n}: ${share.length} of ${all.length} tests in ${runs.length} packages, ` +
+    `${pass} shard ${k}/${n}: ${share.length} of ${all.length} tests in ${owed.size} packages` +
+      (runs.length > owed.size ? ` (${runs.length} runs)` : "") +
+      `, ` +
       `about ${Math.round(predicted)} s on ${slots} cores` +
       (unseen ? ` (${unseen} with no recorded duration)` : "") +
       (exempt
@@ -945,7 +1064,6 @@ async function main() {
     runSeconds: 0,
     complete: false,
     plan: planRecord(plan),
-    packages: {},
   };
   // The race pass's exempt targets in this shard, named where its results
   // go: what it did not run by design, apart from what it ran or skipped.
@@ -959,29 +1077,24 @@ async function main() {
   // Written as packages finish and every half minute, so a shard stopped at
   // its time limit still leaves what it measured; a test cut off is
   // recorded with the seconds it had run.
+  const begun = new Map();
   const save = () => {
-    const now = performance.now();
-    record.runSeconds = round((now - runStart) / 1000);
+    record.runSeconds = round((performance.now() - runStart) / 1000);
     if (!timings) return;
-    const packages = Object.fromEntries(
-      Object.entries(record.packages).map(([pkg, e]) => {
-        const { running, parallel, failed, ok, exempt, ...entry } = e;
-        if (exempt?.length) entry.exempt = exempt;
-        if (parallel.size) entry.parallel = [...parallel].sort();
-        if (ok !== undefined) entry.ok = ok;
-        if (ok === false) entry.failed = failed;
-        const unfinished = Object.fromEntries(
-          [...running].map(([name, span]) => [
-            name,
-            round(active(span, Date.now())),
-          ]),
-        );
-        return [
-          pkg,
-          Object.keys(unfinished).length ? { ...entry, unfinished } : entry,
-        ];
-      }),
-    );
+    const packages = {};
+    for (const [pkg, names] of exemptHere)
+      packages[pkg] = {
+        tests: {},
+        ...(owed.has(pkg) ? {} : { ok: true, planned: [] }),
+        exempt: [...names].sort(),
+      };
+    for (const [pkg, entries] of begun) {
+      const { count, names } = owed.get(pkg);
+      packages[pkg] = {
+        ...mergeRuns(entries, names, count),
+        ...(exemptHere.has(pkg) && { exempt: packages[pkg].exempt }),
+      };
+    }
     writeFileSync(
       timings,
       JSON.stringify({ ...record, packages }, null, 2) + "\n",
@@ -996,25 +1109,12 @@ async function main() {
     });
   const timer = setInterval(save, 30_000).unref();
 
-  for (const [pkg, names] of exemptHere)
-    record.packages[pkg] = {
-      tests: {},
-      running: new Map(),
-      parallel: new Set(),
-      exempt: names.sort(),
-      ...(runs.some((r) => r.pkg === pkg) ? {} : { ok: true, planned: [] }),
-    };
   const queue = [...runs];
   let ok = true;
   const worker = async () => {
     for (let run; (run = queue.shift());) {
-      const entry = (record.packages[run.pkg] = {
-        tests: {},
-        running: new Map(),
-        parallel: new Set(),
-        planned: run.names,
-        ...(exemptHere.has(run.pkg) && { exempt: exemptHere.get(run.pkg) }),
-      });
+      const entry = { tests: {}, running: new Map(), parallel: new Set() };
+      begun.set(run.pkg, [...(begun.get(run.pkg) ?? []), entry]);
       if (!(await runPackage(run, entry, children, native, { cover, plan })))
         ok = false;
       save();
