@@ -108,6 +108,9 @@ export type GardenResult = {
   // b', weighted center z' and co-curvature b̄', in drawing units. A line
   // has b' = 0, unit normal z' and b̄'/2 its distance from the origin.
   image?: number[];
+  // With an inversion: whether a circle of the packing holds the pole at rest,
+  // so that its image holds the rest, drawn or not. A relief needs that rim.
+  enclosed?: boolean;
 };
 // A circle's identity: its integer curvature and weighted center. It is
 // the same circle under any cutoffs, unlike its breadth-first index. Another
@@ -550,14 +553,6 @@ export function shapeOf(r: GardenResult, i: number): GardenShape {
   return b === 0
     ? { b, zx, zy, co }
     : { b, zx, zy, co, x: zx / b, y: zy / b, r: 1 / Math.abs(b) };
-}
-// Whether one circle holds all the others, which gives a relief its rim: always
-// without a view, and under one where the pole lies inside a circle.
-export function heldByACircle(r: GardenResult) {
-  const m = r.image;
-  if (!m) return true;
-  for (let i = 0; i < m.length; i += 4) if (m[i] < -1e-6) return true;
-  return false;
 }
 // A glide frame laid over its frozen packing: the same circles, numbers and
 // identities, inverted about the frame's pole.

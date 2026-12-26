@@ -101,6 +101,10 @@ type GardenResult struct {
 	// units, at the view's pole. A line has b' = 0, unit normal z' and
 	// b̄'/2 its distance from the origin. X, Y and Radius stay the source.
 	Image []float64 `json:"image,omitempty"`
+	// Enclosed, with an inversion only, says that a circle of the packing
+	// holds the view's pole at rest, whether or not the window draws it: its
+	// image holds all the others (ComputeEnclosedGarden).
+	Enclosed bool `json:"enclosed,omitempty"`
 }
 
 const (
@@ -119,7 +123,14 @@ type gardenCircle struct{ b, x, y qr }
 var gardenSeed = [4]gardenCircle{{z(-1), z(0), z(0)}, {z(2), z(-1), z(0)}, {z(2), z(1), z(0)}, {z(3), z(0), z(2)}}
 
 func ComputeGarden(q GardenRequest) (GardenResult, error) {
-	return computeGarden(q, gardenLimits{GardenMaxConfigurations})
+	r, err := computeGarden(q, gardenLimits{GardenMaxConfigurations})
+	if err == nil && q.Inversion != nil {
+		if s, err := q.spec(); err == nil {
+			_, err := q.holder(s)
+			r.Enclosed = err == nil
+		}
+	}
+	return r, err
 }
 
 func (q GardenRequest) validate(s *gardenSpec) error {

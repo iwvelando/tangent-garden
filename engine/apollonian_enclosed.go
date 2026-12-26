@@ -35,37 +35,16 @@ func ComputeEnclosedGarden(q GardenRequest) (GardenResult, int, error) {
 	if err := q.validate(s); err != nil {
 		return none, -1, err
 	}
+	held, err := q.holder(s)
+	if err != nil {
+		return none, -1, err
+	}
 	v := *q.Inversion
 	k := s.coScale()
 
-	// The circle about the pole, from the packing itself: only the gaps that
-	// reach the pole are filled, however small their circles.
-	near := q
-	near.Inversion, near.MinRadius, near.MaxCircles = nil, math.SmallestNonzeroFloat64, GardenMaxCircles
-	near.Window = &GardenWindow{XMin: v.X, XMax: v.X, YMin: v.Y, YMax: v.Y}
-	at := &gardenView{px: v.X, py: v.Y}
-	found, on := false, false
-	var held acc
-	if _, err := growGarden(near, s, gardenLimits{GardenMaxConfigurations}, func(c gardenCircle, co qr) {
-		w := s.toACC(c, co, k)
-		switch phi, size := at.phi(w); {
-		case math.Abs(phi.c0) <= enclosedMargin*size:
-			on = true
-		case phi.c0 < 0:
-			found, held = true, w
-		}
-	}); err != nil {
-		return none, -1, err
-	}
-	switch {
-	case on:
-		return none, -1, fieldErr("inversion", "the pole lies on a circle, which the inversion opens into a line, so no circle holds the rest: move the pole inside a circle")
-	case !found:
-		return none, -1, fieldErr("inversion", "the pole lies in a gap that no circle of these generations fills, so no circle holds the rest: move the pole inside a circle, or add generations")
-	}
-
 	// The packing about the pole at the size that gives that circle's image
 	// radius 1, then each image at the size asked for.
+	at := &gardenView{px: v.X, py: v.Y}
 	phi, _ := at.phi(held)
 	sized := q
 	sized.Inversion = &GardenInversion{X: v.X, Y: v.Y, Radius: math.Sqrt(-phi.c0)}
@@ -90,4 +69,39 @@ func ComputeEnclosedGarden(q GardenRequest) (GardenResult, int, error) {
 	}
 	r.Image = images
 	return r, index, nil
+}
+
+// holder is the circle of q's packing, of spec s, that holds the pole of its
+// inversion at rest, or why none does. The pole alone decides, not the window,
+// the minimum radius or a glide.
+func (q GardenRequest) holder(s *gardenSpec) (acc, error) {
+	v := *q.Inversion
+	k := s.coScale()
+	// From the packing itself: only the gaps that reach the pole are filled,
+	// however small their circles.
+	near := q
+	near.Inversion, near.Glide, near.Keep = nil, nil, nil
+	near.MinRadius, near.MaxCircles = math.SmallestNonzeroFloat64, GardenMaxCircles
+	near.Window = &GardenWindow{XMin: v.X, XMax: v.X, YMin: v.Y, YMax: v.Y}
+	at := &gardenView{px: v.X, py: v.Y}
+	found, on := false, false
+	var held acc
+	if _, err := growGarden(near, s, gardenLimits{GardenMaxConfigurations}, func(c gardenCircle, co qr) {
+		w := s.toACC(c, co, k)
+		switch phi, size := at.phi(w); {
+		case math.Abs(phi.c0) <= enclosedMargin*size:
+			on = true
+		case phi.c0 < 0:
+			found, held = true, w
+		}
+	}); err != nil {
+		return acc{}, err
+	}
+	switch {
+	case on:
+		return acc{}, fieldErr("inversion", "the pole lies on a circle, which the inversion opens into a line, so no circle holds the rest: move the pole inside a circle")
+	case !found:
+		return acc{}, fieldErr("inversion", "the pole lies in a gap that no circle of these generations fills, so no circle holds the rest: move the pole inside a circle, or add generations")
+	}
+	return held, nil
 }

@@ -96,7 +96,6 @@ import {
   gardenFlightPieces,
   gardenRequest,
   gardenViewFrame,
-  heldByACircle,
   identity,
   indexOf,
   type GardenFrame,
@@ -1262,7 +1261,7 @@ export function GardenPreview({
           base={gardenPage}
           onSave={still}
         />
-        {(!study.inversion || (result && heldByACircle(result))) && (
+        {(!study.inversion || result?.enclosed) && (
           <span
             ref={physicalWrap}
             className="paths-entry"

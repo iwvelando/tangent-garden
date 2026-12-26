@@ -252,6 +252,64 @@ test("an inversive view prints about the circle that holds its pole, and keeps e
   );
 });
 
+test("whether an inverted view prints is the study's own, not a glide's frame's or a zoom's", async ({
+  page,
+}) => {
+  const entry = (g: Locator) =>
+    g.getByRole("button", { name: "Make physical…" });
+  const drawn = (g: Locator) =>
+    expect(g.locator("#garden-artwork")).toHaveAttribute("aria-busy", "false");
+  // Every change to whether the header holds the entry.
+  const watch = (page: Page) =>
+    page.evaluate(() => {
+      const g = document.querySelector("#garden-artwork")!.closest("dialog")!;
+      const has = () =>
+        [...g.querySelectorAll("button")].some(
+          (b) => b.textContent === "Make physical…",
+        );
+      const seen = ((window as any).__entry = [has()]);
+      new MutationObserver(() => {
+        if (has() !== seen.at(-1)) seen.push(has());
+      }).observe(g, { childList: true, subtree: true });
+    });
+  const seen = (page: Page) => page.evaluate(() => (window as any).__entry);
+  // The strip's glide lifts its pole off the contact it rests on, and one the
+  // other way ends there. Neither moves what prints.
+  const strip = gardenPresets.find((p) => p.study.motion === "glide")!.study;
+  const back: GardenStudy = {
+    ...strip,
+    inversion: { x: 0, y: 1.4, radius: 1 },
+    glide: { x: 0, y: 1 },
+  };
+  for (const [garden, prints] of [
+    [strip, false],
+    [back, true],
+  ] as const) {
+    const g = await open(page, garden);
+    await drawn(g);
+    await expect(entry(g)).toHaveCount(prints ? 1 : 0);
+    await watch(page);
+    const art = g.locator("#garden-artwork");
+    for (const at of ["0.25", "0.5"]) {
+      const before = await art.innerHTML();
+      await g.getByRole("slider", { name: "Animation progress" }).fill(at);
+      await expect.poll(() => art.innerHTML()).not.toBe(before);
+      await drawn(g);
+    }
+    expect(await seen(page)).toEqual([prints]);
+  }
+  // Deep inside the image of a circle of generation 3, which it does not draw.
+  const zoom = 16;
+  const g = await open(page, {
+    inversion: { x: -0.3652, y: -0.8443, radius: 1 },
+    view: { x: -0.99 * 350 * zoom, y: 1.966 * 350 * zoom, zoom },
+  });
+  await drawn(g);
+  await expect(entry(g)).toBeEnabled();
+  await entry(g).click();
+  await expect(await prepared(relief(page))).toContainText("circles");
+});
+
 test("profiles, filaments and refusals go with the generations", async ({
   page,
 }) => {

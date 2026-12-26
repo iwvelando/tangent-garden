@@ -181,3 +181,50 @@ func TestEnclosedGardenRefusals(t *testing.T) {
 		t.Error("an inversion radius out of range")
 	}
 }
+
+// A view says whether a circle holds the rest exactly where a print of it is
+// admitted, whatever the window draws, and wherever a glide would take the pole.
+func TestGardenViewSaysWhetherItIsEnclosed(t *testing.T) {
+	undrawn := 0
+	for _, c := range []struct {
+		name string
+		x, y float64
+		// The middle of the window, and half its side.
+		wx, wy, half float64
+		glide        *GardenPoint
+		depth        int
+		want         bool
+	}{
+		{"in a seed circle", -0.5, 0, 0, 0, 2, nil, 6, true},
+		{"in a later circle", 0.5144, 0.5970, 0, 0, 9, nil, 6, true},
+		{"in a later circle, deep inside its image", 0.5144, 0.5970, 0.716, 0.573, 0.02, nil, 6, true},
+		{"on a contact", 0, 1, 0, 0, 2, nil, 6, false},
+		{"on a contact, gliding off it", 0, 1, 0, 0, 2, &GardenPoint{0, 1.4}, 6, false},
+		{"gliding onto a contact", 0, 1.4, 0, 0, 2, &GardenPoint{0, 1}, 6, true},
+		{"in an unfilled gap", -0.5, 0.7, 0, 0, 2, nil, 0, false},
+	} {
+		q := GardenRequest{Seed: GardenSeed, Depth: c.depth, MinRadius: 0.002, MaxCircles: GardenMaxCircles,
+			Inversion: &GardenInversion{c.x, c.y, 1}, Glide: c.glide,
+			Window: &GardenWindow{XMin: c.wx - c.half, XMax: c.wx + c.half, YMin: c.wy - c.half, YMax: c.wy + c.half}}
+		r, err := ComputeGarden(q)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if _, _, err := ComputeEnclosedGarden(q); r.Enclosed != c.want || (err == nil) != c.want {
+			t.Errorf("%s: enclosed %v, a print's refusal %v", c.name, r.Enclosed, err)
+		}
+		drawn := false
+		for i := 0; i < len(r.Image); i += 4 {
+			drawn = drawn || r.Image[i] < -1e-6
+		}
+		if c.want && !drawn {
+			undrawn++
+		}
+	}
+	if undrawn == 0 {
+		t.Error("every window draws the circle that holds the rest: the fixture shows nothing")
+	}
+	if r, err := ComputeGarden(GardenRequest{Seed: GardenSeed, Depth: 3, MinRadius: 0.01, MaxCircles: 500}); err != nil || r.Enclosed {
+		t.Errorf("without a view: %v, %v", r.Enclosed, err)
+	}
+}
