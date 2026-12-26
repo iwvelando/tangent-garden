@@ -50,6 +50,16 @@ import {
   type ClimbReport,
 } from "./climb";
 import {
+  birthColors,
+  birthsOf,
+  birthsProblem,
+  birthsSchema,
+  generationsOf,
+  openingBirths,
+  wholeLayers,
+  type Births,
+} from "./births";
+import {
   crowdingOf,
   crowdingSchema,
   openingCrowding,
@@ -86,7 +96,8 @@ export type ReliefRim = "frame" | "open";
 // whether the workshop is open, a hidden seat in the back (absent: flat),
 // and lines that rise to their centers of curvature, member by member, with
 // their curvature or where they crowd (absent: one height).
-// A garden has no roles, rim or disk.
+// A garden has no roles, rim or disk; its circles may rise by the generation
+// they were born in instead (births.ts).
 export type ReliefPhysical = {
   version: 1;
   open?: boolean;
@@ -106,6 +117,7 @@ export type ReliefPhysical = {
   mount?: MountDraft;
   climb?: Climb;
   density?: Crowding;
+  births?: Births;
 };
 
 // The frozen source: a study's or an engraving's members as the notebook
@@ -303,6 +315,8 @@ export type PlanarSolidMessage = {
   mount?: Mount;
   // Lines that rise to their targets (physical.Climb, #768).
   climb?: Omit<Climb, "colors">;
+  // Circles that rise by generation (physical.Births, #777).
+  births?: Omit<Births, "colors">;
   // Its landings' filaments (physical.StepColors, #770).
   colors?: StepColors;
   // Height where the lines crowd (physical.Density, #774); a draft is for the
@@ -441,18 +455,17 @@ export function studyRelief(
   };
 }
 
-// A garden's packing as the plaque draws it: the static request, without
-// a view's detail; an inverted view offers nothing.
-export function gardenRelief(
-  garden: GardenStudy,
-  name: string,
-): ReliefSource | undefined {
-  if (garden.inversion) return undefined;
-  return {
-    kind: "garden",
-    name,
-    garden: gardenRequest({ ...garden, detail: false }),
-  };
+// A garden's packing as the plaque draws it: the static request, without a
+// view's window or detail, or a glide. An inversive view prints about the
+// circle that holds its pole; Go refuses one that no circle holds.
+export function gardenRelief(garden: GardenStudy, name: string): ReliefSource {
+  const {
+    window: _,
+    keep: __,
+    glide: ___,
+    ...request
+  } = gardenRequest({ ...garden, detail: false });
+  return { kind: "garden", name, garden: request };
 }
 
 // The lines a study draws: its curve and its construction, as its layers
@@ -502,6 +515,7 @@ export function openingRelief(
   return {
     ...defaultRelief(kind),
     climb: { ...openingClimb, levels: openingLevels },
+    births: { ...openingBirths },
     density: { ...openingCrowding },
     mount: bonded ? bondedMount() : defaultMount(),
   };
@@ -534,7 +548,8 @@ export function reliefRequest(
 ): PlanarSolidMessage {
   const garden = source.kind === "garden";
   const climb = climbOf(source, p),
-    colors = climbColors(source, p),
+    births = birthsOf(source, p),
+    colors = climbColors(source, p) ?? birthColors(source, p),
     density = crowdingOf(source, p);
   return {
     version: physicalVersion,
@@ -576,6 +591,7 @@ export function reliefRequest(
     },
     ...(p.mount && { mount: mountOf(p.mount, p.profile) }),
     ...(climb && { climb }),
+    ...(births && { births }),
     ...(colors && { colors }),
     ...(density && { density: { ...density } }),
   };
@@ -608,6 +624,11 @@ export function reliefLabel(
     "climb.full": "Full curvature",
     "climb.riser": "Riser profile",
     "climb.chamfer": "Chamfer (layers)",
+    births: "Heights",
+    "births.order": "Heights",
+    "births.layers": "Layers per generation",
+    "births.riser": "Riser profile",
+    "births.chamfer": "Chamfer (layers)",
     density: "Heights",
     "density.blur": "Blur radius (mm)",
     "density.high": "High rise (mm)",
@@ -677,7 +698,7 @@ const linkFields: Record<string, string> = {
 export const linkField = (path: string) =>
   linkFields[path] ??
   path
-    .replace(/^(contour\.rise|climb)\.colors\b/, "colors")
+    .replace(/^(contour\.rise|climb|births)\.colors\b/, "colors")
     .replace(/^contour\.rise\b/, "steps");
 
 const profileLengths: readonly ProfileLength[] = [
@@ -701,6 +722,7 @@ export function reliefProblem(
   // Whether the lines crowd here (crowdingOf): their fields are asked about in
   // place of a flat relief's.
   crowded = false,
+  source?: ReliefSource,
 ): { field: string; message: string } | undefined {
   const values: [string, number | undefined][] = [
     ["diameter", p.diameter],
@@ -754,6 +776,8 @@ export function reliefProblem(
       message:
         "The full curvature must be above 0; empty chooses it automatically.",
     };
+  if (p.births && source?.kind === "garden" && birthsOf(source, p))
+    return birthsProblem(p.births, generationsOf(source.garden));
   return p.climb?.levels !== undefined && p.climb.colors
     ? colorsProblem(p.climb.colors, p.climb.levels, "landing")
     : undefined;
@@ -853,6 +877,7 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
     profile: profileLinkSchema,
     mount: { optional: mountSchema },
     climb: { optional: climbSchema },
+    births: { optional: birthsSchema },
     density: { optional: crowdingSchema },
   },
 };
@@ -871,6 +896,18 @@ export function reliefLink(value: unknown, path: string): ReliefPhysical {
       `${path}.climb.chamfer must be a whole number of layers.`,
     );
   colorsText(out.climb?.colors, `${path}.climb.colors`);
+  const b = out.births;
+  if (b && !wholeLayers(b.layers))
+    throw new LinkError(
+      `${path}.births.layers`,
+      `${path}.births.layers must be a whole number of layers.`,
+    );
+  if (b && !wholeChamfer(b))
+    throw new LinkError(
+      `${path}.births.chamfer`,
+      `${path}.births.chamfer must be a whole number of layers.`,
+    );
+  colorsText(b?.colors, `${path}.births.colors`);
   return out;
 }
 

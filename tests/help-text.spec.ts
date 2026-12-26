@@ -90,6 +90,7 @@ import { pathHelp as solidHelp } from "../web/paths/model";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
+import { birthHelp } from "../web/relief/births";
 import { climbHelp } from "../web/relief/climb";
 import { crowdingHelp } from "../web/relief/density";
 import { turnHelp } from "../web/relief/turns";
@@ -246,6 +247,11 @@ test("every help a setting reveals keeps to the same limits", () => {
   // floor, then its high one beside the full curvature.
   for (const k of ["low", "high", "full"] as const)
     add(`relief turns ${k}`, turnHelp[k], true);
+  // A packing that rises by generation (#777): the choice, its low rise beside
+  // the floor and its layers below.
+  add("relief births", birthHelp.heights);
+  add("relief births low", birthHelp.low, true);
+  add("relief births layers", birthHelp.layers);
   // A rise where lines crowd (#774): its floor beside the diameter, then its
   // rise and blur, its transfer and full height, in pairs.
   for (const k of ["floor", "high", "blur", "transfer", "full"] as const)

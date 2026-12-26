@@ -96,6 +96,7 @@ import {
   gardenFlightPieces,
   gardenRequest,
   gardenViewFrame,
+  heldByACircle,
   identity,
   indexOf,
   type GardenFrame,
@@ -247,7 +248,7 @@ export function GardenPreview({
     const { lace: _, shorten: __, threeBody: ___, ...base } = entry.study;
     return { ...base, garden };
   };
-  const physicalName = `Apollonian garden ${values ? values.curvatures : seed.label.split(" · ")[0].toLowerCase()}`;
+  const physicalName = `Apollonian garden ${values ? values.curvatures : seed.label.split(" · ")[0].toLowerCase()}${study.inversion ? ", inverted" : ""}`;
   const openPhysical = (via: "keyboard" | "pointer") => {
     const source = gardenRelief(study, physicalName);
     if (!source) return;
@@ -1261,7 +1262,7 @@ export function GardenPreview({
           base={gardenPage}
           onSave={still}
         />
-        {!study.inversion && (
+        {(!study.inversion || (result && heldByACircle(result))) && (
           <span
             ref={physicalWrap}
             className="paths-entry"

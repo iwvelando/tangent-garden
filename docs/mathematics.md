@@ -1192,7 +1192,7 @@ Make physical also turns a 2D study's curves, a finite engraving's members and a
 | --- | --- | --- |
 | Curve | one study, as the notebook sends it to its engine | `curve` (the base), `construction`, `construction-lines` |
 | Engraving | 2–32 complete studies, one per member, in member order, each built by the notebook's own member rule ([Finite engravings](#finite-engravings)) | `curve`, `construction`, `construction-lines` |
-| Garden | the packing's generation settings, without a view's window or kept circle | `circles` |
+| Garden | the packing's generation settings, without a view's window, kept circle or glide, and with its inversion if one circle holds the image | `circles` |
 | Polylines | a consumer's finite linework: polylines and whole circles in its own units | `lines` |
 
 The construction is the derived curve, with an offset stack's members or a circle envelope's branches. A caustic's virtual points, behind their rays, which the notebook dashes, are never admitted: they become breaks, and the report counts them. Construction lines are admitted only when chosen, as many as the study's lines setting draws, each an exact segment or circle from the engine's own rays:
@@ -1202,7 +1202,7 @@ The construction is the derived curve, with an offset stack's members or a circl
 - a pole's line to each foot, and a source's incident light, from a point source or from past the drawing;
 - the generating circles.
 
-Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. Level sets, iterated maps, pursuits and fields are refused by name, and so is a garden's inversive view. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
+Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. Level sets, iterated maps, pursuits and fields are refused by name. A garden's inversive view is admitted when its pole lies inside a circle ([below](#circles-that-rise-by-generation)), and otherwise refused under `source.garden.inversion`. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
 
 Each admitted path keeps its identity through sampling, thickening and the union. A study's curve splits at every gap the engine leaves, and piece `k` of member `i` is `m<i>/curve/<k>`, `m<i>/construction/<k>` or `m<i>/family/<j>/<k>`; its construction lines are `m<i>/lines/<k>`, `m<i>/pole/<k>`, `m<i>/incident/<k>` and `m<i>/circle/<k>`, `k` the ray's or circle's index. A garden circle is `circle/<b>,<X>,<Y>`, its exact identity, with `;<b>,<X>,<Y>` for √3 coefficients. Gaps stay gaps: two pieces are never joined, and their ends must keep the gap like any separate pieces (below).
 
@@ -1219,7 +1219,7 @@ A disk of the source's plane, center `c` and radius `r` in its units, fills the 
 
 An explicit disk gives `S = ρ/r`. The automatic disk frames the drawing as the notebook does: for each path, the uniform samples within three interquartile ranges beyond the quartiles on each axis (`framingPoints` in `web/Plot.tsx`), which leaves out asymptotic tails. `c` is their box's center, unless the center of the smallest circle that holds them lies more than a hundredth of that circle's radius away; then it is that one, so a figure of threefold symmetry sits on its own center rather than its box's. `d` is the farthest such point from `c`, and `S = (ρ − m)/d`, where `m` is half the line, plus the cell need and two grid steps under a frame. A source with a center of its own uses it for `c`, every point counting toward `d`: a recursive figure is centered on its seed's center ([Finite fractal reliefs](#finite-fractal-reliefs)), whose bounding box is off center for the triangle. The farthest line then keeps the gap from the frame. A path is clipped at `|x − c|·S = ρ` exactly, where its segments cross the circle. Lines that reach past it are reported as cut.
 
-A garden's enclosing circle, radius 1, is drawn at `S = R − b − w/2`, so its band ends a border inside the plaque's edge.
+A garden's enclosing circle, radius 1, is drawn at `S = R − b − w/2`, so its band ends a border inside the plaque's edge. Under an inversion the circle that holds the rest, of radius `ρ` in the view, takes its place at `S = (R − b − w/2)/ρ`.
 
 ### Pieces and incidence
 
@@ -1394,6 +1394,42 @@ The report names each place's kind, `cusp`, `corner`, `jump` or `unresolved`, it
 **Accuracy.** Against closed forms, read back from the 3MF at a 0.2 mm step: circles of radius `r` stand at `1/r` within 10⁻⁵ mm. An ellipse in four parameterizations, a sine wave run both ways and a figure eight that crosses itself agree within 0.06 mm everywhere on the curve, up to 0.15 mm from its walls. One of the ellipses closes where it climbs, and its seam shows no step. A Lissajous curve that climbs several millimeters in one, and crosses itself at unlike heights, agrees within 0.12 mm at a 0.01 mm tolerance. Sliced for the X1C at 0.2 mm layers, the last layer over each place on the curve ends within 0.1 mm RMS of its height. Every one of the notebook's examples that offers a relief, but for the two whose curve is a straight line, passes every required check in both readings at 120 mm.
 
 **Limits.** The rises and landings have the climb's own. A mesh fails its checks only near a rise of 1,000 mm, four times what the tallest default printer holds. `κ₁` has none beyond being positive and finite: too great a one only leaves the curve near the straight stretches' height. Every stretch borders the next, so a relief takes more border points for its triangles than others do: up to 600,000 (`TurnLimits`), where 32 crossing curves at 240 mm pass the 150,000 of other reliefs in 6 s and 188 MB. The triangles keep the other reliefs' ceiling, 500,000, against memory: 473,000 took 537 MB.
+
+#### Circles that rise by generation
+
+A garden's circles can stand by the generation each was born in (`physical/births.go`, the request's `births`), so a plaque keeps the order in which the gaps were filled.
+
+**Rank.** A circle's rank `g` is the generation `engine.ComputeGarden` first makes it in: 0 for every seed circle, and otherwise one more than the latest of the three circles it was born between. Breadth-first growth meets a circle at its least generation, and a gap that would make it again is a duplicate. Neither its radius, its number, nor the order circles are drawn in changes it, so two circles of one size can stand apart, and a later one can be the larger.
+
+**Heights.** With `n` the `layers` a generation rises, `h` the printer's layer height and `G` the last generation of which any circle prints, a circle's top stands at
+
+| `births.order` | Top | The seeds | Generation `G` |
+| --- | --- | --- | --- |
+| `up` | `F + L + n·h·g` | At the low rise | Highest |
+| `down` | `F + L + n·h·(G − g)` | Highest | At the low rise |
+
+`F` and `L` being the [climbing relief](#climbing-reliefs)'s floor and low rise. Each generation is a [landing](#landings), so the lowest top moves to a whole layer and all the others stand whole layers from it. The step is given, not the high rise, so that ranks never rescale. Climbing up, another generation, a finer cutoff or a larger plaque adds circles past the last and moves none. Climbing down, it lifts them all together by one step a generation.
+
+| Case | What happens |
+| --- | --- |
+| Two circles touch | Their lines overlap by a line's width there. The higher stands over its whole width. |
+| A gap that removal fills | The lowest of the circles within the minimum gap of it. |
+| A circle too small to print | It leaves whole, as in a flat garden, and takes no rank with it. |
+| A generation with no circle left | It has no landing. The note **Generations that print** names it, and no other moves. |
+| Only the seeds print | Refused under `births`: they are one generation, and nothing climbs. |
+| The circle that holds the rest | A circle of the packing, not a frame. It stands by its own generation: with the seeds in a packing drawn plainly. |
+
+**An inversive view** prints when its pole `P` lies strictly inside a circle `K` of the packing, the enclosing circle's inside being its outside (`engine.ComputeEnclosedGarden`). `K`'s image then holds every other's and becomes the rim, whichever generation `K` is of. Every circle keeps its exact identity and its rank, so the old enclosing circle stands with the seeds inside the new rim. The minimum radius is a share of `K`'s image, as it is of the enclosing circle without a view. The inversion's own radius only sizes the picture, so it changes neither the circles nor the plaque. A pole on a circle, whose image is a line, has no such `K`, and neither has one in a gap that no circle of the asked generations fills. A pole within `10⁻⁹` of a circle, relative to the terms its side is read from, counts as on it.
+
+**The solid.** Each circle enters the climb whole, as a ring at one height with its exact distance `||x − c| − r|`, never as a polygon. [Landings](#landings), [riser profiles](#riser-profiles) and [filaments](#filaments-by-band) are the climb's own. The plan is the flat garden's, circle for circle.
+
+Where a circle touches a larger one, its outer edge touches the larger one's edge as well. Beside that place what shows of the lower circle is a strip along the taller one's wall that tapers to nothing, thinner than any grid. So the borders are traced a landing at a time (`physical/nested.go`): `U_t` is the part of the plan on landing `t` or higher, and `U₀` the plan. A grid edge holds a point for each wall that crosses it, in order from its higher end. Within a cell the regions are then nested convex pieces, and no two borders cross however close they run. The lower circle's own wall runs on, flush, past every circle that rises from it. Two walls that cross an edge within 0.02 mm of each other are one, at the lower one's place.
+
+**In the report,** `climb.births` gives the `order`, the `layers`, the place of the `rim` among the circles and each generation's `circles`, those `left` out and its `top`. The circles travel with the mesh, nine numbers each in the order of birth: the number in the packing, generation, curvature, center, radius and the numbers of the three it was born between.
+
+**Accuracy.** For the packing with no symmetry, read back from the 3MF at a 0.2 mm step, both ways, heights agree with distances to the circles alone to 10⁻⁶ mm, everywhere on the circles but within 0.05 mm of a wall. At 63,000 places 0.04 mm inside the edges of its circles at 120 mm, none is low. A filled gap's own edges are placed to about a grid step. Sections through each landing's first and last layers have the area of the circles born by then within 0.5%, filled gaps aside, and the footprint is the flat garden's within 0.1%. The notebook's seven seeds, and one inverted, pass every required check both ways at 120 and 240 mm, and at 100 mm at steps of 0.1, 0.2 and 0.4 mm with square, foot and full-slope risers.
+
+**Limits.** `layers` is a whole number, 1 or more, and the climb's own ceiling holds: at most 2,000 mm. The profile's build envelope refuses a relief too tall for its printer first. Every seed passes the other checks to 183–243 mm tall at 120 mm across. The original's walls first fail **No self-intersections** at 363 mm, past the default printers' 256 mm. At 300 mm across with 1 mm lines, 283 circles take 271,000 triangles, just over half the ceiling.
 
 #### Landings
 

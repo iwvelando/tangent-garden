@@ -610,6 +610,9 @@ func (r *ClimbReport) landingChecks(q PlanarSolidRequest) []CheckItem {
 		ends = []string{ends[0] + " to " + ends[n-1]}
 	}
 	hint := "Ask for fewer landings, or a higher high rise."
+	if r.Births != nil {
+		hint = "Use more layers per generation."
+	}
 	var out []CheckItem
 	// Lines of one height alone have no rise between them to check; levels
 	// that all share a layer have none where one was asked for.

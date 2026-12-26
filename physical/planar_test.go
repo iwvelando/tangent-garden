@@ -454,7 +454,7 @@ func TestPlanarRefusals(t *testing.T) {
 	field("rim", q, "rim")
 	q = planarRequest(t, PlanarGarden)
 	q.Source.Garden = raw(t, engine.GardenRequest{Seed: engine.GardenSeed, Depth: 3, MinRadius: 0.01, MaxCircles: 200,
-		Inversion: &engine.GardenInversion{}})
+		Inversion: &engine.GardenInversion{X: 0, Y: 1, Radius: 1}})
 	field("inversion", q, "source.garden.inversion")
 	q = planarRequest(t, PlanarPolylineKind)
 	q.Source.Polylines = []PlanarPolyline{{ID: "a", Points: [][2]float64{{0, 0}, {math.Inf(1), 0}}}}

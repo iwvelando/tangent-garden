@@ -255,6 +255,12 @@ func computeGardenWith(q GardenRequest, s *gardenSpec, limits gardenLimits, onAd
 	if err := q.validate(s); err != nil {
 		return GardenResult{}, err
 	}
+	return growGarden(q, s, limits, onAdd)
+}
+
+// growGarden grows a packing from settings already checked, or worked out
+// within them (apollonian_enclosed.go).
+func growGarden(q GardenRequest, s *gardenSpec, limits gardenLimits, onAdd func(gardenCircle, qr)) (GardenResult, error) {
 	type quad struct {
 		id              [4]int
 		last, only, gen int

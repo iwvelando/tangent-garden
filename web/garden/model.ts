@@ -391,10 +391,13 @@ export const defaultGarden: GardenStudy = {
 // The authored gardens, in the 2D examples gallery. Each opens the garden
 // over the notebook's study without replacing it, and takes nothing from it.
 // The original seed's come first, then the other seeds'.
+// An inverted view's pole lies inside a circle where held says so, and then a
+// relief has its rim.
 export const gardenPresets: readonly {
   title: string;
   note: string;
   study: GardenStudy;
+  held?: true;
 }[] = [
   {
     title: "A rose window made only of circles",
@@ -505,6 +508,7 @@ export const gardenPresets: readonly {
       inversion: { x: -0.5, y: 0, radius: 0.5 },
       view: { x: 350, y: 0, zoom: 2 },
     },
+    held: true,
   },
 ];
 export const presetGarden = (index: number): GardenStudy =>
@@ -546,6 +550,14 @@ export function shapeOf(r: GardenResult, i: number): GardenShape {
   return b === 0
     ? { b, zx, zy, co }
     : { b, zx, zy, co, x: zx / b, y: zy / b, r: 1 / Math.abs(b) };
+}
+// Whether one circle holds all the others, which gives a relief its rim: always
+// without a view, and under one where the pole lies inside a circle.
+export function heldByACircle(r: GardenResult) {
+  const m = r.image;
+  if (!m) return true;
+  for (let i = 0; i < m.length; i += 4) if (m[i] < -1e-6) return true;
+  return false;
 }
 // A glide frame laid over its frozen packing: the same circles, numbers and
 // identities, inverted about the frame's pole.
@@ -910,7 +922,7 @@ export const gardenHelp = {
   ),
   invert: tiered(
     "Invert the packing in a circle: tangencies stay, and circles through its center become lines.",
-    "A circle around the pole becomes the one enclosing the rest. The image is generated for the view: the minimum radius applies to drawn circles, and panning fills in more. Inversion mirrors the drawing, so an asymmetric seed appears reversed.",
+    "A circle around the pole becomes the one enclosing the rest. The image is generated for the view: the minimum radius applies to drawn circles, and panning fills in more. Inversion mirrors the drawing, so an asymmetric seed appears reversed. With the pole inside a circle, Make physical prints the view.",
   ),
   poleX: tiered(
     "Inversion center's x, in enclosing radii: within ±2.",

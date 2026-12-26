@@ -164,6 +164,8 @@ type ClimbReport struct {
 	Trace   []float32     `json:"-"`
 	// A curve's that rises with its curvature (#776), in place of its lines.
 	Turns *TurnReport `json:"turns,omitempty"`
+	// A packing's that climbs by generation (#777), in place of its lines.
+	Births *BirthReport `json:"births,omitempty"`
 	// What a profile did to the steps (#948), nil where they are upright.
 	Riser *RiserReport `json:"riser,omitempty"`
 	// How many lines of each role every member draws alike.
@@ -221,6 +223,26 @@ type climbStroke struct {
 	chain      bool
 	m0, m1     complex128
 	ends, cuts [2]bool // whether a and b are free, or cut by the disk
+	// ring, when not 0, makes it a whole circle about a, of this radius and
+	// through b, at one height (#777).
+	ring float64
+}
+
+// from is how far x lies from the stroke's centerline.
+func (s *climbStroke) from(x complex128) float64 {
+	if s.ring > 0 {
+		return math.Abs(cmplx.Abs(x-s.a) - s.ring)
+	}
+	return segmentDistance(x, s.a, s.b)
+}
+
+// box holds the stroke's centerline.
+func (s *climbStroke) box() (lo, hi complex128) {
+	if s.ring > 0 {
+		r := complex(s.ring, s.ring)
+		return s.a - r, s.a + r
+	}
+	return complex(math.Min(real(s.a), real(s.b)), math.Min(imag(s.a), imag(s.b))), complex(math.Max(real(s.a), real(s.b)), math.Max(imag(s.a), imag(s.b)))
 }
 
 // between is how far x lies from the line at a to the line at b, 0 to 1 between
@@ -238,8 +260,11 @@ func (s *climbStroke) between(x complex128) (float64, bool) {
 	return w, (u >= 0 || s.ends[0]) && (v >= 0 || s.ends[1])
 }
 
-// within says whether x lies no farther than r from the segment.
+// within says whether x lies no farther than r from the stroke.
 func (s *climbStroke) within(x complex128, r float64) bool {
+	if s.ring > 0 {
+		return s.from(x) <= r
+	}
 	e, p := s.b-s.a, x-s.a
 	u := max(0, min(1, dot(p, e)/dot(e, e)))
 	p -= complex(u, 0) * e
@@ -488,12 +513,13 @@ func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, frame
 	c.buckets = make([][]int32, c.n*c.n)
 	for i, s := range strokes {
 		reach := half + c.cell
-		i0, j0 := c.place(complex(math.Min(real(s.a), real(s.b))-reach, math.Min(imag(s.a), imag(s.b))-reach))
-		i1, j1 := c.place(complex(math.Max(real(s.a), real(s.b))+reach, math.Max(imag(s.a), imag(s.b))+reach))
+		lo, hi := s.box()
+		i0, j0 := c.place(lo - complex(reach, reach))
+		i1, j1 := c.place(hi + complex(reach, reach))
 		for j := j0; j <= j1; j++ {
 			for k := i0; k <= i1; k++ {
 				mid := complex(c.x0+(float64(k)+0.5)*c.cell, c.x0+(float64(j)+0.5)*c.cell)
-				if segmentDistance(mid, s.a, s.b) <= reach+c.cell*math.Sqrt2/2 {
+				if s.from(mid) <= reach+c.cell*math.Sqrt2/2 {
 					c.buckets[j*c.n+k] = append(c.buckets[j*c.n+k], int32(i))
 				}
 			}
@@ -526,6 +552,9 @@ func (c *climbField) place(x complex128) (int, int) {
 // on is stroke i's progress at x, unheld, and x's distance from it.
 func (c *climbField) on(i int32, x complex128) (u, d float64) {
 	s := &c.strokes[i]
+	if s.ring > 0 {
+		return 0.5, s.from(x)
+	}
 	e := s.b - s.a
 	u = dot(x-s.a, e) / dot(e, e)
 	v := math.Max(0, math.Min(1, u))
@@ -1315,7 +1344,11 @@ func (c *climbField) joins(g *Grid, k [4]int, L [4]int32, corner func(int) compl
 // Solidify's, a plane over each region, and upright walls where regions
 // of different heights border.
 func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mesh, *ClimbReport, error) {
-	pts, segs, err := c.partition(g, lim)
+	trace := c.partition
+	if len(c.strokes) > 0 && c.strokes[0].ring > 0 {
+		trace = c.nested
+	}
+	pts, segs, err := trace(g, lim)
 	settle()
 	if err != nil {
 		return nil, nil, err
@@ -1876,6 +1909,10 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	}
 	if r.Order != "" {
 		out = append(out, r.orderChecks(q)...)
+	}
+	if r.Births != nil {
+		out[0].Hint = "Use more layers per generation."
+		out = append(out, r.Births.check())
 	}
 	if r.Turns != nil {
 		if r.Turns.Reading == TurnsSigned {

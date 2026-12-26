@@ -32,6 +32,9 @@
 //
 // TestOrderReport writes engravings whose members rise in order (#775), with
 // the member at the top as the crest.
+//
+// TestBirthsReport writes packings whose circles rise by generation (#777),
+// with the circles at the top as the crest, and one with its filaments assigned.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

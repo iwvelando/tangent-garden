@@ -289,7 +289,7 @@ A damaged or edited link leaves the current study unchanged and names the field 
 
 ## Make a study physical
 
-**Make physical…**, at the end of the 2D notebook's header, opens a workshop for a printable round plaque of the study's curves. It is offered for a curve with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. With a finite engraving on, the plaque holds every member. The Apollonian garden offers it too, beside **Export image**, unless the view is inverted. In the examples gallery, **3D printable** lists exactly the examples it can print. Stop a motion first. The workshop holds the study as it was when it opened; **Return to study**, or Escape, goes back to it unchanged, with the workshop's settings kept for next time. **A lamp's lace** prints its sixteen caustics on their mirror; **A rose window made only of circles** prints the packing ([definitions](mathematics.md#printable-planar-reliefs)).
+**Make physical…**, at the end of the 2D notebook's header, opens a workshop for a printable round plaque of the study's curves. It is offered for a curve with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. With a finite engraving on, the plaque holds every member. The Apollonian garden offers it too, beside **Export image**. An inverted view offers it only where its pole lies inside a circle, which then holds the rest and becomes the rim. In the examples gallery, **3D printable** lists exactly the examples it can print. Stop a motion first. The workshop holds the study as it was when it opened; **Return to study**, or Escape, goes back to it unchanged, with the workshop's settings kept for next time. **A lamp's lace** prints its sixteen caustics on their mirror; **A rose window made only of circles** prints the packing ([definitions](mathematics.md#printable-planar-reliefs)).
 
 The settings are the lace's ([Make a lace physical](#make-a-lace-physical)): treatment, diameter, line width, floor, relief, wall preset, removing features below the minimums, face down, the printer and its values, and the grid step. A study adds:
 
@@ -372,6 +372,19 @@ Three to start from, each at the default settings:
 - **Lissajous 3 : 2 & its pedal**, signed: the curve crosses itself, and at each crossing the higher stretch passes over.
 
 A circle turns alike everywhere and stands level, as in **Parallel light & a circle**. A straight line has nothing to rise and is refused under **Heights**.
+
+### Circles that rise by generation
+
+In the Apollonian garden's **Make physical**, **Heights**, **Rise by generation** stands each circle by the generation it was born in, whatever its size ([definitions](mathematics.md#circles-that-rise-by-generation)). Start with **A rose window made only of circles**: play its reveal to watch the generations appear, then make it physical and turn the plaque that remembers them.
+
+- **Layers per generation** is how many printed layers each generation rises past the one before, 4 to begin with. **Low rise** is the lowest generation's height above the floor.
+- **Reverse the climb**, under the drawing, exchanges early and late and prepares the solid at once. One way the seed circles lie low and the newest stand as small towers in the gaps. The other way the seeds stand high and each gap steps down to its newest circle.
+- The circle around all the others is one of the packing's circles, not a frame, so it stands with its own generation.
+- **Follow a circle** marks a circle and, dashed, the three it was born between. The note gives its number, as the garden counts it, its curvature, generation, radius and height. The bars show every generation's height, with its own marked.
+- **Show a landing** keeps one generation in its ink. **Riser profile** and **Assign filaments** work as for [terraces](#normals-that-rise), with a landing for each generation that prints.
+- Circles too small to print leave whole, and the report says how many each generation keeps. The rest keep their heights. If only the seed circles are left, nothing can rise, and **Heights** says so.
+
+An inverted view prints about the circle that holds its pole, such as **A window inside its left circle**. That circle becomes the rim, and every circle keeps the generation it had: the old enclosing circle stands with the seeds inside the new rim. With the pole on a circle, as in **A rose window unrolled into a strip**, there is no rim, and no print is offered.
 
 ### Where lines crowd
 
@@ -605,6 +618,7 @@ Drag to pan, scroll or pinch to zoom about the pointer or the point between your
 - A circle through the pole becomes a straight line, and a circle around the pole becomes the one enclosing the rest.
 - **Invert in the selected circle** keeps the selected circle exactly where it is and trades its inside and outside: in a seed circle, the whole packing turns inside it.
 - Inversion mirrors the drawing, so **−6, 11, 14, 15** appears reversed.
+- With the pole inside a circle, **Make physical** [prints the view](#circles-that-rise-by-generation), that circle its rim.
 
 The view's circles are generated for what it shows: the minimum radius is the size of the smallest drawn circle, and panning fills in more of the view. Circles outside the view or below that size are still kept when they generated circles you can see, and the summary counts them and the lines. The explanation adds where the selected circle is drawn.
 

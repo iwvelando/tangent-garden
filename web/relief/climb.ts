@@ -24,6 +24,7 @@ import {
   type RiserReport,
 } from "./risers";
 import type { TurnReading, TurnReport } from "./turns";
+import type { BirthReport } from "./births";
 
 // The rise above the floor at a line's far end, in millimeters; the relief is
 // then the rise at the curve. Levels, absent for a smooth climb,
@@ -111,6 +112,8 @@ export type ClimbReport = {
   trace?: Float32Array;
   // A curve's that rises with its curvature, in place of its lines.
   turns?: TurnReport;
+  // A packing's that rises by generation, in place of its lines (#777).
+  births?: BirthReport;
 };
 export type ClimbMember = {
   index: number;
