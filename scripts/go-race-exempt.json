@@ -337,6 +337,7 @@
       "TestGradedBowlByDistance",
       "TestGradedBowlByTile",
       "TestGradedBowlFinishesItsCheck",
+      "TestGradedBowlFootLeavesNoNeedle",
       "TestGradedBowlLip",
       "TestGradedBowlSaysWhatOverhangs",
       "TestGradedBowlSettingsReproduceThePackage",

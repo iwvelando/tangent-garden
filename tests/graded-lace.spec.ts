@@ -143,7 +143,7 @@ test("the request holds the chosen reading's values alone, and the draft keeps t
   for (const own of ["shape", "band", "lip", "foot", "stand"])
     expect(disk).toHaveProperty(own);
   expect(flatDisk({ ...disk, slope: 45 }, 3)).toEqual(
-    solidRequest(lace, shaped({ grade: g })),
+    solidRequest(lace, shaped({ grade: { ...g, full: 3 } })),
   );
   // Openwork's band rises with the heights, and the bowl needs less for it.
   const open0 = { shape: "bowl", floor: 0, diameter: 200 } as const;

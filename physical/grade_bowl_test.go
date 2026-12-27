@@ -392,6 +392,12 @@ func TestGradedBowlByTile(t *testing.T) {
 			if len(heights) < 2 {
 				t.Errorf("heights %v", heights)
 			}
+			// The lip lies on the bed exactly, all around.
+			for i := 2; i < len(s.Solid.V); i += 3 {
+				if z := s.Solid.V[i]; z > 0 && z < 0.01 && c.foot == 0 {
+					t.Fatalf("a point %g mm off the bed", z)
+				}
+			}
 			if s.Grade.Landings != nil {
 				t.Error("a bowl's steps are listed as printed layers")
 			}
@@ -628,6 +634,82 @@ func TestGradedBowlFinishesItsCheck(t *testing.T) {
 	q.Grade = nil
 	if LimitsFor(q) != BowlLimits {
 		t.Error("a uniform bowl's ceilings moved")
+	}
+}
+
+// What a rim leaves of a tall line beside it is judged by its width on the bowl,
+// where a grid step near the lip is worth little more than half of one at the
+// pole: a strip under the finest wall is thin there, and one over it is not.
+func TestGradedBowlThinPiecesNearTheLip(t *testing.T) {
+	sp := &Sphere{R: 57}
+	const cut = 80.0 // geodesic, of the quarter meridian's 89.5
+	for _, c := range []struct {
+		width float64
+		thin  bool
+	}{{0.42, true}, {1.15, false}} {
+		plan := ringPlan(sp, 2, cut-c.width+1)
+		plan.Clip, plan.Frame, plan.Outer = cut, 2, cut+2
+		g, err := Sample(plan, 0.2, 2, BowlLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		climbs := make([]climbStroke, len(plan.Strokes))
+		for k := range plan.Strokes {
+			image := sp.arc(plan.Strokes[k])
+			climbs[k] = climbStroke{a: plan.Strokes[k].A, b: plan.Strokes[k].B, s0: 1, s1: 1, arc: &plan.Strokes[k], on: sp, image: &image}
+		}
+		field := newClimbField(climbs, 1, cut, 2*sp.R, 1, true, cut+2, 1.6, 1, 3, 0, shellLevels(2, 1.6, 1, 3, DefaultProfiles()[0]))
+		field.stand(g)
+		if at, _ := field.fins(g, 0.84); (len(at) > 0) != c.thin {
+			t.Errorf("a strip %g mm wide: %d thin pieces", c.width, len(at))
+		}
+	}
+}
+
+// Crossings of a foot's plane nearer than a needle's length are one: this cut left
+// a triangle of no area.
+func TestGradedBowlFootLeavesNoNeedle(t *testing.T) {
+	lace := starLace(4, 1000)
+	lace.Tiling, lace.Isometry = "5,4", &engine.LaceIsometry{Offset: 0.2, Direction: 0.6}
+	q := gradedBowl(lace, 110, RimClean, 1.6, Grade{By: GradeDistance, Order: OrderUp, High: 6})
+	q.Foot, q.Slope, q.Stand = 26, 43, StandFoot
+	required(t, buildLace(t, q))
+}
+
+// A side leans by its own height, not the greatest: a ring of lines that stand
+// 1 mm beside others of 3 takes the foot a 1 mm relief would, and never reaches
+// more than twice that, however much more it needs.
+func TestGradedBowlSidesLeanByTheirOwnHeight(t *testing.T) {
+	sp := Sphere{R: 40}
+	ring := sp.R * 80 * math.Pi / 180
+	p := ringPlan(&sp, 2, ring)
+	g, err := Sample(p, 0.1, 8, BowlLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	top, err := g.Contour(BowlLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foot := func(limit float64, sl func(*Slope)) float64 {
+		s := bowlSlope(sp, true, StandLip, limit*math.Pi/180, 1, 0.2)
+		s.Most = slopeMost
+		sl(&s)
+		gb := *g
+		gb.F, _ = g.SlopeFoot(top, s)
+		c, err := gb.Contour(BowlLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := edges(&sp, c)
+		return e[len(e)-1][1] - ring - 1
+	}
+	own := func(s *Slope) { s.Rise, s.Most, s.Rises = 3, 6, func(_, _ complex128) float64 { return 1 } }
+	if a, b := foot(45, func(*Slope) {}), foot(45, own); math.Abs(a-b) > 1e-9 || a < 0.5 {
+		t.Errorf("a 1 mm side reaches out %g mm among taller ones, %g alone", b, a)
+	}
+	if far := foot(20, own); far > 2+0.05 || far < 1.8 {
+		t.Errorf("a 1 mm side reaches out %g mm", far)
 	}
 }
 
