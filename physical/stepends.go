@@ -374,7 +374,8 @@ func (e *stepEnds) clear(riser, p int32, m *stepMove) bool {
 
 // free says whether a border from point root to b crosses none but those to
 // leave out and those at the point there, to, if any; and is this long at least
-// and as far from the ends of the rest.
+// and as far from the ends of the rest. Of another border from root it keeps b as
+// far too: one laid back along it would fold the outline over itself.
 func (e *stepEnds) free(root int32, b complex128, to int32, room float64, but ...int32) bool {
 	a := e.pts[root]
 	ok := cmplx.Abs(b-a) >= room
@@ -387,9 +388,9 @@ func (e *stepEnds) free(root int32, b complex128, to int32, room float64, but ..
 			u, v := e.pts[s.a], e.pts[s.b]
 			switch root {
 			case s.a:
-				ok = segmentDistance(v, a, b) >= room
+				ok = segmentDistance(v, a, b) >= room && segmentDistance(b, u, v) >= room
 			case s.b:
-				ok = segmentDistance(u, a, b) >= room
+				ok = segmentDistance(u, a, b) >= room && segmentDistance(b, u, v) >= room
 			default:
 				ok = !linesCross(a, b, u, v) && math.Min(segmentDistance(u, a, b), segmentDistance(v, a, b)) >= room
 			}

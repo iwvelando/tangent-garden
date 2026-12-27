@@ -721,3 +721,23 @@ func TestTurnsLeaveNoNotchInTheOutline(t *testing.T) {
 		}
 	}
 }
+
+// A thin line about a bend tighter than its half width: the edge its joints go
+// out to turns a corner there, and a joint put past its neighbor on the outline
+// folded the outline over itself, which left a triangle of no area.
+func TestTurnsJointsNeverFoldTheOutline(t *testing.T) {
+	for _, c := range []struct {
+		x, y           string
+		diameter, line float64
+		high           float64
+	}{
+		{"1.1386*cos(t)+0.2302*cos(3*t)", "1.9791*sin(4*t+2.1474)-0.2302*sin(3*t)", 50, 0.84, 9},
+		{"1.1386*cos(t)+0.2302*cos(3*t)", "1.9791*sin(4*t+2.1474)-0.2302*sin(3*t)", 50, 0.9, 9},
+		{"2.8349*cos(t)+0.3006*cos(3*t)", "2.4117*sin(4*t+1.5661)-0.3006*sin(3*t)", 60, 1, 30},
+	} {
+		q := turning(t, TurnsSigned, 0, bent{x: c.x, y: c.y, hi: 2 * math.Pi})
+		q.Diameter, q.Design.Line, q.Climb.High = c.diameter, c.line, c.high
+		q.Profile.Wall, q.Profile.Strut = 0.84, 0.84
+		soundMesh(t, buildPlanar(t, q).Solid)
+	}
+}
