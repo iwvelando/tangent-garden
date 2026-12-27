@@ -735,7 +735,7 @@ Slice the file in Bambu Studio or PrusaSlicer with the layer height the profile 
 
 #### Lines of different heights
 
-**Heights** raises the lace by something the hyperbolic plane itself knows ([definitions](mathematics.md#graded-lace)). It needs raised lines, with a floor or without. A disk prints face up. A [bowl](#printable-lace-plaques) takes the same choices (below).
+**Heights** raises the lace by something the hyperbolic plane itself knows ([definitions](mathematics.md#graded-lace)). It needs raised lines, with a floor or without. A disk prints face up. A [bowl](#make-a-lace-physical) takes the same choices (below).
 
 - **Rise by distance** makes one smooth surface, low at a center and high at the edge. **High rise (mm)** is the height at the far end, above the floor. **Full height at** is the hyperbolic distance it is reached at; empty is the lace's own edge, and the report says what that came to. **Measured from** chooses the first tile's center or the disk's. They are the same point until you move the lace: then the first tile carries its heights with it, or the lace passes under heights that stay in place.
 - **Rise by generation** stands each tile by how many reflections it lies from the first. **Layers per step** is how many printed layers each generation adds, 4 to begin with. A side that two tiles share takes the earlier one's height. **Show a landing** keeps one generation in its ink.
