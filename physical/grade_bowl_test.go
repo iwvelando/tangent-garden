@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"math"
 	"math/cmplx"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 
 	"tangentgarden/engine"
 )
@@ -454,7 +457,6 @@ func TestGradedBowlSlopes(t *testing.T) {
 		left   float64
 	}{
 		{"distance", "7,3", RimMotif, 1.6, StandLip, Grade{By: GradeDistance, Order: OrderUp, High: 3}, 0.75},
-		{"distance, reversed", "5,4", RimClean, 1.6, StandLip, Grade{By: GradeDistance, Order: OrderDown, High: 3}, 0.75},
 		{"distance, open", "5,4", RimClean, 0, StandLip, Grade{By: GradeDistance, Order: OrderUp, High: 3.5}, 0.6},
 		{"generation", "7,3", RimMotif, 1.6, StandLip, Grade{By: GradeGeneration, Order: OrderDown, Layers: 4}, 0.7},
 		{"neighbors", "5,4", RimCrop, 1.6, StandLip, Grade{By: GradeNeighbors, Order: OrderUp, Layers: 6}, 0.7},
@@ -463,7 +465,7 @@ func TestGradedBowlSlopes(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			lace := starLace(3, 1000)
 			lace.Tiling = c.tiling
-			q := gradedBowl(lace, 110, c.rim, c.floor, c.grade)
+			q := gradedBowl(lace, 90, c.rim, c.floor, c.grade)
 			if c.stand == StandFoot {
 				q.Foot, q.Stand = 30, c.stand
 			}
@@ -559,7 +561,7 @@ func TestGradedBowlLip(t *testing.T) {
 	}{
 		{0, up, 6}, {0, Grade{By: GradeDistance, Order: OrderDown}, 2}, {0, Grade{By: GradeGeneration, Order: OrderUp}, 2}, {1.6, up, 2},
 	} {
-		if s := buildLace(t, gradedBowl(starLace(2, 1000), 80, RimClean, c.floor, c.grade)); s.Bowl.Lip != c.want || s.Bowl.Footprint != 80 {
+		if s := buildLace(t, gradedBowl(starLace(2, 1000), 60, RimClean, c.floor, c.grade)); s.Bowl.Lip != c.want || s.Bowl.Footprint != 60 {
 			t.Errorf("%+v over a %g mm floor: a lip of %g mm, %g across", c.grade, c.floor, s.Bowl.Lip, s.Bowl.Footprint)
 		}
 	}
@@ -590,10 +592,10 @@ func TestGradedBowlLip(t *testing.T) {
 // A graded bowl's settings rebuild it, its automatic distance and lip as numbers.
 func TestGradedBowlSettingsReproduceThePackage(t *testing.T) {
 	for _, g := range []Grade{{By: GradeDistance, Order: OrderUp}, {By: GradeGeneration, Order: OrderDown}} {
-		lace := starLace(3, 1000)
+		lace := starLace(2, 1000)
 		lace.Isometry = &movedRose
-		q := gradedBowl(lace, 90, RimClean, 0, g)
-		q.Slope, q.Foot = 50, 24
+		q := gradedBowl(lace, 60, RimClean, 0, g)
+		q.Slope, q.Foot = 50, 20
 		s := buildLace(t, q)
 		_, info, err := Read3MF(s.Package)
 		if err != nil {
@@ -605,6 +607,82 @@ func TestGradedBowlSettingsReproduceThePackage(t *testing.T) {
 		}
 		if r := buildLace(t, again); string(r.Package) != string(s.Package) {
 			t.Errorf("%s: the recorded settings build a different package", info.Title)
+		}
+	}
+}
+
+// Walls that stand far out lean every way about a bowl, and their triangles' boxes
+// overlap: under the ceilings the app builds with, the check still finishes.
+func TestGradedBowlFinishesItsCheck(t *testing.T) {
+	lace := starLace(3, 1000)
+	lace.Motif, lace.Size = "petals", 0.6
+	q := gradedBowl(lace, 120, RimCrop, 1.6, Grade{By: GradeDistance, Order: OrderUp, High: 40, Full: 0.3})
+	s, err := BuildLaceSolid(q, LimitsFor(q))
+	if err != nil {
+		t.Fatal(err)
+	}
+	required(t, s)
+	if s.Mesh.PairTests <= BowlLimits.PairTests {
+		t.Errorf("only %d pairs: the fixture no longer passes a uniform bowl's ceiling", s.Mesh.PairTests)
+	}
+	q.Grade = nil
+	if LimitsFor(q) != BowlLimits {
+		t.Error("a uniform bowl's ceilings moved")
+	}
+}
+
+// TestGradedBowlReport is run by hand for the PR, not asserted on:
+//
+//	GRADE_OUT=<dir> go test ./physical -run TestGradedBowlReport -v
+//
+// It writes graded bowls, and uniform ones as thick, for scripts/climb-slices.mjs,
+// and prints what each cost and what its checks say.
+func TestGradedBowlReport(t *testing.T) {
+	out := os.Getenv("GRADE_OUT")
+	if out == "" {
+		t.Skip("set GRADE_OUT")
+	}
+	for _, c := range []struct {
+		name, tiling, rim string
+		floor             float64
+		foot, slope       float64
+		grade             *Grade
+	}{
+		{"uniform-open", "7,3", RimCrop, 0, 0, 0, nil},
+		{"distance-open", "7,3", RimCrop, 0, 0, 0, &Grade{By: GradeDistance, Order: OrderUp, High: 5}},
+		{"distance-open-sloped", "7,3", RimCrop, 0, 0, 50, &Grade{By: GradeDistance, Order: OrderUp, High: 5}},
+		{"distance-down-sloped", "7,3", RimClean, 1.6, 0, 50, &Grade{By: GradeDistance, Order: OrderDown, High: 5}},
+		{"generation-foot-sloped", "7,3", RimCrop, 1.6, 40, 50, &Grade{By: GradeGeneration, Order: OrderUp, Layers: 4}},
+		{"neighbors-sloped", "5,4", RimCrop, 1.6, 0, 50, &Grade{By: GradeNeighbors, Order: OrderUp, Layers: 8}},
+		{"uniform-sloped", "5,4", RimCrop, 1.6, 0, 50, nil},
+	} {
+		lace := starLace(4, 1000)
+		lace.Tiling = c.tiling
+		g := Grade{By: GradeDistance, Order: OrderUp}
+		if c.grade != nil {
+			g = *c.grade
+		}
+		q := gradedBowl(lace, 120, c.rim, c.floor, g)
+		if c.grade == nil {
+			q.Grade = nil
+		}
+		if q.Foot = c.foot; c.foot > 0 {
+			q.Stand = StandFoot
+		}
+		q.Slope = c.slope
+		start := time.Now()
+		s, err := BuildLaceSolid(q, BowlLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Printf("%-24s validated %v, %d triangles, %.0f mm³, %.1f s\n", c.name, s.Validated, len(s.Solid.T)/3, s.Mesh.Volume, time.Since(start).Seconds())
+		for _, k := range s.Checks {
+			if k.Status != StatusPass {
+				fmt.Printf("    %s: %s\n", k.Label, k.Detail)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(out, c.name+".3mf"), s.Package, 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

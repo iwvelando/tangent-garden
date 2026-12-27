@@ -1118,7 +1118,7 @@ The top at a point is `F + L + (H − L)·s`, with floor `F`, low rise `L` (the 
 
 **Accuracy.** Read back from the 3MF at a 0.2 mm step, heights by distance agree with the metric's other formula, `arcosh(1 + 2|z − w|²/((1 − |z|²)(1 − |w|²)))`, within 0.022 mm everywhere on the lines, moved and not, over a floor and open. By tile they agree to 10⁻⁶ mm with distances to the lines alone, everywhere but within 0.05 mm of a wall and beside what removal changed. Sections near the bed have the uniform disk's area within 0.1%.
 
-**Limits.** `high` is at most 2,000 mm, a climb's, and the build envelope refuses a relief too tall for its printer first. At 120 mm across, with `full` automatic, every high rise to 240 mm prepares. A `full` that puts a steep cone under a line can pass the ceiling of 500,000 triangles, and is refused under `grade.high`: 40 mm within a distance of 0.1, or 240 mm within 0.5. Below about a hundredth, the peak is narrower than any line, nothing else rises, and the check says so. `layers` has no ceiling but the climb's. Grooves, a disk printed face down and a bowl are refused.
+**Limits.** `high` is at most 2,000 mm, a climb's, and the build envelope refuses a relief too tall for its printer first. At 120 mm across, with `full` automatic, every high rise to 240 mm prepares. A `full` that puts a steep cone under a line can pass the ceiling of 500,000 triangles, and is refused under `grade.high`: 40 mm within a distance of 0.1, or 240 mm within 0.5. Below about a hundredth, the peak is narrower than any line, nothing else rises, and the check says so. `layers` has no ceiling but the climb's. Grooves and a disk printed face down are refused. A bowl carries the same readings ([below](#lines-of-different-heights-on-a-bowl)).
 
 ### Lace bowls
 
@@ -1132,7 +1132,7 @@ n(u) = (2u, 1 − s) / (1 + s)
 
 carries the disk to the upper unit hemisphere: the center to the pole (the crown), the circle `|u| = 1` to the equator (the lip). It preserves angles, and a length `|du|` in the disk becomes `2R/(1 + s)·|du|` on a sphere of radius `R`. It is a physical interpretation of the disk drawing, not a hyperbolic isometry.
 
-**The radii.** The lip is `L` millimeters wide. The band's level `b` is the shell's outside (`floor`) for a raised bowl with a floor, and the full wall `T = floor + relief` otherwise (recessed, or raised openwork, whose band holds the lace). Automatic, the lip is `b`, or the minimum wall when that is wider. The diameter `D` is the outside at the lip, so the cavity's radius is `R_i = D/2 − L`, and the opening `2R_i` must be at least 10 mm. The design sphere, of radius `R_d = R_i + floor`, is the bottom of the relief.
+**The radii.** The lip is `L` millimeters wide. The band's level `b` is the shell's outside (`floor`) for a raised bowl with a floor, and the full wall `T = floor + relief` otherwise (recessed, or raised openwork, whose band holds the lace). Automatic, the lip is `b`, or the minimum wall when that is wider ([lines of different heights](#lines-of-different-heights-on-a-bowl) can widen openwork's). The diameter `D` is the outside at the lip, so the cavity's radius is `R_i = D/2 − L`, and the opening `2R_i` must be at least 10 mm. The design sphere, of radius `R_d = R_i + floor`, is the bottom of the relief.
 
 **The plan on the sphere.** The plan is drawn on the plane of the design sphere, at `P = 2R_d·u` planar millimeters, and measured on that sphere:
 
@@ -1233,6 +1233,42 @@ The foot is where
 - **Sloped relief (measured, note).** The area of the relief's sides, on the final mesh, still facing down more than a degree past `α`, outside the band. The sides whose foot falls short of its inset, by 0.1 mm or a tenth, are marked on the bowl: there a gap, the greatest run or the plaque's edge left no room. Mouth up, the band where the shell nears the limit itself needs more run than any gap holds.
 
 The solid's other checks run on it unchanged: the lines' tops are the plan's, and the shell is the floor.
+
+### Lines of different heights on a bowl
+
+A raised bowl takes the same `grade` as a disk ([Graded lace](#graded-lace)). Its values `s` are read on the source disk, before the projection, so a tile keeps its generation and a point its distance.
+
+**The offset.** With floor `F`, low rise `L` and high rise `H`, the top over the point `u` of the disk stands at
+
+```text
+(R_i + F + L + (H − L)·s(u)) · n(u)
+```
+
+A height is therefore a distance along the shell's normal, not the print's `z`. The cavity never moves. Heights only add outward, and each direction from the sphere's center meets the outside once, so no height, slope or curvature of `s` can fold the surface over itself. Offsets inward are not offered. Grooves are refused, as on a disk. The least wall is the floor under a relief, and the low rise in openwork, as on a uniform bowl.
+
+| Case | By distance | By tile |
+| --- | --- | --- |
+| A line | Its own point's height | Its step's, `L + k·n·h` for `n` layers of height `h` |
+| A clean rim's or crop's frame | The height the cut has beside it | The low rise |
+| Openwork's band | The same, easing evenly to the lip above `ρ_b` | The low rise |
+| Automatic openwork lip, `order: "up"` | `H`, the ideal boundary's height | `L` |
+| Automatic openwork lip, `order: "down"` | `L`, likewise | `L` |
+
+A disk's own distance grows without end toward the ideal boundary, which on a bowl lies just above the lip. So a frame and band hold the value at the cut circle rather than follow it. The lip has one width all around and lies flat on the bed. An entered lip is at least the automatic one, before the minimum wall, and at most 20 mm more. A band thicker than its lip narrows toward the bed, which the note **Band narrows to the lip** reports, with the width that mends it.
+
+**Printed layers.** The steps by tile are exact thicknesses along the normal, not moved to whole layers, because layers cut across them. The checks and lists that speak of layers are left out. A change of filament at one `z` is a band at one height of the print. It crosses every height of the lace.
+
+**A foot** cuts at the level of the low rise (openwork) or the shell's outside, so the wall under it is never thinner than a uniform bowl's, and taller lines are cut flush. In openwork the sides run along the normals from the cavity up, over the foot's flat too.
+
+**The solid.** The plan is the uniform bowl's. By distance, the planar solid's top is moved to its heights within the wrap: points that split an edge of the top take their own height, points on a side lie straight between its ends, and the same 0.02 mm budget is measured at the edges' quarter points and four places inside. A vertex stands at the reference, where the surface comes to a point. By tile, the solid is the disk's stepped one with every width measured on the design sphere.
+
+**An overhang limit** gives each side the run its own height needs, at most twice that height and 8 mm ([Sloped relief](#sloped-relief)). By tile, the outline can pass from one height to another where a tall line ends beside a low one. There the sloped band steps up an upright sliver that ends at a point of the foot. The wall of a line over a lower one stays upright. **Sloped relief** counts it with the sides no gap leaves room for.
+
+**Tops that face down.** Mouth down, a top that falls toward the rim can turn past 45° from vertical itself. The note gives that area, measured on the mesh.
+
+**Accuracy.** Rays from the sphere's center through the saved file, from the pole to the lip, agree with the metric's other formula and with distances to the lines within 0.03 mm by distance and 0.022 mm by tile, away from walls. That holds moved and not, both ways up, over a floor and open, on a foot and not.
+
+**Limits.** `high` is at most 2,000 mm, and an opening of 10 mm must remain. The build envelope is judged on the solid's own bounds, and refuses a rise before anything else does: at 120 mm across, 66 mm out fills an X1C's bed, in 320,000 triangles of the 3,000,000 allowed. Past those a rise is refused under `grade.high`. Tall walls lean every way on a bowl, so the check for self-intersection tests many more pairs. It may take 600,000,000, where a uniform bowl has 120,000,000. That 66 mm bowl, with full height within a distance of 0.5, took 274,000,000.
 
 ## Printable planar reliefs
 

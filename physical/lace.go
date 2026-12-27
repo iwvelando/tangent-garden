@@ -1186,7 +1186,11 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		if rise != nil {
 			if stepped == nil {
 				s.Grade = rise.edges(edge)
-				s.Grade.Frame, s.Grade.FrameTo = rise.frame(edge, height, s.Scale)
+				cut := edge
+				if openwork {
+					cut = plan.planar(plan.Clip) / s.Scale // whole tiles end short of the band
+				}
+				s.Grade.Frame, s.Grade.FrameTo = rise.frame(cut, height, s.Scale)
 			}
 			end := plan.Clip
 			if !openwork {

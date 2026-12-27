@@ -142,7 +142,7 @@ test("the request holds the chosen reading's values alone, and the draft keeps t
   });
   for (const own of ["shape", "band", "lip", "foot", "stand"])
     expect(disk).toHaveProperty(own);
-  expect(flatDisk({ ...disk, slope: 45 })).toEqual(
+  expect(flatDisk({ ...disk, slope: 45 }, 3)).toEqual(
     solidRequest(lace, shaped({ grade: g })),
   );
   // Openwork's band rises with the heights, and the bowl needs less for it.
@@ -503,7 +503,14 @@ test("a bowl's lines rise out from its hollow, turn around at once, and stand be
   await expect(disk).toBeVisible({ timeout: 60_000 });
   const { shape, slope, ...same } = (await requests(page)).at(-2);
   expect([shape, slope]).toEqual(["bowl", 50]);
-  expect((await requests(page)).slice(before)).toEqual([same]);
+  // At the distance the bowl's own full height came to.
+  const sent = (await requests(page)).slice(before);
+  expect(sent).toEqual([
+    { ...same, grade: { ...same.grade, full: expect.any(Number) } },
+  ]);
+  await expect(report).toContainText(
+    `full height is reached at ${Number(sent[0].grade.full.toPrecision(3))}`,
+  );
   await expect(view).toBeVisible();
   const [left, right] = [await disk.boundingBox(), await view.boundingBox()];
   expect(right!.x).toBeGreaterThan(left!.x + left!.width);

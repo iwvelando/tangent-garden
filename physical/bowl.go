@@ -212,6 +212,16 @@ func (w Wrap) strays(p [3]vec3, at func(f [3]float64) vec3) float64 {
 	return math.Max(worst, segmentGap(q, p[0], p[1]))
 }
 
+// fitting starts a record of the triangles found to fit, which no round measures
+// again: a graded surface takes several rounds, and its measure is dear. Nil for
+// a sphere, which takes one or two.
+func (w Wrap) fitting() map[[3]int32]bool {
+	if w.grade == nil {
+		return nil
+	}
+	return map[[3]int32]bool{}
+}
+
 // past refuses a bowl over its ceiling of triangles.
 func (w Wrap) past(lim Limits) error {
 	if w.grade != nil {
@@ -250,6 +260,7 @@ func (w Wrap) refineFace(pts []complex128, tris [][3]int32, z float64, lim Limit
 		return nil, nil, w.past(lim)
 	}
 	flip(pts, tris)
+	fits := w.fitting()
 	for round := 0; ; round++ {
 		uses := make(map[uint64]int8, 3*len(tris))
 		for _, t := range tris {
@@ -260,12 +271,18 @@ func (w Wrap) refineFace(pts []complex128, tris [][3]int32, z float64, lim Limit
 		mid := map[uint64]int32{}
 		var order [][2]int32
 		for _, t := range tris {
+			if fits[t] {
+				continue
+			}
 			p := [3]vec3{img(t[0]), img(t[1]), img(t[2])}
 			at := func(f [3]float64) vec3 {
 				x := complex(f[0], 0)*pts[t[0]] + complex(f[1], 0)*pts[t[1]] + complex(f[2], 0)*pts[t[2]]
 				return w.point(real(x), imag(x), z)
 			}
 			if w.strays(p, at) <= stray*w.Chord {
+				if fits != nil {
+					fits[t] = true
+				}
 				continue
 			}
 			// The longest edge, unless it is a loop edge: that one strays
@@ -466,11 +483,18 @@ func WrapBowl(m *Mesh, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
 			return w.point(q[0], q[1], q[2])
 		})
 	}
+	fits := w.fitting()
 	for {
 		mid := map[uint64]int32{}
 		var order [][2]int32
 		for _, t := range tris {
+			if fits[t] {
+				continue
+			}
 			if error(t) <= stray*w.Chord {
+				if fits != nil {
+					fits[t] = true
+				}
 				continue
 			}
 			best, ba, bb := -1.0, t[0], t[1]
@@ -532,19 +556,6 @@ func SolidifyBowl(c *Contours, b Base, lv Levels, w Wrap, lim Limits) (*Mesh, Wr
 	return WrapBowl(m, w, lim)
 }
 
-// SolidifySlopedBowl is SolidifyBowl for a sloped relief (Slope): the
-// plan's outline at its top, top, and at its foot, foot, every flat face
-// refined for the wrap, then wrapped.
-func SolidifySlopedBowl(top, foot *Contours, b Base, lv Levels, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
-	m, err := solidifySloped(top, foot, b, lv, lim, func(pts []complex128, tris [][3]int32, z float64) ([]complex128, [][3]int32, error) {
-		return w.refineFace(pts, tris, z, lim)
-	})
-	if err != nil {
-		return nil, WrapStats{}, err
-	}
-	return WrapBowl(m, w, lim)
-}
-
 // BowlReport describes a prepared bowl, in millimeters. Inner is the
 // cavity's radius and Design the design sphere's, where widths and gaps
 // are measured; Lip is the lip's width from the cavity out, Band the
@@ -589,7 +600,7 @@ type BowlReport struct {
 	From []float64 `json:"from,omitempty"`
 	// Center is how high the sphere's center stands above the bed: 0 mouth
 	// down, on its lip.
-	Center     float64   `json:"center,omitempty"`
+	Center     float64 `json:"center,omitempty"`
 	limitedAt  []float64
 	leaned     float64
 	turn       float64

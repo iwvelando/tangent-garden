@@ -310,7 +310,7 @@ const lacePhysicalSchema: SchemaOf<LacePhysical> = {
     // Absent in older links, which open a disk.
     shape: { optional: { options: { disk: true, bowl: true } } },
     band: { optional: { range: [0, 80] } },
-    lip: { optional: { range: [0, 60] } },
+    lip: { optional: { range: [0, 150] } },
     foot: { optional: { range: [0, 300] } },
     stand: { optional: { options: { lip: true, foot: true } } },
     // Absent in older links, whose bowls keep upright sides.
@@ -407,8 +407,12 @@ export const solidRequest = (
 });
 
 // The flat disk of a bowl's request: the same lace, size and heights without the
-// fields a bowl alone has.
-export const flatDisk = (q: LaceSolidRequest): LaceSolidRequest => {
+// fields a bowl alone has. Full is the distance an automatic full height came to
+// on the bowl, so that one place in the lace stands alike on both.
+export const flatDisk = (
+  q: LaceSolidRequest,
+  full?: number,
+): LaceSolidRequest => {
   const {
     shape: _s,
     band: _b,
@@ -418,7 +422,9 @@ export const flatDisk = (q: LaceSolidRequest): LaceSolidRequest => {
     slope: _o,
     ...disk
   } = q;
-  return disk;
+  return disk.grade?.by === "distance" && full !== undefined
+    ? { ...disk, grade: { ...disk.grade, full } }
+    : disk;
 };
 
 // Each field's label, units included, by its request path: errors are

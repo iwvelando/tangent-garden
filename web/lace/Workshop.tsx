@@ -454,9 +454,9 @@ export function PhysicalWorkshop({
     if (!wanted || !prepared || flat?.key === prepared.key) return;
     const client = new EngineClient();
     let ended = false;
-    const { key, request } = prepared;
+    const { key, request, solid } = prepared;
     client
-      .laceSolid(flatDisk(request))
+      .laceSolid(flatDisk(request, solid.grade?.full))
       .then(({ result }) => !ended && setFlat({ key, solid: result }))
       .catch(
         (e) => !ended && setFlat({ key, error: (e as Error).message ?? "" }),
@@ -1402,21 +1402,23 @@ export function PhysicalWorkshop({
                       <option value="cut">Cut in half</option>
                     </select>
                   </Field>
-                  <button
-                    type="button"
-                    onClick={() => setTurnReset((n) => n + 1)}
-                  >
-                    Reset view
-                  </button>
-                  {graded && (
+                  <div className="lace-bowl-buttons">
                     <button
                       type="button"
-                      aria-pressed={beside}
-                      onClick={() => setBeside((on) => !on)}
+                      onClick={() => setTurnReset((n) => n + 1)}
                     >
-                      Beside the disk
+                      Reset view
                     </button>
-                  )}
+                    {graded && (
+                      <button
+                        type="button"
+                        aria-pressed={beside}
+                        onClick={() => setBeside((on) => !on)}
+                      >
+                        Beside the disk
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
               {s?.bowl && (

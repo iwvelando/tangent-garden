@@ -43,7 +43,8 @@ const turned = (v: Float64Array | number[]) => {
   return out;
 };
 
-// The box a solid is framed by: its middle and half its diagonal.
+// The box a solid is framed by, its middle and half its diagonal, and how far
+// from the middle the solid itself reaches, whichever way it turns.
 function framed(v: Float64Array) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity];
@@ -52,9 +53,14 @@ function framed(v: Float64Array) {
       lo[k] = Math.min(lo[k], v[i + k]);
       hi[k] = Math.max(hi[k], v[i + k]);
     }
+  const [x, y, z] = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
+  let reach = 0;
+  for (let i = 0; i < v.length; i += 3)
+    reach = Math.max(reach, Math.hypot(v[i] - x, v[i + 1] - y, v[i + 2] - z));
   return {
-    center: [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2),
+    center: [x, y, z],
     radius: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2,
+    reach,
   };
 }
 
@@ -90,8 +96,8 @@ function TurnedSolid({
   // The way the solid's outside faces at a marked point.
   facing: (p: number[]) => number[];
   turn: Turn;
-  // The framing radius of the larger of two solids, both then drawn to one
-  // scale; none, this one's own.
+  // How far the larger of two solids reaches, both then drawn to one scale that
+  // holds it; none, this one's own box.
   span?: number;
   cut: boolean;
   dark: boolean;
@@ -397,8 +403,7 @@ export function BowlView({
       : [];
   }, [disk]);
   const span = useMemo(
-    () =>
-      disk && Math.max(framed(vertices).radius, framed(disk.vertices).radius),
+    () => disk && Math.max(framed(vertices).reach, framed(disk.vertices).reach),
     [disk, vertices],
   );
   const whole = (

@@ -204,9 +204,18 @@ const BowlGCPercent = 25
 // million pairs and at 300 mm up to 50 million, raised by distance or not (#779),
 // which the default 20 million left unresolved. Only time grows with them, about
 // 10 s natively for the most.
+//
+// A bowl whose lines rise far has walls that lean every way, whose boxes overlap
+// more the taller they are (#780). Of those an X1C's bed holds, the dearest found,
+// 66 mm out from a 120 mm bowl, was sound after 274 million pairs, 35 s natively,
+// where a bowl's 120 million had left it unresolved.
 func LimitsFor(q LaceSolidRequest) Limits {
 	if q.Shape == ShapeBowl {
-		return BowlLimits
+		bowl := BowlLimits
+		if q.Grade != nil {
+			bowl.PairTests = 600_000_000
+		}
+		return bowl
 	}
 	disk := DefaultLimits
 	disk.PairTests = BowlLimits.PairTests
