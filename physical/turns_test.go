@@ -672,3 +672,72 @@ func TestTurnsJointsHalveTheAngle(t *testing.T) {
 		}
 	}
 }
+
+// A smooth relief's curve keeps its width too (#949): where a side of the grid
+// passes one stretch, a sliver of the next and then the floor, the outline is
+// the curve's own edge, not where the first stretch ends, which left notches
+// down the whole wall. Every corner of the outline is held to the closed form.
+func TestTurnsLeaveNoNotchInTheOutline(t *testing.T) {
+	flat := oval(2, 0.5)
+	for name, of := range map[string]bent{"a wave": wave, "an oval": flat, "loops": loops, "a knot": knot} {
+		for _, reading := range []string{TurnsMagnitude, TurnsSigned} {
+			t.Run(name+" "+reading, func(t *testing.T) {
+				t.Parallel()
+				s := buildPlanar(t, turning(t, reading, 0, of))
+				validated(t, s)
+				tr := newTurnTruth(s, 0, nil, of)
+				seen := map[complex128]bool{}
+				corners, worst, where := 0, 0.0, complex128(0)
+				for i := 0; i < len(s.Solid.V); i += 3 {
+					x := complex(s.Solid.V[i], s.Solid.V[i+1])
+					if s.Solid.V[i+2] != s.Levels.Rest || seen[x] || cmplx.Abs(x) > s.Clip-0.3 {
+						continue
+					}
+					seen[x] = true
+					// The passes of the curve near it: where it crosses itself the
+					// two edges meet in a corner of their own.
+					d, passes, last := 9.0, 0, -turnSamples
+					for k, p := range tr.pts[0] {
+						e := cmplx.Abs(x - p)
+						if d = math.Min(d, e); e < 1.05 {
+							if k-last > 100 {
+								passes++
+							}
+							last = k
+						}
+					}
+					if passes > 1 {
+						continue
+					}
+					corners++
+					if e := math.Abs(d - 1); e > worst {
+						worst, where = e, x
+					}
+				}
+				if corners < 200 || worst > 0.025 {
+					t.Errorf("of %d corners the worst lies %.4f mm off the curve's edge, at %.5g", corners, worst, where)
+				}
+			})
+		}
+	}
+}
+
+// A thin line about a bend tighter than its half width: the edge its joints go
+// out to turns a corner there, and a joint put past its neighbor on the outline
+// folded the outline over itself, which left a triangle of no area.
+func TestTurnsJointsNeverFoldTheOutline(t *testing.T) {
+	for _, c := range []struct {
+		x, y           string
+		diameter, line float64
+		high           float64
+	}{
+		{"1.1386*cos(t)+0.2302*cos(3*t)", "1.9791*sin(4*t+2.1474)-0.2302*sin(3*t)", 50, 0.84, 9},
+		{"1.1386*cos(t)+0.2302*cos(3*t)", "1.9791*sin(4*t+2.1474)-0.2302*sin(3*t)", 50, 0.9, 9},
+		{"2.8349*cos(t)+0.3006*cos(3*t)", "2.4117*sin(4*t+1.5661)-0.3006*sin(3*t)", 60, 1, 30},
+	} {
+		q := turning(t, TurnsSigned, 0, bent{x: c.x, y: c.y, hi: 2 * math.Pi})
+		q.Diameter, q.Design.Line, q.Climb.High = c.diameter, c.line, c.high
+		q.Profile.Wall, q.Profile.Strut = 0.84, 0.84
+		soundMesh(t, buildPlanar(t, q).Solid)
+	}
+}

@@ -62,8 +62,8 @@ export type Stand = "lip" | "foot";
 // absent when automatic, and kept while the disk is chosen. A disk's
 // hidden seat (relief/keyhole.ts) is absent for a flat back, and kept
 // while the bowl is chosen; so is its hanging eye (lace/eye.ts), absent
-// for none. Grade is absent for one height, and kept while grooves or the bowl
-// is chosen (lace/grade.ts).
+// for none. Grade is absent for one height, and kept while grooves are chosen, or
+// a bowl that took none (lace/grade.ts).
 export type LacePhysical = {
   version: 1;
   open?: boolean;
@@ -154,6 +154,10 @@ export type BowlReport = {
   narrowed?: number;
   overhang?: number;
   limited?: number[] | null;
+  // The point a graded lace is read from, on the outside, and how high the
+  // sphere's center stands (absent mouth down, 0).
+  from?: number[] | null;
+  center?: number;
   problems: number[] | null;
   narrow: number[] | null;
   fused: number[] | null;
@@ -306,7 +310,7 @@ const lacePhysicalSchema: SchemaOf<LacePhysical> = {
     // Absent in older links, which open a disk.
     shape: { optional: { options: { disk: true, bowl: true } } },
     band: { optional: { range: [0, 80] } },
-    lip: { optional: { range: [0, 60] } },
+    lip: { optional: { range: [0, 150] } },
     foot: { optional: { range: [0, 300] } },
     stand: { optional: { options: { lip: true, foot: true } } },
     // Absent in older links, whose bowls keep upright sides.
@@ -402,6 +406,27 @@ export const solidRequest = (
   },
 });
 
+// The flat disk of a bowl's request: the same lace, size and heights without the
+// fields a bowl alone has. Full is the distance an automatic full height came to
+// on the bowl, so that one place in the lace stands alike on both.
+export const flatDisk = (
+  q: LaceSolidRequest,
+  full?: number,
+): LaceSolidRequest => {
+  const {
+    shape: _s,
+    band: _b,
+    lip: _l,
+    foot: _f,
+    stand: _t,
+    slope: _o,
+    ...disk
+  } = q;
+  return disk.grade?.by === "distance" && full !== undefined
+    ? { ...disk, grade: { ...disk.grade, full } }
+    : disk;
+};
+
 // Each field's label, units included, by its request path: errors are
 // shown under the control with that label.
 export function physicalLabel(
@@ -489,7 +514,8 @@ export function physicalProblem(
   );
 }
 
-// Settings whose heights can be linked while grooves or the bowl hides them.
+// Settings whose heights can be linked while grooves, or a bowl that took none,
+// hide them.
 export const settledPhysical = (p: LacePhysical): LacePhysical =>
   p.grade && !gradeOf(p) ? { ...p, grade: settledGrade(p.grade) } : p;
 
@@ -503,8 +529,13 @@ export function bowlMemory(p: LacePhysical): number | undefined {
   // The lip's default: the band's level (physical.bandLevel), or the
   // minimum wall when that is wider.
   const wall = Math.max(p.profile.wall, p.profile.xyDetail);
+  const g = gradeOf(p);
   const band =
-    p.treatment === "raised" && p.floor > 0 ? p.floor : p.floor + p.relief;
+    p.treatment === "raised" && p.floor > 0
+      ? p.floor
+      : g?.by === "distance" && g.order === "up"
+        ? g.high // openwork's band, at the ideal boundary's height
+        : p.floor + p.relief;
   const lip = p.lip ?? Math.max(band, wall);
   const design = p.diameter / 2 - lip + p.floor;
   const step = p.grid ?? 0.2;

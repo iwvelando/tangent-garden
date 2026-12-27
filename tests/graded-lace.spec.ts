@@ -5,13 +5,16 @@ import {
   gradeProblem,
   gradeRequest,
   obstructed,
+  onBowl,
   openingGrade,
   readBy,
   settledGrade,
   type Grade,
 } from "../web/lace/grade";
 import {
+  bowlMemory,
   defaultPhysical,
+  flatDisk,
   lacePhysicalLink,
   physicalProblem,
   settledPhysical,
@@ -118,8 +121,35 @@ test("the request holds the chosen reading's values alone, and the draft keeps t
 
   const lace = { ...defaultLace, tiling: "7,3" } as never;
   expect(solidRequest(lace, shaped())).not.toHaveProperty("grade");
-  // A bowl and grooves set the heights aside, and a value left blank there
+  // A bowl takes the heights chosen on it or on the disk it was. A link made
+  // before one could holds a disk's beside a bowl of one height, and opens as it
+  // did: they wait there as they do under grooves, where a value left blank
   // cannot hold a link.
+  const taken = shaped({ shape: "bowl", grade: onBowl(g) });
+  expect(solidRequest(lace, taken).grade).toEqual(gradeRequest(g));
+  expect(physicalProblem(taken)).toBeUndefined();
+  expect(lacePhysicalLink(JSON.parse(JSON.stringify(taken)), "p")).toEqual(
+    taken,
+  );
+  expect(readBy(onBowl(g), "generation").bowl).toBe(true);
+  const { slope: _, ...disk } = solidRequest(lace, {
+    ...taken,
+    foot: 20,
+    stand: "foot",
+    slope: 45,
+    band: 4,
+    lip: 5,
+  });
+  for (const own of ["shape", "band", "lip", "foot", "stand"])
+    expect(disk).toHaveProperty(own);
+  expect(flatDisk({ ...disk, slope: 45 }, 3)).toEqual(
+    solidRequest(lace, shaped({ grade: { ...g, full: 3 } })),
+  );
+  // Openwork's band rises with the heights, and the bowl needs less for it.
+  const open0 = { shape: "bowl", floor: 0, diameter: 200 } as const;
+  expect(
+    bowlMemory(shaped({ ...open0, grade: onBowl({ ...g, order: "up" }) })),
+  ).toBeLessThan(bowlMemory(shaped(open0))!);
   for (const other of [{ shape: "bowl" }, { treatment: "recessed" }] as const) {
     const p = shaped({ grade: { ...g, high: NaN }, ...other });
     expect(solidRequest(lace, p)).not.toHaveProperty("grade");
@@ -377,7 +407,7 @@ test("{5,4} alternates; elsewhere the tiles about one corner show why neighbors 
   ).toContainText("nothing to alternate");
 });
 
-test("a bowl and grooves set the heights aside, the lace returns as it was, and an upright phone fits the fields", async ({
+test("a disk's heights go onto its bowl and back, grooves set them aside, and an upright phone fits the fields", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -388,9 +418,10 @@ test("a bowl and grooves set the heights aside, the lace returns as it was, and 
   expect(Math.abs(pair[0]!.y - pair[1]!.y)).toBeLessThan(1);
   expect(pair[1]!.x + pair[1]!.width).toBeLessThanOrEqual(390);
   await field(d, "High rise (mm)").fill("9");
+  await expect(asking(d)).toBeEnabled(); // once Go has read it
   await field(d, "Shape").selectOption("bowl");
-  await expect(field(d, "Heights")).toHaveCount(0);
-  await expect(field(d, "Relief (mm)")).toBeVisible();
+  await expect(field(d, "Heights")).toHaveValue("distance");
+  await expect(field(d, "High rise (mm)")).toHaveValue("9");
   await field(d, "Shape").selectOption("disk");
   await expect(field(d, "High rise (mm)")).toHaveValue("9");
   await field(d, "Treatment").selectOption("recessed");
@@ -412,4 +443,175 @@ test("a bowl and grooves set the heights aside, the lace returns as it was, and 
   await expect(d.locator("#lace-artwork")).toBeVisible();
   await d.getByRole("button", { name: "Make physical…" }).click();
   await expect(field(d, "High rise (mm)")).toHaveValue("9");
+});
+
+test("a bowl's lines rise out from its hollow, turn around at once, and stand beside their flat disk", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const d = await open(
+    page,
+    shaped({ shape: "bowl", diameter: 80, simplify: true }),
+    { isometry: { offset: 0.3, direction: 0.5, rotation: 0 } },
+  );
+  const view = d.locator(".lace-bowl-canvas[data-show=printed]");
+  const disk = d.locator(".lace-bowl-canvas[data-show=disk]");
+  const pair = d.getByRole("button", { name: "Beside the disk" });
+  const legend = d.locator(".lace-bowl-legend");
+  await prepare(d);
+  expect((await requests(page)).at(-1)).not.toHaveProperty("grade");
+  await expect(reverse(d)).toHaveCount(0);
+  await expect(pair).toHaveCount(0);
+  const flat = await save(page, d);
+
+  await field(d, "Heights").selectOption({ label: "Rise by distance" });
+  const report = await prepare(d);
+  const asked = (await requests(page)).at(-1);
+  expect(asked).toMatchObject({
+    shape: "bowl",
+    grade: { by: "distance", order: "up", high: 6 },
+  });
+  await expect(d.locator(".lace-workshop-verdict")).toHaveText(
+    "Validated: every required check passes.",
+  );
+  await expect(report).toContainText(
+    /Heights stand out from the hollow, square to its wall\. Lines stand from [\d.]+ mm to 7\.6 mm, by hyperbolic distance from the first tile's center\./,
+  );
+  // No printed layer follows a height of the lace, so none is listed or shown.
+  await expect(report).not.toContainText("Highest top in layers");
+  await expect(d.getByLabel("Show a landing")).toHaveCount(0);
+  await expect(d.getByRole("group", { name: "View" })).toHaveCount(0);
+  for (const name of ["Low", "High", "Floor", "First tile's center"])
+    await expect(legend.getByText(name, { exact: true })).toBeVisible();
+
+  // Turned around it prepares at once, and the button keeps its place.
+  const place = await reverse(d).boundingBox();
+  await reverse(d).click();
+  await expect(d.getByTestId("grade-ends")).toContainText(
+    "high at the first tile's center",
+  );
+  await prepared(d);
+  expect((await requests(page)).at(-1).grade.order).toBe("down");
+  expect(await reverse(d).boundingBox()).toEqual(place);
+
+  // The disk of the same settings, without the bowl's own, turned with it.
+  await field(d, "Overhang limit (°)").fill("50");
+  await prepare(d);
+  const before = (await requests(page)).length;
+  await pair.click();
+  await expect(pair).toHaveAttribute("aria-pressed", "true");
+  await expect(disk).toBeVisible({ timeout: 60_000 });
+  const { shape, slope, ...same } = (await requests(page)).at(-2);
+  expect([shape, slope]).toEqual(["bowl", 50]);
+  // At the distance the bowl's own full height came to.
+  const sent = (await requests(page)).slice(before);
+  expect(sent).toEqual([
+    { ...same, grade: { ...same.grade, full: expect.any(Number) } },
+  ]);
+  await expect(report).toContainText(
+    `full height is reached at ${Number(sent[0].grade.full.toPrecision(3))}`,
+  );
+  await expect(view).toBeVisible();
+  const [left, right] = [await disk.boundingBox(), await view.boundingBox()];
+  expect(right!.x).toBeGreaterThan(left!.x + left!.width);
+  expect(Math.abs(right!.width - left!.width)).toBeLessThan(1);
+  expect(Math.abs(right!.y - left!.y)).toBeLessThan(1);
+  const drawn = (c: Locator) =>
+    c.evaluate((e) => (e as HTMLCanvasElement).toDataURL());
+  const was = [await drawn(disk), await drawn(view)];
+  await disk.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => drawn(disk)).not.toBe(was[0]);
+  expect(await drawn(view)).not.toBe(was[1]);
+  // Other settings leave both stale; the next bowl brings its own disk.
+  await field(d, "High rise (mm)").fill("5");
+  for (const c of [disk, view])
+    await expect(c).toHaveAttribute("data-stale", "true");
+  await prepare(d);
+  await expect(disk).toBeVisible({ timeout: 60_000 });
+  await expect(disk).not.toHaveAttribute("data-stale", "true");
+  expect((await requests(page)).at(-1).grade.high).toBe(5);
+  await pair.click();
+  await expect(disk).toHaveCount(0);
+
+  // One height is the bowl it was, byte for byte.
+  await field(d, "Heights").selectOption({ label: "One height" });
+  await field(d, "Overhang limit (°)").fill("");
+  await prepare(d);
+  await expect(pair).toHaveCount(0);
+  expect((await save(page, d)).equals(flat)).toBe(true);
+});
+
+test("an openwork bowl by generation has steps of its own, and an older link's bowl keeps one height", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const settings = shaped({
+    shape: "bowl",
+    diameter: 90,
+    floor: 0,
+    relief: 2,
+    rim: "crop",
+    clip: 0.72,
+    simplify: true,
+    grade: onBowl(openingGrade("generation")),
+  });
+  const d = await open(page, settings);
+  await expect(field(d, "Layers per step")).toHaveValue("4");
+  const report = await prepare(d);
+  expect((await requests(page)).at(-1).grade).toEqual({
+    by: "generation",
+    order: "up",
+    layers: 4,
+  });
+  await expect(report).toContainText(
+    "The frame stands at 2 mm. The band runs from there to the 2 mm lip.",
+  );
+  await expect(report.getByText("Each landing's layers")).toHaveCount(0);
+  await report.getByText("Each generation's height").click();
+  await expect(
+    report
+      .getByRole("list", { name: "Each generation" })
+      .getByRole("listitem")
+      .nth(1),
+  ).toHaveText("Generation 1: 7 tiles, 2.8 mm high.");
+  await expect(
+    d.locator(".lace-bowl-legend").getByText("Floor", { exact: true }),
+  ).toBeHidden();
+
+  // Asked for beside the disk and stopped, no disk arrives.
+  const pair = d.getByRole("button", { name: "Beside the disk" });
+  await pair.click();
+  await expect(d.getByText("Preparing the flat disk…")).toBeVisible();
+  await pair.click();
+  await expect(d.locator(".lace-beside")).toHaveCount(0);
+
+  // One that failed is tried again when asked for again.
+  await page.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m: any, ...rest: any[]) {
+      Worker.prototype.postMessage = post;
+      const laceSolid = { ...m.laceSolid, diameter: -1 };
+      return (post as any).call(this, { ...m, laceSolid }, ...rest);
+    };
+  });
+  await pair.click();
+  const beside = d.locator(".lace-beside");
+  await expect(beside).toContainText(/The flat disk: .*[Dd]iameter/);
+  await pair.click();
+  await pair.click();
+  await expect(beside.locator("[data-show=disk]")).toBeVisible({
+    timeout: 60_000,
+  });
+  await pair.click();
+
+  // Before a bowl could take them, its link could hold a disk's heights unseen.
+  const { bowl: _, ...hidden } = settings.grade!;
+  const old = await open(page, { ...settings, grade: hidden });
+  await expect(field(old, "Heights")).toHaveValue("one");
+  await expect(field(old, "Relief (mm)")).toHaveValue("2");
+  await prepare(old);
+  expect((await requests(page)).at(-1)).not.toHaveProperty("grade");
+  await field(old, "Shape").selectOption("disk");
+  await expect(field(old, "Heights")).toHaveValue("generation");
 });

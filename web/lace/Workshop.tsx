@@ -75,6 +75,8 @@ import {
   gradeOf,
   gradeTops,
   gradeUnavailable,
+  onBowl,
+  shellHeights,
   landingTiles,
   obstructed,
   openingGrade,
@@ -101,6 +103,7 @@ import {
   bowlMemory,
   bowlMemoryNote,
   cropClip,
+  flatDisk,
   markPreparing,
   takePreparing,
   physicalLabel,
@@ -110,6 +113,7 @@ import {
   type CheckItem,
   type LacePhysical,
   type LaceSolid,
+  type LaceSolidRequest,
   type Lines,
   type Rim,
   type Shape,
@@ -146,11 +150,11 @@ export const workshopHelp = {
   ),
   band: tiered(
     "The plain band above the lip; empty uses the wall or line.",
-    "Measured along the bowl, above 0 and at most a third of the way to the crown. Empty takes the minimum wall or the line width, whichever is wider. The lace's rim, or a crop's edge, sits at its top; raised, the band stands as high as the lines and frames them.",
+    "Measured along the bowl, above 0 and at most a third of the way to the crown. Empty takes the minimum wall or the line width, whichever is wider. The lace's rim, or a crop's edge, sits at its top; openwork's band stands as high as the lines it frames.",
   ),
   lip: tiered(
     "The ring at the mouth; empty matches the band or the wall.",
-    "From the cavity out: at least the band's thickness (the floor raised, floor and relief recessed or openwork), at most 20 mm more. Wider, the band's outside ramps evenly out to it; the cavity stays as it is.",
+    "From the cavity out: at least the band's thickness (the floor raised, floor and relief recessed or openwork), at most 20 mm more. Openwork rising by distance toward its rim matches the high rise. Wider, the band's outside ramps evenly out to it; the cavity stays as it is.",
   ),
   show: "As printed, as used mouth up, or cut in half to see the hollow inside.",
   foot: tiered(
@@ -226,6 +230,7 @@ const slicing: ProfileLength[] = [
 ];
 type Prepared = {
   key: string;
+  request: LaceSolidRequest;
   solid: LaceSolid;
   // The seat the solid was cut with, for its report and rear view.
   mount?: Mount;
@@ -316,6 +321,14 @@ export function PhysicalWorkshop({
   const turned = useRef(false);
   const [show, setShow] = useState<BowlShow>("printed");
   const [turnReset, setTurnReset] = useState(0);
+  // The flat disk of a graded bowl's settings, beside it when asked for: its
+  // own job, which a new bowl or a second press ends (#780).
+  const [beside, setBeside] = useState(false);
+  const [flat, setFlat] = useState<{
+    key: string;
+    solid?: LaceSolid;
+    error?: string;
+  }>();
   const request = useMemo(() => solidRequest(source, p), [source, p]);
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
@@ -380,6 +393,7 @@ export function PhysicalWorkshop({
       if (id !== jobId.current) return;
       setPrepared({
         key: k,
+        request: q,
         solid: result,
         mount: q.mount,
         wall: performance.now() - start,
@@ -433,6 +447,29 @@ export function PhysicalWorkshop({
     turned.current = false;
     void prepare();
   }, [key]);
+
+  const wanted =
+    beside && !running && prepared?.solid.bowl && prepared.solid.grade;
+  useEffect(() => {
+    // One that failed is tried again when asked for again.
+    if (!wanted || !prepared || (flat?.key === prepared.key && flat.solid))
+      return;
+    setFlat(undefined);
+    const client = new EngineClient();
+    let ended = false;
+    const { key, request, solid } = prepared;
+    client
+      .laceSolid(flatDisk(request, solid.grade?.full))
+      .then(({ result }) => !ended && setFlat({ key, solid: result }))
+      .catch(
+        (e) => !ended && setFlat({ key, error: (e as Error).message ?? "" }),
+      )
+      .finally(() => client.dispose());
+    return () => {
+      ended = true;
+      client.dispose();
+    };
+  }, [wanted, prepared]);
 
   const regrade = (change: (g: Grade) => Grade) =>
     update((s) => (s.grade ? { ...s, grade: change(s.grade) } : s));
@@ -505,7 +542,7 @@ export function PhysicalWorkshop({
   const graded = s?.grade;
   const climb = useMemo(() => graded && gradeClimb(graded), [graded]);
   const slanted = useMemo<TiltedSolid | undefined>(
-    () => s && climb && { ...s, climb },
+    () => (s && !s.bowl && climb ? { ...s, climb } : undefined),
     [s, climb],
   );
   // The slivers removal lowered are among what it changed.
@@ -626,6 +663,7 @@ export function PhysicalWorkshop({
     [leftOutTiles, s, reference],
   );
   const plain = !behind && !sideways && !detail;
+  const besideHere = beside && !!s?.bowl && !!graded;
   const tilted = !!slanted && !above && !viewFailed && plain;
   // In place of a drawing that no longer answers the settings.
   const barred = !!obstruction && !!overlay && !detail;
@@ -669,7 +707,15 @@ export function PhysicalWorkshop({
                     onChange={(e) => {
                       const shape = e.currentTarget.value as Shape;
                       update(({ shape: _, ...s }) =>
-                        settledPhysical(shape === "bowl" ? { ...s, shape } : s),
+                        settledPhysical(
+                          shape === "bowl"
+                            ? {
+                                ...s,
+                                shape,
+                                ...(gradeOf(s) && { grade: onBowl(s.grade!) }),
+                              }
+                            : s,
+                        ),
                       );
                     }}
                   >
@@ -717,35 +763,36 @@ export function PhysicalWorkshop({
                     grade ? gradeHelp.low : workshopHelp.relief[p.treatment],
                   )}
                 </div>
-                {/* A bowl's heights wait for the shell. */}
-                {!bowl && (
-                  <Field label="Heights" help={gradeHelp.by}>
-                    <select
-                      value={grade?.by ?? "one"}
-                      disabled={!!noGrade}
-                      onChange={(e) => {
-                        const by = e.currentTarget.value;
-                        if (p.grade) lastGrade.current = p.grade;
-                        update(({ grade: was, ...s }) => {
-                          if (by === "one") return s;
-                          const from = was ?? lastGrade.current;
-                          return {
-                            ...s,
-                            grade: from
-                              ? readBy(from, by as GradeBy)
-                              : openingGrade(by as GradeBy),
-                          };
-                        });
-                      }}
-                    >
-                      <option value="one">One height</option>
-                      <option value="distance">Rise by distance</option>
-                      <option value="generation">Rise by generation</option>
-                      <option value="neighbors">Alternate neighbors</option>
-                    </select>
-                  </Field>
-                )}
-                {!bowl && noGrade && <p className="note">{noGrade}</p>}
+                <Field
+                  label="Heights"
+                  help={bowl ? gradeHelp.shell : gradeHelp.by}
+                >
+                  <select
+                    value={grade?.by ?? "one"}
+                    disabled={!!noGrade}
+                    onChange={(e) => {
+                      const by = e.currentTarget.value;
+                      if (p.grade) lastGrade.current = p.grade;
+                      update(({ grade: was, ...s }) => {
+                        if (by === "one") return s;
+                        const from = was ?? lastGrade.current;
+                        const g = from
+                          ? readBy(from, by as GradeBy)
+                          : openingGrade(by as GradeBy);
+                        return {
+                          ...s,
+                          grade: s.shape === "bowl" ? onBowl(g) : g,
+                        };
+                      });
+                    }}
+                  >
+                    <option value="one">One height</option>
+                    <option value="distance">Rise by distance</option>
+                    <option value="generation">Rise by generation</option>
+                    <option value="neighbors">Alternate neighbors</option>
+                  </select>
+                </Field>
+                {noGrade && <p className="note">{noGrade}</p>}
                 {grade?.by === "distance" && (
                   <>
                     <div className="pair">
@@ -789,7 +836,10 @@ export function PhysicalWorkshop({
                   </>
                 )}
                 {grade && grade.by !== "distance" && !obstruction && (
-                  <Field label="Layers per step" help={gradeHelp.layers}>
+                  <Field
+                    label="Layers per step"
+                    help={bowl ? gradeHelp.shellLayers : gradeHelp.layers}
+                  >
                     <input
                       type="number"
                       min={1}
@@ -1170,7 +1220,7 @@ export function PhysicalWorkshop({
           <div className="workspace-figure">
             <div
               ref={viewRef}
-              className={`garden-view workspace-view lace-workshop-view${tilted && !barred ? " tilted" : ""}`}
+              className={`garden-view workspace-view lace-workshop-view${tilted && !barred ? " tilted" : besideHere && !barred ? " beside" : ""}`}
               aria-busy={running}
               style={
                 behind
@@ -1219,6 +1269,13 @@ export function PhysicalWorkshop({
                   scheme={theme.scheme}
                   show={show}
                   reset={turnReset}
+                  beside={
+                    besideHere
+                      ? flat?.key === prepared!.key
+                        ? (flat.solid ?? `The flat disk: ${flat.error}`)
+                        : "Preparing the flat disk…"
+                      : undefined
+                  }
                 />
               ) : tilted ? (
                 <TiltedRelief
@@ -1269,7 +1326,7 @@ export function PhysicalWorkshop({
               {barred && (
                 <ObstructionLegend dark={theme.dark} scheme={theme.scheme} />
               )}
-              {graded && plain && !barred && (
+              {graded && !s?.bowl && plain && !barred && (
                 <div className="keyhole-faces" role="group" aria-label="View">
                   {[false, true].map((v) => (
                     <button
@@ -1348,16 +1405,35 @@ export function PhysicalWorkshop({
                       <option value="cut">Cut in half</option>
                     </select>
                   </Field>
-                  <button
-                    type="button"
-                    onClick={() => setTurnReset((n) => n + 1)}
-                  >
-                    Reset view
-                  </button>
+                  <div className="lace-bowl-buttons">
+                    <button
+                      type="button"
+                      onClick={() => setTurnReset((n) => n + 1)}
+                    >
+                      Reset view
+                    </button>
+                    {graded && (
+                      <button
+                        type="button"
+                        aria-pressed={beside}
+                        onClick={() => setBeside((on) => !on)}
+                      >
+                        Beside the disk
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
               {s?.bowl && (
-                <BowlLegend solid={s} dark={theme.dark} scheme={theme.scheme} />
+                <BowlLegend
+                  solid={s}
+                  marked={
+                    graded &&
+                    (graded.from ? "Disk's center" : "First tile's center")
+                  }
+                  dark={theme.dark}
+                  scheme={theme.scheme}
+                />
               )}
               {s && !s.bowl && !behind && !sideways && !tilted && !barred && (
                 <PlaqueLegend
@@ -1446,7 +1522,7 @@ function Report({
           : null}
         {count(s.cutoff.admitted)} of {count(s.source.tiles)} tiles kept. {why}{" "}
         {s.grade
-          ? gradeTops(s.grade, s.levels.Rest, s.cutoff.reason === "clip")
+          ? `${b ? `${shellHeights} ` : ""}${gradeTops(s.grade, s.levels.Rest, s.cutoff.reason === "clip" || (!!b && !s.levels.Rest), b && !s.levels.Rest ? b.lip : undefined)}`
           : s.levels.Plan > s.levels.Rest
             ? `Lines rise to ${readout(s.levels.Plan)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
             : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}

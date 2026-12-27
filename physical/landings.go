@@ -66,6 +66,17 @@ func newClimbLevels(at []float64, floor, low, high float64, p Profile) *climbLev
 	return l
 }
 
+// shellLevels are a bowl's (#780): each stands out from the shell by its height
+// alone, since the printer's layers cut across it.
+func shellLevels(n int, floor, low, high float64, p Profile) *climbLevels {
+	l := &climbLevels{at: equalLevels(n), bead: p.ExtrusionWidth}
+	for k, s := range l.at {
+		top := math.Round((floor+low+(high-low)*s)*1e9) / 1e9
+		l.asked, l.tops, l.layer = append(l.asked, top), append(l.tops, top), append(l.layer, k+1)
+	}
+	return l
+}
+
 // threshold is the progress from which a point takes level k + 1.
 func (l *climbLevels) threshold(k int) float64 { return (l.at[k] + l.at[k+1]) / 2 }
 
@@ -316,12 +327,22 @@ func (c *climbField) thin(g *Grid, need float64) (out []fin) {
 		fine = 2
 	}
 	step := g.H / float64(fine)
-	reach := math.Max(0, need/2-0.75*step)
-	var disk [][2]int
-	for w, j := int(reach/step), -int(reach/step); j <= w; j++ {
+	// On a bowl a step is worth less the farther from the pole it lies, down to
+	// half, so a disk there takes in more of them.
+	reach := func(worth float64) float64 { return math.Max(0, need/2-0.75*step*worth) }
+	least := 1.0
+	if g.Sphere != nil {
+		least = 0.5
+	}
+	type offset struct {
+		i, j int
+		far  float64
+	}
+	var disk []offset
+	for w, j := int(reach(least)/(step*least)), -int(reach(least)/(step*least)); j <= w; j++ {
 		for i := -w; i <= w; i++ {
-			if math.Hypot(float64(i), float64(j))*step <= reach {
-				disk = append(disk, [2]int{i, j})
+			if far := math.Hypot(float64(i), float64(j)) * step; far*least <= reach(least) {
+				disk = append(disk, offset{i, j, far})
 			}
 		}
 	}
@@ -358,9 +379,13 @@ func (c *climbField) thin(g *Grid, need float64) (out []fin) {
 	// holds says whether a disk about node k, or a point beside it, lies on
 	// landing t and higher.
 	holds := func(k, t int) bool {
+		worth := g.factor(g.At(k%n, k/n))
+		within := reach(worth)
 		for v := 1 - fine; v < fine; v++ {
 			for u := 1 - fine; u < fine; u++ {
-				if !slices.ContainsFunc(disk, func(d [2]int) bool { return !stands(fine*(k%n)+u+d[0], fine*(k/n)+v+d[1], t) }) {
+				if !slices.ContainsFunc(disk, func(d offset) bool {
+					return d.far*worth <= within && !stands(fine*(k%n)+u+d.i, fine*(k/n)+v+d.j, t)
+				}) {
 					return true
 				}
 			}

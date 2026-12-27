@@ -686,7 +686,7 @@ Zoomed far toward the rim, the finite patch ends in a blank band before the rim.
 - **Line width (mm)** is the width of every line and of the frame, above 0 and at most 20 mm.
 - **Floor (mm)** is 0–20 mm. At 0 the lace prints alone as openwork, which must hold together as one body: a clean rim or crop frames it.
 - **Relief (mm)**, or **Depth (mm)** for grooves, is above 0 and at most 20 mm.
-- **Heights**, for a raised disk, keeps one height or lets the lines rise by distance, by generation or neighbor about neighbor ([Lines of different heights](#lines-of-different-heights)). **Relief** is then the **Low rise**. A bowl and grooves set it aside.
+- **Heights**, for raised lines, keeps one height or lets the lines rise by distance, by generation or neighbor about neighbor ([Lines of different heights](#lines-of-different-heights)). **Relief** is then the **Low rise**. Grooves set it aside.
 - **Wall preset** sets the line width and the minimum wall and raised line to 2 or 3 mm together.
 - **Lines** draws the motif, the tile sides, or both. It starts as the study draws them.
 - **Rim** decides where lines and gaps grow too fine near the edge:
@@ -707,15 +707,15 @@ Zoomed far toward the rim, the finite patch ends in a blank band before the rim.
 
 **A bowl.** With **Shape** at **Bowl**, the disk's center becomes the crown and its rim the lip, angles preserved. Line widths, gaps and the band are measured on the bowl, beneath the relief, so they hold all the way round. **Diameter** is the outside at the lip. **Floor** is the shell under the lines or grooves; at 0 the lace stands alone as openwork, which a clean rim or crop joins to the band. A recessed bowl whose floor is 0 cuts its grooves through the shell, which leaves the webs a star encloses loose. Five fields appear:
 
-- **Plain band (mm)** is the plain shell above the lip, along the surface; empty takes the minimum wall or the line width, whichever is wider. It is at most a third of the way to the crown. The lace's rim, or a crop's edge, sits at its top. Raised with a floor, the band is level with the shell, and a clean rim or crop is framed by a line, as on a disk; raised openwork stands its band as high as the lines, to hold them.
-- **Lip width (mm)** is the ring at the mouth, from the cavity out: at least the band's thickness (the floor when raised, the floor and relief when recessed or openwork), and at most 20 mm more. Empty is the band's thickness, or the minimum wall when that is wider. A wider lip ramps the band's outside evenly out to it, with no step to support; the cavity stays as it is.
+- **Plain band (mm)** is the plain shell above the lip, along the surface; empty takes the minimum wall or the line width, whichever is wider. It is at most a third of the way to the crown. The lace's rim, or a crop's edge, sits at its top. Raised with a floor, the band is level with the shell, and a clean rim or crop is framed by a line, as on a disk; raised openwork stands its band as high as the lines it meets, to hold them.
+- **Lip width (mm)** is the ring at the mouth, from the cavity out: at least the band's thickness (the floor when raised, the floor and relief when recessed or openwork), and at most 20 mm more. Empty is the band's thickness, or the minimum wall when that is wider; for openwork that rises by distance toward its rim, it is the high rise. A wider lip ramps the band's outside evenly out to it, with no step to support; the cavity stays as it is.
 - **Foot (mm)** cuts the bowl flat across that diameter to stand on; empty is none. It is at least 10 mm and stops short of the band. Lace crossing the cut is cut flush with it. Inside, the bottom is flat a full wall above the cut, rounded into the side, so the wall is nowhere thinner.
 - **Stands on** prints the bowl on **Its lip**, mouth down, or, with a foot, on **Its foot**, mouth up.
 - **Overhang limit (°)** (20–80°, from vertical) slopes every side of the relief that would overhang more steeply as the bowl stands, so it prints without support beneath; empty keeps the sides upright. A line widens at its foot into the gap beside it, or a groove narrows toward its floor, by up to twice the relief and 8 mm, easing along each line; the lines keep their outline on top, and every gap keeps the minimum. Where a gap leaves no room, the report marks the side, and the legend names the marks. 45° suits Bambu Studio's default supports with room to spare, since it supports only overhangs past 60°.
 
 **Face down** does not apply: the file holds the bowl as it stands. The drawing is the bowl's own triangles: drag to turn it, scroll or pinch to zoom, or use the arrow keys, + and −, and Home. **Show** draws it **As printed**, **In use** (mouth up), or **Cut in half** through its axis, the near half removed so the hollow and the wall's thickness show as it turns. **Reset view** returns to the opening angle. None of these changes the file. Marks show failing gaps, fused pieces and detail simplified. The report gives the opening, the lip and the plain band, and notes the support the crown needs. Mouth down, the cavity's ceiling near the crown overhangs, so in the slicer turn on tree supports on the build plate only: they stand inside the mouth and come out through it. On its foot, the inside faces up; the outside from the foot to 45° needs support from the bed. Raised lines on the steep sides leave short ledges, which a slicer prints as bridges, or supports if asked; an overhang limit slopes them instead.
 
-A large bowl takes a while: about 8 seconds at 120 mm and 40 at 300 mm on a laptop, at the full 0.2 mm step. Over about 250 MiB, a note before **Prepare solid** says how much memory it needs, since a phone may close the page first. If a preparation closes the page, opening the workshop again says so.
+A large bowl takes a while: about 8 seconds at 120 mm and 40 at 300 mm on a laptop, at the full 0.2 mm step. Lines that rise by distance take up to twice as long, and lines tens of millimeters tall longer still. Over about 250 MiB, a note before **Prepare solid** says how much memory it needs, since a phone may close the page first. If a preparation closes the page, opening the workshop again says so.
 
 **Seven-armed snowflakes, an ornament to print** opens ready for it: short-pointed stars without tile sides, set for a 120 mm openwork plaque of whole tiles, its central flake, seven neighbors and seven smaller flakes one body.
 
@@ -735,7 +735,7 @@ Slice the file in Bambu Studio or PrusaSlicer with the layer height the profile 
 
 #### Lines of different heights
 
-**Heights** raises the lace by something the hyperbolic plane itself knows ([definitions](mathematics.md#graded-lace)). It needs raised lines on a disk, with a floor or without, and prints face up.
+**Heights** raises the lace by something the hyperbolic plane itself knows ([definitions](mathematics.md#graded-lace)). It needs raised lines, with a floor or without. A disk prints face up. A [bowl](#make-a-lace-physical) takes the same choices (below).
 
 - **Rise by distance** makes one smooth surface, low at a center and high at the edge. **High rise (mm)** is the height at the far end, above the floor. **Full height at** is the hyperbolic distance it is reached at; empty is the lace's own edge, and the report says what that came to. **Measured from** chooses the first tile's center or the disk's. They are the same point until you move the lace: then the first tile carries its heights with it, or the lace passes under heights that stay in place.
 - **Rise by generation** stands each tile by how many reflections it lies from the first. **Layers per step** is how many printed layers each generation adds, 4 to begin with. A side that two tiles share takes the earlier one's height. **Show a landing** keeps one generation in its ink.
@@ -744,6 +744,13 @@ Slice the file in Bambu Studio or PrusaSlicer with the layer height the profile 
 **Tilted** and **From above** choose the view. A dot marks the center heights are read from. Drag the tilted view to turn it, and move **Light from** to bring out the slopes. **Reverse the climb** exchanges low and high and prepares the solid at once: a low center opening into high lace, or a high crest falling to a low rim. The drawing's center and light never change the file.
 
 By distance the frame rises with the lace. By generation or neighbor it stands low, since it belongs to no tile. A rim that cuts a tall line close to its edge can leave a sliver too thin to print. **Remove features below the minimums** lowers it to the frame or line beside it. An eye keeps its shape, and moves over to where the graded piece's weight is, so it still hangs as turned.
+
+**On a bowl** the same heights stand out from the shell, square to its wall, and the hollow inside stays as round as before. Switch **Shape** between the two to carry a choice from one to the other. The bowl is drawn in the same inks as the disk, low to high.
+
+- **Beside the disk** prepares the flat disk of the same settings and draws it next to the bowl, at one scale. Turning or zooming either one turns both. The disk is only for comparison, and the file you save is the bowl's.
+- In openwork, the band at the mouth has the height the lace has where it is cut, and eases to one lip all the way around. With the lace low at the crown and high at the rim, the lip is as wide as the high rise, unless you enter another.
+- **Layers per step** gives each step's thickness, but the printer's layers cut across a bowl's steps. So a filament change marks a height of the print, not one height of the lace.
+- Tall sides overhang more. **Overhang limit (°)** slopes each side by its own height. By generation or neighbor, the wall where a tall line stands over a low one stays upright. The report counts what still overhangs, and says when tops face the bed or the band narrows toward its lip.
 
 #### A hanging eye
 

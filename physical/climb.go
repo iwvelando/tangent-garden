@@ -227,14 +227,20 @@ type climbStroke struct {
 	// through b, at one height (#777).
 	ring float64
 	// arc, when set, makes it a lace's line from a to b, a segment or a minor
-	// arc at its exact distance, at one height (#779).
-	arc *Stroke
+	// arc at its exact distance, at one height (#779). On a bowl its distances
+	// are its image's on the design sphere, on (#780).
+	arc   *Stroke
+	on    *Sphere
+	image *sphereArc
 }
 
 // from is how far x lies from the stroke's centerline.
 func (s *climbStroke) from(x complex128) float64 {
 	if s.ring > 0 {
 		return math.Abs(cmplx.Abs(x-s.a) - s.ring)
+	}
+	if s.image != nil {
+		return s.on.R * s.image.distance(s.on.Unit(x))
 	}
 	if s.arc != nil {
 		return s.arc.Distance(x)
@@ -301,7 +307,10 @@ func (p plane) level() bool             { return p.gx == 0 && p.gy == 0 }
 // climbField answers, at any point of the footprint, which plane stands
 // highest. Label 1 is the low level, the curve's and frame's.
 type climbField struct {
-	strokes   []climbStroke
+	strokes []climbStroke
+	// sphere is a bowl's design sphere, where widths and radii are measured,
+	// nil for a disk's plane (#780).
+	sphere    *Sphere
 	half      float64
 	clip      float64
 	radius    float64
@@ -364,6 +373,14 @@ type climbField struct {
 	x0, cell float64
 	n        int
 	buckets  [][]int32
+	// refine, when set, splits each flat face for a bowl's wrap.
+	refine faceRefiner
+	// foot, when set, is where the sides' slopes end (gradeslope.go): the plan's
+	// outline is then the field's own contour, which the foot lies clear of.
+	foot *Contours
+	// edge, above 0, is the circle in the plan's plane that a framed bowl's edge
+	// lies on, so that its lip lies on the bed exactly.
+	edge float64
 	// keep has climbSolid leave the borders its solid was built from, which
 	// slabs cuts into parts (#770).
 	keep    bool
@@ -492,6 +509,9 @@ func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, frame
 	c := &climbField{strokes: strokes, half: half, clip: clip, radius: radius, gap: gap, framed: framed, outer: outer, floor: floor, low: floor + low, high: floor + high, levels: levels, rise: high - low,
 		planes: []plane{{}}, cells: []int32{-1}, index: map[plane]int32{}, near: map[int64]int32{},
 		chained: slices.ContainsFunc(strokes, func(s climbStroke) bool { return s.chain })}
+	if len(strokes) > 0 {
+		c.sphere = strokes[0].on
+	}
 	if levels != nil {
 		c.low, c.high = levels.tops[0], levels.tops[len(levels.tops)-1]
 	}
@@ -531,8 +551,9 @@ func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, frame
 	for i, s := range strokes {
 		reach := half + c.cell
 		lo, hi := s.box()
-		i0, j0 := c.place(lo - complex(reach, reach))
-		i1, j1 := c.place(hi + complex(reach, reach))
+		wide := c.wide(reach)
+		i0, j0 := c.place(lo - complex(wide, wide))
+		i1, j1 := c.place(hi + complex(wide, wide))
 		for j := j0; j <= j1; j++ {
 			for k := i0; k <= i1; k++ {
 				mid := complex(c.x0+(float64(k)+0.5)*c.cell, c.x0+(float64(j)+0.5)*c.cell)
@@ -559,6 +580,23 @@ func newClimbField(strokes []climbStroke, half, clip, radius, gap float64, frame
 		c.bands = newStrokeBands(c, order)
 	}
 	return c
+}
+
+// radial is how far x lies from the center, as widths are measured, and wide the
+// most of the plan's plane that a length takes: a bowl's shrinks it by half at
+// most.
+func (c *climbField) radial(x complex128) float64 {
+	if c.sphere == nil {
+		return cmplx.Abs(x)
+	}
+	return c.sphere.Radial(cmplx.Abs(x))
+}
+
+func (c *climbField) wide(v float64) float64 {
+	if c.sphere == nil {
+		return v
+	}
+	return 2 * v
 }
 
 func (c *climbField) place(x complex128) (int, int) {
@@ -607,7 +645,7 @@ func (c *climbField) face(i int32, u float64) (int32, float64) {
 // low. Equal heights take the lesser plane, whatever order the lines came
 // in.
 func (c *climbField) winner(x complex128) (int32, float64) {
-	r := cmplx.Abs(x)
+	r := c.radial(x)
 	if r > c.clip {
 		return c.rim, c.planes[c.rim].z0
 	}
@@ -729,7 +767,7 @@ const (
 // covered says whether a band or the frame holds x: the plan as drawn,
 // before removal changed it.
 func (c *climbField) covered(x complex128) bool {
-	r := cmplx.Abs(x)
+	r := c.radial(x)
 	if c.framed && r >= c.clip {
 		return r <= c.outer
 	}
@@ -1080,6 +1118,9 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 	for k := range vid {
 		vid[k] = -1
 	}
+	// Whether one line can change labels along its side: a terraced one at its
+	// steps, and a curve's from stretch to stretch.
+	runs := c.levels != nil || c.chained
 	// ends are the points put where a line ends, past a step on it.
 	var ends []int32
 	// stood is the region whose side a border from node k follows: a cleared
@@ -1091,8 +1132,9 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 		return lab[k]
 	}
 	// edge is the border point between nodes k and l, k the lower: where
-	// the taller region there ends, whatever lies between them, but for a step
-	// of one terraced line, which must not notch its side.
+	// the taller region there ends, whatever lies between them, but for the
+	// rest of its own line: a step (#948) or the next stretch (#949) must not
+	// notch its side.
 	edge := func(k, l, e int) int32 {
 		if vid[e] >= 0 {
 			return vid[e]
@@ -1115,13 +1157,13 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 		if mid := (p + q) / 2; c.taller(lab[k], lab[l], mid) {
 			own := stood(k)
 			t, beyond = s.leaves(p, q, own, climbHalvings)
-			if c.levels != nil && lab[l] == 0 && beyond != 0 {
+			if runs && lab[l] == 0 && beyond != 0 {
 				t, end = c.lineEnds(s, p, q, own, t)
 			}
 		} else {
 			own := stood(l)
 			t, beyond = s.leaves(q, p, own, climbHalvings)
-			if c.levels != nil && lab[k] == 0 && beyond != 0 {
+			if runs && lab[k] == 0 && beyond != 0 {
 				t, end = c.lineEnds(s, q, p, own, t)
 			}
 			t = 1 - t
@@ -1317,8 +1359,8 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 			segs = append(segs, climbSeg{id[0], id[1], L[p], L[(p+2)%4]})
 		}
 	}
-	if c.levels != nil {
-		pts, segs = c.squareSteps(pts, segs, ends, g.H)
+	if runs {
+		pts, segs = c.squareSteps(pts, segs, ends, g)
 	}
 	return pts, segs, nil
 }
@@ -1392,6 +1434,14 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	settle()
 	if err != nil {
 		return nil, nil, err
+	}
+	if c.edge > 0 {
+		for i, x := range pts {
+			// The tracing keeps it off the grid's nodes by less.
+			if a := cmplx.Abs(x); math.Abs(a-c.edge) < g.H/10 {
+				pts[i] = x * complex(c.edge/a, 0)
+			}
+		}
 	}
 	// A corner may lie a cell past its line's own band, where a steep plane
 	// would leave the range every line keeps to.
@@ -1533,11 +1583,29 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		}
 		return nil
 	}
-	face := func(polys []Polygon, k func(p int32) int, down bool) error {
+	// The face of label l at the height z, −1 the bottom.
+	face := func(polys []Polygon, l int32, z float64) error {
+		k := func(p int32) int {
+			if l < 0 {
+				return -1
+			}
+			return level[at{p, l}]
+		}
+		down := l < 0
 		for _, p := range polys {
 			ts, err := Triangulate(pts, p)
 			if err != nil {
 				return err
+			}
+			if c.refine != nil {
+				from := len(pts)
+				if pts, ts, err = c.refine(pts, ts, z); err != nil {
+					return err
+				}
+				for i := from; i < len(pts); i++ {
+					levels, labels = append(levels, []float64{z}), append(labels, []int32{l})
+					level[at{int32(i), l}] = 0
+				}
 			}
 			for _, t := range ts {
 				a, b, c := vid(t[0], k(t[0])), vid(t[1], k(t[1])), vid(t[2], k(t[2]))
@@ -1583,7 +1651,7 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 			area[l] += Area(pts, l2)
 		}
 		if c.risers == nil {
-			if err := face(polys, func(p int32) int { return level[at{p, int32(l)}] }, false); err != nil {
+			if err := face(polys, int32(l), c.planes[l].z0); err != nil {
 				return nil, nil, err
 			}
 			continue
@@ -1632,7 +1700,130 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	}
 	var edge []int32
 	onEdge := map[[2]int32]bool{}
-	if open {
+	largest := func(loops [][]int32) int {
+		best, e := 0.0, -1
+		for i, l := range loops {
+			if a := math.Abs(Area(pts, l)); a > best {
+				best, e = a, i
+			}
+		}
+		return e
+	}
+	if c.foot != nil {
+		plan := make([][]int32, len(loops))
+		side := map[uint64]int32{}
+		for _, s := range segs {
+			if s.l == 0 || s.r == 0 {
+				side[edgeKey(s.a, s.b)] = s.l + s.r
+			}
+		}
+		for i, l := range loops {
+			plan[i] = slices.Clone(l)
+			slices.Reverse(plan[i])
+		}
+		from := int32(len(pts))
+		footZ := rest
+		if open {
+			footZ = openworkFoot
+		}
+		for _, x := range c.foot.Points {
+			level[at{int32(len(pts)), 0}] = 0
+			pts, levels, labels = append(pts, x), append(levels, []float64{footZ}), append(labels, nil)
+		}
+		var foot [][]int32
+		for _, l := range c.foot.Loops {
+			r := make([]int32, len(l))
+			for k, v := range l {
+				r[k] = v + from
+			}
+			foot = append(foot, r)
+		}
+		if b.Framed {
+			e := largest(plan)
+			if e < 0 {
+				return nil, nil, errors.New("a framed plaque needs its frame")
+			}
+			edge = plan[e]
+			for k := range edge {
+				onEdge[[2]int32{edge[k], edge[(k+1)%len(edge)]}] = true
+			}
+			plan = slices.Delete(plan, e, e+1)
+			foot = slices.Delete(foot, largest(foot), largest(foot)+1)
+		} else {
+			for k := range b.Segments {
+				edge = append(edge, int32(len(pts)))
+				level[at{int32(len(pts)), 0}] = 0
+				pts, levels, labels = append(pts, cmplx.Rect(b.Radius, 2*math.Pi*float64(k)/float64(b.Segments))), append(levels, []float64{rest}), append(labels, nil)
+			}
+		}
+		foot = keepHolding(pts, foot, plan, true)
+		band, steps, err := slopeBand(pts, plan, foot, side)
+		if err != nil {
+			return nil, nil, err
+		}
+		top := func(q bandCorner) int32 {
+			if q.l < 0 {
+				return vid(q.p, 0)
+			}
+			return vid(q.p, level[at{q.p, q.l}])
+		}
+		for _, t := range band {
+			if err := tri(top(t[0]), top(t[1]), top(t[2])); err != nil {
+				return nil, nil, err
+			}
+		}
+		for _, s := range steps {
+			a, z := level[at{s.p, s.from}], level[at{s.p, s.to}]
+			for k := a; k != z; {
+				next := k + 1
+				if z < a {
+					next = k - 1
+				}
+				if err := tri(vid(s.p, k), top(s.about), vid(s.p, next)); err != nil {
+					return nil, nil, err
+				}
+				k = next
+			}
+		}
+		// The shell between the feet, or openwork's upright hair under them, and
+		// the bottom.
+		bottom := [][]int32{edge}
+		if open {
+			bottom = append(bottom, foot...)
+			for _, l := range foot {
+				for k := range l {
+					p, q := l[k], l[(k+1)%len(l)]
+					if err := tri(vid(p, -1), vid(q, -1), vid(q, 0)); err != nil {
+						return nil, nil, err
+					}
+					if err := tri(vid(p, -1), vid(q, 0), vid(p, 0)); err != nil {
+						return nil, nil, err
+					}
+				}
+			}
+		} else {
+			void := [][]int32{edge}
+			for _, l := range foot {
+				r := slices.Clone(l)
+				slices.Reverse(r)
+				void = append(void, r)
+			}
+			floors, orphans := Nest(pts, void)
+			if len(orphans) > 0 {
+				return nil, nil, errors.New("the sloped plan leaves the plaque")
+			}
+			if err := face(floors, 0, rest); err != nil {
+				return nil, nil, err
+			}
+		}
+		beds, orphans := Nest(pts, bottom)
+		if len(orphans) > 0 {
+			return nil, nil, errors.New("a hole of the sloped plan lies in no piece of it")
+		}
+		if err := face(beds, -1, 0); err != nil {
+			return nil, nil, err
+		}
+	} else if open {
 		for _, l := range loops {
 			slices.Reverse(l)
 		}
@@ -1640,7 +1831,7 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		if len(orphans) > 0 {
 			return nil, nil, errors.New("a hole of the plan lies in no piece of it")
 		}
-		if err := face(floors, func(int32) int { return -1 }, true); err != nil {
+		if err := face(floors, -1, 0); err != nil {
 			return nil, nil, err
 		}
 	} else if b.Framed {
@@ -1666,21 +1857,21 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		for k := range b.Segments {
 			p := int32(len(pts))
 			pts = append(pts, cmplx.Rect(b.Radius, 2*math.Pi*float64(k)/float64(b.Segments)))
-			levels = append(levels, []float64{rest})
+			levels, labels = append(levels, []float64{rest}), append(labels, nil)
 			level[at{p, 0}] = 0
 			edge = append(edge, p)
 		}
 		loops = append(loops, edge)
 	}
-	if !open {
+	if !open && c.foot == nil {
 		floors, orphans := Nest(pts, loops)
 		if len(orphans) > 0 {
 			return nil, nil, errors.New("the plan leaves the plaque")
 		}
-		if err := face(floors, func(p int32) int { return level[at{p, 0}] }, false); err != nil {
+		if err := face(floors, 0, rest); err != nil {
 			return nil, nil, err
 		}
-		if err := face([]Polygon{{Outer: edge}}, func(int32) int { return -1 }, true); err != nil {
+		if err := face([]Polygon{{Outer: edge}}, -1, 0); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -1721,8 +1912,15 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 	}
 	for _, s := range segs {
 		a, b := s.a, s.b
+		if c.foot != nil && (s.l == 0 || s.r == 0) && !onEdge[[2]int32{a, b}] && !onEdge[[2]int32{b, a}] {
+			continue // the band has it
+		}
 		la, lb, ha, hb := level[at{a, s.r}], level[at{b, s.r}], level[at{a, s.l}], level[at{b, s.l}]
 		switch {
+		case open: // its edge stands on the bed as its other sides do
+			if la > ha || lb > hb {
+				a, b, la, lb, ha, hb = b, a, hb, ha, lb, la
+			}
 		case onEdge[[2]int32{a, b}]:
 			la, lb = -1, -1
 		case onEdge[[2]int32{b, a}]:

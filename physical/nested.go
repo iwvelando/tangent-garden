@@ -96,6 +96,14 @@ func (c *climbField) nested(g *Grid, lim Limits) ([]complex128, []climbSeg, erro
 			found = append(found, wall{from, below + 1, cur})
 			cur = below
 		}
+		if c.foot != nil && len(found) > 0 && found[len(found)-1].lo == 0 {
+			// The slope's foot is clear of the field's own contour (Contour).
+			out := g.F[k] / (g.F[k] - g.F[l])
+			for i := range found {
+				found[i].t = math.Min(found[i].t, out)
+			}
+			found[len(found)-1].t = out
+		}
 		// Walls too close to tell apart are one, where the lowest stands.
 		var out []nestedWall
 		for i := len(found) - 1; i >= 0; {

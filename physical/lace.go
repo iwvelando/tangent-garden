@@ -282,9 +282,6 @@ func (q *LaceSolidRequest) validate() error {
 	default:
 		return bad("lines", "Choose the motif, the tile sides or both.")
 	}
-	if q.Grade != nil && q.Shape == ShapeBowl {
-		return q.Grade.validate(q)
-	}
 	if err := q.eyeRefusal(); err != nil {
 		return err
 	}
@@ -309,17 +306,25 @@ func (q *LaceSolidRequest) validate() error {
 		if err := q.Profile.Validate(); err != nil {
 			return err
 		}
+		if q.Grade != nil {
+			if err := q.Grade.validate(q); err != nil {
+				return err
+			}
+		}
 		wall := q.Design.Floor + q.Design.Relief
-		band := bandLevel(q.Design)
+		band := q.bandHeight()
 		if q.Lip != 0 && !(q.Lip >= band && q.Lip <= band+20) {
 			return bad("lip", fmt.Sprintf("Lip must be the band's %s mm to 20 mm more, or automatic.", strconv.FormatFloat(band, 'f', -1, 64)))
 		}
 		lip := q.Lip
 		if lip == 0 {
-			lip = bowlLip(q.Design, q.Profile)
+			lip = q.bowlLip()
 		}
 		inner := q.Diameter/2 - lip
 		if !(inner >= 5) {
+			if q.Lip == 0 && band > bandLevel(q.Design) {
+				return bad("diameter", "The bowl's lip, as wide as the high rise, leaves less than a 10 mm opening: enlarge the bowl, or lower the high rise.")
+			}
 			return bad("diameter", "The bowl's lip leaves less than a 10 mm opening: enlarge it, or thin the lip or the wall.")
 		}
 		quarter := (inner + q.Design.Floor) * math.Pi / 2
@@ -331,7 +336,7 @@ func (q *LaceSolidRequest) validate() error {
 		}
 		// The cavity's flat bottom must stay a rounded edge above the lip's
 		// plane: the cut at least the wall, the edge and a millimeter up.
-		out, up := inner+band, wall+footFillet+1
+		out, up := inner+bandLevel(q.Design), wall+footFillet+1
 		most := 0.0
 		if out > up {
 			most = math.Floor(2 * math.Sqrt(out*out-up*up))
@@ -455,8 +460,18 @@ func laceStrokes(res *engine.LaceResult, scale, half float64, lines string) (str
 
 // bowlLip is a bowl's automatic lip: the full wall, or the profile's
 // wall when that is wider, so that the ring it stands on holds it.
-func bowlLip(d Design, p Profile) float64 {
-	return math.Max(bandLevel(d), WallNeed(p))
+func (q *LaceSolidRequest) bowlLip() float64 {
+	return math.Max(q.bandHeight(), WallNeed(q.Profile))
+}
+
+// bandHeight is the height the plain band reaches toward the lip. Openwork's
+// carries the lace, so where heights follow a distance it has the one the
+// source's ideal boundary has, infinitely far (#780).
+func (q *LaceSolidRequest) bandHeight() float64 {
+	if g := q.Grade; g != nil && g.By == GradeDistance && g.Order == OrderUp && q.Design.Openwork() {
+		return g.High
+	}
+	return bandLevel(q.Design)
 }
 
 // bandLevel is the height of a bowl's plain band above its cavity, and of
@@ -505,7 +520,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	wall := q.Design.Floor + q.Design.Relief
 	if bowl {
 		if q.Lip == 0 {
-			q.Lip = bowlLip(q.Design, q.Profile)
+			q.Lip = q.bowlLip()
 		}
 		inner := q.Diameter/2 - q.Lip
 		level := bandLevel(q.Design)
@@ -556,6 +571,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		if rise, err = readGrade(q.Grade, &res); err != nil {
 			return nil, err
 		}
+		rise.shell = sp
 	}
 	lap("lace")
 	line, half := q.Design.Line, q.Design.Line/2
@@ -899,9 +915,13 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		sl = &Slope{
 			Limit: (q.Slope - slopeMargin) * math.Pi / 180, Raised: q.Design.Treatment != Recessed,
 			Rise: q.Design.Relief, Gap: q.Design.CellNeed(q.Profile),
-			Least: slopeLeast * h, Most: math.Min(slopeMost*q.Design.Relief, slopeReach),
+			Least: slopeLeast * h,
 			Frame: sp.Frame, Up: vec3{0, 0, 1},
 		}
+		if rise != nil {
+			sl.Rise = rise.greatest(kept, q.Design.Relief, q.Profile)
+		}
+		sl.Most = math.Min(slopeMost*sl.Rise, slopeReach)
 		if !sl.Raised {
 			sl.Gap = q.Design.LineNeed(q.Profile)
 		}
@@ -1003,14 +1023,15 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 				}
 				// A rim may leave less of a line than the finest wall, sampled.
 				step := scrap
-				if plan.Clip == 0 || plan.Clip-(strokes[j].Distance(0)-half) >= q.Profile.XYDetail+h {
+				if plan.Clip == 0 || plan.Clip-(plan.fromPole(strokes[j])-half) >= q.Profile.XYDetail+h {
 					step = rise.step(&res, i, j-first[i], first[i+1]-first[i], q.Lines)
 				}
 				steps = append(steps, step)
 			}
 		}
-		if plan.Clip > 0 {
-			edge = plan.Clip / s.Scale
+		// A bowl of whole tiles is cut at its band, past them all.
+		if plan.Clip > 0 && !(bowl && q.Rim == RimMotif) {
+			edge = plan.planar(plan.Clip) / s.Scale
 		}
 		high, err := rise.settle(edge, steps, q.Design.Relief, q.Profile)
 		for err == nil && q.Design.Simplify && rise.thin(g, plan, steps, q.Design.Levels(), q.Design.Relief, high, gapNeed, R, q.Profile.XYDetail, q.Profile) {
@@ -1029,7 +1050,11 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 				k += n
 			}
 		}
-		if height = rise.top(q.Design.Levels(), high, s.Scale); steps != nil {
+		height = rise.top(q.Design.Levels(), high, s.Scale)
+		if bowl && plan.Clip > 0 {
+			height = heldPast(plan.planar(plan.Clip), height)
+		}
+		if steps != nil {
 			stepped = rise.stepped(plan, steps, q.Design.Levels(), q.Design.Relief, high, gapNeed, R, q.Profile)
 			height = func(x complex128) float64 {
 				_, z := stepped.winner(x)
@@ -1088,6 +1113,10 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		default:
 			sl.Clamp, sl.ClampFrom = math.Min(plaque-math.Min(2*h, (plaque-plan.Outer)/2), plan.Reach), plan.Outer
 		}
+		if rise != nil {
+			// The top just inside a side, from the bottom of the relief.
+			sl.Rises = func(p, d complex128) float64 { return height(p-d*complex(h/2, 0)) - s.Levels.Rest }
+		}
 		g.Near = nil
 		runtime.GC()
 		gb := *g
@@ -1098,10 +1127,20 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		}
 	}
 	s.Stats.Nodes = g.NX * g.NY
+	// A bowl's flat faces are split to follow its wrap.
+	refine := func(pts []complex128, tris [][3]int32, z float64) ([]complex128, [][3]int32, error) {
+		return wrap.refineFace(pts, tris, z, lim)
+	}
 	var m *Mesh
 	if stepped != nil {
 		if q.Design.Simplify {
 			stepped.clears = q.Profile.XYDetail
+		}
+		if bowl {
+			stepped.refine, stepped.foot = refine, foot
+			if base.Framed {
+				stepped.edge = R
+			}
 		}
 		if m, s.Grade, err = rise.steppedLace(stepped, g, base, q.Design.Levels().Rest, q.Profile, lim); err != nil {
 			return nil, err
@@ -1130,13 +1169,40 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			}
 		}
 		var ws WrapStats
-		if foot != nil {
-			m, ws, err = SolidifySlopedBowl(cs, foot, base, q.Design.Levels(), wrap, lim)
-		} else {
-			m, ws, err = SolidifyBowl(cs, base, q.Design.Levels(), wrap, lim)
+		wrap.radial = rise != nil
+		if rise != nil && stepped == nil {
+			wrap.grade = &wrapGrade{plan: s.Levels.Plan, lip: q.Lip, top: height, tip: rise.from * complex(s.Scale, 0)}
+		}
+		switch {
+		case stepped != nil:
+		case foot != nil:
+			m, err = solidifySloped(cs, foot, base, q.Design.Levels(), lim, refine)
+		default:
+			m, err = solidify(cs, base, q.Design.Levels(), lim, refine)
 		}
 		if err != nil {
 			return nil, err
+		}
+		if rise != nil {
+			if stepped == nil {
+				s.Grade = rise.edges(edge)
+				cut := edge
+				if openwork {
+					cut = plan.planar(plan.Clip) / s.Scale // whole tiles end short of the band
+				}
+				s.Grade.Frame, s.Grade.FrameTo = rise.frame(cut, height, s.Scale)
+			}
+			end := plan.Clip
+			if !openwork {
+				end += plan.Frame
+			}
+			s.Grade.Low, s.Grade.High = shellTops(m, wrap, s.Levels.Plan, end)
+		}
+		if m, ws, err = WrapBowl(m, wrap, lim); err != nil {
+			return nil, err
+		}
+		if wrap.grade != nil {
+			s.Grade.Chord = ws.Chord
 		}
 		s.Bowl = &BowlReport{Inner: wrap.Inner, Design: sp.R, Lip: q.Lip, Band: q.Band, Flare: wrap.Flare,
 			Footprint: 2 * (wrap.Inner + q.Lip), Opening: 2 * wrap.Inner, Chord: BowlChord, Wrap: ws,
@@ -1144,7 +1210,13 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		if q.Foot > 0 {
 			// The foot: the bowl cut flat, lace and all, its section
 			// capped.
-			if m, err = cutBelow(m, wrap.shape.cut, lim); err != nil {
+			near := 1e-5
+			if rise != nil {
+				// Lines of different heights cross the plane at every slant,
+				// and leave crossings a little farther apart in needles too.
+				near = 1e-4
+			}
+			if m, err = cutBelow(m, wrap.shape.cut, near, lim); err != nil {
 				return nil, err
 			}
 		}
@@ -1154,7 +1226,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			// Every point the cut holds lies on its plane exactly.
 			h := wrap.shape.cut
 			m.TurnOver(h)
-			s.Bowl.Stand, s.Bowl.turn = StandFoot, h
+			s.Bowl.Stand, s.Bowl.turn, s.Bowl.Center = StandFoot, h, h
 		}
 	} else if m == nil {
 		if m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim); err != nil {
@@ -1170,6 +1242,9 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		r.By, r.Order, r.From = q.Grade.By, q.Grade.Order, q.Grade.From
 		at := rise.from * complex(s.Scale, 0)
 		r.At = [2]float64{real(at), imag(at)}
+		if bowl {
+			r.Landings = nil // the printer's layers cut across them
+		}
 		if stepped != nil {
 			rise.count(r, printed, func(k int) float64 { return stepped.top(rise.place(k)) })
 		}
@@ -1196,16 +1271,22 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	s.Mesh = Check(m, lim)
 	if s.Bowl != nil {
 		s.Bowl.Height = s.Mesh.Max[2]
+		var onTop func(p, q, r vec3) bool
+		if rise != nil {
+			if onTop = rise.onTop(sp, wrap.Inner, height, stepped); s.Bowl.Stand == StandLip {
+				s.Bowl.leaned = s.Bowl.topsDown(m, onTop)
+			}
+		}
 		if sl != nil {
 			b := s.Bowl
 			b.Slope, b.Inset, b.Cells, b.Narrowed = q.Slope, slope.Greatest, slope.Cells, slope.Narrowed
-			b.Overhang = b.reliefOverhang(m, q.Design.Relief, q.Slope*math.Pi/180)
-			b.limitedAt = make([]float64, 0, 2*len(slope.Limited))
+			b.Overhang = b.reliefOverhang(m, sl.Rise, q.Slope*math.Pi/180, onTop)
+			b.limitedAt = make([]float64, 0, 3*len(slope.Limited))
 			for k, p := range slope.Limited {
 				if k >= 20000 {
 					break
 				}
-				b.limitedAt = append(b.limitedAt, real(p), imag(p))
+				b.limitedAt = append(b.limitedAt, real(p), imag(p), math.Min(s.Levels.Plan, s.Levels.Rest)+slope.Spans[k])
 			}
 		}
 	}
@@ -1296,7 +1377,11 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	}
 	if s.Bowl != nil {
 		s.Stats.Chord = s.Bowl.Wrap.Chord
-		s.Bowl.mark(wrap, math.Max(s.Levels.Plan, s.Levels.Rest), s)
+		top := func(complex128) float64 { return math.Max(s.Levels.Plan, s.Levels.Rest) }
+		if rise != nil {
+			top = height
+		}
+		s.Bowl.mark(wrap, top, s)
 	}
 	s.Stats.Millis = millis
 	s.Checks = s.checks(q)
@@ -1467,6 +1552,9 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 				Value: b.Foot,
 				Detail: fmt.Sprintf("mouth up on a %s mm foot, the outside from the foot's edge to 45° overhangs more than 45°: support it from the bed outside the bowl; inside, every surface faces up",
 					strconv.FormatFloat(b.Foot, 'f', 0, 64))})
+		}
+		if s.Grade != nil {
+			out = append(out, s.Grade.shellNotes(b, q)...)
 		}
 		if b.Slope > 0 {
 			what := map[string]string{Raised: "Gaps beside the slopes", Recessed: "Grooves beside the slopes"}[q.Design.Treatment]

@@ -11,6 +11,9 @@ import (
 // where it leaves the outline, and across it, where a taller line's wall runs
 // so near that the ledge between them slips past the nodes. Each end goes along
 // that outline or wall to where the line passes from one landing to the other.
+//
+// A curve that climbs smoothly is cut into stretches whose tops run on, and where
+// two of them meet on the outline the tracing left a notch in the same way (#949).
 
 // stepEnds is the traced plan as its steps' ends move.
 type stepEnds struct {
@@ -25,13 +28,23 @@ type stepEnds struct {
 
 // squareSteps puts the steps' ends in their places. Ends are the points of the
 // outline put where a line ends past a step on it.
-func (c *climbField) squareSteps(pts []complex128, segs []climbSeg, ends []int32, h float64) ([]complex128, []climbSeg) {
-	e := &stepEnds{c: c, h: h, pts: pts, segs: segs, at: make([][]int32, len(pts)), near: map[[2]int][]int32{}}
+func (c *climbField) squareSteps(pts []complex128, segs []climbSeg, ends []int32, g *Grid) ([]complex128, []climbSeg) {
+	e := &stepEnds{c: c, h: g.H, pts: pts, segs: segs, at: make([][]int32, len(pts)), near: map[[2]int][]int32{}}
 	for i, s := range segs {
 		e.at[s.a], e.at[s.b] = append(e.at[s.a], int32(i)), append(e.at[s.b], int32(i))
 	}
 	for i := range int32(len(segs)) {
 		e.list(i)
+	}
+	if c.levels == nil {
+		// One joint can wait for its neighbor to go first.
+		for moved, round := true, 0; moved && round < 4; round++ {
+			moved = false
+			for p := range int32(len(e.pts)) {
+				moved = e.joint(g, p) || moved
+			}
+		}
+		return e.pts, e.segs
 	}
 	done := map[int32]bool{}
 	for _, from := range ends {
@@ -130,6 +143,90 @@ func (e *stepEnds) outline(p int32) {
 		}
 	}
 	e.pts[p] = was
+}
+
+// joint moves the end of a joint between two stretches of one smooth line, their
+// tops all but level there, out to that line's own edge (#949). The tracing left
+// it on the taller stretch's border, inside the line. It stays where removal
+// changed the plan, where another line holds the place, and where a border would
+// then cross another.
+func (e *stepEnds) joint(g *Grid, p int32) bool {
+	if len(e.at[p]) != 3 {
+		return false
+	}
+	// The outline's nearest points on the line's edge either way, and how many
+	// other joints wait between: a tight turn can leave several in one notch.
+	inside := func(q int32) bool { _, d := e.c.middle(e.pts[q]); return d <= e.c.half-1e-6 }
+	var beside []complex128
+	var waiting []float64
+	for _, i := range e.at[p] {
+		if !e.has(i, 0) {
+			continue
+		}
+		q, n := e.other(i, p), 0.0
+		for n < 6 && len(e.at[q]) == 3 && inside(q) {
+			k := slices.IndexFunc(e.at[q], func(j int32) bool { return j != i && e.has(j, 0) })
+			if k < 0 {
+				break
+			}
+			i = e.at[q][k]
+			q, n = e.other(i, q), n+1
+		}
+		beside, waiting = append(beside, e.pts[q]), append(waiting, n)
+	}
+	was := e.pts[p]
+	i, j := g.index(was)
+	k := j*g.NX + i
+	// A node on the line's very edge may read either way.
+	kept := func(k int) bool { return e.c.drawn[k] || math.Abs(g.F[k]) <= 1.01*snap*g.H }
+	if len(beside) != 2 || cmplx.Abs(was) > e.c.clip-e.h || !kept(k) || !kept(k+1) || !kept(k+g.NX) || !kept(k+g.NX+1) {
+		return false
+	}
+	if !inside(p) {
+		return false
+	}
+	// Clear of both neighbors: anywhere between them the tops agree.
+	a, along := beside[0], beside[1]-beside[0]
+	u := dot(was-a, along) / math.Max(dot(along, along), 1e-300)
+	least, most := (waiting[0]+0.5)/(waiting[0]+waiting[1]+2), (waiting[0]+1.5)/(waiting[0]+waiting[1]+2)
+	x := a + complex(math.Max(least, math.Min(most, u)), 0)*along
+	// Beside a node on the very edge the two crossings all but meet, each pushed
+	// off it (climbClear): the slit between them closes on its chord.
+	if cmplx.Abs(along) > 1e-2*e.h {
+		middle, d := e.c.middle(x)
+		if d < e.c.half/2 {
+			return false
+		}
+		out := (x - middle) / complex(d, 0)
+		x = middle + out*complex(e.c.half, 0)
+		if e.c.banded(x + out*1e-6) {
+			return false
+		}
+	}
+	room := math.Min(1e-3*e.h, cmplx.Abs(along)/10)
+	for _, i := range e.at[p] {
+		if !e.free(e.other(i, p), x, p, room, i) {
+			return false
+		}
+	}
+	e.pts[p] = x
+	for _, i := range e.at[p] {
+		e.list(i)
+	}
+	return true
+}
+
+// middle is the nearest point of any line's middle to x, and how far it is.
+func (c *climbField) middle(x complex128) (at complex128, least float64) {
+	least = math.Inf(1)
+	i, j := c.place(x)
+	for _, s := range c.buckets[j*c.n+i] {
+		if u, d := c.on(s, x); d < least {
+			b := &c.strokes[s]
+			at, least = b.a+complex(math.Max(0, math.Min(1, u)), 0)*(b.b-b.a), d
+		}
+	}
+	return at, least
 }
 
 // wall moves the end of the step that meets the tallest region at p along that
@@ -277,7 +374,8 @@ func (e *stepEnds) clear(riser, p int32, m *stepMove) bool {
 
 // free says whether a border from point root to b crosses none but those to
 // leave out and those at the point there, to, if any; and is this long at least
-// and as far from the ends of the rest.
+// and as far from the ends of the rest. Of another border from root it keeps b as
+// far too: one laid back along it would fold the outline over itself.
 func (e *stepEnds) free(root int32, b complex128, to int32, room float64, but ...int32) bool {
 	a := e.pts[root]
 	ok := cmplx.Abs(b-a) >= room
@@ -290,9 +388,9 @@ func (e *stepEnds) free(root int32, b complex128, to int32, room float64, but ..
 			u, v := e.pts[s.a], e.pts[s.b]
 			switch root {
 			case s.a:
-				ok = segmentDistance(v, a, b) >= room
+				ok = segmentDistance(v, a, b) >= room && segmentDistance(b, u, v) >= room
 			case s.b:
-				ok = segmentDistance(u, a, b) >= room
+				ok = segmentDistance(u, a, b) >= room && segmentDistance(b, u, v) >= room
 			default:
 				ok = !linesCross(a, b, u, v) && math.Min(segmentDistance(u, a, b), segmentDistance(v, a, b)) >= room
 			}

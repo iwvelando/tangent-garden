@@ -362,18 +362,21 @@ type flatStrokes struct {
 	n               int
 	strokes         []flatStroke
 	buckets         [][]int32
+	sphere          *Sphere
 }
 
 // flatStroke runs from (ax, ay) by (ex, ey), inv being one over its length
-// squared, or is a whole circle of radius ring about (ax, ay), or a lace's arc.
+// squared, or is a whole circle of radius ring about (ax, ay), or a lace's arc,
+// on a bowl its image there.
 type flatStroke struct {
 	ax, ay, ex, ey, inv, top, ring float64
 	label                          int32
 	arc                            *Stroke
+	image                          *sphereArc
 }
 
 func newFlatStrokes(c *climbField) *flatStrokes {
-	f := &flatStrokes{half2: c.half * c.half, cell: math.Max(c.half/2, c.radius/300)}
+	f := &flatStrokes{half2: c.half * c.half, sphere: c.sphere, cell: math.Max(c.half/2, c.radius/300)}
 	f.x0 = -c.radius - f.cell
 	f.n = int(math.Ceil(2*(c.radius+f.cell)/f.cell)) + 1
 	f.buckets = make([][]int32, f.n*f.n)
@@ -382,7 +385,7 @@ func newFlatStrokes(c *climbField) *flatStrokes {
 	for i, s := range c.strokes {
 		e := s.b - s.a
 		z := c.top(s.s0)
-		f.strokes[i] = flatStroke{real(s.a), imag(s.a), real(e), imag(e), 1 / dot(e, e), z, s.ring, c.label(plane{z0: z}), s.arc}
+		f.strokes[i] = flatStroke{real(s.a), imag(s.a), real(e), imag(e), 1 / dot(e, e), z, s.ring, c.label(plane{z0: z}), s.arc, s.image}
 		order[i] = int32(i)
 	}
 	slices.SortStableFunc(order, func(i, j int32) int { return cmp.Compare(f.strokes[j].top, f.strokes[i].top) })
@@ -391,8 +394,9 @@ func newFlatStrokes(c *climbField) *flatStrokes {
 	for _, k := range order {
 		s := c.strokes[k]
 		lo, hi := s.box()
-		i0, i1 := at(real(lo)-c.half), at(real(hi)+c.half)
-		j0, j1 := at(imag(lo)-c.half), at(imag(hi)+c.half)
+		wide := c.wide(c.half)
+		i0, i1 := at(real(lo)-wide), at(real(hi)+wide)
+		j0, j1 := at(imag(lo)-wide), at(imag(hi)+wide)
 		for j := j0; j <= j1; j++ {
 			for i := i0; i <= i1; i++ {
 				mid := complex(f.x0+(float64(i)+0.5)*f.cell, f.x0+(float64(j)+0.5)*f.cell)
@@ -412,9 +416,19 @@ func (f *flatStrokes) over(x complex128) *flatStroke {
 	if i < 0 || j < 0 || i >= f.n || j >= f.n {
 		return nil
 	}
+	var unit vec3
+	if f.sphere != nil {
+		unit = f.sphere.Unit(x)
+	}
 	for _, k := range f.buckets[j*f.n+i] {
 		s := &f.strokes[k]
 		dx, dy := px-s.ax, py-s.ay
+		if s.image != nil {
+			if d := f.sphere.R * s.image.distance(unit); d*d <= f.half2 {
+				return s
+			}
+			continue
+		}
 		if s.ring > 0 {
 			if d := math.Sqrt(dx*dx+dy*dy) - s.ring; d*d <= f.half2 {
 				return s
