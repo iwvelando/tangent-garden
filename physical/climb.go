@@ -1080,6 +1080,9 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 	for k := range vid {
 		vid[k] = -1
 	}
+	// Whether one line can change labels along its side: a terraced one at its
+	// steps, and a curve's from stretch to stretch.
+	runs := c.levels != nil || c.chained
 	// ends are the points put where a line ends, past a step on it.
 	var ends []int32
 	// stood is the region whose side a border from node k follows: a cleared
@@ -1091,8 +1094,9 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 		return lab[k]
 	}
 	// edge is the border point between nodes k and l, k the lower: where
-	// the taller region there ends, whatever lies between them, but for a step
-	// of one terraced line, which must not notch its side.
+	// the taller region there ends, whatever lies between them, but for the
+	// rest of its own line: a step (#948) or the next stretch (#949) must not
+	// notch its side.
 	edge := func(k, l, e int) int32 {
 		if vid[e] >= 0 {
 			return vid[e]
@@ -1115,13 +1119,13 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 		if mid := (p + q) / 2; c.taller(lab[k], lab[l], mid) {
 			own := stood(k)
 			t, beyond = s.leaves(p, q, own, climbHalvings)
-			if c.levels != nil && lab[l] == 0 && beyond != 0 {
+			if runs && lab[l] == 0 && beyond != 0 {
 				t, end = c.lineEnds(s, p, q, own, t)
 			}
 		} else {
 			own := stood(l)
 			t, beyond = s.leaves(q, p, own, climbHalvings)
-			if c.levels != nil && lab[k] == 0 && beyond != 0 {
+			if runs && lab[k] == 0 && beyond != 0 {
 				t, end = c.lineEnds(s, q, p, own, t)
 			}
 			t = 1 - t
@@ -1317,8 +1321,8 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 			segs = append(segs, climbSeg{id[0], id[1], L[p], L[(p+2)%4]})
 		}
 	}
-	if c.levels != nil {
-		pts, segs = c.squareSteps(pts, segs, ends, g.H)
+	if runs {
+		pts, segs = c.squareSteps(pts, segs, ends, g)
 	}
 	return pts, segs, nil
 }

@@ -672,3 +672,52 @@ func TestTurnsJointsHalveTheAngle(t *testing.T) {
 		}
 	}
 }
+
+// A smooth relief's curve keeps its width too (#949): where a side of the grid
+// passes one stretch, a sliver of the next and then the floor, the outline is
+// the curve's own edge, not where the first stretch ends, which left notches
+// down the whole wall. Every corner of the outline is held to the closed form.
+func TestTurnsLeaveNoNotchInTheOutline(t *testing.T) {
+	flat := oval(2, 0.5)
+	for name, of := range map[string]bent{"a wave": wave, "an oval": flat, "loops": loops, "a knot": knot} {
+		for _, reading := range []string{TurnsMagnitude, TurnsSigned} {
+			t.Run(name+" "+reading, func(t *testing.T) {
+				t.Parallel()
+				s := buildPlanar(t, turning(t, reading, 0, of))
+				validated(t, s)
+				tr := newTurnTruth(s, 0, nil, of)
+				seen := map[complex128]bool{}
+				corners, worst, where := 0, 0.0, complex128(0)
+				for i := 0; i < len(s.Solid.V); i += 3 {
+					x := complex(s.Solid.V[i], s.Solid.V[i+1])
+					if s.Solid.V[i+2] != s.Levels.Rest || seen[x] || cmplx.Abs(x) > s.Clip-0.3 {
+						continue
+					}
+					seen[x] = true
+					// The passes of the curve near it: where it crosses itself the
+					// two edges meet in a corner of their own.
+					d, passes, last := 9.0, 0, -turnSamples
+					for k, p := range tr.pts[0] {
+						e := cmplx.Abs(x - p)
+						if d = math.Min(d, e); e < 1.05 {
+							if k-last > 100 {
+								passes++
+							}
+							last = k
+						}
+					}
+					if passes > 1 {
+						continue
+					}
+					corners++
+					if e := math.Abs(d - 1); e > worst {
+						worst, where = e, x
+					}
+				}
+				if corners < 200 || worst > 0.025 {
+					t.Errorf("of %d corners the worst lies %.4f mm off the curve's edge, at %.5g", corners, worst, where)
+				}
+			})
+		}
+	}
+}
