@@ -30,6 +30,24 @@ type Wrap struct {
 	Top     float64
 	Chord   float64
 	shape   *bowlShape
+	grade   *wrapGrade
+	// radial has openwork's sides run along the design sphere's normals from the
+	// cavity up, where lines stand at different heights (#780). At one height a
+	// foot leans them: its flat shortens the cavity's meridian, along which the
+	// bottom is laid out by its share.
+	radial bool
+}
+
+// wrapGrade is a plan whose top stands at a height of its own over each point,
+// in place of one level (#780): top's above the cavity, along the design
+// sphere's normal, where the planar solid's stands at plan. A side starts at
+// foot and shares out the difference, so it stays straight. Openwork's band
+// starts from top's height and ends at the lip's width, lip. Tip is where the
+// surface comes to a point.
+type wrapGrade struct {
+	plan, foot, lip float64
+	top             func(complex128) float64
+	tip             complex128
 }
 
 // NewWrap is the wrap onto a bowl with a cavity of radius inner, the
@@ -56,23 +74,43 @@ type WrapStats struct {
 // point is a planar vertex's place on the bowl.
 func (w Wrap) point(x, y, z float64) vec3 {
 	r := math.Hypot(x, y)
+	top, flare := w.Top, w.Flare
+	if g := w.grade; g != nil {
+		high := g.top(complex(x, y))
+		if z == g.plan {
+			z = high
+		} else if z > g.foot {
+			z = g.foot + (z-g.foot)*(high-g.foot)/(g.plan-g.foot)
+		}
+		if w.shape.floor == 0 {
+			top, flare = high, g.lip-high
+		}
+	}
 	u := r / (2 * w.Sphere.R)
 	// The lip lies on the bed exactly: a point on the edge circle, to
 	// rounding, is at the profile's end.
 	lip := math.Abs(u*u-1) < 1e-9
 	rho := w.Sphere.R * 2 * math.Atan(u)
 	t := 0.0
-	if w.Flare > 0 {
+	if flare != 0 {
 		edge := w.Sphere.R * math.Pi / 2
 		if rho > w.BandTop || lip {
 			s := 1.0
 			if !lip {
 				s = math.Min(1, (rho-w.BandTop)/(edge-w.BandTop))
 			}
-			t = w.Flare * s
+			t = flare * s
 		}
 	}
-	p := w.shape.place(rho, lip, z, t, w.Top)
+	p := w.shape.place(rho, lip, z, t, top)
+	if w.radial && w.shape.floor == 0 && !lip {
+		sin, cos := math.Sincos(rho / w.Sphere.R)
+		out, from := w.Inner+z+t, w.shape.cavity(sin, cos)
+		if z < top {
+			out = from + (w.Inner+top+t-from)*math.Max(z, 0)/top
+		}
+		p = [2]float64{out * sin, out * cos}
+	}
 	cx, cy := 1.0, 0.0
 	if r > 0 {
 		cx, cy = x/r, y/r
@@ -148,13 +186,35 @@ func (w Wrap) strays(p [3]vec3, at func(f [3]float64) vec3) float64 {
 		var f [3]float64
 		f[k], f[(k+1)%3] = 0.5, 0.5
 		worst = math.Max(worst, segmentGap(at(f), p[k], p[(k+1)%3]))
+		if w.grade != nil {
+			// A graded top bends unevenly, as a disk's does (liftTop).
+			for _, u := range [2]float64{0.25, 0.75} {
+				f[k], f[(k+1)%3] = 1-u, u
+				worst = math.Max(worst, segmentGap(at(f), p[k], p[(k+1)%3]))
+			}
+		}
 	}
 	q := at([3]float64{1.0 / 3, 1.0 / 3, 1.0 / 3})
 	n := p[1].sub(p[0]).cross(p[2].sub(p[0]))
 	if l := n.norm(); l > 0 {
+		if w.grade != nil {
+			for k := range 3 {
+				f := [3]float64{1.0 / 6, 1.0 / 6, 1.0 / 6}
+				f[k] = 2.0 / 3
+				worst = math.Max(worst, math.Abs(at(f).sub(p[0]).dot(n))/l)
+			}
+		}
 		return math.Max(worst, math.Abs(q.sub(p[0]).dot(n))/l)
 	}
 	return math.Max(worst, segmentGap(q, p[0], p[1]))
+}
+
+// past refuses a bowl over its ceiling of triangles.
+func (w Wrap) past(lim Limits) error {
+	if w.grade != nil {
+		return &FieldError{"grade.high", fmt.Sprintf("The bowl would pass its ceiling of %s triangles: lower the high rise, reach it farther out, or choose a smaller bowl or wider lines.", grouped(float64(lim.Triangles)))}
+	}
+	return fmt.Errorf("the bowl would pass its ceiling of %d triangles: choose a smaller bowl, wider lines or a coarser grid step: %w", lim.Triangles, ErrLimit)
 }
 
 // stray is the share of the chord budget refinement aims for: a triangle's
@@ -184,7 +244,7 @@ func (w Wrap) refineFace(pts []complex128, tris [][3]int32, z float64, lim Limit
 	length := func(a, b int32) float64 { return img(a).sub(img(b)).norm() }
 	pts, tris = w.seedFace(pts, tris, z)
 	if len(tris) > lim.Triangles {
-		return nil, nil, fmt.Errorf("the bowl would pass its ceiling of %d triangles: choose a smaller bowl, wider lines or a coarser grid step: %w", lim.Triangles, ErrLimit)
+		return nil, nil, w.past(lim)
 	}
 	flip(pts, tris)
 	for round := 0; ; round++ {
@@ -238,7 +298,7 @@ func (w Wrap) refineFace(pts []complex128, tris [][3]int32, z float64, lim Limit
 		}
 		tris = splitMarked(tris, mid, length)
 		if len(tris) > lim.Triangles {
-			return nil, nil, fmt.Errorf("the bowl would pass its ceiling of %d triangles: choose a smaller bowl, wider lines or a coarser grid step: %w", lim.Triangles, ErrLimit)
+			return nil, nil, w.past(lim)
 		}
 		flip(pts, tris)
 	}
@@ -274,6 +334,10 @@ func (w Wrap) seedFace(pts []complex128, tris [][3]int32, z float64) ([]complex1
 		spacing float64
 	}
 	var seeds []seed
+	if w.grade != nil && z == w.grade.plan {
+		// A vertex stands where the surface comes to a point.
+		seeds = append(seeds, seed{w.grade.tip, 1e-3})
+	}
 	golden := math.Pi * (3 - math.Sqrt(5))
 	for k := range n {
 		cz := 1 - (2*float64(k)+1)/float64(n)
@@ -415,7 +479,7 @@ func WrapBowl(m *Mesh, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
 		}
 		tris = splitMarked(tris, mid, length)
 		if len(tris) > lim.Triangles {
-			return nil, st, fmt.Errorf("the bowl would pass its ceiling of %d triangles: choose a smaller bowl, wider lines or a coarser grid step: %w", lim.Triangles, ErrLimit)
+			return nil, st, w.past(lim)
 		}
 	}
 	out := &Mesh{V: make([]float64, 0, len(images)*3), T: make([]int32, 0, 3*len(tris))}
@@ -488,12 +552,14 @@ type BowlReport struct {
 	// do at the slopes' feet; the area of the relief's sides, measured on
 	// the mesh, still facing down past the limit; and Limited, marks of
 	// the sides whose foot falls short of its inset, x, y, z each.
-	Slope      float64   `json:"slope,omitempty"`
-	Inset      float64   `json:"inset,omitempty"`
-	Cells      int       `json:"cells,omitempty"`
-	Narrowed   int       `json:"narrowed,omitempty"`
-	Overhang   float64   `json:"overhang,omitempty"`
-	Limited    []float64 `json:"limited,omitempty"`
+	Slope    float64   `json:"slope,omitempty"`
+	Inset    float64   `json:"inset,omitempty"`
+	Cells    int       `json:"cells,omitempty"`
+	Narrowed int       `json:"narrowed,omitempty"`
+	Overhang float64   `json:"overhang,omitempty"`
+	Limited  []float64 `json:"limited,omitempty"`
+	// From is where a graded lace's heights are read from, on its outside.
+	From       []float64 `json:"from,omitempty"`
 	limitedAt  []float64
 	turn       float64
 	Problems   []float64 `json:"problems"`
@@ -503,10 +569,15 @@ type BowlReport struct {
 }
 
 // mark carries the solid's planar marks to the bowl's outside, at the
-// height top above the cavity.
-func (b *BowlReport) mark(w Wrap, top float64, s *LaceSolid) {
+// height top has there above the cavity, and the point a grade is read from.
+func (b *BowlReport) mark(w Wrap, top func(complex128) float64, s *LaceSolid) {
+	w.grade = nil // top has its heights
 	at := func(x, y float64) vec3 {
-		p := w.point(x, y, top)
+		z := top(complex(x, y))
+		if w.shape.floor == 0 {
+			w.Top = z
+		}
+		p := w.point(x, y, z)
 		if b.Stand == StandFoot {
 			p = vec3{p[0], -p[1], b.turn - p[2]}
 		}
@@ -521,6 +592,12 @@ func (b *BowlReport) mark(w Wrap, top float64, s *LaceSolid) {
 		return out
 	}
 	b.Narrow, b.Fused, b.Simplified = carry(s.Narrow), carry(s.FusedAt), carry(s.SimplifiedAt)
+	if g := s.Grade; g != nil {
+		b.Simplified = append(b.Simplified, carry(g.LoweredAt)...)
+		if math.Hypot(g.At[0], g.At[1]) < 2*w.Sphere.R {
+			b.From = carry(g.At[:])
+		}
+	}
 	if b.limitedAt != nil {
 		b.Limited = carry(b.limitedAt)
 	}
@@ -535,8 +612,9 @@ func (b *BowlReport) mark(w Wrap, top float64, s *LaceSolid) {
 // as it stands, facing down past limit (radians from vertical) by more
 // than a degree: the triangles whose centroids lie strictly between the
 // design surface and the relief's top, rise above it, above the band and
-// off the bed.
-func (b *BowlReport) reliefOverhang(m *Mesh, rise, limit float64) float64 {
+// off the bed. Where tops stand at different heights, onTop says of three
+// corners, from the sphere's center with the crown up, whether they are of one.
+func (b *BowlReport) reliefOverhang(m *Mesh, rise, limit float64, onTop func(p, q, r vec3) bool) float64 {
 	center, crown := vec3{0, 0, 0}, vec3{0, 0, 1}
 	if b.Stand == StandFoot {
 		center, crown = vec3{0, 0, b.turn}, vec3{0, 0, -1}
@@ -551,7 +629,17 @@ func (b *BowlReport) reliefOverhang(m *Mesh, rise, limit float64) float64 {
 		}
 		c := vec3{(p[0] + q[0] + r[0]) / 3, (p[1] + q[1] + r[1]) / 3, (p[2] + q[2] + r[2]) / 3}.sub(center)
 		d := c.norm()
-		if !(d > b.Design+0.05 && d < b.Design+rise-0.05) || angle(c.mul(1/d), crown) > band {
+		if onTop != nil {
+			up := func(p vec3) vec3 {
+				if p = p.sub(center); b.Stand == StandFoot {
+					p = vec3{p[0], -p[1], -p[2]}
+				}
+				return p
+			}
+			if d < b.Design+0.05 || onTop(up(p), up(q), up(r)) || angle(c.mul(1/d), crown) > band {
+				continue
+			}
+		} else if !(d > b.Design+0.05 && d < b.Design+rise-0.05) || angle(c.mul(1/d), crown) > band {
 			continue
 		}
 		n := q.sub(p).cross(r.sub(p))

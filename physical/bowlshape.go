@@ -162,6 +162,23 @@ func newBowlShape(ri, floor, wall, level, foot float64) (*bowlShape, error) {
 	return b, nil
 }
 
+// cavity is how far the cavity lies from the sphere's center in the direction
+// whose angle from the axis has this sine and cosine.
+func (b *bowlShape) cavity(sin, cos float64) float64 {
+	if len(b.inner.segs) < 3 {
+		return b.ri
+	}
+	flat, edge := b.inner.segs[0], b.inner.segs[1]
+	switch {
+	case math.Atan2(sin, cos) >= edge.psi1:
+		return b.ri
+	case flat.b[1]*sin <= flat.b[0]*cos:
+		return flat.b[1] / cos
+	}
+	along := edge.c[0]*sin + edge.c[1]*cos
+	return along + math.Sqrt(along*along-edge.c[0]*edge.c[0]-edge.c[1]*edge.c[1]+edge.r*edge.r)
+}
+
 // place is a planar vertex's point in the meridian plane: rho its
 // geodesic radius on the measuring sphere, at the lip when lip, z its
 // height in the planar solid and top the full wall's; t moves every level

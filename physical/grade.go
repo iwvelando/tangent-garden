@@ -110,8 +110,6 @@ func (g *Grade) validate(q *LaceSolidRequest) error {
 		return bad("grade.by", "Choose heights by distance, by generation or by neighbor.")
 	}
 	switch {
-	case q.Shape == ShapeBowl:
-		return bad("grade", "A bowl's lines keep one height: choose a disk to raise them by distance or tile.")
 	case q.Design.Treatment == Recessed:
 		return bad("design.treatment", "Grooves keep one depth: choose raised lines to rise.")
 	case q.Design.FaceDown:
@@ -151,6 +149,8 @@ type laceRise struct {
 	// that prints.
 	tile, side []int
 	last       int
+	// shell is a bowl's design sphere, nil for a disk.
+	shell *Sphere
 }
 
 // readGrade reads a grade on the source's patch, before any cutoff.
@@ -261,13 +261,20 @@ func (r *laceRise) stepped(plan Plan, steps []int, lv Levels, low, high, gap, R 
 	for k := range plan.Strokes {
 		st, at := &plan.Strokes[k], r.place(steps[k])
 		climbs[k] = climbStroke{a: st.A, b: st.B, s0: at, s1: at, arc: st}
+		if r.shell != nil {
+			image := r.shell.arc(*st)
+			climbs[k].on, climbs[k].image = r.shell, &image
+		}
 	}
-	reach := math.Max(R, plan.Reach)
+	reach := math.Max(R, plan.planar(plan.Reach))
 	clip := plan.Clip
 	if clip == 0 {
 		clip = reach // whole tiles, none of them cut
 	}
 	levels := newClimbLevels(equalLevels(r.last+1), lv.Rest, low, high, p)
+	if r.shell != nil {
+		levels = shellLevels(r.last+1, lv.Rest, low, high, p)
+	}
 	return newClimbField(climbs, plan.Strokes[0].Half, clip, reach, gap, plan.Frame > 0, plan.Outer, lv.Rest, low, high, 0, levels)
 }
 
@@ -366,6 +373,98 @@ func (r *laceRise) top(lv Levels, high, S float64) func(complex128) float64 {
 	}
 }
 
+// heldPast is a height kept past the circle a cut makes, of planar radius r, as it
+// is beside it: a bowl's frame and openwork's band, which run on toward the lip,
+// where the disk's own distances grow without end.
+func heldPast(r float64, top func(complex128) float64) func(complex128) float64 {
+	return func(x complex128) float64 {
+		if a := cmplx.Abs(x); a > r {
+			x *= complex(r/a, 0)
+		}
+		return top(x)
+	}
+}
+
+// shellTops are the least and greatest height of a bowl's tops, read from the
+// planar solid before its wrap w: every point at the least top or above it, at
+// that height or at the one a smooth top has there, down to the geodesic radius
+// where the plan's lines and frame end. A foot's cut takes what stands past it.
+func shellTops(m *Mesh, w Wrap, least, end float64) (low, high float64) {
+	low, high = math.Inf(1), 0
+	for i := 0; i < len(m.V); i += 3 {
+		x, y, z := m.V[i], m.V[i+1], m.V[i+2]
+		if z < least-1e-9 || w.Sphere.Radial(math.Hypot(x, y)) > end+1e-6 {
+			continue
+		}
+		if w.shape.cut > 0 && w.point(x, y, z)[2] > w.shape.cut {
+			continue
+		}
+		if w.grade != nil {
+			z = w.grade.top(complex(x, y))
+		}
+		low, high = math.Min(low, z), math.Max(high, z)
+	}
+	if low > high {
+		low, high = least, least // removal, or the foot, left no line
+	}
+	return low, high
+}
+
+// greatest is the highest a line of the tiles given can stand.
+func (r *laceRise) greatest(kept []int, low float64, p Profile) float64 {
+	if r.g.By == GradeDistance {
+		return r.g.High
+	}
+	last := 0
+	for _, i := range kept {
+		last = max(last, r.tile[i])
+	}
+	return low + float64(last*r.g.Layers)*p.LayerHeight
+}
+
+// onTop says whether three corners of a bowl's mesh, seen from its sphere's
+// center, are of one of the lace's tops.
+func (r *laceRise) onTop(sp *Sphere, inner float64, height func(complex128) float64, stepped *climbField) func(p, q, r vec3) bool {
+	return func(a, b, c vec3) bool {
+		first := a.norm() - inner
+		for _, v := range [3]vec3{a, b, c} {
+			d := v.norm()
+			want := 0.0
+			if stepped == nil {
+				want = height(complex(v[0], v[1]) * complex(2*sp.R/(d+v[2]), 0))
+			} else if want = first; !slices.ContainsFunc(stepped.levels.tops, func(z float64) bool { return math.Abs(z-first) < 0.01 }) {
+				return false
+			}
+			if math.Abs(d-inner-want) > 0.01 {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// toward is the place on the lace's edge nearest the reference.
+func (r *laceRise) toward(edge float64) complex128 {
+	if a := cmplx.Abs(r.from); a > 0 {
+		return complex(edge/a, 0) * r.from
+	}
+	return complex(edge, 0)
+}
+
+// edges starts a smooth lace's report. Around the edge the distance runs between
+// the two ends of the diameter through the reference, or from 0 to them where it
+// lies past the edge.
+func (r *laceRise) edges(edge float64) *GradeReport {
+	return &GradeReport{Full: r.full, Edge: &[2]float64{engine.DiskDistance(r.toward(edge), r.from), engine.Farthest(r.from, edge)}}
+}
+
+// frame is the least and greatest height there.
+func (r *laceRise) frame(edge float64, top func(complex128) float64, S float64) (least, most float64) {
+	x := r.toward(edge) * complex(S, 0)
+	least, most = top(x), top(-x)
+	return math.Min(least, most), math.Max(least, most)
+}
+
 // smoothLace lifts the uniform disk's top, at lv.Plan, to that surface.
 func (r *laceRise) smoothLace(m *Mesh, lv Levels, top func(complex128) float64, S, edge float64, lim Limits) (*Mesh, *GradeReport, error) {
 	out, chord, err := liftTop(m, lv.Plan, top, r.from*complex(S, 0), gradeChord, lim)
@@ -382,18 +481,9 @@ func (r *laceRise) smoothLace(m *Mesh, lv Levels, top func(complex128) float64, 
 		// Removal left no line: the checks say why.
 		rep.Low, rep.High = lv.Plan, lv.Plan
 	}
-	// Around the edge the distance runs between the two ends of the diameter
-	// through the reference, or from 0 to them where it lies past the edge.
-	toward := complex(edge, 0)
-	if a := cmplx.Abs(r.from); a > 0 {
-		toward *= r.from / complex(a, 0)
-	}
-	near, far := engine.DiskDistance(toward, r.from), engine.Farthest(r.from, edge)
-	rep.Edge = &[2]float64{near, far}
-	rep.Frame, rep.FrameTo = top(toward*complex(S, 0)), top(-toward*complex(S, 0))
-	if rep.Frame > rep.FrameTo {
-		rep.Frame, rep.FrameTo = rep.FrameTo, rep.Frame
-	}
+	around := r.edges(edge)
+	rep.Edge = around.Edge
+	rep.Frame, rep.FrameTo = r.frame(edge, top, S)
 	return out, rep, nil
 }
 
@@ -501,12 +591,18 @@ func liftTop(m *Mesh, z float64, top func(complex128) float64, tip complex128, c
 // and, by tile, its landings'.
 func (r *GradeReport) checks(q LaceSolidRequest) []CheckItem {
 	p := q.Profile
+	shell := q.Shape == ShapeBowl
 	out := []CheckItem{
 		{ID: "climb", Label: "Rise from low to high", Required: true, Status: pass(r.High-r.Low >= p.ZDetail-1e-9), Evidence: Measured,
 			Value: r.High - r.Low, Limit: p.ZDetail, Hint: "Raise the high rise, or reach it nearer, until the heights differ by the finest height step."},
-		layerNote("layers-peak", "Highest top in layers", r.High, p),
+	}
+	if !shell {
+		out = append(out, layerNote("layers-peak", "Highest top in layers", r.High, p))
 	}
 	if r.steps == nil {
+		if shell {
+			return out // the wrap's own chord covers it
+		}
 		return append(out, CheckItem{ID: "grade-chord", Label: "Top within the chord budget", Required: true, Evidence: Sampled,
 			Status: pass(r.Chord <= gradeChord), Value: r.Chord, Limit: gradeChord,
 			Detail: "farthest any flat triangle lies from the surface it stands for, at places along its edges and inside",
@@ -517,10 +613,12 @@ func (r *GradeReport) checks(q LaceSolidRequest) []CheckItem {
 		switch c.ID {
 		case "landing-rise":
 			c.Hint = "Use more layers per step."
-		case "landing-pieces":
+		case "landing-pieces": // all that a bowl's steps, which no layer follows, have of them
 			c.Hint = "Turn on Remove features below the minimums to lower them, choose whole tiles, or move the rim or crop so that it does not cut a line just past its edge."
 		}
-		out = append(out, c)
+		if !shell || c.ID == "landing-pieces" {
+			out = append(out, c)
+		}
 	}
 	return out
 }

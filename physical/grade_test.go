@@ -535,7 +535,6 @@ func TestGradeRefusals(t *testing.T) {
 		{"one alternating tile", "grade.by", Grade{By: GradeNeighbors, Order: OrderUp}, func(q *LaceSolidRequest) { q.Lace.Tiling, q.Lace.Depth = "5,4", 0 }},
 		{"grooves", "design.treatment", distance, func(q *LaceSolidRequest) { q.Design.Treatment = Recessed }},
 		{"face down", "design.faceDown", distance, func(q *LaceSolidRequest) { q.Design.FaceDown = true }},
-		{"bowl", "grade", distance, func(q *LaceSolidRequest) { q.Shape = ShapeBowl }},
 	} {
 		q := graded(starLace(3, 1000), 120, RimMotif, c.grade)
 		if c.edit != nil {

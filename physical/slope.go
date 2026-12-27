@@ -43,6 +43,19 @@ type Slope struct {
 	Clamp     float64
 	ClampFrom float64
 	Frame     func(p, d complex128) (n, t vec3)
+	// Rises, when set, is the height a side at p facing d spans, where lines
+	// stand at different heights (#780), Rise being the greatest. A side's run
+	// then ends at slopeMost times its own.
+	Rises func(p, d complex128) float64
+}
+
+// spans is the height a side spans, and the greatest inset it may take.
+func (sl *Slope) spans(p, d complex128) (rise, most float64) {
+	if sl.Rises == nil {
+		return sl.Rise, sl.Most
+	}
+	rise = sl.Rises(p, d)
+	return rise, math.Min(sl.Most, slopeMost*rise)
 }
 
 // slopeRun is the least run k ≥ 0, per unit of rise, that a side must
@@ -121,6 +134,7 @@ type Feet struct {
 type footSide struct {
 	q, n        complex128
 	need, inset float64
+	most        float64 // the greatest inset its height allows
 	// s is the arc length along its loop, in finished millimeters.
 	s float64
 }
@@ -155,16 +169,18 @@ func (g *Grid) SlopeFoot(top *Contours, sl Slope) ([]float64, SlopeStats) {
 	// lies: infinite where no lean suffices.
 	need := func(q, nq complex128) float64 {
 		k, want := g.factor(q), 0.0
+		rise, most := sl.spans(q, nq)
 		for range 3 {
-			nrm, tan := sl.Frame(q+nq*complex(math.Min(want, sl.Most)/k, 0), nq)
+			nrm, tan := sl.Frame(q+nq*complex(math.Min(want, most)/k, 0), nq)
 			run, ok := slopeRun(tan.dot(sl.Up), nrm.dot(sl.Up), sinL)
 			want = math.Inf(1)
 			if ok {
-				want = run * sl.Rise
+				want = run * rise
 			}
 		}
 		return want
 	}
+	across := func(q, nq complex128) float64 { _, most := sl.spans(q, nq); return math.Min(need(q, nq), most) }
 	for _, l := range top.Loops {
 		var loop []int
 		s := 0.0
@@ -193,12 +209,13 @@ func (g *Grid) SlopeFoot(top *Contours, sl Slope) ([]float64, SlopeStats) {
 				sd.need = math.Min(need(q, out(q-prev)), need(q, out(next-q)))
 			}
 			if sd.need > sl.Least {
-				sd.inset = math.Min(sd.need, sl.Most)
+				_, sd.most = sl.spans(q, sd.n)
+				sd.inset = math.Min(sd.need, sd.most)
 				// The room ahead, along the normal to the material across,
 				// less the inset the side there needs.
 				k := g.factor(q)
 				if m := g.march(q+sd.n*complex(g.H/4, 0), sd.n, sigma, sl.Most+sl.Gap+g.H); m.hit {
-					sd.inset = math.Min(sd.inset, m.dist+g.H/4*k-sl.Gap-g.H-math.Max(sl.Least, math.Min(need(m.at, -sd.n), sl.Most)))
+					sd.inset = math.Min(sd.inset, m.dist+g.H/4*k-sl.Gap-g.H-math.Max(sl.Least, across(m.at, -sd.n)))
 				}
 			}
 			sd.inset = math.Max(sd.inset, 0)
@@ -313,14 +330,14 @@ func (g *Grid) SlopeFoot(top *Contours, sl Slope) ([]float64, SlopeStats) {
 		st.Sides++
 		st.Greatest = math.Max(st.Greatest, sd.inset)
 		got, step := 0.0, g.H/4
-		for s := step; got < math.Min(sd.need, sl.Most); s += step {
+		for s := step; got < math.Min(sd.need, sd.most); s += step {
 			y := sd.q + sd.n*complex(s, 0)
 			if f.sigma*built.value(y) >= 0 {
 				break
 			}
 			got = s * g.factor(y)
 		}
-		if got < sd.need-math.Max(slopeShort, 0.1*math.Min(sd.need, sl.Most)) {
+		if got < sd.need-math.Max(slopeShort, 0.1*math.Min(sd.need, sd.most)) {
 			st.Limited = append(st.Limited, sd.q)
 		}
 	}
