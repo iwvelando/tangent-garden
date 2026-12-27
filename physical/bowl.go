@@ -40,14 +40,13 @@ type Wrap struct {
 
 // wrapGrade is a plan whose top stands at a height of its own over each point,
 // in place of one level (#780): top's above the cavity, along the design
-// sphere's normal, where the planar solid's stands at plan. A side starts at
-// foot and shares out the difference, so it stays straight. Openwork's band
-// starts from top's height and ends at the lip's width, lip. Tip is where the
-// surface comes to a point.
+// sphere's normal, where the planar solid's stands at plan. Sides stay straight
+// between their ends. Openwork's band starts from top's height and ends at the
+// lip's width, lip. Tip is where the surface comes to a point.
 type wrapGrade struct {
-	plan, foot, lip float64
-	top             func(complex128) float64
-	tip             complex128
+	plan, lip float64
+	top       func(complex128) float64
+	tip       complex128
 }
 
 // NewWrap is the wrap onto a bowl with a cavity of radius inner, the
@@ -74,16 +73,14 @@ type WrapStats struct {
 // point is a planar vertex's place on the bowl.
 func (w Wrap) point(x, y, z float64) vec3 {
 	r := math.Hypot(x, y)
-	top, flare := w.Top, w.Flare
+	flare, high := w.Flare, w.Top
 	if g := w.grade; g != nil {
-		high := g.top(complex(x, y))
+		high = g.top(complex(x, y))
 		if z == g.plan {
 			z = high
-		} else if z > g.foot {
-			z = g.foot + (z-g.foot)*(high-g.foot)/(g.plan-g.foot)
 		}
 		if w.shape.floor == 0 {
-			top, flare = high, g.lip-high
+			flare = g.lip - high
 		}
 	}
 	u := r / (2 * w.Sphere.R)
@@ -102,12 +99,18 @@ func (w Wrap) point(x, y, z float64) vec3 {
 			t = flare * s
 		}
 	}
-	p := w.shape.place(rho, lip, z, t, top)
-	if w.radial && w.shape.floor == 0 && !lip {
+	p := w.shape.place(rho, lip, z, t, w.Top)
+	if w.radial && w.shape.floor == 0 {
 		sin, cos := math.Sincos(rho / w.Sphere.R)
-		out, from := w.Inner+z+t, w.shape.cavity(sin, cos)
-		if z < top {
-			out = from + (w.Inner+top+t-from)*math.Max(z, 0)/top
+		if lip {
+			sin, cos = 1, 0
+		}
+		// The flare moves each level by its share of the band's height.
+		level := func(z float64) float64 { return w.Inner + z + t*z/high }
+		out := level(z)
+		if z < w.Top {
+			from := w.shape.cavity(sin, cos)
+			out = from + (level(w.Top)-from)*math.Max(z, 0)/w.Top
 		}
 		p = [2]float64{out * sin, out * cos}
 	}
@@ -334,7 +337,7 @@ func (w Wrap) seedFace(pts []complex128, tris [][3]int32, z float64) ([]complex1
 		spacing float64
 	}
 	var seeds []seed
-	if w.grade != nil && z == w.grade.plan {
+	if g := w.grade; g != nil && z == g.plan && real(g.tip) > real(lo) && real(g.tip) < real(hi) && imag(g.tip) > imag(lo) && imag(g.tip) < imag(hi) {
 		// A vertex stands where the surface comes to a point.
 		seeds = append(seeds, seed{w.grade.tip, 1e-3})
 	}
@@ -428,6 +431,22 @@ func WrapBowl(m *Mesh, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
 	for i := range tris {
 		tris[i] = [3]int32{m.T[3*i], m.T[3*i+1], m.T[3*i+2]}
 	}
+	// A graded top's points take its height, and so do those that split it; a
+	// side's lie between their neighbors.
+	var top []bool
+	var lifted func(x, y float64) float64
+	if g := w.grade; g != nil {
+		lifted = func(x, y float64) float64 { return g.top(complex(x, y)) }
+		top = make([]bool, len(v)/3)
+		for i := range top {
+			if top[i] = v[3*i+2] == g.plan; top[i] {
+				v[3*i+2] = lifted(v[3*i], v[3*i+1])
+			}
+		}
+		own := *g
+		own.plan = math.NaN()
+		w.grade = &own
+	}
 	at := func(i int32) vec3 { return w.point(v[3*i], v[3*i+1], v[3*i+2]) }
 	images := make([]vec3, 0, len(v)/3)
 	for i := range int32(len(v) / 3) {
@@ -440,6 +459,9 @@ func WrapBowl(m *Mesh, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
 			var q [3]float64
 			for k := range 3 {
 				q[k] = f[0]*v[3*t[0]+int32(k)] + f[1]*v[3*t[1]+int32(k)] + f[2]*v[3*t[2]+int32(k)]
+			}
+			if top != nil && (f[0] == 0 || top[t[0]]) && (f[1] == 0 || top[t[1]]) && (f[2] == 0 || top[t[2]]) {
+				q[2] = lifted(q[0], q[1])
 			}
 			return w.point(q[0], q[1], q[2])
 		})
@@ -473,6 +495,11 @@ func WrapBowl(m *Mesh, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
 			a, b := e[0], e[1]
 			n := int32(len(v) / 3)
 			v = append(v, (v[3*a]+v[3*b])/2, (v[3*a+1]+v[3*b+1])/2, (v[3*a+2]+v[3*b+2])/2)
+			if top != nil {
+				if top = append(top, top[a] && top[b]); top[n] {
+					v[3*n+2] = lifted(v[3*n], v[3*n+1])
+				}
+			}
 			images = append(images, at(n))
 			mid[edgeKey(a, b)] = n
 			st.Split++
@@ -559,8 +586,12 @@ type BowlReport struct {
 	Overhang float64   `json:"overhang,omitempty"`
 	Limited  []float64 `json:"limited,omitempty"`
 	// From is where a graded lace's heights are read from, on its outside.
-	From       []float64 `json:"from,omitempty"`
+	From []float64 `json:"from,omitempty"`
+	// Center is how high the sphere's center stands above the bed: 0 mouth
+	// down, on its lip.
+	Center     float64   `json:"center,omitempty"`
 	limitedAt  []float64
+	leaned     float64
 	turn       float64
 	Problems   []float64 `json:"problems"`
 	Narrow     []float64 `json:"narrow"`
@@ -573,11 +604,7 @@ type BowlReport struct {
 func (b *BowlReport) mark(w Wrap, top func(complex128) float64, s *LaceSolid) {
 	w.grade = nil // top has its heights
 	at := func(x, y float64) vec3 {
-		z := top(complex(x, y))
-		if w.shape.floor == 0 {
-			w.Top = z
-		}
-		p := w.point(x, y, z)
+		p := w.point(x, y, top(complex(x, y)))
 		if b.Stand == StandFoot {
 			p = vec3{p[0], -p[1], b.turn - p[2]}
 		}
@@ -608,6 +635,29 @@ func (b *BowlReport) mark(w Wrap, top func(complex128) float64, s *LaceSolid) {
 	}
 }
 
+// fromCrown is a point of the bowl's mesh as it stands, from its sphere's center
+// with the crown up.
+func (b *BowlReport) fromCrown(p vec3) vec3 {
+	if b.Stand == StandFoot {
+		return vec3{p[0], -p[1], b.turn - p[2]}
+	}
+	return p
+}
+
+// topsDown is the area of a graded bowl's tops, those onTop says are, that faces
+// down more than 45° as the bowl prints mouth down.
+func (b *BowlReport) topsDown(m *Mesh, onTop func(p, q, r vec3) bool) float64 {
+	area := 0.0
+	for i := 0; i < len(m.T); i += 3 {
+		p, q, r := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
+		n := q.sub(p).cross(r.sub(p))
+		if l := n.norm(); l > 0 && -n[2]/l > math.Sqrt2/2 && math.Min(p.norm(), math.Min(q.norm(), r.norm())) > b.Design+0.05 && onTop(p, q, r) {
+			area += l / 2
+		}
+	}
+	return area
+}
+
 // reliefOverhang is the area of the relief's sides on the bowl's mesh m,
 // as it stands, facing down past limit (radians from vertical) by more
 // than a degree: the triangles whose centroids lie strictly between the
@@ -630,13 +680,7 @@ func (b *BowlReport) reliefOverhang(m *Mesh, rise, limit float64, onTop func(p, 
 		c := vec3{(p[0] + q[0] + r[0]) / 3, (p[1] + q[1] + r[1]) / 3, (p[2] + q[2] + r[2]) / 3}.sub(center)
 		d := c.norm()
 		if onTop != nil {
-			up := func(p vec3) vec3 {
-				if p = p.sub(center); b.Stand == StandFoot {
-					p = vec3{p[0], -p[1], -p[2]}
-				}
-				return p
-			}
-			if d < b.Design+0.05 || onTop(up(p), up(q), up(r)) || angle(c.mul(1/d), crown) > band {
+			if d < b.Design+0.05 || onTop(b.fromCrown(p), b.fromCrown(q), b.fromCrown(r)) || angle(c.mul(1/d), crown) > band {
 				continue
 			}
 		} else if !(d > b.Design+0.05 && d < b.Design+rise-0.05) || angle(c.mul(1/d), crown) > band {
@@ -655,8 +699,9 @@ func (b *BowlReport) reliefOverhang(m *Mesh, rise, limit float64, onTop func(p, 
 // edges' crossings (shared by both triangles of an edge, on the plane
 // exactly), and the cross-section is capped with flat triangles facing
 // up, its outer loops counterclockwise and its holes clockwise as the
-// clipped walls leave them. The result is closed and outward again.
-func cutBelow(m *Mesh, h float64, lim Limits) (*Mesh, error) {
+// clipped walls leave them. The result is closed and outward again. Crossings
+// nearer than near on the plane are one.
+func cutBelow(m *Mesh, h, near float64, lim Limits) (*Mesh, error) {
 	// A vertex within a tenth of a micrometer of the plane is moved onto
 	// it, so that no crossing falls so near a vertex that it leaves a
 	// sliver of no area.
@@ -671,9 +716,8 @@ func cutBelow(m *Mesh, h float64, lim Limits) (*Mesh, error) {
 	for i := range ids {
 		ids[i] = -1
 	}
-	// Points on the plane by place, so that a crossing landing within
-	// 10⁻⁵ mm of one already there reuses it rather than leave a needle.
-	const near = 1e-5
+	// Points on the plane by place, so that a crossing landing near one
+	// already there reuses it rather than leave a needle.
 	cell := func(x, y float64) [2]int64 {
 		return [2]int64{int64(math.Floor(x / near)), int64(math.Floor(y / near))}
 	}

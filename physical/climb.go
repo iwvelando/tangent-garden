@@ -1917,6 +1917,10 @@ func (c *climbField) climbSolid(g *Grid, b Base, rest float64, lim Limits) (*Mes
 		}
 		la, lb, ha, hb := level[at{a, s.r}], level[at{b, s.r}], level[at{a, s.l}], level[at{b, s.l}]
 		switch {
+		case open: // its edge stands on the bed as its other sides do
+			if la > ha || lb > hb {
+				a, b, la, lb, ha, hb = b, a, hb, ha, lb, la
+			}
 		case onEdge[[2]int32{a, b}]:
 			la, lb = -1, -1
 		case onEdge[[2]int32{b, a}]:

@@ -265,7 +265,11 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     parts: Int32Array,
     inks: [number, number, number][],
     above = 0,
-    inkAt?: (part: number, z: number) => [number, number, number],
+    inkAt?: (
+      part: number,
+      z: number,
+      vertex: number,
+    ) => [number, number, number],
   ) => {
     const n = triangles.length / 3;
     const data = new Float32Array(n * 30);
@@ -293,7 +297,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
         nz = e[0] * f[1] - e[1] * f[0];
       const flat = inks[parts[t] % inks.length];
       for (const [j, v] of [a, b, c].entries()) {
-        const ink = inkAt ? inkAt(parts[t], vertices[v + 2]) : flat;
+        const ink = inkAt ? inkAt(parts[t], vertices[v + 2], v / 3) : flat;
         const o = t * 30 + j * 10;
         data[o] = vertices[v];
         data[o + 1] = vertices[v + 1];

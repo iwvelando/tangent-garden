@@ -2,6 +2,7 @@ package physical
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"math"
 	"math/cmplx"
@@ -490,5 +491,120 @@ func TestGradedBowlSlopes(t *testing.T) {
 				t.Errorf("tops from %g to %g mm, upright %g to %g", s.Grade.Low, s.Grade.High, upright.Grade.Low, upright.Grade.High)
 			}
 		})
+	}
+}
+
+// Mouth down, a lace that falls steeply from its crown turns its own tops toward
+// the bed, and openwork cut where it stands higher than its lip narrows to it.
+// Both are said, with what would mend them, and neither where there is none.
+func TestGradedBowlSaysWhatOverhangs(t *testing.T) {
+	note := func(s *LaceSolid, id string) *CheckItem {
+		for i, c := range s.Checks {
+			if c.ID == id {
+				return &s.Checks[i]
+			}
+		}
+		return nil
+	}
+	// A peak on the bowl's side, about a tile moved most of the way there.
+	lace := starLace(3, 1000)
+	lace.Isometry = &engine.LaceIsometry{Offset: 0.45}
+	q := gradedBowl(lace, 90, RimCrop, 1.6, Grade{By: GradeDistance, Order: OrderDown, High: 24, Full: 0.8})
+	s := buildLace(t, q)
+	required(t, s)
+	c := note(s, "tops-down")
+	if c == nil || c.Status != StatusWarn || c.Required || c.Value < 20 {
+		t.Fatalf("a peak on the side: %+v", c)
+	}
+	// The same area from the file: faces turned out from the shell, and down.
+	area := 0.0
+	m := s.Solid
+	for i := 0; i < len(m.T); i += 3 {
+		a, b, d := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
+		mid, n := a.add(b).add(d).mul(1.0/3), b.sub(a).cross(d.sub(a))
+		if l := n.norm(); l > 0 && mid.norm() > s.Bowl.Design+1.1 && n.dot(mid)/l/mid.norm() > 0.1 && -n[2]/l > math.Sqrt2/2 {
+			area += l / 2
+		}
+	}
+	if math.Abs(c.Value/area-1) > 0.05 {
+		t.Errorf("tops facing down over %.1f mm², measured %.1f", c.Value, area)
+	}
+	q.Grade.Order = OrderUp
+	if c := note(buildLace(t, q), "tops-down"); c != nil {
+		t.Errorf("a hollow there: %+v", c)
+	}
+
+	lace.Isometry = &movedRose
+	q = gradedBowl(lace, 90, RimCrop, 0, Grade{By: GradeDistance, Order: OrderDown})
+	s = buildLace(t, q)
+	c = note(s, "band-narrows")
+	if c == nil || c.Status != StatusWarn || math.Abs(c.Value-s.Grade.FrameTo) > 1e-9 || c.Limit != s.Bowl.Lip || s.Bowl.Lip != 2 {
+		t.Fatalf("a band from %g mm to a lip of %g: %+v", s.Grade.FrameTo, s.Bowl.Lip, c)
+	}
+	q.Lip = math.Ceil(s.Grade.FrameTo)
+	if s = buildLace(t, q); note(s, "band-narrows") != nil {
+		t.Errorf("a lip of %g mm", q.Lip)
+	}
+}
+
+// Automatic, openwork's lip is as wide as the band where the lace's edge would
+// lie at infinity: the high rise, or climbing down the low one. A lip narrower
+// than that, or a bowl too small for it, is refused by its field.
+func TestGradedBowlLip(t *testing.T) {
+	up := Grade{By: GradeDistance, Order: OrderUp, High: 6}
+	for _, c := range []struct {
+		floor float64
+		grade Grade
+		want  float64
+	}{
+		{0, up, 6}, {0, Grade{By: GradeDistance, Order: OrderDown}, 2}, {0, Grade{By: GradeGeneration, Order: OrderUp}, 2}, {1.6, up, 2},
+	} {
+		if s := buildLace(t, gradedBowl(starLace(2, 1000), 80, RimClean, c.floor, c.grade)); s.Bowl.Lip != c.want || s.Bowl.Footprint != 80 {
+			t.Errorf("%+v over a %g mm floor: a lip of %g mm, %g across", c.grade, c.floor, s.Bowl.Lip, s.Bowl.Footprint)
+		}
+	}
+	for field, edit := range map[string]func(*LaceSolidRequest){
+		"lip":              func(q *LaceSolidRequest) { q.Lip = 4 },
+		"diameter":         func(q *LaceSolidRequest) { q.Grade.High = 36 },
+		"grade.high":       func(q *LaceSolidRequest) { q.Grade.High = 2 },
+		"design.treatment": func(q *LaceSolidRequest) { q.Design.Treatment = Recessed },
+		"design.faceDown":  func(q *LaceSolidRequest) { q.Design.FaceDown = true },
+	} {
+		q := gradedBowl(starLace(2, 1000), 80, RimClean, 0, up)
+		edit(&q)
+		_, err := BuildLaceSolid(q, DefaultLimits)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != field {
+			t.Errorf("%s: %v", field, err)
+		}
+	}
+	// A cone too steep to follow is refused by its field.
+	q := gradedBowl(starLace(3, 1000), 120, RimCrop, 1.6, Grade{By: GradeDistance, Order: OrderUp, High: 200, Full: 0.1})
+	q.Lace.Motif, q.Lace.Size = "petals", 0.6
+	var fe *FieldError
+	if _, err := BuildLaceSolid(q, DefaultLimits); !errors.As(err, &fe) || fe.Field != "grade.high" {
+		t.Errorf("a needle: %v", err)
+	}
+}
+
+// A graded bowl's settings rebuild it, its automatic distance and lip as numbers.
+func TestGradedBowlSettingsReproduceThePackage(t *testing.T) {
+	for _, g := range []Grade{{By: GradeDistance, Order: OrderUp}, {By: GradeGeneration, Order: OrderDown}} {
+		lace := starLace(3, 1000)
+		lace.Isometry = &movedRose
+		q := gradedBowl(lace, 90, RimClean, 0, g)
+		q.Slope, q.Foot = 50, 24
+		s := buildLace(t, q)
+		_, info, err := Read3MF(s.Package)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := ParseLaceSolidRequest([]byte(info.Settings))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := buildLace(t, again); string(r.Package) != string(s.Package) {
+			t.Errorf("%s: the recorded settings build a different package", info.Title)
+		}
 	}
 }

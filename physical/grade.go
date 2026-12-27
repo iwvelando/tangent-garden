@@ -622,3 +622,19 @@ func (r *GradeReport) checks(q LaceSolidRequest) []CheckItem {
 	}
 	return out
 }
+
+// shellNotes are a graded bowl's own: tops that turn toward the bed, and an
+// openwork band that narrows to its lip.
+func (r *GradeReport) shellNotes(b *BowlReport, q LaceSolidRequest) (out []CheckItem) {
+	if b.leaned >= 1 {
+		out = append(out, CheckItem{ID: "tops-down", Label: "Tops that face down", Evidence: Measured, Status: StatusWarn, Value: b.leaned,
+			Detail: fmt.Sprintf("the lines fall so steeply toward the rim that %s mm² of their tops overhang more than 45° mouth down", grouped(math.Round(b.leaned))),
+			Hint:   "Lower the high rise, reach it farther out, or reverse the climb."})
+	}
+	if q.Design.Openwork() && r.FrameTo > b.Lip+0.005 {
+		out = append(out, CheckItem{ID: "band-narrows", Label: "Band narrows to the lip", Evidence: Exact, Status: StatusWarn, Value: r.FrameTo, Limit: b.Lip,
+			Detail: fmt.Sprintf("up to %.3g mm thick where the lace ends, it leans in to a %.3g mm lip", r.FrameTo, b.Lip),
+			Hint:   fmt.Sprintf("Widen the lip to %g mm, or the band.", math.Ceil(r.FrameTo*10)/10)})
+	}
+	return out
+}

@@ -1171,10 +1171,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		var ws WrapStats
 		wrap.radial = rise != nil
 		if rise != nil && stepped == nil {
-			wrap.grade = &wrapGrade{plan: s.Levels.Plan, foot: s.Levels.Rest, lip: q.Lip, top: height, tip: rise.from * complex(s.Scale, 0)}
-			if foot != nil && openwork {
-				wrap.grade.foot = openworkFoot
-			}
+			wrap.grade = &wrapGrade{plan: s.Levels.Plan, lip: q.Lip, top: height, tip: rise.from * complex(s.Scale, 0)}
 		}
 		switch {
 		case stepped != nil:
@@ -1209,7 +1206,13 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 		if q.Foot > 0 {
 			// The foot: the bowl cut flat, lace and all, its section
 			// capped.
-			if m, err = cutBelow(m, wrap.shape.cut, lim); err != nil {
+			near := 1e-5
+			if rise != nil {
+				// Lines of different heights cross the plane at every slant,
+				// and leave crossings a little farther apart in needles too.
+				near = 1e-4
+			}
+			if m, err = cutBelow(m, wrap.shape.cut, near, lim); err != nil {
 				return nil, err
 			}
 		}
@@ -1219,7 +1222,7 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			// Every point the cut holds lies on its plane exactly.
 			h := wrap.shape.cut
 			m.TurnOver(h)
-			s.Bowl.Stand, s.Bowl.turn = StandFoot, h
+			s.Bowl.Stand, s.Bowl.turn, s.Bowl.Center = StandFoot, h, h
 		}
 	} else if m == nil {
 		if m, err = SolidifyWithin(cs, base, q.Design.Levels(), lim); err != nil {
@@ -1264,13 +1267,15 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 	s.Mesh = Check(m, lim)
 	if s.Bowl != nil {
 		s.Bowl.Height = s.Mesh.Max[2]
+		var onTop func(p, q, r vec3) bool
+		if rise != nil {
+			if onTop = rise.onTop(sp, wrap.Inner, height, stepped); s.Bowl.Stand == StandLip {
+				s.Bowl.leaned = s.Bowl.topsDown(m, onTop)
+			}
+		}
 		if sl != nil {
 			b := s.Bowl
 			b.Slope, b.Inset, b.Cells, b.Narrowed = q.Slope, slope.Greatest, slope.Cells, slope.Narrowed
-			var onTop func(vec3, vec3, vec3) bool
-			if rise != nil {
-				onTop = rise.onTop(sp, wrap.Inner, height, stepped)
-			}
 			b.Overhang = b.reliefOverhang(m, sl.Rise, q.Slope*math.Pi/180, onTop)
 			b.limitedAt = make([]float64, 0, 2*len(slope.Limited))
 			for k, p := range slope.Limited {
@@ -1543,6 +1548,9 @@ func (s *LaceSolid) checks(q LaceSolidRequest) []CheckItem {
 				Value: b.Foot,
 				Detail: fmt.Sprintf("mouth up on a %s mm foot, the outside from the foot's edge to 45° overhangs more than 45°: support it from the bed outside the bowl; inside, every surface faces up",
 					strconv.FormatFloat(b.Foot, 'f', 0, 64))})
+		}
+		if s.Grade != nil {
+			out = append(out, s.Grade.shellNotes(b, q)...)
 		}
 		if b.Slope > 0 {
 			what := map[string]string{Raised: "Gaps beside the slopes", Recessed: "Grooves beside the slopes"}[q.Design.Treatment]

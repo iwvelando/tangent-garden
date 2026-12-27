@@ -168,9 +168,24 @@
   text-align: center;
   background: var(--panel);
 }
+/* The flat disk and its bowl in one view, a square each. */
+.garden-view.lace-workshop-view.beside {
+  --view-aspect: 2 / 1;
+}
+.lace-beside {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.lace-beside > .garden-placeholder {
+  aspect-ratio: 1;
+  padding: 12px;
+  text-align: center;
+}
 /* Show and Reset view beside the drawing, the choice before the button. */
 .lace-bowl-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;

@@ -29,12 +29,14 @@ func slopeBand(pts []complex128, plan, foot [][]int32, side map[uint64]int32) ([
 	loops := append([][]int32(nil), foot...)
 	type ends struct{ before, after int32 }
 	beside := map[int32]ends{} // the outline's points either way, the band on the left
+	var order []int32          // the outline's points, so that one plan makes one file
 	for _, l := range plan {
 		r := make([]int32, len(l))
 		for k, v := range l {
 			top[v] = true
 			r[len(l)-1-k] = v
 		}
+		order = append(order, r...)
 		for k, v := range r {
 			beside[v] = ends{r[(k+len(r)-1)%len(r)], r[(k+1)%len(r)]}
 		}
@@ -77,7 +79,8 @@ func slopeBand(pts []complex128, plan, foot [][]int32, side map[uint64]int32) ([
 			}
 			out = append(out, c)
 		}
-		for v, b := range beside {
+		for _, v := range order {
+			b := beside[v]
 			from, to := side[edgeKey(v, b.after)], side[edgeKey(b.before, v)]
 			if _, ok := left[[2]int32{v, b.after}]; !ok || from == to {
 				continue

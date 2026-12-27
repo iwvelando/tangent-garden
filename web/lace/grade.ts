@@ -22,6 +22,9 @@ export type Grade = {
   full?: number;
   from?: "disk";
   layers: number;
+  // Whether a bowl takes them too (#780). Links made before one could hold a
+  // disk's heights beside a bowl of one height, which opens as it did.
+  bowl?: boolean;
 };
 // Mirrors physical.Grade: the reading's own values alone.
 export type GradeRequest = {
@@ -65,21 +68,26 @@ export const gradeSchema: SchemaOf<Grade> = {
     full: { optional: { range: fulls } },
     from: { optional: { options: { disk: true } } },
     layers: { range: [1, maxLayers] },
+    // Absent in older links, whose bowls keep one height.
+    bowl: { optional: "boolean" },
   },
 };
 
 // Why the lines keep one height here, or undefined when they can differ.
 export const gradeUnavailable = (
-  p: Pick<LacePhysical, "treatment" | "shape">,
+  p: Pick<LacePhysical, "treatment">,
 ): string | undefined =>
-  p.shape === "bowl"
-    ? "A bowl's lines keep one height."
-    : p.treatment !== "raised"
-      ? "Grooves keep one depth. Choose raised lines to rise."
-      : undefined;
+  p.treatment !== "raised"
+    ? "Grooves keep one depth. Choose raised lines to rise."
+    : undefined;
 export const gradeOf = (
   p: Pick<LacePhysical, "treatment" | "shape" | "grade">,
-): Grade | undefined => (gradeUnavailable(p) ? undefined : p.grade);
+): Grade | undefined =>
+  gradeUnavailable(p) || (p.shape === "bowl" && !p.grade?.bowl)
+    ? undefined
+    : p.grade;
+// The heights a bowl takes from the disk it was, and those chosen on one.
+export const onBowl = (g: Grade): Grade => ({ ...g, bowl: true });
 export function gradeRequest(g: Grade): GradeRequest {
   const { by, order, high, full, from, layers } = g;
   return by === "distance"
@@ -136,7 +144,7 @@ export const gradeWhole = (g: Grade | undefined) =>
 const holds = ([least, most]: [number, number], v: number) =>
   v >= least && v <= most;
 export function settledGrade(g: Grade): Grade {
-  const { by, order, from } = g;
+  const { by, order, from, bowl } = g;
   const open = openingGrade(by);
   return {
     by,
@@ -145,11 +153,13 @@ export function settledGrade(g: Grade): Grade {
     ...(g.full !== undefined && holds(fulls, g.full) && { full: g.full }),
     ...(from && { from }),
     layers: wholeLayers(g.layers) ? g.layers : open.layers,
+    ...(bowl && { bowl }),
   };
 }
 
-// physical.GradeReport. Lengths are millimeters; at is the point distances are
-// measured from, or the first tile's center.
+// physical.GradeReport. Lengths are millimeters, a bowl's out from its hollow
+// along the shell's normal; at is the point distances are measured from, or the
+// first tile's center. A bowl lists no landings: no printed layer follows one.
 export type GradeReport = {
   by: GradeBy;
   order: ClimbOrder;
@@ -216,25 +226,38 @@ export function gradeEnds(r: GradeReport, order: ClimbOrder) {
 }
 
 // Where the lace stands, for the report.
-export function gradeTops(r: GradeReport, rest: number, framed: boolean) {
+export function gradeTops(
+  r: GradeReport,
+  rest: number,
+  framed: boolean,
+  // An openwork bowl's lip, which its band runs to.
+  lip?: number,
+) {
   const floor = rest ? ` The floor's top is at ${mm(rest)}.` : "";
   const frame = framed
     ? r.frameTo - r.frame > 0.005
       ? ` The frame runs from ${mm(r.frame)} to ${mm(r.frameTo)}, by its own distance.`
       : ` The frame stands at ${mm(r.frame)}.`
     : "";
+  const band =
+    lip === undefined
+      ? ""
+      : ` The band runs from there to the ${readout(lip, 3)} mm lip.`;
   if (r.by === "distance") {
     const [near, far] = r.edge!;
     const around =
       far - near < 0.005
         ? `all ${readout(far, 3)} away`
         : `${readout(near, 3)} to ${readout(far, 3)} away`;
-    return `Lines stand from ${mm(r.low)} to ${mm(r.high)}, by hyperbolic distance from ${center(r)}. The lace's edge is ${around}, and full height is reached at ${readout(r.full!, 3)}.${frame}${floor}`;
+    return `Lines stand from ${mm(r.low)} to ${mm(r.high)}, by hyperbolic distance from ${center(r)}. The lace's edge is ${around}, and full height is reached at ${readout(r.full!, 3)}.${frame}${band}${floor}`;
   }
   if (r.by === "neighbors")
-    return `${plural(r.neighbors![1], "tile")} ${r.neighbors![1] === 1 ? "stands" : "stand"} at ${mm(r.high)} and ${count(r.neighbors![0])} at ${mm(r.low)}, neighbor about neighbor. Shared sides stay low.${frame}${floor}`;
-  return `Each tile stands by its reflections from the first, from ${mm(r.low)} to ${mm(r.high)}.${frame}${floor}`;
+    return `${plural(r.neighbors![1], "tile")} ${r.neighbors![1] === 1 ? "stands" : "stand"} at ${mm(r.high)} and ${count(r.neighbors![0])} at ${mm(r.low)}, neighbor about neighbor. Shared sides stay low.${frame}${band}${floor}`;
+  return `Each tile stands by its reflections from the first, from ${mm(r.low)} to ${mm(r.high)}.${frame}${band}${floor}`;
 }
+// What a bowl's heights are measured from, before them.
+export const shellHeights =
+  "Heights stand out from the hollow, square to its wall.";
 export function tileGenerationText(g: TileGeneration) {
   const name = g.generation
     ? `Generation ${count(g.generation)}`
@@ -282,7 +305,15 @@ export const gradeLabels: Record<string, string> = {
 export const gradeHelp = {
   by: tiered(
     "One height, or lines that rise by distance, generation or neighbor.",
-    "Distance is the hyperbolic plane's own, so the disk's rim is infinitely far. A generation counts reflections from the first tile, and a shared side takes its earlier tile's. Neighbors alternate only where an even number of tiles meets at each corner. Where lines cross, the higher shows. Rising needs raised lines on a disk, printed face up.",
+    "Distance is the hyperbolic plane's own, so the disk's rim is infinitely far. A generation counts reflections from the first tile, and a shared side takes its earlier tile's. Neighbors alternate only where an even number of tiles meets at each corner. Where lines cross, the higher shows. Rising needs raised lines, and a disk printed face up.",
+  ),
+  shell: tiered(
+    "One height, or lines that rise out of the bowl by distance, generation or neighbor.",
+    "Each is read on the flat disk, then stands square to the bowl's wall, so the hollow stays round. Printed layers cut across the lace, so a filament change follows the print's height, not one height of the lace. Neighbors need an even number of tiles at each corner. Rising needs raised lines.",
+  ),
+  shellLayers: tiered(
+    "A step's thickness, in layer heights: a whole number, 1 or more.",
+    "It is measured out from the bowl's wall. The printed layers cut across it.",
   ),
   low: "The lowest lines' rise: above 0, at most 20 mm.",
   high: tiered(

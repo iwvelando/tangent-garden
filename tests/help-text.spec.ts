@@ -279,6 +279,8 @@ test("every help a setting reveals keeps to the same limits", () => {
     add(`lace heights ${k}`, gradeHelp[k], true);
   add("lace heights from", gradeHelp.from);
   add("lace heights layers", gradeHelp.layers);
+  add("lace bowl heights", gradeHelp.shell);
+  add("lace bowl heights layers", gradeHelp.shellLayers);
   add("lace eye", eyeHelp.style);
   for (const k of ["opening", "material", "turn", "root", "band"] as const)
     add(`lace eye ${k}`, eyeHelp[k], true);
