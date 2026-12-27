@@ -1281,12 +1281,12 @@ func BuildLaceSolid(q LaceSolidRequest, lim Limits) (*LaceSolid, error) {
 			b := s.Bowl
 			b.Slope, b.Inset, b.Cells, b.Narrowed = q.Slope, slope.Greatest, slope.Cells, slope.Narrowed
 			b.Overhang = b.reliefOverhang(m, sl.Rise, q.Slope*math.Pi/180, onTop)
-			b.limitedAt = make([]float64, 0, 2*len(slope.Limited))
+			b.limitedAt = make([]float64, 0, 3*len(slope.Limited))
 			for k, p := range slope.Limited {
 				if k >= 20000 {
 					break
 				}
-				b.limitedAt = append(b.limitedAt, real(p), imag(p))
+				b.limitedAt = append(b.limitedAt, real(p), imag(p), math.Min(s.Levels.Plan, s.Levels.Rest)+slope.Spans[k])
 			}
 		}
 	}

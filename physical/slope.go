@@ -324,7 +324,9 @@ func (g *Grid) SlopeFoot(top *Contours, sl Slope) ([]float64, SlopeStats) {
 		}
 	}
 	for _, sd := range f.sides {
-		if sd.need <= sl.Least {
+		// The plaque's own edge, where the plan runs out to it, is a bowl's lip:
+		// it rests on the bed.
+		if sd.need <= sl.Least || sl.Clamp > 0 && sl.Clamp == sl.ClampFrom && g.radial(sd.q) > sl.Clamp-g.H/2 {
 			continue
 		}
 		st.Sides++
@@ -338,7 +340,8 @@ func (g *Grid) SlopeFoot(top *Contours, sl Slope) ([]float64, SlopeStats) {
 			got = s * g.factor(y)
 		}
 		if got < sd.need-math.Max(slopeShort, 0.1*math.Min(sd.need, sd.most)) {
-			st.Limited = append(st.Limited, sd.q)
+			rise, _ := sl.spans(sd.q, sd.n)
+			st.Limited, st.Spans = append(st.Limited, sd.q), append(st.Spans, rise)
 		}
 	}
 	return built.F, st
@@ -457,6 +460,7 @@ type SlopeStats struct {
 	Sides    int
 	Greatest float64
 	Limited  []complex128
+	Spans    []float64 // the height each of those spans
 	Cells    int
 	Narrowed int
 }

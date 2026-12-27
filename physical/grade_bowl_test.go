@@ -713,6 +713,73 @@ func TestGradedBowlSidesLeanByTheirOwnHeight(t *testing.T) {
 	}
 }
 
+// Every mark the drawing makes lies on the bowl itself, whatever its band widens or
+// narrows to, and the lip's own edge, which stands on the bed, is no side left
+// overhanging.
+func TestBowlMarksLieOnTheBowl(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		stand string
+		iso   *engine.LaceIsometry
+		grade *Grade
+	}{
+		{"one height", StandLip, nil, nil},
+		{"rising to a wider lip", StandLip, nil, &Grade{By: GradeDistance, Order: OrderUp, High: 6}},
+		{"falling to a narrower lip", StandLip, &movedRose, &Grade{By: GradeDistance, Order: OrderDown, High: 6}},
+		{"by generation, on a foot", StandFoot, nil, &Grade{By: GradeGeneration, Order: OrderUp, Layers: 4}},
+	} {
+		lace := starLace(3, 1000)
+		lace.Isometry = c.iso
+		q := gradedBowl(lace, 80, RimCrop, 0, Grade{By: GradeDistance, Order: OrderUp})
+		q.Grade, q.Slope = c.grade, 40
+		if c.stand == StandFoot {
+			q.Foot, q.Stand = 24, c.stand
+		}
+		s := buildLace(t, q)
+		m, b := s.Solid, s.Bowl
+		cell := func(p vec3) [3]int {
+			return [3]int{int(math.Floor(p[0])), int(math.Floor(p[1])), int(math.Floor(p[2]))}
+		}
+		near := map[[3]int][]vec3{}
+		for i := range int32(len(m.V) / 3) {
+			near[cell(m.vertex(i))] = append(near[cell(m.vertex(i))], m.vertex(i))
+		}
+		from := func(p vec3) float64 {
+			least, k := math.Inf(1), cell(p)
+			for x := -1; x <= 1; x++ {
+				for y := -1; y <= 1; y++ {
+					for z := -1; z <= 1; z++ {
+						for _, v := range near[[3]int{k[0] + x, k[1] + y, k[2] + z}] {
+							least = math.Min(least, v.sub(p).norm())
+						}
+					}
+				}
+			}
+			return least
+		}
+		marks := 0
+		for i := 0; i+2 < len(b.Limited); i += 3 {
+			p := vec3{b.Limited[i], b.Limited[i+1], b.Limited[i+2]}
+			if p[2] < -1e-9 {
+				t.Fatalf("%s: a mark at %.3f lies under the bed", c.name, p)
+			}
+			if b.Stand == StandFoot && p[2] < 0.05 {
+				continue // on the foot's flat, where the cut leaves few points
+			}
+			marks++
+			if d := from(p); d > 0.1 { // half a grid step
+				t.Fatalf("%s: a mark at %.3f lies %.3f mm off the bowl", c.name, p, d)
+			}
+			if b.Stand == StandLip && p[2] < 0.05 {
+				t.Fatalf("%s: the lip's edge at %.3f is marked as overhanging", c.name, p)
+			}
+		}
+		if marks < 50 {
+			t.Errorf("%s: %d marks", c.name, marks)
+		}
+	}
+}
+
 // TestGradedBowlReport is run by hand for the PR, not asserted on:
 //
 //	GRADE_OUT=<dir> go test ./physical -run TestGradedBowlReport -v

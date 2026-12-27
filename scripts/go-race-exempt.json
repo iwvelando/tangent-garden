@@ -236,6 +236,7 @@
       "TestBondedOffCenterHangsTiltedWithUnequalShares",
       "TestBondedOnEveryBacking",
       "TestBowlFingerprints",
+      "TestBowlMarksLieOnTheBowl",
       "TestCausticAloneRises",
       "TestCausticCropKeepsTheWholeRay",
       "TestCausticDegenerateSources",

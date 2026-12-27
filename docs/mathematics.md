@@ -1230,7 +1230,7 @@ The foot is where
 **Checks.**
 
 - **Gaps beside the slopes (sampled, required).** For each cell of the void the top's own check passes, the largest disk its void at the foot holds, measured to the nearest node of material, must reach the minimum gap (grooves, recessed).
-- **Sloped relief (measured, note).** The area of the relief's sides, on the final mesh, still facing down more than a degree past `α`, outside the band. The sides whose foot falls short of its inset, by 0.1 mm or a tenth, are marked on the bowl: there a gap, the greatest run or the plaque's edge left no room. Mouth up, the band where the shell nears the limit itself needs more run than any gap holds.
+- **Sloped relief (measured, note).** The area of the relief's sides, on the final mesh, still facing down more than a degree past `α`, outside the band. The sides whose foot falls short of its inset, by 0.1 mm or a tenth, are marked on the bowl, but for openwork's edge at the lip, which rests on the bed: there a gap, the greatest run or the plaque's edge left no room. Mouth up, the band where the shell nears the limit itself needs more run than any gap holds.
 
 The solid's other checks run on it unchanged: the lines' tops are the plan's, and the shell is the floor.
 

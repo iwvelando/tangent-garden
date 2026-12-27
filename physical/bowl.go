@@ -212,6 +212,17 @@ func (w Wrap) strays(p [3]vec3, at func(f [3]float64) vec3) float64 {
 	return math.Max(worst, segmentGap(q, p[0], p[1]))
 }
 
+// heights is the wrap for a solid whose points already have their own heights: it
+// lifts none, and its band still starts from them.
+func (w Wrap) heights() Wrap {
+	if w.grade != nil {
+		own := *w.grade
+		own.plan = math.NaN()
+		w.grade = &own
+	}
+	return w
+}
+
 // fitting starts a record of the triangles found to fit, which no round measures
 // again: a graded surface takes several rounds, and its measure is dear. Nil for
 // a sphere, which takes one or two.
@@ -460,9 +471,7 @@ func WrapBowl(m *Mesh, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
 				v[3*i+2] = lifted(v[3*i], v[3*i+1])
 			}
 		}
-		own := *g
-		own.plan = math.NaN()
-		w.grade = &own
+		w = w.heights()
 	}
 	at := func(i int32) vec3 { return w.point(v[3*i], v[3*i+1], v[3*i+2]) }
 	images := make([]vec3, 0, len(v)/3)
@@ -613,9 +622,12 @@ type BowlReport struct {
 // mark carries the solid's planar marks to the bowl's outside, at the
 // height top has there above the cavity, and the point a grade is read from.
 func (b *BowlReport) mark(w Wrap, top func(complex128) float64, s *LaceSolid) {
-	w.grade = nil // top has its heights
-	at := func(x, y float64) vec3 {
-		p := w.point(x, y, top(complex(x, y)))
+	w = w.heights()
+	at := func(x, y, z float64) vec3 {
+		p := w.point(x, y, z)
+		if cut := w.shape.cut; cut > 0 && p[2] > cut {
+			p = p.mul(cut / p[2]) // on the flat a foot's cut leaves
+		}
 		if b.Stand == StandFoot {
 			p = vec3{p[0], -p[1], b.turn - p[2]}
 		}
@@ -624,7 +636,7 @@ func (b *BowlReport) mark(w Wrap, top func(complex128) float64, s *LaceSolid) {
 	carry := func(xy []float64) []float64 {
 		out := make([]float64, 0, len(xy)/2*3)
 		for i := 0; i+1 < len(xy); i += 2 {
-			p := at(xy[i], xy[i+1])
+			p := at(xy[i], xy[i+1], top(complex(xy[i], xy[i+1])))
 			out = append(out, p[0], p[1], p[2])
 		}
 		return out
@@ -637,11 +649,15 @@ func (b *BowlReport) mark(w Wrap, top func(complex128) float64, s *LaceSolid) {
 		}
 	}
 	if b.limitedAt != nil {
-		b.Limited = carry(b.limitedAt)
+		b.Limited = make([]float64, 0, len(b.limitedAt))
+		for i := 0; i < len(b.limitedAt); i += 3 {
+			p := at(b.limitedAt[i], b.limitedAt[i+1], b.limitedAt[i+2])
+			b.Limited = append(b.Limited, p[0], p[1], p[2])
+		}
 	}
 	b.Problems = make([]float64, 0, 4*len(s.Problems))
 	for _, c := range s.Problems {
-		p := at(c.X, c.Y)
+		p := at(c.X, c.Y, top(complex(c.X, c.Y)))
 		b.Problems = append(b.Problems, p[0], p[1], p[2], c.Radius)
 	}
 }
