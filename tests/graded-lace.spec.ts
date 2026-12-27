@@ -586,6 +586,25 @@ test("an openwork bowl by generation has steps of its own, and an older link's b
   await pair.click();
   await expect(d.locator(".lace-beside")).toHaveCount(0);
 
+  // One that failed is tried again when asked for again.
+  await page.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m: any, ...rest: any[]) {
+      Worker.prototype.postMessage = post;
+      const laceSolid = { ...m.laceSolid, diameter: -1 };
+      return (post as any).call(this, { ...m, laceSolid }, ...rest);
+    };
+  });
+  await pair.click();
+  const beside = d.locator(".lace-beside");
+  await expect(beside).toContainText(/The flat disk: .*[Dd]iameter/);
+  await pair.click();
+  await pair.click();
+  await expect(beside.locator("[data-show=disk]")).toBeVisible({
+    timeout: 60_000,
+  });
+  await pair.click();
+
   // Before a bowl could take them, its link could hold a disk's heights unseen.
   const { bowl: _, ...hidden } = settings.grade!;
   const old = await open(page, { ...settings, grade: hidden });

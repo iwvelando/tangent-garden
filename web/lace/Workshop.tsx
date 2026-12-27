@@ -451,7 +451,10 @@ export function PhysicalWorkshop({
   const wanted =
     beside && !running && prepared?.solid.bowl && prepared.solid.grade;
   useEffect(() => {
-    if (!wanted || !prepared || flat?.key === prepared.key) return;
+    // One that failed is tried again when asked for again.
+    if (!wanted || !prepared || (flat?.key === prepared.key && flat.solid))
+      return;
+    setFlat(undefined);
     const client = new EngineClient();
     let ended = false;
     const { key, request, solid } = prepared;
