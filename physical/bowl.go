@@ -256,6 +256,12 @@ func segmentGap(q, a, b vec3) float64 {
 	return q.sub(vec3{a[0] + t*d[0], a[1] + t*d[1], a[2] + t*d[2]}).norm()
 }
 
+// thickness is a triangle's least height, over its longest side.
+func thickness(p [3]vec3) float64 {
+	long := math.Max(p[1].sub(p[0]).norm(), math.Max(p[2].sub(p[1]).norm(), p[0].sub(p[2]).norm()))
+	return p[1].sub(p[0]).cross(p[2].sub(p[0])).norm() / long
+}
+
 // refineFace refines one flat face of a planar solid, at height z, before
 // it is joined to anything: a triangle whose image strays splits its
 // longest inner edge (in both its triangles), and Lawson's flips then
@@ -294,6 +300,12 @@ func (w Wrap) refineFace(pts []complex128, tris [][3]int32, z float64, lim Limit
 				if fits != nil {
 					fits[t] = true
 				}
+				continue
+			}
+			// A graded top's slivers are WrapBowl's too: beside a loop edge
+			// that crosses the crease where full height begins, splits here
+			// would crowd up to it, each round four times nearer.
+			if w.grade != nil && thickness(p) < 2*w.Chord {
 				continue
 			}
 			// The longest edge, unless it is a loop edge: that one strays
@@ -444,6 +456,46 @@ func (w Wrap) seedFace(pts []complex128, tris [][3]int32, z float64) ([]complex1
 	return pts, tris
 }
 
+// inStep marks more edges to split: the other long side of each needle that has
+// one marked, where its base is under two budgets. A tall side's slope is a fan of
+// them, and the middle of a side split alone may bend by a budget, past the needle
+// beside it, half its base wide there; split together, the two bend as one.
+func (w Wrap) inStep(tris [][3]int32, mid map[uint64]int32, order [][2]int32, length func(a, b int32) float64) [][2]int32 {
+	var pairs [][2][2]int32
+	for _, t := range tris {
+		var l [3]float64
+		for k := range 3 {
+			l[k] = length(t[k], t[(k+1)%3])
+		}
+		k := 0
+		for j := range 3 {
+			if l[j] < l[k] {
+				k = j
+			}
+		}
+		if a, b := (k+1)%3, (k+2)%3; l[k] < 2*w.Chord && 4*l[k] < math.Min(l[a], l[b]) {
+			pairs = append(pairs, [2][2]int32{{t[a], t[(a+1)%3]}, {t[b], t[(b+1)%3]}})
+		}
+	}
+	for more := true; more; {
+		more = false
+		for _, p := range pairs {
+			_, one := mid[edgeKey(p[0][0], p[0][1])]
+			_, two := mid[edgeKey(p[1][0], p[1][1])]
+			if one == two {
+				continue
+			}
+			e := p[0]
+			if one {
+				e = p[1]
+			}
+			mid[edgeKey(e[0], e[1])] = -1
+			order, more = append(order, e), true
+		}
+	}
+	return order
+}
+
 // WrapBowl wraps the planar solid m onto the bowl, splitting at their
 // planar midpoints any edges whose images still stray (the longest edge of
 // a straying triangle, in both its triangles), so the mesh stays closed
@@ -519,6 +571,9 @@ func WrapBowl(m *Mesh, w Wrap, lim Limits) (*Mesh, WrapStats, error) {
 		}
 		if len(order) == 0 {
 			break
+		}
+		if w.radial {
+			order = w.inStep(tris, mid, order, length)
 		}
 		st.Rounds++
 		if st.Rounds > 60 {

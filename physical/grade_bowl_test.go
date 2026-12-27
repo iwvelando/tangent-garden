@@ -667,12 +667,25 @@ func TestGradedBowlThinPiecesNearTheLip(t *testing.T) {
 }
 
 // Crossings of a foot's plane nearer than a needle's length are one: this cut left
-// a triangle of no area.
+// a triangle of no area. A tall side's slope is a fan of needles, whose long sides
+// are split together: one split alone bent through the needle beside it. And where
+// a line's edge crosses the crease full height begins at, the top's points crowded
+// up to that edge, which bent past them.
 func TestGradedBowlFootLeavesNoNeedle(t *testing.T) {
 	lace := starLace(4, 1000)
 	lace.Tiling, lace.Isometry = "5,4", &engine.LaceIsometry{Offset: 0.2, Direction: 0.6}
 	q := gradedBowl(lace, 110, RimClean, 1.6, Grade{By: GradeDistance, Order: OrderUp, High: 6})
 	q.Foot, q.Slope, q.Stand = 26, 43, StandFoot
+	required(t, buildLace(t, q))
+
+	lace.Isometry = &engine.LaceIsometry{Offset: 0.3188, Direction: 1.5467, Rotation: 4.5038}
+	q = gradedBowl(lace, 120, RimCrop, 0, Grade{By: GradeDistance, Order: OrderUp, High: 11.3})
+	q.Lines, q.Clip, q.Slope = LinesSides, 0.882, 54
+	required(t, buildLace(t, q))
+
+	lace.Tiling, lace.Isometry = "4,5", &engine.LaceIsometry{Offset: 0.1885, Direction: 4.752, Rotation: 2.4175}
+	q = gradedBowl(lace, 70, RimMotif, 2.4, Grade{By: GradeDistance, Order: OrderUp, High: 12})
+	q.Lines = LinesSides
 	required(t, buildLace(t, q))
 }
 
