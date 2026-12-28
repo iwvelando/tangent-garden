@@ -60,6 +60,9 @@ const lastShare = 0.96
 //     stratum's rise, and High the highest's.
 //   - Overlap fills outlines that do not nest, the higher covering the lower,
 //     for the research's comparison only.
+//   - Colors saves the relief a second time with filaments assigned (colors.go),
+//     bands counting the outlines from the lowest: a probe, with even steps
+//     alone for ridges.
 type StrataRequest struct {
 	Version  int                  `json:"version"`
 	Name     string               `json:"name,omitempty"`
@@ -77,6 +80,7 @@ type StrataRequest struct {
 	Grid     float64              `json:"grid,omitempty"`
 	Profile  Profile              `json:"profile"`
 	Overlap  bool                 `json:"overlap,omitempty"`
+	Colors   *StepColors          `json:"colors,omitempty"`
 }
 
 // Stratum is one outline: its physical time in the source's units, its share
@@ -288,12 +292,34 @@ func BuildStrata(q StrataRequest, lim Limits) (_ *StrataSolid, err error) {
 			lines[k].Climb = &[2]float64{at, at}
 		}
 		pq.Climb = &Climb{High: high - rest}
+		if q.Colors != nil {
+			pq.Climb.Levels, pq.Colors = n, q.Colors
+			for k := range lines {
+				at := float64(stand[k]) / float64(n-1)
+				lines[k].Climb = &[2]float64{at, at}
+			}
+		}
+	}
+	if q.Colors != nil && q.Form == StrataFilled {
+		opt.parts = q.Colors.runs(n)
 	}
 	solid, err := buildPlanarSolid(pq, lim, opt)
 	if err != nil {
 		return nil, err
 	}
 	out := &StrataSolid{PlanarSolid: solid, Strata: rep}
+	if q.Colors != nil && q.Form == StrataFilled {
+		levels := make([]colorLevel, n)
+		before := floorLayer
+		for i, k := range up {
+			levels[i] = colorLevel{before + 1, layer[k], tops[k]}
+			before = layer[k]
+		}
+		solid.Colors = q.Colors.report(colorLevel{1, floorLayer, rest}, levels, solid.framed, p)
+		if solid.Project, err = solid.colored(solid.parts, *q.Colors, solid.Colors, low, "Time", nil, p, settings, record, lim); err != nil {
+			return nil, err
+		}
+	}
 	if q.Form == StrataFilled {
 		out.edgesShown(tr.Outlines)
 		out.filledChecks()
