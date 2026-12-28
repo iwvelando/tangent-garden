@@ -105,6 +105,8 @@ test("a pursuit opens as arms on one clock, is followed by the moment, and leave
   const d = await enter(page);
   const report = await prepared(d);
   await expect(verdict(d)).toHaveText(passes);
+  // Named for what is printed, not for the study's construction.
+  await expect(d).toContainText("Make physical · Cyclic pursuit");
   const [first] = await requests(page);
   expect(first.source.kind).toBe("pursuit");
   expect(first.source.studies[0].config.curve.pursuit).toEqual(

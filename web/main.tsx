@@ -2106,9 +2106,12 @@ function App({
   const physicalName = (c: Config, p: string) =>
     p !== "custom" && presets[+p]
       ? presets[+p].title
-      : `${studyName(c)
-          .replace(/-/g, " ")
-          .replace(/^./, (x) => x.toUpperCase())} study`;
+      : // Its construction is not printed.
+        c.curve.format === "pursuit"
+        ? "Cyclic pursuit"
+        : `${studyName(c)
+            .replace(/-/g, " ")
+            .replace(/^./, (x) => x.toUpperCase())} study`;
   const openPhysical = (
     study: PlanarStudy,
     via: "keyboard" | "pointer",

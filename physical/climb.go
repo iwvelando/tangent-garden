@@ -2218,8 +2218,12 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	}
 	if r.gentlest > 0 {
 		h := q.Profile.LayerHeight
+		long := fmt.Sprintf("%.3g–%.3g", h*r.steepest, h*r.gentlest)
+		if one := fmt.Sprintf("%.3g", h*r.gentlest); long == one+"–"+one {
+			long = one
+		}
 		out = append(out, CheckItem{ID: "climb-steps", Label: "Smooth climb in layers", Status: StatusWarn, Evidence: Exact, Value: h * r.gentlest,
-			Detail: fmt.Sprintf("each %.3g mm layer shows as a step %.3g–%.3g mm long; thinner layers make it smoother", h, h*r.steepest, h*r.gentlest)})
+			Detail: fmt.Sprintf("each %.3g mm layer shows as a step %s mm long; thinner layers make it smoother", h, long)})
 	}
 	return out
 }
