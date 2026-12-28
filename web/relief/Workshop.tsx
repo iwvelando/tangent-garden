@@ -970,7 +970,6 @@ export function ReliefWorkshop({
     );
   }
 
-  // A garden's circles the cutoff left out, faintly.
   // Where a field's levels touch themselves, ringed, and where F passes them
   // without reaching them, crossed (#785).
   const fieldMarks = useCallback(
@@ -1003,6 +1002,7 @@ export function ReliefWorkshop({
     },
     [s],
   );
+  // A garden's circles the cutoff left out, faintly.
   const leftOutCircles = useCallback(
     (
       g: CanvasRenderingContext2D,

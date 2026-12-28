@@ -613,6 +613,12 @@ func TestOneLevelIsOneHeight(t *testing.T) {
 		if len(r.Levels) != 1 || math.Abs(r.Levels[0].Top-(s.Levels.Rest+1.2)) > 1e-9 || s.Top != r.Levels[0].Top {
 			t.Errorf("%s: %+v, top %g", form, r.Levels, s.Top)
 		}
+		// The high rise has no part in it, and no control there to mend it by.
+		q := fieldRequest(t, "x^2+y^2", 0, form, 1)
+		q.Field.High = 0
+		if idle, _ := buildField(t, q); idle.Top != s.Top {
+			t.Errorf("%s: an idle high rise moves the level to %g", form, idle.Top)
+		}
 	}
 }
 

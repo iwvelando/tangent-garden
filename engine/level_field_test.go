@@ -373,6 +373,22 @@ func TestLevelFieldManyBranches(t *testing.T) {
 	}
 }
 
+// Where F rounds to one value over most of the window, the search for saddles is not
+// spent there: two pools far from the first corner still touch at theirs.
+func TestLevelFieldSaddlesPastAFlat(t *testing.T) {
+	c := 1 - 2*math.Exp(-3)
+	for _, off := range []float64{0, 0.013} {
+		got := levelsOf(t, levelField(t, "1-exp(-3*((x-1)^2+y^2))-exp(-3*((x+1)^2+y^2))", 0), about(off, off/3, 8), 160, c)
+		l := got.Levels[0]
+		if len(got.Saddles) != 1 || len(l.Contacts) != 1 || len(l.Contours) != 2 || !l.Settled {
+			t.Fatalf("offset %g: saddles %v, %d contacts, %d loops, settled %v; want two that touch", off, got.Saddles, len(l.Contacts), len(l.Contours), l.Settled)
+		}
+		if p := got.Saddles[0].Point; p.Norm() > 1e-8 {
+			t.Errorf("offset %g: a saddle at %v, want the origin", off, p)
+		}
+	}
+}
+
 // More loops than a drawing's reading takes: 96 pools of a lattice.
 func TestLevelFieldManyLoops(t *testing.T) {
 	l := levelsOf(t, levelField(t, "sin(pi*x)*sin(pi*y)", 0), about(0, 0, 7), 200, 0.4).Levels[0]

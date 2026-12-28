@@ -36,6 +36,9 @@ const (
 	// A level passes through a saddle when F there is within this of it, relative
 	// to F nearby: F's own rounding.
 	saddleRounding = 1e-12
+	// F is flat where it changes by no more than this of itself from one node to the
+	// next but one: a few of its last digits.
+	flatRounding = 0x1p-49
 	// Radii at which each branch is followed to its saddle.
 	branchSteps = 8
 	// Cells of the first grid traced past the window on every side, so that a saddle
@@ -370,7 +373,9 @@ func (s *sheet) strays(set LevelSet, saddles []Saddle, at []int) float64 {
 // saddles finds F's isolated saddles in the window. A cell where both components
 // of the gradient change sign, or vanish, may hold a critical point: Newton's
 // method on the gradient finds it, and F around it on a circle says what it is.
-// Only a crossing, where F − F(s) changes sign four times or more, is kept.
+// Only a crossing, where F − F(s) changes sign four times or more, is kept. Cells
+// where F is flat to its own rounding qualify too, and could be all but a few: they
+// wait until the rest have been searched.
 func (f *LevelField) saddles(q LevelsRequest) []Saddle {
 	w, n := widened(q.Window, q.Cells, saddleApron)
 	nx, ny := gridShape(w, n)
@@ -393,30 +398,37 @@ func (f *LevelField) saddles(q LevelsRequest) []Saddle {
 		return d, d.Valid()
 	}
 	turns := func(a [4]float64) bool { return slices.Min(a[:]) <= 0 && slices.Max(a[:]) >= 0 }
-	var found []Saddle
-	tried := 0
+	var cells, level [][2]int
 	for j := 1; j < ny-1; j++ {
 		for i := 1; i < nx-1; i++ {
 			var gx, gy [4]float64
-			ok := true
+			ok, flat := true, true
 			for q, c := range [4][2]int{{0, 0}, {1, 0}, {1, 1}, {0, 1}} {
 				d, good := slope(i+c[0], j+c[1])
 				gx[q], gy[q], ok = d.X, d.Y, ok && good
+				most := flatRounding * math.Abs(v[(j+c[1])*row+i+c[0]])
+				flat = flat && math.Abs(d.X)*hx <= most && math.Abs(d.Y)*hy <= most
 			}
 			if !ok || !turns(gx) || !turns(gy) {
 				continue
 			}
-			if tried++; tried > maxSaddleCells {
-				return found
+			if !flat {
+				cells = append(cells, [2]int{i, j})
+			} else if len(level) < maxSaddleCells {
+				level = append(level, [2]int{i, j})
 			}
-			mid := at(i, j).Add(Vec{hx / 2, hy / 2})
-			s, ok := f.critical(mid, h)
-			if !ok || s.Sub(mid).Norm() > 3*h || slices.ContainsFunc(found, func(o Saddle) bool { return o.Point.Sub(s).Norm() < h/4 }) {
-				continue
-			}
-			if x, ok := f.crossing(s, 2.5*h); ok && len(found) < maxSaddles {
-				found = append(found, x)
-			}
+		}
+	}
+	cells = append(cells, level...)
+	var found []Saddle
+	for _, c := range cells[:min(len(cells), maxSaddleCells)] {
+		mid := at(c[0], c[1]).Add(Vec{hx / 2, hy / 2})
+		s, ok := f.critical(mid, h)
+		if !ok || s.Sub(mid).Norm() > 3*h || slices.ContainsFunc(found, func(o Saddle) bool { return o.Point.Sub(s).Norm() < h/4 }) {
+			continue
+		}
+		if x, ok := f.crossing(s, 2.5*h); ok && len(found) < maxSaddles {
+			found = append(found, x)
 		}
 	}
 	// Each circle keeps clear of the other saddles.

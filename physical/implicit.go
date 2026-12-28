@@ -136,7 +136,8 @@ func (o *FieldLevels) validate(q *PlanarSolidRequest) error {
 		return bad("field.order", "Choose which values stand high: the higher, or the lower.")
 	case o.Heights != HeightsSteps && o.Heights != HeightsValue:
 		return bad("field.heights", "Heights follow the levels' values, or step evenly.")
-	case !(o.High > 0) || o.High > maxClimbHigh:
+	// One level alone stands at the low rise, and has no other.
+	case n > 1 && (!(o.High > 0) || o.High > maxClimbHigh):
 		return bad("field.high", fmt.Sprintf("The high rise must be above 0 and at most %s mm.", grouped(maxClimbHigh)))
 	case n > 1 && o.High <= q.Design.Relief:
 		return bad("field.high", "The high rise must be above the low rise.")
