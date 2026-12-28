@@ -1410,6 +1410,9 @@ type planarOptions struct {
 	// known it reports whether they bound regions there, and when it
 	// fills, the plan is its bands, at heights[band − 1].
 	terrace *terraceSource
+	// strata, when set, fills the plan with a loop's outlines at some times
+	// (#782), one stratum each, at heights[k]; its polylines only frame it.
+	strata *strataSource
 	// parts, with a stepped plan, are the runs of tiers to keep as slabs as
 	// well (#750).
 	parts []stepRun
@@ -2057,7 +2060,23 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	}
 
 	var m *Mesh
-	if t := opt.terrace; t != nil && t.fill {
+	if t := opt.strata; t != nil {
+		g, tiers, err := t.grid(plan, h, cap, lim, c0, S)
+		if err != nil {
+			return nil, err
+		}
+		s.Stats.Nodes = g.NX * g.NY
+		s.terraced = true
+		s.Approximation.Simplify = 0
+		s.Approximation.Bound = s.Approximation.Source
+		lap("contour")
+		m, s.parts, err = steppedSolidParts(g, tiers, base, q.Design.Levels().Rest, opt.heights, lim, opt.parts)
+		if err != nil {
+			return nil, fillRefusal(err, h)
+		}
+		s.Top = opt.heights[len(opt.heights)-1]
+		runtime.GC()
+	} else if t := opt.terrace; t != nil && t.fill {
 		// Terraces: the bands' plan, with no lines to analyze.
 		g, tiers, err := t.grid(plan, h, cap, lim, c0, S)
 		if err != nil {

@@ -77,6 +77,14 @@ declare const tangentGardenPlanarSolid: (json: string) =>
 // A finite fractal relief (physical.BuildFractalSolid):
 // replies as tangentGardenPlanarSolid does, with the pre-colored package
 // on the same buffer when the relief asks for filaments (#750).
+declare const tangentGardenStrata: (json: string) =>
+  | string
+  | {
+      json: string;
+      vertices: Float64Array;
+      triangles: Int32Array;
+      package: Uint8Array;
+    };
 declare const tangentGardenFractalSolid: (json: string) =>
   | string
   | {
@@ -400,6 +408,7 @@ self.onmessage = async ({
     | "laceFrame"
     | "laceSolid"
     | "planarSolid"
+    | "strata"
     | "fractalSolid"
     | "pathSolid"
     | "detail"
@@ -428,6 +437,7 @@ self.onmessage = async ({
   lace?: import("./lace/model").LaceRequest;
   laceFrame?: import("./lace/model").LaceFrameRequest;
   laceSolid?: import("./lace/physical").LaceSolidRequest;
+  strata?: unknown;
   planarSolid?: import("./relief/model").PlanarSolidMessage;
   fractalSolid?: import("./relief/model").FractalSolidMessage;
   pathSolid?: import("./paths/model").PathSolidRequest;
@@ -1656,6 +1666,32 @@ self.onmessage = async ({
         result.density.sections = raw.sections;
         result.density.envelope = raw.envelope;
       }
+      self.postMessage(
+        {
+          id: data.id,
+          result,
+          timings: {
+            prepare: prepared - start,
+            bytes: raw.vertices.buffer.byteLength + raw.json.length,
+          },
+        },
+        [raw.vertices.buffer],
+      );
+      return;
+    }
+    if (data.action === "strata") {
+      const start = performance.now();
+      const raw = tangentGardenStrata(JSON.stringify(data.strata));
+      const prepared = performance.now();
+      if (typeof raw === "string") {
+        const r = JSON.parse(raw);
+        self.postMessage({ id: data.id, ...(r.error ? r : { result: r }) });
+        return;
+      }
+      const result = JSON.parse(raw.json);
+      result.vertices = raw.vertices;
+      result.triangles = raw.triangles;
+      result.package = raw.package;
       self.postMessage(
         {
           id: data.id,

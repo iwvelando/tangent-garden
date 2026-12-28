@@ -22,6 +22,7 @@ func main() {
 	registerGarden()
 	registerLace()
 	registerShorten()
+	registerStrata()
 	registerQuaternion()
 	registerScan()
 	registerPhysical()

@@ -5316,4 +5316,15 @@ function Notebook() {
     </NotebookContext.Provider>
   );
 }
-createRoot(document.getElementById("root")!).render(<Notebook />);
+// #782's research page, never linked from the app.
+const Strata = lazy(() => import("./strata/Research"));
+const research = new URLSearchParams(location.search).get("research") === "782";
+createRoot(document.getElementById("root")!).render(
+  research ? (
+    <Suspense fallback={null}>
+      <Strata />
+    </Suspense>
+  ) : (
+    <Notebook />
+  ),
+);

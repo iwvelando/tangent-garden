@@ -231,6 +231,15 @@ export class EngineClient {
     );
     return { result: reply.result, timings: reply.timings };
   }
+  // A shrinking loop's history as a relief (physical.BuildStrata), for
+  // #782's research page.
+  async strata(q: import("./strata/Research").StrataRequest): Promise<{
+    result: import("./strata/Research").StrataSolid;
+    timings?: { prepare: number; bytes: number };
+  }> {
+    const reply = await this.request({ action: "strata", strata: q }, null);
+    return { result: reply.result, timings: reply.timings };
+  }
   // A finite fractal relief (physical.BuildFractalSolid):
   // a recursive generation's outlines or a field's named level sets
   // through the planar relief, on a client of its own per job.

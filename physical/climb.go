@@ -113,7 +113,7 @@ func (c *Climb) validate(q *PlanarSolidRequest) error {
 		return bad("source.circles", "A circle has no far end to climb to.")
 	}
 	for i, p := range q.Source.Polylines {
-		if p.Climb != nil && (len(p.Points) != 2 || p.Closed) {
+		if p.Climb != nil && p.Climb[0] != p.Climb[1] && (len(p.Points) != 2 || p.Closed) {
 			return bad(fmt.Sprintf("source.polylines.%d.climb", i), "A climbing line is one segment: two points.")
 		}
 		if c := p.Climb; c != nil && !(c[0] >= 0 && c[0] <= 1 && c[1] >= 0 && c[1] <= 1) {
