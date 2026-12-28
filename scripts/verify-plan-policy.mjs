@@ -255,7 +255,7 @@ export const workshopSettings = {
           source: "loopRelief(study, physicalName)",
           opening: 'defaultRelief("loop")',
         }),
-        'if (entry.study.shorten?.physical?.open) openPhysical("keyboard");',
+        "if (entry.study.shorten?.physical?.open) openPhysical(entry.via);",
         'onClick={(e) => openPhysical(e.detail === 0 ? "keyboard" : "pointer")',
       ],
     },
