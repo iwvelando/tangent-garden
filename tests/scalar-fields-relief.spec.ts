@@ -415,3 +415,38 @@ test("a relief's hidden keyhole takes constants in every length and refuses vari
     expect(k in mount, k).toBe(false);
   expect("standoff" in mount.fastener).toBe(false);
 });
+
+test("a chase's times take constants from end to end and refuse variables", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await choosePreset(page, { label: "Seven Climb as One" });
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  await expect(prepare).toBeEnabled({ timeout: 60_000 });
+  for (const [label, text] of [
+    ["Starts at t", "1/pi"],
+    ["Ends at t", "sqrt(3)"],
+  ] as const) {
+    const input = w.getByLabel(label, { exact: true });
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input.fill(bad);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(prepare).toBeDisabled();
+    }
+    // Empty is the chase's own.
+    await input.fill("");
+    await expect(prepare).toBeEnabled();
+    await input.fill(text);
+    await input.blur();
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(prepare).toBeEnabled();
+    await expect(input).toHaveValue(text);
+  }
+  await prepare.click();
+  await expect(w.getByRole("region", { name: "Solid report" })).toContainText(
+    "from 2.8 mm at t = 0.3183 to 26.8 mm at t = 1.732",
+    { timeout: 60_000 },
+  );
+});

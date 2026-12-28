@@ -6,7 +6,8 @@ import type { Config } from "../types";
 
 // The curve formats a relief admits: those refined between samples, so
 // the approximation is bounded (physical.planarFormats), and an implicit
-// field's levels, which are traced on the field itself.
+// field's levels, which are traced on the field itself, and a pursuit, which is
+// read from its solver.
 const formats = new Set([
   "parametric",
   "cartesian",
@@ -16,6 +17,8 @@ const formats = new Set([
   "fourier",
   // A level set, whose field's levels stand instead (field.ts).
   "implicit",
+  // A chase, whose arms climb in its own time (pursuit.ts).
+  "pursuit",
 ]);
 
 // Whether a 2D study's curve is one a relief admits.

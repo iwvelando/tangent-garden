@@ -33,6 +33,9 @@ const (
 	// PlanarField is one implicit study, its field's levels at chosen values
 	// (implicit.go).
 	PlanarField = "field"
+	// PlanarPursuit is one cyclic pursuit, every pursuer's path as high as the
+	// chase's clock says (pursuit.go).
+	PlanarPursuit = "pursuit"
 	// PlanarPolylineKind is finite planar linework a consumer samples
 	// itself: polylines and whole circles, never filled regions.
 	PlanarPolylineKind = "polyline"
@@ -55,6 +58,8 @@ const (
 	RoleOutlines = "outlines"
 	// RoleLevels is a field's levels.
 	RoleLevels = "levels"
+	// RoleArms is a pursuit's paths.
+	RoleArms = "arms"
 	// RoleLines is a polyline source's linework.
 	RoleLines = "lines"
 )
@@ -151,7 +156,7 @@ type PlanarSolidRequest struct {
 // PlanarSource is a relief's source.
 //
 //   - Studies are engine.Requests as the notebook sends them: one for a
-//     curve or a field, 2–32 for an engraving's members, each complete.
+//     curve, a field or a pursuit, 2–32 for an engraving's members, each complete.
 //   - Labels name an engraving's members, at most 120 bytes each.
 //   - Values are the members' values of the parameter that changes, which a
 //     climb in their order reads (order.go); the first and the last bound it.
@@ -417,11 +422,12 @@ func (q *PlanarSolidRequest) validate() error {
 		PlanarGarden:       {RoleCircles},
 		PlanarLoop:         {RoleOutlines},
 		PlanarField:        {RoleLevels},
+		PlanarPursuit:      {RoleArms},
 		PlanarPolylineKind: {RoleLines},
 	}
 	allowed, ok := roles[src.Kind]
 	if !ok {
-		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field or polylines.")
+		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit or polylines.")
 	}
 	if len(src.Name) > 120 {
 		return bad("source.name", "The source's name must be at most 120 bytes.")
@@ -465,13 +471,20 @@ func (q *PlanarSolidRequest) validate() error {
 		if q.Field == nil {
 			return bad("field", "Choose how the field's levels stand.")
 		}
+	case PlanarPursuit:
+		if len(src.Studies) != 1 {
+			return bad("source.studies", "A pursuit is exactly one study.")
+		}
+		if q.Climb == nil {
+			return bad("climb", "Choose how high the arms climb in the chase's time.")
+		}
 	case PlanarPolylineKind:
 		if len(src.Polylines)+len(src.Circles) == 0 {
 			return bad("source.polylines", "Enter at least one polyline or circle.")
 		}
 	}
-	if src.Kind != PlanarCurve && src.Kind != PlanarEngraving && src.Kind != PlanarField && len(src.Studies) > 0 {
-		return bad("source.studies", "Only a curve, an engraving or a field has studies.")
+	if src.Kind != PlanarCurve && src.Kind != PlanarEngraving && src.Kind != PlanarField && src.Kind != PlanarPursuit && len(src.Studies) > 0 {
+		return bad("source.studies", "Only a curve, an engraving, a field or a pursuit has studies.")
 	}
 	if src.Kind != PlanarGarden && len(src.Garden) > 0 {
 		return bad("source.garden", "Only a garden has garden settings.")
@@ -693,7 +706,7 @@ func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 		}
 		if !planarFormats[out[i].Curve.Format] {
 			return nil, &FieldError{fmt.Sprintf("source.studies.%d.curve.format", i),
-				"A relief draws curves with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. Iterated maps, pursuits and vector fields are not admitted, and an implicit curve is a field, whose levels stand."}
+				"A relief draws curves with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. Iterated maps and vector fields are not admitted. An implicit curve is a field, whose levels stand, and a pursuit climbs in its own time."}
 		}
 		work += engine.Work(out[i])
 	}
@@ -1554,6 +1567,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			q.Roles = []string{RoleOutlines}
 		case PlanarField:
 			q.Roles = []string{RoleLevels}
+		case PlanarPursuit:
+			q.Roles = []string{RoleArms}
 		default:
 			q.Roles = []string{RoleLines}
 		}
@@ -1605,6 +1620,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	rim := 0
 	// A loop's history, or a field's levels.
 	var set standing
+	// A pursuit's arms.
+	var chase *pursued
 	switch kind {
 	case PlanarCurve, PlanarEngraving:
 		var err error
@@ -1765,6 +1782,24 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			s.Source.Points += len(p.points)
 		}
 		s.Scale, s.Automatic, s.Disk = im.scale, im.auto, im.disk
+	case PlanarPursuit:
+		st, err := chaseStudy(q.Source.Studies)
+		if err != nil {
+			return nil, err
+		}
+		if chase, err = newPursued(&q, st, rho, margin); err != nil {
+			return nil, err
+		}
+		paths = chase.paths()
+		for _, p := range paths {
+			s.Source.Points += len(p.points)
+		}
+		s.Source.Members = len(paths)
+		s.Scale, s.Automatic = chase.scale, q.Disk == nil
+		s.Disk = PlanarDisk{X: real(chase.center), Y: imag(chase.center), Radius: rho / chase.scale}
+		if q.Source.Studies, err = recorded([]engine.Request{st}); err != nil {
+			return nil, err
+		}
 	case PlanarPolylineKind:
 		for _, p := range q.Source.Polylines {
 			pts := make([]complex128, len(p.Points))
@@ -2313,7 +2348,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			}
 			for k, st := range plan.Strokes {
 				p := paths[lines[owner[k]].path]
-				if p.again || turns != nil || q.Births != nil {
+				if p.again || turns != nil || chase != nil || q.Births != nil {
 					continue
 				}
 				// Progress along the source's whole segment, not the part
@@ -2394,6 +2429,10 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					s.ClimbReport.turned(field, &q, turns, full, even, field.planes[field.rim].z0)
 					s.Top = s.ClimbReport.peak()
 				}
+				if chase != nil {
+					chase.tell(s.ClimbReport, field, reports)
+					s.Top = s.ClimbReport.peak()
+				}
 				if q.Births != nil {
 					kept := make([]bool, len(paths))
 					for li, l := range lines {
@@ -2402,7 +2441,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					s.ClimbReport.Births = q.Births.report(field, garden, rim, kept, paths, mm, S, latest)
 				}
 				for _, p := range paths {
-					if places != nil && !p.shared || turns != nil || q.Births != nil {
+					if places != nil && !p.shared || turns != nil || chase != nil || q.Births != nil {
 						continue // its height is its member's, or its own along it
 					}
 					climbing := p.climb[0] != p.climb[1]
@@ -2516,13 +2555,18 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.sourceRecord = set.record()
 		record, err = json.Marshal(s.sourceRecord)
 	}
+	if chase != nil && err == nil {
+		// The settings hold the starts; the arms' ends are the solver's.
+		s.sourceRecord = map[string]any{"chase": chase.report}
+		record, err = json.Marshal(s.sourceRecord)
+	}
 	if err != nil {
 		return nil, err
 	}
 	s.Settings = settings
 	name := q.Source.Name
 	if name == "" {
-		name = map[string]string{PlanarCurve: "Planar curve", PlanarEngraving: "Finite engraving", PlanarGarden: "Apollonian garden", PlanarLoop: "A loop's history", PlanarField: "A field's levels", PlanarPolylineKind: "Planar linework"}[kind]
+		name = map[string]string{PlanarCurve: "Planar curve", PlanarEngraving: "Finite engraving", PlanarGarden: "Apollonian garden", PlanarLoop: "A loop's history", PlanarField: "A field's levels", PlanarPursuit: "A chase in time", PlanarPolylineKind: "Planar linework"}[kind]
 	}
 	var pkg bytes.Buffer
 	title := fmt.Sprintf("%s, %s, %s mm", name, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
@@ -2691,6 +2735,9 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 		}
 	default:
 		approx.Status = pass(ap.Bound <= q.Tolerance)
+	}
+	if q.Source.Kind == PlanarPursuit {
+		approx.Detail = fmt.Sprintf("centerlines within %.3g mm of the chase: %.3g mm solving and reading it, %.3g mm simplifying", ap.Bound, ap.Source, ap.Simplify)
 	}
 	if s.terraced && q.History != nil {
 		approx.Detail = fmt.Sprintf("terrace edges lie within about %.3g mm of the flow's own outlines", ap.Bound)

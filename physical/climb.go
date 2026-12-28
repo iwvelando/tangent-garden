@@ -66,17 +66,22 @@ const (
 //   - Turns, TurnsMagnitude or TurnsSigned, instead lets the curve alone rise
 //     with its own curvature (#776, turns.go), Full being the curvature that
 //     stands at full height, in the study's units, 0 for automatic.
+//   - From and To, for a pursuit's arms alone (#786, pursuit.go), are the times
+//     that stand low and high, in the study's own; absent, the chase's first and
+//     last.
 //   - Riser, RiserFoot, RiserBoth or RiserSlope, shapes the steps between
 //     landings, upright without it (#948, risers.go), and Chamfer is its size
 //     in ordinary layers where it has one.
 type Climb struct {
-	High    float64 `json:"high"`
-	Levels  int     `json:"levels,omitempty"`
-	Order   string  `json:"order,omitempty"`
-	Turns   string  `json:"turns,omitempty"`
-	Full    float64 `json:"full,omitempty"`
-	Riser   string  `json:"riser,omitempty"`
-	Chamfer int     `json:"chamfer,omitempty"`
+	High    float64  `json:"high"`
+	Levels  int      `json:"levels,omitempty"`
+	Order   string   `json:"order,omitempty"`
+	Turns   string   `json:"turns,omitempty"`
+	Full    float64  `json:"full,omitempty"`
+	From    *float64 `json:"from,omitempty"`
+	To      *float64 `json:"to,omitempty"`
+	Riser   string   `json:"riser,omitempty"`
+	Chamfer int      `json:"chamfer,omitempty"`
 }
 
 func (c *Climb) validate(q *PlanarSolidRequest) error {
@@ -89,6 +94,9 @@ func (c *Climb) validate(q *PlanarSolidRequest) error {
 	}
 	if c.Levels != 0 && (c.Levels < 2 || c.Levels > maxClimbLevels) {
 		return bad("climb.levels", fmt.Sprintf("Landings must be a whole number, 2–%s.", grouped(maxClimbLevels)))
+	}
+	if err := c.validateChase(q); err != nil {
+		return err
 	}
 	if err := c.validateOrder(&q.Source); err != nil {
 		return err
@@ -170,6 +178,8 @@ type ClimbReport struct {
 	History *HistoryReport `json:"history,omitempty"`
 	// Field is an implicit field's levels (#785), in the same way.
 	Field *FieldReport `json:"field,omitempty"`
+	// Chase is a pursuit's (#786), whose arms climb in time.
+	Chase *ChaseReport `json:"chase,omitempty"`
 	// The least distance between a filled field's level and the next, and which.
 	tread  float64
 	treads [2]int
@@ -2192,6 +2202,9 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 			out[0].Status = pass(rise/2 >= q.Profile.ZDetail)
 		}
 		out = append(out, r.turnChecks()...)
+	}
+	if r.Chase != nil {
+		out = append(out, r.Chase.check())
 	}
 	if low, why := whyLow(r.contacts); low > 0 {
 		out = append(out, CheckItem{ID: "climb-low", Label: "Rays that stay low", Evidence: Exact, Status: StatusWarn, Value: float64(low),

@@ -93,6 +93,7 @@ import { mountHelp } from "../web/relief/KeyholeView";
 import { birthHelp } from "../web/relief/births";
 import { fieldHelp } from "../web/relief/field";
 import { historyHelp } from "../web/relief/history";
+import { chaseHelp } from "../web/relief/pursuit";
 import { climbHelp } from "../web/relief/climb";
 import { crowdingHelp } from "../web/relief/density";
 import { turnHelp } from "../web/relief/turns";
@@ -266,6 +267,12 @@ test("every help a setting reveals keeps to the same limits", () => {
     add(`relief field ${k}`, fieldHelp[k]);
   for (const k of ["from", "to", "count", "heights", "low"] as const)
     add(`relief field ${k}`, fieldHelp[k], true);
+  // A pursuit's arms (#786): the times that stand low and high in a pair, beside
+  // the low rise, then the high one, and the disk.
+  for (const k of ["from", "to", "low"] as const)
+    add(`relief chase ${k}`, chaseHelp[k], true);
+  for (const k of ["high", "disk"] as const)
+    add(`relief chase ${k}`, chaseHelp[k]);
   // A rise where lines crowd (#774): its floor beside the diameter, then its
   // rise and blur, its transfer and full height, in pairs.
   for (const k of ["floor", "high", "blur", "transfer", "full"] as const)
