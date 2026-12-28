@@ -343,6 +343,8 @@ type PlanarSolid struct {
 	// terraced marks a relief filled as terraces (#747): it has no lines
 	// between which to check gaps.
 	terraced bool
+	// widths are a filled relief's sections, measured on every tier (#956).
+	widths []narrowReport
 }
 
 // planarPath is a source path in source units: a polyline or a circle.
@@ -1423,14 +1425,19 @@ func fillRefusal(err error, grid float64) error {
 	if !errors.As(err, &st) {
 		return err
 	}
+	return &FieldError{"grid", fmt.Sprintf("At a %s mm grid step, a face %s could not be filled. Choose a slightly different grid step.",
+		strconv.FormatFloat(grid, 'f', -1, 64), fromCenter(st.At))}
+}
+
+// fromCenter says where a point of the plaque lies.
+func fromCenter(x complex128) string {
 	side := func(v float64, above, below string) string {
 		if v < 0 {
 			above = below
 		}
 		return strconv.FormatFloat(math.Abs(v), 'f', 1, 64) + " mm " + above
 	}
-	return &FieldError{"grid", fmt.Sprintf("At a %s mm grid step, a face %s and %s from the center could not be filled. Choose a slightly different grid step.",
-		strconv.FormatFloat(grid, 'f', -1, 64), side(real(st.At), "right", "left"), side(imag(st.At), "up", "down"))}
+	return side(real(x), "right", "left") + " and " + side(imag(x), "up", "down") + " from the center"
 }
 
 func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*PlanarSolid, error) {
@@ -2065,6 +2072,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		}
 		s.Stats.Nodes = g.NX * g.NY
 		s.terraced = true
+		s.widths = g.sections(tiers).everyTier(len(opt.heights), q.Design.LineNeed(q.Profile), rho, base.Framed)
 		// No simplified centerline is printed: the risers follow the
 		// sampled field itself.
 		s.Approximation.Simplify = 0
@@ -2375,6 +2383,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	if s.ClimbReport != nil {
 		s.Problems = append(s.Problems, s.ClimbReport.fins...)
 	}
+	s.Problems = append(s.Problems, narrowPlaces(s.widths)...)
 	for k, p := range s.Cells.Narrow {
 		if k >= 20000 || q.Design.Simplify {
 			break
@@ -2423,6 +2432,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 
 func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []CheckItem {
 	out := sizeChecks(q.Design, q.Profile)
+	if s.terraced {
+		// A filled region has no line to be wide: its own width is measured.
+		out = slices.DeleteFunc(out, func(c CheckItem) bool { return c.ID == "line" })
+		out = append(out, widthCheck("terrace-widths", "Terraces' narrowest width", "terrace", s.widths, q.Design.LineNeed(q.Profile), "Choose levels farther from the set, or enlarge the plaque."))
+	}
 	if s.ClimbReport != nil {
 		out = append(out, s.ClimbReport.checks(q)...)
 		if s.Colors != nil {
