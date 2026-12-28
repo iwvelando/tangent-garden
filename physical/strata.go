@@ -9,6 +9,10 @@ package physical
 //     the one before it: where one crosses another, whichever stands higher
 //     covers the other's edge, and the solid shows an outline no time had. So
 //     filling is refused unless the outlines are certified nested.
+//     Each point takes the last outline that holds it. So later outlines rise
+//     in steps when the first stands low, and sink into a bowl when it stands
+//     high: the highest that holds a point would always be the first, and bury
+//     the rest.
 //   - As ridges, each outline is a raised line at its height, and where lines
 //     cross the highest stands over its whole width (climb.go), as an
 //     engraving's members in order do. Nothing need nest.
@@ -22,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -146,14 +151,23 @@ func BuildStrata(q StrataRequest, lim Limits) (_ *StrataSolid, err error) {
 	// step here. The cleft leaf's outlines are then uncertain by 0.037 mm at
 	// 200 mm, on its usual 1,037 nodes and on 2,048 alike. At a quarter of the
 	// step the solver's own work cap stops that leaf at 0.12 of its history.
+	var film *shorten.Tracer
 	if l := q.Source.Loop; l != nil && len(l.Loop.Points) > 0 && l.Tau == 0 {
-		finer := *l
-		finer.Tau = 0.00125
-		q.Source.Loop = &finer
+		finer := q.Source
+		loop := *l
+		loop.Tau = 0.00125
+		finer.Loop = &loop
+		// A loop that work stops at that step may still be followed at its own.
+		if x, err := shorten.NewTracer(finer); err == nil {
+			if to, _ := x.Followed(); to >= lastShare {
+				q.Source, film = finer, x
+			}
+		}
 	}
-	film, err := shorten.NewTracer(q.Source)
-	if err != nil {
-		return nil, sourceField(err)
+	if film == nil {
+		if film, err = shorten.NewTracer(q.Source); err != nil {
+			return nil, sourceField(err)
+		}
 	}
 	if len(q.Times) == 0 {
 		if q.Times, err = q.schedule(film); err != nil {
@@ -281,7 +295,8 @@ func BuildStrata(q StrataRequest, lim Limits) (_ *StrataSolid, err error) {
 	}
 	out := &StrataSolid{PlanarSolid: solid, Strata: rep}
 	if q.Form == StrataFilled {
-		out.edgesShown(tr.Outlines, stand)
+		out.edgesShown(tr.Outlines)
+		out.filledChecks()
 	} else {
 		out.ridgesShown(tr.Outlines, stand, c, scale, q.Design.Line/2)
 	}
@@ -361,10 +376,19 @@ func (q *StrataRequest) schedule(film *shorten.Tracer) ([]float64, error) {
 	if err != nil {
 		return nil, err
 	}
+	cut := func(what string) error {
+		return &FieldError{"schedule", fmt.Sprintf("This loop could be followed only to %.2g of its extinction time (%s), and by then %s.", m.End, m.Stop, what)}
+	}
 	switch q.Schedule {
 	case FromInward:
+		if m.Inward == 0 && !m.Whole && !film.StartsInward() {
+			return nil, cut("some of it still moves outward")
+		}
 		return even(m.Inward, lastShare, q.Count), nil
 	case FromInside:
+		if m.After == 0 && !m.Whole {
+			return nil, cut("no outline lay inside the first")
+		}
 		if m.After == 0 {
 			return nil, &FieldError{"schedule", "No later outline of this loop ever lies inside the first."}
 		}
@@ -377,8 +401,8 @@ func (q *StrataRequest) schedule(film *shorten.Tracer) ([]float64, error) {
 }
 
 // edgesShown is the share of each outline that is an edge of the filled solid:
-// what no higher stratum covers.
-func (s *StrataSolid) edgesShown(o []shorten.Contour, stand []int) {
+// what no later one holds.
+func (s *StrataSolid) edgesShown(o []shorten.Contour) {
 	for k := range o {
 		length, shown := 0.0, 0.0
 		for i := range o[k].X {
@@ -386,16 +410,21 @@ func (s *StrataSolid) edgesShown(o []shorten.Contour, stand []int) {
 			x, y := (o[k].X[i]+o[k].X[j])/2, (o[k].Y[i]+o[k].Y[j])/2
 			l := math.Hypot(o[k].X[j]-o[k].X[i], o[k].Y[j]-o[k].Y[i])
 			length += l
-			covered := false
-			for m := range o {
-				covered = covered || stand[m] > stand[k] && shorten.Inside(o[m], x, y)
-			}
-			if !covered {
+			if !slices.ContainsFunc(o[k+1:], func(c shorten.Contour) bool { return shorten.Inside(c, x, y) }) {
 				shown += l
 			}
 		}
 		s.Strata.Strata[k].Shown = shown / length
 	}
+}
+
+// filledChecks replaces the line's width, which says nothing of a filled
+// outline, with what is not measured: a tread is only one of the widths a
+// filled history must print.
+func (s *StrataSolid) filledChecks() {
+	s.Checks = slices.DeleteFunc(s.Checks, func(c CheckItem) bool { return c.ID == "line" })
+	s.Checks = append(s.Checks, CheckItem{ID: "outline-widths", Label: "The outlines' own narrow parts", Status: StatusUnresolved, Evidence: Measured,
+		Detail: "treads are measured; an outline's own thinnest part and narrowest channel are not"})
 }
 
 // ridgesShown is the share of each centerline that no higher ridge covers.
@@ -424,7 +453,7 @@ func (s *StrataSolid) ridgesShown(o []shorten.Contour, stand []int, c complex128
 }
 
 // grid is the filled plan: the frame's own field, with each node inside the
-// clip taking the highest stratum whose outline holds it. Outlines meet the
+// clip taking the last outline that holds it. Outlines meet the
 // grid's lines at their own polygons' crossings.
 func (t *strataSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128, scale float64) (*Grid, []int16, error) {
 	p.Strokes = nil
@@ -433,14 +462,14 @@ func (t *strataSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128, s
 		return nil, nil, err
 	}
 	nx, ny := g.NX, g.NY
-	// cuts[a][k][l] are where line l of axis a crosses stratum k's outline.
+	// cuts[a][k][l] are where line l of axis a crosses outline k.
 	n := len(t.outlines)
 	o := g.At(0, 0)
 	var cuts [2][][][]float64
 	for a, lines := range [2]int{ny, nx} {
 		cuts[a] = make([][][]float64, n)
 		for k, c := range t.outlines {
-			cuts[a][t.stand[k]] = make([][]float64, lines)
+			cuts[a][k] = make([][]float64, lines)
 			at := func(i int) (u, v float64) { // along the line, across it
 				z := (complex(c.X[i], c.Y[i]) - c0) * complex(scale, 0)
 				if a == 0 {
@@ -453,16 +482,16 @@ func (t *strataSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128, s
 				u1, v1 := at((i + 1) % len(c.X))
 				for l := int(math.Ceil(math.Min(v0, v1))); float64(l) < math.Max(v0, v1); l++ {
 					if l >= 0 && l < lines {
-						cuts[a][t.stand[k]][l] = append(cuts[a][t.stand[k]][l], u0+(u1-u0)*(float64(l)-v0)/(v1-v0))
+						cuts[a][k][l] = append(cuts[a][k][l], u0+(u1-u0)*(float64(l)-v0)/(v1-v0))
 					}
 				}
 			}
-			for l := range cuts[a][t.stand[k]] {
-				sort.Float64s(cuts[a][t.stand[k]][l])
+			for l := range cuts[a][k] {
+				sort.Float64s(cuts[a][k][l])
 			}
 		}
 	}
-	band := make([]int16, nx*ny) // 0 the floor
+	band := make([]int16, nx*ny) // the last outline that holds a node, from 1; 0 the floor
 	for j := range ny {
 		for k := range n {
 			row := cuts[0][k][j]
@@ -483,7 +512,7 @@ func (t *strataSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128, s
 		if math.Abs(v) < snap*h {
 			v = -snap * h
 		}
-		g.F[k], tier[k] = v, b-1
+		g.F[k], tier[k] = v, int16(t.stand[b-1])
 	}
 	var failed bool
 	g.terrace = &terraceEdges{
@@ -496,7 +525,7 @@ func (t *strataSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128, s
 				return 0, false
 			}
 			lo, hi := min(band[k], band[l]), max(band[k], band[l])
-			// The outermost place past which every stratum above lo is left,
+			// The outermost place past which every outline after lo is left,
 			// or, where several are, that of the middle one.
 			target := lo + (hi-lo+1)/2
 			a, line, from := 0, k/nx, k%nx
@@ -529,9 +558,9 @@ func (t *strataSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128, s
 			r := math.Hypot(real(x), imag(x))
 			if r < p.Clip {
 				z := c0 + x/complex(scale, 0)
-				for k, c := range t.outlines {
-					if t.stand[k] >= int(tr) && shorten.Inside(c, real(z), imag(z)) {
-						return true
+				for k := n - 1; k >= 0; k-- {
+					if shorten.Inside(t.outlines[k], real(z), imag(z)) {
+						return t.stand[k] >= int(tr)
 					}
 				}
 				return false

@@ -360,3 +360,21 @@ func TestUncertaintyCoversTheGridsError(t *testing.T) {
 		t.Errorf("the outline lies %g off, and the uncertainty says %g", d, tr.Errors[0])
 	}
 }
+
+// A drawn loop's too: the cleft leaf at a tenth of its time lies farther off
+// than longer steps alone say.
+func TestUncertaintyCoversADrawnLoopsGrid(t *testing.T) {
+	tr := trace(t, pointRequest(ginkgo), 0.1)
+	wideLimits(t) // for the reference alone
+	x, err := NewTracer(FrameRequest{Loop: &LoopRequest{Loop: Loop{Points: ginkgo}, Nodes: 3400, Tau: bgnTau / 4, Horizon: 0.11}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fine, err := timed(x.film, x.head, []float64{0.1 * tr.Extinction})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := outlineDistance(tr.Outlines[0], fine.Contours[0]); !(d > 1e-4) || d > tr.Errors[0] {
+		t.Errorf("the outline lies %g off, and the uncertainty says %g", d, tr.Errors[0])
+	}
+}

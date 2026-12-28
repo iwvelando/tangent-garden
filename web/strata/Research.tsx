@@ -169,6 +169,7 @@ export default function Research() {
   const [turn, setTurn] = useState(openings.Tilted);
   const drag = useRef<[number, number] | null>(null);
   const [running, setRunning] = useState<EngineClient>();
+  const canceled = useRef(false);
 
   useEffect(() => {
     viewer.current = createMeshViewer(canvas.current!);
@@ -177,6 +178,7 @@ export default function Research() {
   useEffect(() => {
     const client = new EngineClient();
     let live = true;
+    canceled.current = false;
     setRunning(client);
     setRefusal("");
     setStatus("Working…");
@@ -211,7 +213,7 @@ export default function Research() {
         );
       })
       .catch((e: Error) => {
-        if (!live) return;
+        if (!live || canceled.current) return;
         setSolid(undefined);
         setStatus("");
         setRefusal(e.message);
@@ -341,6 +343,7 @@ export default function Research() {
             type="button"
             disabled={!running}
             onClick={() => {
+              canceled.current = true;
               running?.dispose();
               setRunning(undefined);
               setStatus("Canceled");

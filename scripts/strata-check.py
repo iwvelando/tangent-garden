@@ -8,7 +8,9 @@ that smooth themselves). Usage, with lib3mf, numpy and shapely installed:
 For each package: its unit, objects, whether the mesh is one closed, oriented
 manifold, and its bounds. For each filled one, the section just under every
 top: its area against A0 - 2 pi t at the printed scale, and whether it lies
-inside the section before it. Where strata-slices.mjs has left G-code, how far
+inside the section before it. In a bowl, where later outlines sink, it is the
+hollow left by the next outline that is measured. The polygon solver's outlines
+are chosen by their area, so for a drawn loop this checks the mesh alone. Where strata-slices.mjs has left G-code, how far
 the outer wall of each stratum's last layer runs from that section's edge.
 """
 
@@ -120,14 +122,20 @@ for path in sorted(Path(sys.argv[1]).glob("*.3mf")):
     whole = 2 * math.pi * about["strata"]["extinction"] * about["scale"] ** 2
     before, frame = None, about["radius"] - 2.5
     worst, nested, count = 0.0, True, 0
-    for s in strata:
+    bowl = about["order"] == "down"
+    for i, s in enumerate(strata):
+        if bowl and i + 1 == len(strata):
+            break
         faces = section(v, t, s["top"] - 0.1)
         # The frame stands with the lowest stratum: keep what lies inside it.
         c = (v.max(axis=0)[:2] + v.min(axis=0)[:2]) / 2
         faces = [f for f in faces if max(math.hypot(x - c[0], y - c[1]) for x, y in f.exterior.coords) < frame]
+        share = s["share"]
+        if bowl:
+            faces, share = [f for f in faces if not f.interiors], strata[i + 1]["share"]
         count += len(faces) != 1
         body = unary_union(faces)
-        worst = max(worst, abs(body.area - whole * (1 - s["share"])) / whole)
+        worst = max(worst, abs(body.area - whole * (1 - share)) / whole)
         if before is not None:
             nested = nested and before.contains(body)
         before = body

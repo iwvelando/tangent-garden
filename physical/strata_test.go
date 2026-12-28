@@ -3,6 +3,7 @@ package physical
 import (
 	"errors"
 	"math"
+	"math/cmplx"
 	"strings"
 	"testing"
 
@@ -82,6 +83,87 @@ func TestFilledStrataKeepTheAreaLaw(t *testing.T) {
 		}
 		if h := stratumArea(s.Solid, s.Top+0.01); h != 0 {
 			t.Errorf("%s: something stands over the last stratum", c.name)
+		}
+	}
+}
+
+// Whichever end stands low, the solid's top just inside each outline is that
+// outline's own: later ones rise in steps, or sink into a bowl.
+func TestFilledStrataShowEveryOutlineBothWays(t *testing.T) {
+	for _, order := range []string{OrderUp, OrderDown} {
+		for _, src := range []shorten.FrameRequest{bloomSource(5, 0.3), outlineSource(strataLeaf)} {
+			q := strataRequest(src, StrataFilled, 2, []float64{0, 0.6, 0.8, 0.95})
+			q.Order = order
+			s := buildStrata(t, q)
+			tr, err := src.TraceTimes(q.Times)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for k, o := range tr.Outlines {
+				if v := s.Strata.Strata[k]; v.Shown != 1 {
+					t.Errorf("%s: %.0f%% of outline %d shows", order, 100*v.Shown, k)
+				}
+				for i := 0; i < len(o.X); i += len(o.X) / 12 {
+					// Half a millimeter in from the outline, along its normal.
+					j := (i + 1) % len(o.X)
+					e := complex(o.X[j]-o.X[i], o.Y[j]-o.Y[i])
+					mid := complex((o.X[i]+o.X[j])/2, (o.Y[i]+o.Y[j])/2)
+					z := (mid-complex(s.Disk.X, s.Disk.Y))*complex(s.Scale, 0) + e*complex(0, 0.5/cmplx.Abs(e))
+					if got := topAt(s.Solid, z); math.Abs(got-s.Strata.Strata[k].Top) > 1e-6 {
+						t.Errorf("%s: %g stands just inside outline %d, want %g", order, got, k, s.Strata.Strata[k].Top)
+					}
+				}
+			}
+			for _, c := range s.Checks {
+				if c.ID == "line" {
+					t.Errorf("a filled history claims a line's width: %s", c.Detail)
+				}
+			}
+		}
+	}
+}
+
+// notchedDisk is a unit disk with a radial slot 0.02 wide and 0.25 deep. At
+// half its usual step the solver's work cap stops it at once.
+func notchedDisk() [][2]float64 {
+	var out [][2]float64
+	a := math.Asin(0.01)
+	for i := range 80 {
+		sn, cs := math.Sincos(a + (2*math.Pi-2*a)*float64(i)/79)
+		out = append(out, [2]float64{cs, sn})
+	}
+	return append(out, [2]float64{0.75, -0.01}, [2]float64{0.75, 0.01})
+}
+
+// A loop the work cap stops at the finer step is followed at its own, and
+// "never" is said only of a loop followed to its end.
+func TestStrataScheduleToldOnlyWhatTheFilmReached(t *testing.T) {
+	q := strataRequest(outlineSource(notchedDisk()), StrataFilled, 2, nil)
+	q.Schedule, q.Count = FromInside, 4
+	s := buildStrata(t, q)
+	if at := s.Strata.Strata[1].Share; !s.Strata.Nested || at < 0.4 || at > 0.55 {
+		t.Errorf("the slotted disk's outlines lie inside it from %g", at)
+	}
+	asked := q
+	loop := *q.Source.Loop
+	loop.Tau = 0.00125
+	asked.Source.Loop = &loop
+	for _, c := range []struct {
+		name string
+		q    StrataRequest
+		says string
+	}{
+		{"stopped by work", asked, "(work)"},
+		{"a C, followed to its end", func() StrataRequest {
+			c := strataRequest(outlineSource(strataC()), StrataFilled, 2, nil)
+			c.Schedule, c.Count = FromInside, 4
+			return c
+		}(), "ever lies inside"},
+	} {
+		_, err := BuildStrata(c.q, DefaultLimits)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != "schedule" || !strings.Contains(fe.Message, c.says) {
+			t.Errorf("%s: %v, want schedule saying %q", c.name, err, c.says)
 		}
 	}
 }

@@ -262,7 +262,7 @@ func (x *Tracer) Trace(shares []float64) (*Trace, error) {
 		}
 		times[i] = s * head.Extinction
 		if times[i] > head.End {
-			return nil, field(timeField(i), "This loop is followed to %.4g of its extinction time.", math.Floor(1e4*head.End/head.Extinction)/1e4)
+			return nil, field(timeField(i), "This loop is followed to %.4g of its extinction time (%s).", math.Floor(1e4*head.End/head.Extinction)/1e4, head.Stop)
 		}
 	}
 	r, err := timed(film, head, times)
@@ -356,6 +356,9 @@ func (x *Tracer) uncertainty(r Reply) ([]float64, error) {
 	for _, o := range x.others {
 		for i, t := range times {
 			if t > o.head.End {
+				if o.head.End < nearExtinction*o.head.Extinction {
+					return nil, field(timeField(first+i), "This outline's accuracy can be judged only to %.4g of the loop's extinction time: a finer solve stopped there (%s).", math.Floor(1e4*o.head.End/o.head.Extinction)/1e4, o.head.Stop)
+				}
 				return nil, field(timeField(first+i), "This time is too near the loop's end to say how far its outline can be trusted.")
 			}
 		}
@@ -462,7 +465,12 @@ func DistanceTo(c Contour) func(x, y float64) float64 {
 // inward, so that all later outlines nest; and After, the first time whose
 // outline lies inside the one at the share asked for by more than gap, 0 when
 // none does.
+//
+// Whole says the film was followed to near its extinction. Without it a 0 says
+// only that no such time comes before End, where Stop names what ended it.
 type Milestones struct {
+	Whole  bool    `json:"whole"`
+	Stop   string  `json:"stop"`
 	End    float64 `json:"end"`
 	Inward float64 `json:"inward"`
 	After  float64 `json:"after"`
@@ -480,7 +488,8 @@ func (x *Tracer) Milestones(share, gap float64) (Milestones, error) {
 		}
 		return f.Contours[0], nil
 	}
-	m := Milestones{End: r.End / r.Extinction}
+	m := Milestones{End: r.End / r.Extinction, Stop: r.Stop}
+	m.Whole = m.End >= nearExtinction
 	first := func(from float64, ok func(Contour) bool) (float64, error) {
 		place := func(i int) float64 {
 			f := 1 - float64(i)/milestonePlaces
@@ -524,7 +533,24 @@ func (x *Tracer) Milestones(share, gap float64) (Milestones, error) {
 	return m, err
 }
 
+// StartsInward says the loop only moves inward from the first.
+func (x *Tracer) StartsInward() bool {
+	r, err := x.film.Frames([]float64{0})
+	return err == nil && turnsInward(r.Contours[0])
+}
+
 const milestonePlaces = 64
+
+// nearExtinction is the share of the extinction time past which a film counts
+// as followed to its end: the loop has a tenth of its radius left. Every
+// solver's own floor lies beyond it.
+const nearExtinction = 0.99
+
+// Followed is the share of the extinction time the film reaches, and what
+// ended it.
+func (x *Tracer) Followed() (share float64, stop string) {
+	return x.head.End / x.head.Extinction, x.head.Stop
+}
 
 // turnsInward reports a polygon with no turn to the right, but for a
 // rounding error's along a straight edge.

@@ -107,6 +107,8 @@ func TestStrataReport(t *testing.T) {
 		{name: "flower-inward", q: fill(flower, between(0.168, 0.96, 8))},
 		{name: "flower-seed-then-inside", q: fill(flower, append([]float64{0}, between(0.56, 0.96, 6)...))},
 		{name: "leaf-filled", q: fill(leaf, append([]float64{0}, between(0.52, 0.97, 7)...))},
+		{name: "flower-bowl", q: fill(flower, append([]float64{0}, between(0.56, 0.96, 6)...)), edit: func(q *StrataRequest) { q.Order = OrderDown }},
+		{name: "leaf-bowl", q: fill(leaf, append([]float64{0}, between(0.52, 0.97, 7)...)), edit: func(q *StrataRequest) { q.Order = OrderDown }},
 		{name: "leaf-ridges", q: ridge(leaf, 2, six), edit: plain},
 		{name: "cleft-crossing-filled", q: fill(cleft, six), edit: overlap},
 		{name: "cleft-ridges", q: ridge(cleft, 2, six), edit: plain},
@@ -151,7 +153,7 @@ func TestStrataReport(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(out, c.name+".3mf"), s.Package, 0o644); err != nil {
 					t.Fatal(err)
 				}
-				b, _ := json.MarshalIndent(map[string]any{"strata": r, "scale": s.Scale, "disk": s.Disk, "form": c.q.Form, "radius": s.Radius}, "", " ")
+				b, _ := json.MarshalIndent(map[string]any{"strata": r, "scale": s.Scale, "disk": s.Disk, "form": c.q.Form, "order": c.q.Order, "radius": s.Radius}, "", " ")
 				if err := os.WriteFile(filepath.Join(out, c.name+".json"), b, 0o644); err != nil {
 					t.Fatal(err)
 				}
