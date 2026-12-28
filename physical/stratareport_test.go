@@ -35,6 +35,21 @@ func outlineSource(p [][2]float64) shorten.FrameRequest {
 var strataLeaf = [][2]float64{{-1.9, -1.35}, {-1.65, -0.65}, {-1.7, -0.3}, {-1.35, -0.18}, {-1.4, 0.2}, {-0.98, 0.27}, {-1.02, 0.65}, {-0.57, 0.66}, {-0.55, 1.02}, {-0.12, 0.97}, {0.05, 1.34}, {0.4, 1.19}, {0.74, 1.49}, {1, 1.3}, {1.8, 1.55}, {1.55, 0.8}, {1.69, 0.5}, {1.37, 0.26}, {1.5, -0.05}, {1.12, -0.18}, {1.16, -0.53}, {0.74, -0.53}, {0.65, -0.87}, {0.22, -0.71}, {0.03, -1.03}, {-0.4, -0.81}, {-0.62, -1.07}, {-1.1, -0.85}, {-1.64, -1.48}}
 var strataCleft = [][2]float64{{0, -0.42}, {0.09, -0.38}, {0.13, -0.28}, {0.13, 0.3}, {0.16, 0.85}, {0.28, 1.3}, {0.65, 1.5}, {1.15, 1.3}, {1.6, 0.85}, {1.85, 0.3}, {1.7, -0.1}, {1.2, -0.25}, {0.75, -0.55}, {0.35, -1}, {0.1, -1.55}, {-0.15, -1.5}, {-0.45, -0.95}, {-0.8, -0.5}, {-1.2, -0.2}, {-1.65, -0.1}, {-1.8, 0.25}, {-1.6, 0.8}, {-1.2, 1.25}, {-0.7, 1.5}, {-0.3, 1.35}, {-0.17, 0.9}, {-0.13, 0.3}, {-0.13, -0.28}, {-0.09, -0.38}}
 
+// strataC is a C whose last outlines lie wholly outside the first.
+func strataC() [][2]float64 {
+	var out [][2]float64
+	for _, r := range []float64{1, 0.6} {
+		for i := range 60 {
+			a := 0.5 + (2*math.Pi-1)*float64(i)/59
+			if r < 1 {
+				a = 2*math.Pi - a
+			}
+			out = append(out, [2]float64{r * math.Cos(a), r * math.Sin(a)})
+		}
+	}
+	return out
+}
+
 func strataRequest(src shorten.FrameRequest, form string, line float64, times []float64) StrataRequest {
 	return StrataRequest{Version: 1, Source: src, Times: times, Form: form, Order: OrderUp, Heights: StrataSteps, High: 10, Diameter: 200,
 		Design: Design{Treatment: Raised, Line: line, Floor: 1.6, Relief: 1.2}, Profile: DefaultProfiles()[0]}
@@ -95,6 +110,10 @@ func TestStrataReport(t *testing.T) {
 		{name: "leaf-ridges", q: ridge(leaf, 2, six), edit: plain},
 		{name: "cleft-crossing-filled", q: fill(cleft, six), edit: overlap},
 		{name: "cleft-ridges", q: ridge(cleft, 2, six), edit: plain},
+		{name: "c-ridges", q: ridge(outlineSource(strataC()), 2, six), edit: plain},
+		{name: "c-crossing-filled", q: fill(outlineSource(strataC()), six), edit: overlap},
+		{name: "c-inside", q: fill(outlineSource(strataC()), nil), edit: func(q *StrataRequest) { q.Schedule, q.Count = FromInside, 6 }},
+		{name: "c-inward", q: fill(outlineSource(strataC()), nil), edit: func(q *StrataRequest) { q.Schedule, q.Count = FromInward, 6 }},
 		{name: "flower-ridges-24-as-shipped", q: ridge(flower, 2, early(0.9975, 24)), edit: plain},
 	}
 	for _, c := range cases {

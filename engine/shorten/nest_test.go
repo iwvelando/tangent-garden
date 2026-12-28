@@ -181,6 +181,23 @@ func pointRequest(p []engine.Vec) FrameRequest {
 	return FrameRequest{Loop: &LoopRequest{Loop: Loop{Points: p}, Horizon: 0.999}}
 }
 
+// thickC is a wide C, outer radius 1 and inner 0.6, open half a radian either
+// side of +x: it draws back around its hollow and ends inside it.
+func thickC() []engine.Vec {
+	var out []engine.Vec
+	for _, r := range []float64{1, 0.6} {
+		for i := range 60 {
+			a := 0.5 + (2*math.Pi-1)*float64(i)/59
+			if r < 1 {
+				a = 2*math.Pi - a
+			}
+			sn, cs := math.Sincos(a)
+			out = append(out, engine.Vec{X: r * cs, Y: r * sn})
+		}
+	}
+	return out
+}
+
 // Every solver's circle keeps R² = R₀² − 2t within the uncertainty it states,
 // and loses 2π of area per unit of physical time.
 func TestTracedCirclesKeepTheirLawsWithinTheirUncertainty(t *testing.T) {
@@ -236,6 +253,9 @@ func TestTracedOutlinesNestOnlyWhereTheyDo(t *testing.T) {
 		{"from where it only moves inward", bloomRequest(5, 0.3), []float64{0.17, 0.2, 0.3, 0.9}, []string{NestInside, NestInside, NestInside}},
 		{"tangent at its notches, to within the uncertainty", bloomRequest(5, 0.3), []float64{0, 0.53105}, []string{NestClose}},
 		{"the example leaf", pointRequest(exampleLeaf), []float64{0, 0.2, 0.5, 0.9}, []string{NestCross, NestInside, NestInside}},
+		{"a C that ends outside itself", pointRequest(thickC()), []float64{0, 0.3, 0.5, 0.8, 0.99}, []string{NestCross, NestCross, NestCross, NestInside}},
+		{"the same, end against seed", pointRequest(thickC()), []float64{0, 0.99}, []string{NestOutside}},
+		{"a dented seed holds a much later outline", bloomRequest(3, 0.5), []float64{0, 0.8}, []string{NestInside}},
 		{"a cleft leaf that ends in its own cleft", pointRequest(ginkgo), []float64{0, 0.99}, []string{NestCross}},
 	} {
 		tr := trace(t, c.q, c.shares...)

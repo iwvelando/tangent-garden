@@ -39,6 +39,11 @@ func TestStrataLimits(t *testing.T) {
 			}
 			fmt.Printf("%-26s mesh valid %v, validated %v, worst area error %.3f%%, strata lost %d, %d triangles, %.1fs\n",
 				name, s.Mesh.Valid(), s.Validated, 100*worst, lost, s.Stats.Triangles, time.Since(start).Seconds())
+			for _, c := range s.Checks {
+				if c.Required && c.Status != StatusPass {
+					fmt.Printf("    %s: %s\n", c.ID, c.Detail)
+				}
+			}
 		})
 	}
 	// Treads under the least, on a circle whose radius loses a set amount.

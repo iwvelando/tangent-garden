@@ -115,11 +115,20 @@ const bloom = (petals: number, depth: number): StrataRequest["source"] => ({
 const drawn = (points: readonly { x: number; y: number }[]) => ({
   loop: { loop: { points: [...points] }, horizon: 0.999 },
 });
+// A C that draws back around its hollow and ends inside it, outside itself.
+const thickC = [1, 0.6].flatMap((r) =>
+  Array.from({ length: 60 }, (_, i) => {
+    const a = 0.5 + ((2 * Math.PI - 1) * i) / 59;
+    const b = r < 1 ? 2 * Math.PI - a : a;
+    return { x: r * Math.cos(b), y: r * Math.sin(b) };
+  }),
+);
 const loops: Record<string, [string, StrataRequest["source"]]> = {
   flower: ["A flower", bloom(5, 0.3)],
   trefoil: ["A trefoil", bloom(3, 0.5)],
   leaf: ["The example leaf, as drawn", drawn(exampleLeafPoints)],
   cleft: ["A leaf with a deep cleft", drawn(cleft)],
+  c: ["A thick C", drawn(thickC)],
   circle: ["A circle", bloom(0, 0)],
 };
 const choices = {
