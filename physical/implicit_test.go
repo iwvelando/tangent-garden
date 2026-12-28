@@ -313,6 +313,81 @@ func TestAnAcuteContactIsNoBridge(t *testing.T) {
 	}
 }
 
+// Wide lobes with a thin sector between them, of 23°, are the ones a grid joins
+// well past the saddle.
+func TestWideLobesStandApart(t *testing.T) {
+	v := engine.Implicit{F: "y^2-25*x^2+30*(x^2+y^2)^2", Window: engine.Window{XMin: -1.1, XMax: 1.1, YMin: -1.1, YMax: 1.1}, Cells: 120}
+	q := implicitRequest(t, v, 0, HistoryFilled, -2, 0, 4)
+	// The saddle on a grid point, and by halves and thirds of a step off one.
+	for _, off := range []complex128{0, 0.5, 0.5 + 0.5i, 0.33 + 0.5i} {
+		z := off * complex(q.Grid/45, 0)
+		q.Disk = &PlanarDisk{X: real(z), Y: imag(z), Radius: 58.0 / 45}
+		s, r := buildField(t, q)
+		loops, areas := sectionLoops(t, s.Solid, r.Levels[1].Top-0.05)
+		n := 0
+		for i, a := range areas {
+			if a > 1 && !slices.ContainsFunc(loops[i], func(p complex128) bool { return cmplx.Abs(p) > s.Clip-0.1 }) {
+				n++
+			}
+		}
+		if n != 2 || r.Levels[1].Islands != 2 || len(r.Contacts) != 1 {
+			t.Errorf("%v of a step off the grid: %d islands stand, reported %+v", off, n, r.Levels[1])
+		}
+	}
+}
+
+// Breaks far smaller than the levels' own cells, a disk 0.24 mm across where F is one
+// higher or has no value, are met on the plaque's grid.
+func TestSmallBreaksAreNeverFilled(t *testing.T) {
+	const scale = 55 // about what the plaque takes
+	for _, c := range []struct {
+		name, extra string
+		r           float64
+	}{
+		{"a jump", "+0.5*(1-abs(D)/D)", 0.72}, // between two levels, past the second
+		{"no value", "+0*sqrt(D)", 1},         // on one
+	} {
+		for k := range 5 {
+			y, x := math.Sincos(0.7 + 0.013*float64(k))
+			x, y = c.r*x, c.r*y
+			d := fmt.Sprintf("((x-%.6f)^2+(y-%.6f)^2-%.9f)", x, y, math.Pow(0.12/scale, 2))
+			q := fieldRequest(t, "x^2+y^2"+strings.ReplaceAll(c.extra, "D", d), 0, HistoryFilled, 0.25, 1, 1.21)
+			q.Grid = 0.1
+			var no *FieldRefusal
+			if _, err := BuildPlanarSolid(q, HistoryLimits); !errors.As(err, &no) {
+				t.Errorf("%s at place %d was filled: %v", c.name, k, err)
+			}
+		}
+	}
+}
+
+// Rings without end about a point are never certain, and never validated.
+func TestUnsettledLevelsAreNotValidated(t *testing.T) {
+	v := engine.Implicit{F: "sin(1/(x^2+y^2))", Window: engine.Window{XMin: -0.4, XMax: 0.41, YMin: -0.4, YMax: 0.4}, Cells: 60}
+	s, r := buildField(t, implicitRequest(t, v, 0, HistoryRidges, 0))
+	if c := planarCheck(t, s, "levels-settled"); s.Validated || r.Levels[0].Settled || c.Status != StatusUnresolved || !c.Required {
+		t.Errorf("validated %v, %+v", s.Validated, c)
+	}
+}
+
+// Along the axis Cassini's oval at F = c ends at √(1 + √c), where the steps crowd
+// most.
+func TestTheNarrowestTreadIsMeasured(t *testing.T) {
+	for _, c := range []struct {
+		levels []float64
+		pair   [2]float64
+		status Status
+	}{{[]float64{0.5, 1, 1.1, 2}, [2]float64{1, 1.1}, StatusWarn}, {[]float64{0.2, 1, 1.5}, [2]float64{1, 1.5}, StatusPass}} {
+		s, _ := buildField(t, fieldRequest(t, cassiniField, 1, HistoryFilled, c.levels...))
+		validated(t, s)
+		end := func(c float64) float64 { return math.Sqrt(1 + math.Sqrt(c)) }
+		want := (end(c.pair[1]) - end(c.pair[0])) * s.Scale
+		if got := planarCheck(t, s, "tread"); got.Status != c.status || math.Abs(got.Value-want) > 0.02*want || !strings.Contains(got.Detail, fmt.Sprintf("between %g and %g", c.pair[0], c.pair[1])) {
+			t.Errorf("%v: %+v, want %.3f mm", c.levels, got, want)
+		}
+	}
+}
+
 // Raised lines meet at the saddle itself, each at its level's height.
 func TestLinesMeetAtTheSaddle(t *testing.T) {
 	q := fieldRequest(t, cassiniField, 1, HistoryRidges, 0.3, 1, 1.9)

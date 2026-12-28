@@ -231,6 +231,17 @@ func TestLevelFieldPole(t *testing.T) {
 	}
 }
 
+// Only what lies inside counts: a disk clear of the pole meets no jump.
+func TestLevelFieldPoleOutside(t *testing.T) {
+	got, err := levelField(t, "y/(x^2+y^2-1)", 0).Trace(LevelsRequest{Levels: []float64{-0.5}, Window: about(0, 0, 1.2), Cells: 90, Tolerance: 5e-4, Inside: func(p Vec) bool { return p.Norm() < 0.9 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := got.Levels[0]; len(l.Jumps) != 0 || l.Topology.Open != 1 || !l.Settled {
+		t.Errorf("%d jumps, %d lines, settled %v", len(l.Jumps), l.Topology.Open, l.Settled)
+	}
+}
+
 // Where F has no value a level's line ends, inside the window, and is reported.
 func TestLevelFieldUndefined(t *testing.T) {
 	f := levelField(t, "sqrt(x)+y", 0)
@@ -252,7 +263,8 @@ func TestLevelFieldSettles(t *testing.T) {
 	// A pool of radius 0.045 in the middle of a cell of 0.1.
 	f := levelField(t, "(x^2+y^2+1+100*((x-1.35)^2+(y-0.65)^2)-abs(x^2+y^2-1-100*((x-1.35)^2+(y-0.65)^2)))/2", 0)
 	got := levelsOf(t, f, about(0, 0, 2), 40, 0.5, 1.2025)
-	if l := got.Levels[1]; len(l.Contours) != 2 || !l.Settled || l.Cells <= 40 {
+	// The first grid that finds it is not yet agreed with.
+	if l := got.Levels[1]; len(l.Contours) != 2 || !l.Settled || l.Cells <= 2*(40+2*apron)+1 {
 		t.Errorf("%d loops on %d cells, settled %v; want the large one and the small", len(l.Contours), l.Cells, l.Settled)
 	}
 }
@@ -270,13 +282,39 @@ func TestLevelFieldCutsWhatLeaves(t *testing.T) {
 			t.Errorf("radius %g: %d closed, %d open, settled %v, ends %v", math.Sqrt(l.Level), n, l.Topology.Open, l.Settled, l.Ends)
 		}
 	}
-	// One that only grazes the edge still settles.
-	got, err = f.Trace(LevelsRequest{Levels: []float64{1}, Window: about(0, 0, 2), Cells: 90, Tolerance: 5e-4, Inside: func(p Vec) bool { return p.Sub(Vec{2, 0}).Norm() < 1.0000001 }})
-	if err != nil {
-		t.Fatal(err)
+	// One that only grazes the edge comes and goes with the grid, and settles as soon
+	// as any other.
+	for k := range 24 {
+		y, x := math.Sincos(0.1 + 0.26*float64(k))
+		got, err = f.Trace(LevelsRequest{Levels: []float64{1}, Window: about(0, 0, 2), Cells: 90, Tolerance: 5e-4, Inside: func(p Vec) bool { return p.Sub(Vec{2 * x, 2 * y}).Norm() < 1.0002 }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l := got.Levels[0]; !l.Settled || l.Cells > 2*(90+2*apron)+1 {
+			t.Errorf("a graze at %d settles only on %d cells", k, l.Cells)
+		}
 	}
-	if !got.Levels[0].Settled {
-		t.Error("a graze never settles")
+}
+
+// Rings that crowd without end about a point never settle.
+func TestLevelFieldNeverSettles(t *testing.T) {
+	l := levelsOf(t, levelField(t, "sin(1/(x^2+y^2))", 0), about(0.0123, 0.0071, 0.4), 60, 0).Levels[0]
+	if l.Settled || l.Cells != maxLevelCells {
+		t.Errorf("settled %v on %d cells", l.Settled, l.Cells)
+	}
+}
+
+// The bottom of a pool is no saddle, though a circle about it a few cells wide
+// reaches past two saddles to lower ground.
+func TestLevelFieldPoolsAreNoSaddles(t *testing.T) {
+	got := levelsOf(t, levelField(t, "x^2+y^2-8*x^4", 0), about(0, 0, 1), 13, 0)
+	if len(got.Saddles) != 2 {
+		t.Errorf("%d saddles, want the two at (±1/4, 0)", len(got.Saddles))
+	}
+	for _, s := range got.Saddles {
+		if math.Abs(math.Abs(s.Point.X)-0.25) > 1e-8 || math.Abs(s.Point.Y) > 1e-8 {
+			t.Errorf("a saddle at %v", s.Point)
+		}
 	}
 }
 
@@ -317,15 +355,18 @@ func TestLevelFieldSaddlesAtTheEdge(t *testing.T) {
 // A lattice of saddles, some a cell from the window's edge, reads alike on every
 // grid; so do twelve diameters through one point, where F vanishes to the 12th order.
 func TestLevelFieldManyBranches(t *testing.T) {
-	got := levelsOf(t, levelField(t, "sin(3*x)*sin(3*y)", 0), about(0.15, 0, 3), 97, 0)
-	if l := got.Levels[0]; !l.Settled || len(l.Contacts) < 25 || l.Cells > 400 {
-		t.Errorf("the lattice: settled %v on %d cells, %d contacts", l.Settled, l.Cells, len(l.Contacts))
+	// On the coarsest, circles of the usual size would run into one another.
+	for _, cells := range []int{24, 97} {
+		got := levelsOf(t, levelField(t, "sin(3*x)*sin(3*y)", 0), about(0.15, 0, 3), cells, 0)
+		if l := got.Levels[0]; !l.Settled || len(l.Contacts) < 25 || l.Cells > 5*cells {
+			t.Errorf("the lattice from %d cells: settled %v on %d, %d contacts", cells, l.Settled, l.Cells, len(l.Contacts))
+		}
 	}
 	f, err := NewLevelField(Implicit{Cells: 160, Window: Window{-1.1, 1.1, -1.1, 1.1}, Disk: &Disk{Radius: 1, Order: 12, Ring: 1}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got = levelsOf(t, f, about(0, 0, 1), 160, 0)
+	got := levelsOf(t, f, about(0, 0, 1), 160, 0)
 	l := got.Levels[0]
 	if !l.Settled || len(l.Contacts) != 1 || got.Saddles[l.Contacts[0]].Arms != 24 || got.Saddles[l.Contacts[0]].Point.Norm() > 1e-4 {
 		t.Errorf("twelve diameters: settled %v, contacts %v", l.Settled, got.Saddles)

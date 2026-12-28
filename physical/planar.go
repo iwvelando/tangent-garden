@@ -2217,7 +2217,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.ClimbReport = set.filled(m, base.Framed)
 		set.attach(s.ClimbReport)
 		if im != nil {
-			s.ClimbReport.tread, s.ClimbReport.treads = im.tread()
+			s.ClimbReport.tread, s.ClimbReport.treads = im.tread(treadReach(q.Profile))
 		}
 		g = nil
 		runtime.GC()

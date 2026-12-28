@@ -717,10 +717,12 @@ func (f *FieldReport) checks(q PlanarSolidRequest, tread float64, between [2]int
 		}
 		out = append(out, c)
 	}
-	if f.Form == HistoryFilled && !math.IsInf(tread, 1) {
+	if f.Form == HistoryFilled && len(f.Levels) > 1 {
 		c := CheckItem{ID: "tread", Label: "Narrowest tread", Evidence: Sampled, Status: StatusPass, Value: tread, Limit: q.Profile.XYDetail,
 			Detail: fmt.Sprintf("between %s and %s", levelText(f.Levels[between[0]].Level), levelText(f.Levels[between[1]].Level))}
-		if tread < q.Profile.XYDetail {
+		if math.IsInf(tread, 1) {
+			c.Value, c.Detail = treadReach(q.Profile), "no two levels come nearer"
+		} else if tread < q.Profile.XYDetail {
 			c.Status = StatusWarn
 			c.Detail += ": narrower than the finest wall, the two steps read as one there"
 		}
@@ -728,6 +730,9 @@ func (f *FieldReport) checks(q PlanarSolidRequest, tread float64, between [2]int
 	}
 	return out
 }
+
+// treadReach is how far apart levels are compared, in millimeters.
+func treadReach(p Profile) float64 { return math.Max(5, p.XYDetail) }
 
 func levelsText(names []string) string {
 	if len(names) == 1 {
@@ -756,9 +761,10 @@ func plural(n int, one, many string) string {
 }
 
 // tread is the least distance between a level and the next, on the plaque, and
-// their places. It is measured to within a quarter millimeter's step along each.
-func (im *implicit) tread() (float64, [2]int) {
-	const cell = 1.0
+// their places, looked for up to reach millimeters: infinite where none is nearer.
+// It is measured at steps of a quarter millimeter along each.
+func (im *implicit) tread(reach float64) (float64, [2]int) {
+	cell := reach
 	rho := im.disk.Radius * im.scale
 	least, pair := math.Inf(1), [2]int{}
 	type segment struct{ a, b complex128 }
@@ -796,7 +802,6 @@ func (im *implicit) tread() (float64, [2]int) {
 				}
 			})
 		})
-		// Beyond the cells next door it is farther than any width that matters.
 		each(k, func(a, b complex128) {
 			steps(a, b, func(x complex128) {
 				c := key(x)
