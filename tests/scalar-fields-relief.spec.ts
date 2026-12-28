@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from "@playwright/test";
+import { choosePreset } from "./helpers";
 
 // Scalar fields of the relief workshop: the plaque, fractal and climbing
 // reliefs and the hidden keyhole.
@@ -228,6 +229,41 @@ test("a climbing relief's two rises take constants and refuse variables", async 
   await prepare.click();
   await expect(w.getByRole("region", { name: "Solid report" })).toContainText(
     "the evolute at 7.88319 mm",
+    { timeout: 60_000 },
+  );
+});
+
+test("a field's levels take constants from end to end and refuse variables", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await choosePreset(page, { label: "Where Two Islands Meet" });
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  await expect(prepare).toBeEnabled({ timeout: 60_000 });
+  for (const [label, text] of [
+    ["Levels from", "1/pi"],
+    ["Levels to", "sqrt(3)"],
+    ["Low rise (mm)", "phi"],
+    ["High rise (mm)", "4*pi"],
+  ] as const) {
+    const input = w.getByLabel(label, { exact: true });
+    for (const bad of ["t", "x", "a", "1/0", ""]) {
+      await input.fill(bad);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(prepare).toBeDisabled();
+    }
+    await input.fill(text);
+    await input.blur();
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(prepare).toBeEnabled();
+    await expect(input).toHaveValue(text);
+  }
+  await prepare.click();
+  // Whole layers nearest 1.6 + 4π and 1.6 + φ.
+  await expect(w.getByRole("region", { name: "Solid report" })).toContainText(
+    "from F = 0.3183 at 14.2 mm to F = 1.732 at 3.2 mm",
     { timeout: 60_000 },
   );
 });

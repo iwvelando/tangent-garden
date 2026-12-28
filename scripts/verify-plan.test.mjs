@@ -3199,6 +3199,7 @@ const settingsModules = [
   "web/relief/climb.ts",
   "web/relief/colors.ts",
   "web/relief/density.ts",
+  "web/relief/field.ts",
   "web/relief/fractal.ts",
   "web/relief/history.ts",
   "web/relief/keyhole.ts",

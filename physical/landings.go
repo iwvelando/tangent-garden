@@ -662,10 +662,13 @@ func (r *ClimbReport) landingChecks(q PlanarSolidRequest) []CheckItem {
 	if r.History != nil {
 		hint = "Ask for fewer outlines, or a higher high rise."
 	}
+	if r.Field != nil {
+		hint = "Choose fewer levels or a higher high rise, or step the heights evenly."
+	}
 	var out []CheckItem
 	// Lines of one height alone have no rise between them to check; levels
 	// that all share a layer have none where one was asked for.
-	if n > 1 || len(r.Empty) == 0 {
+	if n > 1 || len(r.Empty) == 0 && r.Levels > 1 {
 		if n < 2 {
 			step = 0
 		}
@@ -678,8 +681,8 @@ func (r *ClimbReport) landingChecks(q PlanarSolidRequest) []CheckItem {
 	if len(r.fins) > 0 {
 		pieces.Detail = fmt.Sprintf("thinner than %.3g mm where they stand on landing %s", q.Profile.XYDetail, strings.Join(r.finLandings(), ", "))
 	}
-	// A filled history's parts are measured for themselves, on every landing.
-	if r.History == nil || r.History.Form != HistoryFilled {
+	// A filled history's or field's parts are measured for themselves, on every landing.
+	if (r.History == nil || r.History.Form != HistoryFilled) && (r.Field == nil || r.Field.Form != HistoryFilled) {
 		out = append(out, pieces)
 	}
 	kept := CheckItem{ID: "landings", Label: "Landings", Evidence: Exact, Status: StatusPass, Value: float64(n), Limit: float64(r.Levels), Detail: "every level asked for has its own"}

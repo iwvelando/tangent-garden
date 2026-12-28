@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math"
@@ -224,6 +225,9 @@ type sheet struct {
 	usesA bool
 	// The grid edges rejected at the level traced last.
 	lastRejected int
+	lastRejects  map[int]Vec
+	// A print's own ceilings on crossings and points, 0 for the drawing's.
+	maxCrossings, maxPoints int
 	// The disk the contours are traced in, or nil for the window alone.
 	domain *diskDomain
 	// Rectangle fields share budgets and edge storage across both grids.
@@ -641,7 +645,7 @@ func (s *sheet) level(c float64) (LevelSet, bool) {
 		} else {
 			rejected[e] = p
 		}
-		over = s.crossings+len(crossings)+len(rejected) > maxContourCrossings
+		over = s.crossings+len(crossings)+len(rejected) > cmp.Or(s.maxCrossings, maxContourCrossings)
 		return ok
 	}
 	// link orients the segment between local edges a and b so that ref, a
@@ -714,7 +718,7 @@ func (s *sheet) level(c float64) (LevelSet, bool) {
 		return set, false
 	}
 	s.crossings += len(crossings) + len(rejected)
-	s.lastRejected = len(rejected)
+	s.lastRejected, s.lastRejects = len(rejected), rejected
 	// Every level converges on the same point of a discontinuity.
 	maps.Copy(s.rejected, rejected)
 	// Open contours start at an edge nothing enters; the rest are loops.
@@ -822,7 +826,7 @@ func (s *sheet) subdivide(out []Vec, p, q Vec, c, tol float64, depth int) []Vec 
 		// A chord shorter than tol turns invisibly, however sharply.
 		bent := chord.Norm() > tol && d > s.flatness*chord.Norm()
 		if ok && (d > tol || bent) && d <= chord.Norm()/2 && along > 0 && along < 1 {
-			if s.points >= maxContourPoints {
+			if s.points >= cmp.Or(s.maxPoints, maxContourPoints) {
 				s.truncated = true
 			} else {
 				s.points++

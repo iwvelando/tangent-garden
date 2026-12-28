@@ -33,12 +33,7 @@ import {
   ReliefWorkshopContext,
   type ReliefWorkshopEntry,
 } from "./relief/Context";
-import {
-  defaultRelief,
-  studyRelief,
-  studyRoles,
-  type ReliefPhysical,
-} from "./relief/model";
+import { openingFor, studyRelief, type ReliefPhysical } from "./relief/model";
 import { reliefFormats } from "./relief/formats";
 import { reliefPresets } from "./relief/examples";
 import { presetThreeBody } from "./threebody/model";
@@ -233,7 +228,7 @@ import {
 import { closureKey, closureNote, nextTerm, periodText } from "./harmonic";
 import { captureNote, nextPursuer, regularPolygon } from "./pursuit";
 import { endNote, nextSeed } from "./flow";
-import { contourNote } from "./contour";
+import { closedLevels, contourNote } from "./contour";
 import { EventStrip } from "./EventStrip";
 import { eventFor, type EventState } from "./event-story";
 import {
@@ -2125,7 +2120,16 @@ function App({
     reliefOwner.begin({
       source,
       settings:
-        settings ?? defaultRelief(source.kind, studyRoles(study.layers)),
+        settings ??
+        openingFor(
+          source,
+          study,
+          closedLevels(
+            family?.enabled
+              ? (drawnMembers ?? []).map((m) => m.frame?.result)
+              : [result],
+          ),
+        ),
       keep: setPhysical,
       link: (s) => ({ ...beneath, physical: s }),
       via,

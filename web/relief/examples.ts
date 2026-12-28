@@ -5,12 +5,17 @@
 // settings are the example's own, not the workshop's defaults: it keeps them,
 // and the gallery shows it without the workshop.
 import { presetStudy, type PlanarStudy } from "../planar-link";
+import { presets } from "../presets";
 import { presetShorten } from "../shorten/model";
 import {
   defaultProfiles,
   physicalVersion,
   profileValues,
 } from "../print-settings";
+
+const cassini = presets.findIndex(
+  (p) => p.title === "Cassini ovals & the lemniscate",
+);
 
 export const reliefPresets: readonly {
   title: string;
@@ -89,5 +94,62 @@ export const reliefPresets: readonly {
         },
       },
     }),
+  },
+  {
+    title: "Where Two Islands Meet",
+    note: "Cassini's ovals in terraces: two islands touch at the saddle, then share one shore",
+    family: "Implicit curves",
+    keywords:
+      "cassini ovals lemniscate saddle contact implicit level set terraces islands filaments multicolor",
+    // F = |z² − 1|² at seven levels through its saddle, F = 1 at the origin, the
+    // fourth of them. A filament changes there: below it one shore holds both
+    // foci, and from it up each has an island of its own.
+    study: () => {
+      const study = presetStudy(cassini);
+      const { implicit } = study.config.curve;
+      return {
+        ...study,
+        config: {
+          ...study.config,
+          curve: {
+            ...study.config.curve,
+            implicit: {
+              ...implicit,
+              family: { enabled: true, from: 0.1, to: 1.9, count: 7 },
+            },
+          },
+        },
+        physical: {
+          version: physicalVersion,
+          treatment: "raised",
+          diameter: 120,
+          line: 2,
+          floor: 1.6,
+          relief: 1.2,
+          rim: "frame",
+          profile: profileValues(defaultProfiles[0]),
+          simplify: true,
+          field: {
+            form: "filled",
+            which: "both",
+            from: 0.1,
+            to: 1.9,
+            count: 7,
+            order: "down",
+            heights: "value",
+            high: 13.2,
+            colors: {
+              floor: 1,
+              frame: "layer",
+              bands: [
+                { from: 1, filament: 2 },
+                { from: 4, filament: 3 },
+                { from: 7, filament: 4 },
+              ],
+            },
+          },
+        },
+      };
+    },
   },
 ];

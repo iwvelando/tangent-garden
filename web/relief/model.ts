@@ -1,5 +1,5 @@
 // Make physical for planar linework (physical/planar.go): a 2D study's
-// curves, a finite engraving's members or an Apollonian garden's circles
+// curves or levels, a finite engraving's members or an Apollonian garden's circles
 // raised or engraved on a round plaque. The request and report Go
 // exchanges with the workshop, the settings a study link carries, the
 // sources the notebook and the garden admit, and the controls' labels and
@@ -87,6 +87,16 @@ import {
   type History,
   type LoopRequest,
 } from "./history";
+import {
+  fieldColors,
+  fieldOf,
+  fieldProblem,
+  fieldSchema,
+  openingField,
+  wholeFamily,
+  type FieldRequest,
+  type FieldSetting,
+} from "./field";
 import { wholeChamfer } from "./risers";
 import {
   colorsProblem,
@@ -96,7 +106,7 @@ import {
   type StepColors,
 } from "./colors";
 
-export type ReliefKind = "curve" | "engraving" | "garden" | "loop";
+export type ReliefKind = "curve" | "engraving" | "garden" | "loop" | "field";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
 export type ReliefRim = "frame" | "open";
 
@@ -130,6 +140,8 @@ export type ReliefPhysical = {
   births?: Births;
   // A loop's outlines by their times (history.ts), which no other source has.
   history?: History;
+  // An implicit field's levels by their values (field.ts), likewise.
+  field?: FieldSetting;
 };
 
 // The frozen source: a study's or an engraving's members as the notebook
@@ -150,6 +162,12 @@ export type ReliefSource =
   // A loop that shrinks by curve shortening, as its study asks its solver for
   // it.
   | { kind: "loop"; name: string; loop: LoopRequest }
+  // An implicit study, whose field's levels stand.
+  | {
+      kind: "field";
+      name: string;
+      studies: { config: Config; bounds: Bounds }[];
+    }
   | {
       kind: "fractal";
       name: string;
@@ -335,6 +353,8 @@ export type PlanarSolidMessage = {
   births?: Omit<Births, "colors">;
   // A loop's outlines at their times (physical.History, #783).
   history?: Omit<History, "colors">;
+  // A field's levels (physical.FieldLevels, #785).
+  field?: FieldRequest;
   // Its landings' filaments (physical.StepColors, #770).
   colors?: StepColors;
   // Height where the lines crowd (physical.Density, #774); a draft is for the
@@ -443,6 +463,14 @@ export function studyRelief(
 ): ReliefSource | undefined {
   const c = study.config;
   if (!reliefFormats(c)) return undefined;
+  // An overlay's members of another field would be other studies: the study's own
+  // field stands.
+  if (c.curve.format === "implicit")
+    return {
+      kind: "field",
+      name,
+      studies: [{ config: structuredClone(c), bounds: { ...study.bounds } }],
+    };
   const f = study.family;
   if (f?.enabled && !familyBudget(c, f).error) {
     const current = targetValue(c, f.target, study.length);
@@ -524,9 +552,25 @@ export const defaultRelief = (
     simplify: true,
     history: structuredClone(openingHistory),
   }),
+  // Raised levels close up where they crowd.
+  ...(kind === "field" && { simplify: true }),
   ...(kind !== "garden" && roles && { roles }),
   profile: profileValues(defaultProfiles[0]),
 });
+
+// A study's new settings. closed says that its drawing found every level of an
+// implicit field closed.
+export const openingFor = (
+  source: ReliefSource,
+  study: PlanarStudy,
+  closed = false,
+): ReliefPhysical =>
+  source.kind === "field"
+    ? {
+        ...defaultRelief("field"),
+        field: openingField(study.config, study.family, closed),
+      }
+    : defaultRelief(source.kind, studyRoles(study.layers));
 
 // What a kept relief's settings open on, group by group, for a link to take in
 // place of a value it cannot carry (study-link.ts, settleStudy).
@@ -544,6 +588,13 @@ export function openingRelief(
     mount: bonded ? bondedMount() : defaultMount(),
   };
 }
+export const openingStudyRelief = (
+  p: ReliefPhysical,
+  study: PlanarStudy,
+): ReliefPhysical => ({
+  ...openingRelief("curve", p),
+  field: openingField(study.config, study.family, false),
+});
 export function openingEscapeRelief(p: EscapePhysical): EscapePhysical {
   const c = p.contour;
   return {
@@ -571,14 +622,17 @@ export function reliefRequest(
   p: ReliefPhysical,
 ): PlanarSolidMessage {
   const garden = source.kind === "garden",
-    loop = source.kind === "loop";
-  const history = historyOf(source, p);
+    loop = source.kind === "loop",
+    field = source.kind === "field";
+  const history = historyOf(source, p),
+    levels = fieldOf(source, p);
   const climb = climbOf(source, p),
     births = birthsOf(source, p),
     colors =
       climbColors(source, p) ??
       birthColors(source, p) ??
-      historyColors(source, p),
+      historyColors(source, p) ??
+      fieldColors(source, p),
     density = crowdingOf(source, p);
   return {
     version: physicalVersion,
@@ -586,19 +640,25 @@ export function reliefRequest(
       ? { kind: "garden", name: source.name, garden: source.garden }
       : loop
         ? { kind: "loop", name: source.name, loop: source.loop }
-        : {
-            kind: source.kind,
-            name: source.name,
-            studies: source.studies,
-            ...(source.labels && { labels: source.labels }),
-            // Only a climb in their order reads them.
-            ...(climb?.order && { values: source.values }),
-            ...(source.lines && { lines: source.lines }),
-          },
+        : field
+          ? { kind: "field", name: source.name, studies: source.studies }
+          : {
+              kind: source.kind,
+              name: source.name,
+              studies: source.studies,
+              ...(source.labels && { labels: source.labels }),
+              // Only a climb in their order reads them.
+              ...(climb?.order && { values: source.values }),
+              ...(source.lines && { lines: source.lines }),
+            },
     // The curve alone rises with its curvature, whatever lines wait.
     ...(climb?.turns
       ? { roles: ["curve" as const] }
-      : !garden && !loop && !density && p.roles && { roles: [...p.roles] }),
+      : !garden &&
+        !loop &&
+        !field &&
+        !density &&
+        p.roles && { roles: [...p.roles] }),
     ...(!garden && !loop && p.disk && { disk: { ...p.disk } }),
     diameter: p.diameter,
     // Where lines crowd there are none to give a width, a rim or a tolerance:
@@ -606,13 +666,15 @@ export function reliefRequest(
     design: density
       ? { treatment: "raised", line: 2, floor: p.floor, relief: 1.2 }
       : {
-          treatment: loop ? "raised" : p.treatment,
+          treatment: loop || field ? "raised" : p.treatment,
           line: p.line,
           floor: p.floor,
           relief: p.relief,
           // Terraces have no features to remove: their own widths are checked.
-          ...(p.simplify && history?.form !== "filled" && { simplify: true }),
-          ...(p.faceDown && !loop && { faceDown: true }),
+          ...(p.simplify &&
+            history?.form !== "filled" &&
+            levels?.form !== "filled" && { simplify: true }),
+          ...(p.faceDown && !loop && !field && { faceDown: true }),
         },
     ...(!garden && { rim: density ? "open" : (p.rim ?? "frame") }),
     ...(p.grid !== undefined && { grid: p.grid }),
@@ -625,6 +687,7 @@ export function reliefRequest(
     ...(climb && { climb }),
     ...(births && { births }),
     ...(history && { history }),
+    ...(levels && { field: levels }),
     ...(colors && { colors }),
     ...(density && { density: { ...density } }),
   };
@@ -673,6 +736,18 @@ export function reliefLabel(
     "history.high": "High rise (mm)",
     "history.riser": "Riser profile",
     "history.chamfer": "Chamfer (layers)",
+    field: "Form",
+    "field.form": "Form",
+    "field.which": "Levels",
+    "field.levels": "Levels",
+    "field.from": "Levels from",
+    "field.to": "Levels to",
+    "field.count": "Levels in the family",
+    "field.order": "Form",
+    "field.heights": "Heights",
+    "field.high": "High rise (mm)",
+    "field.riser": "Riser profile",
+    "field.chamfer": "Chamfer (layers)",
     density: "Heights",
     "density.blur": "Blur radius (mm)",
     "density.high": "High rise (mm)",
@@ -742,7 +817,7 @@ const linkFields: Record<string, string> = {
 export const linkField = (path: string) =>
   linkFields[path] ??
   path
-    .replace(/^(contour\.rise|climb|births|history)\.colors\b/, "colors")
+    .replace(/^(contour\.rise|climb|births|history|field)\.colors\b/, "colors")
     .replace(/^contour\.rise\b/, "steps");
 
 const profileLengths: readonly ProfileLength[] = [
@@ -823,6 +898,7 @@ export function reliefProblem(
   if (p.births && source?.kind === "garden" && birthsOf(source, p))
     return birthsProblem(p.births, generationsOf(source.garden));
   if (p.history && source?.kind === "loop") return historyProblem(p.history);
+  if (p.field && source?.kind === "field") return fieldProblem(source, p.field);
   return p.climb?.levels !== undefined && p.climb.colors
     ? colorsProblem(p.climb.colors, p.climb.levels, "landing")
     : undefined;
@@ -924,6 +1000,7 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
     climb: { optional: climbSchema },
     births: { optional: birthsSchema },
     history: { optional: historySchema },
+    field: { optional: fieldSchema },
     density: { optional: crowdingSchema },
   },
 };
@@ -966,6 +1043,18 @@ export function reliefLink(value: unknown, path: string): ReliefPhysical {
       `${path}.history.chamfer must be a whole number of layers.`,
     );
   colorsText(h?.colors, `${path}.history.colors`);
+  const f = out.field;
+  if (f && !wholeFamily(f.count))
+    throw new LinkError(
+      `${path}.field.count`,
+      `${path}.field.count must be a whole number of levels.`,
+    );
+  if (f && !wholeChamfer(f))
+    throw new LinkError(
+      `${path}.field.chamfer`,
+      `${path}.field.chamfer must be a whole number of layers.`,
+    );
+  colorsText(f?.colors, `${path}.field.colors`);
   return out;
 }
 

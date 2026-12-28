@@ -42,6 +42,7 @@ import {
   escapeReliefLink,
   openingEscapeRelief,
   openingRelief,
+  openingStudyRelief,
   reliefLink,
   type EscapePhysical,
   type ReliefPhysical,
@@ -1052,7 +1053,7 @@ export function planarStudy(value: unknown): PlanarStudy {
 // What each kept workshop opens on, for a link that cannot carry a value as it
 // was left. The lace is absent: it names the value itself, and holds its link.
 linkedGroups("2d", planarStudy, {
-  physical: (p: ReliefPhysical) => openingRelief("curve", p),
+  physical: (p: ReliefPhysical, study) => openingStudyRelief(p, study),
   "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p),
   "shorten.physical": (p: ReliefPhysical) => openingRelief("loop", p),
   "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p),

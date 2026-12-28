@@ -400,6 +400,20 @@ An inverted view prints about the circle that holds its pole, such as **A window
 
 A drawn loop takes a few seconds to follow. The status line says which part is under way and about how long is left, and **Cancel** stops it. Another form, height or size of the same loop is then quick. Your study stays as it was. A copied link keeps the settings but, as always, a drawn loop's smooth fit rather than its outline.
 
+### A field's levels
+
+**Make physical…** over an implicit curve stands its levels one above another, like a model of a landscape ([definitions](mathematics.md#a-fields-levels-in-relief)). Start with **Where Two Islands Meet**, or with **Cassini ovals & the lemniscate** and its own **Make physical…**.
+
+- **Form.** **Filled terraces** stands every point on the last level its `F` has passed, so each step's edge is a level of the field. **Raised lines** draws each level as a line. A study whose contours all close opens as terraces, and any other as lines.
+- **Levels** are the study's own, a family of them, or both, as the study draws them to begin with. Changing them here leaves the study alone. All the constants a level takes work in **Levels from** and **Levels to**.
+- **Heights** follow `F` **In proportion**, or rise in **Even steps**.
+- **Reverse the climb**, under the drawing, chooses whether lower or higher values stand high: two islands, or two hollows.
+- **Follow a level** marks one and says what it is: its value and height, how many islands or hollows it has, and where it touches itself. Two of Cassini's ovals touch at the level `a⁴`. Zoom in there: the tips all but meet, and no bridge joins them. **From above** rings every contact.
+- **What can be filled.** Terraces need `F` to be continuous. At a pole, as in **Circles through two points**, it jumps past levels it never takes. The refusal says where, and its button raises the lines instead.
+- The report also names the values at which lines join or part, the levels the plaque never reaches, and the height of each one that stands.
+
+**Part of the drawing** chooses another disk of the plane. Empty, it holds every closed level, or as much of the window as a disk can. Terraces the edge cuts to slivers fail **Terraces' narrowest width**: choose another disk or other levels, or raise the lines.
+
 ### Where lines crowd
 
 **Heights**, **Rise where lines crowd** turns a study's straight construction lines into one surface, high where many of them pass ([definitions](mathematics.md#line-density-reliefs)). The curve the lines touch rises as a ridge, though it is never drawn. Try **Chords & a cardioid**.
