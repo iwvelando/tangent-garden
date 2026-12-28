@@ -289,7 +289,7 @@ A damaged or edited link leaves the current study unchanged and names the field 
 
 ## Make a study physical
 
-**Make physical…**, at the end of the 2D notebook's header, opens a workshop for a printable round plaque of the study's curves. It is offered for a curve with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. With a finite engraving on, the plaque holds every member. The Apollonian garden offers it too, beside **Export image**. An inverted view offers it only where its pole lies inside a circle, which then holds the rest and becomes the rim. In the examples gallery, **3D printable** lists exactly the examples it can print. Stop a motion first. The workshop holds the study as it was when it opened; **Return to study**, or Escape, goes back to it unchanged, with the workshop's settings kept for next time. **A lamp's lace** prints its sixteen caustics on their mirror; **A rose window made only of circles** prints the packing ([definitions](mathematics.md#printable-planar-reliefs)).
+**Make physical…**, at the end of the 2D notebook's header, opens a workshop for a printable round plaque of the study's curves. It is offered for a curve with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. An implicit curve prints [its levels](#a-fields-levels) and a cyclic pursuit [its arms](#a-chase-that-climbs). With a finite engraving on, the plaque holds every member. The Apollonian garden offers it too, beside **Export image**. An inverted view offers it only where its pole lies inside a circle, which then holds the rest and becomes the rim. In the examples gallery, **3D printable** lists exactly the examples it can print. Stop a motion first. The workshop holds the study as it was when it opened; **Return to study**, or Escape, goes back to it unchanged, with the workshop's settings kept for next time. **A lamp's lace** prints its sixteen caustics on their mirror; **A rose window made only of circles** prints the packing ([definitions](mathematics.md#printable-planar-reliefs)).
 
 The settings are the lace's ([Make a lace physical](#make-a-lace-physical)): treatment, diameter, line width, floor, relief, wall preset, removing features below the minimums, face down, the printer and its values, and the grid step. A study adds:
 
@@ -413,6 +413,18 @@ A drawn loop takes a few seconds to follow. The status line says which part is u
 - The report also names the values at which lines join or part, the levels the plaque never reaches, and the height of each one that stands.
 
 **Part of the drawing** chooses another disk of the plane. Empty, it holds every closed level, or as much of the window as a disk can. Terraces the edge cuts to slivers fail **Terraces' narrowest width**: choose another disk or other levels, or raise the lines.
+
+### A chase that climbs
+
+**Make physical…** over a cyclic pursuit turns every pursuer's path into an arm that climbs with the chase's clock ([definitions](mathematics.md#a-chase-in-relief)). Start with **Seven Climb as One**, then compare **The Slow One Is Caught**.
+
+- **Follow the chase**, under the drawing, moves the clock. Every pursuer is marked at that moment and joined to its target: the shape they make is always level. The readout gives the time, the height, how far they have run and who is nearest its target. The curves above it are each one's distance to its target.
+- **Starts at t** and **Ends at t** choose the moments that stand low and high. Empty, they are the chase's first and last. Give two plaques the same times to compare them moment by moment.
+- **High rise** is the height at the ending time. **Climb** cuts the arms into landings, each an equal stretch of time, which can take [filaments](#normals-that-rise).
+- The report says how the chase ended: a capture, your chosen end, the study's own end, or a solver that ran out of steps. A summit stands only where the pursuers were all computed to be together. Otherwise the arms end apart.
+- **Each pursuer's arm** lists how far each ran, and how much of it shows.
+
+The study's construction is not printed, since only the pursuers have a time.
 
 ### Where lines crowd
 

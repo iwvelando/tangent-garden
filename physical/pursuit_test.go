@@ -94,15 +94,30 @@ type armTruth struct {
 	at   []float64 // each moment's height
 	arms [][]complex128
 	half float64
+	near map[[2]int][][2]int // the moments and arms by place, in squares as wide as a line
+}
+
+func (a *armTruth) cell(x complex128) [2]int {
+	return [2]int{int(math.Floor(real(x) / (2 * a.half))), int(math.Floor(imag(x) / (2 * a.half)))}
 }
 
 // at x: the height, 0 where no arm reaches, and whether nothing changes nearby.
 func (a *armTruth) height(x complex128) (z float64, sure bool) {
 	const near = 0.12
+	if a.near == nil {
+		a.near = map[[2]int][][2]int{}
+		for k, row := range a.arms {
+			for j, y := range row {
+				a.near[a.cell(y)] = append(a.near[a.cell(y)], [2]int{k, j})
+			}
+		}
+	}
 	in, out := 0.0, 0.0
 	last := len(a.at) - 1
-	for j := range a.arms[0] {
-		for k := range a.at {
+	at := a.cell(x)
+	for c := range 9 {
+		for _, m := range a.near[[2]int{at[0] + c%3 - 1, at[1] + c/3 - 1}] {
+			k, j := m[0], m[1]
 			d := cmplx.Abs(x - a.arms[k][j])
 			if d > a.half+near || k > 0 && cmplx.Abs(x-a.arms[k-1][j]) < d || k < last && cmplx.Abs(x-a.arms[k+1][j]) < d {
 				continue
@@ -162,6 +177,15 @@ func TestChaseRegularArmsKeepOneClock(t *testing.T) {
 	}
 	if d := cmplx.Abs(complex(s.Disk.X, s.Disk.Y) - center); d > 1e-6 {
 		t.Errorf("the disk is %g off the center", d)
+	}
+	if a := s.Approximation; !(a.Source > r.Solver) || !(r.Solver > 0) {
+		t.Errorf("the solver's %g mm is no part of the source's %g", r.Solver, a.Source)
+	}
+	// The arms wind over one another at the center alone, alike.
+	for j, a := range r.Arms {
+		if a.Shown < .85 || a.Shown > .97 || math.Abs(a.Shown-r.Arms[0].Shown) > .02 {
+			t.Errorf("%g of arm %d shows, and %g of the first", a.Shown, j+1, r.Arms[0].Shown)
+		}
 	}
 	mm := func(z complex128) complex128 {
 		return (z - complex(s.Disk.X, s.Disk.Y)) * complex(s.Scale, 0)
@@ -316,6 +340,9 @@ func TestChaseInterval(t *testing.T) {
 		if r.Stop != c.stop || math.Abs(r.End-c.end) > 1e-8 || r.From != c.from || math.Abs(r.To-to) > 1e-8 {
 			t.Errorf("%+v: %s", c, chased(r))
 		}
+		if d := r.Arms[1].Distance; math.Abs(d-(c.end-c.from)) > 1e-8 {
+			t.Errorf("%+v: a pursuer ran %g, want %g", c, d, c.end-c.from)
+		}
 		rise := func(at float64) float64 { return 2.6 + 20*(at-c.from)/(to-c.from) }
 		for _, u := range []float64{.01, .4, .7} {
 			at := c.from + u*(c.end-c.from)
@@ -343,6 +370,14 @@ func TestChaseSaysHowItEnds(t *testing.T) {
 	s = buildPlanar(t, chasing(t, regularStart(5, 0, 1, 0, 1), 1e-3, 0, 10))
 	if c := note(s); c.Status != StatusPass {
 		t.Errorf("a meeting: %+v", c)
+	}
+	// Cut with everyone within a line's width, it is still no meeting.
+	near := .99 / math.Sin(math.Pi/5)
+	q := chasing(t, regularStart(5, 0, 1, 0, 1), 1e-3, 0, 10)
+	q.Climb.To = &near
+	s = buildPlanar(t, q)
+	if r := s.ClimbReport.Chase; r.Stop != ChaseCut || r.Spread > 2 || r.Together {
+		t.Errorf("a chase cut close: %s", chased(r))
 	}
 	// Four that wind round one another faster and faster, for the solver to follow
 	// to a millionth.
@@ -450,9 +485,13 @@ func TestChaseStillPursuerIsAPost(t *testing.T) {
 
 // Every moment holds each pursuer at one height, on the solid itself.
 func TestChaseMoments(t *testing.T) {
-	for _, levels := range []int{0, 5} {
+	for _, levels := range []int{0, 5, -5} {
 		q := chasing(t, uneven, .01, 0, 2.5)
-		q.Climb.Levels = levels
+		if q.Climb.Levels = levels; levels < 0 {
+			// Steps with a slope, whose own surface is between two landings.
+			levels = -levels
+			q.Climb.Levels, q.Climb.Riser = levels, RiserSlope
+		}
 		s := buildPlanar(t, q)
 		r := s.ClimbReport.Chase
 		if len(r.Moments) != (chaseMoments+1)*(2+4*len(uneven)) {

@@ -1272,7 +1272,7 @@ A disk's own distance grows without end toward the ideal boundary, which on a bo
 
 ## Printable planar reliefs
 
-Make physical also turns a 2D study's curves, an implicit study's levels, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
+Make physical also turns a 2D study's curves, an implicit study's levels, a pursuit's paths, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
 
 ### Sources and roles
 
@@ -1283,6 +1283,7 @@ Make physical also turns a 2D study's curves, an implicit study's levels, a fini
 | Garden | the packing's generation settings, without a view's window, kept circle or glide, and with its inversion if one circle holds the image | `circles` |
 | Loop | a closed loop, as its study asks the [curve-shortening](#curves-that-smooth-themselves) solver for it, and the `history` that chooses its times | `outlines` |
 | Field | one implicit study, and the `field` that chooses its [levels](#a-fields-levels-in-relief) | `levels` |
+| Pursuit | one [cyclic pursuit](#cyclic-pursuit), and the `climb` whose clock its [arms](#a-chase-in-relief) keep | `arms` |
 | Polylines | a consumer's finite linework: polylines and whole circles in its own units | `lines` |
 
 The construction is the derived curve, with an offset stack's members or a circle envelope's branches. A caustic's virtual points, behind their rays, which the notebook dashes, are never admitted: they become breaks, and the report counts them. Construction lines are admitted only when chosen, as many as the study's lines setting draws, each an exact segment or circle from the engine's own rays:
@@ -1292,7 +1293,7 @@ The construction is the derived curve, with an offset stack's members or a circl
 - a pole's line to each foot, and a source's incident light, from a point source or from past the drawing;
 - the generating circles.
 
-Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. An implicit study is a source of its own, a field. Iterated maps, pursuits and vector fields are refused by name. A garden's inversive view is admitted when its pole lies inside a circle ([below](#circles-that-rise-by-generation)), and otherwise refused under `source.garden.inversion`. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
+Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. An implicit study is a source of its own, a field, and so is a pursuit. Iterated maps and vector fields are refused by name. A garden's inversive view is admitted when its pole lies inside a circle ([below](#circles-that-rise-by-generation)), and otherwise refused under `source.garden.inversion`. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
 
 Each admitted path keeps its identity through sampling, thickening and the union. A study's curve splits at every gap the engine leaves, and piece `k` of member `i` is `m<i>/curve/<k>`, `m<i>/construction/<k>` or `m<i>/family/<j>/<k>`; its construction lines are `m<i>/lines/<k>`, `m<i>/pole/<k>`, `m<i>/incident/<k>` and `m<i>/circle/<k>`, `k` the ray's or circle's index. A garden circle is `circle/<b>,<X>,<Y>`, its exact identity, with `;<b>,<X>,<Y>` for √3 coefficients. Gaps stay gaps: two pieces are never joined, and their ends must keep the gap like any separate pieces (below).
 
@@ -1623,6 +1624,43 @@ The refusal names the level and the place, and the workshop offers lines. Lines 
 
 **Checked by** `engine/level_field_test.go` and `physical/implicit_test.go`: Cassini's levels below, at and above `a⁴` for three shapes, on and off grid points, against pieces of `{F < c}` counted by flooding an independent lattice; `F` turned over; circles; four pools around a hill; a monkey saddle and twelve diameters through one point; a lattice of saddles; the pole of `y/(x² + y² − a²)`; and undefined regions. The solids are read back from their triangles: 6,000 points of a plaque stand where a separate formula for `F` puts them, both ways up, and sections through the lemniscate's layer have two islands of area `a²` each with a gap between, one at 23° included.
 
+#### A chase in relief
+
+A [cyclic pursuit](#cyclic-pursuit) can climb in its own time (`physical/pursuit.go`, the source `pursuit`). Every pursuer's path is a raised line, an arm, and every arm is as high at time `t` as the one clock says:
+
+`z(t) = floor + low + (high − low)(t − t₀)/(t₁ − t₀)`.
+
+So the pursuers of one moment all stand at one height, however far each has run, and a horizontal cut through the arms' tops is the polygon they form. Gallery examples **Seven Climb as One** and **The Slow One Is Caught** share one scale of time.
+
+**On a cone.** From a regular polygon at equal speeds the distance to the center is `r(t) = r₀ − vt sin(π/n)`, which falls as evenly as the height grows. The arms are logarithmic spirals drawn on a cone, and the height at any distance from the center follows from the speed alone.
+
+**The interval.** `climb.from` is `t₀`, the starting frame, which stands low; left out, it is the start of the study's domain. `climb.to` is `t₁`, which stands high; left out, it is the last moment the chase is known. A start before the domain or after the chase, and an end at or before the start, are refused under their fields. A chase that ends before a chosen `t₁` stops lower, at its own time's height, so that two plaques given one interval can be compared moment by moment.
+
+**Arms.** Each is read from the solver's state between its steps, not from the study's samples. A stretch is halved until it is no longer than a millimeter, turns by no more than 0.2 radians and bulges no more than a twentieth of the tolerance from its chord. Each pursuer runs at one speed, so height is straight along a stretch. Stretches join as [a turning curve's](#curvature-as-height) do. Where arms cross or crowd, the higher stands over its whole width with solid beneath. The frame stands at the low rise. A pursuer that runs no farther than a grid step, a still one above all, is a post at the last moment's height, since a line that short would be a cliff within its own width.
+
+**The disk.** Left automatic, it is the smallest that holds every arm over the interval. An arm that leaves a chosen disk is cut at its edge and keeps its own times' heights inside.
+
+**Where it ends.** An arm ends at the last moment computed, never at a guessed center. The note **Where the chase ends** and `climb.chase.stop` keep four ends apart:
+
+- `capture`: a pursuer came within the capture distance of its target, which stops the chase for everyone. `together` says that every two arms then end within a line's width, so that they print as one summit. Otherwise the arms end apart, with nothing between them.
+- `cut`: the chosen end, with the chase still running.
+- `domain`: the study's own end, likewise.
+- `exhausted`: the solver ran out of steps. Four pursuers that wind tightly can do so at a capture distance of 10⁻⁶.
+
+**What is proven of a meeting.** Every pursuer runs straight at a point of the convex hull of them all, so the hull never grows, at any speeds, and whatever followed the last moment would lie inside it. `spread` is its diameter on the plaque. For one speed `v > 0` there is also a time. The perimeter `L` of their polygon falls at `v Σ(1 − cos φᵢ)`, `φᵢ` its turn at each corner. The turns of a closed polygon add up to at least `2π`, so the rate is at least `v·cₙ`, with `cₙ = 4` for `n ≤ 4`, two corners that turn right back, and `cₙ = n(1 − cos(2π/n))` for more, equal turns. If pursuers that meet run on together, `n` only falls and `cₙ` only grows, so all have met by `t + L/(v·cₙ)` (`engine.ChaseRun.MeetsBy`, reported as `meetsBy`). A regular polygon of four or more takes exactly that long: `r₀/(v sin(π/n))` from its start. Neither bound is drawn.
+
+**Accuracy.** The chase is solved a second time at a tolerance a hundred times looser. The most the two differ over 401 even moments, with the bulge above, counts in **Source approximation** beside the simplification.
+
+**The lowest contact** is the lowest place where the middles of two arms lie within a line's width, on the lower of the two: outside it the arms stand apart. It is read at places at most 0.2 mm apart. Removing features below the minimums also fills narrower gaps beyond it.
+
+**Landings, profiles, filaments and seats** apply as to any climb. [Landings](#landings) then stand for equal stretches of time.
+
+**Limits.** Up to 16 pursuers and 40,000 solver steps, as the study. The solid is built under the ceilings of a turning curve, since every stretch borders the next: sixteen arms at 300 mm pass the ordinary ceiling on contour points and take 189,000 triangles under these, 3.9 s and 169 MiB natively. With 100 landings they take 159,000, 5.4 s and 153 MiB.
+
+**In the report,** `climb.chase` gives the interval, the end and why, the nearest pair and its gap, the spread, the meeting bound, the lowest contact, and for each pursuer its speed, distance, length, top and the share no higher arm covers. The package records the same beside its settings. Beside the mesh, 401 even moments hold every pursuer's place, the top over it and the solid's own, which the workshop follows.
+
+**Checked by** `engine/chase_test.go` and `physical/pursuit_test.go`: regular polygons against the closed form at speeds other than 1, with heights predicted from the distance to the center; unequal speeds and a displaced start against a separate Runge–Kutta integration; the solid's surface at over 70,000 points of its triangles; every end; a cut disk; an open center after a wide capture; the lowest contact against the number of pieces the solid has outside and inside it; and the meeting bound against random chases run until one pursuer is left.
+
 #### Landings
 
 A climb can be cut into `n` level landings (`physical/landings.go`, the request's `climb.levels`). Without it the climb is smooth, and the two rises mean the same either way.
@@ -1809,6 +1847,7 @@ The pair hangs from both anchors `a_L` and `a_R`, as turned; its tilt is 0. With
 | Mandelbrot and Julia levels: continuous, stepped, terraced, framed | One flat face; the steps rise from the grown floor | Offered |
 | A loop's history, as ridges or filled | One flat face; the outlines rise from the grown floor | Offered |
 | A field's levels, as terraces or lines | One flat face; the levels rise from the grown floor | Offered |
+| A pursuit's arms, smooth or terraced | One flat face; the arms rise from the grown floor | Offered |
 | Any of these, or a terraced climb, with filaments assigned | The Floor part and one part per band or level | Offered: the seat is cut into the Floor part (below) |
 | A lace disk with a floor | One flat face | Offered |
 | Openwork, or printed face down | No back, or the back faces up | Refused under the back |
@@ -2011,7 +2050,7 @@ A dendrite Julia set (`c = i`) filled between `ν = 5, 8, 11` at 120 mm narrows 
 
 #### Filaments by band
 
-With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, a climb cut into [landings](#landings), [a loop's history](#a-loops-history-in-relief) or [a field's levels](#a-fields-levels-in-relief), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
+With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, a climb cut into [landings](#landings), [a pursuit's arms](#a-chase-in-relief) among them, [a loop's history](#a-loops-history-in-relief) or [a field's levels](#a-fields-levels-in-relief), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
 
 Each level of a contour, or each landing of a climb that prints, has a **rank** in the rise order, 0 the lowest. Filaments go to ranks one of two ways: they cycle over every rank (`colors{filaments, base}`), or neighbors share one as a band (`colors{bands, floor}`). A climb counts its landings after levels that share a layer have merged.
 
