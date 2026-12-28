@@ -517,3 +517,25 @@ func TestAFilledHistorysCellsFollowTheLastOutline(t *testing.T) {
 		}
 	}
 }
+
+// The widest plaques, and as many outlines as one takes, are built and checked to
+// the end rather than stopped at a flat relief's ceilings.
+func TestWideHistoriesAreCheckedToTheEnd(t *testing.T) {
+	for name, change := range map[string]func(*History){
+		"filled":    func(o *History) { o.Form, o.Start = HistoryFilled, HistoryFromInward },
+		"64 ridges": func(o *History) { o.Count, o.High = maxHistory, 40 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := with(historyRequest(flowerLoop(5, 0.3), HistoryRidges), change)
+			q.Diameter, q.Grid = 300, 0
+			q.Design.Simplify = q.History.Form == HistoryRidges
+			s, err := BuildPlanarSolid(q, PlanarLimits(q))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c := planarCheck(t, s, "intersections"); c.Status != StatusPass {
+				t.Errorf("%+v", c)
+			}
+		})
+	}
+}

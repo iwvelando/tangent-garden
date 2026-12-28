@@ -541,6 +541,7 @@
       "TestTurnsStraightStandsWithTheFrame",
       "TestTurnsTightTurns",
       "TestUnsteppedRecordsNoSteps",
+      "TestWideHistoriesAreCheckedToTheEnd",
       "TestWrapPlainShell",
       "TestZoetropeAxle",
       "TestZoetropeAxleDetail",

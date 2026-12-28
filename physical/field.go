@@ -181,7 +181,7 @@ var DensityLimits = Limits{
 }
 
 // PlanarLimits is the ceilings a planar request builds under in the app: a
-// line-density relief's, or DefaultLimits.
+// line-density relief's, a turning curve's, a loop's history's, or DefaultLimits.
 func PlanarLimits(q PlanarSolidRequest) Limits {
 	if q.Density != nil {
 		return DensityLimits
@@ -189,7 +189,26 @@ func PlanarLimits(q PlanarSolidRequest) Limits {
 	if q.Climb != nil && q.Climb.Turns != "" {
 		return TurnLimits
 	}
+	if q.History != nil {
+		return HistoryLimits
+	}
 	return DefaultLimits
+}
+
+// HistoryLimits are the ceilings a loop's history builds under (#783). At 300 mm
+// six terraces of a flower took 22 million pairs, which the default 20 million
+// left unresolved, and 64 ridges passed DefaultLimits' points at 170,000
+// triangles, 4 s natively. The triangles stay the default's, against memory: 64
+// terraces pass them there.
+var HistoryLimits = Limits{
+	Strokes:     DefaultLimits.Strokes,
+	Nodes:       DefaultLimits.Nodes,
+	Evaluations: DefaultLimits.Evaluations,
+	Vertices:    600_000,
+	Triangles:   DefaultLimits.Triangles,
+	PairTests:   120_000_000,
+	Rounds:      DefaultLimits.Rounds,
+	Package:     DefaultLimits.Package,
 }
 
 // BowlGCPercent is the collector's target a bowl builds under in the
