@@ -468,6 +468,16 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
           .getByRole("button", { name: "Return to study", exact: true })
           .click();
         await dialog.waitFor({ state: "hidden" });
+        // One whose loop evolves opens over its study, which closes in turn.
+        const flow = page.getByRole("dialog", {
+          name: "Curves that smooth themselves",
+        });
+        if (await flow.isVisible()) {
+          await flow
+            .getByRole("button", { name: "Return to study", exact: true })
+            .click();
+          await flow.waitFor({ state: "hidden" });
+        }
         console.log(`2d ${name}`);
       }
     }

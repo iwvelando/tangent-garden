@@ -257,7 +257,10 @@ test("what cannot be filled names its outlines and offers times that nest, which
     "Terraces' narrowest width",
     "Channels beside the terraces",
   ])
-    await expect(report).toContainText(name);
+    // Each a length against its need, in millimeters.
+    await expect(report).toContainText(
+      new RegExp(`${name}[^]{0,60}?[\\d.]+ mm, needs [\\d.]+ mm`),
+    );
   await expect(d.getByTestId("climb-ends")).toHaveText(
     "The first outline stands low, and later ones rise from it in steps.",
   );
@@ -488,4 +491,45 @@ test("the wait, the offers and an outline read as they stand", () => {
   ).toBe(
     "Outline 2 of 2, t = 0.5 T, stands 4.4 mm high and encloses as much as a circle 5.64 mm in radius. Higher outlines cover all of it.",
   );
+});
+
+test("the times and heights take constants and refuse variables", async ({
+  page,
+}) => {
+  await watch(page);
+  const d = await open(
+    page,
+    {},
+    {
+      ...defaultRelief("loop"),
+      grid: 0.5,
+      history: { ...openingHistory, start: "share", from: 0.1 },
+    },
+  );
+  await expect(asking(d)).toBeEnabled({ timeout: 60_000 });
+  for (const [label, text] of [
+    ["Starts at (t/T)", "1/5"],
+    ["Ends at (t/T)", "2/e"],
+    ["High rise (mm)", "3*pi"],
+    ["Low rise (mm)", "phi"],
+  ] as const) {
+    for (const bad of ["t", "x", "a", ""]) {
+      await field(d, label).fill(bad);
+      await expect(
+        d
+          .locator(".field", { has: page.getByLabel(label, { exact: true }) })
+          .locator(".field-error"),
+      ).toBeVisible();
+      await expect(asking(d)).toBeDisabled();
+    }
+    await field(d, label).fill(text);
+  }
+  await expect(asking(d)).toBeEnabled();
+  await asking(d).click();
+  await expect
+    .poll(async () => (await requests(page)).at(-1))
+    .toMatchObject({
+      design: { relief: (1 + Math.sqrt(5)) / 2 },
+      history: { from: 0.2, until: 2 / Math.E, high: 3 * Math.PI },
+    });
 });
