@@ -34,7 +34,9 @@ package shorten
 // turns at most turnLimit/2 at each vertex and its narrowest neck spans
 // 2·neckSpacings of the new spacings. Each dropped vertex's distance from
 // the new chord is the remeshing error, and the film keeps the largest.
-// Seeks replay it at the same steps. An order-2 film restarts at order 1.
+// Seeks replay it at the same steps. A print's film (nest.go) waits until none
+// lies farther than printRemesh: about a notch the halved polygon would
+// otherwise carry the drop's error on, larger than a finer solve's own. An order-2 film restarts at order 1.
 //
 // The first step, which has no Xⁿ⁻¹, is order 1. Order 2 is experimental:
 // the extrapolated geometry fails on corners and on fast tangential
@@ -53,6 +55,8 @@ type bgnFilm struct {
 	n      int
 	order  int
 	radius float64
+	work   int     // the most node updates it may take
+	remesh float64 // the most a remeshing may move the loop, over the radius
 	// Whether the last step reached its limit unshortened.
 	landedWhole bool
 	// When the solve remeshed, and the vertex count after each.
@@ -388,6 +392,9 @@ func (f *bgnFilm) coarsen(st bgnState) (bgnState, float64, bool) {
 		a, b := i/2, (i/2+1)%m
 		e = math.Max(e, pointSegment(st.x[i], st.y[i], x2[a], y2[a], x2[b], y2[b]))
 	}
+	if e > f.remesh*f.radius {
+		return st, 0, false
+	}
 	return bgnState{x: x2, y: y2}, e, true
 }
 
@@ -416,7 +423,7 @@ func (f *bgnFilm) run(x, y []float64) {
 			break
 		}
 		n := len(st.x)
-		budget := min(limits.Attempts-stats.Attempted, (limits.NodeUpdates-stats.NodeUpdates)/n)
+		budget := min(limits.Attempts-stats.Attempted, (f.work-stats.NodeUpdates)/n)
 		if budget <= 0 {
 			f.Stop = "work"
 			break
@@ -527,15 +534,18 @@ func (f *bgnFilm) Frames(times []float64) (Reply, error) {
 // inserted on each edge so that no edge is longer than L/N; a smooth loop
 // is sampled at N points of equal arclength.
 func (src *source) bgn(q LoopRequest) (*bgnFilm, int, float64, error) {
-	n := q.Nodes
+	n, to := q.Nodes, bgnTo
+	if q.print {
+		to = printTo
+	}
 	if n == 0 {
 		// Enough nodes for the narrowest neck to span neckSpacings of them,
 		// from bgnNodes up to bgnTo.
 		need := neckSpacings * src.adm.Length / (src.adm.Neck * src.adm.Radius) * 1.05
 		n = int(math.Min(bgnTo, math.Max(bgnNodes, math.Ceil(need))))
 	}
-	if n < 32 || n > bgnTo {
-		return nil, 0, 0, field("nodes", "Nodes must be from 32 to %d.", bgnTo)
+	if n < 32 || n > to {
+		return nil, 0, 0, field("nodes", "Nodes must be from 32 to %d.", to)
 	}
 	tau := q.Tau
 	if tau == 0 {
@@ -555,8 +565,8 @@ func (src *source) bgn(q LoopRequest) (*bgnFilm, int, float64, error) {
 				y = append(y, a.Y+(b.Y-a.Y)*w)
 			}
 		}
-		if len(x) > bgnTo {
-			return nil, 0, 0, &tooFine{field("nodes", "the outline needs %d nodes, more than %d", len(x), bgnTo), true}
+		if len(x) > to {
+			return nil, 0, 0, &tooFine{field("nodes", "the outline needs %d nodes, more than %d", len(x), to), true}
 		}
 	} else {
 		if src.smoothOK != "" {
@@ -568,7 +578,10 @@ func (src *source) bgn(q LoopRequest) (*bgnFilm, int, float64, error) {
 	if order == 0 {
 		order = 1
 	}
-	f := &bgnFilm{n: len(x), tau: tau, order: order, radius: src.adm.Radius}
+	f := &bgnFilm{n: len(x), tau: tau, order: order, radius: src.adm.Radius, work: limits.NodeUpdates, remesh: math.Inf(1)}
+	if q.print {
+		f.work, f.remesh = printWork*f.work, printRemesh
+	}
 	f.ws = newBGNWork(f.n)
 	f.Area0 = math.Abs(signedArea(x, y))
 	f.Extinction = f.Area0 / (2 * math.Pi)

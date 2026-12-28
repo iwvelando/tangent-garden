@@ -25,6 +25,7 @@ import {
 } from "./risers";
 import type { TurnReading, TurnReport } from "./turns";
 import type { BirthReport } from "./births";
+import type { HistoryReport } from "./history";
 
 // The rise above the floor at a line's far end, in millimeters; the relief is
 // then the rise at the curve. Levels, absent for a smooth climb,
@@ -114,6 +115,9 @@ export type ClimbReport = {
   turns?: TurnReport;
   // A packing's that rises by generation, in place of its lines (#777).
   births?: BirthReport;
+  // A loop's outlines at their times, in place of its lines, with members as
+  // the outlines and their shares of the extinction time as values (#783).
+  history?: HistoryReport;
 };
 export type ClimbMember = {
   index: number;

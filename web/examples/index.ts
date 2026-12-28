@@ -101,9 +101,8 @@ export const planarExamples: Example[] = presets.map((p) => ({
 export const reliefExamples: Example[] = reliefPresets.map((p) => ({
   title: p.title,
   caption: p.note,
-  family: "Evolutes & involutes",
-  keywords:
-    "ellipse evolute normals centers of curvature climb rise height relief printable 3d print plaque 3mf",
+  family: p.family,
+  keywords: `${p.keywords} relief printable 3d print plaque 3mf`,
   printable: true,
   fingerprint: fingerprint(p.study()),
 }));
@@ -159,7 +158,9 @@ export const shortenExamples: Example[] = shortenPresets.map((p) => ({
   caption: p.note,
   family: "Curves that smooth themselves",
   keywords:
-    "curve shortening flow curvature smoothing flower petals nest contours grayson circle shrink heat",
+    "curve shortening flow curvature smoothing flower petals nest contours grayson circle shrink heat printable 3d print relief plaque 3mf",
+  // Make physical stands any loop's history on a plaque.
+  printable: true,
   fingerprint: fingerprint(p.study),
 }));
 

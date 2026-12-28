@@ -1138,7 +1138,8 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
   // Every three-body history prints as a space-time braid, or as the drum
   // its example opens over it; and every study with a parameter, and every
   // garden but an inverted one no circle holds, as a relief
-  // (tests/relief.spec.ts), beside the reliefs that are examples themselves.
+  // (tests/relief.spec.ts), beside the reliefs that are examples themselves;
+  // and every curve that smooths itself, as its history (#783).
   const { threeBodyPresets } = await import("../web/threebody/model");
   const braids = threeBodyPresets.length;
   const { presets } = await import("../web/presets");
@@ -1149,7 +1150,9 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
     reliefPresets.length +
     presets.filter((p) => reliefFormats(p.config)).length +
     gardenPresets.filter((p) => !p.study.inversion || p.held).length;
-  const printable = lacePresets.length + braids + reliefs;
+  const { shortenPresets } = await import("../web/shorten/model");
+  const printable =
+    lacePresets.length + braids + reliefs + shortenPresets.length;
   await expect(filter).toHaveText(`3D printable ${printable}`);
   await filter.click();
   await expect(filter).toHaveAttribute("aria-pressed", "true");

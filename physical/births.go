@@ -99,12 +99,16 @@ func (b *Births) validate(q *PlanarSolidRequest) error {
 }
 
 // bornField names a climb's field as this request has it.
-func bornField(err error) error {
+func bornField(err error) error { return renamedClimb(err, "births.", "more layers per generation") }
+
+// renamedClimb gives a climb's field the name it has under prefix, where a taller
+// step takes what rather than fewer landings.
+func renamedClimb(err error, prefix, what string) error {
 	var fe *FieldError
 	if errors.As(err, &fe) {
 		if rest, ok := strings.CutPrefix(fe.Field, "climb."); ok {
-			fe.Field = "births." + rest
-			fe.Message = strings.Replace(fe.Message, "fewer landings", "more layers per generation", 1)
+			fe.Field = prefix + rest
+			fe.Message = strings.Replace(fe.Message, "fewer landings", what, 1)
 		}
 	}
 	return err

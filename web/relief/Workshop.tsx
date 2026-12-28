@@ -184,6 +184,21 @@ import {
   type ColorsReport,
   type StepColors,
 } from "./colors";
+import { HistoryControls } from "./HistoryControls";
+import {
+  crossingNote,
+  historyEnds,
+  historyHelp,
+  historyOf,
+  historyTops,
+  openingHistory,
+  outlineRow,
+  settledHistory,
+  stageText,
+  wholeOutlines,
+  type History,
+  type HistoryRefusal,
+} from "./history";
 import { DetailPanel, detailInks } from "../detail/DetailPanel";
 import { PlaqueRegion } from "../detail/PlaqueRegion";
 import { heldFeatures } from "../detail/model";
@@ -251,6 +266,11 @@ export function ReliefWorkshop({
   const viewRef = useRef<HTMLDivElement>(null);
   const source = entry.source;
   const garden = source.kind === "garden";
+  // A loop's history: its own controls choose its times and form.
+  const loop = source.kind === "loop";
+  // One whose solver takes long keeps its worker, which keeps the loop it
+  // followed: another form, size or color of it is then quick.
+  const keeps = loop && !!source.loop.loop;
   // A finite fractal source: its own controls edit the source, which the
   // plaque's settings never change.
   const fractal = source.kind === "fractal";
@@ -265,7 +285,7 @@ export function ReliefWorkshop({
   function settle(s: ReliefPhysical) {
     return settledCrowding(
       source,
-      settledBirths(source, settledClimb(source, s)),
+      settledBirths(source, settledClimb(source, settledHistory(source, s))),
       defaultRelief(source.kind),
     );
   }
@@ -328,6 +348,8 @@ export function ReliefWorkshop({
     key: string;
     // The layers the least step rises, when a riser's size did not fit it.
     least?: number;
+    // Why a loop's outlines cannot be filled, and what would nest.
+    history?: HistoryRefusal;
   }>();
   const job = useRef<EngineClient | null>(null);
   const jobId = useRef(0);
@@ -439,6 +461,8 @@ export function ReliefWorkshop({
   // Or whether an engraving's members do, one after another (#775).
   const order = climbOf(source, p)?.order;
   const inOrder = !orderUnavailable(source, { treatment: "raised" });
+  // Or whether a loop's outlines do, by their times (#783).
+  const history = historyOf(source, p);
   const noBirths = garden ? birthsUnavailable(source, p) : undefined;
   // Or whether the curve alone does, with its own curvature (#776).
   const turning = climbOf(source, p)?.turns;
@@ -450,7 +474,7 @@ export function ReliefWorkshop({
   const label = (field?: string) =>
     field
       ? (mountLabels[mountField(field, p.mount)] ??
-        reliefLabel(field, p, rising || !!births))
+        reliefLabel(field, p, rising || !!births || !!history))
       : undefined;
   const shown = scalarError
     ? { label: scalarError.name, message: scalarError.error ?? "" }
@@ -479,9 +503,12 @@ export function ReliefWorkshop({
 
   async function prepare() {
     if (blocked) return;
-    job.current?.dispose();
-    const client = new EngineClient();
-    job.current = client;
+    if (running || !keeps) {
+      job.current?.dispose();
+      job.current = null;
+    }
+    job.current ??= new EngineClient();
+    const client = job.current;
     const id = ++jobId.current;
     const q = request;
     const k = key;
@@ -501,10 +528,15 @@ export function ReliefWorkshop({
       reliefPreparingKey,
     );
     const start = performance.now();
+    // A worker is kept past a refusal, but not past a failure: one whose engine
+    // has exited, out of memory say, would answer nothing more.
+    let lost = false;
     try {
       const { result, timings } = fractal
         ? await client.fractalSolid(q as FractalSolidMessage)
-        : await client.planarSolid(q as PlanarSolidMessage);
+        : await client.planarSolid(q as PlanarSolidMessage, (stage) => {
+            if (id === jobId.current) setStatus(stageText(stage));
+          });
       if (id !== jobId.current) return;
       setPrepared({
         key: k,
@@ -532,20 +564,27 @@ export function ReliefWorkshop({
       if (id !== jobId.current) return;
       setStatus("");
       const message = e instanceof Error ? e.message : String(e);
+      const tooLarge = / would pass its ceiling$/.test(message);
+      lost = !tooLarge && !(e instanceof EngineError && e.field);
       setError({
-        message: / would pass its ceiling$/.test(message)
-          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : "fewer lines"}.`
+        message: tooLarge
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
-        ...(e instanceof EngineError && { least: e.least }),
+        ...(e instanceof EngineError && {
+          least: e.least,
+          history: e.history,
+        }),
       });
     } finally {
       if (id === jobId.current) {
         markPreparing(null, reliefPreparingKey);
         setRunning(false);
-        client.dispose();
-        if (job.current === client) job.current = null;
+        if (!keeps || lost) {
+          client.dispose();
+          if (job.current === client) job.current = null;
+        }
       }
     }
   }
@@ -825,6 +864,8 @@ export function ReliefWorkshop({
   }
   const bear = (change: (b: Births) => Births) =>
     update((s) => (s.births ? { ...s, births: change(s.births) } : s));
+  const recall = (change: (h: History) => History) =>
+    update((s) => ({ ...s, history: change(s.history ?? openingHistory) }));
   const crowd = (change: (d: Crowding) => Crowding) =>
     update((s) => (s.density ? { ...s, density: change(s.density) } : s));
 
@@ -885,9 +926,11 @@ export function ReliefWorkshop({
   const shapeRisers = (change: (s: RiserSetting) => RiserSetting) =>
     garden
       ? bear((b) => reshaped(b, change))
-      : update((s) =>
-          s.climb ? { ...s, climb: reshaped(s.climb, change) } : s,
-        );
+      : loop
+        ? recall((h) => reshaped(h, change))
+        : update((s) =>
+            s.climb ? { ...s, climb: reshaped(s.climb, change) } : s,
+          );
 
   // Reading curvature the other way is one action, as turning a climb around.
   function readTurns(turns: TurnReading) {
@@ -934,9 +977,11 @@ export function ReliefWorkshop({
             ? births
               ? "Every circle of the packing becomes a line of the plaque, standing by the generation it was born in; circles too small to print leave whole."
               : "Every circle of the packing becomes a line of the plaque, drawn as the 3MF file holds it; circles too small to print leave whole."
-            : source.kind === "engraving"
-              ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
-              : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
+            : history
+              ? `The loop as it stood when this opened, and outlines of it at ${wholeOutlines(history.count) ? plural(history.count - 1, "later time") : "later times"} as it shrinks, each at a height of its own. All keep the one place and scale.`
+              : source.kind === "engraving"
+                ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
+                : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
 
   return (
     <dialog
@@ -1014,21 +1059,55 @@ export function ReliefWorkshop({
                         retained={retained.current}
                       />
                     )}
-                    <Field label="Treatment" help={reliefHelp.treatment}>
-                      <select
-                        value={p.treatment}
-                        onChange={(e) =>
-                          set(
-                            "treatment",
-                            e.currentTarget
-                              .value as ReliefPhysical["treatment"],
+                    {loop && (
+                      <HistoryControls
+                        history={p.history!}
+                        refused={engineError?.history}
+                        share={(k) =>
+                          length(
+                            `history.${k}`,
+                            p.history![k] ?? 0,
+                            (s, v) => ({
+                              ...s,
+                              history: { ...s.history!, [k]: v },
+                            }),
+                            historyHelp[k],
                           )
                         }
-                      >
-                        <option value="raised">Raised lines</option>
-                        <option value="recessed">Recessed grooves</option>
-                      </select>
-                    </Field>
+                        high={length(
+                          "history.high",
+                          p.history!.high,
+                          (s, v) => ({
+                            ...s,
+                            history: { ...s.history!, high: v },
+                          }),
+                          historyHelp.high,
+                        )}
+                        onChange={recall}
+                        // One action: the settings and the solid of them.
+                        onOffer={(change) => {
+                          turned.current = true;
+                          recall((h) => ({ ...h, ...change }));
+                        }}
+                      />
+                    )}
+                    {!loop && (
+                      <Field label="Treatment" help={reliefHelp.treatment}>
+                        <select
+                          value={p.treatment}
+                          onChange={(e) =>
+                            set(
+                              "treatment",
+                              e.currentTarget
+                                .value as ReliefPhysical["treatment"],
+                            )
+                          }
+                        >
+                          <option value="raised">Raised lines</option>
+                          <option value="recessed">Recessed grooves</option>
+                        </select>
+                      </Field>
+                    )}
                     {paired([
                       length(
                         "diameter",
@@ -1060,18 +1139,45 @@ export function ReliefWorkshop({
                               "design.relief",
                               p.relief,
                               (s, v) => ({ ...s, relief: v }),
-                              births
-                                ? birthHelp.low
-                                : rising
-                                  ? order
-                                    ? climbHelp.lowMember
-                                    : turning
-                                      ? turnHelp.low
-                                      : climbHelp.low
-                                  : reliefHelp.relief[p.treatment],
+                              history
+                                ? historyHelp.low
+                                : births
+                                  ? birthHelp.low
+                                  : rising
+                                    ? order
+                                      ? climbHelp.lowMember
+                                      : turning
+                                        ? turnHelp.low
+                                        : climbHelp.low
+                                    : reliefHelp.relief[p.treatment],
                             ),
                           ]),
                     ])}
+                    {history && (
+                      <>
+                        {history.form === "ridges" && (
+                          <RiserControls
+                            setting={p.history!}
+                            layer={p.profile.layerHeight}
+                            least={engineError?.least}
+                            onChange={shapeRisers}
+                          />
+                        )}
+                        <ColorControls
+                          colors={p.history!.colors}
+                          levels={history.count}
+                          what="landing"
+                          floor={p.floor}
+                          framed={p.rim !== "open"}
+                          onChange={(change) =>
+                            recall(({ colors, ...h }) => {
+                              const next = change(colors);
+                              return next ? { ...h, colors: next } : h;
+                            })
+                          }
+                        />
+                      </>
+                    )}
                     {garden && (
                       <>
                         <Field label="Heights" help={birthHelp.heights}>
@@ -1145,7 +1251,7 @@ export function ReliefWorkshop({
                         )}
                       </>
                     )}
-                    {!garden && !fractal && (
+                    {!garden && !fractal && !loop && (
                       <>
                         <Field
                           label="Heights"
@@ -1444,7 +1550,7 @@ export function ReliefWorkshop({
                     )}
                     {!garden && (
                       <>
-                        {!fractal && !crowding && !turning && (
+                        {!fractal && !loop && !crowding && !turning && (
                           <>
                             <Field label="Lines" help={reliefHelp.roles}>
                               <select
@@ -1506,45 +1612,47 @@ export function ReliefWorkshop({
                             </select>
                           </Field>
                         )}
-                        <details className="lace-workshop-profile relief-disk">
-                          <summary>Part of the drawing</summary>
-                          {paired([diskField("x"), diskField("y")])}
-                          {diskField("radius")}
-                          <p className="note">
-                            {p.disk
-                              ? "A disk of the study's plane, in its units."
-                              : drawn?.automatic
-                                ? `The whole drawing: center (${readout(drawn.disk.x, 4)}, ${readout(drawn.disk.y, 4)}), radius ${readout(drawn.disk.radius, 4)}.`
-                                : "Empty: the whole drawing."}
-                          </p>
-                        </details>
+                        {!loop && (
+                          <details className="lace-workshop-profile relief-disk">
+                            <summary>Part of the drawing</summary>
+                            {paired([diskField("x"), diskField("y")])}
+                            {diskField("radius")}
+                            <p className="note">
+                              {p.disk
+                                ? "A disk of the study's plane, in its units."
+                                : drawn?.automatic
+                                  ? `The whole drawing: center (${readout(drawn.disk.x, 4)}, ${readout(drawn.disk.y, 4)}), radius ${readout(drawn.disk.radius, 4)}.`
+                                  : "Empty: the whole drawing."}
+                            </p>
+                          </details>
+                        )}
                       </>
                     )}
-                    {!crowding && (
-                      <>
-                        <CheckSetting
-                          label="Remove features below the minimums"
-                          topic="removing features below the minimums"
-                          checked={!!p.simplify}
-                          onChange={(on) =>
-                            update(({ simplify: _, ...s }) =>
-                              on ? { ...s, simplify: true } : s,
-                            )
-                          }
-                          help={reliefHelp.simplify}
-                        />
-                        <CheckSetting
-                          label="Face down"
-                          topic="Face down"
-                          checked={!!p.faceDown}
-                          onChange={(on) =>
-                            update(({ faceDown: _, ...s }) =>
-                              on ? { ...s, faceDown: true } : s,
-                            )
-                          }
-                          help={reliefHelp.faceDown}
-                        />
-                      </>
+                    {!crowding && history?.form !== "filled" && (
+                      <CheckSetting
+                        label="Remove features below the minimums"
+                        topic="removing features below the minimums"
+                        checked={!!p.simplify}
+                        onChange={(on) =>
+                          update(({ simplify: _, ...s }) =>
+                            on ? { ...s, simplify: true } : s,
+                          )
+                        }
+                        help={reliefHelp.simplify}
+                      />
+                    )}
+                    {!crowding && !loop && (
+                      <CheckSetting
+                        label="Face down"
+                        topic="Face down"
+                        checked={!!p.faceDown}
+                        onChange={(on) =>
+                          update(({ faceDown: _, ...s }) =>
+                            on ? { ...s, faceDown: true } : s,
+                          )
+                        }
+                        help={reliefHelp.faceDown}
+                      />
                     )}
                     <BackChoice
                       value={p.mount?.kind ?? "flat"}
@@ -1923,6 +2031,7 @@ export function ReliefWorkshop({
                     </div>
                   )}
                   {climb?.members &&
+                    !climb.history &&
                     !crowded &&
                     !behind &&
                     !sideways &&
@@ -1956,6 +2065,27 @@ export function ReliefWorkshop({
                         />
                       </div>
                     )}
+                  {climb?.history && !behind && !sideways && !detail && (
+                    <div className="relief-order">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          turned.current = true;
+                          recall((h) => ({
+                            ...h,
+                            order: h.order === "up" ? "down" : "up",
+                          }));
+                        }}
+                      >
+                        Reverse the climb
+                      </button>
+                      <SteadyNote
+                        testid="climb-ends"
+                        text={`${historyEnds(history!.form, history!.order)}${running ? " Preparing…" : ""}`}
+                        longest={`${historyEnds("filled", "down")} Preparing…`}
+                      />
+                    </div>
+                  )}
                   {climb?.births && !behind && !sideways && !detail && (
                     <div className="relief-order">
                       <button
@@ -2239,13 +2369,16 @@ function Report({
   const w = s.mesh.max[0] - s.mesh.min[0],
     d = s.mesh.max[1] - s.mesh.min[1],
     h = s.mesh.max[2] - s.mesh.min[2];
+  const past = s.climb?.history;
   const kept = s.members?.filter((m) => m.status === "kept").length ?? 0;
   const values = distinctReadouts(s.climb?.members?.map((m) => m.value) ?? []);
-  const what = s.cutoff
-    ? `${count(s.cutoff.admitted)} of ${count(s.cutoff.total)} circles kept${s.cutoff.left?.length ? `; circles of ${readout(s.cutoff.radius, 3)} mm or less leave whole` : ""}.`
-    : s.members && s.members.length > 1
-      ? `${count(kept)} of ${count(s.members.length)} members drawn.`
-      : `${plural(s.paths.length, "path")} drawn${s.source.clipped ? `, ${count(s.source.clipped)} cut at the disk` : ""}.`;
+  const what = past
+    ? ""
+    : s.cutoff
+      ? `${count(s.cutoff.admitted)} of ${count(s.cutoff.total)} circles kept${s.cutoff.left?.length ? `; circles of ${readout(s.cutoff.radius, 3)} mm or less leave whole` : ""}.`
+      : s.members && s.members.length > 1
+        ? `${count(kept)} of ${count(s.members.length)} members drawn.`
+        : `${plural(s.paths.length, "path")} drawn${s.source.clipped ? `, ${count(s.source.clipped)} cut at the disk` : ""}.`;
   return (
     <section
       className="lace-workshop-report"
@@ -2264,24 +2397,35 @@ function Report({
         {plural(s.mesh.components, "body", "bodies")}
         {s.faceDown ? ", turned face down for printing" : ""}. {what}{" "}
         {s.climb
-          ? s.climb.members
-            ? memberTops(s)
-            : s.climb.turns
-              ? turnTops(
-                  s.climb.turns,
-                  s.levels.Rest,
-                  s.climb.roles.some((r) => r.role === "frame"),
-                  s.climb.landings?.length,
-                )
-              : s.climb.births
-                ? birthTops(s.climb.births, s.levels.Rest)
-                : climbTops(s.climb, s.levels.Rest, riser)
+          ? past
+            ? historyTops(
+                past,
+                s.levels.Rest,
+                s.climb.roles.some((r) => r.role === "frame"),
+              )
+            : s.climb.members
+              ? memberTops(s)
+              : s.climb.turns
+                ? turnTops(
+                    s.climb.turns,
+                    s.levels.Rest,
+                    s.climb.roles.some((r) => r.role === "frame"),
+                    s.climb.landings?.length,
+                  )
+                : s.climb.births
+                  ? birthTops(s.climb.births, s.levels.Rest)
+                  : climbTops(s.climb, s.levels.Rest, riser)
           : terraced
             ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
             : s.levels.Plan > s.levels.Rest
               ? `Lines rise to ${readout(s.levels.Plan)} mm${s.top ? `, stepping by level to ${readout(s.top)} mm` : ""}${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm` : ""}.`
               : `The slab's top is at ${readout(s.levels.Rest)} mm, the grooves' floors at ${readout(s.levels.Plan)} mm.`}
       </p>
+      {past && (
+        <p className="note" data-testid="history-nesting">
+          {crossingNote(past)}
+        </p>
+      )}
       {s.climb?.riser && (
         <p className="note" data-testid="riser-report">
           {riserText(
@@ -2304,7 +2448,19 @@ function Report({
         title="Notes"
         checks={s.checks.filter((c) => !c.required)}
       />
-      {s.climb?.members && (
+      {past && (
+        <details className="lace-workshop-work">
+          <summary>Each outline's time</summary>
+          <ol className="fractal-levels" aria-label="Each outline">
+            {past.outlines.map((o, i) => (
+              <li key={o.share}>
+                {outlineRow(past, i, s.climb!.members?.[i])}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {s.climb?.members && !past && (
         <details className="lace-workshop-work">
           <summary>Each member's height</summary>
           <ol className="fractal-levels" aria-label="Each member">
@@ -2366,7 +2522,13 @@ function Report({
       )}
       <details className="lace-workshop-work">
         <summary>Construction and work</summary>
-        {terraced ? (
+        {past?.form === "filled" ? (
+          <p className="note">
+            Scale {readout(s.scale, 4)} mm per unit of the loop; grid step{" "}
+            {readout(s.grid, 3)} mm. Terrace edges lie within about{" "}
+            {readout(s.approximation.bound, 3)} mm of the flow's own outlines.
+          </p>
+        ) : terraced ? (
           <p className="note">
             Scale {readout(s.scale, 4)} mm per unit of the source; grid step{" "}
             {readout(s.grid, 3)} mm. Terrace edges follow the sampled field,
@@ -2392,7 +2554,9 @@ function Report({
         )}
         <p className="note">
           {count(s.source.points)} source points,{" "}
-          {terraced ? "" : `${count(s.stats.strokes)} strokes, `}
+          {terraced || past?.form === "filled"
+            ? ""
+            : `${count(s.stats.strokes)} strokes, `}
           {count(s.stats.nodes)} field nodes, {count(s.stats.vertices)}{" "}
           vertices, {count(s.stats.triangles)} triangles,{" "}
           {count(s.stats.pairTests)} triangle-pair tests. Prepared in{" "}

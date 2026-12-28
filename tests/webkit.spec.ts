@@ -5180,3 +5180,43 @@ test("a relief's wall guide saves in Safari as a PDF that rereads at true size",
   expect(Math.abs(shanks[1][0] - shanks[0][0] - 70)).toBeLessThan(1e-3);
   await expect(d).toBeVisible();
 });
+
+// Safari rings a way back focused by script after a tap. A loop's history opens
+// its flow first and the relief from there, which must still know of the tap.
+for (const [title, over] of [
+  ["The Flower Remembers", "Curves that smooth themselves"],
+  ["The Crown of Curvature", undefined],
+] as const)
+  test(`${title} opens and closes in Safari with a ring only for the keyboard`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const d = page.getByRole("dialog", { name: "A printable relief" });
+    const back = d.getByRole("button", { name: "Return to study" });
+    const quiet = "[data-quiet] :focus, [data-quiet]:focus";
+    for (const via of ["pointer", "keyboard"] as const) {
+      await page
+        .getByRole("button", { name: "Browse notebook examples" })
+        .click();
+      const card = page
+        .getByRole("dialog", { name: "Notebook examples" })
+        .locator(`[data-example-title="${title}"]`);
+      if (via === "pointer") await card.click();
+      else await card.press("Enter");
+      await expect(back).toBeFocused();
+      const rings = via === "pointer" ? 1 : 0;
+      await expect(page.locator(quiet)).toHaveCount(rings);
+      if (via === "pointer") await back.click();
+      else await back.press("Enter");
+      await expect(d).toBeHidden();
+      if (!over) continue;
+      // Back to the flow, as it was reached, then to the notebook.
+      const flow = page.getByRole("dialog", { name: over });
+      await expect(
+        flow.getByRole("button", { name: "Make physical…" }),
+      ).toBeFocused();
+      await expect(page.locator(quiet)).toHaveCount(rings);
+      await flow.getByRole("button", { name: "Return to study" }).click();
+      await expect(flow).toBeHidden();
+    }
+  });

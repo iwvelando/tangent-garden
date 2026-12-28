@@ -534,6 +534,11 @@ func Solve(q Request) (*Film, error) {
 	if err := validate(q); err != nil {
 		return nil, err
 	}
+	return solveConvex(q)
+}
+
+// solveConvex is Solve without the request's limits (solveBloom).
+func solveConvex(q Request) (*Film, error) {
 	s, n := q.Seed, q.Nodes
 	m := float64(s.Mode)
 	f := &Film{tau: q.Tau}

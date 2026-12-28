@@ -48,7 +48,11 @@ declare const tangentGardenFit: (
 ) => string | { json: string; lifted: import("./lifted").Lifted };
 // A plaque from a lace study (physical.BuildLaceSolid): its report as
 // JSON beside the solid and its 3MF package on one buffer.
-declare const tangentGardenPlanarSolid: (json: string) =>
+declare const tangentGardenPlanarSolid: (
+  json: string,
+  // Hears what a relief that takes a while does next, as JSON.
+  stage: (json: string) => void,
+) =>
   | string
   | {
       json: string;
@@ -1633,7 +1637,9 @@ self.onmessage = async ({
       if (json.length > 16 << 20)
         throw new Error("Relief settings are too large.");
       const start = performance.now();
-      const raw = tangentGardenPlanarSolid(json);
+      const raw = tangentGardenPlanarSolid(json, (stage) =>
+        self.postMessage({ id: data.id, progress: JSON.parse(stage) }),
+      );
       const prepared = performance.now();
       if (typeof raw === "string") {
         const r = JSON.parse(raw);

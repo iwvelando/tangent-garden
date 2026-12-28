@@ -50,6 +50,10 @@ const lengths = new Set([
   "landing-rise",
   "ridge",
   "approximation",
+  "nested",
+  "tread",
+  "terrace-widths",
+  "terrace-gaps",
 ]);
 
 // The inks of a stepped plan's tops, lowest first: the motif's ink and a

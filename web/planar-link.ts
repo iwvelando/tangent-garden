@@ -1054,6 +1054,7 @@ export function planarStudy(value: unknown): PlanarStudy {
 linkedGroups("2d", planarStudy, {
   physical: (p: ReliefPhysical) => openingRelief("curve", p),
   "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p),
+  "shorten.physical": (p: ReliefPhysical) => openingRelief("loop", p),
   "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p),
   "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),
   "threeBody.physical": (_: unknown, study) =>
@@ -1360,7 +1361,19 @@ function laceStudy(value: unknown): LaceStudy {
 // as the outline it was drawn as (linkShorten in shorten/model.ts); links
 // made before it have no loop and name no "loop" family.
 function shortenStudy(value: unknown): ShortenStudy {
-  const out = conform<Omit<ShortenStudy, "loopPoints">>(
+  // Make physical's settings have a schema of their own.
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    const { physical, ...rest } = value as Record<string, unknown>;
+    if (physical !== undefined)
+      return {
+        ...shortenStudyFields(rest),
+        physical: reliefLink(physical, "shorten.physical"),
+      };
+  }
+  return shortenStudyFields(value);
+}
+function shortenStudyFields(value: unknown): ShortenStudy {
+  const out = conform<Omit<ShortenStudy, "loopPoints" | "physical">>(
     value,
     {
       fields: {

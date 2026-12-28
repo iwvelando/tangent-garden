@@ -108,6 +108,12 @@ func SolveBloom(q BloomRequest) (*Film, error) {
 	if err := validateBloom(q); err != nil {
 		return nil, err
 	}
+	return solveBloom(q)
+}
+
+// solveBloom is SolveBloom without the request's limits, for the finer grid
+// an outline's uncertainty is judged against (nest.go).
+func solveBloom(q BloomRequest) (*Film, error) {
 	s, n := q.Seed, q.Nodes
 	f := &Film{tau: q.Tau}
 	f.Area0 = math.Pi * s.Radius * s.Radius * (1 + s.Depth*s.Depth/2 + s.Ruffle*s.Ruffle/2)

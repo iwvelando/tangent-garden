@@ -10,6 +10,8 @@ import {
   defaultRecursivePhysical,
 } from "../web/recursive-solid/model";
 import { openingBands } from "../web/relief/colors";
+import { openingHistory } from "../web/relief/history";
+import { defaultShorten } from "../web/shorten/model";
 import { contourSettings, escapeRelief } from "../web/relief/fractal";
 import { defaultMount } from "../web/relief/keyhole";
 import { defaultRelief } from "../web/relief/model";
@@ -71,6 +73,24 @@ const groups: [
     {
       ...defaultRelief("garden"),
       births: { order: "down", layers: 3, colors: openingBands(4) },
+    },
+  ],
+  [
+    "shorten.physical",
+    "2d",
+    (physical) => ({
+      ...presetStudy(0),
+      shorten: { ...defaultShorten, physical },
+    }),
+    {
+      ...defaultRelief("loop"),
+      history: {
+        ...openingHistory,
+        start: "share",
+        from: 0.1,
+        riser: "foot",
+        chamfer: 3,
+      },
     },
   ],
   [

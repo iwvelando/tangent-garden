@@ -28,10 +28,14 @@ import (
 // sends births, its circles.
 // A line-density relief (#774) sends sections, its density across the plaque,
 // and envelope, its study's derived curve; a draft of one has no package.
-// A refusal is { error, field }. Nothing is retained between calls.
+// A refusal is { error, field }, with least where a riser does not fit its step
+// and history where a loop's outlines do not nest (physical.HistoryRefusal).
+// A second argument, a function, is called with each stage of a relief that
+// takes a while, as JSON (physical.Stage). Between calls only the last loop
+// followed is kept (physical/history.go).
 func registerPlanarSolid() {
 	js.Global().Set("tangentGardenPlanarSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
-		if len(args) != 1 {
+		if len(args) < 1 {
 			return `{"error":"enter relief settings"}`
 		}
 		debug.SetMemoryLimit(physical.MemoryBudget)
@@ -39,12 +43,24 @@ func registerPlanarSolid() {
 		q, err := physical.ParsePlanarSolidRequest([]byte(args[0].String()))
 		var s *physical.PlanarSolid
 		if err == nil {
-			s, err = physical.BuildPlanarSolid(q, physical.PlanarLimits(q))
+			var tell func(physical.Stage)
+			if len(args) > 1 && args[1].Type() == js.TypeFunction {
+				tell = func(g physical.Stage) {
+					b, _ := json.Marshal(g)
+					args[1].Invoke(string(b))
+				}
+			}
+			s, err = physical.BuildPlanarSolidTelling(q, physical.PlanarLimits(q), tell)
 		}
 		if err != nil {
 			var fit *physical.RiserFit
 			if errors.As(err, &fit) {
 				b, _ := json.Marshal(map[string]any{"error": fit.Message, "field": fit.Field, "least": fit.Least})
+				return string(b)
+			}
+			var no *physical.HistoryRefusal
+			if errors.As(err, &no) {
+				b, _ := json.Marshal(map[string]any{"error": no.Message, "field": no.Field, "history": no})
 				return string(b)
 			}
 			var fe *physical.FieldError
