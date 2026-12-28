@@ -572,6 +572,34 @@ func TestFieldsTakeFilamentsAndRebuild(t *testing.T) {
 	}
 }
 
+// A hidden seat is cut into the grown floor under either form, and lines take
+// shaped steps.
+func TestFieldsTakeASeatAndRisers(t *testing.T) {
+	for _, form := range []string{HistoryFilled, HistoryRidges} {
+		q := fieldRequest(t, cassiniField, 1, form, saddleLevels...)
+		k := issueSeat(panHead)
+		k.Seat = nil
+		q.Mount = k
+		if form == HistoryRidges {
+			q.Field.Riser, q.Field.Chamfer = RiserFoot, 2
+		}
+		s, r := buildField(t, q)
+		validated(t, s)
+		if s.Keyhole == nil || s.Levels.Rest <= 1.6 {
+			t.Errorf("%s: no seat", form)
+		}
+		if form == HistoryRidges && s.ClimbReport.Riser == nil {
+			t.Error("the steps between lines have no foot")
+		}
+		// Every level still ends on a whole layer, above the grown floor.
+		for _, l := range r.Levels {
+			if l.Top <= s.Levels.Rest || math.Abs(l.Top/0.2-math.Round(l.Top/0.2)) > 1e-6 {
+				t.Errorf("%s: level %g ends at %g over a floor of %g", form, l.Level, l.Top, s.Levels.Rest)
+			}
+		}
+	}
+}
+
 func TestFieldsRefuseByField(t *testing.T) {
 	q := fieldRequest(t, cassiniField, 1, HistoryFilled, 0.5, 1)
 	for _, c := range []struct {

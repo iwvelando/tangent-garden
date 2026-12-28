@@ -5,11 +5,13 @@ import { defaultOloid } from "../web/oloid/model";
 import { defaultOloidPhysical } from "../web/oloid/physical";
 import { defaultPathPhysical } from "../web/paths/model";
 import { planarStudy, presetStudy } from "../web/planar-link";
+import { presets } from "../web/presets";
 import {
   defaultMenger,
   defaultRecursivePhysical,
 } from "../web/recursive-solid/model";
 import { openingBands } from "../web/relief/colors";
+import { openingField } from "../web/relief/field";
 import { openingHistory } from "../web/relief/history";
 import { defaultShorten } from "../web/shorten/model";
 import { contourSettings, escapeRelief } from "../web/relief/fractal";
@@ -52,6 +54,9 @@ const history = {
   ...defaultPathPhysical("spatial"),
   history: { start: 0, end: 5, lift: 1 },
 };
+const cassini = presets.findIndex(
+  (p) => p.title === "Cassini ovals & the lemniscate",
+);
 const surface = spatialPresets.findIndex((p) => studySurface(p.config));
 const contour = contourSettings(
   escapeRelief(defaultEscape, "Set").draft as never,
@@ -63,6 +68,19 @@ const groups: [
   object,
 ][] = [
   ["physical", "2d", (physical) => ({ ...presetStudy(0), physical }), relief],
+  [
+    "physical",
+    "2d",
+    (physical) => ({ ...presetStudy(cassini), physical }),
+    {
+      ...defaultRelief("field"),
+      field: {
+        ...openingField(presets[cassini].config, undefined, true),
+        riser: "foot",
+        chamfer: 3,
+      },
+    },
+  ],
   [
     "garden.physical",
     "2d",

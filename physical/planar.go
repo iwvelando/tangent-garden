@@ -693,7 +693,7 @@ func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 		}
 		if !planarFormats[out[i].Curve.Format] {
 			return nil, &FieldError{fmt.Sprintf("source.studies.%d.curve.format", i),
-				"A relief draws curves with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. Level sets, iterated maps, pursuits and fields are not admitted."}
+				"A relief draws curves with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. Iterated maps, pursuits and vector fields are not admitted, and an implicit curve is a field, whose levels stand."}
 		}
 		work += engine.Work(out[i])
 	}

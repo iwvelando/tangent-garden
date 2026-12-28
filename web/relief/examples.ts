@@ -50,6 +50,52 @@ export const reliefPresets: readonly {
     }),
   },
   {
+    title: "The Flower Remembers",
+    note: "Six moments of a flower smoothing into a circle, stacked in four filaments",
+    family: "Curves that smooth themselves",
+    keywords:
+      "curve shortening flow flower petals history time terraces ridges filaments multicolor",
+    // The first example of the flow, as its relief opens: six times an even
+    // step of a round loop's radius apart, the seed low and the last, a fifth
+    // of its size, on top, over a ground of its own.
+    study: () => ({
+      ...presetStudy(0),
+      shorten: {
+        ...presetShorten(0),
+        physical: {
+          version: physicalVersion,
+          open: true,
+          treatment: "raised",
+          diameter: 120,
+          line: 2,
+          floor: 1.6,
+          relief: 1.2,
+          rim: "frame",
+          profile: profileValues(defaultProfiles[0]),
+          simplify: true,
+          history: {
+            form: "ridges",
+            count: 6,
+            start: "loop",
+            until: 0.96,
+            order: "up",
+            heights: "steps",
+            high: 9.2,
+            colors: {
+              floor: 1,
+              frame: "layer",
+              bands: [
+                { from: 1, filament: 2 },
+                { from: 4, filament: 3 },
+                { from: 6, filament: 4 },
+              ],
+            },
+          },
+        },
+      },
+    }),
+  },
+  {
     title: "Where Two Islands Meet",
     note: "Cassini's ovals in terraces: two islands touch at the saddle, then share one shore",
     family: "Implicit curves",
@@ -105,51 +151,5 @@ export const reliefPresets: readonly {
         },
       };
     },
-  },
-  {
-    title: "The Flower Remembers",
-    note: "Six moments of a flower smoothing into a circle, stacked in four filaments",
-    family: "Curves that smooth themselves",
-    keywords:
-      "curve shortening flow flower petals history time terraces ridges filaments multicolor",
-    // The first example of the flow, as its relief opens: six times an even
-    // step of a round loop's radius apart, the seed low and the last, a fifth
-    // of its size, on top, over a ground of its own.
-    study: () => ({
-      ...presetStudy(0),
-      shorten: {
-        ...presetShorten(0),
-        physical: {
-          version: physicalVersion,
-          open: true,
-          treatment: "raised",
-          diameter: 120,
-          line: 2,
-          floor: 1.6,
-          relief: 1.2,
-          rim: "frame",
-          profile: profileValues(defaultProfiles[0]),
-          simplify: true,
-          history: {
-            form: "ridges",
-            count: 6,
-            start: "loop",
-            until: 0.96,
-            order: "up",
-            heights: "steps",
-            high: 9.2,
-            colors: {
-              floor: 1,
-              frame: "layer",
-              bands: [
-                { from: 1, filament: 2 },
-                { from: 4, filament: 3 },
-                { from: 6, filament: 4 },
-              ],
-            },
-          },
-        },
-      },
-    }),
   },
 ];

@@ -1272,7 +1272,7 @@ A disk's own distance grows without end toward the ideal boundary, which on a bo
 
 ## Printable planar reliefs
 
-Make physical also turns a 2D study's curves, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
+Make physical also turns a 2D study's curves, an implicit study's levels, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
 
 ### Sources and roles
 
@@ -1282,6 +1282,7 @@ Make physical also turns a 2D study's curves, a finite engraving's members, an A
 | Engraving | 2–32 complete studies, one per member, in member order, each built by the notebook's own member rule ([Finite engravings](#finite-engravings)) | `curve`, `construction`, `construction-lines` |
 | Garden | the packing's generation settings, without a view's window, kept circle or glide, and with its inversion if one circle holds the image | `circles` |
 | Loop | a closed loop, as its study asks the [curve-shortening](#curves-that-smooth-themselves) solver for it, and the `history` that chooses its times | `outlines` |
+| Field | one implicit study, and the `field` that chooses its [levels](#a-fields-levels-in-relief) | `levels` |
 | Polylines | a consumer's finite linework: polylines and whole circles in its own units | `lines` |
 
 The construction is the derived curve, with an offset stack's members or a circle envelope's branches. A caustic's virtual points, behind their rays, which the notebook dashes, are never admitted: they become breaks, and the report counts them. Construction lines are admitted only when chosen, as many as the study's lines setting draws, each an exact segment or circle from the engine's own rays:
@@ -1291,7 +1292,7 @@ The construction is the derived curve, with an offset stack's members or a circl
 - a pole's line to each foot, and a source's incident light, from a point source or from past the drawing;
 - the generating circles.
 
-Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. Level sets, iterated maps, pursuits and fields are refused by name. A garden's inversive view is admitted when its pole lies inside a circle ([below](#circles-that-rise-by-generation)), and otherwise refused under `source.garden.inversion`. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
+Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. An implicit study is a source of its own, a field. Iterated maps, pursuits and vector fields are refused by name. A garden's inversive view is admitted when its pole lies inside a circle ([below](#circles-that-rise-by-generation)), and otherwise refused under `source.garden.inversion`. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
 
 Each admitted path keeps its identity through sampling, thickening and the union. A study's curve splits at every gap the engine leaves, and piece `k` of member `i` is `m<i>/curve/<k>`, `m<i>/construction/<k>` or `m<i>/family/<j>/<k>`; its construction lines are `m<i>/lines/<k>`, `m<i>/pole/<k>`, `m<i>/incident/<k>` and `m<i>/circle/<k>`, `k` the ray's or circle's index. A garden circle is `circle/<b>,<X>,<Y>`, its exact identity, with `;<b>,<X>,<Y>` for √3 coefficients. Gaps stay gaps: two pieces are never joined, and their ends must keep the gap like any separate pieces (below).
 
@@ -1581,6 +1582,47 @@ A drawing's polygon drops every other vertex once it has more than it needs. Abo
 
 **In the report,** `climb.history` gives the extinction time, the share followed, each outline's `t` in the loop's units, its share of `T`, `t` in square millimeters, area, equal-area radius, uncertainty, top and layer, and each one's relation to the one before. The package records the same beside its settings, which hold the loop and the choices alone. The last loop followed is kept, so another form, height or size of it is not followed again.
 
+#### A field's levels in relief
+
+The levels of an implicit study's field `F` can stand on a plaque, each at a height that comes from its value (`physical/implicit.go`, the request's `field`). `F` and its `a` are the study's own, frozen when the workshop opens. Gallery example **Where Two Islands Meet** is Cassini's `F = |z² − 1|²` at `0.1, 0.4, …, 1.9`, whose fourth level, `1`, passes through its saddle.
+
+**Which level a point takes.** Filled, a point stands on the last level its own `F` has passed, going up the climb. With `order` `down`, lower values stand high and a point has passed every level `c` with `F ≤ c`; with `up`, higher values do and it has passed every `c ≤ F`. That is the rule of a [contour's terraces](#terraces): the edge of every terrace is a level set, at its own level. A climb's [landings](#landings) go to the nearest level instead, so their edges fall halfway between two. As raised lines, `ridges`, each level is a line at its height, and where two crowd the higher shows.
+
+**Heights.** Each level is a landing and ends on a whole layer. In `value` its place up the climb is `(c − c₀)/(cₙ₋₁ − c₀)`, so equal heights are equal changes in `F`; in `steps` the levels are an even step apart. Two that would share a layer are refused under `field.high`. Reversing the climb changes heights alone. One level by itself stands at the low rise.
+
+**Values, not samples.** The plaque's own points are evaluated on `F` itself, and a terrace's edge is found on each line of the plaque's grid by bisecting `F`. So the solid does not inherit the study's cells. **Source approximation** has nothing to add for terraces; for lines it is the farthest any chord's middle lies from its level, `|F − c|/|∇F|`, with the simplification.
+
+**The disk.** Left automatic, the plaque holds the least disk about every level that closes inside the study's window. Where one leaves it, or `F` breaks, it holds the largest disk inside the window, and every line is cut at its edge. A disk membrane fills the plaque to its own edge, and a rectangular one is held whole. A membrane is held at zero along its edge, and so is the plaque beyond it: level 0 of a rectangle includes the perimeter.
+
+**Loops that do not depend on the grid** (`engine/level_field.go`). Every level is traced over the disk's square, in cells no larger than the study's or a millimeter, and again on a grid of `2N + 1` cells for `N`, until two in a row agree: on the closed loops, how they nest and which side of each is higher; on the lines the disk cuts; on where `F` breaks; and until every chord keeps the tolerance. The odd step puts what lay on grid points inside cells. A loop that leaves the disk is cut there and counts as open. A piece only a few cells long, which grazes the edge, is not compared. **Levels read alike on a finer grid** is required, and a level still changing at 2,049 cells leaves it unresolved. A loop smaller than a cell of both grids can still be missed.
+
+**Contacts.** A level through a saddle of `F` crosses itself at a point. A tracer joins or parts its branches there by where its cells fall, up to a cell away, so the saddles are found from `F` instead:
+
+- A cell where both components of the gradient change sign may hold a critical point. Newton's method on the gradient finds it. Where the second derivatives vanish too, as at a monkey saddle, steps fall short in one proportion, and the rest is taken at once.
+- `F − F(s)` on a circle about the point `s`, no more than 2.5 cells in radius, changes sign `2k` times where `k` lines cross. Two changes or none are no crossing. The number must be the same on circles a half, a quarter and an eighth as large.
+- A level `c` passes through it when `|F(s) − c|` is within `10⁻¹²` of the larger of `|c|` and `F` on the circle: `F`'s own rounding. Any other level is regular, however near, and its gap or neck is as wide as it is.
+
+What the grid drew inside each circle is replaced by the branches themselves, each followed to `s`. A line arriving there turns about one sector, the lower ones or the higher, whichever makes more closed loops: Bernoulli's lemniscate is two loops that touch. The choice depends on neither the grid nor the sign of `F`.
+
+**What the print makes of a contact.** A contact has no width, and a solid cannot meet itself at a point. Raised lines run through it at their own width. A terrace stops short: no point nearer than `0.75h/sin(φ/2)` stands past the level, `h` the grid step and `φ` the narrowest angle between two branches, so no edge of the grid joins the sectors on either side. At right angles and a 0.2 mm step the tips end within 0.5 mm of the point. The note **Levels that touch themselves** gives the level, the number of points and that distance, and the width checks leave out what narrows to nothing there. A slicer may join the tips. The level below holds both.
+
+**Where `F` breaks.** At a pole `F` passes levels without taking them, and a terrace there would end at no level's edge. So terraces are refused, under `field.form`, where
+
+- a level's trace meets a sign change that is no crossing ([Implicit curves](#implicit-curves));
+- a line stops inside the disk, beside points without a value;
+- `F` does not close in on the level between, within `10⁻⁷` of a step on either side of a terrace's edge, which the plaque's finer grid can find where the trace passed over it;
+- points without a value have more than one band around them. With one, they take it, as the center of `1/(x² + y²)` does.
+
+The refusal names the level and the place, and the workshop offers lines. Lines are drawn with their gaps; the note **Where F breaks** counts them, and the view from above marks each jump.
+
+**Checks.** **Terraces' narrowest width** and **Channels beside the terraces** are required, as [a loop's](#a-loops-history-in-relief) are. So a level near a saddle fails where its neck or gap is too narrow, by its true width. **Narrowest tread** is a note: levels crowd where `F` is steep, and a tread thinner than the finest wall prints soundly but reads as one step with the next. **Levels not reached** names those `F` never takes in the plaque.
+
+**Limits.** Up to 65 levels: a family's 64 and the study's own. At 120 mm, 65 terraces take 367,000 triangles, 5.4 s and 424 MiB natively, and at 200 mm they pass the solid's ceiling of 500,000 triangles, which holds its memory in a browser; 65 lines at 300 mm take 209,000. The finest grid is 2,049 cells across, at 89 MiB; one of 4,099 takes 313 MiB, beside the solid's own. A level of more than 1,024 closed loops is unresolved: comparing each with every other took 0.11 s for 968 and 1.9 s for 4,050, for each level and grid. At most 8,192 cells are searched for saddles, 0.3 s where `F` is constant and every cell qualifies. The solid is built under the ceilings of a loop's history.
+
+**In the report,** `climb.field` gives each level's value, top, layer, islands (closed loops with what stands past the level inside), hollows (with it outside), open lines, line ends, contacts and the cells it was read on; the contacts and saddles in the study's units and on the plaque; and the jumps. The package records the same beside its settings.
+
+**Checked by** `engine/level_field_test.go` and `physical/implicit_test.go`: Cassini's levels below, at and above `a⁴` for three shapes, on and off grid points, against pieces of `{F < c}` counted by flooding an independent lattice; `F` turned over; circles; four pools around a hill; a monkey saddle and twelve diameters through one point; a lattice of saddles; the pole of `y/(x² + y² − a²)`; and undefined regions. The solids are read back from their triangles: 6,000 points of a plaque stand where a separate formula for `F` puts them, both ways up, and sections through the lemniscate's layer have two islands of area `a²` each with a gap between, one at 23° included.
+
 #### Landings
 
 A climb can be cut into `n` level landings (`physical/landings.go`, the request's `climb.levels`). Without it the climb is smooth, and the two rises mean the same either way.
@@ -1766,6 +1808,7 @@ The pair hangs from both anchors `a_L` and `a_R`, as turned; its tilt is 0. With
 | A study, engraving, Apollonian garden or recursive figure, raised or engraved, framed or open | One flat face | Offered |
 | Mandelbrot and Julia levels: continuous, stepped, terraced, framed | One flat face; the steps rise from the grown floor | Offered |
 | A loop's history, as ridges or filled | One flat face; the outlines rise from the grown floor | Offered |
+| A field's levels, as terraces or lines | One flat face; the levels rise from the grown floor | Offered |
 | Any of these, or a terraced climb, with filaments assigned | The Floor part and one part per band or level | Offered: the seat is cut into the Floor part (below) |
 | A lace disk with a floor | One flat face | Offered |
 | Openwork, or printed face down | No back, or the back faces up | Refused under the back |
@@ -1946,9 +1989,9 @@ Vertices stay at least 1% of a step from a node.
 
 #### Widths of filled reliefs
 
-A raised line is as wide as asked everywhere, by construction. A filled region has no line: it is as thin as its own outline makes it. So a relief filled as terraces, a contour's or [a loop's](#a-loops-history-in-relief), is measured on the plan's grid (`physical/widths.go`).
+A raised line is as wide as asked everywhere, by construction. A filled region has no line: it is as thin as its own outline makes it. So a relief filled as terraces, a contour's, [a loop's](#a-loops-history-in-relief) or [a field's](#a-fields-levels-in-relief), is measured on the plan's grid (`physical/widths.go`).
 
-**What is measured.** The section `U_t`, everything on tier `t` or higher, for every tier, against the need `w`, the larger of the minimum raised line and the finest wall. A loop's history measures what each section leaves open as well, against the minimum gap.
+**What is measured.** The section `U_t`, everything on tier `t` or higher, for every tier, against the need `w`, the larger of the minimum raised line and the finest wall. A loop's history and a field's levels measure what each section leaves open as well, against the minimum gap.
 
 **What is too narrow.** The depth `d(x)` of a point is its distance to the region's edge, taken where the edge crosses the grid's lines. A disk `w` across fits about the points with `d ≥ w/2`, the cores. A part is too narrow when it is
 
@@ -1968,7 +2011,7 @@ A dendrite Julia set (`c = i`) filled between `ν = 5, 8, 11` at 120 mm narrows 
 
 #### Filaments by band
 
-With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, a climb cut into [landings](#landings), or [a loop's history](#a-loops-history-in-relief), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
+With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, a climb cut into [landings](#landings), [a loop's history](#a-loops-history-in-relief) or [a field's levels](#a-fields-levels-in-relief), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
 
 Each level of a contour, or each landing of a climb that prints, has a **rank** in the rise order, 0 the lowest. Filaments go to ranks one of two ways: they cycle over every rank (`colors{filaments, base}`), or neighbors share one as a band (`colors{bands, floor}`). A climb counts its landings after levels that share a layer have merged.
 

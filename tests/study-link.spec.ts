@@ -6869,6 +6869,67 @@ test("a loop's history conforms in its settings, links from before it open witho
   }
 });
 
+test("a field's levels conform in a study's settings, links from before them open without any, and a damaged one is refused by its field", async () => {
+  const { defaultRelief } = await import("../web/relief/model");
+  const { openingField } = await import("../web/relief/field");
+  const { presets } = await import("../web/presets");
+  const study = planarPreset(
+    presets.findIndex((p) => p.title === "Cassini ovals & the lemniscate"),
+  );
+  expect(planarStudy(study)).not.toHaveProperty("physical");
+  const settings = { ...defaultRelief("field"), open: true };
+  const having = (field: unknown) => ({
+    ...study,
+    physical: { ...settings, field },
+  });
+  const opening = openingField(study.config, undefined, true);
+  for (const field of [
+    opening,
+    {
+      form: "ridges",
+      which: "own",
+      from: -1e9,
+      to: 1e-9,
+      count: 64,
+      order: "up",
+      heights: "steps",
+      high: 12,
+      riser: "foot",
+      chamfer: 2,
+    },
+  ]) {
+    const saved = planarStudy(having(field) as never);
+    expect(saved).toEqual(having(field));
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(saved);
+  }
+  const { which: _, ...without } = opening;
+  for (const [field, at] of [
+    [without, "which"],
+    [{ ...opening, form: "lace" }, "form"],
+    [{ ...opening, which: "none" }, "which"],
+    [{ ...opening, from: "0" }, "from"],
+    [{ ...opening, to: 1e301 }, "to"],
+    [{ ...opening, count: 65 }, "count"],
+    [{ ...opening, count: 2.5 }, "count"],
+    [{ ...opening, order: "out" }, "order"],
+    [{ ...opening, heights: "log" }, "heights"],
+    [{ ...opening, high: 2001 }, "high"],
+    [{ ...opening, riser: "both", chamfer: 1.5 }, "chamfer"],
+    [{ ...opening, levels: [0] }, "levels"],
+    [{ ...opening, colors: { filaments: 2.5 } }, "colors.filaments"],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy(having(field) as never);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(`physical.field.${at}`);
+  }
+});
+
 test("a lace's heights conform in its settings, older links open at one height, and a damaged one is refused by its field", async () => {
   const { defaultLace } = await import("../web/lace/model");
   const { defaultPhysical } = await import("../web/lace/physical");

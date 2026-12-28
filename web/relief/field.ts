@@ -193,7 +193,8 @@ export function settledField(
     if (!wholeFamily(f.count)) f.count = opening.count;
     if (!Number.isFinite(f.high)) f.high = opening.high;
   }
-  if (f.form !== "ridges" && !wholeChamfer(f)) delete f.chamfer;
+  if ((f.form !== "ridges" || f.which === "own") && !wholeChamfer(f))
+    delete f.chamfer;
   return JSON.stringify(f) === JSON.stringify(p.field) ? p : { ...p, field: f };
 }
 
