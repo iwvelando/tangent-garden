@@ -2,6 +2,21 @@ import { count as formatCount } from "./number-format";
 import type { ContourResult } from "./types";
 import { plural } from "./number-format";
 
+// Whether every contour of what is drawn is closed, and F breaks nowhere.
+export const closedLevels = (
+  drawn: ({ contours?: ContourResult } | null | undefined)[],
+) =>
+  drawn.length > 0 &&
+  drawn.every((d) => {
+    const r = d?.contours;
+    return (
+      !!r &&
+      !r.nonfinite &&
+      !r.discontinuities.length &&
+      [r.curve, ...r.family].every((l) => l.contours.every((c) => c.closed))
+    );
+  });
+
 // What the curve's level set consists of, and where F could not be drawn
 // through: poles or jumps, and points where it is not a number.
 export function contourNote(result: ContourResult) {

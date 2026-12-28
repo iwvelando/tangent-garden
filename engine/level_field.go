@@ -27,15 +27,21 @@ const (
 	// MaxFieldLevels is the most levels one trace takes: a family's 64 and the
 	// study's own.
 	MaxFieldLevels = 65
+	// MaxLevelLoops is the most closed loops of one level whose nesting is worked out.
+	MaxLevelLoops = 1024
 	// The grids go up to this many cells along the window's longer side.
 	maxLevelCells = 2049
 	// Saddles listed, and cells searched for one.
-	maxSaddles, maxSaddleCells = 256, 8192
+	maxSaddles, maxSaddleCells = 1024, 8192
 	// A level passes through a saddle when F there is within this of it, relative
 	// to F nearby: F's own rounding.
 	saddleRounding = 1e-12
 	// Radii at which each branch is followed to its saddle.
 	branchSteps = 8
+	// Cells of the first grid traced past the window on every side, so that a saddle
+	// on its very edge is found, with the branches about it, and how far past they are
+	// looked for.
+	apron, saddleApron = 6, 3
 )
 
 // LevelField is an implicit study's field at a fixed shape parameter.
@@ -104,8 +110,8 @@ func (f *LevelField) Window() (Window, float64) {
 }
 
 // LevelsRequest asks for levels in a window, from a grid of Cells cells along its
-// longer side. Only what meets Inside counts toward what a level is made of, nil
-// for all of the window. Chords stay within Tolerance.
+// longer side. A level is what lies Inside, nil for all of the window: a contour that
+// leaves it is cut there. Chords stay within Tolerance.
 type LevelsRequest struct {
 	Levels    []float64
 	Window    Window
@@ -122,8 +128,8 @@ type LevelTraces struct {
 
 // LevelTrace is one level.
 //
-//   - Topology is of the contours that meet the request's Inside; its loops follow
-//     Contours, which holds those alone.
+//   - Contours are the closed ones that lie wholly inside, and the pieces of the rest,
+//     each running one point past where it is cut. Topology is of these.
 //   - Contacts index the saddles the level passes through.
 //   - Jumps are where F changes sign across the level without reaching it.
 //   - Ends are where a contour stops inside, beside points without a value or a
@@ -140,6 +146,9 @@ type LevelTrace struct {
 	Error    float64
 	Cells    int
 	Settled  bool
+	// How many pieces are more than a few cells long: one that only grazes the edge
+	// of what is asked for comes and goes with the grid.
+	lines int
 }
 
 // Saddle is an isolated critical point where a level crosses itself: F there, and
@@ -161,16 +170,18 @@ func (f *LevelField) Trace(q LevelsRequest) (*LevelTraces, error) {
 	if len(q.Levels) == 0 || len(q.Levels) > MaxFieldLevels {
 		return nil, fieldErr("levels", "choose 1–%d levels", MaxFieldLevels)
 	}
-	if q.Inside == nil {
-		q.Inside = func(Vec) bool { return true }
+	if w := q.Window; q.Inside == nil {
+		q.Inside = func(p Vec) bool { return p.X >= w.XMin && p.X <= w.XMax && p.Y >= w.YMin && p.Y <= w.YMax }
 	}
 	out := &LevelTraces{Levels: make([]LevelTrace, len(q.Levels))}
+	q.Cells = max(minCells, min(q.Cells, maxLevelCells))
 	out.Saddles = f.saddles(q)
+	q.Window, q.Cells = widened(q.Window, q.Cells, apron)
 	left := make([]int, len(q.Levels))
 	for k := range left {
 		left[k] = k
 	}
-	for cells := max(minCells, min(q.Cells, maxLevelCells)); ; {
+	for cells := q.Cells; ; {
 		s, err := f.sheet(q, cells)
 		if err != nil {
 			return nil, err
@@ -184,7 +195,9 @@ func (f *LevelField) Trace(q LevelsRequest) (*LevelTraces, error) {
 			was := &out.Levels[k]
 			got.Cells, got.Settled = cells, was.Topology != nil && alike(was, got)
 			*was = *got
-			if !got.Settled {
+			// A level beside a saddle turns within a cell, which only smaller cells
+			// follow.
+			if !got.Settled || q.Tolerance > 0 && got.Error > q.Tolerance {
 				still = append(still, k)
 			}
 		}
@@ -199,7 +212,7 @@ func (f *LevelField) Trace(q LevelsRequest) (*LevelTraces, error) {
 // alike reports whether two traces read a level the same.
 func alike(a, b *LevelTrace) bool {
 	s, t := a.Topology, b.Topology
-	return !s.Unclassified && !t.Unclassified && s.Class == t.Class && s.Open == t.Open &&
+	return !s.Unclassified && !t.Unclassified && s.Class == t.Class && a.lines == b.lines &&
 		len(a.Contacts) == len(b.Contacts) && (len(a.Jumps) == 0) == (len(b.Jumps) == 0) && len(a.Ends) == len(b.Ends)
 }
 
@@ -216,6 +229,14 @@ func (f *LevelField) sheet(q LevelsRequest, cells int) (*sheet, error) {
 		s.tolerance = q.Tolerance
 	}
 	return s, nil
+}
+
+// widened is a window with n more of its cells on every side, and the cells that then
+// lie along its longer side.
+func widened(w Window, cells, n int) (Window, int) {
+	nx, ny := gridShape(w, cells)
+	x, y := float64(n)*(w.XMax-w.XMin)/float64(nx), float64(n)*(w.YMax-w.YMin)/float64(ny)
+	return Window{w.XMin - x, w.XMax + x, w.YMin - y, w.YMax + y}, max(nx, ny) + 2*n
 }
 
 func (f *LevelField) trace(s *sheet, q LevelsRequest, c float64, saddles []Saddle) (*LevelTrace, error) {
@@ -247,16 +268,17 @@ func (f *LevelField) trace(s *sheet, q LevelsRequest, c float64, saddles []Saddl
 			out.Contacts = append(out.Contacts, k)
 		}
 	}
-	set, whole := f.through(set, saddles, out.Contacts)
-	kept := []Contour{}
-	for _, l := range set.Contours {
-		if slices.ContainsFunc(l.Points, q.Inside) {
-			kept = append(kept, l)
+	set, whole := f.through(set, saddles, out.Contacts, q.Inside)
+	set.Contours = cut(set.Contours, q.Inside)
+	kept := set.Contours
+	out.LevelSet = set
+	width := math.Max(q.Window.XMax-q.Window.XMin, q.Window.YMax-q.Window.YMin)
+	for _, l := range kept {
+		if _, long := levelChords([]Contour{l}); !l.Closed && long > 4*width/float64(q.Cells) {
+			out.lines++
 		}
 	}
-	set.Contours = kept
-	out.LevelSet = set
-	out.Topology = levelTopology(set, len(out.Jumps))
+	out.Topology = topologyUpTo(MaxLevelLoops, set, len(out.Jumps))
 	if !whole {
 		out.Topology.Unclassified = true
 	}
@@ -276,6 +298,47 @@ func (f *LevelField) trace(s *sheet, q LevelsRequest, c float64, saddles []Saddl
 	}
 	out.Error = s.strays(set, saddles, out.Contacts)
 	return out, nil
+}
+
+// cut keeps what of contours lies inside, a piece at a time.
+func cut(contours []Contour, inside func(Vec) bool) []Contour {
+	out := []Contour{}
+	for _, l := range contours {
+		n := len(l.Points)
+		in := make([]bool, n)
+		held, out0 := 0, -1
+		for i, p := range l.Points {
+			if in[i] = inside(p); in[i] {
+				held++
+			} else if out0 < 0 {
+				out0 = i
+			}
+		}
+		if held == n {
+			out = append(out, l)
+			continue
+		}
+		if held == 0 {
+			continue
+		}
+		pts := l.Points
+		if l.Closed {
+			// From a point outside, around to it again.
+			pts = append(append(slices.Clone(pts[out0:]), pts[:out0]...), pts[out0])
+			in = append(append(slices.Clone(in[out0:]), in[:out0]...), false)
+		}
+		for i := 0; i < len(pts); i++ {
+			if !in[i] {
+				continue
+			}
+			from := max(0, i-1)
+			for i < len(pts) && in[i] {
+				i++
+			}
+			out = append(out, Contour{Points: slices.Clone(pts[from:min(len(pts), i+1)])})
+		}
+	}
+	return out
 }
 
 // strays estimates how far chords lie from the level, from F and its gradient at
@@ -309,8 +372,7 @@ func (s *sheet) strays(set LevelSet, saddles []Saddle, at []int) float64 {
 // method on the gradient finds it, and F around it on a circle says what it is.
 // Only a crossing, where F − F(s) changes sign four times or more, is kept.
 func (f *LevelField) saddles(q LevelsRequest) []Saddle {
-	n := max(48, min(q.Cells, 512))
-	w := q.Window
+	w, n := widened(q.Window, q.Cells, saddleApron)
 	nx, ny := gridShape(w, n)
 	hx, hy := (w.XMax-w.XMin)/float64(nx), (w.YMax-w.YMin)/float64(ny)
 	h := math.Min(hx, hy)
@@ -385,6 +447,7 @@ func (f *LevelField) critical(p Vec, h float64) (Vec, bool) {
 		return Vec{d(Vec{1, 0}), d(Vec{0, 1})}
 	}
 	start, b := p, 1e-2*h
+	last := 0.0
 	for range 80 {
 		g := slope(p)
 		xp, xm, yp, ym := slope(p.Add(Vec{b, 0})), slope(p.Sub(Vec{b, 0})), slope(p.Add(Vec{0, b})), slope(p.Sub(Vec{0, b}))
@@ -396,6 +459,13 @@ func (f *LevelField) critical(p Vec, h float64) (Vec, bool) {
 			// The second derivatives vanish, or F has no value beside it.
 			return p, g.Valid()
 		}
+		// Where F's first terms vanish too, as at a monkey saddle, each step falls
+		// short in the same proportion: the rest of the way is taken at once.
+		n := step.Norm()
+		if ratio := n / last; last > 0 && ratio > 0.4 && ratio < 0.99 {
+			step, n = step.Mul(1/(1-ratio)), 0
+		}
+		last = n
 		if n := step.Norm(); n > h {
 			step = step.Mul(h / n)
 		}
@@ -503,9 +573,9 @@ func (f *LevelField) arm(s Saddle, j int) []Vec {
 // inside each one's circle is cut away, and the ends left on the circle are joined
 // along the branches through the saddle, each turning there around one sector. Of
 // the two ways to turn, about the lower sectors or the higher, the level takes the
-// one that makes more loops: two lobes that touch, rather than one line crossing
-// itself. It reports false where the ends do not match the branches.
-func (f *LevelField) through(set LevelSet, saddles []Saddle, at []int) (LevelSet, bool) {
+// one that makes more loops inside: two lobes that touch, rather than one line
+// crossing itself. It reports false where the ends do not match the branches.
+func (f *LevelField) through(set LevelSet, saddles []Saddle, at []int, inside func(Vec) bool) (LevelSet, bool) {
 	if len(at) == 0 {
 		return set, true
 	}
@@ -682,7 +752,7 @@ func (f *LevelField) through(set LevelSet, saddles []Saddle, at []int) (LevelSet
 				return nil, 0, false
 			}
 		}
-		for _, l := range out {
+		for _, l := range cut(out, inside) {
 			if l.Closed {
 				closed++
 			}

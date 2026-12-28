@@ -69,6 +69,11 @@ func encloses(points []Vec, p Vec) bool {
 // which others enclose it; at a critical level they can touch, and the
 // result is a finite picture of a singular curve.
 func levelTopology(set LevelSet, rejected int) *LevelTopology {
+	return topologyUpTo(maxTopologyLoops, set, rejected)
+}
+
+// topologyUpTo is levelTopology with a bound of its own on the loops.
+func topologyUpTo(most int, set LevelSet, rejected int) *LevelTopology {
 	top := &LevelTopology{Loops: []Loop{}, Rejected: rejected}
 	closed := []int{}
 	for k, c := range set.Contours {
@@ -82,7 +87,7 @@ func levelTopology(set LevelSet, rejected int) *LevelTopology {
 		top.Loops, top.Unclassified = []Loop{}, true
 		return top
 	}
-	if len(closed) > maxTopologyLoops {
+	if len(closed) > most {
 		return unclassified()
 	}
 	area := make([]float64, len(set.Contours))

@@ -257,6 +257,29 @@ func TestLevelFieldSettles(t *testing.T) {
 	}
 }
 
+// A contour that leaves what is asked for is cut there, whatever joins it beyond.
+func TestLevelFieldCutsWhatLeaves(t *testing.T) {
+	f := levelField(t, "x^2+y^2", 0)
+	got, err := f.Trace(LevelsRequest{Levels: []float64{0.25, 1, 4}, Window: Window{-0.8, 0.8, -1.5, 1.5}, Cells: 90, Tolerance: 5e-4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range [][2]int{{1, 0}, {0, 2}, {0, 0}} {
+		l := got.Levels[k]
+		if n := len(l.Topology.Loops) - l.Topology.Open; n != want[0] || l.Topology.Open != want[1] || !l.Settled || len(l.Ends) != 0 {
+			t.Errorf("radius %g: %d closed, %d open, settled %v, ends %v", math.Sqrt(l.Level), n, l.Topology.Open, l.Settled, l.Ends)
+		}
+	}
+	// One that only grazes the edge still settles.
+	got, err = f.Trace(LevelsRequest{Levels: []float64{1}, Window: about(0, 0, 2), Cells: 90, Tolerance: 5e-4, Inside: func(p Vec) bool { return p.Sub(Vec{2, 0}).Norm() < 1.0000001 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Levels[0].Settled {
+		t.Error("a graze never settles")
+	}
+}
+
 func TestLevelFieldMembranes(t *testing.T) {
 	v := Implicit{Cells: 120, Window: Window{-1.1, 1.1, -1.1, 1.1}, Disk: &Disk{Radius: 1, Order: 2, Ring: 1}}
 	f, err := NewLevelField(v, 0)
@@ -278,6 +301,67 @@ func TestLevelFieldMembranes(t *testing.T) {
 	}
 	if !math.IsNaN(f.At(-0.01, 0.5)) || !math.IsNaN(f.At(1.51, 0.5)) || math.Abs(f.At(0.375, 1.0/6)-1) > 1e-12 {
 		t.Errorf("a rectangle's field reads %g", f.At(0.375, 1.0/6))
+	}
+}
+
+// A saddle beside the window's edge is found as one in its middle is.
+func TestLevelFieldSaddlesAtTheEdge(t *testing.T) {
+	for _, off := range []float64{0, 1e-4, 0.004, 0.011, 0.02} {
+		got := levelsOf(t, levelField(t, cassiniText, 1), Window{off - 2, off, -1, 1}, 160, 1)
+		if len(got.Saddles) != 1 || len(got.Levels[0].Contacts) != 1 {
+			t.Errorf("%g inside the edge: saddles %v", off, got.Saddles)
+		}
+	}
+}
+
+// A lattice of saddles, some a cell from the window's edge, reads alike on every
+// grid; so do twelve diameters through one point, where F vanishes to the 12th order.
+func TestLevelFieldManyBranches(t *testing.T) {
+	got := levelsOf(t, levelField(t, "sin(3*x)*sin(3*y)", 0), about(0.15, 0, 3), 97, 0)
+	if l := got.Levels[0]; !l.Settled || len(l.Contacts) < 25 || l.Cells > 400 {
+		t.Errorf("the lattice: settled %v on %d cells, %d contacts", l.Settled, l.Cells, len(l.Contacts))
+	}
+	f, err := NewLevelField(Implicit{Cells: 160, Window: Window{-1.1, 1.1, -1.1, 1.1}, Disk: &Disk{Radius: 1, Order: 12, Ring: 1}}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = levelsOf(t, f, about(0, 0, 1), 160, 0)
+	l := got.Levels[0]
+	if !l.Settled || len(l.Contacts) != 1 || got.Saddles[l.Contacts[0]].Arms != 24 || got.Saddles[l.Contacts[0]].Point.Norm() > 1e-4 {
+		t.Errorf("twelve diameters: settled %v, contacts %v", l.Settled, got.Saddles)
+	}
+}
+
+// More loops than a drawing's reading takes: 96 pools of a lattice.
+func TestLevelFieldManyLoops(t *testing.T) {
+	l := levelsOf(t, levelField(t, "sin(pi*x)*sin(pi*y)", 0), about(0, 0, 7), 200, 0.4).Levels[0]
+	if len(l.Contours) != 98 || !l.Settled || l.Topology.Unclassified {
+		t.Errorf("%d loops, settled %v", len(l.Contours), l.Settled)
+	}
+}
+
+// Beside a saddle a level turns within a cell. Its chords still keep the tolerance,
+// or the trace says by how much they do not.
+func TestLevelFieldKeepsItsToleranceBesideASaddle(t *testing.T) {
+	f, F := levelField(t, cassiniText, 1), cassiniAt(1)
+	for _, d := range []float64{1e-2, 1e-3, 1e-4, 1e-5, 1e-6} {
+		got := levelsOf(t, f, about(0.003, 0.002, 1.7), 100, 1-d, 1+d)
+		for _, l := range got.Levels {
+			if d >= 1e-5 && l.Error > 5e-4 {
+				t.Errorf("level 1 %+g: chords stray %g", l.Level-1, l.Error)
+			}
+			// F at a chord's middle, over its gradient there, by the closed form.
+			for _, c := range l.Contours {
+				for i, p := range c.Points {
+					m := p.Add(c.Points[(i+1)%len(c.Points)]).Mul(.5)
+					r2 := m.X*m.X + m.Y*m.Y
+					g := math.Hypot(4*m.X*(r2-1), 4*m.Y*(r2+1))
+					if off := math.Abs(F(m.X, m.Y)-l.Level) / g; math.Min(off, p.Sub(m).Norm()) > 1.01*l.Error+1e-12 {
+						t.Fatalf("level 1 %+g: a chord strays %g at %v, stated %g", l.Level-1, off, m, l.Error)
+					}
+				}
+			}
+		}
 	}
 }
 

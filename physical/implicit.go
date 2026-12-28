@@ -191,6 +191,9 @@ type implicit struct {
 	places []float64 // each level's, up the climb
 	stand  []int     // and its landing, from 0, the lowest
 	report *FieldReport
+	// The contacts the plaque holds, and those just past its clip, whose tips it
+	// cuts.
+	near []FieldContact
 	// The filled plan's step, F at its nodes and their bands, for what it checks.
 	step  float64
 	nodes []float64
@@ -210,6 +213,9 @@ func newImplicit(q *PlanarSolidRequest, rest, rho, margin, tolerance float64) (*
 		return nil, err
 	}
 	im := &implicit{FieldLevels: q.Field, field: f}
+	// Outside the outermost level a rising field's terrace runs on to the clip, and
+	// must be wide enough there. The drawing stays put whichever way it climbs.
+	margin = math.Max(margin, q.Design.LineNeed(q.Profile)+2*q.Grid)
 	if q.Disk != nil {
 		im.disk = *q.Disk
 	} else if im.disk, err = im.whole(rho, margin); err != nil {
@@ -343,8 +349,14 @@ func (im *implicit) mm(p engine.Vec) complex128 {
 	return (complex(p.X, p.Y) - complex(im.disk.X, im.disk.Y)) * complex(im.scale, 0)
 }
 
-func (im *implicit) plane(x complex128) (float64, float64) {
-	return im.disk.X + real(x)/im.scale, im.disk.Y + imag(x)/im.scale
+// at is F at a point of the plaque. A membrane is held at zero along its edge, and
+// so is the plaque beyond it.
+func (im *implicit) at(x complex128) float64 {
+	p := engine.Vec{X: im.disk.X + real(x)/im.scale, Y: im.disk.Y + imag(x)/im.scale}
+	if r, w := im.field.Membrane(); r > 0 && p.Norm() >= r || w > 0 && !(p.X > 0 && p.X < w && p.Y > 0 && p.Y < 1) {
+		return 0
+	}
+	return im.field.At(p.X, p.Y)
 }
 
 // tell fills in the report.
@@ -368,9 +380,12 @@ func (im *implicit) tell() {
 		}
 		for _, c := range l.Contacts {
 			s := im.traces.Saddles[c]
-			if x := im.mm(s.Point); cmplx.Abs(x) < im.disk.Radius*im.scale {
+			x := im.mm(s.Point)
+			at := FieldContact{X: s.Point.X, Y: s.Point.Y, At: [2]float64{real(x), imag(x)}, Level: k, Arms: s.Arms, saddle: c}
+			im.near = append(im.near, at)
+			if cmplx.Abs(x) < im.disk.Radius*im.scale {
 				v.Contacts = append(v.Contacts, len(r.Contacts))
-				r.Contacts = append(r.Contacts, FieldContact{X: s.Point.X, Y: s.Point.Y, At: [2]float64{real(x), imag(x)}, Level: k, Arms: s.Arms, saddle: c})
+				r.Contacts = append(r.Contacts, at)
 			}
 		}
 		r.JumpCount += len(l.Jumps)
@@ -482,11 +497,14 @@ func (im *implicit) grid(p Plan, h, cap float64, lim Limits) (*Grid, []int16, er
 		rank int
 	}
 	var stops []stop
+	for i, c := range im.near {
+		r := clearOf(im.traces.Saddles[c.saddle], h)
+		im.near[i].Short = r + math.Sqrt2*h
+		stops = append(stops, stop{complex(c.At[0], c.At[1]), r, im.stand[c.Level]})
+	}
 	for i := range im.report.Contacts {
 		c := &im.report.Contacts[i]
-		r := clearOf(im.traces.Saddles[c.saddle], h)
-		c.Short = r + math.Sqrt2*h
-		stops = append(stops, stop{complex(c.At[0], c.At[1]), r, im.stand[c.Level]})
+		c.Short = clearOf(im.traces.Saddles[c.saddle], h) + math.Sqrt2*h
 	}
 	passed := func(x complex128, v float64) int {
 		b := 0
@@ -500,10 +518,7 @@ func (im *implicit) grid(p Plan, h, cap float64, lim Limits) (*Grid, []int16, er
 		}
 		return b
 	}
-	at := func(x complex128) float64 {
-		a, b := im.plane(x)
-		return im.field.At(a, b)
-	}
+	at := im.at
 	p.Strokes = nil
 	g, err := Sample(p, h, cap, lim)
 	if err != nil {
@@ -580,8 +595,7 @@ func (im *implicit) sound(s *planSections) error {
 		}
 		n := s.g.NX
 		u := (s.g.At(e.l%n, e.l/n) - s.g.At(e.k%n, e.k/n)) * 1e-7
-		at := func(x complex128) float64 { p, q := im.plane(x); return im.field.At(p, q) }
-		p, r := at(e.at-u), at(e.at+u)
+		p, r := im.at(e.at-u), im.at(e.at+u)
 		if d := math.Abs(p - r); d <= 1e-2*math.Abs(a-b)+1e-12*math.Max(math.Abs(p), math.Abs(r)) {
 			continue
 		}
@@ -599,7 +613,7 @@ func (im *implicit) sound(s *planSections) error {
 // touching leaves out of a section's narrow parts those a contact makes, which
 // narrow to nothing there by what the level is. reports[t] is landing t's.
 func (im *implicit) touching(reports []narrowReport, need float64) {
-	for _, c := range im.report.Contacts {
+	for _, c := range im.near {
 		r := &reports[im.stand[c.Level]]
 		r.parts = slices.DeleteFunc(r.parts, func(p narrowPart) bool {
 			return cmplx.Abs(p.at-complex(c.At[0], c.At[1])) < need+c.Short
@@ -660,7 +674,7 @@ func (f *FieldReport) checks(q PlanarSolidRequest, tread float64, between [2]int
 		Detail: fmt.Sprintf("the same loops, one inside another alike, on two grids in a row, up to %d cells across", cells)}
 	if loose := names(func(l FieldLevel) bool { return !l.Settled }); len(loose) > 0 {
 		settled.Status = StatusUnresolved
-		settled.Detail = fmt.Sprintf("%s: each finer grid finds other loops, up to %d cells across", levelsText(loose), cells)
+		settled.Detail = fmt.Sprintf("%s: each finer grid finds other loops, up to %d cells across, or there are more than %s to tell apart", levelsText(loose), cells, grouped(engine.MaxLevelLoops))
 		settled.Hint = "Choose levels farther from where they break up, or a smaller part of the drawing."
 	}
 	out := []CheckItem{settled}

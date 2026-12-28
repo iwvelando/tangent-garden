@@ -292,7 +292,7 @@ func TestAnAcuteContactIsNoBridge(t *testing.T) {
 		tops := topsOf(s.Solid)
 		// Across the saddle, along the lower side's own way and the higher's.
 		low, high := tops.at(complex(0.03*s.Scale, 0.01)), tops.at(complex(0.01, 0.03*s.Scale))
-		if at := tops.at(0.001 + 0.001i); at != min(low, high) {
+		if at := tops.at(0.001 + 0.001i); math.Abs(at-min(low, high)) > 1e-9 {
 			t.Errorf("%s: the contact stands at %g between %g and %g: a bridge", order, at, low, high)
 		}
 		if order == OrderDown {
@@ -477,6 +477,31 @@ func TestHollowsAndOpenLevels(t *testing.T) {
 	}
 }
 
+// Past the last level a rising field's outer terrace runs to the plaque's edge, as
+// wide as a terrace must be there, framed or open.
+func TestTheOuterTerraceIsWideEnough(t *testing.T) {
+	for _, rim := range []string{RimFrame, RimOpen} {
+		q := fielded(fieldRequest(t, cassiniField, 1, HistoryFilled, saddleLevels...), func(o *FieldLevels) { o.Order = OrderUp })
+		q.Rim = rim
+		s, _ := buildField(t, q)
+		validated(t, s)
+	}
+}
+
+// Contacts a fraction of a millimeter inside the plaque's edge, or past it, are no
+// fault of the terraces that taper toward them.
+func TestContactsAtTheRim(t *testing.T) {
+	for _, off := range []float64{-0.3, -0.05, 0.05, 0.3} {
+		q := fieldRequest(t, "x^2-y^2", 0, HistoryFilled, -0.8, 0, 0.8)
+		q.Disk = &PlanarDisk{X: 1 + off/58, Radius: 1}
+		s, r := buildField(t, q)
+		validated(t, s)
+		if want := map[bool]int{true: 1}[off < 0]; len(r.Contacts) != want {
+			t.Errorf("%g mm past the edge: %d contacts", off, len(r.Contacts))
+		}
+	}
+}
+
 func TestMembranesKeepTheirEdge(t *testing.T) {
 	disk := engine.Implicit{Cells: 120, Window: engine.Window{XMin: -1.1, XMax: 1.1, YMin: -1.1, YMax: 1.1}, Disk: &engine.Disk{Radius: 1, Order: 2, Ring: 1}}
 	for _, form := range []string{HistoryFilled, HistoryRidges} {
@@ -489,6 +514,12 @@ func TestMembranesKeepTheirEdge(t *testing.T) {
 	rect := engine.Implicit{Cells: 120, Rectangle: &engine.Rectangle{Aspect: 1.5}}
 	s, r := buildField(t, implicitRequest(t, rect, 0, HistoryFilled, -0.6, -0.2, 0.2, 0.6))
 	validated(t, s)
+	// Zero is a level of its own there: its terrace runs in from the plaque's edge.
+	z, _ := buildField(t, implicitRequest(t, rect, 0, HistoryFilled, -0.5, 0, 0.5))
+	validated(t, z)
+	if got := topsOf(z.Solid); math.Abs(got.at(complex(0, z.Clip-1))-got.at(complex(0.25*z.Scale, 0.2*z.Scale))) > 1e-9 {
+		t.Error("the plaque beyond a membrane is not on zero's terrace")
+	}
 	// Its edge is held at zero, and so is the plaque beyond it.
 	if got := topsOf(s.Solid).at(complex(0, s.Clip-1)); math.Abs(got-r.Levels[2].Top) > 1e-9 {
 		t.Errorf("beyond the rectangle the plaque stands at %g, want zero's own terrace at %g", got, r.Levels[2].Top)

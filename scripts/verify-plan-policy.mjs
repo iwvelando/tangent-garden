@@ -214,7 +214,7 @@ export const workshopSettings = {
           args: 'study: PlanarStudy, via: "keyboard" | "pointer", name = physicalName(study.config, "custom"),',
           source: "studyRelief(study, name)",
           opening:
-            "openingFor( source, study, !!result?.contours && result.contours.discontinuities.length + result.contours.nonfinite > 0, )",
+            "openingFor( source, study, closedLevels( family?.enabled ? (drawnMembers ?? []).map((m) => m.frame?.result) : [result], ), )",
         }),
         // A link saved with the workshop open, over no other study.
         'if ( incoming.physical?.open && !incoming.loom && !incoming.garden && !incoming.lace && !incoming.shorten && !incoming.threeBody && !incoming.escape && !incoming.newton && !incoming.recursive ) openPhysical(incoming, "keyboard");',

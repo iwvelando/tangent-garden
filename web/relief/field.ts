@@ -88,20 +88,21 @@ export function askedLevels(own: number, f: FieldSetting): number[] {
 }
 
 // What a study's relief opens as: the levels it draws, its overlay's where that
-// sweeps the level. They fill as terraces unless the drawing found a place where F
-// breaks, and a study with one level alone stands as a line. Lower values stand high,
+// sweeps the level. Those the drawing found closed fill as terraces. Any that is
+// open, or that F breaks, leaves them all as lines: the plaque's edge would cut such
+// a terrace thin. So does a study with one level alone. Lower values stand high,
 // since F is least inside most implicit curves.
 export function openingField(
   config: Config,
   family: FamilySettings | undefined,
-  breaks: boolean,
+  closed: boolean,
 ): FieldSetting {
   const own = config.curve.implicit;
   const swept = family?.enabled && family.target === "contourLevel";
   const { from, to, count: n } = swept ? family : own.family;
   const which = swept ? "family" : own.family.enabled ? "both" : "own";
   const setting: FieldSetting = {
-    form: breaks || which === "own" ? "ridges" : "filled",
+    form: closed && which !== "own" ? "filled" : "ridges",
     which,
     from,
     to,
@@ -183,7 +184,7 @@ export function settledField(
   p: ReliefPhysical,
 ): ReliefPhysical {
   if (source.kind !== "field") return p;
-  const opening = openingField(source.studies[0].config, undefined, true);
+  const opening = openingField(source.studies[0].config, undefined, false);
   if (!p.field) return { ...p, field: opening };
   const f = { ...p.field };
   if (f.which === "own") {

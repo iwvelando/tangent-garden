@@ -558,17 +558,17 @@ export const defaultRelief = (
   profile: profileValues(defaultProfiles[0]),
 });
 
-// A study's new settings. breaks says that its drawing found a place where an
-// implicit field breaks.
+// A study's new settings. closed says that its drawing found every level of an
+// implicit field closed.
 export const openingFor = (
   source: ReliefSource,
   study: PlanarStudy,
-  breaks = false,
+  closed = false,
 ): ReliefPhysical =>
   source.kind === "field"
     ? {
         ...defaultRelief("field"),
-        field: openingField(study.config, study.family, breaks),
+        field: openingField(study.config, study.family, closed),
       }
     : defaultRelief(source.kind, studyRoles(study.layers));
 

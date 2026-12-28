@@ -228,7 +228,7 @@ import {
 import { closureKey, closureNote, nextTerm, periodText } from "./harmonic";
 import { captureNote, nextPursuer, regularPolygon } from "./pursuit";
 import { endNote, nextSeed } from "./flow";
-import { contourNote } from "./contour";
+import { closedLevels, contourNote } from "./contour";
 import { EventStrip } from "./EventStrip";
 import { eventFor, type EventState } from "./event-story";
 import {
@@ -2124,9 +2124,11 @@ function App({
         openingFor(
           source,
           study,
-          !!result?.contours &&
-            result.contours.discontinuities.length + result.contours.nonfinite >
-              0,
+          closedLevels(
+            family?.enabled
+              ? (drawnMembers ?? []).map((m) => m.frame?.result)
+              : [result],
+          ),
         ),
       keep: setPhysical,
       link: (s) => ({ ...beneath, physical: s }),
