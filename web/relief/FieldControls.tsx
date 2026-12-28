@@ -73,7 +73,7 @@ export function FieldControls({
       {select("Levels", "which", [
         ["own", "The study's level"],
         ["family", "A family of levels"],
-        ["both", "A family and the study's level"],
+        ["both", "Both"],
       ])}
       {f.which !== "own" && (
         <>

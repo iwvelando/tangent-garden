@@ -701,7 +701,7 @@ func (f *FieldReport) checks(q PlanarSolidRequest, tread float64, between [2]int
 	}
 	if n := len(f.Contacts); n > 0 {
 		at := names(func(l FieldLevel) bool { return len(l.Contacts) > 0 })
-		c := CheckItem{ID: "contacts", Label: "Levels that touch themselves", Evidence: Exact, Status: StatusWarn, Value: float64(n),
+		c := CheckItem{ID: "contacts", Label: "Levels that touch themselves", Evidence: Sampled, Status: StatusWarn, Value: float64(n),
 			Detail: fmt.Sprintf("%s touches itself at %s, where F has a saddle. A contact has no width; ", levelsText(at), plural(n, "point", "points"))}
 		if len(at) > 1 {
 			c.Detail = strings.Replace(c.Detail, " touches itself", " touch themselves", 1)
